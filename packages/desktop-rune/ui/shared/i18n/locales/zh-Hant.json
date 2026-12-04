@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "內建",
         "email": "郵件",
-        "music": "音樂",
-        "meetings": "會議"
+        "music": "音樂"
       }
     },
     "chat": {
@@ -4460,57 +4459,6 @@
       "synthwave": "合成器浪潮",
       "acoustic": "原聲",
       "cinematic": "電影配樂"
-    }
-  },
-  "meetings": {
-    "title": "會議",
-    "start": "開始錄音",
-    "starting": "正在開始…",
-    "emptyTitle": "自動寫好的筆記",
-    "emptyBody": "Stella 在這台電腦上錄製會議，不會有機器人加入通話。開會時隨手記幾句；停止後，她會把這些和轉寫內容整理成清楚的筆記。",
-    "today": "今天",
-    "yesterday": "昨天",
-    "minutes": "{count} 分鐘",
-    "untitled": "會議",
-    "transcribing": "正在轉寫…",
-    "transcribeWaiting": "轉寫正在等待重試",
-    "writing": "正在寫筆記…",
-    "notWritten": "筆記未能寫成",
-    "failedWithReason": "筆記未能寫成：{reason}",
-    "tryAgain": "重試",
-    "sourcesBoth": "麥克風和電腦聲音",
-    "sourcesMic": "僅麥克風",
-    "sourcesSystem": "僅電腦聲音",
-    "pause": "暫停",
-    "resume": "繼續",
-    "paused": "已暫停",
-    "stop": "停止",
-    "notesLabel": "會議筆記",
-    "notesPlaceholder": "邊開會邊記…",
-    "transcript": "逐字稿",
-    "transcriptEmpty": "有人說話時，文字會顯示在這裡。",
-    "transcriptNone": "沒有轉寫到任何內容。",
-    "you": "你",
-    "others": "其他人",
-    "yourNotes": "你的筆記",
-    "ownNotesPlaceholder": "新增筆記",
-    "nothingHeard": "這場會議中沒有聽到任何聲音。",
-    "askStella": "問問 Stella",
-    "askPrompt": "關於我的會議「{title}」： ",
-    "more": "更多",
-    "rewrite": "重寫筆記",
-    "copy": "複製筆記",
-    "showFolder": "在資料夾中顯示",
-    "delete": "刪除會議",
-    "deleteConfirm": "要刪除這場會議及其筆記和逐字稿嗎？",
-    "deleteAction": "刪除",
-    "cancel": "取消",
-    "error": {
-      "unavailable": "這台電腦無法錄音。",
-      "noAudio": "無法錄製麥克風或電腦聲音。",
-      "noRecorder": "這台電腦需要 PipeWire 或 PulseAudio 才能錄音。",
-      "needsPermission": "Stella 需要使用麥克風的權限。",
-      "failed": "無法開始錄音。請再試一次。"
     }
   }
 }

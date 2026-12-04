@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Bawaan",
         "email": "Email",
-        "music": "Musik",
-        "meetings": "Rapat"
+        "music": "Musik"
       }
     },
     "chat": {
@@ -4460,57 +4459,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustik",
       "cinematic": "Sinematik"
-    }
-  },
-  "meetings": {
-    "title": "Rapat",
-    "start": "Mulai merekam",
-    "starting": "Memulai…",
-    "emptyTitle": "Catatan yang menulis sendiri",
-    "emptyBody": "Stella merekam rapat di komputer ini, tanpa bot yang ikut bergabung ke panggilan. Tulis beberapa kata selama rapat; saat kamu berhenti, dia mengubahnya bersama transkrip menjadi catatan yang jelas.",
-    "today": "Hari ini",
-    "yesterday": "Kemarin",
-    "minutes": "{count} mnt",
-    "untitled": "Rapat",
-    "transcribing": "Mentranskripsi…",
-    "transcribeWaiting": "Transkripsi menunggu untuk dicoba lagi",
-    "writing": "Menulis catatan…",
-    "notWritten": "Catatan tidak tertulis",
-    "failedWithReason": "Catatan tidak tertulis: {reason}",
-    "tryAgain": "Coba lagi",
-    "sourcesBoth": "Mikrofon dan suara komputer",
-    "sourcesMic": "Hanya mikrofon",
-    "sourcesSystem": "Hanya suara komputer",
-    "pause": "Jeda",
-    "resume": "Lanjutkan",
-    "paused": "Dijeda",
-    "stop": "Hentikan",
-    "notesLabel": "Catatan rapat",
-    "notesPlaceholder": "Tulis catatan selama rapat…",
-    "transcript": "Transkrip",
-    "transcriptEmpty": "Kata-kata muncul di sini saat orang berbicara.",
-    "transcriptNone": "Tidak ada yang ditranskripsi.",
-    "you": "Kamu",
-    "others": "Lainnya",
-    "yourNotes": "Catatanmu",
-    "ownNotesPlaceholder": "Tambahkan catatan",
-    "nothingHeard": "Tidak ada yang terdengar di rapat ini.",
-    "askStella": "Tanya Stella",
-    "askPrompt": "Tentang rapat saya “{title}”: ",
-    "more": "Lainnya",
-    "rewrite": "Tulis ulang catatan",
-    "copy": "Salin catatan",
-    "showFolder": "Tampilkan di folder",
-    "delete": "Hapus rapat",
-    "deleteConfirm": "Hapus rapat ini beserta catatan dan transkripnya?",
-    "deleteAction": "Hapus",
-    "cancel": "Batal",
-    "error": {
-      "unavailable": "Perekaman tidak tersedia di komputer ini.",
-      "noAudio": "Mikrofon maupun suara komputer tidak dapat direkam.",
-      "noRecorder": "Perekaman memerlukan PipeWire atau PulseAudio di komputer ini.",
-      "needsPermission": "Stella memerlukan izin untuk menggunakan mikrofon.",
-      "failed": "Perekaman tidak dapat dimulai. Coba lagi."
     }
   }
 }

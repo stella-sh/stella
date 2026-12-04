@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Innebygde",
         "email": "E-post",
-        "music": "Musikk",
-        "meetings": "Møter"
+        "music": "Musikk"
       }
     },
     "chat": {
@@ -4520,57 +4519,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustisk",
       "cinematic": "Filmatisk"
-    }
-  },
-  "meetings": {
-    "title": "Møter",
-    "start": "Start opptak",
-    "starting": "Starter…",
-    "emptyTitle": "Notater som skriver seg selv",
-    "emptyBody": "Stella tar opp møtet på denne datamaskinen, uten at noen bot blir med i samtalen. Skriv ned noen ord underveis; når du stopper, gjør hun dem og transkripsjonen om til ryddige notater.",
-    "today": "I dag",
-    "yesterday": "I går",
-    "minutes": "{count} min",
-    "untitled": "Møte",
-    "transcribing": "Transkriberer…",
-    "transcribeWaiting": "Transkripsjonen venter på å prøve igjen",
-    "writing": "Skriver notater…",
-    "notWritten": "Notatene ble ikke skrevet",
-    "failedWithReason": "Notatene ble ikke skrevet: {reason}",
-    "tryAgain": "Prøv igjen",
-    "sourcesBoth": "Mikrofon og datamaskinlyd",
-    "sourcesMic": "Bare mikrofon",
-    "sourcesSystem": "Bare datamaskinlyd",
-    "pause": "Sett på pause",
-    "resume": "Fortsett",
-    "paused": "Satt på pause",
-    "stop": "Stopp",
-    "notesLabel": "Møtenotater",
-    "notesPlaceholder": "Skriv notater underveis…",
-    "transcript": "Transkripsjon",
-    "transcriptEmpty": "Ordene vises her mens folk snakker.",
-    "transcriptNone": "Ingenting ble transkribert.",
-    "you": "Du",
-    "others": "Andre",
-    "yourNotes": "Dine notater",
-    "ownNotesPlaceholder": "Legg til notater",
-    "nothingHeard": "Ingenting ble hørt i dette møtet.",
-    "askStella": "Spør Stella",
-    "askPrompt": "Om møtet mitt «{title}»: ",
-    "more": "Mer",
-    "rewrite": "Skriv notatene på nytt",
-    "copy": "Kopier notater",
-    "showFolder": "Vis i mappe",
-    "delete": "Slett møte",
-    "deleteConfirm": "Vil du slette dette møtet, notatene og transkripsjonen?",
-    "deleteAction": "Slett",
-    "cancel": "Avbryt",
-    "error": {
-      "unavailable": "Opptak er ikke tilgjengelig på denne datamaskinen.",
-      "noAudio": "Verken mikrofon eller datamaskinlyd kunne tas opp.",
-      "noRecorder": "Opptak krever PipeWire eller PulseAudio på denne datamaskinen.",
-      "needsPermission": "Stella trenger tillatelse til å bruke mikrofonen.",
-      "failed": "Opptaket kunne ikke starte. Prøv igjen."
     }
   }
 }
