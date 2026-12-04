@@ -453,8 +453,9 @@ final class MeetingRecorder: NSObject, SCStreamDelegate {
         if ioQueue.sync(execute: { recording }) {
             return ["ok": false, "error": "already-recording"]
         }
-        // Without Screen Recording only the microphone is recorded (system audio needs it).
-        let canRecordSystem = hasScreenRecordingPermission()
+        if !hasScreenRecordingPermission() {
+            return ["ok": false, "error": "needs-screen-permission"]
+        }
 
         let id = requestedId.map(sanitizeSessionId) ?? generateSessionId()
         let dir = paths.sessionDir(id)
@@ -490,7 +491,7 @@ final class MeetingRecorder: NSObject, SCStreamDelegate {
             self.micSegmenter = mic
         }
 
-        let systemStarted = canRecordSystem ? startSystemAudio() : false
+        let systemStarted = startSystemAudio()
         let micStarted = startMicrophone()
         if !systemStarted && !micStarted {
             _ = stop()

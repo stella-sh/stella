@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "標準アプリ",
         "email": "メール",
-        "music": "ミュージック",
-        "meetings": "ミーティング"
+        "music": "ミュージック"
       },
       "sharedRun": {
         "title": "「{title}」を実行しますか？",

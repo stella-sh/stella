@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Intégrées",
         "email": "E-mail",
-        "music": "Musique",
-        "meetings": "Réunions"
+        "music": "Musique"
       },
       "sharedRun": {
         "title": "Lancer « {title} » ?",

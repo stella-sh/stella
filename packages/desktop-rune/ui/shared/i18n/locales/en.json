@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Built in",
         "email": "Email",
-        "music": "Music",
-        "meetings": "Meetings"
+        "music": "Music"
       },
       "sharedRun": {
         "title": "Run “{title}”?",

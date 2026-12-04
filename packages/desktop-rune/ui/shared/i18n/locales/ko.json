@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "기본 앱",
         "email": "이메일",
-        "music": "음악",
-        "meetings": "회의"
+        "music": "음악"
       },
       "sharedRun": {
         "title": "“{title}”을(를) 실행할까요?",
