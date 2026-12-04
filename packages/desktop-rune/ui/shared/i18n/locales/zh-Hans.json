@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "内置",
         "email": "邮件",
-        "music": "音乐",
-        "meetings": "会议"
+        "music": "音乐"
       }
     },
     "chat": {
@@ -4237,57 +4236,6 @@
       "synthwave": "合成器浪潮",
       "acoustic": "原声",
       "cinematic": "电影配乐"
-    }
-  },
-  "meetings": {
-    "title": "会议",
-    "start": "开始录音",
-    "starting": "正在开始…",
-    "emptyTitle": "自动写好的笔记",
-    "emptyBody": "Stella 在这台电脑上录制会议，不会有机器人加入通话。开会时随手记几句；停止后，她会把这些和转写内容整理成清晰的笔记。",
-    "today": "今天",
-    "yesterday": "昨天",
-    "minutes": "{count} 分钟",
-    "untitled": "会议",
-    "transcribing": "正在转写…",
-    "transcribeWaiting": "转写正在等待重试",
-    "writing": "正在写笔记…",
-    "notWritten": "笔记未能写成",
-    "failedWithReason": "笔记未能写成：{reason}",
-    "tryAgain": "重试",
-    "sourcesBoth": "麦克风和电脑声音",
-    "sourcesMic": "仅麦克风",
-    "sourcesSystem": "仅电脑声音",
-    "pause": "暂停",
-    "resume": "恢复",
-    "paused": "已暂停",
-    "stop": "停止",
-    "notesLabel": "会议笔记",
-    "notesPlaceholder": "边开会边记…",
-    "transcript": "转写内容",
-    "transcriptEmpty": "有人说话时，文字会显示在这里。",
-    "transcriptNone": "没有转写到任何内容。",
-    "you": "你",
-    "others": "其他人",
-    "yourNotes": "你的笔记",
-    "ownNotesPlaceholder": "添加笔记",
-    "nothingHeard": "这次会议中没有听到任何声音。",
-    "askStella": "问问 Stella",
-    "askPrompt": "关于我的会议“{title}”： ",
-    "more": "更多",
-    "rewrite": "重写笔记",
-    "copy": "复制笔记",
-    "showFolder": "在文件夹中显示",
-    "delete": "删除会议",
-    "deleteConfirm": "要删除这次会议及其笔记和转写内容吗？",
-    "deleteAction": "删除",
-    "cancel": "取消",
-    "error": {
-      "unavailable": "这台电脑上无法录音。",
-      "noAudio": "无法录制麦克风或电脑声音。",
-      "noRecorder": "这台电脑需要 PipeWire 或 PulseAudio 才能录音。",
-      "needsPermission": "Stella 需要使用麦克风的权限。",
-      "failed": "无法开始录音。请重试。"
     }
   }
 }

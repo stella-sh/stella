@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Tích hợp sẵn",
         "email": "Email",
-        "music": "Âm nhạc",
-        "meetings": "Cuộc họp"
+        "music": "Âm nhạc"
       }
     },
     "chat": {
@@ -4237,57 +4236,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Acoustic",
       "cinematic": "Điện ảnh"
-    }
-  },
-  "meetings": {
-    "title": "Cuộc họp",
-    "start": "Bắt đầu ghi",
-    "starting": "Đang bắt đầu…",
-    "emptyTitle": "Ghi chú tự viết",
-    "emptyBody": "Stella ghi lại cuộc họp ngay trên máy tính này, không có bot nào tham gia cuộc gọi. Ghi vài chữ trong lúc họp; khi bạn dừng, cô ấy sẽ biến chúng cùng bản chép lời thành ghi chú rõ ràng.",
-    "today": "Hôm nay",
-    "yesterday": "Hôm qua",
-    "minutes": "{count} phút",
-    "untitled": "Cuộc họp",
-    "transcribing": "Đang chép lời…",
-    "transcribeWaiting": "Đang chờ thử chép lời lại",
-    "writing": "Đang viết ghi chú…",
-    "notWritten": "Chưa viết được ghi chú",
-    "failedWithReason": "Chưa viết được ghi chú: {reason}",
-    "tryAgain": "Thử lại",
-    "sourcesBoth": "Micrô và âm thanh máy tính",
-    "sourcesMic": "Chỉ micrô",
-    "sourcesSystem": "Chỉ âm thanh máy tính",
-    "pause": "Tạm dừng",
-    "resume": "Tiếp tục",
-    "paused": "Đã tạm dừng",
-    "stop": "Dừng",
-    "notesLabel": "Ghi chú cuộc họp",
-    "notesPlaceholder": "Ghi chú trong lúc họp…",
-    "transcript": "Bản chép lời",
-    "transcriptEmpty": "Lời nói sẽ hiện ở đây khi mọi người trò chuyện.",
-    "transcriptNone": "Không có gì được chép lời.",
-    "you": "Bạn",
-    "others": "Người khác",
-    "yourNotes": "Ghi chú của bạn",
-    "ownNotesPlaceholder": "Thêm ghi chú",
-    "nothingHeard": "Không nghe thấy gì trong cuộc họp này.",
-    "askStella": "Hỏi Stella",
-    "askPrompt": "Về cuộc họp “{title}” của tôi: ",
-    "more": "Thêm",
-    "rewrite": "Viết lại ghi chú",
-    "copy": "Sao chép ghi chú",
-    "showFolder": "Hiện trong thư mục",
-    "delete": "Xóa cuộc họp",
-    "deleteConfirm": "Xóa cuộc họp này cùng ghi chú và bản chép lời?",
-    "deleteAction": "Xóa",
-    "cancel": "Hủy",
-    "error": {
-      "unavailable": "Không thể ghi trên máy tính này.",
-      "noAudio": "Không ghi được micrô hay âm thanh máy tính.",
-      "noRecorder": "Để ghi, máy tính này cần PipeWire hoặc PulseAudio.",
-      "needsPermission": "Stella cần quyền sử dụng micrô.",
-      "failed": "Không thể bắt đầu ghi. Hãy thử lại."
     }
   }
 }

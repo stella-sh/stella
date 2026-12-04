@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Inbyggda",
         "email": "E-post",
-        "music": "Musik",
-        "meetings": "Möten"
+        "music": "Musik"
       }
     },
     "chat": {
@@ -4297,57 +4296,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustiskt",
       "cinematic": "Filmmusik"
-    }
-  },
-  "meetings": {
-    "title": "Möten",
-    "start": "Starta inspelning",
-    "starting": "Startar…",
-    "emptyTitle": "Anteckningar som skriver sig själva",
-    "emptyBody": "Stella spelar in mötet på den här datorn, utan att någon bot ansluter till samtalet. Skriv ner några ord under tiden; när du stoppar gör hon om dem och transkriptionen till tydliga anteckningar.",
-    "today": "Idag",
-    "yesterday": "Igår",
-    "minutes": "{count} min",
-    "untitled": "Möte",
-    "transcribing": "Transkriberar…",
-    "transcribeWaiting": "Transkriberingen väntar på att försöka igen",
-    "writing": "Skriver anteckningar…",
-    "notWritten": "Anteckningarna skrevs inte",
-    "failedWithReason": "Anteckningarna skrevs inte: {reason}",
-    "tryAgain": "Försök igen",
-    "sourcesBoth": "Mikrofon och datorljud",
-    "sourcesMic": "Endast mikrofon",
-    "sourcesSystem": "Endast datorljud",
-    "pause": "Pausa",
-    "resume": "Återuppta",
-    "paused": "Pausad",
-    "stop": "Stoppa",
-    "notesLabel": "Mötesanteckningar",
-    "notesPlaceholder": "Anteckna under tiden…",
-    "transcript": "Transkription",
-    "transcriptEmpty": "Det som sägs visas här medan folk pratar.",
-    "transcriptNone": "Inget transkriberades.",
-    "you": "Du",
-    "others": "Andra",
-    "yourNotes": "Dina anteckningar",
-    "ownNotesPlaceholder": "Lägg till anteckningar",
-    "nothingHeard": "Inget hördes under det här mötet.",
-    "askStella": "Fråga Stella",
-    "askPrompt": "Om mitt möte ”{title}”: ",
-    "more": "Mer",
-    "rewrite": "Skriv om anteckningar",
-    "copy": "Kopiera anteckningar",
-    "showFolder": "Visa i mapp",
-    "delete": "Ta bort möte",
-    "deleteConfirm": "Ta bort det här mötet, dess anteckningar och transkription?",
-    "deleteAction": "Ta bort",
-    "cancel": "Avbryt",
-    "error": {
-      "unavailable": "Inspelning är inte tillgänglig på den här datorn.",
-      "noAudio": "Varken mikrofon eller datorljud kunde spelas in.",
-      "noRecorder": "Inspelning kräver PipeWire eller PulseAudio på den här datorn.",
-      "needsPermission": "Stella behöver behörighet att använda mikrofonen.",
-      "failed": "Inspelningen kunde inte starta. Försök igen."
     }
   }
 }

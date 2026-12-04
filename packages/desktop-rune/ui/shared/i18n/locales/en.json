@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Built in",
         "email": "Email",
-        "music": "Music",
-        "meetings": "Meetings"
+        "music": "Music"
       }
     },
     "chat": {
@@ -4297,57 +4296,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Acoustic",
       "cinematic": "Cinematic"
-    }
-  },
-  "meetings": {
-    "title": "Meetings",
-    "start": "Start recording",
-    "starting": "Starting…",
-    "emptyTitle": "Notes that write themselves",
-    "emptyBody": "Stella records the meeting on this computer, with no bot joining the call. Jot a few words as you go; when you stop, she turns them and the transcript into clear notes.",
-    "today": "Today",
-    "yesterday": "Yesterday",
-    "minutes": "{count} min",
-    "untitled": "Meeting",
-    "transcribing": "Transcribing…",
-    "transcribeWaiting": "Transcription is waiting to retry",
-    "writing": "Writing notes…",
-    "notWritten": "Notes weren't written",
-    "failedWithReason": "Notes weren't written: {reason}",
-    "tryAgain": "Try again",
-    "sourcesBoth": "Microphone and computer sound",
-    "sourcesMic": "Microphone only",
-    "sourcesSystem": "Computer sound only",
-    "pause": "Pause",
-    "resume": "Resume",
-    "paused": "Paused",
-    "stop": "Stop",
-    "notesLabel": "Meeting notes",
-    "notesPlaceholder": "Write notes as you go…",
-    "transcript": "Transcript",
-    "transcriptEmpty": "Words show up here as people talk.",
-    "transcriptNone": "Nothing was transcribed.",
-    "you": "You",
-    "others": "Others",
-    "yourNotes": "Your notes",
-    "ownNotesPlaceholder": "Add notes",
-    "nothingHeard": "Nothing was heard in this meeting.",
-    "askStella": "Ask Stella",
-    "askPrompt": "About my meeting “{title}”: ",
-    "more": "More",
-    "rewrite": "Rewrite notes",
-    "copy": "Copy notes",
-    "showFolder": "Show in folder",
-    "delete": "Delete meeting",
-    "deleteConfirm": "Delete this meeting, its notes and transcript?",
-    "deleteAction": "Delete",
-    "cancel": "Cancel",
-    "error": {
-      "unavailable": "Recording isn't available on this computer.",
-      "noAudio": "No microphone or computer sound could be recorded.",
-      "noRecorder": "Recording needs PipeWire or PulseAudio on this computer.",
-      "needsPermission": "Stella needs permission to use the microphone.",
-      "failed": "Recording couldn't start. Try again."
     }
   }
 }
