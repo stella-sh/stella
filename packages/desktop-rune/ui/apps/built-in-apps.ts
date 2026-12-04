@@ -6,5 +6,4 @@ export type BuiltInApp = { section: SidebarSection; labelKey: string; icon: Icon
 export const BUILT_IN_APPS: readonly BuiltInApp[] = [
   { section: "email", labelKey: "app.apps.builtIn.email", icon: Icons.stella.Mail },
   { section: "music", labelKey: "app.apps.builtIn.music", icon: Icons.stella.Music },
-  { section: "meetings", labelKey: "app.apps.builtIn.meetings", icon: Icons.stella.AudioLines },
 ];

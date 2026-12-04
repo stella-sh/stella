@@ -13,7 +13,6 @@ export const SIDEBAR_SECTIONS = [
   "schedule",
   "updates",
   "email",
-  "meetings",
   "music",
   "takeover",
 ] as const;
@@ -27,7 +26,7 @@ export const isSidebarSection = (value: unknown): value is SidebarSection =>
 const resolveSidebarSection = (value: unknown): SidebarSection =>
   isSidebarSection(value) ? value : "home";
 
-const SINGLE_TAB_SECTIONS: ReadonlySet<SidebarSection> = new Set(["updates", "email", "music", "schedule", "meetings"]);
+const SINGLE_TAB_SECTIONS: ReadonlySet<SidebarSection> = new Set(["updates", "email", "music", "schedule"]);
 
 const SINGLE_EMPTY_TAB_SECTIONS: ReadonlySet<SidebarSection> = new Set([
   "apps",
