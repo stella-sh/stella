@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Integriert",
         "email": "E-Mail",
-        "music": "Musik",
-        "meetings": "Meetings"
+        "music": "Musik"
       }
     },
     "chat": {
@@ -4300,57 +4299,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustisch",
       "cinematic": "Filmmusik"
-    }
-  },
-  "meetings": {
-    "title": "Meetings",
-    "start": "Aufnahme starten",
-    "starting": "Wird gestartet…",
-    "emptyTitle": "Notizen, die sich selbst schreiben",
-    "emptyBody": "Stella nimmt das Meeting auf diesem Computer auf, ohne dass ein Bot dem Anruf beitritt. Notier dir nebenbei ein paar Stichworte; wenn du stoppst, macht sie daraus mit dem Transkript übersichtliche Notizen.",
-    "today": "Heute",
-    "yesterday": "Gestern",
-    "minutes": "{count} Min.",
-    "untitled": "Meeting",
-    "transcribing": "Wird transkribiert…",
-    "transcribeWaiting": "Transkription wartet auf einen neuen Versuch",
-    "writing": "Notizen werden geschrieben…",
-    "notWritten": "Notizen wurden nicht geschrieben",
-    "failedWithReason": "Notizen wurden nicht geschrieben: {reason}",
-    "tryAgain": "Erneut versuchen",
-    "sourcesBoth": "Mikrofon und Computerton",
-    "sourcesMic": "Nur Mikrofon",
-    "sourcesSystem": "Nur Computerton",
-    "pause": "Pausieren",
-    "resume": "Fortsetzen",
-    "paused": "Pausiert",
-    "stop": "Stoppen",
-    "notesLabel": "Meeting-Notizen",
-    "notesPlaceholder": "Schreib nebenbei Notizen…",
-    "transcript": "Transkript",
-    "transcriptEmpty": "Hier erscheint, was gesagt wird.",
-    "transcriptNone": "Es wurde nichts transkribiert.",
-    "you": "Du",
-    "others": "Andere",
-    "yourNotes": "Deine Notizen",
-    "ownNotesPlaceholder": "Notizen hinzufügen",
-    "nothingHeard": "In diesem Meeting war nichts zu hören.",
-    "askStella": "Stella fragen",
-    "askPrompt": "Zu meinem Meeting „{title}“: ",
-    "more": "Mehr",
-    "rewrite": "Notizen neu schreiben",
-    "copy": "Notizen kopieren",
-    "showFolder": "Im Ordner zeigen",
-    "delete": "Meeting löschen",
-    "deleteConfirm": "Dieses Meeting mit Notizen und Transkript löschen?",
-    "deleteAction": "Löschen",
-    "cancel": "Abbrechen",
-    "error": {
-      "unavailable": "Aufnehmen ist auf diesem Computer nicht verfügbar.",
-      "noAudio": "Weder Mikrofon noch Computerton konnten aufgenommen werden.",
-      "noRecorder": "Zum Aufnehmen braucht dieser Computer PipeWire oder PulseAudio.",
-      "needsPermission": "Stella braucht die Berechtigung, das Mikrofon zu verwenden.",
-      "failed": "Die Aufnahme konnte nicht starten. Versuch es erneut."
     }
   }
 }
