@@ -30,8 +30,7 @@
       "builtIn": {
         "heading": "מובנות",
         "email": "דוא״ל",
-        "music": "מוזיקה",
-        "meetings": "פגישות"
+        "music": "מוזיקה"
       }
     },
     "chat": {
@@ -4396,57 +4395,6 @@
       "synthwave": "סינת׳ווייב",
       "acoustic": "אקוסטית",
       "cinematic": "קולנועית"
-    }
-  },
-  "meetings": {
-    "title": "פגישות",
-    "start": "התחלת הקלטה",
-    "starting": "מתחיל…",
-    "emptyTitle": "סיכומים שכותבים את עצמם",
-    "emptyBody": "Stella מקליטה את הפגישה במחשב הזה, בלי שאף בוט מצטרף לשיחה. רשמו כמה מילים תוך כדי; כשתעצרו, היא תהפוך אותן, יחד עם התמליל, לסיכום ברור.",
-    "today": "היום",
-    "yesterday": "אתמול",
-    "minutes": "{count} דק׳",
-    "untitled": "פגישה",
-    "transcribing": "מתמלל…",
-    "transcribeWaiting": "התמלול ממתין לניסיון חוזר",
-    "writing": "כותבת סיכום…",
-    "notWritten": "הסיכום לא נכתב",
-    "failedWithReason": "הסיכום לא נכתב: {reason}",
-    "tryAgain": "נסו שוב",
-    "sourcesBoth": "מיקרופון וצליל המחשב",
-    "sourcesMic": "מיקרופון בלבד",
-    "sourcesSystem": "צליל המחשב בלבד",
-    "pause": "השהיה",
-    "resume": "המשך",
-    "paused": "מושהה",
-    "stop": "עצירה",
-    "notesLabel": "סיכום הפגישה",
-    "notesPlaceholder": "רשמו הערות תוך כדי…",
-    "transcript": "תמליל",
-    "transcriptEmpty": "המילים יופיעו כאן בזמן שמדברים.",
-    "transcriptNone": "לא תומלל דבר.",
-    "you": "אתם",
-    "others": "אחרים",
-    "yourNotes": "ההערות שלכם",
-    "ownNotesPlaceholder": "הוספת הערות",
-    "nothingHeard": "לא נשמע דבר בפגישה הזו.",
-    "askStella": "שאלו את Stella",
-    "askPrompt": "לגבי הפגישה שלי ”{title}“: ",
-    "more": "עוד",
-    "rewrite": "כתיבת הסיכום מחדש",
-    "copy": "העתקת הסיכום",
-    "showFolder": "הצגה בתיקייה",
-    "delete": "מחיקת הפגישה",
-    "deleteConfirm": "למחוק את הפגישה הזו, את הסיכום ואת התמליל שלה?",
-    "deleteAction": "מחיקה",
-    "cancel": "ביטול",
-    "error": {
-      "unavailable": "הקלטה אינה זמינה במחשב הזה.",
-      "noAudio": "לא ניתן היה להקליט את המיקרופון או את צליל המחשב.",
-      "noRecorder": "כדי להקליט, דרוש PipeWire או PulseAudio במחשב הזה.",
-      "needsPermission": "Stella צריכה הרשאה להשתמש במיקרופון.",
-      "failed": "לא ניתן היה להתחיל את ההקלטה. נסו שוב."
     }
   }
 }

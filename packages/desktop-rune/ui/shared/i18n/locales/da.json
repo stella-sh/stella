@@ -30,8 +30,7 @@
       "builtIn": {
         "heading": "Indbyggede",
         "email": "E-mail",
-        "music": "Musik",
-        "meetings": "Møder"
+        "music": "Musik"
       }
     },
     "chat": {
@@ -4338,57 +4337,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustisk",
       "cinematic": "Filmisk"
-    }
-  },
-  "meetings": {
-    "title": "Møder",
-    "start": "Start optagelse",
-    "starting": "Starter…",
-    "emptyTitle": "Noter, der skriver sig selv",
-    "emptyBody": "Stella optager mødet på denne computer, uden at en bot deltager i opkaldet. Skriv et par ord undervejs; når du stopper, gør hun dem og transskriptionen til overskuelige noter.",
-    "today": "I dag",
-    "yesterday": "I går",
-    "minutes": "{count} min.",
-    "untitled": "Møde",
-    "transcribing": "Transskriberer…",
-    "transcribeWaiting": "Transskriptionen venter på at prøve igen",
-    "writing": "Skriver noter…",
-    "notWritten": "Noterne blev ikke skrevet",
-    "failedWithReason": "Noterne blev ikke skrevet: {reason}",
-    "tryAgain": "Prøv igen",
-    "sourcesBoth": "Mikrofon og computerlyd",
-    "sourcesMic": "Kun mikrofon",
-    "sourcesSystem": "Kun computerlyd",
-    "pause": "Sæt på pause",
-    "resume": "Genoptag",
-    "paused": "Sat på pause",
-    "stop": "Stop",
-    "notesLabel": "Mødenoter",
-    "notesPlaceholder": "Skriv noter undervejs…",
-    "transcript": "Transskription",
-    "transcriptEmpty": "Ordene vises her, mens folk taler.",
-    "transcriptNone": "Intet blev transskriberet.",
-    "you": "Dig",
-    "others": "Andre",
-    "yourNotes": "Dine noter",
-    "ownNotesPlaceholder": "Tilføj noter",
-    "nothingHeard": "Der blev ikke hørt noget i dette møde.",
-    "askStella": "Spørg Stella",
-    "askPrompt": "Om mit møde “{title}”: ",
-    "more": "Mere",
-    "rewrite": "Skriv noterne igen",
-    "copy": "Kopiér noter",
-    "showFolder": "Vis i mappe",
-    "delete": "Slet møde",
-    "deleteConfirm": "Slet dette møde, dets noter og transskription?",
-    "deleteAction": "Slet",
-    "cancel": "Annuller",
-    "error": {
-      "unavailable": "Optagelse er ikke tilgængelig på denne computer.",
-      "noAudio": "Hverken mikrofon eller computerlyd kunne optages.",
-      "noRecorder": "Optagelse kræver PipeWire eller PulseAudio på denne computer.",
-      "needsPermission": "Stella skal have tilladelse til at bruge mikrofonen.",
-      "failed": "Optagelsen kunne ikke starte. Prøv igen."
     }
   }
 }

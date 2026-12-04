@@ -30,8 +30,7 @@
       "builtIn": {
         "heading": "Ingebouwd",
         "email": "E-mail",
-        "music": "Muziek",
-        "meetings": "Vergaderingen"
+        "music": "Muziek"
       }
     },
     "chat": {
@@ -4338,57 +4337,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akoestisch",
       "cinematic": "Filmisch"
-    }
-  },
-  "meetings": {
-    "title": "Vergaderingen",
-    "start": "Opname starten",
-    "starting": "Starten…",
-    "emptyTitle": "Notities die zichzelf schrijven",
-    "emptyBody": "Stella neemt de vergadering op deze computer op, zonder dat er een bot aan het gesprek deelneemt. Noteer onderweg een paar woorden; als je stopt, maakt ze daar samen met het transcript duidelijke notities van.",
-    "today": "Vandaag",
-    "yesterday": "Gisteren",
-    "minutes": "{count} min",
-    "untitled": "Vergadering",
-    "transcribing": "Transcriberen…",
-    "transcribeWaiting": "Transcriptie wacht op een nieuwe poging",
-    "writing": "Notities schrijven…",
-    "notWritten": "Notities zijn niet geschreven",
-    "failedWithReason": "Notities zijn niet geschreven: {reason}",
-    "tryAgain": "Opnieuw proberen",
-    "sourcesBoth": "Microfoon en computergeluid",
-    "sourcesMic": "Alleen microfoon",
-    "sourcesSystem": "Alleen computergeluid",
-    "pause": "Pauzeren",
-    "resume": "Hervatten",
-    "paused": "Gepauzeerd",
-    "stop": "Stoppen",
-    "notesLabel": "Vergadernotities",
-    "notesPlaceholder": "Maak onderweg notities…",
-    "transcript": "Transcript",
-    "transcriptEmpty": "Hier verschijnt wat er gezegd wordt.",
-    "transcriptNone": "Er is niets getranscribeerd.",
-    "you": "Jij",
-    "others": "Anderen",
-    "yourNotes": "Jouw notities",
-    "ownNotesPlaceholder": "Notities toevoegen",
-    "nothingHeard": "Er was niets te horen in deze vergadering.",
-    "askStella": "Vraag het Stella",
-    "askPrompt": "Over mijn vergadering ‘{title}’: ",
-    "more": "Meer",
-    "rewrite": "Notities herschrijven",
-    "copy": "Notities kopiëren",
-    "showFolder": "Tonen in map",
-    "delete": "Vergadering verwijderen",
-    "deleteConfirm": "Deze vergadering, de notities en het transcript verwijderen?",
-    "deleteAction": "Verwijderen",
-    "cancel": "Annuleren",
-    "error": {
-      "unavailable": "Opnemen is niet beschikbaar op deze computer.",
-      "noAudio": "Er kon geen microfoon- of computergeluid worden opgenomen.",
-      "noRecorder": "Om op te nemen heeft deze computer PipeWire of PulseAudio nodig.",
-      "needsPermission": "Stella heeft toestemming nodig om de microfoon te gebruiken.",
-      "failed": "De opname kon niet starten. Probeer het opnieuw."
     }
   }
 }
