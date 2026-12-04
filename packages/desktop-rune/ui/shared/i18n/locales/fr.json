@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Intégrées",
         "email": "E-mail",
-        "music": "Musique",
-        "meetings": "Réunions"
+        "music": "Musique"
       }
     },
     "chat": {
@@ -4400,57 +4399,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Acoustique",
       "cinematic": "Cinématique"
-    }
-  },
-  "meetings": {
-    "title": "Réunions",
-    "start": "Démarrer l’enregistrement",
-    "starting": "Démarrage…",
-    "emptyTitle": "Des notes qui s’écrivent toutes seules",
-    "emptyBody": "Stella enregistre la réunion sur cet ordinateur, sans qu’aucun bot ne rejoigne l’appel. Note quelques mots au fil de l’eau ; quand tu arrêtes, elle les transforme, avec la transcription, en notes claires.",
-    "today": "Aujourd’hui",
-    "yesterday": "Hier",
-    "minutes": "{count} min",
-    "untitled": "Réunion",
-    "transcribing": "Transcription…",
-    "transcribeWaiting": "La transcription attend une nouvelle tentative",
-    "writing": "Rédaction des notes…",
-    "notWritten": "Les notes n’ont pas été rédigées",
-    "failedWithReason": "Les notes n’ont pas été rédigées : {reason}",
-    "tryAgain": "Réessayer",
-    "sourcesBoth": "Micro et son de l’ordinateur",
-    "sourcesMic": "Micro uniquement",
-    "sourcesSystem": "Son de l’ordinateur uniquement",
-    "pause": "Pause",
-    "resume": "Reprendre",
-    "paused": "En pause",
-    "stop": "Arrêter",
-    "notesLabel": "Notes de réunion",
-    "notesPlaceholder": "Prends des notes au fil de la réunion…",
-    "transcript": "Transcription",
-    "transcriptEmpty": "Les paroles s’affichent ici au fil de la conversation.",
-    "transcriptNone": "Rien n’a été transcrit.",
-    "you": "Vous",
-    "others": "Autres",
-    "yourNotes": "Tes notes",
-    "ownNotesPlaceholder": "Ajouter des notes",
-    "nothingHeard": "Rien n’a été entendu pendant cette réunion.",
-    "askStella": "Demander à Stella",
-    "askPrompt": "À propos de ma réunion « {title} » : ",
-    "more": "Plus",
-    "rewrite": "Réécrire les notes",
-    "copy": "Copier les notes",
-    "showFolder": "Afficher dans le dossier",
-    "delete": "Supprimer la réunion",
-    "deleteConfirm": "Supprimer cette réunion, ses notes et sa transcription ?",
-    "deleteAction": "Supprimer",
-    "cancel": "Annuler",
-    "error": {
-      "unavailable": "L’enregistrement n’est pas disponible sur cet ordinateur.",
-      "noAudio": "Impossible d’enregistrer le micro ou le son de l’ordinateur.",
-      "noRecorder": "L’enregistrement nécessite PipeWire ou PulseAudio sur cet ordinateur.",
-      "needsPermission": "Stella a besoin de l’autorisation d’utiliser le micro.",
-      "failed": "L’enregistrement n’a pas pu démarrer. Réessaie."
     }
   }
 }

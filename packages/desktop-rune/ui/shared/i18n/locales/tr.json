@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Yerleşik",
         "email": "E-posta",
-        "music": "Müzik",
-        "meetings": "Toplantılar"
+        "music": "Müzik"
       }
     },
     "chat": {
@@ -4342,57 +4341,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustik",
       "cinematic": "Sinematik"
-    }
-  },
-  "meetings": {
-    "title": "Toplantılar",
-    "start": "Kaydı başlat",
-    "starting": "Başlatılıyor…",
-    "emptyTitle": "Kendi kendini yazan notlar",
-    "emptyBody": "Stella toplantıyı bu bilgisayarda kaydeder; görüşmeye hiçbir bot katılmaz. Toplantı sırasında birkaç kelime not al; durdurduğunda, o bunları ve dökümü düzenli notlara dönüştürür.",
-    "today": "Bugün",
-    "yesterday": "Dün",
-    "minutes": "{count} dk",
-    "untitled": "Toplantı",
-    "transcribing": "Yazıya dökülüyor…",
-    "transcribeWaiting": "Yazıya dökme yeniden denemeyi bekliyor",
-    "writing": "Notlar yazılıyor…",
-    "notWritten": "Notlar yazılamadı",
-    "failedWithReason": "Notlar yazılamadı: {reason}",
-    "tryAgain": "Tekrar dene",
-    "sourcesBoth": "Mikrofon ve bilgisayar sesi",
-    "sourcesMic": "Yalnızca mikrofon",
-    "sourcesSystem": "Yalnızca bilgisayar sesi",
-    "pause": "Duraklat",
-    "resume": "Devam et",
-    "paused": "Duraklatıldı",
-    "stop": "Durdur",
-    "notesLabel": "Toplantı notları",
-    "notesPlaceholder": "Toplantı sırasında not al…",
-    "transcript": "Döküm",
-    "transcriptEmpty": "Konuşulanlar burada görünür.",
-    "transcriptNone": "Hiçbir şey yazıya dökülmedi.",
-    "you": "Sen",
-    "others": "Diğerleri",
-    "yourNotes": "Notların",
-    "ownNotesPlaceholder": "Not ekle",
-    "nothingHeard": "Bu toplantıda hiçbir şey duyulmadı.",
-    "askStella": "Stella'ya sor",
-    "askPrompt": "“{title}” toplantım hakkında: ",
-    "more": "Daha fazla",
-    "rewrite": "Notları yeniden yaz",
-    "copy": "Notları kopyala",
-    "showFolder": "Klasörde göster",
-    "delete": "Toplantıyı sil",
-    "deleteConfirm": "Bu toplantı, notları ve dökümü silinsin mi?",
-    "deleteAction": "Sil",
-    "cancel": "İptal",
-    "error": {
-      "unavailable": "Bu bilgisayarda kayıt kullanılamıyor.",
-      "noAudio": "Ne mikrofon ne de bilgisayar sesi kaydedilebildi.",
-      "noRecorder": "Kayıt için bu bilgisayarda PipeWire veya PulseAudio gerekir.",
-      "needsPermission": "Stella'nın mikrofonu kullanmak için izne ihtiyacı var.",
-      "failed": "Kayıt başlatılamadı. Tekrar dene."
     }
   }
 }

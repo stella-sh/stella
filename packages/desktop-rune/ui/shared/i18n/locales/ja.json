@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "標準アプリ",
         "email": "メール",
-        "music": "ミュージック",
-        "meetings": "ミーティング"
+        "music": "ミュージック"
       }
     },
     "chat": {
@@ -4282,57 +4281,6 @@
       "synthwave": "シンセウェイブ",
       "acoustic": "アコースティック",
       "cinematic": "シネマティック"
-    }
-  },
-  "meetings": {
-    "title": "ミーティング",
-    "start": "録音を開始",
-    "starting": "開始しています…",
-    "emptyTitle": "自分で書き上がるメモ",
-    "emptyBody": "Stella はこのコンピュータでミーティングを録音します。通話にボットが参加することはありません。進行中に数語メモしておけば、停止したときに彼女がそのメモと文字起こしをわかりやすいノートにまとめます。",
-    "today": "今日",
-    "yesterday": "昨日",
-    "minutes": "{count} 分",
-    "untitled": "ミーティング",
-    "transcribing": "文字起こし中…",
-    "transcribeWaiting": "文字起こしは再試行を待っています",
-    "writing": "ノートを作成中…",
-    "notWritten": "ノートを作成できませんでした",
-    "failedWithReason": "ノートを作成できませんでした：{reason}",
-    "tryAgain": "もう一度試す",
-    "sourcesBoth": "マイクとコンピュータの音声",
-    "sourcesMic": "マイクのみ",
-    "sourcesSystem": "コンピュータの音声のみ",
-    "pause": "一時停止",
-    "resume": "再開",
-    "paused": "一時停止中",
-    "stop": "停止",
-    "notesLabel": "ミーティングノート",
-    "notesPlaceholder": "進行中にメモを書く…",
-    "transcript": "文字起こし",
-    "transcriptEmpty": "話すと、ここに言葉が表示されます。",
-    "transcriptNone": "文字起こしされた内容はありません。",
-    "you": "あなた",
-    "others": "他の参加者",
-    "yourNotes": "あなたのメモ",
-    "ownNotesPlaceholder": "メモを追加",
-    "nothingHeard": "このミーティングでは何も聞こえませんでした。",
-    "askStella": "Stella に聞く",
-    "askPrompt": "ミーティング「{title}」について： ",
-    "more": "その他",
-    "rewrite": "ノートを書き直す",
-    "copy": "ノートをコピー",
-    "showFolder": "フォルダで表示",
-    "delete": "ミーティングを削除",
-    "deleteConfirm": "このミーティングとそのノート、文字起こしを削除しますか？",
-    "deleteAction": "削除",
-    "cancel": "キャンセル",
-    "error": {
-      "unavailable": "このコンピュータでは録音を利用できません。",
-      "noAudio": "マイクもコンピュータの音声も録音できませんでした。",
-      "noRecorder": "録音するには、このコンピュータに PipeWire または PulseAudio が必要です。",
-      "needsPermission": "Stella にはマイクを使用する権限が必要です。",
-      "failed": "録音を開始できませんでした。もう一度お試しください。"
     }
   }
 }

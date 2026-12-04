@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Beépített",
         "email": "E-mail",
-        "music": "Zene",
-        "meetings": "Megbeszélések"
+        "music": "Zene"
       }
     },
     "chat": {
@@ -4342,57 +4341,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akusztikus",
       "cinematic": "Filmzene"
-    }
-  },
-  "meetings": {
-    "title": "Megbeszélések",
-    "start": "Felvétel indítása",
-    "starting": "Indítás…",
-    "emptyTitle": "Jegyzetek, amelyek maguktól készülnek",
-    "emptyBody": "Stella ezen a számítógépen veszi fel a megbeszélést, a hívásba semmilyen bot nem lép be. Írj fel közben pár szót; amikor leállítod, ezekből és az átiratból áttekinthető jegyzeteket készít.",
-    "today": "Ma",
-    "yesterday": "Tegnap",
-    "minutes": "{count} perc",
-    "untitled": "Megbeszélés",
-    "transcribing": "Átírás…",
-    "transcribeWaiting": "Az átírás újrapróbálkozásra vár",
-    "writing": "Jegyzetek írása…",
-    "notWritten": "A jegyzetek nem készültek el",
-    "failedWithReason": "A jegyzetek nem készültek el: {reason}",
-    "tryAgain": "Újra",
-    "sourcesBoth": "Mikrofon és a számítógép hangja",
-    "sourcesMic": "Csak mikrofon",
-    "sourcesSystem": "Csak a számítógép hangja",
-    "pause": "Szüneteltetés",
-    "resume": "Folytatás",
-    "paused": "Szüneteltetve",
-    "stop": "Leállítás",
-    "notesLabel": "Megbeszélés jegyzetei",
-    "notesPlaceholder": "Jegyzetelj menet közben…",
-    "transcript": "Átirat",
-    "transcriptEmpty": "Itt jelennek meg a szavak, ahogy beszélnek.",
-    "transcriptNone": "Semmi sem lett átírva.",
-    "you": "Te",
-    "others": "Mások",
-    "yourNotes": "Saját jegyzetek",
-    "ownNotesPlaceholder": "Jegyzetek hozzáadása",
-    "nothingHeard": "Ezen a megbeszélésen semmi sem hallatszott.",
-    "askStella": "Kérdezd Stellát",
-    "askPrompt": "A(z) „{title}” megbeszélésemről: ",
-    "more": "Továbbiak",
-    "rewrite": "Jegyzetek újraírása",
-    "copy": "Jegyzetek másolása",
-    "showFolder": "Megjelenítés mappában",
-    "delete": "Megbeszélés törlése",
-    "deleteConfirm": "Törlöd ezt a megbeszélést a jegyzeteivel és az átiratával együtt?",
-    "deleteAction": "Törlés",
-    "cancel": "Mégse",
-    "error": {
-      "unavailable": "A felvétel nem érhető el ezen a számítógépen.",
-      "noAudio": "Sem a mikrofont, sem a számítógép hangját nem sikerült felvenni.",
-      "noRecorder": "A felvételhez PipeWire vagy PulseAudio kell ezen a számítógépen.",
-      "needsPermission": "Stellának engedély kell a mikrofon használatához.",
-      "failed": "A felvétel nem indult el. Próbáld újra."
     }
   }
 }

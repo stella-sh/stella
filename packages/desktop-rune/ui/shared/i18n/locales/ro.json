@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Integrate",
         "email": "E-mail",
-        "music": "Muzică",
-        "meetings": "Întâlniri"
+        "music": "Muzică"
       }
     },
     "chat": {
@@ -4400,57 +4399,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Acustică",
       "cinematic": "Cinematică"
-    }
-  },
-  "meetings": {
-    "title": "Întâlniri",
-    "start": "Începe înregistrarea",
-    "starting": "Se pornește…",
-    "emptyTitle": "Notițe care se scriu singure",
-    "emptyBody": "Stella înregistrează întâlnirea pe acest computer, fără ca vreun bot să intre în apel. Notează câteva cuvinte pe parcurs; când te oprești, ea le transformă, împreună cu transcrierea, în notițe clare.",
-    "today": "Azi",
-    "yesterday": "Ieri",
-    "minutes": "{count} min",
-    "untitled": "Întâlnire",
-    "transcribing": "Se transcrie…",
-    "transcribeWaiting": "Transcrierea așteaptă o nouă încercare",
-    "writing": "Se scriu notițele…",
-    "notWritten": "Notițele nu au fost scrise",
-    "failedWithReason": "Notițele nu au fost scrise: {reason}",
-    "tryAgain": "Încearcă din nou",
-    "sourcesBoth": "Microfon și sunetul computerului",
-    "sourcesMic": "Doar microfonul",
-    "sourcesSystem": "Doar sunetul computerului",
-    "pause": "Pauză",
-    "resume": "Reia",
-    "paused": "În pauză",
-    "stop": "Oprește",
-    "notesLabel": "Notițe de la întâlnire",
-    "notesPlaceholder": "Scrie notițe pe parcurs…",
-    "transcript": "Transcriere",
-    "transcriptEmpty": "Cuvintele apar aici pe măsură ce oamenii vorbesc.",
-    "transcriptNone": "Nu s-a transcris nimic.",
-    "you": "Tu",
-    "others": "Ceilalți",
-    "yourNotes": "Notițele tale",
-    "ownNotesPlaceholder": "Adaugă notițe",
-    "nothingHeard": "Nu s-a auzit nimic în această întâlnire.",
-    "askStella": "Întreab-o pe Stella",
-    "askPrompt": "Despre întâlnirea mea „{title}”: ",
-    "more": "Mai multe",
-    "rewrite": "Rescrie notițele",
-    "copy": "Copiază notițele",
-    "showFolder": "Arată în folder",
-    "delete": "Șterge întâlnirea",
-    "deleteConfirm": "Ștergi această întâlnire, cu notițele și transcrierea ei?",
-    "deleteAction": "Șterge",
-    "cancel": "Anulează",
-    "error": {
-      "unavailable": "Înregistrarea nu este disponibilă pe acest computer.",
-      "noAudio": "Nu s-a putut înregistra nici microfonul, nici sunetul computerului.",
-      "noRecorder": "Pentru înregistrare, acest computer are nevoie de PipeWire sau PulseAudio.",
-      "needsPermission": "Stella are nevoie de permisiunea de a folosi microfonul.",
-      "failed": "Înregistrarea nu a putut porni. Încearcă din nou."
     }
   }
 }

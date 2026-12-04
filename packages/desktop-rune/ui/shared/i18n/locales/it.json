@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Integrate",
         "email": "Email",
-        "music": "Musica",
-        "meetings": "Riunioni"
+        "music": "Musica"
       }
     },
     "chat": {
@@ -4400,57 +4399,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Acustica",
       "cinematic": "Cinematografica"
-    }
-  },
-  "meetings": {
-    "title": "Riunioni",
-    "start": "Avvia registrazione",
-    "starting": "Avvio…",
-    "emptyTitle": "Appunti che si scrivono da soli",
-    "emptyBody": "Stella registra la riunione su questo computer, senza nessun bot che entra nella chiamata. Annota qualche parola mentre procedi; quando ti fermi, lei trasforma i tuoi appunti e la trascrizione in note chiare.",
-    "today": "Oggi",
-    "yesterday": "Ieri",
-    "minutes": "{count} min",
-    "untitled": "Riunione",
-    "transcribing": "Trascrizione…",
-    "transcribeWaiting": "La trascrizione è in attesa di riprovare",
-    "writing": "Scrittura delle note…",
-    "notWritten": "Le note non sono state scritte",
-    "failedWithReason": "Le note non sono state scritte: {reason}",
-    "tryAgain": "Riprova",
-    "sourcesBoth": "Microfono e audio del computer",
-    "sourcesMic": "Solo microfono",
-    "sourcesSystem": "Solo audio del computer",
-    "pause": "Metti in pausa",
-    "resume": "Riprendi",
-    "paused": "In pausa",
-    "stop": "Interrompi",
-    "notesLabel": "Note della riunione",
-    "notesPlaceholder": "Prendi appunti mentre procedi…",
-    "transcript": "Trascrizione",
-    "transcriptEmpty": "Le parole compaiono qui mentre le persone parlano.",
-    "transcriptNone": "Non è stato trascritto nulla.",
-    "you": "Tu",
-    "others": "Altri",
-    "yourNotes": "I tuoi appunti",
-    "ownNotesPlaceholder": "Aggiungi appunti",
-    "nothingHeard": "In questa riunione non si è sentito nulla.",
-    "askStella": "Chiedi a Stella",
-    "askPrompt": "Sulla mia riunione «{title}»: ",
-    "more": "Altro",
-    "rewrite": "Riscrivi le note",
-    "copy": "Copia le note",
-    "showFolder": "Mostra nella cartella",
-    "delete": "Elimina riunione",
-    "deleteConfirm": "Eliminare questa riunione, le sue note e la trascrizione?",
-    "deleteAction": "Elimina",
-    "cancel": "Annulla",
-    "error": {
-      "unavailable": "La registrazione non è disponibile su questo computer.",
-      "noAudio": "Non è stato possibile registrare né il microfono né l’audio del computer.",
-      "noRecorder": "Per registrare, questo computer ha bisogno di PipeWire o PulseAudio.",
-      "needsPermission": "Stella ha bisogno del permesso per usare il microfono.",
-      "failed": "Impossibile avviare la registrazione. Riprova."
     }
   }
 }
