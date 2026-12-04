@@ -23,12 +23,6 @@ import type {
   RuntimeOneShotCompletionResult,
 } from "@stella/contracts/protocol";
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
-import { fetchWithDeadline, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
-import { STELLA_MODELS_PATH, normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
-import {
-  getRememberedStellaGatewayOrigin,
-  rememberStellaGatewayOrigin,
-} from "../gateway-session.js";
 
 const logger = createRuntimeLogger("agent-runtime.one-shot-completion");
 
@@ -60,25 +54,6 @@ const resolveModelName = (
     if (override) return override;
   }
   return undefined;
-};
-
-const learnTrialGatewayOrigin = async (siteBaseUrl: string): Promise<void> => {
-  if (getRememberedStellaGatewayOrigin(siteBaseUrl)) return;
-  try {
-    const response = await fetchWithDeadline(
-      fetch,
-      `${normalizeStellaSiteUrl(siteBaseUrl)}${STELLA_MODELS_PATH}`,
-      { headers: { accept: "application/json" } },
-      { label: "Loading Stella's model catalog", timeoutMs: REQUEST_BUDGET_MS.lookup },
-    );
-    if (!response.ok) return;
-    const origin = ((await response.json()) as { gateway?: { origin?: unknown } }).gateway?.origin;
-    if (typeof origin === "string") rememberStellaGatewayOrigin(siteBaseUrl, origin);
-  } catch (error) {
-    logger.debug("one-shot.trial-gateway.failed", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
 };
 
 export const runOneShotCompletion = async (args: {
@@ -117,8 +92,6 @@ export const runOneShotCompletion = async (args: {
     request.agentType,
     request.fallbackAgentTypes,
   );
-  const trialSiteBaseUrl =
-    request.allowTrial && runtime.getDeviceSigner ? runtime.siteBaseUrl?.trim() || null : null;
   const site = {
     baseUrl: runtime.siteBaseUrl,
     getAuthToken: () => runtime.getAuthToken()?.trim() ?? null,
@@ -133,11 +106,7 @@ export const runOneShotCompletion = async (args: {
       (() => {
         throw new Error("Stella device signing is not configured.");
       }),
-    ...(trialSiteBaseUrl ? { trialBackendUrl: () => trialSiteBaseUrl } : {}),
   };
-  if (trialSiteBaseUrl && !runtime.getAuthToken()?.trim()) {
-    await learnTrialGatewayOrigin(trialSiteBaseUrl);
-  }
   const buildRoute = (modelName: string | undefined) =>
     resolveLlmRoute({
       stellaAppDir: runtime.stellaDataDir,
