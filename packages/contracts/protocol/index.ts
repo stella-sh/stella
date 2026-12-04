@@ -348,7 +348,6 @@ export type RuntimeOneShotCompletionRequest = {
   sessionIdleTtlMs?: number;
   images?: Array<{ data: string; mimeType: string }>;
   streamId?: string;
-  allowTrial?: boolean;
 };
 
 export type RuntimeOneShotDelta = { streamId: string; delta: string };

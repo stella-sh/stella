@@ -15,7 +15,6 @@ type OneShotRunner = {
     userText: string;
     maxOutputTokens?: number;
     streamId?: string;
-    allowTrial?: boolean;
   }): Promise<{ text: string }>;
   onOneShotDelta?(listener: (event: { streamId?: string; delta?: unknown }) => void): () => void;
 };
@@ -30,6 +29,7 @@ export type MeetingCaptureApiOptions = {
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
 
 export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => {
   const service = new MeetingsService({
@@ -53,7 +53,6 @@ export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => {
           systemPrompt,
           userText,
           maxOutputTokens: 8_000,
-          allowTrial: true,
           ...(streamId ? { streamId } : {}),
         });
         return text;
