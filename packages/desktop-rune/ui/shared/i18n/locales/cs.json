@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Vestavěné",
         "email": "E-mail",
-        "music": "Hudba",
-        "meetings": "Schůzky"
+        "music": "Hudba"
       }
     },
     "chat": {
@@ -4416,57 +4415,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustická",
       "cinematic": "Filmová"
-    }
-  },
-  "meetings": {
-    "title": "Schůzky",
-    "start": "Spustit nahrávání",
-    "starting": "Spouštím…",
-    "emptyTitle": "Poznámky, které se píšou samy",
-    "emptyBody": "Stella nahrává schůzku na tomto počítači, aniž by se do hovoru připojil bot. Průběžně si zapiš pár slov; až skončíš, udělá z nich a z přepisu přehledné poznámky.",
-    "today": "Dnes",
-    "yesterday": "Včera",
-    "minutes": "{count} min",
-    "untitled": "Schůzka",
-    "transcribing": "Přepisuji…",
-    "transcribeWaiting": "Přepis čeká na další pokus",
-    "writing": "Píšu poznámky…",
-    "notWritten": "Poznámky se nenapsaly",
-    "failedWithReason": "Poznámky se nenapsaly: {reason}",
-    "tryAgain": "Zkusit znovu",
-    "sourcesBoth": "Mikrofon a zvuk počítače",
-    "sourcesMic": "Jen mikrofon",
-    "sourcesSystem": "Jen zvuk počítače",
-    "pause": "Pozastavit",
-    "resume": "Pokračovat",
-    "paused": "Pozastaveno",
-    "stop": "Zastavit",
-    "notesLabel": "Poznámky ze schůzky",
-    "notesPlaceholder": "Piš si poznámky průběžně…",
-    "transcript": "Přepis",
-    "transcriptEmpty": "Slova se tu objevují, jak lidé mluví.",
-    "transcriptNone": "Nic se nepřepsalo.",
-    "you": "Ty",
-    "others": "Ostatní",
-    "yourNotes": "Tvoje poznámky",
-    "ownNotesPlaceholder": "Přidat poznámky",
-    "nothingHeard": "Na této schůzce nebylo nic slyšet.",
-    "askStella": "Zeptat se Stelly",
-    "askPrompt": "K mé schůzce „{title}“: ",
-    "more": "Další",
-    "rewrite": "Napsat poznámky znovu",
-    "copy": "Kopírovat poznámky",
-    "showFolder": "Zobrazit ve složce",
-    "delete": "Smazat schůzku",
-    "deleteConfirm": "Smazat tuto schůzku, její poznámky a přepis?",
-    "deleteAction": "Smazat",
-    "cancel": "Zrušit",
-    "error": {
-      "unavailable": "Nahrávání není na tomto počítači k dispozici.",
-      "noAudio": "Nepodařilo se nahrát mikrofon ani zvuk počítače.",
-      "noRecorder": "Nahrávání vyžaduje na tomto počítači PipeWire nebo PulseAudio.",
-      "needsPermission": "Stella potřebuje oprávnění k používání mikrofonu.",
-      "failed": "Nahrávání se nepodařilo spustit. Zkus to znovu."
     }
   }
 }

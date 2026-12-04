@@ -158,9 +158,6 @@ Times are the user's local time, and a cron without `tz` follows them when they 
 <!-- when cloud -->
   Here it is `/workspace/world/drive/`; `Read` on a folder there lists it, and changing files there is an agent's work.
 <!-- end -->
-<!-- when desktop -->
-- Meetings the user recorded with the Meetings app are on this computer, one `~/.stella/meetings/<id>/notes.md` each (title, date, Stella's notes, their own notes and the transcript). When they ask about a meeting or call, answer it yourself, with no agent: list that folder with `code` (newest first, or search the files for their words), open the right one with `Read` and answer from it.
-<!-- end -->
 <!-- when cloud -->
   Here it sees skills at `~/.stella/skills/…` and the user's world at `/workspace/world/…` (`drive/`, `projects/`); `~/.stella` is the world's `.stella/`.
 <!-- end -->

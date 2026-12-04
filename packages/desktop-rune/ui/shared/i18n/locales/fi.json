@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Sisäänrakennetut",
         "email": "Sähköposti",
-        "music": "Musiikki",
-        "meetings": "Kokoukset"
+        "music": "Musiikki"
       }
     },
     "chat": {
@@ -4300,57 +4299,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustinen",
       "cinematic": "Elokuvallinen"
-    }
-  },
-  "meetings": {
-    "title": "Kokoukset",
-    "start": "Aloita tallennus",
-    "starting": "Aloitetaan…",
-    "emptyTitle": "Muistiinpanot, jotka kirjoittavat itsensä",
-    "emptyBody": "Stella tallentaa kokouksen tällä tietokoneella, eikä puheluun liity bottia. Kirjoita muutama sana kokouksen aikana; kun lopetat, hän tekee niistä ja litteroinnista selkeät muistiinpanot.",
-    "today": "Tänään",
-    "yesterday": "Eilen",
-    "minutes": "{count} min",
-    "untitled": "Kokous",
-    "transcribing": "Litteroidaan…",
-    "transcribeWaiting": "Litterointi odottaa uutta yritystä",
-    "writing": "Kirjoitetaan muistiinpanoja…",
-    "notWritten": "Muistiinpanoja ei kirjoitettu",
-    "failedWithReason": "Muistiinpanoja ei kirjoitettu: {reason}",
-    "tryAgain": "Yritä uudelleen",
-    "sourcesBoth": "Mikrofoni ja tietokoneen ääni",
-    "sourcesMic": "Vain mikrofoni",
-    "sourcesSystem": "Vain tietokoneen ääni",
-    "pause": "Keskeytä",
-    "resume": "Jatka",
-    "paused": "Keskeytetty",
-    "stop": "Lopeta",
-    "notesLabel": "Kokousmuistiinpanot",
-    "notesPlaceholder": "Kirjoita muistiinpanoja kokouksen aikana…",
-    "transcript": "Litterointi",
-    "transcriptEmpty": "Puhe näkyy tässä sitä mukaa kuin ihmiset puhuvat.",
-    "transcriptNone": "Mitään ei litteroitu.",
-    "you": "Sinä",
-    "others": "Muut",
-    "yourNotes": "Omat muistiinpanot",
-    "ownNotesPlaceholder": "Lisää muistiinpanoja",
-    "nothingHeard": "Tässä kokouksessa ei kuulunut mitään.",
-    "askStella": "Kysy Stellalta",
-    "askPrompt": "Kokouksestani ”{title}”: ",
-    "more": "Lisää",
-    "rewrite": "Kirjoita muistiinpanot uudelleen",
-    "copy": "Kopioi muistiinpanot",
-    "showFolder": "Näytä kansiossa",
-    "delete": "Poista kokous",
-    "deleteConfirm": "Poistetaanko tämä kokous, sen muistiinpanot ja litterointi?",
-    "deleteAction": "Poista",
-    "cancel": "Peruuta",
-    "error": {
-      "unavailable": "Tallennus ei ole käytettävissä tällä tietokoneella.",
-      "noAudio": "Mikrofonia tai tietokoneen ääntä ei voitu tallentaa.",
-      "noRecorder": "Tallennus vaatii tälle tietokoneelle PipeWiren tai PulseAudion.",
-      "needsPermission": "Stella tarvitsee luvan käyttää mikrofonia.",
-      "failed": "Tallennus ei käynnistynyt. Yritä uudelleen."
     }
   }
 }

@@ -16,10 +16,9 @@ export const SIDEBAR_SECTION_META: Record<SidebarSection, SidebarSectionMeta> =
     updates: { label: "Updates", icon: Icons.stella.Download },
     email: { label: "Email", icon: Icons.stella.Mail },
     music: { label: "Music", icon: Icons.stella.Music },
-    meetings: { label: "Meetings", icon: Icons.stella.AudioLines },
     takeover: { label: "Sign in", icon: Icons.stella.Lock },
   };
 
 export const HOME_LAUNCHER_SECTIONS: ReadonlyArray<
   Exclude<SidebarSection, "home" | "takeover">
-> = ["files", "apps", "browser", "schedule", "email", "meetings", "music", "updates"];
+> = ["files", "apps", "browser", "schedule", "email", "music", "updates"];

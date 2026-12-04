@@ -29,8 +29,7 @@
       "builtIn": {
         "heading": "Wbudowane",
         "email": "E-mail",
-        "music": "Muzyka",
-        "meetings": "Spotkania"
+        "music": "Muzyka"
       }
     },
     "chat": {
@@ -4416,57 +4415,6 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustyczna",
       "cinematic": "Filmowa"
-    }
-  },
-  "meetings": {
-    "title": "Spotkania",
-    "start": "Rozpocznij nagrywanie",
-    "starting": "Uruchamianie…",
-    "emptyTitle": "Notatki, które piszą się same",
-    "emptyBody": "Stella nagrywa spotkanie na tym komputerze, bez żadnego bota dołączającego do rozmowy. Zapisuj na bieżąco kilka słów; gdy zakończysz, zamieni je razem z transkrypcją w przejrzyste notatki.",
-    "today": "Dzisiaj",
-    "yesterday": "Wczoraj",
-    "minutes": "{count} min",
-    "untitled": "Spotkanie",
-    "transcribing": "Transkrypcja…",
-    "transcribeWaiting": "Transkrypcja czeka na ponowną próbę",
-    "writing": "Pisanie notatek…",
-    "notWritten": "Notatki nie zostały napisane",
-    "failedWithReason": "Notatki nie zostały napisane: {reason}",
-    "tryAgain": "Spróbuj ponownie",
-    "sourcesBoth": "Mikrofon i dźwięk komputera",
-    "sourcesMic": "Tylko mikrofon",
-    "sourcesSystem": "Tylko dźwięk komputera",
-    "pause": "Wstrzymaj",
-    "resume": "Wznów",
-    "paused": "Wstrzymano",
-    "stop": "Zatrzymaj",
-    "notesLabel": "Notatki ze spotkania",
-    "notesPlaceholder": "Notuj na bieżąco…",
-    "transcript": "Transkrypcja",
-    "transcriptEmpty": "Słowa pojawiają się tutaj, gdy ludzie mówią.",
-    "transcriptNone": "Nic nie zostało przepisane.",
-    "you": "Ty",
-    "others": "Inni",
-    "yourNotes": "Twoje notatki",
-    "ownNotesPlaceholder": "Dodaj notatki",
-    "nothingHeard": "Na tym spotkaniu nic nie było słychać.",
-    "askStella": "Zapytaj Stellę",
-    "askPrompt": "O moim spotkaniu „{title}”: ",
-    "more": "Więcej",
-    "rewrite": "Napisz notatki od nowa",
-    "copy": "Kopiuj notatki",
-    "showFolder": "Pokaż w folderze",
-    "delete": "Usuń spotkanie",
-    "deleteConfirm": "Usunąć to spotkanie, jego notatki i transkrypcję?",
-    "deleteAction": "Usuń",
-    "cancel": "Anuluj",
-    "error": {
-      "unavailable": "Nagrywanie nie jest dostępne na tym komputerze.",
-      "noAudio": "Nie udało się nagrać ani mikrofonu, ani dźwięku komputera.",
-      "noRecorder": "Do nagrywania ten komputer potrzebuje PipeWire lub PulseAudio.",
-      "needsPermission": "Stella potrzebuje uprawnień do korzystania z mikrofonu.",
-      "failed": "Nie udało się rozpocząć nagrywania. Spróbuj ponownie."
     }
   }
 }
