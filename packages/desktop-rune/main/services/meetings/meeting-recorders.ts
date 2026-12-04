@@ -185,23 +185,7 @@ export class LinuxMeetingRecorder implements MeetingRecorder {
   }
 }
 
-type SegmentEntry = { stream?: string; file?: string; startedAtMs?: number; endedAtMs?: number };
-
-const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs: number | undefined): Int16Array => {
-  if (typeof endedAtMs !== "number" || endedAtMs <= startedAtMs) return pcm;
-  let excess = pcm.length - Math.ceil(((endedAtMs - startedAtMs) * RATE) / 1000);
-  if (excess < RATE / 4) return pcm;
-  const out = new Int16Array(pcm.length);
-  let kept = 0;
-  for (const sample of pcm) {
-    if (sample === 0 && excess > 0) {
-      excess--;
-      continue;
-    }
-    out[kept++] = sample;
-  }
-  return out.subarray(0, kept);
-};
+type SegmentEntry = { stream?: string; file?: string; startedAtMs?: number };
 
 export class HelperMeetingRecorder implements MeetingRecorder {
   private controller: MeetingCaptureController;
@@ -241,8 +225,9 @@ export class HelperMeetingRecorder implements MeetingRecorder {
   async stop(): Promise<void> {
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
-    await this.controller.stop().catch(() => null);
-    await this.controller.shutdown().catch(() => undefined);
+    const result = await this.controller.stop().catch(() => null);
+    // A stop that didn't confirm ends the helper itself, so it can't go on recording.
+    if (!result?.ok) await this.controller.shutdown().catch(() => undefined);
     this.drain();
     await this.reading;
   }
@@ -272,7 +257,7 @@ export class HelperMeetingRecorder implements MeetingRecorder {
       const bytes = await fs.readFile(file).catch(() => null);
       if (!bytes) continue;
       const wav = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      if (wav && wav.samples.length > 0) this.sink.audio(stream, withoutBorrowedSilence(toMono16k(wav), entry.startedAtMs, entry.endedAtMs), entry.startedAtMs);
+      if (wav && wav.samples.length > 0) this.sink.audio(stream, toMono16k(wav), entry.startedAtMs);
       await fs.rm(file, { force: true }).catch(() => undefined);
     }
   }
