@@ -292,8 +292,6 @@ public:
         if (sampleRate == 0) {
             sampleRate = sr;
             channels = ch;
-            streamStartMs_ = now;
-            totalFrames_ = 0;
         }
 
         if (current_ && now - current_->startedAtMs >= (int64_t)segmentSeconds * 1000) {
@@ -303,26 +301,27 @@ public:
             std::wstring file = dir + L"\\seg-" + std::to_wstring(index_) + L"-" +
                                 std::to_wstring((long long)now) + L".wav";
             current_.reset(new WavWriter(file, sr, ch, now));
+            segmentFrames_ = 0;
         }
         if (!current_) return;
 
         // WASAPI loopback delivers no packets while the system is silent, so the file
-        // is padded with silence to stay wall-clock aligned.
-        int64_t elapsedMs = now - streamStartMs_;
-        uint64_t expectedFrames = (uint64_t)((double)elapsedMs * (double)sampleRate / 1000.0);
-        if (expectedFrames > totalFrames_) {
-            uint64_t deficit = expectedFrames - totalFrames_;
-            uint64_t minPad = sampleRate / 50;
-            uint64_t maxPad = (uint64_t)sampleRate * 5;
-            if (deficit >= minPad) {
-                if (deficit > maxPad) deficit = maxPad;
+        // is padded with silence to stay wall-clock aligned. The clock is the segment's
+        // own: time from before it opened (a quiet stretch across the last segment's
+        // end, or a pause) belongs to no file, and padding it here would put everything
+        // in this segment that much later than it was heard.
+        int64_t elapsedMs = now - current_->startedAtMs;
+        uint64_t expectedFrames = elapsedMs > 0 ? (uint64_t)((double)elapsedMs * (double)sampleRate / 1000.0) : 0;
+        if (expectedFrames > segmentFrames_) {
+            uint64_t deficit = expectedFrames - segmentFrames_;
+            if (deficit >= sampleRate / 50) {
                 current_->appendSilenceFrames((uint32_t)deficit);
-                totalFrames_ += deficit;
+                segmentFrames_ += deficit;
             }
         }
 
         current_->appendSamples(samples, count);
-        totalFrames_ += count / (channels == 0 ? 1 : channels);
+        segmentFrames_ += count / (channels == 0 ? 1 : channels);
     }
 
     void finalizeCurrent(int64_t endedAtMs)
@@ -351,8 +350,7 @@ public:
 private:
     std::unique_ptr<WavWriter> current_;
     int index_ = 0;
-    int64_t streamStartMs_ = 0;
-    uint64_t totalFrames_ = 0;
+    uint64_t segmentFrames_ = 0;
 };
 
 struct CaptureFormat {
@@ -787,6 +785,32 @@ static BOOL WINAPI consoleCtrlHandler(DWORD)
     return FALSE; // allow default termination
 }
 
+// Stella starts the daemon with STELLA_PARENT_PID; when that process ends (a crash, a
+// forced quit) the recording is closed out and the daemon exits instead of recording on.
+static void watchParentExit()
+{
+    wchar_t raw[32] = {0};
+    DWORD len = GetEnvironmentVariableW(L"STELLA_PARENT_PID", raw, 32);
+    if (len == 0 || len >= 32) return;
+    unsigned long pid = wcstoul(raw, nullptr, 10);
+    if (pid == 0 || pid == GetCurrentProcessId()) return;
+    HANDLE parent = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+    if (!parent) {
+        // Already gone (or never ours to watch): only an ended process is a reason to quit.
+        if (GetLastError() == ERROR_INVALID_PARAMETER) {
+            daemonCleanup();
+            ExitProcess(0);
+        }
+        return;
+    }
+    std::thread([parent]() {
+        WaitForSingleObject(parent, INFINITE);
+        CloseHandle(parent);
+        daemonCleanup();
+        ExitProcess(0);
+    }).detach();
+}
+
 static int runDaemon(const MeetingPaths& paths, int defaultSegmentSeconds)
 {
     ensureDirW(paths.stateDir());
@@ -804,6 +828,7 @@ static int runDaemon(const MeetingPaths& paths, int defaultSegmentSeconds)
     writeFileW(paths.statePath(), recorder.stateJson(true));
 
     SetConsoleCtrlHandler(consoleCtrlHandler, TRUE);
+    watchParentExit();
 
     std::wstring pipeName = pipeNameForRoot(paths.root);
 
