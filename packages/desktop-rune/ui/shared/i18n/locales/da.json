@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Indbyggede",
         "email": "E-mail",
-        "music": "Musik",
-        "meetings": "Møder"
+        "music": "Musik"
       },
       "sharedRun": {
         "title": "Kør “{title}”?",

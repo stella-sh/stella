@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Bawaan",
         "email": "Email",
-        "music": "Musik",
-        "meetings": "Rapat"
+        "music": "Musik"
       },
       "sharedRun": {
         "title": "Jalankan “{title}”?",

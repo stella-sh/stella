@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Ενσωματωμένες",
         "email": "Email",
-        "music": "Μουσική",
-        "meetings": "Συσκέψεις"
+        "music": "Μουσική"
       },
       "sharedRun": {
         "title": "Εκτέλεση του «{title}»;",

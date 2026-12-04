@@ -30,4 +30,4 @@ export const SIDEBAR_SECTION_META: Record<SidebarSection, SidebarSectionMeta> =
 
 export const HOME_LAUNCHER_SECTIONS: ReadonlyArray<
   Exclude<SidebarSection, "home" | "takeover">
-> = ["files", "apps", "browser", "schedule", "email", "meetings", "music", "updates"];
+> = ["files", "apps", "browser", "schedule", "email", "music", "updates"];

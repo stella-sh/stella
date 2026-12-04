@@ -39,8 +39,7 @@
       "builtIn": {
         "heading": "Beépített",
         "email": "E-mail",
-        "music": "Zene",
-        "meetings": "Megbeszélések"
+        "music": "Zene"
       },
       "sharedRun": {
         "title": "Futtatod: „{title}”?",
