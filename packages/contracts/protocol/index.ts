@@ -354,7 +354,6 @@ export type RuntimeOneShotCompletionRequest = {
   sessionIdleTtlMs?: number;
   images?: Array<{ data: string; mimeType: string }>;
   streamId?: string;
-  allowTrial?: boolean;
   requestId?: string;
 };
 
