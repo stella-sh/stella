@@ -1,92 +1,75 @@
 import { shell } from "../../host/platform/index.ts";
+import path from "node:path";
 import { promises as fs } from "node:fs";
 import type { MeetingCaptureController } from "../services/meeting-capture-controller.js";
-import { MeetingsService } from "../services/meetings/meetings-service.js";
-import type { MeetingLevels, MeetingsChanged } from "@stella/contracts/desktop/meetings";
-import { meetingLevels, meetingsChanged } from "./events.js";
-import { subscribe } from "./define.js";
-
-type WindowLike = Parameters<typeof meetingsChanged.broadcast>[0] extends Iterable<infer W> ? W : never;
-
-type OneShotRunner = {
-  runOneShotCompletion(request: {
-    agentType: string;
-    systemPrompt?: string;
-    userText: string;
-    maxOutputTokens?: number;
-    streamId?: string;
-  }): Promise<{ text: string }>;
-  onOneShotDelta?(listener: (event: { streamId?: string; delta?: unknown }) => void): () => void;
-};
+import { MeetingCaptureController as MeetingCaptureControllerCtor } from "../services/meeting-capture-controller.js";
+import type { MeetingStartResult, MeetingStatus, MeetingStopResult } from "@stella/contracts/desktop/desktop-types";
 
 export type MeetingCaptureApiOptions = {
   getStellaDataDir: () => string | null;
   getController: () => MeetingCaptureController | null;
   setController: (controller: MeetingCaptureController | null) => void;
-  getAllWindows: () => Iterable<WindowLike>;
-  getRunner: () => OneShotRunner | null;
-  setService: (service: MeetingsService) => void;
 };
 
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
+const ensureController = (
+  options: MeetingCaptureApiOptions,
+): MeetingCaptureController | null => {
+  const existing = options.getController();
+  if (existing) return existing;
+  const home = options.getStellaDataDir();
+  if (!home) return null;
+  const next = new MeetingCaptureControllerCtor(home);
+  options.setController(next);
+  return next;
+};
 
-
-export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => {
-  const service = new MeetingsService({
-    getStellaDataDir: options.getStellaDataDir,
-    broadcast: (event: MeetingsChanged) => meetingsChanged.broadcast(options.getAllWindows(), event),
-    broadcastLevels: (levels: MeetingLevels) => meetingLevels.broadcast(options.getAllWindows(), levels),
-    getCaptureController: options.getController,
-    setCaptureController: options.setController,
-    complete: async ({ systemPrompt, userText, onDelta }) => {
-      const runner = options.getRunner();
-      if (!runner) throw new Error("Stella isn't ready yet. Try again in a moment.");
-      const streamId = runner.onOneShotDelta ? `meeting-notes-${crypto.randomUUID()}` : undefined;
-      const stop = streamId
-        ? runner.onOneShotDelta!((event) => {
-            if (event?.streamId === streamId && typeof event.delta === "string") onDelta(event.delta);
-          })
-        : null;
-      try {
-        const { text } = await runner.runOneShotCompletion({
-          agentType: "general",
-          systemPrompt,
-          userText,
-          maxOutputTokens: 8_000,
-          ...(streamId ? { streamId } : {}),
-        });
-        return text;
-      } finally {
-        stop?.();
+export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => ({
+  meetings: {
+    status: async (): Promise<MeetingStatus> => {
+      const controller = ensureController(options);
+      if (!controller) {
+        return { available: false } as const;
       }
+      return await controller.status();
     },
-  });
-  options.setService(service);
-  return {
-    meetings: {
-      overview: () => service.overview(),
-      list: () => service.list(),
-      get: (payload: { id: string }) => service.get(text(payload?.id)),
-      start: () => service.start(),
-      pause: () => service.pause(),
-      resume: () => service.resume(),
-      stop: () => service.stop(),
-      setNotes: (payload: { id: string; notes: string }) => service.setNotes(text(payload?.id), text(payload?.notes)),
-      rename: (payload: { id: string; title: string }) => service.rename(text(payload?.id), text(payload?.title)),
-      remove: (payload: { id: string }) => service.remove(text(payload?.id)),
-      enhance: (payload: { id: string }) => service.enhance(text(payload?.id)),
-      nextPiece: () => service.nextPiece(),
-      pieceDone: (payload: { meetingId: string; pieceId: string; text: string }) => service.pieceDone(text(payload?.meetingId), text(payload?.pieceId), text(payload?.text)),
-      pieceFailed: (payload: { meetingId: string; pieceId: string; message: string }) => service.pieceFailed(text(payload?.meetingId), text(payload?.pieceId), text(payload?.message)),
-      openFolder: async (payload?: { id?: string }) => {
-        const dir = service.folderOf(payload?.id ? text(payload.id) : undefined);
-        if (!dir) return { ok: false } as const;
-        await fs.mkdir(dir, { recursive: true }).catch(() => undefined);
-        shell.openPath(dir);
-        return { ok: true } as const;
-      },
-      onChanged: subscribe(meetingsChanged),
-      onLevels: subscribe(meetingLevels),
+    start: async (payload?: { sessionId?: string; segmentSeconds?: number }): Promise<MeetingStartResult> => {
+      const controller = ensureController(options);
+      if (!controller) {
+        return { ok: false, reason: "no-stella-home" } as const;
+      }
+      return await controller.start({
+        sessionId: payload?.sessionId,
+        segmentSeconds: payload?.segmentSeconds,
+      });
     },
-  };
-};
+    pause: async () => {
+      const controller = ensureController(options);
+      if (!controller) return { ok: false } as const;
+      return { ok: await controller.pause() } as const;
+    },
+    resume: async () => {
+      const controller = ensureController(options);
+      if (!controller) return { ok: false } as const;
+      return { ok: await controller.resume() } as const;
+    },
+    stop: async (): Promise<MeetingStopResult> => {
+      const controller = ensureController(options);
+      if (!controller) {
+        return { ok: false, reason: "no-stella-home" } as const;
+      }
+      return await controller.stop();
+    },
+    openFolder: async (payload?: { sessionId?: string }) => {
+      const home = options.getStellaDataDir();
+      if (!home) return { ok: false } as const;
+      const dir = payload?.sessionId
+        ? path.join(home, "meetings", payload.sessionId)
+        : path.join(home, "meetings");
+      try {
+        await fs.mkdir(dir, { recursive: true });
+      } catch {}
+      shell.openPath(dir);
+      return { ok: true } as const;
+    },
+  },
+});

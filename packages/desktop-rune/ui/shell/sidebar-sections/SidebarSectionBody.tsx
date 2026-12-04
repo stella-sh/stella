@@ -9,7 +9,6 @@ import { UpdatesSection } from "./UpdatesSection";
 import { EmailSection } from "./EmailSection";
 import { MusicSection } from "./MusicSection";
 import { ScheduleSection } from "./ScheduleSection";
-import { MeetingsSection } from "./MeetingsSection";
 import { FilesSection } from "./FilesSection";
 import { CloudBrowserTakeoverSection } from "./CloudBrowserTakeoverSection";
 import { TopInsetContext, useTopInset } from "../top-inset";
@@ -34,7 +33,6 @@ const renderBrowserSection = () => (
   </BelowGlass>
 );
 const renderUpdatesSection = () => <UpdatesSection />;
-const renderMeetingsSection = () => <MeetingsSection />;
 
 export const SidebarSectionBody = memo(function SidebarSectionBody() {
   const tabs = useSidebarOpenTabs();
@@ -89,9 +87,6 @@ export const SidebarSectionBody = memo(function SidebarSectionBody() {
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-music" active={musicActive} layered>
         <DeferredDisplayContent render={renderMusicSection} />
-      </RetainedSurface>
-      <RetainedSurface id="sidebar-section-meetings" active={activeSection === "meetings"} layered>
-        <DeferredDisplayContent render={renderMeetingsSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-schedule" active={scheduleActive} layered freeze>
         <DeferredDisplayContent render={renderScheduleSection} />

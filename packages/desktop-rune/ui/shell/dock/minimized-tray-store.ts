@@ -55,7 +55,6 @@ export const categoryOfDisplayTab = (tab: DisplayTab): DockCategory => {
 export const categoryOfSection = (section: SidebarSection): DockCategory => {
   switch (section) {
     case "apps":
-    case "meetings":
     case "music":
       return "apps";
     case "browser":
