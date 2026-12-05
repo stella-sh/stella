@@ -1,5 +1,13 @@
 import { BackendRequestError, noteFreshTokenTime } from "@stella/contracts/backend/client";
 import { serverNow } from "@stella/contracts/server-clock";
+import {
+  DESKTOP_AUTH_STORAGE_SCOPE as AUTH_STORAGE_SCOPE,
+  DESKTOP_AUTH_STORAGE_FILE as AUTH_STORAGE_FILE,
+  DESKTOP_AUTH_TOKEN_KEY as BETTER_AUTH_TOKEN_STORAGE_KEY,
+  DESKTOP_AUTH_BACKEND_URL_KEY as BACKEND_URL_STORAGE_KEY,
+  DESKTOP_AUTH_ORIGIN,
+  DESKTOP_SERVER_ID_PATTERN as SERVER_ID_PATTERN,
+} from "@stella/contracts/desktop/auth-storage";
 import { app, powerMonitor, shell } from "../../host/platform/index.ts";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -66,16 +74,11 @@ const SESSION_REFRESH_RETRY_BASE_MS = 2_000;
 const SESSION_REFRESH_RETRY_MAX_MS = 60_000;
 const SESSION_REFRESH_RETRY_JITTER = 0.2;
 const RUNTIME_AUTH_REFRESH_BUDGET_MS = REQUEST_BUDGET_MS.call - 5_000;
-const AUTH_STORAGE_SCOPE = "desktop-better-auth-storage";
-const AUTH_STORAGE_FILE = "better-auth-storage.json";
 const ACCOUNT_HINT_FILE = "account-hint.json";
 const BETTER_AUTH_SESSION_DATA_STORAGE_KEY = "better-auth_session_data";
-const BETTER_AUTH_TOKEN_STORAGE_KEY = "better-auth_session_token";
 const AUTH_IDENTITY_INTENT_STORAGE_KEY = "auth_identity_intent";
-const BACKEND_URL_STORAGE_KEY = "backend_url";
 const AUTH_BASE_PATH = "/api/auth";
 const SESSION_STORAGE_KEYS = new Set([BETTER_AUTH_TOKEN_STORAGE_KEY, BETTER_AUTH_SESSION_DATA_STORAGE_KEY]);
-const SERVER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const launcherServerId = (): string | null => {
   const id = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() ?? "";
@@ -205,7 +208,6 @@ class ProtectedStorageUnavailableError extends Error {
   }
 }
 
-const DESKTOP_AUTH_ORIGIN = "http://127.0.0.1:57314";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const CHALLENGE_TIMEOUT_MS = 3 * 60_000;
 const TURNSTILE_TOKEN_MAX_LENGTH = 4096;

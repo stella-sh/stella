@@ -1,5 +1,4 @@
 import crypto, { generateKeyPairSync } from "node:crypto";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   deviceSignerForIdentity,
@@ -97,9 +96,6 @@ export const createHeadlessHostHandlers = (
       refusedFingerprint?: string;
     }) => {
       const logins = auth.credentialsDataDir ?? paths.stellaDataDirPath;
-      // Read only when saved: reading a missing profiles file writes a fresh one.
-      const savedChatGpt = () =>
-        existsSync(path.join(logins, "chatgpt_profiles.json"));
       if (request.operation === "list") {
         return {
           ok: true as const,
@@ -110,9 +106,7 @@ export const createHeadlessHostHandlers = (
             ...listLocalLlmOAuthCredentials(logins).map(
               ({ provider }) => provider,
             ),
-            ...(savedChatGpt() && hasUsableChatGptProfile(logins)
-              ? ["chatgpt"]
-              : []),
+            ...(hasUsableChatGptProfile(logins) ? ["chatgpt"] : []),
           ],
         };
       }
@@ -124,12 +118,10 @@ export const createHeadlessHostHandlers = (
           request.kind === "api-key"
             ? getLocalLlmCredential(logins, request.provider ?? "")
             : request.provider === "chatgpt"
-              ? savedChatGpt()
-                ? await getChatGptAccessToken(logins, {
-                    forceRefresh: request.forceRefresh === true,
-                    refusedFingerprint: request.refusedFingerprint,
-                  })
-                : null
+              ? await getChatGptAccessToken(logins, {
+                  forceRefresh: request.forceRefresh === true,
+                  refusedFingerprint: request.refusedFingerprint,
+                })
               : await getLocalLlmOAuthApiKey(
                 logins,
                 request.provider ?? "",

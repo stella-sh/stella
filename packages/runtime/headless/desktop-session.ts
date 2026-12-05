@@ -2,33 +2,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { createOsCryptSafeStorage } from "@stella/node-shared/shared/os-crypt.js";
 import {
+  DESKTOP_AUTH_BACKEND_URL_KEY,
+  DESKTOP_AUTH_ORIGIN,
+  DESKTOP_AUTH_STORAGE_FILE,
+  DESKTOP_AUTH_STORAGE_SCOPE,
+  DESKTOP_AUTH_TOKEN_KEY,
+  DESKTOP_SERVER_ID_PATTERN,
+} from "@stella/contracts/desktop/auth-storage";
+import {
   protectValue,
   setProtectedStorageProviderOverride,
   unprotectValue,
 } from "@stella/node-shared/shared/protected-storage.js";
-
-// Mirrors packages/desktop-rune/main/services/auth-service.ts.
-const AUTH_STORAGE_SCOPE = "desktop-better-auth-storage";
-const AUTH_STORAGE_FILE = "better-auth-storage.json";
-const TOKEN_KEY = "better-auth_session_token";
-const BACKEND_URL_KEY = "backend_url";
-const DESKTOP_AUTH_ORIGIN = "http://127.0.0.1:57314";
-const SERVER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-export const useDesktopProtectedStorage = (userData: string, appName = "Stella"): void => {
-  setProtectedStorageProviderOverride(
-    createOsCryptSafeStorage({ getName: () => appName, getUserData: () => userData }),
-  );
-};
 
 export type DesktopSession =
   | { ok: true; backendUrl: string; authToken: string }
   | { ok: false; backendUrl: string | null; reason: "signed_out" | "rejected" | "unreachable" | "http" };
 
 const authFile = (userData: string, serverId: string | null) =>
-  serverId && SERVER_ID_PATTERN.test(serverId)
-    ? path.join(userData, "servers", serverId, AUTH_STORAGE_FILE)
-    : path.join(userData, AUTH_STORAGE_FILE);
+  serverId && DESKTOP_SERVER_ID_PATTERN.test(serverId)
+    ? path.join(userData, "servers", serverId, DESKTOP_AUTH_STORAGE_FILE)
+    : path.join(userData, DESKTOP_AUTH_STORAGE_FILE);
 
 const readStored = (file: string): Record<string, string> => {
   try {
@@ -41,20 +35,18 @@ const readStored = (file: string): Record<string, string> => {
   }
 };
 
-/** Needs useDesktopProtectedStorage first. */
-export const mintDesktopSessionToken = async (options: {
-  userData: string;
+const mintSessionToken = async (userData: string, options: {
   serverId?: string | null;
   backendUrl?: string | null;
 }): Promise<DesktopSession> => {
-  const file = authFile(options.userData, options.serverId ?? null);
+  const file = authFile(userData, options.serverId ?? null);
   const stored = readStored(file);
   const read = (key: string) => {
     const encoded = stored[key];
-    return encoded ? unprotectValue(AUTH_STORAGE_SCOPE, encoded)?.trim() || "" : "";
+    return encoded ? unprotectValue(DESKTOP_AUTH_STORAGE_SCOPE, encoded)?.trim() || "" : "";
   };
-  const bearer = read(TOKEN_KEY);
-  const backendUrl = (options.backendUrl?.trim() || read(BACKEND_URL_KEY)).replace(/\/+$/, "") || null;
+  const bearer = read(DESKTOP_AUTH_TOKEN_KEY);
+  const backendUrl = (options.backendUrl?.trim() || read(DESKTOP_AUTH_BACKEND_URL_KEY)).replace(/\/+$/, "") || null;
   if (!bearer || !backendUrl) return { ok: false, backendUrl, reason: "signed_out" };
   let response: Response;
   try {
@@ -73,7 +65,7 @@ export const mintDesktopSessionToken = async (options: {
   const rotated = response.headers.get("set-auth-token")?.trim();
   if (rotated && rotated !== bearer) {
     try {
-      const next = { ...stored, [TOKEN_KEY]: protectValue(AUTH_STORAGE_SCOPE, rotated) };
+      const next = { ...stored, [DESKTOP_AUTH_TOKEN_KEY]: protectValue(DESKTOP_AUTH_STORAGE_SCOPE, rotated) };
       const staging = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(staging, JSON.stringify(next, null, 2), { mode: 0o600 });
       fs.renameSync(staging, file);
@@ -84,4 +76,15 @@ export const mintDesktopSessionToken = async (options: {
   const body = (await response.json().catch(() => null)) as { token?: unknown } | null;
   const authToken = typeof body?.token === "string" ? body.token.trim() : "";
   return authToken ? { ok: true, backendUrl, authToken } : { ok: false, backendUrl, reason: "http" };
+};
+
+export type DesktopProfile = {
+  mintSessionToken: (options: { serverId?: string | null; backendUrl?: string | null }) => Promise<DesktopSession>;
+};
+
+export const openDesktopProfile = (userData: string, appName = "Stella"): DesktopProfile => {
+  setProtectedStorageProviderOverride(
+    createOsCryptSafeStorage({ getName: () => appName, getUserData: () => userData }),
+  );
+  return { mintSessionToken: (options) => mintSessionToken(userData, options) };
 };

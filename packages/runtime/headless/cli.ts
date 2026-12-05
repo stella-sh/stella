@@ -263,13 +263,10 @@ const main = async (): Promise<void> => {
   let backendUrl =
     options.backendUrl ?? readDesktopUiBackendUrl(paths.stellaAppDir);
   if (options.desktopUserData) {
-    const { useDesktopProtectedStorage, mintDesktopSessionToken } = await import(
-      "./desktop-session.js"
-    );
-    useDesktopProtectedStorage(options.desktopUserData);
+    const { openDesktopProfile } = await import("./desktop-session.js");
+    const desktop = openDesktopProfile(options.desktopUserData);
     if (!authToken) {
-      const session = await mintDesktopSessionToken({
-        userData: options.desktopUserData,
+      const session = await desktop.mintSessionToken({
         serverId: process.env.STELLA_LAUNCHER_SERVER_ID?.trim() || null,
         backendUrl: options.backendUrl,
       });
