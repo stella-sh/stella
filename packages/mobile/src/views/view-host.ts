@@ -19,7 +19,7 @@ import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, typ
 import { getBackendClient } from "../lib/backend";
 import { computerLink } from "../lib/p2p/link";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
-import { isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 import { routeViewOwners } from "@stella/views/owner-route";
 import type { ChatMessage, ChatViewRef } from "../types";
 import { nativeViewVm } from "./native-vm";
@@ -295,6 +295,8 @@ onViewsAccount(connectSync);
 
 /** The synced identity of a view in the open conversation, or null. */
 const chatViewId = (file: string, ref: ChatViewRef): string | null => {
+  // A reply's ```view block keeps its values per conversation, reply and block, as on the desktop.
+  if (isInlineViewPath(file)) return inlineViewStorageId(file);
   // A paired computer's chat names its views by its id here; their folder there has its id there.
   if (isRemoteConversationId(scope)) return syncedViewId(scope, ref.slug || viewSlugFromPath(file));
   const named = viewIdentityFromPath(file);
@@ -308,9 +310,10 @@ const refData = (ref: ChatViewRef, live: TimedViewData | null): TimedViewData | 
 /** A view's storage: synced when the conversation (or the view's own path) names it, else on the phone alone. */
 function viewStorage(file: string, ref: ChatViewRef): ViewStorage {
   const viewId = chatViewId(file, ref);
-  if (!viewId) return phoneStorage(file);
+  const legacy = inlineViewLegacyPath(file) ?? file;
+  if (!viewId) return phoneStorage(legacy);
   connectSync();
-  return sync.storage(viewId, () => legacyPhoneStorage(file));
+  return sync.storage(viewId, () => legacyPhoneStorage(legacy));
 }
 
 // ------------------------------------------------------------------ sessions
@@ -340,7 +343,9 @@ class Entry {
     this.storage = options.storage ?? viewStorage(file, ref);
     // A preview runs on the data it was given; a live view follows the account's live data.
     const viewId = options.viewId === undefined ? chatViewId(file, ref) : options.viewId;
-    if (viewId) this.live = liveData.current(viewId);
+    // An inline block has no live data of its own; its id only names its storage.
+    const liveId = isInlineViewPath(file) ? null : viewId;
+    if (liveId) this.live = liveData.current(liveId);
     this.data = refData(ref, this.live)?.data ?? null;
     this.session = new ViewSession({
       id: file,
@@ -360,8 +365,8 @@ class Entry {
         if (__DEV__ || log.level === "error") console.log(`[view ${viewFileName(file)}] ${log.level}: ${log.text}`);
       },
     });
-    if (viewId) {
-      this.liveOff = liveData.watch(viewId, (live) => {
+    if (liveId) {
+      this.liveOff = liveData.watch(liveId, (live) => {
         this.live = live;
         this.applyData();
       });
