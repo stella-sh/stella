@@ -1,5 +1,3 @@
-import { parseRemoteConversationId } from "./p2p.js";
-
 // Inline Stella Views in a reply: a fenced ```view block in an assistant message is a small view
 // drawn natively inside the reply's bubble, among its prose, instead of a card of its own.
 //
@@ -135,16 +133,18 @@ const slugOf = (title: string): string =>
     .replace(/^-+|-+$/gu, "")
     .slice(0, 40) || "widget";
 
-const shortHash = (value: string): string => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
+const fnv = (value: string, seed: number, prime: number): number => {
+  let h = seed;
+  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), prime);
+  return h >>> 0;
 };
+const DIGEST_HALF = 7;
+const half = (h: number): string => h.toString(36).padStart(DIGEST_HALF, "0");
 
 const INLINE_VIEW_ROOT = "/stella-inline-views/";
 const NO_CONVERSATION = "-";
 const CONVERSATION_ID_RE = /^[\w.:-]{1,160}$/u;
-const INLINE_PATH_RE = /^\/stella-inline-views\/([\w.:-]{1,160})\/([0-9a-z]{1,8}-\d{1,4})\/[\w-]+\.view\.tsx$/u;
+const INLINE_PATH_RE = /^\/stella-inline-views\/([\w.:-]{1,160})\/([0-9a-z]{7})([0-9a-z]{7})-(\d{1,4})\/([\w-]+\.view\.tsx)$/u;
 
 /**
  * Where a views host keeps an inline view's run: a path no file is at, so the host runs the source
@@ -153,14 +153,20 @@ const INLINE_PATH_RE = /^\/stella-inline-views\/([\w.:-]{1,160})\/([0-9a-z]{1,8}
  */
 export const inlineViewPath = (conversationId: string | null, messageKey: string, index: number, title: string): string => {
   const conversation = conversationId && CONVERSATION_ID_RE.test(conversationId) ? conversationId : NO_CONVERSATION;
-  return `${INLINE_VIEW_ROOT}${conversation}/${shortHash(messageKey)}-${index}/${slugOf(title)}.view.tsx`;
+  const digest = half(fnv(messageKey, 0x811c9dc5, 0x01000193)) + half(fnv(messageKey, 0x9747b28c, 0x5bd1e995));
+  return `${INLINE_VIEW_ROOT}${conversation}/${digest}-${index}/${slugOf(title)}.view.tsx`;
 };
 
-/** The synced view-storage id (`<conversation>/<slug>`) for one block of one reply; a computer's chat seen from the phone shares its computer's id. */
+/** Synced view storage for one block of one reply (`<conversation>/inline.<message digest>-<block>`); a computer's chat on the phone keeps its tagged id, which the owner route maps to that computer. */
 export const inlineViewStorageId = (filePath: string): string | null => {
   const match = INLINE_PATH_RE.exec(filePath);
-  if (!match || match[1] === NO_CONVERSATION) return null;
-  return `${parseRemoteConversationId(match[1])?.conversationId ?? match[1]}/inline.${match[2]}`;
+  return match && match[1] !== NO_CONVERSATION ? `${match[1]}/inline.${match[2]}${match[3]}-${match[4]}` : null;
+};
+
+/** Where the same block kept its values before they were per conversation. */
+export const inlineViewLegacyPath = (filePath: string): string | null => {
+  const match = INLINE_PATH_RE.exec(filePath);
+  return match ? `${INLINE_VIEW_ROOT}${Number.parseInt(match[2]!, 36).toString(36)}-${match[4]}/${match[5]}` : null;
 };
 
 /**

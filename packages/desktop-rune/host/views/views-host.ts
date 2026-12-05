@@ -58,7 +58,7 @@ import { VIEW_ASK_IMAGE_LIMITS, VIEW_ASK_LIMITS, VIEW_SEND_TRIGGER, viewDrivePat
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../ui/shared/lib/stella-send-message";
 import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
-import { inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 
 type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
@@ -118,7 +118,7 @@ function engineVm(engine: Engine, on: On): ViewVm {
 }
 
 /** Where a view kept its storage before it synced: by its file's path (still used for a file no conversation names). */
-const legacyStorageFile = (filePath: string) => join(dataDir(), "views", `${basename(filePath).replace(/[^\w.-]+/gu, "_").slice(0, 60)}-${hash(filePath)}`, "storage.json");
+const legacyStorageFile = (viewPath: string, filePath = inlineViewLegacyPath(viewPath) ?? viewPath) => join(dataDir(), "views", `${basename(filePath).replace(/[^\w.-]+/gu, "_").slice(0, 60)}-${hash(filePath)}`, "storage.json");
 
 const readJsonFile = (file: string): unknown => {
   try {
