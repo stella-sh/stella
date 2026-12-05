@@ -11,11 +11,6 @@ export const AGENT_REPORT_RECEIPT_MAX_CHARS = 64;
 export const AGENT_REPORT_MAX_CHARS = 200_000;
 export const AGENT_REPORT_NOTE_MAX_CHARS = 1_000;
 
-/**
- * The result or error a rendered report carries: everything after its first `result: `/`error: ` line, less the
- * `routing: `/`presentation: `/`agent_state: ` lines that trail it. Only a run of such lines at the very end is a
- * footer; the same words inside the result (a quoted config, say) are part of it.
- */
 export const agentReportBody = (report: string): string | undefined => {
   const head = /\n(?:result|error): /.exec(report);
   if (!head) return undefined;
@@ -45,7 +40,6 @@ export const agentReportReceipt = (reportId: string): string =>
     ? reportId
     : `report:${fnv1a64(reportId)}:${reportId.length}`;
 
-/** A note about a report (`kind` a short prefix such as "note:late"), as an id that fits a receipt and never reads as a report's. */
 export const agentReportNoteId = (kind: string, reportId: string): string => {
   const plain = `${kind}:${reportId}`;
   return plain.length <= AGENT_REPORT_RECEIPT_MAX_CHARS ? plain : `${kind}:${fnv1a64(reportId)}:${reportId.length}`;
@@ -105,13 +99,8 @@ export type AgentReportViews = {
   };
 };
 
-/** The ledger event a task's View version makes (`conversations.publishView`), with `detail.slug`. */
 export const AGENT_VIEW_EVENT = "view_published";
 
-/**
- * Appended to an agent's message to Stella that comes with Views it wrote since its last one.
- * `presentation:` ends a report's body, so it never shows as part of the task's result.
- */
 export const withAgentViews = (text: string, slugs: readonly string[]): string => {
   if (slugs.length === 0) return text;
   const names = slugs.map((slug) => `"${slug}"`).join(", ");

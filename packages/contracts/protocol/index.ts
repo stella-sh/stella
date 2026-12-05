@@ -115,7 +115,6 @@ export const METHOD_NAMES = {
     "internal.worker.voice.orchestratorConfig",
   INTERNAL_WORKER_VOICE_EXECUTE_TOOL: "internal.worker.voice.executeTool",
   INTERNAL_WORKER_KILL_ALL_SHELLS: "internal.worker.killAllShells",
-  /** The upkeep choice changed on this computer: start or let go of a cleanup held for it. */
   INTERNAL_WORKER_UPKEEP_RESUME: "internal.worker.upkeep.resume",
   INTERNAL_WORKER_MCP_DEVICE_REQUEST: "internal.worker.mcp.deviceRequest",
   INTERNAL_WORKER_LOCAL_CHAT_GET_OR_CREATE_DEFAULT:
@@ -157,7 +156,6 @@ export const NOTIFICATION_NAMES = {
   SCHEDULE_UPDATED: "schedule.updated",
   MODEL_CATALOG_UPDATED: "modelCatalog.updated",
   ONE_SHOT_DELTA: "oneShot.delta",
-  /** This computer's upkeep choice changed in the runtime: a cleanup waits for the question, or an earlier answer carried over. */
   UPKEEP_CHOICE_CHANGED: "upkeep.choiceChanged",
 } as const;
 
@@ -229,7 +227,6 @@ export type HostLlmCredentialsResult =
       email?: string;
       signedIn: boolean;
       unreachable?: "keychain";
-      /** The login's plan (Claude Code's subscriptionType) and seat tier, when known (contracts/claude-plan.ts). */
       plan?: string;
       seatTier?: string;
     }
@@ -349,18 +346,11 @@ export type RuntimeOneShotCompletionRequest = {
   sessionKey?: string;
   closeSession?: boolean;
   sessionIdleTtlMs?: number;
-  /** Images the model looks at with `userText` (base64, PNG/JPEG/GIF/WebP). */
   images?: Array<{ data: string; mimeType: string }>;
-  /** Streams the reply as it is written: each delta goes out as `NOTIFICATION_NAMES.ONE_SHOT_DELTA` with this id. */
   streamId?: string;
-  /**
-   * Signed out with no AI chosen, run on this device's free Stella trial (as signed-out chat does)
-   * instead of failing for want of a route. For a completion the person asked for themselves.
-   */
   allowTrial?: boolean;
 };
 
-/** A piece of a streaming one-shot completion's reply (`RuntimeOneShotCompletionRequest.streamId`). */
 export type RuntimeOneShotDelta = { streamId: string; delta: string };
 
 export type RuntimeOneShotCompletionResult = {
@@ -412,7 +402,6 @@ export type RuntimeLocalAgentRequest = {
   requestedModel?: string;
   attachments?: RuntimeAttachmentRef[];
   inputId?: string;
-  /** A built-in upkeep task: it runs only on the user's own plan, never on a Stella model. */
   ownPlan?: true;
 };
 
@@ -433,7 +422,6 @@ export type RuntimeLocalAgentMessageRequest = {
 export type RuntimeLocalAgentStopRequest = {
   threadId: string;
   ownerGeneration: string;
-  /** The cloud's id for this stop: the stops it sends on are named from it. */
   commandId?: string;
 };
 

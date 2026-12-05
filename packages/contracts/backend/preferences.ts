@@ -51,19 +51,11 @@ export type Preferences = {
   locale: PreferenceLocale | null;
   preferredBrowser: PreferredBrowser | null;
   telemetryEnabled: boolean;
-  /**
-   * Whether anyone ever set `telemetryEnabled` on this account; unset reads as on but isn't a choice to
-   * copy onto a computer. Older servers leave it out: then an "off" still counts, but an "on" may be only
-   * the default and never turns a computer's telemetry back on.
-   */
   telemetrySet?: boolean;
-  /** Stella uses 7TV and BetterTTV emotes in place of emoji. Off unless turned on. */
   emotesEnabled: boolean;
-  /** Whether this account may turn Emotes on at all (allowlisted accounts only; the toggle hides when false). */
   emotesAvailable: boolean;
   supportAccessUntil: number | null;
   supportAccessLog: SupportAccessEntry[];
-  /** Built-in Computer cleanup and Memory upkeep (contracts/upkeep.ts); null until decided. Older servers leave it out. */
   backgroundUpkeep?: BackgroundUpkeepChoice | null;
 };
 
@@ -81,7 +73,6 @@ export type PreferenceCalls = {
       telemetryEnabled?: boolean;
       emotesEnabled?: boolean;
       backgroundUpkeep?: BackgroundUpkeepAnswer;
-      /** Write `backgroundUpkeep` only while the account hasn't decided (a computer's signed-out answer carried over). */
       backgroundUpkeepIfUndecided?: boolean;
     };
     result: Preferences;

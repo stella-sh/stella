@@ -98,16 +98,12 @@ export const gatewayModelResolutionRevision = async (
 export type GatewaySessionCapabilityRequest = {
   turnstileToken?: string;
   deviceKey: GatewayDeviceKeyProof;
-  /** The computer's hashed OS machine id (`isAnonTrialMachine`): Free's one allowance per computer survives reinstalls by it. */
   machine?: string;
-  /** Grant at least this much when the allowance allows (a request's `requiredMicroCents`). */
   minimumMicroCents?: number;
 };
 
-/** Bounds a client's grant hint: no single request needs more than this held. */
 export const GATEWAY_MINIMUM_GRANT_HINT_MAX_MICRO_CENTS = 100 * 100_000_000;
 
-/** The `requiredMicroCents` of a budget_exhausted error body, if it has one. */
 export const budgetRequiredMicroCents = (payload: unknown): number | undefined => {
   const error = (payload as { error?: { code?: unknown; quota?: { requiredMicroCents?: unknown } } } | null)
     ?.error;
@@ -165,9 +161,6 @@ export type GatewayErrorCode =
   | "model_revision_mismatch"
   | "stream_unsupported"
   | "budget_exhausted"
-  // The reply ran past its capability's budget after it was sent, and was
-  // charged for what the model produced. Unlike budget_exhausted (refused
-  // before anything ran), clients never resend it.
   | "reply_budget_spent"
   | "usage_limit"
   | "request_limit"
@@ -204,12 +197,6 @@ export type GatewayErrorBody = {
       scope: GatewayQuotaScope;
       resetAt?: number;
       retryAfterMs?: number;
-      /**
-       * budget_exhausted only: the least this one request needs held (its
-       * estimated input plus a minimum reply). A client re-mints asking for at
-       * least this much, so one large conversation isn't refused while the
-       * account's allowance could cover it.
-       */
       requiredMicroCents?: number;
     };
   };
@@ -251,7 +238,6 @@ export const GATEWAY_MAX_OUTPUT_TOKENS_BY_AUDIENCE: Readonly<
 
 export const GATEWAY_NETWORK_LIMITS = {
   free: {
-    /** Per network (hashed IP), not global: a household or office shares it. */
     relayPerDay: 120_000,
   },
 } as const;

@@ -123,9 +123,7 @@ export type SessionCapabilityRequest = {
   networkClass?: NetworkClass;
   turnstileToken?: string;
   deviceKeyHash: string;
-  /** The client's hashed OS machine id, when it sent one (see GatewaySessionCapabilityRequest). */
   machine?: string;
-  /** The client's hint: one of its requests needs at least this much held. */
   minimumMicroCents?: number;
 };
 
@@ -151,16 +149,12 @@ export type BillingControlRpc = {
   providerAccess(
     request: ProviderAccessRequest,
   ): Promise<BillingControlResult<ProviderAccessResponse>>;
-  /** Mails an operator alert from the gateway to the backend's alerts inbox. */
   operatorAlert(alert: GatewayOperatorAlert): Promise<{ sent: boolean }>;
 };
 
-/** An operations alert the gateway raises, such as a managed model that stays unavailable. */
 export type GatewayOperatorAlert = {
-  /** Stable kind, e.g. `managed_route_unavailable` or `managed_route_recovered`. */
   kind: string;
   subject: string;
-  /** Plain-text paragraphs separated by blank lines. */
   text: string;
 };
 

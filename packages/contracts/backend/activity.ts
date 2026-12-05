@@ -1,35 +1,19 @@
-// A conversation's activity: what each running task is doing (a line and a trace of its actions over
-// the last minutes), read off the task's own calls by the host it runs on, and what the account knows
-// of those tasks. The owner store keeps the traces per conversation (`activity.*`) and every device
-// watches `activity.get`. Everything here is pure so the server, the clients and the hosts agree on it.
-
-/** A trace counts a task's actions per slot of this length… */
 export const TRACE_SLOT_MS = 20_000;
-/** …and keeps this many slots, the newest last: twelve minutes. */
 export const TRACE_SLOTS = 36;
 export const TRACE_LIMITS = { maxLineChars: 120, maxTimesPerCall: 400 } as const;
 
-/** A running task as its row shows it. */
 export type TaskTrace = {
-  /** What it's doing: its own words before its latest calls, else what those calls do. */
   line?: string;
-  /** When `line` was set. */
   lineAt?: number;
-  /** Its actions per `TRACE_SLOT_MS`, oldest first; the newest slot is the one holding `at`. */
   acts: number[];
-  /** The newest slot's start. */
   at: number;
 };
 
-/** A task's state, as the activity list needs it. */
 export type ActivityTaskStatus = {
   status: "running" | "waiting" | "completed" | "failed" | "canceled";
   title?: string;
-  /** The first line of its report, when finished. */
   result?: string;
-  /** When it finished. */
   finishedAt?: number;
-  /** When it last reported, even if it has started on more since. */
   reportedAt?: number;
 };
 
@@ -41,19 +25,13 @@ export type ActivitySnapshot = {
   items: readonly never[];
   /** Always empty: the step checklists this held were replaced by `trace`. Apps from before read it. */
   steps: Record<string, never>;
-  /** What each task is doing (thread id). */
   trace: Record<string, TaskTrace>;
-  /** What the server knows of the tasks with traces; a device overlays its own. */
   tasks: Record<string, ActivityTaskStatus>;
 };
 
 /** What the removed board's call answers apps from before its removal: nothing is kept. */
 export type LegacyBoardOpResult = { id?: string; ok: false; error: string };
 
-/**
- * What a host sends after a task's model responses: its newest line and when the line was read
- * (an older line arriving late never replaces a newer one), and when each new action began.
- */
 export type TraceUpdate = { line?: string; lineAt?: number; times: number[] };
 
 export type ActivityCalls = {
@@ -82,7 +60,6 @@ const FENCED_CODE_RE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\1[ \t]*(
 const ESCAPED_RE = /\\([!-/:-@[-`{-~])/gu;
 const ESCAPE_BASE = 0xe000;
 
-/** One line of markdown without its markup: block markers at its start, a table row's outer pipes. */
 const plainMarkdownLine = (line: string): string =>
   line
     .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/u, "")
@@ -94,13 +71,6 @@ const plainMarkdownLine = (line: string): string =>
     .replace(/^[ \t]*\|(.*)\|[ \t]*$/u, "$1")
     .replace(/[ \t]*\|[ \t]*/gu, (bar) => (bar.trim() === "|" ? " · " : bar));
 
-/**
- * Markdown as the plain words a one-line row shows: "**Fixed** the `build`, see [notes](…)" reads
- * "Fixed the build, see notes". Emphasis, code, links, images, headings, quotes, list markers, table
- * pipes and HTML tags go, and so do the markers a clip or a cut-off reply left unmatched; escaped
- * characters (`\*`) stay as written, and so does a lone `*` or `_` inside words (2*3, snake_case).
- * Lines join with spaces.
- */
 export const plainLine = (text: string): string => {
   const protectedText = text.replace(ESCAPED_RE, (_, char: string) => String.fromCharCode(ESCAPE_BASE + char.charCodeAt(0)));
   const lines = protectedText.replace(FENCED_CODE_RE, " ").replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gmu, "").split(/\r?\n/u).map(plainMarkdownLine);
@@ -125,10 +95,6 @@ export const plainLine = (text: string): string => {
     .trim();
 };
 
-/**
- * A trace with `times` (when each new action began) counted in. Times ahead of `now` count as now;
- * times before the kept window are dropped, and so are slots that fall out of it.
- */
 export const addTraceTimes = (trace: TaskTrace | undefined, times: readonly number[], now: number): Pick<TaskTrace, "acts" | "at"> => {
   const nowSlot = Math.floor(now / TRACE_SLOT_MS);
   const counts = new Map<number, number>();
@@ -146,7 +112,6 @@ export const addTraceTimes = (trace: TaskTrace | undefined, times: readonly numb
   }
   const last = Math.max(nowSlot, ...counts.keys());
   const acts = Array.from({ length: TRACE_SLOTS }, (_, index) => counts.get(last - TRACE_SLOTS + 1 + index) ?? 0);
-  // Leading quiet slots carry nothing a strip needs: a fresh task's trace starts at its first action.
   const firstBusy = acts.findIndex((count) => count > 0);
   return { acts: firstBusy < 0 ? [] : acts.slice(firstBusy), at: last * TRACE_SLOT_MS };
 };

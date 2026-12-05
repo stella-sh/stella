@@ -37,7 +37,6 @@ export const computerOnlyInCloudMessage = (provider: ComputerOnlyProviderId): st
   return `${name} models ("${provider}/<model>") run only on a computer signed in to ${name}, never in the cloud. Name a model that runs in the cloud, or start the task on that computer (its device_id as destination).`;
 };
 
-/** The same refusal for a person who picked the engine in a model picker and sent to the cloud. */
 export const computerOnlyEngineInCloudMessage = (provider: ComputerOnlyProviderId): string => {
   const name = getProviderDisplayName(provider);
   return `${name} models run only on a computer signed in to ${name}, not in Stella's cloud, so this message wasn't sent. Choose one of your computers in "Where Stella works", or pick a model that runs in the cloud.`;

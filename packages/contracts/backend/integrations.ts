@@ -134,10 +134,6 @@ export type IntegrationCalls = {
       id: string;
       action: string;
       input: Record<string, unknown>;
-      /**
-       * One id per intended effect: a repeat within `INTEGRATION_REQUEST_ID_HORIZON_MS` of its last try replays
-       * the recorded outcome (or `IntegrationRunAlreadyCompleted`) instead of acting again.
-       */
       requestId: string;
       account?: string;
     };
@@ -206,13 +202,8 @@ export type IntegrationViews = {
   };
 };
 
-/**
- * How long an integration request id is honoured after its last try. Within it a repeat never acts twice:
- * it replays the result, reports that the request already completed, or refuses while the outcome is unknown.
- */
 export const INTEGRATION_REQUEST_ID_HORIZON_MS = 30 * 24 * 60 * 60_000;
 
-/** The answer to a repeat of a request that already completed once its full result is no longer kept. */
 export type IntegrationRunAlreadyCompleted = {
   status: "already_completed";
   resultAvailable: false;

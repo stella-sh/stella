@@ -82,7 +82,6 @@ export const leaseBackendClient = (
   };
 };
 
-/** Disposes every leased BackendClient in this realm/generation (used on zero-restart host teardown). */
 export const disposeAllLeasedBackendClients = (): void => {
   for (const entry of entries.values()) {
     entry.tokens = [];

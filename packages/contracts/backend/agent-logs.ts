@@ -15,22 +15,9 @@ export type AgentLogCheckpoint = { summary: string; throughSeq: number };
 export const agentLogDeviceHolder = (deviceId: string): string => `device:${deviceId}`;
 export const AGENT_LOG_CLOUD_HOLDER = "cloud";
 
-/**
- * The largest record kept inline in the owner store's row, in UTF-16 code units (the
- * name predates that; it was never bytes). Servers before large records refuse a whole
- * append whose payloadJson is longer, so it is also the most an unknown server takes.
- */
 export const AGENT_LOG_RECORD_MAX_BYTES = 256 * 1024;
-/**
- * The largest record a current server stores as sent, in code units and in UTF-8 bytes.
- * One over the inline cap is kept whole as a private object beside the log (a one-record
- * cold segment) and read back in its place. 1 MiB because a cloud host that takes the
- * task over keeps each imported message in one SQLite row, which the platform caps at 2 MB.
- */
 export const AGENT_LOG_LARGE_RECORD_MAX_CHARS = 1024 * 1024;
-/** Body cap of `agentLogs.append` on servers before large records. */
 export const AGENT_LOG_LEGACY_APPEND_MAX_BODY_BYTES = 1024 * 1024;
-/** Fits a large record however it escapes (at most twice its bytes) beside a batch's envelope. */
 export const AGENT_LOG_APPEND_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const AGENT_LOG_APPEND_MAX_RECORDS = 200;
 export const AGENT_LOG_READ_MAX_RECORDS = 200;
@@ -38,17 +25,9 @@ export const AGENT_LOG_MOVED_REASON = "agent_log_moved";
 
 export type AgentLogCalls = {
   "agentLogs.append": {
-    /**
-     * `cwd`: the agent's working folder on the computer writing it, so a move by someone else can tell the agent and
-     * its starter which folder stayed behind. Servers before Dec 2026 refuse the field ("cwd is not allowed").
-     */
     args: { threadId: string; conversationId: string; holder: string; records: AgentLogRecordDraft[]; cwd?: string };
     result: { seqs: number[]; throughSeq: number };
   };
-  /**
-   * A history query (`history.search` / `history.read` args: `op`, `text`, `options`, `fromSeq`, `toSeq`) over one
-   * thread's log as last synced. `syncedAt` is when its newest record arrived; `holder` who writes it.
-   */
   "agentLogs.history": {
     args: { threadId: string; query: Record<string, unknown> };
     result: { result: unknown; holder?: string; syncedAt?: number };
@@ -65,20 +44,16 @@ export type AgentLogCalls = {
   };
 };
 
-/** How big one record's payloadJson may be: its length, its UTF-8 bytes, and its share of the append body once escaped. */
 export type AgentLogRecordLimit = { maxChars: number; maxBytes: number; maxWireBytes: number };
 
-/** Room left in an append body for the envelope (thread, conversation, holder, key, role). */
 const ENVELOPE_BYTES = 16 * 1024;
 
-/** A record every server stores inline, sent alone in a body every server accepts. */
 export const AGENT_LOG_INLINE_LIMIT: AgentLogRecordLimit = {
   maxChars: AGENT_LOG_RECORD_MAX_BYTES,
   maxBytes: AGENT_LOG_LARGE_RECORD_MAX_CHARS,
   maxWireBytes: AGENT_LOG_LEGACY_APPEND_MAX_BODY_BYTES - ENVELOPE_BYTES,
 };
 
-/** A record only a current server accepts, sent alone. */
 export const AGENT_LOG_LARGE_LIMIT: AgentLogRecordLimit = {
   maxChars: AGENT_LOG_LARGE_RECORD_MAX_CHARS,
   maxBytes: AGENT_LOG_LARGE_RECORD_MAX_CHARS,
@@ -99,7 +74,6 @@ const utf8Length = (text: string): number => {
   return bytes;
 };
 
-/** UTF-8 bytes `payloadJson` takes in an append body, where it is a JSON string inside JSON. */
 export const agentLogWireBytes = (payloadJson: string): number => utf8Length(JSON.stringify(payloadJson));
 
 export const agentLogRecordFits = (payloadJson: string, limit: AgentLogRecordLimit): boolean =>
@@ -110,7 +84,6 @@ export const agentLogRecordFits = (payloadJson: string, limit: AgentLogRecordLim
 const IMAGE_NOTE = "[an image, not synced]";
 const CUT_NOTE = "\n[cut: over the sync limit]";
 const OVER_NOTE = "[a message over the sync limit]";
-/** Fields a replay matches on; cutting them would break a call/result pair or the message's shape. */
 const KEPT_FIELDS = new Set([
   "type",
   "role",
@@ -144,11 +117,6 @@ const withoutImages = (message: unknown): unknown => {
   };
 };
 
-/**
- * A copy with every free-text string over `cap` cut and every list but `content` kept to
- * `items` entries. A part whose text was cut loses its provider signature, which would no
- * longer match it.
- */
 const shrunk = (value: unknown, cap: number, items: number, field?: string): unknown => {
   if (typeof value === "string") return value.length > cap && !(field && KEPT_FIELDS.has(field)) ? cut(value, cap) : value;
   if (Array.isArray(value)) return (field === "content" ? value : value.slice(0, items)).map((item) => shrunk(item, cap, items));
@@ -178,7 +146,6 @@ const longestString = (value: unknown): number => {
 const shortString = (value: unknown, fallback: string): string =>
   typeof value === "string" && value.length <= 512 ? value : fallback;
 
-/** The message's shape with its contents replaced by a note: role, ids and the calls it made, so pairs still match. */
 const skeletonOf = (message: unknown, withCalls: boolean): Json => {
   const source = isObject(message) ? message : {};
   const role = shortString(source.role, "user");
@@ -217,20 +184,12 @@ const skeletonOf = (message: unknown, withCalls: boolean): Json => {
   return { role, content: note, ...(timestamp !== undefined ? { timestamp } : {}) };
 };
 
-/**
- * One pi message as the payloadJson of an agent-log record, always within `limit`.
- * The whole message when it fits inline; past that its images are left out (they never go
- * to a large record); then, only past `limit`, its longest texts are cut, and as a last
- * resort it keeps its shape with a note in place of its contents.
- */
 export const agentLogMessageJson = (message: unknown, limit: AgentLogRecordLimit = AGENT_LOG_INLINE_LIMIT): string => {
   const whole = JSON.stringify(message);
   if (agentLogRecordFits(whole, AGENT_LOG_INLINE_LIMIT) && agentLogRecordFits(whole, limit)) return whole;
   const bare = withoutImages(message);
   const bareJson = bare === message ? whole : JSON.stringify(bare);
   if (agentLogRecordFits(bareJson, limit)) return bareJson;
-  // Cut every text to `cap`, lowering it by how far over the result still is, so the longest
-  // texts lose only what they must.
   let cap = longestString(bare);
   let items = 1_024;
   for (let pass = 0; pass < 40 && cap >= 64; pass += 1) {
@@ -251,10 +210,6 @@ export const agentLogMessageJson = (message: unknown, limit: AgentLogRecordLimit
   return JSON.stringify({ role: "user", content: [{ type: "text", text: OVER_NOTE }] });
 };
 
-/**
- * A record's payloadJson encoded elsewhere (an older computer, a cloud transcript), as it is
- * while it fits inline, else re-encoded within `limit` the way `agentLogMessageJson` does.
- */
 export const agentLogPayloadWithin = (payloadJson: string, role: AgentLogRole, limit: AgentLogRecordLimit): string => {
   if (agentLogRecordFits(payloadJson, AGENT_LOG_INLINE_LIMIT)) return payloadJson;
   let message: unknown;
@@ -266,7 +221,6 @@ export const agentLogPayloadWithin = (payloadJson: string, role: AgentLogRole, l
   return agentLogMessageJson(message, limit);
 };
 
-/** A checkpoint's payloadJson within `limit` (always inline: servers read checkpoints from the row), cutting its summary if needed. */
 export const agentLogCheckpointJson = (
   payload: AgentLogCheckpointPayload,
   limit: AgentLogRecordLimit = AGENT_LOG_INLINE_LIMIT,

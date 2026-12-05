@@ -35,11 +35,9 @@ export const DEVICE_REQUEST_LIMITS = {
   concurrentPerDevice: 4,
 } as const;
 
-/** A watch's check carries its script, its state and the event it runs on, so it may be larger than other requests. */
 export const deviceRequestParamsMaxBytes = (method: DeviceRequestMethod): number =>
   method === "schedules.check" ? 512 * 1024 : DEVICE_REQUEST_LIMITS.paramsBytes;
 
-/** On a relay's refusal that never reached the computer: whatever was asked did not start there. */
 export const DEVICE_REQUEST_NOT_SENT_HEADER = "x-stella-request-not-sent";
 
 export const deviceRequestStartTimeoutMs = (

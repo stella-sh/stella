@@ -14,10 +14,6 @@ export const dispatchPath = (dispatchId: string): string =>
   `${DISPATCH_SUBMIT_PATH}/${encodeURIComponent(dispatchId)}`;
 export const dispatchCancelPath = (dispatchId: string): string =>
   `${dispatchPath(dispatchId)}/cancel`;
-/**
- * Settles a send whose submit may have reached the gate without its answer reaching the sender: the dispatch already
- * stored under the key, or a canceled record that keeps the key, so a submit arriving later is answered canceled.
- */
 export const dispatchKeyWithdrawPath = (idempotencyKey: string): string =>
   `${DISPATCH_SUBMIT_PATH}/keys/${encodeURIComponent(idempotencyKey)}/withdraw`;
 export type DispatchKeyWithdrawRequest = {
@@ -44,13 +40,9 @@ export type DeviceDestination = {
   remoteExecution: DeviceRemoteExecution;
   remoteExecutionAskedAt?: number;
   brainHome?: true;
-  /** When the user last picked it for Stella (`devices.setBrainHome`). */
   selectedAt?: number;
-  /** Connected, or within DEVICE_PRESENCE_RECONNECT_GRACE_MS of its connection dropping (then `reconnecting`). */
   online: boolean;
-  /** Its presence connection dropped a moment ago and it has until the grace ends to come back; work for it waits. */
   reconnecting?: true;
-  /** With `reconnecting`: it said it was restarting (an update), so it has DEVICE_PRESENCE_RESTART_GRACE_MS to come back. */
   updating?: true;
   presenceConnectionId?: string;
   availability?: DeviceAvailability;
@@ -194,27 +186,11 @@ export const TERMINAL_DISPATCH_STATES: readonly DispatchState[] = [
 ];
 
 export const DISPATCH_OFFER_WINDOW_MS = 4_000;
-/**
- * How long a computer whose presence connection dropped still counts as online ("reconnecting") before it is
- * offline. A computer redials within seconds after a network blip or an app restart; work aimed at it in that
- * window waits for it instead of being refused. Kept under the 30 s call budget, since a call can wait it out.
- */
 export const DEVICE_PRESENCE_RECONNECT_GRACE_MS = 20_000;
 export const DISPATCH_RECONNECT_GRACE_MS = DEVICE_PRESENCE_RECONNECT_GRACE_MS;
-/**
- * A computer that closes its presence connection with this code is restarting (an update going in, its runtime
- * reloading) and comes straight back: the backend keeps it as updating, online, for DEVICE_PRESENCE_RESTART_GRACE_MS
- * instead of the plain reconnect grace. Any other close is a plain drop.
- */
 export const DEVICE_PRESENCE_RESTART_CLOSE_CODE = 4010;
 export const DEVICE_PRESENCE_RESTART_CLOSE_REASON = "restarting";
-/** Bounds how long a computer that said it was restarting counts as online; past it, it is offline like any other. */
 export const DEVICE_PRESENCE_RESTART_GRACE_MS = 120_000;
-/**
- * A selected computer that is online (connected, ready, pinging) but slow to claim keeps its offer this
- * long after the send, re-offered every offer window: a busy desktop can take tens of seconds to answer,
- * and refusing it after one window dropped messages sent to a computer that was there all along.
- */
 export const DISPATCH_BUSY_COMPUTER_GRACE_MS = 120_000;
 export const DISPATCH_CLAIM_LEASE_MS = 30_000;
 export const DISPATCH_ACCEPTED_LEASE_MS = 120_000;
@@ -237,10 +213,7 @@ export type DispatchPayload = {
   model?: string;
   lineage?: AgentLineage;
   handoff?: true;
-  /** A chat the conversation placed on the computer holding it: the place's epoch it saw then. A computer that takes
-   * the chat over from that one names it, so a pick made since wins (see `PiBrainFailoverBasis`). */
   brainEpoch?: number;
-  /** `ownPlan`: a built-in upkeep task, which runs only on the user's own plan (capability `upkeep`). */
   scheduledAgent?: { description: string; ownPlan?: true };
 };
 
@@ -354,11 +327,6 @@ export type AgentStopDeviceOutcome =
   | "not_found"
   | "refused";
 
-/**
- * Everything a computer's subtree stop did, beside its outcome: how the agent it was asked of stood (stopped there, the
- * answer of where it had moved, or not known to have stopped), and every agent below it. `where` is absent for agents
- * that ran on that computer.
- */
 export type AgentStopDeviceReceipt = {
   root: "stopped" | "held" | "not_running" | "missed";
   where?: string;
@@ -379,13 +347,9 @@ export type DevicePresenceServerFrame =
       type: "connected";
       presenceSessionId: string;
       serverTimeMs: number;
-      /** Every change to a dispatch this device placed arrives as a `dispatch` frame. */
       dispatchUpdates?: true;
-      /** The device refreshes its sign-in with an `auth` frame on this connection instead of reconnecting. */
       reauth?: true;
-      /** The gate takes a `restarting` frame: however this connection then ends, the device reads as updating. */
       restartNotice?: true;
-      /** The gate takes a `return` frame for a chat this device took over for another computer and was refused. */
       returns?: true;
     }
   | { type: "auth.ok"; authExpiresAtMs: number }
@@ -450,16 +414,11 @@ export type DevicePresenceDeviceFrame =
       type: "proof";
       signature: string;
     }
-  /** A fresh sign-in token for this connection, sent before the current one expires (only when `connected.reauth`). */
   | { type: "auth"; token: string }
-  /** Stella here is restarting for an update and comes straight back (only when `connected.restartNotice`). */
   | { type: "restarting" }
   | { type: "availability"; availability: DeviceAvailability }
   | { type: "claim"; dispatchId: string; claimRequestId: string }
   | { type: "release"; dispatchId: string; reason?: string }
-  /** An accepted chat this device took over for its selected computer, handed back unstarted with its payload as the
-   * device accepted it, because the takeover was refused (that computer is back or only restarting). The gate offers
-   * it to that computer again under the same dispatch (only when `connected.returns`). */
   | { type: "return"; dispatchId: string; payload: unknown; reason?: string }
   | { type: "ack"; dispatchId: string }
   | {

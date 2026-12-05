@@ -158,12 +158,9 @@ export type OnDeviceDictationSetup = {
 export type OnDeviceDictationStatus =
   | {
       available: true;
-      /** `phonon`: Stella's own Phonon-2.5 model on Linux and Windows (engine/phonon); the others are Apple's. */
       engine: "analyzer" | "sfspeech" | "phonon";
       locale: string;
       locales: string[];
-      /** Phonon's model isn't on this computer yet: it's downloading (or waiting to retry, with `error`).
-       * A dictation can start anyway; it's transcribed once the model is here. */
       setup?: OnDeviceDictationSetup;
     }
   | {
@@ -178,7 +175,6 @@ export type OnDeviceTranscript = { text: string; words: TranscriptWord[] };
 
 export type DictationCaptureEvent = {
   captureId: string;
-  /** `signal`: the device delivered sound (a sample that isn't exactly zero), so the microphone works. */
   event: "live" | "signal" | "ended" | "failed";
   message?: string;
 };
@@ -187,11 +183,9 @@ export type DictationToggle = {
   startId?: string;
   action?: "toggle" | "start" | "stop" | "cancel";
   source?: "companion";
-  /** Started by "Hey Stella": the dictation sends on its closing phrase, and a long silence leaves a draft (contracts dictation-hands-free.ts). */
   handsFree?: boolean;
 };
 
-/** What "Hey Stella" starts: a voice conversation, or a hands-free dictation. */
 export type WakeWordAction = "voice" | "dictate";
 
 export type RuntimeAvailabilitySnapshot = {
@@ -262,9 +256,7 @@ export type LocalModelPreferences = {
   realtimeVoice: RealtimeVoicePreferences;
   memoryEnabled: boolean;
   memoryChoice: boolean | null;
-  /** Goes up with every write that changes these preferences, whoever makes it. */
   modelRevision: number;
-  /** When the model choice last changed (voice, memory, image and concurrency settings aside). */
   modelChangedAt: number;
 };
 

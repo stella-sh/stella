@@ -1,19 +1,10 @@
-/**
- * A live view whose value is a list of rows with an id can be sent as a change instead of in full: the rows that
- * changed or are new, the ids that left, and the rows that moved (each placed after the row it now follows, or
- * first). A client opts in per connection with `patch: 1` on its `sub` frames; one that doesn't gets every value
- * in full, as before.
- */
 export type LivePatch = {
-  /** The field that names each row. */
   key: string;
   set?: unknown[];
   del?: string[];
-  /** `[id, idItNowFollows | null]`, in the new order. New rows are always here. */
   move?: Array<[string, string | null]>;
 };
 
-/** What the server keeps of the list a client last got: ids in order and a hash of each row. */
 export type LiveRowsSnapshot = { keys: string[]; hashes: string[] };
 
 const keyOf = (row: unknown, key: string): string | null => {
@@ -22,7 +13,6 @@ const keyOf = (row: unknown, key: string): string | null => {
   return typeof value === "string" && value.length > 0 ? value : null;
 };
 
-/** Ids of a list in order, or null when a row has no id or two share one. */
 export const liveRowKeys = (rows: readonly unknown[], key: string): string[] | null => {
   const keys: string[] = [];
   const seen = new Set<string>();
@@ -35,7 +25,6 @@ export const liveRowKeys = (rows: readonly unknown[], key: string): string[] | n
   return keys;
 };
 
-/** Positions (into `values`) of a longest strictly increasing run, so everything else is what moved. */
 const longestIncreasing = (values: readonly number[]): Set<number> => {
   const tails: number[] = [];
   const previous = new Array<number>(values.length).fill(-1);
@@ -60,10 +49,6 @@ const longestIncreasing = (values: readonly number[]): Set<number> => {
   return kept;
 };
 
-/**
- * The change from `before` to `rows`, or null when there is none worth sending as a change (a full value is
- * then sent instead: rows without ids, or most of the list changed).
- */
 export const diffLiveRows = (
   before: LiveRowsSnapshot,
   rows: readonly unknown[],
@@ -81,7 +66,6 @@ export const diffLiveRows = (
   const deleted = new Set(del);
   const oldPosition = new Map<string, number>();
   before.keys.filter((id) => !deleted.has(id)).forEach((id, index) => oldPosition.set(id, index));
-  // Rows that were already there keep their place when they form the longest run still in the same order.
   const existing: number[] = [];
   const existingAt: number[] = [];
   after.keys.forEach((id, index) => {
@@ -97,7 +81,6 @@ export const diffLiveRows = (
     if (!stay.has(index)) move.push([id, index === 0 ? null : after.keys[index - 1]!]);
   });
   if (set.length === 0 && del.length === 0 && move.length === 0) return null;
-  // A change touching most of the list is no smaller than the list.
   if (set.length + move.length > Math.max(8, after.keys.length / 2)) return null;
   return {
     key,
@@ -107,7 +90,6 @@ export const diffLiveRows = (
   };
 };
 
-/** The list after `patch`, or null when it can't be applied to `value` (the caller then asks for it in full). */
 export const applyLivePatch = (value: unknown, patch: LivePatch): unknown[] | null => {
   if (!Array.isArray(value) || typeof patch.key !== "string") return null;
   const byId = new Map<string, unknown>();

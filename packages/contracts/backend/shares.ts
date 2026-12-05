@@ -6,14 +6,6 @@ export const SHARE_CANVAS_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export type ShareVisibility = "private" | "public";
 
-/**
- * Which page a canvas link shares, and the only thing a link is found or changed by: never a file's
- * name, which another page (another folder's, a paired computer's) can have too.
- * - `canvas:<slug>`: a canvas the html tool made, in the account's canvas namespace.
- * - `drive:<path>`: a page in the account's own Drive, by its full path.
- * - `peer:<computer tag>:<path>`: a page in a paired computer's own Drive.
- * - `local:<device id>:<path>`: a file on one computer, by its full path there.
- */
 export type ShareDocument =
   | { kind: "canvas"; slug: string }
   | { kind: "drive"; path: string }
@@ -71,9 +63,7 @@ export type ShareLink = {
   visibility?: ShareVisibility;
   canvas?: string | null;
   file?: string | null;
-  /** The Stella View it shares (`<conversationId>/<slug>`); its link always runs the view's newest version. */
   view?: string | null;
-  /** The page it shares (`shareDocumentId`); null on a link saved before links carried their page. */
   document?: string | null;
 };
 
@@ -93,10 +83,6 @@ export type ShareCalls = {
     args: { html: string; title?: string };
     result: PublishedShare;
   };
-  /**
-   * Saves a page's link by its `document` (`shareDocumentId`). Without one (only the html tool's own
-   * save of a canvas it made, by `canvas` slug) it never changes a link's visibility.
-   */
   "shares.save": {
     args: {
       canvas?: string;
@@ -107,7 +93,6 @@ export type ShareCalls = {
     };
     result: SavedCanvasShare;
   };
-  /** Publishes the account Drive page at `path`; its link is that path's (`document` must name it). */
   "shares.saveDriveDocument": {
     args: {
       canvas?: string;
@@ -118,7 +103,6 @@ export type ShareCalls = {
     };
     result: SavedDriveDocumentShare;
   };
-  /** A page's link changes only with the `document` it was saved for; a view's link and an unnamed one by slug. */
   "shares.setVisibility": {
     args: { slug: string; visibility: ShareVisibility; document?: string };
     result: SavedCanvasShare;
@@ -135,7 +119,6 @@ export type ShareCalls = {
     args: { slug: string };
     result: { revoked: true };
   };
-  /** Shares a Stella View (`<conversationId>/<slug>`, from the account's view index) at a `/c/` link. */
   "shares.saveView": {
     args: { viewId: string; visibility?: ShareVisibility };
     result: SavedCanvasShare;
@@ -146,7 +129,6 @@ export type ShareViews = {
   "shares.list": { args: Record<string, never>; result: ShareLink[] };
   /** Older clients' lookup by name: only a link saved before links carried their page, or the html tool's canvas of that slug. */
   "shares.canvas": { args: { canvas: string }; result: ShareLink | null };
-  /** The link saved for this page (`shareDocumentId`), or null. */
   "shares.document": { args: { document: string }; result: ShareLink | null };
   "shares.view": { args: { viewId: string }; result: ShareLink | null };
 };
