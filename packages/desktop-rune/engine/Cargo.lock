@@ -7107,6 +7107,7 @@ dependencies = [
  "rune-notify",
  "serde",
  "serde_json",
+ "stella-jsvm",
  "stella-p2p",
  "stella-phonon",
  "stella-wake",
@@ -7120,6 +7121,15 @@ dependencies = [
  "windows 0.62.2",
  "wry",
  "zbus",
+]
+
+[[package]]
+name = "stella-jsvm"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

@@ -1,0 +1,461 @@
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use crate::cache::BytecodeCache;
+use crate::value::{CxShared, Job, JsError, Module, Value};
+use crate::{Code, Failure, Vm, create_vm};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct FnId {
+    pub(crate) generation: u32,
+    pub(crate) slot: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct DeferredId {
+    pub(crate) generation: u32,
+    pub(crate) slot: u32,
+}
+
+pub enum Event<'a> {
+    /// An uncaught exception or unhandled rejection; the VM keeps running.
+    Error { error: &'a JsError, kind: &'static str },
+    /// The VM ran out of memory or hit a fatal error; a fresh VM replaces it.
+    Dead { reason: &'a str },
+    /// A fresh VM is installed (after `reload` or a death): boot code must be evaluated again.
+    Fresh { generation: u32 },
+    /// Restarts happened too often; the host stopped.
+    GaveUp { reason: &'a str },
+}
+
+pub type EventHook = Arc<dyn Fn(&HostHandle, Event<'_>) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Config {
+    pub name: String,
+    pub jit: bool,
+    pub jit_threshold: u32,
+    pub init_heap_mb: u32,
+    pub max_heap_mb: u32,
+    pub occupancy: f64,
+    pub cache_dir: Option<PathBuf>,
+    pub optimize: bool,
+    pub idle_gc_after: Option<Duration>,
+    pub modules: Vec<Arc<Module>>,
+    pub on_event: EventHook,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            name: "js".into(),
+            jit: cfg!(any(all(target_arch = "x86_64", unix), all(target_arch = "aarch64", target_os = "macos"))) && std::env::var_os("STELLA_JS_JIT").is_none_or(|v| v != "0"),
+            jit_threshold: 0,
+            init_heap_mb: 4,
+            max_heap_mb: 2048,
+            occupancy: 0.5,
+            cache_dir: None,
+            optimize: true,
+            idle_gc_after: Some(Duration::from_secs(10)),
+            modules: Vec::new(),
+            on_event: Arc::new(|_, e| match e {
+                Event::Error { error, kind } => eprintln!("[js] {kind}: {error}"),
+                Event::Dead { reason } => eprintln!("[js] the VM died: {reason}; starting a fresh one"),
+                Event::GaveUp { reason } => eprintln!("[js] the VM keeps dying ({reason}); giving up"),
+                Event::Fresh { .. } => {}
+            }),
+        }
+    }
+}
+
+pub(crate) enum Msg {
+    Eval { url: String, code: EvalCode },
+    Call(FnId, Vec<Value>),
+    Settle(DeferredId, Result<Value, String>),
+    Release(FnId),
+    Run(Box<dyn FnOnce(&mut Control) + Send>),
+    Collect,
+    Reload,
+    Stop,
+}
+
+pub(crate) enum EvalCode {
+    Source(Vec<u8>),
+    File(PathBuf),
+}
+
+pub struct Control<'a> {
+    vm: &'a mut dyn Vm,
+    pub(crate) cache: &'a Option<Arc<BytecodeCache>>,
+}
+
+impl Control<'_> {
+    pub fn heap(&mut self) -> crate::HeapStats {
+        self.vm.heap()
+    }
+    pub fn engine(&self) -> &'static str {
+        self.vm.engine()
+    }
+    /// Evaluates one unit (a T2c factory expression or any script) through the bytecode cache and
+    /// returns its completion value when that is a function.
+    pub fn load_unit(&mut self, key: Option<&str>, url: &str, code: &[u8]) -> Result<Option<FnId>, JsError> {
+        let optimize = true;
+        let vm = &mut *self.vm;
+        let r = match self.cache {
+            Some(cache) => cache.get_or_compile(key, code, |src| vm.compile(src, url, optimize)).and_then(|map| vm.eval(Code::Bytecode(map), url)),
+            None => vm.eval(Code::Source(code), url),
+        };
+        r.map_err(|f| match f {
+            Failure::Js(e) => e,
+            Failure::Oom(m) | Failure::Dead(m) => JsError::new(m),
+        })
+    }
+    pub fn call(&mut self, f: FnId, args: Vec<Value>) -> Result<(), JsError> {
+        self.vm.call(f, args).map_err(|f| match f {
+            Failure::Js(e) => e,
+            Failure::Oom(m) | Failure::Dead(m) => JsError::new(m),
+        })
+    }
+}
+
+struct Shared {
+    tx: Mutex<Option<Sender<Msg>>>,
+    generation: AtomicU32,
+    pool: OnceLock<Sender<(DeferredId, Job)>>,
+}
+
+#[derive(Clone)]
+pub struct HostHandle(Arc<Shared>);
+
+impl HostHandle {
+    pub(crate) fn send(&self, m: Msg) -> bool {
+        match self.0.tx.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            Some(tx) => tx.send(m).is_ok(),
+            None => false,
+        }
+    }
+    pub fn eval_source(&self, url: impl Into<String>, code: impl Into<Vec<u8>>) -> bool {
+        self.send(Msg::Eval { url: url.into(), code: EvalCode::Source(code.into()) })
+    }
+    pub fn eval_file(&self, path: impl Into<PathBuf>) -> bool {
+        let path = path.into();
+        self.send(Msg::Eval { url: path.to_string_lossy().into_owned(), code: EvalCode::File(path) })
+    }
+    pub fn run(&self, f: impl FnOnce(&mut Control) + Send + 'static) -> bool {
+        self.send(Msg::Run(Box::new(f)))
+    }
+    pub fn collect(&self) -> bool {
+        self.send(Msg::Collect)
+    }
+    pub fn reload(&self) -> bool {
+        self.send(Msg::Reload)
+    }
+    pub fn generation(&self) -> u32 {
+        self.0.generation.load(Ordering::Acquire)
+    }
+    pub(crate) fn spawn_blocking(&self, d: DeferredId, job: Job) {
+        let pool = self.0.pool.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<(DeferredId, Job)>();
+            let rx = Arc::new(Mutex::new(rx));
+            let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4));
+            for i in 0..workers {
+                let rx = rx.clone();
+                let host = self.clone();
+                let _ = std::thread::Builder::new().name(format!("js-task-{i}")).spawn(move || {
+                    loop {
+                        let next = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                        let Ok((d, job)) = next else { return };
+                        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| Err(JsError::new("native task panicked")));
+                        host.send(Msg::Settle(d, r.map_err(|e| e.message)));
+                    }
+                });
+            }
+            tx
+        });
+        let _ = pool.send((d, job));
+    }
+}
+
+pub struct Host {
+    handle: HostHandle,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Host {
+    pub fn start(config: Config) -> Result<Host, String> {
+        let (tx, rx) = mpsc::channel();
+        let handle = HostHandle(Arc::new(Shared { tx: Mutex::new(Some(tx)), generation: AtomicU32::new(0), pool: OnceLock::new() }));
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let h = handle.clone();
+        let thread = std::thread::Builder::new()
+            .name(format!("{}-js", config.name))
+            .stack_size(16 << 20)
+            .spawn(move || run(config, h, rx, ready_tx))
+            .map_err(|e| e.to_string())?;
+        ready_rx.recv().map_err(|_| "the JS thread exited during start".to_string())??;
+        Ok(Host { handle, thread: Some(thread) })
+    }
+    pub fn handle(&self) -> HostHandle {
+        self.handle.clone()
+    }
+    pub fn stop(mut self) {
+        self.shutdown();
+    }
+    fn shutdown(&mut self) {
+        self.handle.send(Msg::Stop);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        *self.handle.0.tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Wake {
+    deadline: Option<Instant>,
+    tick: bool,
+    pub(crate) sink: Option<FnId>,
+}
+
+thread_local! {
+    pub(crate) static WAKE: RefCell<Wake> = RefCell::new(Wake::default());
+    pub(crate) static EPOCH: Instant = Instant::now();
+}
+
+const SINK_TIMER: f64 = 1.0;
+const SINK_TICK: f64 = 2.0;
+
+const PRELUDE: &str = include_str!("prelude.js");
+
+fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<BytecodeCache>>) -> Module {
+    let report = on_event.clone();
+    let h2 = handle.clone();
+    Module::new("core")
+        .task("warmUnits", move |_, a| {
+            let cache = cache.clone().ok_or_else(|| JsError::new("no bytecode cache configured"))?;
+            let n = a.len() / 3;
+            let mut units = Vec::with_capacity(n);
+            for i in 0..n {
+                let source = if a.kind(i * 3 + 2) == "string" { a.string(i * 3 + 2)?.into_bytes() } else { a.bytes(i * 3 + 2)?.to_vec() };
+                units.push((a.opt_string(i * 3)?, a.string(i * 3 + 1)?, source));
+            }
+            Ok(Box::new(move || cache.warm(units).map(|n| Value::Number(n as f64))))
+        })
+        .sync("now", |_, _| Ok(Value::Number(EPOCH.with(|e| e.elapsed().as_secs_f64() * 1000.0))))
+        .sync("timeOrigin", |_, _| {
+            let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0;
+            Ok(Value::Number(since - EPOCH.with(|e| e.elapsed().as_secs_f64() * 1000.0)))
+        })
+        .sync("setTimer", |_, a| {
+            let ms = a.f64(0)?;
+            WAKE.with_borrow_mut(|w| w.deadline = (ms >= 0.0).then(|| Instant::now() + Duration::from_secs_f64(ms / 1000.0)));
+            Ok(Value::Undefined)
+        })
+        .sync("requestTick", |_, _| {
+            WAKE.with_borrow_mut(|w| w.tick = true);
+            Ok(Value::Undefined)
+        })
+        .sync("setLoopSink", |_, a| {
+            let f = a.function(0)?;
+            WAKE.with_borrow_mut(|w| w.sink = Some(f));
+            Ok(Value::Undefined)
+        })
+        .sync("print", |_, a| {
+            let level = a.string(0)?;
+            let text = a.string(1)?;
+            if level == "log" || level == "info" || level == "debug" {
+                println!("{text}");
+            } else {
+                eprintln!("{text}");
+            }
+            Ok(Value::Undefined)
+        })
+        .sync("reportError", move |_, a| {
+            let error = JsError { name: a.string(0)?, message: a.string(1)?, stack: a.opt_string(2)? };
+            let kind = if a.string(3).unwrap_or_default() == "unhandledrejection" { "unhandled rejection" } else { "uncaught exception" };
+            report(&h2, Event::Error { error: &error, kind });
+            Ok(Value::Undefined)
+        })
+}
+
+struct Restarts(Vec<Instant>);
+
+fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<Result<(), String>>) {
+    let cache = config.cache_dir.clone().map(|dir| Arc::new(BytecodeCache::new(dir, crate::engine_rev(), config.optimize)));
+    let core = Arc::new(core_module(config.on_event.clone(), handle.clone(), cache.clone()));
+    config.modules.insert(0, core);
+    let cx = CxShared { host: handle.clone() };
+    let fresh = |generation: u32| -> Result<Box<dyn Vm>, String> {
+        handle.0.generation.store(generation, Ordering::Release);
+        WAKE.with_borrow_mut(|w| *w = Wake::default());
+        let mut vm = create_vm(&config, generation, cache.clone())?;
+        vm.install(&config.modules, cx.clone()).map_err(describe)?;
+        vm.eval(Code::Source(PRELUDE.as_bytes()), "stella:prelude").map_err(describe)?;
+        Ok(vm)
+    };
+    let mut generation = 1;
+    let mut vm = match fresh(generation) {
+        Ok(vm) => {
+            let _ = ready.send(Ok(()));
+            vm
+        }
+        Err(e) => {
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+    (config.on_event)(&handle, Event::Fresh { generation });
+    let mut restarts = Restarts(Vec::new());
+    let mut last_work = Instant::now();
+    let mut collected_since_work = true;
+    loop {
+        let now = Instant::now();
+        let mut outcome: Result<(), Failure> = Ok(());
+        let (fire, sink) = WAKE.with_borrow_mut(|w| {
+            let timer = w.deadline.is_some_and(|d| d <= now);
+            if timer {
+                w.deadline = None;
+            }
+            let tick = std::mem::take(&mut w.tick);
+            ((timer, tick), w.sink)
+        });
+        if let Some(sink) = sink {
+            for (due, kind) in [(fire.1, SINK_TICK), (fire.0, SINK_TIMER)] {
+                if due && outcome.is_ok() {
+                    outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| vm.drain());
+                    last_work = Instant::now();
+                    collected_since_work = false;
+                }
+            }
+        }
+        if outcome.is_ok() {
+            let wait = WAKE.with_borrow(|w| if w.tick { Some(Duration::ZERO) } else { w.deadline.map(|at| at.saturating_duration_since(Instant::now())) });
+            let idle_gc = config.idle_gc_after.filter(|_| !collected_since_work).map(|after| (last_work + after).saturating_duration_since(Instant::now()));
+            let timeout = match (wait, idle_gc) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let msg = match timeout {
+                Some(t) => match rx.recv_timeout(t) {
+                    Ok(m) => Some(m),
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => Some(Msg::Stop),
+                },
+                None => Some(rx.recv().unwrap_or(Msg::Stop)),
+            };
+            let Some(msg) = msg else {
+                if !collected_since_work && config.idle_gc_after.is_some_and(|after| last_work.elapsed() >= after) {
+                    vm.collect();
+                    collected_since_work = true;
+                }
+                continue;
+            };
+            last_work = Instant::now();
+            collected_since_work = false;
+            outcome = match msg {
+                Msg::Stop => break,
+                Msg::Eval { url, code } => eval(&mut *vm, &cache, &url, code, config.optimize).and_then(|_| vm.drain()),
+                Msg::Call(f, args) if f.generation == generation => vm.call(f, args).and_then(|_| vm.drain()),
+                Msg::Call(..) => Ok(()),
+                Msg::Settle(d, r) if d.generation == generation => vm.settle(d, r).and_then(|_| vm.drain()),
+                Msg::Settle(..) => Ok(()),
+                Msg::Release(f) => {
+                    if f.generation == generation {
+                        vm.release(f);
+                    }
+                    Ok(())
+                }
+                Msg::Run(f) => {
+                    f(&mut Control { vm: &mut *vm, cache: &cache });
+                    vm.drain()
+                }
+                Msg::Collect => {
+                    vm.collect();
+                    collected_since_work = true;
+                    Ok(())
+                }
+                Msg::Reload => Err(Failure::Dead(String::new())),
+            };
+        }
+        match outcome {
+            Ok(()) => {}
+            Err(Failure::Js(e)) => (config.on_event)(&handle, Event::Error { error: &e, kind: "uncaught exception" }),
+            Err(Failure::Dead(reason)) | Err(Failure::Oom(reason)) if reason.is_empty() => {
+                vm.dispose(false);
+                generation += 1;
+                vm = match fresh(generation) {
+                    Ok(vm) => vm,
+                    Err(e) => {
+                        (config.on_event)(&handle, Event::GaveUp { reason: &e });
+                        return;
+                    }
+                };
+                (config.on_event)(&handle, Event::Fresh { generation });
+            }
+            Err(failure) => {
+                let (reason, leak) = match failure {
+                    Failure::Oom(r) => (r, false),
+                    Failure::Dead(r) => (r, true),
+                    Failure::Js(_) => unreachable!(),
+                };
+                (config.on_event)(&handle, Event::Dead { reason: &reason });
+                vm.dispose(leak);
+                restarts.0.retain(|t| t.elapsed() < Duration::from_secs(60));
+                restarts.0.push(Instant::now());
+                if restarts.0.len() > 3 {
+                    (config.on_event)(&handle, Event::GaveUp { reason: &reason });
+                    return;
+                }
+                generation += 1;
+                vm = match fresh(generation) {
+                    Ok(vm) => vm,
+                    Err(e) => {
+                        (config.on_event)(&handle, Event::GaveUp { reason: &e });
+                        return;
+                    }
+                };
+                (config.on_event)(&handle, Event::Fresh { generation });
+            }
+        }
+    }
+    vm.dispose(false);
+}
+
+fn describe(f: Failure) -> String {
+    match f {
+        Failure::Js(e) => e.to_string(),
+        Failure::Dead(r) | Failure::Oom(r) => r,
+    }
+}
+
+fn eval(vm: &mut dyn Vm, cache: &Option<Arc<BytecodeCache>>, url: &str, code: EvalCode, optimize: bool) -> Result<(), Failure> {
+    let bytes = match code {
+        EvalCode::Source(b) => b,
+        EvalCode::File(p) => {
+            if p.extension().is_some_and(|e| e == "hbc") {
+                let file = std::fs::File::open(&p).map_err(|e| Failure::Js(e.into()))?;
+                // SAFETY: bytecode files are written once (atomic rename) and never modified in place.
+                let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| Failure::Js(e.into()))?;
+                return vm.eval(Code::Bytecode(Arc::new(map)), url).map(|_| ());
+            }
+            std::fs::read(&p).map_err(|e| Failure::Js(e.into()))?
+        }
+    };
+    match cache {
+        Some(cache) => {
+            let map = cache.get_or_compile(None, &bytes, |src| vm.compile(src, url, optimize))?;
+            vm.eval(Code::Bytecode(map), url).map(|_| ())
+        }
+        None => vm.eval(Code::Source(&bytes), url).map(|_| ()),
+    }
+}

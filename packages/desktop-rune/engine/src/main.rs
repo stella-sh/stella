@@ -16,6 +16,7 @@ mod display_watch;
 mod engine;
 mod fx;
 mod input;
+mod js_host;
 mod keys;
 mod last_frame;
 #[cfg(target_os = "macos")]
@@ -71,7 +72,7 @@ use crate::windows::Win;
 struct Boot {
     rx: mpsc::Receiver<protocol::Msg>,
     to_host: Box<dyn std::io::Write + Send>,
-    child: Child,
+    child: Option<Child>,
     waker: Arc<Mutex<Option<Waker>>>,
 }
 
@@ -421,9 +422,14 @@ pub fn rune_root() -> String {
 
 fn spawn_ts() -> Boot {
     let root = rune_root();
+    #[cfg(feature = "hermes")]
+    if js_host::wanted() {
+        let (rx, to_host, waker) = js_host::boot(&root);
+        return Boot { rx, to_host, child: None, waker };
+    }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
-    let host = format!("{root}/host/main.tsx");
-    let exe = shared_exe(&root);
+    let host = js_host::entry_override().unwrap_or_else(|| format!("{root}/host/main.tsx"));
+    let exe = if js_host::entry_override().is_some() { None } else { shared_exe(&root) };
     let (child, from_host, to_host) = match exe.as_deref().map(|exe| spawn_host(&mut host_command(&root, &bun, &host, Some(exe)))) {
         Some(Ok(spawned)) => {
             if let Some(exe) = exe.clone() {
@@ -451,7 +457,7 @@ fn spawn_ts() -> Boot {
         trim::active();
         views::take_fast(ops)
     })).expect("bridge thread");
-    Boot { rx, to_host, child, waker }
+    Boot { rx, to_host, child: Some(child), waker }
 }
 
 static HOST_EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
@@ -618,7 +624,7 @@ fn main() {
     engine::set_out(boot.to_host);
     engine::with(|e| {
         e.rx = Some(boot.rx);
-        e.child = Some(boot.child);
+        e.child = boot.child;
         e.main_waker = boot.waker;
     });
     let env_size = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
@@ -691,7 +697,7 @@ fn main() {
     rune::url_schemes(schemes.split(',').map(str::trim).filter(|s| !s.is_empty()));
     let app = app.on_open_url(|_s: &mut Win, url: &str, _tx| engine::send(serde_json::json!({ "t": "open-url", "url": url })));
     let app = app.on_reopen(|s: &mut Win, visible, _tx| {
-        if !s.main || engine::read(|e| e.child.is_none()) {
+        if !s.main || (engine::read(|e| e.child.is_none()) && !js_host::active()) {
             return false;
         }
         engine::send(serde_json::json!({ "t": "reopen", "visible": visible }));
