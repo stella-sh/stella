@@ -264,3 +264,48 @@ pub fn trim_heap() {}
 pub fn kill_pid(pid: u32, sig: i32) {
     let _ = kill(pid as i32, if sig == 0 { 15 } else { sig });
 }
+
+/// A directory junction (mount-point reparse point) at `link` pointing to the absolute `target`.
+pub fn junction(target: &std::path::Path, link: &std::path::Path) -> io::Result<()> {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, OPEN_EXISTING};
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
+    const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    let target = target.to_string_lossy();
+    let target = target.strip_prefix(r"\\?\").unwrap_or(&target);
+    let substitute: Vec<u16> = format!(r"\??\{target}").encode_utf16().collect();
+    let print: Vec<u16> = target.encode_utf16().collect();
+    let names = (substitute.len() + print.len() + 2) * 2;
+    let mut buf: Vec<u8> = Vec::with_capacity(16 + names);
+    buf.extend(IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
+    buf.extend(((8 + names) as u16).to_le_bytes());
+    buf.extend(0u16.to_le_bytes());
+    buf.extend(0u16.to_le_bytes());
+    buf.extend(((substitute.len() * 2) as u16).to_le_bytes());
+    buf.extend((((substitute.len() + 1) * 2) as u16).to_le_bytes());
+    buf.extend(((print.len() * 2) as u16).to_le_bytes());
+    for c in substitute.iter().chain(&[0]).chain(print.iter()).chain(&[0]) {
+        buf.extend(c.to_le_bytes());
+    }
+    std::fs::create_dir(link)?;
+    let path = wide(&link.to_string_lossy());
+    // SAFETY: the handle is opened on the directory just created and closed below; buf is a complete REPARSE_DATA_BUFFER.
+    let result = unsafe {
+        let h = CreateFileW(path.as_ptr(), GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, std::ptr::null_mut());
+        if h == INVALID_HANDLE_VALUE {
+            Err(io::Error::last_os_error())
+        } else {
+            let mut returned = 0u32;
+            let ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf.as_ptr().cast(), buf.len() as u32, std::ptr::null_mut(), 0, &mut returned, std::ptr::null_mut());
+            let r = if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
+            CloseHandle(h);
+            r
+        }
+    };
+    if result.is_err() {
+        let _ = std::fs::remove_dir(link);
+    }
+    result
+}

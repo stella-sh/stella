@@ -25,6 +25,7 @@ pub mod markdown;
 pub mod image;
 #[cfg(feature = "intl")]
 pub mod intl;
+pub mod platform;
 pub mod glue;
 
 pub use glue::modules;
