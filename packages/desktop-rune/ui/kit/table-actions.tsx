@@ -202,7 +202,8 @@ export function useTableActions(id: string): { onTableAction: (a: TableAction) =
   const [copied, markCopied] = useCopied();
   const onTableAction = useCallback(
     (a: TableAction) => {
-      const table = { rows: a.rows, align: a.align };
+      // A phone keeps short cells on one line with no-break spaces and word joiners (`phoneTableSource`); copies get plain spaces.
+      const table = { rows: a.rows.map((r) => r.map((c) => c.replace(/\u00a0/g, " ").replace(/\u2060/g, ""))), align: a.align };
       if (a.action === "fullscreen") return setState({ table, menu: null, fullscreen: true });
       const kind = a.action === "download" ? "download" : "copy";
       if (!a.rect) return void (kind === "copy" ? copyTable(table, "md").then(markCopied) : downloadTable(table, "csv"));
