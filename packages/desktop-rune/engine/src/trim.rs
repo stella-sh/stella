@@ -1,6 +1,7 @@
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod imp {
     use std::ffi::CStr;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, Condvar, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
@@ -13,6 +14,25 @@ mod imp {
     const IDLE_FORDBLKS_THRESHOLD: usize = 2 << 20;
     const PRESSURE_FORDBLKS_THRESHOLD: usize = 512 << 10;
     const PRESSURE_SOME_AVG10_THRESHOLD: f64 = 5.0;
+    const COLD_PAGES_QUIET: Duration = Duration::from_secs(30);
+
+    static STARTED: OnceLock<Instant> = OnceLock::new();
+    static ACTIVE_AT_MS: AtomicU64 = AtomicU64::new(0);
+    static COLD_RELEASED_AT_MS: AtomicU64 = AtomicU64::new(u64::MAX);
+
+    fn ms_since_start() -> u64 {
+        STARTED.get_or_init(Instant::now).elapsed().as_millis() as u64
+    }
+
+    pub fn active() {
+        ACTIVE_AT_MS.store(ms_since_start(), Ordering::Relaxed);
+    }
+
+    fn cold_pages_due() -> Option<u64> {
+        let at = ACTIVE_AT_MS.load(Ordering::Relaxed);
+        let quiet = ms_since_start().saturating_sub(at) >= COLD_PAGES_QUIET.as_millis() as u64;
+        (quiet && COLD_RELEASED_AT_MS.load(Ordering::Relaxed) != at && super::cold_pages::enabled()).then_some(at)
+    }
 
     #[repr(C)]
     struct Mallinfo2 {
@@ -52,6 +72,10 @@ mod imp {
     ///   mmap/page-fault regression) while multi-MB blobs/images unmap immediately on free.
     /// - Return arena tops past 128 KiB.
     pub fn init() {
+        STARTED.get_or_init(Instant::now);
+        if let Some(root) = crate::launcher_root() {
+            wgpu::hal::vulkan::pipeline_store::set_file(root.join("cache").join("gpu-pipelines.vk"));
+        }
         unsafe {
             libc::mallopt(libc::M_ARENA_MAX, 8);
             libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
@@ -190,6 +214,18 @@ mod imp {
                     st.settled_fordblks = fordblks;
                     st.settled_keepcost = keepcost;
                     st.has_settled = true;
+                }
+            }
+
+            if idle_probe || should_trim {
+                wgpu::hal::vulkan::pipeline_store::save();
+            }
+
+            if idle_probe && let Some(at) = cold_pages_due() {
+                let released = super::cold_pages::release();
+                COLD_RELEASED_AT_MS.store(at, Ordering::Relaxed);
+                if std::env::var_os("STELLA_RUNE_METRICS").is_some() {
+                    eprintln!("stella-engine: released {} KiB of idle code and read-only data", released >> 10);
                 }
             }
         }
@@ -345,6 +381,102 @@ mod imp {
     pub fn init() {}
     pub fn after_startup() {}
     pub fn schedule() {}
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn active() {}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn active() {
+    imp::active();
+}
+
+/// Linux counts a process's resident clean code and read-only data in its PSS until the kernel
+/// needs the memory; macOS footprint and Windows private bytes leave them out. Once the app has
+/// been quiet a while, the pages of the engine's and its libraries' non-writable segments are
+/// unmapped (MADV_DONTNEED): they stay in the page cache, reclaimable, and the next touch maps
+/// them again as minor faults. Pages a segment holds privately (text relocations) or in swap are
+/// never touched: only present file pages are released.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod cold_pages {
+    use std::fs::File;
+    use std::os::unix::fs::FileExt;
+
+    const PAGE: usize = 4096;
+    const PRESENT: u64 = 1 << 63;
+    const FILE_OR_SHARED: u64 = 1 << 61;
+
+    pub fn enabled() -> bool {
+        std::env::var_os("STELLA_COLD_PAGES").is_none_or(|v| v != "0")
+    }
+
+    struct Walk {
+        pagemap: File,
+        entries: Vec<u64>,
+        released: usize,
+    }
+
+    pub fn release() -> usize {
+        let Ok(pagemap) = File::open("/proc/self/pagemap") else { return 0 };
+        let mut walk = Walk { pagemap, entries: Vec::new(), released: 0 };
+        // SAFETY: the callback only reads the loader's program headers for the duration of the call;
+        // dl_iterate_phdr holds the loader lock, so no object is unmapped while its segments are released.
+        unsafe { libc::dl_iterate_phdr(Some(each_object), (&raw mut walk).cast()) };
+        walk.released
+    }
+
+    unsafe extern "C" fn each_object(info: *mut libc::dl_phdr_info, _size: libc::size_t, data: *mut libc::c_void) -> libc::c_int {
+        // SAFETY: dl_iterate_phdr passes a valid info for this call and the Walk given to it.
+        let (info, walk) = unsafe { (&*info, &mut *data.cast::<Walk>()) };
+        if info.dlpi_phdr.is_null() {
+            return 0;
+        }
+        // SAFETY: dlpi_phdr points at dlpi_phnum program headers of a loaded object.
+        let headers = unsafe { std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum as usize) };
+        for h in headers {
+            if h.p_type != libc::PT_LOAD || h.p_flags & libc::PF_W != 0 || h.p_memsz == 0 {
+                continue;
+            }
+            let start = (info.dlpi_addr as usize + h.p_vaddr as usize).next_multiple_of(PAGE);
+            let end = (info.dlpi_addr as usize + h.p_vaddr as usize + h.p_memsz as usize) / PAGE * PAGE;
+            if end > start {
+                walk.release_range(start, end);
+            }
+        }
+        0
+    }
+
+    impl Walk {
+        fn release_range(&mut self, start: usize, end: usize) {
+            let pages = (end - start) / PAGE;
+            self.entries.resize(pages, 0);
+            // SAFETY: u64 has no invalid bit patterns; the buffer is exactly pages * 8 bytes.
+            let bytes = unsafe { std::slice::from_raw_parts_mut(self.entries.as_mut_ptr().cast::<u8>(), pages * 8) };
+            if self.pagemap.read_exact_at(bytes, (start / PAGE * 8) as u64).is_err() {
+                return;
+            }
+            let mut run: Option<usize> = None;
+            for i in 0..=pages {
+                let e = self.entries.get(i).copied().unwrap_or(0);
+                let file_page = e & PRESENT != 0 && e & FILE_OR_SHARED != 0;
+                match (run, file_page) {
+                    (None, true) => run = Some(i),
+                    (Some(first), false) => {
+                        let at = start + first * PAGE;
+                        let len = (i - first) * PAGE;
+                        // SAFETY: [at, at+len) lies inside a mapped, non-writable segment of a loaded
+                        // object, and every page in it is a present file page: dropping the mapping
+                        // loses nothing the file doesn't hold.
+                        if unsafe { libc::madvise(at as *mut libc::c_void, len, libc::MADV_DONTNEED) } == 0 {
+                            self.released += len;
+                        }
+                        run = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 pub fn init() {
