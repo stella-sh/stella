@@ -9,22 +9,15 @@ final class TreeSigner {
     static let notesRef = "stella-signed"
     static let keychainService = "sh.stella.launcher.tree-signing"
     static let keychainAccount = "p256"
-    static let keychainSeedAccount = "mldsa44-seed"
 
     private let key: P256.Signing.PrivateKey
-    private let seed: Data?
-    let root: URL
 
     init(paths: LauncherPaths) throws {
-        root = paths.root
         if let file = ProcessInfo.processInfo.environment["STELLA_LAUNCHER_KEY_FILE"]?
             .trimmingCharacters(in: .whitespacesAndNewlines), !file.isEmpty {
-            let url = URL(fileURLWithPath: (file as NSString).expandingTildeInPath)
-            key = try TreeSigner.loadOrCreateFileKey(url)
-            seed = TreeSigner.loadOrCreateFileSeed(URL(fileURLWithPath: url.path + ".mldsa44"))
+            key = try TreeSigner.loadOrCreateFileKey(URL(fileURLWithPath: (file as NSString).expandingTildeInPath))
         } else {
             key = try TreeSigner.loadOrCreateKeychainKey()
-            seed = TreeSigner.loadOrCreateKeychainSeed()
         }
         let pem = key.publicKey.pemRepresentation + "\n"
         if (try? String(contentsOf: paths.signingPub, encoding: .utf8)) != pem {
@@ -35,36 +28,6 @@ final class TreeSigner {
     var publicKeySPKIBase64: String { key.publicKey.derRepresentation.base64EncodedString() }
 
     static func message(tree: String) -> Data { Data("stella-tree-v1\n\(tree)\n".utf8) }
-
-    /// The install's hybrid tree key (p256+mldsa44): this P-256 key and its ML-DSA-44 seed.
-    func treeKey() -> (p256Public: Data, seed: Data)? {
-        guard let seed else { return nil }
-        return (key.publicKey.x963Representation, seed)
-    }
-
-    func p256Sign(_ message: Data) -> Data? { try? key.signature(for: message).rawRepresentation }
-
-    func p256Verify(_ message: Data, _ signature: Data) -> Bool {
-        guard let parsed = try? P256.Signing.ECDSASignature(rawRepresentation: signature) else { return false }
-        return key.publicKey.isValidSignature(parsed, for: message)
-    }
-
-    func treePublicKey(git: GitTool) -> String? {
-        guard let made = SharedHost(git: git, signer: self, app: root).call({ sk_tree_public_key($0) }) else { return nil }
-        defer { free(made) }
-        return String(cString: made)
-    }
-
-    func treeRatcheted(git: GitTool) -> Bool {
-        SharedHost(git: git, signer: self, app: root).call { sk_tree_ratcheted($0) } == 1
-    }
-
-    /// Classical-only notes stop counting here once every signed version has a hybrid note too.
-    func ratchet(git: GitTool, app: URL) {
-        if SharedHost(git: git, signer: self, app: app).call({ sk_tree_ratchet($0) }) != 1 {
-            log("signing: classical notes still count here")
-        }
-    }
 
     func signature(tree: String) throws -> String {
         try key.signature(for: TreeSigner.message(tree: tree)).derRepresentation.base64EncodedString()
@@ -177,69 +140,6 @@ final class TreeSigner {
         else { throw LauncherError("Could not write \(url.path).") }
         log("signing: generated a key file at \(url.path)")
         return key
-    }
-
-    /// The ML-DSA-44 half is kept where the P-256 key is; without it this install signs classically only.
-    private static func loadOrCreateFileSeed(_ url: URL) -> Data? {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: url.path) {
-            if let mode = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber, mode.intValue & 0o077 != 0 {
-                log("signing: \(url.path) must not be readable by other users (chmod 600)")
-                return nil
-            }
-            guard let text = try? String(contentsOf: url, encoding: .utf8),
-                  let seed = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)), seed.count == 32
-            else {
-                log("signing: \(url.path) is not an ML-DSA-44 seed")
-                return nil
-            }
-            return seed
-        }
-        guard let seed = freshSeed(),
-              fm.createFile(atPath: url.path, contents: Data((seed.base64EncodedString() + "\n").utf8),
-                            attributes: [.posixPermissions: 0o600])
-        else {
-            log("signing: could not write \(url.path); signing with the classical key only")
-            return nil
-        }
-        log("signing: generated a post-quantum key file at \(url.path)")
-        return seed
-    }
-
-    private static func loadOrCreateKeychainSeed() -> Data? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainSeedAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecSuccess, let data = item as? Data, data.count == 32 { return data }
-        guard status == errSecItemNotFound, let seed = freshSeed() else {
-            log("signing: the post-quantum key isn't readable from the keychain (\(status)); signing with the classical key only")
-            return nil
-        }
-        let add: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainSeedAccount,
-            kSecAttrLabel as String: "Stella app signing key (post-quantum)",
-            kSecValueData as String: seed,
-        ]
-        let added = SecItemAdd(add as CFDictionary, nil)
-        guard added == errSecSuccess else {
-            log("signing: could not store the post-quantum key in the keychain (\(added)); signing with the classical key only")
-            return nil
-        }
-        log("signing: generated a post-quantum keychain key")
-        return seed
-    }
-
-    private static func freshSeed() -> Data? {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        return SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess ? Data(bytes) : nil
     }
 
     private static func loadOrCreateKeychainKey() throws -> P256.Signing.PrivateKey {

@@ -40,7 +40,6 @@ env:
   STELLA_APPLE_TEAM_ID: ${{ vars.STELLA_APPLE_TEAM_ID }}
   STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER || 'FromYou, LLC' }}
   STELLA_LINUX_UPDATE_PUBLIC_KEY: ${{ vars.STELLA_LINUX_UPDATE_PUBLIC_KEY }}
-  STELLA_LAUNCHER_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_LAUNCHER_RELEASE_PUBLIC_KEY }}
   STELLA_DEV_BACKEND_URL: ${{ vars.STELLA_DEV_BACKEND_URL || 'https://stella-v2-cloud-builder-dev.fromyou.workers.dev' }}
   INSTALL_SOURCE_GUIDE: game-mods/gta-6-mods
 
@@ -499,51 +498,6 @@ jobs:
           base64 -w0 "$RUNNER_TEMP/update.sig" > SHA256SUMS.sig
 
       - uses: actions/checkout@v4
-        with:
-          path: signer-source
-          sparse-checkout: |
-            packages/contracts/pq-hybrid.ts
-            scripts/sign-launcher-release.ts
-          sparse-checkout-cone-mode: false
-
-      - uses: oven-sh/setup-bun@v2
-
-      - name: Sign the launcher release (ed25519+mldsa65, every launcher)
-        env:
-          LAUNCHER_RELEASE_ED25519_KEY: ${{ secrets.LINUX_LAUNCHER_SIGNING_KEY }}
-          LAUNCHER_RELEASE_MLDSA65_SEED: ${{ secrets.LAUNCHER_RELEASE_MLDSA65_SEED }}
-        run: |
-          set -euo pipefail
-          published="${STELLA_RELEASES_URL:-https://dl.stella.sh}/launcher/stable/SHA256SUMS.hybrid.sig"
-          if [ -z "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" ] && [ -z "$LAUNCHER_RELEASE_MLDSA65_SEED" ]; then
-            if curl -fsSI "$published" > /dev/null 2>&1; then
-              echo "The published release carries SHA256SUMS.hybrid.sig; launchers that saw it refuse a release without one." >&2
-              exit 1
-            fi
-            echo "::warning::No launcher release key is configured; this release is signed with Ed25519 only."
-            exit 0
-          fi
-          if [ -z "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" ] || [ -z "$LAUNCHER_RELEASE_MLDSA65_SEED" ]; then
-            echo "STELLA_LAUNCHER_RELEASE_PUBLIC_KEY and LAUNCHER_RELEASE_MLDSA65_SEED must be set together." >&2
-            exit 1
-          fi
-          for binary in stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella.exe; do
-            if ! grep -qaF "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" "launchers/$binary"; then
-              echo "$binary does not pin STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" >&2
-              exit 1
-            fi
-          done
-          if ! unzip -p launchers/Stella-macos.zip 'Stella.app/Contents/Info.plist' | grep -qaF "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY"; then
-            echo "Stella-macos.zip's Info.plist does not pin STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" >&2
-            exit 1
-          fi
-          signer="$RUNNER_TEMP/release-signer"
-          mkdir -p "$signer/packages/contracts" "$signer/scripts"
-          cp signer-source/packages/contracts/pq-hybrid.ts "$signer/packages/contracts/"
-          cp signer-source/scripts/sign-launcher-release.ts "$signer/scripts/"
-          (cd "$signer" && echo '{"private":true}' > package.json && bun add --exact @noble/curves@2.4.0 @noble/hashes@2.4.0 @noble/ciphers@2.4.0 @noble/post-quantum@0.7.1)
-          bun "$signer/scripts/sign-launcher-release.ts" --dir launchers --expect-public "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY"
-      - uses: actions/checkout@v4
         if: env.R2_ACCESS_KEY_ID != '' && env.R2_SECRET_ACCESS_KEY != '' && env.R2_BUCKET != '' && env.R2_ENDPOINT != ''
         with:
           path: source
@@ -566,7 +520,6 @@ jobs:
           export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="auto"
           files="Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella-linux-x64.deb Stella-linux-arm64.deb SHA256SUMS SHA256SUMS.sig VERSION"
-          [ -f launchers/SHA256SUMS.hybrid.sig ] && files="${files/SHA256SUMS.sig/SHA256SUMS.sig SHA256SUMS.hybrid.sig}"
           # AUR stella-desktop-bin and winget FROMYOU.Stella pin these URLs and checksums.
           for file in $files; do
             aws s3 cp "launchers/$file" "s3://${R2_BUCKET}/launcher/releases/${{ github.run_number }}/$file" \

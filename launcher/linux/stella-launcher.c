@@ -41,16 +41,12 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
-#include <openssl/core_names.h>
-#include <openssl/ec.h>
-#include <openssl/rand.h>
 
 #include "../common/launcher_ui.h"
 #include "../common/setup_report.h"
 #include "../common/mini_json.h"
 #include "../common/setup_queue.h"
 #include "../common/source_keeper.h"
-#include "../common/pq/stella_pq.h"
 
 extern char **environ;
 
@@ -69,9 +65,6 @@ extern char **environ;
 #endif
 #ifndef UPDATE_PUBLIC_KEY
 #define UPDATE_PUBLIC_KEY ""
-#endif
-#ifndef RELEASE_PUBLIC_KEY
-#define RELEASE_PUBLIC_KEY ""
 #endif
 #define LEGACY_UPSTREAM_BRANCH "main"
 #define RUNE_UPSTREAM_BRANCH "rune"
@@ -1205,7 +1198,7 @@ static void *libsecret(void) {
     return handle;
 }
 
-static int secret_lookup_account(const char *account, char **pem) {
+static int secret_lookup(char **pem) {
     void *h = libsecret();
     ls_lookup_fn lookup;
     ls_free_fn free_fn;
@@ -1215,7 +1208,7 @@ static int secret_lookup_account(const char *account, char **pem) {
     lookup = (ls_lookup_fn)dlsym(h, "secret_password_lookup_sync");
     free_fn = (ls_free_fn)dlsym(h, "secret_password_free");
     if (!lookup || !free_fn) { set_error("libsecret is missing secret_password_lookup_sync"); return -1; }
-    value = lookup(&SIGNING_SCHEMA, NULL, &error, "service", SECRET_SERVICE_ID, "account", account, NULL);
+    value = lookup(&SIGNING_SCHEMA, NULL, &error, "service", SECRET_SERVICE_ID, "account", SECRET_ACCOUNT, NULL);
     if (error) {
         set_error("the Secret Service is unavailable: %s", error->message);
         g_error_free(error);
@@ -1227,15 +1220,15 @@ static int secret_lookup_account(const char *account, char **pem) {
     return 1;
 }
 
-static int secret_store_account(const char *account, const char *label, const char *pem) {
+static int secret_store(const char *pem) {
     void *h = libsecret();
     ls_store_fn store;
     GError *error = NULL;
     if (!h) { set_error("libsecret is not installed"); return -1; }
     store = (ls_store_fn)dlsym(h, "secret_password_store_sync");
     if (!store) { set_error("libsecret is missing secret_password_store_sync"); return -1; }
-    if (!store(&SIGNING_SCHEMA, "default", label, pem, NULL, &error,
-               "service", SECRET_SERVICE_ID, "account", account, NULL) || error) {
+    if (!store(&SIGNING_SCHEMA, "default", "Stella app signing key", pem, NULL, &error,
+               "service", SECRET_SERVICE_ID, "account", SECRET_ACCOUNT, NULL) || error) {
         set_error("could not store the signing key: %s", error ? error->message : "unknown");
         if (error) g_error_free(error);
         return -1;
@@ -1243,15 +1236,9 @@ static int secret_store_account(const char *account, const char *label, const ch
     return 0;
 }
 
-static int secret_lookup(char **pem) { return secret_lookup_account(SECRET_ACCOUNT, pem); }
-static int secret_store(const char *pem) { return secret_store_account(SECRET_ACCOUNT, "Stella app signing key", pem); }
-
 typedef struct {
     EVP_PKEY *key;
     char *spki_base64;
-    int has_seed;
-    unsigned char seed[SPQ_SEED_BYTES];
-    unsigned char p256_public[SPQ_P256_PUBLIC_BYTES];
 } Signer;
 
 static Signer *g_signer;
@@ -1383,82 +1370,6 @@ static EVP_PKEY *load_or_create_key(void) {
     return key;
 }
 
-#define SECRET_ACCOUNT_SEED "mldsa44-seed"
-
-static char *key_file_path(void) {
-    const char *override = getenv("STELLA_LAUNCHER_KEY_FILE");
-    char *path;
-    if (!override || !*override) return xasprintf("%s/signing.key", P.root);
-    path = trimmed(override);
-    if (path[0] == '~' && getenv("HOME")) {
-        char *e = xasprintf("%s%s", getenv("HOME"), path + 1);
-        free(path);
-        path = e;
-    }
-    return path;
-}
-
-static int seed_decode(const char *text, unsigned char seed[SPQ_SEED_BYTES]) {
-    size_t len = 0;
-    unsigned char *raw = spq_unbase64(text, &len);
-    int ok = raw && len == SPQ_SEED_BYTES;
-    if (ok) memcpy(seed, raw, SPQ_SEED_BYTES);
-    if (raw) OPENSSL_cleanse(raw, len);
-    free(raw);
-    return ok;
-}
-
-/* The ML-DSA-44 half of the install's tree key, kept where its P-256 key is: beside the key file
- * as <file>.mldsa44, or in the Secret Service under account SECRET_ACCOUNT_SEED. */
-static int load_or_create_seed(unsigned char seed[SPQ_SEED_BYTES]) {
-    const char *override = getenv("STELLA_LAUNCHER_KEY_FILE");
-    int in_file = (override && *override) || (S.key_store && !strcmp(S.key_store, "file"));
-    char *text = NULL, *fresh;
-    int ok = 0;
-    if (in_file) {
-        char *key_path = key_file_path(), *path = xasprintf("%s.mldsa44", key_path);
-        struct stat st;
-        free(key_path);
-        if (stat(path, &st) == 0) {
-            if (st.st_mode & 077) LOG("signing: %s must not be readable by other users (chmod 600)", path);
-            else if ((text = read_file(path, NULL)) && !(ok = seed_decode(text, seed)))
-                LOG("signing: %s is not an ML-DSA-44 seed", path);
-        } else if (errno == ENOENT && RAND_bytes(seed, SPQ_SEED_BYTES) == 1) {
-            fresh = spq_base64(seed, SPQ_SEED_BYTES);
-            if (write_file_atomic(path, fresh, strlen(fresh), 0600) == 0) {
-                ok = 1;
-                LOG("signing: generated a post-quantum key file at %s", path);
-            } else {
-                LOG("signing: could not write %s", path);
-            }
-            OPENSSL_cleanse(fresh, strlen(fresh));
-            free(fresh);
-        }
-        free(path);
-    } else {
-        int found = secret_lookup_account(SECRET_ACCOUNT_SEED, &text);
-        if (found == 1) {
-            if (!(ok = seed_decode(text, seed))) LOG("signing: the post-quantum key in the Secret Service is unreadable");
-        } else if (found == 0 && RAND_bytes(seed, SPQ_SEED_BYTES) == 1) {
-            fresh = spq_base64(seed, SPQ_SEED_BYTES);
-            if (secret_store_account(SECRET_ACCOUNT_SEED, "Stella app signing key (post-quantum)", fresh) == 0) {
-                ok = 1;
-                LOG("signing: generated a post-quantum key in the Secret Service");
-            } else {
-                LOG("signing: %s; signing with the classical key only", last_error());
-            }
-            OPENSSL_cleanse(fresh, strlen(fresh));
-            free(fresh);
-        } else if (found < 0) {
-            LOG("signing: %s; signing with the classical key only", last_error());
-        }
-    }
-    if (text) OPENSSL_cleanse(text, strlen(text));
-    free(text);
-    if (!ok) OPENSSL_cleanse(seed, SPQ_SEED_BYTES);
-    return ok;
-}
-
 static Signer *signer_create(void) {
     EVP_PKEY *key = load_or_create_key();
     Signer *s;
@@ -1471,12 +1382,6 @@ static Signer *signer_create(void) {
     len = i2d_PUBKEY(key, &der);
     s->spki_base64 = base64_encode(der, (size_t)len);
     OPENSSL_free(der);
-    {
-        size_t point_len = 0;
-        s->has_seed = EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_ENCODED_PUBLIC_KEY, s->p256_public,
-                                                      sizeof s->p256_public, &point_len) == 1 &&
-                      point_len == SPQ_P256_PUBLIC_BYTES && load_or_create_seed(s->seed);
-    }
     pem = public_pem(key);
     existing = read_file(P.signing_pub, NULL);
     if (!existing || strcmp(existing, pem) != 0) write_file_atomic(P.signing_pub, pem, strlen(pem), 0644);
@@ -1531,49 +1436,6 @@ static int signer_verify(Signer *s, const char *tree, const char *note) {
     EVP_MD_CTX_free(ctx);
     free(msg);
     free(der);
-    return ok;
-}
-
-static int signer_p256_sign(Signer *s, const unsigned char *msg, size_t len, unsigned char out[64]) {
-    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-    unsigned char *der = NULL;
-    const unsigned char *p;
-    size_t der_len = 0;
-    ECDSA_SIG *sig = NULL;
-    const BIGNUM *r, *sv;
-    int ok = 0;
-    if (s && ctx && EVP_DigestSignInit(ctx, NULL, EVP_sha256(), NULL, s->key) == 1 &&
-        EVP_DigestSign(ctx, NULL, &der_len, msg, len) == 1 && (der = malloc(der_len)) &&
-        EVP_DigestSign(ctx, der, &der_len, msg, len) == 1) {
-        p = der;
-        if ((sig = d2i_ECDSA_SIG(NULL, &p, (long)der_len))) {
-            ECDSA_SIG_get0(sig, &r, &sv);
-            ok = BN_bn2binpad(r, out, 32) == 32 && BN_bn2binpad(sv, out + 32, 32) == 32;
-        }
-    }
-    ECDSA_SIG_free(sig);
-    free(der);
-    EVP_MD_CTX_free(ctx);
-    return ok;
-}
-
-static int signer_p256_verify(Signer *s, const unsigned char *msg, size_t len, const unsigned char raw[64]) {
-    ECDSA_SIG *sig = ECDSA_SIG_new();
-    BIGNUM *r = BN_bin2bn(raw, 32, NULL), *sv = BN_bin2bn(raw + 32, 32, NULL);
-    unsigned char *der = NULL;
-    int der_len, ok = 0;
-    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-    if (s && sig && r && sv && ECDSA_SIG_set0(sig, r, sv) == 1) {
-        r = sv = NULL;
-        if ((der_len = i2d_ECDSA_SIG(sig, &der)) > 0 && ctx &&
-            EVP_DigestVerifyInit(ctx, NULL, EVP_sha256(), NULL, s->key) == 1)
-            ok = EVP_DigestVerify(ctx, der, (size_t)der_len, msg, len) == 1;
-    }
-    BN_free(r);
-    BN_free(sv);
-    OPENSSL_free(der);
-    ECDSA_SIG_free(sig);
-    EVP_MD_CTX_free(ctx);
     return ok;
 }
 
@@ -1797,20 +1659,6 @@ static int host_git(const SkHost *h, const char *const *args, const char *const 
 }
 static char *host_sign(const SkHost *h, const char *tree) { return signer_sign(signer(), tree); }
 static int host_verify(const SkHost *h, const char *tree, const char *note) { return signer_verify(signer(), tree, note); }
-static int host_tree_key(const SkHost *h, unsigned char p256_public[65], unsigned char seed[32]) {
-    Signer *s = signer();
-    if (!s || !s->has_seed) return 0;
-    memcpy(p256_public, s->p256_public, SPQ_P256_PUBLIC_BYTES);
-    memcpy(seed, s->seed, SPQ_SEED_BYTES);
-    return 1;
-}
-static int host_p256_sign(const SkHost *h, const unsigned char *msg, size_t len, unsigned char sig[64]) {
-    return signer_p256_sign(signer(), msg, len, sig);
-}
-static int host_p256_verify(const SkHost *h, const unsigned char *msg, size_t len, const unsigned char sig[64]) {
-    return signer_p256_verify(signer(), msg, len, sig);
-}
-static int host_random(const SkHost *h, unsigned char *out, size_t len) { return RAND_bytes(out, (int)len) == 1; }
 static void host_log(const SkHost *h, const char *line) { LOG("%s", line); }
 static void progress_show(const char *status, double from, double to);
 static void host_progress(const SkHost *h, const char *status, double from, double to) { progress_show(status, from, to); }
@@ -1861,8 +1709,7 @@ static const SkHost *host(void) {
                        host_fail, host_error, host_read, host_write, host_remove, host_remove_dir, host_file_kind,
                        host_copy, host_now_ms, NULL, PUBLISHED_REF, host_fetch_published, NULL,
                        host_note_returned_from, host_forget_deps, host_iso_now, NULL, host_has_known_good,
-                       host_go_back, NULL, host_append, host_tree_key, host_p256_sign, host_p256_verify,
-                       host_random};
+                       host_go_back, NULL, host_append};
     h.app = P.app;
     h.root = P.root;
     h.pid = (long)getpid();
@@ -3101,14 +2948,6 @@ static StrList electron_environment(void) {
     if (g_bun_bin) env_set(&env, "STELLA_BUN_PATH", g_bun_bin);
     if (g_git) env_set(&env, "STELLA_GIT_BIN", g_git->bin);
     if (g_signer) env_set(&env, "STELLA_LAUNCHER_PUBKEY", g_signer->spki_base64);
-    env_unset(&env, "STELLA_LAUNCHER_TREE_KEY");
-    env_unset(&env, "STELLA_LAUNCHER_TREE_RATCHET");
-    if (g_signer) {
-        char *tree_key = sk_tree_public_key(host());
-        if (tree_key) env_set(&env, "STELLA_LAUNCHER_TREE_KEY", tree_key);
-        free(tree_key);
-        if (sk_tree_ratcheted(host())) env_set(&env, "STELLA_LAUNCHER_TREE_RATCHET", "1");
-    }
     env_unset(&env, "STELLA_APP_HYDRATION");
     if (g_bundle_stage) {
         env_set(&env, "STELLA_APP_HYDRATION", P.hydration_file);
@@ -5861,66 +5700,6 @@ out:
     return ok;
 }
 
-static int release_ratcheted(void) {
-    char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE);
-    int there = file_exists(path);
-    free(path);
-    return there;
-}
-
-/* The release's hybrid signature (pq/stella_pq.h) against the pinned RELEASE_PUBLIC_KEY: 1 valid, 0
- * not published (or no key pinned), -1 refused or unreadable. Once one verifies, this install records it
- * and from then on a release without a valid hybrid signature is refused. */
-static int release_hybrid_check(const char *base, long version, const char *sums) {
-    size_t key_len = 0, sig_len = 0;
-    unsigned char *key = NULL, *sig = NULL;
-    char *url, *text;
-    int result = -1;
-    if (!*RELEASE_PUBLIC_KEY) return 0;
-    url = xasprintf("%s/%s", base, SPQ_RELEASE_SIGNATURE_FILE);
-    text = fetch_text(url);
-    free(url);
-    if (!text) {
-        if (last_error_transient() == NET_RETRY_MISSING) return 0;
-        LOG("update: %s couldn't be read", SPQ_RELEASE_SIGNATURE_FILE);
-        return -1;
-    }
-    key = spq_unbase64(RELEASE_PUBLIC_KEY, &key_len);
-    sig = spq_unbase64(text, &sig_len);
-    if (spq_release_verify(key, key_len, version, sums, strlen(sums), sig, sig_len)) {
-        result = 1;
-        if (!release_ratcheted()) {
-            char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE);
-            if (write_file_atomic(path, SPQ_RELEASE_ALG "\n", strlen(SPQ_RELEASE_ALG "\n"), 0644) == 0) {
-                fsync_dir(P.root);
-                LOG("update: %ld carries a valid post-quantum signature; releases without one are refused from now on",
-                    version);
-            }
-            free(path);
-        }
-    } else {
-        LOG("update: %s does not verify against the pinned key", SPQ_RELEASE_SIGNATURE_FILE);
-    }
-    free(key);
-    free(sig);
-    free(text);
-    return result;
-}
-
-static int release_signature_valid(const char *base, long version, const char *sums, const char *classical) {
-    switch (release_hybrid_check(base, version, sums)) {
-    case 1:
-        return 1;
-    case -1:
-        return 0;
-    }
-    if (release_ratcheted()) {
-        LOG("update: %ld has no post-quantum signature, which every release must have here now", version);
-        return 0;
-    }
-    return update_signature_valid(version, sums, classical);
-}
-
 static char *sum_for(const char *sums, const char *name) {
     const char *line = sums;
     size_t name_len = strlen(name);
@@ -5957,12 +5736,6 @@ static CheckResult update_check(const char *base) {
     if (published <= LAUNCHER_VERSION || published <= g_staged_version || published <= staged_launcher_version()) {
         LOG("update: %ld is current", published);
         result = CHECK_CURRENT;
-        if (*RELEASE_PUBLIC_KEY && !release_ratcheted()) {
-            url = xasprintf("%s/SHA256SUMS", base);
-            sums = fetch(url, 0);
-            free(url);
-            if (sums) release_hybrid_check(base, published, sums);
-        }
         goto out;
     }
     if (published == trial_refused_version()) {
@@ -5982,7 +5755,7 @@ static CheckResult update_check(const char *base) {
     url = xasprintf("%s/SHA256SUMS.sig", base);
     signature = fetch_text(url);
     free(url);
-    if (!sums || !release_signature_valid(base, published, sums, signature)) goto out;
+    if (!sums || !update_signature_valid(published, sums, signature)) goto out;
     if (!(sum = sum_for(sums, update_asset()))) {
         LOG("update: %s isn't in SHA256SUMS", update_asset());
         goto out;
@@ -8038,7 +7811,6 @@ static char *prepare_for_launch_steps(void) {
         return NULL;
     }
     LOG("verify: HEAD signed and clean");
-    if (g_trial_fd < 0 && !sk_tree_ratchet(host())) LOG("signing: classical notes still count here");
     heal_returned_version();
     take_published_engine_version();
     if (rune_only_unmet()) return NULL;
