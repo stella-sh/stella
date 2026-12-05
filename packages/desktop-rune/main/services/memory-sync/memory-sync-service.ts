@@ -24,11 +24,14 @@ import {
   MEMORY_MERGE_AGENT_PREFIX,
   MEMORY_SYNC_MAX_BYTES,
   isSyncedMemoryPath,
+  memoryFileMaxChars,
   memorySyncTooLargeMessage,
 } from "@stella/node-shared/memory/memory-client.js";
 import {
+  MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
   PERSONALITY_FILE,
+  RULES_MEMORY_RELATIVE_PATH,
 } from "@stella/node-shared/memory/memory-layout.js";
 import { tokenSubject } from "../engine-account-access.js";
 import {
@@ -38,6 +41,7 @@ import {
   sha256Hex,
   type MemoriesRoot,
 } from "./local-memory-files.js";
+import { mergeLines } from "./memory-line-merge.js";
 import { memoryMergeBrief, type MemoryMerge } from "./memory-merge-brief.js";
 import {
   planMemorySync,
@@ -48,6 +52,7 @@ import {
 const STATE_DIR = "memory-sync";
 const STATE_FILE = "state.json";
 const CONFLICTS_DIR = "conflicts";
+const ANCESTORS_DIR = "ancestors";
 
 const PERIODIC_MS = 3 * 60_000;
 const FOCUS_MIN_GAP_MS = 30_000;
@@ -286,6 +291,34 @@ const writeDurably = async (
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+const textOf = (bytes: Uint8Array): string | null => {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch {
+    return null;
+  }
+};
+
+const mergedMemory = (
+  relative: string,
+  base: Uint8Array,
+  first: Uint8Array,
+  second: Uint8Array,
+): Uint8Array | null => {
+  const [original, left, right] = [base, first, second].map(textOf);
+  if (original == null || left == null || right == null) return null;
+  const merged = mergeLines(original, left, right);
+  if (merged === null) return null;
+  if (
+    (relative === MAIN_MEMORY_RELATIVE_PATH || relative === RULES_MEMORY_RELATIVE_PATH) &&
+    [...merged].length > memoryFileMaxChars(relative)
+  ) {
+    return null;
+  }
+  return encoder.encode(merged);
+};
 
 const refusedStatus = (
   refusals: Record<string, Omit<Refusal, "sha">>,
@@ -454,6 +487,7 @@ export class MemorySyncService {
       }
       this.preserved = [];
       await fs.rm(path.join(this.stateDir, CONFLICTS_DIR), { recursive: true, force: true });
+      await fs.rm(path.join(this.stateDir, ANCESTORS_DIR), { recursive: true, force: true });
       const files = await this.local.erase();
       await this.saveState({ ...emptyState(), owner: state.owner });
       this.log("memory_sync.erased_local", { files, merges: state.merges.length, runners: runners.size });
@@ -753,6 +787,7 @@ export class MemorySyncService {
       refused[file] = sha;
       refusals[file] = state.refusals?.[file] ?? { at: 0, reason: "" };
     }
+    await this.keepAncestors(files, local);
     const merges = [...state.merges];
     const actions = planMemorySync(files, local, cloud).filter(
       (action) =>
@@ -854,6 +889,7 @@ export class MemorySyncService {
       importing,
     });
     await this.saveState(state);
+    await this.pruneAncestors(state.files);
     if (failed.length > 0) {
       throw new PassFailed(
         failureOf(
@@ -949,9 +985,12 @@ export class MemorySyncService {
     const { backend, epoch, files } = context;
     const fence = { expectedMemoryEpoch: epoch };
     switch (action.kind) {
-      case "record":
+      case "record": {
+        const bytes = await this.local.read(action.path);
+        if (bytes !== null && sha256Hex(bytes) === action.pair.local) await this.saveAncestor(bytes);
         files[action.path] = action.pair;
         return true;
+      }
       case "forget":
         delete files[action.path];
         return true;
@@ -982,6 +1021,7 @@ export class MemorySyncService {
             }),
           );
           if (outcome.status === "conflict") return false;
+          await this.saveAncestor(bytes);
           files[action.path] = { local: action.localSha, cloud: outcome.sha };
           delete context.refused[action.path];
           delete context.refusals[action.path];
@@ -1011,6 +1051,7 @@ export class MemorySyncService {
         }
         const wrote = await this.local.write(action.path, bytes, action.expectLocal);
         if (wrote.status === "moved") return false;
+        await this.saveAncestor(bytes);
         files[action.path] = { local: sha256Hex(bytes), cloud: remote.sha };
         return true;
       }
@@ -1047,8 +1088,34 @@ export class MemorySyncService {
           return false;
         }
         if (remote.sha === action.localSha) {
+          await this.saveAncestor(mine);
           files[action.path] = { local: action.localSha, cloud: remote.sha };
           return true;
+        }
+        const remoteBytes = encoder.encode(remote.content);
+        const merged = await this.mergeLinesWith(action.path, files[action.path], remoteBytes, remote.sha, mine);
+        if (merged !== null) {
+          if (this.heldForChoice) throw new PassStopped("HELD");
+          const outcome = await this.callCloud(() =>
+            backend.call("memory.files.write", {
+              ...fence,
+              path: action.path,
+              content: decoder.decode(merged),
+              expectSha: remote.sha,
+              importing: context.importing,
+            }),
+          ).catch((error: unknown) => {
+            if (error instanceof BackendRequestError && error.reason === "CLOUD_MEMORY_FILE_REFUSED") return null;
+            throw error;
+          });
+          if (outcome?.status === "conflict") return false;
+          if (outcome) {
+            this.log("memory_sync.merged_lines", { path: action.path });
+            if ((await this.local.write(action.path, merged, action.localSha)).status !== "done") return false;
+            await this.saveAncestor(merged);
+            files[action.path] = { local: sha256Hex(merged), cloud: outcome.sha };
+            return true;
+          }
         }
         const origin = { owner: this.passOrigin.owner, epoch: context.epoch };
         const copy = await this.saveConflictCopy(action.path, mine, origin);
@@ -1062,14 +1129,14 @@ export class MemorySyncService {
         };
         context.merges.push(merge);
         await context.journal();
-        const bytes = encoder.encode(remote.content);
-        if ((await this.local.write(action.path, bytes, action.localSha)).status === "moved") {
+        if ((await this.local.write(action.path, remoteBytes, action.localSha)).status === "moved") {
           context.merges.splice(context.merges.indexOf(merge), 1);
           await context.journal();
           await fs.rm(copy, { force: true }).catch(() => undefined);
           return false;
         }
-        files[action.path] = { local: sha256Hex(bytes), cloud: remote.sha };
+        await this.saveAncestor(remoteBytes);
+        files[action.path] = { local: sha256Hex(remoteBytes), cloud: remote.sha };
         this.log("memory_sync.conflict", { path: action.path });
         return true;
       }
@@ -1167,15 +1234,87 @@ export class MemorySyncService {
     };
   }
 
-  private async mergedOutput(merge: PendingMerge): Promise<Uint8Array | null> {
+  private async mergedOutput(merge: PendingMerge): Promise<{ bytes: Uint8Array; base: string } | null> {
     for (const runner of [...merge.runners].reverse()) {
       const files = this.mergeFiles(merge, runner);
       if (files === null) return null;
       const stat = await fs.lstat(files.output).catch(() => null);
       if (!stat?.isFile()) continue;
-      return new Uint8Array(await fs.readFile(files.output));
+      return { bytes: new Uint8Array(await fs.readFile(files.output)), base: files.base };
     }
     return null;
+  }
+
+  private async install(relative: string, bytes: Uint8Array, expect: string | null): Promise<boolean> {
+    const wrote = await this.local.write(relative, bytes, expect);
+    if (wrote.status !== "displaced") return wrote.status === "done";
+    const live = await this.local.read(relative);
+    return live !== null && sha256Hex(live) === sha256Hex(bytes);
+  }
+
+  private async rebaseMergedOutput(
+    merge: PendingMerge,
+    output: { bytes: Uint8Array; base: string },
+  ): Promise<{ bytes: Uint8Array; expect: string } | null> {
+    const [base, current] = await Promise.all([
+      fs.readFile(output.base).then((bytes) => new Uint8Array(bytes)),
+      this.local.read(merge.path),
+    ]);
+    if (current === null || sha256Hex(base) !== merge.base) return null;
+    const bytes = mergedMemory(merge.path, base, current, output.bytes);
+    return bytes === null ? null : { bytes, expect: sha256Hex(current) };
+  }
+
+  private ancestorFile(sha: string): string {
+    return path.join(this.stateDir, ANCESTORS_DIR, sha);
+  }
+
+  private async mergeLinesWith(
+    relative: string,
+    pair: SyncedPair | undefined,
+    remote: Uint8Array,
+    remoteSha: string,
+    mine: Uint8Array,
+  ): Promise<Uint8Array | null> {
+    if (pair === undefined || pair.local !== pair.cloud || sha256Hex(remote) !== remoteSha) return null;
+    const ancestor = await fs.readFile(this.ancestorFile(pair.local)).catch(() => null);
+    if (ancestor === null || sha256Hex(ancestor) !== pair.local) return null;
+    const merged = mergedMemory(relative, new Uint8Array(ancestor), remote, mine);
+    return merged !== null && merged.byteLength <= MEMORY_SYNC_MAX_BYTES ? merged : null;
+  }
+
+  private async saveAncestor(bytes: Uint8Array): Promise<void> {
+    if (bytes.byteLength > MEMORY_SYNC_MAX_BYTES) return;
+    const file = this.ancestorFile(sha256Hex(bytes));
+    try {
+      if (await fs.stat(file).then(() => true, () => false)) return;
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await writeDurably(file, bytes, true);
+    } catch (error) {
+      this.log("memory_sync.ancestor_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async keepAncestors(
+    files: Readonly<Record<string, SyncedPair>>,
+    local: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    const kept = new Set(await fs.readdir(path.join(this.stateDir, ANCESTORS_DIR)).catch(() => []));
+    for (const [file, pair] of Object.entries(files)) {
+      if (kept.has(pair.local) || local.get(file) !== pair.local) continue;
+      const bytes = await this.local.read(file).catch(() => null);
+      if (bytes !== null && sha256Hex(bytes) === pair.local) await this.saveAncestor(bytes);
+    }
+  }
+
+  private async pruneAncestors(files: Readonly<Record<string, SyncedPair>>): Promise<void> {
+    const dir = path.join(this.stateDir, ANCESTORS_DIR);
+    const wanted = new Set(Object.values(files).map((pair) => pair.local));
+    for (const name of await fs.readdir(dir).catch(() => [])) {
+      if (!wanted.has(name)) await fs.rm(path.join(dir, name), { force: true }).catch(() => undefined);
+    }
   }
 
   private async unlistedCopies(
@@ -1282,11 +1421,19 @@ export class MemorySyncService {
         live.push(merge);
         continue;
       }
-      const merged = await this.mergedOutput(merge).catch(() => null);
+      const output = await this.mergedOutput(merge).catch(() => null);
       owe(merge.runners);
-      if (merged !== null && merge.base !== undefined) {
-        const wrote = await this.local.write(merge.path, merged, merge.base);
-        if (wrote.status === "moved") {
+      if (output !== null && merge.base !== undefined) {
+        let merged = output.bytes;
+        let installed = await this.install(merge.path, merged, merge.base);
+        if (!installed) {
+          const rebased = await this.rebaseMergedOutput(merge, output).catch(() => null);
+          if (rebased !== null) {
+            merged = rebased.bytes;
+            installed = await this.install(merge.path, merged, rebased.expect);
+          }
+        }
+        if (!installed) {
           const origin = { owner: fence.owner, epoch: fence.epoch };
           const copy = await this.saveConflictCopy(merge.path, merged, origin);
           live.push({ path: merge.path, copy, ...origin, dispatchedAt: null, attempts: 0, runners: [] });
