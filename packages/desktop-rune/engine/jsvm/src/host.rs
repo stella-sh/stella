@@ -232,6 +232,7 @@ pub(crate) struct Wake {
     deadline: Option<Instant>,
     tick: bool,
     pub(crate) sink: Option<FnId>,
+    pub(crate) tick_sink: Option<FnId>,
 }
 
 thread_local! {
@@ -288,8 +289,12 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
             Ok(Value::Undefined)
         })
         .sync("setLoopSink", |_, a| {
-            let f = a.function(0)?;
-            WAKE.with_borrow_mut(|w| w.sink = Some(f));
+            let on_timer = a.function(0)?;
+            let on_tick = if a.kind(1) == "function" { Some(a.function(1)?) } else { None };
+            WAKE.with_borrow_mut(|w| {
+                w.sink = Some(on_timer);
+                w.tick_sink = on_tick;
+            });
             Ok(Value::Undefined)
         })
         .sync("print", |_, a| {
@@ -343,21 +348,22 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     loop {
         let now = Instant::now();
         let mut outcome: Result<(), Failure> = Ok(());
-        let (fire, sink) = WAKE.with_borrow_mut(|w| {
+        let (fire, sinks) = WAKE.with_borrow_mut(|w| {
             let timer = w.deadline.is_some_and(|d| d <= now);
             if timer {
                 w.deadline = None;
             }
             let tick = std::mem::take(&mut w.tick);
-            ((timer, tick), w.sink)
+            ((timer, tick), (w.sink, w.tick_sink.or(w.sink)))
         });
-        if let Some(sink) = sink {
-            for (due, kind) in [(fire.1, SINK_TICK), (fire.0, SINK_TIMER)] {
-                if due && outcome.is_ok() {
-                    outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| vm.drain());
-                    last_work = Instant::now();
-                    collected_since_work = false;
-                }
+        for (due, kind, sink) in [(fire.1, SINK_TICK, sinks.1), (fire.0, SINK_TIMER, sinks.0)] {
+            if let Some(sink) = sink
+                && due
+                && outcome.is_ok()
+            {
+                outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| vm.drain());
+                last_work = Instant::now();
+                collected_since_work = false;
             }
         }
         if outcome.is_ok() {
