@@ -881,8 +881,6 @@ impl BrowserManager {
                     Err(broadcast::error::RecvError::Closed) => {
                         return Err("Event stream closed".to_string())
                     }
-                    // Dropped events may include our commit: accept the next
-                    // load event as before rather than wait out the timeout.
                     Err(broadcast::error::RecvError::Lagged(_)) => ours_committed = true,
                     _ => continue,
                 }
@@ -1045,7 +1043,6 @@ impl BrowserManager {
             self.ensure_network_domain(session_id).await?;
         }
         let mut events = self.client.subscribe();
-        // A page that already reached the state has nothing left to fire.
         if !matches!(wait_until, WaitUntil::NetworkIdle) {
             let ready = self
                 .client
@@ -1685,7 +1682,6 @@ impl BrowserManager {
         ref_map: &super::element::RefMap,
     ) -> Result<(), String> {
         let session_id = self.active_session_id()?;
-        // Any locator a page command takes (CSS, a Stella role/label/text selector, a snapshot ref).
         let (object_id, session_id) =
             super::element::resolve_element_object_id(&self.client, session_id, ref_map, selector)
                 .await?;

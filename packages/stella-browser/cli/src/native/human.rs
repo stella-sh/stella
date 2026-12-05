@@ -544,8 +544,6 @@ pub async fn type_text(
     type_keys(client, session_id, text, mean_interval_ms, None).await
 }
 
-// Whether the element still has focus in its document, so typing aimed at it
-// cannot land somewhere else.
 const STILL_FOCUSED_JS: &str = r#"function() {
     if (!this.isConnected) return false;
     const doc = this.ownerDocument;
@@ -566,10 +564,6 @@ pub async fn still_focused(client: &CdpClient, session_id: &str, object_id: &str
     Ok(result.pointer("/result/value").and_then(Value::as_bool) == Some(true))
 }
 
-/// Types `text` as text into the focused element `object_id` at human pace:
-/// tabs and line breaks go in as characters (not Tab/Enter, which would move
-/// focus or submit), and typing stops with an error, keys released, the moment
-/// the element loses focus or leaves the page.
 pub async fn type_into(
     client: &CdpClient,
     session_id: &str,

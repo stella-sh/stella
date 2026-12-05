@@ -921,16 +921,12 @@ impl DaemonState {
         }
     }
 
-    /// The runtime names the owner's download folder on each command; with it
-    /// the user's browser saves this owner's downloads there without a prompt.
     fn take_download_dir(&self, cmd: &Value) {
         if let Some(network) = self.network.as_ref() {
             network.set_download_dir(cmd.get("downloadDir").and_then(Value::as_str));
         }
     }
 
-    /// Takes the download hooks out of the owner's pages before the pipe lets
-    /// its tabs go.
     pub(super) async fn release_pipe_downloads(&self) {
         if let Some(network) = self.network.as_ref() {
             network.release_downloads().await;
@@ -6774,7 +6770,6 @@ async fn handle_waitfordownload(cmd: &Value, state: &DaemonState) -> Result<Valu
                     .cloned()
                     .unwrap_or_else(|| (String::new(), String::new()));
 
-                // The extension pipe saves downloads itself and says where.
                 if let Some(saved) = event
                     .params
                     .get("filePath")

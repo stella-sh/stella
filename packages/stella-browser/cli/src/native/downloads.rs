@@ -34,19 +34,14 @@ use tokio::sync::watch;
 use super::cdp::client::{CdpClient, MAIN_WORLD_PARAM};
 use super::cdp::types::CdpEvent;
 
-/// Kept the same across service versions, so a hook left in a page by an
-/// earlier attach or service stands down when a new one arrives.
 const CHANNEL: &str = "stella-downloads-c4f1e7a9";
 const HOOK: &str = include_str!("download_hook.js");
 pub const LEDGER: &str = ".downloads.jsonl";
 const READ_CHUNK: u64 = 1024 * 1024;
 const STALE_TRANSFER: Duration = Duration::from_secs(120);
 const MAX_FILENAME_CHARS: usize = 180;
-/// Retries for a document whose hook has not run yet, doubling from 50 ms.
 const ABSENT_RETRIES: u32 = 6;
 
-/// The Fetch pattern that pauses document responses (navigations, frames and
-/// form posts) at headers, where a download can be told from a page.
 pub fn document_response_pattern() -> Value {
     json!({ "urlPattern": "*", "resourceType": "Document", "requestStage": "Response" })
 }
@@ -70,7 +65,6 @@ struct Inner {
     transfers: SyncMutex<HashMap<(String, String), PageTransfer>>,
 }
 
-/// A tab (or out-of-process frame) with the hook. Dropping it ends its poll.
 struct Hook {
     script: Option<String>,
     root_frame: Option<String>,
@@ -114,8 +108,6 @@ impl Downloads {
         downloads
     }
 
-    /// The owner's folder, from the runtime's `downloadDir`. Without one the
-    /// service leaves downloads to Chrome, as before.
     pub fn set_dir(&self, dir: Option<&str>) {
         let dir = dir
             .map(str::trim)
@@ -132,15 +124,11 @@ impl Downloads {
         self.inner.dir.lock().unwrap().is_some()
     }
 
-    /// Puts the hook in every frame of a tab (or out-of-process frame) the
-    /// pipe has attached, and starts the poll that carries its messages. The
-    /// script belongs to this debugger session, so it goes when it detaches.
     pub async fn install(&self, session_id: &str) {
         if !self.enabled() || self.inner.hooks.lock().unwrap().contains_key(session_id) {
             return;
         }
         let client = &self.inner.client;
-        // Page events say when the document changes; a tab already has them.
         let _ = client
             .send_command_no_params("Page.enable", Some(session_id))
             .await;
@@ -192,10 +180,6 @@ impl Downloads {
         ));
     }
 
-    /// Takes the hook out of the tab's current documents before the pipe lets
-    /// a tab go, so the user's own clicks there download the usual way at
-    /// once. A hook the service could not reach hands its file back to
-    /// Chrome when its question goes unanswered.
     pub async fn release(&self) {
         let sessions: Vec<(String, Hook)> = self.inner.hooks.lock().unwrap().drain().collect();
         let client = &self.inner.client;
@@ -257,8 +241,6 @@ impl Downloads {
         }
     }
 
-    /// Answers a document response paused at headers: a download is saved
-    /// and its navigation dropped; anything else goes on untouched.
     pub async fn answer_response(&self, event: CdpEvent) {
         let Some(session_id) = event.session_id.clone() else {
             return;
@@ -314,7 +296,6 @@ impl Downloads {
         self.inner
             .announce(&session_id, &record, params.get("frameId"));
         let saved = stream_body(&client, &session_id, &request_id, file, &mut record).await;
-        // The body is on disk: dropping the request leaves the page where it was.
         let _ = client
             .send_command(
                 "Fetch.failRequest",
@@ -354,8 +335,6 @@ async fn continue_response(client: &CdpClient, session_id: &str, request_id: &st
     }
 }
 
-/// Reads the paused response straight from the network as a stream, so a
-/// large file never sits whole in memory, falling back to the whole body.
 async fn stream_body(
     client: &CdpClient,
     session_id: &str,
@@ -440,8 +419,6 @@ fn decode_body(value: &Value) -> Result<Vec<u8>, String> {
 }
 
 impl Inner {
-    /// Reserves `<dir>/<name>` (or `name (n)`) and opens a hidden part file
-    /// beside it; the file takes its name only once it is whole.
     fn open(&self, dir: &Path, filename: &str) -> Result<(PathBuf, PathBuf, File), String> {
         fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let path = self.reserve(dir, filename)?;
@@ -541,9 +518,6 @@ impl Inner {
         self.finish(None, transfer.record, &transfer.part, "interrupted");
     }
 
-    /// One message from a page hook, and the answer it gets in the next
-    /// poll. Messages from one document arrive in order; a chunk that went
-    /// missing is asked for again by offset.
     fn on_message(&self, session_id: &str, message: &Value) -> Option<Value> {
         let text = |key: &str| {
             message
@@ -666,8 +640,6 @@ impl Inner {
         }
     }
 
-    /// The question each poll puts to the hook: it hands over the answers
-    /// and waits for the hook's next messages, or says no hook is listening.
     fn poll_expression(&self, answers: &[Value]) -> String {
         format!(
             "(() => {{ const d = {{ answers: {}, taken: false }}; const p = new Promise((r) => {{ d.resolve = r; }}); dispatchEvent(new CustomEvent({}, {{ detail: d }})); return d.taken ? p : \"absent\"; }})()",
@@ -676,7 +648,6 @@ impl Inner {
         )
     }
 
-    /// Counts a new document in a hooked tab's own frame.
     fn navigated(&self, session_id: &str, frame: &Value) {
         let hooks = self.hooks.lock().unwrap();
         let Some(hook) = hooks.get(session_id) else {
@@ -692,7 +663,6 @@ impl Inner {
         }
     }
 
-    /// A page that navigated away mid-file never says so.
     fn sweep(&self) {
         let stale: Vec<PageTransfer> = {
             let mut transfers = self.transfers.lock().unwrap();
@@ -711,7 +681,6 @@ impl Inner {
     }
 }
 
-/// Watches for new documents in hooked tabs, so their polls start again.
 async fn watch(mut events: tokio::sync::broadcast::Receiver<CdpEvent>, inner: Weak<Inner>) {
     loop {
         let event = match events.recv().await {
@@ -733,11 +702,6 @@ async fn watch(mut events: tokio::sync::broadcast::Receiver<CdpEvent>, inner: We
     }
 }
 
-/// Carries one hooked tab's messages: an evaluate waits in its document until
-/// the hook has something to say (or 15 s pass), and the answers ride on the
-/// next one. A new document starts the next poll; a document whose hook has
-/// not run is asked again a few times, then left until the tab navigates.
-/// Ends when the tab's hook is forgotten or released.
 async fn poll(inner: Weak<Inner>, session_id: String, mut navigated: watch::Receiver<u64>) {
     let mut answers: Vec<Value> = Vec::new();
     let mut absent = 0u32;
@@ -790,7 +754,6 @@ async fn poll(inner: Weak<Inner>, session_id: String, mut navigated: watch::Rece
                         .filter_map(|message| inner.on_message(&session_id, message)),
                 );
             }
-            // A newer hook in the same document took over; ask it next.
             Some(Value::String(text)) if text == "off" && absent == 0 => absent = 1,
             _ if absent < ABSENT_RETRIES => {
                 let wait = Duration::from_millis(50 << absent);
@@ -959,11 +922,9 @@ fn disposition_filename(value: &str) -> Option<String> {
     extended.or(plain)
 }
 
-/// `type; key=value; key="quoted \" value"` into lower-cased keys and raw values.
 fn disposition_params(value: &str) -> Vec<(String, String)> {
     let mut params = Vec::new();
     let mut chars = value.chars().peekable();
-    // Skip the disposition type.
     for c in chars.by_ref() {
         if c == ';' {
             break;

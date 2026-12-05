@@ -184,7 +184,6 @@ ensureOffscreen();
 
 detachLeftoverDebuggers().catch(() => {});
 releaseLegacyStellaGroups().catch(() => {});
-// Tab records an unreleased build kept in local storage.
 chrome.storage.local.remove("stellaTabLedger").catch(() => {});
 cleanupStaleTabs();
 

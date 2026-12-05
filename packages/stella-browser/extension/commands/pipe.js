@@ -26,7 +26,6 @@ async function openTab(command) {
 async function attach(command) {
   const tabId = requireOwnedTab(command);
   await attachDebugger(tabId, {
-    // The tab may have gone back to the user while this waited its turn.
     check: () => requireOwnedTab(command),
     onAttached: () => {
       if (!pipedTabs.has(tabId)) {
@@ -101,8 +100,6 @@ async function releaseHeldInput(tabId, held = pipedTabs.get(tabId)) {
   }
 }
 
-/** Ends the pipe and the debugger session together, after any attach or
- * detach of the tab already under way, so neither ends a newer one. */
 function detach(tabId) {
   return detachDebugger(tabId, async () => {
     const held = pipedTabs.get(tabId);

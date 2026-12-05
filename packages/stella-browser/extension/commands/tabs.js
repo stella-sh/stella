@@ -723,8 +723,6 @@ async function cleanupStaleTabsInternal({ now = Date.now() } = {}) {
         state.lastTouchedAtByTabId?.[String(tabId)] ?? now,
       );
       if (lastTouchedAt <= staleCutoff) {
-        // Age alone doesn't say the user is done with a tab handed to them or one they
-        // looked at since: those are let go, not closed.
         const handedOver =
           ownerLeaseState[ownerId]?.markedTabs?.[String(tabId)] !== undefined ||
           (await isTakenOver(ownerId, tab));
@@ -794,11 +792,6 @@ export async function cleanupStaleTabs(options) {
   return staleTabCleanupPromise;
 }
 
-/**
- * Ungroups a group styled the way extension 1.2.17 and older made Stella's, so
- * Chrome drops the saved group it pinned for it. Its tabs stay open: nothing
- * proves which of them were Stella's.
- */
 export async function releaseLegacyStellaGroups() {
   let groups = [];
   try {

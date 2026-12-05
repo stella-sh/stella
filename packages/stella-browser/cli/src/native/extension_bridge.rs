@@ -1375,7 +1375,6 @@ async fn handle_extension_connection(
     session: String,
     events_tx: broadcast::Sender<String>,
 ) {
-    // Every message is a small request/response line on loopback.
     let _ = stream.set_nodelay(true);
     let mut probe_buf = [0u8; 8];
     match tokio::time::timeout(Duration::from_secs(10), stream.peek(&mut probe_buf)).await {

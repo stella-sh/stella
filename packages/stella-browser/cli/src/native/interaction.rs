@@ -942,9 +942,6 @@ async fn click_to_focus(
     Ok(())
 }
 
-// Selects the whole current value of the focused field so the typing replaces
-// it. Refuses when the field lost focus or left the document, so the
-// keystrokes never start in a different element.
 const SELECT_FOR_REPLACE_JS: &str = r#"function(next) {
     if (!this.isConnected) return { state: 'detached' };
     const doc = this.ownerDocument;
@@ -978,12 +975,6 @@ const READ_VALUE_JS: &str = r#"function() {
     };
 }"#;
 
-// Replaces the focused field's value the way a person does: select what is
-// there, then type over it key by key at human pace (or one Backspace to empty
-// it), so pages that watch keystroke rhythm see a person typing, not one
-// instant insert. Typing stops with an error as soon as the field loses focus.
-// Returns false when the field kept a different value, for the caller's
-// fallback.
 async fn replace_by_typing(
     client: &CdpClient,
     session_id: &str,
@@ -1027,8 +1018,6 @@ async fn replace_by_typing(
         focused = current["focused"].as_bool().unwrap_or(false);
     }
     if !focused {
-        // The page moved focus away while the text was being typed, so some of
-        // it may be in another field; writing this one by script would hide that.
         return Err(
             "Fill stopped: the page moved focus away from the field while it was being filled, so the text may have gone to another element. Check the page before retrying."
                 .to_string(),
