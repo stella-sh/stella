@@ -281,7 +281,6 @@ const deviceAgentThreadsFor = (
   };
 };
 
-const HANDOFF_COMMAND_MAX_CHARS = 300;
 const handoffAtTokens = parseHandoffTokens(process.env.STELLA_HANDOFF_AT_TOKENS);
 
 const computerAgentEnd = (record: AgentRecord) => {
@@ -868,10 +867,6 @@ export const piChatsFor = (
       endAgentCodeRuntime: async (threadId) =>
         (await session.runnerCell.get()?.piTools.endAgentCodeRuntime(threadId)) ?? 0,
       endedCommands: async (threadId) => await session.runnerCell.get()?.backgroundExits.takeEnded(threadId),
-      runningCommands: async (threadId) =>
-        (session.runnerCell.get()?.runningTaskShells() ?? [])
-          .filter((shell) => shell.agentId === threadId)
-          .map((shell) => ({ id: shell.sessionId, command: shell.command.slice(0, HANDOFF_COMMAND_MAX_CHARS) })),
       wakeSources: (threadId) => taskWakeSources(session, hostBus, threadId),
       startedWakeSince: (threadId, since) => taskStartedWakeSince(session, hostBus, threadId, since),
       agentStarted: (agent) => {

@@ -1,13 +1,13 @@
 export const CONTEXT_HANDOFF_TOOL = "handoff";
 
 const NOTES_CONTENT =
-  "the goal and what done looks like; rules and instructions from the user, Stella or your lead that still bind, in their words and with who gave them; decisions and why; exact paths, commands, ids, numbers and errors that still matter, with the file or command each came from; what is finished, what is in progress, and what failed and must not be retried; and your very next action, concrete enough to run.";
+  "the goal and what done looks like; rules and instructions from the user, Stella or your lead that still bind, in their words and with who gave them; decisions and why; exact paths, commands, ids, numbers and errors that still matter, with the file or command each came from; what is finished, what is in progress (with the session id of each background command still running), and what failed and must not be retried; and your very next action, concrete enough to run.";
 
 const NUDGE_NOTES_CONTENT =
-  "the goal and what done looks like; rules and instructions that still bind, in their words and with who gave them; decisions and why; exact paths, commands, ids, numbers and errors that still matter, with where each came from; what is finished, in progress, or failed and must not be retried; and your very next action.";
+  "the goal and what done looks like; rules and instructions that still bind, in their words and with who gave them; decisions and why; exact paths, commands, ids, numbers and errors that still matter, with where each came from; what is finished, in progress (with background command session ids), or failed and must not be retried; and your very next action.";
 
 const ATTACHED =
-  "Stella adds your original task, this turn's messages and the work still running; say which parts of the original task are done or superseded.";
+  "Stella adds your original task and this turn's messages; say which parts of the original task are done or superseded.";
 
 const BE_COMPLETE =
   "Be complete rather than brief: the notes replace everything you have read, so copy exactly every value the remaining work will use (ids, refs, sizes, ports, patterns, commands, line ranges) and your own observations not yet written down anywhere; long notes are fine.";
@@ -38,7 +38,8 @@ export const CONTEXT_HANDOFF_NOTES_MAX_CHARS = 60_000;
 const ATTACHED_TASK_MAX_CHARS = 4_000;
 const ATTACHED_TASK_LABEL = "Your original brief, as first given. Your notes above say what is done or superseded.";
 const ATTACHED_TURN_MAX_CHARS = 24_000;
-const ATTACHED_RUNNING_MAX = 40;
+const STILL_RUNNING_NOTE =
+  "Helpers you started carry on and report on their own; `history.threads()` shows their live status. Background commands carry on too and tell you when they end.";
 
 /**
  * The window Stella gives Claude Code (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`) for each role, and sizes its own handoff by.
@@ -106,7 +107,7 @@ export const contextHandoffNotesRequest = (args: { tokens: number; threshold: nu
       `Write them as the brief you'd give yourself to continue: ${NUDGE_NOTES_CONTENT}`,
       "Keep word for word what the user told you that they may come back to: names, numbers, codes, preferences and facts.",
       "Notes from an earlier handoff above are replaced too, so carry forward everything in them that still matters.",
-      "Stella adds your original task, this turn's earlier messages and the work still running; say which parts of the original task are done or superseded.",
+      "Stella adds your original task and this turn's earlier messages; say which parts of the original task are done or superseded.",
       "Your step after the last message above, and everything after it, is already written and stays in the fresh context word for word, so your notes end where these messages end and that step is not your next action.",
       ...(args.agent ? [BE_COMPLETE] : []),
     ].join(" "),
@@ -141,13 +142,10 @@ export const contextHandoffTaskOf = (handoff: string): string | undefined => {
   return start < 0 || end < 0 ? undefined : handoff.slice(start + open.length, end);
 };
 
-export type ContextHandoffRunning = { kind: "helper" | "command"; id: string; description: string };
-
 export const contextHandoffText = (args: {
   notes: string;
   task?: string;
   turn: readonly string[];
-  running: readonly ContextHandoffRunning[];
   kept?: boolean;
 }): string => {
   const parts = [CONTEXT_HANDOFF_PREFIX, "", "<handoff_notes>", args.notes.trim(), "</handoff_notes>"];
@@ -157,19 +155,9 @@ export const contextHandoffText = (args: {
   if (turn.length > 0) {
     parts.push("", "<this_turn_messages>", bounded(turn.join("\n\n---\n\n"), ATTACHED_TURN_MAX_CHARS, "tail"), "</this_turn_messages>");
   }
-  const running = args.running.slice(0, ATTACHED_RUNNING_MAX);
   parts.push(
     "",
-    "<still_running>",
-    ...(running.length === 0
-      ? ["Nothing you started is still running."]
-      : running.map((item) =>
-          item.kind === "helper"
-            ? `- Helper ${item.id}: ${item.description} (its report reaches you on its own)`
-            : `- Background command ${item.id}: ${item.description} (you are told when it ends)`,
-        )),
-    ...(args.running.length > running.length ? [`- …and ${args.running.length - running.length} more`] : []),
-    "</still_running>",
+    STILL_RUNNING_NOTE,
     "",
     args.kept
       ? "The conversation continues below, word for word, from where these notes leave off."

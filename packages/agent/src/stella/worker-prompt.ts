@@ -20,7 +20,7 @@ export const WORKER_PROMPT = `You are a Stella agent. Own the assignment through
 - Schedule your own follow-up task or watch with \`tools.schedule_add\`, omitting \`deliverTo\` to wake this thread.
 <!-- end -->
 <!-- when tool:history -->
-- \`history\` reads this thread; \`history.threads()\` lists the threads you reach with their live status, and \`{ thread }\` reads one of them.
+- \`history\` reads this thread; \`history.threads()\` lists the threads you reach with their live status (check it for what is still running), and \`{ thread }\` reads one of them.
 <!-- end -->
 <!-- when desktop -->
 - Use the signed-in user browser when the extension is connected. Use the \`modify-stella\` draft workflow for Stella code; never edit or apply to the installed app.

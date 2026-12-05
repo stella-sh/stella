@@ -367,7 +367,6 @@ export type DesktopChatsOptions = {
   endAgentShells?(threadId: string): Promise<number>;
   endAgentCodeRuntime?(threadId: string): Promise<number>;
   endedCommands?(threadId: string): Promise<string | undefined>;
-  runningCommands?(threadId: string): Promise<{ id: string; command: string }[]>;
   handoffAtTokens?: number;
   wakeSources?(threadId: string): Promise<string[]>;
   startedWakeSince?(threadId: string, since: number): Promise<boolean>;
@@ -2173,7 +2172,6 @@ export function desktopChats(options: DesktopChatsOptions) {
                 },
                 endTask: (threadId) => endTaskHere(conversationId, threadId, "stopped"),
                 ...(options.endedCommands ? { endedCommands: options.endedCommands } : {}),
-                ...(options.runningCommands ? { runningCommands: options.runningCommands } : {}),
                 ...(options.wakeSources ? { wakeSources: options.wakeSources } : {}),
                 ...(options.startedWakeSince ? { startedWakeSince: options.startedWakeSince } : {}),
                 execution: execution.host,

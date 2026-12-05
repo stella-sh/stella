@@ -41,7 +41,6 @@ export function desktopAgentsHost(
     endTask?: (threadId: string) => Promise<number>;
     stopAgentTurn?: (threadId: string) => void;
     endedCommands?: StellaAgentsHost["endedCommands"];
-    runningCommands?: StellaAgentsHost["runningCommands"];
     wakeSources?: StellaAgentsHost["wakeSources"];
     startedWakeSince?: StellaAgentsHost["startedWakeSince"];
     execution?: StellaAgentsHost["execution"];
@@ -76,7 +75,6 @@ export function desktopAgentsHost(
       : {}),
     ...(options.execution ? { execution: options.execution } : {}),
     ...(options.endedCommands ? { endedCommands: options.endedCommands } : {}),
-    ...(options.runningCommands ? { runningCommands: options.runningCommands } : {}),
     ...(options.wakeSources ? { wakeSources: options.wakeSources } : {}),
     ...(options.startedWakeSince ? { startedWakeSince: options.startedWakeSince } : {}),
     ...(options.agentLog ? { agentLog: options.agentLog } : {}),

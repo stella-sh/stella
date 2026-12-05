@@ -22,10 +22,8 @@ import {
   contextHandoffText,
   contextHandoffThreshold,
   isContextHandoffNotesRequest,
-  type ContextHandoffRunning,
 } from "@stella/contracts/context-handoff";
 import { StellaAgentDoc } from "./agent-doc.ts";
-import { runningHelpers } from "./agents.ts";
 import { isPiCompactionBoundary } from "./handover.ts";
 import { CLI_WINDOW_FLOOR, contextSizeOf } from "./context-gauge.ts";
 
@@ -39,7 +37,6 @@ const RETRY_AFTER_FAILURE_MS = 2 * 60_000;
 const NOTES_TIMEOUT_MS = 15 * 60_000;
 
 export type StellaHandoffHost = {
-  runningCommands?(threadId: string): Promise<{ id: string; command: string }[]>;
   atTokens?: number;
   report?(error: unknown): void;
 };
@@ -96,7 +93,6 @@ type Pending = {
   tokens: number;
   threshold: number;
   agent: boolean;
-  threadId?: string;
   runFirst?: EntryId;
   models: Models;
 };
@@ -212,18 +208,10 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
     const head = found.entry.id;
     const notes = await writeNotes(pending, context);
     const texts = await userTexts(harness, pending.conversationId, pending.runFirst, head, context);
-    const helpers = await runningHelpers(harness, pending.conversationId, context).catch(() => []);
-    const commands =
-      pending.agent && pending.threadId ? ((await host.runningCommands?.(pending.threadId).catch(() => [])) ?? []) : [];
-    const work: ContextHandoffRunning[] = [
-      ...helpers.map((helper) => ({ kind: "helper" as const, id: helper.threadId, description: helper.description })),
-      ...commands.map((command) => ({ kind: "command" as const, id: command.id, description: command.command })),
-    ];
     const text = contextHandoffText({
       notes,
       ...(pending.agent && texts.task ? { task: texts.task } : {}),
       turn: texts.turn,
-      running: work,
       kept: true,
     });
     const submission = await found.conversation.submit(
@@ -292,7 +280,6 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
         tokens: sized.tokens,
         threshold: sized.threshold,
         agent,
-        ...(agent && role?.threadId ? { threadId: role.threadId } : {}),
         ...(runFirst !== undefined ? { runFirst } : {}),
         models: api.models,
       });

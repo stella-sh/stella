@@ -160,10 +160,8 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   registry.install(agents.extension);
   registry.install(agents.waitingExtension);
   registry.install(options.hostShell ? StellaCodingFiles : StellaCoding);
-  const runningCommands = options.agents.runningCommands?.bind(options.agents);
   const report = options.onReport ?? ((error: unknown) => console.error("[stella-agent]", error));
   const handoff = stellaHandoffExtension({
-    ...(runningCommands ? { runningCommands } : {}),
     ...(options.handoffAtTokens !== undefined ? { atTokens: options.handoffAtTokens } : {}),
     report,
   });

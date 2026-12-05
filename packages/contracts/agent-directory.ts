@@ -1,7 +1,7 @@
 import { serverNow } from "./server-clock.js";
 import { agentStatusOf, isLiveAgentStatus, type AgentStatus } from "./agent-status.js";
 import { USAGE_LIMIT_PAUSED_STATUS } from "./claude-usage-limit.js";
-import { longToolCallText, toolCallMinutes, type CurrentToolCall } from "./long-tool-call.js";
+import { toolCallMinutes, type CurrentToolCall } from "./long-tool-call.js";
 
 export const STELLA_MESSAGE_TARGET = "stella";
 
@@ -67,23 +67,6 @@ const isLive = (status: AgentDirectoryStatus) => isLiveAgentStatus(status);
 const newestFirst = (a: AgentDirectoryAgentRow, b: AgentDirectoryAgentRow) =>
   b.updatedAt - a.updatedAt || a.threadId.localeCompare(b.threadId);
 
-export const selectAgentRoster = (rows: readonly AgentDirectoryAgentRow[]) => {
-  const unique = [...new Map(rows.map((row) => [row.threadId, row])).values()];
-  const active = unique.filter((row) => isLive(row.status)).sort(newestFirst);
-  const inactive = unique.filter((row) => !isLive(row.status)).sort(newestFirst);
-  const shownActive = active.slice(0, AGENT_ROSTER_ACTIVE_LIMIT);
-  const shownInactive = inactive.slice(
-    0,
-    Math.max(0, AGENT_ROSTER_SLOTS - shownActive.length),
-  );
-  return {
-    active: shownActive,
-    inactive: shownInactive,
-    hiddenActive: active.length - shownActive.length,
-    hiddenInactive: inactive.length - shownInactive.length,
-  };
-};
-
 const lastSeen = (lastSeenAt: number | undefined, now: number) =>
   lastSeenAt !== undefined ? ` (last seen ${formatAge(lastSeenAt, now)})` : "";
 
@@ -99,84 +82,8 @@ const awaitingConsentText = (row: AgentDirectoryAgentRow): string | undefined =>
     ? `not started yet: ${row.where} is waiting for the user to allow work from other devices on its screen, and the agent starts once they do (it waits up to a week for that)`
     : undefined;
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 200);
-
-const wakersText = (wakers: readonly string[] | undefined): string =>
-  wakers === undefined
-    ? ""
-    : wakers.length === 0
-      ? " (nothing could wake it when it began waiting)"
-      : ` (it wakes on ${wakers.slice(0, 3).map((waker) => oneLine(waker).slice(0, 100)).join("; ")}${wakers.length > 3 ? `; and ${wakers.length - 3} more` : ""})`;
-
 const claudeSignInStatus = (row: AgentDirectoryAgentRow): string =>
   `waiting for a Claude sign-in on ${row.where} (Anthropic refused the Claude login there; it continues by itself once someone signs in there or the login answers again)`;
-
-const statusText = (row: AgentDirectoryAgentRow, now: number): string =>
-  row.pausedBy === "usage-limit" && isLiveAgentStatus(row.status)
-    ? USAGE_LIMIT_PAUSED_STATUS
-    : row.pausedBy === "claude-sign-in" && isLiveAgentStatus(row.status)
-      ? claudeSignInStatus(row)
-      : row.status === "waiting" && row.waitingFor
-        ? `waiting for ${oneLine(row.waitingFor)}${wakersText(row.wakers)}`
-        : row.status === "running" && row.longCall
-          ? `running, ${longToolCallText(row.longCall, now)}`
-          : row.status;
-
-const placeOf = (where: string): string[] => (where === "this computer" ? [] : [where]);
-
-
-const rosterLine = (
-  row: AgentDirectoryAgentRow,
-  now: number,
-  options?: { starter?: boolean; startedYou?: boolean },
-): string =>
-  [
-    `- ${row.threadId}`,
-    row.offline
-      ? `${row.status}, computer offline`
-      : row.awaitingConsent && row.pausedBy === undefined
-        ? "waiting for consent on that computer"
-        : statusText(row, now),
-    ...placeOf(row.where),
-    `last active ${formatAge(row.updatedAt, now)}`,
-    ...(options?.startedYou
-      ? [AGENT_MESSAGE_STARTER_RELATION]
-      : options?.starter !== false && row.parentThreadId
-        ? [`started by ${row.parentThreadId}`]
-        : []),
-  ].join(" · ") + ` — ${oneLine(row.description)}`;
-
-const sessionLine = (row: AgentDirectorySessionRow, now: number): string =>
-  [
-    `- ${row.conversationId}`,
-    row.active ? "running" : "idle",
-    ...placeOf(row.where),
-    `last active ${formatAge(row.updatedAt, now)}`,
-  ].join(" · ") + ` — ${oneLine(row.title) || "Untitled chat"}`;
-
-export const renderAgentRoster = (
-  rows: readonly AgentDirectoryAgentRow[],
-  now = serverNow(),
-): string | undefined => {
-  const roster = selectAgentRoster(rows);
-  if (roster.active.length === 0 && roster.inactive.length === 0) return undefined;
-  const section = (title: string, list: AgentDirectoryAgentRow[], hidden: number) =>
-    list.length === 0 && hidden === 0
-      ? []
-      : [
-          `${title}:`,
-          ...list.map((row) => rosterLine(row, now)),
-          ...(hidden > 0 ? [`- ${hidden} more not shown`] : []),
-        ];
-  return [
-    `Your agents as of ${new Date(now).toISOString().slice(0, 16).replace("T", " ")} UTC. This list is refreshed when your context is compacted; history.threads() gives a live one, and send_message reaches any thread_id here.`,
-    ...section("Active", roster.active, roster.hiddenActive),
-    ...section("Recent", roster.inactive, 0),
-    ...(roster.hiddenInactive > 0
-      ? ["Older agents are in the history."]
-      : []),
-  ].join("\n");
-};
 
 export type ThreadListRow = {
   thread_id: string;

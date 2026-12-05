@@ -3,9 +3,7 @@ import {
   cloudAgentTerminalCard,
 } from "../cloud-agent-lifecycle.js";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
-import { readAgentDirectory } from "../agent-messaging.js";
 import type { CloudTurnStartRequest } from "@stella/contracts/turn-plane/turn-start";
-import { renderAgentRoster } from "@stella/contracts/agent-directory";
 import {
   type CloudAgentControlReceipt,
   type CloudAgentToolKind,
@@ -16,7 +14,6 @@ import {
   rememberCloudAgentControlReceipt as rememberSharedCloudAgentControlReceipt,
   requireCloudAgentControlReceipt as requireSharedCloudAgentControlReceipt,
 } from "../cloud-agent-dispatch.js";
-import { unwrapRpc } from "../owner-store/errors.js";
 import { MAX_ROW_BYTES, utf8Length } from "../conversation-types.js";
 import type { AppendCardInput } from "../journal.js";
 import type { WakeReport, ChatTurnRequest } from "./types.js";
@@ -165,35 +162,6 @@ export abstract class OrchestratorCloudAgents extends OrchestratorJournalProbe {
     return full && utf8Length(JSON.stringify(full)) <= MAX_ROW_BYTES
       ? full
       : cloudAgentTerminalCard(turn.agentThreadControl);
-  }
-
-  protected async agentRoster(
-    turn: ChatTurnRequest,
-  ): Promise<string | undefined> {
-    try {
-      const { agents } = await readAgentDirectory(
-        {
-          ownerGeneration: turn.ownerGeneration,
-          ownerInternal: async (name, args) =>
-            unwrapRpc(
-              await this.ownerGate(turn.ownerId).ownerInternal({
-                name,
-                args,
-                ownerGeneration: turn.ownerGeneration,
-              }),
-            ),
-        },
-        turn.conversationId,
-      );
-      return renderAgentRoster(agents);
-    } catch (error) {
-      log("error", "chat_agent_roster_failed", {
-        turnId: turn.turnId,
-        conversationId: turn.conversationId,
-        message: errorMessage(error),
-      });
-      return undefined;
-    }
   }
 
   protected async wakeCanceled(wake: ChatTurnRequest): Promise<boolean> {

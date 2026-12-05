@@ -98,7 +98,7 @@ export const createCloudAgentHandoff = (args: { model: string; atTokens?: string
     pending: () => notes !== undefined,
     take(context) {
       if (notes === undefined) return undefined;
-      const text = contextHandoffText({ notes, ...(context.task ? { task: context.task } : {}), turn: context.turn, running: [] });
+      const text = contextHandoffText({ notes, ...(context.task ? { task: context.task } : {}), turn: context.turn });
       notes = undefined;
       tokens = 0;
       nudgedAt = -1;
