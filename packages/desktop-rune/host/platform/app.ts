@@ -200,8 +200,9 @@ class App extends EventEmitter {
         CloseHandle: { args: ["i64"], returns: "i32" },
       });
       const wideName = Buffer.from(`${lockPath}\0`, "utf16le");
-      // PIPE_ACCESS_DUPLEX (0x3) | FILE_FLAG_FIRST_PIPE_INSTANCE (0x00080000)
-      const h = k32.symbols.CreateNamedPipeW!(ffi.ptr(wideName), 0x00080003, 0, 1, 0, 0, 0, 0) as bigint;
+      const PIPE_ACCESS_DUPLEX = 0x3;
+      const FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
+      const h = k32.symbols.CreateNamedPipeW!(ffi.ptr(wideName), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 0, 0, 0, 0) as bigint;
       if (h !== -1n && h !== 0n) {
         k32.symbols.CloseHandle!(h);
         pipeAbsent = true;
