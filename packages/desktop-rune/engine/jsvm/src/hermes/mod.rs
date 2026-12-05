@@ -189,18 +189,6 @@ pub(crate) fn compile_free(src: &[u8], url: &str, optimize: bool) -> Result<Vec<
     Ok(bytes)
 }
 
-fn compile_in(s: &State, src: &[u8], url: &CStr, optimize: bool) -> Result<Vec<u8>, JsError> {
-    let mut owned = Vec::with_capacity(src.len() + 1);
-    owned.extend_from_slice(src);
-    owned.push(0);
-    let flags = hermes_compile_flags { struct_size: std::mem::size_of::<hermes_compile_flags>(), strict: false, optimize, emit_async_break_check: false, enable_ts: false };
-    let (mut out, mut len) = (null_mut(), 0usize);
-    s.check(unsafe { sth_compile(s.env, owned.as_ptr(), owned.len(), url.as_ptr(), &flags, &mut out, &mut len) })?;
-    // SAFETY: Hermes returned `len` bytes at `out`, freed right after copying.
-    let bytes = unsafe { std::slice::from_raw_parts(out, len) }.to_vec();
-    unsafe { sth_free_bytecode(out) };
-    Ok(bytes)
-}
 
 static FATAL: Once = Once::new();
 
@@ -756,7 +744,6 @@ unsafe extern "C-unwind" fn free_owned(data: *const u8, size: usize, hint: *mut 
 }
 
 enum Owned {
-    Vec(#[allow(dead_code)] Vec<u8>),
     Map(#[allow(dead_code)] Arc<memmap2::Mmap>),
     Slice(#[allow(dead_code)] crate::cache::Slice),
 }
@@ -901,15 +888,7 @@ impl Vm for Hermes {
         self.entry_call(|s| {
             let mut result = null_mut();
             let status = match code {
-                Code::Source(src) => {
-                    let mut owned = Vec::with_capacity(src.len() + 1);
-                    owned.extend_from_slice(src);
-                    owned.push(0);
-                    let (ptr, len) = (owned.as_ptr(), owned.len());
-                    let hint = Box::into_raw(Box::new(Owned::Vec(owned))) as *mut c_void;
-                    let flags = hermes_run_script_flags { struct_size: std::mem::size_of::<hermes_run_script_flags>(), strict: false, enable_ts: false, persistent: false };
-                    unsafe { hermes_run_script(s.env, ptr, len, Some(free_owned), hint, url.as_ptr(), &flags, &mut result) }
-                }
+                Code::Source(src) => unsafe { sth_run_source(s.env, src.as_ptr(), src.len(), url.as_ptr(), (src.len() > LAZY_ABOVE) as i32, &mut result) },
                 Code::Bytecode(map) => {
                     let (ptr, len) = (map.as_ptr(), map.len());
                     let hint = Box::into_raw(Box::new(Owned::Map(map))) as *mut c_void;
@@ -925,8 +904,7 @@ impl Vm for Hermes {
     }
 
     fn compile(&mut self, src: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, Failure> {
-        let url = CString::new(url).unwrap_or_default();
-        self.entry_call(|s| compile_in(s, src, &url, optimize))
+        compile_free(src, url, optimize).map_err(Failure::Js)
     }
 
     fn call(&mut self, f: FnId, args: Vec<Value>) -> Result<(), Failure> {

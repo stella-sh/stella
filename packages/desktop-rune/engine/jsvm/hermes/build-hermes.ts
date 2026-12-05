@@ -54,6 +54,7 @@ function source(): string {
   if (given) {
     const head = capture("git", ["-C", given, "rev-parse", "HEAD"]);
     if (!head.startsWith(pin.rev)) throw new Error(`${given} is at ${head}, pin is ${pin.rev}`);
+    if (capture("git", ["-C", given, "status", "--porcelain", "--untracked-files=no"]).trim()) throw new Error(`${given} has uncommitted changes`);
     return resolve(given);
   }
   const dir = join(cacheRoot, `src-${pin.rev}`);
