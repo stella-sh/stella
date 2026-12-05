@@ -125,13 +125,29 @@ function writeU32(out: Uint8Array, offset: number, value: number): void {
   out[offset + 3] = value & 0xff;
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const PNG_FILTER_NONE = 0;
+const PNG_BIT_DEPTH = 8;
+const PNG_COLOR_TYPE_RGB = 2;
+const PNG_IHDR_BYTES = 13;
+const PNG_CHUNK_OVERHEAD = 12;
+
+function writePngChunk(png: Uint8Array, offset: number, type: string, data: Uint8Array): number {
+  writeU32(png, offset, data.byteLength);
+  for (let i = 0; i < 4; i++) png[offset + 4 + i] = type.charCodeAt(i);
+  png.set(data, offset + 8);
+  const crcEnd = offset + 8 + data.byteLength;
+  writeU32(png, crcEnd, Bun.hash.crc32(png.subarray(offset + 4, crcEnd)));
+  return crcEnd + 4;
+}
+
 function encodeFastPng(pixels: Uint8ClampedArray, w: number, h: number): Uint8Array {
   const rowBytes = w * 3 + 1;
   const raw = new Uint8Array(rowBytes * h);
   let src = 0;
   let dst = 0;
   for (let y = 0; y < h; y++) {
-    raw[dst++] = 0; // filter: none
+    raw[dst++] = PNG_FILTER_NONE;
     for (let x = 0; x < w; x++) {
       raw[dst++] = pixels[src]!;
       raw[dst++] = pixels[src + 1]!;
@@ -139,35 +155,17 @@ function encodeFastPng(pixels: Uint8ClampedArray, w: number, h: number): Uint8Ar
       src += 4;
     }
   }
-  const idatData = deflateSync(raw, { level: 1 });
-  const idatLen = idatData.byteLength;
-  const png = new Uint8Array(8 + 25 + 12 + idatLen + 12);
-
-  // PNG signature
-  png[0] = 137; png[1] = 80; png[2] = 78; png[3] = 71;
-  png[4] = 13; png[5] = 10; png[6] = 26; png[7] = 10;
-
-  // IHDR
-  writeU32(png, 8, 13);
-  png[12] = 73; png[13] = 72; png[14] = 68; png[15] = 82;
-  writeU32(png, 16, w);
-  writeU32(png, 20, h);
-  png[24] = 8; png[25] = 2; png[26] = 0; png[27] = 0; png[28] = 0;
-  writeU32(png, 29, Bun.hash.crc32(png.subarray(12, 29)));
-
-  // IDAT
-  const idatStart = 33;
-  writeU32(png, idatStart, idatLen);
-  png[idatStart + 4] = 73; png[idatStart + 5] = 68; png[idatStart + 6] = 65; png[idatStart + 7] = 84;
-  png.set(idatData, idatStart + 8);
-  const crcEnd = idatStart + 8 + idatLen;
-  writeU32(png, crcEnd, Bun.hash.crc32(png.subarray(idatStart + 4, crcEnd)));
-
-  // IEND
-  const iendStart = crcEnd + 4;
-  writeU32(png, iendStart, 0);
-  png[iendStart + 4] = 73; png[iendStart + 5] = 69; png[iendStart + 6] = 78; png[iendStart + 7] = 68;
-  writeU32(png, iendStart + 8, 0xae426082);
+  const header = new Uint8Array(PNG_IHDR_BYTES);
+  writeU32(header, 0, w);
+  writeU32(header, 4, h);
+  header[8] = PNG_BIT_DEPTH;
+  header[9] = PNG_COLOR_TYPE_RGB;
+  const idat = deflateSync(raw, { level: 1 });
+  const png = new Uint8Array(PNG_SIGNATURE.length + PNG_CHUNK_OVERHEAD * 3 + PNG_IHDR_BYTES + idat.byteLength);
+  png.set(PNG_SIGNATURE);
+  let offset = writePngChunk(png, PNG_SIGNATURE.length, "IHDR", header);
+  offset = writePngChunk(png, offset, "IDAT", idat);
+  writePngChunk(png, offset, "IEND", new Uint8Array(0));
   return png;
 }
 
