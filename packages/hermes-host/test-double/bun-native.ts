@@ -102,6 +102,7 @@ export const testDouble: StellaNative = {
     watchSignals: (names, sink) => { for (const n of names) realProcess.on(n as NodeJS.Signals, () => sink(n)); },
     loadUnit: (_key, url, code) => (0, eval)(`${typeof code === "string" ? code : new TextDecoder().decode(code)}\n//# sourceURL=${url}`),
     setPriority: (pid, p) => nos.setPriority(pid, p), getPriority: (pid) => nos.getPriority(pid), gc: () => realBun.gc(true), sleepSync: (ms) => realBun.sleepSync(ms),
+    utf8Encode: (s) => ab(realBuffer.from(s, "utf8")), utf8Decode: (b, fatal) => new (globalThis as { TextDecoder: typeof TextDecoder }).TextDecoder("utf-8", { fatal: !!fatal }).decode(b instanceof ArrayBuffer ? new Uint8Array(b) : b),
   },
   fs: {
     stat: (p, follow, thr) => { try { return statArr(follow ? nfs.statSync(p) : nfs.lstatSync(p)); } catch (e) { if (!thr && (e as { code?: string }).code === "ENOENT") return undefined; throw e; } },
@@ -111,7 +112,7 @@ export const testDouble: StellaNative = {
     readFileAsync: async (p, utf8) => (utf8 ? P.readFile(p, "utf8") : ab(await P.readFile(p))),
     writeFile: (p, d, flags, mode) => nfs.writeFileSync(p, u8(d), { flag: flags as never, mode }), writeFileAsync: (p, d, flags, mode) => P.writeFile(p, u8(d), { flag: flags as never, mode }),
     open: (p, f, m) => nfs.openSync(p, f, m), openAsync: (p, f, m) => new Promise((res, rej) => nfs.open(p, f, m, (e, fd) => (e ? rej(e) : res(fd)))), close: (fd) => nfs.closeSync(fd), closeAsync: async (fd) => nfs.closeSync(fd),
-    read: (fd, t, o, l, pos) => nfs.readSync(fd, t, o, l, pos < 0 ? null : pos), readAsync: async (fd, t, o, l, pos) => nfs.readSync(fd, t, o, l, pos < 0 ? null : pos),
+    read: (fd, t, o, l, pos) => nfs.readSync(fd, t, o, l, pos < 0 ? null : pos), readAsync: async (fd, l, pos) => { const b = realBuffer.allocUnsafe(l); const n = nfs.readSync(fd, b, 0, l, pos < 0 ? null : pos); return ab(b.subarray(0, n)); },
     write: (fd, d, o, l, pos) => (typeof d === "string" ? nfs.writeSync(fd, d, pos < 0 ? null : pos) : nfs.writeSync(fd, u8(d), o, l, pos < 0 ? null : pos)),
     writeAsync: async (fd, d, o, l, pos) => (typeof d === "string" ? nfs.writeSync(fd, d, pos < 0 ? null : pos) : nfs.writeSync(fd, u8(d), o, l, pos < 0 ? null : pos)),
     fsync: (fd) => nfs.fsyncSync(fd), ftruncate: (fd, l) => nfs.ftruncateSync(fd, l), fchmod: (fd, m) => nfs.fchmodSync(fd, m),

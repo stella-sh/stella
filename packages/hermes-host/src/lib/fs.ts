@@ -147,7 +147,9 @@ class FileHandle {
     const o = ArrayBuffer.isView(target) ? { buffer: target, offset, length, position } : target;
     const buf = view(o.buffer ?? Buffer.alloc(16384));
     const off = o.offset ?? 0;
-    const bytesRead = await N.fs.readAsync(this.fd, buf, off, o.length ?? buf.length - off, o.position ?? -1);
+    const got = new Uint8Array(await N.fs.readAsync(this.fd, o.length ?? buf.length - off, o.position ?? -1));
+    buf.set(got, off);
+    const bytesRead = got.length;
     return { bytesRead, buffer: o.buffer ?? buf };
   }
   async write(data: Data, offset?: number | null, length?: number, position?: number | null) {
@@ -276,8 +278,8 @@ export function createReadStream(path: PathLike, options?: { start?: number; end
         if (fd < 0) fd = await N.fs.openAsync(p(path), 0, 0);
         const want = Math.min(chunk, end - pos + 1);
         if (want <= 0) { await N.fs.closeAsync(fd); this.push(null); return; }
-        const buf = Buffer.allocUnsafe(want);
-        const n = await N.fs.readAsync(fd, buf, 0, want, pos);
+        const buf = Buffer.from(await N.fs.readAsync(fd, want, pos));
+        const n = buf.length;
         pos += n;
         if (n === 0) { await N.fs.closeAsync(fd); fd = -1; this.push(null); }
         else this.push(o.encoding ? buf.subarray(0, n).toString(o.encoding) : buf.subarray(0, n));
