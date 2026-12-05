@@ -8,10 +8,8 @@ import styles from "./ask-stella.module.css";
 
 const Panel = dynamic(() => import("./ask-stella-panel"), { ssr: false });
 
-/** Pages that are an app or a frame of their own, where a floating chat doesn't belong. */
 const HIDDEN = /^\/(chat|chat-app|maps|challenge|sign-in|auth|join|add-friend|delete-account|crew|billing|canvas)(\/|$)/u;
 const OPEN_KEY = "ask-stella:open";
-/** The panel's closing animation (ask-stella.module.css `panel-out`). */
 const CLOSE_MS = 180;
 
 const warm = () => {
@@ -19,7 +17,6 @@ const warm = () => {
   void import("./engine");
 };
 
-// Whether the chat is open lives in this tab's session storage, so it stays open across pages.
 const openListeners = new Set<() => void>();
 let memoryOpen = false;
 const readOpen = (): boolean => {
@@ -33,7 +30,6 @@ const writeOpen = (open: boolean) => {
   try {
     sessionStorage.setItem(OPEN_KEY, open ? "1" : "0");
   } catch {
-    // Storage blocked: it holds for this page only.
     memoryOpen = open;
   }
   for (const listener of openListeners) listener();
@@ -43,12 +39,10 @@ const subscribeOpen = (listener: () => void) => {
   return () => openListeners.delete(listener);
 };
 
-/** "Ask about Stella": a floating chat that answers questions about Stella, on every page of the site. */
 export function AskStella() {
   const pathname = usePathname() ?? "/";
   const open = useSyncExternalStore(subscribeOpen, () => readOpen() || memoryOpen, () => false);
 
-  // Closing plays the panel out first; the launcher then pops back where the panel came from.
   const [closing, setClosing] = useState(false);
   const [returned, setReturned] = useState(false);
   const timer = useRef(0);

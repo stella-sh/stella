@@ -3,39 +3,18 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { APP_TIMING } from "@/components/stella-demo/app-timing.generated";
 
-/**
- * The desktop chat's scrolling, on a DOM scroller (desktop-rune `use-chat-scroll-management` + the web host's
- * `wireScroll`):
- * - One gate, `follow`, answers "may the chat move to its end". It is on at open; the reader's own scroll up
- *   past `NEAR_END_PX` turns it off; only reaching the end again, the jump button or a send while near the end
- *   turn it back on.
- * - Content growing at the end (a sent bubble, the working indicator, a reply) glides a following view down,
- *   closing 12% of the gap each frame; farther than two viewports it cuts to two viewports first.
- * - A reader within `NEAR_END_PX` of the end (the latest line just out of view) is pulled down too; anyone
- *   farther up is reading, and nothing moves.
- * - A resized viewport (the composer growing, a phone keyboard) or reduced motion lands at the end at once.
- */
-
 const FOLLOW_LERP = APP_TIMING.followLerp;
-/** desktop-rune `chat-follow-target` NEAR_END_PX. */
 const NEAR_END_PX = 64;
-/** The web host's AT_BOTTOM_PX: this close counts as at the end. */
 const AT_END_PX = 4;
-/** desktop-rune SCROLL_BUTTON_THRESHOLD: farther than this, the jump-to-latest button shows. */
 const JUMP_BUTTON_PX = 180;
-/** The engine's GLIDE_REACH, in viewports. */
 const GLIDE_REACH = 2;
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export type FollowScroll = {
-  /** Whether the jump-to-latest button shows. */
   showJump: boolean;
-  /** The jump button: follow again and glide to the end. */
   jumpToEnd: () => void;
-  /** Before the person's own send: whether it takes the chat to its end (near it, or following). */
   noteSend: () => void;
-  /** Land at the end with no glide (the chat opening, history loading in). */
   snapToEnd: () => void;
 };
 
@@ -108,13 +87,11 @@ export function useFollowScroll(scroller: RefObject<HTMLElement | null>, content
       if (!frame) frame = requestAnimationFrame(step);
     };
     const noteSend = () => {
-      // desktop-rune `shouldFollowSend`: near the end, or following the end (it may trail a reply still gliding in).
       const distance = max() - el.scrollTop;
       if (distance <= NEAR_END_PX || (follow.current && distance <= 300)) follow.current = true;
     };
     api.current = { glide, snap, noteSend };
 
-    // Growth at the end, or the viewport resizing: once per frame, right before paint.
     const ro = new ResizeObserver(() => {
       const end = max();
       const resized = el.clientHeight !== viewH;
@@ -140,14 +117,12 @@ export function useFollowScroll(scroller: RefObject<HTMLElement | null>, content
       } else if (distance <= AT_END_PX) {
         follow.current = true;
       } else if (top < lastTop - 0.5 && distance > NEAR_END_PX) {
-        // The reader's own scroll up, past the latest line: they're reading, so nothing moves them.
         follow.current = false;
         stop();
       }
       lastTop = top;
       report();
     };
-    // A wheel or touch upward during a glide is the reader taking over.
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY < 0 && frame) {
         stop();
@@ -160,13 +135,11 @@ export function useFollowScroll(scroller: RefObject<HTMLElement | null>, content
     };
     const onTouchMove = (event: TouchEvent) => {
       const y = event.touches[0]?.clientY ?? touchY;
-      // A finger moving down scrolls the content up: the reader takes over from any glide.
       if (y > touchY + 2) {
         stop();
         if (max() - el.scrollTop > NEAR_END_PX) follow.current = false;
       }
     };
-    // A touch that ended still following (a tap, a nudge near the end) carries on to the end.
     const onTouchEnd = () => {
       if (follow.current && max() - el.scrollTop > 1) glide();
     };

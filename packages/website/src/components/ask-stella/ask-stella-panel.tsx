@@ -15,17 +15,14 @@ import { useComposerShell } from "./use-composer-shell";
 import styles from "./ask-stella.module.css";
 
 const SUGGESTIONS = ["What can Stella do?", "Does it work with my ChatGPT plan?", "How much does Stella cost?"];
-/** The chat answers questions about Stella; it isn't the app, so it never offers to do the work itself. */
 const GREETING = "Hi, I can answer your questions about Stella: what it can do, how it works with your AI plan, pricing, privacy and devices.";
 
 declare global {
   interface Window {
-    /** Timings of this page's questions (sent → first words shown), for the site's own checks. */
     __askStella?: { sentAt: number; shownAt?: number }[];
   }
 }
 
-/** One engine per tab, kept while the panel is closed, so reopening it shows the same chat. */
 let sharedEngine: Promise<AskEngine> | null = null;
 const openShared = (backend: string): Promise<AskEngine> =>
   (sharedEngine ??= import("./engine")
@@ -60,7 +57,6 @@ function useEngine() {
   return { engine, state, failed };
 }
 
-/** Keeps the request where the app can't lose it: the clipboard, and this site's storage. */
 const keepRequest = async (ask: string): Promise<boolean> => {
   try {
     localStorage.setItem("ask-stella:first-request", ask);
@@ -79,10 +75,8 @@ function HandOff({ ask }: { ask: string }) {
   const [note, setNote] = useState<string | null>(null);
   const download = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
-      // On a phone the button copies a download link to send to a computer instead.
       const link = (event.target as HTMLElement).closest("a");
       if (phone || !link || link.href.startsWith("stella:")) return;
-      // Windows and Mac downloads carry the request into the first run; Linux installs may not.
       void keepRequest(ask).then((copied) =>
         setNote(
           platform !== "linux"
@@ -95,7 +89,6 @@ function HandOff({ ask }: { ask: string }) {
     },
     [ask, phone, platform],
   );
-  // The link itself opens Stella (the system hands stella:// to the app); this keeps a copy in case.
   const open = useCallback(() => {
     void keepRequest(ask).then((copied) =>
       setNote(copied ? "If Stella didn't open, paste it there as your first message. It's copied." : "If Stella didn't open, start it and ask there."),
@@ -125,7 +118,6 @@ type Shown = AskItem & { key: string };
 type Pending = { id: number; text: string; after: number };
 let pendingIds = 0;
 
-/** The sent messages the engine doesn't have yet: each is matched to a user message at or after its place. */
 const unplaced = (pending: Pending[], users: readonly string[]): Pending[] => {
   if (pending.length === 0) return pending;
   const used = new Set<number>();
@@ -141,17 +133,11 @@ const unplaced = (pending: Pending[], users: readonly string[]): Pending[] => {
   return left.length === pending.length ? pending : left;
 };
 
-/**
- * Rows keyed so a bubble keeps its element from the moment it's sent: user rows by their place among the
- * user's messages (the optimistic row and the stored one share it), replies by their entry. A changed key
- * would remount the row and replay its entrance.
- */
 const keyed = (items: readonly AskItem[]): Shown[] => {
   let users = 0;
   return items.map((item) => ({ ...item, key: item.kind === "user" ? `user-${users++}` : item.id }));
 };
 
-/** desktop-rune ChatTimeline's gaps: 8 between the user's own run, 6 between Stella's, 20 between turns. */
 const gapBefore = (previous: AskItem["kind"] | undefined, kind: AskItem["kind"]): number => {
   if (!previous) return 0;
   if (kind === "user") return previous === "user" ? APP_TIMING.userRunGap : APP_TIMING.rowGap;
@@ -192,33 +178,18 @@ const Row = memo(function Row({ item, gap, fresh, onPopped }: { item: Shown; gap
 
 const GREETING_ITEM: Shown = { kind: "assistant", id: "greeting", key: "greeting", text: GREETING };
 
-/** Where the keyboard's last measured height is kept, so the next open sizes the sheet right at once. */
 const KEYBOARD_KEY = "ask-stella:keyboard";
-/** More than this much of the layout viewport hidden means the keyboard is up (not just a toolbar). */
 const KEYBOARD_MIN = 120;
-/** How long a tap's keyboard guess holds before the sheet follows only what the viewport reports. */
 const KEYBOARD_GUESS_MS = 1_000;
-/** A touch that moved further than this was a drag or a scroll, not a tap. */
 const TAP_SLOP = 10;
 /** iPhone, iPod, or an iPad asking for the desktop site (which reports itself as a Mac with touch). */
 const isIOS = (): boolean =>
   /iP(hone|od|ad)/u.test(navigator.userAgent) || (/Macintosh/u.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /**
- * On a phone the chat is a full-screen sheet over an opaque backing (ask-stella.module.css), so the page
- * behind can't show through while the keyboard slides in or out.
- * - The page is held still under it (body fixed at its scroll position, put back on close), so the page
- *   never scrolls when the keyboard opens.
- * - The sheet follows the visual viewport (`--ask-vv-top`, `--ask-vv-height`), at most once a frame and
- *   only when it moved.
- * - iOS Safari reports the keyboard only once it has finished sliding in, and on focus pans the whole sheet
- *   up to show the field; the sheet then snapped back when the size arrived (the jump). So on iOS a plain
- *   tap on the empty field focuses it from here while it sits far above the screen for one frame (as React
- *   Aria's usePreventScroll does): Safari finds nothing to reveal and doesn't pan. In the same moment the
- *   sheet takes the keyboard's height (the last one measured on this device, or a guess) for a moment, so
- *   the composer is already above the keyboard and the real size only nudges it. On blur the sheet takes
- *   the full height again while the keyboard slides away. A field with text keeps Safari's own tap, so the
- *   caret lands where it was tapped.
+ * iOS Safari reports the keyboard only once it has finished sliding in, and on focus pans the whole page
+ * up to show the field. A field focused while it sits far above the screen gives Safari nothing to reveal,
+ * so it doesn't pan (React Aria's usePreventScroll relies on the same behaviour).
  */
 function usePhoneSheet() {
   const panel = useRef<HTMLDivElement>(null);
@@ -231,7 +202,6 @@ function usePhoneSheet() {
     let top = -1;
     let height = -1;
     let typing = false;
-    /** Until when a tap's keyboard guess stands in for a keyboard the viewport hasn't reported yet. */
     let guessUntil = 0;
     let guessTimer = 0;
     let touch: { x: number; y: number; multi: boolean } | null = null;
@@ -256,7 +226,6 @@ function usePhoneSheet() {
       if (body) document.body.setAttribute("style", body);
       else document.body.removeAttribute("style");
       document.documentElement.style.overflow = html;
-      // `html { scroll-behavior: smooth }` would glide the page back; it has to be where it was at once.
       window.scrollTo({ top: y, behavior: "instant" });
     };
 
@@ -267,7 +236,6 @@ function usePhoneSheet() {
       } catch {
         // Storage blocked: guess.
       }
-      // About half a phone's height in portrait (keyboard, Safari's bar above it); too much is safer than too little.
       return Math.round(full * 0.5);
     };
 
@@ -294,8 +262,6 @@ function usePhoneSheet() {
         }
       }
       if (keyboard) guessUntil = 0;
-      // Just tapped, keyboard not reported yet: the guessed height. Not typing: the full height, even while the
-      // keyboard is still sliding away. Otherwise what the viewport says.
       const guessing = typing && !keyboard && performance.now() < guessUntil;
       const nextHeight = keyboard ? (typing ? vv.height : full) : guessing ? full - keyboardGuess(full) : vv.height;
       write(Math.round(vv.offsetTop), Math.round(nextHeight));
@@ -319,7 +285,6 @@ function usePhoneSheet() {
         if (touch) touch.multi = true;
       } else if (first) touch = { x: first.clientX, y: first.clientY, multi: false };
     };
-    // On iOS a still, one-finger tap on the empty field focuses it from here, before Safari's own focus.
     const onTouchEnd = (event: TouchEvent) => {
       const field = event.target;
       const start = touch;
@@ -332,7 +297,6 @@ function usePhoneSheet() {
       typing = true;
       guessUntil = performance.now() + KEYBOARD_GUESS_MS;
       window.clearTimeout(guessTimer);
-      // If no keyboard is ever reported (a hardware keyboard), the sheet goes back to the viewport's height.
       guessTimer = window.setTimeout(schedule, KEYBOARD_GUESS_MS + 50);
       apply();
       hideForFocus(field);
@@ -393,7 +357,6 @@ function usePhoneSheet() {
 export default function AskStellaPanel({ onClose, closing = false }: { onClose: () => void; closing?: boolean }) {
   const { engine, state, failed } = useEngine();
   const [draft, setDraft] = useState("");
-  /** Messages just sent, drawn at once, until the engine has them in the chat. */
   const [pending, setPending] = useState<Pending[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -403,7 +366,6 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
   const panel = usePhoneSheet();
 
   useEffect(() => {
-    // A phone's keyboard would cover half the sheet before the visitor has read it.
     if (matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true });
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -413,14 +375,9 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
   }, [onClose, field]);
 
   const engineUsers = useMemo(() => state.items.filter((item) => item.kind === "user").map((item) => item.text), [state.items]);
-  // Worked out in render, so a message the engine has just placed is never drawn twice for a frame.
   const livePending = useMemo(() => unplaced(pending, engineUsers), [pending, engineUsers]);
-  // The ones it has placed are let go in the same render.
   if (livePending !== pending) setPending(livePending);
 
-  // Rows hold the order they first appeared in, as the desktop chat does (`keepRepliesBelowQueuedMessages`):
-  // a message sent while Stella was answering stays where it was drawn, and that reply lands below it,
-  // though the engine records the reply first.
   const [appeared, setAppeared] = useState<ReadonlyMap<string, number>>(() => new Map());
   const unordered = useMemo<Shown[]>(() => {
     const list = keyed(state.items);
@@ -443,7 +400,6 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
     [unordered, order],
   );
 
-  // Rows already there when the chat opens (or loads back in) appear as they are; rows that arrive pop in once.
   const ready = engine !== null;
   const [initial, setInitial] = useState<ReadonlySet<string> | null>(null);
   const [popped, setPopped] = useState<ReadonlySet<string>>(() => new Set());
@@ -451,12 +407,10 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
   const onPopped = useCallback((key: string) => setPopped((done) => (done.has(key) ? done : new Set(done).add(key))), []);
   const isFresh = (key: string) => initial !== null && !initial.has(key) && !popped.has(key);
 
-  // The chat opens at its end, with no glide.
   useLayoutEffect(() => {
     if (ready) scroll.snapToEnd();
   }, [ready, scroll.snapToEnd]);
 
-  // Measure the time to Stella's first words for each question.
   useEffect(() => {
     const answers = state.items.filter((item) => item.kind !== "user").length;
     if (answers > shown.current) {
@@ -467,8 +421,6 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
   }, [state.items]);
 
   const last = rows.at(-1);
-  // Waiting on Stella while any sent message has no reply after it in the engine's own order (a reply that
-  // lands while a later message waits keeps the indicator up for that one, as desktop `turnAfterReply`).
   const waiting = livePending.length > 0 || state.items.at(-1)?.kind === "user";
   const phase = useIndicatorPhase((state.busy || livePending.length > 0) && waiting, !waiting);
 
@@ -481,7 +433,6 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
       setDraft("");
       const sent: Pending = { id: ++pendingIds, text: trimmed.slice(0, SITE_GUIDE_LIMITS.messageChars), after: engineUsers.length };
       setPending((list) => [...list, sent]);
-      // Never reached the chat (refused, or withdrawn behind a failed reply): the words go back in the field.
       const giveBack = () => {
         setPending((list) => list.filter((item) => item.id !== sent.id));
         setDraft((current) => current || trimmed);
@@ -493,7 +444,6 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
 
   const reset = useCallback(() => {
     if (!engine) return;
-    // A new chat: everything in it arrives fresh.
     setInitial(new Set());
     setPopped(new Set());
     setAppeared(new Map());
