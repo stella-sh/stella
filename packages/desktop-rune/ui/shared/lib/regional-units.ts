@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 
-/** Where road distances are in miles. */
 const MILE_REGIONS = new Set(["US", "GB", "LR", "MM"]);
 
 let resolved: boolean | null = null;
@@ -13,7 +12,6 @@ const read = (cmd: string, args: string[]): string => {
   }
 };
 
-/** The region of a system locale (`en_GB.UTF-8`, `de_DE@euro`, `en-GB`, `en_US@rg=gbzzzz`), if it names or implies one. */
 export const regionOfLocale = (tag: string | null | undefined): string | undefined => {
   if (!tag) return undefined;
   const override = tag.match(/@.*\brg=([a-z]{2})/i)?.[1];
@@ -51,19 +49,12 @@ const windowsMiles = (): boolean | null => {
 /** Linux: the locale that governs measurement, then the general one. */
 const linuxMiles = (): boolean | null => {
   const env = process.env;
-  // The first that names a place: `C.UTF-8` in LC_ALL says nothing about where the computer is.
   const region = [env.LC_ALL, env.LC_MEASUREMENT, env.LANG].map(regionOfLocale).find(Boolean);
   return region ? MILE_REGIONS.has(region) : null;
 };
 
-/**
- * Whether road distances read in miles here: the computer's regional settings (its region and measurement system),
- * not the app's language, which keeps no region (English is English in London and in Chicago).
- */
 export function regionUsesMiles(): boolean {
   if (resolved !== null) return resolved;
   const answer = process.platform === "darwin" ? macMiles() : process.platform === "win32" ? windowsMiles() : linuxMiles();
-  // Nothing names a region (a bare `C` locale): kilometres, as most of the world reads them. The UI runtime's own
-  // Intl locale is no guide; it is en-US whatever the computer's settings.
   return (resolved = answer ?? false);
 }

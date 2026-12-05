@@ -11,16 +11,11 @@ export type TextFieldProps = {
   hideLabel?: boolean;
   description?: string;
   error?: string;
-  /** `boxed` (default): the 32 tall field with an edge. `bare`: just the text, for editing in place inside a component (composer, rename in place). */
   variant?: "boxed" | "bare";
-  /** A leading icon (search fields). */
   icon?: IconData;
-  /** A small control at the field's end (a search field's clear ×). */
   trailing?: ReactNode;
   multiline?: boolean;
-  /** A multiline field's height in lines at rest (it still grows with its text). */
   rows?: number;
-  /** A fixed width (a short number field in a row of controls); the field fills its row otherwise. */
   width?: number;
   secure?: boolean;
   readOnly?: boolean;
@@ -28,17 +23,12 @@ export type TextFieldProps = {
   disabled?: boolean;
   onValueChange?: (value: string) => void;
   onSubmit?: (value: string) => void;
-  /** Escape while typing (clear a search before the dialog closes). */
   onEscape?: () => void;
-  /** The most characters it takes; longer input is cut. */
   maxLength?: number;
-  /** Spell checking (on by default). */
   spellcheck?: boolean;
-  /** A code (one-time code, card number): monospaced and widely spaced. */
   code?: boolean;
 };
 
-/** A field's text: 13 regular. */
 export const FIELD_TEXT = look(fontSize.base, font.sansWeight, { lh: 1.45 });
 export const FIELD_H = 32;
 const CODE_TEXT = { family: "mono", tracking: Math.round(fontSize.base * 0.14 * 1000) / 1000 } as const;
@@ -47,13 +37,8 @@ const LABEL_TEXT = look(fontSize.sm, font.emphasisWeight, { lh: 1.5 });
 const MOTION_120 = { dur: 0.12 } as const;
 const ESCAPE = ["Escape"];
 
-/** A boxed field's corner (text field, select, time input): a rounded rect, never a pill. */
 export const FIELD_RADIUS = radius.lg;
 
-/**
- * The boxed field's look (text field, select, time input): a 1pt edge; focused, a 1pt accent edge
- * with a soft accent halo; in error, the edge tinted red (the red is the helper text's, not a fill).
- */
 export function fieldLook(t: Tokens) {
   return derive(t, "kit-field", (t) => ({
     fill: t.c.background,
@@ -67,12 +52,10 @@ export function fieldLook(t: Tokens) {
   }));
 }
 
-/** A field-shaped control that takes focus as a button (a select's trigger): its keyboard focus is the field's halo, not the 2pt ring. */
 export function fieldFocusRing(t: Tokens) {
   return derive(t, "kit-field-focus-ring", (t) => ({ width: 3, offset: 0, color: mix(t.c.ring, t.dark ? 30 : 20, "transparent") }));
 }
 
-/** The edge and halo of a boxed field in its state. */
 export function fieldEdge(t: Tokens, state: { focused?: boolean; error?: boolean; disabled?: boolean }) {
   const f = fieldLook(t);
   if (state.error) return { border: state.focused ? f.errorFocusEdge : f.errorEdge, shadows: state.focused ? f.errorHalo : undefined, hoverBorder: undefined };
@@ -80,7 +63,6 @@ export function fieldEdge(t: Tokens, state: { focused?: boolean; error?: boolean
   return { border: f.edge, shadows: undefined, hoverBorder: state.disabled ? undefined : f.hoverEdge };
 }
 
-/** Stella's one text field: label, a 32 tall boxed field (10 corner) whose edge turns accent with a soft halo while focused, description, error. */
 export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "boxed", icon, trailing, multiline, rows, width, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit, onEscape, maxLength, spellcheck, code }: TextFieldProps) {
   const t = useTokens();
   const c = t.c;

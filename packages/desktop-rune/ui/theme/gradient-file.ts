@@ -125,7 +125,6 @@ function writeU32(out: Uint8Array, offset: number, value: number): void {
   out[offset + 3] = value & 0xff;
 }
 
-/** Fast native-zlib PNG encoder for desktop-rune backdrop files (~3.6x smaller on disk than stored zlib). */
 function encodeFastPng(pixels: Uint8ClampedArray, w: number, h: number): Uint8Array {
   const rowBytes = w * 3 + 1;
   const raw = new Uint8Array(rowBytes * h);
@@ -190,7 +189,6 @@ function rememberPath(key: string, filePath: string): void {
   pathCache.set(key, filePath);
 }
 
-/** Records a worker-rendered gradient path in the main thread's in-memory LRU cache. */
 export function rememberGradientPath(
   input: GradientFrameInput,
   width: number,
@@ -204,7 +202,6 @@ export function rememberGradientPath(
   rememberPath(gradientKey(input, w, h), filePath);
 }
 
-/** Synchronous cache lookup (in-memory LRU, then validated private disk cache) — zero pixel rendering on hit. */
 export function getCachedGradientPath(input: GradientFrameInput, width: number, height: number, scale: number): string | null {
   const w = Math.max(1, Math.round(width * scale));
   const h = Math.max(1, Math.round(height * scale));
@@ -261,7 +258,6 @@ function writeExclusiveAtomic(dir: string, fileName: string, png: Uint8Array): s
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
     if (code === "ENOENT") {
-      // Directory was deleted externally; re-create/validate and retry once.
       const recreated = ensureSafeCacheDir();
       return writeOnce(recreated);
     }

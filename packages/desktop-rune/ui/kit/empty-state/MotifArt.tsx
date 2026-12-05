@@ -94,7 +94,6 @@ function makePaint(t: Tokens): Paint {
   };
 }
 
-/** Formats a resolved CSS colour as SVG attribute + opacity (Rune's vector rasterizer expects 6-digit hex + opacity). */
 function svgColor(attr: "fill" | "stroke", css: string): string {
   const h = hex(css);
   if (h.length === 9) return `${attr}="${h.slice(0, 7)}" ${attr}-opacity="${+(parseInt(h.slice(7), 16) / 255).toFixed(3)}"`;
@@ -165,7 +164,6 @@ const ZERO_ABS = { left: 0, top: 0 } as const;
 
 type Ctx = { art: number; s: number; p: Paint; live: boolean; id: string };
 
-/** Native GPU hairline card positioned by center offset `(cx, cy)` in 148-unit art coordinates. */
 function Card({
   ctx,
   cx,
@@ -223,12 +221,10 @@ function Card({
   );
 }
 
-/** A crisp horizontal pill bar inside a card (native GPU quad). */
 function Bar({ s, w, h = 3, fill, gradient, opacity }: { s: number; w: number; h?: number; fill?: string; gradient?: Gradient; opacity?: number }) {
   return <box w={w * s} h={h * s} radius={(h * s) / 2} fill={fill} gradient={gradient} opacity={opacity} shrink={false} />;
 }
 
-/** A floating rounded result/message pill positioned by center offset `(cx, cy)`. */
 function PillRow({
   ctx,
   cx,
@@ -270,7 +266,6 @@ function PillRow({
   );
 }
 
-/** Shared precision clock dial (12 ticks + cached rotating aurora trail hand). */
 function ClockDial({ ctx, period = 20, showCheck = false }: { ctx: Ctx; period?: number; showCheck?: boolean }) {
   const { art, s, p, live } = ctx;
   const dialSide = 120 * s;
@@ -381,7 +376,6 @@ function AppsBack(ctx: Ctx) {
   const orbitR = 56 * s;
   const cx = art / 2 - tile / 2;
   const cy = art / 2 - tile / 2;
-  // Direct orbital (x, y) translation + fadeThrough: 0 rotated offscreen layers per frame.
   return (
     <>
       {APP_GLYPHS.map((shape, i) => {
@@ -666,7 +660,6 @@ function NotificationsBack(ctx: Ctx) {
   );
 }
 
-/** A meeting: a voice's waveform around the mark, with lines of its notes coming off it. */
 function MeetingsBack(ctx: Ctx) {
   const { art, s, p, live } = ctx;
   const side = 120 * s;
@@ -855,12 +848,10 @@ const smoothstep = (a: number, b: number, t: number) => {
   return x * x * (3 - 2 * x);
 };
 
-/** How neat the tidy motif is over its loop: loose, settling into a neat stack, holding, then loosening again. */
 const tidyNeat = (t: number) => smoothstep(0.04, 0.28, t) * (1 - smoothstep(0.84, 1, t));
 
 const TIDY_PERIOD = 9;
 
-/** A card drifting from loose (offset by `dx, dy, dRot`) to its neat place and back, on the tidy loop. */
 function tidyLoop(s: number, dx: number, dy: number, dRotDeg: number): Loop {
   return cachedLoop(`td:${s.toFixed(3)}:${dx}:${dy}:${dRotDeg}`, () =>
     sampledRaw(TIDY_PERIOD, (t) => {
@@ -870,7 +861,6 @@ function tidyLoop(s: number, dx: number, dy: number, dRotDeg: number): Loop {
   );
 }
 
-/** A speck of clutter: there while things are loose, drifting off and fading as they settle. */
 function speckLoop(s: number, dx: number, dy: number): Loop {
   return cachedLoop(`tds:${s.toFixed(3)}:${dx}:${dy}`, () =>
     sampledRaw(TIDY_PERIOD, (t) => {
@@ -880,7 +870,6 @@ function speckLoop(s: number, dx: number, dy: number): Loop {
   );
 }
 
-/** The sparkle: quiet while things are loose, brightening once they're neat. */
 function sparkleLoop(s: number): Loop {
   return cachedLoop(`tdk:${s.toFixed(3)}`, () =>
     sampledRaw(TIDY_PERIOD, (t) => {
@@ -897,7 +886,6 @@ const TIDY_SPECKS = [
   { cx: 50, cy: 20, r: 1.6, dx: 6, dy: 5 },
 ] as const;
 
-/** Background upkeep: loose notes settle into a neat stack while specks of clutter drift away. */
 function TidyBack(ctx: Ctx) {
   const { art, s, p, live } = ctx;
   const badge = 18 * s;
@@ -954,7 +942,6 @@ function TidyBack(ctx: Ctx) {
   );
 }
 
-/** Native Rune empty-state motif art around (back) or over (front) the Stella mark. */
 export function MotifArt({ id, motif, layer, art, live }: { id: string; motif: EmptyStateMotif; layer: "back" | "front"; art: number; live: boolean }) {
   const t = useTokens();
   const p = derive(t, "es-rune-paint", makePaint);

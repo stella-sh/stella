@@ -189,7 +189,6 @@ function makeShape(
   };
 }
 
-/** The outlines the mark wears: the Stella icon's curved star, and the orb the thinking dots morph into. */
 export const SHAPES = {
   star: makeShape("Star", 1, STAR_PROFILE_DATA, STAR_FACE_DATA),
   orb: makeShape("Orb", 1, ORB_PROFILE_DATA, ORB_FACE_DATA),

@@ -27,15 +27,8 @@ let accountKey: string | null = null;
 let accountSubject: string | null = null;
 
 let localOwnerMode = false;
-/** What this computer kept while no one was signed in, on its way into the signed-in account. */
 let localOwnerImport: { epoch: number; stop: () => void } | null = null;
 
-/**
- * A signed-in account whose token can't be had right now (the backend briefly answering 503, as it
- * does while it deploys) is a retryable failure, never "no one is signed in": a missing token sends
- * calls unauthenticated, and their 401 reads as signed out, which loads such as the chat's owner
- * lookup take as final. Only a session that is gone (signed out, or rejected) gives no token.
- */
 const getToken = async (options?: { force?: boolean }) => {
   const token = await getAuthToken(options?.force ? { forceRefresh: true } : {});
   if (token || localOwnerMode) return token;
@@ -50,17 +43,11 @@ const getToken = async (options?: { force?: boolean }) => {
   });
 };
 
-// The account's live views go through Electron main when it carries them, else over this client's
-// own socket. Rune attaches `stella.host` after the UI loads, so the local store is looked up per use.
 const cloudLive =
   createMainLiveTransport(baseUrl, () => accountSubject) ??
   socketLiveTransport(new BackendClient({ baseUrl, getToken }));
 const liveTransport = routeLiveTransport(localOwnerHost, cloudLive, () => localOwnerMode);
 
-/**
- * The account's backend while signed in. With no one signed in, a computer that keeps its own store
- * (the Rune desktop: `stella.host.localOwner`) answers the same calls and views itself.
- */
 export const backendClient = new BackendClient({
   baseUrl,
   getToken,
@@ -93,10 +80,6 @@ export const setBackendAccount = (
   syncLocalOwnerImport();
 };
 
-/**
- * On every signed-in start, and at each sign-in, what this computer kept while no one was signed
- * in goes into the account that took it (local-owner-import.ts); it stops when that account leaves.
- */
 const syncLocalOwnerImport = (): void => {
   const subject = accountKey && !localOwnerMode ? accountSubject : null;
   if (localOwnerImport && subject && localOwnerImport.epoch === accountEpoch) return;
@@ -123,13 +106,6 @@ export class AccountChangedError extends BackendRequestError {
   }
 }
 
-/**
- * Clients that act only for `subject`, the account signed in here now (null if it isn't). Every
- * request is sent only with a token that is this account's own, checked after it resolves (a lookup
- * begun before another account signed in can return that account's token) and again on every
- * retry; requests still out when the account changes fail with `AccountChangedError`. They never
- * reach this computer's own store.
- */
 export const accountBoundClient = (
   subject: string,
 ): { current: () => boolean; newClient: () => BackendClient } | null => {
@@ -139,7 +115,6 @@ export const accountBoundClient = (
   const ownToken = async (options?: { force?: boolean }) => {
     if (!current()) throw new AccountChangedError();
     let token = await getToken(options);
-    // A token cached from before this account came back is asked for afresh once.
     if (current() && backendTokenSubject(token) !== subject && !options?.force) token = await getToken({ force: true });
     if (!current() || backendTokenSubject(token) !== subject) throw new AccountChangedError();
     return token;
@@ -156,7 +131,6 @@ export const accountBoundClient = (
   };
 };
 
-/** Whose data the backend client reaches now: the signed-in account's subject, `"local"` for this computer's own store, or null while neither is settled. */
 export const readBackendAccountOwner = (): string | null =>
   localOwnerMode ? LOCAL_OWNER : accountKey !== null ? accountSubject : null;
 
@@ -169,5 +143,4 @@ export const subscribeBackendAccount = (listener: () => void): (() => void) => {
 
 export const readBackendAccountEpoch = (): number => accountEpoch;
 
-/** Whether the backend client reaches this computer's own store (no one is signed in). */
 export const readLocalOwnerMode = (): boolean => localOwnerMode;

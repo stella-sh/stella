@@ -6,7 +6,6 @@ import { bounceTransform, type Look } from "./sim";
 export type Ink = { stops: readonly (readonly [string, number])[]; eye: string };
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** The rig's whole viewBox, in its units. */
 export const VIEW: Rect = { x: -BLEED, y: -BLEED, w: VIEW_SPAN, h: VIEW_SPAN };
 
 const POW10 = [1, 10, 100, 1000, 10000];
@@ -39,7 +38,6 @@ function inkStopsSvg(stops: readonly (readonly [string, number])[]): string {
   return s;
 }
 
-/** The gradients every drawing of the mark uses, by id: `i` the ink, `k` the core's light, `g` the glow, plus optional shared base path `b`. */
 export function defsSvg(ink: Ink, basePath?: string): string {
   const stops = inkStopsSvg(ink.stops);
   return (
@@ -54,7 +52,6 @@ const ALL: Parts = { glow: true, dots: true, decor: true, body: true, eyes: true
 
 export const centred = (tx: number, ty: number, s: string) => `translate(${n(tx)} ${n(ty)}) ${s} translate(${n(-C)} ${n(-C)})`;
 
-/** One rigid-body drawing of the shared `<path id="b"/>` from `<defs>`, avoiding repeating the 96-bezier outline per cell. */
 export function rigidBodySvg(tx: number, ty: number, rotDeg: number, sx: number, sy: number, alpha = 1): string {
   const ops: string[] = [];
   if (Math.abs(rotDeg) > 1e-4) ops.push(`rotate(${n(rotDeg)})`);
@@ -69,10 +66,6 @@ export function rigidBodySvg(tx: number, ty: number, rotDeg: number, sx: number,
   return `<g${attr}><use href="#b" fill="url(#i)"/><use href="#b" fill="url(#k)"/></g>`;
 }
 
-/**
- * One rotated star cell for `turn` (`reading`) using the shared `<path id="b"/>`: rotates the body
- * by `angleRad` while counter-rotating the vertical aurora gradient so the ink stays upright.
- */
 export function turnBodySvg(ink: Ink, angleRad: number, scale: number, id: string = CELL_ID): string {
   const deg = (angleRad * 180) / Math.PI;
   if (Math.abs(deg) < 1e-3 && Math.abs(scale - 1) < 1e-5) {
@@ -89,15 +82,12 @@ export function turnBodySvg(ink: Ink, angleRad: number, scale: number, id: strin
   );
 }
 
-/** One radial glow circle centered at `(tx, ty)` with `scale` and `alpha`, drawn in viewBox units. */
 export function glowCircleSvg(tx: number, ty: number, scale: number, alpha: number): string {
   return `<circle cx="${n(C)}" cy="${n(C)}" r="${n(C * 1.02)}" fill="url(#g)" opacity="${n(alpha, 3)}" transform="${centred(tx, ty, `scale(${n(scale, 4)})`)}"/>`;
 }
 
-/** Placeholder replaced with each unique cell's index in `sheetSvg`/`singleSvg`, so identical cells deduplicate cleanly. */
 export const CELL_ID = "__C__";
 
-/** One drawing of the mark (or the `parts` of it) as the rig lays it out, in viewBox units. */
 export function lookSvg(look: Look, ink: Ink, id: string = CELL_ID, parts: Parts = ALL, glow = true, baseRing?: readonly Point[]): string {
   const zoom = look.zoom === 1 ? "" : `translate(${n(C)} ${n(C)}) scale(${n(look.zoom, 4)}) translate(${n(-C)} ${n(-C)})`;
   const layer = (slot: number | null, body: string) => {
@@ -145,7 +135,6 @@ export function arcSvg(arc: NonNullable<Look["arc"]>, color: string) {
   );
 }
 
-/** Monochrome SVG body for Rune's native `<icon>` element (`view={VIEW_SPAN}`, `0 0 VIEW_SPAN VIEW_SPAN`), rotated on the GPU via `RotationSlot`. */
 export function progressArcIconBody(arc: NonNullable<Look["arc"]>): string {
   const mid = C + BLEED;
   return (
@@ -209,7 +198,6 @@ export const eyesInnerSvg = (eyes: readonly (readonly Point[])[], color: string)
 export const eyesSvg = (eyes: readonly (readonly Point[])[], color: string, clip?: string, transform?: string) =>
   `<g${clip ? ` clip-path="url(#${clip})"` : ""}${transform ? ` transform="${transform}"` : ""}>${eyesInnerSvg(eyes, color)}</g>`;
 
-/** The bounds of `pts` in viewBox units, widened by `pad`. */
 export function boundsOf(sets: Iterable<readonly Point[]>, pad: number): Rect {
   let x0 = Infinity,
     y0 = Infinity,
@@ -241,13 +229,8 @@ export type SheetLayout = {
   h: number;
 };
 
-/** The engine rasterizes a vector at twice its size in points, at most this many pixels a side. */
 export const MAX_RASTER_SIDE = 4096;
 
-/**
- * A pitch at least `span + gap` points that lands on whole pixels both in the engine's 2x raster
- * and on screen at `dpr`, so every cell of a sheet is sampled the same way.
- */
 function pitchFor(span: number, dpr: number): number {
   const min = span + 1.5;
   for (let p = Math.ceil(min * 2) / 2; p < min + 12; p += 0.5) {
@@ -257,11 +240,6 @@ function pitchFor(span: number, dpr: number): number {
   return Math.ceil(min);
 }
 
-/**
- * Lays out `count` cells of `cellW × cellH` points. Optional `padX`/`padY` reserve transparent
- * travel room around every cell inside a `(cellW + 2*padX) × (cellH + 2*padY)` clip box so a
- * `FlipSlot` can translate a cell by `(±padX, ±padY)` without ever exposing a neighboring cell.
- */
 export function layoutSheet(count: number, cellW: number, cellH: number, dpr: number, padX = 0, padY = 0): SheetLayout {
   const clipW = cellW + padX * 2;
   const clipH = cellH + padY * 2;
@@ -274,10 +252,8 @@ export function layoutSheet(count: number, cellW: number, cellH: number, dpr: nu
   return { cols, rows, cellW, cellH, clipW, clipH, padX, padY, pitchX, pitchY, w: cols * pitchX, h: rows * pitchY };
 }
 
-/** Where cell `i`'s clip origin sits in a sheet, in points. */
 export const cellAt = (l: SheetLayout, i: number) => ({ x: (i % l.cols) * l.pitchX, y: Math.floor(i / l.cols) * l.pitchY });
 
-/** Cells (each drawn in viewBox units and cropped to `crop`) laid out as one SVG sheet in points. */
 export function sheetSvg(cells: readonly string[], layout: SheetLayout, crop: Rect, defs: string): string {
   const view = `${n(crop.x, 3)} ${n(crop.y, 3)} ${n(crop.w, 3)} ${n(crop.h, 3)}`;
   const cellW = n(layout.cellW, 3);
@@ -295,7 +271,6 @@ export function sheetSvg(cells: readonly string[], layout: SheetLayout, crop: Re
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defsEl}${parts.join("")}</svg>`;
 }
 
-/** One drawing in an SVG document of its own, sized `w`×`h` points. */
 export const singleSvg = (cell: string, crop: Rect, defs: string) => {
   const resolved = cell.includes(CELL_ID) ? cell.replaceAll(CELL_ID, "0") : cell;
   const defsEl = defs ? `<defs>${defs}</defs>` : "";

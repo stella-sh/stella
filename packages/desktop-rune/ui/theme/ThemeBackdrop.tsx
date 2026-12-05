@@ -114,7 +114,6 @@ function dispatchNext(): void {
   }
 }
 
-/** Offloads a cold gradient render to an idle-terminating worker, coalescing superseded requests (latest-only). */
 function renderInWorker(req: Omit<GradientRequest, "id">): Promise<GradientReply | null> {
   const full: GradientRequest = { ...req, id: ++nextId };
   return new Promise((resolve) => {
@@ -128,12 +127,6 @@ function renderInWorker(req: Omit<GradientRequest, "id">): Promise<GradientReply
   });
 }
 
-/**
- * The shell's shifting-gradient backdrop (desktop-ui's ShiftingGradient): the theme's blobs
- * rendered at 0.6× when the theme changes and stretched over the window, or the plain background
- * for flat themes. Warm switches resolve synchronously from an in-memory LRU + private disk cache;
- * cold misses render off the UI thread in an idle-terminating latest-only worker.
- */
 export function ThemeBackdrop({ id = "theme-backdrop", mode = "soft", colorMode = "relative" }: { id?: string; mode?: GradientMode; colorMode?: GradientColor }) {
   const t = useTokens();
   const size = useRef<{ w: number; h: number } | null>(window.innerWidth > 0 && window.innerHeight > 0 ? { w: window.innerWidth, h: window.innerHeight } : null);
@@ -145,7 +138,6 @@ export function ThemeBackdrop({ id = "theme-backdrop", mode = "soft", colorMode 
     [t.colors, t.dark, mode, colorMode, t.flat, t.themeId],
   );
 
-  // Synchronous hit when the gradient is already in the LRU or private disk cache (zero worker spawn, zero extra commit).
   const syncPath = !flat && size.current ? getCachedGradientPath(input, size.current.w, size.current.h, RENDER_SCALE) : null;
   const [asyncResult, setAsyncResult] = useState<{ input: typeof input; path: string } | null>(null);
   const lastImage = useRef<string | null>(null);

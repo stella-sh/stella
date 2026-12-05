@@ -1,8 +1,3 @@
-// Electron main's windows as engine `<window>`s. The app root renders `<HostWindows>` and decides
-// what an app window shows for its mode; web windows get a `<webview>` on the window's session,
-// Chromium pages (in-app browser tabs in a WebContentsView, popups they open) are drawn from their
-// frames where main placed them, and every window draws the message boxes main raises for it.
-
 import { memo, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EngineWindowContext } from "./engine-window";
 import type { WindowSnapshot } from "../../host/platform/browser-window";
@@ -20,11 +15,8 @@ export function useHostWindows(): WindowSnapshot[] {
 }
 
 export type HostWindowsProps = {
-  /** What an app (`stella-app:`) window shows; `null` leaves the window empty. */
   renderApp(window: WindowSnapshot): ReactNode;
-  /** Windows to leave out (for example ones the app draws itself). */
   skip?(window: WindowSnapshot): boolean;
-  /** Extra `<window>` props for an app window (custom titlebar, traffic-light inset, chrome scheme). */
   chrome?(window: WindowSnapshot): WindowChrome | undefined;
 };
 
@@ -61,8 +53,6 @@ const sameViews = (a: WindowSnapshot["views"], b: WindowSnapshot["views"]) => {
   return true;
 };
 
-/** Snapshots that differ at most in the window's own bounds, which its tree never reads: the
- *  engine owns a live window's size, and `HostWindow` takes bounds only to open it. */
 const sameButBounds = (a: WindowSnapshot, b: WindowSnapshot) =>
   a === b ||
   (a.id === b.id &&
@@ -100,8 +90,6 @@ const sameButBounds = (a: WindowSnapshot, b: WindowSnapshot) =>
     a.drawsNothing === b.drawsNothing &&
     sameViews(a.views, b.views));
 
-/** One of `HostWindows`' windows, rendered again only when its own snapshot changes in a way its
- *  tree reads: resizing a window (a new snapshot every step) renders no window's tree. */
 const HostWindowEntry = memo(function HostWindowEntry({ window: w, renderApp, chrome }: EntryProps) {
   return (
     <HostWindow window={w} chrome={w.kind === "app" ? chrome?.(w) : undefined}>
@@ -115,8 +103,6 @@ export function HostWindow({ window: w, chrome, children }: { window: WindowSnap
     stella.host?.mounted(w.engineId);
     return () => stella.host?.unmounted(w.engineId);
   }, [w.engineId]);
-  // Bounds only open the window: setBounds reaches the engine itself, and passing later bounds
-  // would echo the window's own resizes back after newer ones.
   const [b] = useState(w.bounds);
   return (
     <window
@@ -179,7 +165,6 @@ export function HostWebView({ window: w }: { window: WindowSnapshot }) {
 
 type BrowserViewLayout = { w: number | "full"; h: number | "full"; fixed?: boolean; absolute?: { left: number; top: number } };
 
-/** A Chromium page: its frames on a `<surface>`, with the user's pointer, wheel and keys sent back to it. */
 export function HostBrowserView({ contentsId, ...layout }: { contentsId: number } & BrowserViewLayout) {
   const [src, setSrc] = useState<string | undefined>(undefined);
   useEffect(() => stella.host?.browser.frames(contentsId, setSrc), [contentsId]);

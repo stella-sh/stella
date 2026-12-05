@@ -24,10 +24,8 @@ type ColorTokens = { [K in keyof ThemeTokens]: string } & {
   chart3: string;
   chart4: string;
   chart5: string;
-  /** Opaque stops of `--overlay-surface-bg` (panel gradient over card over background). */
   overlayTop: string;
   overlayBottom: string;
-  /** Opaque stops of `--glass-bg` (panel gradient over card). */
   glassTop: string;
   glassBottom: string;
   ghostHover: string;
@@ -38,11 +36,8 @@ type ColorTokens = { [K in keyof ThemeTokens]: string } & {
   scrim: string;
 };
 
-/** The system's accessibility display settings that change materials, and low-power hardware (`theme/accessibility.ts`). */
 export type MaterialPrefs = {
-  /** Reduce Transparency (or a contrast setting, which implies it) or low-power hardware: glass and translucent chrome draw as opaque surfaces. */
   solid: boolean;
-  /** Increase Contrast or a high-contrast theme: those surfaces also get a stronger edge. */
   contrast: boolean;
 };
 
@@ -53,7 +48,6 @@ export type Tokens = {
   dark: boolean;
   flat: boolean;
   material: MaterialPrefs;
-  /** The theme's input colours, for what derives its own (gradient backdrop, previews). */
   colors: ThemeColors;
   c: ColorTokens;
   shadow: {
@@ -67,20 +61,16 @@ export type Tokens = {
     overlay: Shadow[];
     overlayDrop: Shadow[];
     focusRing: Shadow[];
-    /** A focused text field's soft accent halo (its 1pt accent edge is the field's own border). */
     fieldFocus: Shadow[];
   };
   gradient: { overlay: Gradient; glass: Gradient; panel: Gradient; assistantBubble: Gradient };
-  /** Every desktop-ui CSS custom property that is a colour, by its CSS name (`--text-strong`). */
   vars: Record<string, string>;
-  /** The look these tokens are drawn in (`ui/looks`); absent for Stella's own. */
   look?: LookDefinition | null;
 };
 
 const s = (x: number, y: number, blur: number, color: string, spread = 0, inset = false): Shadow => ({ x, y, blur, spread, color: hex(color), inset });
 const ring = (width: number, color: string): Shadow => s(0, 0, 0, color, width);
 
-/** `fg` alpha-composited over an opaque-or-not `bg`. */
 function over(fg: string, bg: string): string {
   const a = parseColorOr(fg);
   const b = parseColorOr(bg);
@@ -148,7 +138,6 @@ const camelToVar = (k: string) => {
   return hit;
 };
 
-/** Behind dialogs and Settings: lighter in light mode, where a dark veil reads as a grey slab. */
 const SCRIM_HEX = { dark: hex("rgba(0,0,0,0.35)"), light: hex("rgba(0,0,0,0.18)") };
 const TOKENS_CACHE_MAX = 48;
 const tokensCache = new Map<string, Tokens>();
@@ -203,7 +192,6 @@ function tokensCacheKey(themeId: string, colors: ThemeColors, dark: boolean, fla
   return `${themeId}\0${dark ? 1 : 0}\0${flat ? 1 : 0}\0${material.solid ? 1 : 0}\0${material.contrast ? 1 : 0}\0${colors.background}\0${colors.backgroundWeak}\0${colors.backgroundStrong}\0${colors.foreground}\0${colors.foregroundWeak}\0${colors.foregroundStrong}\0${colors.primary}\0${colors.primaryForeground}\0${colors.success}\0${colors.warning}\0${colors.error}\0${colors.info}\0${colors.interactive}\0${colors.border}\0${colors.borderWeak}\0${colors.borderStrong}\0${colors.card}\0${colors.cardForeground}\0${colors.muted}\0${colors.mutedForeground}\0${colors.accent}\0${colors.accentForeground}\0${colors.gradientAnchor ?? ""}`;
 }
 
-/** desktop-ui's whole token set for one theme, as `applyThemeToDocument` + index.css resolve it. */
 export function buildTokens(input: { themeId: string; colors: ThemeColors; dark: boolean; flat: boolean; material?: MaterialPrefs }): Tokens {
   const { colors, dark, flat, themeId, material = GLASS_MATERIAL } = input;
   const cacheKey = tokensCacheKey(themeId, colors, dark, flat, material);
@@ -220,7 +208,6 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
     t[key] = hex(raw[key]);
   }
   if (!dark) {
-    // Light mode: the secondary fill shows on white (≈7–8% ink, not 5%).
     t.buttonSecondaryBase = mix(t.textStrong, 7.5, t.card);
     t.buttonSecondaryHover = mix(t.textStrong, 11, t.card);
   }
@@ -237,7 +224,6 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
     interactiveForeground: t.primaryForeground,
     destructiveForeground: t.primaryForeground,
     danger: t.destructive,
-    /** Secondary ink for icons: stronger than `textWeak`, short of `textBase`. */
     textMuted: mix(t.textStrong, 76, t.background),
     surfaceBase: t.background,
     selectFillRaised: t.selectFill,
@@ -301,7 +287,6 @@ export function buildTokens(input: { themeId: string; colors: ThemeColors; dark:
 
 const derived = new WeakMap<Tokens, Map<string, unknown>>();
 
-/** A value computed once per token set (a component's own colour mixes), not on every render. */
 export function derive<T>(t: Tokens, key: string, make: (t: Tokens) => T): T {
   let m = derived.get(t);
   if (!m) derived.set(t, (m = new Map()));

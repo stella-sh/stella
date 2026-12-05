@@ -69,19 +69,11 @@ function renderNode(node: MarkNode, scene: MarkScene): ReactNode {
   }
 }
 
-/**
- * The Stella mark drawn by the engine: every state is laid out once as static drawings, compact
- * `FlipSlot` sheets, and GPU-rotated `<icon>` arcs (`RotationSlot`), so every frame runs through
- * Rune's `loop_step()` fast path with zero host commits, zero paint walk, and a single render pass.
- */
 export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, handleRef }: StellaCharacterProps) {
   const t = useTokens();
   const px = size ?? 22;
   const eye = resolveVar(eyeColor ?? "var(--stella-mark-bg, #101014)", t.vars);
   const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
-  // The mark is a status indicator, like the system's spinners: it keeps moving when the system
-  // asks for reduced motion (its loops are `essential`), and only Stella's own Reduce motion set
-  // to On stills it.
   const reduced = useInterfacePreferences().reduceMotion === "on";
   const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}`;
   const [, bump] = useReducer((n: number) => n + 1, 0);

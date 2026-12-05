@@ -21,18 +21,12 @@ const toValue = (h: number, m: number) => `${pad(h)}:${pad(m)}`;
 
 export type TimeInputProps = {
   id?: string;
-  /** `HH:MM`, 24-hour. */
   value: string;
   onValueChange: (next: string) => void;
   label?: string;
   disabled?: boolean;
 };
 
-/**
- * Stella's time field: the boxed field's look (32 tall, 10 corner, 13 text) holding `hh : mm AM`
- * segments edited with arrows and digits, and a clock button that opens hour / minute / AM-PM
- * columns. Its segments stay left to right in an RTL page.
- */
 const FIELD_MOTION = { dur: 0.12 } as const;
 
 export function TimeInput({ id, value, onValueChange, label, disabled }: TimeInputProps) {
@@ -41,9 +35,6 @@ export function TimeInput({ id, value, onValueChange, label, disabled }: TimeInp
   const f = fieldLook(t);
   const auto = useId();
   const base = id ?? `time${auto}`;
-  // The segment being edited, and the segment element the engine has focused. Typing a full hour
-  // moves both on to the minute, but the halo follows only the engine's focus, so it goes as soon
-  // as focus leaves the field whatever segment the edit had reached.
   const [focus, setFocusState] = useState<Segment | null>(null);
   const [owner, setOwner] = useState<Segment | null>(null);
   const focusRef = useRef<Segment | null>(null);

@@ -16,7 +16,6 @@ export type MenuTrigger = { id: string; open: boolean; toggle: () => void };
 
 const MenuClose = createContext<() => void>(() => {});
 
-/** Closes the menu the caller sits in (an item that opens a dialog, say). */
 export const useMenuClose = () => useContext(MenuClose);
 
 const MOTION_120 = { dur: 0.12 } as const;
@@ -27,7 +26,6 @@ const SELECT_TEXT = { md: look(fontSize.base, 500, { lh: 1.45 }), sm: look(fontS
 const SELECT_H = { md: 32, sm: 28 } as const;
 const POPOVER_TITLE_TEXT = look(fontSize.base, 600, { lh: 1.3, em: -0.01 });
 
-/** desktop-ui's dropdown chrome (`[data-component="dropdown-menu-content"]`) as Liquid Glass (`menuGlass`). */
 export function menuSurface(t: Tokens, replace = false) {
   return derive(t, replace ? "menu-surface:1" : "menu-surface:0", (t) => {
     const g = menuGlass(t);
@@ -36,11 +34,6 @@ export function menuSurface(t: Tokens, replace = false) {
   });
 }
 
-/**
- * How a Radix menu takes focus as it opens (`MenuContent`'s `onEntryFocus`): the menu itself when
- * the pointer opened it, so arrows then reach the first or last item, and its first item when
- * Return or Space did. Call it in a component that mounts with the menu.
- */
 export function useMenuEntryFocus() {
   const [byKeys] = useState(() => stella.pressedByKeys());
   return { focusable: true, tabIndex: -1, autoFocus: !byKeys } as const;
@@ -58,20 +51,14 @@ export type DropdownMenuProps = {
   maxW?: number;
   maxH?: number;
   matchTriggerWidth?: boolean;
-  /** `false`: closing leaves nothing focused (an `onCloseAutoFocus` that prevents the return to the trigger). */
   returnFocus?: boolean;
-  /** Drop from this element instead of the trigger. */
   anchorTo?: string;
-  /** Web pages under it stay live (a page's own menu, opened over it) rather than shown as a still. */
   livePages?: boolean;
-  /** Unified replace-morph (`morphUnified: true`): standalone single button transforms in place into the menu. */
   replace?: boolean;
-  /** The layer it draws at (a `layer` value) instead of `layer.menu`, or above the overlay it sits in. */
   layer?: number;
   children: ReactNode;
 };
 
-/** desktop-ui's `DropdownMenu` (Radix): a trigger and an anchored, modal menu that closes on choice, Escape or outside click. Radix lays menu content left to right unless a DirectionProvider says otherwise, and desktop-ui has none. */
 export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages, replace, layer: base, children }: DropdownMenuProps) {
   const triggerId = `${id}-trigger`;
   const onOpenChangeRef = useRef(onOpenChange);
@@ -154,7 +141,6 @@ function itemLook(t: Tokens, destructive: boolean): ItemLook {
   return { text: c.textBase, icon: c.textMuted, hi: menuGlass(t).pill, hiText: c.textStrong, hiIcon: c.textStrong };
 }
 
-/** Concentric with the menu: its corner less the 7 pt padding. */
 const ITEM_RADIUS = MENU_GLASS_RADIUS - 7;
 
 const ITEM_TEXT = look(fontSize.base, 500, { lh: 1.3 });
@@ -241,7 +227,6 @@ export function MenuCheckboxItem({ checked, onCheckedChange, ...rest }: ItemBase
 
 export function MenuRadioItem({ checked, onSelect, ...rest }: ItemBase & { checked: boolean; onSelect: () => void }) {
   const t = useTokens();
-  // The dot's place is kept on every row, so the labels line up whichever one is picked.
   const lead = (
     <box w={16} h={16} center>
       {checked ? <box w={6} h={6} radius={3} fill={t.c.textBase} /> : null}
@@ -271,24 +256,20 @@ export type SelectProps<T extends string = string> = {
   value: T;
   onValueChange?: (value: T) => void;
   options: ReadonlyArray<SelectOption<T>>;
-  /** Leave out to let the select keep its own open state; pass it (with `onOpenChange`) to control it. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   placeholder?: string;
   label?: string;
   hideLabel?: boolean;
-  /** 32 tall (`md`, default) or 28 (`sm`, in Settings rows and toolbars). */
   size?: "sm" | "md";
   w?: number | "full" | "fit";
   minW?: number;
   maxW?: number;
   radius?: number;
-  /** A descendant rule's trigger height and fill (e.g. `.usage-filters [data-slot="select-trigger"]`). */
   trigger?: { h?: number; fill?: string; px?: number; pl?: number; pr?: number; hover?: string; color?: string; hoverColor?: string; border?: string; size?: number; weight?: number; tracking?: number };
 };
 
-/** Stella's one select: boxed like a text field (10 corner, 32 tall or 28 at `sm`), the chevron at the right, opening a radio menu at least as wide as itself. */
 export function Select<T extends string = string>({ id, value, onValueChange, options, open: openProp, onOpenChange, disabled = false, placeholder, label, hideLabel, size = "md", w = "full", minW, maxW, radius: triggerRadius = FIELD_RADIUS, trigger: triggerStyle }: SelectProps<T>) {
   const t = useTokens();
   const c = t.c;
@@ -297,7 +278,6 @@ export function Select<T extends string = string>({ id, value, onValueChange, op
     hover: mix(t.c.foreground, 4, t.c.background),
     focusRing: fieldFocusRing(t),
   }));
-  // Uncontrolled unless the caller passes `open`: then it owns the state and hears every change.
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpen = (next: boolean) => {
@@ -371,9 +351,7 @@ export type PopoverProps = {
   id: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Draws the control that opens it; leave it out with `anchorTo`. */
   trigger?: (t: MenuTrigger) => ReactNode;
-  /** Hang the popover from an element that already exists (a menu row) instead of a trigger of its own. */
   anchorTo?: string;
   side?: Side;
   align?: Align;
@@ -381,14 +359,11 @@ export type PopoverProps = {
   width?: number;
   maxH?: number;
   padded?: boolean;
-  /** The panel's inner padding when neither default fits (overrides `padded`). */
   pad?: number;
-  /** Accessible name of the panel. */
   label?: string;
   children: ReactNode;
 };
 
-/** desktop-ui's `Popover`: an anchored overlay-surface panel (200–320pt, or `width`), `padded` = `Popover.Body`. */
 export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bottom", align = "center", sideOffset = 4, width, maxH, padded = true, pad, label, children }: PopoverProps) {
   const triggerId = anchorTo ?? `${id}-trigger`;
   const onOpenChangeRef = useRef(onOpenChange);
@@ -399,8 +374,6 @@ export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bot
   const openPopover = useCallback(() => onOpenChangeRef.current(true), []);
   const toggle = useCallback(() => onOpenChangeRef.current(!openRef.current), []);
   useMenuAnchor(triggerId);
-  // A popover hung from someone else's element (`anchorTo`, no trigger of its own) only takes its
-  // place from it: presses on that element stay with whoever draws it (a dropdown, a button).
   useMenuTriggerPress(trigger ? triggerId : undefined, trigger ? openPopover : undefined);
   return (
     <>
@@ -451,10 +424,6 @@ function PopoverGlass({ id, triggerId, ownTrigger, side, align, sideOffset, widt
   );
 }
 
-/**
- * Stella's one popover header: the title at the left (13/600) and at most one control at the right
- * (an `IconButton` ghost sm, or a `Button` ghost sm).
- */
 export function PopoverHeader({ id, title, trailing }: { id?: string; title: string; trailing?: ReactNode }) {
   const t = useTokens();
   return (

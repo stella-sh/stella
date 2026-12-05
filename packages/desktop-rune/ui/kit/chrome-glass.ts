@@ -2,14 +2,6 @@ import { solidEdge, type Material } from "./legible-glass";
 import { lookMaterial } from "../looks/seams";
 import { alpha, derive, mix, type Gradient, type Tokens } from "../theme";
 
-/**
- * Liquid Glass for the chrome that floats over the chat (the top bar's capsules, the scroll button,
- * the above-composer pills, and the composer), fitted to Apple's UIGlassEffect: a heavy veil of the
- * surface colour, a saturated hint of what is behind, a small blur, lensing within a few points of
- * the edge, a faint rim, and dark glass staying dark-tinted over bright content (never flipping to
- * light). Under Reduce Transparency or low-power solid fallback each is an opaque surface of the
- * glass's own tint with a stronger edge, as Apple's controls become.
- */
 export function chromeGlass(t: Tokens) {
   return derive(t, "chrome-glass", (t) => lookMaterial(t, "chrome", standardChromeGlass(t)));
 }
@@ -33,9 +25,6 @@ function standardChromeGlass(t: Tokens) {
   const composer: Material = {
     fx: { glass: { ...base, depth: 50, magnification: 1.025, saturation: t.dark ? 2.2 : 1.9, rim: t.dark ? 0.92 : 0.85, shadow: t.dark ? 0.14 : 0.044, veil: 0.72, tint: composerTint, interactive: true, plane: "chrome" } },
   };
-  // Raised clear-lens droplet for the concentric + button nested inside the frosted composer pill:
-  // low veil avoids muddy double-veiling while a stronger optical lens + specular rim and delicate
-  // contact shadow make it read as a raised glass bead on top of the composer pill.
   const composerInset: Material = {
     fx: {
       glass: {
@@ -59,7 +48,6 @@ function standardChromeGlass(t: Tokens) {
       ? [{ x: 0, y: 1, blur: 3, spread: 0, color: "rgba(0,0,0,0.34)" }, { x: 0, y: 2, blur: 6, spread: -2, color: "rgba(0,0,0,0.24)" }]
       : [{ x: 0, y: 1, blur: 3, spread: 0, color: "rgba(0,0,0,0.09)" }, { x: 0, y: 2, blur: 5, spread: -2, color: "rgba(0,0,0,0.07)" }],
   };
-  // Apple "clear" glass for small controls over bright content (the jump button, photo controls).
   const clear: Material = {
     fx: {
       glass: {
@@ -80,7 +68,6 @@ function standardChromeGlass(t: Tokens) {
       },
     },
   };
-  /** Subtle top-to-bottom internal sheen handled primarily by the shader's meniscus/rim. */
   const sheen: Gradient | undefined = t.dark ? { angle: 180, stops: [[0, "rgba(255,255,255,0)"], [1, "rgba(255,255,255,0.022)"]] } : undefined;
   return { controls, composer, composerInset, clear, hairline, sheen };
 }

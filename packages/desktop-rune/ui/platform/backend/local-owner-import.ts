@@ -1,12 +1,3 @@
-// What a computer kept in its own store while no one was signed in (views, their data and saved
-// values, Drive files) goes into the first account that signs in after it was made: at that sign-in,
-// before anything reaches the network, the account takes every item no account has yet (and so its
-// later changes made while signed out); no other account ever does. Copying follows at its own pace,
-// for what this account took only. Which account took what, and which version its copy is at, is kept
-// in the store itself (`imports`), so the import picks up where it left off on every signed-in start
-// until everything has reached the account, and Delete data, which empties the store, forgets it too.
-// A sign-in whose taking hasn't happened yet (the store not ready, or failing) is kept in this
-// window's storage the moment it happens, and done for that account before any later one takes anything.
 import { BackendClient, BackendRequestError } from "@stella/contracts/backend/client";
 import { DRIVE_VERSIONS_MAX_PATHS } from "@stella/contracts/backend/drive";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
@@ -14,9 +5,7 @@ import type { IndexedView, IndexedViewSource, ViewLiveData } from "@stella/contr
 import type { ViewStorageState } from "@stella/contracts/backend/view-storage";
 import type { LocalOwnerClaim, LocalOwnerHost, LocalOwnerImports } from "./local-owner-transport";
 
-/** Where earlier versions kept what each account took, by `<subject>\0<viewId>` and `<subject>\1<path>`. */
 const LEGACY_MARKS_KEY = "stella.localOwnerImport.v1";
-/** Sign-ins whose taking hasn't happened yet, oldest first: who signed in and when. */
 const PENDING_KEY = "stella.localOwnerImport.pending";
 const READ_TIMEOUT_MS = 10_000;
 const RETRY_FIRST_MS = 30_000;
@@ -31,10 +20,8 @@ type Imports = Required<Omit<LocalOwnerImports, "reserveAsOf">> & Pick<LocalOwne
 type PendingSignIn = { subject: string; at: number };
 
 const viewItem = (id: string) => `view:${id}`;
-/** How earlier versions named a Drive file; the store moves such a name to the file at that path. */
 const legacyDriveItem = (path: string) => `drive:${path}`;
 
-/** The store's import operations, or null when the host is older than this UI. */
 const importsOf = (owner: LocalOwnerHost): Imports | null => {
   const { imports } = owner;
   return imports.reserve && imports.checkpoint && imports.driveFiles ? (imports as Imports) : null;
@@ -81,11 +68,6 @@ const writePending = (pending: PendingSignIn[]): void => {
   }
 };
 
-/**
- * `subject` signed in at `at`: kept until it has taken what no account had by then. While the
- * latest waiting sign-in is the same account's, that one moves to `at` (nothing could be owed to
- * another account in between).
- */
 const notePending = (subject: string, at: number): void => {
   const pending = readPending();
   const last = pending.at(-1);
@@ -102,7 +84,6 @@ const donePending = (entry: PendingSignIn): void =>
 const claimsOf = (list: LocalOwnerClaim[]): Claims =>
   new Map(list.map((claim) => [claim.item, { subject: claim.subject, mark: claim.mark }]));
 
-/** Takes over what earlier versions kept in this window's storage, so nothing goes to a second account. */
 const adoptLegacyMarks = async (imports: Imports): Promise<void> => {
   let raw: string | null = null;
   try {
@@ -141,26 +122,17 @@ type Pass = {
   cloud: BackendClient;
   subject: string;
   claims: Claims;
-  /** False once the account signed out or another signed in: the pass stops. */
   current: () => boolean;
-  /** Set when something failed that another pass soon may get past. */
   retry: boolean;
-  /** Cancels what is still out when the account changes. */
   signal: AbortSignal;
 };
 
-/** The backend asked to slow down: the pass ends and the next starts when it said. */
 class SlowDown extends Error {
   constructor(readonly afterMs: number) {
     super("The account's backend asked to wait.");
   }
 }
 
-/**
- * One item's import. A failure the next try may get past (the network, the backend busy) asks
- * for another pass soon; one it won't (a refusal) waits for the next start. Either way the pass
- * goes on to the next item.
- */
 const attempt = async <T,>(pass: Pass, what: string, work: () => Promise<T>): Promise<T | undefined> => {
   try {
     return await work();
@@ -179,13 +151,11 @@ const stillCurrent = (pass: Pass): void => {
   if (!pass.current()) throw new Error("The account changed.");
 };
 
-/** Records which version the account's copy is at. */
 const settle = async (pass: Pass, item: string, mark: string): Promise<void> => {
   stillCurrent(pass);
   if (await pass.imports.checkpoint(item, pass.subject, mark)) pass.claims.set(item, { subject: pass.subject, mark });
 };
 
-/** Each view's newest version and live data, and its saved values as a seed (a key the account already has keeps the account's value). */
 const importViews = async (pass: Pass): Promise<void> => {
   const { owner, cloud, subject } = pass;
   const views = await readLocal<IndexedView[]>(owner, "viewIndex.list", {});
@@ -237,12 +207,6 @@ const importViews = async (pass: Pass): Promise<void> => {
   }
 };
 
-/**
- * Each Drive file this account took that it doesn't have at that path, streamed from disk at the
- * version listed: a file changed or replaced since waits for the next pass. A path the account
- * already has keeps the account's file, including one another device saves there mid-import:
- * the finalize is create-only, and a kept account file settles the item like an import.
- */
 const importDrive = async (pass: Pass): Promise<void> => {
   const { owner, cloud } = pass;
   const files = await pass.imports.driveFiles();
@@ -268,7 +232,6 @@ const importDrive = async (pass: Pass): Promise<void> => {
           stillCurrent(pass);
           const prepared = await cloud.call(
             "drive.prepareUpload",
-            // Create-only from prepare on: the server holds this upload to it whatever happens later.
             { path: file.path, sizeBytes: body.size, contentType: file.contentType, ifAbsent: true },
             { signal },
           );
@@ -295,22 +258,12 @@ const importDrive = async (pass: Pass): Promise<void> => {
 };
 
 export type LocalOwnerImportOptions = {
-  /** This computer's own store, once the host has attached it. */
   owner: () => LocalOwnerHost | null;
-  /** The account's backend, for this account only: its calls fail once another is signed in. */
   client: () => BackendClient;
   subject: string;
-  /** Whether `subject` is still the one signed in. */
   current: () => boolean;
 };
 
-/**
- * Brings what this computer kept while no one was signed in into `subject`'s account, on every
- * signed-in start: first it takes, in the store and all at once, every item no account has yet;
- * then each view and Drive file it holds on its own (one that fails doesn't hold up the rest),
- * again later with backoff while any failed, until everything this account took is there. Returns
- * the stop (sign-out or another account).
- */
 export const startLocalOwnerImport = (options: LocalOwnerImportOptions): (() => void) => {
   notePending(options.subject, Date.now());
   let stopped = false;
@@ -345,10 +298,6 @@ export const startLocalOwnerImport = (options: LocalOwnerImportOptions): (() => 
       let claims: Claims;
       try {
         await adoptLegacyMarks(imports);
-        // Each sign-in still waiting takes what was there when it happened, in order, before this
-        // account takes anything; while one can't, none after it does. Only a store that says it
-        // kept to the sign-in's time takes for one: with any other, the only sign-in it may take
-        // for is this one, when no other waits (everything unclaimed now is this account's).
         const pending = readPending();
         for (const [index, entry] of pending.entries()) {
           if (!live()) return;

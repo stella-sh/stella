@@ -5,7 +5,6 @@ import { StellaMark } from "./Misc";
 
 const BRAND_KEY_ALIASES: Record<string, string> = { chatgpt: "openai", "kimi-coding": "kimi", "vercel-ai-gateway": "vercel", "github-copilot": "githubcopilot", antigravity: "gemini" };
 
-/** A provider's mark: Stella's, Claude's, a full-colour logo, a glyph in the brand's tint, or a box. */
 export function BrandIcon({ brand, size = 16, color }: { brand: string; size?: number; color?: string }) {
   const t = useTokens();
   if (brand === "stella") return <StellaMark size={size} />;

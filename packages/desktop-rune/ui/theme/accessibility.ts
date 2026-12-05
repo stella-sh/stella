@@ -2,11 +2,6 @@ import { useSyncExternalStore } from "react";
 import type { Appearance } from "../../host/bridge";
 import { GLASS_MATERIAL, type MaterialPrefs } from "./tokens";
 
-/**
- * Liquid Glass stays enabled on all desktop hardware (including 8 GB Windows laptops),
- * respecting OS Reduce Transparency / Transparency Effects / Increase Contrast / Forced Colors.
- * Explicit `STELLA_LOW_MEMORY_WINDOWS=1` still forces solid material for benchmarking/diagnostics.
- */
 const FORCE_SOLID = (() => {
   try {
     return typeof process !== "undefined" && process.env?.STELLA_LOW_MEMORY_WINDOWS === "1";
@@ -85,5 +80,4 @@ const subscribe = (listener: () => void) => {
 
 const read = () => effective;
 
-/** The system's Reduce Transparency and contrast settings, as the engine's `appearance` event reports them, and low-power hardware. */
 export const useMaterialPrefs = (): MaterialPrefs => useSyncExternalStore(subscribe, read, read);

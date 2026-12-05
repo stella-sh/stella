@@ -29,8 +29,6 @@ class OwnerIdentity {
   private preferred: string | null = null;
 
   constructor(private readonly accountKey: string) {
-    // Native cold starts have their own account-scoped history cache. A prior
-    // window's identity is not confirmation for dispatch or for choosing its owner generation.
     const hasNativeCache = typeof window !== "undefined" && Boolean(window.desktop?.cloudConversationCache);
     const handedOver = hasNativeCache
       ? undefined
@@ -71,8 +69,6 @@ class OwnerIdentity {
     const request = backendClient.call(
       "conversations.bootstrap",
       this.preferred ? { preferConversationId: this.preferred } : {},
-      // This shared owner already retries. Publish the first answer now so an
-      // account-reset fence is not hidden until a second RPC finishes.
       { idempotent: false },
     );
     this.request = request;

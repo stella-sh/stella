@@ -11,12 +11,9 @@ export type SegmentedProps<T extends string = string> = {
   onValueChange?: (value: T) => void;
   items: ReadonlyArray<SegmentedItem<T>>;
   size?: SegmentedSize;
-  /** What the control picks, for assistive tech. */
   label?: string;
-  /** `full` stretches the track and shares its width evenly between the segments. */
   w?: number | "full";
   disabled?: boolean;
-  /** `tablist` when the segments switch views (tabs); `radiogroup` (default) when they pick a value. */
   role?: "radiogroup" | "tablist";
 };
 
@@ -44,10 +41,6 @@ function segmentedLook(t: Tokens) {
   });
 }
 
-/**
- * Stella's one segmented control: a grey track with the chosen segment on a raised thumb that slides
- * between them. For a few words picked in place (System / On / Off, Apps | Views); arrow keys move.
- */
 export function Segmented<T extends string = string>({ id, value, onValueChange, items, size = "md", label, w, disabled = false, role = "radiogroup" }: SegmentedProps<T>) {
   const t = useTokens();
   const s = SIZES[size];

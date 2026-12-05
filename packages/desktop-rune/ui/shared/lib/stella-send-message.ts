@@ -6,7 +6,6 @@ export type StellaSendMessageDetail = {
   triggerKind?: string;
   triggerSource?: string;
   targetAgentId?: string;
-  /** The file of the View that sent it (a View's `stella.send`), so the surface showing that View can react. */
   viewPath?: string;
   onResult?: (accepted: boolean) => void;
 };

@@ -1,7 +1,3 @@
-// What the UI's audio modules (ui/features/voice/**) use to reach the media page: the
-// page itself, the ui-state values its modules read, and stand-ins for the page's AnalyserNodes
-// and MediaStreams.
-
 import { uiState } from "@/platform/ui-state";
 import type { MediaPage, PageObject } from "../../host/media/media-page";
 import type { AnalyserFrame, HandleRef } from "../../host/media/protocol";
@@ -15,7 +11,6 @@ export const voiceMediaPage = (): MediaPage | null => globalThis.stella?.host?.v
 export const pushUiState = (media: MediaPage) =>
   media.setUiState(Object.fromEntries(UI_STATE_KEYS.map((key) => [key, uiState.getItem(key)])));
 
-/** The running media page and the release that lets it go. */
 export async function useMediaPage(page: () => MediaPage | null = mediaPage): Promise<{ media: MediaPage; release: () => void }> {
   const media = page();
   if (!media) throw new Error("Audio is unavailable in this window.");
@@ -44,7 +39,6 @@ const decodeTime = (frame: AnalyserFrame): Uint8Array | null => {
   return entry.time;
 };
 
-/** An AnalyserNode of the page (fftSize 256, as every desktop-ui analyser): its latest frame, read synchronously. */
 export class PageAnalyser {
   fftSize = 256;
   minDecibels = -100;
@@ -98,7 +92,6 @@ export class PageAnalyser {
   disconnect() {}
 }
 
-/** The page analyser `name` of `object` once the page has one (null until then, as in desktop-ui). */
 export function analyserOf(object: PageObject | null, name: string, cache: Map<string, PageAnalyser>): AnalyserNode | null {
   if (!object) return null;
   if (!object.frame(name)) return null;
@@ -109,7 +102,6 @@ export function analyserOf(object: PageObject | null, name: string, cache: Map<s
 
 type TrackStandIn = { kind: "audio"; enabled: boolean; readonly readyState: "live" | "ended"; stop(): void };
 
-/** A MediaStream of the page (a microphone lease's): enough for the code that holds and stops it. */
 export class PageMediaStream {
   private ended = false;
   private readonly track: TrackStandIn;

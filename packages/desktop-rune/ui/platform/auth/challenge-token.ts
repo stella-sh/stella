@@ -117,10 +117,6 @@ const getInlineChallengeToken = async (siteKey: string): Promise<string> => {
   });
 };
 
-/**
- * A human check for sign-in from the web chat, drawn in the page itself. The desktop app never
- * asks for one: it signs in through the person's own browser (stella.sh), which passes it there.
- */
 export const getPlatformChallengeToken = async (): Promise<
   string | undefined
 > => {

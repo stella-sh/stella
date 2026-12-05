@@ -5,7 +5,6 @@ export type CheckboxProps = {
   id?: string;
   checked: boolean;
   onCheckedChange?: (checked: boolean) => void;
-  /** Shown to the right of the box (pressing it toggles too) unless `hideLabel`; always read by assistive tech. */
   label?: string;
   hideLabel?: boolean;
   disabled?: boolean;
@@ -17,7 +16,6 @@ const KEYS = ["Space"];
 const MOTION_120 = { dur: 0.12 } as const;
 const LABEL_TEXT = look(fontSize.base, font.sansWeight, { lh: 1.45 });
 
-/** Stella's one checkbox: 16 square, 4 corner; an edge at rest, the interactive fill and a white check when on. */
 export function Checkbox({ id, checked, onCheckedChange, label, hideLabel, disabled = false, title }: CheckboxProps) {
   const t = useTokens();
   const c = t.c;

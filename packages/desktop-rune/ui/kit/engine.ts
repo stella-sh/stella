@@ -4,32 +4,26 @@ export type NativeMenuItem = MenuItem;
 
 const api = (): typeof BridgeEngine | undefined => (globalThis as { stella?: { engine?: typeof BridgeEngine } }).stella?.engine;
 
-/** The engine calls the kit makes (host/bridge's `engine`); each is a no-op where the kit renders without the engine. */
 export const engine = {
   colorMotion(dur: number) {
     void api()?.colorMotion(dur);
   },
-  /** Stella's Reduce motion setting for every window; false where there is no engine yet. */
   reduceMotion(pref: "system" | "on" | "off"): boolean {
     const e = api();
-    // An older engine (the previous release's, for the moment an update swaps the UI in) has none.
     void e?.reduceMotion?.(pref).catch(() => {});
     return e !== undefined;
   },
   webviewColorScheme(dark: boolean) {
     void api()?.webview.colorScheme(dark).catch(() => {});
   },
-  /** False where there is no engine yet (a module evaluated before the host bridge exists). */
   fonts(files: string[], sans: string, mono: string): boolean {
     const e = api();
     void e?.fonts({ files, sans, mono });
     return e !== undefined;
   },
-  /** After the commit that mounts the window, so the engine has a window to paint. */
   background(color: string) {
     setTimeout(() => void api()?.background(color).catch(() => {}), 0);
   },
-  /** A link opened outside Stella: the system browser on desktop, a new tab on the web. */
   openExternal(url: string) {
     void api()?.shell.openExternal(url).catch(() => {});
   },
@@ -48,7 +42,6 @@ export const engine = {
     await e.clipboard.writeHTML(html, text);
     return true;
   },
-  /** Asks where to save `text` and writes it there; false when cancelled or without the engine. */
   async saveText(text: string, defaultName: string): Promise<boolean> {
     const e = api();
     if (!e) return false;

@@ -1,6 +1,3 @@
-// Pop-up menus drawn in their window where the system has none (Linux): `menu.popup` and the web
-// views' own menus (host/services/drawn-menus.ts). The open one drops from its point or element.
-
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { DropdownMenu, MenuCheckboxItem, MenuItem, MenuLabel, MenuSeparator } from "../kit";
 import { topModalRaise } from "../kit/overlay-floor";
@@ -18,8 +15,6 @@ function PopupMenu({ menu }: { menu: DrawnMenu }) {
   const id = `drawn-menu-${menu.id}`;
   const pick = (picked: string | null) => drawnMenus.answer(menu.id, picked);
   const at = "anchor" in menu.at ? null : menu.at;
-  // Drawn beside the app, not inside what it was opened from (a field in a dialog, a page in a
-  // lightbox): it goes above everything on screen, as a system menu does.
   const [base] = useState(() => Math.max(layer.contextMenu, topModalRaise() + 3));
   return (
     <DropdownMenu
@@ -42,7 +37,6 @@ function PopupMenu({ menu }: { menu: DrawnMenu }) {
   );
 }
 
-/** The menu's rows; a submenu's items follow its title, indented under it. */
 function items(list: Item[], pick: (id: string) => void, key: string): ReactNode[] {
   const visible = list.filter((it) => it.visible !== false);
   return visible.flatMap((it, i): ReactNode[] => {

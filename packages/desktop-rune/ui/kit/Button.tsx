@@ -8,12 +8,6 @@ import { chromeGlass } from "./chrome-glass";
 import { Icon, Icons, type IconData } from "./icons";
 import { MarkInk } from "./mark-ink";
 
-/**
- * Stella's one text button: a full pill. `secondary` (quiet neutral fill) is the default; `primary`
- * (the interactive colour) is at most one per surface; `ghost` has no fill at rest; `danger` looks
- * like secondary until hover turns it red; `destructive` (solid red) is only the confirm button of a
- * confirmation dialog.
- */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "destructive";
 export type ButtonSize = "sm" | "md" | "lg";
 
@@ -22,12 +16,9 @@ export type ButtonProps = {
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
-  /** Working: a spinner takes the leading icon's place (or the label's, keeping the width); presses are ignored and assistive tech and the keyboard treat it as unavailable until it's done. */
   busy?: boolean;
-  /** `link`: it opens a page (a site, another app) rather than acting here, and assistive tech says so. */
   role?: "button" | "link";
   icon?: IconData;
-  /** A mark drawn where the icon goes when it isn't a catalog icon (a brand's logo, an avatar), at the icon's size. */
   leading?: ReactNode;
   iconRight?: IconData;
   title?: string;
@@ -35,13 +26,9 @@ export type ButtonProps = {
   expanded?: boolean;
   selected?: boolean;
   w?: number | "full";
-  /** The widest it grows; a longer label truncates. */
   maxW?: number;
-  /** Take focus when it appears (a dialog's one action). */
   autoFocus?: boolean;
-  /** Chrome over the window's drag area (the top bar): presses stay with the button. */
   noWindowDrag?: boolean;
-  /** The look seam it is drawn through (default `button`), for a place a look restyles on its own (`topbar.button`). */
   slot?: SurfaceSlot;
   about?: SurfaceAbout;
   onPress?: () => void;
@@ -49,23 +36,16 @@ export type ButtonProps = {
   children?: ReactNode;
 };
 
-/** Heights 28 / 32 / 36; text 13 / 13 / 14 at 600; icons 14 / 16 / 16. */
 export const BUTTON_SIZES = {
   sm: { h: 28, px: 12, gap: 6, text: look(fontSize.base, 600, { em: -0.01 }), icon: 14 },
   md: { h: 32, px: 14, gap: 6, text: look(fontSize.base, 600, { em: -0.01 }), icon: 16 },
   lg: { h: 36, px: 16, gap: 8, text: look(fontSize.md, 600, { em: -0.01 }), icon: 16 },
 } as const;
 
-/** One variant's colours: `fill`/`hover`/`press` the pill, `text` its label and icons, `hoverText` the label while hovered. */
 export type ButtonLook = { fill?: string; hover?: string; press?: string; text: string; hoverText?: string; shadows?: Shadow[]; pressScale?: number };
 
 export const DISABLED_OPACITY = 0.45;
 
-/**
- * A filled control (primary, destructive) while disabled in light mode: a neutral grey fill with grey
- * ink, since 45% of a saturated fill reads as pale blue or pink on white. The ink keeps at least 3:1
- * against that fill (a disabled control stays legible). Dark mode keeps the 45% look.
- */
 export function disabledFilledLook(t: Tokens) {
   return derive(t, "kit-disabled-filled", (t) => ({ fill: mix(t.c.foreground, 8, t.c.card), text: mix(t.c.foreground, 56, t.c.card) }));
 }
@@ -91,7 +71,6 @@ export function buttonLook(t: Tokens, variant: ButtonVariant): ButtonLook {
 const MOTION_150 = { dur: 0.15 } as const;
 export const focusRingFor = (t: Tokens) => derive(t, "focus-ring:2:2", (tk) => ({ width: 2, offset: 2, color: tk.c.ring }));
 
-/** The working spinner a busy control shows in its icon's place. */
 export function ButtonSpinner({ size, color }: { size: number; color: string }) {
   return <Icon icon={Icons.stella.LoaderCircle} size={size} color={color} spin={0.9} />;
 }
@@ -153,11 +132,6 @@ export function Button({ id, variant = "secondary", size = "md", disabled = fals
   );
 }
 
-/**
- * Stella's one icon button: a circle. `ghost` (default) is bare until hover; `subtle` rests on a faint
- * fill; `glass` is chrome floating over content (top bar, rails, stage headers); `primary` is the
- * accent fill, for send and play only. `xl` is for media (play) controls.
- */
 export type IconButtonVariant = "ghost" | "subtle" | "glass" | "primary";
 export type IconButtonSize = "sm" | "md" | "lg" | "xl";
 
@@ -171,26 +145,19 @@ export const ICON_BUTTON_SIZES = {
 export type IconButtonProps = {
   id?: string;
   icon: IconData;
-  /** Its name, shown as the tooltip and read by assistive tech. */
   label: string;
   variant?: IconButtonVariant;
   size?: IconButtonSize;
-  /** `xl` only: a larger media control (44 and up). */
   diameter?: number;
   active?: boolean;
   disabled?: boolean;
   busy?: boolean;
   expanded?: boolean;
-  /** The icon's colour, for a control whose state shows in it (a recording dot). */
   color?: string;
-  /** A tooltip that says more than the label (a shortcut); the label otherwise. */
   title?: string;
   titleSide?: "top" | "bottom" | "left" | "right";
-  /** A small dot at the top right in this colour (something new behind it). */
   dot?: string;
-  /** Chrome over the window's drag area (the top bar): presses stay with the button. */
   noWindowDrag?: boolean;
-  /** The look seam it is drawn through, for a place a look restyles (`composer.control`, `topbar.button`). */
   slot?: SurfaceSlot;
   slotVariant?: string;
   about?: SurfaceAbout;
@@ -198,7 +165,6 @@ export type IconButtonProps = {
   onHover?: (inside: boolean) => void;
   onFocus?: (focused: boolean, keyboard: boolean) => void;
   onContextMenu?: BoxProps["onContextMenu"];
-  /** Pointer drags on it (a press-and-hold control arms on the drag's start). */
   onDrag?: BoxProps["onDrag"];
 };
 
@@ -236,7 +202,6 @@ export function IconButton({ id, icon, label, variant = "ghost", size = "md", di
   const tint = color ?? (active ? l.activeIcon : l.icon);
   const glass = variant === "glass" && l.fx;
   const dotSize = Math.max(6, Math.round(d * 0.2));
-  // Drawn through a look seam only where one is named, so a look restyles that place's control.
   const Root = (slot ? Surface : "box") as typeof Surface;
   const seam = slot ? { slot, as: "box" as const, variant: slotVariant ?? variant, about } : ({} as { slot: SurfaceSlot });
   return (

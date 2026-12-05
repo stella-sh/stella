@@ -2,18 +2,12 @@ import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-cha
 import { AMBIENT_WINDOW_MS, EYE_INTRO_MS, MarkSim, TIMING, TRANSITION_MS } from "./sim";
 import { burstLayer, eyeIntro, eyeLoop, fpsFor, perMotion, steadyLayers, stillLayers, transitionLayers, type EyeSource, type MarkConfig, type MarkScene } from "./scene";
 
-/** A resumed or reshaped loop picks up at the nearest of these steps of its activity's loop so the steady cache stays compact. */
 const ACTIVITY_PHASE_MS = 120;
 const AMBIENT_PHASE_MS = 2000;
 const COMMIT_SLACK_MS = 20;
 
 const mod = (v: number, m: number) => ((v % m) + m) % m;
 
-/**
- * Decides what the engine plays for one mark: a strip of the change while it settles, then
- * steady layers that loop by themselves, or one still drawing while paused. It commits once
- * when the state changes and once when the change has settled; nothing in between.
- */
 export class MarkDirector {
   private sim: MarkSim;
   private readonly cfg: MarkConfig;
@@ -125,7 +119,6 @@ export class MarkDirector {
     });
   }
 
-  /** Moves the loops' clocks to the nearest phase the steady layers start from, so their set stays small. */
   private alignClocks(t: number) {
     const s = this.sim;
     if (s.activity) {

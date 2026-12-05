@@ -52,20 +52,15 @@ import {
 } from "@/ui/stella-character/rig-model";
 import { WORKING_DOTS_CYCLE_MS, WORKING_DOTS_STAGGER, workingDotsFrame, type WorkingDotsFrame } from "@stella/contracts/working-dots-bounce";
 
-/** How long a change of activity or shape takes to settle before the mark loops in place. */
 export const TRANSITION_MS = 1000;
-/** How long the eyes take to settle on a new state's first pose. */
 export const EYE_INTRO_MS = 400;
 
-/** One dimming breath while standing by (the rig's 0.0016 rad/ms, on the 30 and 60 fps grids). */
 export const STANDBY_BREATH_MS = 3933 + 1 / 3;
 const SQUEEZE_PERIOD = SQ_CYCLE;
 export const TWINKLE_MS = 1900;
 export const PROGRESS_MS = 2600;
-/** The listening rings: three a third of a cycle apart, so their drawing repeats every third. */
 export const RADAR_IMAGE_MS = 500;
 
-/** Each activity's loops repeat within its `period`; `sway` turns the body, `pulse` breathes the glow. */
 export const TIMING: Record<Activity, { period: number; pulse: number; sway: number }> = {
   dots: { period: WORKING_DOTS_CYCLE_MS, pulse: 0, sway: 0 },
   twinkle: { period: TWINKLE_MS * 3, pulse: TWINKLE_MS * 3, sway: 0 },
@@ -77,17 +72,10 @@ export const TIMING: Record<Activity, { period: number; pulse: number; sway: num
   standby: { period: STANDBY_BREATH_MS * 3, pulse: STANDBY_BREATH_MS * 1.5, sway: 0 },
 };
 
-/** The glow's slow pulse and the body's sway, each over its own period. */
 const pulseAt = (tau: number, period: number) => (period ? 1 + 0.05 * Math.sin((tau / period) * TAU) : 1);
 const swayAt = (tau: number, period: number) => (period ? Math.sin((tau / period) * TAU) * 3 : 0);
-/** The standby dimming at `tau` into it (the rig's 0.0016 rad/ms). */
 const standbyAt = (tau: number, w: number) => 1 - (0.3 + 0.18 * Math.sin((tau / TIMING.standby.period) * 3 * TAU)) * w;
 
-/**
- * A window of the idle drift that loops back on itself with the least jump, on the 30 fps grid:
- * the drift's sines never share a period, so the loop is the window where they all come closest
- * (1885 steps at 30 fps = 62833.333... ms, verified against a 45–90 s grid search).
- */
 export const AMBIENT_WINDOW_MS = (1885 * 100) / 3;
 const restPulseAt = (tau: number) => 1 + 0.05 * Math.sin(tau * 0.0011);
 
@@ -113,11 +101,9 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
 export type Bounce = { lift: number; sx: number; sy: number; opacity: number };
 const STILL_BOUNCE: Bounce = { lift: 0, sx: 1, sy: 1, opacity: 1 };
 
-/** Where the mark is drawn, in the rig's viewBox units. */
 export type Look = {
   zoom: number;
   glow: { tx: number; ty: number; scale: number; alpha: number } | null;
-  /** The working dots' bounce per slot (left dot, body and glow, right dot). */
   bounce: [Bounce, Bounce, Bounce] | null;
   dots: (ReturnType<typeof sideDots>[number])[];
   rings: ReturnType<typeof radarRings>;
@@ -162,7 +148,6 @@ const seedOf = (s: string) => {
 
 const BLINK_CURVES = new Map<number, readonly number[]>();
 
-/** The blink's lids from its start, sampled every `stepMs`, until they are open again. */
 export function blinkCurve(stepMs: number): readonly number[] {
   const key = Math.round(stepMs * 1000);
   const cached = BLINK_CURVES.get(key);
@@ -209,12 +194,6 @@ const steadyEyeStep = (pose: EyePoseName): EyeStep => {
 
 const EYE_SCHEDULES = new Map<string, readonly EyeStep[]>();
 
-/**
- * A loop of the eyes' poses and blinks for `state`, every `stepMs`, from a schedule seeded by the
- * state so the same state always plays the same loop. It starts and ends on the state's first pose.
- * When `alignSteps` is given, the loop's length is an exact multiple of `alignSteps` so eye motion
- * can compose with an activity's body loop in one `FlipSlot` without drift.
- */
 export function eyeSchedule(state: StellaCharacterState, stepMs: number, alignSteps?: number): readonly EyeStep[] {
   const key = `${state}|${Math.round(stepMs * 1000)}|${alignSteps ?? 0}`;
   const cached = EYE_SCHEDULES.get(key);
@@ -294,11 +273,6 @@ export const eyeStepPoints = (s: EyeStep): readonly Point[] =>
 
 const activityOf = (s: StellaCharacterState): Activity | null => ACTIVITY_OF[s] ?? null;
 
-/**
- * The rig's motion as a model that can be read at any time: springs that settle after a change,
- * and the loops each activity plays from when it started, so what the engine plays from a given
- * point can be drawn ahead of time.
- */
 export class MarkSim {
   state: StellaCharacterState;
   shapeName: StellaCharacterShape;
@@ -319,7 +293,6 @@ export class MarkSim {
   ambientStart = 0;
   bounceStart: number | null = null;
   release: { at: number; from: Bounce[] } | null = null;
-  /** The eyes since the last change: settling onto the state's first pose, then its loop from `loopAt` (resolved lazily). */
   eyes: { from: readonly Point[]; at: number; loopAt: number; loop?: readonly EyeStep[] };
 
   constructor(state: StellaCharacterState, shape: StellaCharacterShape, size: number, stepMs: number, now: number) {
@@ -337,7 +310,6 @@ export class MarkSim {
     this.eyes = { from: EYE_POSES[pool[0]!], at: now - EYE_INTRO_MS, loopAt: now };
   }
 
-  /** Grows the state's activity in from the bare body, as a freshly mounted mark does. */
   enter(t: number) {
     this.env = { x: 0, v: 0, t: this.activity ? 1 : 0 };
     this.activityStart = t;
@@ -355,11 +327,6 @@ export class MarkSim {
     return c;
   }
 
-  /**
-   * A copy whose clock reads 0 now, its other times kept relative to now to a thousandth of a
-   * millisecond: the same motion from the same place then draws the same, wherever the clock
-   * happened to stand (each freshly mounted mark draws the same strip).
-   */
   rebased(): MarkSim {
     const c = this.clone();
     const t0 = this.time;
@@ -374,7 +341,6 @@ export class MarkSim {
     return c;
   }
 
-  /** Everything `look` reads, for a sim at time 0 (`rebased`): two sims with the same one draw the same. */
   signature(): string {
     const shapeName = (shape: typeof this.shape) =>
       shape === SHAPES.star ? "star" : shape === SHAPES.orb ? "orb" : (Object.keys(SHAPES).find((k) => SHAPES[k as StellaCharacterShape] === shape) ?? "");
@@ -409,7 +375,6 @@ export class MarkSim {
     if (this.fade.x > 0.996) this.prevActivity = null;
   }
 
-  /** The eyes' pose and lids at `t`. */
   eyeAt(t: number): { pts: readonly Point[]; blink: number } {
     const e = this.eyes;
     if (t >= e.loopAt) {
@@ -437,7 +402,6 @@ export class MarkSim {
     return STILL_BOUNCE;
   }
 
-  /** Moves to `next` at `t`, as the rig's `setState`; false when nothing changes. */
   setState(next: StellaCharacterState, t: number, loopAt: number): boolean {
     if (next === this.state) return false;
     this.advance(t);
@@ -480,7 +444,6 @@ export class MarkSim {
     return true;
   }
 
-  /** Restarts the eyes' loop at `loopAt`, settling there from where they are at `t`. */
   restartEyes(t: number, loopAt: number) {
     this.advance(t);
     const eye = this.eyeAt(t);
@@ -496,7 +459,6 @@ export class MarkSim {
     return 0;
   }
 
-  /** How far into `name`'s loops the mark is at `t`. */
   clockOf(name: Activity, t: number) {
     return t - (name === this.activity ? this.activityStart : this.prevActivityStart);
   }

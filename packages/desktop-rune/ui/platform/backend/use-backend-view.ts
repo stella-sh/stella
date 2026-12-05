@@ -16,7 +16,6 @@ import {
 } from "./backend-client";
 import { useViewFixture, VIEW_FIXTURE_LOADING } from "./view-fixtures";
 
-/** `valueFor`: the args (`stableStringify`) `value` was read with; with `keepPreviousValue` it can be the previous args' while the new ones load. */
 export type BackendViewState<T> =
   | { status: "loading"; value: T | undefined; error: undefined; valueFor?: string }
   | { status: "ready"; value: T; error: undefined; valueFor?: string }
@@ -27,7 +26,6 @@ const LOADING = { status: "loading", value: undefined, error: undefined } as con
 export const useBackendAccountEpoch = (): number =>
   useSyncExternalStore(subscribeBackendAccount, readBackendAccountEpoch);
 
-/** Whether no one is signed in and the backend client reaches this computer's own store. */
 export const useLocalOwnerMode = (): boolean =>
   useSyncExternalStore(subscribeBackendAccount, readLocalOwnerMode);
 
@@ -43,14 +41,11 @@ export function useBackendView<K extends ViewName>(
       argsJson === null ? "skip" : (JSON.parse(argsJson) as ViewArgs<K>),
     [argsJson],
   );
-  // A view another part of the window already watches is known now: show it on the first frame rather than
-  // a loading one, as the watch would hand it over at once anyway.
   const known = (): BackendViewState<ViewResult<K>> => {
     if (stableArgs === "skip") return LOADING;
     const held = backendClient.peek(view, stableArgs);
     return held ? { status: "ready", value: held.value, error: undefined, valueFor: argsJson ?? undefined } : LOADING;
   };
-  // Held with the account it was read for: a render after the account changes never shows the last one's value.
   const [held, setHeld] = useState<{ epoch: number; state: BackendViewState<ViewResult<K>> }>(() => ({ epoch, state: known() }));
   const keepPreviousValue = options.keepPreviousValue === true;
 
@@ -60,7 +55,6 @@ export function useBackendView<K extends ViewName>(
         const state = next(h.epoch === epoch ? h.state : undefined);
         return h.epoch === epoch && state === h.state ? h : { epoch, state };
       });
-    // A known value comes from the watch below before anything draws, so it isn't put back to loading first.
     if (stableArgs === "skip" || !backendClient.peek(view, stableArgs)) {
       update((previous) =>
         keepPreviousValue && previous && stableArgs !== "skip"

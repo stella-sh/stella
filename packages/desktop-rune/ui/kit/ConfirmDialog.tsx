@@ -11,15 +11,11 @@ export type ConfirmDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  /** One line on what happens; leave it out when the title says it all. */
   body?: string;
-  /** The destructive action's words ("Delete", "Sign out"). */
   confirmLabel: string;
-  /** Runs on confirm; the dialog shows its spinner while a returned promise runs, closes when it resolves and shows the error if it throws. */
   onConfirm: () => unknown;
 };
 
-/** Stella's one confirmation for a destructive action: title, optional line, secondary Cancel and a solid red confirm. */
 export function ConfirmDialog({ id, open, onOpenChange, title, body, confirmLabel, onConfirm }: ConfirmDialogProps) {
   const tk = useTokens();
   const t = useT();

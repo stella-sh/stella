@@ -29,23 +29,15 @@ export type DialogProps = {
   fit?: boolean;
   label?: string;
   closeOnBackdrop?: boolean;
-  /** Focus the panel itself on open (a dialog with no field to focus first, like Settings). */
   focusSelf?: boolean;
-  /** Appear and leave at once, without the scale-in (a full-page dialog). */
   instant?: boolean;
   children: ReactNode;
 };
 
-/** A window-covering scrim that fades in (desktop-ui's dialog and lightbox overlays). */
 export function Scrim({ id, color, raise = layer.dialog, onPress }: { id: string; color: string; raise?: number; onPress?: () => void }) {
   return <box id={id} fixed inset={0} raise={raise} fill={color} enter={SCRIM_ENTER} exit={SCRIM_EXIT} onPress={onPress} />;
 }
 
-/**
- * desktop-ui's `Dialog` (Radix): scrim plus a centred overlay-surface panel, 480×512 (md), 720 (lg),
- * 860×640 (xl) or 1120×820 (page), shrinking with the window. The panel hangs from the top of its
- * box and grows to its content (`fit` centres it instead); Escape and the scrim close it.
- */
 export function Dialog({ id, open, onOpenChange, size = "md", fit = false, label, closeOnBackdrop = true, focusSelf = false, instant = false, children }: DialogProps) {
   const t = useTokens();
   const onOpenChangeRef = useRef(onOpenChange);
@@ -128,7 +120,6 @@ export function DialogBody({ id, children }: { id?: string; children: ReactNode 
   );
 }
 
-/** The dialog's ×: closes the dialog it sits in, or runs `onPress` instead. */
 export function DialogCloseButton({ id, onPress }: { id?: string; onPress?: () => void }) {
   const t = useT();
   const dismiss = useDismissLayer();
@@ -137,7 +128,6 @@ export function DialogCloseButton({ id, onPress }: { id?: string; onPress?: () =
 
 export type ImageLightboxProps = { id: string; open: boolean; onOpenChange: (open: boolean) => void; src: string; alt?: string; referrer?: "none" };
 
-/** desktop-ui's `ImageLightbox`: the image at its size (window minus 80pt at most) over a darker scrim, a round close button on its corner. */
 export function ImageLightbox({ id, open, onOpenChange, src, alt, referrer }: ImageLightboxProps) {
   const tk = useTokens();
   const t = useT();
@@ -192,10 +182,6 @@ export function ImageLightbox({ id, open, onOpenChange, src, alt, referrer }: Im
 
 export type LightboxProps = { id: string; label: string; onClose: () => void; fill?: string; children: ReactNode };
 
-/**
- * A window-covering view above dialogs (a fullscreen table, say): Escape closes it, and the menus
- * and popovers opened inside it draw above it.
- */
 export function Lightbox({ id, label, onClose, fill, children }: LightboxProps) {
   const t = useTokens();
   const onCloseRef = useRef(onClose);

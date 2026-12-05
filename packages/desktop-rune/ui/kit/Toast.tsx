@@ -38,7 +38,6 @@ export function dismissToast(id: string): void {
   emit(toasts.filter((t) => t.id !== id));
 }
 
-/** desktop-ui's `showToast`: same options, same dedupe (variant + title + description) and 4 s default. */
 export function showToast(options: ToastOptions | string): string {
   const opts = typeof options === "string" ? { description: options } : options;
   const dedupe = `${opts.variant ?? "default"}::${opts.title ?? ""}::${opts.description ?? ""}`;
@@ -70,7 +69,6 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** The toast stack (`[data-component="toast-region"]`), top right under the 48pt top bar. Render once per window. */
 export function ToastRegion({ top = 48 }: { top?: number }) {
   const list = useSyncExternalStore(subscribe, () => toasts);
   if (list.length === 0) return null;

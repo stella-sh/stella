@@ -30,10 +30,6 @@ function handlerFor(list: ContextMenuItem[], id: string): (() => void) | undefin
   return undefined;
 }
 
-/**
- * Shows a native context menu (desktop-ui's platform context menus) at a window point or under an
- * element, and runs the chosen item's handler. Resolves with the chosen id, or null when dismissed.
- */
 export async function showContextMenu(items: ContextMenuItem[], at: { x: number; y: number; window?: string } | { anchor: string; window?: string }): Promise<string | null> {
   const chosen = await engine.popupMenu(toNative(items), at);
   if (chosen) handlerFor(items, chosen)?.();

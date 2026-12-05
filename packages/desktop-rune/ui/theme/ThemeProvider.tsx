@@ -24,12 +24,10 @@ const subscribeWindowDarkMode = (cb: () => void) => {
 };
 const readWindowDarkMode = () => windowDarkMode;
 
-/** The active resolved dark mode published by the window's `ThemeProvider` (for `Root` window chrome). */
 export function useWindowDarkMode(): boolean | undefined {
   return useSyncExternalStore(subscribeWindowDarkMode, readWindowDarkMode, readWindowDarkMode);
 }
 
-/** Seconds a theme or colour-mode switch springs its colours over. */
 export const THEME_SPRING = 0.3;
 
 function useSpringOnChange(tokens: Tokens, windowRoot = false) {
@@ -55,7 +53,6 @@ function TokensFromTheme({ children }: { children: ReactNode }) {
     return look ? lookTokens(look, base) : buildTokens(base);
   }, [theme.id, colors, resolvedColorMode, flat, material, look, revision]);
   useSpringOnChange(tokens, true);
-  // A kept look's module is not in yet (the first frames of a launch): nothing draws until it is, so Stella never shows as itself first.
   if (pending) return null;
   return (
     <AppTokensContext.Provider value={tokens}>
@@ -64,10 +61,6 @@ function TokensFromTheme({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The app's theme: desktop-ui's ThemeProvider (theme id, colour mode incl. system, custom base,
- * previews, persistence) resolved into the kit's tokens, and Stella's fonts registered.
- */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   loadFonts();
   return (
@@ -77,7 +70,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The user's theme for UI drawn beside a window's app rather than inside it (host pop-up menus), without the window-level effects. */
 export function UserTheme({ children }: { children: ReactNode }) {
   return (
     <StellaThemeProvider>
@@ -98,7 +90,6 @@ function OwnTokens({ children }: { children: ReactNode }) {
   );
 }
 
-/** Tokens for a fixed theme and mode, independent of the user's choice (previews, gallery). */
 export function tokensFor(themeId: string, mode: "light" | "dark", customBase = "default", material: MaterialPrefs = GLASS_MATERIAL): Tokens {
   const requested = getThemeById(themeId) ?? defaultTheme;
   const theme = requested.id === "custom" && !requested.populated ? (getThemeById(customBase) ?? requested) : requested;
@@ -115,14 +106,12 @@ export function ThemeScope({ themeId, mode, customBase, children }: { themeId: s
   return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
 }
 
-/** Its children in `mode` with the user's own theme. */
 export function ModeScope({ mode, children }: { mode: "light" | "dark"; children: ReactNode }) {
   const outer = useTokens();
   const { selectedThemeId } = useTheme();
   const tokens = useMemo(() => {
     if (outer.dark === (mode === "dark")) return outer;
     const look = outer.look;
-    // A look keeps its own colours in the other mode when it draws that mode, and stays as it is when it doesn't.
     if (look?.palette) return look.modes.includes(mode) ? lookTokens(look, { themeId: outer.themeId, colors: outer.colors, dark: mode === "dark", flat: outer.flat, material: outer.material }) : outer;
     const plain = tokensFor(selectedThemeId, mode, undefined, outer.material);
     return look ? lookTokens(look, { themeId: plain.themeId, colors: plain.colors, dark: plain.dark, flat: plain.flat, material: plain.material }) : plain;
@@ -130,13 +119,11 @@ export function ModeScope({ mode, children }: { mode: "light" | "dark"; children
   return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
 }
 
-/** Back to the app's own theme and mode inside a `ModeScope`. */
 export function AppModeScope({ children }: { children: ReactNode }) {
   const app = useContext(AppTokensContext);
   return app ? <TokensContext.Provider value={app}>{children}</TokensContext.Provider> : <>{children}</>;
 }
 
-/** Stella's own tokens for the user's theme, in the mode being drawn, whatever look is worn: for the few pieces that stay Stella under every look (the try-on pill). */
 export function useOwnTokens(): Tokens {
   const worn = useTokens();
   const { selectedThemeId } = useTheme();

@@ -74,7 +74,6 @@ export const BOUNCE_SLOTS = [
 
 export const VIEW_SPAN = C * 2 + BLEED * 2;
 
-/** How far the dots zoom in at a box this wide: 1 at and below 44 px, 0 from 134 px. */
 export const smallness = (boxW: number) =>
   1 -
   smoothstep(
@@ -217,11 +216,9 @@ export const BLINK_EVERY: Record<StellaCharacterState, [number, number] | null> 
   "powering-down": null,
 };
 
-/** A blink: the lids close on `blink`'s spring toward this, and open again after `BLINK_HOLD_MS`. */
 export const BLINK_CLOSED = 0.06;
 export const BLINK_HOLD_MS = 78;
 
-/** Each spring's [stiffness, damping ratio]; the rig steps them every `SUBSTEP`. */
 export const RIG_SPRINGS = {
   shapeMix: [10, 1],
   blink: [26, 1],
@@ -232,7 +229,6 @@ export const RIG_SPRINGS = {
   breathe: [6, 0.9],
 } as const satisfies Record<string, readonly [number, number]>;
 
-/** How long a pose takes to morph into the next one the mark picks in `state`. */
 export const posePickMs = (state: StellaCharacterState) =>
   state === "searching" || state === "celebrate" ? 110 : 170;
 export const STATE_POSE_MS = 200;
@@ -277,7 +273,6 @@ export const INKS: Record<"aurora" | "vivid", [string, number][]> = {
   ],
 };
 
-/** The idle drift the body's springs follow at `time` (ms): bob in viewBox units, breathe as a scale. */
 export function ambientTargets(time: number) {
   return {
     bobX: Math.sin(time * 0.00042) * 2.6 + Math.sin(time * 0.001) * 0.9,
@@ -286,14 +281,11 @@ export function ambientTargets(time: number) {
   };
 }
 
-/** The glow's own slow pulse, a scale on top of the body's. */
 export const glowPulse = (t: number) => 1 + 0.05 * Math.sin(t * 0.0011);
 
-/** The body's opacity while it stands by (`w` the standby weight). */
 export const standbyAlpha = (t: number, w: number) =>
   1 - (0.3 + 0.18 * Math.sin(t * 0.0016)) * w;
 
-/** The body's sway while it shows progress, in degrees (`w` its weight). */
 export const swayDegrees = (t: number, w: number) => Math.sin(t * 0.0009) * 3 * w;
 
 const RING_COS = new Float64Array(N);
@@ -308,11 +300,6 @@ for (let i = 0; i < N; i++) {
   RING_SHIMMER_COS[i] = Math.cos(th * 3);
 }
 
-/**
- * The body's outline: `base` (morphing from `from` by the eased `mix` while `mixing`), with the
- * idle shimmer (`shimmerAmp`) and the twinkle's sweeping bulge (`twinkleW`, swept from
- * `sweepStart`), scaled so its farthest point is `C`. Written into `out` (N points).
- */
 export function buildActivityRing(
   base: Float64Array,
   from: Float64Array,
@@ -359,7 +346,6 @@ export function buildActivityRing(
   return out;
 }
 
-/** The two side dots while thinking (`w` the dots weight): where each sits, its scale and opacity. */
 export function sideDots(w: number) {
   const xs = [C - DOT_X, C + DOT_X];
   return [0, 1].map((i) => {
@@ -376,18 +362,11 @@ export function sideDots(w: number) {
   });
 }
 
-/** One turn of the body while reading: a step from ray to ray, then a hold. */
 export const TURN_MS = 1300;
-/** One look left and back right while searching, with a hold at each side. */
 export const SCAN_MS = 2200;
 
 const phaseOf = (t: number, period: number) => (((t / period) % 1) + 1) % 1;
 
-/**
- * Reading, `t` ms into its loop: the outline steps 60° (one ray to the next, so the star lands on
- * itself) while the ink and eyes stay upright, dipping slightly as it goes, then holds. `angle` in
- * radians, `scale` on the body, `eyeLift` in viewBox units.
- */
 export function turnAt(t: number) {
   const p = phaseOf(t, TURN_MS);
   const moveEnd = 0.62;
@@ -397,11 +376,6 @@ export function turnAt(t: number) {
   return { angle: easeInOutCubic(u) * (TAU / 6), scale: 1 - 0.045 * bell, eyeLift: -2.5 * bell };
 }
 
-/**
- * Searching, `t` ms into its loop: the body leans and hops across to one side while the eyes
- * look that way, holds, then crosses back. `tx`/`ty`/`gazeX`/`gazeY` in viewBox units, `rotDeg`
- * in degrees.
- */
 export function scanAt(t: number) {
   const p = phaseOf(t, SCAN_MS);
   let dir = 1;
@@ -419,7 +393,6 @@ export function scanAt(t: number) {
   return { tx: dir * 15, ty: -7 * hop, rotDeg: dir * 10, gazeX: dir * 19, gazeY: -4 + 2.5 * Math.abs(dir) };
 }
 
-/** `ring` turned `angle` radians about the mark's centre, into `out`. */
 export function turnRing(ring: readonly Point[], angle: number, out: Point[]): Point[] {
   const ca = Math.cos(angle),
     sa = Math.sin(angle);
@@ -432,7 +405,6 @@ export function turnRing(ring: readonly Point[], angle: number, out: Point[]): P
   return out;
 }
 
-/** The three rings spreading out from the body while listening (`from` the body's radius). */
 export function radarRings(w: number, t: number, from: number) {
   return [0, 1, 2].map((i) => {
     const p = (((t / 1500 + i / 3) % 1) + 1) % 1;
@@ -444,7 +416,6 @@ export function radarRings(w: number, t: number, from: number) {
   });
 }
 
-/** The progress arc going round while uploading or downloading. */
 export function progressArc(w: number, t: number, startedAt: number) {
   const r = C * 1.06;
   const circ = TAU * r;
@@ -491,7 +462,6 @@ export function spawnParticles(
   });
 }
 
-/** Moves `p` on by `dt` seconds; false once it has burnt out. Its look is `particleLook(p)`. */
 export function stepParticle(p: Particle, dt: number): boolean {
   p.life += dt;
   if (p.life >= p.max) return false;
@@ -511,7 +481,6 @@ export function particleLook(p: Particle) {
   };
 }
 
-/** Where the face's eyes sit and how big they are, before the gaze moves them. */
 export function eyeLayout(
   face: { dx: number; dy: number; rx: number; ry: number },
   state: StellaCharacterState,
@@ -528,11 +497,6 @@ export function eyeLayout(
   };
 }
 
-/**
- * Places the two eyes (pose `pts`, unit-sized) on the body outline `ring`, gazing by `gaze` and
- * lifted by `lift`, kept inside the outline, warped by `warp` when the body is squeezed. Writes
- * into `out` (two EYE_N-point buffers).
- */
 export function placeEyes(
   layout: ReturnType<typeof eyeLayout>,
   pts: readonly Point[],

@@ -13,7 +13,6 @@ import { useMarkInk } from "./mark-ink";
 
 export type TabItem<T extends string = string> = { value: T; label: string; icon?: IconData; disabled?: boolean };
 
-/** Tabs that switch what is shown below them: the kit `Segmented` control as a tablist. `large` is the 28 tall size. */
 export function Tabs<T extends string = string>({ id, value, onValueChange, items, large = false, label }: { id: string; value: T; onValueChange: (v: T) => void; items: ReadonlyArray<TabItem<T>>; large?: boolean; label?: string }) {
   return <Segmented id={id} role="tablist" value={value} onValueChange={onValueChange} items={items} size={large ? "md" : "sm"} label={label} />;
 }
@@ -24,7 +23,6 @@ const AVATAR = {
   large: { box: 32, size: 20, lh: 32 },
 } as const;
 
-/** desktop-ui's `Avatar`: an image, or the fallback's first letter in mono caps on the primary colour. */
 export function Avatar({ id, fallback, src, background, foreground, size = "normal" }: { id?: string; fallback: string; src?: string; background?: string; foreground?: string; size?: keyof typeof AVATAR }) {
   const t = useTokens();
   const s = AVATAR[size];
@@ -40,7 +38,6 @@ export function Avatar({ id, fallback, src, background, foreground, size = "norm
 
 const KEYBIND_TEXT = look(fontSize.xs, font.emphasisWeight);
 
-/** desktop-ui's `Keybind`: each key in a small muted cap, joined by "+". */
 export function Keybind({ keys }: { keys: string | string[] }) {
   const t = useTokens();
   const list = Array.isArray(keys) ? keys : [keys];
@@ -97,7 +94,6 @@ function dotLoops(size: number, reduced: boolean): readonly Loop[] {
   return hit;
 }
 
-/** desktop-ui's `WorkingDots`: three dots hopping in turn (squash and stretch from @stella/contracts), or fading under reduced motion. */
 export function WorkingDots({ id, size = 6, gap = 4, color, label, reducedMotion = false }: { id?: string; size?: number; gap?: number; color?: string; label?: string; reducedMotion?: boolean }) {
   const t = useTokens();
   const loops = dotLoops(size, reducedMotion);
@@ -117,7 +113,6 @@ export function WorkingDots({ id, size = 6, gap = 4, color, label, reducedMotion
   );
 }
 
-/** desktop-ui's `ManualCopyField`: a small read-only field, focused and selected, for when the clipboard is unavailable. */
 export function ManualCopyField({ id, value, label }: { id: string; value: string; label: string }) {
   const t = useTokens();
   const f = derive(t, "manual-copy", (t) => ({ fill: mix(t.c.foreground, 7, "transparent"), focus: mix(t.c.foreground, 10, "transparent"), sel: mix(t.c.primary, 35, "transparent") }));
@@ -146,7 +141,6 @@ export const useRetainedSurfaceActive = () => useContext(RetainedActive);
 
 const LAYERED_ABS = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 
-/** desktop-ui's `RetainedSurface`: stays mounted while hidden (not drawn, not hit, not announced), so returning to it is instant. `layered` stacks it over its siblings instead of beside them. */
 export function RetainedSurface({ id, active, children, grow, layered, instant }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean }) {
   const shown = useRetainedSurfaceActive() && active;
   return (
@@ -158,12 +152,8 @@ export function RetainedSurface({ id, active, children, grow, layered, instant }
 
 const Covered = createContext(false);
 
-/** Whether something opaque (the expanded viewer, the tab stage) sits over this surface: it is laid out and
- *  drawn underneath, but nobody sees it, so live content (a View's animation frames) can wait. */
 export const useSurfaceCovered = () => useContext(Covered);
 
-/** Marks its content as covered while `covered`, on top of any cover around it. Unlike `RetainedSurface`
- *  it changes nothing on screen: the content stays drawn, so the cover can animate away over it. */
 export function CoveredSurface({ covered, children }: { covered: boolean; children: ReactNode }) {
   const outer = useSurfaceCovered();
   return <Covered.Provider value={outer || covered}>{children}</Covered.Provider>;
@@ -171,7 +161,6 @@ export function CoveredSurface({ covered, children }: { covered: boolean; childr
 
 const monoMarks = new Map<string, IconData>();
 
-/** The mark in one ink: its body in `currentColor` with the eyes cut through (even-odd), the gradient and core light dropped. */
 function monoMark(icon: IconData): IconData {
   let hit = monoMarks.get(icon.name);
   if (!hit) {
@@ -185,14 +174,12 @@ function monoMark(icon: IconData): IconData {
   return hit;
 }
 
-/** Stella's star mark: the small cut at 20pt and under, the full one with its core light above. On a filled control (a primary pill) it draws in that control's ink. */
 export function StellaMark({ id, size = 16, label }: { id?: string; size?: number; label?: string }) {
   const ink = useMarkInk();
   const icon = size <= 20 ? Icons.mark.stellaSmall : Icons.mark.stella;
   return ink ? <Icon id={id} icon={monoMark(icon)} size={size} color={ink} title={label} /> : <Icon id={id} icon={icon} size={size} title={label} />;
 }
 
-/** Manrope's `ch` (the width of "0") per pixel of font size, for desktop-ui's `ch` max-widths. */
 export const MANROPE_CH = 0.61;
 
 const MARK_SPOT: Partial<Record<EmptyStateMotif, [number, number]>> = {
@@ -242,7 +229,6 @@ const EMPTY_DETAIL_TEXT = look(fontSize.xs, 500, { lh: 1.6 });
 const EMPTY_BODY_COMPACT = look(fontSize.sm, font.sansWeight, { lh: 1.45 });
 const EMPTY_BODY_REGULAR = look(fontSize.base, font.sansWeight, { lh: 1.45 });
 
-/** An empty state's art: native GPU motif art around the live Stella mark (140pt, or 96pt compact). */
 export function MotifIllustration({
   id,
   motif,
@@ -257,8 +243,6 @@ export function MotifIllustration({
   searching?: boolean;
 }) {
   const t = useTokens();
-  // Motion runs only when the surface is actually on screen and Reduce motion allows it:
-  // hidden retained tabs, covered surfaces, minimized windows, and reduced-motion users pay zero frames.
   const shown = useRetainedSurfaceActive();
   const covered = useSurfaceCovered();
   const windowVisible = useDocumentVisible();
@@ -291,7 +275,6 @@ export function MotifIllustration({
   );
 }
 
-/** Rune's `EmptyState`: native GPU motif art around the live Stella mark, then concise copy and optional actions. */
 export function EmptyState({
   id = "empty-state",
   motif,

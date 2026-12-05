@@ -188,7 +188,6 @@ export const fileMenu =
     }
     const drive = driveLinkPath(path);
     if (drive) {
-      // A Drive file: its link opens it again anywhere Stella runs, and the agent reads it from the link.
       const link = driveLinkTarget(drive);
       const keep: MenuSection = [{ label: t("contextMenu.copyLink"), run: () => copyText(link) }];
       const add =
@@ -229,7 +228,6 @@ export const fileMenu =
     return sections;
   };
 
-/** A web link's menu: Stella's browser, the user's own browser, or its address. */
 export const linkMenu = (url: string): MenuSection => [
   { label: t("contextMenu.openInStellaBrowser"), run: () => openInStellaBrowser(url) },
   {
@@ -239,13 +237,11 @@ export const linkMenu = (url: string): MenuSection => [
   { label: t("contextMenu.copyLink"), run: () => copyText(url) },
 ];
 
-/** A link that isn't a web page (`mailto:`, another app's scheme): the system opens it. */
 export const otherLinkMenu = (href: string): MenuSection => [
   { label: t("contextMenu.open"), run: () => window.desktop?.system?.openExternal?.(href) },
   { label: t("contextMenu.copyLink"), run: () => copyText(href) },
 ];
 
-/** An image shown from the web: copy it, or open or copy its address. */
 export const webImageMenu = (url: string): MenuSection[] => [
   [{ label: t("contextMenu.copyImage"), run: () => copyImage({ src: url }) }],
   linkMenu(url),

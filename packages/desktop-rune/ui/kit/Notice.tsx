@@ -9,13 +9,9 @@ export type NoticeProps = {
   id?: string;
   icon?: IconData;
   iconColor?: string;
-  /** 12 (`sm`) or 13 (`md`, default) text. */
   size?: "sm" | "md";
-  /** The line itself: plain text, or text with an inline link. */
   children: ReactNode;
-  /** Up to two small buttons (secondary unless said otherwise). */
   actions?: ReadonlyArray<NoticeAction>;
-  /** Shows a × at the end. */
   onDismiss?: () => void;
   dismissLabel?: string;
   role?: "status" | "alert";
@@ -23,10 +19,6 @@ export type NoticeProps = {
 
 const TEXT = { sm: look(fontSize.sm, 500, { lh: 1.45 }), md: look(fontSize.base, font.sansWeight, { lh: 1.45 }) } as const;
 
-/**
- * Stella's one inline notice: an optional icon, one line of text, up to two small buttons and an
- * optional ×. No box, rail or tint: it sits in the surface it belongs to.
- */
 export function Notice({ id, icon, iconColor, size = "md", children, actions, onDismiss, dismissLabel = "Dismiss", role = "status" }: NoticeProps) {
   const t = useTokens();
   return (

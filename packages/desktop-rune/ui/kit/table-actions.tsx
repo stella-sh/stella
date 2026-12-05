@@ -9,13 +9,11 @@ import { markdownStyle } from "./Markdown";
 import { tableWidthStyle } from "./markdown-table-width";
 import { STREAMDOWN_ICON as ICON } from "./streamdown-icons";
 
-/** Streamdown's `shadow-lg`, the same in every theme. */
 const MENU_SHADOWS = [
   { x: 0, y: 10, blur: 15, spread: -3, color: "#0000001a" },
   { x: 0, y: 4, blur: 6, spread: -4, color: "#0000001a" },
 ];
 
-/** Streamdown's table controls: Copy (14 pt icon), Download and full screen (16 pt). */
 export const TABLE_ACTIONS = [
   { id: "copy", label: "Copy table", svg: ICON.copy, view: 16, size: 14 },
   { id: "download", label: "Download table", svg: ICON.download, view: 16, size: 16 },
@@ -25,7 +23,6 @@ export const TABLE_ACTIONS = [
 const COPIED_ACTIONS = TABLE_ACTIONS.map((a) => (a.id === "copy" ? { ...a, svg: ICON.check } : a));
 const COPIED_MS = 2000;
 
-/** Streamdown's copied state: the copy icon shows a check for two seconds after a copy. */
 function useCopied(): [boolean, () => void] {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -159,7 +156,6 @@ function fullscreenStyle(t: Tokens) {
   };
 }
 
-/** Streamdown wraps the copy and download buttons in a `relative` div whose line box runs 3 below the inline button. */
 const MENU_BUTTON_LINE_BOX = 3;
 
 function ControlButton({ id, label, icon, size, onPress, round = false }: { id: string; label: string; icon: string; size: number; onPress: () => void; round?: boolean }) {
@@ -178,7 +174,6 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
   const [menu, setMenu] = useState<Menu | null>(null);
   const [copied, markCopied] = useCopied();
   const style = derive(t, "table-fullscreen", fullscreenStyle);
-  // The viewport's width, padding off: prose cells wrap to the window, as a page's table does.
   const [viewW, setViewW] = useState(0);
   const sized = useMemo(() => (viewW > 0 ? { ...style, ...tableWidthStyle(t, viewW), tableFullWidth: true } : style), [t, style, viewW]);
   const align = (i: number) => ({ center: ":---:", end: "---:" })[table.align[i] as "center" | "end"] ?? "---";
@@ -199,7 +194,6 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
 
 type TableFrameStyle = { actions: typeof TABLE_ACTIONS; actionsOnHover?: boolean };
 
-/** Streamdown's table controls for a `<markdown>`: pass `onTableAction` to it, its `mdStyle` through `withFrame`, and render `overlay` beside it. */
 export function useTableActions(id: string): { onTableAction: (a: TableAction) => void; withFrame: <S extends { tableFrame: TableFrameStyle }>(style: S) => S; overlay: ReactNode } {
   const [state, setState] = useState<{ table: Table; menu: Menu | null; fullscreen: boolean } | null>(null);
   const [copied, markCopied] = useCopied();

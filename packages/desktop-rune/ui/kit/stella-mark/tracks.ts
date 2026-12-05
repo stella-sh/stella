@@ -4,13 +4,8 @@ export type Pose = { x?: number; y?: number; scale?: number; rotate?: number; op
 
 const same = (a: Pose, b: Pose) => a.x === b.x && a.y === b.y && a.scale === b.scale && a.rotate === b.rotate && a.opacity === b.opacity;
 
-/** The smallest change worth a frame: a tenth of a point, or 1/128 of opacity. */
 export type Grain = { pt: number; radius: number; opacity: number };
 
-/**
- * Holds each value until it has moved by a grain, so a slow drift asks for a frame only when it
- * would show; values are rounded so equal poses compare equal.
- */
 export function settle(values: readonly Pose[], grain: Grain): Pose[] {
   const out: Pose[] = [];
   let held: Pose | null = null;
@@ -37,25 +32,10 @@ const round = (v: Pose): Pose => {
   return r;
 };
 
-/**
- * The step Stella's status motion shares (spinners, shimmering labels):
- * on one beat, they all change on the same frames, so a window full of them draws 20 frames a
- * second rather than 20 for each.
- */
 export const STATUS_STEP_MS = 50;
 
 const F32_ULP_NEAR_1 = 2 ** -24;
 
-/**
- * An engine sequence that holds each of `values` (one per `stepMs`) and jumps to the next using
- * `ease: "step"` (`Steps(1, End)`), so it asks for a frame only when the value changes and emits
- * a single keyframe per run (instead of two). Repeating loops wrap to the first value; one-shots
- * hold the last. Nothing moves when every value is the same: `null`, and the caller shows
- * `values[0]` as plain props.
- *
- * It starts on the window's beat of `stepMs` (`beat`), so every stepped loop at the same rate
- * steps on the same frames.
- */
 export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { repeat: boolean; origin?: [number, number] }): Loop | null {
   if (!values.length) return null;
   const runs: { at: number; v: Pose }[] = [];

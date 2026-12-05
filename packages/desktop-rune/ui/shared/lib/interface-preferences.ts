@@ -121,11 +121,9 @@ export const useInterfacePreferences = () => {
   return { reduceMotion };
 };
 
-/** `useReducedMotion` outside React. */
 export const getResolvedReduceMotion = (): boolean =>
   resolveReduceMotion(readReduceMotionPreference());
 
-/** Whether decorative motion should pause: Reduce motion is On, or System while the OS asks for it. */
 export const useReducedMotion = (): boolean =>
   useSyncExternalStore<boolean>(
     subscribeResolved,

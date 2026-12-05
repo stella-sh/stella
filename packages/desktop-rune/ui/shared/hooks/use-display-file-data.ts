@@ -76,7 +76,6 @@ const readDisplayFileRaw = async (
     );
   }
 };
-// @reloadable a cache of file reads; a newer copy starts empty
 const cache = new Map<string, CacheEntry>();
 let lastConversationId: string | null = null;
 
@@ -160,7 +159,6 @@ const trimIdle = () => {
     }
   }
   if (bytes <= IDLE_CACHE_MAX_BYTES && count <= IDLE_CACHE_MAX_ENTRIES) return;
-  // Map iterates in LRU order (oldest first).
   for (const [key, entry] of cache) {
     if (bytes <= IDLE_CACHE_MAX_BYTES && count <= IDLE_CACHE_MAX_ENTRIES) break;
     if (entry.refCount !== 0 || !entry.resolved) continue;

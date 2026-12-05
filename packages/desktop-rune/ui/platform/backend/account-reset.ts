@@ -3,12 +3,6 @@ import { backendClient } from "./backend-client";
 
 const RESET_WAIT_MS = 180_000;
 
-/**
- * Resolves once the cloud has finished deleting the account's data after `account.reset`. Until
- * then it refuses new work for the account, and a conversation made in the meantime would be
- * deleted under the app, so the app waits here before it starts over. A backend without the view
- * (older self-hosted servers) answers at once; after three minutes it stops waiting.
- */
 export const waitForAccountReset = (): Promise<void> =>
   new Promise<void>((resolve) => {
     let settled = false;

@@ -99,7 +99,6 @@ export interface CreateStellaMarkOptions {
   followPointer?: boolean;
   interactive?: boolean;
   paused?: boolean;
-  /** Draw the initial pose before returning, even if frame callbacks are suspended. */
   paintOnCreate?: boolean;
 
   visibilityGate?: boolean;

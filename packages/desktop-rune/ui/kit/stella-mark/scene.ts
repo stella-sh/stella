@@ -74,7 +74,6 @@ export type MarkConfig = {
   dpr: number;
 };
 
-/** How the steady activity moves the eyes inside their single `FlipSlot`. */
 export type EyeMotion =
   | { kind: "none" }
   | { kind: "turn"; clock: number }
@@ -83,26 +82,18 @@ export type EyeMotion =
   | { kind: "progress"; clock: number }
   | { kind: "idle"; clock: number };
 
-/** A drawing or a sheet of them (`flip`). */
 type Drawing = Extract<MarkNode, { kind: "flip" | "image" }>;
 
-/**
- * What the engine draws, in points from the mark's top left.
- * Every animated node is either a `flip` (`FlipSlot`) or `spinIcon` (`RotationSlot`), so every
- * steady and transitional frame takes Rune's `loop_step()` fast path (zero paint walk, single pass).
- */
 export type MarkNode =
   | { kind: "flip"; key: string; x: number; y: number; layout: SheetLayout; svg: string; loop: Loop | null; still: Pose }
   | { kind: "image"; key: string; x: number; y: number; w: number; h: number; svg: string }
   | { kind: "spinIcon"; key: string; name: string; svg: string; view: number; size: number; color: string; opacity: number; period: number }
   | { kind: "eyes"; motion: EyeMotion };
 
-/** The eyes drawn for a given activity motion. */
 export type EyeSource = (motion: EyeMotion) => MarkNode | null;
 
 export type MarkScene = { layers: MarkNode[]; eyes: EyeSource | null; burst: MarkNode | null };
 
-/** Caches `build` by motion key. */
 export function perMotion(build: (motion: EyeMotion) => MarkNode | null): EyeSource {
   const made = new Map<string, MarkNode | null>();
   return (motion) => {
@@ -112,13 +103,8 @@ export function perMotion(build: (motion: EyeMotion) => MarkNode | null): EyeSou
   };
 }
 
-/** Target animation cadence: native 120 FPS whenever the sheet fits comfortably inside the raster cache. */
 const FPS_TIERS = [120, 60, 40, 30] as const;
 
-/**
- * Picks the highest clean divisor of 120 Hz whose unique frames fit inside `maxSidePx × maxSidePx`
- * at the engine's 2× vector raster scale. Sizes up to 64 pt get full 120 FPS across every state.
- */
 function sheetFps(size: number, uniqueSpanMs: number, maxSidePx = 2400): number {
   const cellPx = (size + 2) * 2;
   const perSide = Math.max(1, Math.floor(maxSidePx / cellPx));
@@ -131,13 +117,12 @@ function sheetFps(size: number, uniqueSpanMs: number, maxSidePx = 2400): number 
 
 export const fpsFor = (size: number) => sheetFps(size, TRANSITION_MS);
 
-/** Unique active span (ms) of each activity's body sheet (accounting for holds and symmetry). */
 function activeSpanMs(a: Activity): number {
   switch (a) {
     case "turn":
       return TURN_MS * 0.62;
     case "scan":
-      return SCAN_MS * 0.26; // return hop mirrors outbound hop
+      return SCAN_MS * 0.26;
     case "radar":
       return RADAR_IMAGE_MS;
     case "dots":
@@ -172,19 +157,13 @@ function ctxOf(cfg: MarkConfig, fps = fpsFor(cfg.size)): Ctx {
   };
 }
 
-/** A point in viewBox units as points from the mark's top left. */
 const at = (c: Ctx, x: number, y: number) => ({ x: (x + BLEED) * c.u, y: (y + BLEED) * c.u });
 const box = (c: Ctx, r: Rect) => ({ ...at(c, r.x, r.y), w: r.w * c.u, h: r.h * c.u });
 
 const steps = (c: Ctx, periodMs: number) => Math.max(1, Math.round(periodMs / c.stepMs));
 
-/** Snaps a point offset to whole device pixels so `FlipSlot` never emits no-op frames. */
 const snapPx = (v: number, dpr: number) => Math.round(v * dpr) / dpr;
 
-/**
- * Cells of one drawing per step, deduplicated, as a sheet flipped by an engine `FlipSlot` loop.
- * Optional `offsets` translate each step inside a padded clip box without extra cells or `<box>` wrappers.
- */
 function flip(
   c: Ctx,
   key: string,
@@ -234,10 +213,8 @@ function flip(
   return { kind: "flip", key, x: place.x - padX, y: place.y - padY, layout, svg: sheetSvg(unique, layout, crop, defs), loop, still: poses[0]! };
 }
 
-/** Transition strips by what they show, so a mark entering the way one did before (every freshly mounted working mark) reuses its drawing. */
 const STRIPS = new Map<string, Drawing>();
 
-/** The whole mark at each step from `sim`'s current time, until it settles: one strip played once, under a key of its own so it plays again. */
 export function transitionLayers(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode[] {
   const s = sim.rebased();
   const id = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${s.signature()}`;
@@ -258,7 +235,6 @@ export function transitionLayers(cfg: MarkConfig, sim: MarkSim, epoch: number): 
   return [{ ...strip, key: `t${epoch}` }];
 }
 
-/** The mark at `sim`'s current time, still. */
 export function stillLayers(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode[] {
   const c = ctxOf(cfg);
   const s = sim.rebased();
@@ -270,7 +246,6 @@ export function stillLayers(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkN
 
 const bodyScale = (a: Activity | null) => (a ? BODY_R[a] : C) / C;
 
-/** The eyes at `pts` with lids at `blink`, scaled about `(C, C)` and optionally rotated about their own midpoint. */
 function eyeCell(state: StellaCharacterState, shape: StellaCharacterShape, scale: number, pts: readonly Point[], blink: number): Point[][] {
   const sh = SHAPES[shape] ?? SHAPES.star;
   const out = [0, 1].map(() => Array.from({ length: pts.length }, (): Point => [0, 0]));
@@ -285,10 +260,8 @@ function eyeCell(state: StellaCharacterState, shape: StellaCharacterShape, scale
 
 const eyeCrop = (sets: Point[][][], pad = 3) => boundsOf(sets.flat(), pad);
 
-/** Quantizes a value onto a symmetric step grid so mirrored animation halves share identical cell strings. */
 const quant = (v: number, step: number) => Math.round(v / step) * step;
 
-/** Period (ms) of the eye-carrying motion so `eyeSchedule` aligns cleanly with it. */
 function motionPeriodMs(motion: EyeMotion): number | undefined {
   switch (motion.kind) {
     case "none":
@@ -308,10 +281,6 @@ function motionPeriodMs(motion: EyeMotion): number | undefined {
 
 const EYE_LOOPS = new Map<string, MarkNode | null>();
 
-/**
- * The eyes' steady loop for `state`, composed with `motion` into a single `FlipSlot` (no `<box>`
- * wrapper, no `scaleLevels`) so every frame takes Rune's `loop_step()` fast path.
- */
 export function eyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activity: Activity | null, motion: EyeMotion): MarkNode | null {
   if (activity === "dots" || activity === "standby") return null;
   const clock = motion.kind === "none" ? 0 : Math.round(motion.clock);
@@ -444,14 +413,12 @@ function buildEyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: Stell
       const ry = sc.ty + gx * sr + gy * cr - (eyeCenterY - C);
       offsets[k] = { dx: rx * c.u, dy: ry * c.u };
     }
-    // Widen eye crop slightly so ±10° rotated eye corners stay comfortably inside.
     const crop = eyeCrop(uniquePts, 8);
     let eyeDefs = "";
     for (const entry of uniqueEntries) eyeDefs += `<g id="e${entry.id}">${entry.inner}</g>`;
     return flip(c, key, cells, crop, true, { defs: eyeDefs, offsets });
   }
 
-  // motion.kind === "squeeze": quantize eye scale into ~5 levels inside one `FlipSlot`, translate via offsets.
   const l0: Point = [lay.socketX - lay.half, lay.socketY];
   const r0: Point = [lay.socketX + lay.half, lay.socketY];
   const mx0 = (l0[0] + r0[0]) / 2;
@@ -492,7 +459,6 @@ function buildEyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: Stell
   return flip(c, key, cells, eyeCrop(uniquePts), true, { defs: "", offsets });
 }
 
-/** The eyes settling from where `sim` has them now onto its state's first pose, played once. */
 export function eyeIntro(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode | null {
   if (sim.activity === "dots" || sim.activity === "standby") return null;
   const c = ctxOf(cfg, sheetFps(cfg.size, EYE_INTRO_MS));
@@ -508,7 +474,6 @@ export function eyeIntro(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode
   return flip(c, `ei${epoch}`, sets.map((e) => eyesSvg(e, c.ink.eye)), eyeCrop(sets), false);
 }
 
-/** Sparkles flying out of the mark from now, played once. */
 export function burstLayer(cfg: MarkConfig, count: number, epoch: number): { node: MarkNode; ms: number } {
   const c = ctxOf(cfg, 60);
   const stepMs = 1000 / 60;
@@ -523,7 +488,6 @@ export function burstLayer(cfg: MarkConfig, count: number, epoch: number): { nod
   return { node, ms: cells.length * stepMs };
 }
 
-/** A pulsing glow rendered as a pure `FlipSlot` (no `scaleLevels`), waking only when its radius shifts by ≥0.5 device px. */
 function glowFlip(c: Ctx, key: string, periodMs: number, clock: number, baseScale: number, opacity: number): MarkNode {
   const glowFps = Math.abs(c.stepMs - 25) < 1e-3 ? 20 : 30;
   const gCtx = { ...c, stepMs: 1000 / glowFps };
@@ -546,11 +510,6 @@ function glowFlip(c: Ctx, key: string, periodMs: number, clock: number, baseScal
 
 const STEADY = new Map<string, MarkScene["layers"]>();
 
-/**
- * The layers that loop once `state` has settled, `activityClock` and `ambientClock` (ms) into its
- * activity's and the idle drift's loops: pure `FlipSlot` sheets and GPU `RotationSlot` icons, so
- * every frame runs through Rune's `loop_step()` fast path.
- */
 export function steadyLayers(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activityClock: number, ambientClock: number): MarkScene["layers"] {
   const key = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${state}|${shape}|${Math.round(activityClock)}|${Math.round(ambientClock)}`;
   const hit = STEADY.get(key);
@@ -611,8 +570,6 @@ function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: Stella
   }
 
   if (!a) {
-    // Idle / happy / celebrate / confused / sad / waking: slow ambient bob via `FlipSlot` offsets
-    // (exact pixel lockstep with `eyeLoop`) and quantized breathe/glow cells, keeping the atlas tiny.
     const n = steps(c, AMBIENT_WINDOW_MS);
     const scaleGrain = 0.5 / c.dpr / Math.max(1, c.size / 2);
     const offsets = new Array<{ dx: number; dy: number }>(n);
@@ -667,7 +624,6 @@ function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: Stella
   if (a === "progress") {
     const arc = progressArc(1, 0, 0);
     const color = c.ink.stops[2]?.[0] ?? "#4878db";
-    // Native GPU-rotated `<icon>` (`RotationSlot`): crisp 120+ FPS, 0 sprite memory, 1 render pass.
     layers.push({
       kind: "spinIcon",
       key: `a-${id}`,
@@ -699,7 +655,6 @@ function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: Stella
   }
 
   if (a === "scan") {
-    // Exact symmetry deduplication: map the return hop (0.50..0.76) onto the outbound hop's sample grid.
     const n = steps(c, SCAN_MS);
     const hopSteps = Math.max(1, Math.round(n * 0.26));
     const cellCache = new Map<number, string>();
@@ -757,7 +712,6 @@ function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: Stella
     return layers;
   }
 
-  // a === "squeeze"
   const cells = sampleCells(SQ_CYCLE, { body: true });
   layers.push(flip(c, `b-${id}`, cells, VIEW, true));
   layers.push({ kind: "eyes", motion: { kind: "squeeze", clock: activityClock } });

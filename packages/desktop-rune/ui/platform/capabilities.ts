@@ -1,7 +1,6 @@
 export type StellaHostKind = "desktop" | "website" | "browser-dev";
 
 const websiteBuild = import.meta.env.VITE_STELLA_WEB_BUILD === "1";
-// The phone app (Mobile Rune) builds this UI as a web build too; it is not the web chat.
 const mobileRuneBuild = import.meta.env.VITE_STELLA_MOBILE_RUNE === "1";
 
 export const stellaHostKind = (): StellaHostKind => {
@@ -12,7 +11,6 @@ export const stellaHostKind = (): StellaHostKind => {
 
 export const isWebsiteHost = (): boolean => stellaHostKind() === "website";
 
-/** The phone app (Mobile Rune), which runs this UI as a web build. */
 export const isMobileRuneHost = (): boolean => mobileRuneBuild;
 
 const browserCanSelectSpeaker = (): boolean =>
@@ -21,7 +19,6 @@ const browserCanSelectSpeaker = (): boolean =>
 
 export const platformCapabilities = Object.freeze({
   website: websiteBuild,
-  /** stella.sh/chat in a browser tab: no computer of the person's own behind the chat. */
   webChat: websiteBuild && !mobileRuneBuild,
   onboarding: !websiteBuild,
   nativeBridges: !websiteBuild,
@@ -31,7 +28,6 @@ export const platformCapabilities = Object.freeze({
   localFiles: !websiteBuild,
   localModels: !websiteBuild,
   realtimeVoice: !websiteBuild,
-  /** The website build has no media page, so it can't open the microphone. */
   dictation: !websiteBuild,
   browserUploads: websiteBuild,
   automaticExecutionLabel: websiteBuild ? "Automatic" : "This computer",

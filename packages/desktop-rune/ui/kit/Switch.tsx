@@ -15,7 +15,6 @@ const SWITCH_KEYS = ["Space", "Enter"];
 const LABEL_TEXT = look(fontSize.sm, font.sansWeight, { lh: 1.67 });
 const DESC_TEXT = look(fontSize.sm, font.sansWeight);
 
-/** iOS's switch, at desktop size: a 40×24 pill track and a round white knob that slides 16 across. */
 export const SWITCH_SIZE = { w: 40, h: 24, inset: 2 } as const;
 const KNOB = SWITCH_SIZE.h - SWITCH_SIZE.inset * 2;
 const TRAVEL = SWITCH_SIZE.w - SWITCH_SIZE.h;
@@ -23,7 +22,6 @@ const KNOB_ABS = { left: SWITCH_SIZE.inset, top: SWITCH_SIZE.inset } as const;
 const TRACK_MOTION = { dur: 0.22, bounce: 0.1 } as const;
 const KNOB_MOTION = { dur: 0.25, bounce: 0.15 } as const;
 
-/** The phone's switch colours (packages/mobile-rune phone kit Toggle): accent when on, a quiet grey track when off, a white knob in every theme. */
 export function switchLook(t: Tokens) {
   return derive(t, "kit-switch", (t) => ({
     on: t.c.interactive,
@@ -37,7 +35,6 @@ export function switchLook(t: Tokens) {
   }));
 }
 
-/** Stella's one switch: label, description and the iOS-style track, in one row; disabled only stops it. */
 export function Switch({ id, checked, onCheckedChange, label, hideLabel, description, disabled = false }: SwitchProps) {
   const t = useTokens();
   const c = t.c;
@@ -59,7 +56,6 @@ export function Switch({ id, checked, onCheckedChange, label, hideLabel, descrip
   );
 }
 
-/** The switch itself, a 40×24 pill track with a sliding round knob, for a caller that lays out its own label. */
 export function SwitchTrack({ id, label, checked, disabled = false, onToggle }: { id: string; label?: string; checked: boolean; disabled?: boolean; onToggle?: () => void }) {
   const t = useTokens();
   const l = switchLook(t);

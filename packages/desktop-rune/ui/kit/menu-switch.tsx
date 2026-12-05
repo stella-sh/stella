@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addMenuAnchor, addMenuTriggerPress, lastTriggerRects, menuTriggerPress, switchableTriggers } from "./menu-switch-registry";
 
-/** Marks `id` as the element a menu, popover or panel drops from (call it whether or not it is open). */
 export function useMenuAnchor(id: string | undefined) {
   useEffect(() => (id ? addMenuAnchor(id) : undefined), [id]);
 }
 
-/** Tells open menus what pressing the trigger `id` does, so pressing it while another menu is open switches in one press. */
 export function useMenuTriggerPress(id: string | undefined, press: (() => void) | undefined) {
   const holder = useRef<{ current: () => void }>({ current: () => {} });
   holder.current.current = press ?? (() => {});
   const enabled = !!id && !!press;
   useEffect(() => (enabled && id ? addMenuTriggerPress(id, holder.current) : undefined), [id, enabled]);
-  // A menu opens as the mouse goes down, as native menus do, not a click's hold later.
   useEffect(() => {
     if (!enabled || !id) return;
     globalThis.stella?.setPressOnDown?.(id, true);
@@ -49,15 +46,6 @@ function sameRects(a: readonly Rect[], b: readonly Rect[]): boolean {
   return true;
 }
 
-/**
- * Rendered as a child of an open modal menu/popover: transparent press targets laid exactly over
- * every other menu trigger on screen. The modal makes the rest of the window inert and swallows an
- * outside press to dismiss itself; only its own subtree (and popovers anchored inside it) still
- * takes presses, so the targets are its children, placed by `absolute` offsets from its origin
- * (a zero-size marker reports where that is). A press on one closes this menu and presses that
- * trigger, so switching menus takes one press. Every other outside press, and Escape, still
- * dismisses as before.
- */
 export function MenuSwitchTargets({ self, close }: { self: string | readonly string[]; close: () => void }) {
   const own = typeof self === "string" ? [self] : self;
   const key = own.join(" ");
@@ -79,7 +67,6 @@ export function MenuSwitchTargets({ self, close }: { self: string | readonly str
     const ids = switchableTriggers(key.split(" "));
     const control = globalThis.stella?.engine?.control;
     if (!ids.length || !control?.elements) return;
-    // Query each registered trigger by key so Rune filters in-engine instead of serializing the whole window tree.
     const read = () => {
       void Promise.all(
         ids.map((id) =>
@@ -108,7 +95,6 @@ export function MenuSwitchTargets({ self, close }: { self: string | readonly str
       });
     };
     read();
-    // Again once controls that spring as the menu opens (the rail widening under the pointer) settle.
     const again = setTimeout(() => {
       if (live) read();
     }, 450);

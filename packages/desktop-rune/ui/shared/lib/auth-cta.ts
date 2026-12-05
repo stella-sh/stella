@@ -3,7 +3,6 @@ import { openSignInDialogFrom } from '@/global/auth/sign-in-from'
 
 type ToastAction = NonNullable<ToastOptions['action']>
 
-/** A toast's "Sign in": opens the sign-in dialog, counted as started from an error toast. */
 export const SIGN_IN_TOAST_ACTION: ToastAction = {
   label: 'Sign in',
   onClick: () => openSignInDialogFrom('error_toast'),
