@@ -173,7 +173,6 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     await this.finalizeTerminalTurn(turn);
   }
 
-  /** Stella's turns between `since` and `until` that the user didn't start, and how many posted something: what she held while they were away. */
   private async handleBackgroundTurns(request: Request): Promise<Response> {
     const ownerId = request.headers.get(HEADER_OWNER)?.trim() ?? "";
     if (!ownerId || request.headers.get(HEADER_TURN_AUTH_KIND)?.trim() !== "service") {
@@ -197,8 +196,6 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     }
     const home = await this.piBrainHome(ownerId);
     if (home) await this.bringPiBrainHome(home);
-    // Each pass decides from where the chat is now; a pick or another move made while it looked for a computer
-    // fences its move off, and it decides again from there.
     for (let pass = 0; ; pass += 1) {
       const stored = (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
       const left = await this.piBrainLeavesCloudFallback(ownerId, stored);
@@ -207,8 +204,6 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       if (brain.host === "cloud") return json({ kind: "cloud" } satisfies AgentReportTarget);
       const holder = await this.piBrainHolderState(ownerId, brain.deviceId);
       if (holder.gone || holder.refusal !== undefined) {
-        // Its computer is away: the report goes to the computer the user picked most recently that is online, before
-        // the cloud, and the chat moves there with it.
         const fallback = await this.piBrainFallbackDevice(ownerId, brain.deviceId);
         if (fallback) {
           const moved = await this.failOverPiBrainFrom(ownerId, brain, fallbackHost(fallback));

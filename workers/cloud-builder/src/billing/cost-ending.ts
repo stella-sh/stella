@@ -7,7 +7,6 @@ import {
 } from "@stella/contracts/billing-tariffs";
 import { literal, optional, string } from "../owner-store/args.js";
 
-/** Who ended an attempt and why, as the Worker side of a metered stream tells its owner store. */
 export type CostEnding = { endedBy?: CostEndedBy; reason?: string; platform?: CostPlatform };
 
 export const costEndingArgs = {
@@ -16,7 +15,6 @@ export const costEndingArgs = {
   platform: optional(literal(...COST_PLATFORMS)),
 };
 
-/** The ending's fields with nothing undefined in them, ready to spread into a CostEntry. */
 export const costEnding = (input: CostEnding): CostEnding => ({
   ...(input.endedBy ? { endedBy: input.endedBy } : {}),
   ...(input.reason ? { reason: input.reason } : {}),

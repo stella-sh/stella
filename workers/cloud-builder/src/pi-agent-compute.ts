@@ -68,13 +68,11 @@ export type PiComputeHost = {
   env: PiComputeEnv;
   storage: DurableObjectStorage;
   log(event: string, fields: Record<string, unknown>): void;
-  /** Takes the owner's running spare agent container for a new agent thread when it fits, and boots the next one. */
   claimAgentSpare?(
     owner: PiComputeOwner,
     threadId: string,
     ask: { holder: string; size: InstanceSize; attempt: number },
   ): Promise<{ sandboxId: string; slotAcquired?: boolean } | null>;
-  /** Called once a cold agent container slot is acquired: the owner just started a task. */
   afterContainerSlotAcquired?(owner: PiComputeOwner, threadId: string): void;
 };
 
@@ -94,7 +92,6 @@ export type PiWorkspaceCall = {
   toolCallId: string;
   toolName: string;
   params: Record<string, unknown>;
-  /** Sent again after this side restarted mid-call: the container answers from its record and never reruns it. */
   resume?: boolean;
 };
 
@@ -102,22 +99,14 @@ export type PiComputeLease = {
   readonly record: PiComputeRecord;
   readonly ready: Promise<void>;
   call(call: PiWorkspaceCall): Promise<SerializedAgentToolResult>;
-  /**
-   * `settled: false` means calls may still be changing the workspace; release then discards it. `background` is the
-   * work the thread's code keeper carries on with past this run (it holds the container when released with it).
-   * `unsaved` means the run's changes could not all be saved, even after retrying: release then keeps the container
-   * (its files are the only copy) under a hold that retries the save (see `SandboxUnsavedHold`).
-   */
   quiesce(linkedPaths: readonly string[]): Promise<{
     deliveredFiles: readonly string[];
     settled: boolean;
     background?: AgentBackgroundWork;
     unsaved?: AttachedToolUnsaved;
   }>;
-  /** What the thread's code keeper still runs, as wakers for the run's end; undefined when the workspace can't say. */
   codeWakers(): Promise<readonly string[] | undefined>;
   probePressure(): Promise<AgentContainerPressure | undefined>;
-  /** With `background`, the container stays up for that work (its hold ends when the work's last wake lands). */
   release(options?: { warm?: boolean; background?: AgentBackgroundWork }): Promise<void>;
   readonly expiresAt: number;
   abort(reason?: unknown): void;
@@ -129,16 +118,10 @@ const generationKey = (agentConversationId: number) => `piComputeGen:${agentConv
 
 export const piComputeKey = (agentConversationId: number) => `piCompute:${agentConversationId}`;
 
-/**
- * A run's end whose save failed, kept until its container's Sandbox object holds the changes (see `SandboxUnsavedHold`):
- * written before the end's own retries, so a restart of this object (which sweeps the lease without a quiesce) hands
- * the changes to the hold instead of releasing the container cold.
- */
 export type PiUnsavedRecord = { record: PiComputeRecord; unsaved: AttachedToolUnsaved };
 export const PI_UNSAVED_PREFIX = "piUnsaved:";
 const piUnsavedKey = (record: PiComputeRecord) => `${PI_UNSAVED_PREFIX}${record.sessionId}`;
 
-/** Hands every unsaved run end this object still owes to its container's hold (after a restart). */
 export const replayPiUnsaved = async (host: PiComputeHost): Promise<void> => {
   const owed = await host.storage.list<PiUnsavedRecord>({ prefix: PI_UNSAVED_PREFIX });
   for (const [key, { record, unsaved }] of owed) {
@@ -157,15 +140,10 @@ export const replayPiUnsaved = async (host: PiComputeHost): Promise<void> => {
 
 const CREDENTIAL_TTL_MS = Math.min(TURN_BROKER_MAX_TTL_MS, 30 * 60_000);
 const COMMAND_TIMEOUT_MS = 15 * 60_000;
-// A duplicate delivery joins the original call for at most as long as that
-// call may run, polling its stored outcome.
 const PENDING_JOIN_MS = COMMAND_TIMEOUT_MS + 60_000;
 const PENDING_POLL_MS = 1_000;
-// A run's end that could not save its changes tries again after these waits (a minute in all) before it hands the
-// container to a hold that keeps retrying (the report waits for this).
 const SAVE_RETRY_WAITS_MS = [5_000, 15_000, 40_000] as const;
 
-/** What a quiesce answer says was not saved; a failed or lost answer could have saved anything, so both count. */
 const unsavedOf = (response: AttachedToolControlResponse): AttachedToolUnsaved | undefined => {
   if (response.status === "quiesced") return response.unsaved;
   if (response.status !== "failed") return undefined;
@@ -211,7 +189,6 @@ export const releasePiCompute = async (
     snapshot?: boolean;
     background?: AgentBackgroundWork;
     unsaved?: AttachedToolUnsaved;
-    /** The run's end saved the whole workspace (settles a hold for an earlier run's unsaved changes). */
     saved?: boolean;
   } = {},
 ) => {
@@ -274,11 +251,6 @@ export const releasePiCompute = async (
   if (broker) await host.storage.put(brokerKey, revokeTurnBrokerCredential(broker, Date.now())).catch(() => undefined);
 };
 
-/**
- * The thread's container: the owner's spare it started in, else one named for the thread. The owner gate decides
- * whether the spare fits (a new thread's first attempt at the spare's size, in the owner's own world), and the thread
- * keeps it for every later run.
- */
 const piAgentSandboxId = async (
   host: PiComputeHost,
   args: {
@@ -310,11 +282,6 @@ const piAgentSandboxId = async (
   };
 };
 
-/**
- * A task runs only where the whole-Drive view is mounted (an empty drive folder would pass for an empty Drive). On a
- * confirmed absence the thread moves to a fresh sandbox once, so its next turn boots there, and this turn fails; a probe
- * that throws proves nothing and lets the turn on. Nothing on the VM is stopped: work already there drains.
- */
 const requireDriveView = async (
   host: PiComputeHost,
   session: ExecutionSession,
@@ -346,11 +313,6 @@ const requireDriveView = async (
   throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
 };
 
-/**
- * Puts the owner's skills in the task's ~/.stella/skills, as a desktop task has them: the skills
- * this release ships, then the user's own mirrored from their computers. A container that already
- * holds this exact set (a spare booted with it, or this thread's earlier attempt) is left alone.
- */
 const materializePiSkills = async (
   host: PiComputeHost,
   owner: PiComputeOwner,
@@ -372,10 +334,6 @@ const materializePiSkills = async (
     assertActive();
     return materialized;
   };
-  // The staged copy under /tmp is this container's: a spare booted with this exact set, or this
-  // thread's earlier attempt, skips refetching it. ~/.stella/skills is the task's to change, so
-  // it is re-synced every attempt (unchanged skills are left alone), restaged once if the staged
-  // copy has gone.
   if (session.sessionHints?.skillsDigest === digest) {
     const mirrored = await mirrorCloudSkillsIntoHome({
       session,
@@ -448,7 +406,6 @@ export const openPiComputeLease = async (
 
   const attachWorld = async (target: { sandboxId: string; sessionId: string }) => {
     const started = Date.now();
-    // Held as this attempt's (its session), so an earlier attempt's late release leaves this one's hold in place.
     const slotStarted = performance.now();
     if (!container.slotAcquired) {
       await acquireAgentContainerSlot(host.env, owner.ownerId, target.sandboxId, target.sessionId);
@@ -474,8 +431,6 @@ export const openPiComputeLease = async (
     await requireDriveView(host, session, { owner, threadId, turnId, sandboxId: target.sandboxId });
     const coldContainerStartMs = Date.now() - started;
     const restoring = Date.now();
-    // normalizeToolWorkspaceRootLines runs inside worldMaterializationCommand
-    // (or was already executed during spare pre-materialization).
     const normalizeMs = 0;
     const materializeStarted = performance.now();
     let materializeDetail: Record<string, number> = {};
@@ -490,7 +445,6 @@ export const openPiComputeLease = async (
         ttlMs: CREDENTIAL_TTL_MS,
         timeoutMs: COMMAND_TIMEOUT_MS,
         view: turnSaveKey({ threadId }),
-        // The capability lasts CREDENTIAL_TTL_MS (30 min), far past any save's download.
         background: true,
       });
       if (!materialized.ok) {
@@ -579,7 +533,6 @@ export const openPiComputeLease = async (
       }),
     ]);
     await host.storage.put(turnBrokerStorageKey(brokerIdentity), issued.record);
-    // The worker's code keeper wakes this thread through this when its background work ends after the run.
     const codeWake = {
       url: `${origin}${CODE_WAKE_PATH}`,
       capability: await issueCodeWakeCapability({
@@ -628,8 +581,6 @@ export const openPiComputeLease = async (
         processId: options.processId,
       });
     },
-    // An unsettled workspace is neither kept warm nor snapshotted: the container stops and the next lease starts
-    // from the world's last clean sync. One whose save failed is kept, under a hold that retries the save.
     release: async () => {
       await releasePiCompute(
         host,
@@ -643,7 +594,6 @@ export const openPiComputeLease = async (
               ...(saved ? { saved: true } : {}),
             },
       );
-      // Held now (a release that failed throws, and the record stays for the sweep to hand over).
       if (unsaved && !unsettled) await host.storage.delete(piUnsavedKey(record));
     },
     destroy: async (target) => {
@@ -721,13 +671,7 @@ export const openPiComputeLease = async (
         ...(resume ? { resume: true as const } : {}),
       } as const;
       let response = await attachment.callTool({ sandboxId: record.sandboxId, request });
-      // "pending" means this exact call (same id and fingerprint) was already
-      // delivered and is still running. Join it: asking again with the same key
-      // never starts it twice; the daemon answers pending until it finishes,
-      // then the stored result.
       const joinUntil = Date.now() + PENDING_JOIN_MS;
-      // Every poll asks as a resume: about a call already confirmed running, never a fresh delivery that a full or
-      // fenced lane could refuse as "did not run".
       const join = { ...request, resume: true as const };
       let joined = false;
       while (response.status === "pending") {
@@ -761,22 +705,17 @@ export const openPiComputeLease = async (
             .control({
               sandboxId: record.sandboxId,
               control: "quiesce",
-              // The links only name files to show on the report; past the frame's limit the workspace would refuse the
-              // whole quiesce, and with it the turn's Drive write-back, so a report with more links shows the first ones.
               linkedPaths: linkedPaths.slice(0, ATTACHED_TOOL_MAX_LINKED_PATHS),
               ...identity,
             })
-            // A quiesce that threw (the bridge gone) could have saved anything: never taken for a clean one.
             .catch((error: unknown) => ({
               version: ATTACHED_TOOL_PROTOCOL_VERSION,
               status: "failed" as const,
               error: error instanceof Error ? error.message : String(error),
             }));
         let response = await ask();
-        // Durable before the retries: a restart from here on still hands the changes to the container's hold.
         const first = unsavedOf(response);
         if (first) await host.storage.put(piUnsavedKey(record), { record, unsaved: first } satisfies PiUnsavedRecord);
-        // Quiescing again retries only the part of the save that failed (the workspace keeps what it delivered).
         for (const wait of SAVE_RETRY_WAITS_MS) {
           const failed = unsavedOf(response);
           if (!failed) break;

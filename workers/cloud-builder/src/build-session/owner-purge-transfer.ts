@@ -55,10 +55,6 @@ import {
 import { ownerGateStub, released, releasingStub } from "../rpc-release.js";
 
 
-/**
- * One `bytes=` range (first-last, first-, or -suffix) against an object's size: null for no or a malformed header (the
- * whole object), "unsatisfiable" for one that starts past the end.
- */
 const singleByteRange = (
   header: string | null,
   size: number,
@@ -445,18 +441,6 @@ const parseWorldPush = (
   };
 };
 
-/**
- * A large blob goes from the sandbox straight to R2 as a multipart upload, its parts in parallel, so a save runs at the
- * sandbox's network speed instead of through the world's Durable Object, which keeps only the bookkeeping. Parts that
- * landed are recorded, so a send cut off by a deploy or a restart resumes, and the finished blob is checked against
- * its hash before anything can point at it.
- *
- * - `POST ?step=start&size=&partBytes=`: `{ exists: true }` when the world has the blob, else the parts it holds.
- * - `PUT ?step=part&n=`: one part; all but the last are `partBytes` long.
- * - `POST ?step=complete`: assembles, checks and indexes the blob.
- *
- * 409 means the blob's upload is gone (abandoned or replaced), and the sender starts it again.
- */
 const handleWorldUpload = async (
   request: Request,
   env: Env,
@@ -492,7 +476,6 @@ const handleWorldUpload = async (
         part = await upload.uploadPart(partNumber, request.body.pipeThrough(new FixedLengthStream(length)));
       } catch (error) {
         if (!isMissingMultipartUpload(error)) throw error;
-        // Another sender may have completed it; then the completed object stands and is indexed by that sender.
         if (!(await env.WORLDS_BUCKET.head(target.r2Key))) {
           await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
         }
@@ -524,7 +507,6 @@ const handleWorldUpload = async (
       try {
         completedSize = (await env.WORLDS_BUCKET.resumeMultipartUpload(target.r2Key, target.uploadId).complete(parts)).size;
       } catch (error) {
-        // An earlier attempt may have completed it before its answer was lost; the object then already exists.
         const head = await env.WORLDS_BUCKET.head(target.r2Key);
         if (!head) {
           if (!isMissingMultipartUpload(error)) throw error;
@@ -533,8 +515,6 @@ const handleWorldUpload = async (
         }
         completedSize = head.size;
       }
-      // The hash is the sender's, trusted as the rest of its push to its own world is; the sender checks the file did
-      // not change while it was read. Reading the blob back to hash it here would cost a second pass at R2's speed.
       if (completedSize !== target.size) {
         await stub.discardR2Upload({ sha256, uploadId: target.uploadId });
         return json({ error: "World blob size did not match; the file changed while it was sent." }, 422);
@@ -546,7 +526,6 @@ const handleWorldUpload = async (
     return json({ error: "Malformed world blob upload." }, 400);
   } catch (error) {
     const message = errorMessage(error);
-    // A refused request is final; anything else (a deploy resetting the world, R2 hiccups) is worth retrying.
     return json({ error: message }, /is invalid|does not match/u.test(message) ? 400 : 503);
   }
 };
@@ -589,8 +568,6 @@ export const handleWorldRoute = async (
   if (action.kind === "blob") {
     if (request.method !== "GET")
       return json({ error: "Method not allowed." }, 405);
-    // A blob in R2 is read here, in ranges when asked, so large files come down in parallel without passing through the
-    // world's Durable Object; one in its database still comes from there.
     const location = await stub.blobLocation(action.sha256);
     if (!location) return json({ error: "World blob was not found." }, 404);
     if (location.r2Key) {
@@ -644,7 +621,6 @@ export const handleWorldRoute = async (
   const blobSha = request.headers.get("x-stella-world-blob-sha256");
   const partOffset = request.headers.get("x-stella-world-blob-offset");
   if (blobSha && partOffset !== null) {
-    // A piece of a blob larger than one request may carry.
     const size = Number(request.headers.get("x-stella-world-blob-size"));
     const length = Number(request.headers.get("content-length"));
     if (!request.body) return json({ error: "Malformed world blob part." }, 400);
@@ -710,9 +686,7 @@ export const handleWorldRoute = async (
   }
   const changes = parseWorldPush(await request.json().catch(() => null));
   if (!changes) return json({ error: "Malformed world changes." }, 400);
-  // Only asks whether a save landed; applies nothing.
   if (changes.lookup && changes.pushId) return json(await stub.pushReceiptLookup(changes.pushId));
   const pushed = await stub.pushChanges(changes, view);
-  // Senders use the direct R2 upload route only when the world says it has one.
   return json({ ok: pushed.missingBlobs.length === 0, ...pushed, directUploads: true });
 };

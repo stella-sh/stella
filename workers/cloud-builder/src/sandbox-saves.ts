@@ -52,7 +52,6 @@ const listed = (entry: WorldEntry): ListedEntry => ({
   ...(entry.kind === "file" && entry.sha256 ? { sha: entry.sha256 } : {}),
 });
 
-/** A save-relative path from the query, or null when it could leave the saves. */
 const savePath = (raw: string | null): string[] | null => {
   if (raw === null) return null;
   const segments = raw.split("/").filter(Boolean);
@@ -117,7 +116,6 @@ export class SandboxSaves extends WorkerEntrypoint<Env, SavesProps> {
     if (url.pathname !== "/_/read" || segments.length < 2) return notFound();
     const entry = (await world.stat(stored)) as WorldEntry | null;
     if (!entry || entry.kind !== "file") return notFound();
-    // The mount pins each open file to the version it listed; another version is a conflict, never mixed in.
     const pinned = url.searchParams.get("sha") || undefined;
     if (pinned !== undefined && entry.sha256 !== pinned) return new Response(null, { status: 409 });
     const range = parseRange(request.headers.get("range"), entry.size);

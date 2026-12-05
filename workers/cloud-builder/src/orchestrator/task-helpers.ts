@@ -22,11 +22,6 @@ import {
 import { resolveCloudSpawnExecution } from "../cloud-spawn-model.js";
 import { spawnDeviceAgent } from "../device-agent-tools.js";
 
-/**
- * A helper tool call (`spawn_agent`, `stop_agent`, or a `history` query beyond its own thread) of a task running in Stella's cloud, which its
- * BuildSession forwards here from the task's turn broker: its conversation's Stella in the cloud owns the dispatch
- * receipts and the pi threads its helpers may run as.
- */
 export type TaskHelperToolRequest = {
   ownerId: string;
   ownerGeneration: string;
@@ -35,9 +30,7 @@ export type TaskHelperToolRequest = {
     threadId: string;
     turnId: string;
     attemptGeneration: number;
-    /** The task's own depth: Stella's helpers are 1. */
     depth: number;
-    /** Whoever started the task, when an agent did. */
     parentThreadId?: string;
     label: string;
     execution?: CloudExecutionSelection;
@@ -55,7 +48,6 @@ export type TaskHelperHost = Readonly<{
   devices: () => Promise<DevicesResponse | undefined>;
   dispatch: CloudAgentDispatchDependencies;
   rememberReceipt: (receipt: CloudAgentControlReceipt) => Promise<unknown>;
-  /** A chat's journal of this owner answering a history query, as the model sees it: this chat's or another session's. */
   sessionHistory: (conversationId: string, query: Record<string, unknown>) => Promise<unknown>;
 }>;
 
@@ -63,7 +55,6 @@ const text = (value: unknown): string => (typeof value === "string" ? value.trim
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The model a task's helper on a computer runs on when it names none: the task's own, as `switch_to` carries it. */
 const deviceModelOf = (execution: CloudExecutionSelection | undefined): string | undefined =>
   execution?.engine === "anthropic"
     ? execution.model && execution.model !== "default"
@@ -185,7 +176,6 @@ const spawn = async (host: TaskHelperHost, input: TaskHelperToolRequest): Promis
           }),
     },
   });
-  // The helper is running: a receipt that fails to save must not hide its id, or the task would start it again.
   await host.rememberReceipt(receipt).catch(() => undefined);
   return {
     ok: true,
@@ -193,10 +183,6 @@ const spawn = async (host: TaskHelperHost, input: TaskHelperToolRequest): Promis
   };
 };
 
-/**
- * `history` of a task beyond its own thread: everyone it reaches with their live condition (`op: "threads"`), or one
- * of their threads (`thread`), read from its log in Stella's cloud as last synced, or from a chat's journal.
- */
 const threadHistory = async (host: TaskHelperHost, input: TaskHelperToolRequest): Promise<TaskHelperToolResult> => {
   const { thread, ...query } = input.args;
   const caller = {
@@ -213,7 +199,6 @@ const threadHistory = async (host: TaskHelperHost, input: TaskHelperToolRequest)
   if (wanted === input.conversationId || wanted.toLowerCase() === STELLA_MESSAGE_TARGET) {
     return { ok: true, text: JSON.stringify(await host.sessionHistory(input.conversationId, query)) };
   }
-  // Whether the task reaches the thread is asked alongside its log, which is dropped unless it does.
   const [directory, logged] = await Promise.all([
     readAgentDirectory(host.owner, input.conversationId, [wanted]),
     (host.owner.ownerInternal("agentLogs.cloudHistory", { threadId: wanted, query }) as Promise<AgentLogCalls["agentLogs.history"]["result"]>).then(
@@ -259,7 +244,6 @@ const stop = async (host: TaskHelperHost, input: TaskHelperToolRequest): Promise
       toolCallId: `stop:${input.task.turnId}:${input.task.attemptGeneration}:${input.callId}`,
     })
   ).replaceAll("-", "")}`;
-  // The owner stops only agents this task started, at any depth, with every agent they started.
   const stopped = await stopAgentThread(host.owner, {
     conversationId: input.conversationId,
     threadId,

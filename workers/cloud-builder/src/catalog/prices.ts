@@ -44,7 +44,6 @@ const MODELS_DEV_ALIASES: Record<string, string[]> = {
 };
 
 const MODELS_DEV_PREFERRED_ALIASES: Record<string, string[]> = {
-  // Stella's DeepSeek is the 1017 release, served by DeepInfra's FP8 endpoint first (model.ts).
   "deepseek/deepseek-v4.1-flash": ["deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017"],
   "google/gemini-3.8-flash": ["openrouter/google/gemini-3.8-flash"],
   "google/gemini-3.1-flash-lite": ["openrouter/google/gemini-3.1-flash-lite"],

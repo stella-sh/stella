@@ -20,16 +20,11 @@ const RELEASES_GET_CACHE_TTL_MS = 60_000;
 const RELEASES_CACHE_NAME = "stella-app-source-releases-v1";
 const RELEASES_CACHE_CONTROL_FULL = "public, max-age=60";
 const RELEASES_CACHED_AT_HEADER = "x-stella-cached-at";
-/** Release times kept: the What's New window only needs recent ones (older entries carry their own). */
 const RELEASE_TIMES_KEPT = 60;
 const RELEASE_TRAILER = /^Stella-Release:\s*(\S+)\s*$/mu;
 
 type Versions = { main: string | null; rune: string | null };
-/** Each branch tip's release number, from its commit's `Stella-Release` trailer. */
 type Upstream = Versions & { release: Versions };
-// `version` is main's tip; `versions` (from the channel split on) has each branch's. A record written
-// before the split has no `versions`.
-// `releases`: when each release number first became a tip (UTC ISO), from its commit's trailer.
 type PublishedRecord = { version: string | null; versions?: Versions; checkedAt: number; releases?: Record<string, string> };
 
 type ReleasesSnapshot = { body: string; etag: string };
@@ -201,9 +196,6 @@ export class AppReleaseChannel extends DurableObject<Env> {
       const versions: Versions = { main: upstream.main, rune: upstream.rune };
       const version = versions.main;
       const before = previous ? versionsOf(previous) : { main: null, rune: null };
-      // A tip that moved since the last check went live now: note when its release did, once (a
-      // later hotfix of the same release keeps the first time). The first record ever has nothing
-      // to compare with, so it never stamps an old release with today's time.
       let releases = previous?.releases ?? {};
       let releasesChanged = false;
       if (previous) {
@@ -229,8 +221,6 @@ export class AppReleaseChannel extends DurableObject<Env> {
         this.ctx.storage.kv.put(RECORD_KEY, next);
         this.persistedCheckedAt = checkedAt;
       } else if (checkedAt - this.persistedCheckedAt >= STALE_RECORD_MS) {
-        // Persist checkedAt once per STALE_RECORD_MS so hibernation wakes don't immediately re-poll,
-        // while avoiding a KV write on every no-op POST check.
         this.ctx.storage.kv.put(RECORD_KEY, next);
         this.persistedCheckedAt = checkedAt;
       }
@@ -276,7 +266,6 @@ export class AppReleaseChannel extends DurableObject<Env> {
         const [tip] = await repo.log({ ref, limit: 1 });
         return { hash: tip?.hash ?? null, release: tip?.message.match(RELEASE_TRAILER)?.[1] ?? null };
       } catch (error) {
-        // A branch not published yet (rune before the channel split).
         const code = (error as { code?: unknown }).code;
         if (code === "NOT_FOUND" || /not found|unknown ref|no such|does not exist/i.test(errorMessage(error))) {
           return { hash: null, release: null };

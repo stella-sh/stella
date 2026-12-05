@@ -201,7 +201,6 @@ export const createCloudVideoGenTool = (context: CloudMediaToolContext): Replaya
       imageUrl,
       endImageUrl,
     });
-    // Drive references by path: their signed URLs change every signing bucket.
     const requestIdentity = stellaVideoRequest({
       prompt,
       durationSeconds,

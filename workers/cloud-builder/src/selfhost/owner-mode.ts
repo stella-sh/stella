@@ -65,5 +65,4 @@ export const cloudAgentCaps = (env: unknown): { monthlyHours: number; maxConcurr
   };
 };
 
-/** The self-hosted owner's sign-in address is a placeholder on this domain, not a real inbox. */
 export const SELFHOST_OWNER_EMAIL_DOMAIN = "@selfhost.stella.local";

@@ -517,7 +517,6 @@ const timeOf = (value: unknown, timeZone?: string, allDay?: boolean): JsonObject
 const eventBody = (input: JsonObject): JsonObject => {
   const timeZone = str(input, "time_zone");
   const allDay = input.all_day === true;
-  // An explicitly empty list clears the event's attendees; leaving it out (or passing only blanks) keeps them.
   const listed = strList(input, "attendees");
   const attendees = listed.length > 0 ? listed : Array.isArray(input.attendees) && input.attendees.length === 0 ? [] : undefined;
   const start = timeOf(input.start, timeZone, allDay);
@@ -576,13 +575,7 @@ type ActionSpec = {
   readOnly: boolean;
   destructive?: boolean;
   schema: JsonObject;
-  /** `marker` is unique to the request that runs this action; actions that can carry it mark what they create with it. */
   run: (ctx: { get: Fetcher; input: JsonObject; marker?: string }) => Promise<unknown>;
-  /**
-   * Looks for what an earlier try of this request (identified by its marker) left behind, so an outcome that was
-   * lost in transit can be settled. `null` when nothing is found: a missing or deleted copy proves nothing about
-   * what the provider accepted, so it never licenses sending again.
-   */
   reconcile?: (ctx: { get: Fetcher; marker: string; sinceMs: number }) => Promise<Reconciled>;
 };
 
@@ -595,7 +588,6 @@ const RECONCILE_SCAN = 50;
 const markerHeaders = (marker: string | undefined): Record<string, string> =>
   marker ? { [MARKER_HEADER]: marker } : {};
 
-/** Messages in `query` since `sinceMs` carrying `marker`; null when more arrived than one scan reads. */
 const markedMessages = async (get: Fetcher, query: string, marker: string, sinceMs: number): Promise<JsonObject[] | null> => {
   const after = Math.max(0, Math.floor(sinceMs / 1000) - 60);
   const page = (await get(
@@ -815,7 +807,6 @@ const ACTIONS: Record<string, ActionSpec[]> = {
         if (drafts === null) return null;
         const message = drafts[0];
         if (!message) {
-          // The draft may have been sent since; that still means this request created it.
           const sent = await markedMessages(get, "in:sent", marker, sinceMs);
           if (sent === null) return null;
           return sent[0]
@@ -1436,7 +1427,6 @@ export const runGoogleAction = async (
 export const googleActionReconcilable = (id: string, name: string): boolean =>
   Boolean(ACTIONS[id]?.find((action) => action.name === name)?.reconcile);
 
-/** Settles what an earlier try of the request marked `marker` did; null when the action can't tell. */
 export const reconcileGoogleAction = async (
   access: string | Fetcher,
   id: string,

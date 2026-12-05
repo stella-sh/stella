@@ -1,6 +1,3 @@
-// What lets a cloud task's code keeper (in its container) wake that task when background work it started ends, after
-// the turn that started it is over: one task, one container, signed by the builder and valid past the longest hold.
-
 const TOKEN_PREFIX = "cw1";
 const TOKEN_DOMAIN = "stella.code-wake.v1";
 /** Background work holds a container at most this long (`BACKGROUND_HOLD_MAX_MS`); its last wake must still get in. */
@@ -8,15 +5,10 @@ export const CODE_WAKE_CAPABILITY_TTL_MS = 7 * 60 * 60_000;
 
 export type CodeWakeClaims = {
   v: 1;
-  /** owner id */
   o: string;
-  /** owner generation */
   g: string;
-  /** thread id */
   t: string;
-  /** sandbox id */
   s: string;
-  /** expiry (ms) */
   e: number;
   n: string;
 };

@@ -120,7 +120,6 @@ export const createCloudHtmlTool = (
     ]);
     let link: SavedCanvasShare | null = null;
     try {
-      // The link is this Drive page's own, by its full path, like the one its viewer's Share finds.
       link = (await context.ownerInternal("shares.saveCanvas", {
         document: shareDocumentId({ kind: "drive", path }),
         html: withCanvasActionManifest(authored, []),

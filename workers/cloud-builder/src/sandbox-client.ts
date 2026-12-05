@@ -297,7 +297,6 @@ export const sandboxClient = (
         return await stub.stopDaemonIfRunning(request);
       } catch (error) {
         if (!isMissingRpcMethod(error)) throw error;
-        // Rolling-deploy fallback: killProcess checks container.running without booting or reserving spend.
         if (request.daemonProcessId) {
           return await stub.killProcess(request.daemonProcessId, "SIGKILL");
         }

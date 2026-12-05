@@ -1,8 +1,3 @@
-// The skills Stella ships (packages/home-seed/skills), as text, for cloud agents: each worker release
-// carries this release's versions, as each desktop release seeds its own. Plain JS with a .d.ts beside it
-// (text imports of .md, .js and .py files). scripts/invariants/cloud-b-bundled-skills.mjs keeps this list
-// equal to the folder: every text file of every skill but the desktop-only ones.
-
 import f0 from "../../../packages/home-seed/skills/derive-site-api/SKILL.md" with { type: "text" };
 import f1 from "../../../packages/home-seed/skills/derive-site-api/scripts/program.js" with { type: "text" };
 import f2 from "../../../packages/home-seed/skills/show-me/SKILL.md" with { type: "text" };
@@ -22,7 +17,6 @@ import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with 
 import f16 from "../../../packages/home-seed/skills/visual-craft/SKILL.md" with { type: "text" };
 import f17 from "../../../packages/home-seed/skills/x-api/SKILL.md" with { type: "text" };
 
-/** Skill slug → file path in the skill → its text. */
 export const BUNDLED_SKILL_FILES = {
   "derive-site-api": {
     "SKILL.md": f0,

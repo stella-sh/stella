@@ -95,7 +95,6 @@ import { sha256Hex } from "../hash.js";
 import { WORKER_CODE_DESCRIPTION } from "@stella/contracts/worker-code-mode";
 import { CODE_TOOL_PARAMETERS, CODE_TOOL_REPLAY } from "@stella/runtime/kernel/tools/defs/code-def.js";
 
-/** A Pi worker's `code`: the worker contract's, with what Stella's cloud lacks. */
 const PI_WORKER_CODE_DESCRIPTION = `${WORKER_CODE_DESCRIPTION} In Stella's cloud there is no \`sky\` (computer use).`;
 import { sleepWithAbort } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { utf8Length } from "../conversation-types.js";
@@ -158,13 +157,11 @@ export const fallbackHost = (device: DeviceDestination): Extract<PiBrainHost, { 
   return { host: "device", deviceId: device.deviceId, ...(label ? { label } : {}) };
 };
 
-/** The owner gate's idempotency key for placing a user's message on the computer holding the chat. */
 export const piBrainPlacementKey = (clientMsgId: string): string => `pi-brain:${clientMsgId}`.slice(0, 128);
 
 export abstract class OrchestratorPi extends OrchestratorCloudAgents {
   protected abstract claudeCodeTransport(): import("./claude-code-transport.js").CloudClaudeCodeTransport;
 
-  /** Scheduled agents' threads (and when they started): nobody waits on their next task, so they boot no spare. */
   protected readonly scheduledAgentThreads = new Map<string, number>();
 
   protected noteScheduledAgentThread(threadId: string): void {
@@ -173,22 +170,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     this.scheduledAgentThreads.set(threadId, now);
   }
 
-  /**
-   * A task just started in this chat without the spare. One the user started boots the owner's next spare now:
-   * booting a new one takes 7-20 s, longer than the model takes to start a task, so a spare first booted at the user's
-   * next message would come too late for it, while waking this one later takes about a second. A scheduled agent boots
-   * none.
-   */
   private afterTaskStarted(ownerId: string, threadId: string): void {
     if (!this.scheduledAgentThreads.has(threadId)) this.prepareAgentSpareFor(ownerId, "task");
   }
 
-  /**
-   * Has the owner gate keep the owner's spare agent container booting or awake, for an orchestrator that runs here
-   * without a container of its own (pi), so its next cloud task starts in a running container, as a Claude Code
-   * orchestrator's prewarm does. The gate decides whether the owner may have one (a cloud task lately) and how often
-   * it is woken.
-   */
   protected prepareAgentSpareFor(ownerId: string, trigger: SpareTrigger): void {
     const startedAt = performance.now();
     this.ctx.waitUntil(
@@ -209,10 +194,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     );
   }
 
-  /**
-   * A new pi agent thread's first container: the owner's spare when it fits (the owner gate decides and hands it out
-   * once, its slot taken in the same step), and the next one starts booting unless a scheduled agent took it.
-   */
   protected async claimPiAgentSpare(
     owner: import("../pi-agent-compute.js").PiComputeOwner,
     threadId: string,
@@ -753,9 +734,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         }),
       );
     };
-    // A thread runs here only when it is a pi thread that this conversation really hosts: its record names a pi engine
-    // (a record from before records named one counts once an attempt of it ran here). A record alone is not enough: a
-    // dispatch that never ran (as a Claude Code task wrongly continued as a pi thread did) leaves one too.
     const hostedPiThread = async (threadId: string, authority: Authority): Promise<PiThreadRecord | null> => {
       const record = await this.ctx.storage.get<PiThreadRecord>(piThreadKey(threadId));
       if (!record || record.ownerId !== authority.ownerId || record.ownerGeneration !== authority.ownerGeneration) {
@@ -804,10 +782,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         const messageId = await scopedId(authority, parentTurnId, "message", args.key);
         const hosted = await hostedPiThread(prior.threadId, authority);
         if (!hosted) {
-          // An agent in its own container. The owner store runs its attempts (its helpers' reports wake it there too,
-          // so this conversation's receipt can be attempts behind) and its command outbox delivers the message: into
-          // the running attempt, or as the next attempt on the thread's own model, kept owed while the container is
-          // starting or finishing.
           await this.piOwnerCaller(authority).ownerInternal("agentThreads.chatMessage", {
             ownerGeneration: authority.ownerGeneration,
             conversationId: authority.conversationId,
@@ -835,7 +809,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
             return;
           }
         }
-        // A thread hosted here continues on its own model; Stella's model is never a stand-in for it.
         const execution = prior.execution ?? hosted.execution;
         if (!execution) {
           throw new Error(`${prior.threadId} can't be continued yet: its model isn't known here. Try again shortly.`);
@@ -884,8 +857,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           }
           if (result !== "unknown") return;
         }
-        // An agent in its own container: the owner store runs its attempts (one a message just started included, which
-        // this conversation's receipt may not show yet), so its thread control stops it, with every agent it started.
         return await stopAgentThread(this.piOwnerCaller(authority), {
           conversationId: authority.conversationId,
           threadId: control.threadId,
@@ -895,11 +866,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     };
   }
 
-  /**
-   * A helper tool call of a task running in Stella's cloud (its BuildSession forwards it from the task's turn broker):
-   * its helpers start with the task as their parent, so their reports come back to it and wake it, and its own
-   * descendants are all it lists as its own and can stop.
-   */
   async taskHelperTool(input: TaskHelperToolRequest): Promise<TaskHelperToolResult> {
     if (this.purged()) return { ok: false, error: "This conversation was deleted." };
     const owner = this.journal.meta().owner_id;
@@ -935,8 +901,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               expectedGeneration: admit.expectedGeneration,
             }),
           releaseOwnerGate: async (release) => await this.releaseOwnerGate(release),
-          // Recorded before the tool returns, so the task's "what can still wake me" check at its turn's end finds
-          // the helper; kept as debt and retried when the owner can't take it now.
           deliverOwnerEvents: async (events) => {
             await deliverOwnerEvents(this.env, [...events]).catch(async () => await this.deferOwnerEvents([...events]));
           },
@@ -1414,7 +1378,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return (await this.stopPiThreadHere(input)).result;
   }
 
-  /** A stop of a pi thread hosted here, with what it stopped once it stopped here. */
   protected async stopPiThreadHere(
     input: PiThreadStop,
   ): Promise<{ result: PiThreadStopResult; stop?: import("@stella/agent/stella/agents").AgentSubtreeStop }> {
@@ -1671,8 +1634,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return throughSeq;
   }
 
-  /** Stores the chat's place and returns it as stored: a record that starts over after the user cleared the
-   * place counts its epoch on from the cleared one, so a claim fenced on an older epoch never matches it. */
   protected async storePiBrain(next: PiBrainRecord): Promise<PiBrainRecord> {
     const prior = await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY);
     const cleared = prior
@@ -1697,8 +1658,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return record;
   }
 
-  /** The user chose Automatic: the chat has no place of its own again, so each device runs what it sends (the
-   * cloud for the phone and the web) until a computer claims it or someone picks a place. */
   protected async clearPiBrain(): Promise<void> {
     const prior = await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY);
     if (!prior) return;
@@ -1720,10 +1679,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return record;
   }
 
-  /** A computer taking the chat over (`failover: true`), after taking a message its holder didn't. `basis` is what it
-   * saw when it decided: the cloud refuses once the chat has moved since. Either way it moves only by
-   * `piBrainFailoverAllowed` (never off a pick that can still run it) and never ends a connected holder's running
-   * turn. Returns the chat's record as it now stands. */
   protected async failOverPiBrainTo(
     ownerId: string,
     claimant: Extract<PiBrainHost, { host: "device" }>,
@@ -1751,7 +1706,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       prior?.host === "device"
         ? await this.piBrainHolderState(ownerId, prior.deviceId)
         : undefined;
-    // Fenced on the place it read: a pick, Automatic or another move made while it asked about the holder wins.
     const current = (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
     if (current?.epoch !== prior?.epoch || (current && prior && !samePiBrainHost(current, prior))) {
       return fenced(current, "moved_while_checking");
@@ -1767,19 +1721,12 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       prior?.host === "device" &&
       (await this.piBrainHolderBusy(prior.deviceId))
     ) {
-      // The computer it would leave is still connected (or can't be told from one that is) and still running this
-      // chat's turn: it keeps it.
       return fenced(prior, "holder_busy");
     }
-    // A holder that is up again is not passed over on its connection: the chat goes back to it once the computer that
-    // took the message is done.
     return await this.storeFailover(prior, claimant, from && !away ? { ...from, connectionId: undefined } : from);
   }
 
 
-  /** An automatic move off a place that is away: it lands only while the chat is still where the caller found it
-   * (`seen`'s epoch and host, or still no place) and, leaving the cloud, while the cloud is idle, so a pick or another move made while
-   * the caller looked for a computer wins. Returns the chat's record as it now stands. */
   protected async failOverPiBrainFrom(
     ownerId: string,
     seen: PiBrainRecord | null,
@@ -1789,8 +1736,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     const prior = (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
     if (prior?.epoch !== seen?.epoch || (prior && seen && !samePiBrainHost(prior, seen))) return prior;
     if (prior?.host !== "device" && this.current !== null) return prior;
-    // The computer it would leave came back (a new connection) while the caller looked for another, or is only
-    // reconnecting (restarting for an update) within its grace: it stays there, and the caller decides again from that.
     if (from && from.gone !== true && (from.refusal === undefined || from.reconnecting)) {
       log("info", "pi_brain_failover_fenced", {
         conversationId: this.conversationId(),
@@ -1848,8 +1793,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return Boolean(await this.piBrainFallbackDevice(ownerId, holderDeviceId));
   }
 
-  /** The computer that takes a chat while its own (`awayDeviceId`) is away: an online one that takes work from
-   * elsewhere, the user's most recent picks first. None leaves only the cloud. */
   protected async piBrainFallbackDevice(
     ownerId: string,
     awayDeviceId: string,
@@ -1873,10 +1816,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     )[0];
   }
 
-  /** The computer a chat that runs in the cloud only by default should go to instead: one the cloud took because
-   * no computer was online, or one with no place yet under a computer the user picked (the account's home) that is
-   * away. The user's most recent online pick first; none while the cloud is answering, or when the user picked the
-   * cloud or Automatic. */
   protected async piBrainCloudFallbackDevice(
     ownerId: string,
     record: PiBrainRecord | null | undefined,
@@ -1890,8 +1829,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return away ? await this.piBrainFallbackDevice(ownerId, away.deviceId, listed) : undefined;
   }
 
-  /** Moves such a chat (see `piBrainCloudFallbackDevice`) to that computer. Returns the chat's record after the move,
-   * or undefined when it stays. */
   protected async piBrainLeavesCloudFallback(
     ownerId: string,
     record: PiBrainRecord | null | undefined,
@@ -1901,9 +1838,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return await this.failOverPiBrainFrom(ownerId, record ?? null, fallbackHost(fallback));
   }
 
-  /** Where the chat's computer stands. `reconnecting`: its connection dropped moments ago (or it is restarting for an
-   * update) and it is still within its grace, so it is not away yet: the chat stays and work for it waits; whoever
-   * asks decides again once the grace is over (it is then offline, `gone`). */
   protected async piBrainHolderState(
     ownerId: string,
     deviceId: string,
@@ -2181,10 +2115,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     locale?: string;
     handoff?: true;
     model?: string;
-    /** Placed from turn admission, which runs the chat here itself when no computer can take it (see
-     * `OwnerGateSubmitInput.cloudRunsHere`): placement then throws instead of starting it in the cloud. */
     cloudRunsHere?: true;
-    /** The place's epoch the chat was placed on (`DispatchPayload.brainEpoch`). */
     brainEpoch?: number;
   }): Promise<string> {
     const conversationId = this.conversationId();
@@ -2225,7 +2156,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       ...(args.cloudRunsHere ? { cloudRunsHere: true as const } : {}),
     });
     if (!placed.ok && placed.error.code === "conflict") {
-      // This message was placed before under other bytes (an older placement): that placement is this message's.
       const earlier = await this.ownerGate(args.ownerId).placementByKey(idempotencyKey);
       if (earlier) return earlier.dispatchId;
       throw new Error(placed.error.message);
@@ -2457,8 +2387,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           ownerInternal,
           ...(delivery?.threadId ? { threadId: delivery.threadId } : {}),
         });
-    // A worker's `code` runs in its thread's code keeper in its workspace container (`PiConversationRuntime`), which
-    // reaches the rest of these tools (`tools.<name>` in a cell) through the turn broker.
     const code: CloudCodeSourceAgentTool = {
       name: "code",
       label: "code",
@@ -2484,7 +2412,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         await delivery.deliver(files);
       },
     };
-    // Views and the Drive are the code keeper's own (`tools.view`, `tools.drive`), served by the turn broker.
     return [code, web, createCloudImageGenTool(media), createCloudVideoGenTool(media), ...schedules];
   }
 

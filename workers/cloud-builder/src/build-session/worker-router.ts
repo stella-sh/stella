@@ -956,7 +956,6 @@ app.use(async (c, next) => {
   } finally {
     const ms = Date.now() - startedAt;
     const status = c.res.status;
-    // Old app links still arrive through the retired apps host and carry a bearer in their path.
     const path = c.req.path.startsWith("/workspace-apps/")
       ? "/workspace-apps/[session]"
       : c.req.path.startsWith("/drive-pages/")
@@ -1064,7 +1063,6 @@ app.get("/drive-pages/:rest{.*}", async (c) => {
   return await serveDrivePage(c.req.raw, c.env);
 });
 
-// The phone app's store build still lists cloud apps here; they are retired, so the list is empty.
 app.get("/owners/me/apps", userAuth(), (c) => json({ apps: [] }));
 app.all("/owners/me/apps", methodNotAllowed("Method not allowed"));
 

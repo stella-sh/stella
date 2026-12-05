@@ -1,5 +1,3 @@
-// Old clients keep their existing handoff: the email contains a sealed link instead
-// of the usable credential until the recipient passes Turnstile in their browser.
 import { readBoundedRequestText } from "../bounded-body.js";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { authUrl, configured } from "./config.js";
@@ -33,7 +31,6 @@ type Sealed = { p: string; q: string; e: number };
 
 const turnstileSiteKey = (env: unknown): string | undefined => configured(env, "TURNSTILE_SITE_KEY");
 
-/** The auth host's origin and base path, when it is HTTPS (or plain HTTP on loopback for local runs). */
 const authBase = (env: Cloudflare.Env): URL | null => {
   try {
     const base = new URL(authUrl(env));
@@ -56,7 +53,6 @@ const unavailableReason = (env: Cloudflare.Env): string | null => {
   return null;
 };
 
-/** Whether deferred legacy sends can be wrapped (and their links released) on this deployment. */
 export const legacyLinkChallengeReady = (env: Cloudflare.Env): boolean => unavailableReason(env) === null;
 
 const toBase64Url = (bytes: Uint8Array): string => {
@@ -79,7 +75,6 @@ const hexToBytes = (hex: string): Uint8Array => {
 
 const bytesToHex = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-/** Better Auth's `$ba$<version>$<hex>` (or bare hex) as a shorter URL-safe `v<version>.<base64url>` (or `l.`). */
 const compact = (sealed: string): string => {
   const envelope = ENVELOPE_PATTERN.exec(sealed);
   if (envelope) return `v${envelope[1]}.${toBase64Url(hexToBytes(envelope[2]!))}`;
@@ -99,7 +94,6 @@ const expand = (value: string): string | null => {
   }
 };
 
-/** The landing URL's query, when it is exactly this auth host's `/api/auth/link/open` with a token. */
 const landingQuery = (base: URL, url: string): string | null => {
   try {
     const target = new URL(url);
@@ -112,10 +106,6 @@ const landingQuery = (base: URL, url: string): string | null => {
   }
 };
 
-/**
- * Seals a sign-in landing URL (`magicLinkLandingUrl(...)`, the URL the email would otherwise carry)
- * into an opaque link to the human check on the auth host. Call it only for deferred legacy sends.
- */
 export const wrapLegacyConfirmationUrl = async (
   env: Cloudflare.Env,
   landingUrl: string,
@@ -153,7 +143,6 @@ const openSealed = async (env: Cloudflare.Env, base: URL, value: string): Promis
   }
   if (!(sealed.e > Date.now())) return { kind: "expired" };
   const target = `${base.origin}${pathOn(base, LANDING_PATH)}?${sealed.q}`;
-  // The same check as when it was sealed: only this host's landing page is ever a destination.
   if (landingQuery(base, target) === null) return { kind: "invalid" };
   return { kind: "ok", target };
 };
@@ -288,8 +277,6 @@ const readForm = async (request: Request): Promise<URLSearchParams | null> => {
   return new URLSearchParams(await readBoundedRequestText(request, MAX_FORM_BYTES, { requireBody: true }));
 };
 
-// Key this by the decrypted destination, not by a spelling of its ciphertext. Only
-// an issued, unexpired envelope can reserve an attempt. The normal auth sweep prunes it.
 const reserveCheck = async (db: D1Database, target: string): Promise<boolean> => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(target));
   const key = `link-check:${toBase64Url(new Uint8Array(digest))}`;
@@ -299,7 +286,6 @@ const reserveCheck = async (db: D1Database, target: string): Promise<boolean> =>
   return result.meta.changes === 1;
 };
 
-/** GET shows the check (changes nothing); a same-origin POST with a solved check goes to the sign-in link. */
 export const handleLegacyLinkChallenge = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
   if (request.method !== "GET" && request.method !== "POST") return bare(405, { allow: "GET, POST" });
   const reason = unavailableReason(env);

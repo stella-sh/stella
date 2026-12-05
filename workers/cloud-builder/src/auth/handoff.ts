@@ -51,7 +51,6 @@ export type HandoffConfig = {
 
 const MAGIC_LINK_EXPIRY_MS = 10 * 60_000;
 const CLAIM_WINDOW_MS = 3 * 60_000;
-/** Long enough to read the code off the browser and type it into the app. */
 const APP_BROWSER_CLAIM_WINDOW_MS = 10 * 60_000;
 const BROWSER_SOCIAL_HANDOFF_EXPIRY_MS = 3 * 60_000;
 const MAX_CLAIM_ATTEMPTS = 5;
@@ -64,22 +63,11 @@ const MAGIC_LINK_VERIFY_PATH = "/magic-link/verify";
 const LINK_VERIFY_PATH = "/link/verify";
 const SOCIAL_VERIFY_PATH = "/desktop-social/verify";
 const SOCIAL_FLOW_PREFIX = "desktop-social:";
-/** The identity of an app request the website approves (`/app-sign-in/*`): no email link or social callback ever matches it. */
-/**
- * App requests finished in the person's browser are marked `app-browser:<sha256 of launch secret>`;
- * approving checks the launch secret and leaves `app-browser:` (one use).
- */
 const APP_BROWSER_PREFIX = "app-browser:";
 const MAGIC_LINK_LANDING_PATH = "/link/open";
 const OTT_PATTERN = /^[A-Za-z0-9._~-]{8,2048}$/;
 const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
 
-/**
- * The steps of a desktop sign-in through the browser that `auth_attempt_daily` counts: the app
- * started one, the website approved it (signed in as the person), the app claimed the session, or
- * where it stopped instead (the page opened in another browser, the request ran out or was already
- * used, the app's claim was refused).
- */
 type AppSignInStep =
   | "started"
   | "approved"
@@ -251,10 +239,6 @@ const issuedSessionOf = (headers: Headers, body: IssuedSessionBody): IssuedSessi
   sessionId: typeof body?.session?.id === "string" ? body.session.id : "",
 });
 
-/**
- * The app request a same-origin verify URL hands its sign-in to, and that request's flow: an email
- * link (`/link/verify`) or a desktop social sign-in (`/desktop-social/verify`).
- */
 const handoffTargetOf = (
   backendUrl: string,
   url: string | URL | undefined,
@@ -281,10 +265,6 @@ const isSocialRequest = (row: Pick<LinkRow, "email">): boolean => row.email.star
 
 const isAppBrowserRequest = (row: Pick<LinkRow, "email">): boolean => row.email.startsWith(APP_BROWSER_PREFIX);
 
-/**
- * An approved app request is claimed with its claim secret and the code the browser handed back:
- * approving replaces the stored claim hash with this one, so the secret alone no longer claims it.
- */
 const appBrowserClaimHash = (claimHash: string, code: string) => sha256Base64Url(`${claimHash}\n${code}`);
 
 type IssuedKind = "magic-link" | "ott";
@@ -292,11 +272,6 @@ type IssuedBinding = { identity: string; user_id: string | null };
 
 const issuedHash = (kind: IssuedKind, credential: string) => sha256Base64Url(`${kind}\n${credential}`);
 
-/**
- * Records that a sign-in credential was issued for one app request, and for whom: the request's
- * email for an email link, or `desktop-social:<provider>` for a social sign-in. Only a pending
- * request whose own identity is `identity` takes it; completing the request needs this record.
- */
 const bindIssued = async (
   db: D1Database,
   kind: IssuedKind,
@@ -317,11 +292,6 @@ const bindIssued = async (
   return (bound.meta.changes ?? 0) > 0;
 };
 
-/**
- * Runs where Better Auth hands out an email link: a link whose callback is an app request is
- * bound to that request, and only when it goes to the request's own email. Email links never
- * finish a social request. Refusing here means no link is sent.
- */
 export const bindMagicLinkToRequest = async (
   db: D1Database | undefined,
   backendUrl: string,
@@ -342,12 +312,6 @@ export const bindMagicLinkToRequest = async (
   if (!(await bindIssued(db, "magic-link", link.token, target.requestId, email, null))) throw refusal();
 };
 
-/**
- * Runs where a browser sign-in is about to carry its one-time token to a same-origin page. When
- * that page is an app request's verify page, the token is bound to the request if the sign-in
- * matches the request's flow and identity: a social callback from the request's own provider, or
- * an email link for the request's own email.
- */
 export const bindOttToRequest = async (
   db: D1Database | undefined,
   backendUrl: string,
@@ -390,11 +354,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
   const linkRow = (requestId: string) =>
     db().prepare("SELECT * FROM auth_link_requests WHERE request_id = ?").bind(requestId).first<LinkRow>();
 
-  /**
-   * One more desktop sign-in through the browser at `step`, in the day's totals (UTC), which stay
-   * after the requests themselves are swept: no request ID, account or email goes with it. Written
-   * after the reply (waitUntil): a count never slows or holds up the sign-in.
-   */
   const countAppSignIn = (step: AppSignInStep): void => {
     const write = async () => {
       try {
@@ -436,9 +395,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
       .catch(() => console.error("[auth] Couldn't revoke an unclaimed handoff session"));
   };
 
-  // A client-made attempt id lets the app watch its request before the start reply arrives. Sending
-  // it again (a lost reply, a resend of the same attempt) is the same request only with the same
-  // claim hash and email; the id alone never takes over another request.
   const startLinkRequest = async (row: {
     attemptId: string;
     email: string;
@@ -492,11 +448,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
     return SIGN_IN_ATTEMPT_ID_PATTERN.test(attemptId) ? attemptId : null;
   };
 
-  /**
-   * Stores a session made for `row` onto it, only when the session is for the identity the
-   * request's credential was issued to, and only while the request is still pending. A session
-   * that isn't stored is revoked: nothing else can ever claim it.
-   */
   const storeIssuedSession = async (
     row: LinkRow,
     binding: IssuedBinding,
@@ -545,17 +496,11 @@ export const stellaHandoff = (config: HandoffConfig) => {
     const ott = readOttCookie(ctx.headers);
     const row = REQUEST_ID_PATTERN.test(requestId) ? await linkRow(requestId) : null;
     const isPost = ctx.request?.method === "POST";
-    // A row that is gone or completed already reached the app (or a twin
-    // submit did), so the browser can say it's done. A pending one that
-    // can't finish here must say so, or the browser claims success while
-    // the app never signs in.
     const stale = row?.status === "pending" ? (row.expires_at <= Date.now() ? "expired" : !ott ? "no_cookie" : null) : null;
     const expiredPage = (reason: string) => {
       console.warn(JSON.stringify({ event: "auth_handoff_stale", path, method: isPost ? "POST" : "GET", reason }));
       return withClearedOttCookie(confirmPage(EXPIRED_COPY, null, config.websiteUrl));
     };
-    // The browser's sign-in finishes this request only when its one-time token was issued for it,
-    // through the request's own flow.
     const bindingOf = async (pending: LinkRow): Promise<IssuedBinding | string> => {
       if (isSocialRequest(pending) !== (path === SOCIAL_VERIFY_PATH)) return "wrong_flow";
       return (await issuedFor("ott", ott, pending)) ?? "not_for_request";
@@ -578,9 +523,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
         const outcome = await storeIssuedSession(row, binding, issued);
         if (outcome === "rejected" || outcome === "lost") return expiredPage(`session_${outcome}`);
       } else {
-        // A double-click sends two POSTs with one token: the browser shows
-        // the second, whose exchange fails while the first may still be
-        // finishing. Only call it expired if nothing completes the row.
         let after = await linkRow(requestId);
         if (after?.status === "pending") {
           await Effect.runPromise(Effect.sleep(TWIN_SUBMIT_WAIT_MS));
@@ -643,7 +585,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
       if (!ctx.context.isTrustedOrigin(decoded, { allowRelativePaths: true })) return bridgeResponse(403);
     }
     const target = handoffTargetOf(config.backendUrl, query.callbackURL);
-    // An email link goes only to an email request, and only to the one it was sent for.
     if (target && target.flow !== "email") return expiredPage("wrong_flow");
     const requestId = target?.requestId ?? null;
     const row = requestId ? await linkRow(requestId) : null;
@@ -677,8 +618,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
     if (!requestId || !row || !binding) {
       return await config.api().magicLinkVerify({ query, headers, asResponse: true });
     }
-    // The app's own request: the link is spent here, on the confirming click, and the session goes
-    // to the request the app is polling.
     const verified = await config
       .api()
       .magicLinkVerify({ query: { token: query.token }, headers, asResponse: true })
@@ -749,8 +688,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
         return started(requestId, expiresAt);
       }),
 
-      // `requestIds` (comma-separated) asks about every attempt a dialog still waits on at once;
-      // older clients send only `requestId` and read the top-level status.
       linkStatus: createAuthEndpoint("/link/status", { method: "GET" }, async (ctx) => {
         const requestId = text(ctx.query?.requestId);
         if (!requestId) return fail(400, "requestId is required");
@@ -807,9 +744,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
           if (isAppBrowserRequest(row)) countAppSignIn("claim_refused");
           return fail(400, "Unable to claim sign-in");
         }
-        // The session was made when the browser confirmed; a claim only hands it over. The same
-        // proven client asking again inside the claim window (its first reply was lost) gets the
-        // same session, never a second one.
         let firstClaim = false;
         if (row.status === "claimed") {
           console.log(JSON.stringify({ event: "auth_link_claim_repeat" }));
@@ -823,7 +757,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
         try {
           const token = await symmetricDecrypt({ key: config.cipherKey, data: row.token_enc });
           if (!token.trim()) throw new Error("empty token");
-          // Counted once the app has the session in hand, not when the row merely moved.
           if (firstClaim && isAppBrowserRequest(row)) countAppSignIn("claimed");
           return reply({ token });
         } catch {
@@ -876,8 +809,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
         return started(requestId, expiresAt, { signInURL: signInURL.toString() });
       }),
 
-      // The website, signed in as the person, gives the app request its own new session. The browser
-      // gets only the code that, with the app's claim secret, claims it.
       appSignInApprove: createAuthEndpoint(
         "/app-sign-in/approve",
         { method: "POST", use: [sessionMiddleware], requireHeaders: true },
@@ -893,7 +824,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
           const row = await linkRow(requestId);
           const now = Date.now();
           if (!row || !isAppBrowserRequest(row) || row.expires_at <= now) {
-            // A row of another kind (an email link, a social sign-in) isn't a desktop sign-in that ran out.
             if (!row || isAppBrowserRequest(row)) countAppSignIn("refused_expired");
             return reply({ error: "expired" }, 410);
           }
@@ -901,7 +831,6 @@ export const stellaHandoff = (config: HandoffConfig) => {
             countAppSignIn("refused_used");
             return reply({ error: "already_used" }, 409);
           }
-          // Only the browser the app opened holds the launch secret (in the page's fragment).
           const marker = APP_SIGN_IN_LAUNCH_PATTERN.test(launch)
             ? `${APP_BROWSER_PREFIX}${await sha256Base64Url(launch)}`
             : null;

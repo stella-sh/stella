@@ -105,7 +105,6 @@ export const extractMessageText = (message: unknown): string => {
   return parts.join("\n");
 };
 
-/** A message's searchable text: what it says, and the text the user pasted with it. */
 export const extractSearchText = (message: unknown): string =>
   [extractMessageText(message), ...journalPastedTexts(message)].filter(Boolean).join("\n");
 

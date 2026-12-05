@@ -77,7 +77,6 @@ const APPLE_CLIENT_SECRET_TTL_SECONDS = 180 * DAY_SECONDS;
 
 const APPLE_CLIENT_SECRET_REUSE_MS = DAY_SECONDS * 1000;
 
-// A signed string, never a promise: each request's Better Auth builds its own.
 let appleClientSecret: { signer: string; value: string; reuseUntilMs: number } | undefined;
 
 const signedAppleClientSecret = async (clientId: string, teamId: string, keyId: string, privateKey: string) => {

@@ -47,10 +47,6 @@ export type CloudClaudeCodeTurn = {
 export type CloudClaudeCodeHost = {
   env: BuildSessionEnv;
   turn(signal: AbortSignal): Promise<CloudClaudeCodeTurn>;
-  /**
-   * The admitted run of agent `threadId`, for a conversation whose agents run on pi with Claude Code (a Crew
-   * conversation's). Absent where Claude Code agents run in containers of their own.
-   */
   agentTurn?(threadId: string, signal: AbortSignal): Promise<CloudClaudeCodeTurn>;
   nextAttempt(): Promise<number>;
   adoption(turn: CloudClaudeCodeTurn): Promise<CloudOrchestratorCliAdoptedSession | null>;
@@ -218,7 +214,6 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
       );
   };
 
-  /** The turn a session's CLI run belongs to: Stella's own, or the admitted run of one of her agents. */
   const turnOf = async (session: ClaudeCodeSessionRef, signal: AbortSignal): Promise<CloudClaudeCodeTurn> => {
     if (session.role === "orchestrator") return await host.turn(signal);
     if (!host.agentTurn || !session.threadId) {
@@ -231,8 +226,6 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
     const turn = await turnOf(spec.session, spec.signal);
     const agentThreadId = spec.session.role === "orchestrator" ? undefined : spec.session.threadId;
     const attemptGeneration = await host.nextAttempt();
-    // A compaction or a text-only side run (background handoff notes) runs on the side thread with neither tools nor
-    // system prompt, on a session written for it, and leaves the conversation's own session alone.
     const side = spec.compact === true || spec.textOnly === true;
     const identity: CloudCliTurnIdentity = {
       conversationId: turn.conversationId,
@@ -243,16 +236,12 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
         : side
           ? orchestratorCliCompactThreadId(turn.conversationId)
           : orchestratorCliThreadId(turn.conversationId),
-      // A CLI turn id names files in its container, so an agent run's id (`pi:<conversation>:agent-run:<n>`) keeps only
-      // the characters those names allow.
       turnId: `${agentThreadId ? turn.turnId.replace(/[^A-Za-z0-9._~-]/gu, ".") : turn.turnId}.cc${attemptGeneration}`,
       attemptGeneration,
     };
     const staged = hydrated.get(spec.session.sessionKey);
     const hydrateSession = staged !== undefined && staged === spec.resumeSessionId ? staged : undefined;
-    // Only Stella's own session is ever adopted from a computer; an agent's starts here.
     const adoptSession = side || hydrateSession || agentThreadId ? undefined : adopting.get(turn.conversationId);
-    // An agent may run on another Claude model or effort than the conversation's own turns.
     const execution: CloudClaudeCodeTurn["execution"] =
       side || agentThreadId
         ? {
@@ -557,7 +546,6 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
         settle(attempt, { ok: false, error });
       } else {
         const reason = terminal.error?.trim() || "Claude Code could not finish this turn.";
-        // Stella's own turn reads its failure back to tell the user; an agent's reaches its run as the error.
         if (attempt.spec.session.role === "orchestrator") failures.set(attempt.turn.turnId, reason);
         const error: Error & { code?: string } = new Error(reason);
         if (claudeUsageLimitOf(reason)) error.code = "CLAUDE_CODE_USAGE_LIMIT";

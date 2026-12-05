@@ -4,7 +4,6 @@ import { currentEmoteList } from "./route.js";
 const LIST_TTL_MS = 5 * 60_000;
 let cached: { at: number; list: Promise<EmoteList> } | null = null;
 
-/** The approved list, read at most every few minutes per isolate. */
 export const cachedEmoteList = (db: D1Database | undefined, now = Date.now()): Promise<EmoteList> => {
   if (!cached || now - cached.at > LIST_TTL_MS) {
     const list = currentEmoteList(db);
@@ -16,7 +15,6 @@ export const cachedEmoteList = (db: D1Database | undefined, now = Date.now()): P
   return cached.list;
 };
 
-/** The emote names a turn may use, when its owner turned Emotes on. */
 export const emoteAccessForOwner = async (
   db: D1Database | undefined,
   emotesEnabled: () => Promise<unknown>,

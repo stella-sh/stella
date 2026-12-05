@@ -24,7 +24,6 @@ export type PreparedSession = {
 
 export class DictationUsageError extends Error {}
 
-/** How a streamed dictation ended, who ended it and why (see CostEndedBy). */
 export type DictationEnding = {
   outcome: "succeeded" | "failed" | "aborted" | "cancelled";
   endedBy: "user" | "client" | "provider" | "stella";
@@ -42,7 +41,6 @@ export type MuseControl = {
     audioBytes: number;
     durationMs: number;
     ending: DictationEnding;
-    /** The app's id for the recording this stream carries; its backup transcription of the same audio names it too. */
     recordingId?: string;
   }): Promise<void>;
 };
@@ -298,7 +296,6 @@ const bridge = (
   let sawFinalTranscript = false;
   let sawUpstreamError = false;
   const startedAt = Date.now();
-  // The first side to end the session says why; the provider's close only settles it.
   let ending: DictationEnding | null = null;
   const endWith = (next: DictationEnding) => {
     ending ??= next;
@@ -453,7 +450,6 @@ const bridge = (
       } catch {
       }
     }
-    // A final counts only once the app has it: a final we failed to forward is not a delivered transcript.
     if (trySend(gateway, data)) {
       if (isFinal) sawFinalTranscript = true;
     } else {
@@ -481,8 +477,6 @@ const bridge = (
       msAfterEnd: inputEndedAt === null ? null : Date.now() - inputEndedAt,
       audioSeconds: Math.round(audioBytes / PCM_BYTES_PER_SECOND),
     });
-    // Success is a delivered final transcript, not a clean close: the apps treat a stream that ends without a
-    // final as failed and transcribe the recording another way, so charging for it would charge twice.
     settle(
       sawFinalTranscript
         ? { outcome: "succeeded", endedBy: "provider", reason: "completed" }
@@ -500,8 +494,6 @@ const bridge = (
     settle(providerFailed("provider_socket_error"));
   });
   gateway.addEventListener("close", (event) => {
-    // The app closed first: after the final it simply finished; before the end of the recording the person
-    // cancelled it; after the end but before the final the app stopped waiting (its batch transcription won).
     endWith(
       sawFinalTranscript
         ? { outcome: "succeeded", endedBy: "client", reason: "client_closed_after_final" }
@@ -536,7 +528,6 @@ const acceptClientSocket = () => {
 const DEFERRED_START_IDLE_MS = 60_000;
 const DEFERRED_START_MAX_PENDING_BYTES = 8 * PCM_BYTES_PER_SECOND;
 
-/** `{type:"start"}`, optionally with the app's `recordingId`; null for anything else. */
 const parseStartFrame = (value: unknown): { recordingId?: string } | null => {
   if (typeof value !== "string") return null;
   try {

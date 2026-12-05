@@ -502,7 +502,6 @@ export class CloudHomeStore {
     }
     const parsed = payload
       .map(parseSkillEntry)
-      // Retired (Cloud Apps gave way to views), and the skills Stella ships replace mirrored copies.
       .filter(
         (entry) =>
           entry.slug !== "create-stella-cloud-app" &&
@@ -512,7 +511,6 @@ export class CloudHomeStore {
     const identities = new Set<string>();
     const slugs = new Set<string>();
     const entries: CloudSkillCatalogEntry[] = [...builtins];
-    // The shipped skills count toward the runtime bounds, so a materialized snapshot always fits them.
     let fileCount = builtins.reduce((total, entry) => total + entry.fileCount, 0);
     let totalSizeBytes = builtins.reduce((total, entry) => total + entry.totalSizeBytes, 0);
     for (const entry of parsed) {

@@ -5,8 +5,6 @@ export const APP_SOURCE_BOOTSTRAP_PATH = "/api/app-source/bootstrap";
 
 const UPSTREAM_REPO = "upstream";
 const TOKEN_TTL_SECONDS = 60 * 60;
-// Short refresh cap so a revoked upstream token is never stranded for the full token lifetime,
-// while single-flight + 5-minute reuse still collapses concurrent boots and owner `remotes` calls.
 const MAX_CACHE_TTL_MS = 5 * 60_000;
 const MIN_REMAINING_MS = 10 * 60_000;
 const CACHE_NAME = "stella-app-source-bootstrap-v1";
@@ -23,8 +21,6 @@ type UpstreamCacheState = {
   inflight: Promise<AppSourceRemote> | null;
 };
 
-// Scoped per Artifacts binding so isolates sharing code (or tests/env swaps) never cross-talk, while
-// bootstrap requests and OwnerGate appSource.remotes/access calls share one cached read token.
 const stateByArtifacts = new WeakMap<Artifacts, UpstreamCacheState>();
 
 const stateFor = (artifacts: Artifacts): UpstreamCacheState => {
@@ -121,11 +117,6 @@ export const evictUpstreamRemote = async (artifacts: Artifacts, host: string): P
   await cache?.delete(cacheKey(host || "default")).catch(() => {});
 };
 
-/**
- * Shared read-only upstream remote + token, cached in isolate memory and the edge Cache API for at
- * most MAX_CACHE_TTL_MS with single-flight coalescing so concurrent boots and owner `remotes` calls
- * fan out one mint without stranding revoked tokens for the full token lifetime.
- */
 export const readUpstreamRemote = async (
   artifacts: Artifacts,
   host: string,
@@ -191,16 +182,11 @@ export const readUpstreamRemote = async (
   return pending;
 };
 
-// A first install opens Stella from a prebuilt app bundle when one is offered (the launcher's
-// two-stage install; scripts/build-app-bundle.mjs). APP_BUNDLE_MANIFEST_URL points at the
-// published app-bundle.json; unset, launchers clone and install as before.
 const bundleOffer = (manifest: string | undefined) => {
   const url = manifest?.trim();
   return url?.startsWith("https://") ? { bundle: { manifest: url } } : {};
 };
 
-// The app bundle of each branch after main (app-source-channel.ts): launchers that follow `rune` take
-// `channels.rune.bundle`, and older ones only ever see `bundle`, main's.
 const channelOffers = (runeManifest: string | undefined) => {
   const rune = bundleOffer(runeManifest);
   return "bundle" in rune ? { channels: { rune } } : {};

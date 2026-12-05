@@ -14,10 +14,6 @@ const HOLD_MS = 15 * 60_000;
 const MINIMUM_HOLD_MS = 2 * 60_000;
 const HOLD_TTL_MS = 20 * 60_000;
 
-/**
- * One interval exactly as it is sent to the owner's ledger. It is stored before it is sent and resent unchanged
- * under its receipt until the owner answers; only then does the meter advance, to its `through`.
- */
 export type MeterCharge = {
   through: number;
   cpuUsec?: number;
@@ -37,22 +33,13 @@ export type ContainerMeter = {
   seq: number;
   cpuUsec?: number;
   lastSeenAt: number;
-  /** A spare nobody has adopted yet: Stella pays for it, recorded on the owner's ledger as `container_spare`. */
   absorbed?: true;
-  /**
-   * "requesting": the hold under this run's id has been asked for and may or may not exist; closing it cancels the id
-   * so a late grant is refused. "reserved": the allowance is held but no container has started, so closing it charges
-   * nothing. Chargeable time starts when the container's start begins (absent on records written before phases
-   * existed: running).
-   */
   phase?: "requesting" | "reserved";
-  /** The interval under `seq` that was sent and not yet answered (absent on records written before the journal). */
   pending?: MeterCharge;
 };
 
 export const meterReservationId = (meter: Pick<ContainerMeter, "run">): string => `container:${meter.run}`;
 
-/** A meter whose VM never started: closing it charges nothing. */
 export const meterNeverStarted = (meter: Pick<ContainerMeter, "phase">): boolean =>
   meter.phase === "requesting" || meter.phase === "reserved";
 
@@ -122,7 +109,6 @@ export const journalCharge = (
   return { through: until, ...(cpuUsec === undefined ? {} : { cpuUsec }), final, outcome, receiptId, chargeMicroCents, cost };
 };
 
-/** The meter after the owner answered its pending interval: the next interval starts where that one ended. */
 export const advancedMeter = (meter: ContainerMeter, charge: MeterCharge): ContainerMeter => {
   const { pending: _answered, cpuUsec: _previous, ...rest } = meter;
   return {

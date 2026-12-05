@@ -101,16 +101,8 @@ export const emailTransports = (env: AuthEnv): EmailTransport[] => {
   ];
 };
 
-/**
- * The provider may or may not have accepted the message (the request timed out or the
- * connection broke after it was sent). Only an idempotent retry with the same key is safe.
- */
 export class EmailOutcomeUnknownError extends Error {}
 
-/**
- * Sends through exactly one transport, never falling over to another: a caller that must
- * not send twice decides what to do after a failure. `idempotencyKey` is passed to Resend.
- */
 export const sendEmailVia = async (
   env: AuthEnv,
   transport: EmailTransport,
@@ -180,7 +172,6 @@ export const sendAccountEmail = async (
 const isLoggedTestEmail = (env: AuthEnv, email: string): boolean =>
   testAccountsEnabled(env) && email.endsWith(TEST_ACCOUNT_EMAIL_SUFFIX);
 
-/** `sendAccountEmail` through one named transport with an idempotency key; test accounts are only logged. */
 export const sendAccountEmailVia = async (
   env: AuthEnv,
   email: string,

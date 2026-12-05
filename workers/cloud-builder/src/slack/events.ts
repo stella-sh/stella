@@ -288,8 +288,6 @@ const importFiles = async (
       skipped.push(name);
       continue;
     }
-    // Two files with one name in one message would land on the same path and the second would replace
-    // the first, so a repeated name also carries its Slack file id.
     const stem = `${ts.replace(".", "-")}-${used.has(name.toLowerCase()) ? `${safeFileName(file.id)}-` : ""}${name}`;
     used.add(name.toLowerCase());
     const path = `${install.homeFolder}/files/${day}/${stem}`;
@@ -336,7 +334,6 @@ const handleMessage = async (
   if (subtype === "message_changed" || subtype === "message_deleted") {
     const edited = subtype === "message_changed" ? event.message : undefined;
     const target = edited?.ts ?? event.deleted_ts;
-    // Stella's own replies are never cached, and she edits them as she streams.
     if (event.channel && target && edited?.user !== install.botUserId) {
       await reviseCachedMessage(
         env,

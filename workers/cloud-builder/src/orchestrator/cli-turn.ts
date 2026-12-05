@@ -237,10 +237,6 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
     );
   }
 
-  /**
-   * What typing in this chat should wake: a Claude Code orchestrator's container (which also boots the owner's
-   * spare), only the owner's spare for an orchestrator that runs here (pi), or nothing.
-   */
   private async composerPrewarmPlan(
     ownerId: string,
     request: ComposerPrewarmRequest,

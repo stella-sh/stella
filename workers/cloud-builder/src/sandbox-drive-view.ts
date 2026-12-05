@@ -1,21 +1,11 @@
 import { normalizeToolWorkspaceRootLines } from "./build-session/shared/keys.js";
 import { WORLD_ROOT } from "./workspace.js";
 
-/**
- * The user's whole Drive at a task's `/workspace/world/drive` (`stella-saves-fs drive`, saves-fs/drive.go): listed a
- * folder at a time and read on first open, through the turn running in the container (executor-cloud drive-view.ts).
- * Mounted at boot, before any process that keeps its own view of the mounts (the Claude keeper's sandbox) starts.
- *
- * A failure is logged and the VM still serves chat; a task is never admitted to a VM without the view (container-turn.ts,
- * pi-agent-compute.ts), so an empty drive folder never passes for an empty Drive.
- */
 export const DRIVE_VIEW_FS_TYPE = "fuse.stella-drive";
 export const DRIVE_VIEW_STORE = "/workspace/.stella-drive";
 export const DRIVE_VIEW_CONTROL_DIR = "/run/stella-drive";
-/** The daemon's own user (executor-cloud drive-view.ts DRIVE_VIEW_DAEMON_ID): the store is its alone. */
 export const DRIVE_VIEW_DAEMON_ID = 42425;
 
-/** Succeeds when the view is mounted: a VM booted before the view (or before a failed mount failed its boot) is not. */
 export const DRIVE_VIEW_MOUNTED_SCRIPT = `grep -qs " ${WORLD_ROOT}/drive ${DRIVE_VIEW_FS_TYPE} " /proc/mounts`;
 
 export const MOUNT_DRIVE_VIEW_SCRIPT = `set -u

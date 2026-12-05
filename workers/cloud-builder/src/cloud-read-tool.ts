@@ -53,7 +53,6 @@ export type CloudReadToolOptions = Readonly<{
       path: string,
       options?: { offset?: number; length?: number },
     ): Promise<Uint8Array | null>;
-    /** Marks an earlier task's save as used, which restarts its expiry. */
     touchSave?(key: string): Promise<void>;
   };
 }>;
@@ -78,10 +77,6 @@ const readWhole = async (
   return offset === size ? bytes : null;
 };
 
-/**
- * Why a read failed, as a fixed token (`pi_tool_ran.errorClass`): every class but `world_read_error` is the model's to
- * fix (a wrong path, a missing or oversized file, a file that isn't an image, a slow image it can retry).
- */
 type ReadFailureCode =
   | "invalid_path"
   | "not_found"
@@ -89,7 +84,6 @@ type ReadFailureCode =
   | "not_an_image"
   | "unsupported_file"
   | "image_timeout"
-  /** The Images binding couldn't fit a file whose bytes start like an image: a service failure, a corrupt image or caps. */
   | "image_fit_failed"
   | "world_read_error";
 
@@ -99,7 +93,6 @@ const failure = (message: string, code: ReadFailureCode) => ({
   isError: true,
 });
 
-/** The world's Read answers with text only: the reasons world/tools.ts and world/path.ts give name the class. */
 const WORLD_READ_REASONS: ReadonlyArray<readonly [RegExp, ReadFailureCode]> = [
   [/^(?:File|Path) not found:/u, "not_found"],
   [/^File disappeared while reading:/u, "not_found"],
@@ -218,7 +211,6 @@ const startsLikeImage = async (
   }
 };
 
-/** The image at a path, or undefined when nothing is there to read as one (the text read answers). */
 const readImageWithin = async (
   world: NonNullable<CloudReadToolOptions["world"]>,
   images: ImagesBinding | undefined,
@@ -294,7 +286,6 @@ export const createCloudReadTool = (
             error instanceof Error && error.message.trim()
               ? `File not found: ${filePath} (${error.message})`
               : `File not found: ${filePath}`,
-            // The catalog lists this file, so failing to read it is ours (storage or integrity), not the model's.
             "world_read_error",
           );
         }
@@ -335,7 +326,6 @@ export const createCloudReadTool = (
         "not_found",
       );
     }
-    // Earlier tasks' saves are where a task container mounts them; in the world they are under `.saves/`.
     const expanded = expandWorldHome(filePath);
     const saved = expanded.startsWith(`${CLOUD_SAVES_ROOT}/`) ? expanded.slice(CLOUD_SAVES_ROOT.length + 1) : null;
     const worldPath = saved !== null ? `${WORLD_ROOT}/${WORLD_SAVES_DIR}/${saved}` : expanded;
@@ -363,9 +353,6 @@ export const createCloudReadTool = (
         ...(args.limit !== undefined ? { limit: args.limit } : {}),
       },
     });
-    // A file whose name doesn't say it is an image (a chat attachment saved as `01`) is still
-    // read as one when its bytes are: the text read refuses it as binary or too large first, so a
-    // text file never pays for the extra look.
     if (
       !result.ok &&
       !namedImage &&

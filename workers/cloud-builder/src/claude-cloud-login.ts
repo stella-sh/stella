@@ -326,7 +326,6 @@ export const cancelClaudeCloudLogin = async (
   await runScript(env, ownerId, ["cancel", loginId], { timeoutMs: 30_000 });
 };
 
-/** Claude Code's own `claude auth logout` on the copy the owner's store gave up. */
 export const signOutClaudeCloudAccount = async (
   env: Cloudflare.Env,
   ownerId: string,

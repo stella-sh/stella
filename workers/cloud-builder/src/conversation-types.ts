@@ -57,7 +57,6 @@ export const MAX_INCOMING_FRAME_BYTES = 64 * 1024;
 export const AUTH_GRACE_MS = 30_000;
 export const RATE_CANCEL_PER_MIN = 10;
 export const RATE_AUTH_PER_MIN = 10;
-/** Everything a socket sends in a minute: its history pages plus 60 of anything else. */
 export const RATE_TOTAL_PER_MIN = 60 + HISTORY_BACKFILL_PER_MIN;
 
 export const TOOL_ARGS_PREVIEW_MAX = 400;

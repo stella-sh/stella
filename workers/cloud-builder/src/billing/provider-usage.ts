@@ -13,12 +13,6 @@ const readUsd = async <T>(url: string, key: string, pick: (body: T) => unknown):
   return Number.isFinite(value) && value >= 0 ? value : null;
 };
 
-/**
- * Hourly: OpenRouter's own running total of what this server's key has spent
- * (`openrouter`), and of the whole OpenRouter account when the key may read it
- * (`openrouter-account`), so recorded model costs can be checked against
- * OpenRouter's figure.
- */
 export const recordProviderUsage = async (env: Cloudflare.Env, now = Date.now()): Promise<void> => {
   const key = (env as unknown as { OPENROUTER_API_KEY?: string }).OPENROUTER_API_KEY?.trim();
   const db = env.DB;

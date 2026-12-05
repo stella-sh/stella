@@ -192,7 +192,6 @@ const isConstraintError = (error: unknown): boolean =>
 export class OwnerFenceStore {
   readonly maxLeaseMs: number;
   readonly clockSkewMs: number;
-  /** Earliest `expires_at` among active leases: `undefined` = unknown, `null` = none active. */
   private nextExpiryAt: number | null | undefined = undefined;
 
   constructor(

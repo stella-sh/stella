@@ -1,8 +1,3 @@
-// The `view` tool's picture of a view in the cloud, where no window draws it: the shared-view page
-// (the one a view's share link opens, from the share origin's static files) runs the view in the
-// cloud browser at Stella's side-panel size (workers/browser-gateway src/view-capture.ts), and the
-// picture comes back to the orchestrator's view tool (cloud-view-tool.ts) or, through the turn broker,
-// to a cloud task's (build-session/agent-view.ts). The browser time is metered as any capture's.
 import {
   sharedViewPayloadScript,
   VIEW_SHARE_PAGE_PATH,
@@ -20,9 +15,7 @@ export type CloudViewShotOutcome = { shot: CloudViewShot } | { missing: string }
 
 const CAPTURE_TIMEOUT_MS = 30_000;
 const TEMPLATE_TTL_MS = 10 * 60_000;
-/** What the browser gateway takes in one request. */
 const MAX_PAGE_BYTES = 960 * 1024;
-/** The cloud doesn't know the user's theme; Stella's own look is dark. */
 const SHOT_DARK = true;
 
 let template: { origin: string; html: string; at: number } | null = null;
@@ -40,7 +33,6 @@ const pageTemplate = async (origin: string): Promise<string | null> => {
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/gu, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
-/** The line an error on screen points at ("… at line 5, col 22."), for the tool to quote it. */
 const problemOf = (message: string | null): CloudViewShot["problem"] => {
   if (!message) return null;
   const line = /\bline (\d+)/u.exec(message)?.[1];

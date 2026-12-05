@@ -1,8 +1,3 @@
-// The skills Stella ships, as every cloud agent has them: this worker release's own versions of
-// packages/home-seed/skills (but the desktop-only ones), as a desktop release seeds its own into
-// ~/.stella/skills. They come first in every cloud skill catalog and replace a mirrored copy of the
-// same skill from the user's computers, which may be an older release's. The user's own skills
-// still come from their computers.
 import { BUNDLED_SKILL_FILES } from "./bundled-skill-texts.js";
 import { sha256Hex } from "./hash.js";
 import type { CloudSkillCatalogEntry } from "./cloud-home-store.js";
@@ -10,7 +5,6 @@ import type { CloudSkillCatalogEntry } from "./cloud-home-store.js";
 const BUILTIN_PREFIX = "builtin-";
 const encoder = new TextEncoder();
 
-/** The slugs of the skills Stella ships to cloud agents. */
 export const BUILTIN_SKILL_SLUGS: ReadonlySet<string> = new Set(Object.keys(BUNDLED_SKILL_FILES));
 
 const contentTypeOf = (path: string): string =>
@@ -26,7 +20,6 @@ const contentTypeOf = (path: string): string =>
 
 let built: Promise<readonly CloudSkillCatalogEntry[]> | undefined;
 
-/** Every skill Stella ships to cloud agents, as catalog entries (built once per isolate). */
 export const builtinSkills = (): Promise<readonly CloudSkillCatalogEntry[]> =>
   (built ??= (async () => {
     const entries: CloudSkillCatalogEntry[] = [];
@@ -65,11 +58,9 @@ export const builtinSkills = (): Promise<readonly CloudSkillCatalogEntry[]> =>
     return Object.freeze(entries);
   })());
 
-/** One version stamp for the whole set, so caches keyed on it renew with each release. */
 export const builtinSkillsVersion = async (): Promise<string> =>
   await sha256Hex((await builtinSkills()).map((entry) => `${entry.slug}\0${entry.versionId}`).join("\n"));
 
-/** A file of a shipped skill (`skillId` from its catalog entry), or null for any other skill. */
 export const builtinSkillFile = (skillId: string, path: string): Uint8Array | null => {
   if (!skillId.startsWith(BUILTIN_PREFIX)) return null;
   const text = BUNDLED_SKILL_FILES[skillId.slice(BUILTIN_PREFIX.length)]?.[path];

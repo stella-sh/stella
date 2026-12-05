@@ -209,7 +209,6 @@ const scheduleFromArgs = (value: unknown, triggerKind = "task"): Record<string, 
   throw new Error('schedule.kind must be "at", "every", or "cron".');
 };
 
-/** An event source as given to the tool; the owner store checks its settings. */
 const eventSourceFromArgs = (value: unknown): ScheduleEventSource | undefined => {
   const on = eventSourceArg(value);
   if (on && isComputerEventSource(on)) {
@@ -324,7 +323,6 @@ export const createCloudScheduleTools = (
         const target =
           kind === "task" || kind === "watch" ? resolveScheduleTarget(args, self, "add") : undefined;
         const targetFields = target?.kind === "thread" ? { targetThreadId: target.threadId } : {};
-        // A reminder to an agent thread (an agent's own, by default) is its message delivered there: a task on that thread.
         let storedKind = kind;
         let reminderToSelf = false;
         if (kind === "reminder") {
@@ -373,7 +371,6 @@ export const createCloudScheduleTools = (
           throw new Error('kind must be "reminder", "task", or "watch".');
         }
         const schedule = on ? undefined : scheduleFromArgs(args.schedule, kind);
-        // The stored `description` is the name; `about` is the one-line description.
         const description = name || asTrimmedString(args.description);
         const about = name ? asTrimmedString(args.description) : "";
         const payload = await post(
@@ -416,7 +413,6 @@ export const createCloudScheduleTools = (
     tool(SCHEDULE_LIST_TOOL_DESCRIPTOR, async (toolCallId, params, signal) => {
       try {
         const args = scheduleListArgsOf(isRecord(params) ? params : undefined);
-        // One by id is read on its own, so one that already ran (left out of the index) is found too.
         const payload = await post("list", args.jobId ? { scheduleId: args.jobId } : {}, toolCallId, signal);
         const rows = rowsOf(payload).map(listRow);
         return result(formatScheduleList(rows, [], args), {

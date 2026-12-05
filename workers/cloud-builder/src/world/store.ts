@@ -208,7 +208,6 @@ const sameWorldContent = (
 ): boolean =>
   existing.kind === incoming.kind &&
   existing.mode === incoming.mode &&
-  // A file or link whose time alone changed is kept; within 1 ms is float rounding on the container's side.
   (existing.kind === "dir" ||
     incoming.mtime === undefined ||
     Math.abs(existing.mtime - incoming.mtime) <= 1) &&
@@ -719,7 +718,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return row.total;
   }
 
-  /** The world's own bytes, which its quota covers: everything but the tasks' saves, which each have their own. */
   private nonSaveStoredBytes(forkId = "shared"): number {
     const saves = this.sql
       .exec<{ total: number }>(
@@ -1176,7 +1174,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     if (!row) return null;
     if (row.kind !== "file" || !row.blob_sha256)
       throw new Error(`Path is not a file: ${path}`);
-    // A read pinned to one version finds nothing once the file holds another.
     if (options.sha256 !== undefined && row.blob_sha256 !== options.sha256) return null;
     if (
       options.offset !== undefined &&
@@ -1595,7 +1592,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     ) {
       this.earliestPinExpiryCache = expiresAt;
     } else if (this.earliestPinExpiryCache !== undefined) {
-      // An existing pin's expiry may have been extended; re-query lazily next time.
       this.earliestPinExpiryCache = undefined;
     }
   }
@@ -1626,7 +1622,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       }
       const stored = this.blobRow(expectedSha256);
       if (!stored && this.sql.databaseSize + size > WORLD_DATABASE_BUDGET_BYTES) {
-        // Small files live in the world's own database, which every task's saves share and the platform caps.
         throw new Error("world_quota_exceeded");
       }
       if (stored) {
@@ -1763,11 +1758,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
   }
 
-  /**
-   * Moves a blob staged chunk by chunk in `world_upload_parts` to R2 and records it. The bytes are hashed as they
-   * stream to R2, so what is recorded under `sha256` is exactly what was checked; a mismatch removes the object and
-   * returns what was received instead.
-   */
   private async commitStagedBlob(uploadId: string, sha256: string, size: number): Promise<string | null> {
     const r2Stream = new FixedLengthStream(size);
     const chunkCount = Math.ceil(size / WORLD_CHUNK_BYTES);
@@ -1807,18 +1797,15 @@ export class WorldSqlStore implements WorldToolFileApi {
         r2Key,
       );
       if (inserted.rowsWritten === 0) {
-        // Another overlapping upload won; clean up only this attempt's unique key.
         await this.bucket.delete(r2Key).catch(() => undefined);
       }
       return null;
     } catch (error) {
-      // Nothing indexes this attempt's key yet, so it goes with the failure.
       await this.bucket.delete(r2Key).catch(() => undefined);
       throw error;
     }
   }
 
-  /** Uploads whose last piece is being checked and stored; another piece for one waits for that outcome. */
   private readonly finalizingParts = new Set<string>();
 
   /**
@@ -1857,7 +1844,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
     const uploadId = `part:${sha256}:${size}`;
     if (this.finalizingParts.has(uploadId)) {
-      // Its last piece is being stored; the push that sent this one finds the blob stored when it asks again.
       await stream.cancel().catch(() => undefined);
       return null;
     }
@@ -1875,7 +1861,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       await stream.cancel().catch(() => undefined);
       throw new Error("world_quota_exceeded");
     }
-    // Recorded before the first chunk, so pieces of an upload cut off mid-way are always found and swept.
     this.sql.exec(
       "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
       `${UPLOAD_PART_META}${uploadId}`,
@@ -1907,7 +1892,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       this.sql.exec("DELETE FROM world_upload_parts WHERE upload_id = ?", uploadId);
       this.sql.exec("DELETE FROM world_meta WHERE key = ?", `${UPLOAD_PART_META}${uploadId}`);
     };
-    // One finalizer per upload: other pieces arriving meanwhile change nothing it reads.
     this.finalizingParts.add(uploadId);
     let mismatch: string | null;
     try {
@@ -1923,7 +1907,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return { sha256, accepted: true };
   }
 
-  /** Whether pieces of an unfinished upload are waiting, which keeps the sweep coming back for them. */
   hasBlobParts(): boolean {
     return (
       this.sql
@@ -1932,7 +1915,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     );
   }
 
-  /** Drops pieces of blobs whose upload stopped more than a day ago. */
   dropStaleBlobParts(): number {
     const cutoff = this.now() - 86_400_000;
     const stale = this.sql
@@ -1950,11 +1932,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return stale.length;
   }
 
-  /**
-   * Starts or resumes sending a large blob straight to R2 as a multipart upload. The bytes go from the Worker to R2;
-   * the world keeps only which upload is the blob's and the parts that landed, so a send cut off by a deploy or a
-   * restart picks up where it stopped. A blob the world already has is not sent again.
-   */
   async beginR2Upload(sha256: string, size: number, partBytes: number): Promise<WorldR2UploadState> {
     if (
       !/^[0-9a-f]{64}$/u.test(sha256) ||
@@ -1985,7 +1962,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     const upload = await this.bucket.createMultipartUpload(r2Key);
     const raced = this.r2UploadRow(sha256);
     if (raced || this.blobRow(sha256)) {
-      // Another start for the same blob finished while this one waited on R2; that one is the blob's upload.
       await upload.abort().catch(() => undefined);
       return this.beginR2Upload(sha256, size, partBytes);
     }
@@ -2001,7 +1977,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return { exists: false, parts: [] };
   }
 
-  /** Where a part of a blob being sent to R2 goes, or null when the blob has no upload under way. */
   r2UploadTarget(sha256: string): WorldR2UploadTarget | null {
     const row = this.r2UploadRow(sha256);
     if (!row) return null;
@@ -2014,7 +1989,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     };
   }
 
-  /** Records a part that landed in R2, so a resumed send skips it. False when that upload is no longer the blob's. */
   recordR2Part(sha256: string, uploadId: string, partNumber: number, etag: string): boolean {
     const row = this.r2UploadRow(sha256);
     if (!row || row.upload_id !== uploadId) return false;
@@ -2029,10 +2003,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return true;
   }
 
-  /**
-   * Indexes a blob whose multipart upload the Worker completed and checked against its hash. The blob stays pinned
-   * until the push that names it lands.
-   */
   async finishR2Upload(sha256: string, uploadId: string): Promise<boolean> {
     const row = this.r2UploadRow(sha256);
     if (!row || row.upload_id !== uploadId) return this.blobRow(sha256) !== null;
@@ -2048,7 +2018,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return true;
   }
 
-  /** Drops the upload of a blob whose completed bytes did not match its hash, so the next send starts over. */
   async discardR2Upload(sha256: string, uploadId: string): Promise<void> {
     const row = this.r2UploadRow(sha256);
     if (!row || row.upload_id !== uploadId) return;
@@ -2057,7 +2026,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     await this.abortR2Upload(row);
   }
 
-  /** Deletes R2 objects no blob row points at any more; one that fails stays queued for the next pass. */
   private async deleteR2Garbage(limit: number): Promise<void> {
     const keys = this.sql
       .exec<{ r2_key: string }>("SELECT r2_key FROM world_r2_garbage LIMIT ?", limit)
@@ -2077,7 +2045,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
   }
 
-  /** Whether a save landed, without applying anything: its sender lost every answer and asks before saving again. */
   pushReceiptLookup(pushId: string): { known: true; revision: number; previousRevision: number } | { known: false } {
     const receipt = this.pushReceipt(pushId);
     return receipt
@@ -2107,7 +2074,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     );
   }
 
-  /** A sender retries a save for about a minute; a day of receipts covers that with room to spare. */
   dropOldPushReceipts(): void {
     this.sql.exec("DELETE FROM world_push_receipts WHERE created_at < ?", this.now() - 86_400_000);
   }
@@ -2128,8 +2094,6 @@ export class WorldSqlStore implements WorldToolFileApi {
         this.now() - WORLD_R2_UPLOAD_TTL_MS,
       )
       .toArray();
-    // Retired in one step before any wait: a finish arriving meanwhile finds no upload and indexes nothing. The upload
-    // may have completed unindexed, so its object is queued for deletion unless the blob is indexed at that key.
     for (const row of stale) {
       this.sql.exec("DELETE FROM world_r2_uploads WHERE sha256 = ? AND upload_id = ?", row.sha256, row.upload_id);
       if (this.blobRow(row.sha256)?.r2_key !== row.r2_key) {
@@ -2236,7 +2200,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return this.indexedRangeRows(manifestId, cursor, null, limit);
   }
 
-  /** The path ranges a view's export reads: Stella's core, then the task's save. */
   viewTarRanges(view: WorldView): Array<{ from: string; to: string | null }> {
     // `.stella` sorts before `.stella/…`; the core range covers both, and everything else in it falls outside the view.
     const ranges = [{ from: ".stellA", to: ".stella0" }];
@@ -2409,7 +2372,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       existing.scrubbed === 0 &&
       existing.manifest_id === currentParentId
     ) {
-      // Live matches its unscrubbed direct parent (e.g. cold wake or edit-and-revert within turn).
       this.sql.exec(
         "DELETE FROM world_dirents WHERE manifest_id = ?",
         manifestId,
@@ -2441,8 +2403,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       this.markGcDirty();
     } else {
       if (existing) {
-        // Never overwrite/dedup against a scrubbed historical manifest (prevents wipe resurrection)
-        // or an older non-parent ancestor (prevents branch orphaning on A->B->A reverts).
         manifestId = sha256StringHexSync(
           JSON.stringify([forkId, "rev", revision, currentParentId, baseManifestId]),
         );
@@ -2671,7 +2631,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       entries: WorldListingEntry[];
       deleted: string[];
       baseRevision?: number;
-      /** One save's id, the same on each retry: a save already applied answers as it did then and is not applied again. */
       pushId?: string;
     },
     view?: WorldView,
@@ -2682,7 +2641,6 @@ export class WorldSqlStore implements WorldToolFileApi {
   }> {
     const receipt = pushed.pushId ? this.pushReceipt(pushed.pushId) : null;
     if (receipt) {
-      // Its answer was lost and the sender asked again; applying it again could undo what others saved since.
       return { missingBlobs: [], revision: receipt.revision, previousRevision: receipt.previous_revision };
     }
     const input = view ? this.storedViewChanges(pushed, view) : pushed;
@@ -2753,7 +2711,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     }
     const deletedRows = new Map<string, EntryRow | null>();
     if (fileEntries.length > 0) {
-      // A save's bytes count against that save's quota, everything else against the world's own.
       const saveRoot = view?.key ? `${savePrefix(view.key)}/` : null;
       let saveDelta = 0;
       let worldDelta = 0;
@@ -2813,7 +2770,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       }
       this.unpinBlobs(unpinShas);
     });
-    // Written with the change itself (no I/O between them), so a save is applied and remembered together.
     this.recordPushReceipt(pushed.pushId, mutation.revision, previousRevision);
     if (view?.key) this.touchSave(view.key);
     return { missingBlobs: [], revision: mutation.revision, previousRevision };
@@ -2844,7 +2800,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     };
   }
 
-  /** The entries directly inside `path` (the root for ""), by name, a page at a time after `after`. */
   children(input: string, limit = 10_000, after = ""): WorldEntry[] {
     const path = normalizeWorldPath(input, { allowRoot: true });
     return this.sql
@@ -2864,7 +2819,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       .map(rowEntry);
   }
 
-  /** Marks a save as used now: an expiry counts from its last save or read. Written at most once an hour. */
   touchSave(key: string): void {
     if (!key) return;
     const now = this.now();
@@ -2878,7 +2832,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     );
   }
 
-  /** Every task's save with when it was last saved or read; a save never touched counts from now. */
   saves(): Array<{ key: string; accessedAt: number; bytes: number }> {
     const manifest = this.liveManifest();
     const access = new Map(
@@ -2914,7 +2867,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     });
   }
 
-  /** Removes every save not saved or read within `maxAgeMs`; returns the keys removed. */
   async expireSaves(maxAgeMs: number): Promise<string[]> {
     const cutoff = this.now() - maxAgeMs;
     const expired = this.saves().filter((save) => save.accessedAt < cutoff);
@@ -2922,7 +2874,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     for (const save of expired) {
       try {
         await this.remove(savePrefix(save.key), { recursive: true });
-        // Earlier checkpoints of the world still name the save's files; dropping them lets their bytes go too.
         this.purgeHistory([savePrefix(save.key)]);
       } catch {
         continue;
@@ -2934,12 +2885,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return removed;
   }
 
-  /**
-   * Before saves, every task's work stayed in the world itself and came back to every container. That workspace
-   * becomes one earlier save, `.saves/before-<date>/`, kept and expiring like any other; only the core stays where
-   * it was. Anything written outside the core later (a turn that began before the change and saved after it) moves
-   * to a save of its own the next time this runs.
-   */
   async moveLegacyWorkspaceToSave(): Promise<string | null> {
     const done = this.sql
       .exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", LEGACY_SAVE_META)
@@ -3396,7 +3341,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return prefetched;
   }
 
-  /** Where a blob's bytes are: an R2 object the Worker can read in ranges itself, or this database. */
   blobLocation(sha256: string): { size: number; r2Key?: string } | null {
     if (!/^[0-9a-f]{64}$/u.test(sha256)) return null;
     const blob = this.blobRow(sha256);
@@ -3404,11 +3348,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     return blob.storage === "r2" ? { size: blob.size, r2Key: this.blobR2Key(blob) } : { size: blob.size };
   }
 
-  /**
-   * With `deferR2`, files stored in R2 are left out of the archive and listed instead in a last entry,
-   * `WORLD_DEFERRED_LIST_PATH` (path, sha256, size, mode, mtime each), for the container to fetch in parallel ranges
-   * straight from R2: the archive stays small and quick, and large files no longer pass one by one through here.
-   */
   exportTar(manifestId?: string, view?: WorldView, options: { deferR2?: boolean } = {}): {
     manifestId: string;
     revision: number;
@@ -3737,9 +3676,6 @@ export class WorldSqlStore implements WorldToolFileApi {
         limit,
       )
       .toArray();
-    // Every unused blob leaves the index in one step with no wait in it, its own R2 object queued for deletion. A save
-    // that names one of them meanwhile finds it missing and stores it again under a new key, so no delete below can
-    // take bytes that something now points at.
     const scopePrefix = this.scopedR2Prefix();
     for (const blob of blobs) {
       if (blob.storage === "r2" && blob.r2_key !== null && blob.r2_key.startsWith(scopePrefix)) {

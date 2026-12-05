@@ -272,7 +272,6 @@ const billingCredit = async (request: Request, env: AdminEnv): Promise<Response>
   return json({ granted, access: await owner.gate.billingAccess() });
 };
 
-/** Gives an account its own free allowance when its computer's went to another account (free-computer.ts). */
 const billingFreeComputer = async (request: Request, env: AdminEnv): Promise<Response> => {
   const body = await readBody(request);
   const ownerId = ownerIdOf(body?.ownerId);
@@ -415,7 +414,6 @@ const testAccountSession = async (request: Request, env: AdminEnv): Promise<Resp
   });
 };
 
-/** Dev test accounts only: the owner store's cloud Claude logins, with no token, and fixtures to prove renewal. */
 const claudeCloudLoginsRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
   const { testAccountsEnabled } = await import("../auth/auth.js");
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
@@ -447,11 +445,6 @@ const claudeCloudLoginsRoute = async (request: Request, env: AdminEnv): Promise<
   return response instanceof Response ? response : json(response);
 };
 
-/**
- * Dev test accounts only: make the model gateway fail or reorder this owner's managed upstreams
- * (`value` in the gateway's `x-stella-test-upstreams` form, e.g. `fail=openrouter:429` or
- * `or=bogus/fp8,deepinfra/fp8`) for `ttlMs`, desktop and cloud turns alike. Empty `value` clears it.
- */
 const upstreamFaultsRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
   const { testAccountsEnabled } = await import("../auth/auth.js");
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
@@ -480,8 +473,6 @@ const conversationRestart = async (request: Request, env: AdminEnv): Promise<Res
   return json(await env.ORCHESTRATOR_SESSIONS.getByName(conversationId).restartForVerification());
 };
 
-// A task's session restarts as on a deploy or a platform reset, its running executor kept:
-// what proves a task's tools and report survive one.
 const sessionRestart = async (request: Request, env: AdminEnv): Promise<Response> => {
   const { testAccountsEnabled } = await import("../auth/auth.js");
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });

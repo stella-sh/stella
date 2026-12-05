@@ -76,20 +76,12 @@ const INLINE_RESULT_LIMIT_BYTES = 262_144;
 
 const DAEMON_STDERR_EXCERPT_CHARS = 400;
 
-// Per-workspace bridge lane: independent calls run side by side up to this
-// many; more wait in arrival order, each for at most BRIDGE_QUEUE_WAIT_MS.
 const BRIDGE_PARALLEL_EXCHANGES = 8;
 const BRIDGE_QUEUED_EXCHANGES = 64;
 const BRIDGE_QUEUE_WAIT_MS = 10 * 60_000;
-// How long quiesce lets calls already admitted finish before it asks the
-// workspace to cancel them; the workspace then waits for them to settle.
 const BRIDGE_FENCE_WAIT_MS = 60_000;
-// How long, after the workspace answers quiesce, the admitted calls' own
-// exchanges get to come back before the lease counts as not drained.
 const BRIDGE_SETTLE_WAIT_MS = 10_000;
 
-// Waits before asking the workspace again about a call whose exchange broke: about a minute in all, enough for a
-// sandbox Durable Object to come back after a deploy.
 const EXCHANGE_RECOVERY_WAITS_MS = [250, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const;
 
 const EXCHANGE_PROBE_TIMEOUT_MS = 15_000;
@@ -267,8 +259,6 @@ export const createAgentSandboxAttachment = (
   let daemonDirectory: string | undefined;
   let httpBridge: Readonly<{ port: number; token: string }> | undefined;
   let daemonLossReported = false;
-  // Set once the daemon stops answering. The lease is then unhealthy: later
-  // calls throw so the runtime replaces the lease instead of reusing it.
   let daemonLost = false;
 
   const requireSession = (): ExecutionSession => {
@@ -280,8 +270,6 @@ export const createAgentSandboxAttachment = (
     return attached;
   };
 
-  // Each exchange has its own files; the lane bounds how many run and wait
-  // at once on this workspace, and quiesce fences it.
   const lane = createBridgeLane({
     parallel: BRIDGE_PARALLEL_EXCHANGES,
     queued: BRIDGE_QUEUED_EXCHANGES,
@@ -390,8 +378,6 @@ export const createAgentSandboxAttachment = (
     const paths = daemonDirectory
       ? attachedToolPathsForDirectory(daemonDirectory)
       : undefined;
-    // The error text alone can't tell a dead bridge from a tool error that
-    // mentions ENOENT; the daemon's process and its socket decide.
     const status = await bounded(daemon?.getStatus?.(), "unknown");
     const socketGone = paths
       ? await (attached?.exec(`test -S ${quoted([paths.socket])}`) ??
@@ -500,10 +486,6 @@ export const createAgentSandboxAttachment = (
     error,
   });
 
-  // Quiesce is clean only when no admitted call can still change the
-  // workspace: the lane is closed and empty, and the workspace confirms every
-  // call it admitted settled before it synced back. Anything else answers
-  // "unsettled", which keeps the lease from being kept or reused.
   const quiesce = async (args: {
     turnId: string;
     attemptGeneration: number;
@@ -672,7 +654,6 @@ export const createAgentSandboxAttachment = (
           deps.context.assertActive();
           if (daemonLost) return null;
           try {
-            // A resume is answered at once from the call's record, so a probe that hangs is a broken connection.
             const response = parseAttachedToolResponse(
               await roundTrip(resumed, { timeoutMs: EXCHANGE_PROBE_TIMEOUT_MS }),
             );
@@ -700,7 +681,6 @@ export const createAgentSandboxAttachment = (
       try {
         leave = await lane.enter();
       } catch (error) {
-        // Refused before it reached the workspace: nothing ran.
         if (error instanceof BridgeLaneRefusedError) return failed(error.message);
         throw error;
       }
@@ -711,10 +691,6 @@ export const createAgentSandboxAttachment = (
         } catch (error) {
           deps.context.assertActive();
           if (daemonLost) throw error;
-          // The exchange broke (the sandbox's Durable Object restarting under a deploy, a dropped connection) but the
-          // call may be running in the workspace. Ask the daemon about this exact call again, as a resume so it is
-          // never started a second time: it answers with the result, "pending" while it still runs (the caller joins
-          // it), or that it never ran.
           const recovered = await recoverExchange(request);
           if (recovered) {
             deps.emitEvent?.("attached_exchange_recovered", {
@@ -722,11 +698,8 @@ export const createAgentSandboxAttachment = (
               status: recovered.status,
               error: error instanceof Error ? error.message : String(error),
             });
-            // Checked below like any answer: matching call, and whether the daemon is gone.
             response = recovered;
           } else {
-            // The request may have reached the daemon; never report success or
-            // re-run it, and keep the lease for sibling calls.
             deps.emitEvent?.("attached_exchange_unverified", {
               toolCallId: request.toolCallId,
               error: error instanceof Error ? error.message : String(error),

@@ -123,7 +123,6 @@ export type SandboxDestroyDebt = Readonly<{
   attemptCount: number;
   nextAttemptAt: number;
   lastAttemptAt?: number;
-  /** Whether the world keeps the container's checkpoint. Fixed by the destroy that created the debt, whatever later replays it. */
   keepSnapshot: boolean;
 }>;
 
@@ -207,7 +206,6 @@ export const parseSandboxDestroyDebt = (
     ...(value.lastAttemptAt === undefined
       ? {}
       : { lastAttemptAt: value.lastAttemptAt as number }),
-    // Debts written before the disposition was stored came from resize destroys, which keep the checkpoint.
     keepSnapshot: value.keepSnapshot !== false,
   };
 };

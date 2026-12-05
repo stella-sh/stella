@@ -3,10 +3,6 @@ export const EXACT_TURN_CANCELLATIONS_KEY =
 
 const MAX_PENDING_EXACT_TURN_CANCELLATIONS = 128;
 const MAX_ACKNOWLEDGED_EXACT_TURN_CANCELLATIONS = 128;
-/**
- * How long a pending Stop for a turn this object doesn't hold is kept. A Stop for a turn it still
- * holds (queued behind a computer's long turn, say) is kept until that turn is gone, however long.
- */
 const PENDING_EXACT_TURN_CANCELLATION_TTL_MS = 3_600_000;
 
 export type ExactTurnCancellationRequest = {
@@ -121,11 +117,6 @@ const boundedLedger = (
 };
 
 export class ExactTurnCancellationLedger {
-  /**
-   * `holdsTurn`: whether the object still holds this turn as work to do (queued, not yet run). A
-   * pending Stop for such a turn is its cancellation and lives as long as it does: an hour passing,
-   * and another Stop's write, never drop it while the turn can still start.
-   */
   constructor(
     private readonly storage: ExactTurnCancellationStorage,
     private readonly holdsTurn?: (turnId: string) => Promise<boolean>,
@@ -137,7 +128,6 @@ export class ExactTurnCancellationLedger {
     );
   }
 
-  /** The past-TTL pending Stops whose turns are still held: they stay. */
   private async heldTargets(
     entries: readonly ExactTurnCancellation[],
     now: number,

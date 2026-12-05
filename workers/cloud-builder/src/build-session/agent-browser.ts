@@ -86,7 +86,6 @@ const HANDOFF_RESULTS: ReadonlySet<string> = new Set<CloudBrowserHandoffResult>(
 
 export const serveAgentBrowserRequest = async (
   env: AgentBrowserEnv,
-  /** The turn's own storage, whose watchdog a handoff extends; a Pi conversation's run waits on its call instead. */
   storage: DurableObjectStorage | undefined,
   turn: AgentBrowserTurn,
   body: Record<string, unknown>,

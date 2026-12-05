@@ -277,7 +277,6 @@ import {
 } from "./owner-gate/support.js";
 import { OwnerGateCloudDispatch } from "./owner-gate/cloud-dispatch.js";
 
-/** Marks a canceled record that only holds a withdrawn send's idempotency key. */
 const WITHDRAWN_KEY_FINGERPRINT = "withdrawn-key";
 
 export type {
@@ -348,10 +347,8 @@ type AgentStartAllocation = {
   createdAt: number;
 };
 
-/** How long a mint waits for the gateway to close the device's previous capability. */
 const CLOSE_CAPABILITY_TIMEOUT_MS = 2_000;
 
-/** The most rows storageReport counts in one table without rowids, or groups of the job queue. */
 const STORAGE_REPORT_COUNT_CAP = 2_000;
 
 export class OwnerGate extends OwnerGateCloudDispatch {
@@ -361,7 +358,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
   private lastAgentSpareClaimPrunedAt = 0;
   private agentSpareWokenAt: { sandboxId: string; at: number } | undefined;
 
-  /** Runs `work` after any earlier work for the same holder in this object has finished. */
   private async serialByHolder<T>(holder: string, work: () => Promise<T>): Promise<T> {
     if (!holder) return await work();
     const before = this.holderTurns.get(holder) ?? Promise.resolve();
@@ -492,9 +488,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     name: string;
     args: unknown;
     caller: OwnerCaller;
-    /** The HTTP client's `x-stella-capabilities`; absent when another part of the cloud calls on the owner's behalf. */
     capabilities?: string[];
-    /** Which kind of app made the request (`requestPlatform`), for usage records. */
     platform?: CostPlatform;
   }): Promise<RpcResponse> {
     await this.ensureTestClaude();
@@ -597,17 +591,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return this.sessionRevocations();
   }
 
-  /**
-   * Size figures for an admin, cheap enough for the live owner DO of the largest owner: total size from SQLite's page
-   * count, rows per table as a rowid span (two b-tree seeks; deletions make it an upper bound) or, for a table without
-   * rowids, a count that stops at STORAGE_REPORT_COUNT_CAP. No `dbstat` and no full-table COUNT: on Dec 4 those ran
-   * 72.7 s over 4.48M rows on Rahul's owner and 503'd it for two minutes.
-   */
   async storageReport(): Promise<{
     databaseBytes: number;
     tables: Array<{ name: string; rows: number; rowsExact: boolean }>;
     jobs: Array<{ kind: string; count: number; nextRunAt: number }>;
-    /** The job summary covers only the STORAGE_REPORT_COUNT_CAP soonest jobs. */
     jobsCapped: boolean;
     alarmAt: number | null;
   }> {
@@ -641,7 +628,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return { name, rows: counted, rowsExact: counted <= STORAGE_REPORT_COUNT_CAP };
     });
     tables.sort((a, b) => b.rows - a.rows);
-    // Bounded too: a job backlog can grow, so only its first STORAGE_REPORT_COUNT_CAP rows by run time are grouped.
     const jobs = sql
       .exec<{ kind: string; count: number; next_run_at: number }>(
         `SELECT kind, COUNT(*) AS count, MIN(run_at) AS next_run_at
@@ -756,8 +742,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const response = await run();
     if (!response.ok && isUnknownOperation(response.error)) await this.#restartOnNewerCode(name);
-    // The alarm just set stays as the fallback: it is never less than a second away, and an event is worth less
-    // the longer it waits.
     await this.flushScheduledJobs(name, Date.now());
     return response;
   }
@@ -853,9 +837,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (!admission.ok) return admission;
     const { ownerGeneration, identityLevel } = admission.body;
     if (!paying) {
-      // Free's allowance is the computer's: settled before the grant is sized
-      // from it. An undecided account whose claim can't be made now is asked
-      // to retry rather than given an allowance unsettled.
       try {
         await this.billingWrite((ctx) =>
           settleFreeComputer(ctx, {
@@ -880,9 +861,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         Math.ceil(GATEWAY_SESSION_CAPABILITY_TTL_MS / 1000)) *
       1000;
     const holder = request.deviceKeyHash;
-    // One device's mints take turns, so each closes the capability the one
-    // before it granted; run side by side, both would close only the older one
-    // and leave each other's open.
     const grant = await this.serialByHolder(holder, async () => {
       const replaced = await this.closeReplacedCapabilities(holder, ownerGeneration, now);
       return await this.billingWrite((ctx) => {
@@ -926,11 +904,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /**
-   * Closes the capabilities this device was given before, at the gateway, so
-   * their unspent grants can be released for the one being minted. A grant
-   * the gateway didn't confirm closed keeps its reservation.
-   */
   private async closeReplacedCapabilities(
     holder: string,
     generation: string,
@@ -1115,7 +1088,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return readFreeComputer(this.ownerStore().context(null).db);
   }
 
-  /** Support: gives this account its own free allowance even though its computer's went to another account. */
   async grantFreeComputer(actor: string): Promise<void> {
     await this.billingWrite((ctx) => grantFreeComputer(ctx, actor));
   }
@@ -1646,7 +1618,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   async acquireAgentContainer(input: {
     sandboxId: string;
-    /** The attempt (its sandbox session) taking the container; a release names it to drop only its own hold. */
     holder?: string;
     now?: number;
   }): Promise<{ ok: boolean; running: number }> {
@@ -1679,8 +1650,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       now,
       input.holder?.trim() || null,
     );
-    // A task starting (a new hold, or a new attempt taking one over) is recent task use; a renewal of the same hold
-    // while a long task runs is not.
     if (!held || (heldBy.holder ?? null) !== (input.holder?.trim() || null)) {
       this.ctx.storage.kv.put(AGENT_CONTAINER_USED_KEY, now);
     }
@@ -1691,11 +1660,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /**
-   * Drops a container's hold. With a `holder`, only that attempt's own: a later attempt on the same sandbox took the
-   * hold over, and an earlier attempt's late release (as the sandbox ignores one for an older session) leaves it, so
-   * the live container stays counted and in the purge inventory.
-   */
   async releaseAgentContainer(input: { sandboxId: string; holder?: string }): Promise<void> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
@@ -1708,7 +1672,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           holder,
         ).rowsWritten
       : this.ctx.storage.sql.exec(`DELETE FROM agent_containers WHERE sandbox_id = ?`, sandboxId).rowsWritten;
-    // A task ending counts as recent task use too, so a long task's owner keeps a spare for the follow-up it prompts.
     if (released > 0) this.ctx.storage.kv.put(AGENT_CONTAINER_USED_KEY, Date.now());
   }
 
@@ -1722,10 +1685,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return spare && !held.includes(spare) ? [...held, spare] : held;
   }
 
-  /**
-   * The one rule for which work may take the owner's spare: spares on, a first attempt at the spare's (default) size,
-   * in the world the spare booted into. That is the owner's own; a Slack crew's work never gets the owner's files.
-   */
   private spareFits(input: Pick<SpareClaimRequest, "conversationId" | "size" | "attempt">): boolean {
     return (
       this.env.AGENT_SPARES === "1" &&
@@ -1735,11 +1694,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     );
   }
 
-  /**
-   * Takes the owner's ready spare for work starting now, when it fits, and with `refill` keeps the next one booting:
-   * booting a new one takes 7-20 s, longer than the model takes to start a task, while waking a booted one takes about
-   * a second. The claim names this one handout, so only its claimer can give the spare back.
-   */
   async claimSpare(input: SpareClaimRequest & { now?: number }): Promise<AgentSpareClaim | null> {
     this.ensureSchema();
     const claimed = await this.claimFromPool(input, input.now ?? Date.now());
@@ -1760,10 +1714,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return claimed;
   }
 
-  /**
-   * Keeps the owner's spare booting or awake, ahead of a task the user may be about to start. `eligible: false` for an
-   * owner who may not have one, so the caller stops asking for a while.
-   */
   async warmSpare(input: { purpose: SparePurpose; trigger: SpareTrigger }): Promise<{ eligible: boolean }> {
     this.ensureSchema();
     return { eligible: await this.refillSpare(input.purpose, input.trigger) };
@@ -1773,15 +1723,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     this.ctx.waitUntil(this.refillSpare(purpose, trigger).catch(() => false));
   }
 
-  /**
-   * Names the owner's spare and has its boot (or keepalive) run in the spare thread's build session, which the spare
-   * warms anyway. False for an owner who may not have one.
-   */
   private async refillSpare(purpose: SparePurpose, trigger: SpareTrigger): Promise<boolean> {
     const spare = await this.reserveSpare();
     if (!spare) return false;
-    // Another boot is already under way for this spare (within the unready time limit), or it was booted or woken
-    // within the last minute: it stays awake for minutes after each.
     if (spare.existing && !spare.ready) return true;
     const now = Date.now();
     const woken = this.agentSpareWokenAt;
@@ -1799,7 +1743,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         body: JSON.stringify({ ownerId: this.ownerId(), purpose, trigger, spare } satisfies AgentSpareBoot),
       })
       .catch((error: unknown) => {
-        // The unready reservation lapses after its time limit, so the next ask boots one again.
         log("error", "agent_spare_boot_unsent", { purpose, trigger, message: error instanceof Error ? error.message : String(error) });
         return null;
       });
@@ -1807,12 +1750,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return true;
   }
 
-  /**
-   * Names the owner's one spare agent container: the one already named, else a new one. Null for an owner whose plan
-   * has no cloud containers, on a server that allows only one agent container at a time, or whose last cloud task is
-   * older than AGENT_SPARE_RECENT_USE_MS: chat turns, typing and the chat's own container never make an owner
-   * eligible.
-   */
   private async reserveSpare(): Promise<ReservedAgentSpare | null> {
     if (this.env.AGENT_SPARES !== "1") return null;
     if (containerCapsEnabled(this.env) && cloudAgentCaps(this.env).maxConcurrent === 1) return null;
@@ -1882,7 +1819,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         }
       }
     } catch {}
-    // Re-checked after the awaits, so a concurrent reserve or ready mark is never overwritten by a slower caller.
     const latest = named();
     if (latest) return latest;
     const threadId = newAgentThreadId();
@@ -1897,7 +1833,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /** Keeps the booting spare's reservation inside its unready time limit; false once another took its place. */
   async renewAgentSpare(input: { sandboxId: string; now?: number }): Promise<boolean> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
@@ -1937,10 +1872,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return true;
   }
 
-  /**
-   * Hands out the owner's ready spare once. With a holder, the container slot is taken in the same step and the claim
-   * is final; otherwise the claimer confirms it once its work runs there, or returns it.
-   */
   private async takeSpare(
     input: Pick<SpareClaimRequest, "holder">,
     now: number,
@@ -1950,13 +1881,11 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const current = kv.get<AgentSpare>(AGENT_SPARE_KEY);
     if (!current) return null;
     if (current.readyAt === undefined) {
-      // A spare that never got ready within its time limit was abandoned mid-boot.
       if (now - current.reservedAt > AGENT_SPARE_UNREADY_TTL_MS) kv.delete(AGENT_SPARE_KEY);
       return null;
     }
     let slotAcquired = false;
     if (input.holder) {
-      // Only a pi task claims with a holder: the next spare need not pre-boot a Claude Code child's keeper.
       kv.delete(AGENT_SPARE_CLAUDE_CHILD_KEY);
       const slot = await this.acquireAgentContainer({
         sandboxId: current.sandboxId,
@@ -1983,11 +1912,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     };
   }
 
-  /**
-   * Gives back a claimed spare its claimer did not use. It is the owner's spare again unless a newer one was reserved
-   * meanwhile; then nobody holds it and the gate stops it ("displaced"). A claim this gate doesn't know is
-   * "unrecognized": its container may be in use, so it is never stopped. A replayed return answers as the first did, and a replayed "displaced" tries the stop again.
-   */
   async returnSpare(input: AgentSpareClaim & { now?: number }): Promise<AgentSpareReturnDisposition> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
@@ -1999,7 +1923,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const record = kv.get<AgentSpareClaimRecord>(key);
     if (!record || record.sandboxId !== sandboxId) return "unrecognized";
     if (record.disposition) {
-      // The first answer's stop may never have run (the gate reset after saving it), so a replay tries it again.
       if (record.disposition === "displaced") await this.stopDisplacedSpare(sandboxId);
       return record.disposition;
     }
@@ -2022,7 +1945,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return disposition;
   }
 
-  /** Stops a returned spare nobody holds; stopping one already stopped does nothing. */
   private async stopDisplacedSpare(sandboxId: string): Promise<void> {
     if (!this.env.Sandbox) return;
     await sandboxClient(this.env.Sandbox, sandboxId, { size: initialInstanceSize({}), workload: "world" })
@@ -2035,10 +1957,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       });
   }
 
-  /**
-   * Marks a claimed spare as durably adopted by a live thread/turn so no late or ambiguous
-   * rollback can ever re-advertise it in AGENT_SPARE_KEY or return "displaced" to destroy it.
-   */
   async confirmSpare(input: AgentSpareClaim): Promise<boolean> {
     this.ensureSchema();
     const sandboxId = input.sandboxId?.trim() ?? "";
@@ -2055,14 +1973,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     } satisfies AgentSpareClaimRecord);
     return true;
   }
-  /**
-   * Single-RPC fast path for starting a child agent turn: combines OwnerGate admission,
-   * ready-spare claim (with optional pre-warmed BuildSession threadId), container slot
-   * acquisition, fence lease registration, and in-process child context reads.
-   *
-   * Persists the first allocation by exact turn identity so retries reuse the same thread,
-   * spare, container slot, and fence lease without allocating or leaking new resources.
-   */
   async admitAgentStart(
     input: OwnerGateAdmitAgentStartInput,
   ): Promise<OwnerGateAdmitAgentStartResult> {
@@ -2145,7 +2055,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         existing.conversationId !== input.conversationId ||
         existing.attemptGeneration !== attemptGeneration
       ) {
-        // Never allocate a second spare, container slot, or fence lease on a replayed admission.
         return {
           ok: true,
           snapshot,
@@ -2166,7 +2075,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     } else {
       worldMemoryEmpty = this.isWorldMemoryEmpty();
       slotHolder = agentTurnSessionId(turnId);
-      // Only a first attempt takes the spare or its container's slot here; a retry's build session does that itself.
       spareAttemptedByCaller = attemptGeneration === 1;
       spareClaim = spareAttemptedByCaller
         ? ((await this.claimFromPool(
@@ -2579,11 +2487,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
   }
 
-  /**
-   * A computer refreshes its sign-in on its open presence connection, so the 15-minute token never makes it hang up
-   * and redial (which showed it offline for a moment every quarter hour). A rejected token closes the connection,
-   * and the computer reconnects with a fresh ticket as before.
-   */
   private async reauthenticatePresence(
     socket: WebSocket,
     attachment: PresenceAttachment,
@@ -2644,7 +2547,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     }
     const attachment = this.attachment(socket);
     if (attachment?.phase === "connected") {
-      // The computer said it is restarting (an update): it stays online as updating, bounded, rather than offline.
       await this.markDisconnected(socket, attachment, now, {
         code,
         restarting: code === DEVICE_PRESENCE_RESTART_CLOSE_CODE,
@@ -3031,8 +2933,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         response: { protocol: PLACEMENT_PROTOCOL, dispatch: dispatchSummary(withdrawn), replayed: true },
       };
     }
-    // Another submit under this key may have landed while this one awaited: it answers for both, so a
-    // caller that resends after a lost answer never gets a refusal for work that was placed.
     const landed = this.ctx.storage.sql
       .exec<DispatchRow>(
         `SELECT * FROM dispatches WHERE idempotency_key = ?`,
@@ -3191,7 +3091,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (dispatch) await this.dispatchStatus(dispatch.dispatch_id);
   }
 
-  /** The dispatch submitted under this idempotency key, if any (dispatches are kept for good). */
   async placementByKey(idempotencyKey: string): Promise<ReturnType<typeof dispatchSummary> | null> {
     this.ensureSchema();
     const row = this.ctx.storage.sql
@@ -3365,10 +3264,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return await acknowledged;
   }
 
-  /**
-   * The dispatch stored under a send's idempotency key, or, when none is, a canceled record holding the key so a
-   * submit that arrives later replays as canceled instead of running.
-   */
   async withdrawDispatchKey(
     input: OwnerGateWithdrawKeyInput,
   ): Promise<OwnerGateStatusResult> {

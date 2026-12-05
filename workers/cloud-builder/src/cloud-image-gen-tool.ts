@@ -8,7 +8,6 @@ import type { ReplayableAgentTool } from "./tool-replay.js";
 export const CLOUD_IMAGE_GEN_TOOL_NAME = "image_gen";
 
 const MAX_REFERENCE_ITEMS = 4;
-/** Images up to this go to the drive inline; larger ones stream from storage. */
 const INLINE_LIMIT_BYTES = 8 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const DRIVE_OUTPUT_PREFIX = "images";
@@ -229,7 +228,6 @@ export const createCloudImageGenTool = (
         : [];
     const imageUrls = [...referenceUrls, ...driveReferenceUrls];
     const request = stellaImageRequest({ prompt, aspectRatio, size: requestedSize, quality, imageUrls });
-    // Drive references by path: their signed URLs change every signing bucket.
     const requestIdentity = stellaImageRequest({
       prompt,
       aspectRatio,

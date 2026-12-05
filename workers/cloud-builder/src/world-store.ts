@@ -25,7 +25,6 @@ const slotKey = (key: string, slot: DiskClass): string =>
 
 const sandboxKey = (key: string, slot: DiskClass, sandbox: string): string => `${slotKey(key, slot)}@${sandbox}`;
 
-/** Cloud apps are retired: drop the releases, source copies, build attempts and previews they kept in this world. */
 const dropRetiredAppReleases = (storage: DurableObjectStorage): void => {
   let dropped = 0;
   for (;;) {
@@ -57,7 +56,6 @@ export class WorldStore extends DurableObject<Env> {
 
   #legacyMoved = false;
 
-  /** Runs before anything reads or writes through a view, so a view never sees the workspace from before saves. */
   async #viewReady(view: WorldView | undefined): Promise<void> {
     if (!view || this.#legacyMoved) return;
     await this.ctx.blockConcurrencyWhile(async () => {
@@ -67,7 +65,6 @@ export class WorldStore extends DurableObject<Env> {
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
   }
 
-  /** The tasks' saves, newest use first. */
   async saves() {
     await this.#viewReady({ key: "" });
     return this.world.saves().sort((left, right) => right.accessedAt - left.accessedAt);
@@ -140,7 +137,6 @@ export class WorldStore extends DurableObject<Env> {
     stream: ReadableStream<Uint8Array>,
     input: { sha256: string; size: number; offset: number; length: number },
   ) {
-    // Armed before any piece lands, so pieces of an upload that never finishes are swept.
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
     const outcome = await this.world.putBlobPart(stream, input);
     if (outcome) await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
@@ -148,7 +144,6 @@ export class WorldStore extends DurableObject<Env> {
   }
 
   async beginR2Upload(input: { sha256: string; size: number; partBytes: number }) {
-    // Armed before any part lands, so an upload that never finishes is abandoned by the sweep.
     await this.scheduleGcAlarm(Date.now() + SAVES_SWEEP_EVERY_MS);
     const state = await this.world.beginR2Upload(input.sha256, input.size, input.partBytes);
     if (state.exists) await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
@@ -236,11 +231,6 @@ export class WorldStore extends DurableObject<Env> {
     return this.world.head();
   }
 
-  /**
-   * Container snapshots and installed-dependency backups belong to the sandbox that took them, which is one task's
-   * (an agent thread keeps its sandbox) or the orchestrator's own: a new task boots clean from the image instead of
-   * from another task's disk. Keys from before this (no sandbox) are never restored and expire with the rest.
-   */
   containerSnapshot(slot: DiskClass, sandbox: string): ContainerSnapshot | null {
     return this.ctx.storage.kv.get<ContainerSnapshot>(sandboxKey(CONTAINER_SNAPSHOT_KEY, slot, sandbox)) ?? null;
   }
@@ -263,7 +253,6 @@ export class WorldStore extends DurableObject<Env> {
     }
   }
 
-  // A 20 GB container restores the 12 GB one's backup (it fits) until it has saved one of its own.
   dependencyBackup(slot: DiskClass, sandbox: string): StoredDependencyBackup | null {
     return (
       this.#dependencyBackupIn(slot, sandbox) ??
@@ -375,7 +364,6 @@ export class WorldStore extends DurableObject<Env> {
     }
   }
 
-  /** Expired saves go, and with them the container snapshots and installed-dependency backups no task used since. */
   async #sweepSaves(now: number): Promise<void> {
     const maxAgeMs = saveExpiryMs(this.env.WORKSPACE_SAVE_EXPIRY_DAYS);
     const expired = await this.ctx.blockConcurrencyWhile(() => this.world.expireSaves(maxAgeMs));

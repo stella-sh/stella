@@ -49,7 +49,6 @@ const errorOf = (data: unknown): { message?: string; code?: string; type?: strin
 
 const MIME: Record<string, string> = { mp3: "audio/mpeg", wav: "audio/wav", flac: "audio/flac" };
 
-/** A finished generation as a media result: the song under `audio`, as Stella saves and charges by. */
 export const bluemetalPayload = (generation: BlueMetalGeneration): Record<string, unknown> | null => {
   const audio = generation.audio;
   if (!audio || typeof audio.url !== "string" || !audio.url) return null;
@@ -68,7 +67,6 @@ export const bluemetalPayload = (generation: BlueMetalGeneration): Record<string
   };
 };
 
-/** Where a generation stands, in the shape every media provider reports. */
 export const bluemetalOutcome = (generation: BlueMetalGeneration): ProviderOutcome => {
   const status = typeof generation.status === "string" ? generation.status : "";
   if (status === "succeeded") {
@@ -93,7 +91,6 @@ export const bluemetalOutcome = (generation: BlueMetalGeneration): ProviderOutco
   return { state: "pending", running: status === "running" };
 };
 
-/** BlueMetal reads one prompt (genre, mood, instruments, any exact lyrics); everything else is its own. */
 const bluemetalBody = (input: Record<string, unknown>, webhookUrl: string | null) => {
   const prompt = typeof input.prompt === "string" ? input.prompt.trim() : "";
   if (!prompt) throw new MediaProviderError("prompt: describe the song.", true, "invalid_request");

@@ -217,7 +217,6 @@ export const importAgentLogIntoThread = async (
   return imported;
 };
 
-/** The note a trimmed turn's history carries for the steps it left out, which the log holds whole. */
 const isTrimmedTurnNote = (message: ThreadMessageInput): boolean => {
   if (message.role !== "user") return false;
   try {
@@ -229,10 +228,6 @@ const isTrimmedTurnNote = (message: ThreadMessageInput): boolean => {
   }
 };
 
-/**
- * Appends a turn's steps to the thread's log in Stella's cloud; whether they are all in it (a thread moved elsewhere
- * counts, as its log is no longer this one's to write). Stops before each append once `signal` aborts.
- */
 export const writeThreadToAgentLog = async (
   bridge: Pick<Bridge, "env">,
   turn: TurnRequest,
@@ -251,8 +246,6 @@ export const writeThreadToAgentLog = async (
     drafts.push({
       key: `${CLOUD_RECORD_PREFIX}${turn.turnId}:${generation}:${stepKey(message)}`,
       role: message.role,
-      // Kept whole up to the large-record cap (without its images); the owner store keeps
-      // one over the inline cap beside the log. Before, a row over the inline cap was skipped.
       payloadJson: agentLogPayloadWithin(message.payloadJson, message.role, AGENT_LOG_LARGE_LIMIT),
     });
   }

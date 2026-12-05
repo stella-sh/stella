@@ -57,7 +57,6 @@ const MAX_POLL_MS = 5_000;
 const SUBMIT_ATTEMPTS = 3;
 const CARD_PUBLISH_ATTEMPTS = 3;
 
-/** The files are committed in the drive; only their chat card is still owed. */
 export class CardPendingError extends Error {
   constructor(
     readonly saved: { artifacts: CloudMediaArtifact[]; links: Array<{ path: string; url: string }> },
@@ -67,7 +66,6 @@ export class CardPendingError extends Error {
   }
 }
 
-/** The drive commit's answer was lost: the files may or may not be saved. */
 export class DriveCommitUnknownError extends Error {
   constructor(
     readonly paths: string[],
@@ -115,23 +113,15 @@ export const generatedDrivePath = (
   now: number,
 ): string => `${prefix}/${new Date(now).toISOString().slice(0, 10)}/${jobId}_${index}.${extension}`;
 
-/** The owner store keeps media outputs up to this size; a stored output past it can't exist. */
 const STORED_ARTIFACT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const STORED_COPY_TIMEOUT_MS = 10 * 60_000;
-/** Enough of a file's start to tell its format. */
 const SNIFF_HEAD_BYTES = 64;
 
-/** A generated file for the drive: its bytes, or (past the inline limit) its stored output, streamed into the drive. */
 export type GeneratedFile = { path: string; name: string; contentType: string } & (
   | { bytes: Uint8Array }
   | { stored: { url: string; sizeBytes: number } }
 );
 
-/**
- * A job's stored output: its first bytes to sniff and its size. One that fits
- * inline comes back whole; a larger one is left in storage and streamed
- * straight into the drive when it is saved, never held in memory.
- */
 export const openArtifact = async (args: {
   fetchImpl: typeof fetch;
   url: string;
@@ -178,7 +168,6 @@ export const openArtifact = async (args: {
   return { head: head.subarray(0, SNIFF_HEAD_BYTES), sizeBytes, bytes: null };
 };
 
-/** Streams a stored output into a staged drive upload; returns its sha256. */
 const copyStoredToStage = async (args: {
   fetchImpl: typeof fetch;
   stored: { url: string; sizeBytes: number };
@@ -231,8 +220,6 @@ export const saveGeneratedFiles = async (args: {
   const sizeOf = (file: GeneratedFile): number => ("bytes" in file ? file.bytes.byteLength : file.stored.sizeBytes);
   const staged = args.files.filter((file) => !("bytes" in file) || file.bytes.byteLength > args.inlineLimitBytes);
   const uploads = new Map<string, string>();
-  // A staged file's receipt is keyed by its content, so a retry that stages the
-  // same bytes again replays the first commit instead of conflicting with it.
   const digests = new Map<string, string>();
   for (const file of staged) if ("bytes" in file) digests.set(file.path, await sha256BytesHex(file.bytes));
   if (staged.length > 0) {
@@ -321,8 +308,6 @@ export const saveGeneratedFiles = async (args: {
       if (signed?.url) links.push({ path: artifact.path, url: signed.url });
     }
   }
-  // The card append is idempotent per writer key; retry it, and if it still
-  // fails say "saved, card pending" rather than "not saved".
   let publishError: unknown = null;
   for (let attempt = 0; attempt < CARD_PUBLISH_ATTEMPTS; attempt += 1) {
     try {
@@ -372,11 +357,6 @@ export const runCloudMediaJob = async (args: {
   statusText: (status: MediaJob["status"]) => string;
   hasOutputs: (output: unknown) => boolean;
   materialize: (job: MediaJob, reattached: boolean) => Promise<CloudMediaToolResult>;
-  /**
-   * The request's logical identity (drive references by path, not by their
-   * hourly signed URL), so a replay of this same call after a signing boundary
-   * reattaches to its job instead of conflicting with it.
-   */
   requestIdentity?: unknown;
   existingJobId?: string | null;
   stillRunning?: (jobId: string) => string;
@@ -411,7 +391,6 @@ export const runCloudMediaJob = async (args: {
     return { content: [{ type: "text", text: message }], details, isError: true };
   };
 
-  /** The honest end of a materialization that kept failing: saved, maybe saved, or not saved. */
   const materializeOutcome = (error: unknown, jobId: string, job: MediaJob): CloudMediaToolResult => {
     if (error instanceof CardPendingError) {
       const paths = error.saved.artifacts.map((artifact) => artifact.path);

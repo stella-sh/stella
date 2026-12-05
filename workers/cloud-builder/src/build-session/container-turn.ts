@@ -205,12 +205,6 @@ export type ContainerTurnHost = Pick<
 const AGENT_SESSION_OPEN_DEADLINE_MS = 120_000;
 const AGENT_SESSION_STUCK_MESSAGE = "Agent container session did not settle.";
 
-/**
- * A task whose sandbox has no whole-Drive view (the executor confirmed it) did not run. Its thread moves to a fresh
- * sandbox once, as a stuck one does (c4906bb82b), so the next try boots there; when the sandbox it moved to has no view
- * either, it stays and the turn just fails with CLOUD_DRIVE_VIEW_MISSING_ERROR. Nothing retries on its own, and the VM
- * is left as it is (anything still running there drains). `agent_drive_view_missing` is the one event to count.
- */
 const leaveSandboxWithoutDrive = async (
   host: Pick<ContainerTurnHost, "ctx">,
   turn: TurnRequest,
@@ -301,7 +295,6 @@ export const buildCloudGeneralAgentSystemPrompt = (options: {
   rulesSection?: string;
 }): string =>
   [
-    // A cloud worker runs in code mode, as on a computer: the same worker prompt, with the tools it reaches here.
     renderStellaPrompt(WORKER_PROMPT, {
       env: "cloud",
       tools: stellaPromptTools(
@@ -525,10 +518,6 @@ export const steerContainerAgent = async (
   });
 };
 
-/**
- * After an attempt ran out of memory: drops the attempt's container and raises the thread to the next size, so the
- * turn can run again from its start. Null when there is no larger size or the turn is no longer this session's.
- */
 const resizeAfterOutOfMemory = async (
   host: ContainerTurnHost,
   {
@@ -695,7 +684,6 @@ export const runContainerAgentTurn = async (
               await host.assertAgentExecutionActive(turn, execution),
           })
         : undefined;
-    // A Slack crew's task gets only the skills Stella ships, never the owner's own.
     const slackSkills = isSlackConversationId(turn.conversationId ?? turn.originConversationId ?? "");
     const cloudSkillCatalogPromise = cloudSkillHome
       ? (turn.preclaimed?.generalSkills
@@ -952,7 +940,6 @@ const completeAgentTurn = async (
   }: AgentTurnCompletion,
 ): Promise<void> => {
   const { coldContainerStartMs, restoreMs } = attempt;
-  // Settled before the attempt is reported ended, so the owner doesn't offer a message this attempt took in again.
   await settleAdmittedMessages(host.env, turn, attempt.result.admitted);
   if (attempt.result.timings) {
     log("info", "agent_turn_timing", {
@@ -1224,8 +1211,6 @@ const completeAgentTurn = async (
     }
   }
   const delivered = await host.deliverTerminal(turn, pending);
-  // Background work this turn left running (a code job, a background command) keeps its container until it ends and
-  // wakes the task, as it keeps running on a computer between turns.
   const background =
     result.backgroundWork && turn.agentRole !== "orchestrator" && turn.threadId
       ? {
@@ -1496,8 +1481,6 @@ const observeAdoptedAgentAttempt = async (
     };
   };
   try {
-    // A container read can fail transiently; only repeated failures to observe the
-    // executor mean it is gone, since declaring it lost discards its live work.
     let unobserved = 0;
     while (true) {
       turnExecution.assertActive();
@@ -1677,7 +1660,6 @@ export const runAdoptedAgentTurn = async (
       size,
     });
     execution.assertActive();
-    // An adopted attempt that ran out of memory runs the turn again in a larger container, as a fresh one would.
     if (attempt.oom && (await resizeAfterOutOfMemory(host, { turn, execution, sandboxId, size }))) {
       handedOff = true;
       await runContainerAgentTurn(host, turn, sandboxId, execution);
@@ -1699,24 +1681,16 @@ export const runAdoptedAgentTurn = async (
     if (handedOff) throw error;
     await failAgentTurn(host, turn, error);
   } finally {
-    // A turn handed to a fresh run is unregistered by that run.
     if (!handedOff) await host.unregisterTurn(turn);
   }
 };
 
-/**
- * A session that restarted after a turn's executor started but before it recorded that holds no marker, though the
- * executor may be running. Takes that executor back when it exists; sets the turn up again only when it never started.
- */
 export const runRestartedAgentTurn = async (
   host: ContainerTurnHost,
   turn: TurnRequest,
   sandboxId: string,
   execution: TurnExecutionContext,
 ): Promise<void> => {
-  // Setting the turn up again rotates its broker credential and recreates its attempt directory, which destroys a
-  // live executor's work, so it waits for positive absence. The durable watchdog alarm bounds an unknown that never
-  // resolves, and a restart before then probes again from storage.
   for (let probes = 1; ; probes += 1) {
     await host.assertAgentExecutionActive(turn, execution);
     const probe = await probeStartedExecutor(host, turn, sandboxId);
@@ -1867,9 +1841,6 @@ export const attachAgentWorld = async (
   turnExecution.assertActive();
   const coldContainerStartMs = phaseMs(coldStarted);
 
-  // When materializing the world, normalizeToolWorkspaceRootLines runs inside
-  // worldMaterializationCommand. For the orchestrator, ensureSession already
-  // validated the workspace boundary once per container boot.
   const initialNormalizeMs = 0;
   const restoreStarted = performance.now();
   const preparedName = await worldNamePreparation;
@@ -1895,7 +1866,6 @@ export const attachAgentWorld = async (
         ttlMs: Math.max(1, Math.min(30 * 60_000, args.commandTimeoutMs)),
         timeoutMs: args.commandTimeoutMs,
         view: turnSaveKey(turn),
-        // Large files arrive in the background only when the capability outlives their download.
         background: args.commandTimeoutMs >= 10 * 60_000,
       });
       if (!materialized.ok) throw new AgentTurnError(materialized.message);
@@ -1927,8 +1897,6 @@ export const attachAgentWorld = async (
     const hydrateSession = orchestratorSpec?.hydrateSession;
     const adopt = orchestratorSpec?.startFresh || hydrateSession ? undefined : orchestratorSpec?.adoptSession;
     if (!hydrateSession && !adopt) {
-      // Preserve the pre-booted Claude keeper's stateRoot inode when this fresh turn matches
-      // the spare's prewarmed thread; executor verifies its root-owned prewarm digest before reuse.
       const prewarmedMatches =
         turn.agentRole !== "orchestrator" &&
         Boolean(turn.threadId) &&
@@ -1937,7 +1905,6 @@ export const attachAgentWorld = async (
       if (prewarmedMatches) {
         consumedPrewarmedKeeper = true;
       } else {
-        // Fold `rm -rf stateRoot` into runAgentAttempt's single prepareFiles RPC.
         deferredClearStateRoot = stateRoot;
       }
     } else {
@@ -1973,8 +1940,6 @@ export const attachAgentWorld = async (
         }) : undefined;
         nativeRestoreMs = phaseMs(hydrateStarted);
         if (!adoptedSession) {
-          // The conversation handed over did not load: answering in an empty session would forget it, so the turn
-          // fails as session lost and Stella stages the conversation again.
           await clear();
           throw new AgentTurnError(
             `${CLOUD_CLI_SESSION_LOST_MARK} The conversation handed to Claude Code in the cloud could not be loaded.`,
@@ -2203,9 +2168,6 @@ export const runAgentAttempt = async (
           return false;
         },
       );
-    // The staged copy under /tmp is this container's; skip refetching it when this exact set is
-    // already staged. ~/.stella/skills is the task's to change, so it is re-synced every turn
-    // (unchanged skills are left alone), and restaged once if the staged copy has gone.
     const staged = session.sessionHints?.skillsDigest === digest;
     let materialized = staged ? await materializedCloudSkillCatalogFor(catalog) : await stage();
     turnExecution.assertActive();
@@ -2222,7 +2184,6 @@ export const runAgentAttempt = async (
     }
     turnExecution.assertActive();
     skillsMs = Math.round(performance.now() - started);
-    // Without the home copy the prompt would name files that aren't there, so it lists none.
     return mirrored ? materialized : undefined;
   })();
   skillsReady.catch(() => undefined);
@@ -2316,7 +2277,6 @@ export const runAgentAttempt = async (
       }
       roleInput = { role: "orchestrator", ...spec };
     }
-    // A worker's background work (code jobs, background commands) wakes it through this when it ends after the turn.
     const codeWakeSandboxId = orchestrator ? undefined : await host.ctx.storage.get<string>("sandboxId");
     const codeWake =
       codeWakeSandboxId && turn.threadId
@@ -2438,7 +2398,6 @@ export const runAgentAttempt = async (
         CLOUD_TURN_ATTEMPT_DIRECTORY_FLAG,
         attemptPaths.directory,
       ],
-      // No fixed length: the session's liveness watchdog ends a turn that stops making progress.
       null,
       {
         cwd: "/opt/stella",
@@ -2771,11 +2730,6 @@ const agentAttemptOutcome = (
   };
 };
 
-/**
- * The durable copy of the attempt's admission receipts, from its result: settles each steered message its model took
- * in whose live receipt didn't get through. One that still fails here is offered again, which can repeat it but never
- * loses it.
- */
 const settleAdmittedMessages = async (
   env: Env,
   turn: TurnRequest,

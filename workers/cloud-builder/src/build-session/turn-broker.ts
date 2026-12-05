@@ -388,9 +388,6 @@ export const abortUnpublishedTurnStateOperation = async (
   }
 };
 
-// How many broker calls a turn made, by target kind, logged when the turn finishes: shows on prod where a
-// running task's calls go without attaching a tail (which resets every Durable Object). In memory, per isolate:
-// a reset starts the counts over, and the finished line says how long they ran.
 const BROKER_CALL_COUNTS_MAX_TURNS = 256;
 const brokerCallCounts = new Map<string, { since: number; kinds: Record<string, number> }>();
 
@@ -407,7 +404,6 @@ const countBrokerCall = (turnId: string, kind: string): void => {
   counts.kinds[kind] = (counts.kinds[kind] ?? 0) + 1;
 };
 
-/** The turn's broker calls by target kind since this isolate began counting them; clears them. */
 export const takeBrokerCallCounts = (
   turnId: string,
 ): { brokerCalls: Record<string, number>; brokerCallsForMs: number } | undefined => {
@@ -651,8 +647,6 @@ export const executeTurnStateCheckpoint = async (
     step("recorded");
     return receipt;
   } finally {
-    // Answered before the session is gone; the delete finishes in the
-    // background and a replay of this request waits for it.
     void releaseTurnStateArchiveSession({
       sandbox,
       sessionId: archiveSessionId,
@@ -710,7 +704,7 @@ export const serveTurnDriveRequest = async (
                 body.args !== null &&
                 typeof body.args === "object" &&
                 !Array.isArray(body.args)
-              ? // A task's `drive` tool, as the orchestrator's cloud Drive tool calls it.
+              ?
                 { name: body.name as string, args: body.args, tool: true }
               : null;
   if (!call) return brokerFailure(403);
@@ -721,7 +715,6 @@ export const serveTurnDriveRequest = async (
     ...(crew ? { crew } : {}),
   })) as RpcResponse;
   if ("tool" in call) {
-    // The tool reads the call's own error, whatever went wrong.
     return driveJson(
       response.ok
         ? ({ ok: true, value: response.value } satisfies CloudDriveCallResponse)
@@ -1065,11 +1058,6 @@ const serveThreadHistoryRequest = (sql: SqlStorage, body: Record<string, unknown
 
 const LIVENESS_WRITE_SLACK_MS = 60_000;
 
-/**
- * Model output and tool activity reaching the broker are the turn's progress:
- * each moves its liveness deadline a full window out (written at most once a
- * minute). A Claude login renewal runs on a timer, so it is not progress.
- */
 const livenessWrite = (
   turn: TurnRequest,
   target: TurnBrokerTarget,
@@ -1097,7 +1085,6 @@ const handleBrokerLocalRequest = async (
     return brokerFailure(400);
   }
   const body = decoded as Record<string, unknown>;
-  // Only a Pi conversation serves its tools to its workers' code keepers; a container turn runs them itself.
   if (target.kind === "agent-tool") return brokerFailure(403);
   try {
     if (target.kind === "search") {
@@ -1172,7 +1159,6 @@ const handleBrokerLocalRequest = async (
     }
     if (target.kind === "thread-history") {
       const query = isRecord(body.args) ? body.args : {};
-      // Beyond its own thread (`history.threads()`, `{ thread }`), a task's history is answered by its chat's Stella.
       if (query.op === "threads" || (typeof query.thread === "string" && query.thread.trim())) {
         const answered = (await (
           await serveAgentHelpersRequest(host.env, turn, {
@@ -1191,12 +1177,9 @@ const handleBrokerLocalRequest = async (
       return await serveTurnDriveRequest(host.env, turn, target.path, body);
     }
     if (target.kind === "thread-steps") {
-      // Steps of the running turn go only to its log in Stella's cloud (read as its thread); its own history here is
-      // written with the whole turn once its state is saved.
       if (body.conversationId !== turn.threadId || !Array.isArray(body.messages)) return brokerFailure(400);
       await host.assertTurnWritable(turn);
       signal.throwIfAborted();
-      // Not all written: the executor sends the same steps again (the log keeps one copy of each) before later ones.
       const written = await writeThreadToAgentLog(host, turn, body.messages as ThreadMessageInput[], signal);
       return Response.json({ ok: written }, { status: written ? 200 : 503, headers: { "cache-control": "no-store" } });
     }

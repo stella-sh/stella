@@ -40,11 +40,9 @@ import { SITE_GUIDE_TOOL_DEFINITIONS, siteGuideSystemPrompt } from "./prompt.js"
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const CAPABILITY_TTL_MS = 3 * 60 * 1000;
-/** One request's most: its input (~12K tokens with the docs) and a full answer, with room to spare. */
 const REQUEST_BUDGET_MICRO_CENTS = dollarsToMicroCents(0.03);
 const DAILY_SPEND_MICRO_CENTS = dollarsToMicroCents(SITE_GUIDE_LIMITS.dailySpendUsd);
 const GATEWAY_TIMEOUT_MS = 60_000;
-/** The unsure judge: a short prompt and a one-word reply, after the model's reasoning (which counts here). */
 const JUDGE_MAX_TOKENS = 1_024;
 const JUDGE_BUDGET_MICRO_CENTS = dollarsToMicroCents(0.002);
 const IP_KEEP_MS = 2 * DAY_MS;
@@ -64,7 +62,6 @@ const envValue = (env: Cloudflare.Env, name: string): string | undefined => {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 };
 
-/** The kill switch: `STELLA_SITE_GUIDE=off` (a var or secret). Self-hosted backends never offer it. */
 export const siteGuideEnabled = (env: Cloudflare.Env): boolean => {
   const value = envValue(env, "STELLA_SITE_GUIDE")?.toLowerCase();
   return value !== "off" && value !== "0" && value !== "false" && !ownerModeEnabled(env) && Boolean(env.DB);
@@ -102,18 +99,11 @@ const textOf = (content: unknown): string | null => {
   for (const part of content) {
     const record = part as Record<string, unknown> | null;
     if (!record || typeof record !== "object") return null;
-    // Images and other parts are dropped: the guide reads text only.
     if (record.type === "text" && typeof record.text === "string") text += record.text;
   }
   return text;
 };
 
-/**
- * The browser's chat-completions body, reduced to what the guide accepts:
- * visitor text, Stella's earlier answers and calls of the guide's own tools,
- * and those tools' results. Its system prompt and tools are dropped; the
- * backend sends its own.
- */
 const sanitizeMessages = (raw: unknown): ChatMessage[] | null => {
   if (!Array.isArray(raw) || raw.length === 0) return null;
   const messages: ChatMessage[] = [];
@@ -177,7 +167,6 @@ const sanitizeMessages = (raw: unknown): ChatMessage[] | null => {
   return messages;
 };
 
-/** The server's own device key for the gateway's request proofs, made once per isolate. */
 let serverKey: Promise<{ key: CryptoKeyPair; raw: Uint8Array; hash: string }> | null = null;
 const signingKey = () =>
   (serverKey ??= (async () => {
@@ -237,7 +226,6 @@ const answerOf = (payload: Record<string, unknown> | null): { text: string | nul
   return { text, calls: calls.length ? JSON.stringify(calls).slice(0, 4_000) : null };
 };
 
-/** One request to the model gateway as this conversation, under a capability good for that one request. */
 const gatewayFetch = async (
   env: Cloudflare.Env,
   args: { conversationId: string; requestId: string; body: Record<string, unknown>; signal: AbortSignal; now: number },
@@ -255,7 +243,6 @@ const gatewayFetch = async (
       dpk: hash,
       kind: "session",
       ledgerScope: "owner-relay-v2",
-      // Muse Ember is chosen by name, which the gateway allows on paid audiences only.
       audience: "plus",
       agentTypes: [SITE_GUIDE_AGENT_TYPE],
       budgetMicroCents: REQUEST_BUDGET_MICRO_CENTS,
@@ -283,11 +270,6 @@ const JUDGE_PROMPT = `You label answers from the help chat on stella.sh, where a
 UNSURE: the answer doesn't settle what the visitor asked about Stella, because its docs don't say. It says or implies the guide isn't sure, doesn't know, can't confirm, that something isn't listed, mentioned or covered, or it points them elsewhere instead of answering.
 ANSWERED: the answer settles it, including a clear yes or no about what Stella can do, a price, a plain "I can't do that", or politely declining an off-topic request.`;
 
-/**
- * Whether the docs left a visitor's question unanswered, decided by a separate one-word call on the
- * question and the final answer, after the visitor has it: the research data on what the docs
- * miss doesn't depend on the answering model remembering a marker. Its cost is its own 'judge' row.
- */
 const judgeAnswer = async (
   env: Cloudflare.Env,
   args: { conversationId: string; answerId: string; question: string; answer: string },
@@ -339,23 +321,15 @@ const judgeAnswer = async (
            WHERE id = ?6`,
         )
         .bind(verdict.slice(0, 40) || null, status, usage?.input ?? null, usage?.output ?? null, usage?.costMicroCents ?? (status > 0 ? 0 : JUDGE_BUDGET_MICRO_CENTS), requestId),
-      // The answering model's own marker counts too; the judge's verdict decides otherwise.
       db.prepare("UPDATE site_guide_requests SET unsure = ?1 WHERE id = ?2").bind(marked || unsure, args.answerId),
     ]);
   }
 };
 
 const WINDOW_10_MIN_MS = 10 * 60 * 1000;
-/** A warm request is the real prompt and tools with a one-word turn: the provider caches the prefix. */
 const WARM_MESSAGES: ChatMessage[] = [{ role: "user", content: "Hi" }];
 const WARM_MAX_TOKENS = 16;
 
-/**
- * Claims one request in a single statement, so concurrent requests can't all
- * pass the limits before any of them is written: the row goes in only when the
- * network's and conversation's counts and the day's spend (with every request
- * still running held at its full budget) leave room for it.
- */
 const claim = async (
   db: D1Database,
   args: {
@@ -395,7 +369,6 @@ const claim = async (
   return (result.meta.changes ?? 0) > 0;
 };
 
-/** Which limit a refused claim hit, for the visitor's message. */
 const refusalOf = async (
   db: D1Database,
   args: { ipHash: string; conversationId: string; now: number },
@@ -421,12 +394,6 @@ const refusalOf = async (
   return "rate_limited";
 };
 
-/**
- * `POST /api/site-guide/v1/chat/completions`: one model request of a stella.sh
- * visitor's conversation with Stella. Answers like the gateway does (a
- * chat-completions JSON body), so the browser's pi-ai adapter reads it as any
- * other model's.
- */
 export async function handleSiteGuideRoute(
   request: Request,
   env: Cloudflare.Env,
@@ -445,7 +412,6 @@ export async function handleSiteGuideRoute(
   if (!warm) {
     let body: Record<string, unknown>;
     try {
-      // Read no more than a full conversation can take; JSON escapes and UTF-8 leave room over the char cap.
       const text = await readBoundedRequestText(request, SITE_GUIDE_LIMITS.requestChars * 4, { requireBody: true });
       const parsed = JSON.parse(text) as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return refuse(400, "bad_request");
@@ -529,8 +495,6 @@ export async function handleSiteGuideRoute(
   } finally {
     const usage = usageOf(payload);
     const answer = answerOf(payload);
-    // The reservation gives way to the estimate from usage; a request never sent or refused by the
-    // gateway cost nothing. One sent but never answered keeps it until the gateway's usage settles it.
     const estimate = usage ? usage.costMicroCents : !dispatched || status > 0 ? 0 : null;
     const write = db
       .prepare(
@@ -559,7 +523,6 @@ export async function handleSiteGuideRoute(
         }),
       ),
     );
-    // A final answer (text, no tool call) to what the visitor last asked gets its unsure verdict.
     const asked = [...messages].reverse().find((message) => message.role === "user")?.content;
     if (!warm && ctx && answer.text?.trim() && !answer.calls && typeof asked === "string" && asked.trim()) {
       ctx.waitUntil(
@@ -576,11 +539,6 @@ export async function handleSiteGuideRoute(
   }
 }
 
-/**
- * Usage the gateway reports for site-guide requests: it never reaches an
- * OwnerGate. The gateway's own provider cost replaces the estimate the request
- * wrote from its token counts.
- */
 export const ingestSiteGuideUsage = async (
   env: Cloudflare.Env,
   events: readonly GatewayUsageEvent[],
@@ -595,7 +553,6 @@ export const ingestSiteGuideUsage = async (
     }
     const cost = event.providerCostMicroCents ?? event.usage.costMicroCents;
     if (typeof cost === "number" && Number.isFinite(cost)) {
-      // Idempotent: a repeated delivery writes the same settled cost again.
       await db
         .prepare("UPDATE site_guide_requests SET provider_cost_micro_cents = ?, cost_settled = 1 WHERE id = ?")
         .bind(Math.max(0, Math.round(cost)), event.requestId)
@@ -606,7 +563,6 @@ export const ingestSiteGuideUsage = async (
   return result;
 };
 
-/** Daily: rate-limit hashes go after two days; the questions stay as market research. */
 export const pruneSiteGuide = async (env: Cloudflare.Env, now = Date.now()): Promise<void> => {
   if (!env.DB) return;
   await env.DB.prepare("UPDATE site_guide_requests SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created_at < ?")
@@ -614,7 +570,6 @@ export const pruneSiteGuide = async (env: Cloudflare.Env, now = Date.now()): Pro
     .run();
 };
 
-/** `GET /api/admin/site-guide?days=7`: what visitors asked and what it cost. */
 export const siteGuideReport = async (env: Cloudflare.Env, url: URL): Promise<Response> => {
   const db = env.DB;
   if (!db) throw new Error("The DB binding is missing.");

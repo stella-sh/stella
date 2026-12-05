@@ -73,7 +73,6 @@ type CloudChatHandoffModel = { execution: CloudExecutionSelection } | { note: st
 
 const cloudChatHandoffModelKey = (dispatchId: string) => `cloudChatHandoffModel:${dispatchId}`;
 
-/** The prompt and context a dispatch starts its turn with: one sent without text gets a stand-in. */
 const promptAndContext = (
   payload: DispatchPayload,
 ): { prompt: string; context: DispatchPayload["context"] } =>
@@ -506,7 +505,6 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     return running.row;
   }
 
-  /** Puts the account on the model a brain move asked for, once per dispatch so every attempt starts the same turn. */
   protected async handoffModel(
     row: DispatchRow,
     payload: DispatchPayload,

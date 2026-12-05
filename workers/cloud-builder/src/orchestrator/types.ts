@@ -56,7 +56,6 @@ export type ChatTurnRequest = {
   execution: CloudExecutionSelection;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
-  /** Near a paid limit: new conversations use the lighter model until then (ms). */
   lighterUntil?: number;
   lane: CloudTurnLane;
   source?: CloudTurnSource;
@@ -75,7 +74,6 @@ export type ChatTurnRequest = {
   ownerPurgeGeneration?: string;
   ownerPurgeLeaseId?: string;
   queuedAt?: number;
-  /** The journal's newest row when this message arrived while another turn was still running. */
   sentAfterSeq?: number;
 };
 
@@ -191,7 +189,6 @@ export type PiThreadRecord = {
   ownerGeneration: string;
   threadId: string;
   description: string;
-  /** The pi engine it runs on here (absent on records from before they named it). */
   execution?: PiAgentExecution;
   originDeviceId?: string;
   attempts: PiThreadAttemptRecord[];

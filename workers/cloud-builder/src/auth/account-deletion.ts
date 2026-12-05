@@ -14,7 +14,6 @@ const COMPLETION_EMAIL_ATTEMPTS = 48;
 const NOTICE_RETRY_MS = 30 * 60_000;
 /** Resend keeps an idempotency key for 24 h; a retry after an unknown outcome stays well inside it. */
 const NOTICE_IDEMPOTENT_RETRY_MS = 22 * 60 * 60_000;
-/** Longer than a scheduled run can last, so an expired lease means its sweep is gone. */
 const SWEEP_LEASE_MS = 20 * 60_000;
 const STUCK_AFTER_MS = 3 * 24 * 60 * 60_000;
 
@@ -153,7 +152,6 @@ export const requestAccountDeletion = async (request: Request, env: Cloudflare.E
   });
 };
 
-/** Cancels the user's pending request, or only `request` when given and still pending. */
 export const cancelAccountDeletion = async (
   env: Cloudflare.Env,
   userId: string,
@@ -204,7 +202,6 @@ const signedInSince = async (env: Cloudflare.Env, row: DeletionRow): Promise<boo
   return found !== null;
 };
 
-/** Matches only the request `row` was read as; a later request for the same user is another generation. */
 const SAME_REQUEST = "user_id = ? AND request_id IS ? AND requested_at = ?";
 const sameRequest = (row: DeletionRow) => [row.user_id, row.request_id, row.requested_at] as const;
 
@@ -252,8 +249,6 @@ const advancePending = async (env: Cloudflare.Env, row: DeletionRow, now: number
 const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: number): Promise<void> => {
   const gate = ownerGateStub(env.OWNER_GATES, row.user_id);
   if (row.owner_closed_at === null) {
-    // Each batch opens with the request it purges for, still deleting and not yet closed; every
-    // other statement runs only while that holds, so nothing is removed for another request.
     const db = d1(env);
     const ours = `EXISTS (SELECT 1 FROM account_deletions WHERE ${SAME_REQUEST} AND status = 'deleting' AND owner_closed_at IS NULL)`;
     const anchor = db
@@ -285,8 +280,6 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
     }
     return;
   }
-  // Done and the completion notice owed, in one write: a sweep that stops after this can't
-  // purge again, and the notice is delivered from the record (deliverCompletionNotice).
   const finished = await d1(env)
     .prepare(
       `UPDATE account_deletions SET status = 'done', completed_at = ?, last_error = NULL,
@@ -304,7 +297,6 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
   if (owed) await deliverCompletionNotice(env, owed, now);
 };
 
-/** One key per deletion request and notice kind, the same on every retry. */
 const noticeKey = async (row: DeletionRow, kind: AccountDeletionEmailKind): Promise<string> => {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -337,7 +329,6 @@ const deliverCompletionNotice = async (env: Cloudflare.Env, row: DeletionRow, no
   let unknownAt = row.notice_unknown_at ?? null;
   let transport = row.notice_transport as EmailTransport | null;
   if (row.notice_state === "sending") {
-    // An earlier attempt never recorded its outcome.
     unknownAt ??= row.notice_claimed_at ?? now;
   }
   if (unknownAt !== null) {
@@ -406,7 +397,6 @@ const recordNoticeFailure = async (
 
 type SweepCursor = { dueAt: number; userId: string } | null;
 
-/** Takes the single sweep lease; null when another sweep holds it. */
 const claimSweep = async (env: Cloudflare.Env, owner: string): Promise<{ cursor: SweepCursor } | null> => {
   const db = d1(env);
   const clock = Date.now();
@@ -428,7 +418,6 @@ const claimSweep = async (env: Cloudflare.Env, owner: string): Promise<{ cursor:
   };
 };
 
-/** Moves the cursor past `row`, only while this sweep still holds the lease. */
 const advanceCursor = async (env: Cloudflare.Env, owner: string, row: DeletionRow): Promise<boolean> => {
   const moved = await d1(env)
     .prepare(
@@ -448,11 +437,6 @@ const releaseSweep = (env: Cloudflare.Env, owner: string) =>
 
 const OPEN_ROWS = "SELECT * FROM account_deletions WHERE status IN ('pending', 'deleting')";
 
-/**
- * The next page of open deletions in round-robin order on (due_at, user_id): the rows after
- * the cursor, then wrapping to the start. Every visited row moves the cursor, so a page of
- * purges still waiting on their owners can't keep the rows behind them from their turn.
- */
 const nextPage = async (env: Cloudflare.Env, cursor: SweepCursor): Promise<DeletionRow[]> => {
   if (!cursor) {
     const { results } = await d1(env)
@@ -482,7 +466,6 @@ export const runAccountDeletions = async (env: Cloudflare.Env, now = Date.now())
   }
   try {
     for (const row of await nextPage(env, claimed.cursor)) {
-      // The cursor moves before the step, so even a row that stops the worker yields its turn.
       if (!(await advanceCursor(env, owner, row))) return false;
       try {
         if (row.status === "pending") await advancePending(env, row, now);

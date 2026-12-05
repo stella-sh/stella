@@ -812,9 +812,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
               subscriptionLimitNotice = nativeSubscriptionLimitNotice(
                 response.headers.get(GATEWAY_SUBSCRIPTION_LIMIT_HEADER),
               );
-              // Only a turn on Stella's own model can be refused by Stella's
-              // plan; a Claude, ChatGPT or Gemini plan or an own key's refusal
-              // is that provider's, and never offers a Stella plan.
               if (executionSelection.engine === "stella") {
                 gatewayRefusal =
                   (await gatewayPlanRefusalOf(response)) ?? gatewayRefusal;
@@ -907,8 +904,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           terminalNotice,
           undefined,
           safeguard,
-          // Stella's own plan refused this turn on Stella's own model: every
-          // client knows it for one by this field, never by the notice's words.
           planNotice?.code === STELLA_USAGE_LIMIT_CODE ? planNotice.reason : undefined,
         );
         await this.deliverTerminal(turn, failedOwed);
@@ -987,8 +982,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
               ),
             ),
           ),
-      // A turn the user didn't start (a task's report or message, a scheduled run) says how long
-      // they've been away, as a desktop's does.
       slackTurn || turn.lane === "chat"
         ? undefined
         : this.ownerGate(turn.ownerId)
@@ -1018,8 +1011,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       emailAccounts,
       emotes,
     );
-    // Where this chat's turns ran before the cloud took them, and why: said with the next message after a move.
-    // Only once the record names the cloud: it also runs turns (wakes, sends from the phone) for a chat held elsewhere.
     const brain = slack ? null : ((await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null);
     const placement =
       brain?.host !== "cloud"

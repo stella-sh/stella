@@ -13,12 +13,6 @@ const reply = (body: CloudClaudeLoginAnswer, status = 200) =>
 
 const passing = (message: string) => reply({ ok: false, reason: "unavailable", message }, 503);
 
-/**
- * A Claude turn's container asking the owner's store for its login copy, the
- * account's lease, or handing a renewal back. A store that can't answer yet
- * (one still on the code from before a deploy, or restarting) gets a 503,
- * which the container asks again on; only the store's own refusals are final.
- */
 export const serveAgentClaudeLoginRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES">,
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "turnId">,

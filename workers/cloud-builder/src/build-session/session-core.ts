@@ -214,7 +214,6 @@ export const retryOwnerEventDebt = async (host: SessionCoreHost): Promise<void> 
   if (!debt || debt.length === 0) return;
   try {
     await deliverOwnerEvents(host.env, debt);
-    // Events deferred while this batch was in flight were appended to the stored debt: remove only what was sent.
     const sent = new Set(debt.map(ownerEventIdentity));
     await host.ctx.blockConcurrencyWhile(async () => {
       const current = (await host.ctx.storage.get<OwnerEvent[]>(OWNER_EVENT_DEBT_KEY)) ?? [];

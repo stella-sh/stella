@@ -1,14 +1,6 @@
 import { SITE_GUIDE_TOOLS } from "@stella/contracts/site-guide";
 import { websiteUrl } from "../auth/config.js";
 
-/**
- * The site guide's system prompt: who it is and how it answers, then Stella's
- * product docs as stella.sh serves them (the index and every topic file), so
- * what it says about Stella comes from the docs and nothing else. The docs are
- * read from the website and kept for a while; a failed read keeps the last good
- * copy.
- */
-
 const DOCS_TTL_MS = 10 * 60 * 1000;
 const DOCS_TIMEOUT_MS = 8_000;
 const TOPIC_LINK = /\]\((https?:\/\/[^)\s]+\/docs\/[a-z0-9-]+\.md)\)/gu;
@@ -17,7 +9,6 @@ let cached: { docs: string; at: number } | null = null;
 let loading: Promise<string> | null = null;
 
 const fetchText = async (url: string): Promise<string> => {
-  // The edge keeps a copy for a few minutes, so a new isolate reads the docs from cache, not the site.
   const response = await fetch(url, {
     signal: AbortSignal.timeout(DOCS_TIMEOUT_MS),
     cf: { cacheTtl: 300, cacheEverything: true },
@@ -28,7 +19,6 @@ const fetchText = async (url: string): Promise<string> => {
 
 const CANONICAL_SITE = "https://stella.sh";
 
-/** This environment's site first; the public site when it can't serve the docs (a dev site mid-deploy). */
 const loadDocs = async (env: unknown): Promise<string> => {
   const site = websiteUrl(env).replace(/\/$/u, "");
   try {
@@ -41,17 +31,12 @@ const loadDocs = async (env: unknown): Promise<string> => {
 
 const loadDocsFrom = async (site: string): Promise<string> => {
   const index = await fetchText(`${site}/docs.md`);
-  // Topic links in the index name the site's canonical host; read them from this environment's site.
   const topics = [...new Set([...index.matchAll(TOPIC_LINK)].map((match) => new URL(match[1]!).pathname))];
   const pages = await Promise.all(topics.map((path) => fetchText(`${site}${path}`)));
   const pricing = await fetchText(`${site}/pricing.md`).catch(() => "");
   return [index, ...pages, ...(pricing ? [pricing] : [])].join("\n\n---\n\n");
 };
 
-/**
- * The docs, never waited on once this isolate has a copy: a stale copy is answered at once while a
- * fresh one loads for the next request. Only an isolate's first request waits for them.
- */
 export const siteGuideDocs = async (
   env: unknown,
   waitUntil?: (promise: Promise<unknown>) => void,
@@ -60,7 +45,6 @@ export const siteGuideDocs = async (
   if (cached && now - cached.at < DOCS_TTL_MS) return cached.docs;
   const refresh = refreshDocs(env);
   if (cached) {
-    // Kept alive past this response, so a quick answer doesn't cut the refresh short.
     const settled = refresh.catch(() => undefined);
     waitUntil?.(settled);
     return cached.docs;
@@ -123,7 +107,6 @@ export const siteGuideSystemPrompt = async (
   waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<string> => `${RULES}\n\n# Stella's docs (stella.sh)\n\n${await siteGuideDocs(env, waitUntil)}`;
 
-/** The tools the model is offered, in chat-completions form. The browser runs them. */
 export const SITE_GUIDE_TOOL_DEFINITIONS = [
   {
     type: "function",

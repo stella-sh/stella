@@ -164,13 +164,6 @@ const trackAgentExecution = (
   return tracked;
 };
 
-/**
- * A fresh instance (a deploy, or a reset) holds no in-memory execution for a turn
- * whose executor may still be running in its container. It takes that executor
- * back before serving anything, so the executor's broker calls stay answered and
- * the turn finishes through the same result path. Runs inside the constructor's
- * blockConcurrencyWhile: storage reads only, no remote calls.
- */
 export const adoptRunningAgentTurn = async (
   host: AdmissionHost,
 ): Promise<void> => {
@@ -217,9 +210,6 @@ export const adoptRunningAgentTurn = async (
     ) {
       return;
     }
-    // No executor was recorded. The session may have restarted between starting it
-    // and recording it, so the restart takes back one that is running and sets the
-    // turn up again only when none started.
     log("info", "agent_turn_setup_restarted", {
       turnId: turn.turnId,
       threadId: turn.threadId,
@@ -377,15 +367,10 @@ const projectAgentTurnStart = async (
   await host.deliverOwnerEventsDurable(events);
 };
 
-/**
- * A new agent thread's first turn asks for the owner's spare, unless the owner gate already did at the dispatch. The
- * gate decides whether it fits; the next one boots once the turn is accepted.
- */
 const claimTaskSpare = async (
   host: Pick<BuildSessionInternals, "ctx" | "env">,
   turn: TurnRequest,
 ): Promise<AgentSpareClaim | null> => {
-  // A thread raised to a larger size after running out of memory keeps that size.
   const asked = initialInstanceSize({ workspace: turn.workspace });
   const size =
     asked === initialInstanceSize({})
@@ -429,9 +414,6 @@ export const acceptAgentTurn = async (
     | string
     | undefined;
   const existingTurn = initialStorage?.get("turn");
-  // An orchestrator whose container is asleep pins the owner's spare first; a
-  // new agent thread's first turn claims it below. An agent thread is pinned to
-  // its container on its first turn, so an unpinned one has never run here.
   const orchestratorContainerId =
     turn.threadId && turn.agentRole === "orchestrator"
       ? await orchestratorContainer(host, { ...turn, threadId: turn.threadId })
@@ -451,10 +433,6 @@ export const acceptAgentTurn = async (
       );
     }
   };
-  // A spare the dispatch claimed is run on only once the gate confirms it. The gate refuses once the dispatch gave the
-  // spare back (it gave up on this turn after an ambiguous send, and the gate may have stopped the spare or offered it
-  // again), so the turn is refused too. If the gate can't be asked, the turn starts as if no spare were ready and leaves
-  // the claim alone: an unused spare stops on its own when idle.
   const preclaimedSpare =
     claimsSpare && turn.preclaimed?.spareAttemptedByCaller ? (turn.preclaimed.spareClaim ?? null) : null;
   const preclaimedConfirm = preclaimedSpare
@@ -633,7 +611,6 @@ export const acceptAgentTurn = async (
   let confirmSpare: Promise<unknown> | undefined;
   if (!isReplayAccepted) {
     if (spareUsed && candidateSpareClaim) {
-      // A spare the dispatch claimed was confirmed before admission.
       if (!spareConfirmed) {
         confirmSpare = ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
           .confirmSpare(candidateSpareClaim)
@@ -646,9 +623,6 @@ export const acceptAgentTurn = async (
         ),
       );
     }
-    // A task starting boots the owner's next spare (the gate allows it: this task just made them a recent task user),
-    // whether or not it got this one. Only here, once the turn is accepted: a dispatch that never gets this far boots
-    // none.
     if ("kind" in admission && admission.kind === "start" && claimsSpare) {
       host.ctx.waitUntil(
         ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
@@ -726,8 +700,6 @@ export const acceptAgentTurn = async (
     );
   }
   const storageMs = Math.round(performance.now() - storageStarted);
-  // Kick off the container turn immediately so container slot acquisition and
-  // boot/adoption overlap with durable owner-event projection.
   host.ctx.waitUntil(
     host.startAgentTurn(turn, sandboxId).catch(() => undefined),
   );

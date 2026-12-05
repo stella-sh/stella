@@ -362,7 +362,6 @@ type SearchReindex = {
   ceilingSeq: number;
   reindexedThrough: number;
   full?: boolean;
-  /** Re-index the user messages that kept pasted text, which search once left out. */
   pasted?: boolean;
 };
 
@@ -446,7 +445,6 @@ export type AppendTurnInput = {
   promptSeq?: number;
   wallClockMs?: number;
   safeguard?: SafeguardBlockInfo;
-  /** A turn Stella's own plan refused (see JournalTurnRecord.stellaLimit). */
   stellaLimit?: StellaUsageLimitReason;
   createdAt?: number;
 };
@@ -1913,7 +1911,6 @@ export class Journal {
     return start < scan.length ? scan[start]!.seq : this.meta().next_seq;
   }
 
-  /** The seq to read from so cards before the first message (a welcome, a fired reminder) reach the model too. */
   importStartSeq(contextStartSeq: number): number {
     if (this.meta().hot_min_seq > 0) return contextStartSeq;
     const earlier = this.sql
@@ -2514,11 +2511,6 @@ export class Journal {
     return null;
   }
 
-  /**
-   * Stella's turns between `since` and `until` that the user didn't start (a task report, message or
-   * scheduled run came in hidden), and how many of those posted text the user sees (a reply that is only
-   * `<no-reply/>` or a reaction posts nothing).
-   */
   backgroundTurnsBetween(since: number, until: number, limit = 5_000): { background: number; posted: number } {
     const rows = this.sql
       .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
@@ -2536,7 +2528,6 @@ export class Journal {
       let turn = turns.get(row.turn_id);
       if (!turn) turns.set(row.turn_id, (turn = { woke: false, hiddenInput: false, userInput: false, posted: false }));
       if (row.kind === "turn") {
-        // A task's report or message, or a scheduled run, woke Stella here.
         if (row.lane !== "chat") turn.woke = true;
         continue;
       }
@@ -2546,7 +2537,6 @@ export class Journal {
         continue;
       }
       if (row.hidden || turn.posted) continue;
-      // A reply too big to keep inline was long text: posted.
       if (row.spill_key) {
         turn.posted = true;
         continue;
@@ -2562,8 +2552,6 @@ export class Journal {
     let background = 0;
     let posted = 0;
     for (const turn of turns.values()) {
-      // A turn answering the user is neither held nor told: only what they didn't start counts (a
-      // computer's turns arrive as chat turns, where what came in hidden is what the user didn't send).
       if (!turn.woke && (!turn.hiddenInput || turn.userInput)) continue;
       background += 1;
       if (turn.posted) posted += 1;

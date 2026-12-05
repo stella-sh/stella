@@ -115,7 +115,6 @@ const assistantText = (payload: unknown): string | null => {
     : forSlack(inlineViewsAsText(stripMessageRefTag(withoutRefs(splitReplyRefs(text).text)), slackInlineViewLine));
 };
 
-/** Slack can't draw a reply's inline Stella Views: each shows as one line naming it, never its source. */
 const slackInlineViewLine = (title: string): string =>
   `_${title || "A widget"}: open this chat in Stella to use it._`;
 

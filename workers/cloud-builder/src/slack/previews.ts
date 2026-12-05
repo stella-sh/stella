@@ -262,9 +262,6 @@ const conversationBinding = async (
     .bind(conversationId)
     .first<{ team_id: string; owner_id: string }>();
 
-// A publish capability lives 12 hours in its container, so it may outlast the account that issued it. Publishing
-// and screenshots are paid by the workspace's connected account: they need that to still be the account the
-// conversation runs on, or another account connected since would pay for the old one's container.
 const payingOwner = async (env: Cloudflare.Env, claims: PublishClaims): Promise<string | null> => {
   const [install, bound] = await Promise.all([loadInstallation(env, claims.team), conversationBinding(env, claims.conv)]);
   if (!install?.ownerId || bound?.team_id !== claims.team || bound.owner_id !== install.ownerId) return null;
@@ -1149,8 +1146,6 @@ export const servePreview = async (
       `<p>This preview is for members of the ${escapeHtml(install.teamName)} Slack workspace.</p><a class="button" href="${escapeHtml(target.toString())}">Sign in</a>`,
     );
   }
-  // Hosting is paid by the Stella account the workspace is connected to. With none connected (`/stella disconnect`,
-  // or that account was deleted) nobody pays, so previews pause until an account connects again.
   const ownerId = install.ownerId;
   if (!ownerId) return pausedHostingPage(DISCONNECTED_MESSAGE);
   const paused = await hostingPause(env, ownerId);

@@ -105,7 +105,6 @@ export const isOwnSend = (
   row.requesting_device_id === deviceId;
 
 export const FAILOVER_REASON_PREFIX = "holder-failover:";
-/** A chat the computer it failed over to handed back unstarted, offered again to its selected computer. */
 export const HANDED_BACK_REASON = `${FAILOVER_REASON_PREFIX}handed-back`;
 
 export const failsOverToDevices = (row: {
@@ -150,9 +149,7 @@ export type DevicePresenceState = {
   antigravityModels?: string[];
   protocolVersion: number;
   lastSeenAt: number;
-  /** When its connection was marked gone (only while not connected). */
   droppedAt?: number;
-  /** It closed saying it was restarting: it counts as online (updating) until then (only while not connected). */
   restartingUntil?: number;
 };
 

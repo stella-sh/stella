@@ -6,14 +6,11 @@ export type MediaProviderId = "fal" | "bluemetal";
 
 export type WebhookTarget = { baseUrl: string; ownerId: string; jobId: string; token: string };
 
-/** How Stella runs a model's jobs: which key, how to submit, poll and cancel, and how soon to look. */
 export type MediaProvider = {
   id: MediaProviderId;
   keyName: "FAL_KEY" | "BLUEMETAL_API_KEY";
-  /** First status check after submit when no webhook has answered; then doubling up to `maxPollMs`. */
   firstPollMs: number;
   maxPollMs: number;
-  /** A submit repeated with the job's id returns the first one's request instead of starting another. */
   idempotentSubmit: boolean;
   submit(args: {
     apiKey: string;
@@ -44,8 +41,6 @@ const FAL: MediaProvider = {
   cancel: cancelFal,
 };
 
-// A song takes about half a minute, and the music player waits on it: look early and often when
-// the webhook is off or late.
 const BLUEMETAL: MediaProvider = {
   id: "bluemetal",
   keyName: "BLUEMETAL_API_KEY",
@@ -57,7 +52,6 @@ const BLUEMETAL: MediaProvider = {
       apiKey,
       jobId,
       input,
-      // BlueMetal signs webhooks with the account's secret; without it here, Stella polls instead.
       webhookUrl: secret(env, "BLUEMETAL_WEBHOOK_SECRET") ? mediaWebhookUrl(BLUEMETAL_WEBHOOK_PATH, webhook) : null,
     }),
   poll: (apiKey, _endpointId, requestId) => pollBlueMetal(apiKey, requestId),

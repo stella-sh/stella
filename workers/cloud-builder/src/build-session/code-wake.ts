@@ -14,10 +14,6 @@ const EVENT_ID = /^(?:background-exit|background-idle|restart-shells):[A-Za-z0-9
 const reply = (body: CodeWakeResponse, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
-/**
- * A cloud task's code keeper says background work it started has ended (or what its container's restart stopped): the
- * task is told, like any message, once per event. When nothing more runs, the container it held is let go.
- */
 export const serveCodeWake = async (request: Request, env: Env): Promise<Response> => {
   if (request.method !== "POST") return reply({ ok: false, error: "Method not allowed." }, 405);
   const capability = /^Bearer (\S+)$/u.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -49,8 +45,6 @@ export const serveCodeWake = async (request: Request, env: Env): Promise<Respons
     ownerGeneration: claims.g,
   })) as RpcResponse<unknown>;
   const gone = !response.ok && (response.error.code === "NOT_FOUND" || response.error.code === "CONFLICT");
-  // Only a wake the owner store accepted (or a task that is gone) can let the container go, and only for the hold of
-  // the work it describes (the keeper's run and revision).
   if ((response.ok && body.remaining === 0) || gone) {
     await releasingStub(env.Sandbox.getByName(claims.s.toLowerCase()))
       .settleBackgroundHold(claims.t, { incarnation: body.incarnation!, revision: body.revision! })

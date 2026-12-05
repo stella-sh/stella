@@ -30,7 +30,6 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const PORTS = new Set(["", "80", "443", "8000", "8080", "8443"]);
 /** Names for cloud metadata services and other never-public hosts the general rules don't already catch. */
 const BLOCKED_NAMES = /(^|\.)(metadata|metadata\.google\.internal|instance-data|kubernetes\.default(\.svc)?|localhost)\.?$/iu;
-/** Never forwarded from the view, whatever it set. */
 const DROPPED_REQUEST = new Set([
   "cookie",
   "cookie2",
@@ -54,10 +53,8 @@ const DROPPED_REQUEST = new Set([
   "referer",
 ]);
 const DROPPED_REQUEST_PREFIXES = ["x-forwarded-", "cf-", "proxy-", "sec-", "x-stella"];
-/** Never passed back to the view. */
 const DROPPED_RESPONSE = new Set(["set-cookie", "set-cookie2", "connection", "keep-alive", "proxy-authenticate", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "alt-svc"]);
 const DROPPED_RESPONSE_PREFIXES = ["cf-"];
-/** Dropped when a redirect leaves the origin. */
 const CREDENTIAL_HEADERS = ["authorization"];
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/u;
 const MAX_HEADER_VALUE = 8 * 1024;
@@ -66,15 +63,12 @@ const DOH_TIMEOUT_MS = 5_000;
 const USER_AGENT = "Mozilla/5.0 (compatible; StellaViews/1.0; +https://stella.sh)";
 
 export type ViewFetchEnv = {
-  /** Stella's own hosts (the backend, the model gateway): never fetched through the relay. */
   ownHosts: readonly string[];
-  /** DNS over HTTPS, swappable where `fetch` is the platform's. */
   fetch?: typeof fetch;
 };
 
 const blocked = (host: string) => new RpcError("FORBIDDEN", `fetch can't reach ${host}: views reach only the public internet`);
 
-/** Checks a URL a hop may go to: scheme, credentials, port and host, before anything resolves. */
 const checkUrl = (url: URL, env: ViewFetchEnv): void => {
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("BAD_REQUEST", `fetch can reach only http(s) URLs, not ${url.protocol}`);
   if (url.username || url.password) throw new RpcError("BAD_REQUEST", "fetch URLs can't carry a username or password; send an Authorization header instead");
@@ -87,7 +81,6 @@ const checkUrl = (url: URL, env: ViewFetchEnv): void => {
 type DohAnswer = { type?: number; data?: string };
 type DohReply = { Status?: number; Answer?: DohAnswer[] };
 
-/** Every address a name resolves to (A and AAAA, through any CNAMEs), checked to be public. */
 const checkResolves = async (hostname: string, env: ViewFetchEnv, signal: AbortSignal): Promise<void> => {
   const host = hostname.replace(/^\[|\]$/gu, "");
   if (isIpLiteral(host)) {
@@ -124,7 +117,6 @@ const checkResolves = async (hostname: string, env: ViewFetchEnv, signal: AbortS
 
 const dropped = (name: string, exact: Set<string>, prefixes: readonly string[]) => exact.has(name) || prefixes.some((prefix) => name.startsWith(prefix));
 
-/** The view's headers as the relay sends them: names checked, the never-forwarded ones gone. */
 export const relayRequestHeaders = (given: Record<string, string> | undefined): Record<string, string> => {
   const headers: Record<string, string> = {};
   const entries = Object.entries(given ?? {});
@@ -141,7 +133,6 @@ export const relayRequestHeaders = (given: Record<string, string> | undefined): 
   return headers;
 };
 
-/** Reads a body up to `max` bytes. */
 const readCapped = async (response: Response, max: number): Promise<Uint8Array> => {
   const declared = Number(response.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > max) {
@@ -171,13 +162,11 @@ const readCapped = async (response: Response, max: number): Promise<Uint8Array> 
   return all;
 };
 
-/** Fetches a public URL for a view, following redirects itself and checking every hop. */
 export async function relayViewFetch(args: ViewFetchArgs, env: ViewFetchEnv): Promise<ViewFetchResult> {
   const { bytes, ...result } = await relayViewFetchBytes(args, env, VIEW_FETCH_LIMITS.maxResponseBytes);
   return { ...result, body: new TextDecoder().decode(bytes) };
 }
 
-/** `relayViewFetch` with the body as it came, up to `maxBytes` (an image a view's `ask` looks at). */
 export async function relayViewFetchBytes(args: ViewFetchArgs, env: ViewFetchEnv, maxBytes: number): Promise<Omit<ViewFetchResult, "body"> & { bytes: Uint8Array }> {
   let url: URL;
   try {

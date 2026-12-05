@@ -7,7 +7,6 @@ import type { TurnRequest } from "./shared/types.js";
 
 const reply = (body: CloudViewResponse | CloudViewDataResponse | CloudViewLookupResponse | CloudViewShotResponse) => Response.json(body, { headers: { "cache-control": "no-store" } });
 
-/** A cloud task's view, put into the chat it works for (`conversations.publishView`). */
 export const serveAgentViewRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string },
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "conversationId" | "originConversationId" | "threadId" | "description" | "agentRole">,
@@ -16,10 +15,8 @@ export const serveAgentViewRequest = async (
   if (turn.agentRole === "orchestrator" || !turn.threadId) return reply({ ok: false, error: "Only a task posts views this way." });
   const conversationId = turn.conversationId ?? turn.originConversationId;
   if (!conversationId) return reply({ ok: false, error: "This task has no chat to show the view in." });
-  // A picture of the view as the task would save it: its sandbox draws nothing, the cloud browser does.
   if (body.shot === true) {
     if (typeof body.title !== "string" || typeof body.source !== "string" || !body.source) return reply({ ok: false, error: "shot needs a title and source." });
-    // Without new data it draws with the data the view already has, which the save keeps.
     let data: { data?: unknown } = body.data !== undefined ? { data: body.data } : {};
     if (body.data === undefined && typeof body.slug === "string" && body.slug) {
       const found = (await ownerGateStub(env.OWNER_GATES, turn.ownerId)
@@ -30,7 +27,6 @@ export const serveAgentViewRequest = async (
     const outcome = await renderCloudViewShot(env, turn.ownerId, { title: body.title, source: body.source, ...data });
     return reply({ ok: true, ...outcome });
   }
-  // A view's newest version, wherever it was made, for the task's edits to it.
   if (body.lookup === true) {
     if (typeof body.slug !== "string" || !body.slug) return reply({ ok: false, error: "lookup needs a slug." });
     const found = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
@@ -41,7 +37,6 @@ export const serveAgentViewRequest = async (
     if (!found.ok) return reply({ ok: false, error: found.error.message });
     return reply({ ok: true, view: found.value });
   }
-  // New data alone for a view that exists: the view's live data on every device, no new version.
   if (body.dataOnly === true) {
     const updated = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
       name: "viewIndex.setData",

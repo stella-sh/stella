@@ -16,26 +16,16 @@ export const HOSTING_DAY_KEY = "hostingDay";
 export const CODE_RESTART_KEY = "codeRestartedAt";
 export const AGENT_SPARE_KEY = "agentSpare";
 export const AGENT_SPARE_UNREADY_TTL_MS = 30_000;
-/** A running spare is woken at most this often (it sleeps only after minutes idle). */
 export const AGENT_SPARE_WAKE_INTERVAL_MS = 60_000;
 export const WORLD_MEMORY_EMPTY_KEY = "worldMemoryEmpty";
 export const AGENT_SPARE_CLAIM_PREFIX = "agentSpareClaim:";
-/** A claimed spare's return can be replayed for this long, which outlasts any claimer's retries. */
 export const AGENT_SPARE_CLAIM_RETENTION_MS = 24 * 60 * 60_000;
-/** Persisted first-attempt agent start allocation keyed by turnId so retries reuse instead of leaking. */
 export const AGENT_START_PREFIX = "agentStart:";
 export const AGENT_START_RETENTION_MS = 24 * 60 * 60_000;
-/** When one of the owner's cloud tasks last started or ended in an agent container (never the chat's own container). */
 export const AGENT_CONTAINER_USED_KEY = "agentContainerUsedAt";
-/**
- * Only an owner whose cloud task started or ended this recently gets a spare booted ahead of the next one. Someone who
- * only chats never has one, so a chat turn or typing costs no spare; someone working through tasks keeps the warm start.
- */
 export const AGENT_SPARE_RECENT_USE_MS = 30 * 60_000;
-/** Remembers recent Claude Code child spawns so Worker-hosted orchestrators also get pre-booted Claude keepers in spares. */
 export const AGENT_SPARE_CLAUDE_CHILD_KEY = "agentSpareClaudeChild";
 export const AGENT_SPARE_CLAUDE_CHILD_TTL_MS = 24 * 60 * 60_000;
-/** An owner gate that finds its code outdated restarts at most this often. */
 export const CODE_RESTART_EVERY_MS = 10 * 60_000;
 export const HOSTING_DAILY_REQUEST_CAP = 1_000_000;
 export const HOSTING_BUDGET_MESSAGE =
@@ -79,19 +69,10 @@ export const ALARM_BACKOFF_KEY = "alarmBackoff";
 export type AlarmBackoff = { until: number; sources: string[] };
 export const ALARM_HOT_STREAK_LIMIT = 10;
 export const ALARM_MAX_BACKOFF_MS = 60_000;
-/**
- * When another session is watching `devices.list`, wake on this cadence (rather than every 60s
- * stale window) to catch silent half-open TCP drops; clean closes/errors drop immediately, and
- * active requests or a newly connecting `/live` client still enforce the exact 60s stale window.
- */
 export const PRESENCE_STALE_WATCH_INTERVAL_MS = 5 * 60_000;
-/** Align multi-device `presence_stale` watch alarms into 30s buckets so multiple idle devices wake once together. */
 export const PRESENCE_STALE_BUCKET_MS = 30_000;
-/** Push an existing alarm later only when the earliest deadline moved forward by at least this much. */
 export const ALARM_PUSH_FORWARD_MIN_MS = 60_000;
-/** Throttle `lastSeenAtMs`-only WebSocket attachment writes during busy frame bursts (well below the 60s stale window). */
 export const PRESENCE_ATTACHMENT_PERSIST_MS = 15_000;
-/** Minimum interval between KV prefix prunes for agent start/spare records. */
 export const AGENT_KV_PRUNE_INTERVAL_MS = 5 * 60_000;
 export const CLOUD_CANCEL_TIMEOUT_MS = 5_000;
 export const GATEWAY_PREPARE_TIMEOUT_MS = 5_000;

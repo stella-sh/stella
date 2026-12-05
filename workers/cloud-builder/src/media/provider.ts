@@ -1,4 +1,3 @@
-/** What every media provider's calls throw: `definitive` when the request was refused and nothing runs. */
 export class MediaProviderError extends Error {
   readonly definitive: boolean;
   readonly code?: string;
@@ -15,7 +14,6 @@ export type ProviderOutcome =
   | { state: "succeeded"; payload: unknown }
   | { state: "failed"; message: string; code?: string };
 
-/** A job's webhook: the owner, the job and its one-time token ride in the query. */
 export const mediaWebhookUrl = (
   path: string,
   args: { baseUrl: string; ownerId: string; jobId: string; token: string },

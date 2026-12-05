@@ -148,13 +148,9 @@ export type AgentExecutorResult = {
   finalText?: string;
   error?: string;
   waitingFor?: string;
-  /** What can wake it while it waits: the list its `waitingFor` was written from. */
   wakers?: string[];
-  /** A finished task's quiet later turn: it stays finished and no report is filed. */
   finished?: true;
-  /** Steered messages the attempt's model took in (its receipts, kept in the durable result). */
   admitted?: string[];
-  /** Background work the turn left running: its container is held, and the work wakes the task when it ends. */
   backgroundWork?: AgentBackgroundWork;
   usage?: Record<string, unknown>;
   checkpointPolicy?: "preserve_prior" | "builder_fallback";

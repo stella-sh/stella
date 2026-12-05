@@ -4,14 +4,12 @@ import { AS_TOOL_USER, IN_TOOL_TREE, WORLD_ROOT } from "./workspace.js";
 import { DRIVE_VIEW_FS_TYPE } from "./sandbox-drive-view.js";
 import { WORLD_DEFERRED_INDEX_NAME, WORLD_DEFERRED_LIST_PATH } from "./world/types.js";
 
-/** The export asks for large files to be listed rather than included. */
 const deferredExportUrl = (exportUrl: string): string => {
   const url = new URL(exportUrl);
   url.searchParams.set("defer", "r2");
   return url.toString();
 };
 
-/** `/internal/worlds/<world>/export` → `/internal/worlds/<world>/blob`. */
 const blobBaseUrl = (exportUrl: string): string => {
   const url = new URL(exportUrl);
   url.search = "";
@@ -124,7 +122,6 @@ const fetchRange = async (job) => {
 
 export const MATERIALIZE_TIMING_PREFIX = "stella-materialize-timing";
 
-/** The restore's own timing line, as fields for a log event. */
 export const materializeTiming = (stdout: string): Record<string, number> => {
   const line = stdout.split("\n").find((candidate) => candidate.startsWith(MATERIALIZE_TIMING_PREFIX)) ?? "";
   return Object.fromEntries(
@@ -136,12 +133,7 @@ export const worldMaterializationCommand = (args: {
   worldRoot: string;
   exportUrl: string;
   capability: string;
-  /** The save the container sees beside the core; a marker left by another view materializes again. */
   view?: string;
-  /**
-   * Large files arrive after the restore returns, an open of one waiting until it is whole. Only for a capability that
-   * outlives the download (a pi agent's 30-minute one); otherwise they all arrive before it returns.
-   */
   background?: boolean;
 }): string => {
   if (!args.worldRoot.startsWith("/")) {
@@ -150,7 +142,6 @@ export const worldMaterializationCommand = (args: {
   const marker = worldSyncMarkerPath(args.worldRoot);
   const parent = args.worldRoot.slice(0, args.worldRoot.lastIndexOf("/"));
   const index = `${parent}/.stella-world-index.json`;
-  // A save the sandbox could not confirm (executor-cloud world-sync `pendingPush`); it belongs to the tree replaced here.
   const pendingPush = `${parent}/.stella-world-pending-push.json`;
   const restore = {
     seed: `${parent}/${WORLD_DEFERRED_INDEX_NAME}`,
@@ -171,35 +162,26 @@ export const worldMaterializationCommand = (args: {
     `root=${shellQuote(args.worldRoot)}`,
     `marker=${shellQuote(marker)}`,
     ...legacyMarkerLines,
-    // A background restore that failed, or died before its files were whole, restores again.
     `if [ -f ${shellQuote(restore.failed)} ] || { [ -f ${shellQuote(restore.pending)} ] && ! ${restorerAlive}; }; then rm -f -- "$marker"; fi`,
     args.view === undefined
       ? 'if [ ! -f "$marker" ]; then'
       : `if [ ! -f "$marker" ] || ! grep -qF ${shellQuote(`"view":${JSON.stringify(args.view)}`)} "$marker"; then`,
     ...normalizeLines,
     "t0=$(date +%s%3N)",
-    // The old view's marker goes first, so a restore that fails partway never passes for the old view later.
     'rm -f -- "$marker"',
     "headers=/workspace/.world-export-headers",
     "trap 'rm -f -- \"$headers\"' EXIT",
-    // The whole-Drive view (sandbox-drive-view.ts) is the user's Drive, not the world: emptying the world never reaches it.
     `in_world_root() { if grep -qs " $root/drive ${DRIVE_VIEW_FS_TYPE} " /proc/mounts; then ${IN_TOOL_TREE} /usr/bin/find "$root" -mindepth 1 -maxdepth 1 ! -path "$root/drive" -exec "$@" -- {} +; else ${IN_TOOL_TREE} /usr/bin/find "$root" -mindepth 1 -maxdepth 1 -exec "$@" -- {} +; fi; }`,
     "in_world_root rm -rf || { in_world_root chmod -R u+rwX && in_world_root rm -rf; }",
-    // A restore still fetching the tree just deleted stops now, refusing what it holds: with the tree gone first, no
-    // path reaches its files once its holds end. Its pid file is root's; the check is its name.
     `if ${restorerAlive}; then kill "$old" 2>/dev/null || true; fi`,
     `rm -f -- ${shellQuote(restore.pid)} ${shellQuote(restore.ready)} ${shellQuote(restore.seed)} ${shellQuote(restore.pending)} ${shellQuote(restore.failed)}`,
     `rm -f -- ${shellQuote(index)} ${shellQuote(pendingPush)}`,
     "t_wipe=$(date +%s%3N)",
-    // A workspace that cannot reach Stella (a network outage in the container, a deploy) fails each try fast and
-    // tries again here, about 8 minutes in all, instead of one 3.5-minute connect wait per restore attempt. Nothing
-    // of a failed try is kept: the tree is emptied before the next.
     `fetch_tree() { curl --fail --silent --show-error --connect-timeout 10 --speed-limit 1024 --speed-time 60 --dump-header "$headers" -H ${shellQuote(`Authorization: Bearer ${args.capability}`)} ${shellQuote(deferredExportUrl(args.exportUrl))} | ${IN_TOOL_TREE} /usr/bin/tar -x -f - -C "$root" --no-same-owner --preserve-permissions; codes=("\${PIPESTATUS[@]}"); [ "\${codes[0]}" = 0 ] && [ "\${codes[1]}" = 0 ]; }`,
     // Retried: no connection, timeouts, a stalled or cut transfer, and a server or gateway error. Anything else (a
     // refused capability, a bad archive) fails at once.
     `transient() { case "\${codes[0]}" in 5|6|7|16|18|28|35|52|55|56|92) return 0;; 22) grep -qE '^HTTP/[0-9.]+ (5[0-9][0-9]|429|408)' "$headers";; *) return 1;; esac; }`,
     "tries=0",
-    // About 8 minutes in all, by the clock, so the restore always ends inside its command's own time limit.
     "fetch_deadline=$(( $(date +%s) + 480 ))",
     "until fetch_tree; do",
     "tries=$((tries + 1))",
@@ -209,21 +191,15 @@ export const worldMaterializationCommand = (args: {
     "in_world_root rm -rf || { in_world_root chmod -R u+rwX && in_world_root rm -rf; }",
     "done",
     "t_tar=$(date +%s%3N)",
-    // Large files come after the archive, straight from R2.
     `deferred=/workspace/.world-deferred.json`,
-    // The export always ends with the list (empty when nothing was left out); without it the restore isn't whole.
     `if [ ! -f "$root/${WORLD_DEFERRED_LIST_PATH}" ] || [ -L "$root/${WORLD_DEFERRED_LIST_PATH}" ]; then`,
     `{ echo "The world export ended without its list of large files."; } >&2; exit 1`,
     "fi",
-    // One private copy, read by both the save seed and the restore: the extracted list belongs to the tool user.
     `cat -- "$root/${WORLD_DEFERRED_LIST_PATH}" > "$deferred"`,
     `rm -f -- "$root/${WORLD_DEFERRED_LIST_PATH}"`,
     `if [ "$(head -c 2 "$deferred")" != "[]" ]; then`,
-    // Their sums, sizes and times seed the first save scan, so it never opens (and waits on) one still arriving.
     `jq -c 'map({key: .path, value: {kind: "file", mode: (.mode % 4096), size: .size, mtime: .mtime, sha256: .sha256}}) | from_entries' "$deferred" > ${shellQuote(`${restore.seed}.tmp`)}`,
     `mv -f -- ${shellQuote(`${restore.seed}.tmp`)} ${shellQuote(restore.seed)}`,
-    // In the background: the files exist at once with their final size, mode and time, and an open of one waits only
-    // until that file is whole (see saves-fs/restore.go). An image without it fetches them all first, here.
     "if /usr/local/bin/stella-saves-fs -restore-probe </dev/null >/dev/null 2>&1; then",
     ...(args.background
       ? [
@@ -256,7 +232,6 @@ export const worldMaterializationCommand = (args: {
       : `printf '{"manifestId":"%s","revision":%s,"view":"%s"}\\n' "$manifest" "$revision" ${shellQuote(args.view)} > "$marker.tmp"`,
     'mv -f -- "$marker.tmp" "$marker"',
     ...(args.worldRoot === WORLD_ROOT ? dependencyAdoptionLines(index) : []),
-    // One line the caller logs: where a restore's time went.
     `echo "${MATERIALIZE_TIMING_PREFIX} wipeMs=$((t_wipe-t0)) tarMs=$((t_tar-t_wipe)) fetchMs=$((t_fetch-t_tar)) depsMs=$(($(date +%s%3N)-t_fetch))"`,
     "fi",
     ...normalizeLines,

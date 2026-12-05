@@ -8,10 +8,6 @@ const reply = (body: CloudAgentHelpersResponse) => Response.json(body, { headers
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * A task's `spawn_agent` or `stop_agent`, or its `history` beyond its own thread, from a cell through its turn broker. Its conversation's Stella
- * in the cloud carries it out with this task as the caller (its thread, turn and depth), so helpers report back here.
- */
 export const serveAgentHelpersRequest = async (
   env: Pick<Cloudflare.Env, "ORCHESTRATOR_SESSIONS">,
   turn: TurnRequest,

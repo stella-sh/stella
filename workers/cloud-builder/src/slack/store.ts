@@ -168,9 +168,6 @@ export const setInstallationOwner = async (
     .prepare("SELECT owner_id, setup_owner_id FROM slack_installations WHERE team_id = ?")
     .bind(teamId)
     .first<{ owner_id: string | null; setup_owner_id: string | null }>();
-  // Disconnecting (ownerId null) only pauses the workspace: its repo setup stays, bound to the account it
-  // belongs to and unreachable until an account connects. Connecting any other account purges it, including
-  // when nobody holds it (setup left from before setup_owner_id existed); a new workspace has nothing to purge.
   const holder = prior?.owner_id ?? prior?.setup_owner_id ?? null;
   const ownerChanges = Boolean(ownerId && holder !== ownerId);
   await db.batch([
@@ -368,8 +365,6 @@ export const cacheMessage = async (
   await d1(env).batch(statements);
 };
 
-// Slack edits and deletions reach the cached copy, so a later turn's context never quotes text its author
-// changed or took back. Only rows already cached are touched.
 export const reviseCachedMessage = async (
   env: Cloudflare.Env,
   teamId: string,

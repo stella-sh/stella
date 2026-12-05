@@ -40,7 +40,6 @@ export const deviceRequestErrorResponse = (
     { status: DEVICE_REQUEST_ERROR_STATUS[code], headers: noStore },
   );
 
-/** A refusal before the request was sent: nothing of it started on the computer. */
 const notSentResponse = (code: DeviceRequestErrorCode, message: string): Response =>
   Response.json(
     { error: { code, message } },

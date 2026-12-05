@@ -5,7 +5,6 @@ import type { TurnRequest } from "./shared/types.js";
 
 const reply = (body: CloudTraceResponse) => Response.json(body, { headers: { "cache-control": "no-store" } });
 
-/** What a cloud task is doing (its line and actions, read off its calls), kept in the account for the chat it works for (`activity.trace`). */
 export const serveAgentActivityRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES">,
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "conversationId" | "originConversationId" | "threadId" | "agentRole">,

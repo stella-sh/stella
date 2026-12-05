@@ -473,8 +473,6 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       );
     }
     if (currentVersion < 2) {
-      // Which attempt holds each agent container (its sandbox session), so a stale attempt's release can't drop a
-      // later attempt's live container from the inventory.
       const containerColumns = sql
         .exec<{ name: string }>("PRAGMA table_info(agent_containers)")
         .toArray();
@@ -496,7 +494,6 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       );
     }
     if (currentVersion < 4) {
-      // Until when a computer that closed its presence saying it was restarting still counts as online (updating).
       const presenceColumns = sql
         .exec<{ name: string }>("PRAGMA table_info(device_presence)")
         .toArray();
@@ -630,11 +627,6 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   private pendingSoonDrain: Promise<void> | null = null;
   private pendingSoonRerun = false;
 
-  /**
-   * Serializes every `OwnerStore` due-job drain (`alarm()`, `runDueJobsNow()`, `closeOwner()`)
-   * on this Durable Object so two `runDueJobs()` batch loops never overlap and execute a
-   * snapshotted job twice.
-   */
   protected async drainDueJobsSerialized<T>(run: () => Promise<T>): Promise<T> {
     const prior = this.dueJobsDrain;
     let release!: () => void;

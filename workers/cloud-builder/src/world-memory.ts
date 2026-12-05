@@ -216,8 +216,6 @@ const listWorldMemoryFiles = async (
   const [personality, nested] = await Promise.all([
     store.stat(worldStellaPath(PERSONALITY_FILE)),
     store.list(worldStellaPath(MEMORIES_DIR), {
-      // Folders and files sync skips are listed too, so the listing takes the most a page holds, room for them
-      // beside the most files that sync.
       limit: MEMORY_LIST_MAX_ENTRIES,
     }),
   ]);
@@ -238,10 +236,6 @@ const listWorldMemoryFiles = async (
   };
 };
 
-/**
- * `turnEpoch` is the memory epoch the turn started in: every write must still find it open, so a turn that
- * began before an erase can never write what it read before it into the new, empty memory.
- */
 export const createWorldMemory = (
   world: () => Promise<MemoryWorld>,
   fence?: MemoryEpochFence,

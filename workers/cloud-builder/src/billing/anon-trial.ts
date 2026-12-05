@@ -34,13 +34,11 @@ const SEARCH_TIMEOUT_MS = 90_000;
 const SEARCH_MODEL = "websearch";
 const BUDGET_MICRO_CENTS = dollarsToMicroCents(ANON_TRIAL_BUDGET_USD);
 const ALERT_MICRO_CENTS = dollarsToMicroCents(ANON_TRIAL_SPEND_ALERT_USD);
-/** Less than this left can't pay for another request, so the trial is over. */
 const FINISHED_BELOW_MICRO_CENTS = dollarsToMicroCents(0.002);
 const USAGE_KEEP_MS = 60 * DAY_MS;
 const ALERT_MAX_ATTEMPTS = 8;
 const EMAIL_SHAPE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
-/** A computer's trial; `device_key_hash` is its trial key, the device key that started it. */
 type TrialRow = {
   device_key_hash: string;
   machine_hash: string | null;
@@ -62,7 +60,6 @@ const envValue = (env: Cloudflare.Env, name: string): string | undefined => {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 };
 
-/** The kill switch: `STELLA_ANON_TRIAL=off` (a var or secret) stops new and running trials. Self-hosted backends never offer them. */
 export const anonTrialEnabled = (env: Cloudflare.Env): boolean => {
   const value = envValue(env, "STELLA_ANON_TRIAL")?.toLowerCase();
   return value !== "off" && value !== "0" && value !== "false" && !ownerModeEnabled(env) && Boolean(env.DB);
@@ -105,7 +102,6 @@ const keyedHash = async (env: Cloudflare.Env, value: string): Promise<string> =>
 const hashIp = async (env: Cloudflare.Env, ip: string): Promise<string> =>
   await keyedHash(env, `anon-trial-ip:${rateKeyForIp(ip)}`);
 
-/** The trial a device key spends from: its own, or its computer's when it joined one. */
 const readTrial = async (db: D1Database, deviceKeyHash: string): Promise<TrialRow | null> =>
   await db
     .prepare(
@@ -115,7 +111,6 @@ const readTrial = async (db: D1Database, deviceKeyHash: string): Promise<TrialRo
     .bind(deviceKeyHash)
     .first<TrialRow>();
 
-/** New device keys (trials and joins) one network may add in a day; ?1 is its ip hash, ?2 the day's start. */
 const NETWORK_ADMITS = `(SELECT COUNT(*) FROM anon_trials WHERE ip_hash = ?1 AND started_at > ?2)
   + (SELECT COUNT(*) FROM anon_trial_devices WHERE ip_hash = ?1 AND created_at > ?2) < ?3`;
 
@@ -131,9 +126,6 @@ const startTrial = async (
   const networkClass = await classifyNetwork(args.request, env.ASN_POLICY);
   if (networkClass === "hosting") return "unavailable";
   const ipHash = await hashIp(env, clientIp(args.request));
-  // Each statement checks the network's count and the computer's trial as it
-  // inserts, so parallel starts (device keys cost nothing to make) can't all
-  // pass the count, and two installs of one computer can't both start a trial.
   const inserted = await db
     .prepare(
       `INSERT INTO anon_trials (device_key_hash, started_at, expires_at, ip_hash, network_class, machine_hash)
@@ -158,8 +150,6 @@ const startTrial = async (
     await db.prepare("UPDATE anon_trial_totals SET trials = trials + 1 WHERE id = 1").run();
     console.log(JSON.stringify({ event: "anon_trial_started", networkClass }));
   } else if (args.machineHash) {
-    // A reinstall (a new device key) joins its computer's trial and spends
-    // from it, instead of starting another allowance.
     const joined = await db
       .prepare(
         `INSERT INTO anon_trial_devices (device_key_hash, trial_key, ip_hash, created_at)
@@ -175,11 +165,6 @@ const startTrial = async (
   return (await readTrial(db, args.deviceKeyHash)) ?? "unavailable";
 };
 
-/**
- * The trial for a device key: the one it spends from, else a new one (or its
- * computer's, on a reinstall). A trial started before its desktop sent a
- * machine id takes on the computer's id, so a later reinstall joins it.
- */
 const trialFor = async (
   env: Cloudflare.Env,
   db: D1Database,
@@ -229,14 +214,6 @@ const parseProof = (value: unknown): GatewayDeviceKeyProof | null => {
   return { alg: proof.alg, publicKey: proof.publicKey, signature: proof.signature, timestamp: proof.timestamp };
 };
 
-/**
- * `POST /api/stella/trial/capability`: a gateway session capability for a
- * signed-out device. Every exchange for one trial, from any of its computer's
- * device keys, names the trial's subject and jti, so the gateway keeps one
- * ledger for it across exchanges and installs; the device key only binds the
- * capability to its holder. When that ledger lapses, the next one starts from
- * what usage reported here.
- */
 export async function handleAnonTrialCapabilityRoute(
   request: Request,
   env: Cloudflare.Env,
@@ -299,14 +276,6 @@ export async function handleAnonTrialCapabilityRoute(
   }
 }
 
-/**
- * `POST /api/stella/trial/search`: web search for a signed-out device, paid
- * from its trial allowance like its chats. The search is charged here, while
- * the gateway's ledger for the trial only learns of it on its next ledger, so
- * a trial can spend up to its searches over the allowance on models; searches
- * themselves stop at the allowance, each holding its most it can cost from the
- * trial while it runs.
- */
 export async function handleAnonTrialSearchRoute(
   request: Request,
   env: Cloudflare.Env,
@@ -426,7 +395,6 @@ const sendSpendAlert = async (env: Cloudflare.Env, totals: TotalsRow): Promise<v
   await sendEmail(env, { to, subject, text, html });
 };
 
-/** Claims the one alert atomically; a failed send gives the claim back for the next usage batch. */
 const alertIfCrossed = async (env: Cloudflare.Env, db: D1Database, now: number): Promise<void> => {
   const claimed = await db
     .prepare(
@@ -458,7 +426,6 @@ const alertIfCrossed = async (env: Cloudflare.Env, db: D1Database, now: number):
   }
 };
 
-/** Usage the gateway reports for trial capabilities; it never reaches an OwnerGate. */
 export const ingestAnonTrialUsage = async (
   env: Cloudflare.Env,
   events: readonly GatewayUsageEvent[],
@@ -500,7 +467,6 @@ export const ingestAnonTrialUsage = async (
   return result;
 };
 
-/** Daily: old per-request rows only guard against duplicate deliveries, so they go after 60 days. */
 export const pruneAnonTrialUsage = async (env: Cloudflare.Env, now = Date.now()): Promise<void> => {
   if (!env.DB) return;
   await env.DB.prepare("DELETE FROM anon_trial_usage WHERE created_at < ?").bind(now - USAGE_KEEP_MS).run();

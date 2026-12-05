@@ -53,7 +53,6 @@ import { OwnerGateBase } from "./gate-base.js";
 const WEBSOCKET_OPEN = 1;
 
 
-/** How far back a sweep looks for a reconnect grace that ended, when this object has just woken. */
 const GRACE_SWEEP_LOOKBACK_MS = 5 * 60_000;
 export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
   private presenceCache: Map<string, DevicePresenceState> | null = null;
@@ -81,7 +80,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     return map;
   }
 
-  /** Earliest reconnect-grace deadline across recently disconnected devices, or null if none. */
   protected earliestReconnectGrace(now: number): number | null {
     let earliest: number | null = null;
     for (const entry of this.loadPresenceCache().values()) {
@@ -435,7 +433,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.protocol, "bad_request");
         return;
       }
-      // A receipt that can't be read is no proof of what stopped: the stop counts as refused.
       const receipt = frame.receipt === undefined ? undefined : stopReceipt(frame.receipt);
       this.localAgentStopAcks.get(`${attachment.deviceId}:${commandId}`)?.(
         receipt === null ? "refused" : frame.outcome,
@@ -654,21 +651,14 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     this.ownerStore().wrote(["device_presence"]);
   }
 
-  /**
-   * Marks the connection gone (the reconnect grace counts from `updated_at`) and keeps when it was last heard: pings
-   * are answered without waking this object, so the stored time is otherwise only the last frame's.
-   */
   protected async markDisconnected(
     socket: WebSocket,
     attachment: PresenceAttachment,
     now: number,
     how: { restarting?: boolean; code?: number } = {},
   ): Promise<void> {
-    // A hibernated gate woken first by a close has not migrated yet; the row update below needs the current schema.
     this.ensureSchema();
     const seen = Math.min(now, this.lastSeenAt(socket, attachment));
-    // A computer that said it is restarting (an update: a `restarting` frame or a 4010 close) stays online as updating
-    // for a bounded time, not 20 s, however the connection then ended.
     const restarting = how.restarting === true || attachment.restartingAtMs !== undefined;
     const restartingUntil = restarting ? now + DEVICE_PRESENCE_RESTART_GRACE_MS : null;
     const updated = this.ctx.storage.sql
@@ -714,7 +704,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
 
   private graceSweptAt = 0;
 
-  /** A computer whose reconnect grace just ended turns offline with no write of its own: refresh the device list. */
   private noteEndedReconnectGraces(now: number): void {
     const since = Math.max(this.graceSweptAt, now - GRACE_SWEEP_LOOKBACK_MS);
     this.graceSweptAt = now;
@@ -904,7 +893,6 @@ const STOP_BELOW = new Set(["stopped", "held", "not_running"]);
 const STOP_MISSES = new Set(["no", "refused", "unconfirmed", "superseded", "pending"]);
 const shortText = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
 
-/** A computer's subtree stop receipt as sent, or null when it is not one. */
 const stopReceipt = (raw: unknown): AgentStopDeviceReceipt | null => {
   if (typeof raw !== "object" || raw === null) return null;
   const value = raw as Record<string, unknown>;

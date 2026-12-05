@@ -43,17 +43,11 @@ export const WORLD_R2_THRESHOLD_BYTES = 4 * 1024 * 1024;
  * in parts straight from the sandbox; 16 MiB parts allow up to 160 GiB, so the save, not R2, is the bound.
  */
 export const WORLD_FILE_LIMIT_BYTES = 20 * 1024 * 1024 * 1024;
-/** Largest file the world itself takes in (staged in its database): the older upload paths, and small writes. */
 export const WORLD_STAGED_FILE_LIMIT_BYTES = 256 * 1024 * 1024;
 export const WORLD_READ_LIMIT_BYTES = 8 * 1024 * 1024;
 export const WORLD_QUOTA_BYTES = 4 * 1024 * 1024 * 1024;
 export const WORLD_PATH_LIMIT_BYTES = 1024;
 export const WORLD_CHANGE_LOG_MAX_ROWS = 10_000;
 
-/** The last entry of an export that left its R2-stored files out: the list of them, moved out of the workspace on arrival. */
 export const WORLD_DEFERRED_LIST_PATH = ".stella-world-deferred.json";
-/**
- * Beside the world root: the large files' index entries, written by the restore so the executor's first save scan takes
- * their sums instead of reading files still arriving. The executor reads the same name (`world-sync.ts`).
- */
 export const WORLD_DEFERRED_INDEX_NAME = ".stella-world-deferred-index.json";

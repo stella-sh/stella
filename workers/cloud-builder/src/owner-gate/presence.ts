@@ -26,7 +26,6 @@ export type PresenceAttachment = {
   phase: "challenged" | "begun" | "connected";
   lastSeenAtMs: number;
   closedAtMs?: number;
-  /** The device said it is restarting for an update (a `restarting` frame): its close reads as updating. */
   restartingAtMs?: number;
 };
 
@@ -157,11 +156,6 @@ export const presenceState = (row: PresenceRow): DevicePresenceState => ({
     : {}),
 });
 
-/**
- * When a dropped computer stops counting as online: DEVICE_PRESENCE_RECONNECT_GRACE_MS after the drop, or later when it
- * closed saying it was restarting (`restartingUntil`, bounded by DEVICE_PRESENCE_RESTART_GRACE_MS). Undefined while
- * connected or never seen to drop.
- */
 export const presenceGraceEndsAt = (
   presence: Pick<DevicePresenceState, "connected" | "droppedAt" | "restartingUntil"> | undefined,
 ): number | undefined => {
@@ -169,7 +163,6 @@ export const presenceGraceEndsAt = (
   return Math.max(presence.droppedAt + DEVICE_PRESENCE_RECONNECT_GRACE_MS, presence.restartingUntil ?? 0);
 };
 
-/** Dropped, still within its grace, and it said it was restarting (an update): shown as updating, not offline. */
 export const presenceUpdating = (
   presence: Pick<DevicePresenceState, "connected" | "droppedAt" | "restartingUntil"> | undefined,
   now: number,
@@ -180,13 +173,6 @@ export const presenceUpdating = (
 
 export type PresenceStanding = "online" | "reconnecting" | "offline";
 
-/**
- * The one rule for whether a computer counts as there, shared by the device list, the gate and every refusal.
- * Connected is online: a socket that goes silent is dropped by the gate's alarm, which marks it disconnected.
- * A dropped connection stays online as `reconnecting` for DEVICE_PRESENCE_RECONNECT_GRACE_MS, since a computer
- * redials within seconds after a blip or restart, or until `restartingUntil` when it said it was restarting for an
- * update (`presenceGraceEndsAt`); past that it is offline.
- */
 export const presenceStanding = (
   presence: Pick<DevicePresenceState, "connected" | "droppedAt" | "restartingUntil"> | undefined,
   now: number,

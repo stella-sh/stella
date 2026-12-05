@@ -43,11 +43,8 @@ export const TURN_BROKER_DRIVE_PATHS = {
   delete: "/api/cloud/drive/delete",
   /** Only executors from before the Drive view was required call this; deleted with drive.turnSync (drive.ts). */
   sync: "/api/cloud/drive/sync",
-  /** A task's Drive view (the container's `stella-saves-fs drive` mount): one folder of the Drive. */
   tree: "/api/cloud/drive/tree",
-  /** A task's Drive view: signed links to read files by path. */
   locate: "/api/cloud/drive/locate",
-  /** A task's `drive` tool: one owner Drive call (list, fetch, delete, Recently deleted, restore). */
   call: CLOUD_DRIVE_CALL_PATH,
 } as const;
 const DRIVE_PATHS = new Set<string>(Object.values(TURN_BROKER_DRIVE_PATHS));
@@ -81,12 +78,10 @@ export type TurnBrokerRecord = TurnBrokerIdentity & {
   version: typeof TURN_BROKER_VERSION;
   capabilityHash: string;
   createdAt: number;
-  /** The last renewal; the TTL bound runs from here. */
   renewedAt?: number;
   expiresAt: number;
   nextSequence: number;
   requestCount: number;
-  /** requestCount at the last renewal: the request limit applies per renewal window. */
   windowRequestBase?: number;
   state: "active" | "revoked";
   revokedAt?: number;
@@ -153,7 +148,6 @@ export type TurnBrokerClaimFailure = {
     | "limit_exceeded"
     | "target_denied"
     | "body_too_large";
-  /** On "replay" and "out_of_order": the sequence this broker expects next. */
   nextSequence?: number;
 };
 
@@ -180,8 +174,6 @@ const failure = (
   code: TurnBrokerClaimFailure["code"],
 ): TurnBrokerClaimFailure => ({ ok: false, status, code });
 
-// A call out of sequence is refused before it runs; the broker says where it is so the client
-// can resend it there instead of giving up on the turn.
 const sequenceFailure = (
   code: "replay" | "out_of_order",
   record: Pick<TurnBrokerRecord, "nextSequence">,
@@ -360,10 +352,6 @@ export const revokeTurnBrokerCredential = (
   };
 };
 
-/**
- * Extends a live credential by a fresh bounded window instead of issuing one long
- * lifetime. An expired or revoked credential is never revived.
- */
 export const renewTurnBrokerCredential = (
   record: TurnBrokerRecord,
   now: number,
@@ -524,7 +512,6 @@ export const validateTurnBrokerTarget = (
       kind: "agent-helpers",
       method: "POST",
       path: parsed.pathname,
-      // A helper's brief, up to AGENT_PROMPT_MAX_CHARS, travels in it.
       maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
     };
   }
@@ -606,7 +593,6 @@ export const turnBrokerTargetMatchesEngine = (
   ) {
     return engine === "anthropic";
   }
-  // A Pi conversation's worker reaches its conversation's tools this way; a container turn runs them itself.
   if (target.kind === "agent-tool") return engine !== "anthropic";
   return true;
 };

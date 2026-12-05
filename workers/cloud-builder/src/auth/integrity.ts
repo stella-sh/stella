@@ -162,8 +162,6 @@ export const verifyAuthRequestProof = async (args: {
     }
   }
   if (turnstileEnabled && captcha) return { ok: false, code: "integrity_invalid" };
-  // An old app may have no configured verifier. Its emailed handoff still has to pass
-  // the browser check before it reveals a usable sign-in link.
   if (args.mayDefer && mode === "off" && turnstileEnabled) return { ok: true, delivery: "deferred" };
   return { ok: false, code: "integrity_required" };
 };

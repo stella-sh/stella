@@ -215,11 +215,6 @@ const agentSpareSleepAfterMs = (env: Pick<Env, "AGENT_SPARE_IDLE_TIMEOUT_MS">): 
 
 const AGENT_SPARE_BOOT_DEADLINE_MS = 25_000;
 
-/**
- * Boots (or keeps awake) the spare the owner gate named, so the next new agent thread starts in a running one instead
- * of waiting for Cloudflare to place, pull and boot a container. Stella pays for it until a thread adopts it. It runs
- * in the build session of the thread the spare is named for, which that thread's first turn then finds awake.
- */
 const bootAgentSpare = async (env: Env, boot: AgentSpareBoot): Promise<void> => {
   const { ownerId, spare: reserved } = boot;
   const { sandboxId, threadId } = reserved;
@@ -239,14 +234,11 @@ const bootAgentSpare = async (env: Env, boot: AgentSpareBoot): Promise<void> => 
   const gate = () => ownerGateStub(env.OWNER_GATES, ownerId);
   const fields = { sandbox: sandboxId.slice(0, 16), ...source };
   const warmSessionId = `spare-warm-${crypto.randomUUID().slice(0, 8)}`;
-  // A failed boot is stopped only while the gate still names it, so a spare another call took over keeps running.
   const failed = async (error: unknown): Promise<void> => {
     const cleared = await gate().clearAgentSpare({ sandboxId }).catch(() => false);
     if (cleared) await spare.destroy().catch(() => undefined);
     log("error", "agent_spare_prepare_failed", { ...fields, retired: cleared, ...sandboxLifecycleFailureFields(error) });
   };
-  // An explicit false from the gate means another spare took this one's place. An unready spare can never be claimed,
-  // so it stops now instead of idling as a paid container nobody can take.
   const superseded = async (phase: string, stillMine: boolean | "unknown"): Promise<boolean> => {
     if (stillMine !== false) return false;
     await spare.deleteSession(warmSessionId).catch(() => undefined);
@@ -306,7 +298,6 @@ const bootAgentSpare = async (env: Env, boot: AgentSpareBoot): Promise<void> => 
     return;
   }
 
-  // The boot can approach the unready time limit, so the reservation is renewed after it.
   if (await superseded("post_boot", await gate().renewAgentSpare({ sandboxId }).catch(() => "unknown" as const))) return;
 
   let worldMaterialized = false;
@@ -457,12 +448,6 @@ const bootAgentSpare = async (env: Env, boot: AgentSpareBoot): Promise<void> => 
   });
 };
 
-/**
- * An orchestrator whose own container isn't running takes the owner's spare, instead of waiting for Cloudflare to
- * place, pull and boot one (often 10-25 s on a machine without the owner's snapshot). Its state lives in its turn
- * checkpoints, not the container, so any warm container of the owner's world serves it. The caller pins the thread to
- * the spare it got. The next spare boots from the prewarm of the user's message, not here.
- */
 const claimOrchestratorSpare = async (
   host: Pick<SessionSandboxHost, "ctx" | "env">,
   turn: Pick<TurnRequest, "ownerId" | "threadId" | "conversationId" | "originConversationId"> & { turnId?: string },
@@ -519,11 +504,6 @@ const orchestratorPrewarming = new Map<string, string>();
 const orchestratorConfirmedRunning = new Map<string, { sandboxId: string; at: number }>();
 const ORCHESTRATOR_RUNNING_CACHE_MS = 30_000;
 
-/**
- * The container an orchestrator's next turn runs in: its pinned (or default) one when that is running, else the
- * owner's spare, pinned to the thread. The turn-start prewarm and the turn's admission ask at the same moment, so one
- * claim runs per session at a time and the later caller takes what it pinned.
- */
 export const orchestratorContainer = (
   host: Pick<SessionSandboxHost, "ctx" | "env">,
   turn: Pick<TurnRequest, "ownerId" | "conversationId" | "originConversationId"> & {
@@ -558,11 +538,6 @@ export const orchestratorContainer = (
   return claim;
 };
 
-/**
- * A task whose container session never opened leaves that Sandbox: the thread is pinned to a fresh one, so its next
- * attempt boots there instead of waiting on the same stuck Durable Object again (prod, Dec 4: two attempts on one
- * Sandbox, neither booted nor failed). Null when another claim already moved the thread.
- */
 export const moveThreadOffStuckSandbox = async (
   storage: DurableObjectStorage,
   turn: { ownerId: string; threadId: string },
@@ -577,7 +552,6 @@ export const moveThreadOffStuckSandbox = async (
   });
 };
 
-/** Pins the thread to the spare it claimed, unless another claim pinned it to a different container meanwhile. */
 const pinThreadToSpare = async (
   storage: DurableObjectStorage,
   expected: string | undefined,
@@ -589,10 +563,6 @@ const pinThreadToSpare = async (
     return true;
   });
 
-/**
- * The owner a prewarm request for this session may act for: its stored turn's owner (or none yet), with a plan that
- * allows cloud containers. Otherwise the refusal to answer with.
- */
 const prewarmOwner = async (
   host: Pick<SessionSandboxHost, "ctx" | "env">,
   request: Request,
@@ -629,7 +599,6 @@ const prewarmOwner = async (
   return { ownerId, threadId, ...(conversationId ? { conversationId } : {}), raw };
 };
 
-/** The owner gate's request to boot or wake the spare it named, run here so the gate never waits on a container. */
 export const bootOwnerSpare = async (
   host: Pick<SessionSandboxHost, "ctx" | "env">,
   request: Request,
@@ -652,8 +621,6 @@ export const prewarmOrchestratorContainer = async (
   const turnWorld = await conversationWorldName(host.env, ownerId, conversationId, worldName).catch(() => null);
   if (!turnWorld) return json({ prewarmed: false, reason: "world_unavailable" }, 503);
   const forTurn = owner.raw?.turn === true;
-  // The user's message or typing keeps the owner's spare (of the owner's own world) ready for a task it may start; a
-  // wake or scheduled turn (noSpare) does not. On capped servers it waits until this orchestrator's own container runs.
   const wantsSpare = turnWorld === (await worldName(ownerId)) && owner.raw?.noSpare !== true;
   const capped = containerCapsEnabled(host.env);
   const warmSpare = () => {
@@ -671,7 +638,6 @@ export const prewarmOrchestratorContainer = async (
     ...(forTurn ? { turnId: "prewarm-turn" } : {}),
   });
   if (!capped) warmSpare();
-  // Record the sandbox we are about to boot so a racing or later claim knows this container may be running.
   if (!(await host.ctx.storage.get<string>(AGENT_THREAD_SANDBOX_KEY))) {
     await host.ctx.storage.put(AGENT_THREAD_SANDBOX_KEY, sandboxId);
   }
@@ -791,7 +757,6 @@ export const destroySandboxDurably = async (
   let debt!: SandboxDestroyDebt;
   await host.ctx.storage.transaction(async (txn) => {
     const pending = await readSandboxDestroyDebt(txn, target);
-    // A pending destroy's disposition never turns from keeping the checkpoint to forgetting it.
     debt = pending
       ? { ...pending, keepSnapshot: pending.keepSnapshot || keepSnapshot }
       : createSandboxDestroyDebt(target, now, keepSnapshot);

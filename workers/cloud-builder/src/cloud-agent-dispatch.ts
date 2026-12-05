@@ -153,8 +153,6 @@ export const advanceCloudAgentControlReceipt = (
     receipt = { ...receipt, executorDeviceId: existing.executorDeviceId };
   }
   if (receipt.attemptGeneration > existing.attemptGeneration) {
-    // A later attempt's receipt can come without the thread's own fields (a wake's report carries only its lifecycle):
-    // the thread keeps its model and description.
     return {
       ...receipt,
       ...(receipt.execution === undefined && existing.execution !== undefined
@@ -513,8 +511,6 @@ export const dispatchCloudAgentTurn = async (args: {
       ? attempt
       : { ...attempt, threadId: chosenThreadId };
   const release = async (options?: { rollbackPreclaimed?: boolean }) => {
-    // Retries reuse the first attempt's durable allocation and must never roll back
-    // resources that the first attempt may already own or be committing.
     if (admissionReplayed) return;
     if (options?.rollbackPreclaimed && preclaimed && dependencies.env.OWNER_GATES) {
       const gates = dependencies.env.OWNER_GATES;
@@ -740,8 +736,6 @@ export const dispatchCloudAgentTurn = async (args: {
         await release({ rollbackPreclaimed: true });
       }
     }
-    // The thread's previous turn is still ending (a Stop or a superseded run cancelling in its container): this one
-    // starts once it has, so it is retried rather than refused (as a Claude Code orchestrator turn is).
     if (
       response.status === 409 &&
       (body.reason === "previous_turn_recovering" || body.reason === "cancellation_join_pending")
@@ -903,7 +897,6 @@ export type PiThreadStop = Readonly<{
   attemptGeneration: number;
 }>;
 
-/** `pending`: its stop was asked here, but it was not yet known to have stopped when the call returned. */
 export type PiThreadStopResult = "stopped" | "pending" | "terminal" | "changed" | "unknown";
 
 export type CloudAgentAttemptState =
@@ -929,7 +922,6 @@ export type PiHarnessAgentControl = Readonly<{
   text?: string;
 }>;
 
-/** `pending`: its stop was asked, but it was not yet known to have stopped when the call returned. */
 export type PiHarnessAgentControlResult =
   | "steered"
   | "resumed"
@@ -943,12 +935,10 @@ export type CloudAgentSteerResult =
       accepted: true;
       turnId: string;
       attemptGeneration: number;
-      /** pi records it in the thread's own run; a container only takes it into its attempt's inbox. */
       via?: "pi" | "container";
     }>
   | Readonly<{ accepted: false; reason: "not_running" | "busy" }>;
 
-/** Only into this attempt: a container whose turn is any other refuses the message (not_running). */
 export type CloudAgentSteerExpectation = Readonly<{ turnId: string; attemptGeneration: number }>;
 
 export const steerContainerAgent = async (

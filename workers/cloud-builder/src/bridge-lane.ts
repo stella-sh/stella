@@ -1,20 +1,6 @@
-/**
- * Bounded admission lane for one workspace bridge (one agent lease).
- *
- * Every bridge exchange has its own request/result files, so independent
- * calls run in parallel. The lane only bounds them: at most `parallel` run at
- * once, at most `queued` wait (in arrival order, each for at most `waitMs`),
- * and anything beyond that is refused before it reaches the workspace, so a
- * refusal always means the call did not run. `fence` closes the lane for new
- * calls and waits (bounded) for the admitted ones to finish: "drained" when
- * none is left, "busy" when the bound passed with calls still admitted, which
- * quiesce must not treat as an empty lane.
- */
-
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
-/** Runs `fire` after `delayMs` on an Effect fiber; the returned function cancels it. */
 const forkDelayed = (delayMs: number, fire: () => void): (() => void) => {
   const fiber = Effect.runFork(Effect.sleep(delayMs).pipe(Effect.andThen(Effect.sync(fire))));
   return () => {
@@ -53,7 +39,6 @@ export const createBridgeLane = (limits: {
   const release = (): void => {
     const next = waiting.shift();
     if (next) {
-      // Hand the slot straight to the next waiter; `running` stays the same.
       next.grant();
       return;
     }

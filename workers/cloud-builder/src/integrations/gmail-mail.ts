@@ -84,12 +84,9 @@ export type GmailHistoryPage =
   | { expired: true }
   | {
       expired: false;
-      /** Messages the page says were added, or moved into the inbox; their full labels decide eligibility. */
       candidates: string[];
-      /** Id of the newest history record on the page, when it has any. */
       lastRecordId: string;
       nextPageToken: string;
-      /** The mailbox's current history id. */
       historyId: string;
     };
 
@@ -411,14 +408,9 @@ export const gmailGetDraft = async (get: Fetcher, draftId: string): Promise<Gmai
   };
 };
 
-/**
- * What the user approved for one reply: account-bound thread, recipients, subject and text. Stella sends exactly
- * these bytes, never whatever an editable Gmail draft holds by the time it is sent.
- */
 export type ReplyEnvelope = {
   v: 1;
   threadId: string;
-  /** Gmail id of the message this answers. */
   replyTo: string;
   to: string[];
   cc: string[];
@@ -428,7 +420,6 @@ export type ReplyEnvelope = {
   references: string;
 };
 
-/** The send's own identity, fixed before the first try and reused by every retry of the same intent. */
 export type SendIdentity = { messageId: string; sendKey: string };
 
 export const SEND_KEY_HEADER = "X-Stella-Send";
@@ -472,7 +463,6 @@ export const parseEnvelope = (value: unknown): ReplyEnvelope | null => {
   }
 };
 
-/** Splits an address header into its entries, display names kept. */
 export const addressEntries = (value: string): string[] =>
   value
     .split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/u)
@@ -489,7 +479,6 @@ const utf8Base64 = (text: string): string => {
 
 const headerWord = (value: string): string => (/^[\x20-\x7e]*$/u.test(value) ? value : `=?UTF-8?B?${utf8Base64(value)}?=`);
 
-/** The reply as a MIME message; with an identity it carries Stella's own Message-ID and send key. */
 export const replyMime = (envelope: ReplyEnvelope, identity: SendIdentity | null): string => {
   const encoded = utf8Base64(envelope.body.replace(/\r?\n/gu, "\r\n"));
   const lines = [
@@ -510,7 +499,6 @@ export const replyMime = (envelope: ReplyEnvelope, identity: SendIdentity | null
 
 const base64Url = (text: string): string => utf8Base64(text).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
 
-/** Saves the approved envelope as a Gmail draft; the draft's message id is the revision Stella approved. */
 export const gmailCreateReplyDraft = async (
   get: Fetcher,
   envelope: ReplyEnvelope,
@@ -523,7 +511,6 @@ export const gmailCreateReplyDraft = async (
   return { draftId: str(answer.id), messageId: str(message.id) };
 };
 
-/** Sends exactly the approved envelope under its fixed identity; editable drafts are never what goes out. */
 export const gmailSendEnvelope = async (
   get: Fetcher,
   envelope: ReplyEnvelope,

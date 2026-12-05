@@ -1,7 +1,3 @@
-// `stella.ask` from a view in a browser or on a phone (`VIEW_ASK_PATH`): the owner's store counts the
-// ask and grants its model call, the images it looks at are read here (bytes it was sent, a public
-// https URL, or a file a view kept in the Drive's `Views/`), and the reply streams back as it is written,
-// one JSON event a line.
 import {
   VIEW_ASK_IMAGE_LIMITS,
   VIEW_ASK_LIMITS,
@@ -52,7 +48,6 @@ const base64Bytes = (base64: string): number => {
 
 type AskImage = { data: string; mimeType: string };
 
-/** The images of a request as the model takes them; each read and checked. */
 async function readImages(
   raw: unknown,
   env: AskEnv,
@@ -85,14 +80,12 @@ async function readImages(
       const url = image.url.trim();
       if (url.toLowerCase().startsWith(DRIVE_LINK_SCHEME)) {
         const linked = driveLinkPath(url);
-        // A view reaches only the files views kept (`Views/…`), never the user's other Drive files.
         const path = linked ? viewDrivePath(linked) : null;
         if (!path) throw new RpcError("BAD_REQUEST", `${where} isn't a file a view kept: ask reads Drive images in Views/ only.`);
         const file = await call<{ sizeBytes?: number; contentType?: string; bytes: Uint8Array }>("drive.turnRead", { path, length: VIEW_ASK_IMAGE_LIMITS.maxImageBytes });
         if (typeof file.sizeBytes === "number" && file.sizeBytes > VIEW_ASK_IMAGE_LIMITS.maxImageBytes) throw tooBig();
         return fromBytes(new Uint8Array(file.bytes), file.contentType?.split(";")[0]?.trim().toLowerCase(), where);
       }
-      // Counted before it is fetched, like a view's own fetch: a URL that turns out not to be an image still counts.
       await call("views.reserveAskFetch", {});
       const fetched = await relayViewFetchBytes({ url }, { ownHosts }, VIEW_ASK_IMAGE_LIMITS.maxImageBytes);
       if (fetched.status < 200 || fetched.status >= 300) throw new RpcError("BAD_REQUEST", `${where} couldn't be read (${new URL(fetched.url).host} answered ${fetched.status}).`);
@@ -123,12 +116,10 @@ export const handleViewAskRoute = async (request: Request, env: AskEnv): Promise
   try {
     const generation = await ownerGeneration(env, ownerId);
     const call = <T>(name: string, args: unknown) => voiceInternal<T>(env, ownerId, generation, name, args);
-    // The images first: a bad one fails the ask before it counts.
     images = await readImages(body.value.images, env, call);
     grant = await call<ViewAskGrant>("views.askGrant", {});
   } catch (error) {
     const failure = toBackendError(error);
-    // A 404 from this route would read as a server without it (clients fall back to the RPC).
     return failure.code === "NOT_FOUND" ? fail(400, failure.message, { code: failure.code }) : failRpcError(failure);
   }
 

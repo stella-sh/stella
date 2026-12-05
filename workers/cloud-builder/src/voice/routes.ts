@@ -256,7 +256,6 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
     });
     await settle({ chars: opened.sentChars(), pcmBytes: pcmBytesOf(opened.audioSeconds()), ...ending });
   };
-  // A read that fails mid-stream: the app went away, Stella's provider timeout fired, or the provider broke off.
   const interruption = (): Ending =>
     request.signal.aborted
       ? { outcome: "aborted", endedBy: "client", reason: "client_closed_stream" }
@@ -285,7 +284,6 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
     },
     async cancel(reason) {
       await reader.cancel(reason).catch(() => undefined);
-      // The app stopped reading the stream: the listener stopped playback or moved on.
       await report("interrupted", { outcome: "aborted", endedBy: "client", reason: "client_closed_stream" });
     },
   });

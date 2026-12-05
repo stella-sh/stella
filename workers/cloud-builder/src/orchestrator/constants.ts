@@ -23,7 +23,6 @@ export const PI_WAKE_RECHECK_KEY = "piWakeRecheck";
 export const PI_WAKE_RECHECK_EVERY_MS = 60_000;
 export const PI_WAKE_RECHECK_FOR_MS = 24 * 60 * 60_000;
 export const PI_BRAIN_KEY = "piBrain";
-/** The epoch of the place record the user last cleared, so the next record for the chat keeps counting up from it. */
 export const PI_BRAIN_CLEARED_EPOCH_KEY = "piBrainClearedEpoch";
 export const JOURNAL_CHECKPOINT_KEY = "journalCheckpoint";
 export const CHECKPOINT_TURN_SCAN = 64;

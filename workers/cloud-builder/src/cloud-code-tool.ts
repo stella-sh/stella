@@ -143,7 +143,6 @@ export type CloudHistoryClient = Readonly<{
   search(text: string, options: unknown): Promise<unknown>;
   sql(query: string, params: readonly SqlStorageValue[]): unknown;
   read(fromSeq: number, toSeq: number): Promise<unknown>;
-  /** A query beyond this chat: `op: "threads"`, or a search or read with `thread`. */
   thread?(args: Record<string, unknown>): Promise<unknown>;
 }>;
 
@@ -228,14 +227,10 @@ const nestedValueForCode = (
   result: AgentToolResult<unknown>,
 ): unknown => {
   if (result.isError) {
-    // Its text is the error; a picture with it (what a broken view showed) rides with the code call's
-    // result like any other.
     throw new CloudCodeNestedToolError(
       textOfContent(result.content.filter((block) => block.type === "text")) ?? `Nested tool "${rawName}" failed.`,
     );
   }
-  // Pictures a tool returned ride with the code call's result as images (definitionForAgentTool lifts
-  // them), so the value the code sees is the tool's text alone.
   const pictured = result.content.some((block) => block.type === "image");
   const text = textOfContent(pictured ? result.content.filter((block) => block.type === "text") : result.content);
   const value = cloneBoundedJsonValue(
@@ -274,10 +269,6 @@ const loadTypeBoxValue = (): Promise<TypeBoxValueModule> =>
     (module) => module.Value,
   ));
 
-/**
- * What one `code` execution lifts out of its nested calls: map cards and chat-shown calls for the chat,
- * and pictures a nested tool returned (the view tool's first screen) for the model.
- */
 type LiftedArtifacts = { maps: MapRouteArtifact[]; shownCalls: CodeShownCall[]; pictures: { data: string; mimeType: string }[] };
 
 const definitionForAgentTool = (
@@ -632,7 +623,6 @@ export const createCloudCodeAgentTool = async (
       lifted.set(executionId, sink);
       const screenshots: LiftedScreenshot[] = [];
       liftedScreenshots.set(executionId, screenshots);
-      // Each call is a fresh sandbox, so code that never names tools can't reach a connected service's tools.
       const connectorTools =
         connect && /\btools\b|\bALL_TOOLS\b/u.test(args.code)
           ? await connect.tools(reservedNames).catch(() => [])

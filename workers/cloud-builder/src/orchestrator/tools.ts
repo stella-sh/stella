@@ -237,13 +237,10 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         publishFiles: (writerKey, files) =>
           this.publishTurnFilesCard(turn.turnId, writerKey, files),
       }),
-      // Stella shows anything visual as a view: the user's phone, the web chat and the desktop run
-      // it from this call's arguments. (Slack threads above keep HTML canvases: Slack can't draw views.)
       createCloudViewTool({
         turnId: turn.turnId,
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,
-        // Its first screen, drawn by the cloud browser, comes back with the call.
         shoot: (view) => renderCloudViewShot(this.env, turn.ownerId, view),
       }),
       createCloudMapTool({
@@ -279,7 +276,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           ),
       }),
     ];
-    // The orchestrator calls these only inside `code`, as on the desktop.
     const orchestratorTools = tools.map((tool) =>
       ORCHESTRATOR_CODE_ONLY_TOOLS.has(tool.name) && !tool.demoted ? { ...tool, demoted: {} } : tool,
     );
@@ -308,7 +304,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
     return { catalog: [codeTool, ...orchestratorTools] };
   }
 
-  /** With Memory off: only the threads of this chat's tasks, never this chat's journal or another session. */
   private tasksHistoryClient() {
     const off = () => {
       throw new Error("Memory is off, so history reads only the threads of your tasks (history.threads() lists them).");
@@ -324,7 +319,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
 
   private historyClient() {
     return {
-      // Every thread beyond this chat (`history.threads()`, `{ thread }`) is read through its Stella's agent harness.
       thread: async (args: Record<string, unknown>) =>
         await (await this.openPiRuntime(this.piGatewayOrigin())).threadHistory(undefined, args),
       search: async (text: string, options: unknown) => {
@@ -340,7 +334,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           HISTORY_SQL_MAX_BYTES,
         ),
       read: async (fromSeq: number, toSeq: number) => {
-        // A negative end counts back from the newest record: -1 is the newest.
         const head = this.journal.meta().next_seq - 1;
         const at = (seq: number) => (seq < 0 ? Math.max(0, head + 1 + seq) : seq);
         return this.journal.withoutRemoved(

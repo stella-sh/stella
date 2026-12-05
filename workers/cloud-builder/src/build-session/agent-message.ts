@@ -14,7 +14,6 @@ export const serveAgentMessageRequest = async (
 ): Promise<Response> => {
   if (turn.agentRole === "orchestrator" || !turn.threadId) return reply({ ok: false, error: "Only an agent sends messages this way." });
   if (body.wakers === true) {
-    // Read-only: what can still wake this task as its turn ends with no report.
     const teammates = Array.isArray(body.teammates)
       ? body.teammates.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256).slice(0, 16)
       : [];
@@ -34,7 +33,6 @@ export const serveAgentMessageRequest = async (
     });
   }
   if (Array.isArray(body.admitted)) {
-    // A receipt for messages this attempt's model took in. The owner settles only ones it offered to this attempt.
     const messageIds = body.admitted
       .filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256)
       .slice(0, 200);

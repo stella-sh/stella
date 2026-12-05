@@ -94,10 +94,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     this.send(socket, { type: "dispatch", dispatch: dispatchSummary(row) });
   }
 
-  /**
-   * The computer that placed a dispatch hears every change on its presence
-   * socket, so it can watch without polling (`connected.dispatchUpdates`).
-   */
   protected notifyRequester(row: DispatchRow, executorNotified: boolean): void {
     const deviceId = row.requesting_device_id;
     if (!deviceId) return;
@@ -420,15 +416,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     return eligible ? presence : null;
   }
 
-  /**
-   * How long a lapsed offer to an explicitly selected computer keeps waiting instead of giving up:
-   * - `busy`: the computer is still connected, ready and pinging, just slow to claim (a loaded desktop
-   *   can stall for tens of seconds). It is re-offered one window at a time for up to
-   *   DISPATCH_BUSY_COMPUTER_GRACE_MS after the send; once its pings stop it is no longer online.
-   * - `reconnect`: its presence socket dropped; it gets DISPATCH_RECONNECT_GRACE_MS to come back
-   *   (offerAgainTo re-offers on reconnect).
-   * null when it isn't the selected computer's open offer, or the computer has had its time.
-   */
   protected selectedDeviceWait(
     row: DispatchRow,
     now: number,
@@ -450,13 +437,11 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       if (!online || ceiling <= now) return null;
       return { until: Math.min(ceiling, now + DISPATCH_OFFER_WINDOW_MS), busy: true };
     }
-    // A computer that said it is restarting for an update gets until its restart grace ends.
     const until = Math.max(row.created_at + DISPATCH_RECONNECT_GRACE_MS, presenceGraceEndsAt(presence) ?? 0);
     if (until <= now) return null;
     return { until, busy: false };
   }
 
-  /** The selected computer is still online and ready, yet never claimed within its busy grace. */
   protected selectedDeviceStayedBusy(row: DispatchRow, now: number): boolean {
     if (row.requested_target_mode !== "device" || !row.requested_executor_device_id) {
       return false;
@@ -526,7 +511,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       .toArray()
       .map((offer) => offer.device_id)
       .filter((deviceId) => deviceId !== row.requested_executor_device_id);
-    // No cap: every eligible computer is offered once, in rank order, before the cloud.
     const skip = new Set([...offered, row.requested_executor_device_id]);
     const required = JSON.parse(row.required_capabilities) as ExecutionCapability[];
     const pick = snapshot.picked ?? snapshot.execution;
@@ -549,8 +533,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       ) {
         continue;
       }
-      // Every online computer comes before the cloud, one that can't run the pick too (it answers on its best
-      // signed-in model): the ones the user picked most recently first, then the sender's own, then the rest.
       ranked.push({
         presence,
         rank: [
@@ -1048,9 +1030,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.protocol, "bad_request");
   }
 
-  /** A computer that took a chat over for its selected computer hands it back unstarted (its takeover was refused): the
-   * same dispatch, with the payload it accepted, is offered to the selected computer again, or settled the way an
-   * unaccepted one is when that computer can't take it. A repeated return is answered with the dispatch as it stands. */
   protected async handleReturn(
     socket: WebSocket,
     attachment: PresenceAttachment,
@@ -1106,7 +1085,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       deny("unavailable", "The chat can't be handed back yet.", true);
       return;
     }
-    // A stop or another change may have landed while this waited: decide again on the dispatch as it is now.
     const fresh = this.dispatchRow(row.dispatch_id);
     if (!fresh || fresh.revision !== row.revision) {
       if (fresh && !rechecked) await this.handleReturn(socket, attachment, fresh, frame, now, true);
@@ -1470,8 +1448,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           attachment.lastSeenAtMs + DEVICE_PRESENCE_STALE_AFTER_MS,
         );
       } else if (watched) {
-        // Only schedule passive stale polling when another session is watching `devices.list`.
-        // A single session watching itself cannot observe its own silent network loss.
         let externalWatcher = watchers.hasUnknownSession || !attachment.sessionId;
         if (!externalWatcher) {
           for (const sid of watchers.sessions) {
@@ -1496,7 +1472,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       }
     }
     if (watched) {
-      // The device list shows a dropped computer as reconnecting until its grace ends; wake then to show it offline.
       const graceAt = this.earliestReconnectGrace(now);
       if (graceAt !== null) {
         addSocket("presence_grace", graceAt);
@@ -1642,8 +1617,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
           const deviceId = row.requested_executor_device_id!;
           const presence = wait.busy ? this.presenceRow(deviceId) : undefined;
           if (moved.applied && presence) {
-            // Offer it again: the first frame may have been lost, or skipped while the computer wasn't ready.
-            // The computer ignores an offer it is already claiming.
             this.openOffer(row.dispatch_id, presence, wait.until, now);
             this.pushOffer(moved.row, deviceId, wait.until);
           }

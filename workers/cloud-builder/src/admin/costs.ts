@@ -76,7 +76,6 @@ const emptyTotals = (): Totals => ({
   estimatedCost: 0,
 });
 
-/** Share of an owner's credit that was paid for rather than granted by an admin. */
 const paidCreditShare = (state: BillingState | undefined): number =>
   state && state.credit_purchased > 0
     ? Math.max(0, state.credit_purchased - state.credit_granted) / state.credit_purchased

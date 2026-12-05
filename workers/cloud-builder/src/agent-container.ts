@@ -91,7 +91,6 @@ export const acquireAgentContainerSlot = async (
   return { running: slot.running };
 };
 
-/** Gives back a container's hold; with `holder`, only if that attempt still holds it (see `acquireAgentContainerSlot`). */
 export const releaseAgentContainerSlot = async (
   env: GateEnv,
   ownerId: string,
@@ -106,12 +105,6 @@ export const releaseAgentContainerSlot = async (
 const AGENT_SPARE_RETURN_ATTEMPTS = 4;
 const AGENT_SPARE_RETURN_RETRY_MS = 1_000;
 
-/**
- * Hands an unused claimed spare back to the owner gate, which keeps it as the owner's spare or stops it when a newer
- * one took its place. Only the gate's answer can stop it: a return whose answer was lost may already have made it the
- * owner's spare, which another thread can be running in, so the return is retried and an unanswered one leaves the
- * container to sleep on its idle timeout.
- */
 export const returnAgentSpare = async (env: GateEnv, ownerId: string, spare: AgentSpareClaim): Promise<void> => {
   const sandbox = spare.sandboxId.slice(0, 16);
   for (let attempt = 1; attempt <= AGENT_SPARE_RETURN_ATTEMPTS; attempt += 1) {
@@ -164,7 +157,6 @@ export const materializeAgentWorld = async (
     ttlMs: number;
     timeoutMs: number;
     view?: string;
-    /** Large files arrive in the background (see worldMaterializationCommand); needs a capability that outlives them. */
     background?: boolean;
   },
 ): Promise<{ ok: true; timing: Record<string, number> } | { ok: false; message: string; result: ExecResult }> => {
@@ -192,12 +184,10 @@ export const materializeAgentWorld = async (
   return { ok: true, timing: { ...materializeTiming(result.stdout), ...fetchTiming(result.stdout) } };
 };
 
-/** The fetcher's line: how many large files came after the archive, their bytes and time. */
 const fetchTiming = (stdout: string): Record<string, number> => {
   const line = stdout.split("\n").find((candidate) => candidate.startsWith("stella-fetch ")) ?? "";
   const fields = Object.fromEntries([...line.matchAll(/(\w+)=(\d+)/gu)].map((match) => [match[1]!, Number(match[2])]));
   if (!line) return {};
-  // In the background (`background=1`) the time is only putting the files in place; the download runs on.
   return fields.background
     ? { deferredFiles: fields.files ?? 0, deferredBytes: fields.bytes ?? 0, deferredPrepareMs: fields.prepareMs ?? 0, deferredBackground: 1 }
     : { deferredFiles: fields.files ?? 0, deferredBytes: fields.bytes ?? 0, deferredMs: fields.ms ?? 0 };
@@ -205,7 +195,6 @@ const fetchTiming = (stdout: string): Record<string, number> => {
 
 export type AgentContainerSizeKeys = { size: string; oomBaseline: string; legacyLarge?: string };
 
-/** The container a pi agent thread keeps across its runs when it started in the owner's spare. */
 export const piAgentThreadSandboxKey = (threadId: string): string => `piThreadSandbox:${threadId}`;
 
 export const piAgentContainerSizeKeys = (threadId: string): AgentContainerSizeKeys => ({
@@ -308,7 +297,6 @@ export const releaseAgentContainer = async (args: {
   sessionId: string;
   daemonDirectory: string;
   release: SandboxReleaseOptions;
-  /** The attempt whose hold this gives back (as it acquired it); a later attempt's hold on the same sandbox stays. */
   holder?: string;
   log?: Log;
 }): Promise<void> => {
@@ -336,14 +324,12 @@ export const releaseAgentContainer = async (args: {
           : undefined,
       );
   await Promise.all([
-    // Background work or unsaved changes that hold the container keep its slot (the hold gives it back when it ends).
     args.ownerId && !args.release.background && !args.release.unsaved
       ? releaseAgentContainerSlot(args.env, args.ownerId, args.sandboxId, args.holder)
       : Promise.resolve(),
     teardown,
   ]);
   const released = sandbox.release({ ...args.release, sessionId: args.sessionId });
-  // Unsaved changes are only safe once the container's object holds them: that failure is the caller's to retry.
   if (args.release.unsaved) await released;
   else await released.catch(() => undefined);
 };

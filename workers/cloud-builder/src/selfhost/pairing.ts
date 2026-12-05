@@ -328,7 +328,6 @@ const claimBody = async (env: Cloudflare.Env, sessionToken: string, userId: stri
   return json(body);
 };
 
-/** The device that made the claim, asking again with its proof: the same outcome, no new session. */
 const redeliver = async (
   env: Cloudflare.Env,
   input: PairingClaimRequest,
@@ -354,7 +353,6 @@ const redeliver = async (
   return await claimBody(env, sessionToken, receipt.user_id);
 };
 
-/** Deletes a session this claim made, unless a committed code or receipt already hands it to a device. */
 const deleteUnclaimedSession = async (env: Cloudflare.Env, sessionId: string, ownerUserId: string) => {
   const deleted = await db(env)
     .prepare(
@@ -369,16 +367,10 @@ const deleteUnclaimedSession = async (env: Cloudflare.Env, sessionId: string, ow
   await revokeOwnerSessions(env, ownerUserId, { sessionId }).catch(() => undefined);
 };
 
-/** One claim's hold on a code: its generation is on the pairing (single-use) and on the device's receipt. */
 type Hold = { claimId: string; secretHash: string; ownerUserId: string; reusable: boolean };
 
 const RECEIPT_CLAIMING = "SELECT 1 FROM device_pairing_receipts WHERE pairing_id = ? AND proof_hash = ? AND state = 'claiming'";
 
-/**
- * Takes over this device's own claim whose worker stalled past the lease: a new generation on the
- * receipt and, for a single-use code, on the pairing it holds, both or neither. Null when the
- * stalled claim no longer holds the code (it is forgotten, so the device claims afresh).
- */
 const takeOver = async (
   env: Cloudflare.Env,
   input: PairingClaimRequest,
@@ -440,7 +432,6 @@ const takeOver = async (
   return { claimId, secretHash: row.secret_hash, ownerUserId: row.owner_user_id, reusable };
 };
 
-/** A fresh claim: counts the try, checks the secret, and holds the code under this claim's generation. */
 const holdFresh = async (
   env: Cloudflare.Env,
   input: PairingClaimRequest,
@@ -449,8 +440,6 @@ const holdFresh = async (
   claimId: string,
   now: number,
 ): Promise<Hold | Response> => {
-  // A single-use claim whose worker died before finishing goes back to pending after the lease,
-  // so the code is usable again (its device's proof, if any, is forgotten with it).
   await db(env).batch([
     db(env)
       .prepare(
@@ -523,11 +512,6 @@ const holdFresh = async (
   return { claimId, secretHash: attempt.secret_hash, ownerUserId: attempt.owner_user_id, reusable: attempt.reusable === 1 };
 };
 
-/**
- * The statements that hand `sessionId` to this claim, in one batch. The first is the claim's own
- * hold (its generation still on the pairing, or the reusable code still open, and on the device's
- * receipt); every later one runs only once the first has applied, so a lost hold changes nothing.
- */
 const finishStatements = async (
   env: Cloudflare.Env,
   input: PairingClaimRequest,
@@ -593,7 +577,6 @@ const finishStatements = async (
   ];
 };
 
-/** Whether a finish batch whose reply was lost did commit `sessionId` to this pairing. */
 const finished = async (env: Cloudflare.Env, pairingId: string, hold: Hold, sessionId: string): Promise<boolean> => {
   const found = await db(env)
     .prepare(
@@ -620,7 +603,6 @@ const claim = async (request: Request, env: Cloudflare.Env): Promise<Response> =
   const providedHash = await sha256Hex(input.secret);
   const claimId = randomToken(16);
 
-  // A claim this device started: hand back its outcome, wait for it, or take over a stalled one.
   let hold: Hold | Response | null = null;
   if (proofHash) {
     const receipt = await loadReceipt(env, input.pairingId, proofHash);
@@ -636,8 +618,6 @@ const claim = async (request: Request, env: Cloudflare.Env): Promise<Response> =
 
   const ownerUserId = held.ownerUserId;
   let session: { id: string; token: string } | null = null;
-  // Undo what this claim holds, so the code and the device's proof can be used again. Every
-  // statement names this claim's generation, so it never touches a newer claim's hold.
   const compensate = async () => {
     if (session) await deleteUnclaimedSession(env, session.id, ownerUserId).catch(() => undefined);
     const undo = [
@@ -662,9 +642,6 @@ const claim = async (request: Request, env: Cloudflare.Env): Promise<Response> =
     if (undo.length > 0) await db(env).batch(undo).catch(() => undefined);
   };
   let sessionToken: string;
-  // Set when the finish may have committed but neither its reply nor a read-back says so. Nothing
-  // is undone then: a committed receipt redelivers this session, and an uncommitted hold lapses
-  // with its lease (the session, never handed out, expires on its own).
   let outcomeUnknown = false;
   try {
     const context = await createAuth(env).$context;
@@ -689,7 +666,6 @@ const claim = async (request: Request, env: Cloudflare.Env): Promise<Response> =
       committed = true;
     }
     if (!committed) {
-      // This claim lost its hold meanwhile (a takeover, a cancel, or a reset): its session never reaches a device.
       await compensate();
       return refuse(410, "pairing_claimed", "This pairing code was already used.");
     }
