@@ -3600,7 +3600,7 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; scheduled?: true },
   ): Promise<{ threadId: string }> => {
     const { ownPlan, ...start } = agent;
     const plan = ownPlan ? await ownPlanModel() : undefined;

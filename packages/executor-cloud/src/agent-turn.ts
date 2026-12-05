@@ -673,6 +673,7 @@ export const runAgentTurn = (
                       (prior === "reminded" && standing.wakers?.length === 0),
                     wakers: wakersUnknown ? undefined : wakers,
                     owedHelpers,
+                    scheduled: false,
                   });
                   if (verdict.kind === "finished") {
                     finishedAgain = true;
@@ -1043,6 +1044,7 @@ export const explicitEnding = (turn: {
     finished: false,
     wakers: turn.wakersUnknown ? undefined : (turn.wakers ?? []),
     owedHelpers: turn.owedHelpers === true,
+    scheduled: false,
   });
   if (verdict.kind === "finished" && turn.canFinish) return { finalText: "", finished: true };
   if (verdict.kind === "silent-end" || verdict.kind === "finished") return { finalText: silentEndReport(turn.lastWords) };

@@ -160,6 +160,7 @@ type AgentRecord = {
   owesStarter?: true;
   finished?: true;
   toldWaitingAt?: number;
+  scheduled?: true;
 };
 
 export type AgentOrigin = { agentThread: true };
@@ -1494,6 +1495,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               finished,
               wakers: wakersAtEnd,
               owedHelpers,
+              scheduled: agent.scheduled === true,
             });
             const remind = verdict.kind === "remind";
             if (remind || waitingOnYou.length > 0) {
@@ -1844,6 +1846,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       detached?: boolean;
       threadId?: string;
       origin?: AgentOrigin;
+      scheduled?: true;
       cwd?: string;
       startedBy?: AgentMessageSender;
       adoptAs?: string;
@@ -1913,6 +1916,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       placement: { kind: placement.kind, ...(placement.kind === "device" ? { deviceId: placement.deviceId } : {}) },
       reported: [],
       ...(args.origin ? { origin: args.origin } : {}),
+      ...(args.scheduled ? { scheduled: true as const } : {}),
     };
     if (args.detached) {
       state.calls[args.callKey] = { threadId, reporter: -1 };
@@ -3567,6 +3571,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       catchUp?: boolean;
       lineage?: AgentLineage;
       requestedModel?: string;
+      scheduled?: true;
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }> => {
@@ -3595,6 +3600,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         placement: host.rootPlacement,
         ...(args.threadId ? { threadId: args.threadId } : {}),
         ...(args.origin ? { origin: args.origin } : {}),
+        ...(args.scheduled ? { scheduled: true as const } : {}),
       });
       if (args.catchUp && !created.existing) {
         const record = (await tx.doc(StellaAgentsDoc, root.id)).agents[created.threadId];
@@ -4167,6 +4173,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         finished: !tookStarter && (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.finished === true,
         wakers,
         owedHelpers,
+        scheduled: (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.scheduled === true,
       });
       const remind = verdict.kind === "remind";
       if (remind || waitingOnYou.length > 0) {

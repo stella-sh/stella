@@ -103,6 +103,7 @@ export type OpenStellaHarness = {
       catchUp?: boolean;
       lineage?: AgentLineage;
       requestedModel?: string;
+      scheduled?: true;
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }>;

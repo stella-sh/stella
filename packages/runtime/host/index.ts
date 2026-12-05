@@ -1117,6 +1117,7 @@ export class StellaRuntimeHost {
               threadId: dispatch.dispatchId,
               description: scheduledAgent.description.trim() || prompt.slice(0, 160),
               prompt,
+              scheduled: true,
               ...(scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
             });
           } catch (error) {
@@ -2636,6 +2637,7 @@ export class StellaRuntimeHost {
                   threadId: key,
                   description,
                   prompt,
+                  scheduled: true,
                 }),
               messageAgent: (message) => this.messageAgent(message),
             }),

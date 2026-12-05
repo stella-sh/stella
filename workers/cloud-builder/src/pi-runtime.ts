@@ -2420,6 +2420,7 @@ export class PiConversationRuntime {
         description: request.description ?? request.threadId,
         prompt,
         threadId: request.threadId,
+        scheduled: true,
         ...(request.model ? { requestedModel: request.model } : {}),
       },
       context,

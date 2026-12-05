@@ -394,6 +394,7 @@ export type RuntimeLocalAgentRequest = {
   conversationId: string;
   description: string;
   prompt: string;
+  scheduled?: true;
   agentType?: string;
   threadId?: string;
   executionId?: string;
