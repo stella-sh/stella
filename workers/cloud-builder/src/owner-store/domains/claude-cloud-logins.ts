@@ -497,6 +497,16 @@ export const claudeCloudLoginRelease = (ctx: OwnerContext, key: string, lease: s
   return { ok: true, released: true };
 };
 
+/** The stored login's access token while it has a minute left, for reading the account's profile; else null. */
+export const claudeCloudAccessToken = async (ctx: OwnerContext, key: string): Promise<string | null> => {
+  await takeArchive(ctx);
+  const row = fileOf(ctx.db, key);
+  const now = Date.now();
+  if (!row || endedAt(row, now) || (row.expires_at ?? 0) <= now + 60_000) return null;
+  const token = claudeCredentialsOf(await unseal(ctx, key, row.sealed).catch(() => ""))?.oauth.accessToken;
+  return typeof token === "string" && token ? token : null;
+};
+
 /** A new sign-in replaces only its own account's copy. */
 export const storeClaudeCloudSignIn = async (ctx: OwnerContext, key: string, credentials: string): Promise<void> => {
   parseCredentials(credentials);

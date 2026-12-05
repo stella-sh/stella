@@ -43,6 +43,7 @@ import {
   CLOUD_CLAUDE_ACCOUNTS_ROOT,
   cloudNativeStateRoot,
   isCloudClaudeAccountKey,
+  type CloudClaudeAccountRef,
 } from "@stella/contracts/cloud-native-state";
 import { isClaudeSessionId } from "@stella/contracts/backend/claude-sessions";
 import { CLAUDE_CODE_ORCHESTRATOR_AUTO_COMPACT_WINDOW } from "@stella/contracts/context-handoff";
@@ -632,7 +633,10 @@ export const cloudClaudeRoleProfile = (args: {
       };
 
 /** `seeded`: a dev test login the Worker writes into the container itself; the owner's store doesn't keep it. */
-export type CloudClaudeAccountInput = { key: string; email: string; seeded?: true };
+export type CloudClaudeAccountInput = CloudClaudeAccountRef & { seeded?: true };
+
+const planField = (value: unknown): string | undefined =>
+  typeof value === "string" && /^[a-z0-9_]{1,64}$/u.test(value) ? value : undefined;
 
 export const parseCloudClaudeAccountInput = (
   value: unknown,
@@ -643,7 +647,13 @@ export const parseCloudClaudeAccountInput = (
     typeof row.email === "string" &&
     row.email.length > 0 &&
     row.email.length <= 320
-    ? { key: row.key, email: row.email, ...(row.seeded === true ? { seeded: true as const } : {}) }
+    ? {
+        key: row.key,
+        email: row.email,
+        ...(planField(row.plan) ? { plan: planField(row.plan)! } : {}),
+        ...(planField(row.seatTier) ? { seatTier: planField(row.seatTier)! } : {}),
+        ...(row.seeded === true ? { seeded: true as const } : {}),
+      }
     : null;
 };
 
@@ -2055,7 +2065,10 @@ const runNativeAgentTurnSignedIn = async (options: {
   // without asking. The model-limit stand-in is then chosen for Opus.
   const fableOnCredits =
     pickedFamily() === "fable" &&
-    claudeFableUsesCredits(await readCloudClaudePlan(cloudClaudeAccountDirectory(options.claudeAccount)));
+    claudeFableUsesCredits({
+      plan: (await readCloudClaudePlan(cloudClaudeAccountDirectory(options.claudeAccount))).plan ?? options.claudeAccount.plan,
+      seatTier: options.claudeAccount.seatTier,
+    });
   const planExecution = fableOnCredits ? { ...options.execution, model: CLAUDE_FABLE_CREDITS_STAND_IN } : options.execution;
   if (fableOnCredits) {
     console.info("[cloud-claude] Fable bills usage credits on this login's plan; the turn runs on Opus.");

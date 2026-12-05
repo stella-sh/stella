@@ -1,4 +1,5 @@
 import type { AgentModelReasoningEffort, CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import type { CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import type { CloudSkillCatalogSnapshot } from "../cloud-home-store.js";
 import type { OwnerHomeContext } from "../owner-home-context.js";
 import type { ResolvedTurnState } from "../turn-state-registry.js";
@@ -282,7 +283,7 @@ export type PreclaimedAgentStart = {
   acquiredSandboxId?: string;
   /** Holder recorded on the agent_containers slot so every release is holder-scoped. */
   slotHolder?: string;
-  claudeAccount?: { key: string; email: string } | { missing: true; email?: string };
+  claudeAccount?: CloudClaudeAccountRef | { missing: true; email?: string };
   devices?: DevicesResponse;
   generalSkills?: CloudSkillCatalogSnapshot;
   memoryEnabled?: boolean;

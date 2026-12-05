@@ -7,8 +7,8 @@ import { createHash } from "node:crypto";
 import type { ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 
 /**
- * The plan of the cloud Claude login in `accountDirectory`, from the credentials Claude Code keeps there. A cloud login
- * keeps no seat tier, so a Team or Enterprise seat reads as unknown (contracts/claude-plan.ts leaves those as they are).
+ * The plan of the cloud Claude login in `accountDirectory`, from the credentials Claude Code keeps (and updates) there.
+ * The seat tier isn't in that file: the owner's store reads it and passes it with the turn's account.
  */
 export const readCloudClaudePlan = async (accountDirectory: string): Promise<ClaudeLoginPlan> => {
   try {

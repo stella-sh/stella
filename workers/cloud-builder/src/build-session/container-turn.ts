@@ -26,7 +26,7 @@ import {
 } from "../cloud-skill-materializer.js";
 import { devAcceptanceProbesEnabled } from "../dev-acceptance-probes.js";
 import { executorSessionEnvironment } from "../executor-session-env.js";
-import { cloudNativeStateRoot } from "@stella/contracts/cloud-native-state";
+import { cloudNativeStateRoot, type CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import {
   initialInstanceSize,
   INSTANCE_TIERS,
@@ -2062,7 +2062,7 @@ export const runAgentAttempt = async (
     ownerWorld?: string;
     sessionPromise?: Promise<ExecutionSession>;
     startedEvent?: Promise<number>;
-    claudeAccountPromise?: Promise<{ key: string; email: string } | null>;
+    claudeAccountPromise?: Promise<CloudClaudeAccountRef | null>;
     testClaudeSeedPromise?: Promise<{ dir: string; path: string; content: string } | null>;
     devicesAndRulesPromise?: Promise<[string | undefined, string | undefined]>;
     turnStateWorkspaceRestore?: TurnStateWorkspaceHead;
@@ -2807,8 +2807,8 @@ const settleAdmittedMessages = async (
 };
 
 const resolveClaudeCloudAccountValue = (
-  value: { key: string; email: string } | { missing: true; email?: string },
-): { key: string; email: string } => {
+  value: CloudClaudeAccountRef | { missing: true; email?: string },
+): CloudClaudeAccountRef => {
   if ("missing" in value) {
     throw new AgentTurnError(
       value.email
@@ -2822,7 +2822,7 @@ const resolveClaudeCloudAccountValue = (
 const claudeCloudAccountFor = async (
   env: Env,
   turn: TurnRequest,
-): Promise<{ key: string; email: string }> => {
+): Promise<CloudClaudeAccountRef> => {
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
     name: "engines.claudeCloudAccount",
     args: {},
@@ -2835,7 +2835,7 @@ const claudeCloudAccountFor = async (
     throw new Error("Your Claude account selection couldn't be read. Try again.");
   }
   const value = response.value as
-    | { key: string; email: string }
+    | CloudClaudeAccountRef
     | { missing: true; email?: string };
   return resolveClaudeCloudAccountValue(value);
 };

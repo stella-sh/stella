@@ -37,6 +37,17 @@ export const claudeFableUsesCredits = (login: ClaudeLoginPlan | null | undefined
   return seat !== undefined && STANDARD_SEAT_TIERS.has(seat);
 };
 
+const PLAN_OF_ORGANIZATION_TYPE: ReadonlyMap<string, string> = new Map([
+  ["claude_pro", "pro"],
+  ["claude_max", "max"],
+  ["claude_team", "team"],
+  ["claude_enterprise", "enterprise"],
+]);
+
+/** The plan for an OAuth profile's `organization.organization_type`, as Claude Code maps it to `subscriptionType`. */
+export const claudePlanOfOrganizationType = (type: unknown): string | undefined =>
+  typeof type === "string" ? PLAN_OF_ORGANIZATION_TYPE.get(type) : undefined;
+
 /** What a Fable pick runs on where Fable would bill usage credits. */
 export const CLAUDE_FABLE_CREDITS_STAND_IN = "opus";
 

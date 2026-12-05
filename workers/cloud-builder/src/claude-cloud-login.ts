@@ -3,6 +3,7 @@ import {
   CLOUD_CLAUDE_LOGINS_ROOT,
   isCloudClaudeAccountKey,
 } from "@stella/contracts/cloud-native-state";
+import { claudePlanOfOrganizationType } from "@stella/contracts/claude-plan";
 import { sandboxClient, type SandboxHandle } from "./sandbox-client.js";
 import {
   isTestAccountOwner,
@@ -97,13 +98,17 @@ finish)
   status=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR="$dir/config" claude auth status --json 2>/dev/null)
   email=$(printf '%s' "$status" | jq -r '.email // empty' 2>/dev/null)
   plan=$(printf '%s' "$status" | jq -r '.subscriptionType // empty' 2>/dev/null)
+  # The seat (Team, Enterprise) isn't in auth status: Claude Code keeps it with the account it read at sign-in.
+  account=$(jq -c '.oauthAccount // empty' "$dir/config/.claude.json" 2>/dev/null)
+  seat=$(printf '%s' "$account" | jq -r '.seatTier // empty' 2>/dev/null)
   if [ -z "$email" ]; then rm -rf -- "$dir"; fail "Claude Code signed in but didn't say which account."; fi
   key=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -c1-64)
   credentials=$(cat -- "$dir/config/.credentials.json" 2>/dev/null)
   rm -rf -- "$dir"
   [ -n "$credentials" ] || fail "Claude Code signed in but left no login."
   json --arg email "$email" --arg plan "$plan" --arg key "$key" --arg credentials "$credentials" \
-    '{ok:true,email:$email,plan:$plan,key:$key,credentials:$credentials}'
+    --arg seat "$seat" --arg account "$account" \
+    '{ok:true,email:$email,plan:$plan,key:$key,credentials:$credentials,seatTier:$seat,profiled:($account != "")}'
   ;;
 cancel)
   dir="$logins/$2"
@@ -258,7 +263,7 @@ export const finishClaudeCloudLogin = async (
   loginId: string,
   code: string,
 ): Promise<
-  | { ok: true; email: string; plan?: string; key: string; credentials: string }
+  | { ok: true; email: string; plan?: string; key: string; credentials: string; profile?: ClaudeCloudProfile }
   | { ok: false; error: string }
 > => {
   if (!LOGIN_ID.test(loginId)) return { ok: false, error: "This sign-in expired. Start again." };
@@ -275,7 +280,41 @@ export const finishClaudeCloudLogin = async (
   const credentials = typeof result.credentials === "string" ? result.credentials : "";
   if (!credentials) return { ok: false, error: "Claude Code signed in but left no login." };
   const plan = typeof result.plan === "string" && result.plan ? result.plan : undefined;
-  return { ok: true, email, key, credentials, ...(plan ? { plan } : {}) };
+  const profile: ClaudeCloudProfile | undefined =
+    result.profiled === true ? { ...(plan ? { plan } : {}), seatTier: seatTierOf(result.seatTier) } : undefined;
+  return { ok: true, email, key, credentials, ...(plan ? { plan } : {}), ...(profile ? { profile } : {}) };
+};
+
+/** A login's plan and seat tier (`null`: no seat, as on Pro and Max), as Anthropic's account profile gives them. */
+export type ClaudeCloudProfile = { plan?: string; seatTier: string | null };
+
+const seatTierOf = (value: unknown): string | null =>
+  typeof value === "string" && /^[a-z0-9_]{1,64}$/u.test(value) ? value : null;
+
+const CLAUDE_PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
+
+/**
+ * Reads the login's plan and seat tier from Anthropic's account profile, the same request Claude Code makes for them
+ * (`organization.organization_type`, `organization.seat_tier`), with the login's access token.
+ */
+export const fetchClaudeCloudProfile = async (
+  accessToken: string,
+  timeoutMs = 4_000,
+): Promise<{ ok: true; profile: ClaudeCloudProfile } | { ok: false; status: number | null }> => {
+  try {
+    const response = await fetch(CLAUDE_PROFILE_URL, {
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", "Cache-Control": "no-cache" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    const body = (await response.json()) as { organization?: { organization_type?: unknown; seat_tier?: unknown } } | null;
+    const organization = body?.organization;
+    if (!organization || typeof organization !== "object") return { ok: false, status: response.status };
+    const plan = claudePlanOfOrganizationType(organization.organization_type);
+    return { ok: true, profile: { ...(plan ? { plan } : {}), seatTier: seatTierOf(organization.seat_tier) } };
+  } catch {
+    return { ok: false, status: null };
+  }
 };
 
 export const cancelClaudeCloudLogin = async (
