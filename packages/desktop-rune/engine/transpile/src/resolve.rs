@@ -1,0 +1,109 @@
+use std::path::{Path, PathBuf};
+
+use oxc_resolver::{ResolveOptions, Resolver as OxcResolver};
+
+use crate::{Config, SpecKind};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    App(String),
+    Package(String),
+    External(String),
+    Unresolved(String),
+}
+
+pub struct Resolver {
+    esm: OxcResolver,
+    cjs: OxcResolver,
+    ui_src: PathBuf,
+    external: Vec<String>,
+}
+
+const NODE_BUILTINS: &[&str] = &[
+    "assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants", "crypto", "dgram", "diagnostics_channel", "dns", "domain", "events", "fs",
+    "fs/promises", "http", "http2", "https", "inspector", "module", "net", "os", "path", "path/posix", "path/win32", "perf_hooks", "process", "punycode", "querystring",
+    "readline", "repl", "stream", "stream/promises", "stream/web", "string_decoder", "sys", "timers", "timers/promises", "tls", "trace_events", "tty", "url", "util",
+    "util/types", "v8", "vm", "wasi", "worker_threads", "zlib",
+];
+
+const QUERIES: &[&str] = &["url", "raw", "inline", "worker", "worker&url"];
+
+fn options(conditions: &[&str]) -> ResolveOptions {
+    ResolveOptions {
+        extensions: [".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs", ".mts", ".cts", ".json"].iter().map(|s| s.to_string()).collect(),
+        extension_alias: vec![
+            (".js".into(), vec![".js".into(), ".ts".into(), ".tsx".into()]),
+            (".mjs".into(), vec![".mjs".into(), ".mts".into()]),
+        ],
+        condition_names: conditions.iter().map(|s| s.to_string()).collect(),
+        main_fields: vec!["module".into(), "main".into()],
+        symlinks: true,
+        builtin_modules: false,
+        ..ResolveOptions::default()
+    }
+}
+
+impl Resolver {
+    pub fn new(config: &Config) -> Self {
+        Self {
+            esm: OxcResolver::new(options(&["bun", "node", "import", "default"])),
+            cjs: OxcResolver::new(options(&["bun", "node", "require", "default"])),
+            ui_src: config.ui_src.clone(),
+            external: config.external.clone(),
+        }
+    }
+
+    pub fn clear_cache(&self) {
+        self.esm.clear_cache();
+        self.cjs.clear_cache();
+    }
+
+    pub fn is_external(&self, spec: &str) -> bool {
+        if spec.starts_with("node:") || spec.starts_with("bun:") || spec == "bun" || NODE_BUILTINS.contains(&spec) {
+            return true;
+        }
+        self.external.iter().any(|e| spec == e || spec.strip_prefix(e.as_str()).is_some_and(|rest| rest.starts_with('/')) || e.strip_suffix("/*").is_some_and(|p| spec.starts_with(&format!("{p}/"))))
+    }
+
+    pub fn resolve(&self, spec: &str, importer: &Path, kind: SpecKind) -> Result<Target, String> {
+        if self.is_external(spec) {
+            return Ok(Target::External(spec.to_string()));
+        }
+        let (bare, query) = match spec.split_once('?') {
+            Some((b, q)) if QUERIES.contains(&q) => (b, Some(q)),
+            _ => (spec, None),
+        };
+        let dir = importer.parent().unwrap_or(Path::new("/"));
+        let (from, request): (PathBuf, String) = if let Some(rest) = bare.strip_prefix("@/") {
+            (self.ui_src.clone(), format!("./{rest}"))
+        } else {
+            (dir.to_path_buf(), bare.to_string())
+        };
+        let resolver = if kind == SpecKind::Require { &self.cjs } else { &self.esm };
+        let resolved = match resolver.resolve(&from, &request) {
+            Ok(r) => r.into_path_buf(),
+            Err(e) => {
+                if query.is_some() && Path::new(bare).is_absolute() {
+                    PathBuf::from(bare)
+                } else {
+                    return Err(format!("{}: Could not resolve \"{spec}\" ({e})", importer.display()));
+                }
+            }
+        };
+        let id = crate::path_id(&resolved);
+        let id = match query {
+            Some(q) if q != "url" || !is_plain_asset(&resolved) => format!("{id}?{q}"),
+            _ => id,
+        };
+        if id.contains("/node_modules/") || id.contains("\\node_modules\\") {
+            Ok(Target::Package(id))
+        } else {
+            Ok(Target::App(id))
+        }
+    }
+}
+
+fn is_plain_asset(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    !matches!(ext.as_str(), "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "json" | "css")
+}
