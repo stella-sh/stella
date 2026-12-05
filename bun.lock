@@ -293,6 +293,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261004.1",
+        "@types/node": "^26.6.4",
         "typescript": "npm:typescript@^7.0.2",
         "wrangler": "4.147.0",
       },
@@ -335,6 +336,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261004.1",
+        "@types/node": "^26.6.4",
         "bun": "1.4.4",
         "esbuild": "^0.28.2",
         "typescript": "npm:typescript@^7.0.2",
