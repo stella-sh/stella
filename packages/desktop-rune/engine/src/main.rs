@@ -10,6 +10,8 @@ mod control;
 #[cfg(target_os = "linux")]
 mod desktop_fonts;
 mod dictation;
+#[cfg(target_os = "linux")]
+mod driver_env;
 mod display_watch;
 mod engine;
 mod fx;
@@ -446,6 +448,7 @@ fn spawn_ts() -> Boot {
     let w2 = waker.clone();
     std::thread::Builder::new().name("ts-bridge".into()).spawn(move || protocol::read_loop_with(from_host, tx, w2, |ops: &mut Vec<protocol::Op>| {
         windows::HOST_SPOKE.store(true, std::sync::atomic::Ordering::Release);
+        trim::active();
         views::take_fast(ops)
     })).expect("bridge thread");
     Boot { rx, to_host, child, waker }
@@ -558,6 +561,8 @@ fn main() {
         std::process::exit(code);
     }
     trim::init();
+    #[cfg(target_os = "linux")]
+    driver_env::narrow();
     #[cfg(unix)]
     block_quit_signals();
     // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile

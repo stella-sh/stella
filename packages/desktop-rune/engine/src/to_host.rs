@@ -119,6 +119,7 @@ pub fn start(mut w: Box<dyn Write + Send>) {
 }
 
 pub fn push(line: Vec<u8>, key: Option<Key>) -> bool {
+    crate::trim::active();
     let Some(out) = OUT.get() else { return false };
     if out.dead.load(Ordering::Acquire) {
         return false;
