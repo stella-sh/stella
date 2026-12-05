@@ -1,0 +1,450 @@
+//! `net`: TCP, Unix domain sockets and Windows named pipes on the io runtime.
+
+use std::sync::Arc;
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::mpsc;
+use tokio::task::AbortHandle;
+
+use crate::error::{NodeError, Result};
+use crate::events::{Done, Event, Flow, SinkSlot, Val};
+use crate::handles::Handles;
+
+type NoDelay = Arc<dyn Fn(bool) + Send + Sync>;
+
+pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send + 'static {
+    fn no_delay(&self) -> Option<NoDelay> {
+        None
+    }
+}
+impl Stream for tokio::net::TcpStream {
+    fn no_delay(&self) -> Option<NoDelay> {
+        #[cfg(unix)]
+        let raw = std::os::fd::AsRawFd::as_raw_fd(self);
+        #[cfg(windows)]
+        let raw = std::os::windows::io::AsRawSocket::as_raw_socket(self);
+        Some(Arc::new(move |on| {
+            #[cfg(unix)]
+            // SAFETY: borrowed only while the socket is registered (it is looked up first).
+            let b = unsafe { std::os::fd::BorrowedFd::borrow_raw(raw) };
+            #[cfg(windows)]
+            // SAFETY: as above.
+            let b = unsafe { std::os::windows::io::BorrowedSocket::borrow_raw(raw) };
+            let _ = socket2::SockRef::from(&b).set_tcp_nodelay(on);
+        }))
+    }
+}
+#[cfg(unix)]
+impl Stream for tokio::net::UnixStream {}
+#[cfg(windows)]
+impl Stream for tokio::net::windows::named_pipe::NamedPipeClient {}
+#[cfg(windows)]
+impl Stream for tokio::net::windows::named_pipe::NamedPipeServer {}
+
+enum Write {
+    Data(Vec<u8>, Done<()>),
+    End,
+}
+
+struct Socket {
+    writer: mpsc::UnboundedSender<Write>,
+    flow: Arc<Flow>,
+    no_delay: Option<NoDelay>,
+    tasks: Vec<AbortHandle>,
+}
+
+struct Server {
+    accept: Option<AbortHandle>,
+    #[cfg(unix)]
+    path: Option<String>,
+}
+
+#[derive(Clone, Default)]
+pub struct Net {
+    sockets: Arc<Handles<Socket>>,
+    servers: Arc<Handles<Server>>,
+    pub sink: SinkSlot,
+}
+
+pub struct Target {
+    pub path: Option<String>,
+    pub host: Option<String>,
+    pub port: Option<u16>,
+}
+
+const READ_CHUNK: usize = 64 << 10;
+
+fn connect_error(e: &std::io::Error, at: &str) -> NodeError {
+    let mut err = NodeError::io(e, "connect", None, None);
+    err.message = format!("connect {} {at}", err.code);
+    err
+}
+
+impl Net {
+    /// Registers a connected stream as a socket handle; data, end, close and errors go to the net sink.
+    pub fn attach(&self, stream: impl Stream) -> u32 {
+        let no_delay = stream.no_delay();
+        let (mut r, mut w) = tokio::io::split(stream);
+        let flow = Arc::new(Flow::default());
+        let (tx, mut rx) = mpsc::unbounded_channel::<Write>();
+        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay, tasks: Vec::new() });
+        let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let sink = self.sink.clone();
+        let writer = {
+            let (sink, failed) = (sink.clone(), failed.clone());
+            crate::rt::spawn(async move {
+                while let Some(m) = rx.recv().await {
+                    match m {
+                        Write::Data(data, done) => match w.write_all(&data).await {
+                            Ok(()) => done(Ok(())),
+                            Err(e) => {
+                                let err = NodeError::io(&e, "write", None, None);
+                                failed.store(true, std::sync::atomic::Ordering::Release);
+                                sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("write {}", err.code))]);
+                                done(Err(err));
+                                return;
+                            }
+                        },
+                        Write::End => {
+                            let _ = w.shutdown().await;
+                            return;
+                        }
+                    }
+                }
+            })
+        };
+        let writer_abort = writer.abort_handle();
+        let sockets = self.sockets.clone();
+        let reader = crate::rt::spawn(async move {
+            loop {
+                let credit = flow.ready(READ_CHUNK).await;
+                let mut buf = vec![0u8; READ_CHUNK];
+                match r.read(&mut buf).await {
+                    Ok(0) => {
+                        sink.emit(handle, "end", vec![]);
+                        break;
+                    }
+                    Ok(n) => {
+                        buf.truncate(n);
+                        sink.get().emit(Event { handle, kind: "data", args: vec![Val::Bytes(buf)], credit });
+                    }
+                    Err(e) => {
+                        let err = NodeError::io(&e, "read", None, None);
+                        failed.store(true, std::sync::atomic::Ordering::Release);
+                        sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("read {}", err.code))]);
+                        break;
+                    }
+                }
+            }
+            if failed.load(std::sync::atomic::Ordering::Acquire) {
+                writer.abort();
+            } else {
+                let _ = writer.await;
+            }
+            if sockets.remove(handle).is_some() {
+                sink.emit(handle, "close", vec![Val::Bool(failed.load(std::sync::atomic::Ordering::Acquire))]);
+            }
+        });
+        self.sockets.with(handle, |s| s.tasks = vec![reader.abort_handle(), writer_abort]);
+        handle
+    }
+
+    pub fn connect(&self, t: Target, done: Done<u32>) {
+        let me = self.clone();
+        crate::rt::spawn(async move {
+            let r = match (&t.path, &t.host, t.port) {
+                (Some(path), ..) => connect_path(path).await.map(|s| me.attach_boxed(s)).map_err(|e| connect_error(&e, path)),
+                (None, host, Some(port)) => {
+                    let host = host.clone().unwrap_or_else(|| "localhost".into());
+                    match tokio::net::TcpStream::connect((host.as_str(), port)).await {
+                        Ok(s) => Ok(me.attach(s)),
+                        Err(e) => Err(connect_error(&e, &format!("{host}:{port}"))),
+                    }
+                }
+                _ => Err(NodeError::type_error("ERR_MISSING_ARGS", "The \"options\" or \"port\" or \"path\" argument must be specified")),
+            };
+            done(r);
+        });
+    }
+
+    fn attach_boxed(&self, s: Box<dyn Stream>) -> u32 {
+        self.attach(BoxStream(s))
+    }
+
+    /// Binds now (so the port is known) and accepts on the io runtime.
+    pub fn listen(&self, t: Target) -> Result<(u32, u16, String)> {
+        let _rt = crate::rt::handle().enter();
+        if let Some(path) = t.path.clone() {
+            let listener = bind_path(&path)?;
+            let handle = self.servers.insert(Server {
+                accept: None,
+                #[cfg(unix)]
+                path: Some(path.clone()),
+            });
+            let task = accept_path(listener, self.clone(), handle);
+            self.servers.with(handle, |s| s.accept = Some(task));
+            return Ok((handle, 0, path));
+        }
+        let host = t.host.clone().unwrap_or_else(|| "::".into());
+        let port_in = t.port.unwrap_or(0);
+        let listen_error = |e: std::io::Error| {
+            let mut err = NodeError::io(&e, "listen", None, None);
+            err.message = format!("listen {} {host}:{port_in}", err.code);
+            err
+        };
+        let std_listener = std::net::TcpListener::bind((host.as_str(), port_in))
+            .or_else(|e| if host == "::" { std::net::TcpListener::bind(("0.0.0.0", port_in)) } else { Err(e) })
+            .map_err(listen_error)?;
+        std_listener.set_nonblocking(true).map_err(|e| NodeError::io(&e, "listen", None, None))?;
+        let local = std_listener.local_addr().map_err(|e| NodeError::io(&e, "listen", None, None))?;
+        let listener = tokio::net::TcpListener::from_std(std_listener).map_err(|e| NodeError::io(&e, "listen", None, None))?;
+        let handle = self.servers.insert(Server {
+            accept: None,
+            #[cfg(unix)]
+            path: None,
+        });
+        let me = self.clone();
+        let task = crate::rt::spawn(async move {
+            loop {
+                match listener.accept().await {
+                    Ok((s, peer)) => {
+                        let h = me.attach(s);
+                        me.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Str(peer.ip().to_string()), Val::Num(peer.port().into())]);
+                    }
+                    Err(e) => {
+                        let err = NodeError::io(&e, "accept", None, None);
+                        me.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
+                    }
+                }
+            }
+        });
+        self.servers.with(handle, |s| s.accept = Some(task.abort_handle()));
+        Ok((handle, local.port(), local.ip().to_string()))
+    }
+
+    pub fn adopt(&self, fd: i32) -> Result<u32> {
+        let _rt = crate::rt::handle().enter();
+        adopt_fd(fd).map(|s| self.attach_boxed(s)).map_err(|e| NodeError::io(&e, "adopt", None, None))
+    }
+
+    pub fn write(&self, handle: u32, data: Vec<u8>, done: Done<()>) {
+        let tx = self.sockets.with(handle, |s| s.writer.clone());
+        match tx {
+            Some(tx) => {
+                if let Err(mpsc::error::SendError(Write::Data(_, done))) = tx.send(Write::Data(data, done)) {
+                    done(Err(NodeError::new("ERR_STREAM_DESTROYED", "Cannot call write after a stream was destroyed")));
+                }
+            }
+            None => done(Err(NodeError::new("ERR_STREAM_DESTROYED", "Cannot call write after a stream was destroyed"))),
+        }
+    }
+
+    pub fn end(&self, handle: u32) {
+        if let Some(tx) = self.sockets.with(handle, |s| s.writer.clone()) {
+            let _ = tx.send(Write::End);
+        }
+    }
+
+    pub fn destroy(&self, handle: u32) {
+        if let Some(s) = self.sockets.remove(handle) {
+            for t in &s.tasks {
+                t.abort();
+            }
+            self.sink.emit(handle, "close", vec![Val::Bool(false)]);
+        }
+    }
+
+    pub fn pause(&self, handle: u32) {
+        self.sockets.with(handle, |s| s.flow.pause());
+    }
+
+    pub fn resume(&self, handle: u32) {
+        self.sockets.with(handle, |s| s.flow.resume());
+    }
+
+    pub fn set_no_delay(&self, handle: u32, on: bool) {
+        if let Some(Some(f)) = self.sockets.with(handle, |s| s.no_delay.clone()) {
+            f(on);
+        }
+    }
+
+    pub fn close_server(&self, handle: u32) {
+        if let Some(s) = self.servers.remove(handle) {
+            if let Some(a) = s.accept {
+                a.abort();
+            }
+            #[cfg(unix)]
+            if let Some(path) = s.path {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
+    pub fn close_all(&self) {
+        for h in self.sockets.keys() {
+            if let Some(s) = self.sockets.remove(h) {
+                for t in &s.tasks {
+                    t.abort();
+                }
+            }
+        }
+        for h in self.servers.keys() {
+            self.close_server(h);
+        }
+    }
+}
+
+/// Resolves `host` like dns.lookup: every address, optionally one family (4 or 6), in the resolver's order.
+pub fn lookup(host: String, family: u8, done: Done<Vec<(String, u8)>>) {
+    crate::rt::spawn(async move {
+        let r = match tokio::net::lookup_host((host.as_str(), 0)).await {
+            Ok(addrs) => {
+                let list: Vec<(String, u8)> = addrs
+                    .map(|a| (a.ip().to_string(), if a.is_ipv4() { 4 } else { 6 }))
+                    .filter(|(_, f)| family == 0 || *f == family)
+                    .collect();
+                if list.is_empty() { Err(not_found(&host)) } else { Ok(list) }
+            }
+            Err(_) => Err(not_found(&host)),
+        };
+        done(r);
+    });
+}
+
+fn not_found(host: &str) -> NodeError {
+    let mut e = NodeError::new("ENOTFOUND", format!("getaddrinfo ENOTFOUND {host}"));
+    e.syscall = Some("getaddrinfo".into());
+    e.errno = Some(-3008);
+    e
+}
+
+struct BoxStream(Box<dyn Stream>);
+
+impl AsyncRead for BoxStream {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut *self.0).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for BoxStream {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut *self.0).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut *self.0).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut *self.0).poll_shutdown(cx)
+    }
+}
+
+impl Stream for BoxStream {
+    fn no_delay(&self) -> Option<NoDelay> {
+        self.0.no_delay()
+    }
+}
+
+#[cfg(unix)]
+async fn connect_path(path: &str) -> std::io::Result<Box<dyn Stream>> {
+    Ok(Box::new(tokio::net::UnixStream::connect(path).await?))
+}
+
+#[cfg(windows)]
+async fn connect_path(path: &str) -> std::io::Result<Box<dyn Stream>> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let mut tries = 0;
+    loop {
+        match ClientOptions::new().open(path) {
+            Ok(c) => return Ok(Box::new(c)),
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && tries < 100 => {
+                tries += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+#[cfg(unix)]
+fn bind_path(path: &str) -> Result<tokio::net::UnixListener> {
+    tokio::net::UnixListener::bind(path).map_err(|e| {
+        let mut err = NodeError::io(&e, "listen", None, None);
+        err.message = format!("listen {} {path}", err.code);
+        err
+    })
+}
+
+#[cfg(unix)]
+fn accept_path(listener: tokio::net::UnixListener, net: Net, server: u32) -> AbortHandle {
+    crate::rt::spawn(async move {
+        loop {
+            match listener.accept().await {
+                Ok((s, _)) => {
+                    let h = net.attach(s);
+                    net.sink.emit(server, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
+                }
+                Err(e) => {
+                    let err = NodeError::io(&e, "accept", None, None);
+                    net.sink.emit(server, "error", vec![Val::Str(err.code.clone())]);
+                }
+            }
+        }
+    })
+    .abort_handle()
+}
+
+#[cfg(windows)]
+fn bind_path(path: &str) -> Result<(String, tokio::net::windows::named_pipe::NamedPipeServer)> {
+    let first = tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).create(path).map_err(|e| {
+        let mut err = NodeError::io(&e, "listen", None, None);
+        err.message = format!("listen {} {path}", err.code);
+        err
+    })?;
+    Ok((path.to_owned(), first))
+}
+
+#[cfg(windows)]
+fn accept_path((path, mut server): (String, tokio::net::windows::named_pipe::NamedPipeServer), net: Net, handle: u32) -> AbortHandle {
+    crate::rt::spawn(async move {
+        loop {
+            if let Err(e) = server.connect().await {
+                let err = NodeError::io(&e, "accept", None, None);
+                net.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
+                return;
+            }
+            let next = match tokio::net::windows::named_pipe::ServerOptions::new().create(&path) {
+                Ok(n) => n,
+                Err(e) => {
+                    let err = NodeError::io(&e, "accept", None, None);
+                    net.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
+                    return;
+                }
+            };
+            let connected = std::mem::replace(&mut server, next);
+            let h = net.attach(connected);
+            net.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
+        }
+    })
+    .abort_handle()
+}
+
+#[cfg(unix)]
+fn adopt_fd(fd: i32) -> std::io::Result<Box<dyn Stream>> {
+    use std::os::fd::FromRawFd;
+    let owned = crate::fs::fd::dup(fd)?;
+    let sock = socket2::Socket::from(owned);
+    let family = sock.local_addr()?;
+    sock.set_nonblocking(true)?;
+    // SAFETY: the duplicate is a socket we own.
+    let raw = std::os::fd::IntoRawFd::into_raw_fd(sock);
+    if family.as_socket().is_some() {
+        Ok(Box::new(tokio::net::TcpStream::from_std(unsafe { std::net::TcpStream::from_raw_fd(raw) })?))
+    } else {
+        Ok(Box::new(tokio::net::UnixStream::from_std(unsafe { std::os::unix::net::UnixStream::from_raw_fd(raw) })?))
+    }
+}
+
+#[cfg(windows)]
+fn adopt_fd(_fd: i32) -> std::io::Result<Box<dyn Stream>> {
+    Err(std::io::Error::other(NodeError::sys("ENOTSUP", "adopt", None, None)))
+}

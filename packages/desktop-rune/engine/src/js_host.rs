@@ -97,7 +97,7 @@ mod imp {
 
     /// Capability modules (T2d's `engine/native` cores) installed as `globalThis.__stellaNative.<name>`.
     fn native_modules() -> Vec<Module> {
-        Vec::new()
+        stella_native::modules()
     }
 
     /// Evaluates the host: a prebuilt entry when `STELLA_JS_HOST_ENTRY` names one, else the kernel graph from source.

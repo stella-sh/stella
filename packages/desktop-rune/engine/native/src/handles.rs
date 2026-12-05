@@ -26,6 +26,9 @@ impl<T> Handles<T> {
     pub fn with<R>(&self, id: u32, f: impl FnOnce(&mut T) -> R) -> Option<R> {
         self.lock().get_mut(&id).map(f)
     }
+    pub fn keys(&self) -> Vec<u32> {
+        self.lock().keys().copied().collect()
+    }
     pub fn len(&self) -> usize {
         self.lock().len()
     }
