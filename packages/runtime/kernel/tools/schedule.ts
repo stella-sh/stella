@@ -312,14 +312,16 @@ const buildPayloadPatch = (
   if (on && current.kind !== "watch") throw new Error("on only applies to a watch that runs on events.");
   if (current.kind === "watch") {
     const once = typeof args.once === "boolean" ? args.once : undefined;
-    if (!prompt && !script && !on && target === undefined && once === undefined) return null;
+    const clearFilter = args.script === "" && current.on !== undefined && !isCloudEventSource(current.on);
+    if (!prompt && !script && !clearFilter && !on && target === undefined && once === undefined) return null;
     if (on && !current.on) throw new Error("This watch runs on a schedule: remove it and add one with on to run it on events.");
     if (on && current.on && isCloudEventSource(on) !== isCloudEventSource(current.on)) {
       throw new Error("A watch stays where it runs: remove it and add a new one to move it between the cloud and this computer.");
     }
     const onComputer = current.on ? !isCloudEventSource(current.on) : Boolean(current.scriptPath);
+    const { script: _script, scriptPath: _scriptPath, ...unfiltered } = current;
     const next = {
-      ...current,
+      ...(clearFilter ? unfiltered : current),
       ...(script && !onComputer ? { script } : {}),
       ...(on ? { on } : {}),
       ...(prompt ? { instructions: prompt } : {}),
@@ -376,6 +378,32 @@ const discardCheckScript = async (scriptPath: string): Promise<void> => {
   ]);
 };
 
+const discardUnlessSaved = async (api: ScheduleToolApi, scriptPath: string): Promise<void> => {
+  const jobs = await api.listCronJobs().catch(() => null);
+  if (!jobs || jobs.some((job) => (job.payload.kind === "watch" || job.payload.kind === "script") && job.payload.scriptPath === scriptPath)) return;
+  await discardCheckScript(scriptPath);
+};
+
+const NAMED_EVENT_SOURCES = new Set(["mcp", "stream"]);
+
+const sampleEventOf = (on: ScheduleEventSource, testEvent: unknown) => {
+  const envelope =
+    NAMED_EVENT_SOURCES.has(on.source) &&
+    testEvent !== null &&
+    typeof testEvent === "object" &&
+    !Array.isArray(testEvent) &&
+    "data" in testEvent &&
+    typeof (testEvent as { name?: unknown }).name === "string"
+      ? (testEvent as { name: string; data: unknown })
+      : null;
+  return {
+    source: on.source,
+    id: "sample",
+    receivedAt: Date.now(),
+    ...(envelope ? { name: envelope.name, data: envelope.data } : { data: testEvent }),
+  };
+};
+
 const prepareComputerCheck = async (
   options: ScheduleToolOptions,
   name: string,
@@ -384,34 +412,42 @@ const prepareComputerCheck = async (
   testEvent: unknown,
 ): Promise<ComputerCheck> => {
   const scriptPath = writeModuleCheckScript(scheduleScriptsDir(options.stellaDataDir), name, source);
-  const sample = on && testEvent !== undefined && testEvent !== null
-    ? { source: on.source, id: "sample", receivedAt: Date.now(), data: testEvent }
-    : undefined;
-  const authEnv = createScheduleScriptAuthEnv(
-    options.getStellaSiteAuth?.() ?? null,
-    options.getCloudBackendAuth?.()?.baseUrl ?? null,
-  );
-  const run = await runScheduleScript(scriptPath, {
-    env: {
-      ...(authEnv ?? {}),
-      ...(sample ? { STELLA_EVENT: JSON.stringify(sample) } : on ? { STELLA_CHECK_LOAD_ONLY: "1" } : {}),
-    },
-  });
-  if (on) await fs.rm(scriptBaselinePath(scriptPath), { force: true }).catch(() => undefined);
-  const failure = run.timedOut
-    ? `The check took longer than ${SCRIPT_RUN_TIMEOUT_MS / 1000}s.`
-    : run.exitCode !== 0
-      ? run.stderr.replace(/\s*Bun v\S+ \([^)]*\)\s*$/u, "").trim() || `The check exited with code ${run.exitCode}.`
-      : "";
+  const eventPath = `${scriptPath}.event.json`;
+  const sample = on && testEvent !== undefined && testEvent !== null ? sampleEventOf(on, testEvent) : undefined;
+  let failure: string;
+  let found = "";
+  try {
+    if (sample) await fs.writeFile(eventPath, JSON.stringify(sample), { mode: 0o600 });
+    const authEnv = createScheduleScriptAuthEnv(
+      options.getStellaSiteAuth?.() ?? null,
+      options.getCloudBackendAuth?.()?.baseUrl ?? null,
+    );
+    const run = await runScheduleScript(scriptPath, {
+      env: {
+        ...(authEnv ?? {}),
+        ...(sample ? { STELLA_EVENT_FILE: eventPath } : on ? { STELLA_CHECK_LOAD_ONLY: "1" } : {}),
+      },
+    });
+    failure = run.timedOut
+      ? `The check took longer than ${SCRIPT_RUN_TIMEOUT_MS / 1000}s.`
+      : run.exitCode !== 0
+        ? run.stderr.replace(/\s*Bun v\S+ \([^)]*\)\s*$/u, "").trim() || `The check exited with code ${run.exitCode}.`
+        : "";
+    found = run.stdout.trim();
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  } finally {
+    await fs.rm(eventPath, { force: true }).catch(() => undefined);
+    if (on) await fs.rm(scriptBaselinePath(scriptPath), { force: true }).catch(() => undefined);
+  }
   if (failure) {
     await discardCheckScript(scriptPath);
     throw new Error(
       `The watch script failed ${sample ? "on the sample event" : on ? "to load" : "its first check"}, so it was not saved. Fix it and try again.\n${failure}`,
     );
   }
-  return { scriptPath, found: on && !sample ? "" : run.stdout.trim(), sample: sample !== undefined };
+  return { scriptPath, found: on && !sample ? "" : found, sample: sample !== undefined };
 };
-
 const computerCheckNote = (check: ComputerCheck | undefined, on: ScheduleEventSource | undefined): string => {
   if (!check) return "";
   if (check.sample) return sampleCheckNote(check.found);
@@ -441,8 +477,9 @@ const handleScheduleAdd = async (
         : "schedule is required: when to fire.",
     );
   }
-  const testEvent = testEventOf(args, built);
   const name = asTrimmedString(args.name);
+  if (!name) throw new Error("name is required: a short label for it.");
+  const testEvent = testEventOf(args, built);
   const check = built.computerScript
     ? await prepareComputerCheck(options, name, built.computerScript, on, args.testEvent)
     : undefined;
@@ -461,7 +498,7 @@ const handleScheduleAdd = async (
       ...testEvent,
     });
   } catch (error) {
-    if (check) await discardCheckScript(check.scriptPath);
+    if (check) await discardUnlessSaved(api, check.scriptPath);
     throw error;
   }
   return {
@@ -621,7 +658,7 @@ const handleScheduleUpdate = async (
       ...testEvent,
     });
   } catch (error) {
-    if (check) await discardCheckScript(check.scriptPath);
+    if (check) await discardUnlessSaved(api, check.scriptPath);
     throw error;
   }
   if (!record) {

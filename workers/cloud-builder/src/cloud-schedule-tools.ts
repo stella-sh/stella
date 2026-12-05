@@ -296,6 +296,7 @@ export const createCloudScheduleTools = (
     signal?: AbortSignal,
   ): Promise<AgentToolResult<unknown>> => {
     const name = asTrimmedString(args.name);
+    if (!name) throw new Error("name is required: a short label for it.");
     const kind = asTrimmedString(args.kind);
     let prompt: string;
     let watch: Record<string, unknown> = {};
@@ -354,8 +355,8 @@ export const createCloudScheduleTools = (
       throw new Error('kind must be "reminder", "task", or "watch".');
     }
     const schedule = on ? undefined : scheduleFromArgs(args.schedule, kind);
-    const description = name || asTrimmedString(args.description);
-    const about = name ? asTrimmedString(args.description) : "";
+    const description = name;
+    const about = asTrimmedString(args.description);
     const payload = await post(
       "create",
       {
@@ -439,7 +440,7 @@ export const createCloudScheduleTools = (
           : "paused"
         : undefined;
     const schedule =
-      args.schedule === undefined ? undefined : scheduleFromArgs(args.schedule);
+      args.schedule === undefined ? undefined : scheduleFromArgs(args.schedule, "watch");
     if (!nextPrompt && !description && about === undefined && !status && !schedule && Object.keys(watch).length === 0) {
       throw new Error(
         "Pass at least one field to change: name, schedule, on, message/prompt, script, deliverTo, threadId, once, description, or enabled.",

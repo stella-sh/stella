@@ -1530,10 +1530,10 @@ export class LocalSchedulerService {
         continue
       }
       const abs = path.resolve(this.scriptsDir, entry)
-      const tsAbs = entry.endsWith('.state.json')
-        ? abs.replace(/\.state\.json$/, '.ts')
-        : abs
-      if (referenced.has(tsAbs)) {
+      const owners = entry.endsWith('.state.json')
+        ? [abs.replace(/\.state\.json$/u, ''), abs.replace(/\.state\.json$/u, '.ts')]
+        : [abs]
+      if (owners.some((owner) => referenced.has(owner))) {
         continue
       }
       try {
