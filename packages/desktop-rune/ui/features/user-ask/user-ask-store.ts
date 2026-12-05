@@ -11,7 +11,7 @@ import { getDesktopApi } from "@/platform/desktop/api";
 import { isWebsiteHost } from "@/platform/capabilities";
 import { backendClient, backendUrl } from "@/platform/backend/backend-client";
 import { getAuthHeaders } from "@/global/auth/services/auth-token";
-import { sealUserAskValue } from "@stella/contracts/user-ask-seal";
+import { sealUserAskValue, type UserAskHybridPeers } from "@stella/contracts/user-ask-seal";
 import {
   fetchWithDeadline,
   REQUEST_BUDGET_MS,
@@ -155,6 +155,29 @@ const refreshWebAsks = async (): Promise<void> => {
   if (body && Array.isArray(body.open)) replaceAsks(relayedRows(body.open));
 };
 
+const HYBRID_PEERS_KEY = "stella.userAsk.hybridPeers.v1";
+
+const storedHybridPeers = (): Set<string> => {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(HYBRID_PEERS_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(parsed) ? parsed.filter((peer): peer is string => typeof peer === "string") : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const webHybridPeers: UserAskHybridPeers = {
+  has: (peer) => storedHybridPeers().has(peer),
+  add: (peer) => {
+    const peers = storedHybridPeers();
+    if (peers.has(peer)) return;
+    peers.add(peer);
+    try {
+      window.localStorage.setItem(HYBRID_PEERS_KEY, JSON.stringify([...peers].sort()));
+    } catch {}
+  },
+};
+
 const sealWebFields = (
   ask: UserAsk,
   fields: readonly UserAskAnswerFieldValue[],
@@ -172,6 +195,7 @@ const sealWebFields = (
         fieldId: entry.fieldId,
         value: entry.value,
         recipientKey: ask.recipientKey,
+        ratchet: { peer: ask.originDeviceId, peers: webHybridPeers },
       }),
     };
   });

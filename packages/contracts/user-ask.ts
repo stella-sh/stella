@@ -312,20 +312,37 @@ export const USER_ASK_CLOUD_ORIGIN_DEVICE_ID = "stella-cloud";
 
 export const USER_ASK_SEAL_ALGORITHM =
   "x25519-hkdf-sha256-aes-256-gcm-v1" as const;
+export const USER_ASK_HYBRID_SEAL_ALGORITHM =
+  "xwing-mlkem768-x25519-hkdf-sha256-aes-256-gcm-v1" as const;
+
+export type UserAskSealAlgorithm =
+  | typeof USER_ASK_SEAL_ALGORITHM
+  | typeof USER_ASK_HYBRID_SEAL_ALGORITHM;
 
 export type UserAskRecipientKey = Readonly<{
   algorithm: typeof USER_ASK_SEAL_ALGORITHM;
   keyId: string;
   publicKey: string;
+  hybridPublicKey?: string;
 }>;
 
-export type UserAskSealedValue = Readonly<{
+export type UserAskClassicalSealedValue = Readonly<{
   algorithm: typeof USER_ASK_SEAL_ALGORITHM;
   keyId: string;
   clientPublicKey: string;
   iv: string;
   ciphertext: string;
 }>;
+
+export type UserAskHybridSealedValue = Readonly<{
+  algorithm: typeof USER_ASK_HYBRID_SEAL_ALGORITHM;
+  keyId: string;
+  encapsulation: string;
+  iv: string;
+  ciphertext: string;
+}>;
+
+export type UserAskSealedValue = UserAskClassicalSealedValue | UserAskHybridSealedValue;
 
 export type UserAsk = Readonly<{
   schemaVersion: typeof USER_ASK_SCHEMA_VERSION;
@@ -744,10 +761,14 @@ export const USER_ASK_SEAL_TAG_BYTES = 16;
 export const USER_ASK_SEAL_KEY_BYTES = 32;
 export const USER_ASK_SEAL_MAX_PLAINTEXT_BYTES = 4096;
 
+export const USER_ASK_HYBRID_PUBLIC_KEY_BYTES = 1216;
+export const USER_ASK_HYBRID_ENCAPSULATION_BYTES = 1120;
+
 export type UserAskSealBinding = Readonly<{
   askId: string;
   keyId: string;
   fieldId: string;
+  algorithm?: UserAskSealAlgorithm;
 }>;
 
 export type UserAskSealKdfInputs = Readonly<{
@@ -811,7 +832,7 @@ export const userAskSealAadString = (binding: UserAskSealBinding): string =>
   sealStableJson({
     schemaVersion: USER_ASK_SCHEMA_VERSION,
     purpose: USER_ASK_SEAL_PURPOSE,
-    algorithm: USER_ASK_SEAL_ALGORITHM,
+    algorithm: binding.algorithm ?? USER_ASK_SEAL_ALGORITHM,
     askId: binding.askId,
     keyId: binding.keyId,
     fieldId: binding.fieldId,

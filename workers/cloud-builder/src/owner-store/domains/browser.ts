@@ -1,5 +1,9 @@
 import type { BrowserCalls } from "@stella/contracts/backend/browser";
 import {
+  CLOUD_BROWSER_SESSION_TRANSFER_ALGORITHM,
+  CLOUD_BROWSER_SESSION_TRANSFER_ENCAPSULATION_CHARS,
+  CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM,
+  CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_PUBLIC_KEY_CHARS,
   isCloudBrowserSuspension,
   type CloudBrowserInteractionDetail,
   type CloudBrowserInteractionKind,
@@ -7,9 +11,10 @@ import {
   type CloudBrowserInteractionSummary,
   type CloudBrowserLiveViewCapability,
   type CloudBrowserResumeReceipt,
+  type CloudBrowserEncryptedSessionTransfer,
   type CloudBrowserSessionTransferCapability,
 } from "@stella/contracts/cloud-browser";
-import { empty, literal, number, object, optional, string } from "../args.js";
+import { empty, literal, number, object, optional, string, type Parser } from "../args.js";
 import { RpcError } from "../errors.js";
 import { livePushTokens, sendPushMessages } from "./devices.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
@@ -20,6 +25,32 @@ const MAX_ACTIVE = 24;
 const MAX_LIFETIME_MS = 24 * 60 * 60_000;
 const GATEWAY_RESPONSE_MAX_BYTES = 64 * 1024;
 const TRANSFER_CIPHERTEXT_MAX = 48 * 1024;
+
+const classicalTransferParser = object({
+  schemaVersion: literal(1),
+  algorithm: literal(CLOUD_BROWSER_SESSION_TRANSFER_ALGORITHM),
+  capabilityId: string({ min: 1, max: 128 }),
+  clientPublicKey: string({ min: 1, max: 128 }),
+  iv: string({ min: 1, max: 64 }),
+  ciphertext: string({ min: 1, max: TRANSFER_CIPHERTEXT_MAX }),
+});
+
+const hybridTransferParser = object({
+  schemaVersion: literal(1),
+  algorithm: literal(CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM),
+  capabilityId: string({ min: 1, max: 128 }),
+  encapsulation: string({
+    min: CLOUD_BROWSER_SESSION_TRANSFER_ENCAPSULATION_CHARS,
+    max: CLOUD_BROWSER_SESSION_TRANSFER_ENCAPSULATION_CHARS,
+  }),
+  iv: string({ min: 1, max: 64 }),
+  ciphertext: string({ min: 1, max: TRANSFER_CIPHERTEXT_MAX }),
+});
+
+const sessionTransferParser: Parser<CloudBrowserEncryptedSessionTransfer> = (value, path = "") =>
+  (value as { algorithm?: unknown } | null)?.algorithm === CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM
+    ? hybridTransferParser(value, path)
+    : classicalTransferParser(value, path);
 const EXPIRE_JOB = "browser.expire";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_STATES = "('pending', 'human_control')";
@@ -364,12 +395,17 @@ const sessionTransferKey = async (
     throw invalid("The secure browser returned an invalid transfer key.");
   }
   const publicKey = requiredString(payload, "publicKey", 128);
+  const hybridPublicKey = payload.hybridPublicKey;
   const expiresAt = requiredInteger(payload, "expiresAt");
   if (
     payload.algorithm !== "x25519-hkdf-sha256-aes-256-gcm-v1" ||
     requiredString(payload, "interactionId", 256) !== row.interaction_id ||
     requiredInteger(payload, "revision") !== args.expectedRevision ||
     !/^[A-Za-z0-9_-]{43}$/u.test(publicKey) ||
+    (hybridPublicKey !== undefined &&
+      (typeof hybridPublicKey !== "string" ||
+        hybridPublicKey.length !== CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_PUBLIC_KEY_CHARS ||
+        !/^[A-Za-z0-9_-]+$/u.test(hybridPublicKey))) ||
     expiresAt <= Date.now()
   ) {
     throw invalid("The secure browser returned a stale transfer key.");
@@ -382,6 +418,7 @@ const sessionTransferKey = async (
     interactionId: row.interaction_id,
     revision: args.expectedRevision,
     publicKey,
+    ...(typeof hybridPublicKey === "string" ? { hybridPublicKey } : {}),
     expiresAt,
   };
 };
@@ -739,14 +776,7 @@ export const browserDomain = {
       parse: object({
         interactionId,
         expectedRevision,
-        transfer: object({
-          schemaVersion: literal(1),
-          algorithm: literal("x25519-hkdf-sha256-aes-256-gcm-v1"),
-          capabilityId: string({ min: 1, max: 128 }),
-          clientPublicKey: string({ min: 1, max: 128 }),
-          iv: string({ min: 1, max: 64 }),
-          ciphertext: string({ min: 1, max: TRANSFER_CIPHERTEXT_MAX }),
-        }),
+        transfer: sessionTransferParser,
       }),
       handler: importSessionTransfer,
     },

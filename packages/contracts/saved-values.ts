@@ -1,4 +1,5 @@
 import {
+  USER_ASK_HYBRID_SEAL_ALGORITHM,
   USER_ASK_SEAL_ALGORITHM,
   sealBindingBytes,
   type UserAskField,
@@ -7,8 +8,13 @@ import {
 
 export const SAVED_VALUES_FORMAT_VERSION = 1 as const;
 
-/** The seal: X25519 key agreement with a fresh key per seal, HKDF-SHA256, AES-256-GCM (as user asks). */
+/**
+ * The seal (as user asks): to a device with a hybrid key on the list, X-Wing (X25519 + ML-KEM-768)
+ * with `encapsulation` its 1120-byte ciphertext; to an older device, X25519 with a fresh key per
+ * seal. Then HKDF-SHA256 and AES-256-GCM over the binding below.
+ */
 export const SAVED_VALUE_SEAL_ALGORITHM = USER_ASK_SEAL_ALGORITHM;
+export const SAVED_VALUE_HYBRID_SEAL_ALGORITHM = USER_ASK_HYBRID_SEAL_ALGORITHM;
 export const SAVED_VALUE_SEAL_PURPOSE = "stella-saved-value" as const;
 export const SAVED_VALUE_PUBLIC_KEY_BYTES = 32;
 export const SAVED_VALUE_IV_BYTES = 12;
@@ -25,16 +31,26 @@ export type SavedValueDevice = Readonly<{
   deviceId: string;
   kind: SavedValueDeviceKind;
   publicKey: string;
+  hybridPublicKey?: string;
   name?: string;
   updatedAt: number;
 }>;
 
-export type SavedValueSeal = Readonly<{
+export type SavedValueClassicalSeal = Readonly<{
   algorithm: typeof SAVED_VALUE_SEAL_ALGORITHM;
   clientPublicKey: string;
   iv: string;
   ciphertext: string;
 }>;
+
+export type SavedValueHybridSeal = Readonly<{
+  algorithm: typeof SAVED_VALUE_HYBRID_SEAL_ALGORITHM;
+  encapsulation: string;
+  iv: string;
+  ciphertext: string;
+}>;
+
+export type SavedValueSeal = SavedValueClassicalSeal | SavedValueHybridSeal;
 
 export type SavedValueHead = Readonly<{
   id: string;
@@ -42,6 +58,7 @@ export type SavedValueHead = Readonly<{
   updatedBy: string;
   deleted?: true;
   deleteSig?: string;
+  deleteHsig?: string;
   recipients: readonly string[];
 }>;
 
@@ -79,6 +96,7 @@ export type SavedValueSealBinding = Readonly<{
   recordId: string;
   recipientId: string;
   updatedAt: number;
+  algorithm?: SavedValueSeal["algorithm"];
 }>;
 
 /**
@@ -90,7 +108,7 @@ export const savedValueSealAad = (binding: SavedValueSealBinding): Uint8Array =>
   sealBindingBytes({
     v: SAVED_VALUES_FORMAT_VERSION,
     purpose: SAVED_VALUE_SEAL_PURPOSE,
-    algorithm: SAVED_VALUE_SEAL_ALGORITHM,
+    algorithm: binding.algorithm ?? SAVED_VALUE_SEAL_ALGORITHM,
     recordId: binding.recordId,
     recipientId: binding.recipientId,
     updatedAt: binding.updatedAt,

@@ -373,7 +373,7 @@ export const createCloudUserAskHost = (args: {
     fieldId: string,
     sealed: UserAskSealedValue,
   ): string =>
-    openUserAskSealedValue({ sealed, privateKey: key.privateKey, recipientKey: key.recipientKey, askId, fieldId });
+    openUserAskSealedValue({ sealed, secret: key, askId, fieldId });
 
   const release = async (input: {
     releaseId: string;
