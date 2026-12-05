@@ -115,7 +115,6 @@ const removeReplacedVersions = async (env: NodeJS.ProcessEnv): Promise<void> => 
 };
 
 const runRepair = async (install: Install, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<CliRepairOutcome> => {
-  // A first install may be putting agy in place right now.
   if (await waitForCliInstall("agy", signal)) {
     const now = await currentInstall(env);
     const version = now.executable ? await versionOf(now.executable, env) : null;
@@ -219,10 +218,6 @@ const realAntigravityCliKeeper = createCliKeeper<AntigravityCliInstallMethod>({
   unusable,
 });
 
-/**
- * Google's CLI as Stella keeps it, or in a draft copy whose AI is the stand-in, the stand-in `agy`
- * (stand-in/antigravity-cli.ts): installed, current and never repaired.
- */
 export const antigravityCliKeeper: typeof realAntigravityCliKeeper = {
   ...realAntigravityCliKeeper,
   select: async (options) => (isAntigravityStandIn() ? standInAntigravityLaunch() : await realAntigravityCliKeeper.select(options)),

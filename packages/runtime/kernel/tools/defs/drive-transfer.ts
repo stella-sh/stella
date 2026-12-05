@@ -24,13 +24,6 @@ import { contentTypeFor } from "../../device-files/linked-file-publisher.js";
 import type { ToolContext, ToolDefinition, ToolResult } from "../types.js";
 import { taskIoIdentity } from "../identity-file-io.js";
 
-/**
- * A stopped code cell aborts its nested tools' signal. A transfer checks it at
- * every step and right before it commits (asking the drive to finalize, or
- * moving the verified file into place), so a stopped transfer never publishes.
- * Once the commit itself is under way it is left to finish: aborting it then
- * could leave the change made with nobody told.
- */
 const stopIfCancelled = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted) {
     throw signal.reason instanceof Error ? signal.reason : new Error("The transfer was stopped.");
@@ -91,7 +84,6 @@ const userFileName = (fileName: string): string =>
 const isNotFound = (error: unknown): boolean =>
   typeof error === "object" && error !== null && (error as { code?: unknown }).code === "NOT_FOUND";
 
-/** `name`, else `name (2).ext`, `name (3).ext` … : the first name at the top of the user's Drive that holds no file yet. */
 const freeUserDrivePath = async (
   client: BackendClient,
   fileName: string,
@@ -311,7 +303,6 @@ export const createDriveTransferTools = (
             id: randomUUID().slice(0, 8),
           });
       const contentType = contentTypeFor(localPath);
-      // A sandboxed task's data folder is its own to change: stage in a fresh private folder instead.
       const privateStage = Boolean(context.toolProcessIdentity);
       const stageDir = privateStage
         ? await fs.mkdtemp(path.join(tmpdir(), "stella-drive-upload-"))
@@ -320,13 +311,8 @@ export const createDriveTransferTools = (
           : path.join(tmpdir(), "stella-drive-upload-stage");
       return withClient(options, async (client) => {
         let stagingPath: string | null = null;
-        // A name Stella picks for the user's file is create-only: if another device saves a file
-        // there first, that file stays and this one takes the next free name.
         const autoNamed = forUser && !requestedDrivePath;
         try {
-          // Stream and hash the source file once into a private read-only staging
-          // snapshot, so every PUT transmits the exact bytes that were hashed even
-          // if the source path changes concurrently.
           const staged = await stageAndHashLocalFile(localPath, stageDir, MAX_TRANSFER_BYTES, signal);
           stagingPath = staged.stagingPath;
           if (staged.sizeBytes !== stat.size) {
@@ -367,8 +353,6 @@ export const createDriveTransferTools = (
             if (!response.ok) {
               return failure(`Uploading ${drivePath} failed (${response.status}).`);
             }
-            // The commit point: a stop that came before it saves nothing; once asked,
-            // the drive finishes the save whatever happens to this cell.
             stopIfCancelled(signal);
             const finalized = await client.call("drive.finalizeUpload", {
               path: prepared.path,
@@ -480,8 +464,6 @@ export const createDriveTransferTools = (
           );
         }
         const fileName = path.basename(file.name) || "download";
-        // Without a path the file goes into ~/Downloads, made as a folder when it isn't
-        // there yet; only a path the caller gave may name the file itself.
         const requested =
           typeof input.path === "string" && input.path.trim()
             ? resolveLocalPath(input.path, context)
@@ -543,7 +525,6 @@ export const createDriveTransferTools = (
               `sha256 mismatch: expected ${expected}, received ${sha256}`,
             );
           }
-          // The commit point: a stop that came before it leaves the destination untouched.
           stopIfCancelled(signal);
           if (overwrite) {
             await fs.rename(temporary, destination);

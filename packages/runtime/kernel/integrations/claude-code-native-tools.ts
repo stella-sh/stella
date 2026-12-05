@@ -129,14 +129,8 @@ export const resolveClaudeCodeToolSet = <
   };
 };
 
-/**
- * Follows a Claude Code stream-json run and hands `send` what the task is doing: each response's
- * words before its tool calls, else what the calls do, and when each call began
- * (`@stella/contracts/task-line`). For hosts that read the CLI's stream themselves.
- */
 export const claudeStreamTracer = (send: (update: TraceUpdate) => void) => {
   const tracer = createTaskTracer(send);
-  // The words of the response each event belongs to: the CLI streams one block per event.
   let messageId: string | undefined;
   let words = "";
   const follow = (event: { type?: unknown; message?: unknown }): void => {
@@ -159,7 +153,6 @@ export const claudeStreamTracer = (send: (update: TraceUpdate) => void) => {
       if (block.type === "tool_use" && typeof block.name === "string") tracer.response(words, [{ name: block.name, args: block.input }]);
     }
   };
-  // Never in the way of the stream it reads.
   return (event: { type?: unknown; message?: unknown }): void => {
     try {
       follow(event);

@@ -19,7 +19,6 @@ import {
 import { runDriveList, type DriveListArgs, type DriveListPage } from "./drive-list-action.js";
 import { DRIVE_TRASH_ACTIONS, runDriveTrashAction, type DriveTrashActions } from "./drive-trash-actions.js";
 
-/** The Drive calls this tool makes, answered by the account (`drive.*` owner calls). */
 type DriveCalls = {
   list: (args: DriveListArgs) => Promise<DriveListPage>;
   fileUrl: (args: { path: string }) => Promise<{ path: string; name: string; url: string; version?: string; sizeBytes: number; contentType: string }>;
@@ -28,11 +27,6 @@ type DriveCalls = {
   restore: (ids: string[]) => ReturnType<DriveTrashActions["restore"]>;
 };
 
-/**
- * Where a session with no sign-in of its own (a cloud task's sandbox) reaches the account's Drive:
- * `call` runs one `drive.*` owner call through the task's turn broker; `scope` names the account
- * for the fetch cache.
- */
 export type DriveBackend = {
   scope: string;
   call: (name: "drive.list" | "drive.fileUrl" | "drive.moveToTrash" | "drive.trash" | "drive.restore", args: Record<string, unknown>) => Promise<unknown>;
@@ -84,14 +78,11 @@ const MAX_FETCH_BYTES = 50 * 1024 * 1024;
 
 const failure = (message: string): ToolResult => ({ error: message });
 
-// A sandboxed task's data folder is its own to change, so nothing there may be trusted (or written as the host): it
-// keeps no canonical cache, and a fetched file is published into it as the task's own (`publishToSandbox`).
 const canonicalCacheDir = (context: ToolContext): string | null =>
   context.stellaDataDir && !context.toolProcessIdentity
     ? path.join(context.stellaDataDir, "cache", "drive-canonical")
     : null;
 
-/** Puts a downloaded file at outputPath, inside the sandboxed task's workspace, owned by the task and never following its links. */
 const publishToSandbox = async (
   context: ToolContext,
   downloadedPath: string,
@@ -100,7 +91,6 @@ const publishToSandbox = async (
   const bytes = await fs.readFile(downloadedPath);
   const access = scopedFileAccess(context);
   if (access) {
-    // Written by the task's own user (identity-file-io.ts), like every other file the task's tools write.
     await access.write(outputPath, bytes, { exclusive: true });
     return;
   }
@@ -166,7 +156,6 @@ const hashFileNoFollow = async (
       hash.update(chunk.subarray(0, bytesRead));
       offset += bytesRead;
     }
-    // Ensure file did not grow past expectedSize.
     const extra = await handle.read(chunk, 0, 1, offset);
     if (extra.bytesRead !== 0) return null;
     const finalStat = await handle.stat();
@@ -322,7 +311,6 @@ export const createDriveTool = (
         );
       }
       const sandboxed = Boolean(context.toolProcessIdentity);
-      // Downloads land in a private folder first; in a sandbox they are then published into its workspace.
       const privateDir = sandboxed
         ? await fs.mkdtemp(path.join(tmpdir(), "stella-drive-fetch-"))
         : null;
@@ -356,8 +344,6 @@ export const createDriveTool = (
         ? path.join(canonicalDir!, `${cacheKey}.json`)
         : null;
 
-      // Reuse verified read-only canonical cache by cloning/copying into a fresh
-      // writable output path, so local edits or symlink swaps never poison the cache.
       if (canonicalPath && canonicalMetaPath && hasKnownSize) {
         const valid = await verifyCanonicalCache({
           canonicalPath,
@@ -430,7 +416,6 @@ export const createDriveTool = (
         }
         const sha256 = hash.digest("hex");
         if (canonicalPath && canonicalMetaPath && hasKnownSize) {
-          // Give the caller its own writable copy first, then seal the canonical cache read-only.
           await copyToWritableOutput(temporaryPath, outputPath);
           await fs.chmod(temporaryPath, 0o400);
           await fs.chmod(canonicalPath, 0o600).catch(() => undefined);

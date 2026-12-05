@@ -315,11 +315,6 @@ export const resolveScheduleTarget = (
 
 export type ReminderTarget = { kind: "user" } | { kind: "thread"; threadId: string; implicit: boolean };
 
-/**
- * Who a reminder reaches. From Stella it is the user's own reminder in their chat; from an agent it comes back to
- * the agent's own thread unless the agent says it is for the user, so an agent's note to itself never shows up in
- * the user's chat as a reminder.
- */
 export const resolveReminderTarget = (
   args: Record<string, unknown>,
   caller: { threadId?: string },
@@ -348,7 +343,6 @@ export const resolveReminderTarget = (
   return caller.threadId ? { kind: "thread", threadId: caller.threadId, implicit: true } : { kind: "user" };
 };
 
-/** What schedule_add adds when an agent's reminder went back to its own thread because it named no one. */
 export const REMINDER_TO_SELF_NOTE =
   " A reminder from an agent comes back to its own thread as a scheduled message, so the user sees nothing; it reaches the user only with deliverTo 'user', for a reminder they asked you for.";
 
@@ -356,11 +350,9 @@ export const scheduleTargetLabel = (threadId: string | undefined, self?: string)
   threadId ? (threadId === self ? " It messages your own thread when it fires." : ` It messages agent ${threadId} when it fires.`) : "";
 
 
-/** What `schedule_add` / `schedule_update` say about a watch's event source: where to send events, and a new secret, once. */
 export const eventSourceNote = (
   on: ScheduleEventSource | undefined,
   secret?: string,
-  /** Whether the call set the secret itself; a sender that makes its own leaves the watch closed until it does. */
   secretGiven = true,
 ): string => {
   if (on?.source !== "webhook") return "";
@@ -375,7 +367,6 @@ export const eventSourceNote = (
   return `${url}${proof}`;
 };
 
-/** What a script made of the sample event it was tried on. */
 export const sampleCheckNote = (found: string | undefined): string =>
   found === undefined
     ? ""
@@ -383,11 +374,9 @@ export const sampleCheckNote = (found: string | undefined): string =>
       ? ` On the sample event its script finds: ${found}`
       : " On the sample event its script finds nothing, so an event like it stays silent.";
 
-/** A next-run time worth showing: an event watch at rest has none. */
 export const shownNextRun = (nextRunAtMs: number | undefined): number | undefined =>
   typeof nextRunAtMs === "number" && Number.isFinite(nextRunAtMs) && !isEventIdle(nextRunAtMs) ? nextRunAtMs : undefined;
 
-/** `on` as a tool call gave it: an object naming its source. Each side checks the settings of the sources it runs. */
 export const eventSourceArg = (value: unknown): ScheduleEventSource | undefined => {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "object" || Array.isArray(value) || typeof (value as { source?: unknown }).source !== "string") {
@@ -405,13 +394,10 @@ export type ScheduleListRow = {
   jobId: string;
   name: string;
   kind: string;
-  /** Its one-line description. */
   description?: string;
   when: string;
-  /** An event watch's source, with a webhook's URL and never its secret. */
   on?: ScheduleEventSource;
   enabled: boolean;
-  /** A one-time entry that already ran: kept so its id still resolves, and never fires again. */
   ran?: true;
   next?: string;
   message?: string;
@@ -429,7 +415,6 @@ export type ScheduleListRow = {
 export const EITHER_IS_FOR_WATCHES =
   'runsOn "either" is for a watch. A scheduled task already runs on the computer while it is on, and in the cloud while it is off when the plan has cloud runs.';
 
-/** What schedule_add says about an "either" watch. */
 export const EITHER_NOTE =
   " Its check runs on the user's computer while that is on and in the cloud while it is off, keeping its state.";
 
@@ -440,7 +425,6 @@ const compactScheduleRow = (row: ScheduleListRow): string =>
     ),
   );
 
-/** How much of a description, or of the message or prompt standing in for a missing one, an index line carries. */
 const INDEX_ABOUT_CHARS = 90;
 
 const clipLine = (value: string | undefined, max: number): string | undefined => {
@@ -449,14 +433,11 @@ const clipLine = (value: string | undefined, max: number): string | undefined =>
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
 
-/** An ISO time to the minute, which is all an index needs. */
 const minuteOf = (iso: string): string =>
   /^\d{4}-\d\d-\d\dT\d\d:\d\d/u.test(iso) ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}Z` : iso;
 
 const cell = (value: string): string => value.replace(/\s*\|\s*/gu, " / ");
 
-/** One index line: jobId | name | kind | next fire or event | description, then any of paused, failing, and where it runs. */
-/** The description an index line shows: its own, or else the start of what it says or asks. */
 const aboutOf = (row: ScheduleListRow): string | undefined =>
   clipLine(row.description || row.message || row.prompt, INDEX_ABOUT_CHARS);
 
@@ -496,11 +477,6 @@ export const scheduleListArgsOf = (args: Record<string, unknown> | undefined): S
   return { ...(jobId ? { jobId } : {}), ...(query ? { query } : {}) };
 };
 
-/**
- * schedule_list's answer. By default a compact index, one short line an entry, so it stays small with hundreds of
- * schedules; `jobId` shows one entry in full, and `query` narrows the index. `spent` entries (one-time ones that
- * already ran) are left out of the index but can still be looked up by id.
- */
 export const formatScheduleList = (
   entries: readonly ScheduleListRow[],
   heartbeats: readonly ScheduleListRow[] = [],

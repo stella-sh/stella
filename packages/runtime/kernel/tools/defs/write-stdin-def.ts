@@ -58,7 +58,6 @@ export const WRITE_STDIN_TOOL_PARAMETERS: Record<string, unknown> = {
 
 export const WRITE_STDIN_TOOL_REPLAY = "unsafe" as const;
 
-/** write_stdin as Stella's cloud runs it (see `CLOUD_EXEC_COMMAND_TOOL_PARAMETERS`). */
 export const CLOUD_WRITE_STDIN_TOOL_PARAMETERS: Record<string, unknown> = {
   ...WRITE_STDIN_TOOL_PARAMETERS,
   properties: {

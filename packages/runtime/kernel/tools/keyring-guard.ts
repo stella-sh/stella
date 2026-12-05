@@ -1,13 +1,4 @@
 /**
- * Linux agent shells: Stella's shell shims stand in for keyring daemons and private session buses on PATH,
- * so a test a task writes can never start a keyring on the user's real one. Agent shells export XDG_DATA_HOME (and the other XDG
- * folders) pointing at the real home, which outlive a HOME change: a throwaway gnome-keyring started with
- * only HOME changed once saved its "login" keyring into the real ~/.local/share/keyrings, and the user's
- * own daemon then kept asking for a password nobody knew. The same rule is `keyringDaemonRefusal` in
- * .agents/skills/verify-stella/cli/isolation.mjs, whose scripts/isolated-session.mjs is the isolated way.
- */
-
-/**
  * Daemons that keep a keyring under XDG_DATA_HOME (gnome-keyring: keyrings/, kwallet: kwalletd/), and the
  * private session buses a test starts: a standard session bus activates org.freedesktop.secrets by itself
  * (/usr/share/dbus-1/services, an absolute path no shim sees) in the bus's environment, so a private bus

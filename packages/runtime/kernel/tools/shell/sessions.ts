@@ -107,7 +107,6 @@ export type ManagedShellRecord = ShellRecord & {
   interactionTail: Promise<void>;
   acceptedWriteIds: Map<string, { fingerprint: string; acceptedAt: number }>;
   untold?: boolean;
-  /** Claimed for a wake or result that hasn't been acknowledged yet: a restart still reports it. */
   claimed?: boolean;
   stoppedWithTask?: boolean;
 };
@@ -123,7 +122,6 @@ type PrunedShellSession = {
 };
 
 export const MAX_RETAINED_COMPLETED_SHELLS = 64;
-/** How long a finished command whose task hasn't heard about it yet is kept for that task. */
 export const UNTOLD_EXIT_KEPT_MS = 2 * 60 * 60_000;
 const MAX_PRUNED_SESSION_RECEIPTS = 16;
 export const COMPLETED_SHELL_TTL_MS = 30 * 60_000;
@@ -380,7 +378,6 @@ export const listUntoldTaskShells = (
       ...(shell.stoppedWithTask ? { stoppedWithTask: true } : {}),
     }));
 
-/** Background commands that ended without their task being told yet, read without telling: a restart reports them. */
 export const listUntoldTaskExits = (state: ShellState): ShellExitSnapshot[] =>
   [...state.shells.values()]
     .filter((shell) => (shell.untold || shell.claimed) && !shell.running && shell.pendingInteractions === 0 && shell.owner?.agentId)
@@ -411,7 +408,6 @@ export const releaseShellExit = (
   record.claimed = false;
 };
 
-/** The claimed exit reached its task: nothing is left to report. */
 export const ackShellExit = (state: ShellState, sessionId: string): void => {
   const record = state.shells.get(sessionId);
   if (record) record.claimed = false;
@@ -423,7 +419,6 @@ export type RunningShellSnapshot = {
   cwd: string;
   startedAt: number;
   pid?: number;
-  /** Bytes the command has printed so far. */
   printed: number;
   tail: string;
 };
@@ -758,8 +753,6 @@ export const startShell = (
     id,
     command,
     cwd,
-    // Only an explicit status read or background-exit snapshot needs the full text.
-    // Normal progress and the final interaction use the delta or the unread buffer.
     get output() {
       return this.outputBuffer.snapshot().text;
     },

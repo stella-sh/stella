@@ -44,5 +44,4 @@ export const DRIVE_TOOL_PARAMETERS: Record<string, unknown> = {
   required: ["action"],
 };
 
-// Deletes and restores change the Drive: a retried call after a lost reply could take a file put back or made since.
 export const DRIVE_TOOL_REPLAY = "unsafe" as const;

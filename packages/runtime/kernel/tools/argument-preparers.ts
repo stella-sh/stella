@@ -10,11 +10,6 @@ export type ToolArgumentPreparer = (args: unknown) => unknown;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-/**
- * Many models learned a Bash tool that takes `command` and `timeout` (Claude Code's). DeepSeek
- * V4.1 Flash sent `command` on about a third of its shell calls in a dev bench, and each one
- * failed validation and cost a full extra turn. Read those names as `cmd` and `timeout_ms`.
- */
 const prepareExecCommandArguments: ToolArgumentPreparer = (args) => {
   if (!isRecord(args) || typeof args.command !== "string" || "cmd" in args) return args;
   const { command, timeout, ...rest } = args;

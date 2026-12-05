@@ -1,17 +1,4 @@
 #!/usr/bin/env bun
-/**
- * The stand-in Claude Code of a stand-in draft copy (contracts/stand-in.ts): a program Stella runs in place of the
- * `claude` CLI (stand-in/claude-cli-launch.ts) that speaks the CLI's stream-json protocol (CLI 2.1.337, recorded) for
- * everything Stella reads and sends, and answers from the copy's script instead of a model, so Stella's own side of
- * Claude Code runs for real: its launch, its MCP host for Stella's tools (over the control channel, as an SDK server),
- * the stream it shows, the session transcript, results, interrupts and wakes. It spends no usage and never touches the
- * network. It answers only in a stand-in copy.
- *
- * Per incoming user message (the trigger) it runs the agent loop as the CLI does: answer step 0, call that step's tools
- * (Stella's through its MCP server; Claude Code's own tools aren't run and answer as an error), feed the results back,
- * answer the next step, until a step without tools, then the turn's result. A message arriving mid-turn is taken at
- * the next step boundary and becomes the trigger.
- */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -89,7 +76,6 @@ const log = (line: string) => {
   process.stderr.write(`${STAND_IN_LOG_PREFIX} ${line}\n`);
 };
 
-// Before anything else, version and auth included: outside a stand-in copy it answers nothing at all.
 if (!isStandInActive(process.env)) {
   process.stderr.write("This is the stand-in Claude Code of a Stella draft copy; it answers only there.\n");
   process.exit(1);
@@ -100,7 +86,6 @@ if (has("--version") || has("-v")) {
   process.exit(0);
 }
 if (argv[0] === "auth") {
-  // Always signed in: the copy's Claude Code is the stand-in, which needs no login.
   if (argv[1] === "status") {
     const status = {
       loggedIn: true,
@@ -125,7 +110,6 @@ if (has("--help") || has("-h") || !(has("-p") || has("--print"))) {
   process.stdout.write(HELP);
   process.exit(0);
 }
-// ── The session ───────────────────────────────────────────────────────────────
 
 const cwd = process.cwd();
 const configRoot = process.env.CLAUDE_CONFIG_DIR?.trim() || path.join(os.homedir(), ".claude");
@@ -178,7 +162,6 @@ if (resumeId) {
 const resumeAt = valueOf("--resume-session-at");
 if (resumeAt) lastUuid = resumeAt;
 
-/** One transcript line, where the CLI keeps the session (Stella syncs, resumes and reseeds from it). */
 const record = (entry: Json) => {
   if (!persist) return;
   try {
@@ -202,8 +185,6 @@ const record = (entry: Json) => {
     log(`couldn't write the transcript: ${error instanceof Error ? error.message : String(error)}`);
   }
 };
-
-// ── The control channel (Stella's SDK MCP server) ─────────────────────────────
 
 const pendingControl = new Map<string, (response: Json) => void>();
 const controlRequest = (request: Json): Promise<Json> =>
@@ -259,8 +240,6 @@ const findTool = (name: string): { server: McpServer; tool: string; shown: strin
   return null;
 };
 
-// ── Turns ─────────────────────────────────────────────────────────────────────
-
 type Incoming = { uuid: string; message: Json; text: string };
 const queue: Incoming[] = [];
 let running = false;
@@ -307,7 +286,6 @@ const envelope = () => ({ parent_tool_use_id: null, session_id: sessionId, uuid:
 const streamEvent = (event: Json) => write({ type: "stream_event", event, ...envelope() });
 
 const takeIncoming = (incoming: Incoming) => {
-  // --replay-user-messages: Stella learns its prompt (or a steering message) was taken.
   if (has("--replay-user-messages")) {
     write({
       type: "user",
@@ -322,7 +300,6 @@ const takeIncoming = (incoming: Incoming) => {
   record({ type: "user", message: incoming.message, uuid: incoming.uuid, promptSource: "sdk" });
 };
 
-/** One model response: the step as the API would stream it, each finished block as an assistant message. */
 const respond = (step: { text?: string; thinking?: string; tools?: StandInTool[] }) => {
   const messageId = `msg_standin_${crypto.randomBytes(12).toString("hex")}`;
   const requestId = `req_standin_${crypto.randomBytes(12).toString("hex")}`;
@@ -446,7 +423,6 @@ const runTurn = async (first: Incoming) => {
       result = textOf(outcome.content);
     }
     if (interrupted) break;
-    // A message sent while the turn ran is taken now, as the CLI takes it before its next request.
     const steering = queue.shift();
     if (steering) {
       takeIncoming(steering);
@@ -500,8 +476,6 @@ const pump = async () => {
   if (stdinEnded && queue.length === 0) process.exit(0);
 };
 
-// ── stdin ─────────────────────────────────────────────────────────────────────
-
 const answerControl = (requestId: string, response: Json = {}) =>
   write({ type: "control_response", response: { subtype: "success", request_id: requestId, response } });
 
@@ -539,7 +513,6 @@ const handle = (event: Json) => {
       return;
     }
     if (request.subtype === "mcp_message") {
-      // A message from an SDK server (a progress or list-changed notification).
       const message = (request.message ?? {}) as Json;
       if (message.method === "notifications/tools/list_changed") {
         const server = servers.find((entry) => entry.name === request.server_name);

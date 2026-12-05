@@ -67,8 +67,6 @@ export const createCodeTool = (options: CodeToolOptions): ToolDefinition => {
   ) => {
     const details = observationDetails(observation);
     const withDetail = Object.keys(details).length > 0 ? { ...result, details } : result;
-    // Pictures nested tools returned (the view tool's) ride on the code result as their own bytes, which
-    // every engine reads: the native one, Claude Code through its tool bridge, a sandboxed cloud task.
     return observation.pictures?.length
       ? Object.assign(withDetail, { [TOOL_RESULT_AUTHORIZED_IMAGES]: [...observation.pictures] })
       : withDetail;
@@ -192,7 +190,6 @@ export const createCodeTool = (options: CodeToolOptions): ToolDefinition => {
           hasCellId && args.terminate === true,
           workerCodeMode(context.agentType),
         );
-        // Code mode: the cell that was still running carries on as a background job; this one ran in a fresh kernel.
         const detached = observation.detachedCellId;
         if (!detached) return result;
         const before = `[Cell ${detached} keeps running as a background job; you will be told with its output when it ends. This cell ran in a fresh code session: files are unchanged, but variables from earlier cells are gone.]\n`;

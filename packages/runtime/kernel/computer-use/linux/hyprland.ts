@@ -507,12 +507,6 @@ export class HyprlandDesktop implements LinuxDesktop {
 
   private readonly capturedAt = new Map<string, number>();
 
-  /**
-   * Makes a window on a hidden special workspace paint its current state
-   * (a capture is what makes it draw there), unless it was captured moments
-   * ago; captureWindow does it first when needed. Callers that know a capture
-   * is coming can run it ahead, alongside other waiting.
-   */
   async primeCapture(window: LinuxWindow, force = false): Promise<void> {
     if (!window.offscreen || !window.workspace.startsWith("special:")) return;
     const last = this.capturedAt.get(window.id);

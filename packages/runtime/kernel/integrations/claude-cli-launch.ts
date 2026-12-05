@@ -278,7 +278,6 @@ export const claudeCliKeeper = createCliKeeper<ClaudeCliInstallMethod>({
 
 export const noteClaudeCliLaunchFailed = claudeCliKeeper.noteLaunchFailed;
 
-/** The Claude Code Stella runs: in a stand-in draft copy (contracts/stand-in.ts) always the stand-in CLI, never the real one. */
 export const selectClaudeCli = async (options: SelectCliOptions = {}): Promise<ClaudeCliLaunch> =>
   isStandInActive(options.env ?? process.env)
     ? await standInClaudeCliLaunch()

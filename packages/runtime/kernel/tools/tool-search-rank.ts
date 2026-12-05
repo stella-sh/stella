@@ -299,10 +299,8 @@ export const rankTools = <T extends RankableTool>(
   }
   const averageLength = totalLength / nTools || 1;
 
-  // Store per-term IDF and whether each term allows substring name matching.
   const idfValues = new Float64Array(qLen);
   const canSubstr = new Uint8Array(qLen);
-  // Bitmask / flat byte table for nameMatches(doc, term) so we never scan lowerName.includes twice!
   const nameHit = new Uint8Array(nTools * qLen);
   let fullNameBonus = 0;
   for (let t = 0; t < qLen; t++) {

@@ -416,7 +416,6 @@ export const ensureNodeShim = (
         unixShimPaths.push(securityShimPath);
       }
       if (process.platform === "linux") {
-        // Only for daemons this computer has, so `command -v` still tells a test what is installed.
         for (const command of KEYRING_DAEMON_COMMANDS) {
           const keyringShimPath = path.join(shimDir, command);
           if (!isOnPathOutside(command, shimDir)) {

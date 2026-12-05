@@ -98,7 +98,6 @@ export const resolveFilePath = (
   return resolvedPath;
 };
 
-/** Whether the file is in a folder whose filesystem admits only the task's user (`toolIdentityWriteRoots`: the cloud Drive view). */
 const inIdentityWriteRoot = (filePath: string, context: ToolContext | undefined): boolean =>
   Boolean(
     context?.toolWorkspaceRoot?.trim() &&
@@ -106,10 +105,6 @@ const inIdentityWriteRoot = (filePath: string, context: ToolContext | undefined)
       context.toolIdentityWriteRoots?.some((root) => isPathInsideRoot(filePath, root)),
   );
 
-/**
- * The text an edit starts from. In a scoped workspace it is read the way Read reads (no-follow, bounded, as the task's
- * user when that is not this process), so a link swapped in can't make an edit copy another file's bytes.
- */
 const readTextForEdit = async (filePath: string, context: ToolContext | undefined): Promise<string> => {
   const read = scopedFileReader(context);
   return read ? (await read(filePath)).toString("utf8") : await fs.readFile(filePath, "utf-8");
@@ -148,15 +143,11 @@ export const writeTextFile = async (
     let existed = false;
     const access = scopedFileAccess(context);
     if (access && inIdentityWriteRoot(filePath, context)) {
-      // Not read: on the Drive view a read counts as the task having seen the file, and a Write over an upload the
-      // task never read is saved beside it, not over it.
       existed = await access.exists(filePath);
     } else {
       try {
         previous = await readTextForEdit(filePath, context);
       } catch (error) {
-        // In a scoped workspace only a missing file is absent: a file the bounded read refuses (too large, a link,
-        // not the task's) is not replaced as if it were new.
         if (access && (error as NodeJS.ErrnoException).code !== "ENOENT") {
           throw new Error(`Error reading file: ${(error as Error).message}`);
         }
@@ -408,8 +399,6 @@ export const handleRead = async (
     if (pathBlock) {
       throw new Error(pathBlock);
     }
-    // A file's first bytes say whether it is an image (a pasted one saved as `01` has no
-    // extension), and so how many bytes it may have; nothing past that is ever read.
     const readBudget = (head: Uint8Array): number =>
       imageMimeTypeFromPath(filePath!) || detectImageMimeTypeFromBytes(head)
         ? READ_IMAGE_MAX_SOURCE_BYTES

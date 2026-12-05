@@ -23,5 +23,4 @@ export const CONNECT_PLAN_TOOL_PARAMETERS: Record<string, unknown> = {
 export const CONNECT_PLAN_TOOL_RESULT =
   "Connect buttons for Claude, ChatGPT and Gemini follow your reply. Once the user connects one, this request continues on that AI by itself.";
 
-/** What the chat draws under the reply: `details.connectPlan` on the tool result. */
 export type ConnectPlanToolDetails = { connectPlan: { recommended?: ConnectPlanToolPlan } };

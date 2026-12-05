@@ -306,8 +306,6 @@ export const handleExecCommand = async (
   if (!prepared.command.trim()) {
     return { error: "cmd is required." };
   }
-  // A first install opens before the launcher has set up git and the app's
-  // packages; a command that needs them waits for it rather than failing.
   if (process.env[APP_HYDRATION_ENV] && needsInstalledApp(prepared.command, prepared.cwd)) {
     try {
       await waitForAppHydration({

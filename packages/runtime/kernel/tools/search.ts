@@ -26,9 +26,6 @@ import {
 import { isolateToolProcessLaunch } from "./process-isolation.js";
 import type { ToolProcessIdentity } from "./types.js";
 
-// Keep slightly more than truncate()'s display budget so truncate() still
-// observes overflow on clean line boundaries while bounding memory and stopping
-// broad ripgrep scans early.
 const RG_STDOUT_MAX_BYTES = MAX_OUTPUT + 4096;
 const RG_STDOUT_MAX_LINES = MAX_OUTPUT_LINES + 1;
 const RG_STDERR_MAX_BYTES = 8 * 1024;
@@ -450,8 +447,6 @@ export const handleGrep = async (
     };
   }
 
-  // ripgrep is given the absolute path, so its folder only matters as where it starts; a task's search starts in its
-  // own workspace rather than wherever a link in it points.
   const ioIdentity = taskIoIdentity(context);
   const searchCwd =
     ioIdentity && scopedRoot
@@ -500,8 +495,6 @@ export const handleGrep = async (
     };
   }
 
-  // Without ripgrep the files are walked and read here; for a task whose tools run in a more privileged process,
-  // by the task's own user (identity-file-io.ts).
   const searchRequest: FileSearchRequest = {
     basePath,
     baseIsFile: baseKind === "file",

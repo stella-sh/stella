@@ -324,7 +324,6 @@ const assertEntryStillOpenedFile = async (
   }
 };
 
-/** A byte budget, or one chosen from the file's first bytes (an image may be larger than text). */
 export type ReadBudget = number | ((head: Buffer) => number);
 
 const BUDGET_HEAD_BYTES = 16;

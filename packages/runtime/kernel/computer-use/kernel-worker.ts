@@ -62,7 +62,6 @@ const nodeReplWorkerMain = async (
             ipcProcess.on("message", listener),
         }
       : null);
-  // A child process: its parent (Stella's runtime) going away ends it, whatever a cell left scheduled.
   if (!workerThreads.parentPort && typeof ipcProcess.send === "function") {
     const exitProcess = ipcProcess.exit.bind(ipcProcess);
     ipcProcess.once("disconnect", () => exitProcess(0));
@@ -244,8 +243,6 @@ const nodeReplWorkerMain = async (
       return Number.POSITIVE_INFINITY;
     }
   };
-  // Fast upper-bound check avoiding JSON.stringify allocation for typical payloads well under maxBytes.
-  // Returns true if value exceeds maxBytes or cannot be JSON-serialized (circular, BigInt); falls back to exact JSON.stringify near the limit or on toJSON.
   const exceedsSerializedSize = (value: unknown, maxBytes: number): boolean => {
     if (typeof value === "string") {
       if (value.length * 6 + 2 <= maxBytes) return false;
@@ -334,18 +331,14 @@ const nodeReplWorkerMain = async (
     parentPort.postMessage(message);
 
   let activeEvaluationId: number | null = null;
-  /** Code mode: the current cell's finished tool calls, kept as `lastCalls` when the cell fails. */
   type CellCall = { tool: string; args: Record<string, unknown>; ok: boolean; result?: unknown; error?: string };
   let cellCalls: CellCall[] = [];
   let lastToolFailure: { tool: string; line?: number; message: string } | undefined;
-  /** Lines a wrapper put before the cell's own code (an async function around it), so error lines match the cell. */
   let cellLineOffset = 0;
   const cellLineOf = (stack: string | undefined): number | undefined => {
     const match = stack?.match(/stella-code:(\d+)/);
     return match ? Number(match[1]) : undefined;
   };
-  // Each cell runs inside its own frozen scope, which its timers and callbacks keep after it finishes. Output and
-  // host calls count only from the scope of the cell that is running now, never from a finished one's leftovers.
   type EvaluationScope = Readonly<{ evaluationId: number }>;
   const evaluationScopes = new AsyncLocalStorage<EvaluationScope>();
   let activeScope: EvaluationScope | null = null;
@@ -385,7 +378,6 @@ const nodeReplWorkerMain = async (
     {
       toolName: string;
       args?: Record<string, unknown>;
-      /** The cell line that made the call, for a failure's location. */
       line?: number;
       resolve: (value: unknown) => void;
       reject: (error: Error) => void;
@@ -589,8 +581,6 @@ const nodeReplWorkerMain = async (
     toolName: string,
     given: unknown = {},
   ): Promise<unknown> => {
-    // One string (or another non-object) is what many models pass a single-field tool; the parent fits it to
-    // the tool's schema or explains the shape.
     const args: Record<string, unknown> =
       given === undefined || given === null
         ? {}
@@ -762,8 +752,6 @@ const nodeReplWorkerMain = async (
     IDENTIFIER_RE.test(name)
       ? `tools.${name}`
       : `tools[${JSON.stringify(name)}]`;
-  // $list() gives the names, as models treat it (filtering with .includes, regex tests): tools[name] calls any of them.
-  // ALL_TOOLS (Codex's habit) keeps each one's access expression.
   const listTools = Object.freeze(() => [...toolFunctions.keys()].sort());
   const listToolDetails = () =>
     [...toolFunctions.keys()].sort().map((name) =>
@@ -795,10 +783,6 @@ const nodeReplWorkerMain = async (
     "nodeType",
     "@@__IMMUTABLE_ITERABLE__@@",
   ]);
-  // A name that isn't a tool is still callable: the parent runs it as the tool it clearly means (another
-  // harness's name for it) or fails with the nearest real tools and their signatures, and logs the guess.
-  // A tool whose result is JSON text hands code the value it describes, as models expect; String(value), a template
-  // literal and JSON.parse(value) still give the original text. (Defined here: this function ships as source.)
   const asCodeValue = (value: unknown): unknown => {
     if (typeof value !== "string") return value;
     const text = value.trim();
@@ -1071,11 +1055,6 @@ const nodeReplWorkerMain = async (
     return await dynamicImport(specifier);
   };
 
-  // Start with a lightweight vm.createContext() instead of eagerly booting node:repl (which loads
-  // ~60 Node builtins + readline + acorn and costs ~20ms & ~16MB RSS per worker). Only an explicit
-  // allowlist of safe Web/Node host globals is copied (never Bun, Deno, process, or internal host
-  // capabilities), plus lazy getters for safe Node builtins; node:repl is started lazily only when
-  // needed (e.g. multi-statement top-level await or Node dynamic import()).
   const vmContext = vm.createContext();
   const SAFE_HOST_GLOBALS = [
     "AbortController",
@@ -1276,8 +1255,6 @@ const nodeReplWorkerMain = async (
     return lazyReplServerPromise;
   };
 
-  // Code mode's shell: one awaited call per command, with a structured result. The parent runs it through the Bash
-  // tool in the shell it chose for this OS, so the tool's safety checks, process tracking and timeouts still apply.
   const shQuote = (value: unknown): string => {
     if (Array.isArray(value)) return value.map(shQuote).join(" ");
     const text = String(value);
@@ -1316,7 +1293,6 @@ const nodeReplWorkerMain = async (
     }
     return result;
   };
-  // Options as models write them: `timeout_ms`/`timeoutMs` and `run_in_background` are the Bash tool's own names.
   const shOptions = (value: unknown): ShOptions => {
     if (typeof value === "number") return { timeout: value };
     if (!value || typeof value !== "object") return {};
@@ -1351,7 +1327,6 @@ const nodeReplWorkerMain = async (
       );
       return runSh(command);
     }
-    // sh(["git", "status"]): an argv, each part quoted.
     if (Array.isArray(first)) {
       try {
         return runSh(argvCommand(first), shOptions(rest[0]));
@@ -1359,7 +1334,6 @@ const nodeReplWorkerMain = async (
         return Promise.reject(error);
       }
     }
-    // sh({ cmd, timeout }): the shape models guess first, which used to run as the command "[object Object]".
     if (first && typeof first === "object") {
       const fields = first as Record<string, unknown>;
       const command = [fields.cmd, fields.command, fields.script].find((entry) => typeof entry === "string" || Array.isArray(entry));
@@ -1453,8 +1427,6 @@ const nodeReplWorkerMain = async (
     writable: false,
     configurable: false,
   },
-  // What models trained on other harnesses write: OpenAI's functions.<name>, Gemini's default_api.<name>,
-  // Codex's text() and ALL_TOOLS. Writable, so a cell may still bind these names itself.
   ...Object.fromEntries(
     ["functions", "default_api"].map((name) => [
       name,
@@ -1630,7 +1602,6 @@ const nodeReplWorkerMain = async (
       : {}),
   });
 
-  // Strip leading whitespace and comments so statement/declaration guards cannot be bypassed by comments.
   const stripLeadingComments = (code: string): string => {
     let i = 0;
     const n = code.length;
@@ -1671,9 +1642,6 @@ const nodeReplWorkerMain = async (
     if (!ipcProcess.versions.bun && DYNAMIC_IMPORT_RE.test(source)) {
       return await evalCellInRepl(source);
     }
-    // Fast path 1: compile as a standard Script in program scope first. This handles all sync
-    // expressions, Promise-returning calls, and named `async function` / `class` declarations
-    // (preserving their bindings on vmContext!) without booting node:repl.
     if (!startsWithBrace) {
       let programScript: import("node:vm").Script | undefined;
       let syntaxError: unknown;
@@ -1687,8 +1655,6 @@ const nodeReplWorkerMain = async (
         const value = await programScript.runInContext(vmContext);
         return renderEvalValue(value);
       }
-      // Fast path 2: genuine single top-level `await` expression (never a declaration or statement)
-      // such as `await tools.Read(...)` or `await Promise.all(...)`.
       const hasAwait = /\bawait\b/.test(source);
       const hasReturn = /\breturn\b/.test(source);
       if (hasAwait && !hasReturn && !NON_EXPRESSION_START_RE.test(head)) {
@@ -1710,7 +1676,6 @@ const nodeReplWorkerMain = async (
           return renderEvalValue(value);
         }
       }
-      // Fast path 3: top-level `return` cell (run as an async function body).
       if (hasReturn) {
         const body = asFunctionBody(source);
         if (body !== undefined) {
@@ -1720,14 +1685,10 @@ const nodeReplWorkerMain = async (
           return renderEvalValue(value);
         }
       }
-      // If there is no top-level await, propagate the original SyntaxError directly.
       if (!hasAwait && syntaxError) {
         throw syntaxError;
       }
     }
-    // Code mode: a cell that doesn't parse even as an async function body has a real syntax error, reported here with
-    // its line; the REPL would only print it. Compiled, never run, as a declaration: inside a function expression the
-    // engines place a syntax error at the wrapper's end.
     if (workerData.codeShell) {
       try {
         new vm.Script(`async function stellaCell() {\n${source}\n}`, vmScriptOptions());
@@ -1805,8 +1766,6 @@ const nodeReplWorkerMain = async (
     }
   };
 
-  // Code mode: a failed cell says what kind of failure it was and at which line of the cell, and keeps what its
-  // finished tool calls returned (in `lastCalls`) so nothing that already ran has to run again.
   const typedCellError = (error: unknown, lineOffset: number): unknown => {
     if ((error as { stellaTyped?: boolean } | null | undefined)?.stellaTyped) return error;
     const kept = keepCellCalls();
@@ -1825,7 +1784,6 @@ const nodeReplWorkerMain = async (
       // Node prints `Name: message`; Bun prints `[Name: message]`, followed by the error's own fields in braces.
       const head = lines.join("\n").trim().replace(/^\[([\s\S]*?)\](?: \{[\s\S]*\})?$/, "$1");
       const match = head.match(/^([A-Za-z_$][\w$]*)(?: \[[^\]]*\])?: ([\s\S]*)$/);
-      // Anything else the REPL printed is a thrown value that isn't an Error, such as `throw "reason"`.
       if (!match && !/^[A-Za-z_$][\w$]*Error$/.test(head)) return thrownValueFailure(head, kept);
       name = match ? match[1]! : head;
       text = match ? match[2]! : "";
@@ -1854,7 +1812,6 @@ const nodeReplWorkerMain = async (
     return typedFailure(kind, line, what, kept);
   };
 
-  /** Keeps a failed cell's tool calls as `lastCalls` and says which finished, for the failure's text. */
   const keepCellCalls = (): string => {
     const calls = cellCalls;
     const finished = calls.filter((call) => call.ok);
@@ -1874,7 +1831,6 @@ const nodeReplWorkerMain = async (
       : "";
   };
 
-  /** `throw "reason"` or a rejection with a plain value: it carries no stack, so no line to tell. */
   const thrownValueFailure = (shown: string, kept: string): Error =>
     typedFailure(
       "ExecutionFailure",

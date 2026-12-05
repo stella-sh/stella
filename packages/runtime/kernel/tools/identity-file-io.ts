@@ -18,20 +18,8 @@ import {
   type WorkspaceFileIdentity,
 } from "./workspace-file-boundary.js";
 
-/**
- * File access for a task whose tools run in a more privileged process than the task itself (the cloud executor and
- * code keeper are root; the task is `toolProcessIdentity`). Every byte read or written for such a task goes through a
- * helper process running as the task's user, so a path the task controls (a symlink swapped in between checks, a link
- * out of its workspace) reaches only what the task could already reach with its own shell. Inside the workspace the
- * helper still walks no-follow (workspace-file-boundary.ts), so the file tools never leave the workspace either.
- *
- * One helper per identity serves every call (a fresh process per call costs ~30 ms); it exits after a short idle.
- */
-
-// An entry of its own in the cloud executor's bundle (cloud-builder scripts/sandbox-code.mjs), beside this module's chunk.
 const ioScript = (): string => fileURLToPath(new URL("./identity-file-io-cli.ts", import.meta.url));
 
-/** A read's byte limit; `imageMaxBytes` applies instead when the file's first bytes are an image. */
 export type FileReadLimit = { maxBytes: number; imageMaxBytes?: number };
 
 export type FileKind = "file" | "directory" | "other";
@@ -57,15 +45,12 @@ type IoAnswer = {
   search?: FileSearchAnswer;
 };
 
-/** One frame each way: a JSON line (`bytes` says how many raw bytes follow it), then those bytes. */
 type Frame<T> = T & { id: number; bytes: number };
 
 const HELPER_IDLE_MS = 30_000;
-/** A call the helper hasn't answered by then ends it (and every call it holds); nothing is retried. */
 const HELPER_CALL_DEADLINE_MS = 120_000;
 const FRAME_HEADER_MAX_BYTES = 4 * 1024 * 1024;
 const MAX_LISTED_ENTRIES = 2_000;
-/** Search lines in one answer, as serialized: well under FRAME_HEADER_MAX_BYTES. */
 const SEARCH_ANSWER_MAX_BYTES = 2 * 1024 * 1024;
 
 const budgetOf = (limit: FileReadLimit): ReadBudget =>
@@ -96,7 +81,6 @@ const withRequestedPath = <T>(filePath: string, run: () => Promise<T>): Promise<
     throw error;
   });
 
-/** The identity a task's file I/O must run as, when that is not this process: else null (I/O stays in-process). */
 export const taskIoIdentity = (context: ToolContext | undefined): ToolProcessIdentity | null => {
   const identity = context?.toolProcessIdentity;
   if (!identity) return null;
@@ -106,13 +90,11 @@ export const taskIoIdentity = (context: ToolContext | undefined): ToolProcessIde
   return identity;
 };
 
-/** Environment for a child running as the task: nothing of this process's own (the task can read its environment). */
 export const taskChildEnv = (identity: ToolProcessIdentity): Record<string, string> => ({
   PATH: "/usr/local/bin:/usr/bin:/bin",
   HOME: identity.home,
 });
 
-/** Bytes from a pipe, kept as the chunks that came (never re-copied as they arrive), taken out in frames. */
 class ChunkQueue {
   private chunks: Buffer[] = [];
   private head = 0;
@@ -121,7 +103,6 @@ class ChunkQueue {
     this.chunks.push(chunk);
     this.length += chunk.length;
   }
-  /** The offset of the first newline, or -1. */
   indexOfNewline(): number {
     let offset = 0;
     for (let index = 0; index < this.chunks.length; index += 1) {
@@ -174,7 +155,6 @@ type Helper = {
 const helpers = new Map<string, Helper>();
 
 const refHandles = (child: ChildProcessWithoutNullStreams, held: boolean): void => {
-  // Unreferenced while idle, so a waiting helper never keeps this process alive.
   for (const handle of [child, child.stdin, child.stdout, child.stderr] as Array<{ ref?: () => void; unref?: () => void }>) {
     if (held) handle.ref?.();
     else handle.unref?.();
@@ -330,23 +310,19 @@ const runAsIdentity = async (
 
 export type ScopedFileRead = { path: string; bytes: Buffer; stat: WorkspaceFileIdentity };
 
-/** Reads, writes and removes files inside a scoped tool workspace, as the task's user when it is not this process. */
 export type ScopedFileAccess = Readonly<{
   root: string;
   read: (filePath: string, limit: FileReadLimit) => Promise<ScopedFileRead>;
   write: (filePath: string, content: string | Uint8Array, options?: { exclusive?: boolean }) => Promise<string>;
   unlink: (filePath: string) => Promise<string>;
-  /** Whether anything (a symlink included) is at the path. */
   exists: (filePath: string) => Promise<boolean>;
 }>;
 
-/** File access for a tool call scoped to a workspace (`toolWorkspaceRoot`); null for an unscoped (desktop) call. */
 export const scopedFileAccess = (context: ToolContext | undefined): ScopedFileAccess | null => {
   const root = context?.toolWorkspaceRoot?.trim();
   if (!root) return null;
   const identity = context?.toolProcessIdentity;
   const childIdentity = taskIoIdentity(context);
-  // Files must be the task's own, except in folders whose filesystem decides itself who may write (the Drive view).
   const ownerCheck = (filePath: string): boolean =>
     Boolean(identity) && !(context?.toolIdentityWriteRoots ?? []).some((folder) => isInside(filePath, folder));
   const ownerFor = (filePath: string) =>
@@ -412,10 +388,8 @@ export const scopedFileAccess = (context: ToolContext | undefined): ScopedFileAc
   };
 };
 
-/** Largest file the tools re-read whole in a scoped workspace (an edit's starting text, a memory file's note). */
 export const SCOPED_FILE_MAX_BYTES = 16 * 1024 * 1024;
 
-/** A whole-file reader for a scoped call (as the task when it is not this process); undefined for an unscoped one. */
 export const scopedFileReader = (
   context: ToolContext | undefined,
 ): ((filePath: string) => Promise<Buffer>) | undefined => {
@@ -425,7 +399,6 @@ export const scopedFileReader = (
     : undefined;
 };
 
-/** What is at a path, following links, as the task would see it: null when nothing is (or it can't be seen). */
 export const statAsTask = async (context: ToolContext | undefined, filePath: string): Promise<FileKind | null> => {
   const identity = taskIoIdentity(context);
   if (!identity) return await fs.stat(filePath).then(kindOf, () => null);
@@ -435,7 +408,6 @@ export const statAsTask = async (context: ToolContext | undefined, filePath: str
   );
 };
 
-/** A folder's entry names as the task would see them; empty when it can't be listed. */
 export const listDirectoryAsTask = async (context: ToolContext | undefined, dirPath: string): Promise<string[]> => {
   const identity = taskIoIdentity(context);
   if (!identity) return await fs.readdir(dirPath).catch(() => []);
@@ -445,7 +417,6 @@ export const listDirectoryAsTask = async (context: ToolContext | undefined, dirP
   );
 };
 
-/** Grep without ripgrep, walking and reading the files as the task. */
 export const searchFilesAsTask = async (
   context: ToolContext | undefined,
   search: FileSearchRequest,
@@ -457,7 +428,6 @@ export const searchFilesAsTask = async (
 };
 
 const answerFor = async (request: IoRequest, input: Buffer): Promise<{ answer: IoAnswer; body?: Buffer }> => {
-  // This process is the task's user: a file it owns is one the task owns.
   const self = { uid: process.getuid!(), gid: process.getgid!() };
   switch (request.op) {
     case "read": {
@@ -489,11 +459,9 @@ const answerFor = async (request: IoRequest, input: Buffer): Promise<{ answer: I
     case "stat":
       return { answer: { ok: true, kind: kindOf(await fs.stat(request.filePath)) } };
     case "readdir":
-      // ≤ 2,000 names of ≤ 255 bytes each (≤ 6× escaped): under FRAME_HEADER_MAX_BYTES.
       return { answer: { ok: true, entries: (await fs.readdir(request.dirPath)).slice(0, MAX_LISTED_ENTRIES) } };
     case "search": {
       const searched = await searchFilesInProcess(request.search);
-      // Its lines ride in the answer line, whose size the host bounds; the results past this were never shown anyway.
       if ("results" in searched) {
         let size = 0;
         const kept: string[] = [];
@@ -509,7 +477,6 @@ const answerFor = async (request: IoRequest, input: Buffer): Promise<{ answer: I
   }
 };
 
-/** The helper: frames in on stdin, answered in any order on stdout; it ends when stdin does. */
 export const runIdentityFileIoCli = async (): Promise<void> => {
   const buffered = new ChunkQueue();
   let header: Frame<IoRequest> | null = null;

@@ -7,7 +7,6 @@ export type ClaudeSessionCheckpoint = {
   engine: ClaudeSessionEngine;
   configDir: string | null;
   cwd: string;
-  /** The Stella account whose turn wrote this session (`accountScope()` when the turn began). Its bytes go only there. */
   ownerScope: string;
   final?: boolean;
   journalCursor?: string;
@@ -25,7 +24,6 @@ export type RestoredClaudeSession = {
 };
 
 export type ClaudeSessionSyncSink = {
-  /** The Stella account signed in now, as an owner scope, or null when signed out. */
   accountScope(): string | null;
   noteCheckpoint(checkpoint: ClaudeSessionCheckpoint): void;
   takeRestored(args: {

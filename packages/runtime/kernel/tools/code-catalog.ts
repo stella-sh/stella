@@ -85,8 +85,6 @@ const renderSchema = (schema: unknown, depth: number): string => {
     : Array.isArray(record.oneOf)
       ? record.oneOf
       : null;
-  // An object whose variants only pick required fields (web: exactly one of query or url) renders as one
-  // object type per variant, each with the shared properties and that variant's required and forbidden keys.
   if (variants && record.properties && typeof record.properties === "object") {
     const { anyOf: _anyOf, oneOf: _oneOf, ...base } = record;
     const baseProperties = record.properties as Record<string, unknown>;
@@ -219,12 +217,6 @@ const namespaceOf = (tool: DemotedToolCatalogEntry): string => {
   return head && head.length > 0 ? head : tool.name;
 };
 
-/**
- * The few code-only tools whose signature is always shown, picked by how often Stella and her tasks call them
- * (30 days of code cells on one install, 2026-12-02: drive_download 216, view 194, drive_upload 139, schedule_list
- * 127, schedule_add 70 from Stella; the same five lead for tasks). Every other one is listed by name and one line,
- * and tools.$describe(name) gives its schema and guidance, as Anthropic's and OpenAI's tool search defer tools.
- */
 export const CODE_CATALOG_SIGNATURE_TOOLS: ReadonlySet<string> = new Set([
   "drive_download",
   "drive_upload",
@@ -233,7 +225,6 @@ export const CODE_CATALOG_SIGNATURE_TOOLS: ReadonlySet<string> = new Set([
   "view",
 ]);
 
-/** Families of deferred tools that read best as one line. */
 const GROUP_LINES: Readonly<Record<string, string>> = {
   schedule: "change or delete a reminder, task or watch by its jobId",
 };

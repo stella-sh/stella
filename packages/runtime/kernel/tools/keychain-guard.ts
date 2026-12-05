@@ -23,11 +23,6 @@ export const keychainSettingsChangeMessage = (command: string): string | null =>
   return change ? keychainSettingsBlockedMessage(change) : null;
 };
 
-/**
- * Stands in for `security` on PATH in macOS agent shells, so scripts and
- * build tools a task runs are held to the same rule as its own commands.
- * Mirrors `getKeychainSettingsChange`'s reading of the arguments.
- */
 export const buildUnixSecurityShimScript = (): string =>
   [
     "#!/bin/sh",

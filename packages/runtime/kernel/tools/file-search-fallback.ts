@@ -13,7 +13,6 @@ export type FileSearchRequest = {
 
 export type FileSearchAnswer = { results: string[] } | { error: string };
 
-/** Grep without ripgrep: walks and reads the files with this process's own access. */
 export const searchFilesInProcess = async (request: FileSearchRequest): Promise<FileSearchAnswer> => {
   const { basePath, pattern, caseInsensitive, glob, outputMode, maxResults } = request;
   const files = request.baseIsFile ? [basePath] : await walkFiles(basePath);

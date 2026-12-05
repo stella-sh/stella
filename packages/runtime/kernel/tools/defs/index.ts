@@ -123,15 +123,10 @@ export const buildBuiltinTools = (
   );
   tools.push(createWebTool({ webSearch: options.webSearch }));
 
-  // Views are how Stella shows anything visual: drawn here on the Rune desktop; in the cloud sandbox
-  // a task's views reach the user's devices through the conversation (publishView, out of sight
-  // until Stella shows them), and nothing draws them where they're written. Only a desktop that can't draw views (the Electron fallback) still makes
-  // HTML canvases.
   if (hostRendersViews() || options.publishView) {
     const publish =
       options.publishView ??
       (options.getCloudBackendAuth ? cloudSessionViewPublisher(options.getCloudBackendAuth) : undefined);
-    // The view index (Apps, live data) is the account's while signed in, else this computer's own store.
     const ownerAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
     const setData =
       options.setViewData ??
@@ -210,12 +205,10 @@ export const buildBuiltinTools = (
 
   tools.push(connectPlanTool);
 
-  // The Drive is the account's while signed in, else this computer's own (its local owner store).
   const driveAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
   tools.push(
     createDriveTool({
       ...(driveAuth ? { getCloudBackendAuth: driveAuth } : {}),
-      // A cloud task's sandbox has no sign-in: its turn broker answers for the account.
       ...(options.driveBackend ? { backend: options.driveBackend } : {}),
     }),
   );

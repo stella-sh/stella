@@ -1,16 +1,3 @@
-/**
- * The stand-in `agy` of a draft copy (packages/contracts/stand-in.ts): Google's Antigravity CLI as Stella runs it
- * (`agy acp --gemini-dir <home> … --agent <profile>`), answering from the copy's stand-in script instead of Gemini. It
- * speaks ACP on stdio the way agy 1.5 does for everything Stella sends and reads, and runs the agent loop itself: each
- * prompt is a trigger, each step of its rule is one answer, and a step's tools are called the way agy calls them —
- * Stella's tools through the MCP servers in the home's config/mcp_config.json (Stella's bridge to its tool host), after
- * asking the client's permission unless --dangerously-skip-permissions; agy's own tools named in the --agent profile
- * pass the home's PreToolUse hooks first. It makes no network requests: Stella's tools are reached over the bridge's
- * local socket, and nothing here talks to Google.
- *
- * Started with Stella's Bun (kernel/integrations/stand-in/antigravity-cli-launch.ts), only in a draft copy whose AI is
- * the stand-in (isStandInActive); anywhere else it refuses to run.
- */
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -39,14 +26,11 @@ const modelName = (model: string) =>
     .map((part) => (/^\d/.test(part) ? part : part[0]!.toUpperCase() + part.slice(1)))
     .join(" ");
 const ALL_MODELS = MODELS.flatMap((model) => TIERS.map((tier) => ({ modelId: `${model}-${tier}`, name: `${modelName(model)} (${TIER_NAMES[tier]})` })));
-/** What agy lists for the account the script's `antigravity.models` names (every model when it names none, as on Ultra). */
 const availableModels = () => {
   const listed = readScript()?.antigravity?.models;
   return listed ? ALL_MODELS.filter((model) => listed.includes(baseModel(model.modelId))) : ALL_MODELS;
 };
-/** The model's quota is used up on the account the script describes (`antigravity.exhausted`). */
 const exhausted = (modelId: string) => readScript()?.antigravity?.exhausted?.includes(baseModel(modelId)) === true;
-/** Google's words when a model's quota is used up, as agy passes them on. */
 const QUOTA_EXHAUSTED = "You have exhausted your quota on this model. Your quota will reset after 2h0m0s.";
 const MCP_DISCOVER_WAIT_MS = 2_000;
 const HOOK_TIMEOUT_MS = 20_000;
@@ -61,7 +45,6 @@ const flag = (name: string): string | undefined => {
 
 const log = (line: string) => process.stderr.write(`${line}\n`);
 
-// Before anything else, version included: outside a stand-in copy it answers nothing at all.
 if (!isStandInActive(process.env)) {
   log("This is the stand-in Antigravity CLI of a Stella draft copy; it runs only there.");
   process.exit(1);
@@ -91,7 +74,6 @@ const scriptPath = (): string => {
   const given = process.env[STAND_IN_SCRIPT_ENV]?.trim();
   if (given) return given;
   const dataDir = process.env.STELLA_DATA_DIR?.trim();
-  // Without STELLA_DATA_DIR, the home Stella gives agy is <data dir>/antigravity-cli/<name>.
   return path.join(dataDir || path.resolve(geminiDir, "..", ".."), ...STAND_IN_SCRIPT_PARTS);
 };
 
@@ -111,7 +93,6 @@ const readJson = (file: string): Json | undefined => {
   }
 };
 
-/** agy's own tools the --agent profile lets the model use (its frontmatter `tools:` list). */
 const profileTools = (): string[] => {
   if (!agentName) return [];
   let text = "";
@@ -134,8 +115,6 @@ const profileTools = (): string[] => {
   }
   return tools;
 };
-
-// ACP on stdio ----------------------------------------------------------------------------------------------------
 
 const send = (message: Json) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 const reply = (id: unknown, result: unknown) => send({ id, result });
@@ -160,8 +139,6 @@ const askClient = (method: string, params: unknown, signal: AbortSignal): Promis
     });
     send({ id, method, params });
   });
-
-// MCP servers (Stella's bridge) ------------------------------------------------------------------------------------
 
 type McpTool = { server: string; name: string };
 
@@ -202,7 +179,6 @@ const startMcpServer = (name: string, config: Json): McpServer => {
         continue;
       }
       if (message.id !== undefined && message.method) {
-        // The server asks the client: its roots are the session's folder; nothing else is offered.
         if (message.method === "roots/list") write({ id: message.id, result: { roots: [{ uri: `file://${mcpRoot}`, name: path.basename(mcpRoot) }] } });
         else if (message.method === "ping") write({ id: message.id, result: {} });
         else write({ id: message.id, error: { code: -32601, message: "Method not found" } });
@@ -245,7 +221,6 @@ const startMcpServer = (name: string, config: Json): McpServer => {
   };
 };
 
-/** Starts the home's MCP servers as agy does when a session first opens, and lists their tools. */
 const mcp = () => {
   mcpStart ??= (async () => {
     const servers = new Map<string, McpServer>();
@@ -290,10 +265,6 @@ const mcp = () => {
   return mcpStart;
 };
 
-/**
- * The PreToolUse hooks of the home's hooks.json for one of agy's own tools: whether any matched it, and the reason
- * one denied it.
- */
 const preToolUse = async (name: string, input: Record<string, unknown>): Promise<{ matched: boolean; denied?: string }> => {
   let matched = false;
   const config = readJson(path.join(geminiDir, "config", "hooks.json")) ?? {};
@@ -331,14 +302,6 @@ const preToolUse = async (name: string, input: Record<string, unknown>): Promise
   return { matched };
 };
 
-// Sessions and the agent loop --------------------------------------------------------------------------------------
-
-/**
- * Each conversation is kept as agy keeps it: one SQLite file, <gemini dir>/<app data dir>/conversations/<id>.db, so a
- * process that starts later resumes it (Stella's restart note), Stella's fork copies it into a home of its own
- * (antigravity-session-fork.ts, which reads it through SQLite), and an id with no file is an ACP error, after which
- * Stella opens a new session and reseeds it. It holds the session's settings and what was said, never anything real.
- */
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 const conversationsDir = path.join(path.resolve(geminiDir, flag("--app-data-dir") ?? "antigravity-acp"), "conversations");
 const conversationFile = (id: string) => path.join(conversationsDir, `${id}.db`);
@@ -411,7 +374,6 @@ const systemPromptOf = (params: Json): string => {
   return typeof append === "string" ? append : "";
 };
 
-/** The session `id`: open in this process, kept on disk (resumed), or new (`create`); null when there is none. */
 const openSession = (id: string, params: Json, create: boolean): Session | null => {
   const existing = sessions.get(id);
   let session: Session;
@@ -443,7 +405,6 @@ const openSession = (id: string, params: Json, create: boolean): Session | null 
   return session;
 };
 
-/** A prompt Stella cut into messages ends with CONTINUED on each but the last: the trigger is whole once one doesn't. */
 const whole = (inbox: Inbound[]): boolean => inbox.length > 0 && !inbox.at(-1)!.text.endsWith(CONTINUED);
 const sessionResult = (session: Session) => ({
   sessionId: session.id,
@@ -469,7 +430,6 @@ const textOf = (prompt: unknown): string =>
     .filter(Boolean)
     .join("\n");
 
-/** Streams `text` as agy does, in a few chunks. */
 const stream = (session: Session, kind: "agent_message_chunk" | "agent_thought_chunk", text: string) => {
   for (const piece of text.match(/[\s\S]{1,48}(?:\s|$)|[\s\S]{1,48}/gu) ?? []) {
     update(session.id, { sessionUpdate: kind, content: { type: "text", text: piece } });
@@ -501,7 +461,6 @@ const callTool = async (session: Session, tool: StandInTool, known: McpTool[], n
   };
   update(session.id, { sessionUpdate: "tool_call", ...call, status: "in_progress" });
   if (!listed) {
-    // One of agy's own tools: those the --agent profile names, and those its hooks gate, pass the hooks first.
     const hooked = await preToolUse(requested, toolArgs);
     if (hooked.denied) return finished(hooked.denied, true);
     if (!native.includes(requested) && !hooked.matched) return finished(`Tool ${requested} not found.`, true);
@@ -556,7 +515,6 @@ const callTool = async (session: Session, tool: StandInTool, known: McpTool[], n
 
 const ZERO_USAGE = { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, cachedWriteTokens: 0, thoughtTokens: 0, totalTokens: 0 };
 
-/** Runs a session's prompts: each message taken in is a trigger; the prompt in flight when a new one arrives ends. */
 const run = async (session: Session) => {
   session.running = true;
   const signal = session.abort.signal;
@@ -564,10 +522,8 @@ const run = async (session: Session) => {
   try {
     update(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
     update(session.id, { sessionUpdate: "usage_update", used: session.used, size: CONTEXT_SIZE });
-    // Only a whole trigger is answered: the messages of a prompt Stella cut up wait for its last one.
     trigger: while (whole(session.inbox) && !signal.aborted) {
       const taken = session.inbox.splice(0);
-      // The prompts answered so far end now; the newest one stays open until its turn ends.
       for (const id of open) reply(id, { stopReason: "end_turn", usage: ZERO_USAGE });
       open = taken.map((message) => message.id);
       for (const id of open.slice(0, -1)) reply(id, { stopReason: "end_turn", usage: ZERO_USAGE });
@@ -600,7 +556,6 @@ const run = async (session: Session) => {
   } finally {
     const stopReason = signal.aborted ? "cancelled" : "end_turn";
     for (const id of open) reply(id, { stopReason, usage: ZERO_USAGE });
-    // Prompts that came in after a cancel are answered as cancelled too; the start of a prompt still coming waits.
     if (signal.aborted) for (const message of session.inbox.splice(0)) reply(message.id, { stopReason: "cancelled", usage: ZERO_USAGE });
     if (signal.aborted) session.abort = new AbortController();
     session.store.save(session.model, session.used, session.cwd);
@@ -645,7 +600,6 @@ const handle = (message: Json) => {
     case "session/resume":
     case "session/load": {
       if (typeof params?.sessionId !== "string" || !params.sessionId) return replyError(id, -32602, "sessionId is required");
-      // Only a conversation this home keeps (or this process has open): any other id is an error, as agy's is.
       const session = openSession(params.sessionId, params, false);
       if (!session) return replyError(id, -32602, `Session not found: ${params.sessionId}`);
       return reply(id, sessionResult(session));
@@ -665,7 +619,6 @@ const handle = (message: Json) => {
       const session = sessions.get(params?.sessionId);
       session?.abort.abort();
       sessions.delete(params?.sessionId);
-      // A turn still ending writes nothing after this.
       session?.store.close();
       return reply(id, {});
     }
@@ -678,7 +631,6 @@ const handle = (message: Json) => {
       session.inbox.push({ id, text: textOf(params.prompt) });
       if (!session.running && whole(session.inbox) && exhausted(session.model)) {
         log(`${STAND_IN_LOG_PREFIX} engine=antigravity quota-exhausted model=${session.model} session=${session.id}`);
-        // A refusal need not roll back the user message from the CLI's history.
         for (const message of session.inbox.splice(0)) {
           session.store.note("user", message.text);
           replyError(message.id, -32603, QUOTA_EXHAUSTED);

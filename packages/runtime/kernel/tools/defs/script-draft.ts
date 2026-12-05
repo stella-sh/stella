@@ -96,7 +96,6 @@ export const createScriptDraftTool = (
     );
     const sample =
       args.event && typeof args.event === "object" ? { STELLA_EVENT: JSON.stringify(args.event) } : null;
-    // The baseline the dry run leaves becomes the script's first one.
     const runResult = await runScheduleScript(scriptPath, {
       ...(authEnv || sample ? { env: { ...(authEnv ?? {}), ...(sample ?? {}) } } : {}),
     });

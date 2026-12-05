@@ -1,6 +1,3 @@
-// The Drive tool's `list`, shared by the tool on desktop and in cloud tasks (drive.ts) and the cloud
-// orchestrator's and pi tasks' tool (cloud-drive-tool.ts): one call is one page, and a page that has
-// more after it returns a cursor, so a whole-drive listing is a handful of calls, not one per folder.
 import type { DriveFile } from "@stella/contracts/backend/drive";
 import { userFacingDriveFiles } from "@stella/contracts/drive-hidden-paths";
 import { compareCodePoints } from "@stella/contracts/drive-list-range";
@@ -11,12 +8,10 @@ export type DriveListPage = { files: DriveFile[]; more?: boolean };
 const NEWEST_DEFAULT_LIMIT = 50;
 const PAGE_DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 500;
-/** Rows past this many characters wait for the next page, so a host that cuts long results keeps the cursor. */
 const TEXT_BUDGET = 40_000;
 
 type Cursor = { prefix?: string; after: string };
 
-// base64url: one unquoted token ([A-Za-z0-9_-]), so code that pulls it out of the text with a simple pattern gets it whole.
 const encodeCursor = (cursor: Cursor): string => {
   let binary = "";
   for (const byte of new TextEncoder().encode(JSON.stringify(cursor))) binary += String.fromCharCode(byte);
@@ -56,7 +51,6 @@ export const runDriveList = async (
     : typeof input.prefix === "string" && input.prefix.trim().replace(/^[/\\]+$/, "")
       ? input.prefix.trim()
       : undefined;
-  // A folder, a later page or `all` reads in path order and pages; the bare listing stays newest first.
   const paged = Boolean(cursor) || Boolean(prefix) || input.all === true;
   const requested = Number(input.limit);
   const limit = Number.isFinite(requested)
@@ -70,7 +64,6 @@ export const runDriveList = async (
     ...(cursor ? { after: cursor.after } : {}),
     ...(paged ? { order: "path" as const } : {}),
   });
-  // A backend too old to page the whole drive answers newest first: say so rather than look finished.
   const inPathOrder =
     page.files.every((file, index, all) => index === 0 || compareCodePoints(all[index - 1]!.path, file.path) < 0) &&
     (!cursor || page.files.every((file) => compareCodePoints(file.path, cursor.after) > 0));

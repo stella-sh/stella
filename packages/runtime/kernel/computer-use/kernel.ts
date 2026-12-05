@@ -150,8 +150,6 @@ import { inputBlockCollisionHint, parseInputBlocks } from "./input-blocks.js";
 import { CHAT_SHOWN_TOOLS, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { codeShownCall } from "../tools/tool-result-format.js";
 
-/** The owner's browser download folder: Stella's browser and the user's own
- * (through the extension) both save there and list it in its ledger. */
 const browserDownloadsDir = (
   context: Pick<ToolContext, "stellaDataDir">,
   browserSessionId: string,
@@ -165,34 +163,22 @@ const browserDownloadsDir = (
 
 const DEFAULT_EVAL_TIMEOUT_MS = 11 * 60_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
-/** Code mode: a cell waits this long before handing back, longer than `sh`'s own 2-minute foreground wait. */
 const CODE_MODE_CELL_YIELD_MS = 150_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60_000;
-/**
- * A task's code runtime closes after this long with no cell (it waits on a helper, a schedule or a reply); its next
- * cell starts a new one in about a tenth of a second, told that earlier bindings are gone. A running cell or code job
- * keeps it. When the task ends (finished, failed or stopped) its runtime closes at once (`endAgent`).
- */
 const TASK_IDLE_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_KERNEL_DISPOSE_TIMEOUT_MS = 10_000;
 const DEFAULT_COMPLETED_CELL_RETENTION_MS = 5 * 60_000;
 const DEFAULT_MAX_RETAINED_CELLS = 128;
 
-/** A finished code job keeps at most this much of its output (head and tail) until its task is told. */
 const CODE_JOB_OUTPUT_HEAD_CHARS = 16 * 1024;
 const CODE_JOB_OUTPUT_TAIL_CHARS = 48 * 1024;
-/** How long stopping a code job with its task waits for the cell to end. */
 const CODE_JOB_STOP_WAIT_MS = 1_500;
-/** The parent-side runner behind code mode's `sh`. */
 const CODE_SHELL_TOOL = "$sh";
 const CODE_SHELL_DEFAULT_OUTPUT_TOKENS = 250_000;
 
-/** The shell code mode's `sh` runs commands in, chosen once per process the way the Bash tool picks one per OS. */
 type CodeShell = Readonly<{
   path: string;
-  /** How `sh`'s template interpolations are quoted. */
   quoting: CodeShellQuoting;
-  /** How stderr is told apart from stdout: the shell's own pipeline status variable, or not at all. */
   stderrSplit: "bash" | "zsh" | undefined;
 }>;
 
@@ -254,11 +240,6 @@ const resolveCodeShell = (): CodeShell => {
   return resolvedCodeShell;
 };
 
-/**
- * Runs the command with stdout untouched and each stderr line piped through `sed` under a per-call marker, so both
- * come back through the Bash tool's capped, redacted output and still read apart; the command's own exit status is
- * taken from the pipeline, so nothing is written to disk.
- */
 const codeShellCommand = (
   command: string,
   split: CodeShell["stderrSplit"],
@@ -318,10 +299,8 @@ export type NodeReplCellObservation = Readonly<{
   error?: string;
   mapArtifacts?: readonly MapRouteArtifact[];
   shownCalls?: readonly CodeShownCall[];
-  /** Pictures nested tools returned since the last observation, delivered once. */
   pictures?: readonly AuthorizedToolImage[];
   responseMeta?: BrowserUseResponseMeta;
-  /** Code mode: the cell that was still running and now carries on as a background job while this one runs. */
   detachedCellId?: string;
 }>;
 
@@ -361,7 +340,6 @@ export type NodeReplKernelManagerOptions = {
     context: ToolContext,
     cursor?: number,
   ) => Promise<unknown> | unknown;
-  /** A tool's input schema, for fitting guessed arguments to it and teaching its shape. */
   toolParameters?: (name: string) => Record<string, unknown> | undefined;
   queryHistory?: (
     args: Record<string, unknown>,
@@ -433,12 +411,6 @@ const mentionsTools = (code: string): boolean => /\btools\b|\bALL_TOOLS\b/u.test
 const TOOLS_REF_RE = /\btools\b/gu;
 const DIRECT_KNOWN_TOOL_ACCESS_RE = /^\s*\.\s*([A-Za-z_$][A-Za-z0-9_$]*)/;
 
-/**
- * True only when the cell may enumerate `tools`, access `ALL_TOOLS`, call `$list`/`$search`/`$describe`,
- * or reference a tool name not already in `allowedSet`. Cells that only invoke known built-in/allowed tools
- * (e.g. `tools.Read(...)`, `tools.Bash(...)`, `tools.view(...)`) skip eager connector loading; any unknown
- * dynamic tool call still loads connectors lazily in `handleToolCall`.
- */
 const needsEagerConnectorNames = (
   code: string,
   allowedSet: ReadonlySet<string>,
@@ -627,9 +599,7 @@ const deserializeError = (error: SerializedError): Error => {
 
 type ActiveEvaluation = {
   id: number;
-  /** Code mode: a code line equal to an input block's tag, for a parse error's hint. */
   inputCollision?: { line: number; opener: number };
-  /** The cell's source, for hints about errors it raised on its own. */
   code: string;
   controller: AbortController;
   cancelTimeout: () => void;
@@ -642,10 +612,8 @@ type ActiveEvaluation = {
   resolve: (result: NodeReplEvaluationResult) => void;
   reject: (error: Error) => void;
   context: ToolContext;
-  /** Precomputed set of allowed tool names for this evaluation (excluding NODE_REPL_EXCLUDED_TOOL_NAMES). */
   allowedToolNameSet: ReadonlySet<string>;
   connectorToolNames: Set<string>;
-  /** Set once this evaluation has the current connector names; until then they are the last known ones. */
   connectorsLoaded?: Promise<void>;
   onToolResult?: (result: ToolResult) => void;
   onToolUpdate?: ToolUpdateCallback;
@@ -659,7 +627,6 @@ type ActiveEvaluation = {
   nextContentCursor: number;
   onContent?: (item: NodeReplContentItem, cursor: number) => void;
   onShownCall?: (call: CodeShownCall) => void;
-  /** A picture a nested tool returned (the view tool's first screen), its bytes kept for the code result. */
   onPicture?: (image: AuthorizedToolImage) => void;
   browserActivity: {
     callCount: number;
@@ -757,8 +724,6 @@ export const NODE_REPL_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "multi_tool_use_parallel",
 ]);
 
-// The names a cell sees as `tools.<name>` ($list, `in tools`, Object.keys): a worker's agent tools are the ones its
-// host says it has now (none past the nesting limit, say); without that list the context's own names stand.
 const replToolNamesForContext = (context: ToolContext): string[] => {
   const agentTools = context.codeAgentTools;
   const names = agentTools
@@ -879,11 +844,6 @@ export type NodeReplProcessIsolation = Readonly<{
   stateRoot?: string;
 }>;
 
-/**
- * Who a code runtime process belongs to, so a leftover one can always be attributed: `label` goes on its command line
- * (`--stella-code-runtime=task-<thread>` or the chat's session id), and a task's runtime also carries the task's
- * process owner, which ends it with the task's other processes.
- */
 export type NodeReplProcessOwner = Readonly<{
   label: string;
   taskOwner?: string;
@@ -1034,9 +994,7 @@ class NodeReplKernel {
   private skyInstance?: SkyClient;
   private browserSecretsInstance?: BrowserSecretVault;
   private readonly createSky: () => SkyClient;
-  /** The owner's browser, shared with its other kernels and created on first use. */
   private readonly ownerBrowser: OwnerBrowser;
-  /** A background worker's kernel in code mode: `sh`, input blocks, harness tools from cells. */
   readonly codeMode: boolean;
   private readonly codeShell?: CodeShell;
   readonly browserSessionId: string;
@@ -1068,9 +1026,7 @@ class NodeReplKernel {
   private closePromise?: Promise<void>;
   private readonly workingDirectory: string;
   readonly generationStartedAt = Date.now();
-  /** How long it may sit with no cell before it closes. */
   readonly idleTimeoutMs: number;
-  /** Told once, with the first cell's result: why an earlier runtime of this owner is gone. */
   private notice?: string;
 
   private get sky(): SkyClient {
@@ -1103,7 +1059,6 @@ class NodeReplKernel {
     > & {
       authorizeApp?: AuthorizeApp;
       browser: OwnerBrowser;
-      /** Code mode (a background worker's kernel): the shell its `sh` runs commands in. */
       codeShell?: CodeShell;
       requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
       executeTool?: NodeReplKernelManagerOptions["executeTool"];
@@ -1380,8 +1335,6 @@ class NodeReplKernel {
         throw new KernelTerminatedError("Kernel closed.", "closed");
       }
       const allowedToolNameSet = new Set(replToolNamesForContext(context));
-      // A cell that never names `tools`, or only invokes already-known allowed tools directly, runs at once on the
-      // last known connector names; a nested call to a name it doesn't know waits for the current list then (handleToolCall).
       const current = needsEagerConnectorNames(code, allowedToolNameSet);
       const connectorToolNames = current
         ? await this.loadConnectorToolNames()
@@ -1418,7 +1371,6 @@ class NodeReplKernel {
     return task;
   }
 
-  /** It sat with no cell for its idle time: its owner's next runtime says so. */
   idleClosed = false;
 
   private scheduleIdle(
@@ -1451,8 +1403,6 @@ class NodeReplKernel {
         new KernelTerminatedError(abortError(signal).message, "cancelled"),
       );
     }
-    // Code mode keeps the worker's runtime locks on child_process/process but not this text scan, which also
-    // refuses a cell that only writes a script mentioning them to a file.
     if (!this.codeMode && BLOCKED_NODE_MODULE_RE.test(code)) {
       return Promise.reject(
         new Error(
@@ -1463,7 +1413,6 @@ class NodeReplKernel {
 
     const allowedToolNameSet =
       precomputedAllowedSet ?? new Set(replToolNamesForContext(context));
-    // Code mode: `// @input: name <<'TAG'` blocks become `inputs.name`, verbatim text with nothing to escape.
     const blocks = this.codeMode
       ? parseInputBlocks(code)
       : ({ ok: true, code, inputs: undefined, collision: undefined } as const);
@@ -1537,7 +1486,6 @@ class NodeReplKernel {
         this.post({
           type: "evaluate",
           evaluationId: id,
-          // Models write each cell as a fresh program; its top-level const/let may name what an earlier cell did.
           code: cellDeclarationsAsVar(code),
           ...(blocks.inputs ? { inputs: { ...blocks.inputs } } : {}),
           ...(sendToolNames ? { toolNames: nextToolNames } : {}),
@@ -1721,12 +1669,10 @@ class NodeReplKernel {
       if (error.name === "ParseError" && active.inputCollision) {
         error.message = `${error.message}\n${inputBlockCollisionHint(active.inputCollision)}`;
       }
-      // The REPL's and the worker's own stack frames bury the message; the cell's own frames (stella-code) stay.
       error.message = error.message
         .split("\n")
         .filter((line) => !/^\s+at /.test(line) || /\bstella-code\b/.test(line))
         .join("\n");
-      // A bare ReferenceError/TypeError otherwise gets a blind retry: say what fixes it.
       const hint = codeRuntimeErrorHint(
         error.message,
         new Set([...(active.context.allowedToolNames ?? []), ...active.connectorToolNames]),
@@ -2821,8 +2767,6 @@ class NodeReplKernel {
             "tools.$describe cursor must be a non-negative safe integer.",
           );
         }
-        // Models pass the access expression ("tools.email", "functions.Read") or another harness's name: describe
-        // the tool they mean.
         const callable = new Set([
           ...(active.context.allowedToolNames ?? []),
           ...active.connectorToolNames,
@@ -2998,9 +2942,6 @@ class NodeReplKernel {
           );
         }
         active.onToolResult?.(result);
-        // A picture the tool returned (the view tool's first screen, or the error it drew) comes back
-        // with the cell as the tool's own bytes, whether the call succeeded or failed: every engine
-        // reads them from the code result, a sandboxed one included, with no file reopened by path.
         for (const image of result[TOOL_RESULT_AUTHORIZED_IMAGES] ?? []) active.onPicture?.(image);
       }
       if (result.error) {
@@ -3031,11 +2972,6 @@ class NodeReplKernel {
     }
   }
 
-  /**
-   * The call as the runtime runs it: a name another harness uses runs as the tool it means, and arguments are
-   * fitted to the tool's schema when their intent is unambiguous. An unknown name fails here with the nearest
-   * real tools and their signatures. Every guess is logged.
-   */
   private fitToolCall(
     active: ActiveEvaluation,
     message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
@@ -3045,7 +2981,6 @@ class NodeReplKernel {
     }
     if (this.codeMode && CODE_AGENT_TOOLS.includes(message.toolName)) return message;
     let toolName: string;
-    // Fast path: exact match against already-known allowed or connector tool names (no Set/array rebuild).
     if (
       active.allowedToolNameSet.has(message.toolName) ||
       active.connectorToolNames.has(message.toolName)
@@ -3085,11 +3020,6 @@ class NodeReplKernel {
     return toolName === message.toolName && args === message.args ? message : { ...message, toolName, args };
   }
 
-  /**
-   * Code mode's `sh`: one command through the Bash tool (its safety checks, environment, process tracking and
-   * output cap) in the shell chosen for this OS, answered as `{ stdout, stderr, exitCode }` read from the tool's
-   * structured details. A command still running at its timeout stays a managed background command.
-   */
   private async handleCodeShellCall(
     active: ActiveEvaluation,
     message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
@@ -3166,8 +3096,6 @@ class NodeReplKernel {
 
   private postToolError(callId: number, error: unknown) {
     if (this.closed) return;
-    // A tool's failure reaches the cell as its name and message: the kernel's stack frames mean nothing to the code
-    // and bury the message the model needs.
     const serialized = serializeError(error);
     try {
       this.post({
@@ -3622,15 +3550,9 @@ type NodeReplCellRecord = {
   shownCallsDelivered: number;
   pictures: AuthorizedToolImage[];
   picturesDelivered: number;
-  /** Code mode: a cell that outlived its wait keeps running as a background job and reports when it ends. */
   job?: CodeJob;
 };
 
-/**
- * A code job's record, kept apart from its cell: once the cell ends it holds only metadata and a bounded,
- * redacted output snapshot, so an exit nobody has been told about yet outlives the cell without its kernel,
- * content or pictures.
- */
 type CodeJob = {
   cellId: string;
   conversationId: string;
@@ -3638,25 +3560,19 @@ type CodeJob = {
   cwd: string;
   label: string;
   startedAtMs: number;
-  /** Ready once the cell has ended and its output was sanitized: what a wake tells. */
   exit?: CodeJobExit;
-  /** The cell's content cursor the exit covers, consumed when the exit is acknowledged. */
   exitCursor?: number;
   finishing?: boolean;
-  /** A wake reserved the exit and is delivering it; released if that fails, acknowledged once it lands. */
   claimed: boolean;
   stoppedWithTask?: boolean;
   watchers: Set<() => void>;
 };
 
-/** A browser client shared by an owner's kernel and the detached kernels still finishing its jobs: one lease. */
 type OwnerBrowser = Readonly<{
-  /** The shared client, created on first use. */
   client: () => BrowserSessionClient;
   release: () => Promise<void>;
 }>;
 
-/** A code job as the background-command wake sees it: the same shape as a background shell's. */
 export type CodeJobExit = Readonly<{
   sessionId: string;
   command: string;
@@ -3669,7 +3585,6 @@ export type CodeJobExit = Readonly<{
   owner?: { conversationId: string; agentId: string };
 }>;
 
-/** Never the cell's source or input blocks: a label reaches wakes, notices and the restart ledger. */
 const codeJobLabel = (cellId: string, startedAtMs: number): string => {
   const started = new Date(startedAtMs);
   const clock = `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
@@ -3745,9 +3660,7 @@ export class NodeReplKernelRegistry {
   private readonly kernels = new Map<string, NodeReplKernel>();
   private readonly generations = new Map<string, number>();
   private readonly disposedKernels = new WeakSet<NodeReplKernel>();
-  /** Kernels whose cell became a background job when the model started another cell; closed once the job ends. */
   private readonly detachedKernels = new Set<NodeReplKernel>();
-  /** Called when a code job starts, ends or is told, so the record of a task's background work stays current. */
   onJobsChanged: (() => void) | undefined;
   private noteJobsChanged(): void {
     try {
@@ -3755,23 +3668,18 @@ export class NodeReplKernelRegistry {
     } catch {}
   }
   private readonly cells = new Map<string, NodeReplCellRecord>();
-  /** Code jobs by cell id, from the moment a cell outlives its wait until its end has been told. */
   private readonly jobs = new Map<string, CodeJob>();
   private readonly ownerLocks = new Map<string, Promise<void>>();
-  /** Per owner: the browser client its kernels share, and how many of them still hold it. */
   private readonly ownerBrowsers = new Map<
     string,
     { create: () => BrowserSessionClient; client?: BrowserSessionClient; users: number }
   >();
   private cellCounter = 0;
-  // Cell ids outlive this registry in a model's context; this keeps an old id from naming a cell of a later one.
   private readonly cellIncarnation = randomUUID().replaceAll("-", "").slice(0, 16);
   private readonly runningCellByOwner = new Map<string, string>();
   private readonly nativeUseEpochs = new Map<string, number>();
   private readonly sessionIdsByAgent = new Map<string, Set<string>>();
-  /** The task each kernel owner belongs to (kept apart from `sessionIdsByAgent`, which a run's end clears). */
   private readonly agentOfOwner = new Map<string, string>();
-  /** Per owner whose runtime closed by itself (idle) or with its task: told with the next runtime's first cell. */
   private readonly closedNotices = new Map<string, string>();
   private cancelCellCleanup?: () => void;
   private scheduledCellCleanupAt?: number;
@@ -3860,7 +3768,6 @@ export class NodeReplKernelRegistry {
     const current = [...this.kernels.values()].filter(
       (kernel) => kernel.browserSessionId === owner,
     );
-    // A detached kernel finishing a job holds the owner's browser client; a separate session would need its own lease.
     const kernels =
       current.length > 0
         ? current
@@ -3931,7 +3838,6 @@ export class NodeReplKernelRegistry {
     return detachedCellId ? { ...observation, detachedCellId } : observation;
   }
 
-  /** Code mode: one owner's kernel allocation, detachment and running-cell slot change one call at a time. */
   private async withOwnerLock<T>(
     owner: string | null,
     run: () => Promise<T>,
@@ -3963,8 +3869,6 @@ export class NodeReplKernelRegistry {
     const existingCellId = this.runningCellByOwner.get(id);
     let detachedCellId: string | undefined;
     if (existingCellId) {
-      // Code mode, as OpenCode does: the running cell carries on as a background job in its own kernel and
-      // reports when it ends; this cell runs at once in a fresh kernel instead of waiting or being refused.
       const busy = codeMode ? this.cells.get(existingCellId) : undefined;
       if (!busy || busy.outcome) {
         throw new Error(
@@ -4064,12 +3968,10 @@ export class NodeReplKernelRegistry {
     };
     cell.job = job;
     this.jobs.set(cell.cellId, job);
-    // It may have ended between the observation that called it running and now; its end is still untold.
     if (cell.outcome) void this.finishJob(cell, job);
     this.noteJobsChanged();
   }
 
-  /** The job's end as the model will be told it: the output it hasn't seen, sanitized and redacted, then bounded. */
   private async finishJob(cell: NodeReplCellRecord, job: CodeJob): Promise<void> {
     const outcome = cell.outcome;
     if (job.finishing || !outcome) return;
@@ -4130,7 +4032,6 @@ export class NodeReplKernelRegistry {
     void cell.settled.finally(() => void this.disposeKernel(id, cell.kernel));
   }
 
-  /** Code jobs whose end the model hasn't been told about and no wake is delivering, for the background wake. */
   listUntoldJobs(agentId: string): {
     sessionId: string;
     command: string;
@@ -4189,14 +4090,12 @@ export class NodeReplKernelRegistry {
     return () => job.watchers.delete(listener);
   }
 
-  /** Finished jobs the model hasn't been told about, a reserved one included: a restart still reports them. */
   listUntoldJobExits(): CodeJobExit[] {
     return [...this.jobs.values()]
       .map((job) => job.exit)
       .filter((exit): exit is CodeJobExit => exit !== undefined);
   }
 
-  /** Reserves a finished job's exit for one delivery; nothing is consumed until `ackJobExit`. */
   claimJobExit(cellId: string): CodeJobExit | null {
     const job = this.jobs.get(cellId);
     if (!job?.exit || job.claimed) return null;
@@ -4205,7 +4104,6 @@ export class NodeReplKernelRegistry {
     return job.exit;
   }
 
-  /** The delivery failed: the same exit is offered again. */
   releaseJobExit(cellId: string): void {
     const job = this.jobs.get(cellId);
     if (!job?.claimed) return;
@@ -4213,7 +4111,6 @@ export class NodeReplKernelRegistry {
     this.noteJobsChanged();
   }
 
-  /** The exit reached the model: its output counts as seen and the record goes. */
   ackJobExit(sessionId: string): void {
     const job = this.jobs.get(sessionId);
     if (!job?.exit) return;
@@ -4338,7 +4235,6 @@ export class NodeReplKernelRegistry {
           context.workingDirectory ??
           context.stellaAppDir,
       );
-      // Only an owner with no browser share yet takes a new lease; its client is created on first use.
       const browser = this.acquireOwnerBrowser(id, () => {
         const ownerLeaseIssuedAt = Math.max(
           serverNow(),
@@ -4426,11 +4322,6 @@ export class NodeReplKernelRegistry {
     return { id, kernel };
   }
 
-  /**
-   * The owner's browser: a kernel created while a detached kernel of the same owner still runs a job shares its
-   * client and so its lease, rather than taking a newer lease that would make the bridge drop the older one. The
-   * client is created on first use and disposed with the last kernel holding the share.
-   */
   private acquireOwnerBrowser(
     id: string,
     prepare: () => () => BrowserSessionClient,
@@ -4576,7 +4467,6 @@ export class NodeReplKernelRegistry {
         ...shown,
       };
     }
-    // The model saw this job end itself, so no wake repeats it.
     if (cell.job && this.jobs.get(cell.cellId) === cell.job) {
       this.jobs.delete(cell.cellId);
       this.noteJobsChanged();
@@ -4724,11 +4614,6 @@ export class NodeReplKernelRegistry {
     return await kernel.fillSecureField(context, target);
   }
 
-  /**
-   * The task ended (finished, failed or stopped): closes every code runtime it has, its current one and any still
-   * running a code job, which ends as stopped with the task. Returns how many closed. Its next cell (a later message
-   * resumes the task) starts a new runtime and is told earlier bindings are gone.
-   */
   async endAgent(agentId: string): Promise<number> {
     const owners = new Set(this.sessionIdsByAgent.get(agentId) ?? []);
     for (const [owner, agent] of this.agentOfOwner) {
@@ -4769,7 +4654,6 @@ export class NodeReplKernelRegistry {
       ? this.cells.get(runningCellId)?.settled
       : undefined;
     if (running) await running;
-    // Background code jobs of this owner still use its computer and browser sessions.
     await Promise.all(
       [...this.cells.values()]
         .filter((cell) => cell.ownerId === id && cell.job && !cell.outcome)
@@ -4791,8 +4675,6 @@ export class NodeReplKernelRegistry {
     this.detachedKernels.delete(kernel);
     const kernelClose = kernel.close();
     let sessionCleanup = Promise.resolve();
-    // The owner's computer session goes with the last kernel using it: a detached kernel finishing a job and the
-    // owner's current kernel both hold it, and closing a kernel lets go of its share of the owner's browser.
     if (!this.disposedKernels.has(kernel)) {
       this.disposedKernels.add(kernel);
       if (!this.ownerBrowsers.has(id)) {

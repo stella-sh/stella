@@ -220,7 +220,6 @@ const readModels = (home: string): ModelsRecord => {
 
 export const knownAntigravityModels = (home: string): string[] => readModels(home).models;
 
-/** `agy`'s models with their thinking tiers (`gemini-4-neon-xhigh`), which say what each level runs at. */
 export const noteAntigravityModels = (home: string, reported: readonly string[]): void => {
   const models = antigravityReportedOf(reported);
   const last = readModels(home);
@@ -238,7 +237,6 @@ export const claimAntigravityRemovalNotice = (home: string, model: string): bool
 /** Where `agy` before 1.5.16, and later ones off macOS, keep a sign-in: the only trace of one made before Stella kept a record. */
 export const antigravityTokenFile = (home: string): string => path.join(home, ANTIGRAVITY_APP_DATA_DIR, "antigravity-oauth-token");
 
-/** In a draft copy whose AI is the stand-in, its `agy` is always signed in (it never asks Google). */
 export const knownAntigravitySignIn = (home: string): boolean =>
   isAntigravityStandIn() || (readRecord(home)?.signedIn ?? existsSync(antigravityTokenFile(home)));
 

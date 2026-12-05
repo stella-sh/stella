@@ -1,12 +1,10 @@
 import type { TraceUpdate } from "@stella/contracts/backend/activity";
 import { BackendClient } from "@stella/contracts/backend/client";
 
-/** Where a host sends what a task is doing (the account's activity store). */
 export type ActivityWriter = {
   trace(args: { conversationId: string; agentId: string } & TraceUpdate): Promise<unknown>;
 };
 
-/** A computer's activity writer: the account's store while signed in, else the computer's own. */
 export const cloudSessionActivityWriter = (
   getCloudBackendAuth: () => { baseUrl: string; authToken: string } | null,
 ): ActivityWriter => {

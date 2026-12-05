@@ -148,7 +148,6 @@ export const signOutAntigravity = async (home: string): Promise<void> => {
     { method: "initialize", params: ACP_INITIALIZE },
     { method: "logout", params: {} },
   ]);
-  // A stand-in copy's agy keeps no token; its home is never one whose sign-in this should end.
   if (isAntigravityStandIn()) return;
   await rm(antigravityTokenFile(home), { force: true });
   const answer = await askAntigravityCli(executable, home);

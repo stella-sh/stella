@@ -1370,10 +1370,6 @@ function inspectKeychainCommand(command: string, depth: number): string | null {
   return null;
 }
 
-/**
- * What in a command would change the macOS Keychain search list, default
- * keychain or login keychain (or delete the login keychain), or null.
- */
 export function getKeychainSettingsChange(command: string): string | null {
   return inspectKeychainCommand(command, 0);
 }

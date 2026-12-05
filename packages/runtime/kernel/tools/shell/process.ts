@@ -21,9 +21,6 @@ export type SpawnedPtyShell = {
   close: () => void;
 };
 
-// Each command's own memory scope (Linux) or job (Windows), keyed by the
-// spawned process object; see task-containment.ts. A sandboxed cloud
-// identity already runs inside its own container boundary.
 const shellContainments = new WeakMap<object, TaskContainment>();
 
 const prepareShellContainment = (
@@ -241,7 +238,6 @@ const terminateShellTree = (
     reason,
   })
     .then(() => {
-      // Then what left the tree (setsid, double fork) but not its scope/job.
       const containment = shellContainments.get(key);
       return containment ? endContainedProcesses(containment, reason) : undefined;
     })

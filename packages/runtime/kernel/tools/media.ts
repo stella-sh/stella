@@ -63,7 +63,6 @@ const createImageGenHandler =
     context: ToolContext,
     extras?: ToolHandlerExtras,
   ): Promise<ToolResult> => {
-    // A stand-in copy (contracts/stand-in.ts) reaches no real provider: refused before any key or sign-in is looked up.
     if (isStandInActive(process.env)) {
       return {
         error: standInRefusedMessage("image generation"),

@@ -1,6 +1,3 @@
-// The drive tool's delete, deleted and restore actions, shared by the computer's tool (drive.ts)
-// and the cloud's (workers/cloud-builder cloud-drive-tool.ts): what each asks the Drive and how
-// the answer reads to the model. No Node APIs here; the cloud Worker imports it too.
 import type {
   DriveRestoreResult,
   DriveTrashEntry,

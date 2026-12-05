@@ -105,7 +105,6 @@ export type ClaudeCliUpdateOutcome = CliUpdateOutcome<ClaudeCliInstallMethod>;
 export const updateClaudeCli = async (
   options: { env?: NodeJS.ProcessEnv } = {},
 ): Promise<ClaudeCliUpdateOutcome> =>
-  // A stand-in draft copy runs the stand-in CLI and never updates the computer's real Claude Code.
   isStandInActive(options.env ?? process.env)
     ? { status: "turned_off", by: "the stand-in AI of this draft copy", version: STAND_IN_CLAUDE_CLI_VERSION }
     : await updateCli(claudeCliKeeper, {

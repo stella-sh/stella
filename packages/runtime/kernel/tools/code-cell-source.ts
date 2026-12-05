@@ -1,11 +1,3 @@
-/**
- * Models write each `code` call as a fresh program (OpenCode's and Codex's code modes run every call that way), so
- * a later cell often declares `const result` again. In one REPL scope that is a SyntaxError before any of the cell
- * runs. Cells keep their bindings here, so a cell's top-level `const` and `let` declare with `var`, which a later
- * cell may declare again. Only declarations at the cell's top level change: never one inside a block, function,
- * string, template literal, comment or regular expression.
- */
-
 const isIdentifierPartCode = (c: number): boolean =>
   (c >= 97 && c <= 122) || // a-z
   (c >= 65 && c <= 90) || // A-Z
@@ -35,14 +27,12 @@ const isAsciiWhitespace = (c: number): boolean =>
 const isAsciiAlpha = (c: number): boolean =>
   (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
 
-// After one of these, a `/` begins a regular expression rather than a division.
 const REGEX_AFTER_CHAR = new Set(["", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "<", ">", "~", "^"]);
 const REGEX_AFTER_WORD = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
 
 export const cellDeclarationsAsVar = (code: string): string => {
   if (!code.includes("const") && !code.includes("let")) return code;
   const edits: { at: number; length: number }[] = [];
-  // Brace depth at which each open template literal's `${` began; the literal resumes when its `}` closes.
   const templates: number[] = [];
   let depth = 0;
   let lastSignificant = "";
@@ -59,7 +49,6 @@ export const cellDeclarationsAsVar = (code: string): string => {
     }
     i++;
   };
-  // Reads template text up to its closing backtick, or up to a `${`, which hands back to code at a new depth.
   const readTemplate = () => {
     while (i < n) {
       const c = code.charCodeAt(i);

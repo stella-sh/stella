@@ -149,8 +149,6 @@ export const normalizeManagedImageReferenceBytes = async (
             );
       const candidate = resized ?? original;
       try {
-        // Try highest quality first (fast path when it already fits); only if it
-        // exceeds maxBytes do we probe the lowest quality to skip hopeless edges.
         const firstEncoded = candidate.get_bytes_jpeg(qualities[0]!);
         if (firstEncoded.byteLength <= maxBytes) {
           const verified = await decodeAndValidateImage(firstEncoded);

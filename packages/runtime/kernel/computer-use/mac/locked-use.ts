@@ -145,8 +145,6 @@ const getLockTimeoutMs = () => {
 
 const sleep = abortableComputerDelay;
 
-// Each key is an OS-held claim on a lock file that is never removed: it ends when the command releases it or its
-// process dies, so no process ever judges another's lock stale or evicts it.
 const acquireLock = async (key: string) => {
   fs.mkdirSync(locksDir(), { recursive: true });
   const lockFile = path.join(locksDir(), normalizeTargetKey(key) || "lock");

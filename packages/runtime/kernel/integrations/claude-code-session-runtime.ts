@@ -143,7 +143,6 @@ type ClaudeCodeInjectInput = {
 export type ClaudeCodeTurnRequest = {
   runId?: string;
   sessionKey: string;
-  /** How long the session's process may sit idle before it is closed (the next turn resumes it). */
   idleCloseMs?: number;
   persistedSessionId?: string;
   modelId: string;
@@ -151,12 +150,7 @@ export type ClaudeCodeTurnRequest = {
   shellEnv?: Record<string, string>;
   cliBridgeSocketPath?: string;
   vanilla?: boolean;
-  /**
-   * Resume `persistedSessionId` into a new session the CLI doesn't save, leaving that session as it was: a side run
-   * on the conversation's own context, such as writing background handoff notes.
-   */
   forkSession?: boolean;
-  /** Refuse every tool call, the CLI's own ones too, without changing the request the model sees (or its cache). */
   denyTools?: boolean;
   effortLevel?: string;
   prompt: string;
@@ -166,7 +160,6 @@ export type ClaudeCodeTurnRequest = {
   cwd?: string;
   settingSources?: readonly ("user" | "project" | "local")[];
   attachments?: readonly { url: string; mimeType?: string }[];
-  /** Images sent with the prompt itself, as image blocks the model sees. */
   images?: readonly ClaudeCodeImage[];
   tools: readonly ToolMetadata[];
   nativeTools?: readonly string[];
@@ -175,7 +168,6 @@ export type ClaudeCodeTurnRequest = {
   allowEmptyFinal?: boolean;
   quietFinal?: boolean;
   autoCompactWindowTokens?: number;
-  /** A task's turn: Claude Code's own tool results end with a line on how full its context is and how long it has run. */
   contextGauge?: boolean;
   abortSignal?: AbortSignal;
   holdOnUsageLimit?: boolean;
@@ -293,7 +285,6 @@ type ClaudeCodeProcessState = {
   pending: PendingStep[];
   closed: boolean;
   compacting: boolean;
-  /** Compactions since the model last answered: work compacts as often as it needs, a CLI that only compacts is stuck. */
   stalledCompactions: number;
   launchConfig: string;
   cliIdentity: string | null;
@@ -303,7 +294,6 @@ type ClaudeCodeProcessState = {
   lastEntryUuid?: string;
   handleLine?: (line: ClaudeStreamEvent) => "stop" | undefined;
   toolChannel?: ClaudeCodeToolControlChannel;
-  /** macOS: the login Stella hands this process and keeps fresh (claude-code-host-login.ts). */
   hostLogin?: ClaudeHostLogin;
   adrift?: {
     lines: ClaudeStreamEvent[];
@@ -316,7 +306,6 @@ type ClaudeCodeProcessState = {
   finished?: BackgroundTask[];
   echoAt?: number;
   background?: ClaudeCodeBackgroundTaskInfo[];
-  /** When its background commands last changed or one reported: its wake may still be on the way. */
   backgroundChangedAt?: number;
   /**
    * Commands Claude Code runs in the foreground of a tool call (`task_started` with `is_backgrounded: false`, verified
@@ -326,7 +315,6 @@ type ClaudeCodeProcessState = {
   foregroundTasks?: Set<string>;
   endReason?: string;
   backgroundTold?: true;
-  /** Watches its background commands for ones that look stuck (output and process tree both idle). */
   idle?: { watch: CommandIdleWatch; tasks: Map<string, () => void> };
 };
 type BackgroundTask = ClaudeCodeBackgroundWake["tasks"][number] & {
@@ -390,11 +378,6 @@ const backgroundTaskOf = (
     ...(outputFile ? { outputFile } : {}),
   };
 };
-/**
- * Tracks the commands Claude Code runs in the foreground; true for the `task_notification` that ends one, which is no
- * background work (it must not hold the process as a wake that never comes). A command moved to the background later
- * shows up in `background_tasks_changed` and counts as background from then on.
- */
 const noteForegroundTask = (
   processState: ClaudeCodeProcessState,
   line: ClaudeStreamEvent,
@@ -426,7 +409,6 @@ type ClaudeCodeSession = {
   turnCount: number;
   resumeReady: boolean;
   running: boolean;
-  /** Its request's `idleCloseMs`: how long its process may sit idle. */
   idleCloseMs?: number;
   queue: {
     request: ClaudeCodeTurnRequest;
@@ -438,27 +420,21 @@ type ClaudeCodeSession = {
   mcpHost?: ClaudeCodeToolMcpHost;
   mcpToolCatalogKey?: string;
   settingsPath?: string;
-  /** The system prompt file the last launch passed (`--system-prompt-file`). */
   systemPromptPath?: string;
   settingsText?: string;
   activeMcpTurn?: ClaudeCodeToolMcpActiveTurn;
   activeNativeToolUseCorrelator?: ClaudeNativeToolUseCorrelator;
   modelOverride?: string;
-  /** A usage-limit override is reselected for the current login on each launch, including after a hold. */
   modelLimitOverride?: boolean;
   modelBeforeLimit?: string;
-  /** Claude Code's latest refused-request limit (`rate_limit_event`) in the step that is running. */
   rejectedRateLimit?: { type?: string; resetsAt?: number };
-  /** The model-limit stand-in this session last told the user about. */
   modelLimitNotice?: string;
-  /** `modelOverride` is Opus in place of a Fable pick that would bill this login's usage credits. */
   planOverride?: boolean;
   fableOverloadFailures?: number;
   allowEmptyNativeFinal?: boolean;
   consumedSteeringTexts?: string[];
   toolSetChanges?: number;
   backgroundTasks?: number;
-  /** The context gauge's latest reading, while a task's turn wants it. */
   gauge?: { tokens: number; window?: number; since: number };
   onBackgroundWake?: (wake: ClaudeCodeBackgroundWake) => void;
   onBackgroundTasks?: (tasks: ClaudeCodeBackgroundTaskInfo[]) => void;
@@ -587,7 +563,6 @@ const DEFAULT_STEP_TOOL_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
 const DEFAULT_TOOL_CATALOG_TIMEOUT_MS = 40 * 1000;
 const MAX_ADRIFT_LINES = 50_000;
 const ADRIFT_REWAKE_INTERVAL_MS = 30 * 1000;
-/** A process whose background commands changed this recently is kept: the wake for one that ended may still be coming. */
 const BACKGROUND_SETTLE_MS = 2 * 60 * 1000;
 const endAdrift = (processState: ClaudeCodeProcessState) => {
   const held = processState.adrift;
@@ -880,7 +855,6 @@ const withStepRecoveryExhausted = (error: unknown) => {
       ? `${normalizeErrorMessage(error)} Stella started it ${MAX_STEP_RECOVERIES_PER_TURN + 1} times and it ended before starting each time. Check that \`${program} --version\` runs in a terminal on this computer, or reinstall Claude Code.`
       : `${normalizeErrorMessage(error)} Stella retried ${MAX_STEP_RECOVERIES_PER_TURN} time(s) but Claude Code kept ending the step without a usable result. Try the request again; if it keeps failing, check that \`claude --version\` runs on this computer.`,
   );
-  // The failure's own code goes with it, so its cause is still counted.
   const code = (error as { code?: unknown } | null)?.code;
   if (program) failure.code = CLAUDE_CLI_UNUSABLE_CODE;
   else if (typeof code === "string") failure.code = code;
@@ -1476,17 +1450,6 @@ const parseDataUrlAttachment = (attachment: {
     return null;
   }
 };
-// Each session object gets its own folder: several can carry the same Claude
-// session id (a handoff fork, a replaced session), and one closing must not
-// remove the files another one's process is launched with.
-//
-// They hold the user's attachments and Stella's whole prompt (rules, memories),
-// so they live where only this user can open them: Stella's data folder
-// (private, user-only on Windows too), or else a fresh private folder of this
-// process's own in the temp folder, never a shared fixed path there. Folders
-// are named `<pid>-…`: this process removes its own when it exits, and the
-// next one to start removes those of a process that is gone (a crash), never
-// another live worker's.
 let artifactRootPath: string | undefined;
 const processAlive = (pid: number) => {
   try {
@@ -2004,10 +1967,6 @@ export const getClaudeCodeModelFallbackFromStreamEvent = (
     `The rest of this session runs on ${toModel}.`;
   return { fromModel, toModel, text };
 };
-/**
- * Writes the session's `--settings` file unless it is already there, so every
- * launch (a retry included) finds it even after something removed the folder.
- */
 const writeSessionSettings = (session: ClaudeCodeSession) => {
   if (session.settingsText === undefined) return;
   const settingsPath = path.join(ensureArtifactDir(session), "claude-code-settings.json");
@@ -2016,11 +1975,6 @@ const writeSessionSettings = (session: ClaudeCodeSession) => {
   fs.chmodSync(settingsPath, 0o600);
   session.settingsPath = settingsPath;
 };
-/**
- * Writes the system prompt a launch passes as `--system-prompt-file`, named by
- * its content so a retry reuses it, and removes the one an earlier launch of
- * this session wrote (its process is gone by now: a new prompt restarts it).
- */
 const writeSessionSystemPrompt = (session: ClaudeCodeSession, prompt: string): string => {
   const hash = crypto.createHash("sha256").update(prompt).digest("hex").slice(0, 16);
   const promptPath = path.join(ensureArtifactDir(session), `claude-code-system-prompt-${hash}.md`);
@@ -2034,10 +1988,6 @@ const writeSessionSystemPrompt = (session: ClaudeCodeSession, prompt: string): s
   session.systemPromptPath = promptPath;
   return promptPath;
 };
-/**
- * What keeps a session's process open right now: a turn, Claude Code's own background commands or monitors (which
- * wake the task when they end, and end with the process), or a wake it is answering.
- */
 const processHeldNow = (session: ClaudeCodeSession): string | undefined => {
   const processState = session.process;
   if (!processState) return undefined;
@@ -2064,7 +2014,6 @@ const resetSessionMcpClients = (
 ) => {
   void session.mcpHost?.resetClientSessions(reason).catch(() => {});
 };
-/** How much context an assistant line was answered on: everything sent (cached or not) plus what it wrote. */
 const claudeCodeContextTokensOf = (line: ClaudeStreamEvent): number => {
   const usage = asObject(asObject(line.message)?.usage);
   if (!usage) return 0;
@@ -2107,11 +2056,6 @@ const stopBackgroundIdle = (processState: ClaudeCodeProcessState) => {
   idle.watch.dispose();
 };
 
-/**
- * Keeps one idle watch per background command Claude Code runs for this process (monitors are quiet by design and
- * are left alone). A command whose output and whole process tree have both been idle for a while wakes the task with
- * its last lines of output; one that is quietly working stays silent until Claude Code reports that it ended.
- */
 const syncBackgroundIdle = (session: ClaudeCodeSession, processState: ClaudeCodeProcessState) => {
   const root = processState.child.pid;
   if (processState.closed || root === undefined || claudeCodeQuitting()) {
@@ -2158,7 +2102,6 @@ const syncBackgroundIdle = (session: ClaudeCodeSession, processState: ClaudeCode
             return found.pid;
           },
           outputMark: () => size,
-          // Only while the task waits: a busy task would take a wake as an extra turn after the one it is in.
           ready: () => processState.pending.length === 0 && !processState.adrift,
         },
         (notice) =>
@@ -2175,7 +2118,6 @@ const syncBackgroundIdle = (session: ClaudeCodeSession, processState: ClaudeCode
                     ? ["Last output:", lastOutput]
                     : ["It has printed nothing."]),
               ].join("\n  ");
-            // The same safeguards as its tool output: secure values and secret patterns are masked, or the output is left out.
             const summary = await redactClaudeCodeToolOutput(CLAUDE_CODE_GUARDED_SHELL_TOOLS, summaryOf(tail)).then(
               ({ output }) => (typeof output === "string" ? output : summaryOf(undefined)),
               () => summaryOf(undefined),
@@ -2270,13 +2212,8 @@ class ClaudeCodeSessionRuntime {
   idleCloseTimers = new Map<string, ReturnType<typeof setTimeout>>();
   idleTimers = new Map<string, () => void>();
   usageLimitWakers = new Map<string, () => void>();
-  /**
-   * Per Claude login, the model families whose own weekly limit is reached: turns on one run on a stand-in until it
-   * resets, instead of pausing while the plan's other models have room.
-   */
   modelLimits = new ClaudeModelLimits();
   resolvedFamilies = new Map<string, ClaudeModelFamily>();
-  /** Sessions already told their Fable pick runs on Opus on this login's plan. */
   fableCreditsNoticed = new Set<string>();
   wakeUsageLimitHolds(select: (sessionKey: string) => boolean = () => true): number {
     let woken = 0;
@@ -2332,15 +2269,9 @@ class ClaudeCodeSessionRuntime {
     }
     this.closeSession(sessionKey, session);
   }
-  /**
-   * The task is over (it finished or failed): its process closes now unless a turn is on it. Nothing of it may wake the
-   * task any more, so neither Claude Code's own background commands nor a wake it held keep the process: the task's
-   * commands end with it (`endTaskProcesses`), and the next message resumes the session.
-   */
   releaseSession(sessionKey: string) {
     const session = this.sessions.get(sessionKey);
     if (!session?.process || session.running || session.queue.length > 0 || session.process.pending.length > 0) return;
-    // Its background commands end with the task: their ends wake nobody.
     session.process.backgroundTold = true;
     console.info("[claude-code] closed a session's process", {
       sessionKey,
@@ -2367,10 +2298,6 @@ class ClaudeCodeSessionRuntime {
     this.idleTimers.get(sessionKey)?.();
     this.idleTimers.delete(sessionKey);
   }
-  /**
-   * Closes the session's process once it has sat idle for its `idleCloseMs` (default SESSION_IDLE_TTL_MS), on its own
-   * timer: before, idle processes were only swept when some other session's turn ended. Re-checks while it is held.
-   */
   armIdleClose(sessionKey: string, session: ClaudeCodeSession) {
     this.clearIdleTimer(sessionKey);
     if (!session.process) return;
@@ -2381,7 +2308,6 @@ class ClaudeCodeSessionRuntime {
     });
     this.idleTimers.set(sessionKey, cancel);
   }
-  /** What still needs this session's process, if anything; a process that may be running work is never closed. */
   async processHeldBy(session: ClaudeCodeSession): Promise<string | undefined> {
     const held = processHeldNow(session);
     if (held || !session.process) return held;
@@ -2395,7 +2321,6 @@ class ClaudeCodeSessionRuntime {
     const processState = session.process;
     if (!processState || processState.closed) return;
     let held = await this.processHeldBy(session).catch(() => "a failed check");
-    // The check takes a moment: whatever started meanwhile (a turn, a wake) wins.
     if (this.sessions.get(sessionKey) !== session || session.process !== processState || processState.closed) return;
     held ??= processHeldNow(session);
     if (held === "a turn") return;
@@ -2696,11 +2621,6 @@ class ClaudeCodeSessionRuntime {
           throw error;
         }
         if (claudeCodeQuitting()) {
-          // Stella is quitting and stopped the CLI with it: a retry would start
-          // another one in a closing worker and could end the task. The turn
-          // stays open until Stella closes it, and resumes after the restart.
-          // If the quit is called off (an app came back first), the stopped
-          // CLI is recovered below like any other failure.
           await waitUntil(undefined, request.abortSignal, claudeCodeResumed());
         }
         const recoverable = asRecoverableStepError(error);
@@ -2718,7 +2638,6 @@ class ClaudeCodeSessionRuntime {
           } else if (session.resumeReady && !request.forkSession && error instanceof ClaudeCodeMalformedResultError && error.promptReplayed) {
             currentPrompt = CLAUDE_MODEL_LIMIT_CONTINUE;
             currentPromptImages = [];
-            // If the saved session is missing after all, reseed with the real request, not just “continue”.
             request = { ...request, resumeFallbackPrompt: request.resumeFallbackPrompt ?? prompt };
           }
           if (backgroundStopped) currentPrompt = `${USAGE_LIMIT_BACKGROUND_NOTE}\n\n${currentPrompt}`;
@@ -2978,7 +2897,6 @@ class ClaudeCodeSessionRuntime {
       });
     }
   }
-  /** The model family a turn's own pick runs on: its alias, else the model that alias last ran. */
   requestedModelFamily(login: string, request: ClaudeCodeTurnRequest): ClaudeModelFamily | undefined {
     const alias = parseClaudeCodeModel(request.modelId) ?? "default";
     const direct = claudeModelFamilyOf(alias);
@@ -3004,11 +2922,6 @@ class ClaudeCodeSessionRuntime {
       text: claudeModelLimitStandInText({ limited: family, standIn: found.standIn, resetsAt: found.resetsAt }),
     });
   }
-  /**
-   * A Fable pick (or an alias this login last ran on Fable) runs on Opus where the login's plan bills Fable as usage
-   * credits (Pro, standard Team and Enterprise seats): Claude Code run with -p spends them without asking. Chosen
-   * again on each launch, since the login may have changed; the model-limit stand-in is chosen after it.
-   */
   applyPlanModel(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, login: ClaudeCodeConfigAccess, loginKey: string) {
     if (session.modelLimitOverride) {
       session.modelOverride = session.modelBeforeLimit;
@@ -3033,7 +2946,6 @@ class ClaudeCodeSessionRuntime {
     });
     request.onStatusChange?.({ state: "model-fallback", text: CLAUDE_FABLE_CREDITS_NOTICE });
   }
-  /** Starts a turn on the stand-in while its own model's weekly limit is reached on this Claude login. */
   applyModelLimitStandIn(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, loginKey: string) {
     if (session.modelLimitOverride) {
       session.modelOverride = session.modelBeforeLimit;
@@ -3047,12 +2959,6 @@ class ClaudeCodeSessionRuntime {
     session.modelOverride = found.standIn;
     this.noteModelLimitStandIn(session, request, family, found);
   }
-  /**
-   * A refused request whose limit covers only the model that ran (Opus's or Fable's own weekly limit): the turn
-   * continues, and later turns on this login run until the limit resets, on the next model down that has room. Claude
-   * Code itself never switches models on a usage limit. False when the limit covers every model or no stand-in has
-   * room, so the turn pauses as before.
-   */
   moveOffLimitedModel(
     session: ClaudeCodeSession,
     request: ClaudeCodeTurnRequest,
@@ -3334,7 +3240,6 @@ class ClaudeCodeSessionRuntime {
     if (modelName) {
       args.push("--model", modelName);
     } else if (useResume) {
-      // A resumed session otherwise keeps the model it last ran on: a usage-limit stand-in's, or an earlier pick's.
       args.push("--model", "default");
     }
     if (useResume) {
@@ -3483,7 +3388,6 @@ class ClaudeCodeSessionRuntime {
     delete childEnv.ANTHROPIC_API_KEY;
     delete childEnv.ANTHROPIC_AUTH_TOKEN;
     delete childEnv.CLAUDE_CODE_OAUTH_TOKEN;
-    // And what only goes with an injected token: its pipe, its plan, its wait.
     for (const name of [
       "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
       "CLAUDE_CODE_OAUTH_401_WAIT_MS",
@@ -3538,7 +3442,6 @@ class ClaudeCodeSessionRuntime {
     session.resumeAtNextSpawn = undefined;
     let child: ClaudeCodeChild;
     try {
-      // A stand-in copy's Claude Code is a script Stella's Bun runs (stand-in/claude-cli-launch.ts).
       const command = claudeCliCommand(
         executablePath,
         [
@@ -3576,8 +3479,6 @@ class ClaudeCodeSessionRuntime {
       failure.code = "CLAUDE_CODE_SPAWN_FAILED";
       throw failure;
     }
-    // Its own memory scope (Linux) / job (Windows): a runaway command it runs
-    // is OOM-killed there instead of taking Stella's own cgroup down with it.
     const containment = createTaskContainment("claude-code");
     adoptContainedProcess(containment, child.pid);
     child.once("exit", () => releaseContainment(containment));
@@ -3731,7 +3632,6 @@ class ClaudeCodeSessionRuntime {
         typeof parsedLine.model === "string" &&
         request.stellaAppDir
       ) {
-        // A stand-in's model isn't what the pick resolves to.
         if (!session.modelOverride) {
           void recordClaudeCodeResolvedModel(
             request.stellaAppDir,
@@ -3933,7 +3833,6 @@ class ClaudeCodeSessionRuntime {
       refreshPendingIdleTimers(true);
       let text = chunk.toString("utf8");
       if (standIn) {
-        // The stand-in CLI's answer lines (stand-in/claude-cli.ts) go to Stella's log, not into what Claude Code said.
         text = text
           .split(/(?<=\n)/)
           .filter((line: string) => {
@@ -4108,7 +4007,6 @@ class ClaudeCodeSessionRuntime {
     if (processState.closed || processState.child.stdin.destroyed) {
       throw new ClaudeCodeProcessEndedError("Claude Code stream is closed.");
     }
-    // Stopped while the process was being prepared: the prompt is never written, and the process stays idle.
     if (request.abortSignal?.aborted) {
       const reason: unknown = request.abortSignal.reason;
       throw reason instanceof Error ? reason : new Error("Claude Code run aborted.");
@@ -4630,7 +4528,6 @@ export const wakeClaudeCodeUsageLimitHolds = (select?: (sessionKey: string) => b
 export const closeClaudeCodeSessionWhenIdle = (sessionKey: string) => {
   runtime.closeSessionWhenIdle(sessionKey);
 };
-/** Closes a finished or failed task's process now, unless a turn is on it. */
 export const releaseClaudeCodeSession = (sessionKey: string) => {
   runtime.releaseSession(sessionKey);
 };

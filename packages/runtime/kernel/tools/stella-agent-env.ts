@@ -12,13 +12,11 @@ export const stellaAgentShellEnvironment = (context: {
   if (context.stellaAppDir) {
     env.STELLA_APP_DIR = path.resolve(context.stellaAppDir);
   }
-  // A draft run as its own copy (session.ts) shares the installed app's git data: its tasks make no drafts there.
   if (context.stellaDataDir && process.env.STELLA_DRAFT_COPY !== "1") {
     env.STELLA_DRAFTS_DIR = path.join(
       path.resolve(context.stellaDataDir),
       "drafts",
     );
-    // A draft run as its own copy (session.ts) uses this Stella's AI through it.
     env[LENT_AI_FILE_ENV] = path.join(path.resolve(context.stellaDataDir), ...LENT_AI_FILE_PARTS);
   }
   if (hostRendersViews()) env.STELLA_VIEWS = "1";

@@ -26,24 +26,17 @@ import {
 import { forkDelayed, sleep } from "@stella/node-shared/shared/effect-timers.js";
 import { isStandInActive } from "@stella/contracts/stand-in";
 
-/** The descriptor Claude Code reads its token from (`CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`). */
 export const CLAUDE_HOST_LOGIN_FD = 3;
-/** Renew a login whose access token ends within this. */
 const RENEW_BEFORE_END_MS = 10 * 60_000;
-/** Once a process's token is due, look for a newer one this often. */
 const RECHECK_MS = 60_000;
-/** A second look after a refused request, for a renewal another process is still finishing. */
 const REFUSED_RECHECK_MS = 15_000;
-/** How long a refused request waits for Stella's pushed token before it fails. */
 const REFUSED_WAIT_MS = 60_000;
-/** Stored logins are read at most this often per config folder (turn starts share one read). */
 const READ_CACHE_MS = 10_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 type Account = {
   read?: { at: number; promise: Promise<ClaudeStoredLogin | null> };
   renewing?: Promise<ClaudeStoredLogin | null>;
-  /** A renewal Anthropic issued that could not be written back yet. */
   unsaved?: { login: ClaudeStoredLogin; spentRefreshToken: string };
 };
 
@@ -67,7 +60,6 @@ const expiresAtOf = (login: ClaudeStoredLogin): number | undefined =>
 const hasRefreshToken = (login: ClaudeStoredLogin) =>
   typeof login.oauth.refreshToken === "string" && login.oauth.refreshToken.length > 0;
 
-/** A login Claude Code could run on now, or after a renewal. */
 const usable = (login: ClaudeStoredLogin, now = Date.now()): boolean => {
   if (login.oauth.loginEnded !== undefined) return false;
   const loginEnd = login.oauth.refreshTokenExpiresAt;
@@ -84,7 +76,6 @@ const readStored = async (configDir: string | null, fresh: boolean): Promise<Cla
     const stored = await readClaudeLogin(configDir).catch(() => null);
     const unsaved = account.unsaved;
     if (!unsaved) return stored;
-    // Still the login whose refresh token the unsaved renewal spent: put the renewal back.
     if (stored && stored.oauth.refreshToken === unsaved.spentRefreshToken) {
       try {
         await writeClaudeLogin({ ...unsaved.login, source: stored.source });
@@ -92,7 +83,6 @@ const readStored = async (configDir: string | null, fresh: boolean): Promise<Cla
       } catch {}
       return unsaved.login;
     }
-    // Something else stored a login since (a new sign-in): it wins.
     account.unsaved = undefined;
     return stored;
   })();
@@ -100,10 +90,6 @@ const readStored = async (configDir: string | null, fresh: boolean): Promise<Cla
   return await promise;
 };
 
-/**
- * Renews the stored login when it has a refresh token. `heldAccessToken` is the
- * token the asker already has: a stored login with another one counts as renewed.
- */
 const renew = (configDir: string | null, heldAccessToken: string | null): Promise<ClaudeStoredLogin | null> => {
   const account = accountFor(configDir);
   if (account.renewing) return account.renewing;
@@ -131,7 +117,6 @@ const renew = (configDir: string | null, heldAccessToken: string | null): Promis
   return run;
 };
 
-/** The stored login, renewed first when its access token is about to end. */
 const currentLogin = async (configDir: string | null, fresh = false): Promise<ClaudeStoredLogin | null> => {
   const stored = await readStored(configDir, fresh);
   if (!stored || !usable(stored)) return stored;
@@ -143,28 +128,16 @@ const currentLogin = async (configDir: string | null, fresh = false): Promise<Cl
 };
 
 export type ClaudeHostLogin = {
-  /** Environment for the Claude Code process: where to read the token, how long to wait for a new one, its plan. */
   env: Record<string, string>;
-  /** The spawn's `stdio`: Claude Code's three streams and the token's pipe. */
   stdio: ["pipe", "pipe", "pipe", "pipe"];
-  /** Writes the token to the spawned process's descriptor 3 and closes it. */
   handOver(pipe: Writable | null | undefined): void;
-  /** Starts keeping the process's token fresh; `write` sends one stream-json line to its stdin. */
   attach(write: (line: string) => void): void;
-  /** Reads one stdout event: true when it was the answer to a pushed token (nothing else to do with it). */
   handle(event: Record<string, unknown>): boolean;
-  /** Before a turn on a process that is already running: push a newer stored token, if there is one. */
   sync(): Promise<void>;
   close(): void;
 };
 
-/**
- * The login to hand to a Claude Code process for this config folder (the exact
- * string Claude Code gets as `CLAUDE_CONFIG_DIR`; null for its default), or null
- * to let Claude Code find it itself: off macOS, or with no usable stored login.
- */
 export const prepareClaudeHostLogin = async (configDir: string | null): Promise<ClaudeHostLogin | null> => {
-  // A stand-in copy's Claude Code (contracts/stand-in.ts) needs no login and is never handed a real one.
   if (process.platform !== "darwin" || isStandInActive(process.env)) return null;
   const first = await currentLogin(configDir).catch(() => null);
   if (!first || !usable(first)) return null;
@@ -208,7 +181,6 @@ export const prepareClaudeHostLogin = async (configDir: string | null): Promise<
 
   const refused = async () => {
     if (closed) return;
-    // The token Claude Code holds was refused: a newer stored one, or a renewal of it.
     if (push(await renew(configDir, held).catch(() => null))) return;
     await sleep(REFUSED_RECHECK_MS);
     if (!closed) push(await readStored(configDir, true).catch(() => null));
@@ -218,7 +190,6 @@ export const prepareClaudeHostLogin = async (configDir: string | null): Promise<
     env: {
       CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: String(CLAUDE_HOST_LOGIN_FD),
       CLAUDE_CODE_OAUTH_401_WAIT_MS: String(REFUSED_WAIT_MS),
-      // What Claude Code would read from the stored login; a handed-over token carries no plan.
       ...(typeof first.oauth.subscriptionType === "string" && first.oauth.subscriptionType
         ? { CLAUDE_CODE_SUBSCRIPTION_TYPE: first.oauth.subscriptionType }
         : {}),

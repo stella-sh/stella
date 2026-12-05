@@ -145,8 +145,6 @@ export const runToolCallPipeline = async (
       if (hookResult?.result) {
         toolResult = hookResult.result;
       }
-      // Any after_tool hook may mutate toolResult.result/details in place or return a new object;
-      // clear TOOL_RESULT_SANITIZED so downstream formatting re-sanitizes the post-hook snapshot.
       if (
         toolResult &&
         typeof toolResult === "object" &&

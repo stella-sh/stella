@@ -52,10 +52,6 @@ export const EXEC_COMMAND_TOOL_PARAMETERS: Record<string, unknown> = {
 
 export const EXEC_COMMAND_TOOL_REPLAY = "unsafe" as const;
 
-/**
- * Bash as Stella's cloud runs it: its shells belong to the turn and end with it, and nothing wakes the task when a
- * command ends, so the task waits on a long command itself.
- */
 export const CLOUD_EXEC_COMMAND_TOOL_PARAMETERS: Record<string, unknown> = {
   ...EXEC_COMMAND_TOOL_PARAMETERS,
   properties: {

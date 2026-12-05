@@ -142,7 +142,6 @@ const describeSchedule = (schedule: LocalCronSchedule): string => {
 const eventSourceOfRecord = (record: LocalCronJobRecord): ScheduleEventSource | undefined =>
   record.payload.kind === "watch" ? record.payload.on : undefined;
 
-/** When it fires, for a tool's answer: its event source, or its schedule and next time. */
 const whenNote = (record: LocalCronJobRecord): string => {
   const on = eventSourceOfRecord(record);
   if (on) return eventSourceWhen(on);
@@ -202,7 +201,6 @@ const buildPayloadForAdd = (
       throw new Error('kind="reminder" requires message.');
     }
     const to = resolveReminderTarget(args, { threadId: callerThreadId(context) });
-    // A reminder to an agent thread is its message, delivered there as written: a task on that thread.
     return to.kind === "user"
       ? { kind: "notify", text: message }
       : { kind: "task", prompt: message, route: "agent", threadId: to.threadId };
@@ -242,7 +240,6 @@ const buildPayloadForAdd = (
       if (args.schedule !== undefined) throw new Error("A watch has one trigger: schedule or on, not both.");
       const scriptPath = asTrimmedString(args.scriptPath);
       const script = typeof args.script === "string" ? args.script.trim() : "";
-      // The source decides where it runs: the cloud receives webhooks and mail, a computer holds the rest open.
       if (isCloudEventSource(on)) {
         if (args.runsOn === "computer" || scriptPath) {
           throw new Error(`A watch on ${on.source === "gmail" ? "new mail" : "a webhook"} runs in the cloud: give it script, not scriptPath.`);
@@ -285,7 +282,6 @@ const buildPayloadForAdd = (
   throw new Error('kind must be "reminder", "task", or "watch".');
 };
 
-/** Why a watch on a computer's own event source can't move to the cloud. */
 const COMPUTER_SOURCE_NEEDS: Record<string, string> = {
   command: "a command's output",
   file: "local files",
@@ -366,7 +362,6 @@ const buildPayloadPatch = (
 const secretGivenIn = (payload: LocalCronPayload): boolean =>
   payload.kind === "watch" && payload.on?.source === "webhook" && Boolean(payload.on.verify?.secret);
 
-/** A sample event tries a cloud event watch's script; a computer one is tried with ScriptDraft. */
 const testEventOf = (args: Record<string, unknown>, payload: LocalCronPayload): { testEvent?: unknown } => {
   if (args.testEvent === undefined || args.testEvent === null) return {};
   const on = payload.kind === "watch" ? payload.on : undefined;
@@ -397,7 +392,6 @@ export const handleScheduleAdd = async (
   }
   const record = await api.addCronJob({
     name: asTrimmedString(args.name),
-    // An event watch's record keeps a time nothing fires by.
     schedule: onEvents ? { kind: "at", atMs: Date.now() } : (args.schedule as LocalCronSchedule),
     payload,
     conversationId: getConversationId(args, context),

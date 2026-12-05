@@ -181,7 +181,6 @@ export type ClaudeCodeToolMcpHost = {
 
 export type CreateClaudeCodeToolMcpHostOptions = {
   tools: readonly ToolMetadata[];
-  /** A line added to each of Claude Code's own tool results (its PostToolUse hook), such as the context gauge. */
   postToolUseNote?: () => string | undefined;
   identityScope?: string;
   allowLegacyImagePathReopen?: boolean;

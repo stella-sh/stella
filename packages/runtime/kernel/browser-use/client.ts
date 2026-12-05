@@ -181,11 +181,6 @@ export type BrowserSessionOptions = Readonly<{
   ownerLeaseIssuedAt?: number;
   turnId?: string;
   taskTabs?: TaskTabs;
-  /**
-   * Absolute folder (with its `.downloads.jsonl` ledger) where the service
-   * saves files this owner downloads in the user's own browser, without
-   * Chrome's "Save as" prompt. Stella's browser saves to the same folder.
-   */
   downloadDir?: string;
 }>;
 
@@ -1292,11 +1287,6 @@ export class BrowserSession implements BrowserSessionClient {
   ): Promise<readonly BrowserBackend[]> {
     if (this.disposed) return [];
     return await this.enqueue(async () => {
-      // A background sweep never borrows a live turn's lease: a task that started or used its tabs since the sweep
-      // picked it keeps them. A finished task's session still holds the turn its last browser call began (nothing
-      // ends it when the run ends, and its kernel lives on for hours), so with the task-tabs ledger the ledger
-      // alone says whether the task is idle; that leftover turn is then dropped and the task's next browser call
-      // begins a fresh one.
       const idle = () =>
         this.taskTabs
           ? this.taskTabs.idleSince(this.sessionId, idleEpoch)
@@ -1497,8 +1487,6 @@ export class BrowserSession implements BrowserSessionClient {
     let reopened = 0;
     try {
       const listed = await send("tab_list");
-      // Tabs handed to the user can still be listed for this task (Stella's own browser adopts them again); they
-      // aren't the task's open work.
       const handedOff = new Set(this.taskTabs.handedOff(this.sessionId, backend));
       const open = (
         (listed.data as { tabs?: Array<{ tabId?: unknown }> } | undefined)?.tabs ?? []

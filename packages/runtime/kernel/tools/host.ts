@@ -291,8 +291,6 @@ export const createToolHost = ({
       args: Record<string, unknown>,
       context: ToolContext,
     ): Promise<unknown> => {
-      // A task's own thread, and every thread beyond Stella's own chat (`history.threads()`, `{ thread }`), are read
-      // through the agent harness, which knows who the caller reaches and where each thread runs.
       if (
         (context.agentType && context.agentType !== AGENT_IDS.ORCHESTRATOR) ||
         args.op === "threads" ||
@@ -331,7 +329,6 @@ export const createToolHost = ({
       return body;
     });
   let nodeReplRegistryPromise: Promise<NodeReplKernelRegistry> | null = null;
-  // Code jobs (cells that outlived their wait) join background commands in the wake, its notices and task ends.
   let nodeReplRegistryReady: NodeReplKernelRegistry | null = null;
   const getNodeReplRegistry = (): Promise<NodeReplKernelRegistry> => {
     if (nodeReplRegistryPromise) return nodeReplRegistryPromise;
@@ -342,7 +339,6 @@ export const createToolHost = ({
           import("../browser-use/task-tabs.js"),
         ]);
 
-      // Lazy connector client: avoids importing connect-service (and its 25+ modules) on cells that never touch connectors.
       let loadedConnectClientPromise: Promise<
         import("../connectors/connect-service.js").ReplConnectClient
       > | null = null;
@@ -380,7 +376,6 @@ export const createToolHost = ({
       const connectClient =
         codeConnectClient ?? createLazyConnectClient(loadConnectClient);
 
-      // Lazy platform computer-use session modules: only loaded when a cell actually invokes sky.*.
       type LoadedPlatformModules =
         | {
             kind: "win32";
@@ -545,7 +540,6 @@ export const createToolHost = ({
           const parentOwned = Boolean(context.parentAgentId);
           const catalogCandidate = toolCatalog.get(name);
           const tool =
-            // A code-mode worker's agent tools run through its agent harness, which listed them for this call.
             context.codeAgentTools?.find((entry) => entry.name === name) ??
             (catalogCandidate &&
             isReplToolReachable(
@@ -630,7 +624,6 @@ export const createToolHost = ({
   };
 
   if (recoverStaleSecrets) {
-    // Builds before Dec 2026 logged every guessed call inside `code` here, unbounded and never read.
     if (stellaDataDir) void rm(path.join(stellaDataDir, "state", "code-wrong-calls.jsonl"), { force: true }).catch(() => undefined);
     void recoverStaleSecretFiles(stateRoot)
       .then((result) => {
@@ -989,7 +982,6 @@ export const createToolHost = ({
         return;
       }
       ackShellExit(shellState, sessionId);
-      // A told exit leaves the record a restart reports from.
       noteTaskShellsChanged(shellState);
     },
     watchShellIdle,
@@ -1005,11 +997,6 @@ export const createToolHost = ({
       }
       releaseShellExit(shellState, sessionId);
     },
-    /**
-     * Keeps what a task is doing (its line and actions, read off its calls by the agent host) in the
-     * account while signed in, else in this computer's own store. A chat kept on this computer (`local_`)
-     * keeps its tasks' traces in this computer's store even while signed in. Fire and forget.
-     */
     traceTask: (args: { conversationId: string; agentId: string } & TraceUpdate): void => {
       if (args.conversationId.startsWith("local_")) {
         privateTraceWriter ??= cloudSessionActivityWriter(() => {
@@ -1079,11 +1066,6 @@ export const createToolHost = ({
       }
       if (accepted.length > 0) invalidateCatalogCache();
     },
-    /**
-     * Rebuilds the built-in tools from a newly loaded tool catalog (a live
-     * edit). Calls already running keep the tool they started with; the next
-     * call and the next turn's tool list use the new one. Extension tools stay.
-     */
     replaceBuiltinTools: (build: typeof buildBuiltinTools) => {
       const next = build(builtinToolOptions);
       checkBuiltinNames(next);
