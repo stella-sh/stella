@@ -36,7 +36,6 @@ export const deviceEngineSignIns = (capabilities: readonly unknown[] | undefined
     ? DEVICE_ENGINES.filter((engine) => capabilities.includes(engine))
     : undefined;
 
-/** The sign-in a computer needs to run `model` (a spawn_agent model string), if it needs one. */
 export const deviceEngineOfModel = (model: string): DeviceEngine | undefined => {
   const pick = model.trim().replace(/:(?:low|medium|high|xhigh|max)$/u, "").toLowerCase();
   if (/^claude-code(?:\/|$)/u.test(pick)) return "claude-code";
@@ -51,10 +50,6 @@ const DEVICE_ENGINE_SIGN_IN: Record<DeviceEngine, string> = {
   antigravity: "Google Antigravity",
 };
 
-/**
- * Why `device` can't run `model` now, or undefined when it can (or when it is offline or too old to
- * say which sign-ins it has, so only it can tell).
- */
 export const deviceModelRefusal = (
   device: Pick<DeviceDestination, "deviceId" | "label" | "online" | "availability"> | undefined,
   model: string,
@@ -95,7 +90,6 @@ export type ExecutionContextSnapshot = {
   media?: MediaAccess;
   email?: EmailAccess;
   emotes?: EmoteAccess;
-  /** For a chat's own turns: where they ran before this place and why they moved (`piBrainArrival`). */
   placement?: string;
 };
 

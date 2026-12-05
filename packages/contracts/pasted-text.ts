@@ -56,13 +56,11 @@ export const pastedTextsContextText = (pasted: readonly string[]): string =>
 
 const PASTED_TEXT_BLOCK_RE = /<pasted-text index="\d+">\n([\s\S]*?)\n<\/pasted-text>/gu;
 
-/** The pasted texts inside a context block `pastedTextsContextText` (or the desktop's chat context) wrote. */
 export const pastedTextsInContext = (text: string): string[] =>
   [...text.matchAll(PASTED_TEXT_BLOCK_RE)].flatMap(([, body]) =>
     body?.trim() ? [body.replace(/&lt;\/(pasted-text)(?=[\s>/]|$)/giu, "</$1")] : [],
   );
 
-/** The pasted texts a journaled user message keeps for history: in full, or the previews older messages kept. */
 export const journalPastedTexts = (message: unknown): string[] => {
   const metadata = (message as { metadata?: unknown } | null)?.metadata;
   if (!metadata || typeof metadata !== "object") return [];
@@ -79,7 +77,6 @@ export const journalPastedTexts = (message: unknown): string[] => {
     : [];
 };
 
-/** What a journaled prompt keeps of the turn's context: what its message shows, and the pasted texts in full for history. */
 export const journalPromptMetadata = (
   context: CloudTurnContext | undefined,
 ): { metadata?: { context?: Record<string, unknown>; pastedTexts?: string[] } } => {

@@ -1,7 +1,3 @@
-// One conversation stream over any transport. The cloud serves it on a WebSocket to the conversation's
-// hub; a computer serves its own chats' journals over the device link with `serveJournalChannel`, the
-// same frames from the same kind of journal, so ConversationSocket and everything above it is shared.
-
 import type { AgentActivityEntry } from "./conversation-agent-activity.js";
 import {
   BACKFILL_BATCH_RECORDS,
@@ -17,7 +13,6 @@ export const CHANNEL_CONNECTING = 0;
 export const CHANNEL_OPEN = 1;
 export const CHANNEL_CLOSED = 3;
 
-/** What ConversationSocket needs of a WebSocket. A browser or React Native WebSocket is one. */
 export type ConversationChannel = {
   readonly readyState: number;
   send(data: string): void;
@@ -30,7 +25,6 @@ export type ConversationChannel = {
 
 export type ConversationChannelRequest = {
   conversationId: string;
-  /** The last seq the client holds, or null for the newest window. */
   since: number | null;
   epoch: number | null;
 };
@@ -47,22 +41,15 @@ export type JournalHubHead = {
   agents: AgentActivityEntry[];
 };
 
-/** A conversation's journal as its hub reads it. */
 export type JournalHubSource = {
   head(): Promise<JournalHubHead>;
-  /** Records with fromSeq <= seq <= toSeq, oldest first, at most `limit`. */
   range(fromSeq: number, toSeq: number, limit: number): Promise<JournalRecord[]>;
   cancel(turnId: string): Promise<void>;
 };
 
-/** Never expires: a paired device holds no sign-in to refresh. */
 const NO_AUTH_EXPIRY_MS = 100 * 365 * 24 * 60 * 60_000;
 const MAX_CATCH_UP_RECORDS = 2_000;
 
-/**
- * One device's open conversation stream, served from a journal: the hub's `ready`, the records since
- * the client's cursor, history pages and stops, then live records and tool frames as they come.
- */
 export function serveJournalChannel(
   source: JournalHubSource,
   request: ConversationChannelRequest,
@@ -74,7 +61,6 @@ export function serveJournalChannel(
   let closed = false;
 
   const deliver = (record: JournalRecord) => {
-    // A record past a missed one goes out anyway: the client buffers it and asks for what's between.
     if (closed || record.seq <= delivered) return;
     delivered = record.seq;
     send({ type: "record", ...record });
@@ -138,7 +124,6 @@ export function serveJournalChannel(
 
   return {
     ready: open(),
-    /** A frame the device sent: a history page or a stop. */
     async receive(data: string) {
       if (data === "ping") return;
       let frame: { type?: unknown; turnId?: unknown; requestId?: unknown; fromSeq?: unknown; toSeq?: unknown };
@@ -154,7 +139,6 @@ export function serveJournalChannel(
         );
       }
     },
-    /** Records the journal just took, in seq order. */
     records(records: readonly JournalRecord[]) {
       for (const record of records) {
         if (opened) deliver(record);

@@ -32,7 +32,6 @@ export type ReminderFire = {
   updatedAt: number;
 };
 
-/** `stale`: a newer action already changed the fire (or it came back since the tap); the result is its current state. */
 export type ReminderActionOutcome = "applied" | "replayed" | "stale";
 
 export type ReminderActionResult = ReminderFire & { outcome?: ReminderActionOutcome };

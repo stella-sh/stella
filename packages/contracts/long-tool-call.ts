@@ -6,10 +6,6 @@ export const waitsForUser = (tool: string): boolean => WAITS_FOR_USER.has(tool);
 
 export type CurrentToolCall = { tool: string; since: number };
 
-/**
- * What a running call's live details carry once something inside it (an ask_user in a code cell, a held media call)
- * waited on the user: the time held so far, and since when it still is. Held time doesn't count toward a long call.
- */
 export type ToolCallHold = { heldMs: number; heldSince?: number };
 
 const HOLD_KEY = "stellaHold";
@@ -25,7 +21,6 @@ export const toolCallHoldOf = (details: unknown): ToolCallHold | undefined => {
   return { heldMs: Math.max(0, heldMs), ...(typeof heldSince === "number" && Number.isFinite(heldSince) ? { heldSince } : {}) };
 };
 
-/** A call started at `startedAt` with its held time taken out, or undefined while it is held now. */
 export const unheldToolCall = (tool: string, startedAt: number, details: unknown): CurrentToolCall | undefined => {
   const hold = toolCallHoldOf(details);
   if (hold?.heldSince !== undefined) return undefined;
@@ -43,10 +38,6 @@ export const longToolCallText = (call: CurrentToolCall, now = Date.now()): strin
 
 export const LONG_TOOL_CALL_OUTPUT_CHARS = 400;
 
-/**
- * What a task's starter is sent, once, when one of the task's tool calls runs past `LONG_TOOL_CALL_MS`: the same facts
- * `history.threads()` shows for `long_call`, framed as an automatic notice from that task.
- */
 export const longToolCallWakeText = (
   args: { threadId: string; description: string; call: CurrentToolCall; output?: string },
   now = Date.now(),

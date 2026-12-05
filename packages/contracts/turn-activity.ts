@@ -1,10 +1,5 @@
 export type TurnTool = { name: string; callId: string | null };
 
-/**
- * `afterReply`: the turn started after the newest reply landed, so that reply ended an earlier turn and doesn't
- * take the working indicator's place (one turn ended and the next started at once, for a message sent while the
- * reply was being written).
- */
 export type TurnRun = { tool: TurnTool | null; answerLanded: boolean; afterReply?: boolean };
 
 export type TurnActivity =

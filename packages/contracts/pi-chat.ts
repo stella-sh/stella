@@ -150,11 +150,6 @@ export type PiChatEvent =
       text: string;
       until?: number;
       paused?: import("./claude-usage-limit.js").UsageLimitSummary;
-      /**
-       * This computer's own engine just hit the limit (a new pause, not one
-       * shown again or held by the cloud or another computer): only this
-       * event counts the paused turn, once, on the computer that ran it.
-       */
       here?: true;
     }
   | { type: "engine_status"; state: "usage-limit-end"; text: string; resumed: boolean }
@@ -165,9 +160,7 @@ export type PiChatEvent =
   | { type: "brain"; brain: PiChatBrainResult }
   | { type: "send_failed"; requestId: string; message: string }
   | { type: "send_moved"; requestId: string; userMessageId: string }
-  /** Stella put this conversation on another model (switch_to); the app's model picker follows. */
   | { type: "model_picked"; pick: string }
-  /** Something about the chat's agents changed (a transcript, run state, task or the list itself): ask for them again. */
   | { type: "agents_changed" };
 
 export type PiRemoteTurn = {
@@ -208,7 +201,6 @@ export type PiChatPlacedResult = {
 
 export type PiChatRequest =
   | { op: "submit"; conversationId: string; requestId: string; text: string; send?: PiChatSend }
-  /** `localTurnId` stops only that turn of this computer's journal, and nothing once it has ended. */
   | { op: "abort"; conversationId: string; dispatchIds?: string[]; localTurnId?: string }
   | { op: "watch"; conversationId: string }
   | { op: "unwatch"; conversationId: string }
@@ -231,17 +223,11 @@ export type PiChatRequest =
   | { op: "importLocal"; conversationId: string; fromConversationId: string }
   | { op: "welcome"; conversationId: string; guide?: InstallGuide };
 
-/** A chat kept on this computer, read as a journal (what the device link serves a paired device). */
 export type PiJournalRequest =
   | { op: "journal.head"; conversationId: string }
   | { op: "journal.range"; conversationId: string; fromSeq: number; toSeq: number; limit: number }
   | { op: "journal.cancel"; conversationId: string; turnId: string }
-  /**
-   * A device stopped a message it offered (`journal.turn`) without hearing back: one not taken yet
-   * never will be, one taken is stopped. Answers which (`P2pTurnWithdrawn`).
-   */
   | { op: "journal.withdraw"; conversationId: string; clientMsgId: string }
-  /** A device's stream of this chat opened (`on`) or closed: its journal's changes go out only while one is open. */
   | { op: "journal.watch"; conversationId: string; watcher: string; on: boolean }
   | {
       op: "journal.turn";
@@ -260,7 +246,6 @@ export type PiChatImportLocalResult = { imported: number };
 
 export type PiChatMoveTarget = { mode: "automatic" } | { mode: "cloud" } | { mode: "device"; deviceId: string };
 
-/** The computer the user chose for this chat while it is away and Stella works somewhere else until it is back. */
 export type PiChatBrainAway = { deviceId: string; label?: string };
 
 export type PiChatBrainResult =
@@ -306,11 +291,6 @@ export type PiChatState = {
   entries: PiEntry[];
   hasOlder: boolean;
   running: boolean;
-  /**
-   * The running run's first entry (pi `run.first`): its own replies come after it. One run can end and the next
-   * start in the same commit (a message that came in while the last reply was being written), so `running` stays
-   * true across them and a reply from the run that ended lands while the next one runs.
-   */
   runFirst?: number;
   streaming?: PiAssistantMessage;
   tools: Record<string, { name: string; status: PiToolSlot["status"]; output?: string; activity?: string }>;
@@ -514,7 +494,6 @@ export const piMessageText = (message: PiMessage | undefined): string => {
   return message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
 };
 
-/** The answer stands as far as it got; the turn completed, but not the answer. */
 export const OUTPUT_LIMIT_NOTICE = "Stella's answer was cut off at the model's output limit.";
 
 export const piTerminalNotice = (message: {
@@ -547,7 +526,6 @@ export const piTerminalNotice = (message: {
         : undefined;
 
 const ENGINE_ERROR_MARK = /^\s*\[[a-z-]+\/[a-z-]+\]\s*/;
-// Where a turn ran, marked after the provider's own text (CHATGPT_PLAN_ERROR_MARK).
 const TRAILING_ENGINE_ERROR_MARK = /\s*\[[a-z-]+\/[a-z-]+\]\s*$/;
 const ENGINE_WORKING_TEXT = "Working";
 
@@ -670,11 +648,6 @@ export const piJournalUserMessage = (
   };
 };
 
-/**
- * A message sent while Stella was still working waits for the next step, so replies the
- * model finishes meanwhile are recorded before it. They were shown below it, though: the
- * newest entry at sending is kept on the message so those replies can stay below it.
- */
 export const withSentAfterEntry = (content: string | PiUserPart[], entryId: number): PiUserPart[] => {
   const parts: PiUserPart[] = typeof content === "string" ? [{ type: "text", text: content }] : [...content];
   const at = parts.findIndex((part) => !part.stella?.hidden);

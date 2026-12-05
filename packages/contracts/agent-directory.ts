@@ -178,12 +178,10 @@ export const renderAgentRoster = (
   ].join("\n");
 };
 
-/** One thread as `history.threads()` lists it: its live condition now, read when asked, never a stored copy. */
 export type ThreadListRow = {
   thread_id: string;
   name: string;
   relation: string;
-  /** Unknown (omitted) only for Stella's own row when its chat isn't listed. */
   status?: AgentDirectoryStatus | "idle";
   waiting_for?: string;
   wakes_on?: string[];
@@ -251,11 +249,6 @@ const sessionListRow = (row: AgentDirectorySessionRow): ThreadListRow => ({
 
 const DIRECTORY_SESSION_STALE_MS = 7 * 24 * 60 * 60_000;
 
-/**
- * Everyone the caller can reach, as plain rows: its own helpers, teammates (and, for a task, Stella and the one that
- * started it), and other sessions. Agents at work first, then the most recent others; the rest are `older`.
- */
-/** Own helpers a task's listing always holds, and ended threads any listing keeps among many running ones. */
 const LISTING_PINNED_MAX = 100;
 const LISTING_ENDED_MIN = 8;
 
@@ -278,7 +271,6 @@ export const buildThreadListing = (input: {
         .map((row) => [row.threadId, row]),
     ).values(),
   ];
-  // A task always sees its own helpers and its starter, whatever else runs in the chat.
   const pinned = caller.threadId
     ? candidates
         .filter((row) => isOwn(row) || row.threadId === caller.parentThreadId)
@@ -290,7 +282,6 @@ export const buildThreadListing = (input: {
   const live = rest.filter((row) => isLive(row.status)).sort(newestFirst);
   const ended = rest.filter((row) => !isLive(row.status)).sort(newestFirst);
   const shownLive = live.slice(0, AGENT_ROSTER_ACTIVE_LIMIT);
-  // The newest ended threads keep places however many run.
   const shownEnded = ended.slice(0, Math.max(LISTING_ENDED_MIN, AGENT_ROSTER_SLOTS - shownPinned.length - shownLive.length));
   const roster = {
     hiddenActive: live.length - shownLive.length,
@@ -302,7 +293,6 @@ export const buildThreadListing = (input: {
     .sort((a, b) => Number(b.active) - Number(a.active) || b.updatedAt - a.updatedAt)
     .slice(0, DIRECTORY_SESSION_LIMIT)
     .map(sessionListRow);
-  // A task's own chat: its state as the chat's session row has it, or no state when that isn't listed.
   const chat = input.sessions.find((row) => row.conversationId === caller.conversationId);
   const stella: ThreadListRow[] = caller.threadId
     ? [

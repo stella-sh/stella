@@ -1,16 +1,5 @@
-/**
- * Code mode: how a background worker (agentType "general") runs. Its model is offered two tools, `code` and
- * `send_message`; every other tool is reached inside `code` as `tools.<name>(...)`, CLI engines run it with no
- * built-ins, its prompt is the short worker contract, and Stella-hosted tool results end with a meter line. A cell that
- * outlives its wait becomes a background code job that wakes the worker when it ends. The orchestrator keeps its own
- * tools and prompt.
- */
 export const WORKER_MODEL_TOOLS: readonly string[] = ["code", "send_message"];
 
-/**
- * Whether calls of this agent type run in code mode: a background worker's do, on every host (the desktop runtime,
- * a cloud container turn, a cloud Pi conversation); the orchestrator's never.
- */
 export const workerCodeMode = (agentType: string | undefined): boolean => agentType === "general";
 
 export const WORKER_CODE_DESCRIPTION =
@@ -25,10 +14,6 @@ export const WORKER_CODE_DESCRIPTION =
   "A failed cell names its kind and line (ParseError, ExecutionFailure, ToolFailure, InvalidToolInput, UnknownTool); tool calls that finished before the failure keep their results in `lastCalls`, so reuse them instead of calling again. " +
   "Long work: a cell still running after 2.5 minutes, like a command after its timeout, carries on in the background, and you are notified automatically with its output when it finishes. Do not poll for it, even if you need its result to continue: repeatedly sleeping and reading or searching its output is polling, not useful work. One look at its output is fine if it lets you do useful work now. Keep working on anything that does not depend on it (a new code call runs at once, in a fresh session if a cell is still running); if you have nothing else to do, end your response and you will be resumed when it finishes. When your task ends (finished, failed or stopped), the commands, servers and code runtime it left running end with it; a later message resumes the task.";
 
-/**
- * Agent tools a worker reaches from inside `code` as `tools.<name>`, run as nested calls of that code call. `handoff`
- * is the cloud's context handoff (a host that offers it lists it in the worker's tools).
- */
 export const CODE_AGENT_TOOLS: readonly string[] = [
   "spawn_agent",
   "stop_agent",
@@ -37,15 +22,10 @@ export const CODE_AGENT_TOOLS: readonly string[] = [
   "handoff",
 ];
 
-/**
- * One agent tool a worker's cells reach, as the agent harness defines it: what `tools.$describe` and `tools.$search`
- * show for it. The code call that runs the cell lists the ones its agent can call (ToolContext `codeAgentTools`).
- */
 export type CodeAgentToolSpec = Readonly<{ name: string; description: string; parameters: Record<string, unknown> }>;
 
 export type CodeAgentToolBridge = (name: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>;
 
-/** One `code` call of one worker: the call's id is the tool context's `requestId` inside the runtime. */
 export type CodeAgentToolBridgeKey = Readonly<{ threadId: string; callId: string }>;
 
 const bridgeRegistry = (): Map<string, CodeAgentToolBridge> => {
@@ -74,7 +54,6 @@ export const codeAgentToolBridge = (key: Partial<CodeAgentToolBridgeKey>): CodeA
 
 const CODE_ENV_KEYS = /^(HOME|USER|LOGNAME|PATH|SHELL|LANG|LANGUAGE|TERM|TMPDIR|TZ|PWD|EDITOR|DISPLAY|WAYLAND_DISPLAY|LC_[A-Z]+|XDG_[A-Z_]+)$/;
 
-/** What `process.env` shows inside code mode: the non-secret basics of the host's environment. */
 export const codeModeEnv = (): Record<string, string> =>
   Object.fromEntries(
     Object.entries(process.env).filter((entry): entry is [string, string] => CODE_ENV_KEYS.test(entry[0]) && typeof entry[1] === "string"),

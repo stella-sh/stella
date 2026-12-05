@@ -17,7 +17,6 @@ export const compareCodePoints = (a: string, b: string): number => {
   return j < b.length ? -1 : 0;
 };
 
-/** The least string after every string that starts with `prefix` (`docs/` → `docs0`); null when there is none. */
 export const prefixSuccessor = (prefix: string): string | null => {
   const points = Array.from(prefix);
   while (points.length > 0) {
@@ -31,17 +30,11 @@ export const prefixSuccessor = (prefix: string): string | null => {
 };
 
 export type DriveListRange = {
-  /** The lowest path read: inclusive (`>=`) or after it (`>`). One bound, so SQLite seeks straight to it. */
   lower: string;
   lowerInclusive: boolean;
-  /** Paths stay below this (exclusive); null when nothing bounds them. */
   upper: string | null;
 };
 
-/**
- * `prefix`'s paths, from `after` on. `after` is the last path a page returned (the next page starts
- * past it), or a folder path ending in `/`, which skips everything under that folder.
- */
 export const driveListRange = (prefix: string, after?: string): DriveListRange => {
   const upper = prefix ? prefixSuccessor(prefix) : null;
   let lower = prefix;
@@ -58,7 +51,6 @@ export const driveListRange = (prefix: string, after?: string): DriveListRange =
   return { lower, lowerInclusive, upper };
 };
 
-/** The SQL condition on `column` for a range, and its values in order. */
 export const driveListRangeSql = (range: DriveListRange, column = "path"): { sql: string; values: string[] } => ({
   sql: `${column} ${range.lowerInclusive ? ">=" : ">"} ?${range.upper !== null ? ` AND ${column} < ?` : ""}`,
   values: range.upper !== null ? [range.lower, range.upper] : [range.lower],

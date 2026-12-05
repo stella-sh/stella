@@ -240,7 +240,6 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
 export const mediaModel = (id: string): MediaModel | null =>
   MEDIA_MODELS.find((model) => model.id === id) ?? null;
 
-/** Models no longer offered, kept so jobs already made with them still read and settle as before. */
 const RETIRED_MEDIA_MODELS: readonly MediaModel[] = [
   {
     id: "google/lyria-3.5",
@@ -253,27 +252,17 @@ const RETIRED_MEDIA_MODELS: readonly MediaModel[] = [
   },
 ];
 
-/** Every model of a kind a stored job may name, retired ones included. */
 export const storedMediaModelIds = (kind: MediaModelKind): string[] =>
   [...MEDIA_MODELS, ...RETIRED_MEDIA_MODELS].filter((model) => model.kind === kind).map((model) => model.id);
 
-/** The model a stored job was made with, retired ones included; new requests use `mediaModel`. */
 export const storedMediaModel = (id: string): MediaModel | null =>
   mediaModel(id) ?? RETIRED_MEDIA_MODELS.find((model) => model.id === id) ?? null;
 
-/** A file a model's result names: `url` plus whatever the provider says about it. */
 export type MediaOutputFile = Record<string, unknown> & { url: string };
 
 const outputFile = (value: unknown): MediaOutputFile | null =>
   isRecord(value) && typeof value.url === "string" && value.url.trim() ? (value as MediaOutputFile) : null;
 
-/**
- * The files in a result that are what its model makes, by kind: every image of
- * `images`, the `video`, the `audio` (or `audio_file`), the 3D model
- * (`model_mesh` and the formats under `model_urls`). Anything else in a result
- * (a preview, a thumbnail, a rendered still) is extra. Saving, delivering and
- * charging all go by these.
- */
 export const primaryOutputFiles = (kind: MediaModelKind, output: unknown): MediaOutputFile[] => {
   if (!isRecord(output)) return [];
   const files = (values: unknown[]) => values.map(outputFile).filter((file): file is MediaOutputFile => file !== null);

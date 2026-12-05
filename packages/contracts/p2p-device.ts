@@ -1,8 +1,3 @@
-// A device's side of the device link, the same on every client (desktop, the phone apps): the
-// computers it paired to, and for each of their chats the conversation stream (a
-// ConversationChannel for ConversationSocket, so the cloud's conversation client reads it), turn
-// starts and file moves. Files are base64 chunks so it needs nothing of the platform but the link.
-
 import { BackendClient, type BackendLiveTransport } from "./backend/client.js";
 import { RPC_PATH_PREFIX, rpcErrorStatus, type RpcResponse } from "./backend/protocol.js";
 import type { DriveFileUrl, DrivePagePreview } from "./backend/drive.js";
@@ -37,15 +32,12 @@ import {
 type RawPeers = {
   devices: (Omit<P2pPeers["devices"][number], "connected"> & { connected?: boolean })[];
   computers: (Omit<P2pComputer, "link"> & { link?: P2pComputer["link"] })[];
-  /** The newest peer change the snapshot includes (engines from before it leave it out). */
   rev?: number;
 };
 
-/** Paired devices and computers, refreshed whenever one of them changes. */
 export const createPeerStore = (transport: P2pTransport) => {
   let peers: P2pPeers = { devices: [], computers: [] };
   const listeners = new Set<() => void>();
-  /** Computers on another version of the device link, and which side needs updating. */
   const updates = new Map<string, NonNullable<P2pComputer["update"]>>();
   const withUpdates = (computers: P2pComputer[]): P2pComputer[] =>
     computers.map(({ update: _update, ...computer }) => {
@@ -54,7 +46,6 @@ export const createPeerStore = (transport: P2pTransport) => {
     });
   let refreshing: Promise<void> | null = null;
   let again = false;
-  /** Settles with the first list read from the engine (or once there's none to read): until then, an empty list says nothing. */
   let markLoaded = () => {};
   const loaded = new Promise<void>((done) => {
     markLoaded = done;
@@ -63,21 +54,9 @@ export const createPeerStore = (transport: P2pTransport) => {
     for (const listener of listeners) listener();
   };
 
-  // The engine numbers each peer change (`rev`) and says which its snapshots include. A snapshot
-  // is built, then answered on another thread than events: an event can arrive before an older
-  // snapshot, which must not roll that computer back (an `online` it already reported would read
-  // `connecting` again, and nothing would send it a second time).
-  /** The newest change of each computer applied here, and computers forgotten, by their change. */
   const computerRevs = new Map<string, number>();
   const forgotten = new Map<string, number>();
-  /** The newest change of any kind that arrived as an event. */
   let seen = 0;
-  /**
-   * The newest change a snapshot applied here includes. An event it covers is already in what's
-   * shown, even once the per-computer marks are pruned: applied late (the engine emits after
-   * letting go of its lock), it would put back a state the computer has left, and an unchanged
-   * state is never sent again.
-   */
   let snapshotRev = -1;
 
   const apply = (raw: RawPeers) => {
@@ -92,11 +71,8 @@ export const createPeerStore = (transport: P2pTransport) => {
       });
     peers = { devices: raw.devices.map((d) => ({ ...d, connected: Boolean(d.connected) })), computers: withUpdates(computers) };
     markLoaded();
-    // Everything up to its change is in it, even when events have since gone past it.
     if (rev !== null) snapshotRev = Math.max(snapshotRev, rev);
     if (rev !== null && rev < seen) {
-      // Older than an event already here: what only a fresh snapshot can say (a device's state,
-      // a computer paired since) comes with the next one.
       again = true;
     } else if (rev !== null) {
       for (const [id, changed] of computerRevs) if (changed <= rev) computerRevs.delete(id);
@@ -105,7 +81,6 @@ export const createPeerStore = (transport: P2pTransport) => {
     emit();
   };
 
-  /** Reads the engine's peers; settles once a snapshot as new as every event since has been applied. */
   const refresh = (): Promise<void> => {
     if (refreshing) {
       again = true;
@@ -126,13 +101,11 @@ export const createPeerStore = (transport: P2pTransport) => {
   const stopPeerTransport = transport.on((event) => {
     if (event.kind !== "computer" && event.kind !== "device") return;
     const rev = typeof event.rev === "number" ? event.rev : null;
-    // Already part of the last snapshot read: nothing to apply, nothing to read again.
     if (rev !== null && rev <= snapshotRev) return;
     if (rev !== null) seen = Math.max(seen, rev);
     if (event.kind === "computer") {
       const { kind: _kind, id, name, rev: _rev, ...link } = event;
       if (rev !== null) {
-        // Events can be handed over out of order between threads too: an older one is already superseded.
         if (rev <= (computerRevs.get(id) ?? -1)) return;
         computerRevs.set(id, rev);
         if (link.state === "forgotten") forgotten.set(id, rev);
@@ -154,9 +127,7 @@ export const createPeerStore = (transport: P2pTransport) => {
     refresh,
     get: () => peers,
     loaded: () => loaded,
-    /** Nothing is paired and the link isn't running: the empty list is the real one. */
     noneToLoad: () => markLoaded(),
-    /** Marks (or clears) a computer as being on another version of the device link. */
     setUpdate(id: string, update: P2pComputer["update"] | null) {
       if ((updates.get(id) ?? null) === (update ?? null)) return;
       if (update) updates.set(id, update);
@@ -177,28 +148,19 @@ export const createPeerStore = (transport: P2pTransport) => {
 
 export type PeerStore = ReturnType<typeof createPeerStore>;
 
-/** A file on this device, read in base64 chunks to send to a computer. */
 export type LocalFileReader = (path: string, offset: number, length: number) => Promise<{ data: string; size: number }>;
 
 export type ComputerTurnFile = { path: string; name: string; mimeType?: string };
 
-/** A send into a computer's chat; `files` are this device's own, moved there first. */
 export type ComputerTurn = Omit<P2pTurnStart, "attachments"> & { files?: ComputerTurnFile[] };
 
 export type ComputerLinkOptions = {
-  /** Which chat is each computer's own (by computer id), kept across launches. */
   remembered: { load(): Record<string, string> | Promise<Record<string, string>>; save(chats: Record<string, string>): void };
   readFile?: LocalFileReader;
-  /**
-   * Where this device reads a file of a computer's own Drive (the computer's `drive.fileUrl` names
-   * its own loopback). Without it, Drive files of a computer don't open on this device.
-   */
   driveUrl?: (computerId: string, file: DriveFileUrl) => string;
-  /** The same for a web page's preview in a shape (the computer's `drive.pagePreview`). */
   drivePreviewUrl?: (computerId: string, preview: DrivePagePreview, shape: PagePreviewShape) => string;
 };
 
-/** Error code thrown when a waiting paired-computer operation is yielded for a host hot swap. */
 export const P2P_LINK_SWAPPED_CODE = "P2P_LINK_SWAPPED";
 
 function linkSwappedError(): Error & { code: string } {
@@ -207,7 +169,6 @@ function linkSwappedError(): Error & { code: string } {
   return err;
 }
 
-/** The computer's stream ended under the device: ConversationSocket opens it again. */
 const CLOSE_AWAY = 1006;
 const OPEN_TIMEOUT_MS = 15_000;
 
@@ -218,10 +179,8 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
   let disposed = false;
   let disposeReason: "swap" | "stop" | null = null;
   const linkDisposed = new AbortController();
-  /** Non-transferable active wire operations (file uploads, offered turn.start/turn.withdraw RPCs). */
   let activeWireTransfers = 0;
   const chats = new Map<string, string>();
-  /** Settles once the remembered chats are read; what the computers said since then wins. */
   const remembered = Promise.resolve()
     .then(() => options.remembered.load())
     .then((saved) => {
@@ -229,20 +188,16 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     })
     .catch(() => undefined);
   const onlineWaiters = new Map<string, Set<{ resolve(): void; reject(err: Error): void }>>();
-  /** Open streams, by computer and channel. */
   const streams = new Map<
     string,
     { computerId: string; deliver(body: Extract<P2pEvent, { ch: string }>): void; drop(notifyPeer?: boolean): void }
   >();
   const streamKey = (computerId: string, ch: string) => `${computerId}\0${ch}`;
-  /** Live views this device watches on computers' own stores, by computer and id. */
   const lives = new Map<string, { computerId: string; id: string; view: string; args: unknown; handlers: LiveHandlers }>();
   const owners = new Map<string, BackendClient>();
 
   const computer = (id: string) => store.get().computers.find((c) => c.id === id) ?? null;
-  /** Computers that said hello on this device link's version since they came online. */
   const compatible = new Set<string>();
-  /** On the link and on the same version of it: what sends, streams and calls wait for. */
   const online = (id: string) => computer(id)?.link.state === "online" && compatible.has(id);
 
   const untilOnline = (id: string, signal?: AbortSignal): Promise<void> => {
@@ -276,7 +231,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
   const request = <T>(computerId: string, body: P2pRequest, timeoutMs = 60_000) =>
     transport.command<T>("request", { id: computerId, body, timeoutMs });
 
-  /** The computer and its own id for one of its chats as this device names it (`local_p2p-…`). */
   const resolve = (conversationId: string | null | undefined): { computer: P2pComputer; conversationId: string } | null => {
     const parsed = parseRemoteConversationId(conversationId);
     if (!parsed) return null;
@@ -284,11 +238,9 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     return found ? { computer: found, conversationId: parsed.conversationId } : null;
   };
 
-  /** The computer is reachable and speaks this link's version: everything waiting for it goes. */
   const usable = (id: string) => {
     if (compatible.has(id)) return;
     compatible.add(id);
-    // A computer back on the link takes this device's live views again; their values stay meanwhile.
     for (const live of lives.values()) if (live.computerId === id) subscribeLive(live);
     const waiters = onlineWaiters.get(id);
     onlineWaiters.delete(id);
@@ -297,7 +249,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
 
   const hello = async (target: P2pComputer): Promise<P2pHello> => {
     const result = await request<P2pHello>(target.id, { m: "hello", v: P2P_PROTOCOL_VERSION }, 15_000);
-    // Computers from before versions were compared still say which they speak (1 at first).
     const version = typeof result.v === "number" ? result.v : 1;
     if (version === P2P_PROTOCOL_VERSION) {
       store.setUpdate(target.id, null);
@@ -321,8 +272,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     let opened = false;
     let boundTarget: { computer: P2pComputer; conversationId: string } | null = null;
     const early: string[] = [];
-    // A channel that ends while its computer is away stops waiting for it: its waiter goes with it,
-    // rather than staying in that computer's waiters until it comes back.
     const ended = new AbortController();
     const socket: ConversationChannel = {
       get readyState() {
@@ -400,7 +349,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
         socket.onmessage?.({ data: frame });
       }
     })().catch(() => {
-      // Ended already (closed, or its wait was let go by that): nothing more to say.
       if (readyState === CHANNEL_CLOSED) return;
       socket.onerror?.();
       end(CLOSE_AWAY);
@@ -412,7 +360,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     if (signal?.aborted) throw new Error("The send was stopped.");
   };
 
-  /** Sends a file chunk by chunk; a stopped send stops before its next chunk is read or sent. */
   const upload = async (computerId: string, file: ComputerTurnFile, signal?: AbortSignal): Promise<string> => {
     if (!options.readFile) throw new Error("This device can't send files.");
     const id = channelId();
@@ -471,19 +418,12 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     });
   };
 
-  /**
-   * Starts a turn in a computer's chat. A computer that is away gets it when it's back: the send
-   * waits, and the computer takes each message once however often it is offered. `onOffer` runs
-   * right before each turn.start leaves: from then on the computer may hold it whatever the answer.
-   */
   const startTurn = async (
     conversationId: string,
     turn: ComputerTurn,
     signal?: AbortSignal,
     onOffer?: () => void,
   ): Promise<P2pTurnStarted> => {
-    // At launch a saved message can go before the paired computers were read: it waits for them,
-    // rather than finding none and being turned away as if its computer had been forgotten.
     await waitStoreLoaded(signal);
     for (;;) {
       if (disposed) throw disposeReason === "swap" ? linkSwappedError() : new Error("The device link stopped.");
@@ -516,11 +456,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     }
   };
 
-  /**
-   * Withdraws a message offered with startTurn whose answer never came back (the link dropped, say),
-   * once its computer can be asked: it says whether it never took it (and now never will) or stopped
-   * it. Waits while the computer is away; `signal` gives up waiting.
-   */
   const withdrawTurn = async (conversationId: string, clientMsgId: string, signal?: AbortSignal): Promise<P2pTurnWithdrawn> => {
     await waitStoreLoaded(signal);
     for (;;) {
@@ -544,7 +479,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     }
   };
 
-  /** A file on the computer, read into `write` chunk by chunk; resolves with its type once all of it arrived. */
   const download = async (
     conversationId: string,
     path: string,
@@ -562,12 +496,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     }
   };
 
-  /**
-   * One chunk of a file of a computer's own Drive, by its Drive path (or of that page's `preview`),
-   * at `version` (what `drive.fileUrl` / `drive.pagePreview` named) only: every chunk must come back
-   * naming exactly that version, so one transfer never joins two versions of a file. A computer that
-   * doesn't echo the version (from before it pinned reads) is refused rather than trusted.
-   */
   const readDrive = async (
     computerId: string,
     path: string,
@@ -596,7 +524,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
   const subscribeLive = (live: { computerId: string; id: string; view: string; args: unknown }) =>
     void request(live.computerId, { m: "live.sub", id: live.id, view: live.view, args: live.args }, 15_000).catch(() => undefined);
 
-  /** The computer's Drive URLs name its own loopback: this device reads them over the link instead. */
   const readableDriveUrl = (computerId: string, name: string, args: unknown, body: RpcResponse): RpcResponse => {
     if (!body.ok) return body;
     if (name === "drive.fileUrl" && options.driveUrl) {
@@ -612,7 +539,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     return body;
   };
 
-  /** A computer's own store, as a backend for this device: the account backend's calls and live views, over the link. */
   const ownerBackend = (computerId: string): BackendClient => {
     const known = owners.get(computerId);
     if (known) return known;
@@ -664,7 +590,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     return client;
   };
 
-  /** Asks a computer that just came on the link which version it speaks, until it answers or goes. */
   const check = async (id: string) => {
     for (let attempt = 0; wasOnline.has(id) && !compatible.has(id); attempt += 1) {
       const target = computer(id);
@@ -689,7 +614,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
       } else if (!isOnline && wasOnline.has(known.id)) {
         wasOnline.delete(known.id);
         compatible.delete(known.id);
-        // Updating restarts it: the next time it's back, it's asked again.
         store.setUpdate(known.id, null);
         for (const stream of [...streams.values()]) if (stream.computerId === known.id) stream.drop();
       }
@@ -744,7 +668,6 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     hello,
     resolve,
     owns: (conversationId: string | null | undefined) => resolve(conversationId) !== null,
-    /** The computer holding this chat can't be reached right now. */
     away: (conversationId: string) => {
       const target = resolve(conversationId);
       return target !== null && !online(target.computer.id);
@@ -757,12 +680,10 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     ownerBackend,
     activeWireTransferCount: () => activeWireTransfers,
     dispose,
-    /** The store of the computer one of its chats (as this device names it) is on, and that chat's own id there. */
     ownerFor(conversationId: string | null | undefined): { client: BackendClient; computerId: string; conversationId: string } | null {
       const target = resolve(conversationId);
       return target ? { client: ownerBackend(target.computer.id), computerId: target.computer.id, conversationId: target.conversationId } : null;
     },
-    /** The computer's own chat as this device names it, once the computer has said which it is. */
     conversationFor: (computerId: string) => {
       const id = chats.get(computerId);
       return id ? remoteConversationId(computerId, id) : null;

@@ -3,9 +3,7 @@ export const STELLA_MODELS_PATH = `${STELLA_API_BASE_PATH}/models`;
 export const STELLA_PROMPTS_PATH = `${STELLA_API_BASE_PATH}/prompts/v2`;
 export const STELLA_DEFAULT_MODEL = "stella/default";
 export const STELLA_STANDARD_MODEL = "stella/standard";
-/** Stella's own model (Starter AI, Free, tasks): Muse Ember at high, Google Vertex first. */
 export const STELLA_DEFAULT_UPSTREAM_MODEL = "meta/muse-ember";
-/** Muse Ember by its own name. */
 export const STELLA_MUSE_EMBER_UPSTREAM_MODEL = "meta/muse-ember";
 export const STELLA_DEEPSEEK_V4_FLASH_UPSTREAM_MODEL =
   "deepseek/deepseek-v4.1-flash";

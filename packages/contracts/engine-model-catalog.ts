@@ -39,10 +39,6 @@ export const CLAUDE_ENGINE_MODELS: readonly EngineModelOption[] = [
   },
 ];
 
-/**
- * The short name of each Claude Code alias, for a model pill. A computer's own catalog names an alias
- * after the model it last ran ("Haiku · Haiku 5.5"); a pill shows only the alias.
- */
 export const CLAUDE_CODE_ALIAS_LABELS: Readonly<Record<string, string>> = {
   default: "Default",
   best: "Best",
@@ -73,11 +69,6 @@ export const CHATGPT_ENGINE_MODELS: readonly EngineModelOption[] = [
   },
 ];
 
-/**
- * ChatGPT picks saved before GPT-6.2 move to their successor once (desktop
- * preferences and the account's cloud selection); a later pick of the older
- * model sticks. Raise CHATGPT_MODEL_GENERATION when adding entries.
- */
 export const CHATGPT_REPLACED_MODELS: Readonly<Record<string, string>> = {
   "gpt-6.1-sol": "gpt-6.2-sol",
   "gpt-6-astra": "gpt-6.2-astra",
@@ -90,14 +81,6 @@ export const chatGptModelSuccessor = (id: string): string =>
 
 const chatGptModelKey = (id: string): string => id.trim().toLowerCase().replace(/\./gu, "-");
 
-/**
- * The ChatGPT model to run when `wanted` may not be on the signed-in account's
- * plan: `wanted` when the account lists it (or nothing is known), else the
- * first of Stella's ChatGPT models the account lists, else the first model it
- * lists. ChatGPT's plans differ (Free and Go get GPT-6 Luna only; GPT-6.2
- * models are off by default in Enterprise and Edu workspaces), and a model the
- * account lacks fails every turn.
- */
 export const fitChatGptModel = (wanted: string, listed: readonly { id: string }[]): string => {
   if (listed.length === 0) return wanted;
   const byKey = new Map(listed.map((model) => [chatGptModelKey(model.id), model.id]));
@@ -169,11 +152,6 @@ export const antigravityReportedOf = (reported: unknown): string[] =>
       ].slice(0, MAX_ANTIGRAVITY_REPORTED)
     : [];
 
-/**
- * The thinking levels `agy` offers for `model`, in ladder order: undefined
- * when the report doesn't name the model (any level may run), empty when it
- * names it without tiers (the level changes nothing).
- */
 export const antigravityModelLevels = (
   reported: readonly string[] | undefined,
   model: string,

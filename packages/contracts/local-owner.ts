@@ -1,12 +1,7 @@
-// A computer's own owner store (no account; `@stella/owner-store/local`) is reached on this computer
-// over loopback HTTP with a bearer token: the desktop host writes where, private to this user, in
-// `<Stella data dir>/local-owner/endpoint.json`, and the runtime reads it there.
-
 export const LOCAL_OWNER_DIR = "local-owner";
 export const LOCAL_OWNER_ENDPOINT_FILE = "endpoint.json";
 
 export type LocalOwnerEndpoint = {
-  /** `http://127.0.0.1:<port>`: a backend base URL (`/api/rpc/<name>`, `/owners/me/live`). */
   baseUrl: string;
   token: string;
   pid: number;

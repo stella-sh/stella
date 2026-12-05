@@ -309,7 +309,6 @@ type Clock = { h: number; m: number };
 const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-/** A cron field's values: `*`, a number or name, a range, a list, and `/step` on `*` or a range. Null when it's anything else. */
 const expandCronField = (
   field: string,
   min: number,
@@ -348,10 +347,6 @@ const expandCronField = (
   return out.size > 0 ? [...out].sort((x, y) => x - y) : null;
 };
 
-/**
- * The step a field repeats at when its runs are evenly spaced through the field's span: `*` (1), `*\/N` or a list
- * like `0,30` or `0,15,30,45`, where N divides the span. Null for anything else.
- */
 const evenStep = (field: string, span: number): number | null => {
   if (isAllOrStar(field)) return 1;
   const match = field.match(/^\*\/(\d+)$/);
@@ -370,7 +365,6 @@ const MAX_LISTED_DATES = 4;
 
 const mod = (value: number, by: number): number => ((value % by) + by) % by;
 
-/** Minutes a zone's clock is ahead of UTC at an instant; null for a zone this device can't read. */
 const zoneOffsetMinutes = (zone: string, atMs: number): number | null => {
   const wall = wallClockInZone(atMs, zone);
   if (!wall) return null;
@@ -387,19 +381,15 @@ const viewerZoneName = (): string => {
   }
 };
 
-/** How far ahead a zone pair is compared: a whole year of daylight-saving changes, from the schedule's next run. */
 const SHIFT_HORIZON_DAYS = 400;
 type ZoneShifts = {
-  /** Every value the viewer's clock is ahead of the zone, in minutes. */
   shifts: number[];
-  /** Whether the zone keeps one offset all year (no daylight-saving time of its own). */
   steady: boolean;
 };
 
 const shiftCache = new Map<string, ZoneShifts | null>();
 const SHIFT_CACHE_MAX = 64;
 
-/** The first instant in (`beforeMs`, `afterMs`] whose offset is `offsetOf(afterMs)`, to the minute. */
 const offsetChangeAt = (beforeMs: number, afterMs: number, offsetOf: (atMs: number) => number | null): number => {
   const changed = offsetOf(afterMs);
   let low = beforeMs;
@@ -412,11 +402,6 @@ const offsetChangeAt = (beforeMs: number, afterMs: number, offsetOf: (atMs: numb
   return high;
 };
 
-/**
- * Every value the viewer's clock is ahead of `zone`, in minutes, over the coming year: one value when the two
- * zones keep a fixed distance (none changes its clocks, or both change them at the same instants by the same amount),
- * several when daylight-saving time moves them apart. Null when the zone can't be read on this device.
- */
 const viewerShifts = (zone: string, fromMs: number): ZoneShifts | null => {
   const start = Math.floor(fromMs / DAY_MS) * DAY_MS;
   const key = `${zone}|${viewerZoneName()}|${viewerOffsetMinutes(start)}|${start}`;
@@ -438,7 +423,6 @@ const viewerShifts = (zone: string, fromMs: number): ZoneShifts | null => {
     const at = start + day * DAY_MS;
     const there = theirs(at);
     const here = viewerOffsetMinutes(at);
-    // Each zone's change is found to the minute, so an hour when only one of them has changed is never missed.
     if (there !== previousTheirs) {
       steady = false;
       const change = offsetChangeAt(previous, at, theirs);
@@ -463,7 +447,6 @@ const viewerShifts = (zone: string, fromMs: number): ZoneShifts | null => {
 
 type ShiftedClock = Clock & { dayDelta: number };
 
-/** A time of day moved by `offset` minutes, and how many days that carried it (−1, 0 or 1). */
 const shiftClock = ({ h, m }: Clock, offset: number): ShiftedClock => {
   const total = h * 60 + m + offset;
   const dayDelta = Math.floor(total / 1440);
@@ -483,15 +466,9 @@ const weekdayTiming = (days: Set<number>, time: string): ScheduleTiming => {
   return { kind: "days", days: ALL_DAYS.filter((day) => days.has(day)), time };
 };
 
-/** The most days a month (0–11) ever has: February keeps its 29th, which cron runs on in leap years. */
 const MONTH_MAX_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
-/** The days every year's month has: a date beyond it (February 29) does not come every year. */
 const MONTH_ALWAYS_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
-/**
- * A yearly date moved by `dayDelta` days, when it lands on the same month and day every year it runs; null when it
- * would move with the leap day (February 29, or a date that crosses the end of February).
- */
 const shiftYearlyDate = (month: number, day: number, dayDelta: number): { month: number; day: number } | null => {
   if (dayDelta === 0) return { month, day };
   if (day > MONTH_ALWAYS_DAYS[month]!) return null;
@@ -511,29 +488,20 @@ type CronFields = {
   weekdays: Set<number>;
 };
 
-/** A shape the words don't cover; the expression itself is shown. */
 const UNREADABLE: ScheduleTiming = { kind: "raw", text: "" };
 
-/**
- * A cron schedule in words, its times moved by `shift` minutes (0: in its own zone). `zone` has every distance the
- * viewer's clock keeps from the schedule's zone over the year, and `shift` is null when that isn't one fixed value:
- * then only what reads the same in any zone can be said. Null when the moved schedule can't be said exactly: a day or
- * time it names would not be one the scheduler runs on.
- */
 const describeCronFields = (cron: CronFields, shift: number | null, zone: ZoneShifts): ScheduleTiming | null => {
   const { shifts } = zone;
   const { minute, hour, dom, mon, anyDom, anyMon, weekdays } = cron;
   const allDays = weekdays.size === 7;
   const scopedDays = (dayDelta: number): number[] => ALL_DAYS.filter((day) => shiftWeekdays(weekdays, dayDelta).has(day));
 
-  // Repeating through the day: every N minutes, every N hours, every hour at :MM, or any of those between two hours.
   const minuteStep = evenStep(minute, 60);
   const hourStep = evenStep(hour, 24);
   const fixedMinute = /^\d+$/.test(minute) && Number(minute) <= 59 ? Number(minute) : null;
   if (anyDom && anyMon) {
     if (minuteStep !== null && hourStep === 1) {
       if (allDays) return { kind: "interval", unit: "minutes", count: minuteStep };
-      // The days start and end at the zone's midnight, which falls mid-day anywhere else.
       return shift === 0 ? { kind: "repeat", every: { unit: "minutes", count: minuteStep }, days: scopedDays(0) } : null;
     }
     if (fixedMinute !== null && hourStep !== null) {
@@ -542,7 +510,6 @@ const describeCronFields = (cron: CronFields, shift: number | null, zone: ZoneSh
         return shift === 0 ? { kind: "repeat", every: { unit: "hours", count: hourStep }, days: scopedDays(0) } : null;
       }
       if (hourStep === 1 && allDays) {
-        // A zone that sets its clocks back runs the repeated hour once, an hour without a run anywhere else.
         if (shift !== 0 && !zone.steady) return null;
         const minutes = new Set(shifts.map((offset) => mod(fixedMinute + offset, 60)));
         return minutes.size === 1 ? { kind: "hourlyAt", minute: [...minutes][0]! } : null;
@@ -561,7 +528,6 @@ const describeCronFields = (cron: CronFields, shift: number | null, zone: ZoneSh
         : ({ unit: "hours", count: step } as const);
       const first = shiftClock({ h: hours[0]!, m: fixedMinute ?? 0 }, shift);
       const last = shiftClock({ h: hours[hours.length - 1]!, m: fixedMinute ?? 60 - (minuteStep ?? 1) }, shift);
-      // A window that a midnight cuts in two only reads right when it runs every day.
       if (first.dayDelta !== last.dayDelta && !allDays) return null;
       return {
         kind: "repeat",
@@ -573,7 +539,6 @@ const describeCronFields = (cron: CronFields, shift: number | null, zone: ZoneSh
     }
   }
 
-  // At set times of day: one time or a short list of them.
   const minutes = expandCronField(minute, 0, 59);
   const hours = expandCronField(hour, 0, 23);
   if (!minutes || !hours || minutes.length * hours.length > MAX_LISTED_TIMES) return UNREADABLE;
@@ -584,18 +549,15 @@ const describeCronFields = (cron: CronFields, shift: number | null, zone: ZoneSh
 
   if (anyDom && anyMon) {
     if (sharedDelta !== null) return weekdayTiming(shiftWeekdays(weekdays, sharedDelta), timeList(clocks));
-    // Times a midnight splits land on different days; every day, that is still every day.
     return allDays ? { kind: "daily", time: timeList(clocks) } : null;
   }
 
-  // Monthly or yearly on set dates; a date no month has (February 30) never runs.
   const zoneDates = expandCronField(dom, 1, 31);
   if (!zoneDates || zoneDates.length > MAX_LISTED_DATES) return UNREADABLE;
   if (sharedDelta === null) return null;
   const time = timeList(clocks);
   if (anyMon) {
     if (sharedDelta === 0) return { kind: "monthly", days: zoneDates, time };
-    // Moved to another day, a date keeps its meaning only when every month has both it and where it lands.
     const moved = zoneDates.map((day) => day + sharedDelta);
     if (zoneDates.some((day) => day > 28) || moved.some((day) => day < 1 || day > 28)) return null;
     return { kind: "monthly", days: moved, time };
@@ -618,7 +580,6 @@ const describeCronFields = (cron: CronFields, shift: number | null, zone: ZoneSh
 
 const OWN_ZONE: ZoneShifts = { shifts: [0], steady: true };
 
-/** Whether two zones are one: the same name, or no difference between their clocks all year. */
 const sameAsViewer = (zone: ZoneShifts | null): boolean => zone !== null && zone.shifts.length === 1 && zone.shifts[0] === 0;
 
 const timingOfCron = (
@@ -653,7 +614,6 @@ const timingOfCron = (
   const zone = tz?.trim();
   const shifts = zone && zone !== viewerZoneName() ? viewerShifts(zone, fromInstant(nowMs, nextRunAtMs)) : OWN_ZONE;
   if (!zone || shifts === null || sameAsViewer(shifts)) return ownWords();
-  // In the viewer's own clock when every run lands where the words say; else in the schedule's zone, named.
   const converted = describeCronFields(cron, shifts.shifts.length === 1 ? shifts.shifts[0]! : null, shifts);
   if (converted && converted.kind !== "raw") return converted;
   return { ...ownWords(), zone };
@@ -662,7 +622,6 @@ const timingOfCron = (
 const fromInstant = (nowMs: number, nextRunAtMs: number | undefined): number =>
   nextRunAtMs !== undefined && Number.isFinite(nextRunAtMs) && !isEventIdle(nextRunAtMs) ? Math.min(nowMs, nextRunAtMs) : nowMs;
 
-/** A raw expression names its zone whenever that zone's clock differs from the viewer's at any time of year. */
 const withZone = (timing: ScheduleTiming, tz: string | undefined, nowMs: number, nextRunAtMs: number | undefined): ScheduleTiming => {
   const zone = tz?.trim();
   if (!zone || zone === viewerZoneName()) return timing;
@@ -677,7 +636,6 @@ const withZone = (timing: ScheduleTiming, tz: string | undefined, nowMs: number,
   return timingOfCron(schedule.expr, schedule.tz || options.zone, options.nextRunAtMs, options.nowMs);
 };
 
-/** A schedule's or an event watch's timing: an event watch reads as its trigger, never as its placeholder clock. */
 export const describeTriggerTiming = (
   trigger: { schedule?: LocalCronSchedule | null; on?: ScheduleEventSource },
   options: { nextRunAtMs?: number; zone?: string; nowMs: number },
@@ -688,19 +646,16 @@ export const describeTriggerTiming = (
 
 const RUN_ERROR_SUMMARY_CHARS = 160;
 const RUN_STATUS_LINE = /^(?:exit -?\d+|script timed out after \d+ms)$/;
-// `TypeError: …`, an errno (`ENOENT: …`), or an error/fatal/panic prefix; case-sensitive so ordinary words
-// (`Executing check`) never read as an error code.
 const RUN_ERROR_LINE = /^(?:[A-Z]\w*(?:Error|Exception)\b|E[A-Z0-9]{2,}:|(?:error|Error|ERROR|fatal|Fatal|FATAL|panic|PANIC)\b)/;
 const RUN_NOISE_LINE = [
-  /^\d+\s*\|/, // a code frame line: `10 |   const pid = …`
-  /^[\s^~]+$/, // the caret under a code frame
-  /^at\s/, // a stack frame
-  /^Bun v\d/, // Bun's version footer
+  /^\d+\s*\|/,
+  /^[\s^~]+$/,
+  /^at\s/,
+  /^Bun v\d/,
   /^Traceback \(most recent call last\)/,
-  /^(?:\.\.\.|…)/, // where a long output was cut
+  /^(?:\.\.\.|…)/,
 ];
 
-/** A run error's lines that aren't code: not indented, not a code frame, stack frame, footer or cut mark. */
 const plainRunErrorLines = (raw: string): string[] =>
   raw
     .split(/\r?\n/)
@@ -708,10 +663,6 @@ const plainRunErrorLines = (raw: string): string[] =>
     .map((line) => line.trim())
     .filter((line) => !RUN_NOISE_LINE.some((noise) => noise.test(line)));
 
-/**
- * The line of a run's raw error that names the error (`TypeError: …`, `ENOENT: …`, `error: …`), if one does: the
- * last one, since a script's fatal error comes after anything it logged and after any error it was handling.
- */
 export const runErrorCauseLine = (raw: string): string | undefined => {
   const lines = plainRunErrorLines(raw);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -721,11 +672,6 @@ export const runErrorCauseLine = (raw: string): string | undefined => {
   return undefined;
 };
 
-/**
- * One short line for a failed run's raw error (a script's exit status, stderr, a stack trace or a
- * code frame): the line that names the error, else the first line that isn't code, else the exit
- * status. The raw error stays for whoever opens its details.
- */
 export const summarizeRunError = (raw: string): string => {
   const plain = plainRunErrorLines(raw);
   const line =

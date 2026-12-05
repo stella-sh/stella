@@ -30,13 +30,11 @@ const settle = (): number => {
  */
 export const steadyNow = (): number => settle();
 
-/** How long ago a saved device-clock timestamp was; one from the future was written by a wrong clock and counts as expired. */
 export const savedAgeMs = (savedAt: number, now = Date.now()): number => {
   const age = now - savedAt;
   return age < -TOLERATED_SKEW_MS ? Number.POSITIVE_INFINITY : Math.max(0, age);
 };
 
-/** How long until a saved device-clock due time; one further off than `longestMs` was written by a wrong clock and is due now. */
 export const savedWaitMs = (dueAt: number, longestMs: number, now = Date.now()): number => {
   const wait = dueAt - now;
   return wait > longestMs + TOLERATED_SKEW_MS ? 0 : Math.max(0, wait);

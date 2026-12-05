@@ -20,10 +20,6 @@ export const pickedModelDefaultReasoningEffort = (
     ? "low"
     : DEFAULT_REASONING_EFFORT;
 
-/**
- * The effort after picking another model: one still at the left model's
- * starting effort moves to the picked model's, one the user changed stays.
- */
 export const reasoningEffortAfterModelPick = (
   current: ReasoningEffortLevel | undefined,
   fromModelId: string | undefined,
@@ -77,12 +73,6 @@ export const nearestReasoningEffortLevel = <T extends ReasoningEffortLevel>(
   return nearest;
 };
 
-/**
- * The level a run really takes when `requested` is asked of a model that offers
- * only `supported`: the nearest it offers, ties going up. Every route maps this
- * way, and pickers show it, so the level shown is the level that runs. Unknown
- * support (`undefined`) runs as asked.
- */
 export const reasoningEffortRunsAt = (
   requested: ReasoningEffortLevel,
   supported: readonly ReasoningEffortLevel[] | undefined,
@@ -91,7 +81,6 @@ export const reasoningEffortRunsAt = (
     ? (nearestReasoningEffortLevel(requested, supported) ?? requested)
     : requested;
 
-/** `levels` in ladder order, without repeats or unknown names. */
 export const reasoningEffortLadder = (
   levels: readonly unknown[],
 ): ReasoningEffortLevel[] =>

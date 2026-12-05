@@ -23,7 +23,6 @@ export type JournalIndex = {
 
 const EMPTY: readonly JournalRecord[] = [];
 
-/** A window's length and end records: enough to tell an array that grew or shrank in place from the one it was. */
 export type JournalWindowStamp = {
   readonly length: number;
   readonly first: JournalRecord | undefined;
@@ -71,7 +70,6 @@ const sameRecords = (
 class Index implements JournalIndex {
   readonly records: readonly JournalRecord[];
   readonly turns: readonly JournalTurn[];
-  /** The window's records as indexed: a caller that edits `records` in place leaves these behind. */
   readonly stamp: JournalWindowStamp;
   private byId: Map<string, JournalTurn> | null;
   private readonly views = new Map<JournalView, readonly JournalRecord[]>();
@@ -327,17 +325,12 @@ const mergeBySeq = (
   return merged;
 };
 
-/**
- * The index of `records`, built from `previous` (the index of an earlier window of the same conversation) where it
- * can be: unchanged turns keep their objects and memos. `previous` is used up: keep only the result.
- */
 export const nextJournalIndex = (
   previous: JournalIndex | null,
   records: readonly JournalRecord[],
 ): JournalIndex => {
   const prior = previous instanceof Index ? previous : null;
   if (!prior) return previous?.records === records ? previous : build(records, null);
-  // An array edited in place no longer holds what the index was built from: rebuild, keeping unchanged turns.
   if (!sameJournalWindow(prior.stamp, prior.records)) return build(records, prior);
   if (prior.records === records) return prior;
   return derive(prior, records) ?? build(records, prior);

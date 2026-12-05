@@ -79,7 +79,6 @@ export const chatGptAuthorizeUrl = (args: {
   return `${args.authorizationEndpoint ?? CHATGPT_SIWC.authorizeUrl}?${formEncode(params)}`;
 };
 
-/** Identifies a refused generation to the credential broker without sending the bearer in its request. */
 export const chatGptAccessFingerprint = async (access: string): Promise<string> => {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(access));
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -99,11 +98,6 @@ export class ChatGptError extends Error {
 
 export const CHATGPT_USAGE_LIMIT_CODE = "subscription_sharing_usage_limit_exceeded";
 
-/**
- * Appended to the error of a turn that ran on a ChatGPT plan (at the end, so
- * patterns anchored at the start of the provider's text still match), so the
- * app can name ChatGPT and record where the error came from.
- */
 export const CHATGPT_PLAN_ERROR_MARK = "[chatgpt/plan]";
 
 /** Only a refused credential justifies replay. Rate limits and permissions can also mention an "API key". */
@@ -126,7 +120,6 @@ export const chatGptRefusedSignIn = (message: string): boolean => {
 export const chatGptBareBadRequest = (message: string): boolean =>
   /\bapi error \(400\): \{"message":"bad request","type":null,"code":null(?:,"param":null)?\}/.test(message.toLowerCase());
 
-/** When an access token says it runs out (its `exp`), in milliseconds, or undefined when it doesn't say. */
 export const chatGptAccessExpiry = (access: string): number | undefined => {
   try {
     const payload = access.split(".")[1] ?? "";
@@ -138,10 +131,8 @@ export const chatGptAccessExpiry = (access: string): number | undefined => {
   }
 };
 
-/** A turn on a ChatGPT pick when this computer's ChatGPT sign-in ended (ChatGPT refused to renew it). */
 export const CHATGPT_SIGN_IN_ENDED_ERROR = `Your ChatGPT sign-in on this computer has ended. Sign in to ChatGPT again in Settings › AI plans, or choose another model. ${CHATGPT_PLAN_ERROR_MARK}`;
 
-/** A turn on a ChatGPT pick when this computer is signed in but couldn't renew the sign-in just now. */
 export const CHATGPT_RENEWAL_FAILED_ERROR = `Couldn't renew this computer's ChatGPT sign-in just now. Check the connection and try again. ${CHATGPT_PLAN_ERROR_MARK}`;
 export const CHATGPT_USAGE_UNAVAILABLE_CODE = "subscription_sharing_usage_unavailable";
 

@@ -1,8 +1,3 @@
-// What a running task is doing, in a few words, read off its own calls: no model, no call of its own.
-// Each model response gives one line: the words it wrote before its tool calls, else a description
-// the call already carries (a shell command's `description`, a code cell's opening comment), else
-// what the call itself does ("Reading notes.md", "Searching the web for ferry times").
-
 import { plainLine, type TraceUpdate } from "./backend/activity.js";
 
 export const TASK_LINE_MAX = 90;
@@ -32,10 +27,6 @@ const hostOf = (url: string): string | undefined => {
 
 const quoted = (text: string, max = 48): string => `“${clip(text.replace(/\s+/gu, " "), max)}”`;
 
-/**
- * The first sentence of what the model wrote before its calls, when it reads as a status: a short
- * line, not a paragraph, a list or code.
- */
 export const preambleLine = (text: string | undefined): string | undefined => {
   if (!text) return undefined;
   const flat = plainLine(text);
@@ -45,8 +36,6 @@ export const preambleLine = (text: string | undefined): string | undefined => {
   if (line.length < 6 || line.length > 160) return line.length > 160 ? clip(line) : undefined;
   return clip(line);
 };
-
-// ---------------------------------------------------------------- shell commands
 
 const BUILD_TOOLS = new Set(["cargo", "make", "cmake", "ninja", "gradle", "gradlew", "xcodebuild", "swift", "go", "dotnet", "mvn", "tsc", "vite", "webpack", "esbuild"]);
 const PACKAGE_RUNNERS = new Set(["bun", "npm", "pnpm", "yarn", "npx", "bunx", "uv", "uvx", "pip", "pip3", "poetry"]);
@@ -120,14 +109,12 @@ const SHELL_WORDS: Record<string, string> = {
 const READ_COMMANDS = new Set(["cat", "head", "tail", "less", "wc", "bat", "file", "stat"]);
 const RUN_FILES = /\.(?:py|ts|tsx|mjs|cjs|js|sh|rb|swift|go)$/u;
 
-/** A command's words, quotes taken off: `grep -n "a b" x` is grep, -n, a b, x. */
 const shellWords = (text: string): string[] => {
   const words: string[] = [];
   for (const match of text.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/gu)) words.push(match[1] ?? match[2] ?? match[3]!);
   return words;
 };
 
-/** The words of a command's first real step: no `cd … &&`, env assignments, sudo, timeouts. */
 const commandWords = (command: string): string[] => {
   const parts = command
     .replace(/\\\n/gu, " ")
@@ -145,7 +132,6 @@ const commandWords = (command: string): string[] => {
   return [];
 };
 
-/** A shell command as a few words: "Building", "Pushing", "Reading notes.md". */
 export const shellLine = (command: string, depth = 0): string | undefined => {
   const words = commandWords(command);
   const program = words[0] ? baseName(words[0].replace(/^["'(]+|["')]+$/gu, "")) : undefined;
@@ -156,7 +142,6 @@ export const shellLine = (command: string, depth = 0): string | undefined => {
     return GIT_WORDS[sub] ?? "Working in git";
   }
   if (program === "ssh") {
-    // The first word that is neither an option nor an option's value (`-i key`, `-p 22`).
     let at = 1;
     while (at < words.length && words[at]!.startsWith("-")) at += /^-[iplFJLRDbcEeOoQSWwBm]$/u.test(words[at]!) ? 2 : 1;
     const host = words[at]?.replace(/^.*@/u, "");
@@ -210,8 +195,6 @@ export const shellLine = (command: string, depth = 0): string | undefined => {
   return `Running ${clip(program, 32)}`;
 };
 
-// ---------------------------------------------------------------- tool calls
-
 const toolKey = (name: string): string =>
   name
     .replace(/^mcp__.+?__/u, "")
@@ -241,7 +224,6 @@ const FIXED: Record<string, string> = {
   history: "Looking back through history",
 };
 
-/** What one call does, in a few words. */
 export const callLine = (name: string, rawArgs?: unknown): string | undefined => {
   const args = asRecord(rawArgs);
   const own = str(args.description) ?? str(args.toolSummary) ?? str(args.activeForm);
@@ -320,9 +302,6 @@ export const callLine = (name: string, rawArgs?: unknown): string | undefined =>
   return FIXED[key] ?? undefined;
 };
 
-// ---------------------------------------------------------------- code cells
-
-/** A cell's opening `//` comment, when it says what the cell is for. */
 const leadingComment = (code: string): string | undefined => {
   for (const raw of code.split("\n")) {
     const line = raw.trim();
@@ -334,7 +313,6 @@ const leadingComment = (code: string): string | undefined => {
   return undefined;
 };
 
-/** A call made inside the cell: `tools.web({ query })`, `sh\`git push\``, `browser.…`. */
 const CELL_CALLS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray, code: string) => string | undefined]> = [
   [/\btools\.(?!steps\b|Read\b|\$)(\w+)\s*\(\s*(\{[^]*?\})\s*\)/u, (m) => callLine(m[1]!, looseArgs(m[2]!))],
   [/\btools\.Read\s*\(\s*\{\s*file_path\s*:\s*['"`]([^'"`]+)['"`]/u, (m) => callLine("Read", { file_path: m[1] })],
@@ -348,7 +326,6 @@ const CELL_CALLS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray, code:
   [/\bfs\s*\.\s*writeFileSync\s*\(\s*['"`]([^'"`]+)['"`]/u, (m) => `Writing ${baseName(m[1]!)}`],
 ];
 
-/** Plain string fields of a literal object the cell passes a tool, enough to name what it does. */
 const looseArgs = (literal: string): Record<string, string | boolean> => {
   const out: Record<string, string | boolean> = {};
   for (const m of literal.matchAll(/(\w+)\s*:\s*(?:(['"`])((?:\\.|(?!\2)[^\\])*)\2|(true|false))/gu)) {
@@ -370,10 +347,6 @@ export const codeLine = (code: string): string | undefined => {
   return best?.line;
 };
 
-/**
- * One model response as a line: its own words before its calls, else its first call that says
- * something. Undefined when nothing in it does, so the line before stands.
- */
 export const responseLine = (text: string | undefined, calls: readonly Call[]): TaskLine | undefined => {
   if (calls.length === 0) return undefined;
   const said = preambleLine(text);
@@ -389,10 +362,6 @@ export const responseLine = (text: string | undefined, calls: readonly Call[]): 
   return first;
 };
 
-/**
- * A line and whether it names what the task works on (its own words, a file, a site, a search) or
- * only the kind of action ("Searching"): the second never covers the first for long.
- */
 export type TaskLine = { text: string; named: boolean };
 
 const NAMES_SOMETHING = /[“.:]|\b(?:on|for|from)\s\S/u;
@@ -401,18 +370,10 @@ const ownWords = (call: Call): string | undefined => {
   const args = asRecord(call.args);
   return str(args.description) ?? str(args.toolSummary) ?? str(args.activeForm) ?? (typeof args.code === "string" ? leadingComment(args.code) : undefined);
 };
-// ---------------------------------------------------------------- a task's tracer
 
-/** How often a host sends a task's trace at most: the strip's slots are 20 seconds. */
 export const TRACE_SEND_MS = 10_000;
-/** How long a line that names what the task works on holds against one that only says the kind of action. */
 const NAMED_HOLD_MS = 60_000;
 
-/**
- * Follows one task's model responses and hands `send` its newest line and its actions' times, at
- * most every `TRACE_SEND_MS` (the first at once). It never holds up the task: sending is the host's,
- * fire and forget.
- */
 export const createTaskTracer = (send: (update: TraceUpdate) => void, sendEveryMs = TRACE_SEND_MS) => {
   let line: TaskLine | undefined;
   let lineAt = 0;
@@ -430,7 +391,6 @@ export const createTaskTracer = (send: (update: TraceUpdate) => void, sendEveryM
     send(update);
   };
   return {
-    /** One model response: what it wrote before its calls, and the calls. */
     response(text: string | undefined, calls: readonly Call[], now = Date.now()): void {
       if (calls.length === 0) return;
       for (let i = 0; i < calls.length; i += 1) times.push(now);
@@ -448,7 +408,6 @@ export const createTaskTracer = (send: (update: TraceUpdate) => void, sendEveryM
         (timer as { unref?: () => void }).unref?.();
       }
     },
-    /** Sends what is waiting now (the task's turn ended). */
     flush(): void {
       if (timer) clearTimeout(timer);
       flush();

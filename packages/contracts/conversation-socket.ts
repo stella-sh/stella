@@ -77,7 +77,6 @@ export type ConversationSocketOptions = {
   baseUrl: string;
   socketBaseUrl?: () => string | null | undefined;
   getToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>;
-  /** Opens the stream some other way than the cloud's WebSocket (a computer over the device link). */
   channel?: ConversationChannelOpener;
   onEvent: (event: ConversationSocketEvent) => void;
   isActive?: () => boolean;
@@ -139,10 +138,6 @@ class BackfillBudget {
   private tokens = RATE_BACKFILL_PER_MIN;
   private refilledAt = steadyNow();
 
-  /**
-   * Follows what the server says it allows a minute. The server counts frames in fixed
-   * one-minute windows, so a full bucket plus a minute of refill stays within its limit.
-   */
   configure(serverPerMin: number | undefined): void {
     if (serverPerMin === undefined || serverPerMin <= RATE_BACKFILL_PER_MIN) {
       this.perMin = RATE_BACKFILL_PER_MIN;
@@ -207,7 +202,6 @@ export class ConversationSocket {
       records: JournalRecord[];
     }
   >();
-  /** Older pages asked for on a connection that closed before they came: asked again once the next one is ready. */
   private interruptedOlder: Array<{
     fromSeq: number;
     toSeq: number;
@@ -588,10 +582,6 @@ export class ConversationSocket {
     if (!this.stopped) void this.connect();
   }
 
-  /**
-   * What a connection held ends with it, however it ended: what it buffered goes, and the older
-   * pages it was asked for are asked again once the next one is ready.
-   */
   private connectionEnded(): void {
     this.clearTimers();
     this.gapPending = false;
@@ -740,10 +730,6 @@ export class ConversationSocket {
     this.armResumeGrace();
   }
 
-  /**
-   * An older page asked for just before the connection dropped is asked for again on the new one
-   * (a fresh server window), instead of leaving its reader waiting out the timeout.
-   */
   private resumeInterruptedOlder(): void {
     const interrupted = this.interruptedOlder;
     this.interruptedOlder = [];
@@ -788,7 +774,6 @@ export class ConversationSocket {
           : Math.max(this.floorSeq, this.headSeq - INITIAL_WINDOW_RECORDS + 1);
       const toSeq = Math.min(this.headSeq, fromSeq + MAX_RESUME_RECORDS - 1);
       if (toSeq < fromSeq) return;
-      // Out of budget: asked again once it refills, rather than never.
       if (!this.budget.take(0)) {
         this.armResumeGrace();
         return;
@@ -896,14 +881,6 @@ export class ConversationSocket {
     }
   }
 
-  /**
-   * After a gap page settles (even one that brought only records already held), the stream is
-   * checked against what it holds: records still buffered past a hole ask for the earliest hole at
-   * once; otherwise, still behind the head the server announced with nothing asked for and no resume
-   * timer due, the next page is asked for from the records actually held. Otherwise a gap that opened
-   * while this page was pending, a resume timer that fired meanwhile, and a page of duplicates would
-   * each leave the rest unasked for until another record or reconnect.
-   */
   private continueToHead(): void {
     if (this.gapPending) return;
     if (this.ahead.size) {
@@ -913,7 +890,6 @@ export class ConversationSocket {
     if (this.resumeTimer) return;
     if (this.headSeq < 0 || this.lastSeq < 0 || this.lastSeq >= this.headSeq) return;
     if (this.requestGap(this.headSeq)) return;
-    // Out of backfill budget for now: the resume timer asks again.
     this.armResumeGrace();
   }
 
@@ -979,7 +955,6 @@ export class ConversationSocket {
     this.armResumeGrace();
   }
 
-  /** The hole before the earliest record still buffered, asked for unless a page is already on its way. */
   private requestEarliestGap(): boolean {
     if (!this.ahead.size) return true;
     return this.requestGap(Math.min(...this.ahead.keys()) - 1);

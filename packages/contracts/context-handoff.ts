@@ -77,10 +77,6 @@ const elapsedText = (ms: number): string => {
   return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
 };
 
-/**
- * The one-line live gauge appended to a task's tool results: how full its context is and how long its run has gone.
- * It rides on the newest tool result, so the cached prefix (system prompt and earlier messages) never changes.
- */
 export const contextGaugeLine = (args: { tokens: number; window?: number; elapsedMs?: number }): string | undefined => {
   if (!(args.tokens > 0)) return undefined;
   const parts =
@@ -99,11 +95,6 @@ const NOTES_REQUEST_MARK = "Stella is handing your work to a fresh context in th
 
 export const isContextHandoffNotesRequest = (text: string): boolean => text.includes(NOTES_REQUEST_MARK);
 
-/**
- * The request a background handoff appends to the context as it stood before the latest step, so the notes are written
- * on the same cached prefix the conversation's own requests use. The conversation carries on meanwhile; from that step
- * on it stays in the fresh context as it happened.
- */
 export const contextHandoffNotesRequest = (args: { tokens: number; threshold: number; agent: boolean }): string => {
   const step = Math.max(1, Math.floor(args.threshold * NUDGE_STEP_FRACTION));
   const shown = Math.floor(args.tokens / step) * step;

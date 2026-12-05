@@ -7,10 +7,6 @@ import {
   type ScheduleEventSource,
 } from "./schedule-triggers.js";
 
-/**
- * A schedule's timing, in the viewer's clock unless `zone` is set: a cron schedule whose runs can't all be said in the
- * viewer's clock (its zone moves its clocks on other dates) is said in its own zone, named.
- */
 export type ScheduleTiming = ScheduleTimingWords & { zone?: string };
 
 type ScheduleTimingWords =
@@ -22,10 +18,8 @@ type ScheduleTimingWords =
   | { kind: "days"; days: number[]; time: string }
   | { kind: "interval"; unit: "minutes" | "hours" | "days"; count: number }
   | { kind: "hourlyAt"; minute: number }
-  /** Every N minutes or hours, optionally only between two times of day and on some weekdays. */
   | { kind: "repeat"; every: { unit: "minutes" | "hours"; count: number }; from?: string; to?: string; days?: number[] }
   | { kind: "monthly"; days: number[]; time: string }
-  /** month is 0–11. */
   | { kind: "yearly"; dates: Array<{ month: number; day: number }>; time: string }
   | { kind: "raw"; text: string }
   | { kind: "event"; on: ScheduleEventSource };
@@ -43,7 +37,6 @@ export type ScheduleNoticeCard = {
   kind: ScheduleNoticeKind;
   name: string;
   schedule?: LocalCronSchedule;
-  /** An event watch's trigger; its card has no `schedule` or `nextRunAt`. */
   on?: ScheduleEventSource;
   zone?: string;
   nextRunAt?: number;
@@ -181,7 +174,6 @@ const joinList = (locale: string, items: string[]): string => {
   }
 };
 
-/** A set of weekdays in short names: a run of three or more reads as a range (Mon–Fri), anything else as a list. */
 const weekdaySpan = (locale: string, days: readonly number[]): string => {
   const set = new Set(days);
   const starts = [0, 1, 2, 3, 4, 5, 6].filter((day) => set.has(day) && !set.has((day + 6) % 7));
@@ -192,12 +184,10 @@ const weekdaySpan = (locale: string, days: readonly number[]): string => {
   return [0, 1, 2, 3, 4, 5, 6].filter((day) => set.has(day)).map((day) => weekdayName(locale, day, "short")).join(", ");
 };
 
-/** The most days each month (0–11) has, February's 29th included (2024 is a leap year). */
 const MONTH_MAX_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
 const monthDate = (locale: string, month: number, day: number): string => {
   const fallback = `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month] ?? ""} ${day}`;
-  // A date its month never has stays as written, not rolled into the next month (February 31 is not March 2).
   if (!Number.isInteger(day) || day < 1 || day > (MONTH_MAX_DAYS[month] ?? 0)) return fallback;
   try {
     return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).format(
@@ -210,7 +200,6 @@ const monthDate = (locale: string, month: number, day: number): string => {
 
 const UTC_NAMES = new Set(["UTC", "ETC/UTC", "ETC/UCT", "UCT", "GMT", "ETC/GMT", "ETC/GMT0", "GMT0", "ETC/ZULU", "ZULU", "Z", "ETC/UNIVERSAL", "UNIVERSAL"]);
 
-/** A zone's everyday name in the app's language (Eastern Time, heure : Royaume-Uni); UTC as UTC; else its id. */
 const zoneName = (locale: string, zone: string): string => {
   if (UTC_NAMES.has(zone.toUpperCase())) return "UTC";
   try {

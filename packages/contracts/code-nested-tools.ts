@@ -1,9 +1,5 @@
 import type { JournalMessageRecord, JournalRecord } from "./conversation-protocol";
 
-/**
- * Tools the orchestrator reaches only inside `code`, as `tools.<name>(...)`: listed in code's catalog, never offered as
- * tools of their own. Tasks keep them as their own tools.
- */
 export const ORCHESTRATOR_CODE_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "ask_user",
   "drive",
@@ -14,26 +10,18 @@ export const ORCHESTRATOR_CODE_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "view",
 ]);
 
-/** Tools whose call the chat shows (an image, a canvas, a view). A call to one inside `code` shows as its own call. */
 export const CHAT_SHOWN_TOOLS: ReadonlySet<string> = new Set(["html", "image_gen", "video_gen", "view"]);
 
 const CODE_TOOL_NAMES: ReadonlySet<string> = new Set(["code", "node_repl"]);
 
-/** The arguments a chat-shown call keeps: all but an `html` call's document, which the chat reads from the saved file. */
 export const shownCallArgs = (toolName: string, args: Record<string, unknown>): Record<string, unknown> => {
   if (toolName !== "html") return args;
   const { html: _html, ...rest } = args;
   return rest;
 };
 
-/**
- * The details key under which a chat-shown tool gives the arguments the chat should record for its call, when
- * they differ from what was passed: a `view` Stella shows by its slug alone records the source it showed, so
- * every device runs the view from her reply. It never stays in the recorded details.
- */
 export const SHOWN_ARGS_KEY = "shownArgs";
 
-/** The arguments and details the chat records for a chat-shown call (see `SHOWN_ARGS_KEY`). */
 export const shownCallParts = (
   toolName: string,
   args: Record<string, unknown>,
@@ -46,7 +34,6 @@ export const shownCallParts = (
   return { args: shownCallArgs(toolName, given ?? args), details: rest };
 };
 
-/** A chat-shown call made inside one `code` call, carried in that call's result details under `shownCalls`. */
 export type CodeShownCall = {
   id: string;
   toolName: string;
@@ -73,7 +60,6 @@ const parseShownCall = (value: unknown): CodeShownCall | undefined => {
   };
 };
 
-/** The chat-shown calls a `code` call's result details carry; none for any other tool. */
 export const codeShownCalls = (toolName: unknown, details: unknown): CodeShownCall[] => {
   if (typeof toolName !== "string" || !CODE_TOOL_NAMES.has(toolName)) return [];
   const calls = asRecord(details)?.shownCalls;
@@ -107,7 +93,6 @@ const shownResultRecords = new WeakMap<
   { shown: readonly CodeShownCall[]; records: readonly JournalMessageRecord[] }
 >();
 
-/** The `code` call's assistant message with its chat-shown calls added, the same object for the same calls. */
 const withShownToolCalls = (
   record: JournalMessageRecord,
   content: readonly unknown[],
@@ -129,7 +114,6 @@ const withShownToolCalls = (
   return rewritten;
 };
 
-/** The tool results written out for a `code` result's chat-shown calls, the same objects for the same calls. */
 const shownToolResults = (
   record: JournalMessageRecord,
   codeCallId: string,
@@ -155,12 +139,6 @@ const shownToolResults = (
   return records;
 };
 
-/**
- * Journal records with each chat-shown call made inside `code` written out as its own call: a tool call on the
- * assistant message that made the `code` call (after its other calls) and a tool result right after the `code`
- * result, marked with `shownIn` (the `code` call's id). Every projection then shows it as it shows a direct call.
- * A record written out again for the same calls is the same object, so projections can keep what they made of it.
- */
 export const withCodeShownCalls = (records: readonly JournalRecord[]): JournalRecord[] => {
   const byCodeCall = new Map<string, readonly CodeShownCall[]>();
   for (const record of records) {

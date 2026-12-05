@@ -1,15 +1,5 @@
-/**
- * Stella updating itself on a computer, as the orchestrator learns it: the desktop host records each change it puts
- * into its own checkout (a draft, a published version, another computer's change, an Undo, or a move made outside an
- * update, such as the launcher going back from a version that didn't start) in `<data>/state/stella-updates.json`,
- * and the runtime hands each one to the orchestrator once, with the next message it gets anyway (never a turn of its
- * own): inside that input on this computer, or as a hidden note in the conversation when its turns run elsewhere.
- */
-
 export const STELLA_UPDATES_FILE = "stella-updates.json";
-/** Beside it, the runtime's record of the conversations whose turns run elsewhere that were already given a note. */
 export const STELLA_UPDATES_NOTED_FILE = "stella-updates-noted.json";
-/** An update older than this is no longer news: it is neither kept nor told. */
 export const STELLA_UPDATE_NEWS_MS = 7 * 24 * 60 * 60_000;
 export const STELLA_UPDATES_KEPT = 20;
 
@@ -17,41 +7,28 @@ export const STELLA_UPDATED_HEADER = "[Stella updated]";
 
 export type StellaUpdateKind = "draft" | "version" | "change" | "undo" | "moved";
 
-/** How it went in: without any restart, by refreshing Stella's runtime (the part tasks run in), or by restarting Stella. */
 export type StellaUpdateTook = "in-place" | "runtime" | "relaunch";
 
 export type AppliedStellaUpdate = {
   id: string;
-  /** When it went in (wall clock), or for `moved`, when Stella first saw it running. */
   at: number;
   from: string;
   to: string;
   kind: StellaUpdateKind;
-  /** Nobody pressed Update for it: an automatic update, or an interface-only draft adding itself. */
   automatic?: true;
-  /** The draft's name (`draft/<name>`). */
   draft?: string;
-  /** What its commits say: a draft's own commits, or for an Undo, the change it took back. */
   subjects?: string[];
-  /** The published version it brings, and that version's release number when it carries one. */
   version?: string;
   release?: number;
-  /** The other computer a change was made on. */
   device?: string;
   took?: StellaUpdateTook;
-  /** `moved` only: the version the launcher went back from because it did not start. */
   wentBackFrom?: string;
-  /**
-   * For `took: "runtime"`: whether Stella's runtime already runs the change (`running`) or still runs the code
-   * before it until its next restart (`pending`). Left out, the reader judges it by when its own runtime started.
-   */
   runtime?: StellaUpdateRuntime;
 };
 
 export type StellaUpdateRuntime = "pending" | "running";
 
 export type StellaUpdatesFile = {
-  /** The commit Stella last ran here, as the host last recorded it. */
   running?: string;
   updates: AppliedStellaUpdate[];
 };
@@ -101,7 +78,6 @@ const readUpdate = (value: unknown): AppliedStellaUpdate | null => {
   };
 };
 
-/** The file as saved, damaged or missing parts left out. */
 export const readStellaUpdatesFile = (value: unknown): StellaUpdatesFile => {
   if (!isRecord(value)) return { updates: [] };
   const updates = Array.isArray(value.updates)
@@ -113,7 +89,6 @@ export const readStellaUpdatesFile = (value: unknown): StellaUpdatesFile => {
   };
 };
 
-/** The updates still news at `now`, oldest first. */
 export const newsStellaUpdates = (file: StellaUpdatesFile, now: number): AppliedStellaUpdate[] =>
   file.updates.filter((update) => now - update.at < STELLA_UPDATE_NEWS_MS).sort((a, b) => a.at - b.at);
 
@@ -129,10 +104,6 @@ const TOOK_TEXT: Record<StellaUpdateTook, string> = {
 const RUNTIME_PENDING_TEXT =
   "Its part in Stella's runtime (where you and your tasks run) isn't running yet: the runtime still runs the code from before it until it next restarts.";
 
-/**
- * The note the orchestrator gets: what changed in Stella on `computer`, and when. `highlights` are the release's own
- * notes, when the reader knows them.
- */
 export const stellaUpdateNoteText = (
   update: AppliedStellaUpdate,
   computer: { name: string; deviceId?: string },
@@ -179,6 +150,5 @@ export const stellaUpdateNoteText = (
   return lines.join("\n");
 };
 
-/** Whether `text` already carries the note for `update` (any computer's wording of it carries its header and time). */
 export const carriesStellaUpdateNote = (text: string, update: AppliedStellaUpdate): boolean =>
   text.includes(STELLA_UPDATED_HEADER) && text.includes(new Date(update.at).toISOString());

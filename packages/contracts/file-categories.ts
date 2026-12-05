@@ -1,30 +1,7 @@
-/**
- * What kind of file something is, for the Files pages (desktop, web and phone).
- *
- * Files lists every file Stella made or keeps, but the list you land on shows
- * only the ones a person opens: pictures, video, audio, documents (PDF, Office,
- * Markdown, plain notes, spreadsheets) and pages. Code, data dumps, logs,
- * archives, programs and anything we can't name stay out of that list; they are
- * still under their Code / Other filter, inside their folder, and in search.
- * Nothing here hides a file from the Drive itself or from the agents' drive tool.
- *
- * The split is an allow-list: a file is everyday only when its name or content
- * type says it is one of the everyday kinds, so a new archive or binary format
- * never lands in the list by default.
- *
- * 3D models are everyday too, though they sit under Other (there is no 3D filter).
- *
- * Plain text (`.txt`) is a document, except when it is machine output: a name
- * that says log/stdout/stderr/trace/dump/crash, or a `.txt` sitting in a folder
- * with code, logs or programs (a proof folder's `launch.txt` beside its `.log`).
- */
-
 export type FileCategory = "images" | "videos" | "audio" | "documents" | "pages" | "code" | "other";
 
-/** The filter tabs' order (the phone adds its own "views" in front). */
 export const FILE_CATEGORIES: readonly FileCategory[] = ["images", "videos", "audio", "documents", "pages", "code", "other"];
 
-/** Finer than the category: what decides it, and what counts as machine output. */
 type FileNature = "image" | "video" | "audio" | "document" | "text" | "page" | "model" | "code" | "data" | "log" | "archive" | "program";
 
 const NATURES: Record<string, FileNature> = {};
@@ -62,7 +39,6 @@ const CATEGORY: Record<FileNature, FileCategory> = {
   program: "other",
 };
 
-/** Natures that mark a folder as somewhere a program wrote, not a person. */
 const MACHINE_NATURES = new Set<FileNature>(["code", "log", "program"]);
 
 const EVERYDAY = new Set<FileCategory>(["images", "videos", "audio", "documents", "pages"]);
@@ -71,12 +47,10 @@ const EVERYDAY_NATURES = new Set<FileNature>(["image", "video", "audio", "docume
 const LOG_NAME = /(?:^|[\s._-])(?:logs?|stdout|stderr|trace|traces|dump|crash|core|debug)(?:[\s._-]|$)/iu;
 
 const baseName = (path: string): string => {
-  // A file name, not a URL: "#" and "?" are ordinary characters in it.
   const clean = path.replace(/\\/gu, "/");
   return clean.slice(clean.lastIndexOf("/") + 1);
 };
 
-/** A file name's extension, lower case, without its dot ("" when it has none). */
 export const fileExtensionOf = (name: string): string => /\.([A-Za-z0-9]{1,12})$/u.exec(baseName(name))?.[1]?.toLowerCase() ?? "";
 
 const SPECIAL_NAMES: Record<string, FileNature> = {
@@ -119,33 +93,23 @@ const natureOf = (name: string, contentType?: string | null): FileNature | null 
   return natureOfContentType(contentType);
 };
 
-/** The category a file's own name or content type gives it, or null when neither says (the caller's fallback decides). */
 export const fileCategoryOf = (name: string, contentType?: string | null): FileCategory | null => {
   const nature = natureOf(name, contentType);
   return nature ? CATEGORY[nature] : null;
 };
 
 export type FileForCategory = {
-  /** The file's name or path (its extension and name decide most files). */
   name: string;
-  /** The folder holding it, for plain text beside machine output; null outside any folder. */
   folder: string | null;
   contentType?: string | null;
-  /** What the caller knows when the name and type don't say (an opener's kind, say); "other" if absent. */
   fallback?: FileCategory;
 };
 
 export type FileKind = {
   category: FileCategory;
-  /** True when the list you land on shows it; the rest are under their filter, in their folder and in search. */
   everyday: boolean;
 };
 
-/**
- * Each file's category and whether it is everyday, in order, with plain text settled by
- * where it sits: a `.txt` is a document unless its name says log/trace/dump or its folder
- * also holds code, logs or programs, which makes it machine output (Other, not everyday).
- */
 export function fileKinds(files: readonly FileForCategory[]): FileKind[] {
   const found = files.map((file) => natureOf(file.name, file.contentType));
   const machineFolders = new Set<string>();
@@ -166,7 +130,6 @@ export function fileKinds(files: readonly FileForCategory[]): FileKind[] {
   });
 }
 
-/** The folder part of a path ("" at the top), with either slash. */
 export const folderOfPath = (path: string): string => {
   const clean = path.replace(/\\/gu, "/");
   const slash = clean.lastIndexOf("/");

@@ -62,7 +62,6 @@ const MAX_REACTION_CHARS = 32;
 
 const EMOTE_REACTION_RE = /^:?([A-Za-z0-9_]{2,32}):?$/;
 
-/** An emoji, or an emote as its `:name:` shortcode (a bare name is taken as one). */
 const normalizeReactionEmoji = (value: string): string | null => {
   const emoji = value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
   if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;

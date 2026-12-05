@@ -21,7 +21,6 @@ export const schedulePromptOf = (payload: CronPayload): string => {
 export const scheduleKindOf = (payload: CronPayload): ScheduleKind =>
   payload.kind === "notify" ? "reminder" : payload.kind === "watch" ? "watch" : "task";
 
-/** The event source of a watch the cloud receives events for; a computer's sources stay on the computer. */
 export const cloudEventSourceOf = (payload: CronPayload): CloudEventSource | undefined =>
   payload.kind === "watch" && payload.on && isCloudEventSource(payload.on) ? payload.on : undefined;
 
@@ -87,7 +86,6 @@ export const cronJobOfScheduleRow = (row: ScheduleRow): LocalCronJobRecord => ({
   updatedAt: row.updatedAt,
 });
 
-/** Where a watch runs is chosen when it is made; an edit leaves it as it is. */
 const withoutPlacement = <T extends object>(fields: T): Omit<T, "runsOn"> => {
   const { runsOn: _placement, ...rest } = fields as T & { runsOn?: unknown };
   return rest;

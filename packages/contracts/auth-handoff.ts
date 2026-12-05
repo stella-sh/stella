@@ -1,38 +1,26 @@
-// Sign-in handoffs: the app starts a request (email link or Google in the browser), the browser
-// finishes it, and the app claims the session with a secret only it holds. Shared by desktop and
-// mobile so every client keeps the same attempt, deadline and claim rules.
-
-/** Client-made request id for one sign-in attempt; the server takes it as the request id. */
 export const SIGN_IN_ATTEMPT_ID_PATTERN = /^[A-Za-z0-9_-]{32,64}$/;
 
-/** A request the server didn't say how long it lives (older servers) lives this long. */
 export const SIGN_IN_HANDOFF_DEFAULT_TTL_MS = 10 * 60_000;
 
-/** Attempts one dialog keeps polling (each resend adds one; the oldest beyond this drop). */
 export const MAX_TRACKED_SIGN_IN_ATTEMPTS = 6;
 
-/** Status ids one status request may ask about. */
 export const MAX_STATUS_ATTEMPT_IDS = 8;
 
 export const SIGN_IN_POLL_INTERVAL_MS = 2_500;
 
-/** Claim tries for one completed attempt when the reply doesn't arrive or the server is briefly down. */
 export const SIGN_IN_CLAIM_TRIES = 4;
 
 export type SignInHandoffStatus = "pending" | "completed" | "expired" | "missing";
 
 export type SignInHandoffStart = {
   requestId: string;
-  /** Server clock. */
   expiresAt?: number;
-  /** Time left when the server answered; clients use this, not their own clock against expiresAt. */
   expiresInMs?: number;
 };
 
 export type SignInHandoffStatusEntry = { status: SignInHandoffStatus; expiresInMs?: number };
 
 export type SignInHandoffStatusResponse = SignInHandoffStatusEntry & {
-  /** Present when the request named several attempts with `requestIds`. */
   attempts?: Record<string, SignInHandoffStatusEntry>;
 };
 
@@ -85,19 +73,11 @@ export const readSignInHandoffStatus = (value: unknown): SignInHandoffStatusResp
   return { ...entry, attempts };
 };
 
-/**
- * One attempt the app is waiting on. `deadline` is on the caller's steady clock. `unconfirmed` is
- * set until the start reply arrives: the server may not have the request yet, so "missing" doesn't
- * end it (its deadline does).
- */
 export type SignInAttempt = { requestId: string; claimSecret: string; deadline: number; unconfirmed?: boolean };
 
 export type SignInHandoffIo = {
-  /** Answers like fetch; throws on network failure or timeout. */
   request: (url: string, init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string }) => Promise<Response>;
-  /** Steady milliseconds (keeps counting through sleep). */
   now: () => number;
-  /** Waits ms, or less when `wake` is called or the signal aborts. */
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
@@ -106,15 +86,10 @@ export type SignInClaimResult =
   | { kind: "refused" }
   | { kind: "unreachable" };
 
-/**
- * Claims a completed attempt. A claim whose reply was lost is safe to repeat: the server answers the
- * same proven client with the same session for a short window, so transient failures are retried.
- */
 export const claimSignInAttempt = async (
   io: SignInHandoffIo,
   backendUrl: string,
   attempt: Pick<SignInAttempt, "requestId" | "claimSecret"> & {
-    /** The code the browser showed, for requests finished in the person's own browser. */
     code?: string;
   },
   signal: AbortSignal,
@@ -162,17 +137,10 @@ export type SignInWatchOutcome =
   | { kind: "claim_unreachable" }
   | { kind: "canceled" };
 
-/**
- * Polls every outstanding attempt until one completes (then claims it), all have expired, or the
- * signal aborts. `attempts` is read on every round, so a resend adds to what is watched instead of
- * replacing it. An attempt ends at its own deadline after one last status check; the server's
- * deadline is never extended. `wake` (resume, focus) checks at once without moving any deadline.
- */
 export const watchSignInAttempts = async (args: {
   io: SignInHandoffIo;
   backendUrl: string;
   attempts: () => readonly SignInAttempt[];
-  /** Drops an attempt the server says is over (expired or gone). */
   dropAttempt: (requestId: string) => void;
   signal: AbortSignal;
   intervalMs?: number;
@@ -186,7 +154,6 @@ export const watchSignInAttempts = async (args: {
     if (live.length === 0) return { kind: "expired" };
     const now = io.now();
     const soonest = Math.min(...live.map((attempt) => attempt.deadline));
-    // Never sleep past the soonest deadline, so that attempt gets its last check on time.
     if (!first) await io.sleep(soonest > now ? Math.min(intervalMs, soonest - now) : intervalMs, signal);
     first = false;
     if (signal.aborted) break;
@@ -219,7 +186,6 @@ export const watchSignInAttempts = async (args: {
         continue;
       }
       if (after < attempt.deadline) continue;
-      // Past the deadline: one status check after it decides; if that check didn't answer, one more.
       if (status === "pending" || finalChecked.has(attempt.requestId)) args.dropAttempt(attempt.requestId);
       else finalChecked.add(attempt.requestId);
     }
@@ -227,7 +193,6 @@ export const watchSignInAttempts = async (args: {
   return { kind: "canceled" };
 };
 
-/** A sleep that `wake()` cuts short, for resume and focus. */
 export const wakeableSleep = (): { sleep: SignInHandoffIo["sleep"]; wake: () => void } => {
   const waiting = new Set<() => void>();
   return {
@@ -250,6 +215,5 @@ export const wakeableSleep = (): { sleep: SignInHandoffIo["sleep"]; wake: () => 
   };
 };
 
-/** The local deadline for a request: the server's time left, else the old fixed lifetime. */
 export const signInAttemptDeadline = (start: Pick<SignInHandoffStart, "expiresInMs">, now: number): number =>
   now + (start.expiresInMs ?? SIGN_IN_HANDOFF_DEFAULT_TTL_MS);

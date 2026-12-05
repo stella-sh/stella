@@ -46,10 +46,6 @@ export const BACKFILL_BATCH_RECORDS = 200;
 export const SOCKET_STALE_MS = 90_000;
 export const RE_AUTH_LEAD_MS = 60_000;
 export const RATE_BACKFILL_PER_MIN = 20;
-/**
- * History pages a minute a server allows when its `ready` frame says so (`backfillPerMin`).
- * Clients keep to `RATE_BACKFILL_PER_MIN` with a server that doesn't, so either side can update first.
- */
 export const HISTORY_BACKFILL_PER_MIN = 120;
 
 export const MAX_CLIENT_RECORDS = 3_000;
@@ -133,11 +129,6 @@ export type JournalTurnRecord = JournalRecordBase & {
   notice?: string;
   wallClockMs?: number;
   safeguard?: SafeguardBlockInfo;
-  /**
-   * Stella's own plan refused this turn on Stella's own model. Only this field
-   * (or a `[stella/…]` mark, see stella-usage-limit) says so: a notice's words
-   * never do, so another provider's limit can never offer a Stella plan.
-   */
   stellaLimit?: StellaUsageLimitReason;
 };
 
@@ -167,7 +158,6 @@ export type LiveTurnSnapshot = {
     phase: "start" | "end";
     isError?: boolean;
   }>;
-  /** Absent from computers and servers that predate it: the turn shows as working. */
   hold?: TurnHold;
 };
 
@@ -185,7 +175,6 @@ export type ReadyFrame = {
   serverTimeMs: number;
   live: LiveTurnSnapshot | null;
   agents: AgentActivityEntry[];
-  /** History pages a minute this server allows; absent means `RATE_BACKFILL_PER_MIN`. */
   backfillPerMin?: number;
 };
 

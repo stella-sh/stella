@@ -5,10 +5,6 @@ export const STELLA_USAGE_LIMIT_CODE = "usage_limit" as const;
 
 export type StellaUsageLimitReason = "free_allowance" | "plan_limit";
 
-/**
- * Why a Free account has no free usage left beyond having used it: `computer`,
- * its computer's one free allowance already went to another account.
- */
 export type StellaUsageLimitCause = "computer";
 
 export type StellaUsageLimit = {
@@ -31,13 +27,11 @@ export const STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE =
 
 const FREE_ALLOWANCE_COMPUTER_WORDING = "free stella allowance on your computer";
 
-/** The message for a Stella plan limit, by reason and cause. */
 export const stellaUsageLimitMessage = (reason: StellaUsageLimitReason, cause?: StellaUsageLimitCause): string =>
   reason === "free_allowance" && cause === "computer"
     ? STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE
     : STELLA_USAGE_LIMIT_MESSAGES[reason];
 
-/** Whether a Stella free-allowance notice says the computer's allowance went to another account. */
 export const stellaFreeAllowanceOnOtherAccount = (text: string | null | undefined): boolean =>
   (text ?? "").toLowerCase().includes(FREE_ALLOWANCE_COMPUTER_WORDING);
 
@@ -82,7 +76,6 @@ export const STELLA_USAGE_LIMIT_MARKS: Record<StellaUsageLimitReason, string> = 
 
 const STELLA_USAGE_LIMIT_MARK = /\s*\[stella\/(free-allowance|plan-limit)\]\s*/giu;
 
-/** The gateway's own refusal codes that mean a Stella plan limit (never an upstream provider's). */
 export const STELLA_GATEWAY_LIMIT_CODES: ReadonlySet<string> = new Set(["usage_limit", "tier_paused"]);
 
 // Only ever applied to a refusal Stella's own gateway or backend sent (see
@@ -96,7 +89,6 @@ const FREE_ALLOWANCE_WORDING = [
   "lifetime allowance",
 ] as const;
 
-/** Which Stella limit a refusal from Stella's own gateway or backend (already known to be one by its code) is. */
 export const stellaUsageLimitReasonOfRefusal = (message: string | null | undefined): StellaUsageLimitReason => {
   const normalized = (message ?? "").toLowerCase();
   return FREE_ALLOWANCE_WORDING.some((pattern) => normalized.includes(pattern)) ? "free_allowance" : "plan_limit";
@@ -105,11 +97,9 @@ export const stellaUsageLimitReasonOfRefusal = (message: string | null | undefin
 export const stripStellaUsageLimitMark = (text: string): string =>
   text.replace(STELLA_USAGE_LIMIT_MARK, " ").replace(/\s+/g, " ").trim();
 
-/** `message` marked as Stella's own plan limit; only Stella's own hosted path calls this. */
 export const markStellaUsageLimit = (reason: StellaUsageLimitReason, message: string): string =>
   `${STELLA_USAGE_LIMIT_MARKS[reason]} ${stripStellaUsageLimitMark(message)}`.trim();
 
-/** Stella's own plan limit, read only from its mark: any other text, however it is worded, is not one. */
 export const stellaUsageLimitOf = (text: string | null | undefined): StellaUsageLimitReason | null => {
   const normalized = (text ?? "").toLowerCase();
   if (!normalized) return null;
@@ -118,11 +108,6 @@ export const stellaUsageLimitOf = (text: string | null | undefined): StellaUsage
   return null;
 };
 
-/**
- * A turn's notice for a Stella plan limit, still marked so every client that
- * reads it from the journal knows it for one (`stripStellaUsageLimitMark`
- * before showing it as text); null for anything else.
- */
 export const stellaUsageLimitText = (text: string | null | undefined): string | null => {
   const reason = stellaUsageLimitOf(text);
   if (!reason) return null;
@@ -144,11 +129,6 @@ export const stellaUsageLimitText = (text: string | null | undefined): string | 
   );
 };
 
-/**
- * Marks a refusal from Stella's own managed relay as a Stella plan limit, by
- * its gateway code alone. Own-key (BYOK) relay responses are left as they are:
- * they carry the provider's own refusal.
- */
 export const markStellaGatewayRefusal = async (response: Response, requestUrl: string): Promise<Response> => {
   if (response.ok || (response.status !== 402 && response.status !== 429 && response.status !== 403)) return response;
   try {
@@ -171,11 +151,6 @@ export const markStellaGatewayRefusal = async (response: Response, requestUrl: s
   }
 };
 
-/**
- * A journal turn's Stella plan-limit notice (marked), from its `stellaLimit`
- * field (the cloud's plan refusal) or its notice's own mark (a desktop turn
- * through Stella's managed relay); null for every other turn.
- */
 export const stellaLimitNoticeOfTurn = (turn: {
   notice?: string | null;
   stellaLimit?: StellaUsageLimitReason;
@@ -186,11 +161,6 @@ export const stellaLimitNoticeOfTurn = (turn: {
       )
     : stellaUsageLimitText(turn.notice);
 
-/**
- * A refusal from Stella's own backend (a dispatch or request refused with
- * Stella's `usage_limit` code), marked as the Stella plan limit it is; any other
- * code or message is returned as it is.
- */
 export const stellaRefusalText = (
   code: string | null | undefined,
   message: string | null | undefined,

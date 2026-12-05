@@ -1,44 +1,17 @@
 export type StellaReleaseProduct = "Launcher" | "Mobile" | "Backend";
 
-/**
- * One line of a release. A plain string is the usual case; the object form adds what a line can carry:
- * - `product`: the part of Stella it's about when that isn't the app itself.
- * - `demo`: the id of the release demo (in its `demos`) that shows this change. The note and its demo
- *   are laid out together as one feature (the demo right under its words), so a release with several
- *   demos reads as a short story instead of a stack of videos above a list. A note in `more` that
- *   names a demo moves up into the release's features.
- * - `title`: a short name for that feature ("Cloud tasks in two seconds"), its heading.
- */
 export type StellaReleaseNote =
   | string
   | { text: string; product?: StellaReleaseProduct; title?: string; demo?: string };
 
-/**
- * A short animated demo of a release, drawn in code from Stella's real interface. Each one is a small
- * page served from stella.sh (`packages/website/whats-new-demos/scenes/<id>.ts`, built to
- * `/whats-new/demos/<id>.html`) that the app's What's New and stella.sh load only when the release is
- * shown. Add one only where there's something worth seeing.
- */
 export type StellaReleaseDemo = {
   id: string;
-  /** What the demo shows, for screen readers. */
   label: string;
 };
 
 export type StellaRelease = {
-  /** The release's day (YYYY-MM-DD, or YYYY-MM for an era). Part of its key, so it never changes. */
   date: string;
-  /**
-   * When it was published, as a UTC instant ("2026-12-03T02:13:08Z"). Shown as a time beside the
-   * date, in the reader's own time zone, so releases on the same day can be told apart.
-   */
   at?: string;
-  /**
-   * The release number it shipped as (`--release <n>`, the published commit's `Stella-Release`
-   * trailer). Its publish time is only known after it goes live, so a release written before that
-   * gets `at` from the backend's record of that moment (`withPublishTimes`) until the next one
-   * writes it in.
-   */
   release?: number;
   from?: string;
   title?: string;
@@ -50,11 +23,6 @@ export type StellaRelease = {
   more?: StellaReleaseNote[];
 };
 
-/**
- * Where a release demo plays, in the given look. `motion` is the app's own setting: "reduce" holds
- * the demo still on its last frame, "full" plays it whatever the system asks; left out, the page
- * follows the system.
- */
 export const releaseDemoUrl = (
   demo: StellaReleaseDemo,
   options: { origin?: string; theme?: "dark" | "light"; motion?: "reduce" | "full" } = {},
@@ -65,10 +33,6 @@ export const releaseDemoUrl = (
   return `${origin}/whats-new/demos/${encodeURIComponent(demo.id)}.html?${query}`;
 };
 
-/**
- * The releases with any missing publish time filled in from `times` (release number → UTC instant,
- * from `GET /api/app-source/releases`). Entries that carry their own `at` keep it.
- */
 export const withPublishTimes = (
   releases: readonly StellaRelease[],
   times: Readonly<Record<string, string>> | null | undefined,
@@ -87,10 +51,6 @@ export const withPublishTimes = (
 export const releaseKey = (release: StellaRelease): string =>
   `${release.from ? `${release.from}..` : ""}${release.date}:${release.title ?? release.era ?? ""}`;
 
-/**
- * A stable fragment id for a release (`2026-12-01-models-on-your-own-computer`): its date and title,
- * so a link to one release keeps pointing at it as newer releases are added above it.
- */
 export const releaseAnchor = (release: StellaRelease): string => {
   const words = (release.title ?? release.era ?? "")
     .toLowerCase()
@@ -116,19 +76,11 @@ export const noteText = (note: StellaReleaseNote): string =>
 export const noteProduct = (note: StellaReleaseNote): StellaReleaseProduct | null =>
   typeof note === "string" ? null : (note.product ?? null);
 
-/** A feature note's short heading, when it has one. */
 export const noteTitle = (note: StellaReleaseNote): string | null =>
   typeof note === "string" ? null : (note.title ?? null);
 
-/** One change shown with its demo: the note's words, then the demo playing under them. */
 export type StellaReleaseFeature = { note: StellaReleaseNote; demo: StellaReleaseDemo };
 
-/**
- * How a release reads on screen: the notes that come with a demo as features (highlights first, then
- * any from `more`), demos no note names together under the title (`gallery`), then the remaining
- * highlights and the rest. With `demos: false` (where demos can't play) every note stays where it
- * was written and nothing is a feature.
- */
 export type StellaReleaseLayout = {
   gallery: StellaReleaseDemo[];
   features: StellaReleaseFeature[];
@@ -139,7 +91,6 @@ export type StellaReleaseLayout = {
 export const releaseLayout = (release: StellaRelease, options: { demos?: boolean } = {}): StellaReleaseLayout => {
   const highlights = release.highlights ?? [];
   const more = release.more ?? [];
-  // One demo per id (the first), so a repeated id never shows twice.
   const byId = new Map<string, StellaReleaseDemo>();
   for (const demo of options.demos === false ? [] : (release.demos ?? [])) if (!byId.has(demo.id)) byId.set(demo.id, demo);
   const demos = [...byId.values()];
@@ -170,11 +121,6 @@ const utcDate = (iso: string) => {
   return new Date(Date.UTC(year, month - 1, day));
 };
 
-/**
- * The release's date for a reader: "December 2, 2026, 7:13 PM" when its publish time is known, in
- * `timeZone` (the reader's own when left out), else its day alone. `time: false` gives the day
- * alone, the same anywhere (what a page rendered before it knows the reader's zone shows).
- */
 export const releaseDateLabel = (
   release: StellaRelease,
   locale = "en-US",
@@ -208,17 +154,11 @@ export const releaseDateLabel = (
     : format.format(utcDate(release.date));
 };
 
-/**
- * The releases shipped on one day (or one era / date range), newest first. What's New shows one of
- * these per date in a single scroll, so several releases on the same day read as one day's news.
- */
 export type StellaReleaseDay = {
-  /** `date`, or `from..date` for a range: what the releases in it share. */
   key: string;
   releases: readonly StellaRelease[];
 };
 
-/** Releases grouped by day, in their order (newest first); each release stays its own record. */
 export const releaseDays = (releases: readonly StellaRelease[]): StellaReleaseDay[] => {
   const days: { key: string; releases: StellaRelease[] }[] = [];
   for (const release of releases) {
@@ -230,19 +170,13 @@ export const releaseDays = (releases: readonly StellaRelease[]): StellaReleaseDa
   return days;
 };
 
-/** A stable fragment id for a day (`2026-12-03`, `2026-08-01-to-2026-08-09`). */
 export const releaseDayAnchor = (day: StellaReleaseDay): string => day.key.replace("..", "-to-");
 
-/** The day's heading: "December 3, 2026", the same in every time zone. */
 export const releaseDayLabel = (day: StellaReleaseDay, locale = "en-US", month: "long" | "short" = "long"): string => {
   const first = day.releases[0];
   return first ? releaseDateLabel(first, locale, month, { time: false }) : day.key;
 };
 
-/**
- * When a release went live, as a time of day ("11:43 PM") in `timeZone` (the reader's own when left
- * out), so releases under the same day heading read apart; null when its time isn't known.
- */
 export const releaseTimeLabel = (
   release: StellaRelease,
   locale = "en-US",

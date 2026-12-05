@@ -1,6 +1,3 @@
-// The Meet Stella guide as a native Stella View (@stella/view TSX).
-// Every Rune desktop, web, and mobile client carries this copy and renders it
-// natively with zero WebView / iframe, so it works signed out and offline.
 export const MEET_STELLA_GUIDE_VIEW_PATH = "stella-guide/meet-stella.view.tsx";
 
 export const MEET_STELLA_GUIDE_VIEW_SOURCE: string = `import {

@@ -142,10 +142,6 @@ export const extractFileLinkTargets = (markdown: string): string[] =>
 export const extractDriveLinkPaths = (markdown: string): string[] =>
   uniqueParsed(markdown, driveLinkPath);
 
-/**
- * The Drive paths a reply links as text (`[label](stella://drive/…)`), outside code: the links a
- * reader can press where they were written. An image (`![…](…)`) is a picture, not a link.
- */
 export const extractDriveTextLinkPaths = (markdown: string): string[] => {
   if (!markdown) return [];
   const out = new Set<string>();

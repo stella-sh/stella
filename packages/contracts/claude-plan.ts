@@ -48,16 +48,12 @@ const PLAN_OF_ORGANIZATION_TYPE: ReadonlyMap<string, string> = new Map([
 export const claudePlanOfOrganizationType = (type: unknown): string | undefined =>
   typeof type === "string" ? PLAN_OF_ORGANIZATION_TYPE.get(type) : undefined;
 
-/** What a Fable pick runs on where Fable would bill usage credits. */
 export const CLAUDE_FABLE_CREDITS_STAND_IN = "opus";
 
-/** Told once per conversation when its Fable pick runs on Opus for that reason. */
 export const CLAUDE_FABLE_CREDITS_NOTICE = "Fable runs on paid usage credits on your Claude plan, so Stella uses Opus.";
 
-/** Whether a Claude Code model (alias or model id, with or without `claude-code/`) is a Fable model. */
 export const isClaudeFableModel = (model: string | null | undefined): boolean =>
   claudeModelFamilyOf((model ?? "").trim().replace(/^claude-code\//u, "")) === "fable";
 
-/** The Claude Code models a picker offers: Fable left out where it would bill usage credits (`claudeFableUsesCredits`). */
 export const claudeModelsOffered = <T extends { id: string }>(models: readonly T[], fableUsesCredits: boolean): T[] =>
   fableUsesCredits ? models.filter((model) => !isClaudeFableModel(model.id)) : [...models];

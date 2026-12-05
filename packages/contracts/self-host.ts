@@ -78,19 +78,13 @@ export type PairingClaimRequest = {
   secret: string;
   deviceName?: string;
   platform?: "ios" | "android" | "macos" | "windows" | "linux" | "web" | "cli";
-  /**
-   * Random value the claiming device makes once per pairing and keeps. Sending the same proof again
-   * after a lost reply returns the same session for a short window; a code without it never does.
-   */
   proof?: string;
 };
 
 export const PAIRING_CLAIM_PROOF_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
 
-/** Claim tries for one pairing when the reply doesn't arrive or the server says it is still finishing. */
 export const PAIRING_CLAIM_TRIES = 4;
 
-/** The server is still finishing this device's claim; the same request with the same proof can be repeated. */
 export const PAIRING_IN_PROGRESS_CODE = "pairing_in_progress";
 
 export const pairingClaimRetryDelayMs = (index: number): number => Math.min(8_000, 1_000 * 2 ** index);

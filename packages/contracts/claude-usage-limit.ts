@@ -85,7 +85,6 @@ const wallClockReset = (message: string, now: number): number | undefined => {
     if (month === 0) return undefined;
     const day = Number(groups.day);
     let at = zonedEpoch(today.year, month, day, hour, minute, zone);
-    // A weekly reset can cross New Year, but an old date is not a reset a year from now.
     if (today.month === 12 && month === 1) at = zonedEpoch(today.year + 1, month, day, hour, minute, zone);
     if (today.month === 1 && month === 12) at = zonedEpoch(today.year - 1, month, day, hour, minute, zone);
     if (at > now) return at;
@@ -275,7 +274,6 @@ export const usageLimitNotice = (
   };
 };
 
-/** The reset time a paused notice names: the time today, then the weekday, then the date beyond six days. */
 export const usageLimitResetTime = (until: number): string => {
   const at = new Date(until);
   const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -284,7 +282,6 @@ export const usageLimitResetTime = (until: number): string => {
   return `${at.toLocaleDateString(undefined, { weekday: "short", ...(far ? { month: "short", day: "numeric" } : {}) })} ${time}`;
 };
 
-/** A conversation's usage-limit cards folded for its notice; `key` changes only when what the notice says does. */
 export type UsageLimitPauseState = {
   key: string;
   summary: UsageLimitSummary | null;
@@ -311,10 +308,8 @@ export const usageLimitPauseStateOf = (records: readonly JournalRecord[]): Usage
   };
 };
 
-/** Usage-limit notices live above the composer, one per conversation under this id. */
 export const usageLimitNoticeId = (conversationId: string) => `claude-usage-limit:${conversationId}`;
 
-/** How long "Resumed" stays before it closes by itself. */
 export const USAGE_LIMIT_RESUMED_VISIBLE_MS = 3_500;
 
 export type UsageLimitComposerNotice<Action> = {
@@ -326,7 +321,6 @@ export type UsageLimitComposerNotice<Action> = {
   action?: Action;
 };
 
-/** A paused limit's notice with Resume: pressing it says "Resuming…", and a resume that fails comes back saying why. */
 export const showUsageLimitPaused = <Action>(args: {
   conversationId: string;
   summary: UsageLimitSummary;
@@ -367,10 +361,8 @@ export const USAGE_LIMIT_BACKGROUND_NOTE =
 
 export const CLAUDE_USAGE_LIMIT_RESUME_PROMPT = `A Claude usage limit paused this work, and it is continuing now. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
 
-/** A Claude model family: Claude's plans give some of them a weekly limit of their own. */
 export type ClaudeModelFamily = "fable" | "opus" | "sonnet" | "haiku";
 
-/** The family of a Claude Code model alias or model id ("best" runs Opus); undefined for "default" and other picks it can't tell. */
 export const claudeModelFamilyOf = (model: string | undefined): ClaudeModelFamily | undefined => {
   const id = (model ?? "").trim().toLowerCase();
   if (id === "best" || id === "best[1m]") return "opus";
@@ -391,10 +383,6 @@ const MODEL_LIMIT_TYPES: Readonly<Record<string, ClaudeModelFamily>> = {
 /** Claude Code's wording for those limits: "You've hit your Opus limit · resets Dec 8, 12:22pm (America/Phoenix)". */
 const MODEL_LIMIT_TEXT = /\b(?:hit|reached) your (fable|opus|sonnet) limit\b/i;
 
-/**
- * The model family a usage limit covers alone, from Claude Code's structured limit type when it sent one, else from
- * its message; undefined for limits that cover every model (the 5-hour and weekly limits, usage credits, spend caps).
- */
 export const claudeModelLimitFamilyOf = (rateLimitType: string | undefined, error: unknown): ClaudeModelFamily | undefined => {
   const message = error instanceof Error ? error.message : String(error ?? "");
   // The representative claim can name a model even when the refusal is the plan’s spend or credit cap.
@@ -404,11 +392,6 @@ export const claudeModelLimitFamilyOf = (rateLimitType: string | undefined, erro
   return MODEL_LIMIT_TEXT.exec(message)?.[1]?.toLowerCase() as ClaudeModelFamily | undefined;
 };
 
-/**
- * What a turn moves to when only its own model's weekly limit is reached, best first. Every paid Claude plan has Opus
- * and Sonnet, so these stay on the user's plan. Sonnet's own limit has no stand-in: the next model down is a big step,
- * and the one up uses the shared limit faster.
- */
 export const CLAUDE_MODEL_LIMIT_STAND_INS: Readonly<Partial<Record<ClaudeModelFamily, readonly string[]>>> = {
   fable: ["opus", "sonnet"],
   opus: ["sonnet"],
@@ -423,7 +406,6 @@ export const claudeRejectedRateLimitOf = (event: unknown): { type?: string; rese
   const { status, rateLimitType, resetsAt, unifiedWindows } = info as Record<string, unknown>;
   if (status !== "rejected") return null;
   const epoch = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value < 1e10 ? value * 1000 : undefined;
-  // Two windows can be exhausted at once: a rejected plan-wide window takes precedence over a model's claim.
   for (const type of ["seven_day", "five_hour"]) {
     const window = (unifiedWindows as Record<string, { status?: unknown; resetsAt?: unknown }> | undefined)?.[type];
     if (window?.status === "rejected") return { type, resetsAt: epoch(window.resetsAt) };
@@ -436,14 +418,9 @@ const MODEL_LIMIT_RECHECK_MS = 5 * 60_000;
 export const claudeModelLimitExpiry = (resetsAt: number, now = serverNow()) =>
   resetsAt > now ? resetsAt : now + MODEL_LIMIT_RECHECK_MS;
 
-/**
- * Per Claude login, the model families whose own weekly limit is reached, until when, and the stand-in a turn on one
- * of them runs on meanwhile (`CLAUDE_MODEL_LIMIT_STAND_INS`), so it isn't paused while the plan's other models have room.
- */
 export class ClaudeModelLimits {
   private readonly byLogin = new Map<string, Map<ClaudeModelFamily, number>>();
 
-  /** Notes `family`'s own limit on `login` until `resetsAt`; the stand-in to move to, or undefined when none has room. */
   note(login: string, family: ClaudeModelFamily, resetsAt: number, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
     const limits = this.byLogin.get(login) ?? new Map<ClaudeModelFamily, number>();
     limits.set(family, claudeModelLimitExpiry(resetsAt, now));
@@ -451,7 +428,6 @@ export class ClaudeModelLimits {
     return this.standIn(login, family, now);
   }
 
-  /** The stand-in for `family` while its own limit is reached on `login`; undefined otherwise. */
   standIn(login: string, family: ClaudeModelFamily, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
     const limits = this.byLogin.get(login);
     const until = limits?.get(family);
@@ -473,10 +449,8 @@ const FAMILY_NAMES: Readonly<Record<ClaudeModelFamily, string>> = { fable: "Fabl
 
 export const claudeModelFamilyName = (family: ClaudeModelFamily): string => FAMILY_NAMES[family];
 
-/** A CLI session that already took the request needs a continuation, not a second copy of it. */
 export const CLAUDE_MODEL_LIMIT_CONTINUE = "Continue the interrupted request from where you left off on the previous model. Use work already completed; do not repeat it.";
 
-/** The notice for a turn that moved to another model because only its own model's weekly limit is reached. */
 export const claudeModelLimitStandInText = (args: {
   limited: ClaudeModelFamily;
   standIn: string;

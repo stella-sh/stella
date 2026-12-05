@@ -1,22 +1,11 @@
-// Stella's first message in a new chat. Stored as a mark (a journal card in
-// the cloud, a marked assistant row on a computer-only chat), so every client
-// draws the current wording with the Meet Stella guide under it, and the
-// model reads the text below as Stella's opening turn.
-
 import { parseInstallGuide, type InstallGuide, type InstallSourcePlan } from "./install-source.js";
 
 export const WELCOME_CARD_TYPE = "welcome";
 export const WELCOME_VERSION = 1;
 
-// `guide`: the stella.sh guide this install was downloaded from. The welcome
-// then names that task, says which AI it goes best on, and offers to start it
-// (clients without guide support draw the plain welcome).
 export type WelcomeCard = { type: typeof WELCOME_CARD_TYPE; version: number; guide?: InstallGuide };
 export type WelcomeMark = { version: number; guide?: InstallGuide };
 
-// The guide under the welcome: a built-in Stella View every Rune desktop, web
-// and mobile client carries with it (./meet-stella-guide-view), with an HTML
-// fallback for Electron (./meet-stella-guide).
 export const MEET_STELLA_GUIDE_SLUG = "meet-stella";
 export const MEET_STELLA_GUIDE_TITLE = "Meet Stella";
 
@@ -25,15 +14,11 @@ const WELCOME_TEXT = [
   "Tell me whatever you want off your plate, or open the guide below to see what I can do.",
 ].join("\n\n");
 
-// The web chat (stella.sh/chat) runs in the cloud with no computer of the person's own behind it,
-// so it opens without the "on your computer" promise. Picked where the welcome is drawn: one
-// account's welcome card shows on the desktop, the web and the phone alike.
 export const WELCOME_TEXT_WEB = [
   "Hey, I'm Stella. Unlike a normal chatbot, I can actually get things done for you while we talk, from research and plans to documents and small apps.",
   "Tell me whatever you want off your plate, or open the guide below to see what I can do.",
 ].join("\n\n");
 
-/** Where the welcome is drawn: a computer of the person's own (desktop, phone), or the web chat. */
 export type WelcomeSurface = "computer" | "web";
 
 export const PLAN_NAMES: Record<InstallSourcePlan, string> = {
@@ -42,7 +27,6 @@ export const PLAN_NAMES: Record<InstallSourcePlan, string> = {
   gemini: "Gemini",
 };
 
-/** What Stella opens with: the guide's task when the install came from one, else the plain welcome. */
 export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface = "computer"): string => {
   const guide = mark?.guide;
   if (!guide) return surface === "web" ? WELCOME_TEXT_WEB : WELCOME_TEXT;
@@ -92,8 +76,6 @@ export const welcomeMarkOf = (card: WelcomeCard): WelcomeMark => ({
   ...(card.guide ? { guide: card.guide } : {}),
 });
 
-// The model's copy: a plain assistant message carrying the mark, like a fired
-// reminder, so it knows what it opened with when the user answers.
 export const welcomeAssistantMessage = (createdAtMs: number, mark: WelcomeMark = { version: WELCOME_VERSION }) => ({
   role: "assistant" as const,
   content: [{ type: "text" as const, text: welcomeText(mark) }],

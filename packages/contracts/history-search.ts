@@ -105,13 +105,11 @@ export type HistorySearchOptions = {
 export const HISTORY_SNIPPET_CHARS_MIN = 40;
 export const HISTORY_SNIPPET_CHARS_MAX = 4_000;
 
-/** The asked snippet length, kept to what a search result can reasonably carry. */
 export const historySnippetChars = (options: HistorySearchOptions): number | undefined =>
   typeof options.snippetChars === "number" && Number.isFinite(options.snippetChars)
     ? Math.min(HISTORY_SNIPPET_CHARS_MAX, Math.max(HISTORY_SNIPPET_CHARS_MIN, Math.floor(options.snippetChars)))
     : undefined;
 
-/** A window of `text` around `at` (where a match starts) about `chars` long: a quarter before it, the rest after. */
 export const historySnippetWindow = (
   text: string,
   at: number,
@@ -149,7 +147,6 @@ export const historySearchOptions = (value: unknown): HistorySearchOptions => {
 };
 
 export const historySearchKinds = (options: HistorySearchOptions): HistorySearchKind[] => {
-  // Each kind once: the backend binds one SQL value per kind, and a repeated kind changes nothing.
   const kinds = [...new Set(options.kinds ?? [])].filter((kind): kind is HistorySearchKind =>
     (HISTORY_SEARCH_KINDS as readonly string[]).includes(kind),
   );
@@ -200,7 +197,6 @@ export const historySearchPlan = (text: string, options: HistorySearchOptions = 
 const HISTORY_WORDS = /[\p{L}\p{N}]+/gu;
 const historyWordStem = (word: string): string => stem(historyTokens(word)[0] ?? "");
 
-/** For index builds: reuse normalized words within one page, without retaining message text across queries. */
 export const pageHistoryStems = () => {
   const cache = new Map<string, string>();
   return (text: string): string[] =>
@@ -219,7 +215,6 @@ export const historyTermIdf = (documents: number, containing: number): number =>
 export const historyTermScore = (idf: number, frequency: number, length: number, averageLength: number): number =>
   (idf * frequency * 2.2) / (frequency + 1.2 * (0.25 + 0.75 * (length / averageLength)));
 
-/** A record's words as search compares them: one stem per letter-and-digit run, in order (empty where a run normalizes to nothing). */
 export const historyRecordTokens = (text: string): { raw: RegExpMatchArray[]; tokens: string[] } => {
   const raw = [...text.matchAll(HISTORY_WORDS)];
   return { raw, tokens: raw.map((match) => historyWordStem(match[0])) };
@@ -243,11 +238,6 @@ export const searchHistoryRecords = (
   });
 };
 
-/**
- * Ranks and snippets the records that contain every term. `corpus` counts all the records searched (after the kinds
- * and beforeSeq filters) and their tokens, so a caller that found the matching records with an index ranks them
- * exactly as a full scan would.
- */
 export const rankHistoryMatches = (
   plan: HistorySearchPlan,
   tokenized: ReadonlyArray<{ record: HistoryRecord; raw: RegExpMatchArray[]; tokens: string[] }>,
@@ -265,7 +255,6 @@ export const rankHistoryMatches = (
     .map((entry) => ({ ...entry, hits: terms.map((phrase) => positions(entry.tokens, phrase)) }))
     .filter((entry) => entry.hits.every((found) => found.length > 0));
   const averageLength = corpus.tokens / Math.max(1, corpus.documents);
-  // All candidates in `matches` contain every phrase. An index may already have selected the top results.
   const idf = historyTermIdf(corpus.documents, corpus.matching ?? matches.length);
   const score = (entry: (typeof matches)[number]): number =>
     entry.hits.reduce((sum, found) => sum + historyTermScore(idf, found.length, entry.tokens.length, averageLength), 0);
@@ -342,7 +331,6 @@ export const ownHistoryRecords = (rows: readonly OwnHistoryRow[]): HistoryRecord
 
 export const OWN_READ_RECORDS_MAX = 200;
 
-/** How one thread's history answers each query op; `answerOwnHistoryWith` checks the arguments first. */
 export type OwnHistoryEngine = {
   search(text: string, options: HistorySearchOptions): unknown;
   read(fromSeq: number, toSeq: number): unknown;
@@ -368,7 +356,6 @@ export const answerOwnHistoryWith = (engine: OwnHistoryEngine, args: Record<stri
   throw new Error('history query op must be "search", "read" or "sql".');
 };
 
-/** How many of the newest records a history.read range counted from the end needs (0 when it counts from the start). */
 export const historyReadFromEnd = (args: Record<string, unknown>): number => {
   if (args.op !== "read") return 0;
   const back = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value < 0 ? -value : 0);
@@ -377,10 +364,6 @@ export const historyReadFromEnd = (args: Record<string, unknown>): number => {
 
 export const HISTORY_READ_FROM_END_MAX = 100_000;
 
-/**
- * history.read's range with a negative end counted back from the newest record (-1 is the newest, -20 the twentieth
- * newest), given the newest records' seqs, newest first. A count past the oldest record starts at the oldest.
- */
 export const historyReadRange = <T extends Record<string, unknown>>(args: T, newest: readonly number[]): T => {
   const at = (value: unknown) =>
     typeof value === "number" && value < 0 ? (newest[-value - 1] ?? newest.at(-1) ?? 0) : value;
@@ -447,7 +430,6 @@ const historyEntryOf = (input: unknown): ReadEntry | null => {
   const name = typeof payload.toolName === "string" ? `[${payload.toolName} result] ` : "";
   const prose = historyMessageText(payload).trim();
   const text = [`${name}${prose}`.trim(), ...calls].filter(Boolean).join("\n");
-  // What history.search would call it; a turn's tool-call-only step and tool results are none of its kinds.
   const kind = !prose
     ? null
     : typeof record.hidden === "boolean"
@@ -464,7 +446,6 @@ export type HistoryReadOptions = {
 
 export const HISTORY_READ_MAX_CHARS_MIN = 40;
 
-/** history.read's optional filters, from `{ kinds, roles, maxChars }`; unknown kinds are refused like search's. */
 export const historyReadOptions = (value: unknown): HistoryReadOptions => {
   const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const list = (field: unknown): string[] | undefined =>

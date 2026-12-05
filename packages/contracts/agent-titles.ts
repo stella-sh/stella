@@ -196,7 +196,6 @@ const resultStatus = (
   return !delivery || LIVE_DELIVERIES.has(delivery) || delivery === "delivered" ? "running" : undefined;
 };
 
-/** What one record says about agents, read once per record: `journalAgents` folds these in order. */
 type AgentFact =
   | { kind: "named"; threadId: string; title?: string; status?: TaskLifecycleStatus }
   | { kind: "spawn-call"; callId: string; description: string }

@@ -17,11 +17,6 @@ export type UserAskState = (typeof USER_ASK_STATES)[number];
 
 export const USER_ASK_OPEN_STATES = ["pending", "defaulted"] as const;
 
-/**
- * How hard an unanswered ask reaches for the user. Stella picks it from the ask itself
- * (`userAskTierFor`): a timed question is normal; a secure card (logins, cards, one-time codes)
- * and a blocking go-ahead are urgent.
- */
 export const USER_ASK_TIERS = ["normal", "urgent"] as const;
 
 export type UserAskTier = (typeof USER_ASK_TIERS)[number];
@@ -41,7 +36,6 @@ export const USER_ASK_LEGACY_LEVEL: Readonly<Record<UserAskTier, number>> = {
 
 const LEGACY_URGENT_NAMES: ReadonlySet<string> = new Set(["urgent", "alert", "breakthrough"]);
 
-/** A tier from anything an older client or stored row may hold: a tier, an old level name or number. */
 export const userAskTierOf = (value: unknown): UserAskTier => {
   if (typeof value === "string") {
     if (LEGACY_URGENT_NAMES.has(value)) return "urgent";
@@ -471,7 +465,6 @@ export type UserAskPushPayload = Readonly<{
   askId: string;
   conversationId: string;
   tier: UserAskTier;
-  /** `USER_ASK_LEGACY_LEVEL[tier]`, for older apps. */
   level: number;
 }>;
 

@@ -10,7 +10,6 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 const HOUR = 60 * 60 * 1000;
 
-/** A reset time as people say it: "8:20 PM" today, "Friday 3:00 PM" this week, else "Dec 12". */
 const formatResetWhen = (ms: number, now: number, locale: string): string => {
   const options: Intl.DateTimeFormatOptions =
     ms - now < 24 * HOUR
@@ -21,7 +20,6 @@ const formatResetWhen = (ms: number, now: number, locale: string): string => {
   return new Intl.DateTimeFormat(locale, options).format(ms);
 };
 
-/** Whole percent used: never shows 0% once something is used, nor 100% before the limit. */
 const formatUsedShare = (share: number, locale: string): string => {
   const pct = !(share > 0) ? 0 : share >= 1 ? 100 : Math.min(99, Math.max(1, Math.floor(share * 100)));
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(pct / 100);
@@ -30,10 +28,6 @@ const formatUsedShare = (share: number, locale: string): string => {
 const rollingHours = (status: BillingStatus): number =>
   PLAN_CATALOG[normalizeBillingPlan(status.plan)].budget.rollingWindowHours;
 
-/**
- * "You've used 88% of your 5-hour limit, so new chats use the lighter model
- * until 8:20 PM." while a paid plan is past the lighter-model share; else null.
- */
 export function lighterModelLine(
   status: BillingStatus | null | undefined,
   now: number,
@@ -52,7 +46,6 @@ export function lighterModelLine(
   });
 }
 
-/** The limit that has run out, named ("You've used all of your weekly limit"), and when it resets. */
 export function outLimitCopy(
   status: BillingStatus,
   t: Translate,

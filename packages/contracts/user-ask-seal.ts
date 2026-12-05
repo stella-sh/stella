@@ -22,13 +22,11 @@ import {
  * the recipient key and open. Every side runs this one module.
  */
 
-/** A recipient key and the private half that opens what is sealed to it; never leaves memory. */
 export type UserAskRecipientSecret = Readonly<{
   privateKey: Uint8Array;
   recipientKey: UserAskRecipientKey;
 }>;
 
-/** Where the random bytes come from: Web Crypto by default; the phone passes its own. */
 export type RandomBytes = (length: number) => Uint8Array;
 
 const webRandomBytes: RandomBytes = (length) => globalThis.crypto.getRandomValues(new Uint8Array(length));

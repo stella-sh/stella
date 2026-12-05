@@ -32,16 +32,6 @@ import { stellaLimitNoticeOfTurn } from "./stella-usage-limit.js";
 import { parseViewCard, type ViewCard } from "./view-card.js";
 import { parseWelcomeCard, type WelcomeCard } from "./welcome-message.js";
 
-/**
- * One projection of the conversation journal into chat rows, for every client (desktop, web, desktop-local chats and
- * the phone). Rows are neutral: each client maps them to its own row type and adds its own media and view extras.
- *
- * A turn's rows are kept, the same objects, while the turn's records are the same and every answer the turn read from
- * the rest of the conversation (a reply's target, a reaction, whether an agent's start is carded elsewhere, an agent's
- * title) still holds, so a new record costs the turns it changes rather than the whole conversation.
- */
-
-/** A message reply refers to: the record it names, for the client to give the id it shows it under. */
 export type JournalRowRef =
   | { kind: "agent"; threadId: string; title: string }
   | { kind: "message"; sequence: number; record: JournalMessageRecord; role: "user" | "assistant"; preview: string };
@@ -59,13 +49,10 @@ export type JournalChatRow =
       record: JournalMessageRecord;
       at: number;
       message: JournalUserMessage;
-      /** Not hidden, blank or an agent's own message. */
       shown: boolean;
       reaction?: MessageReaction;
-      /** Taken into the run of the turn's earlier prompt, which stopped mid-run for it (`journalEndsMidRun`). */
       continuesRun?: true;
     }
-  /** An agent's outcome a hidden wake prompt carries without a lifecycle card, after each prompt of its turn. */
   | { kind: "wake"; wake: JournalMirroredWake }
   | { kind: "lifecycle"; record: JournalCardRecord; card: CloudAgentLifecycleCard }
   | { kind: "reminder"; record: JournalCardRecord; card: ReminderCard }
@@ -78,13 +65,11 @@ export type JournalChatRow =
       kind: "reply";
       record: JournalMessageRecord;
       at: number;
-      /** The turn's prompt so far, the user row this reply answers. */
       prompt: JournalMessageRecord | undefined;
       text: string;
       refs: JournalRowRef[];
       calls: JournalToolCall[];
       followedByToolCall: boolean;
-      /** After an ask-first prompt: nothing of it shows. */
       quiet: boolean;
     }
   | {
@@ -94,7 +79,6 @@ export type JournalChatRow =
       callId: string;
       toolName: string;
       quiet: boolean;
-      /** A spawn whose agent has no start card anywhere it shows: its start, mirrored here. */
       spawn?: { threadId: string; description: string; at: number };
     }
   | { kind: "notice"; record: JournalTurnRecord & { notice: string }; prompt: JournalMessageRecord | undefined };
@@ -102,13 +86,8 @@ export type JournalChatRow =
 export type JournalTurnRows = {
   readonly turnId: string;
   readonly turn: JournalTurn;
-  /** The turn's records with each chat-shown call made inside `code` written out (`withCodeShownCalls`). */
   readonly records: readonly JournalRecord[];
   readonly rows: readonly JournalChatRow[];
-  /**
-   * The turn stops mid-run (`journalEndsMidRun`): the next turn's prompt was taken into its run, so what it made
-   * without a reply to show it under belongs with that turn's reply.
-   */
   readonly runsOn: boolean;
 };
 
@@ -131,7 +110,6 @@ const journalToolCalls = (record: JournalMessageRecord): JournalToolCall[] => {
   return calls;
 };
 
-/** What a turn reads from the rest of the conversation. */
 type TurnContext = {
   recordAt: (seq: number) => JournalRecord | undefined;
   reaction: (seq: number) => MessageReaction | undefined;
@@ -303,7 +281,6 @@ const turnRows = (turnId: string, records: readonly JournalRecord[], context: Tu
     if (record.kind !== "message") continue;
     const at = journalMessageTimestamp(record, prompt);
     if (record.role === "user") {
-      // A prompt doesn't end a run: taken in mid-run, the run goes on after it.
       const continuesRun = prompt !== undefined && midRun;
       prompt = record;
       const message = journalUserMessage(record.payload);
@@ -392,7 +369,6 @@ const reactionsByView = new WeakMap<
   { first: JournalRecord | undefined; reactions: ReadonlyMap<number, MessageReaction> }
 >();
 
-/** The reaction Stella left on each shown user message, by its record: a reply may react to any earlier one. */
 const windowReactions = (index: JournalIndex): ReadonlyMap<number, MessageReaction> => {
   const reactors = index.view(REACTORS);
   if (!reactors.length) return NO_REACTIONS;
@@ -430,10 +406,6 @@ const turnHasMessage = (turn: JournalTurn): boolean => {
   return (memo.hasMessage ??= turn.records.some((record) => record.kind === "message"));
 };
 
-/**
- * Agents whose start card shows: a turn shows its cards only once it holds a message, so until then a spawn's own
- * start is mirrored where the spawn's result is.
- */
 const windowStartCarded = (index: JournalIndex, cut: JournalTurn | undefined): ReadonlySet<string> => {
   const carded = new Set<string>();
   for (const record of index.view(AGENT_STARTS)) {
@@ -444,7 +416,6 @@ const windowStartCarded = (index: JournalIndex, cut: JournalTurn | undefined): R
   return carded;
 };
 
-/** A window's context, per leading cut: a cut turn's start cards don't show, so they don't stand in for a spawn's. */
 const contexts = new WeakMap<JournalIndex, { cut: JournalTurn | undefined; context: TurnContext }>();
 
 const contextOf = (index: JournalIndex, cut: JournalTurn | undefined): TurnContext => {
@@ -485,10 +456,6 @@ const rowsOf = (turn: JournalTurn, context: TurnContext): JournalTurnRows => {
   return projected;
 };
 
-/**
- * A window that starts inside a turn (older records not loaded yet) whose prompt is in the older part: its replies
- * would show with nothing above them, so the turn waits until the older page arrives.
- */
 export const journalLeadingTurnCut = (index: JournalIndex, hasOlder: boolean): JournalTurn | undefined => {
   const first = index.records[0];
   const turn = hasOlder && first ? index.turn(first.turnId) : undefined;
@@ -497,10 +464,6 @@ export const journalLeadingTurnCut = (index: JournalIndex, hasOlder: boolean): J
   return (memo.lacksPrompt ??= journalTurnLacksPrompt(turn.records)) ? turn : undefined;
 };
 
-/**
- * The chat's rows, turn by turn in the order the chat shows them. `index` is the journal window without the records
- * a safeguard removed (`withoutSafeguardRemoved`); `hasOlder` says older records exist that the window lacks.
- */
 export const projectJournal = (index: JournalIndex, options: { hasOlder?: boolean } = {}): JournalTurnRows[] => {
   const cut = journalLeadingTurnCut(index, options.hasOlder === true);
   const context = contextOf(index, cut);

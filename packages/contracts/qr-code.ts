@@ -9,9 +9,7 @@ export type QrCode = {
   version: number;
   errorCorrection: QrErrorCorrection;
   mask: number;
-  /** Modules per side. */
   size: number;
-  /** Row-major, `size * size`: 1 dark, 0 light. */
   modules: Uint8Array;
 };
 
@@ -52,8 +50,6 @@ const ecCodewords = (version: number, ec: QrErrorCorrection) => EC_CODEWORDS[(ve
 const dataBits = (version: number, ec: QrErrorCorrection) => (CODEWORDS[version]! - ecCodewords(version, ec)) * 8;
 const charCountBits = (mode: Mode, version: number) => mode.ccBits[version < 10 ? 0 : version < 27 ? 1 : 2];
 
-// Segments
-
 const ALPHANUMERIC_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -66,7 +62,6 @@ const bitsLength = (mode: Mode, length: number) =>
       ? 11 * Math.floor(length / 2) + 6 * (length % 2)
       : length * 8;
 
-/** Encoded data: the segment's mode, its character count (bytes for byte mode) and its bits. */
 type Data = { mode: Mode; count: number; bits: number; write(buffer: BitBuffer): void };
 
 function dataOf(mode: Mode, text: string): Data {
@@ -112,7 +107,6 @@ const RUNS: Array<[Mode, RegExp]> = [
   [BYTE, /[^A-Z0-9 $%*+\-./:]+/g],
 ];
 
-/** The text's maximal runs of each mode's characters, in order. */
 function rawSegments(text: string): Segment[] {
   const found: Array<Segment & { index: number }> = [];
   for (const [mode, pattern] of RUNS) {
@@ -121,7 +115,6 @@ function rawSegments(text: string): Segment[] {
   return found.sort((a, b) => a.index - b.index).map(({ mode, data, length }) => ({ mode, data, length }));
 }
 
-/** Each run's possible encodings: a numeric run also as alphanumeric or bytes, an alphanumeric one also as bytes. */
 function candidates(segments: Segment[]): Segment[][] {
   return segments.map((segment) =>
     segment.mode === NUMERIC
@@ -215,8 +208,6 @@ function bestVersion(segments: Data[], ec: QrErrorCorrection): number | undefine
   }
   return undefined;
 }
-
-// Codewords
 
 class BitBuffer {
   bytes: number[] = [];
@@ -312,8 +303,6 @@ function codewords(segments: Data[], version: number, ec: QrErrorCorrection): Ui
   for (let i = 0; i < ecCount; i++) for (const block of ecBlocksOut) out[index++] = block[i]!;
   return out;
 }
-
-// Matrix
 
 class Matrix {
   readonly data: Uint8Array;
@@ -517,7 +506,6 @@ function penalty(matrix: Matrix): number {
   return points;
 }
 
-/** Encodes `text` (UTF-8 in byte segments) in the smallest version that holds it, or `version`. */
 export function encodeQr(text: string, options: { errorCorrection?: QrErrorCorrection; version?: number; mask?: number } = {}): QrCode {
   if (text === "") throw new Error("No input text");
   const ec = options.errorCorrection ?? "M";
@@ -552,7 +540,6 @@ export function encodeQr(text: string, options: { errorCorrection?: QrErrorCorre
   return { version, errorCorrection: ec, mask: mask!, size: matrix.size, modules: matrix.data };
 }
 
-/** The dark modules as one SVG path in module units, offset by `margin` modules: a filled rectangle per horizontal run. */
 export function qrSvgPath(qr: QrCode, margin = 0): string {
   let d = "";
   for (let row = 0; row < qr.size; row++) {
@@ -572,9 +559,7 @@ export function qrSvgPath(qr: QrCode, margin = 0): string {
 
 export type QrSvgOptions = {
   errorCorrection?: QrErrorCorrection;
-  /** Quiet zone, in modules. */
   margin?: number;
-  /** The image's width and height. */
   width?: number;
   dark?: string;
   light?: string;

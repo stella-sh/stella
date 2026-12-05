@@ -36,12 +36,6 @@ export const silentEndReport = (lastMessage: string | undefined): string => {
 
 export const doneResultJson = (finalText: string): string => JSON.stringify({ finalText, done: true });
 
-/**
- * A later turn of a task that had already sent its finished report (woken by its own command or
- * monitor, or by a teammate's note) that ended with nothing new to send: the task stays finished,
- * never waiting, and no report is filed for that turn. A computer says so with `finished: true` on
- * `computerThreads.complete`.
- */
 export const finishedAgainResultJson = (): string => JSON.stringify({ finalText: "", done: true, finishedAgain: true });
 
 export const resultFinishedAgain = (resultJson: string | null | undefined): boolean => {
@@ -54,18 +48,9 @@ export const resultFinishedAgain = (resultJson: string | null | undefined): bool
   }
 };
 
-// Inputs that come from neither the task's starter nor the user: a teammate's note, a schedule's message, a wake,
-// a helper's report or wait, a reminder. They leave a finished task finished, as on its computer.
 const OTHER_INPUT_RE =
   /^\s*(?:<agent-message from="[^"\n]*" thread_id="[^"\n]*"(?: relation="(?!started you")[^"\n]*")?>|\[wake:|\[Agent |\[Task |\[Subagent |\[Your helper is waiting on you\]|\[Not delivered\]|Your helper "[^"\n]*" \(thread_id: [^)\n]*\) was stopped)/u;
 
-/**
- * Whether a task had already finished before what it is doing now, read from its transcript (newest message first,
- * this run's included): its finished report was accepted, or it was reminded and still sent nothing (so it was
- * reported as having ended without reporting), and nothing has come from its starter or the user since. The
- * computer keeps this as the task's `finished` flag; the cloud reads it from the history it is given.
- * "reminded" is only a finish when that reminded turn had nothing live to wait for: the caller checks that.
- */
 export const finishedBefore = (newestFirst: Iterable<unknown>): "report" | "reminded" | undefined => {
   const accepted = new Set<string>();
   let sentSince = false;
@@ -91,7 +76,6 @@ export const finishedBefore = (newestFirst: Iterable<unknown>): "report" | "remi
   return undefined;
 };
 
-/** The result of a completed attempt's end: its wait, its finished report, a finished task's quiet turn, or plain text. */
 export const completedResultJson = (ended: {
   result?: string | undefined;
   waitingFor?: string | undefined;
@@ -146,20 +130,12 @@ export const agentIdentityText = (agent: {
   ].join(" ");
 };
 
-/** A task that messaged whoever started it (without done) and ended its turn waits on their reply. */
 export const STARTER_REPLY_WAKER = "a reply to the message you sent whoever started you";
 
-/** Something is already queued for the task (a message, report or reminder), so a run of its own follows. */
 export const INPUT_ON_ITS_WAY_WAKER = "a message on its way to you";
 
-/** A task that asked with ask_user or request_secure_input waits on that answer, which comes from Stella or the user. */
 export const QUESTION_ASKED_WAKER = "an answer to the question you put to whoever started you";
 
-/**
- * What a waiting helper's own wait means to the agent that started it: `onStarter` when it waits on
- * that agent's reply (a debt the starter owes, never something that wakes it), `live` when something
- * else of the helper's own can still wake it (and so, through its report, the starter).
- */
 export const helperWait = (wait: { waitingFor?: string; wakers?: readonly string[] }): { onStarter: boolean; live: boolean } => {
   if (wait.wakers !== undefined) {
     const others = wait.wakers.map((waker) => waker.trim()).filter((waker) => waker && waker !== STARTER_REPLY_WAKER);

@@ -64,11 +64,6 @@ export const OLDER_TIMEOUT_MS = 15_000;
 export const TEARDOWN_GRACE_MS = 5_000;
 export const MAX_RETAINED_STORES = 8;
 
-/**
- * How many records a desktop or web chat may hold while someone reads back past the
- * `MAX_CLIENT_RECORDS` it keeps otherwise. Reading back that far ends here; the store
- * trims back to `MAX_CLIENT_RECORDS` once the reader is done.
- */
 export const MAX_READ_BACK_RECORDS = 15_000;
 
 export const OLDER_LIMIT_NOTICE = "That's as far back as Stella can show here.";
@@ -128,7 +123,6 @@ export const liveTurnWithHold = (
   return frame.hold ? { ...startedLiveTurn(frame.turnId), hold: frame.hold } : live;
 };
 
-/** `liveAsOfSeq`: the head seq of the ready frame `live` came from; records up to it are already in it. */
 export const liveTurnAfterRecords = (
   live: LiveTurn | null,
   records: readonly JournalRecord[],
@@ -190,7 +184,6 @@ export const olderRangeIsComplete = (
 ): boolean => {
   const fromSeq = range?.fromSeq;
   const toSeq = range?.toSeq;
-  // A page holding every record of its range is whole, whatever the server's flag says.
   if (fromSeq === undefined || toSeq === undefined) return range?.complete !== false;
   return (
     incoming.length === toSeq - fromSeq + 1 &&
@@ -198,7 +191,6 @@ export const olderRangeIsComplete = (
   );
 };
 
-/** Drops records read back past `MAX_CLIENT_RECORDS`, keeping the newest ones and, when given, every record from `keepFromSeq` on. */
 export const trimRetainedRecords = (
   view: Pick<ConversationViewState, "records" | "floorSeq">,
   keepFromSeq?: number | null,
@@ -214,11 +206,6 @@ export const trimRetainedRecords = (
   return { records, hasOlder: true };
 };
 
-/**
- * Whether an older page was asked for right before the oldest record held. One that wasn't is a
- * late or repeated answer for a window the chat has since moved past (trimmed, restarted or
- * already read back): joining it would leave a hole, and its emptiness says nothing about history.
- */
 export const olderPageJoins = (
   view: Pick<ConversationViewState, "records">,
   range?: { toSeq?: number },
@@ -227,11 +214,6 @@ export const olderPageJoins = (
   return oldest === undefined || range?.toSeq === undefined || range.toSeq === oldest - 1;
 };
 
-/**
- * Joins an older page onto the records held. `stale`: it doesn't end right before the oldest
- * record held, so it changes nothing. `exhausted`: nothing older, and the oldest record held is
- * the floor.
- */
 export const prependOlderRecords = (
   view: Pick<ConversationViewState, "records" | "floorSeq">,
   page: readonly JournalRecord[],

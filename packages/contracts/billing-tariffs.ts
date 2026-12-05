@@ -93,10 +93,6 @@ export type CostBasis = "actual" | "estimated";
 
 export type CostOutcome = "succeeded" | "failed" | "aborted" | "cancelled" | "expired";
 
-/**
- * How an attempt ended (who, why, from which app) lives in billing-cost-ending.ts: it is not a rate,
- * and this file's numbers are hashed per TARIFF_VERSION.
- */
 export {
   COST_ENDED_BY,
   COST_PLATFORMS,

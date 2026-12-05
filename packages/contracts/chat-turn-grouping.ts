@@ -12,10 +12,6 @@ export const groupChatTurns = <
   events: readonly E[],
   toMessage: (event: E) => M,
   isTurnDecoration: (event: E) => boolean = () => true,
-  /**
-   * A user message taken into the run its turn's earlier prompt started (a message sent while Stella worked): the
-   * tools that run used before it still go under the run's next reply, not with the earlier prompt.
-   */
   continuesRun: (event: E) => boolean = () => false,
 ): { messages: M[]; visibleMessageCount: number } => {
   const messages: M[] = [];

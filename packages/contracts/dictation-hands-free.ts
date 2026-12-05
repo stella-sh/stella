@@ -1,32 +1,11 @@
-// Hands-free dictation, started by "Hey Stella" (Settings → Audio): the message sends when it ends
-// with the closing phrase, which is taken off the message. A pause never sends: a long silence stops
-// listening and leaves what was said in the composer as a draft.
-
 import { SPEECH_TUNING, type SpeechTuning } from "./dictation-estimate.js";
 
-/**
- * Silence after the last speech that stops listening and leaves the draft. Word gaps in 5.5 h of
- * conversational podcasts (Rev16): every gap over 6.7 s was a show break (intro, ad, applause), the
- * longest pause inside speech about 5 s; TED talks (2.2 h) had none over 2.6 s. Twice the longest.
- */
 export const HANDS_FREE_DRAFT_SILENCE_MS = 12_000;
-/** Quiet after the closing phrase before it sends: speech going on after it means the phrase was part of a sentence. */
 export const HANDS_FREE_PHRASE_QUIET_MS = 500;
-/** Nothing said this long after the wake: the dictation is dropped without a sound. */
 export const HANDS_FREE_NOTHING_SAID_MS = 6_000;
-/** Speech shorter than this (a cough, a knock) doesn't count as having started the message. */
 export const HANDS_FREE_MIN_SPEECH_MS = 300;
-/**
- * Speech detection for the end: the estimate's speaker gate (8 dB) drops soft words and makes
- * pauses that aren't there (on TED talks 18.5% of 20 s messages had a false 2 s pause, 6.4% at 16 dB).
- */
 export const HANDS_FREE_SPEECH_TUNING: SpeechTuning = { ...SPEECH_TUNING, speakerGateDb: 16 };
 
-/**
- * Said as its own sentence at the end of a message, it sends at once and isn't part of the message.
- * Its own sentence: the transcriber puts a stop or comma before it (the speaker paused), so the
- * same words inside a sentence ("when I say send message to the group…") never send.
- */
 export const HANDS_FREE_CLOSING_PHRASE = "send message";
 
 const words = (text: string): string[] =>
@@ -39,15 +18,12 @@ const words = (text: string): string[] =>
 
 const PHRASE_WORDS = words(HANDS_FREE_CLOSING_PHRASE);
 const SEPARATOR = String.raw`[\s,.;:!?…'"“”‘’()\-–—]`;
-/** The phrase as the last sentence or clause: at the start, or after a stop, comma or dash. */
 const phraseAtEnd = new RegExp(
   String.raw`(^|[.,;:!?…\-–—]["'”’)]*)\s*` + PHRASE_WORDS.join(String.raw`${SEPARATOR}+`) + String.raw`${SEPARATOR}*$`,
   "iu",
 );
-/** "Hey Stella" at the start, after any hesitation ("Um, hey, Stella."). */
 const leadingWake = new RegExp(String.raw`^${SEPARATOR}*(?:(?:um+|uh+|erm?|hmm+|oh|ah|hey|hi|okay|ok)${SEPARATOR}+)*stella(?![\p{L}\p{N}]|['’]\p{L})${SEPARATOR}*`, "iu");
 
-/** The transcript so far ends with the closing phrase as its own sentence. */
 export function endsWithClosingPhrase(text: string): boolean {
   return phraseAtEnd.test(withoutWake(text.trim()));
 }
@@ -57,7 +33,6 @@ const withoutWake = (text: string): string => {
   return wake ? text.slice(wake[0].length) : text;
 };
 
-/** The message a hands-free dictation sends: without a leading "Hey Stella" (the wake itself) or the closing phrase at its end. */
 export function handsFreeMessage(transcript: string): string {
   let text = transcript.trim();
   const unwoken = withoutWake(text);

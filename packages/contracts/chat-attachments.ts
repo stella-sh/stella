@@ -5,17 +5,8 @@ export const CHAT_ATTACHMENT_FOLDERS = {
 
 const MAX_FILE_NAME_CHARS = 180;
 
-/**
- * The prompt a turn carries when the user sent only attachments: the model needs some text, but
- * it isn't the user's, so their message shows just the attachments.
- */
 export const ATTACHED_FILES_ONLY_PROMPT = "(Attached files)";
 
-/**
- * A turn's context marked as carrying ATTACHED_FILES_ONLY_PROMPT in place of the user's words. Its
- * display part becomes the journal row's `metadata.context`, so the row itself says its text was
- * made up (a user who typed "(Attached files)" still sees it).
- */
 export const withAttachmentsOnlyDisplay = (
   context: { text?: string; display?: Record<string, unknown> } | undefined,
 ): { text?: string; display: Record<string, unknown> } => ({
@@ -23,11 +14,6 @@ export const withAttachmentsOnlyDisplay = (
   display: { ...context?.display, attachmentsOnly: true },
 });
 
-/**
- * An image sent to the model without being saved, because the Drive was
- * full. The server names it under this reserved folder; it never appears in
- * the Drive and expires after a week.
- */
 export const UNSAVED_ATTACHMENT_ROOT = "Sent without saving";
 
 export const unsavedAttachmentPath = (uploadId: string, name: string): string =>

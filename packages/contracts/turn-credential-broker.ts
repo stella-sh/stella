@@ -18,9 +18,6 @@ export const TURN_BROKER_HEADERS = {
 export const TURN_BROKER_RESPONSE_HEADERS = {
   denial: "x-stella-broker-denial",
   replayPending: "x-stella-broker-replay-pending",
-  // On a 409 for a call out of sequence: the sequence the broker expects next. The call was
-  // refused before it ran, so the client can resend it there (a call cut off by a restart
-  // leaves the two counters apart).
   nextSequence: "x-stella-broker-next-sequence",
 } as const;
 

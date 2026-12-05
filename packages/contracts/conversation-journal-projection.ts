@@ -115,10 +115,6 @@ export const journalMirroredWake = (
   return wake;
 };
 
-/**
- * The window without its leading turn when that turn's prompt is in the older records not loaded yet (the rule
- * `journalLeadingTurnCut` keeps for the chat's rows).
- */
 export const completeJournalWindowRecords = (
   records: readonly JournalRecord[],
   hasOlder: boolean,
@@ -138,10 +134,6 @@ const PROMPT_CARD_TYPES: ReadonlySet<string> = new Set([
   WELCOME_CARD_TYPE,
 ]);
 
-/**
- * A turn whose replies show with nothing above them: it has replies or a status but no prompt (a user message or a
- * card that stands for one). A turn of cards alone stands on its own.
- */
 export const journalTurnLacksPrompt = (turnRecords: readonly JournalRecord[]): boolean =>
   !turnRecords.some(
     (record) =>
@@ -167,12 +159,6 @@ export const journalTerminalNotice = (
   return alreadyReplied ? null : { ...terminal, notice };
 };
 
-/**
- * Records that stop mid-run: the model's last step called tools and nothing after it ended the run (no reply after the
- * results, no stop, failure or timeout). A prompt written after such records (a message sent while Stella worked, or
- * the note a restart resumes with) was taken into that same run, so what the run made before it, a view say, belongs
- * with the reply after it. A run that just went quiet ends on a reply, so it never counts.
- */
 export const journalEndsMidRun = (records: readonly JournalRecord[]): boolean => {
   let midRun = false;
   for (const record of records) {
@@ -192,10 +178,6 @@ export const journalEndsMidRun = (records: readonly JournalRecord[]): boolean =>
   return midRun;
 };
 
-/**
- * A turn of prompts alone that nothing stopped: a message taken in at the same step as the one after it, so a run
- * that reached it mid-way is still mid-way after it.
- */
 export const journalTurnOnlyPrompts = (records: readonly JournalRecord[]): boolean =>
   records.every(
     (record) =>
@@ -207,10 +189,6 @@ type TurnAgent = { threadId: string; title?: string } | null;
 
 const turnAgents = new WeakMap<object, TurnAgent>();
 
-/**
- * The agent whose report or message woke this turn. A reply on such a turn is
- * about that agent's work, so it links to the agent without the model citing it.
- */
 export const journalTurnAgent = (
   prompt: Pick<JournalMessageRecord, "payload" | "hidden" | "clientMsgId">,
 ): TurnAgent => {

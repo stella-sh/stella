@@ -1,8 +1,3 @@
-/**
- * What a running reply waits on that only the person can give. The computer running the turn sets
- * it on the turn's live state, and every device showing that chat (over the cloud's conversation
- * socket or a computer's device link) names it instead of a generic working status.
- */
 export type TurnHold =
   | { reason: "sign-in"; provider: string; computer?: string; cause?: "keychain" }
   | { reason: "usage-limit"; until?: number; monthly?: true; computer?: string };
@@ -59,7 +54,6 @@ export type TurnHoldCopy =
   | { key: "usageLimitUntil"; values: { time: string } }
   | { key: "usageLimit"; values: Record<string, never> };
 
-/** Which of each client's `chat.turnHold.*` strings names this hold, and its values. */
 export const turnHoldCopy = (hold: TurnHold, formatTime: (at: number) => string, now = Date.now()): TurnHoldCopy => {
   if (hold.reason === "sign-in") {
     const provider = PROVIDER_NAMES[hold.provider] ?? hold.provider;
