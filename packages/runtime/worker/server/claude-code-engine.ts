@@ -277,8 +277,8 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
         autoCompactWindowTokens: claudeCodeAutoCompactWindow(ref.role),
         ...(ref.role === "worker" ? { idleCloseMs: TASK_PROCESS_IDLE_CLOSE_MS, contextGauge: true } : {}),
         abortSignal: spec.signal,
-        holdOnUsageLimit: true,
-        ...(ref.role === "orchestrator" && !ref.ephemeral ? { offerModelSwitch: true } : {}),
+        holdOnUsageLimit: !ref.ephemeral,
+        ...(ref.role === "orchestrator" && !ref.ephemeral && !spec.backgroundWake && !spec.quiet ? { offerModelSwitch: true } : {}),
         holdOnLoginRequired: true,
         executeTool: async (toolCallId, toolName, toolArgs, signal) =>
           toToolResult(await spec.executeTool(toolCallId, toolName, toolArgs, signal)),

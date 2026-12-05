@@ -19,7 +19,22 @@ export const CLOUD_CLAUDE_ACCOUNTS_ROOT = "/home/stella-host-state/claude-accoun
 
 export const CLOUD_CLAUDE_LOGINS_ROOT = "/home/stella-host-state/claude-logins";
 
-export type CloudClaudeAccountRef = { key: string; email: string; plan?: string; seatTier?: string; profileAt?: number };
+export type CloudModelSwitch = {
+  limited: "fable" | "opus";
+  switchTo: "opus" | "sonnet";
+  until: number;
+  forDefault?: true;
+};
+
+export const parseCloudModelSwitch = (value: unknown): CloudModelSwitch | undefined => {
+  if (!value || typeof value !== "object") return undefined;
+  const { limited, switchTo, until, forDefault } = value as Record<string, unknown>;
+  if ((limited !== "fable" && limited !== "opus") || (switchTo !== "opus" && switchTo !== "sonnet") || limited === switchTo ||
+    typeof until !== "number" || !Number.isSafeInteger(until) || until <= 0) return undefined;
+  return { limited, switchTo, until, ...(forDefault === true ? { forDefault: true } : {}) };
+};
+
+export type CloudClaudeAccountRef = { switches?: CloudModelSwitch[]; key: string; email: string; plan?: string; seatTier?: string; profileAt?: number };
 
 export const isCloudClaudeAccountKey = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{64}$/u.test(value);

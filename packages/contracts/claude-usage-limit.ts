@@ -179,6 +179,8 @@ export const USAGE_LIMIT_STILL_LIMITED_MS = 90_000;
 
 export const usageLimitPauseKey = (card: Pick<ClaudeUsageLimitCard, "threadId">): string => card.threadId ?? "";
 
+export type UsageLimitHold = Pick<ClaudeUsageLimitCard, "threadId" | "deviceId" | "monthly" | "offer" | "until"> & { createdAtMs: number };
+
 export type UsageLimitPauses = {
   held: Map<string, { until?: number; monthly?: true; offer?: UsageLimitOffer; at: number; deviceId?: string }>;
   resumedAt?: number;
@@ -400,20 +402,6 @@ export const USAGE_LIMIT_BACKGROUND_NOTE =
 
 export const CLAUDE_USAGE_LIMIT_RESUME_PROMPT = `A Claude usage limit paused this work, and it is continuing now. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
 
-export const CLAUDE_MODEL_LIMIT_SWITCH_RESUME_PROMPT = `A Claude model's own usage limit paused this work, and the user chose to continue it on another model of their plan until that limit resets. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
-
-export const USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX = "uls-";
-
-const MODEL_LIMIT_OFFER_TEXT = /\bthe (Fable|Opus|Sonnet) limit, while (Opus|Sonnet|Haiku) has room\b/;
-
-export const claudeModelLimitOfferText = (offer: UsageLimitOffer): string =>
-  `the ${offer.limited} limit, while ${offer.switchTo} has room`;
-
-export const claudeModelLimitOfferOf = (text: string | null | undefined): UsageLimitOffer | undefined => {
-  const match = MODEL_LIMIT_OFFER_TEXT.exec(text ?? "");
-  return match ? { plan: "Claude", limited: match[1]!, switchTo: match[2]! } : undefined;
-};
-
 export type ClaudeModelFamily = "fable" | "opus" | "sonnet" | "haiku";
 
 export const claudeModelFamilyOf = (model: string | undefined): ClaudeModelFamily | undefined => {
@@ -473,7 +461,7 @@ export const claudeModelLimitExpiry = (resetsAt: number, now = serverNow()) =>
 
 export class ClaudeModelLimits {
   private readonly byLogin = new Map<string, Map<ClaudeModelFamily, number>>();
-  private readonly chosenByLogin = new Map<string, Set<ClaudeModelFamily>>();
+  private readonly chosenByLogin = new Map<string, Map<ClaudeModelFamily, ClaudeModelFamily>>();
 
   note(login: string, family: ClaudeModelFamily, resetsAt: number, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
     const limits = this.byLogin.get(login) ?? new Map<ClaudeModelFamily, number>();
@@ -500,18 +488,22 @@ export class ClaudeModelLimits {
     return undefined;
   }
 
-  choose(login: string, family: ClaudeModelFamily, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
+  choose(login: string, family: ClaudeModelFamily, offered: string, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
     const found = this.standIn(login, family, now);
-    if (!found) return undefined;
-    const chosen = this.chosenByLogin.get(login) ?? new Set<ClaudeModelFamily>();
-    chosen.add(family);
+    const to = claudeModelFamilyOf(offered);
+    if (!to || !found || found.standIn !== offered) return undefined;
+    const chosen = this.chosenByLogin.get(login) ?? new Map<ClaudeModelFamily, ClaudeModelFamily>();
+    chosen.set(family, to);
     this.chosenByLogin.set(login, chosen);
     return found;
   }
 
   chosen(login: string, family: ClaudeModelFamily, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
-    if (!this.chosenByLogin.get(login)?.has(family)) return undefined;
-    return this.standIn(login, family, now);
+    const to = this.chosenByLogin.get(login)?.get(family);
+    const until = this.byLogin.get(login)?.get(family);
+    if (!to || until === undefined || until <= now) return undefined;
+    if ((this.byLogin.get(login)?.get(to) ?? 0) > now) return this.chosen(login, to, now);
+    return { standIn: to, resetsAt: until };
   }
 }
 

@@ -434,6 +434,7 @@ type ClaudeCodeSession = {
   modelBeforeLimit?: string;
   rejectedRateLimit?: { type?: string; resetsAt?: number };
   modelLimitNotice?: string;
+  unidentifiedModelLimits?: ClaudeModelLimits;
   planOverride?: boolean;
   pinDefault?: boolean;
   fableOverloadFailures?: number;
@@ -2435,6 +2436,7 @@ class ClaudeCodeSessionRuntime {
           request.nativeTools,
         );
     const prompt = buildInitialPrompt(session, request);
+    session.unidentifiedModelLimits = undefined;
     session.modelOverride = undefined;
     session.modelLimitOverride = false;
     session.modelBeforeLimit = undefined;
@@ -2636,7 +2638,8 @@ class ClaudeCodeSessionRuntime {
         const limit = claudeCodeSubscriptionLimitOf(error);
         const modelLimit = limit ? this.noteModelLimit(session, request, error, limit) : undefined;
         const loginKey = session.claudeLoginEmail ?? session.claudeLoginConfigDir ?? "";
-        if (modelLimit && (!request.offerModelSwitch || this.modelLimits.chosen(loginKey, modelLimit.family))) {
+        const limits = this.limitsForLogin(session, session.claudeLoginEmail);
+        if (modelLimit && (!request.offerModelSwitch || limits.chosen(loginKey, modelLimit.family))) {
           const backgroundStopped = session.backgroundShellStarted === true;
           this.resetStreamingProcess(request.sessionKey, session, backgroundStopped ? { told: true } : {});
           if (recoverable) mergeMcpCalls(failedAttemptMcpCalls, recoverable.mcpCalls);
@@ -2660,7 +2663,7 @@ class ClaudeCodeSessionRuntime {
           usageLimitHolds += 1;
           const offer = modelLimit ? claudeModelLimitOffer(modelLimit.family, modelLimit.standIn) : undefined;
           const outcome = await this.holdForUsageLimit(request, limit, usageLimitHolds, offer);
-          const switched = outcome === "switch" && modelLimit ? this.modelLimits.choose(loginKey, modelLimit.family) : undefined;
+          const switched = outcome === "switch" && modelLimit ? limits.choose(loginKey, modelLimit.family, modelLimit.standIn) : undefined;
           if (switched && modelLimit) {
             session.modelLimitNotice = `${modelLimit.family}:${switched.standIn}:${switched.resetsAt}`;
             console.info("[claude-code] Continuing on another model until a model's own weekly limit resets, as chosen", {
@@ -2936,6 +2939,9 @@ class ClaudeCodeSessionRuntime {
     }
     return outcome;
   }
+  limitsForLogin(session: ClaudeCodeSession, email: string | undefined) {
+    return email ? this.modelLimits : (session.unidentifiedModelLimits ??= new ClaudeModelLimits());
+  }
   requestedModelFamily(login: string, request: ClaudeCodeTurnRequest): ClaudeModelFamily | undefined {
     const alias = parseClaudeCodeModel(request.modelId) ?? "default";
     const direct = claudeModelFamilyOf(alias);
@@ -2986,17 +2992,19 @@ class ClaudeCodeSessionRuntime {
     console.info("[claude-code] Fable bills usage credits on this login; the turn runs on Opus.");
     request.onStatusChange?.({ state: "model-fallback", text: CLAUDE_FABLE_CREDITS_NOTICE });
   }
-  applyModelLimitStandIn(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, loginKey: string) {
+  applyModelLimitStandIn(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, login: ClaudeCodeConfigAccess) {
     if (session.modelLimitOverride) {
       session.modelOverride = session.modelBeforeLimit;
       session.modelLimitOverride = false;
     }
+    const loginKey = login.email ?? login.configDir ?? "";
+    const limits = this.limitsForLogin(session, login.email);
     const family = claudeModelFamilyOf(session.modelOverride) ?? this.requestedModelFamily(loginKey, request);
     const found = !family
       ? undefined
       : request.offerModelSwitch
-        ? this.modelLimits.chosen(loginKey, family)
-        : this.modelLimits.standIn(loginKey, family);
+        ? limits.chosen(loginKey, family)
+        : limits.standIn(loginKey, family);
     if (!family || !found) return;
     session.modelBeforeLimit = session.modelOverride;
     session.modelLimitOverride = true;
@@ -3019,7 +3027,7 @@ class ClaudeCodeSessionRuntime {
     if (ran !== undefined && ran !== family) return undefined;
     const resetsAt = rejected?.resetsAt ?? limit.resetsAt ?? serverNow() + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS;
     if (!ran) this.resolvedFamilies.set(JSON.stringify([login, parseClaudeCodeModel(request.modelId) ?? "default"]), family);
-    const found = this.modelLimits.note(login, family, resetsAt);
+    const found = this.limitsForLogin(session, session.claudeLoginEmail).note(login, family, resetsAt);
     return found ? { family, ...found } : undefined;
   }
   applyFableOverloadPolicy(
@@ -3368,7 +3376,7 @@ class ClaudeCodeSessionRuntime {
     const claudeConfig = await getClaudeCodeConfig();
     const claudeConfigDir = claudeConfig.configDir ?? null;
     this.applyPlanModel(session, request, claudeConfig, claudeConfig.email ?? claudeConfigDir ?? "");
-    this.applyModelLimitStandIn(session, request, claudeConfig.email ?? claudeConfigDir ?? "");
+    this.applyModelLimitStandIn(session, request, claudeConfig);
     const launchConfig = this.buildProcessLaunchConfig(
       session,
       request,

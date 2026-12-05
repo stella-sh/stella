@@ -150,7 +150,7 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
         onSessionId: (sessionId) => spec.onSessionId(sessionId),
         onControl: ({ inject }) => spec.control({ inject, endStep: () => false }),
         onModelFallback: (text) => spec.onStatus({ state: "model-fallback", text }),
-        ...(ref.role === "orchestrator" && !ref.ephemeral ? { offerModelSwitch: true } : {}),
+        ...(ref.role === "orchestrator" && !ref.ephemeral && !spec.backgroundWake && !spec.quiet ? { offerModelSwitch: true } : {}),
         onUsageLimit: (status) => spec.onStatus(status),
       });
     },

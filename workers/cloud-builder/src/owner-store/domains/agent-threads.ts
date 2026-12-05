@@ -1,9 +1,9 @@
+import { isCloudClaudeAccountKey, parseCloudModelSwitch, type CloudModelSwitch } from "@stella/contracts/cloud-native-state";
 import { Effect } from "effect";
 import {
-  CLAUDE_MODEL_LIMIT_SWITCH_RESUME_PROMPT,
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
   claudeUsageLimitOf,
-  USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX,
+  claudeModelLimitOffer,
   type ClaudeUsageLimit,
   type ClaudeUsageLimitCard,
 } from "@stella/contracts/claude-usage-limit";
@@ -5528,6 +5528,8 @@ const holdConversationForUsageLimit = (ctx: OwnerContext, raw: unknown): { resum
     ownerGeneration: string(),
     resetsAt: optional(number()),
     monthly: optional(boolean()),
+    accountKey: optional(string({ max: 64 })),
+    choice: optional(object({ limited: literal("fable", "opus"), switchTo: literal("opus", "sonnet"), until: number({ int: true, min: 1 }), forDefault: optional(literal(true)) })),
   })(raw);
   notePause(ctx.db, {
     conversationId: args.conversationId,
@@ -5536,6 +5538,7 @@ const holdConversationForUsageLimit = (ctx: OwnerContext, raw: unknown): { resum
     ownerGeneration: args.ownerGeneration,
     until: args.resetsAt ?? null,
     monthly: args.monthly === true,
+    ...(!args.monthly && isCloudClaudeAccountKey(args.accountKey) && args.choice ? { accountKey: args.accountKey, choice: args.choice } : {}),
     now: ctx.now,
   });
   if (args.monthly) {
@@ -5551,7 +5554,7 @@ const holdConversationForUsageLimit = (ctx: OwnerContext, raw: unknown): { resum
   ctx.jobs.schedule(
     USAGE_LIMIT_CONVERSATION_JOB,
     resumeAt,
-    { conversationId: args.conversationId, ownerGeneration: args.ownerGeneration, resumeAt },
+    { conversationId: args.conversationId, ownerGeneration: args.ownerGeneration, heldAt: ctx.now },
     { id: `usage-limit:conversation:${args.conversationId}` },
   );
   return { resumeAt };
@@ -5572,30 +5575,47 @@ const releaseConversationHold = (ctx: OwnerContext, raw: unknown): { released: b
 };
 
 const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
-  const payload = raw as { conversationId?: unknown; ownerGeneration?: unknown; resumeAt?: unknown; switchModel?: unknown } | null;
+  const payload = raw as { conversationId?: unknown; ownerGeneration?: unknown; heldAt?: unknown; requestId?: unknown; switchModel?: unknown } | null;
   if (typeof payload?.conversationId !== "string" || typeof payload.ownerGeneration !== "string") return;
-  const exists = ctx.db.one<{ conversation_id: string }>(
-    "SELECT conversation_id FROM conversations WHERE conversation_id = ? AND deleted_at IS NULL",
-    payload.conversationId,
+  const held = ctx.db.one<{ created_at: number; account_key: string | null; choice_json: string | null; until: number | null; monthly: number }>(
+    `SELECT p.created_at, p.account_key, p.choice_json, p.until, p.monthly FROM usage_limit_pauses p JOIN conversations c USING (conversation_id)
+      WHERE p.conversation_id = ? AND p.hold_key = '' AND p.device_id IS NULL AND p.owner_generation = ? AND c.deleted_at IS NULL`,
+    payload.conversationId, payload.ownerGeneration,
   );
-  ctx.db.run(
-    "DELETE FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL",
-    payload.conversationId,
-  );
-  if (!exists) return;
-  const key = `${typeof payload.resumeAt === "number" ? payload.resumeAt : ctx.now}`;
-  const switchModel = payload.switchModel === true;
-  await ctx.host.startAgentMessageTurn({
-    ownerGeneration: payload.ownerGeneration,
-    conversationId: payload.conversationId,
-    clientMsgId: switchModel ? `${USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX}${key}` : `ulr-${key}`,
-    prompt: switchModel ? CLAUDE_MODEL_LIMIT_SWITCH_RESUME_PROMPT : CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
-  });
-  await postUsageLimitResumed(ctx, {
-    conversationId: payload.conversationId,
-    ownerGeneration: payload.ownerGeneration,
-    key,
-  });
+  if (!held || (typeof payload.heldAt === "number" && payload.heldAt !== held.created_at)) return;
+  const choice = held.choice_json && parseCloudModelSwitch(JSON.parse(held.choice_json));
+  if (payload.switchModel === true && held.account_key && choice && choice.until > ctx.now) {
+    ctx.db.run("DELETE FROM claude_model_switches WHERE until <= ?", ctx.now);
+    ctx.db.run(
+      `INSERT INTO claude_model_switches (account_key, limited, until, choice_json) VALUES (?, ?, ?, ?)
+       ON CONFLICT (account_key, limited) DO UPDATE SET until = excluded.until, choice_json = excluded.choice_json`,
+      held.account_key, choice.limited, choice.until, held.choice_json,
+    );
+  }
+  const key = String(held.created_at);
+  if (!payload.requestId) await postUsageLimitResumed(ctx, { conversationId: payload.conversationId, ownerGeneration: payload.ownerGeneration, key });
+  try {
+    await ctx.host.startAgentMessageTurn({
+      ownerGeneration: payload.ownerGeneration,
+      conversationId: payload.conversationId,
+      clientMsgId: `ulr-${key}`,
+      prompt: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+    });
+  } catch (error) {
+    if (ctx.db.one("SELECT 1 FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL AND created_at = ?", payload.conversationId, held.created_at)) {
+      await ctx.host.postConversationCard({
+        conversationId: payload.conversationId,
+        ownerGeneration: payload.ownerGeneration,
+        sourceTurnId: `usage-limit-retry:${key}:${typeof payload.requestId === "string" ? payload.requestId : ctx.now}`,
+        card: { type: "usage-limit", state: "held", ...(held.until !== null ? { until: held.until } : {}),
+          ...(held.monthly ? { monthly: true as const } : {}), ...(choice ? { offer: claudeModelLimitOffer(choice.limited, choice.switchTo) } : {}) } satisfies ClaudeUsageLimitCard,
+      });
+    }
+    throw error;
+  }
+  if (ctx.db.one("SELECT 1 FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND created_at <> ?", payload.conversationId, held.created_at)) return;
+  ctx.db.run("DELETE FROM usage_limit_pauses WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL AND created_at = ?", payload.conversationId, held.created_at);
+  ctx.jobs.cancel(`usage-limit:conversation:${payload.conversationId}`);
 };
 
 const notePause = (
@@ -5603,6 +5623,8 @@ const notePause = (
   pause: {
     conversationId: string;
     key: string;
+    accountKey?: string;
+    choice?: CloudModelSwitch;
     deviceId: string | null;
     ownerGeneration: string;
     until: number | null;
@@ -5612,12 +5634,12 @@ const notePause = (
 ): void => {
   db.run(
     `INSERT INTO usage_limit_pauses
-       (conversation_id, hold_key, thread_id, device_id, owner_generation, until, monthly, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       (conversation_id, hold_key, thread_id, device_id, owner_generation, until, monthly, created_at, account_key, choice_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (conversation_id, hold_key) DO UPDATE SET
        thread_id = excluded.thread_id, device_id = excluded.device_id,
        owner_generation = excluded.owner_generation, until = excluded.until,
-       monthly = excluded.monthly, created_at = excluded.created_at`,
+       monthly = excluded.monthly, created_at = excluded.created_at, account_key = excluded.account_key, choice_json = excluded.choice_json`,
     pause.conversationId,
     pause.key,
     null,
@@ -5626,6 +5648,8 @@ const notePause = (
     pause.until,
     pause.monthly ? 1 : 0,
     pause.now,
+    pause.accountKey ?? null,
+    pause.choice ? JSON.stringify(pause.choice) : null,
   );
 };
 
@@ -5704,32 +5728,9 @@ const resumeUsageLimit = async (
     args.conversationId,
     args.conversationId,
   );
-  for (const thread of held) {
-    if (!thread.owner_generation) continue;
-    ctx.jobs.cancel(`usage-limit:agent:${thread.thread_id}`);
-    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation });
-    cloud += 1;
-  }
-  const reply = ctx.db.one<{ owner_generation: string }>(
-    `SELECT owner_generation FROM usage_limit_pauses
+  const reply = ctx.db.one<{ owner_generation: string; created_at: number }>(
+    `SELECT owner_generation, created_at FROM usage_limit_pauses
       WHERE conversation_id = ? AND hold_key = '' AND device_id IS NULL`,
-    args.conversationId,
-  );
-  if (reply) {
-    ctx.jobs.cancel(`usage-limit:conversation:${args.conversationId}`);
-    await resumeConversationAfterUsageLimit(ctx, {
-      conversationId: args.conversationId,
-      ownerGeneration: reply.owner_generation,
-      resumeAt: ctx.now,
-      ...(args.switch ? { switchModel: true } : {}),
-    });
-    cloud += 1;
-  }
-  ctx.db.run("DELETE FROM usage_limit_pauses WHERE conversation_id = ? AND device_id IS NOT NULL", args.conversationId);
-  ctx.db.run(
-    `UPDATE agent_threads SET hold_reason = NULL, hold_until = NULL
-      WHERE (conversation_id = ? OR origin_conversation_id = ?) AND status = 'running' AND hold_reason IS NOT NULL`,
-    args.conversationId,
     args.conversationId,
   );
   await ctx.host.postConversationCard({
@@ -5744,6 +5745,29 @@ const resumeUsageLimit = async (
       requestId: args.requestId,
     } satisfies ClaudeUsageLimitCard,
   });
+  for (const thread of held) {
+    if (!thread.owner_generation) continue;
+    ctx.jobs.cancel(`usage-limit:agent:${thread.thread_id}`);
+    await resumeHeldAgent(ctx, { ...thread, owner_generation: thread.owner_generation });
+    cloud += 1;
+  }
+  if (reply) {
+    await resumeConversationAfterUsageLimit(ctx, {
+      conversationId: args.conversationId,
+      ownerGeneration: reply.owner_generation,
+      heldAt: reply.created_at,
+      requestId: args.requestId,
+      ...(args.switch ? { switchModel: true } : {}),
+    });
+    cloud += 1;
+  }
+  ctx.db.run("DELETE FROM usage_limit_pauses WHERE conversation_id = ? AND device_id IS NOT NULL", args.conversationId);
+  ctx.db.run(
+    `UPDATE agent_threads SET hold_reason = NULL, hold_until = NULL
+      WHERE (conversation_id = ? OR origin_conversation_id = ?) AND status = 'running' AND hold_reason IS NOT NULL`,
+    args.conversationId,
+    args.conversationId,
+  );
   return { cloud };
 };
 
@@ -6509,6 +6533,19 @@ export const agentThreadsDomain = {
     {
       id: "agent-threads.25-workspace",
       statements: ["ALTER TABLE agent_threads ADD COLUMN workspace TEXT"],
+    },
+    {
+      id: "agent-threads.26-message-senders",
+      statements: ["CREATE INDEX agent_commands_message_source ON agent_commands (source, created_at) WHERE kind = 'message'"],
+    },
+    {
+      id: "agent-threads.27-claude-model-switches",
+      statements: [
+        "ALTER TABLE usage_limit_pauses ADD COLUMN account_key TEXT",
+        "ALTER TABLE usage_limit_pauses ADD COLUMN choice_json TEXT",
+        `CREATE TABLE claude_model_switches (account_key TEXT NOT NULL, limited TEXT NOT NULL, until INTEGER NOT NULL,
+           choice_json TEXT NOT NULL, PRIMARY KEY (account_key, limited))`,
+      ],
     },
   ],
   calls: {

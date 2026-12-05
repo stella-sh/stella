@@ -75,7 +75,7 @@ import {
   takeClaudeCloudSignOut,
 } from "./claude-cloud-logins.js";
 import { TEST_CLAUDE_EMAIL } from "../../test-claude.js";
-import type { CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
+import { parseCloudModelSwitch, type CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
 import { array, boolean, empty, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { ownerKekFor, ownerKeks, type OwnerKekTag } from "../../secret-rotation.js";
@@ -1358,8 +1358,12 @@ export const claudeCloudAccount = async (
     "SELECT plan, seat_tier, profile_at FROM engine_accounts WHERE account_id = ?",
     active.account_id,
   );
+  const key = await claudeCloudAccountKey(active.email);
+  const switches = ctx.db.all<{ choice_json: string }>("SELECT choice_json FROM claude_model_switches WHERE account_key = ? AND until > ?", key, ctx.now)
+    .flatMap((row) => parseCloudModelSwitch(JSON.parse(row.choice_json)) ?? []);
   return {
-    key: await claudeCloudAccountKey(active.email),
+    key,
+    ...(switches.length ? { switches } : {}),
     email: active.email,
     ...(known?.plan ? { plan: known.plan } : {}),
     ...(known?.profile_at ? { profileAt: known.profile_at } : {}),

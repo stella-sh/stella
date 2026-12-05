@@ -42,7 +42,7 @@ export type CloudClaudeCodeTurn = {
   audience: string;
   budgetMicroCents: number;
   execution: Extract<CloudExecutionSelection, { engine: "anthropic" }>;
-  modelLimitSwitch?: true;
+  offerModelSwitch?: boolean;
 };
 
 export type CloudClaudeCodeHost = {
@@ -60,7 +60,12 @@ export type CloudClaudeCodeHost = {
 
 export type CloudClaudeCodeModels = { resolved: Record<string, string>; windows: Record<string, number> };
 
+type LimitOffer = Extract<CloudCliTurnEventsForward["events"][number], { type: "model_limit_offer" }>;
+type Failure = { reason: string; offer?: LimitOffer };
+
 type Attempt = {
+  offer?: LimitOffer;
+  answered?: true;
   identity: CloudCliTurnIdentity;
   turn: CloudClaudeCodeTurn;
   spec: ClaudeCodeTurnSpec;
@@ -169,12 +174,12 @@ export type CloudClaudeCodeTransport = ClaudeCodeTransport & {
   terminal(terminal: CloudCliTurnTerminal): FrameAnswer;
   resolvedModel(alias: string): string | undefined;
   contextWindow(model: string): number | undefined;
-  takeFailure(turnId: string): string | undefined;
+  takeFailure(turnId: string): Failure | undefined;
 };
 
 export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): CloudClaudeCodeTransport => {
   const attempts = new Map<string, Attempt>();
-  const failures = new Map<string, string>();
+  const failures = new Map<string, Failure>();
   const adopting = new Map<string, CloudOrchestratorCliAdoptedSession>();
   const adoptionFailed = new Set<string>();
   const hydrated = new Map<string, string>();
@@ -309,8 +314,7 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
               ...(!side && spec.nativeTools.some((name) => CLOUD_CLI_WEB_TOOLS.includes(name))
                 ? { webTools: true as const }
                 : {}),
-              ...(!side && !agentThreadId ? { offerModelSwitch: true as const } : {}),
-              ...(!side && !agentThreadId && turn.modelLimitSwitch ? { modelLimitSwitch: true as const } : {}),
+              ...(!side && !agentThreadId && turn.offerModelSwitch ? { offerModelSwitch: true as const } : {}),
             },
             signal: spec.signal,
           });
@@ -422,7 +426,10 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
     attempt.appliedBatchSeq = batch.batchSeq;
     for (const event of batch.events) {
       if (event.type === "assistant_message") {
+        attempt.answered = true;
         for (const line of streamEventsOf(event.message)) attempt.spec.onEvent(line);
+      } else if (event.type === "model_limit_offer") {
+        attempt.offer = event;
       } else if (event.type === "status") {
         attempt.spec.onStatus({ state: event.state, text: event.text });
       } else if (event.type === "native_tool_result") {
@@ -549,7 +556,13 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
         settle(attempt, { ok: false, error });
       } else {
         const reason = terminal.error?.trim() || "Claude Code could not finish this turn.";
-        if (attempt.spec.session.role === "orchestrator") failures.set(attempt.turn.turnId, reason);
+        if (attempt.spec.session.role === "orchestrator") {
+          failures.set(attempt.turn.turnId, { reason, offer: attempt.offer });
+          if (attempt.offer && (attempt.offer.promptAccepted || attempt.answered || attempt.calls.size)) {
+            attempt.spec.onSessionId(attempt.identity.threadId);
+            attempt.spec.onPromptAccepted?.();
+          }
+        }
         const error: Error & { code?: string } = new Error(reason);
         if (claudeUsageLimitOf(reason)) error.code = "CLAUDE_CODE_USAGE_LIMIT";
         settle(attempt, { ok: false, error });

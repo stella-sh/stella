@@ -139,11 +139,16 @@ export const isAntigravityAuthRequired = (error: unknown): boolean => {
 const ANTIGRAVITY_USAGE_LIMIT_TEXT =
   /exhausted your quota|individual quota|quota (?:is )?(?:reached|exhausted|exceeded|used up)|credits balance|out of credits|prepaid balance|payment required|resource_exhausted|\(code 402\)|\bhttp 402\b|usage limit reached/iu;
 
-export const isAntigravityUsageLimit = (error: unknown): boolean => {
+const antigravityQuotaDetail = (error: unknown): string => {
   const { message, data } = (error ?? {}) as { message?: unknown; data?: unknown };
   const detail = data === undefined ? "" : typeof data === "string" ? data : JSON.stringify(data);
-  return ANTIGRAVITY_USAGE_LIMIT_TEXT.test(`${String(message ?? "")} ${detail}`);
+  return `${String(message ?? "")} ${detail}`;
 };
+
+export const isAntigravityUsageLimit = (error: unknown): boolean => ANTIGRAVITY_USAGE_LIMIT_TEXT.test(antigravityQuotaDetail(error));
+
+export const isAntigravityModelQuota = (error: unknown): boolean =>
+  /\bquota (?:on|for) (?:this model|(?:the )?model\b)|\b(?:per[- ]model|model(?:'s)?) quota\b/iu.test(antigravityQuotaDetail(error));
 
 export const askAntigravityCli = async (
   executable: string,

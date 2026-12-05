@@ -249,7 +249,7 @@ export const cloudJournalFor = (
       );
       throwIfGone(response, "The conversation's held work did not load");
       const body = (await response.json().catch(() => null)) as {
-        holds?: Array<{ threadId?: string; until?: number; deviceId?: string; monthly?: true; createdAtMs: number }>;
+        holds?: import("@stella/contracts/claude-usage-limit").UsageLimitHold[];
         error?: string;
       } | null;
       if (!response.ok || !body) {
