@@ -86,12 +86,23 @@ pub fn offer_is_live(inner: &Inner, code: &str) -> bool {
 
 /// The computer proves its hybrid identity first, on a stream of its own, so a device holding a
 /// code with the computer's pin checks it before sending the code's secret. Older devices never read it.
-async fn announce(inner: &Inner, conn: &Connection) {
-    let proof = pq::prove(&inner.identity, conn, "computer");
+pub(crate) async fn announce(inner: &Inner, conn: &Connection, role: &str) {
+    let proof = pq::prove(&inner.identity, conn, role);
     if let Ok(mut send) = conn.open_uni().await
         && wire::write(&mut send, &json!({ "t": "identity", "pq": proof })).await.is_ok()
     {
         let _ = send.finish();
+    }
+}
+
+pub(crate) async fn announced(conn: &Connection, role: &str) -> Option<String> {
+    let read = async {
+        let mut recv = conn.accept_uni().await.map_err(|e| e.to_string())?;
+        wire::read(&mut recv).await?.ok_or_else(|| "closed".to_owned())
+    };
+    match tokio::time::timeout(Duration::from_secs(15), read).await {
+        Ok(Ok(frame)) => proof_of(conn, role, &frame).and_then(Result::ok),
+        _ => None,
     }
 }
 
@@ -109,7 +120,7 @@ pub(crate) fn admit_pairing(inner: &Inner, conn: &Connection, checked: Option<Re
 
 async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
     let device_id = conn.remote_id().to_string();
-    announce(&inner, &conn).await;
+    announce(&inner, &conn, "computer").await;
     let Ok(Ok((mut send, mut recv))) = tokio::time::timeout(Duration::from_secs(15), conn.accept_bi()).await else {
         conn.close(400u32.into(), b"no pairing request");
         return;
@@ -185,6 +196,11 @@ pub(crate) fn keep_device(inner: &Inner, device_id: &str, hello: &Value, admitte
     let device = Device { id: device_id.to_owned(), name: text("name", "Device"), platform: text("platform", "unknown"), paired_at: now_ms(), last_seen_at: Some(now_ms()), pq_key: admitted.pin.clone(), pq_kx: admitted.hybrid };
     let rev = {
         let mut store = lock(&inner.store);
+        if let Some(known) = store.device(device_id)
+            && ((known.pq_key.is_some() && known.pq_key != device.pq_key) || (known.pq_kx && !device.pq_kx))
+        {
+            return Err(pq::INSECURE.to_owned());
+        }
         store.commit(|peers| {
             peers.devices.retain(|d| d.id != device.id);
             peers.devices.push(device.clone());
@@ -258,7 +274,11 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
                 peers.devices.retain(|d| d.id != kept.id);
                 peers.devices.push(kept);
             }) {
+                drop(store);
                 eprintln!("stella-p2p: {e}");
+                (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "rejected", "reason": "storage" }));
+                conn.close(500u32.into(), b"can't save");
+                return;
             }
         }
         store.put_device(device);
