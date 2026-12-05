@@ -1,15 +1,3 @@
-//! Short pairing codes for a device on another network, like `K7M-Q2X-49P`. The first five symbols
-//! name a slot on a rendezvous mailbox (a tiny HTTP service holding a few opaque blobs for five
-//! minutes); the last four are a SPAKE2 password that never leaves the two devices. Through the
-//! slot they agree on a key, and the computer hands over its full pairing code sealed under it;
-//! the device then pairs with that code directly, exactly as if it had scanned it.
-//!
-//! Mailbox: `PUT /v1/slots/:slot {a}` → `{token}` (409 taken), `GET /v1/slots/:slot` → `{a}`,
-//! `POST /v1/slots/:slot/b {b, confirm}` → `{token}` (409 already claimed: one guess per code),
-//! `GET /v1/slots/:slot/b` (computer's token) → `{b, confirm}` or 204, `POST /v1/slots/:slot/offer
-//! {sealed}` (computer's token), `GET /v1/slots/:slot/offer` (device's token) → `{sealed}` or 204,
-//! `DELETE /v1/slots/:slot` (either token).
-
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -27,7 +15,6 @@ const POLL: Duration = Duration::from_millis(1500);
 const ID_COMPUTER: &[u8] = b"stella computer";
 const ID_DEVICE: &[u8] = b"stella device";
 
-/// The computer's live short code, so a new one (or a closed dialog) ends the last.
 pub(crate) struct Slot {
     id: u64,
     stop: watch::Sender<bool>,
@@ -81,8 +68,6 @@ pub fn withdraw(inner: &Inner) {
     }
 }
 
-/// A short code for the computer's live pairing offer (making one if none is live). `owner` is the
-/// dialog asking (crate::claim_offer), checked again once the mailbox slot is placed.
 pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, String> {
     let base = rendezvous(inner)?;
     crate::claim_offer(inner, owner)?;
@@ -119,8 +104,6 @@ pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, Str
     let (stop, stopped) = watch::channel(false);
     let id = inner.next_rid.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     {
-        // The dialog may have closed (or a newer one opened) while the slot was being placed: the
-        // slot is then nobody's, and its offer may be gone or another dialog's.
         let owners = lock(&inner.offer_owner);
         if !owners.holds(owner) || !host::offer_is_live(inner, &code) {
             drop(owners);
@@ -160,7 +143,6 @@ async fn hand_over(inner: Arc<Inner>, id: u64, base: String, slot: String, token
                 let sealed = keys.seal(code.as_bytes());
                 match call(&base, Method::POST, &format!("{path}/offer"), Some(&token), Some(json!({ "sealed": b64(&sealed) }))).await {
                     Ok(r) if r.status.is_success() => {
-                        // The device pairs with the code directly now; the slot deletes itself once read.
                         return;
                     }
                     _ => break "failed",
@@ -189,7 +171,6 @@ async fn hand_over(inner: Arc<Inner>, id: u64, base: String, slot: String, token
     }
 }
 
-/// Pairs with a computer through its short code.
 pub async fn pair(inner: &Arc<Inner>, typed: &str) -> Result<Value, String> {
     let short = pake::normalize_short(typed).ok_or("That code should be 9 letters and numbers, like K7M-Q2X-49P.")?;
     let base = rendezvous(inner)?;

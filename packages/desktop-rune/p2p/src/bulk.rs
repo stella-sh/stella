@@ -1,26 +1,3 @@
-//! `stella/bulk/1`: a file's raw bytes from a computer to a device paired to it, on connections of
-//! their own beside the `stella/p2p/1` link (which keeps carrying every small request at once).
-//!
-//! The computer's embedder decides what a device may read, exactly as for `file.read`; when it says
-//! yes it asks this node for a ticket (`bulk.grant {device, path}`): the node opens the file there
-//! and then, holding that one open file, serves byte ranges of it to that device only, until the
-//! ticket expires, is revoked (`bulk.revoke`), or the device's link ends. One open file means one
-//! version: a file replaced (renamed over) while it is read still comes whole from the old one, and
-//! one changed in place (its size or modification time moved) fails the read instead of joining two.
-//!
-//! The device fetches a ticket's range (`bulk.fetch {id, ticket, offset, length, dest}`, or
-//! [`Node::bulk_stream`] for bytes in order) over several connections and several streams per
-//! connection, each stripe a QUIC stream that carries: a 34-byte request (version, op, ticket,
-//! offset, length), then the computer's answer (status byte; size and length, or an error message),
-//! then the raw bytes. Nothing is JSON or base64 on the way; bytes go from `pread` on the computer to
-//! `pwrite` on the device (or to the embedder's reader) as the QUIC stack hands them over. A stripe
-//! whose connection breaks resumes where it stopped, on a fresh connection.
-//!
-//! Only direct paths carry bulk: over a relay the device answers `bulk: relay` and the embedder
-//! keeps its chunked requests (the relay is the bottleneck there, not framing). A computer from
-//! before this protocol refuses the ALPN; the device answers `bulk: unsupported` and remembers it
-//! for that link.
-
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::path::Path;
@@ -47,33 +24,24 @@ const STATUS_NO_TICKET: u8 = 1;
 const STATUS_CHANGED: u8 = 2;
 const STATUS_BAD: u8 = 3;
 
-/// Stream reset codes, mid-range.
 const RESET_CHANGED: u32 = 1;
 const RESET_REVOKED: u32 = 2;
 const RESET_IO: u32 = 3;
 
-/// One `pread` on the computer, and the most one QUIC write takes at once.
 const READ_BLOCK: usize = 1024 * 1024;
-/// What the device gathers before one `pwrite`.
 const WRITE_BATCH: usize = 4 * 1024 * 1024;
-/// What the device gathers before handing bytes on in order.
 const STREAM_PIECE: usize = 256 * 1024;
 
 const TICKET_TTL: Duration = Duration::from_secs(10 * 60);
 const MAX_TICKETS: usize = 256;
 const MAX_TICKETS_PER_DEVICE: usize = 64;
-/// A device's bulk connections close after this long unused.
 const POOL_IDLE: Duration = Duration::from_secs(20);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
-/// How often one stripe resumes on a fresh connection before the fetch fails.
 const STRIPE_ATTEMPTS: u32 = 3;
-/// A stripe that moves no byte for this long is broken: it resumes elsewhere (or the fetch fails).
 const STALL: Duration = Duration::from_secs(15);
-/// What one paired device may hold open on this computer at once.
 const MAX_CONNS_PER_DEVICE: usize = 16;
 const MAX_STRIPES_PER_DEVICE: usize = 64;
-/// How long a dial that failed beside a live direct link keeps bulk off for that computer.
 const UNSUPPORTED_FOR: Duration = Duration::from_secs(60);
 
 pub const ERR_RELAY: &str = "bulk: relay";
@@ -84,19 +52,14 @@ fn env_usize(key: &str, default: usize, max: usize) -> usize {
     std::env::var(key).ok().and_then(|v| v.parse().ok()).filter(|v: &usize| *v >= 1).unwrap_or(default).min(max)
 }
 
-/// Connections per computer (each its own congestion controller and crypto task).
 fn conns_per_fetch() -> usize {
     env_usize("STELLA_BULK_CONNS", 4, 16)
 }
 
-/// Stripes in flight per fetch, spread over the connections.
 fn stripes_in_flight() -> usize {
     env_usize("STELLA_BULK_STREAMS", 8, 64)
 }
 
-/// Device side: a LAN-sized receive window, so a stripe is never waiting on window updates. The
-/// buffers only fill when this side reads slower than the network delivers (memory is bounded by
-/// the windows; nothing is allocated up front).
 fn bulk_transport() -> QuicTransportConfig {
     QuicTransportConfig::builder()
         .keep_alive_interval(Duration::from_secs(2))
@@ -116,7 +79,6 @@ struct Ticket {
 }
 
 struct Pool {
-    /// The control connection this pool was opened beside: a new link starts a new pool.
     control: usize,
     conns: Vec<Option<Connection>>,
     unsupported: Option<Instant>,
@@ -125,19 +87,13 @@ struct Pool {
 #[derive(Default)]
 pub(crate) struct Bulk {
     tickets: HashMap<[u8; 16], Ticket>,
-    /// Bulk connections devices opened to this computer, closed with their device's link.
     served: HashMap<String, Vec<Connection>>,
-    /// This device's bulk connections to each computer.
     pools: HashMap<String, Pool>,
-    /// Fetches running per computer, and when one last began or ended: its pool closes once idle.
     active: HashMap<String, (usize, Instant)>,
-    /// Stripes being served per device (bounded by MAX_STRIPES_PER_DEVICE).
     stripes: HashMap<String, usize>,
-    /// Whether a task is expiring idle tickets (their open files go with them).
     sweeping: bool,
 }
 
-/// What went over bulk since the node started (`bulk.stats`): which path a transfer took, in proof.
 static SERVED_BYTES: AtomicU64 = AtomicU64::new(0);
 static FETCHED_BYTES: AtomicU64 = AtomicU64::new(0);
 static FETCHES: AtomicU64 = AtomicU64::new(0);
@@ -202,7 +158,6 @@ fn write_all_at(file: &File, mut buf: &[u8], mut offset: u64) -> std::io::Result
     Ok(())
 }
 
-/// Up to `len` bytes at `offset`, fewer only at the end of the file.
 fn read_block(file: &File, offset: u64, len: usize) -> std::io::Result<Bytes> {
     let mut buf = vec![0u8; len];
     let mut filled = 0;
@@ -217,9 +172,6 @@ fn read_block(file: &File, offset: u64, len: usize) -> std::io::Result<Bytes> {
     Ok(Bytes::from(buf))
 }
 
-// ---- The computer's side -------------------------------------------------------------------
-
-/// A ticket for `device` to read the file at `path` (already allowed by the embedder).
 pub(crate) fn grant(inner: &Arc<Inner>, device: &str, path: &str) -> Result<Value, String> {
     if lock(&inner.store).device(device).is_none() {
         return Err("not paired".into());
@@ -227,7 +179,6 @@ pub(crate) fn grant(inner: &Arc<Inner>, device: &str, path: &str) -> Result<Valu
     if !lock(&inner.devices).contains_key(device) {
         return Err("That device isn't connected.".into());
     }
-    // Expired tickets close their files before this one opens another.
     drop(expire(inner));
     let file = File::open(Path::new(path)).map_err(|e| format!("can't open that file: {e}"))?;
     let meta = file.metadata().map_err(|e| e.to_string())?;
@@ -272,14 +223,12 @@ pub(crate) fn grant(inner: &Arc<Inner>, device: &str, path: &str) -> Result<Valu
     Ok(json!({ "ticket": hex(&ticket), "size": size }))
 }
 
-/// Drops tickets unused for TICKET_TTL (closing their files).
 fn expire(inner: &Inner) -> std::sync::MutexGuard<'_, Bulk> {
     let mut bulk = lock(&inner.bulk);
     bulk.tickets.retain(|_, t| t.used.elapsed() < TICKET_TTL);
     bulk
 }
 
-/// Withdraws one ticket, every ticket of one device, or all (`bulk.revoke {ticket}` / `{device}` / `{all: true}`).
 pub(crate) fn revoke(inner: &Inner, args: &Value) -> Result<Value, String> {
     let mut bulk = lock(&inner.bulk);
     let before = bulk.tickets.len();
@@ -296,7 +245,6 @@ pub(crate) fn revoke(inner: &Inner, args: &Value) -> Result<Value, String> {
     Ok(json!(before - bulk.tickets.len()))
 }
 
-/// A device's link ended or it was unpaired: its tickets go, and its bulk connections close.
 pub(crate) fn forget_device(inner: &Inner, device: &str) {
     let conns = {
         let mut bulk = lock(&inner.bulk);
@@ -362,7 +310,6 @@ async fn refuse(mut send: SendStream, status: u8, message: &str) {
     }
 }
 
-/// The ticket's file, while it is still this device's.
 fn ticket_file(inner: &Inner, ticket: &[u8; 16], device: &str) -> Option<(Arc<File>, u64, Option<SystemTime>)> {
     let mut bulk = lock(&inner.bulk);
     let t = bulk.tickets.get_mut(ticket)?;
@@ -381,7 +328,6 @@ fn unchanged(file: &File, size: u64, modified: Option<SystemTime>) -> bool {
     file.metadata().map(|m| stamp(&m) == (size, modified)).unwrap_or(false)
 }
 
-/// Counts one stripe against its device's budget while it lives.
 struct StripeSlot {
     inner: Arc<Inner>,
     device: String,
@@ -444,13 +390,11 @@ async fn serve_stripe(inner: Arc<Inner>, device: String, mut send: SendStream, m
         tokio::task::spawn_blocking(move || read_block(&file, pos, len))
     };
     let mut pos = start;
-    // One read ahead of the one being sent: the disk and the network work at once.
     let mut next = (pos < end).then(|| read(pos));
     while let Some(pending) = next.take() {
         let block = match pending.await {
             Ok(Ok(block)) if !block.is_empty() => block,
             Ok(Ok(_)) => {
-                // Shorter than when the ticket was granted.
                 let _ = send.reset(RESET_CHANGED.into());
                 return;
             }
@@ -463,8 +407,6 @@ async fn serve_stripe(inner: Arc<Inner>, device: String, mut send: SendStream, m
         if pos < end {
             next = Some(read(pos));
         } else {
-            // The range's last bytes leave only once the file is still the one the ticket opened:
-            // a reader can never hold the whole range of a file that changed under it.
             let check = file.clone();
             if !tokio::task::spawn_blocking(move || unchanged(&check, size, modified)).await.unwrap_or(false) {
                 let _ = send.reset(RESET_CHANGED.into());
@@ -480,7 +422,6 @@ async fn serve_stripe(inner: Arc<Inner>, device: String, mut send: SendStream, m
             Ok(Ok(())) => {}
             Ok(Err(_)) => return,
             Err(_) => {
-                // The device stopped taking bytes: let the stripe (its file and buffer) go.
                 let _ = send.reset(RESET_IO.into());
                 return;
             }
@@ -491,16 +432,12 @@ async fn serve_stripe(inner: Arc<Inner>, device: String, mut send: SendStream, m
     let _ = tokio::time::timeout(STALL, send.stopped()).await;
 }
 
-// ---- The device's side ---------------------------------------------------------------------
-
-/// What a fetch asks for: a ticket's range, from one computer.
 #[derive(Clone)]
 pub struct Fetch {
     pub computer: String,
     pub ticket: [u8; 16],
     pub offset: u64,
     pub length: u64,
-    /// The size the ticket was granted at (`file.open`), when the caller knows it.
     pub size: Option<u64>,
 }
 
@@ -516,8 +453,6 @@ impl Fetch {
     }
 }
 
-/// What a stripe failed with: the computer's answer (the whole fetch fails) or the network (the
-/// stripe resumes on a fresh connection).
 enum StripeError {
     Fatal(String),
     Retry(String),
@@ -527,7 +462,6 @@ fn path_is_direct(conn: &Connection) -> bool {
     crate::host::path_is_relay(conn) == Some(false)
 }
 
-/// The control connection's direct address, to dial the bulk connection straight there.
 fn direct_addr(conn: &Connection) -> Option<String> {
     conn.paths().iter().find(|p| p.is_selected() && !p.is_relay()).and_then(|p| match p.remote_addr() {
         iroh::TransportAddr::Ip(addr) => Some(addr.to_string()),
@@ -535,7 +469,6 @@ fn direct_addr(conn: &Connection) -> Option<String> {
     })
 }
 
-/// Connection `slot` to `computer`, opening it if needed.
 async fn connection(inner: &Arc<Inner>, computer: &str, slot: usize, slots: usize) -> Result<Connection, StripeError> {
     let control = lock(&inner.computers).get(computer).and_then(|l| l.conn.clone()).ok_or(StripeError::Fatal(ERR_OFFLINE.into()))?;
     if !path_is_direct(&control) {
@@ -558,7 +491,6 @@ async fn connection(inner: &Arc<Inner>, computer: &str, slot: usize, slots: usiz
             pool.conns.resize(slots, None);
         }
         if let Some(conn) = pool.conns[slot].as_ref().filter(|c| c.close_reason().is_none()) {
-            // The bulk connection's own path, not just the link's: one that moved to a relay stops.
             if !path_is_direct(conn) {
                 return Err(StripeError::Fatal(ERR_RELAY.into()));
             }
@@ -573,8 +505,6 @@ async fn connection(inner: &Arc<Inner>, computer: &str, slot: usize, slots: usiz
     let conn = match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
         Ok(Ok(conn)) => conn,
         Ok(Err(e)) => {
-            // The control link is up and direct, so a refused bulk connection is a computer that
-            // doesn't speak it (an ALPN it never offered): remember that for this link.
             if control.close_reason().is_none() {
                 if let Some(pool) = lock(&inner.bulk).pools.get_mut(computer).filter(|p| p.control == control.stable_id()) {
                     pool.unsupported = Some(Instant::now());
@@ -598,7 +528,6 @@ async fn connection(inner: &Arc<Inner>, computer: &str, slot: usize, slots: usiz
         pool.conns.resize(slot + 1, None);
     }
     if let Some(existing) = pool.conns[slot].as_ref().filter(|c| c.close_reason().is_none()) {
-        // Another stripe opened this slot meanwhile.
         conn.close(0u32.into(), b"duplicate");
         return Ok(existing.clone());
     }
@@ -606,7 +535,6 @@ async fn connection(inner: &Arc<Inner>, computer: &str, slot: usize, slots: usiz
     Ok(conn)
 }
 
-/// Closes this device's bulk connections to `computer` (its link was disconnected or forgotten).
 pub(crate) fn drop_pool(inner: &Inner, computer: &str) {
     if let Some(pool) = lock(&inner.bulk).pools.remove(computer) {
         for conn in pool.conns.into_iter().flatten() {
@@ -643,7 +571,6 @@ fn finish(inner: &Arc<Inner>, computer: &str) {
     });
 }
 
-/// Opens one stripe's stream and reads the computer's answer: (file size, bytes coming).
 async fn open_stripe(conn: &Connection, ticket: &[u8; 16], offset: u64, length: u64) -> Result<(RecvStream, u64, u64), StripeError> {
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| StripeError::Retry(e.to_string()))?;
     let mut head = [0u8; REQUEST_LEN];
@@ -681,7 +608,6 @@ async fn open_stripe(conn: &Connection, ticket: &[u8; 16], offset: u64, length: 
 }
 
 fn read_error(e: ReadError) -> StripeError {
-    // A reset the computer chose is its answer, not the network's.
     match e {
         ReadError::Reset(code) if code == VarInt::from_u32(RESET_CHANGED) => StripeError::Fatal("That file changed on the computer while it was being read.".into()),
         ReadError::Reset(code) if code == VarInt::from_u32(RESET_REVOKED) => StripeError::Fatal("That file isn't shared with this device.".into()),
@@ -689,8 +615,6 @@ fn read_error(e: ReadError) -> StripeError {
     }
 }
 
-/// The stripes of `[offset, offset+length)`, made as they are taken: about two per stream in
-/// flight, 1–16 MiB each.
 struct Stripes {
     at: u64,
     end: u64,
@@ -717,7 +641,6 @@ impl Stripes {
     }
 }
 
-/// Asks the computer for the ticket's file size (and validates the ticket) with an empty read.
 async fn probe(inner: &Arc<Inner>, fetch: &Fetch, slots: usize) -> Result<u64, String> {
     let mut last = String::new();
     for _ in 0..STRIPE_ATTEMPTS {
@@ -739,11 +662,8 @@ async fn probe(inner: &Arc<Inner>, fetch: &Fetch, slots: usize) -> Result<u64, S
     Err(last)
 }
 
-/// Batches on their way to the copy: (offset in the copy, bytes).
 type WriteQueue = mpsc::Sender<(u64, Vec<u8>)>;
 
-/// One writer per fetch: the stripes never wait on the disk while there is room in the queue, and
-/// one thread writing in turn beats several contending for the same file's lock.
 fn writer(file: File, mut rx: mpsc::Receiver<(u64, Vec<u8>)>) -> std::io::Result<()> {
     while let Some((pos, batch)) = rx.blocking_recv() {
         write_all_at(&file, &batch, pos)?;
@@ -766,8 +686,6 @@ async fn fill(recv: &mut RecvStream, buf: &mut [u8]) -> Result<usize, StripeErro
     Ok(filled)
 }
 
-/// The stripe's clean end (FIN) after its last byte: a reset there is the computer's refusal, and
-/// bytes past the range are a broken peer. Either way the stripe didn't come whole.
 async fn finished(recv: &mut RecvStream) -> Result<(), StripeError> {
     let mut extra = [0u8; 1];
     let read = tokio::time::timeout(STALL, recv.read(&mut extra)).await.map_err(|_| StripeError::Retry("the transfer stalled".into()))?;
@@ -778,11 +696,8 @@ async fn finished(recv: &mut RecvStream) -> Result<(), StripeError> {
     }
 }
 
-/// One stripe into the writer's queue at `base`-relative offsets, resuming after what was queued
-/// when the network breaks. Returns the bytes queued.
 #[allow(clippy::too_many_arguments)]
 async fn stripe_to_file(inner: &Arc<Inner>, fetch: &Fetch, out: &WriteQueue, base: u64, (start, len): (u64, u64), slot: usize, slots: usize, size: u64) -> Result<u64, String> {
-    // Bytes from `start` handed to the writer.
     let mut done = 0u64;
     let mut attempts = 0;
     let closed = || "can't write the copy".to_owned();
@@ -810,7 +725,6 @@ async fn stripe_to_file(inner: &Arc<Inner>, fetch: &Fetch, out: &WriteQueue, bas
             if done != len {
                 return Err(StripeError::Retry("the stripe ended early".into()));
             }
-            // Only a stripe the computer finished counts (the fetch fails, and nothing is published, otherwise).
             finished(&mut recv).await
         }
         .await;
@@ -835,9 +749,6 @@ fn drop_slot(inner: &Inner, computer: &str, slot: usize) {
     }
 }
 
-/// `bulk.fetch {id, ticket, offset?, length?, dest}`: the range into the file at `dest` (created
-/// owner-only, sized to the range, byte `offset` of the source at byte 0). Answers
-/// `{bytes, size, ms}`.
 pub(crate) async fn fetch_to_file(inner: Arc<Inner>, args: Value) -> Result<Value, String> {
     let fetch = Fetch::from_json(&args)?;
     let dest = args.get("dest").and_then(|d| d.as_str()).filter(|d| !d.is_empty()).ok_or("dest is required")?.to_owned();
@@ -867,7 +778,6 @@ pub(crate) async fn fetch_to_file(inner: Arc<Inner>, args: Value) -> Result<Valu
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("can't write the copy: {e}"))?
         };
-        // 8 batches of 4 MiB at most wait for the disk.
         let (out, rx) = mpsc::channel(8);
         let written = tokio::task::spawn_blocking(move || writer(file, rx));
         let queue = Arc::new(std::sync::Mutex::new(Stripes::new(start, length, 16 * 1024 * 1024)));
@@ -904,7 +814,6 @@ pub(crate) async fn fetch_to_file(inner: Arc<Inner>, args: Value) -> Result<Valu
                 Err(_) => {}
             }
         }
-        // Every queued batch is on disk (or the write failed) before the answer.
         let wrote = written.await.map_err(|e| e.to_string())?.map_err(|e| format!("can't write the copy: {e}"));
         if let Some(e) = failed {
             return Err(e);
@@ -920,17 +829,12 @@ pub(crate) async fn fetch_to_file(inner: Arc<Inner>, args: Value) -> Result<Valu
     result
 }
 
-/// What [`Node::bulk_stream`](crate::Node::bulk_stream) hands its reader, in order.
 pub enum Piece {
-    /// First, once: the file's size and how many bytes of the range will come.
     Head { size: u64, length: u64 },
     Data(Bytes),
-    /// Last: the range came whole (`Ok`) or not.
     End(Result<(), String>),
 }
 
-/// The range's bytes in order into `out`: stripes are fetched in parallel, each into its own
-/// queue, and handed on in order as they arrive (the stripe at the head streams through at once).
 pub(crate) async fn fetch_to_stream(inner: Arc<Inner>, fetch: Fetch, out: mpsc::Sender<Piece>) {
     let slots = conns_per_fetch();
     FETCHES.fetch_add(1, Ordering::Relaxed);
@@ -947,8 +851,6 @@ async fn stream_inner(inner: &Arc<Inner>, fetch: &Fetch, out: &mpsc::Sender<Piec
     if out.send(Piece::Head { size, length }).await.is_err() {
         return Ok(());
     }
-    // 4 MiB stripes at most here: each one in flight may sit whole in memory while an earlier one
-    // is still being read out.
     let mut queue = Stripes::new(start, length, 4 * 1024 * 1024);
     let in_flight = stripes_in_flight();
     let mut running: VecDeque<(mpsc::UnboundedReceiver<Result<Bytes, String>>, tokio::task::JoinHandle<()>)> = VecDeque::new();
@@ -997,7 +899,6 @@ async fn stream_inner(inner: &Arc<Inner>, fetch: &Fetch, out: &mpsc::Sender<Piec
     result
 }
 
-/// One stripe into its queue, resuming after the bytes already queued when the network breaks.
 async fn stripe_to_channel(inner: &Arc<Inner>, fetch: &Fetch, (start, len): (u64, u64), slot: usize, slots: usize, size: u64, tx: mpsc::UnboundedSender<Result<Bytes, String>>) {
     let mut done = 0u64;
     let mut attempts = 0;
@@ -1019,13 +920,11 @@ async fn stripe_to_channel(inner: &Arc<Inner>, fetch: &Fetch, (start, len): (u64
                 }
                 piece.truncate(n);
                 if done + n as u64 == len {
-                    // The last bytes go on only after the computer finished the stripe cleanly.
                     finished(&mut recv).await?;
                 }
                 done += n as u64;
                 FETCHED_BYTES.fetch_add(n as u64, Ordering::Relaxed);
                 if tx.send(Ok(Bytes::from(piece))).is_err() {
-                    // The reader went away.
                     done = len;
                     return Ok(());
                 }

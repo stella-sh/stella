@@ -1,8 +1,3 @@
-//! Pairing codes. A code names the computer (its endpoint id, where it can be reached) and holds a
-//! one-time secret. It is `stella-p2p1.<base64url JSON>`; QR codes carry `stella://p2p?c=<code>`.
-//! The secret proves the device was shown the code; the QUIC handshake proves both keys, so after
-//! pairing each side trusts the other's key alone.
-
 use std::time::{Duration, Instant};
 
 use data_encoding::BASE64URL_NOPAD;
@@ -12,17 +7,13 @@ use serde::{Deserialize, Serialize};
 pub const PREFIX: &str = "stella-p2p1.";
 pub const URL_PREFIX: &str = "stella://p2p?c=";
 pub const DEFAULT_TTL: Duration = Duration::from_secs(10 * 60);
-/// Wrong secrets an offer takes before it is withdrawn.
 pub const MAX_FAILED_ATTEMPTS: u32 = 8;
-/// Short codes for one offer that a wrong (or junk) claim may spend before it gets no more.
 pub const MAX_SPENT_SHORT_CODES: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 struct Wire {
     v: u8,
-    /// Endpoint id, hex.
     h: String,
-    /// Secret, base64url.
     s: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     r: Option<String>,
@@ -43,7 +34,6 @@ impl Code {
         format!("{PREFIX}{}", BASE64URL_NOPAD.encode(&serde_json::to_vec(&wire).unwrap_or_default()))
     }
 
-    /// Accepts the code itself, the QR URL, or either with stray whitespace or line breaks from a paste.
     pub fn decode(text: &str) -> Result<Code, String> {
         let cleaned: String = text.chars().filter(|c| !c.is_whitespace()).collect();
         let body = cleaned.strip_prefix(URL_PREFIX).unwrap_or(&cleaned);

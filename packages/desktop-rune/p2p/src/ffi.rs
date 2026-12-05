@@ -22,7 +22,6 @@ unsafe impl Sync for Ctx {}
 /// running, so the embedder may free `ctx` once stop returns.
 type Gate = Arc<RwLock<bool>>;
 
-/// What `stella_p2p_start` hands out as `StellaP2pNode *`.
 pub struct Handle {
     node: Node,
     gate: Gate,
@@ -44,7 +43,6 @@ fn call(gate: &Gate, f: impl FnOnce(*const c_char), value: &Value) {
     f(s.as_ptr());
 }
 
-/// Starts a node; returns null and writes `{error}` through `on_event` when it can't.
 #[unsafe(no_mangle)]
 pub extern "C" fn stella_p2p_start(config_json: *const c_char, on_event: EventCallback, ctx: *mut c_void) -> *mut Handle {
     let ctx = Ctx(ctx);

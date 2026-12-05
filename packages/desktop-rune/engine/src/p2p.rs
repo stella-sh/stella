@@ -1,26 +1,3 @@
-//! `p2p.*`: Stella's direct device link (crate `stella-p2p`, ../p2p). `p2p.start {dataDir, name,
-//! platform, relay?}` starts this computer's node once and `p2p.stop` shuts it down (a later start
-//! makes a new one); every other `p2p.<command>` is that crate's command of the same name, with
-//! its reply. Its events reach TS as `{t:"p2p", ...event}`.
-//!
-//! Events and fd5 replies push directly to `to_host::push` (both desktop and mobile), keeping one
-//! strictly FIFO event stream that never waits on a display vblank or wakes Rune windows. On
-//! desktop, `p2p.start` also exposes an authenticated loopback (`127.0.0.1`) command/reply socket
-//! whose port and 256-bit token are written atomically to an owner-only (`0600`) file inside the
-//! node's `dataDir` (never returned in generic engine command replies), so high-frequency P2P
-//! commands (`request`, `respond`, `emit`) bypass the UI bridge completely.
-//!
-//! The same socket also carries `stella/bulk/1` reads in order (crate `stella_p2p::bulk`): a
-//! connection whose authentication frame is `{token, bulk: {id, ticket, offset?, length?}}` gets
-//! one JSON frame (`{ok, size, length}` or `{ok: false, error}`), then exactly `length` raw bytes,
-//! then the close (fewer bytes: the read broke off). Nothing of it goes through JSON or a reply.
-//!
-//! The socket takes several command clients at once, each with replies of its own (events never
-//! go over it). The host's channel says `{token, role: "host"}`: it has a place of its own (a
-//! newer host channel takes it over from an older one, say after a host swap). Anything else
-//! holding the token (a diagnostic probe, a test harness) is a side client: it never closes
-//! another client, and past `MAX_SIDE_CLIENTS` it gets `{t: "refused", error}` and the close.
-
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -43,8 +20,6 @@ fn reply_host(rid: Option<u64>, result: Result<Value, String>) {
     }
 }
 
-/// Every P2P event flows strictly FIFO through `to_host::push` (its own writer thread: sub-ms,
-/// zero UI-thread wakeups, zero fd5/TCP handoff reordering or dropped frames).
 fn emit(event: Value) {
     let mut frame = json!({ "t": "p2p" });
     if let (Some(frame), Value::Object(event)) = (frame.as_object_mut(), event) {
@@ -53,8 +28,6 @@ fn emit(event: Value) {
     push_host_json(&frame);
 }
 
-/// Ends the node before the engine exits, so every device sees this computer leave at once instead
-/// of waiting out the silence. Bounded: a quit never waits on the network for long.
 pub fn close() {
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     fast::stop();
@@ -86,8 +59,6 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             fast::ensure_started(&config.data_dir);
             let started = node.as_ref().expect("started");
-            // Never block `p2p.start` waiting on public relay reachability: direct LAN peers dial
-            // immediately while the home relay connects in the background.
             started.command("status", json!({ "wait": false }), move |result| reply_host(rid, result));
         });
         return;
@@ -95,7 +66,6 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     if name == "stop" {
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         fast::stop();
-        // Taken out first, so a later `p2p.start` makes a live node instead of finding this closed one.
         let stopping = NODE.lock().unwrap_or_else(|e| e.into_inner()).take();
         std::thread::spawn(move || {
             if let Some(node) = stopping {
@@ -130,10 +100,7 @@ mod fast {
     /// Unauthenticated sockets may only send the small `{"token":"<64 hex>"}` frame.
     const MAX_AUTH_FRAME: usize = 1024;
     const AUTH_TIMEOUT: Duration = Duration::from_secs(2);
-    /// Command clients, plus one socket per bulk read in flight (a page with a few videos, say).
     const MAX_CONCURRENT_SOCKETS: usize = 16;
-    /// Side clients beside the host's channel; the rest of `MAX_CONCURRENT_SOCKETS` stays free for
-    /// bulk reads.
     const MAX_SIDE_CLIENTS: usize = 4;
     const REPLY_QUEUE_BOUND: usize = 128;
     const IPC_FILE: &str = ".ipc.json";
@@ -268,7 +235,6 @@ mod fast {
         if let Some(server) = SERVER.lock().unwrap_or_else(|e| e.into_inner()).take() {
             server.stopped.store(true, Ordering::Release);
             let _ = fs::remove_file(&server.ipc_path);
-            // Unblock `listener.accept()` cleanly without polling.
             let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], server.port).into(), Duration::from_millis(50));
         }
         for client in std::mem::take(&mut *CLIENTS.lock().unwrap_or_else(|e| e.into_inner())) {
@@ -312,7 +278,6 @@ mod fast {
         }
     }
 
-    /// One bulk read, in order, into this socket.
     fn bulk_reader(mut stream: TcpStream, args: &Value) {
         let started = {
             let node = NODE.lock().unwrap_or_else(|e| e.into_inner());
@@ -342,7 +307,6 @@ mod fast {
                     }
                 }
                 stella_p2p::bulk::Piece::Data(bytes) => {
-                    // The reader went away: dropping `rx` stops the fetch.
                     if stream.write_all(&bytes).is_err() {
                         return;
                     }
@@ -384,8 +348,6 @@ mod fast {
         let epoch = NEXT_EPOCH.fetch_add(1, Ordering::Relaxed);
         let host = auth.get("role").and_then(|r| r.as_str()) == Some("host");
         {
-            // A side client (a probe, a harness) must never cut the host's channel, which carries
-            // its commands and tells it bulk reads work; nor can side clients fill its place.
             let mut active = CLIENTS.lock().unwrap_or_else(|e| e.into_inner());
             if host {
                 if let Some(at) = active.iter().position(|c| c.host) {
@@ -431,10 +393,6 @@ mod fast {
                 }
             }
         });
-        // `bulk`: this engine reads `stella/bulk/1` into sockets of their own (bulk_reader); a host
-        // never opens one to an engine that doesn't say so (an older one would take it for a new
-        // command client and drop the live one). `clients`: side clients live beside the host's channel here
-        // (engines from before it let the newest client replace the others).
         if let Some(ready) = encode_frame(&json!({ "t": "ready", "bulk": 1, "clients": MAX_SIDE_CLIENTS })) {
             let _ = tx.try_send(ready);
         }

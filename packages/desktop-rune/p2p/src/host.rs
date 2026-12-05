@@ -1,6 +1,3 @@
-//! The computer's side: pairing new devices, accepting paired ones (and only those), answering
-//! their requests through the embedder, and pushing events to them.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -14,7 +11,6 @@ use crate::pairing::{self, Code, Offer};
 use crate::store::{Device, now_ms};
 use crate::{ALPN, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, DeviceLink, Inner, PAIR_ALPN, lock, wire};
 
-/// How long the embedder has to answer one request.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 pub async fn accept_loop(inner: Arc<Inner>) {
@@ -35,14 +31,10 @@ pub async fn accept_loop(inner: Arc<Inner>) {
     }
 }
 
-/// A new one-time code, replacing the last. `owner` is the dialog asking (crate::claim_offer): it is
-/// checked again when the code is put in place, after the waits, so a dialog that closed meanwhile
-/// never replaces the code a newer one shows.
 pub async fn create_offer(inner: &Inner, ttl_ms: Option<u64>, owner: Option<u64>) -> Result<Value, String> {
     let ttl = ttl_ms.map(Duration::from_millis).unwrap_or(pairing::DEFAULT_TTL).clamp(Duration::from_secs(30), Duration::from_secs(60 * 60));
     crate::wait_relay_if_enabled(inner).await;
     let (relay, mut addrs) = crate::reachable(inner);
-    // A shorter code makes a QR code a phone reads at a glance; the rest arrive with the first hello.
     addrs.truncate(4);
     let secret = pairing::random_secret();
     let expires_at_ms = now_ms() + ttl.as_millis() as u64;
@@ -54,7 +46,6 @@ pub async fn create_offer(inner: &Inner, ttl_ms: Option<u64>, owner: Option<u64>
         }
         crate::short::withdraw(inner);
         let mut offers = lock(&inner.offers);
-        // One live code at a time: showing a new one withdraws the last.
         offers.clear();
         offers.push(Offer { code: code.clone(), secret, expires: Instant::now() + ttl, expires_at_ms, failed: 0, spent_short: 0 });
     }
@@ -71,7 +62,6 @@ pub fn live_offer(inner: &Inner) -> Option<Value> {
     offers.last().map(|o| offer_json(&o.code, o.expires_at_ms))
 }
 
-/// Short codes this offer's wrong claims spent.
 pub fn spent_short(inner: &Inner, code: &str) -> u32 {
     lock(&inner.offers).iter().find(|o| o.code == code).map_or(0, |o| o.spent_short)
 }
@@ -145,9 +135,6 @@ async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
     let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
 }
 
-/// Trusts a device from now on, named as its pairing request named it. The device has only
-/// redeemed a code so far (`accepted`): it is `paired` once it connects as a paired device, which
-/// it does only after saving this computer (`device_incoming`). Until then nothing says it's connected.
 pub(crate) fn keep_device(inner: &Inner, device_id: &str, hello: &Value) -> Result<Device, String> {
     let text = |k: &str, fallback: &str| hello.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(80).collect::<String>()).filter(|x| !x.is_empty()).unwrap_or_else(|| fallback.to_owned());
     let device = Device { id: device_id.to_owned(), name: text("name", "Device"), platform: text("platform", "unknown"), paired_at: now_ms(), last_seen_at: Some(now_ms()) };
@@ -157,7 +144,6 @@ pub(crate) fn keep_device(inner: &Inner, device_id: &str, hello: &Value) -> Resu
             peers.devices.retain(|d| d.id != device.id);
             peers.devices.push(device.clone());
         })?;
-        // Before the reply goes out, so the device's first link after it is this enrollment's.
         lock(&inner.enrolling).insert(device_id.to_owned(), Instant::now());
         crate::next_rev(inner)
     };
@@ -212,8 +198,6 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
     };
     if let Some(previous) = previous {
         previous.conn.close(CLOSE_REPLACED.into(), b"replaced by a newer connection");
-        // The old link's bulk tickets and connections end with it (its teardown no longer can:
-        // the device's entry is the new link's by then).
         crate::bulk::forget_device(&inner, &device_id);
     }
     let (relay, addrs) = crate::reachable(&inner);
@@ -234,8 +218,6 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
     }
     let stable = conn.stable_id();
     (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "connected", "path": path_of(&conn), "rev": rev }));
-    // A device that just redeemed a code is paired once it is here as a paired device: it saved
-    // this computer first. Only a link that began after that redemption counts.
     let enrolled = {
         let mut enrolling = lock(&inner.enrolling);
         let ours = enrolling.get(&device_id).is_some_and(|at| arrived >= *at);
@@ -284,7 +266,6 @@ fn drop_link(inner: &Inner, device_id: &str, stable: usize) {
     }
 }
 
-/// A request is served only while its connection is the device's live, still-paired link.
 fn still_serving(inner: &Inner, device_id: &str, stable: usize) -> bool {
     let store = lock(&inner.store);
     store.device(device_id).is_some() && lock(&inner.devices).get(device_id).is_some_and(|l| l.conn.stable_id() == stable)
@@ -319,9 +300,6 @@ async fn answer(inner: Arc<Inner>, device_id: String, stable: usize, mut send: S
     }
 }
 
-/// Unpairs a device: true once it is gone from `peers.json`, false when it wasn't paired. The list
-/// without it is written first and only then goes live, so a failed write is an error with the
-/// device still paired in memory and on disk alike, and trying again writes it again.
 pub fn revoke(inner: &Inner, id: &str) -> Result<Value, String> {
     let rev = {
         let mut store = lock(&inner.store);
@@ -343,7 +321,6 @@ pub fn revoke(inner: &Inner, id: &str) -> Result<Value, String> {
     Ok(json!(rev.is_some()))
 }
 
-/// Queues `body` for one connected device, or every one; the number it reached.
 pub fn emit(inner: &Inner, id: Option<&str>, body: Value) -> usize {
     let devices = lock(&inner.devices);
     let frame = json!({ "t": "event", "body": body });

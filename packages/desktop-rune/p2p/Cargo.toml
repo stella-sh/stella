@@ -30,7 +30,6 @@ hmac = "0.13"
 sha2 = "0.11"
 hkdf = "0.13"
 chacha20poly1305 = "0.11"
-# The rendezvous mailbox, over the same rustls and ring Iroh already brings.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -38,6 +37,5 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 ndk-context = "0.1.1"
 
 [features]
-# A C API (src/ffi.rs) for hosts that aren't Rust: an Expo/RN native module, Swift or Kotlin.
 ffi = []
 cli = []

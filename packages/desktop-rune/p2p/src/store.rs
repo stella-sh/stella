@@ -1,7 +1,3 @@
-//! What a node keeps on disk, in `<dataDir>`: its secret key (`identity.key`, 32 bytes) and who
-//! it trusts (`peers.json`): the devices paired to it and the computers it paired to. Both files
-//! are owner-only and replaced atomically.
-
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,7 +5,6 @@ use std::path::{Path, PathBuf};
 use iroh::SecretKey;
 use serde::{Deserialize, Serialize};
 
-/// A device allowed to connect to this computer.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
@@ -21,7 +16,6 @@ pub struct Device {
     pub last_seen_at: Option<u64>,
 }
 
-/// A computer this device paired to, with where it was last reachable.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Computer {
@@ -44,7 +38,6 @@ pub struct Peers {
     pub devices: Vec<Device>,
     #[serde(default)]
     pub computers: Vec<Computer>,
-    /// The UDP port this node listened on last, so paired devices find it at the same address after a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
     #[serde(default, skip_serializing_if = "NearbyGuard::is_clear")]

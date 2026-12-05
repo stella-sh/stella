@@ -1,6 +1,3 @@
-//! The device's side: pairing to a computer with its code, keeping a link to it (reconnecting on
-//! its own while the computer sleeps or moves networks), requests to it and its events.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -17,9 +14,6 @@ use crate::store::{Computer, now_ms};
 use crate::{ALPN, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, ComputerLink, Inner, PAIR_ALPN, lock, wire};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// Head-start for direct LAN IPs before opening a relay fallback attempt in parallel.
-/// Same-LAN peers connect in ~5-20 ms with zero relay server round trips; cross-network peers
-/// seamlessly engage the relay after this brief window (or immediately if direct fails early).
 const DIRECT_HEAD_START: Duration = Duration::from_millis(150);
 const FAST_MAX_BACKOFF: Duration = Duration::from_secs(5);
 const IDLE_MAX_BACKOFF: Duration = Duration::from_secs(20);
@@ -28,8 +22,6 @@ const SUSTAINED_OFFLINE_AFTER: Duration = Duration::from_secs(30);
 /// means the computer is gone. QUIC's own idle timeout can't be trusted for this: it is at least
 /// three probe timeouts of the slowest path, so one slow relay path stretches it to tens of seconds.
 const SILENT_AFTER: Duration = Duration::from_secs(5);
-/// Silence check cadence: 2 s matches keep-alive (4× fewer wakeups than 500 ms) while path
-/// transitions arrive immediately through `conn.paths_stream()`.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
 const SUSPEND_GAP: Duration = Duration::from_secs(5);
 
@@ -37,10 +29,6 @@ fn parse_id(id: &str) -> Result<EndpointId, String> {
     id.parse().map_err(|_| format!("{id} isn't a device id"))
 }
 
-/// Connects to `host`, preferring known direct LAN addresses before engaging a relay server.
-/// When both direct IPs and a relay URL are known, dials direct-only at t=0 and starts the
-/// full (relay-assisted) dial only if direct hasn't succeeded within `DIRECT_HEAD_START` (or
-/// errors early). Whichever completes first wins and cancels the other.
 async fn connect_prefer_direct(
     inner: &Inner,
     host: EndpointId,
@@ -82,7 +70,6 @@ async fn connect_prefer_direct(
                 }
             }
         }
-        // Direct failed before the head-start elapsed: fall back to relay immediately.
         inner.endpoint.connect(full, alpn).await.map_err(|e| e.to_string())
     };
     tokio::time::timeout(timeout, race).await.map_err(|_| "unreachable".to_owned())?
@@ -117,8 +104,6 @@ pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
     saved(inner, code.host, &reply, code.relay, code.addrs)
 }
 
-/// Who a pairing code names, as that computer itself answers (the connection proves it holds the
-/// code's key), without pairing or spending the code.
 pub async fn preview(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
     let code = Code::decode(code)?;
     if code.host == inner.endpoint.id() {
@@ -143,7 +128,6 @@ pub async fn preview(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
     Ok(json!({ "id": id, "name": text("name", "Computer"), "platform": text("platform", "unknown"), "paired": paired }))
 }
 
-/// Keeps a computer that just accepted this device and starts the link to it.
 pub(crate) fn saved(inner: &Arc<Inner>, host: EndpointId, reply: &Value, relay: Option<String>, addrs: Vec<String>) -> Result<Value, String> {
     let text = |k: &str, fallback: &str| reply.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(80).collect::<String>()).filter(|x| !x.is_empty()).unwrap_or_else(|| fallback.to_owned());
     let computer = Computer { id: host.to_string(), name: text("name", "Computer"), platform: text("platform", "unknown"), paired_at: now_ms(), relay, addrs, last_seen_at: Some(now_ms()) };
@@ -156,7 +140,6 @@ pub(crate) fn saved(inner: &Arc<Inner>, host: EndpointId, reply: &Value, relay: 
         crate::next_rev(inner)
     };
     (inner.emit)(json!({ "kind": "computer", "id": computer.id, "state": "paired", "computer": computer, "rev": rev }));
-    // Pairing again (after an unpair, say) starts over rather than reusing the link that ended.
     disconnect(inner, &computer.id)?;
     connect(inner, &computer.id)?;
     Ok(serde_json::to_value(&computer).unwrap_or(Value::Null))
@@ -197,10 +180,6 @@ pub fn disconnect(inner: &Inner, id: &str) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// Forgets a computer: true once it is gone from `peers.json`, false when it wasn't paired. The
-/// link stops first; the list without it is written and only then goes live, so a failed write is
-/// an error with the computer still kept (in memory and on disk alike), its link started again,
-/// and trying again writes it again.
 pub fn forget(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
     disconnect(inner, id)?;
     let rev = {
@@ -245,14 +224,10 @@ pub async fn request(inner: &Inner, id: &str, body: Value, timeout: Duration) ->
     }
 }
 
-/// Whether `generation` is the link task installed for this computer now.
 fn current(inner: &Inner, id: &str, generation: u64) -> bool {
     lock(&inner.computers).get(id).is_some_and(|l| l.generation == generation)
 }
 
-/// A link task's new state (and connection, when `conn` is given). Only the task installed now
-/// writes: one that was replaced (pairing again starts a new one) may still be winding down, and
-/// its closing connection must not clear the replacement's.
 fn set_state(inner: &Inner, id: &str, generation: u64, state: Value, conn: Option<Option<Connection>>) {
     let mut links = lock(&inner.computers);
     let Some(link) = links.get_mut(id) else { return };
@@ -275,7 +250,6 @@ fn set_state(inner: &Inner, id: &str, generation: u64, state: Value, conn: Optio
     (inner.emit)(event);
 }
 
-/// Why a connection ended: the computer unpaired us, never knew us, or just went away.
 fn ending(error: &ConnectionError) -> Option<&'static str> {
     match error {
         ConnectionError::ApplicationClosed(close) => {
@@ -411,8 +385,6 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                         }
                         _ = watch.tick() => {
                             let received = conn.stats().udp_rx.datagrams;
-                            // A watch that itself ran late (this device asleep or suspended) heard
-                            // nothing because it wasn't listening: the silence counts from now.
                             if received != heard.0 || last_watch.elapsed() > SUSPEND_GAP {
                                 heard = (received, Instant::now());
                             } else if heard.1.elapsed() >= SILENT_AFTER {

@@ -1,10 +1,3 @@
-//! Pairing with a computer on the same network, with nothing to copy: computers answer on mDNS
-//! (service `stella-p2p`), a device lists them, and asking one to pair (once the person there
-//! allows it) makes it show six digits that are typed on the device. The digits are a SPAKE2
-//! password bound to both keys, so a look-alike on the network that relays the request still
-//! can't finish it. All of it waits for local-network discovery to be turned on (`local.set`,
-//! crate::local).
-
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -22,28 +15,21 @@ use crate::pake::{self, Exchange};
 use crate::store::{NearbyGuard, now_ms};
 use crate::{Inner, PAIR_ALPN, client, host, lock, wire};
 
-/// Wrong digits (and requests denied or left unanswered) a computer takes before it stops taking
-/// nearby requests for a while; each pause is twice the last, up to `MAX_PAUSE`.
 const FREE_FAILURES: u32 = 3;
 const FIRST_PAUSE: Duration = Duration::from_secs(60);
 const MAX_PAUSE: Duration = Duration::from_secs(60 * 60);
-/// A day without a failure forgets the earlier ones.
 const FORGET_FAILURES: Duration = Duration::from_secs(24 * 60 * 60);
-/// How long a computer waits for the person to allow a request, then to see the digits typed.
 const ALLOW_TTL: Duration = Duration::from_secs(90);
 const CONFIRM_TTL: Duration = Duration::from_secs(120);
-/// How long a request may take to show a path from this computer's own network.
 const LOCAL_PATH_WAIT: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 pub const CLOSE_DENIED: u32 = 4003;
 
-/// The computer's one open request from a nearby device: allowed (`true`) or denied by the person.
 pub(crate) struct Confirming {
     pub request: u64,
     decide: mpsc::UnboundedSender<bool>,
 }
 
-/// A device's open request to one nearby computer, waiting for the digits.
 pub(crate) type Asking = mpsc::Sender<(String, oneshot::Sender<Result<Value, String>>)>;
 
 #[derive(Default)]
@@ -74,7 +60,6 @@ fn ids(device: EndpointId, computer: EndpointId) -> (Vec<u8>, Vec<u8>) {
     (format!("stella device {device}").into_bytes(), format!("stella computer {computer}").into_bytes())
 }
 
-/// Failures left before the next pause, or how long the current pause has to run (ms).
 fn budget(inner: &Inner) -> Result<u32, u64> {
     let now = now_ms();
     let mut store = lock(&inner.store);
@@ -90,7 +75,6 @@ fn budget(inner: &Inner) -> Result<u32, u64> {
     Ok(FREE_FAILURES - guard.failures % FREE_FAILURES)
 }
 
-/// Counts one failure; true when it starts a pause.
 fn failed(inner: &Inner) -> bool {
     let now = now_ms();
     let mut store = lock(&inner.store);
@@ -117,8 +101,6 @@ fn succeeded(inner: &Inner) {
     }
 }
 
-/// Addresses on this computer's own network: private, link-local and loopback ones, and IPv6
-/// addresses in one of this computer's own /64s.
 fn on_own_network(ip: IpAddr, own: &[IpAddr]) -> bool {
     let ip = match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
@@ -156,14 +138,12 @@ async fn from_own_network(inner: &Inner, conn: &Connection) -> bool {
     tokio::time::timeout(LOCAL_PATH_WAIT, watch).await.unwrap_or(false)
 }
 
-/// Answers a request it won't take, and leaves the device time to read why before hanging up.
 async fn refuse(conn: Connection, mut send: SendStream, reply: Value) {
     let _ = wire::write(&mut send, &reply).await;
     let _ = send.finish();
     let _ = tokio::time::timeout(Duration::from_secs(3), conn.closed()).await;
 }
 
-/// Waits until the person denies the request (an allow repeated meanwhile changes nothing).
 async fn until_denied(decisions: &mut mpsc::UnboundedReceiver<bool>) {
     loop {
         match decisions.recv().await {
@@ -174,9 +154,6 @@ async fn until_denied(decisions: &mut mpsc::UnboundedReceiver<bool>) {
     }
 }
 
-/// A nearby device asking to pair. The person on the computer allows it first (a dialog names
-/// the device); only then does the computer show six digits, which the device has `left` tries
-/// to type. Every failure counts against a budget kept on disk, so asking again never resets it.
 pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStream, mut recv: RecvStream, hello: Value) {
     let device = conn.remote_id();
     if !inner.discoverable || !inner.local.is_on() {
@@ -229,7 +206,6 @@ pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStr
                     let Some(answer) = wire::read(&mut recv).await? else { return Ok("cancelled") };
                     if answer.get("t").and_then(|t| t.as_str()) == Some("confirm") && keys.check("device", &unb64(&answer, "proof")) {
                         succeeded(&inner);
-                        // `accepted` now; `paired` once it connects as a paired device (host::keep_device).
                         host::keep_device(&inner, &device.to_string(), &hello)?;
                         let name = lock(&inner.name).clone();
                         wire::write(&mut send, &json!({ "ok": true, "name": name, "platform": inner.platform })).await?;
@@ -266,7 +242,6 @@ pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStr
             let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
         }
         "failed" => {
-            // The device reads that no tries are left, then hangs up itself.
             let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
             conn.close(CLOSE_DENIED.into(), b"failed");
         }
@@ -275,7 +250,6 @@ pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStr
     }
 }
 
-/// The person on the computer allows (`true`) or denies the open nearby request.
 pub fn decide(inner: &Inner, request: u64, allow: bool) -> bool {
     let confirming = lock(&inner.confirming);
     match confirming.as_ref() {
@@ -299,8 +273,6 @@ pub fn list(inner: &Inner) -> Value {
     json!(list)
 }
 
-/// Turns local-network discovery on (mDNS, advertising this node if it answers nearby devices) or
-/// off (mDNS stops, what it found is forgotten).
 pub async fn set_local(inner: &Arc<Inner>, on: bool) -> Result<(), String> {
     if !on {
         inner.local.turn_off();
@@ -324,9 +296,6 @@ pub async fn set_local(inner: &Arc<Inner>, on: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Follows the computers mDNS sees while discovery is on (the stream ends when it is turned off).
-/// The lookup tells a subscriber only about computers that are new or changed since it last saw
-/// them, so subscribing when a dialog opens would miss everything already on the network.
 fn track(inner: Arc<Inner>, mut events: impl tokio_stream::Stream<Item = DiscoveryEvent> + Unpin + Send + 'static) {
     tokio::spawn(async move {
         while let Some(event) = events.next().await {
@@ -343,8 +312,6 @@ fn track(inner: Arc<Inner>, mut events: impl tokio_stream::Stream<Item = Discove
                         nearby.addrs.insert(id_str.clone(), addr.clone());
                         nearby.watching
                     };
-                    // If a paired computer just appeared on the local network while offline, nudge
-                    // its link to reconnect immediately instead of waiting out the backoff timer.
                     let should_nudge = lock(&inner.computers)
                         .get(&id_str)
                         .is_some_and(|l| l.conn.is_none() && !matches!(l.state.get("state").and_then(|s| s.as_str()), Some("revoked" | "not_paired")));
@@ -408,7 +375,6 @@ pub fn stop(inner: &Inner) {
     nearby.found.clear();
 }
 
-/// Asks a computer that showed up on the network for its name, and whether it pairs nearby devices.
 async fn probe(inner: &Arc<Inner>, addr: EndpointAddr) {
     let id = addr.id;
     let ask = async {
@@ -456,8 +422,6 @@ fn refusal(reply: &Value) -> String {
     }
 }
 
-/// Asks a nearby computer to pair and waits while the person there allows it; on success it is
-/// showing six digits for `pair.nearby.confirm`. `pair.nearby.cancel` ends the wait.
 pub async fn ask(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
     let computer: EndpointId = id.parse().map_err(|_| format!("{id} isn't a device id"))?;
     let addr = lock(&inner.nearby).addrs.get(id).cloned().unwrap_or_else(|| EndpointAddr::from_parts(computer, Vec::<TransportAddr>::new()));
@@ -486,7 +450,6 @@ pub async fn ask(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
         }
         Ok((conn, send, recv))
     };
-    // The map's sender is the only other one: removing it (cancel, or a newer ask) ends `cancelled`.
     drop(tx);
     let outcome = tokio::select! {
         started = started => started,
@@ -541,7 +504,6 @@ async fn answer_digits(
                 Some(next) => next,
                 None => break "cancelled",
             },
-            // The computer only speaks unasked to end the request: denied, expired.
             _ = conn.closed() => break "denied",
         };
         let round = async {

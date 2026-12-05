@@ -198,7 +198,6 @@ fn main() {
             }
             let t = ticket.get("ticket").and_then(|t| t.as_str()).unwrap_or_else(|| die(&ticket.to_string())).to_owned();
             let size = ticket["size"].as_u64().unwrap_or(0) as f64;
-            // This process's CPU seconds so far (Linux; 0 elsewhere).
             let cpu = || std::fs::read_to_string("/proc/self/stat").ok().and_then(|st| {
                 let rest = st.rsplit_once(')')?.1.split_whitespace().collect::<Vec<_>>();
                 Some((rest.get(11)?.parse::<f64>().ok()? + rest.get(12)?.parse::<f64>().ok()?) / 100.0)

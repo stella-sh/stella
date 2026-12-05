@@ -1,11 +1,8 @@
-//! Frames on a QUIC stream: a 4-byte big-endian length, then that many bytes of JSON.
-
 use iroh::endpoint::{RecvStream, SendStream};
 use serde_json::Value;
 
 pub const MAX_FRAME: usize = 32 * 1024 * 1024;
 
-/// Cheap O(1) capacity hint so large file-chunk frames serialize in one allocation without repeated growth.
 fn approx_json_len(v: &Value) -> usize {
     let mut est = 256usize;
     if let Value::Object(map) = v {
