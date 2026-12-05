@@ -52,7 +52,6 @@ export type TurnRequest = {
   };
   ownerPurgeGeneration?: string;
   ownerPurgeLeaseId?: string;
-  gateAdmittedByCaller?: boolean;
   preclaimed?: PreclaimedAgentStart;
 };
 

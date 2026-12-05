@@ -4,7 +4,6 @@ import type {
   ThreadSpawnedEvent,
   TurnStartedEvent,
 } from "@stella/contracts/turn-plane/owner-events";
-import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
   TURN_PLANE_PROTOCOL,
   isAgentWorkspaceSize,
@@ -14,10 +13,6 @@ import {
 } from "@stella/contracts/turn-plane/turn-start";
 
 import type { ExactTurnCancellation } from "../execution-placement-turn-cancellation.js";
-import {
-  executionUnavailableMessage,
-  snapshotAllowsExecution,
-} from "../owner-gate.js";
 import {
   startTurnExecution,
   type TurnExecution,
@@ -43,7 +38,6 @@ import {
   agentLivenessWindowMs,
   agentRecoveryIdentity,
   CLOUD_TURN_SOURCES,
-  OWNER_GATE_REFUSAL_STATUS,
   agentExecutionMarkerKey,
   builderFallbackTranscriptKey,
   errorMessage,
@@ -76,7 +70,6 @@ export type AdmissionHost = Pick<
   | "exactAgentExecutionMarker"
   | "mutateExactTurn"
   | "ownerEventBase"
-  | "ownerGateFor"
   | "ownsExactTurn"
   | "quiesceCurrentAgentSession"
   | "redeliverOrphan"
@@ -238,64 +231,6 @@ export const adoptRunningAgentTurn = async (
   );
 };
 
-export const admitAgentTurnThroughOwnerGate = async (
-  host: AdmissionHost,
-  turn: TurnRequest,
-): Promise<
-  { ok: true; snapshot?: OwnerSnapshot } | { ok: false; response: Response }
-> => {
-  // Trusted internal callers setting HEADER_GATE_ADMITTED already admitted this turn
-  // through OwnerGate, verified plan/execution eligibility, and populated audience/budget.
-  if (turn.gateAdmittedByCaller) {
-    return { ok: true };
-  }
-  const gate = host.ownerGateFor(turn.ownerId);
-  const admission = await gate.admit({
-    lane: "agent",
-    turnId: turn.turnId,
-    conversationId: turn.conversationId ?? "",
-    expectedGeneration: turn.ownerGeneration,
-  });
-  if (!admission.ok) {
-    return {
-      ok: false,
-      response: Response.json(
-        {
-          error: admission.message,
-          code: admission.code,
-          retryable: admission.retryable,
-          ...(admission.retryAfterMs !== undefined
-            ? { retryAfterMs: admission.retryAfterMs }
-            : {}),
-        },
-        {
-          status: OWNER_GATE_REFUSAL_STATUS[admission.code],
-          headers: { "cache-control": "no-store" },
-        },
-      ),
-    };
-  }
-  const snapshot = admission.snapshot;
-  if (
-    turn.execution &&
-    !snapshotAllowsExecution(snapshot, turn.execution)
-  ) {
-    await host.releaseOwnerGate(turn);
-    return {
-      ok: false,
-      response: json(
-        {
-          error: executionUnavailableMessage(turn.execution),
-        },
-        409,
-      ),
-    };
-  }
-  turn.audience = snapshot.allowance.audience;
-  turn.budgetMicroCents = snapshot.allowance.budgetMicroCents;
-  return { ok: true, snapshot };
-};
-
 export const agentTurnAccepted = (
   host: AdmissionHost,
   turn: TurnRequest,
@@ -342,28 +277,6 @@ const projectAgentTurnStart = async (
       createdAt,
     } satisfies TurnStartedEvent,
   ];
-  if (attemptGeneration === 1 && !turn.gateAdmittedByCaller) {
-    events.push({
-      ...host.ownerEventBase(turn, `${turn.threadId}:${attemptGeneration}`),
-      kind: "thread.spawned",
-      threadId: turn.threadId ?? "",
-      conversationId: turn.conversationId ?? "",
-      parentTurnId: turn.parentTurnId ?? turn.turnId,
-      ...(turn.parentThreadId ? { parentThreadId: turn.parentThreadId } : {}),
-      agentDepth: turn.agentDepth,
-      attemptGeneration,
-      description: turn.description ?? "",
-      prompt: turn.prompt,
-      execution: turn.execution!,
-      placement: "cloud",
-      ...(turn.originDeviceId ? { originDeviceId: turn.originDeviceId } : {}),
-      ...(turn.originConversationId
-        ? { originConversationId: turn.originConversationId }
-        : {}),
-      ...(turn.workspace ? { workspace: turn.workspace } : {}),
-      createdAt,
-    } satisfies ThreadSpawnedEvent);
-  }
   await host.deliverOwnerEventsDurable(events);
 };
 
@@ -390,7 +303,7 @@ const claimTaskSpare = async (
 export const acceptAgentTurn = async (
   host: AdmissionHost,
   turn: TurnRequest,
-  timing?: { receivedAt: number; admitMs: number; fenceMs: number },
+  timing?: { receivedAt: number; fenceMs: number },
 ): Promise<Response> => {
   const acceptStarted = performance.now();
   type Admission =
@@ -718,13 +631,11 @@ export const acceptAgentTurn = async (
     sandbox: sandboxId?.slice(0, 16) ?? null,
     spareClaimed: Boolean(spareContainerId && sandboxId === spareContainerId),
     receivedAt: timing?.receivedAt ?? Date.now(),
-    admitMs: timing?.admitMs ?? 0,
     fenceMs: timing?.fenceMs ?? 0,
     spareClaimMs,
     storageMs,
     projectStartMs,
     totalMs:
-      (timing?.admitMs ?? 0) +
       (timing?.fenceMs ?? 0) +
       Math.round(performance.now() - acceptStarted),
   });

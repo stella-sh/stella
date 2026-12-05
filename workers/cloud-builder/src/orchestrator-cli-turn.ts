@@ -16,7 +16,6 @@ import {
   type CloudAgentTurnStartResponse,
 } from "@stella/contracts/turn-plane/turn-start";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
-import { HEADER_GATE_ADMITTED } from "./turn-start-request.js";
 
 export const sameCliTurnIdentity = (
   left: CloudCliTurnIdentity,
@@ -339,7 +338,6 @@ export const dispatchOrchestratorCliTurn = async (args: {
           "content-type": "application/json",
           "x-stella-build-session-name": identity.threadId,
           "x-stella-turn-broker-endpoint": `${publicOrigin}/sessions/${encodeURIComponent(identity.threadId)}/turn-broker`,
-          [HEADER_GATE_ADMITTED]: "1",
         },
         body: JSON.stringify(payload),
         ...(args.signal ? { signal: args.signal } : {}),

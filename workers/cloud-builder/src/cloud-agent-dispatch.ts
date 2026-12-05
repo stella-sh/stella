@@ -30,7 +30,6 @@ import { releaseAgentContainerSlot, returnAgentSpare } from "./agent-container.j
 import { ownerFenceClient } from "./owner-fence-client.js";
 import { ownerGateStub } from "./rpc-release.js";
 import { agentTurnSessionId } from "./workspace.js";
-import { HEADER_GATE_ADMITTED } from "./turn-start-request.js";
 import { parseCloudExecutionSelection } from "./turn-start-request.js";
 import { sha256Hex } from "./hash.js";
 import { CloudAgentCapError, checkContainerCaps } from "./container-cap.js";
@@ -693,7 +692,6 @@ export const dispatchCloudAgentTurn = async (args: {
         "content-type": "application/json",
         "x-stella-build-session-name": chosenThreadId,
         "x-stella-turn-broker-endpoint": `${publicOrigin}/sessions/${encodeURIComponent(chosenThreadId)}/turn-broker`,
-        [HEADER_GATE_ADMITTED]: "1",
       },
       body: JSON.stringify(payload),
       ...(args.signal ? { signal: args.signal } : {}),

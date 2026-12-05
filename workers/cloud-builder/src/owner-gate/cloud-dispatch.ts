@@ -9,7 +9,6 @@ import {
   cloudChatTurnKey,
 } from "../cloud-chat-admission.js";
 import {
-  HEADER_GATE_ADMITTED,
   HEADER_TURN_AUTH_KIND,
   turnStartErrorResponse,
 } from "../turn-start-request.js";
@@ -645,7 +644,6 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          [HEADER_GATE_ADMITTED]: "1",
         },
         body: JSON.stringify(request),
       });

@@ -339,7 +339,6 @@ export const turnStartErrorResponse = (
   });
 };
 
-export const HEADER_GATE_ADMITTED = "x-stella-gate-admitted";
 
 const AGENT_SOURCES: readonly CloudAgentTurnSource[] = [
   "desktop",
