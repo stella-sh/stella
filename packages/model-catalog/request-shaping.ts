@@ -29,10 +29,6 @@ export type RelayRequestShape = NativeRelayRequest & {
   resolvedModel: string;
   serviceTier?: string;
   managedReasoningEffort?: string;
-  /**
-   * The plan's own model (stella/default): its catalog effort wins over the one
-   * the client sends, since the plan sets the effort per role.
-   */
   planEffort?: boolean;
   openRouterRouting?: OpenRouterProviderRouting;
   maxOutputTokens?: number;

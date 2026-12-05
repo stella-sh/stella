@@ -48,8 +48,6 @@ export const managedModelDescriptor = (
   },
 ): GatewayModelResolution => {
   const own = MANAGED_MODEL_CONTEXT_WINDOWS[route.resolvedModel];
-  // stella/default can move a new conversation to the lighter model near a
-  // limit, so it compacts within the lighter model's window too.
   const lighter =
     route.requestedModel === STELLA_DEFAULT_MODEL
       ? MANAGED_MODEL_CONTEXT_WINDOWS[getModeConfig(LIGHTER_MODEL_MODE).model]

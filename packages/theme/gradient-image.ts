@@ -41,10 +41,8 @@ export function encodePng(
   const MAX_BLOCK = 65535;
   const blocks = Math.max(1, Math.ceil(rawLen / MAX_BLOCK));
   const idatDataLen = 2 + rawLen + blocks * 5 + 4;
-  // 8 (sig) + 25 (IHDR) + (12 + idatDataLen) (IDAT) + 12 (IEND)
   const png = new Uint8Array(8 + 25 + 12 + idatDataLen + 12);
 
-  // PNG signature
   png[0] = 137;
   png[1] = 80;
   png[2] = 78;
@@ -54,7 +52,6 @@ export function encodePng(
   png[6] = 26;
   png[7] = 10;
 
-  // IHDR chunk (offset 8..32)
   writeU32(png, 8, 13);
   png[12] = 73; // 'I'
   png[13] = 72; // 'H'
@@ -69,7 +66,6 @@ export function encodePng(
   png[28] = 0; // interlace
   writeU32(png, 29, crc32(png, 12, 29));
 
-  // IDAT chunk header (offset 33)
   const idatStart = 33;
   writeU32(png, idatStart, idatDataLen);
   png[idatStart + 4] = 73; // 'I'
@@ -81,7 +77,6 @@ export function encodePng(
   png[o++] = 0x78; // CMF: deflate, 32K window
   png[o++] = 0x01; // FLG: no dict, fastest, check bits valid
 
-  // Stream RGB filter rows directly into zlib stored blocks while computing Adler-32.
   let a = 1;
   let b = 0;
   let adlerCount = 0;
@@ -107,11 +102,9 @@ export function encodePng(
 
   let src = 0;
   for (let y = 0; y < h; y++) {
-    // Filter byte 0 (none)
     if (blockRem === 0) openNextBlock();
     png[o++] = 0;
     blockRem--;
-    // a += 0; b += a
     b += a;
     if (++adlerCount === ADLER_NMAX) {
       a %= ADLER_MOD;
@@ -154,7 +147,6 @@ export function encodePng(
         x += fullPixels;
         blockRem -= fullPixels * 3;
       } else {
-        // Pixel spans a 65535-byte stored block boundary
         const r = pixels[src]!;
         const g = pixels[src + 1]!;
         const bl = pixels[src + 2]!;
@@ -184,7 +176,6 @@ export function encodePng(
   writeU32(png, o, crc32(png, idatStart + 4, o));
   o += 4;
 
-  // IEND chunk (offset o..o+11)
   writeU32(png, o, 0);
   png[o + 4] = 73; // 'I'
   png[o + 5] = 69; // 'E'

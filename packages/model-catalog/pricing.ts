@@ -121,7 +121,6 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
   string,
   StaticManagedModelPrice
 > = {
-  // The 1017 release on DeepInfra's FP8 endpoint, which Stella pins first (model.ts).
   "deepseek/deepseek-v4.1-flash": {
     sourceProvider: "openrouter",
     sourceModelId: "deepseek/deepseek-v4.1-flash-1017",
@@ -165,8 +164,6 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     modalitiesInput: ["text", "image"],
     modalitiesOutput: ["text"],
   },
-  // Contributor mode (Meta may train on it): Stella's own model since 2026-12-04. Meta's API and
-  // OpenRouter list the same rates.
   "meta/muse-spark-1.3-contributor": {
     sourceProvider: "meta",
     sourceModelId: "muse-spark-1.3-contributor",
@@ -178,7 +175,6 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     modalitiesInput: ["text", "image", "video", "pdf"],
     modalitiesOutput: ["text"],
   },
-  // Standard mode (Meta doesn't train on it); Meta's API and OpenRouter list the same rates.
   "meta/muse-spark-1.3": {
     sourceProvider: "meta",
     sourceModelId: "muse-spark-1.3",

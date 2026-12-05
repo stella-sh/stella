@@ -60,7 +60,6 @@ const titleCase = (value: string): string =>
     .map((part) => part.slice(0, 1).toUpperCase() + part.slice(1))
     .join(" ");
 
-/** A managed model's name as users see it ("DeepSeek V4.1 Flash"), from its upstream id. */
 export const managedModelDisplayName = (upstreamModel: string): string => {
   const mapped = DISPLAY_NAMES[upstreamModel];
   if (mapped) return mapped;
@@ -142,7 +141,6 @@ export const parseStellaModelSelection = (
   return { kind: "upstream", model: aliasOrUpstreamModel };
 };
 
-/** Stella picked the model (stella/default or a mode), not the user from the model list. */
 export const isStellaPickedModel = (selection: string | null | undefined): boolean => {
   const parsed = parseStellaModelSelection(selection);
   return parsed?.kind === "default" || parsed?.kind === "mode";
