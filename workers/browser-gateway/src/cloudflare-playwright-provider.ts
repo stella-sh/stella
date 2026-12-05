@@ -244,8 +244,6 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       }
     }
 
-    // Load and validate any persisted snapshot BEFORE creating a billing hold or acquiring a paid browser,
-    // so a missing/corrupt R2 snapshot never leaks a paid browser session.
     const storageState = args.loadStorageState
       ? await args.loadStorageState()
       : args.storageState;

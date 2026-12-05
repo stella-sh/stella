@@ -1763,10 +1763,6 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     return record;
   }
 
-  /** Read-only twin of turn-start's user chat placement: whether the next
-   * chat turn would be placed on a computer instead of running here. Mirrors
-   * bringing the brain home, failover, lease renewal, the claim decision and
-   * the refused-holder fallback, without storing anything. */
   protected async piBrainPlacesChat(ownerId: string): Promise<boolean> {
     let record =
       (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
