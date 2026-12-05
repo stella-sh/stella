@@ -63,7 +63,6 @@ const DROPPED = [
 ];
 const dropped = (relative) => DROPPED.some((entry) => relative === entry || relative.startsWith(`${entry}/`));
 
-// The launcher's pins: x64 first, then arm64.
 const source = fs.readFileSync(path.join(root, "launcher", "windows", "stella-launcher.cpp"), "utf8");
 const block = source.match(/static const Asset kGitAssets\[\] = \{([\s\S]*?)\n\};/)?.[1] ?? fail("No kGitAssets in the Windows launcher.");
 const pins = [...block.matchAll(/\{"(x64|arm64)",\s*"(https:[^"]+)",\s*"([0-9a-f]{64})"/g)].map(([, arch, url, sha256]) => ({ arch, url, sha256 }));

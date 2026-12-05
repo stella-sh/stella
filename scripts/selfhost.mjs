@@ -220,7 +220,6 @@ const names = (prefix) => ({
     canvasShare: `${prefix}-share`,
     sites: `${prefix}-sites`,
   },
-  // Only teardown looks for these, on servers deployed before they were retired.
   retiredWorkers: {
     appCompiler: `${prefix}-app-compiler`,
     appsHost: `${prefix}-apps-host`,

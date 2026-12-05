@@ -1,10 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-// The root package.json is the developer workspace's (typecheckers, linters, type packages), and an
-// installed Stella leaves it out (packages/desktop/scripts/lib/install-set.mjs), so code that runs
-// in an installed Stella may import its packages only as types. Everything else is declared by the
-// workspace that imports it.
 const INSTALLED_CODE = [
   "packages/agent",
   "packages/contracts",

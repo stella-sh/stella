@@ -53,8 +53,6 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 
-// A checkout installed by an older deps (with `--omit peer`) can still hold
-// unpatched or split copies; repair the former, refuse the latter.
 const problems = ensurePatchedDeps({ fix: true });
 if (problems.length > 0) {
   for (const problem of problems) console.error(`[deps] ${problem}`);

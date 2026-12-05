@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// host/main.tsx must redirect console/stdout to stderr before anything writes to the binary bridge,
-// and verify the Bun version before linking the rest of the host.
 const EXPECTED_FIRST_IMPORTS = [
   'import "./services/stdio";',
   'import "./services/bun-guard";',

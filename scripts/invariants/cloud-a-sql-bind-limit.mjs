@@ -14,14 +14,11 @@ const ROOTS = ["workers", "packages/owner-store/src"];
 const MARK = /sql-binds:\s*\S/;
 const LOOP = /\bfor\s*\(|\bwhile\s*\(|\.forEach\(|\.map\(|\.flatMap\(/;
 const PATTERNS = [
-  // ids.map(() => "?") / rows.map(() => "(?, ?)") / .map((_, i) => `?${i}`)
   { re: new RegExp(String.raw`\.map\(\s*(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*["'\`][^"'\`\n]*` + Q), what: "placeholders generated per element" },
   { re: new RegExp(String.raw`Array\.from\([^\n]*=>\s*["'\`][^"'\`\n]*` + Q), what: "placeholders generated with Array.from" },
   { re: new RegExp(String.raw`\.fill\(\s*["'\`][^"'\`\n]*` + Q), what: "placeholders generated with fill" },
   { re: new RegExp(String.raw`["'\`][^"'\`\n]*` + Q + String.raw`[^"'\`\n]*["'\`]\s*\.repeat\(`), what: "placeholders generated with repeat" },
-  // where.push("x = ?") inside a loop builds one value per element just the same
   { re: /\.push\(\s*["'`][^"'`\n]*(?:=|<|>|IN|LIKE|IS)\s*\(?\?/i, what: "SQL condition pushed per element", inLoop: true },
-  // tuples.push("(?, ?, ?)") inside a loop builds a multi-row VALUES list
   { re: /\.push\(\s*["'`]\s*\(\s*\?/, what: "VALUES tuple pushed per element", inLoop: true },
 ];
 
@@ -42,7 +39,6 @@ export async function check(root) {
     if (!text.includes("?")) continue;
     const lines = text.split("\n");
     lines.forEach((raw, index) => {
-      // A call split after its "(" (`.map(\n  () => "?")`) is read as one line.
       const line = /\(\s*$/.test(raw) && index + 1 < lines.length ? raw + lines[index + 1].trim() : raw;
       const hit = PATTERNS.find(({ re }) => re.test(line));
       if (!hit) return;

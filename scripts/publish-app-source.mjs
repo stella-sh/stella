@@ -55,29 +55,13 @@ const option = (name, fallback) => {
 const namespace = option("namespace", "stella-app-dev");
 const ref = option("ref", "HEAD");
 const outDir = option("out", "");
-// Dependency seeds (scripts/build-deps-seeds.mjs) go to the public R2 bucket,
-// so they're opt-in: --deps-seed builds them, uploads them unless --out is
-// given, and points the tree's packages/desktop/deps-seed.json at them.
 const depsSeed = args.includes("--deps-seed");
-// The release number ("--release 60") goes into the published commit as a
-// Stella-Release trailer, so counts can name the release an install runs.
 let releaseNumber = option("release", "");
 if (releaseNumber && !/^\d{1,6}$/.test(releaseNumber)) throw new Error(`--release must be a number, got ${releaseNumber}`);
-// Production publishes only a commit approved for release (scripts/approve-release.mjs mints
-// release-approval/<label> on origin; scripts/lib/release-approval.mjs). --approval <label> names
-// it (default: the one approval of this commit); --release, when given, must be the approved one.
 const approvalLabel = option("approval", "");
 const production = PRODUCTION_NAMESPACES.has(namespace) && !outDir;
 const depsSeedBaseUrl = option("deps-seed-base-url", "");
-// The upstream branch (packages/contracts/app-source-channel.ts): a tree with Electron goes to main,
-// one without goes to rune, which starts from main's tip the first time. --branch overrides, but a
-// tree without Electron never goes to main: every older launcher and Stella fetches main.
 let branch = option("branch", "");
-// --stage publishes the commit beside the branch, at refs/stella/staged/<branch> (on top of the
-// branch's tip), and tells no desktop: nothing installs or updates to it yet. Its bundles are built
-// from it (publish-app-bundle.mjs build --staged), and `publish-app-bundle.mjs assemble --promote`
-// then moves the branch, the bundle manifest and the release notice to it together, so a first
-// install never opens the previous version (or clones) while bundles build.
 const stage = args.includes("--stage");
 
 const NAMESPACE_BACKENDS = {
@@ -87,9 +71,6 @@ const NAMESPACE_BACKENDS = {
 };
 const backend = option("backend", NAMESPACE_BACKENDS[namespace]);
 
-// The launchers fetch the Bun a tree's launcher.json asks for from Stella's R2
-// mirror first (runtimes/github/<GitHub path>), falling back to GitHub. A
-// publish mirrors any it lacks; that failing costs speed, not the release.
 const MIRROR_BASE = "https://dl.stella.sh/runtimes/github/";
 const ensureBunMirrored = async (dir) => {
   const assets = Object.values(
@@ -227,9 +208,6 @@ const shapeInstallManifest = (dir) => {
   run("bun", ["install", "--lockfile-only"], { cwd: dir });
 };
 
-// A first install without a seed still works (a plain bun install), so a
-// failure here never stops the publish.
-// With --out the seeds stay beside the tree (<out>.deps-seed/<lock>/) to serve.
 const addDepsSeed = (dir) => {
   const seedOut = outDir ? `${path.resolve(outDir)}.deps-seed` : mkdtempSync(path.join(tmpdir(), "stella-deps-seed-"));
   try {
@@ -245,9 +223,6 @@ const addDepsSeed = (dir) => {
 
 const sourceSha = run("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: repoRoot });
 
-// The engine the launchers run this source on must be the one built from it (launcher.json's pin
-// names its engine tree), with every platform published. Production refuses anything else;
-// other namespaces are told.
 {
   const launcher = JSON.parse(run("git", ["show", `${sourceSha}:packages/desktop/launcher.json`], { cwd: repoRoot }));
   const problems = enginePinProblems(launcher, engineKeyOf(repoRoot, sourceSha));
@@ -346,10 +321,6 @@ try {
   if (fetched) git(["reset", "-q", "--soft", "FETCH_HEAD"]);
   git(["add", "-A"]);
   git(["add", "-f", "AGENTS.md"]);
-  // The engine's source folders (engine and the ../p2p crate it links) go up exactly as the source
-  // has them, including tracked files a .gitignore matches (engine/.cargo/config.toml): together
-  // they are the engine key launcher.json pins, and the bundle build and approval refuse a pin
-  // that isn't the published tree's.
   const sourceTrees = ENGINE_SOURCE_DIRS.map((dir) => [dir, treeAt(repoRoot, sourceSha, dir)]).filter(([, tree]) => tree);
   if (sourceTrees.length) {
     git(["add", "-f", "--", ...sourceTrees.map(([dir]) => dir)]);

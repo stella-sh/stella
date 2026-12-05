@@ -1,9 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-// The shared launcher window (launcher/common/launcher_ui.c) reports what the
-// user asked for as LUI_ACT_* actions; every launcher must carry out each one.
-// Windows has a native title bar, so the core never asks it to drag.
 const skip = { windows: new Set(["LUI_ACT_DRAG"]) };
 
 export async function check(root) {

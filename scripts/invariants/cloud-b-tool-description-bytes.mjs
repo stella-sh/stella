@@ -1,8 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-// The cloud code executor refuses a tool whose description is over its byte limit, and that failure fails every cloud
-// chat turn before it starts. Tool descriptions the cloud takes from the runtime's tool defs must stay under it.
 const EXECUTOR = "workers/cloud-builder/src/cloud-code-executor.ts";
 const CLOUD_SRC = "workers/cloud-builder/src";
 const DEFS = "packages/runtime/kernel/tools/defs";
@@ -14,7 +12,6 @@ const sourceFiles = (dir) =>
     return entry.name.endsWith(".ts") ? [full] : [];
   });
 
-// A description built only from string literals joined with `+`, evaluated without running any code.
 const literalValue = (expression) => {
   const parts = [];
   const literal = /\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*(\+|$)/uy;

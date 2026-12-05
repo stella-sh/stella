@@ -1,19 +1,14 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-// Cloud agents get the skills Stella ships from workers/cloud-builder/src/bundled-skill-texts.js,
-// a list of text imports of packages/home-seed/skills. This keeps that list equal to the folder, so
-// a skill added or changed there reaches cloud tasks in the same release as desktop ones.
 const SKILLS = "packages/home-seed/skills";
 const LIST = "workers/cloud-builder/src/bundled-skill-texts.js";
-// Need a desktop: its apps (computer use) or its app checkout (modify-stella).
 const DESKTOP_ONLY = new Set([
   "modify-stella",
   "stella-computer-linux",
   "stella-computer-macos",
   "stella-computer-windows",
 ]);
-// Pictures can't go in as text; a skill's instructions never depend on them.
 const BINARY = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip)$/iu;
 
 const walk = (dir, base = dir) =>

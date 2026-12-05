@@ -25,7 +25,6 @@ const linuxEntries = (text) =>
     .map(([line, head, name, version, meta, tail]) => ({ line, head, name, version, meta, tail }))
     .filter((entry) => /"os": (?:"linux"|\[[^\]]*"linux")/.test(entry.meta));
 
-/** musl builds whose entry has no libc: what --check reports. */
 export const missingLibc = (lockText) =>
   linuxEntries(lockText)
     .filter((entry) => !/"libc":/.test(entry.meta) && MUSL_BUILD.test(entry.name))

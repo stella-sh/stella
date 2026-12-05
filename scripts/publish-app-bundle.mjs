@@ -89,12 +89,7 @@ if (!["build", "upload", "assemble"].includes(mode)) {
 const namespace = option("namespace") || fail("Pass --namespace (stella-app-dev or stella-app-prod).");
 const backend = (option("backend") || NAMESPACE_BACKENDS[namespace] || fail(`No backend known for ${namespace}; pass --backend.`)).replace(/\/+$/, "");
 const prefix = `app-bundles/${namespace}`;
-// Production: a write to the namespace's R2 manifests (with --out everything stays local).
 const production = PRODUCTION_NAMESPACES.has(namespace) && !has("out");
-// Production names its branch wherever the branch decides something: build (which tip it builds)
-// and assemble (which manifest moves; defaulting to main once moved main's manifest, which every
-// launcher from before the channel split reads, to a rune-only rollback). upload only copies a
-// build's immutable, per-commit files and reads no branch.
 if (production && mode !== "upload" && !option("branch")) fail(`Pass --branch rune|main for ${namespace} ${mode}.`);
 const branch = option("branch", "main");
 if (!/^[a-z][a-z0-9-]*$/.test(branch)) fail(`Bad --branch ${branch}.`);
@@ -114,12 +109,6 @@ const run = (command, commandArgs, options = {}) => {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const READ_TRIES = 4;
 
-/**
- * A published JSON file as one of three answers: { state: "present", value }, { state: "absent" }
- * (the store says there is no such file: 404), or { state: "unknown", reason } (a timeout, a 5xx,
- * a body that isn't JSON) after a few tries. Only "absent" may be read as "not published": an
- * unknown read never drops a platform from a manifest or moves one.
- */
 const readJsonState = async (url) => {
   let reason = "";
   for (let attempt = 1; attempt <= READ_TRIES; attempt++) {
@@ -143,7 +132,6 @@ const readJsonState = async (url) => {
   return { state: "unknown", reason };
 };
 
-/** readJsonState for a file that decides what gets published: present → the value, absent → null, unknown → stop. */
 const getJson = async (url) => {
   const read = await readJsonState(url);
   if (read.state === "unknown") {
@@ -152,7 +140,6 @@ const getJson = async (url) => {
   return read.state === "present" ? read.value : null;
 };
 
-/** HEAD with the same retries; null when it never answered. */
 const head = async (url) => {
   for (let attempt = 1; attempt <= READ_TRIES; attempt++) {
     if (attempt > 1) await sleep(1000 * 2 ** (attempt - 2));
@@ -162,7 +149,6 @@ const head = async (url) => {
   return null;
 };
 
-/** The namespace's upstream as the launchers reach it (or --source, a git remote for local checks); the token stays in git's environment. */
 const upstreamAccess = async () => {
   if (option("source")) return { remote: option("source"), env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } };
   const response = await fetch(`${backend}/api/app-source/bootstrap`, { method: "POST", signal: AbortSignal.timeout(30_000) });
@@ -182,7 +168,6 @@ const upstreamAccess = async () => {
 
 const STAGED_REF = `refs/stella/staged/${branch}`;
 
-/** Where `ref` points in the upstream, or null when it doesn't exist. */
 const upstreamRef = async (ref) => {
   const { remote, env } = await upstreamAccess();
   const line = run("git", ["ls-remote", remote, ref], { env }).split("\n").find((row) => row.endsWith(`\t${ref}`)) ?? "";
@@ -190,10 +175,6 @@ const upstreamRef = async (ref) => {
   return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
 };
 
-/**
- * Write access to the upstream (wrangler's account; --source is used as it is), for promoting a
- * staged commit. The token stays in git's environment.
- */
 const upstreamWriteAccess = () => {
   if (option("source")) return { remote: option("source"), env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } };
   const wrangler = (commandArgs) =>
@@ -214,11 +195,6 @@ const upstreamWriteAccess = () => {
   };
 };
 
-/**
- * Fast-forwards the upstream branch from `from` (null: it doesn't exist yet) to the staged `commit`
- * and drops the staged ref. The push is never forced and carries a lease on `from`: a branch that
- * moved meanwhile refuses it, and nothing else changed.
- */
 const promoteBranch = (commit, from) => {
   const { remote, env } = upstreamWriteAccess();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-promote-"));
@@ -241,7 +217,6 @@ const promoteBranch = (commit, from) => {
   }
 };
 
-/** Tells the backend's desktops about the branch's new tip (publish-app-source.mjs's release notice). */
 const announce = async (expected) => {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
@@ -265,10 +240,6 @@ const announce = async (expected) => {
   log("WARNING: desktops see this version when they next connect (or run assemble --promote again to re-send).");
 };
 
-/**
- * `commit`'s whole history as one pack, deltas computed afresh (Artifacts' own pack barely has
- * any), in <outDir>/<commit>/: history-<sha256>.pack and history.json, the manifest's entry.
- */
 const buildHistory = async (commit, outDir) => {
   const { remote, env } = await upstreamAccess();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-history-"));
@@ -291,7 +262,6 @@ const buildHistory = async (commit, outDir) => {
     } finally {
       fs.closeSync(fd);
     }
-    // The pack must give a repository holding the commit and everything it reaches.
     const check = path.join(work, "check.git");
     run("git", ["init", "-q", "--bare", check]);
     run("git", ["--git-dir", check, "index-pack", "--stdin"], { input: fs.readFileSync(staged), stdio: ["pipe", "ignore", "pipe"] });
@@ -311,7 +281,6 @@ const buildHistory = async (commit, outDir) => {
   }
 };
 
-/** The published files of `commit` (the tip when null) in `dir`, without .git. */
 const checkoutUpstream = async (commit, dir) => {
   const { remote, env } = await upstreamAccess();
   const gitDir = path.join(dir, ".git");
@@ -321,20 +290,13 @@ const checkoutUpstream = async (commit, dir) => {
   git(["fetch", "-q", "--depth", "1", "--no-tags", remote, commit ?? `refs/heads/${branch}`]);
   const fetched = git(["rev-parse", "FETCH_HEAD^{commit}"]);
   if (commit && fetched !== commit) fail(`Fetched ${fetched} for ${commit}.`);
-  // The engine key (engine + p2p source), which the pinned stella-engine build must be made from.
   const engineTree = engineKeyOf(dir, fetched, ["--git-dir", gitDir]) ?? "";
   git(["-c", "core.autocrlf=false", "checkout", "-q", "--force", fetched]);
-  // Its index, beside the tree: Windows bundles carry it (build-app-bundle.mjs --git-index).
   fs.copyFileSync(path.join(gitDir, "index"), `${dir}.git-index`);
   fs.rmSync(gitDir, { recursive: true, force: true });
   return { commit: fetched, engineTree };
 };
 
-/**
- * What assemble needs to know of an upstream `commit` against the branch `tip`: whether it is in
- * the branch's history, whether its tree has the Electron app, and the source it was published
- * from (its Stella-Source trailer). Only trees and commits are fetched where the upstream allows.
- */
 const inspectUpstream = async (commit, tip, stagedTip) => {
   const { remote, env } = await upstreamAccess();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-inspect-"));
@@ -344,11 +306,7 @@ const inspectUpstream = async (commit, tip, stagedTip) => {
     run("git", ["init", "-q", "--bare", gitDir]);
     const branchRef = `+refs/heads/${branch}:refs/heads/${branch}`;
     const fetchedTip = () => git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).stdout.trim();
-    // The tip itself needs only its last commit; anything else the branch's whole history
-    // (blobless where the upstream allows it), to place the commit in it.
     const tipOnly = tip !== null && commit === tip && git(["fetch", "-q", "--no-tags", "--depth", "1", remote, branchRef]).status === 0 && fetchedTip() === commit;
-    // A staged commit (publish-app-source.mjs --stage): the staged ref's tip, or one before it, with
-    // the branch's tip (when there is a branch) in its history, so promoting it is a fast-forward.
     if (!tipOnly && stagedTip && commit === stagedTip) {
       const stagedRefspec = `+${STAGED_REF}:${STAGED_REF}`;
       const fetchRefs = (extra) => git(["fetch", "-q", "--no-tags", ...extra, remote, stagedRefspec, ...(tip ? [branchRef] : [])]).status === 0;
@@ -365,7 +323,6 @@ const inspectUpstream = async (commit, tip, stagedTip) => {
     }
     if (!tipOnly) {
       if (tip === null) return { inBranch: false };
-      // After a depth-1 look at a tip that moved meanwhile, the history behind it is fetched too.
       const deepen = fs.existsSync(path.join(gitDir, "shallow")) ? ["--unshallow"] : [];
       if (git(["fetch", "-q", "--no-tags", ...deepen, "--filter=blob:none", remote, branchRef]).status !== 0 &&
           git(["fetch", "-q", "--no-tags", ...deepen, remote, branchRef]).status !== 0) {
@@ -384,7 +341,6 @@ const inspectUpstream = async (commit, tip, stagedTip) => {
   }
 };
 
-/** The Bun the launcher installs on this platform (launcher.json), checked against its sha256. */
 const launcherBun = (tree, work) => {
   const asset = readJson(path.join(tree, "packages", "desktop", "launcher.json")).bun?.assets?.[platform];
   if (!asset?.url || !asset.sha256 || !asset.member) fail(`launcher.json names no Bun for ${platform}.`);
@@ -402,7 +358,6 @@ const launcherBun = (tree, work) => {
   if (process.platform === "win32") run(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-xf", zip, "-C", into]);
   else run("unzip", ["-q", zip, "-d", into]);
   const bin = path.join(into, ...asset.member.split("/"));
-  // The bun inside, where the pin names it (memberSha256): the build the launchers install and check.
   if (asset.memberSha256 && sha256File(bin) !== asset.memberSha256.toLowerCase()) {
     fail(`The launcher's Bun ${asset.url} holds a ${asset.member} with sha256 ${sha256File(bin)}, not the pinned ${asset.memberSha256}.`);
   }
@@ -410,7 +365,6 @@ const launcherBun = (tree, work) => {
   return bin;
 };
 
-/** This shell's environment without what would steer the build: an agent's or a dev checkout's Stella, Bun and git settings. */
 const buildEnv = () =>
   Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(STELLA_|BUN_|VITE_|GIT_|CLAUDE|NODE_OPTIONS$)/.test(key)));
 
@@ -423,7 +377,6 @@ const r2Put = (key, file, contentType, cacheControl) => {
   log(`uploaded ${key}`);
 };
 
-/** Puts a build folder (<dir>/<commit>/…) in R2: archives first, so no entry names a missing one. */
 const uploadDir = (dir) => {
   const files = fs.readdirSync(dir, { recursive: true }).map((name) => String(name).replace(/\\/g, "/")).filter((name) => fs.statSync(path.join(dir, name)).isFile());
   const archives = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.tar\.gz$/.test(name));
@@ -470,7 +423,6 @@ if (mode === "build") {
     const manifest = readJson(path.join(staged, commit, "app-bundle.json"));
     const entry = manifest.platforms?.[platform];
     if (!entry?.sha256) fail(`build-app-bundle.mjs wrote no ${platform} entry.`);
-    // Named by content: a rebuild never meets an edge-cached copy of an earlier archive.
     const file = `app-${platform}-${entry.sha256.slice(0, 16)}.tar.gz`;
     const outDir = path.resolve(option("out") || path.join(work, "publish"));
     fs.mkdirSync(path.join(outDir, commit), { recursive: true });
@@ -498,9 +450,6 @@ if (mode === "assemble") {
   if (commit !== tip && commit !== stagedTip && !has("force")) {
     fail(`${commit.slice(0, 12)} is neither the upstream tip (${tip?.slice(0, 12) ?? "none"}) nor staged: first installs would open an older Stella and update at once. --force assembles it anyway.`);
   }
-  // --force waives freshness only: the commit must still be one of this branch's (or the staged one
-  // on its tip), and main's manifest (every launcher from before the channel split reads it) only
-  // takes a tree with Electron.
   const upstream = await inspectUpstream(commit, tip, stagedTip);
   if (upstream.behind) fail(`The staged ${commit.slice(0, 12)} isn't on the upstream ${branch}'s tip ${tip?.slice(0, 12)} any more (${branch} moved since it was staged); stage it again.`);
   if (!upstream.inBranch && !upstream.staged) fail(`${commit.slice(0, 12)} is not in the upstream ${branch} branch's history; its bundles can't go in ${MANIFEST}.`);
@@ -521,8 +470,6 @@ if (mode === "assemble") {
   const local = option("out") ? path.resolve(option("out")) : null;
   const withdrawn = new Set(option("withdraw").split(",").map((key) => key.trim()).filter(Boolean));
   for (const key of withdrawn) if (!PLATFORMS.includes(key)) fail(`--withdraw names an unknown platform ${key}.`);
-  // What this commit already offers: its current catalog and, when it points here, the branch's
-  // moving manifest. A platform either lists may only leave through --withdraw.
   const readLocal = (file) => (fs.existsSync(file) ? readJson(file) : null);
   const [catalogNow, live] = local
     ? [readLocal(path.join(local, commit, "app-bundle.json")), readLocal(path.join(local, MANIFEST))]
@@ -562,7 +509,6 @@ if (mode === "assemble") {
   const missing = PLATFORMS.filter((key) => !platforms[key]);
   const target = local ?? fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-manifest-"));
   fs.mkdirSync(path.join(target, commit), { recursive: true });
-  // Launchers that predate `history` ignore it and fetch the history from the upstream.
   let history = has("force-history")
     ? null
     : local
@@ -580,25 +526,15 @@ if (mode === "assemble") {
       r2Put(`${prefix}/${commit}/history.json`, path.join(target, commit, "history.json"), "application/json", "no-cache");
     }
   }
-  // The moving manifest only moves once this commit covers every platform it offers now: a
-  // platform's live bundle is replaced by a finished, verified one, never by the clone path while
-  // its build is still running (#67's win-x64 sent first Windows installs down the clone for ~8
-  // minutes). Until then the commit's catalog is published and the manifest stays on the last
-  // complete commit, whose installs update to this one. --withdraw lets a platform leave on purpose.
   const waitingOn = live && live.commit !== commit
     ? Object.keys(live.platforms ?? {}).filter((key) => !platforms[key] && !withdrawn.has(key))
     : [];
-  // A staged commit goes live only through --promote, and only whole: the branch, the manifest and
-  // the release notice move together, so nothing moves while a platform is missing.
   if (promote && waitingOn.length) {
     fail(`${commit.slice(0, 12)} has ${found.join(", ")} but not yet ${waitingOn.join(", ")}, which the live manifest offers; nothing went live. Promote again once they're uploaded (or --withdraw them on purpose).`);
   }
   const holds = waitingOn.length > 0 || (upstream.staged && !promote);
   const manifest = { format: 1, commit, history, platforms };
   const text = `${JSON.stringify(manifest, null, 2)}\n`;
-  // The immutable catalog is named by its own content: assembling the same commit again with
-  // another platform set makes a new file and never changes one a cache may keep for a year.
-  // <commit>/app-bundle.json is the commit's current catalog, revalidated on every read.
   const catalog = `app-bundle-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.json`;
   fs.writeFileSync(path.join(target, commit, catalog), text);
   fs.writeFileSync(path.join(target, commit, "app-bundle.json"), text);
@@ -606,13 +542,9 @@ if (mode === "assemble") {
     r2Put(`${prefix}/${commit}/${catalog}`, path.join(target, commit, catalog), "application/json", IMMUTABLE);
     r2Put(`${prefix}/${commit}/app-bundle.json`, path.join(target, commit, "app-bundle.json"), "application/json", "no-cache");
   }
-  // Promoting: the branch first, then at once the manifest. In between (seconds) a first install
-  // opens the previous version and is offered this one; the other order would give a first install
-  // a version the branch doesn't have yet.
   if (promote && upstream.staged) promoteBranch(commit, tip);
   if (!holds) {
     fs.writeFileSync(path.join(target, MANIFEST), text);
-    // no-cache: the edge revalidates every read, so first installs see the move at once.
     if (!local) r2Put(`${prefix}/${MANIFEST}`, path.join(target, MANIFEST), "application/json", "no-cache");
   }
   if (!local) fs.rmSync(target, { recursive: true, force: true });

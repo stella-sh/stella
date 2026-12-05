@@ -11,9 +11,7 @@ const PUBLIC_BASE = "https://dl.stella.sh";
 const PREFIX = "runtimes/github/";
 const root = path.resolve(import.meta.dirname, "..");
 const dryRun = process.argv.includes("--dry-run");
-// The launchers' own pins and launcher.json's Bun only: the Electron assets need node_modules.
 const launcherOnly = process.argv.includes("--launcher-only");
-// With the R2 S3 credentials (CI's publish job) uploads go through the aws CLI; else wrangler.
 const s3 = ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_ENDPOINT"].every((key) => process.env[key]);
 
 const read = (file) => readFileSync(path.join(root, file), "utf8");
@@ -30,7 +28,6 @@ const launcherAssets = () => {
     for (const [, url, sha256] of read(file).matchAll(pattern)) assets.set(url, sha256);
   }
   const requested = JSON.parse(read("packages/desktop/launcher.json")).bun?.assets ?? {};
-  // A pin already on dl.stella.sh (a Bun build Stella hosts itself) needs no mirror.
   for (const { url, sha256 } of Object.values(requested)) if (url.startsWith("https://github.com/")) assets.set(url, sha256);
   return assets;
 };

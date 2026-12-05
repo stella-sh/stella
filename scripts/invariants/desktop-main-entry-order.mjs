@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// Imports evaluate in order: the Windows hidden-spawn patch, then the fetch proxy, then the stand-in
-// guard, then everything main-process.js imports, so nothing starts a process or a request before
-// they are in place.
 const EXPECTED_STATIC_IMPORTS = [
   'import "./bootstrap/windows-hidden-spawns.js";',
   'import "@stella/node-shared/shared/http-proxy.js";',
