@@ -17,6 +17,8 @@ mod engine;
 mod fx;
 mod input;
 mod js_host;
+#[cfg(feature = "hermes")]
+mod js_modules;
 mod keys;
 mod last_frame;
 #[cfg(target_os = "macos")]

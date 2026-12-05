@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Subprocess } from "bun";
 import { envExpression, LAZY_PROSE_CONTRACTS, REPO_ROOT, UI_SRC } from "../vite-compat";
 import { uiBuildMode } from "./ui-mode";
+import { buildGraph, graphTarget, inEngineVm, transpiler } from "./hermes-modules";
 import type { ModulesBuild, ModulesRequest } from "./ui-modules-format";
 import type { UiBuildSpec } from "./ui-modules-build";
 
@@ -20,7 +21,7 @@ export type OxcConfig = {
 
 export type OxcModulesBuild = ModulesBuild & { timings?: Record<string, number> };
 
-export const uiTranspiler = (): "bun" | "oxc" => (process.env.STELLA_UI_TRANSPILER === "oxc" ? "oxc" : "bun");
+export const uiTranspiler = (): "bun" | "oxc" => (inEngineVm() || process.env.STELLA_UI_TRANSPILER === "oxc" ? "oxc" : "bun");
 
 const DEFAULT_BIN = path.resolve(import.meta.dir, "../../engine/transpile/target/release/stella-transpile");
 
@@ -52,8 +53,18 @@ export type OxcBuilder = {
   dispose(): void;
 };
 
-/** The oxc transpiler (`engine/transpile`) as a long-lived child speaking JSON lines. */
+/** The engine's own oxc pipeline, when the host runs inside the engine. */
+function createEngineOxcBuilder(): OxcBuilder {
+  return {
+    build: (spec, request) => buildGraph("ui", { ...oxcConfig(spec), target: graphTarget() }, request) as Promise<OxcModulesBuild>,
+    pid: () => null,
+    dispose: () => transpiler().dispose("ui"),
+  };
+}
+
+/** The oxc transpiler (`engine/transpile`): in the engine when the host runs there, else a long-lived child speaking JSON lines. */
 export function createOxcBuilder(): OxcBuilder {
+  if (inEngineVm()) return createEngineOxcBuilder();
   let proc: Subprocess<"pipe", "pipe", "inherit"> | null = null;
   let ready: Promise<void> | null = null;
   let nextId = 0;

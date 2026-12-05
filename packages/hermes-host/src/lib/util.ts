@@ -1,3 +1,4 @@
+import "./web";
 const kCustom = Symbol.for("nodejs.util.inspect.custom");
 const kPromisify = Symbol.for("nodejs.util.promisify.custom");
 

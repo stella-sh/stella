@@ -26,7 +26,7 @@ export function installHostGlobals() {
     assert: (ok: unknown, ...args: unknown[]) => { if (!ok) write(2)("Assertion failed:", ...args); },
     count: (label = "default") => { const n = (counts.get(label) ?? 0) + 1; counts.set(label, n); write(1)(`${label}: ${n}`); },
   };
-  const origin = N.core.timeOrigin;
+  const origin = typeof N.core.timeOrigin === "function" ? (N.core.timeOrigin as () => number)() : N.core.timeOrigin;
   const marks = new Map<string, number>();
   g.performance = {
     now: () => N.core.now(), timeOrigin: origin, mark: (name: string) => void marks.set(name, N.core.now()),

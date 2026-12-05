@@ -1,10 +1,10 @@
 import type { StellaNative } from "../native";
 
 export const N: StellaNative = globalThis.__stellaNative;
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-export const utf8 = (s: string) => encoder.encode(s);
-export const fromUtf8 = (b: Uint8Array | ArrayBuffer) => decoder.decode(b);
+let encoder: TextEncoder | null = null;
+let decoder: TextDecoder | null = null;
+export const utf8 = (s: string) => (encoder ??= new TextEncoder()).encode(s);
+export const fromUtf8 = (b: Uint8Array | ArrayBuffer) => (decoder ??= new TextDecoder()).decode(b);
 export const view = (b: ArrayBuffer | ArrayBufferView): Uint8Array =>
   b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 /** Node's Error for a code the shim itself detects (the natives make their own). */

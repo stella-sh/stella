@@ -17,6 +17,7 @@ pub struct Resolver {
     cjs: OxcResolver,
     ui_src: PathBuf,
     external: Vec<String>,
+    host_files: std::collections::BTreeMap<String, String>,
 }
 
 const NODE_BUILTINS: &[&str] = &[
@@ -50,6 +51,7 @@ impl Resolver {
             cjs: OxcResolver::new(options(&["bun", "node", "require", "default"])),
             ui_src: config.ui_src.clone(),
             external: config.external.clone(),
+            host_files: config.host_files.clone(),
         }
     }
 
@@ -95,6 +97,9 @@ impl Resolver {
             Some(q) if q != "url" || !is_plain_asset(&resolved) => format!("{id}?{q}"),
             _ => id,
         };
+        if let Some(spec) = self.host_files.get(&id) {
+            return Ok(Target::External(spec.clone()));
+        }
         if id.contains("/node_modules/") || id.contains("\\node_modules\\") {
             Ok(Target::Package(id))
         } else {
