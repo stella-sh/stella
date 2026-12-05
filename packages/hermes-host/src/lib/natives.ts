@@ -1,6 +1,48 @@
 import type { StellaNative } from "../native";
 
 export const N: StellaNative = globalThis.__stellaNative;
+const bytesOf = (b: ArrayBuffer | ArrayBufferView) => (b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
+/** Bytes at the end of `b` that start an incomplete UTF-8 sequence (held back by a streaming decode). */
+const incompleteTail = (b: Uint8Array) => {
+  for (let i = 1; i <= Math.min(3, b.length); i++) {
+    const c = b[b.length - i]!;
+    if ((c & 0xc0) === 0x80) continue;
+    const need = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
+    return need > i ? i : 0;
+  }
+  return 0;
+};
+class TextEncoderNative {
+  readonly encoding = "utf-8";
+  encode(text = "") { return new Uint8Array(N.core.utf8Encode(String(text))); }
+  encodeInto(text: string, target: Uint8Array) { const b = this.encode(text); const n = Math.min(b.length, target.length); target.set(b.subarray(0, n)); return { read: n === b.length ? text.length : N.core.utf8Decode(b.subarray(0, n)).length, written: n }; }
+}
+class TextDecoderNative {
+  readonly encoding: string;
+  readonly fatal: boolean;
+  readonly ignoreBOM: boolean;
+  private pending: Uint8Array | null = null;
+  private started = false;
+  constructor(label = "utf-8", options?: { fatal?: boolean; ignoreBOM?: boolean }) {
+    const l = String(label).toLowerCase();
+    if (l !== "utf-8" && l !== "utf8" && l !== "unicode-1-1-utf-8") throw new RangeError(`The "${label}" encoding is not supported`);
+    this.encoding = "utf-8";
+    this.fatal = !!options?.fatal;
+    this.ignoreBOM = !!options?.ignoreBOM;
+  }
+  decode(input?: ArrayBuffer | ArrayBufferView, options?: { stream?: boolean }) {
+    let b = input === undefined ? new Uint8Array(0) : bytesOf(input);
+    if (this.pending) { const joined = new Uint8Array(this.pending.length + b.length); joined.set(this.pending); joined.set(b, this.pending.length); b = joined; this.pending = null; }
+    if (options?.stream) { const tail = incompleteTail(b); if (tail) { this.pending = b.slice(b.length - tail); b = b.subarray(0, b.length - tail); } }
+    const first = !this.started;
+    this.started = !!options?.stream && (this.started || b.length > 0);
+    if (first && !this.ignoreBOM && b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) b = b.subarray(3);
+    return b.length ? N.core.utf8Decode(b, this.fatal) : "";
+  }
+}
+const g = globalThis as Record<string, unknown>;
+if (typeof g.TextEncoder !== "function") g.TextEncoder = TextEncoderNative;
+if (typeof g.TextDecoder !== "function") g.TextDecoder = TextDecoderNative;
 let encoder: TextEncoder | null = null;
 let decoder: TextDecoder | null = null;
 export const utf8 = (s: string) => (encoder ??= new TextEncoder()).encode(s);

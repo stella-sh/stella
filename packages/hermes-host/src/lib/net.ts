@@ -13,13 +13,14 @@ export class Socket extends Duplex {
   remoteAddress: string | undefined;
   remotePort: number | undefined;
   bytesWritten = 0;
+  allowHalfOpen = false;
   constructor(_options?: unknown) { super({ read: () => { if (this.handle) N.net.resume(this.handle); } }); }
   /** @internal */ attach(handle: number) {
     ensureSink();
     this.handle = handle;
     routes.on(handle, (kind, a, b) => {
       if (kind === "data") { if (!this.push(Buffer.from(a as ArrayBuffer))) N.net.pause(handle); }
-      else if (kind === "end") { this.push(null); }
+      else if (kind === "end") { this.push(null); if (!this.allowHalfOpen) this.once("end", () => queueMicrotask(() => { if (!this.writableEnded) this.end(); })); }
       else if (kind === "close") { routes.off(handle); this.emit("close", !!a); }
       else if (kind === "error") { this.emit("error", Object.assign(new Error(String(b ?? a)), { code: a })); }
     });
@@ -32,12 +33,13 @@ export class Socket extends Duplex {
     N.net.connect(t).then((h) => { this.connecting = false; this.attach(h); this.emit("connect"); this.emit("ready"); done?.(); }, (e) => { this.connecting = false; this.emit("error", e); this.emit("close", true); });
     return this;
   }
-  override _write(chunk: unknown, _enc: string, cb: (e?: Error | null) => void) {
+  override _write(chunk: unknown, enc: string, cb: (e?: Error | null) => void) {
+    if (!this.handle) { this.once("connect", () => this._write(chunk, enc, cb)); return; }
     const data = typeof chunk === "string" ? chunk : (chunk as Uint8Array);
     this.bytesWritten += typeof data === "string" ? data.length : data.length;
     N.net.write(this.handle, data).then(() => cb(), cb);
   }
-  override _final(cb: (e?: Error | null) => void) { if (this.handle) N.net.end(this.handle); cb(); }
+  override _final(cb: (e?: Error | null) => void) { if (!this.handle && this.connecting) { this.once("connect", () => this._final(cb)); return; } if (this.handle) N.net.end(this.handle); cb(); }
   override destroy(error?: Error | null) { if (this.handle) N.net.destroy(this.handle); return super.destroy(error); }
   setNoDelay(on = true) { if (this.handle) N.net.setNoDelay(this.handle, on); return this; }
   setKeepAlive() { return this; }

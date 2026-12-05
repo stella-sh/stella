@@ -86,6 +86,10 @@ export interface CoreNative {
   getPriority(pid: number): number;
   /** A full collection of the JS heap followed by a native heap trim (Bun.gc(true) / Bun.shrink()). */
   gc(): void;
+  /** UTF-8 bytes of a string (TextEncoder; this Hermes build has none). */
+  utf8Encode(text: string): ArrayBuffer;
+  /** A string from UTF-8 bytes, U+FFFD for invalid sequences unless `fatal` (TextDecoder). */
+  utf8Decode(bytes: Bytes, fatal?: boolean): string;
   /** Blocks the JS thread for `ms` (Atomics.wait / Bun.sleepSync). */
   sleepSync(ms: number): void;
 }
@@ -112,7 +116,8 @@ export interface FsNative {
   closeAsync(fd: number): Promise<void>;
   /** Reads into `target[offset..offset+length]` in place; `position` -1 reads at the file's cursor. */
   read(fd: number, target: Uint8Array, offset: number, length: number, position: number): number;
-  readAsync(fd: number, target: Uint8Array, offset: number, length: number, position: number): Promise<number>;
+  /** Up to `length` bytes at `position` (-1: the cursor); the bytes come back instead of filling a caller's buffer, which can't be held across threads. */
+  readAsync(fd: number, length: number, position: number): Promise<ArrayBuffer>;
   write(fd: number, data: Bytes | string, offset: number, length: number, position: number): number;
   writeAsync(fd: number, data: Bytes | string, offset: number, length: number, position: number): Promise<number>;
   fsync(fd: number): void;
