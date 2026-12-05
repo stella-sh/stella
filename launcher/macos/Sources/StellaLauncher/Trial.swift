@@ -26,8 +26,6 @@ struct TrialRecord {
         return record
     }
 
-    /// Written whole and flushed before it replaces the old record, then the folder is flushed:
-    /// a refusal survives a power cut right after the trial that earned it.
     func write(_ root: URL) {
         let target = Self.file(root)
         let temp = root.appendingPathComponent("launcher-trial.json.tmp-\(getpid())")
@@ -65,16 +63,11 @@ func syncFolder(_ folder: URL) {
     close(fd)
 }
 
-/// The stella:// links waiting for Stella, oldest first: ones the system opened the launcher with,
-/// or ones the launcher that started this one on trial passed on. They go one "focus" each once
-/// Stella is ready.
 enum OpenLinks {
     private static let lock = NSLock()
     private static var links: [String] = []
     static let limit = 16
 
-    /// A stella:// link as the system passes it: the scheme, then printable characters only (never
-    /// written to the log: links carry one-time codes).
     static func valid(_ link: String) -> Bool {
         guard link.utf8.count >= 10, link.utf8.count <= 8192, link.lowercased().hasPrefix("stella://") else { return false }
         return link.unicodeScalars.allSatisfy { $0.value > 0x20 && $0.value != 0x7f && $0 != "\"" }
@@ -91,7 +84,6 @@ enum OpenLinks {
         links.append(link)
     }
 
-    /// Back at the front, in order: links a launcher on trial had when it failed.
     static func requeue(_ earlier: [String]) {
         lock.lock()
         defer { lock.unlock() }
@@ -120,15 +112,6 @@ enum OpenLinks {
     }
 }
 
-/// A launcher update started on trial by the installed launcher (LauncherUpdater.trial). It runs
-/// from the candidate bundle beside the installed one, holding the instance lock its parent
-/// handed it on fd 3 (STELLA_LAUNCHER_LOCK_FD), with a socket to its parent on fd 4
-/// (STELLA_LAUNCHER_TRIAL_FD) and the installed bundle's path (STELLA_LAUNCHER_TRIAL_INSTALLED).
-/// At Stella's first "ready" it writes "ready" to the parent; the parent exits when it accepts
-/// that ready within its trial time, and only then does this launcher take the installed bundle's
-/// place. A parent that refuses the trial stops this launcher before it closes the socket. Until
-/// then the parent forwards "reopen" and "link <url>" lines to it. If it stops first, the parent
-/// refuses its version and starts Stella itself.
 enum LauncherTrial {
     private static let guardLock = NSLock()
     private static var socket: Int32 = -1
@@ -136,32 +119,25 @@ enum LauncherTrial {
     private static var readySent = false
     private static var parentGone = false
     private static var onParentGone: (() -> Void)?
-    /// Opening Stella again while the parent waits, forwarded here.
     static var onReopen: (() -> Void)?
-    /// A link the parent forwarded (already queued in OpenLinks).
     static var onLink: (() -> Void)?
 
     static let lockVariable = "STELLA_LAUNCHER_LOCK_FD"
     static let socketVariable = "STELLA_LAUNCHER_TRIAL_FD"
     static let installedVariable = "STELLA_LAUNCHER_TRIAL_INSTALLED"
 
-    /// On trial and not yet confirmed.
     static var pending: Bool {
         guardLock.lock()
         defer { guardLock.unlock() }
         return socket >= 0
     }
 
-    /// The installed bundle this launcher takes the place of: set for a launcher started on
-    /// trial (Bundle.main is the candidate bundle, which after the swap holds the old launcher).
     static var installed: URL? {
         guardLock.lock()
         defer { guardLock.unlock() }
         return installedBundle
     }
 
-    /// Before the instance lock: takes over the lock and socket a launcher on trial was given,
-    /// and keeps them out of Stella's environment.
     static func adopt(lockFile: URL) {
         let env = ProcessInfo.processInfo.environment
         let lockRaw = env[lockVariable], socketRaw = env[socketVariable], installedRaw = env[installedVariable]
@@ -215,8 +191,6 @@ enum LauncherTrial {
             }
             if pending.count > 65536 { pending.removeAll() }
         }
-        // The parent exited (after it accepted "ready", or it died): nothing more comes. The
-        // descriptor is closed by whichever of this and ready() comes second.
         guardLock.lock()
         parentGone = true
         let sent = readySent
@@ -229,8 +203,6 @@ enum LauncherTrial {
         }
     }
 
-    /// Tells the parent Stella is ready under this launcher; promote runs once the parent has exited
-    /// (it exits only when it accepts this ready). False when this launcher isn't on trial.
     @discardableResult
     static func ready(promote: @escaping () -> Void) -> Bool {
         guardLock.lock()
@@ -271,7 +243,6 @@ enum InstalledCopy {
         return FileManager.default.fileExists(atPath: installed.path) ? installed : nil
     }
 
-    /// An installed bundle, not one run from a disk image or a translocated copy.
     static func registrable(_ bundle: URL) -> Bool {
         let path = bundle.standardizedFileURL.path
         return bundle.pathExtension == "app" && !path.hasPrefix("/Volumes/") && !path.contains("/AppTranslocation/")

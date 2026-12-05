@@ -39,7 +39,6 @@ final class OutputCapture {
         self.limit = limit
         self.logFile = logFile
         trimLog(logFile)
-        // O_APPEND: a trim (`trimLog`) shortens it in place and writes carry on at its new end.
         let fd = open(logFile.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
         file = fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
     }
@@ -192,7 +191,6 @@ final class ElectronProcess {
 
         let events = self.events
         let fd = channelFd
-        // The exit waits (briefly) for the channel's last lines: an announced exit is read before the exit.
         let channelDone = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
             defer { channelDone.signal() }

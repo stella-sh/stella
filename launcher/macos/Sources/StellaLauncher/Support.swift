@@ -37,12 +37,10 @@ struct LauncherPaths {
     var installLog: URL { logs.appendingPathComponent("install.log") }
     var signingPub: URL { root.appendingPathComponent("signing.pub") }
     var stateFile: URL { installRoot.appendingPathComponent("launcher-state.json") }
-    /// The version the last start that reached ready ran, per install (SETUP_START_READY_FILE).
     var startReadyFile: URL { installRoot.appendingPathComponent("start-ready") }
     var lockFile: URL { root.appendingPathComponent("launcher.lock") }
     var isolatedUserData: URL { root.appendingPathComponent("user-data") }
     var isolatedHome: URL { root.appendingPathComponent("stella-home") }
-    /// A first install's hydration progress (app-hydration.ts reads it).
     var hydrationFile: URL { root.appendingPathComponent("hydration.json") }
 }
 
@@ -89,8 +87,6 @@ enum Deployment {
     static let backendURL = value("StellaBackendURL", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev")
     static let releasesURL = value("StellaReleasesURL", "https://dl.stella.sh")
     static let appleTeamID = value("StellaAppleTeamID", "7UVYHQ763X")
-    /// "1" only in a build made to publish (build-launchers.yml with publish): Stella counts
-    /// installs on any other build as tests (anonymous-counts.ts).
     static let published = value("StellaLauncherPublished", "0") == "1"
 }
 
@@ -99,7 +95,6 @@ enum Pins {
         let url: String
         let sha256: String
         let member: String?
-        /// The sha256 of `member` once unpacked (Bun's pins): the installed one is checked against it.
         var memberSha256: String? = nil
     }
 
@@ -138,32 +133,20 @@ enum Pins {
     ]
 
     static let defaultBackendURL = Deployment.backendURL
-    /// The local name of the published version: `refs/heads/main` and `refs/remotes/stella-upstream/main`,
-    /// whichever upstream branch it came from (UpstreamChannel).
     static let upstreamBranch = "main"
     static let upstreamRemoteName = "stella-upstream"
 }
 
-/// The published source has two branches (packages/contracts/app-source-channel.ts): main stops at the
-/// last release with Electron in it, every release since goes to rune. This launcher follows rune where
-/// it starts a version without Electron on Rune (runeHere), else main, whose last version still runs on
-/// Electron; and main in a namespace that has no rune branch yet. Both land on the same local names.
 enum UpstreamChannel {
     static let legacy = "main"
     static let rune = "rune"
     static let env = "STELLA_LAUNCHER_UPSTREAM_BRANCH"
 
-    /// The remote turned out to have no rune branch (a namespace before its first Rune release): main is
-    /// fetched instead. Only for the backend it was found missing on, and only for reprobeSeconds, after
-    /// which the next fetch asks for rune again, so a release published meanwhile is found without
-    /// restarting the launcher. It never changes what Stella is told it can follow (followable).
     static let reprobeSeconds: TimeInterval = 600
     private static let lock = NSLock()
     private static var noRuneBranch: (backend: String, at: Date)?
     private static var logged: String?
-    /// Whether a version without Electron starts here (Launcher.followsRune).
     static var runeHere: () -> Bool = { true }
-    /// The backend whose upstream is fetched now (it changes with a self-hosted server).
     static var backend: () -> String = { Pins.defaultBackendURL }
 
     private static func runeMissing(on backend: String) -> Bool {
@@ -174,12 +157,8 @@ enum UpstreamChannel {
         return false
     }
 
-    /// The branch this computer can follow: rune where a version without Electron starts here, else
-    /// main. What Stella is told (STELLA_LAUNCHER_UPSTREAM_BRANCH), whatever the last fetch found: it is
-    /// a capability, not the remote's state; Stella falls back to main on its own while rune is missing.
     static var followable: String { runeHere() ? rune : legacy }
 
-    /// The upstream branch fetched now: the followable one, except main while the remote has no rune yet.
     static var followed: String {
         let here = runeHere()
         let missing = runeMissing(on: backend())
@@ -192,7 +171,6 @@ enum UpstreamChannel {
         return branch
     }
 
-    /// Runs `body` with the followed branch, again with main when the remote has no such branch.
     static func withFallback<T>(_ body: (String) throws -> T) throws -> T {
         let branch = followed
         do {
@@ -244,13 +222,8 @@ func log(_ message: String) {
     Logger.shared?.write(message)
 }
 
-/// The launcher's logs (launcher.log, electron.log, install.log) stay bounded: past `logMaxBytes`
-/// a log keeps only its newest `logKeepBytes`, from the first whole line, under a "trimmed" marker.
-/// Trimmed in place, so a writer holding it open with O_APPEND (a launcher on trial, the engine's
-/// output capture) carries on at its new end.
 let logMaxBytes: off_t = 5 << 20
 let logKeepBytes = 1 << 20
-/// electron.log is checked again after this much more output in one session.
 let logCheckEvery = 256 << 10
 
 func trimLog(_ url: URL) {
@@ -274,7 +247,6 @@ struct ShellResult {
     let code: Int32
     let stdout: String
     let stderr: String
-    /// stdout as it came, for output that isn't text (file content).
     var stdoutBytes = Data()
 }
 
@@ -292,7 +264,6 @@ enum Shell {
         process.arguments = args
         if let cwd { process.currentDirectoryURL = cwd }
         process.environment = env
-        // Work run behind the open window (hydration) keeps its children behind it too.
         let qos = Thread.current.qualityOfService
         if qos == .utility || qos == .background { process.qualityOfService = qos }
         process.standardInput = FileHandle.nullDevice
@@ -382,23 +353,14 @@ enum Shell {
     }
 }
 
-/// What a setup failure is worth trying again for. A positive list only (Net.retryKind,
-/// Net.retryableStatus, Net.outputTransient): sign-in, TLS trust, a full disk, permissions and
-/// anything else stay failures for recovery.
 enum RetryKind {
-    /// The connection: DNS, connect, reset, timeout, HTTP 408/429/5xx. Waited out ("Waiting for
-    /// your connection…"), with what already downloaded kept.
     case network
-    /// A file Stella announced that came back missing (404/410), unreadable (a manifest that
-    /// doesn't parse, an entry that isn't valid) or damaged (a checksum that doesn't match).
-    /// Fetched again a bounded number of times ("Retrying Stella’s download…").
     case bundle
 }
 
 struct RetryableError: Error, CustomStringConvertible {
     let kind: RetryKind
     let description: String
-    /// The address that failed, for the reachability probe between tries.
     var url: URL? = nil
 }
 
@@ -410,7 +372,6 @@ enum Net {
         return URLSession(configuration: config)
     }()
 
-    /// Every byte the launcher's downloads received in this run: what NetWait counts as progress.
     private static let receivedLock = NSLock()
     private static var receivedBytes: Int64 = 0
     static var received: Int64 {
@@ -423,8 +384,6 @@ enum Net {
 
     static func retryableStatus(_ status: Int) -> Bool { status == 408 || status == 429 || (500...599).contains(status) }
 
-    /// The failures a connection coming back fixes. TLS trust (serverCertificate…), sign-in
-    /// (userAuthentication…) and every other URLError are not on it.
     static func retryKind(_ error: Error) -> RetryKind? {
         if let retry = error as? RetryableError { return retry.kind }
         let ns = error as NSError
@@ -438,9 +397,6 @@ enum Net {
         }
     }
 
-    /// git's and the package installs' output for the same kinds of failure: what this command
-    /// printed, never an older run's. Sign-in, a missing repository, TLS trust and local failures
-    /// win over any network wording beside them.
     static func outputTransient(_ text: String) -> Bool {
         let permanent = [
             "Authentication failed", "could not read Username", "returned error: 401", "returned error: 403",
@@ -462,7 +418,6 @@ enum Net {
         return transient.contains { text.contains($0) }
     }
 
-    /// A request's transport failure, marked worth waiting out when it is the connection's.
     static func fetch(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         let semaphore = DispatchSemaphore(value: 0)
         var result: Result<(Data, HTTPURLResponse), Error> = .failure(LauncherError("No response."))
@@ -484,8 +439,6 @@ enum Net {
         }
     }
 
-    /// A 200's body. 408/429/5xx are the connection's; 404/410 of a file Stella announced
-    /// (announced) are a missing download; any other status is a plain failure.
     static func fetchOK(_ request: URLRequest, what: String, announced: Bool) throws -> Data {
         let (data, response) = try fetch(request)
         let status = response.statusCode
@@ -500,7 +453,6 @@ enum Net {
         return data
     }
 
-    /// Whether url's server answers at all (any HTTP status will do): the network is back.
     static func reachable(_ url: URL?) -> Bool {
         let fallback = URL(string: Pins.defaultBackendURL)
         guard let target = url ?? fallback, let scheme = target.scheme, scheme == "https" || scheme == "http",
@@ -530,10 +482,6 @@ enum Net {
         return URLSession(configuration: config)
     }()
 
-    /// GitHub release downloads answer 502/504 or time out for minutes at a
-    /// time, so a GitHub asset is fetched from Stella's mirror of it first.
-    /// STELLA_LAUNCHER_MIRROR_URL points the mirror elsewhere (a test server), or turns it
-    /// off with "off"; by default it is the releases bucket.
     static var mirrorBase: String? {
         let raw = ProcessInfo.processInfo.environment["STELLA_LAUNCHER_MIRROR_URL"]?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -542,10 +490,6 @@ enum Net {
         return base.hasSuffix("/") ? String(base.dropLast()) : base
     }
 
-    /// url into destination, checked against sha256. A download cut short stays in
-    /// destination.download and the next try carries on from there (Range). `waits`: a few
-    /// paused tries here, for work nothing else retries (launcher updates, Electron's signed
-    /// app); setup passes false and leaves the waiting to NetWait, which shows it.
     static func download(_ url: URL, to destination: URL, sha256 expected: String, waits: Bool = true) throws {
         if FileManager.default.fileExists(atPath: destination.path),
            (try? sha256File(destination)) == expected.lowercased() {
@@ -563,8 +507,6 @@ enum Net {
                 log("install: download failed (\(lastError)); trying again in \(pause)s")
                 sleep(pause)
             }
-            // The connection's failure counts first: the mirror missing an asset (404) while
-            // GitHub can't be reached is still the connection's to fix.
             var retry: RetryableError?
             for source in sources {
                 do {
@@ -611,7 +553,6 @@ enum Net {
             do {
                 outcome = try Transfer(url: url, staging: staging, offset: have).run()
             } catch {
-                // Kept for the next try when the connection cut it off; anything else starts clean.
                 if retryKind(error) != .network { try? fm.removeItem(at: staging) }
                 throw error
             }
@@ -627,7 +568,6 @@ enum Net {
             }
             try? fm.removeItem(at: staging)
             if have > 0 && outcome == .resumed {
-                // What was kept from before didn't belong with the rest: once more from the start.
                 log("install: \(url.absoluteString) did not check out after resuming at \(have) bytes; downloading it again")
                 continue
             }
@@ -643,9 +583,6 @@ enum Net {
         try FileManager.default.moveItem(at: staging, to: destination)
     }
 
-    /// One GET of url into staging, after its first `offset` bytes when offset > 0: a 206 whose
-    /// Content-Range starts there carries on, a 200 (the server ignored the Range) starts the file
-    /// over, a 416 or a range that starts elsewhere is refused. Bytes are on disk as they arrive.
     private final class Transfer: NSObject, URLSessionDataDelegate {
         enum Outcome { case fresh, resumed, rangeRefused }
 
@@ -761,7 +698,6 @@ enum Net {
             done.signal()
         }
 
-        /// "bytes <start>-<end>/<total>" → start.
         static func rangeStart(_ header: String) -> UInt64? {
             let trimmed = header.trimmingCharacters(in: .whitespaces)
             guard trimmed.lowercased().hasPrefix("bytes ") else { return nil }
@@ -772,10 +708,6 @@ enum Net {
     }
 }
 
-/// Waits out a setup failure worth trying again (RetryableError): the connection, on delays of
-/// 2, 5, 10, 20, 40 then 60 s, asking the address that failed between them whether the network
-/// answers again, until `budget` seconds pass without any progress; a missing or damaged
-/// download, fetched again at most `bundleTries` times. What a cut-short download fetched stays.
 final class NetWait {
     static let delays: [TimeInterval] = [2, 5, 10, 20, 40, 60]
     static let bundleTries = 6
@@ -789,8 +721,6 @@ final class NetWait {
     private var round = 0
     private var bundleTried = 0
 
-    /// progress: what the install has to show for itself; any change between two failures is
-    /// progress. stop: asked to stop waiting. waiting(kind) and waiting(nil) bracket each wait.
     init(budget: TimeInterval, progress: @escaping () -> String, stop: @escaping () -> Bool = { false },
          waiting: @escaping (RetryKind?) -> Void) {
         self.budget = budget
@@ -799,7 +729,6 @@ final class NetWait {
         self.waiting = waiting
     }
 
-    /// true: try again now. false: give up (budget or tries used up, or stop asked).
     func wait(_ error: RetryableError) -> Bool {
         if error.kind == .bundle {
             bundleTried += 1
@@ -870,14 +799,9 @@ struct LauncherState: Codable {
     var bunLockHash: String?
     var preparedHead: String?
     var installedAt: String?
-    /// Set while the app folder is a first install's app bundle (no git, no packages): the commit
-    /// it was built from, which hydration checks out.
     var bundleCommit: String?
-    /// The manifest's `history` for that commit (a git pack on the CDN), if it has one.
     var bundleHistory: String?
     var bundleHistorySha256: String?
-    /// When Stella first came up from that bundle: until then a start from it is still the first install,
-    /// counted as one (an earlier start stopped or failed before it was ready).
     var bundleReadyAt: String?
 
     static func load(_ paths: LauncherPaths) -> LauncherState {
@@ -895,7 +819,6 @@ struct LauncherState: Codable {
     }
 }
 
-/// The launcher's state, which hydration (on its own thread) records while the supervisor may too.
 final class StateStore {
     private let lock = NSLock()
     private var state: LauncherState
@@ -914,7 +837,6 @@ final class StateStore {
         lock.unlock()
     }
 
-    /// Changes the state and saves it.
     func update(_ paths: LauncherPaths, _ change: (inout LauncherState) -> Void) {
         lock.lock()
         defer { lock.unlock() }
@@ -922,8 +844,6 @@ final class StateStore {
         state.save(paths)
     }
 
-    /// The cache says which bun.lock node_modules was installed for. It goes,
-    /// durably, before anything changes node_modules or when the lock moves.
     func forgetDeps(_ paths: LauncherPaths) {
         update(paths) {
             $0.bunLockHash = nil

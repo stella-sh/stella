@@ -1,22 +1,14 @@
 import Foundation
 import LauncherUI
 
-/// The shared sequences (launcher/common/source_keeper.h) run through this launcher: git, the
-/// signing key, files and its log. One per use; strings it hands C are malloc'd (C frees them),
-/// strings C hands it are borrowed for the call. No hook traps: a copy there is no memory for
-/// fails the hook instead.
 final class SharedHost {
     let git: GitTool
     let signer: TreeSigner
     let app: URL
     var progress: ((String, Double, Double) -> Void)?
-    /// For pull-forward, heal and return: the launcher's fetch of the published version, its note
-    /// beside returnedFromRef, and its packages forgotten.
     var fetchPublished: (() throws -> String)?
     var noteReturnedFrom: ((String) -> Void)?
     var forgetDeps: (() -> Void)?
-    /// For a start that failed: the install root, whether the last working version exists, back to
-    /// it as this launcher goes, and the restoring status shown.
     var root: URL? {
         didSet {
             free(rootPath)
@@ -60,7 +52,6 @@ final class SharedHost {
             }
             do {
                 let result = try host.git.raw(argv, cwd: host.app, extraEnv: extra)
-                // sk_git_raw frees what was handed over when the hook fails.
                 out.pointee.code = result.code
                 out.pointee.out = SharedHost.copy(result.stdoutBytes)
                 out.pointee.out_len = result.stdoutBytes.count
@@ -178,14 +169,12 @@ final class SharedHost {
         return UnsafeRawPointer(SharedHost.outOfMemory.utf8Start).assumingMemoryBound(to: CChar.self)
     }
 
-    /// A string C passed (NUL-terminated, borrowed for the call).
     private static func text(_ p: UnsafePointer<CChar>?) -> String { p.map { String(cString: $0) } ?? "" }
 
     private static func of(_ h: UnsafePointer<SkHost>?) -> SharedHost {
         Unmanaged<SharedHost>.fromOpaque(h!.pointee.ctx).takeUnretainedValue()
     }
 
-    /// A malloc'd copy for C, or nil when there is no memory for it (git's output can be a whole file).
     private static func copy(_ data: Data) -> UnsafeMutablePointer<CChar>? {
         guard let out = malloc(data.count + 1)?.assumingMemoryBound(to: CChar.self) else { return nil }
         data.withUnsafeBytes { bytes in if let base = bytes.baseAddress { memcpy(out, base, data.count) } }
@@ -199,7 +188,6 @@ final class SharedHost {
         try withExtendedLifetime(self) { try body(UnsafePointer(raw)) }
     }
 
-    /// A string C made (malloc'd), or the shared step's error thrown.
     func take(_ made: UnsafeMutablePointer<CChar>?) throws -> String {
         guard let made else { throw LauncherError(error) }
         defer { free(made) }
@@ -208,7 +196,6 @@ final class SharedHost {
 }
 
 extension TreeSigner {
-    /// Signs `commit`'s tree ahead of a move onto it (Stella's sign-commit, sk_advance_head).
     @discardableResult
     func signCommit(git: GitTool, app: URL, commit: String) throws -> String {
         let host = SharedHost(git: git, signer: self, app: app)
@@ -216,7 +203,6 @@ extension TreeSigner {
     }
 }
 
-/// Moves of the checkout cut short (source_keeper.h): settled before the outside-changes check.
 enum InterruptedMove {
     static func settle(git: GitTool, signer: TreeSigner, app: URL) {
         SharedHost(git: git, signer: signer, app: app).call { sk_settle_interrupted_move($0) }

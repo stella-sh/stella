@@ -39,9 +39,6 @@ struct GitTool {
         return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// git over the network: a transfer that stalls ends instead of hanging, and a failure its
-    /// own output puts down to the connection is worth waiting out (url: what the reachability
-    /// probe asks). Sign-in, a missing ref and local failures stay as they are.
     @discardableResult
     func runNet(_ args: [String], cwd: URL?, extraEnv: [String: String] = [:], url: String) throws -> String {
         var env = extraEnv
@@ -74,7 +71,6 @@ struct Runtimes {
 }
 
 enum Install {
-    /// The pinned git runtime, where ensureGit puts it (whether or not it is there yet).
     static func plannedGit(paths: LauncherPaths, baseEnv: [String: String]) -> GitTool {
         let root = paths.runtimes.appendingPathComponent("git-\(Pins.gitVersion)")
         return GitTool(bin: root.appendingPathComponent("bin/git").path, root: root, baseEnv: baseEnv,
@@ -110,7 +106,6 @@ enum Install {
         return planned
     }
 
-    /// Hydration's thread and the launcher's may both want git.
     private static let gitLock = NSLock()
 
     static func ensureBun(paths: LauncherPaths, baseEnv: [String: String], localBun: String?, progress: (String) -> Void) throws -> (URL, String) {
@@ -146,7 +141,6 @@ enum Install {
                 do {
                     _ = try installBun(paths: paths, baseEnv: baseEnv, version: version, asset: asset)
                 } catch {
-                    // The installed one may well still run; the next start tries again.
                     log("install: could not replace Bun \(version) (\(error)); starting with the installed one")
                 }
             }
@@ -161,9 +155,6 @@ enum Install {
 
     private static let bunLock = NSLock()
 
-    /// What a runtimes/bun-<version>/bun hashed to this run, so ~150 MB is read at most once per
-    /// launcher run (the prefetch thread and every ensureBun share it), and only for a pin with
-    /// memberSha256.
     private static let bunHashLock = NSLock()
     private static var bunHashes: [String: String] = [:]
 
@@ -173,8 +164,6 @@ enum Install {
         bunHashes[bin.path] = sha
     }
 
-    /// What `bin` hashed to when it is not the build `asset` pins (memberSha256); nil when it is,
-    /// or when the pin names no memberSha256.
     private static func bunMismatch(bin: URL, asset: Pins.Asset) -> String? {
         guard let want = asset.memberSha256, !want.isEmpty else { return nil }
         bunHashLock.lock()
@@ -192,10 +181,6 @@ enum Install {
         return actual.lowercased() == want.lowercased() ? nil : actual
     }
 
-    /// The Bun pin is almost always the launcher's own, so a first install
-    /// fetches it while git clones. With memberSha256 it also checks one
-    /// already there and replaces another build of it. ensureBun waits on
-    /// bunLock for it.
     static func prefetchBun(paths: LauncherPaths, baseEnv: [String: String], localBun: String?) {
         guard localBun == nil else { return }
         var version = Pins.bunVersion
@@ -225,10 +210,6 @@ enum Install {
         ready.wait()
     }
 
-    /// Downloads Bun `version` into runtimes/bun-<version>/bun, or replaces the one there with the
-    /// pinned build: the new one is checked against memberSha256 and renamed over the old one
-    /// (rename(2), atomic), so there is always a working bun at that path and a Bun still running
-    /// from the old file (another Stella) keeps running.
     private static func installBun(
         paths: LauncherPaths, baseEnv: [String: String], version: String, asset: Pins.Asset
     ) throws -> (URL, String) {
@@ -272,11 +253,6 @@ enum Install {
         return (bin, version)
     }
 
-    /// The Bun at `url` when the app's AOT builder already fetched that release:
-    /// runtimes/bun-aot-<release>/bun (done once .ok is there) came from the same
-    /// dl.stella.sh/runtimes/bun/<release>/ archive, checked against its sha256. Baseline builds
-    /// never had a compiler copy. It is linked (or copied) into `dir` and kept when it reports
-    /// `version` (and, for a pin with memberSha256, is that exact bun); false leaves it to the download.
     private static func reuseAotBun(
         paths: LauncherPaths, baseEnv: [String: String], version: String, asset: Pins.Asset, dir: URL, bin: URL
     ) -> Bool {
@@ -316,10 +292,6 @@ enum Install {
         log("install: bun \(version) taken from runtimes/bun-aot-\(release) (same archive)")
         return true
     }
-    /// launcher.json "stellaEngine": {"version", "assets": {<platform>: {"url", "sha256", "member"?, "app"?}}};
-    /// an asset without "member" is the bare binary, one with it is a zip holding it. One with "app"
-    /// is a zip holding the signed Stella.app whose Contents/MacOS/stella-engine is the engine: the
-    /// bundle gives it Stella's identity (TCC grants, Dock, menu bar, notifications).
     static func ensureEngine(paths: LauncherPaths, localBin: String?, progress: (String) -> Void) throws -> (bin: URL, version: String) {
         let fm = FileManager.default
         let host = paths.app.appendingPathComponent("packages/desktop-rune/host/main.tsx")
@@ -337,8 +309,6 @@ enum Install {
 
     private static let engineLock = NSLock()
 
-    /// Whether this source can run on the Rune engine here: it has the Rune app and its launcher.json
-    /// pins a stella-engine build for this platform. Sources from before Rune start Electron.
     static func engineAvailable(paths: LauncherPaths) -> Bool {
         let host = paths.app.appendingPathComponent("packages/desktop-rune/host/main.tsx")
         guard FileManager.default.fileExists(atPath: host.path),
@@ -351,10 +321,6 @@ enum Install {
         return entry["url"] is String && entry["sha256"] is String
     }
 
-    /// A first install fetches the engine while dependencies install. It
-    /// starts once the source is verified, since the engine's URL and checksum
-    /// come from that source's launcher.json; ensureEngine waits on
-    /// engineLock for it.
     static func prefetchEngine(paths: LauncherPaths) {
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
@@ -381,8 +347,6 @@ enum Install {
         return try installEngineAsset(paths: paths, version: version, entry: entry, progress: progress)
     }
 
-    /// The engine an app bundle's manifest names (the bundle's own launcher.json pin), fetched
-    /// beside the bundle rather than after it; ensureEngine waits on engineLock for it.
     static func prefetchEngineAsset(paths: LauncherPaths, version: String, entry: [String: Any]) {
         let ready = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
@@ -398,8 +362,6 @@ enum Install {
         ready.wait()
     }
 
-    /// Downloads one stella-engine build (an asset of launcher.json's "stellaEngine") unless it
-    /// is already there.
     private static func installEngineAsset(
         paths: LauncherPaths, version: String, entry: [String: Any], progress: (String) -> Void
     ) throws -> (bin: URL, version: String) {
@@ -472,21 +434,11 @@ enum Install {
         case explicit(String, ref: String?)
     }
 
-    /// Stage 1 of a first install: the app bundle (scripts/build-app-bundle.mjs: the published
-    /// tree plus the Rune host and UI boot bundles, the runtime bytecode and React, without
-    /// node_modules or .git) unpacked into the app folder, with the engine its manifest names
-    /// downloading beside it. `manifest` is a URL or a path; returns the bundle's commit.
-    ///
-    ///   { format, commit, platforms: { <platform>: { file, url?, sha256, bytes, files, backend,
-    ///     engine?: { version, url, sha256, member?, app? } } } }
-    /// An app bundle in place: its commit, and the manifest's history pack of it when it has one.
     struct InstalledBundle {
         let commit: String
         let history: (ref: String, sha256: String)?
     }
 
-    /// What installBundle did: the bundle is in place, or the manifest, read whole and valid, has
-    /// no bundle for this Mac (the one case a first install offered a bundle clones instead).
     enum BundleResult {
         case installed(InstalledBundle)
         case noBundleHere
@@ -496,10 +448,6 @@ enum Install {
         lengths.contains(value.count) && value.allSatisfy(\.isHexDigit)
     }
 
-    /// Every failure that isn't this Mac's (a full disk, permissions) comes back worth trying
-    /// again: the connection's (RetryableError .network), or an announced manifest or archive
-    /// that came back missing, unreadable or damaged (.bundle). A first install offered a bundle
-    /// never clones over it.
     static func installBundle(
         paths: LauncherPaths, manifest: String, prefetchEngine: Bool, progress: (String) -> Void
     ) throws -> BundleResult {
@@ -544,8 +492,6 @@ enum Install {
         progress("Downloading Stella…")
         log("install: app bundle \(commit.prefix(12)) from \(ref)")
         try fm.createDirectory(at: paths.runtimes, withIntermediateDirectories: true)
-        // Named for its checksum: what an earlier try fetched of this bundle resumes, and only
-        // this bundle's. Another bundle's leftovers go.
         let name = "app-bundle-\(sha.prefix(16)).tar.gz"
         let archive = paths.runtimes.appendingPathComponent(name)
         for other in (try? fm.contentsOfDirectory(atPath: paths.runtimes.path)) ?? []
@@ -579,7 +525,6 @@ enum Install {
             try? fm.removeItem(at: staging)
             throw error
         }
-        // Kept until it is unpacked in place: a checked archive is never fetched twice.
         try? fm.removeItem(at: archive)
         log("install: app bundle in place in \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
         let history = json["history"] as? [String: Any]
@@ -591,7 +536,6 @@ enum Install {
 
     static func isURL(_ value: String) -> Bool { value.hasPrefix("https://") || value.hasPrefix("http://") }
 
-    /// A manifest entry's file is relative to the manifest unless it is a URL.
     private static func resolve(manifest: String, ref: String) -> String {
         if isURL(ref) || ref.hasPrefix("/") { return ref }
         guard let slash = manifest.lastIndex(of: "/") else { return ref }
@@ -631,8 +575,6 @@ enum Install {
                 return branch
             }
             if branch != Pins.upstreamBranch {
-                // The clone names the branch it took; Stella and recovery read the published version
-                // from the local names.
                 let gd = ["--git-dir", staging.appendingPathComponent(".git").path]
                 let remoteRef = "refs/remotes/\(Pins.upstreamRemoteName)"
                 _ = try git.run(gd + ["update-ref", "\(remoteRef)/\(Pins.upstreamBranch)", "\(remoteRef)/\(branch)"],
@@ -646,11 +588,6 @@ enum Install {
         log("install: source at \(try git.run(["rev-parse", "HEAD"], cwd: paths.app))")
     }
 
-    /// The upstream's remote and token, and the app bundle offered to a first install: the rune
-    /// channel's ("channels.rune.bundle") when rune is followed, else main's ("bundle"). The
-    /// connection's failures (transport, 408/429/5xx) are worth waiting out; for a first install
-    /// (`setup`), a reply that doesn't read as one, or a bundle offer without a manifest, is a
-    /// download to try again rather than proof there is no bundle.
     static func bootstrapAccess(backend: String, setup: Bool = false) throws -> (remote: String, token: String, bundleManifest: String?) {
         let trimmed = backend.hasSuffix("/") ? String(backend.dropLast()) : backend
         guard let url = URL(string: "\(trimmed)/api/app-source/bootstrap") else {

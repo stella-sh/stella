@@ -10,8 +10,6 @@ import Foundation
 enum DownloadSource {
     static func handOver(root: URL) {
         let file = root.appendingPathComponent("download-source")
-        // Read once: the address doesn't change after the download, and the quarantine lookup
-        // runs sqlite3.
         if FileManager.default.fileExists(atPath: file.path) { return }
         let bundle = Bundle.main.bundleURL
         var urls: [String] = []

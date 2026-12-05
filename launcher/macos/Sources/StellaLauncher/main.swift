@@ -83,7 +83,6 @@ try? FileManager.default.createDirectory(at: paths.logs, withIntermediateDirecto
 for file in [paths.launcherLog, paths.electronLog, paths.installLog] { trimLog(file) }
 Logger.shared = Logger(url: paths.launcherLog)
 var options = parseOptions()
-// Holding Option while opening Stella opens the launcher's own window instead of starting it.
 if !options.selfTest, !options.startNow, NSEvent.modifierFlags.contains(.option) { options.recovery = true }
 
 LauncherTrial.adopt(lockFile: paths.lockFile)
