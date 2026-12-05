@@ -141,9 +141,9 @@ const usablePayload = (payload: ConnectorTokenPayload | null) =>
 const needsRefresh = (payload: ConnectorTokenPayload) =>
   Boolean(payload.expiresAt && payload.expiresAt <= serverNow() + 30_000);
 
+const OAUTH_REQUEST_TIMEOUT_MS = 60_000;
 const REFRESH_WAIT_POLL_MS = 250;
-/** A holder's exchange times out at 60s; waiting well past it means the holder is stuck, so give up retryably. */
-const REFRESH_WAIT_LIMIT_MS = 130_000;
+const REFRESH_WAIT_LIMIT_MS = 2 * OAUTH_REQUEST_TIMEOUT_MS + 10_000;
 
 export class ConnectorRefreshBusyError extends Error {
   readonly kind = "refresh_busy" as const;
@@ -543,7 +543,7 @@ const exchangeRefreshGrant = async (
           refresh_token: payload.refreshToken,
         }),
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
     return {
       ...payload,
@@ -584,7 +584,7 @@ const exchangeRefreshGrant = async (
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
     },
-    60_000,
+    OAUTH_REQUEST_TIMEOUT_MS,
   );
   return {
     ...payload,
@@ -647,7 +647,7 @@ export const beginConnectorDeviceOAuth = async (args: {
       body,
       signal: args.signal,
     },
-    60_000,
+    OAUTH_REQUEST_TIMEOUT_MS,
   );
 };
 
@@ -711,7 +711,7 @@ export const completeConnectorDeviceOAuth = async (
         body,
         signal: args.signal,
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
     const payload = (await response.json().catch(() => null)) as {
       access_token?: string;
@@ -1010,7 +1010,7 @@ export const connectConnectorOAuth = async (
             }),
             signal: args.signal,
           },
-          60_000,
+          OAUTH_REQUEST_TIMEOUT_MS,
         );
     const authorizationUrl = new URL(authMetadata.authorization_endpoint);
     authorizationUrl.searchParams.set("response_type", "code");
@@ -1049,7 +1049,7 @@ export const connectConnectorOAuth = async (
         body,
         signal: args.signal,
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
     const grantedScopes = token.scope
       ? normalizeScopes(token.scope.split(/\s+/u))
@@ -1248,7 +1248,7 @@ export const connectPreregisteredConnectorOAuth = async (
           body,
           signal: args.signal,
         },
-        60_000,
+        OAUTH_REQUEST_TIMEOUT_MS,
       );
     }
     return await fetchJson<{
@@ -1281,7 +1281,7 @@ export const connectPreregisteredConnectorOAuth = async (
         }),
         signal: args.signal,
       },
-      60_000,
+      OAUTH_REQUEST_TIMEOUT_MS,
     );
   };
 

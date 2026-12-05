@@ -1,6 +1,5 @@
 import path from "node:path";
 
-/** Worker executables of the runtime's AOT build (kernel/shared/runtime-aot.ts, which keeps its own copy). */
 const AOT_WORKER_NAME = /^worker-[0-9a-f]{16}(?:\.exe)?$/;
 
 export const isCompiledWorkerExecutable = (): boolean =>

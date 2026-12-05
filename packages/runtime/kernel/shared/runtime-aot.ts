@@ -178,11 +178,6 @@ export const runningRuntimeAotStamp = (): string | null => {
 
 const AOT_WORKER_NAME = /^worker-[0-9a-f]{16}(?:\.exe)?$/;
 
-/**
- * This process is the runtime worker compiled ahead of time, not Bun running a script.
- * bun-executable.ts keeps its own copy for the tools: boot loads this file, and a module
- * shared with the lazily loaded tools would become one more file to load at boot.
- */
 export const isCompiledExecutable = (): boolean =>
   AOT_WORKER_NAME.test(path.basename(process.execPath).toLowerCase());
 

@@ -20,8 +20,7 @@ import {
 import { forkDelayed } from "./effect-runtime.js";
 import { BASH, CLOSE_INHERITED_THEN_EXEC, onPath } from "./lifecycle/spawn.js";
 
-/** After a spawn that ran source: let startup finish before building. */
-const BUILD_DELAY_MS = 45_000;
+const BUILD_AFTER_STARTUP_MS = 45_000;
 const BUILD_TIMEOUT_MS = 25 * 60_000;
 
 let pending: { stellaRoot: string } | null = null;
@@ -117,7 +116,7 @@ export const requestRuntimeBytecodeBuild = (args: {
   if (pending || running) return;
   pending = { stellaRoot: args.stellaRoot };
   getFileLogger()?.process("runtime-bytecode.build-requested", { reason: args.reason });
-  forkDelayed(BUILD_DELAY_MS, () => {
+  forkDelayed(BUILD_AFTER_STARTUP_MS, () => {
     const request = pending;
     pending = null;
     if (!request || running) return;

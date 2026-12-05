@@ -1049,14 +1049,7 @@ export class LocalSchedulerService {
     this.unsubscribeClockMove = onServerClockMove(() => {
       this.wake()
     })
-    const dueAt = this.getNextDueAt()
-    if (dueAt !== null) {
-      // Preserve a 250ms boot settle window for items already due at startup, while sleeping
-      // directly to the next deadline (bounded by the suspend/zone watchdog cap) with 0 wakeups when empty.
-      const currentNow = Date.now()
-      const remaining = dueAt - currentNow
-      this.scheduleNextTick(remaining < 250 ? 250 : Math.min(remaining, this.maxTimerDelayMs(currentNow)))
-    }
+    this.scheduleNextTick()
   }
 
   wake() {
