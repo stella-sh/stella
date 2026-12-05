@@ -10,7 +10,6 @@ use crate::nest::{Cmd, Inject, Up};
 use crate::webhost::{self, view as remote};
 
 pub type Wv = remote::RemoteView;
-pub type Native = Rc<remote::Child>;
 
 thread_local! {
     pub static KEYS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
@@ -21,7 +20,7 @@ thread_local! {
     static HOVERED: Cell<Option<(u32, [f32; 2])>> = const { Cell::new(None) };
 }
 
-pub fn create(n: u32, window: u32, p: &crate::props::Props, r: [f32; 4]) -> Result<(Wv, Native), String> {
+pub fn create(n: u32, window: u32, p: &crate::props::Props, r: [f32; 4]) -> Result<Wv, String> {
     let (display, _) = super::wayland_of(window).ok().or_else(super::any_wayland).ok_or("the webview's window isn't open")?;
     let generation = webhost::ensure(display)?;
     thread_local! {
@@ -61,7 +60,7 @@ pub fn create(n: u32, window: u32, p: &crate::props::Props, r: [f32; 4]) -> Resu
         "visible": false,
     });
     webhost::send(generation, msg, fds);
-    Ok((remote::RemoteView { n, generation }, Rc::new(remote::Child::new(n, generation, std::ptr::null_mut()))))
+    Ok(remote::RemoteView { n, generation, child: Rc::new(remote::Child::new(n, generation, std::ptr::null_mut())) })
 }
 
 pub fn a11y() {
@@ -194,7 +193,7 @@ fn message(generation: u64, v: Value, mut fds: Vec<OwnedFd>) {
             if let Some((n, window, r, _)) = placed(born) {
                 VIEWS.with(|x| {
                     if let Some(view) = x.borrow_mut().get_mut(&n) {
-                        view.native.set_scale(k);
+                        view.view.child().set_scale(k);
                         view.applied = None;
                     }
                 });

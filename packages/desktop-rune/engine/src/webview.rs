@@ -21,17 +21,12 @@ use crate::windows::Win;
 #[path = "webview_remote.rs"]
 mod remote;
 #[cfg(target_os = "linux")]
-use remote::{KEYS, Native, Wv, keys_end, keys_start};
-#[cfg(not(target_os = "linux"))]
-type Native = ();
+use remote::{KEYS, Wv, keys_end, keys_start};
 #[cfg(not(target_os = "linux"))]
 type Wv = WebView;
 
 struct View {
     view: Wv,
-    /// Dropped after `view`, as fields drop in order.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    native: Native,
     window: u32,
     born: u32,
     key: Option<String>,
@@ -760,9 +755,9 @@ fn follow_drawn() {
                 && r[3] >= 1.0
             {
                 let [x, y] = native_origin(r, ui_zoom(view.window));
-                view.native.move_to(x, y);
+                view.view.child().move_to(x, y);
             }
-            view.native.damage_under();
+            view.view.child().damage_under();
         }
     });
 }
@@ -802,7 +797,7 @@ thread_local! {
     static WIN_CONTEXT: RefCell<Option<wry::WebContext>> = const { RefCell::new(None) };
 }
 
-fn create(n: u32, window: u32, p: &Props, r: [f32; 4]) -> Result<(Wv, Native), String> {
+fn create(n: u32, window: u32, p: &Props, r: [f32; 4]) -> Result<Wv, String> {
     #[cfg(target_os = "linux")]
     return remote::create(n, window, p, r);
     #[cfg(target_os = "windows")]
@@ -1226,7 +1221,7 @@ mod win_fail {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn build(n: u32, window: u32, p: &Props, r: [f32; 4], b: WebViewBuilder<'_>, schemes: &[String]) -> Result<(WebView, Native), String> {
+fn build(n: u32, window: u32, p: &Props, r: [f32; 4], b: WebViewBuilder<'_>, schemes: &[String]) -> Result<WebView, String> {
     let id = format!("stella-{n}");
     let protocols: Arc<[String]> = p.protocols.clone().into();
     let load_protocols = protocols.clone();
@@ -1332,7 +1327,7 @@ fn build(n: u32, window: u32, p: &Props, r: [f32; 4], b: WebViewBuilder<'_>, sch
     #[cfg(target_os = "macos")]
     mac::track_main_frame(&view);
     crate::webview_look::prepare(&view);
-    Ok((view, ()))
+    Ok(view)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -1575,10 +1570,10 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
         let Some(p) = props else { return };
         let t0 = std::time::Instant::now();
         match create(n, window, &p, r) {
-            Ok((view, native)) => {
+            Ok(view) => {
                 let _ = view.set_bounds(rect(window, r));
                 #[cfg(target_os = "linux")]
-                native_bounds(&native, window, r);
+                native_bounds(view.child(), window, r);
                 #[cfg(target_os = "macos")]
                 mac::round(&view, corners(&p));
                 #[cfg(target_os = "windows")]
@@ -1588,7 +1583,7 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
                 }
                 eprintln!("stella-engine metric {{\"metric\":\"webview_created\",\"ms\":{:.1},\"node\":{n}}}", t0.elapsed().as_secs_f64() * 1000.0);
                 VIEWS.with(|v| {
-                    v.borrow_mut().insert(n, View { view, native, window, born: n, key: p.id.clone(), baked: baked(&p), protocols: p.protocols.clone().into(), url: p.url.clone(), html: p.html.clone(), rect: r, visible: true, corners: corners(&p), covered: false, backed: false, failed: None, applied: None, zoom: 1.0, zoomed_at: (0.0, 0.0), #[cfg(target_os = "linux")] backdrop: backdrop(n) })
+                    v.borrow_mut().insert(n, View { view, window, born: n, key: p.id.clone(), baked: baked(&p), protocols: p.protocols.clone().into(), url: p.url.clone(), html: p.html.clone(), rect: r, visible: true, corners: corners(&p), covered: false, backed: false, failed: None, applied: None, zoom: 1.0, zoomed_at: (0.0, 0.0), #[cfg(target_os = "linux")] backdrop: backdrop(n) })
                 });
                 #[cfg(target_os = "linux")]
                 remote::a11y();
@@ -1617,17 +1612,17 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
         let k = handle_of(window).and_then(|h| h.scale()).unwrap_or(1.0) as f32;
         // GTK draws a view at its own integer scale, in logical units like the engine's surface.
         #[cfg(target_os = "linux")]
-        let k = view.native.scale() as f32;
+        let k = view.view.child().scale() as f32;
         let z = ui_zoom(window);
         if view.rect != r || view.zoomed_at.1 != z {
             let _ = view.view.set_bounds(rect(window, r));
             #[cfg(target_os = "linux")]
-            native_bounds(&view.native, window, r);
+            native_bounds(view.view.child(), window, r);
             view.rect = r;
         }
         #[cfg(target_os = "linux")]
         if let Some(s) = surface
-            && view.native.set_parent(s)
+            && view.view.child().set_parent(s)
         {
             view.visible = false;
             view.applied = None;
@@ -1638,7 +1633,7 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
         let hidden = hidden || view.failed.is_some();
         #[cfg(target_os = "linux")]
         if surface.is_none() && !hidden {
-            view.native.set_visible(true);
+            view.view.child().set_visible(true);
         }
         if view.zoomed_at != (k, z) {
             view.zoomed_at = (k, z);
@@ -1651,7 +1646,7 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
             && view.backdrop != Some(color)
         {
             view.backdrop = Some(color);
-            view.native.set_background(Some(color));
+            view.view.child().set_background(Some(color));
         }
         if !hidden && let Some(s) = shape {
             let key = (s, r, view.corners, k * z);
@@ -1661,14 +1656,14 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
                 #[cfg(target_os = "windows")]
                 native_shape::apply(&view.view, r, &key.0, view.corners, k * z);
                 #[cfg(target_os = "linux")]
-                native_shape::apply(&view.native, r, &key.0, view.corners, z, k);
+                native_shape::apply(view.view.child(), r, &key.0, view.corners, z, k);
                 view.applied = Some(key);
             }
         }
         if view.visible == hidden {
             let _ = view.view.set_visible(!hidden);
             #[cfg(target_os = "linux")]
-            view.native.set_visible(!hidden);
+            view.view.child().set_visible(!hidden);
             view.visible = !hidden;
             return (hidden, !hidden);
         }
@@ -2444,11 +2439,11 @@ pub fn take_over(old: u32, window: u32) {
             keys_end(n);
             if view.visible {
                 let _ = view.view.set_visible(false);
-                view.native.set_visible(false);
+                view.view.child().set_visible(false);
                 view.visible = false;
             }
             if let Ok((_, s)) = wayland_of(window) {
-                view.native.set_parent(s);
+                view.view.child().set_parent(s);
             }
         }
         match fresh.iter().position(|(_, p)| same_page(&view, p)) {
@@ -2468,7 +2463,7 @@ pub fn take_over(old: u32, window: u32) {
                 if view.visible {
                     let _ = view.view.set_visible(false);
                     #[cfg(target_os = "linux")]
-                    view.native.set_visible(false);
+                    view.view.child().set_visible(false);
                     view.visible = false;
                 }
                 PARKED.with(|p| p.borrow_mut().push((now, view)));
@@ -2585,7 +2580,7 @@ fn fail(n: u32, why: &str) {
         if view.visible {
             let _ = view.view.set_visible(false);
             #[cfg(target_os = "linux")]
-            view.native.set_visible(false);
+            view.view.child().set_visible(false);
             view.visible = false;
         }
         view.applied = None;

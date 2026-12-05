@@ -15,9 +15,14 @@ thread_local! {
 pub struct RemoteView {
     pub n: u32,
     pub generation: u64,
+    pub child: std::rc::Rc<Child>,
 }
 
 impl RemoteView {
+    pub fn child(&self) -> &Child {
+        &self.child
+    }
+
     fn send(&self, mut v: Value) {
         v["n"] = json!(self.n);
         send(self.generation, v, Vec::new());
