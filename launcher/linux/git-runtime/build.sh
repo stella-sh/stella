@@ -1,16 +1,4 @@
 #!/bin/bash
-# Builds Stella's git runtime for Linux, the git the Linux launcher uses when the machine's own git
-# is missing or older than 2.40 (GIT_MINIMUM in launcher/linux/stella-launcher.c: Stella's updater
-# merges with `git merge-tree --write-tree --merge-base`; Ubuntu 22.04 ships 2.34, Debian 12 2.39).
-# macOS and Windows use their own pinned git (2.53) always.
-#
-#   launcher/linux/git-runtime/build.sh [x64|arm64|all] [--out <dir>] [--upload]
-#
-# Builds in Ubuntu 22.04 (the Dockerfile beside this; docker or podman), so the git needs glibc 2.35
-# at most (engine/linux-build/glibc-floor), the launcher's own floor. --upload puts each archive on
-# R2 as git-runtime/objects/<sha256>.tar.gz (immutable; dl.stella.sh), with the R2 S3 credentials
-# if set, else wrangler. Prints the launcher's GIT_ASSETS entries (launcher/linux/stella-launcher.c).
-# Publishing ahead of a launcher release is safe: nothing fetches an object until a launcher names it.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -38,7 +26,6 @@ if [ -z "$runtime" ]; then
   fi
 fi
 
-# The sources, each checked against its pinned SHA-256.
 src="${STELLA_GIT_RUNTIME_SOURCES:-$HOME/.cache/stella-git-runtime/sources}"
 mkdir -p "$src"
 fetch() {
@@ -88,7 +75,6 @@ for arch in "${arches[@]}"; do
     newest="$(newest_glibc "$binary")"
     older_or_same "${newest:-0}" "$GLIBC_FLOOR" || { echo "[git-runtime] $binary needs GLIBC_$newest (floor $GLIBC_FLOOR)" >&2; exit 1; }
   done
-  # It runs from where it is unpacked, on the oldest supported Linux (emulated for arm64).
   platform=linux/amd64
   [ "$arch" = arm64 ] && platform=linux/arm64
   "$runtime" run --rm --platform "$platform" -v "$check:/g:ro$mount_opt" docker.io/library/ubuntu:22.04 \

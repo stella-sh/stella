@@ -1,4 +1,3 @@
-/* The launcher window's screens, drawn through a platform painter. See launcher_ui.h. */
 #include "launcher_ui.h"
 
 #include <math.h>
@@ -15,9 +14,8 @@
 #define MAX_FILES 200
 #define MAX_IDS (FILE_ID + MAX_FILES + 1)
 #define MAX_ACTIONS 16
-#define TRACKING (-0.005f * 13.0f) /* body letter-spacing: -0.005em of 13px, inherited as a length */
+#define TRACKING (-0.005f * 13.0f)
 
-/* Targets: everything the pointer or keyboard can reach. */
 enum {
     T_START = 1,
     T_RETRY,
@@ -33,7 +31,7 @@ enum {
     T_COPY,
     T_ACCEPT,
     T_SAFE,
-    T_LOG_AREA /* the error text: no button, but no window drag from it either */
+    T_LOG_AREA
 };
 
 enum { V_HOME, V_SETTINGS, V_CHANGES, V_COUNT };
@@ -48,8 +46,8 @@ typedef struct {
     Rect r;
     float radius;
     int enabled;
-    int button; /* hoverable, focusable */
-    int region; /* the scroll region it sits in, or R_NONE */
+    int button;
+    int region;
 } Target;
 
 typedef struct {
@@ -73,7 +71,7 @@ typedef struct {
     float width;
     int count;
     Line lines[8];
-    char *tail; /* the last line, ellipsized, when the text was clamped */
+    char *tail;
 } Wrap;
 
 typedef struct {
@@ -91,17 +89,15 @@ struct Lui {
     Palette pal;
     int dark;
 
-    /* What the launcher said. */
     LuiPhase phase;
     char *status, *reason, *title, *version, *log, *reason_flat;
     double progress, progress_to;
     int offer_recovery, can_repair, has_known_good;
     int change_count, more_changes;
     char **paths, **kinds;
-    char **dir_shown; /* the folder as shown (ellipsized at its start), NULL: not measured yet */
+    char **dir_shown;
     unsigned state_version;
 
-    /* The window's own state. */
     int settings_open, confirming;
     LuiPhase last_phase;
     double step_from, step_to, step_at, shown, next_tick;
@@ -124,7 +120,6 @@ struct Lui {
     int action_head, action_count;
     int dirty;
 
-    /* Measured text, reused until the state or the width changes. */
     Wrap reason_wrap, title_wrap, text_wrap;
     Line *log_lines;
     int log_line_count;
@@ -135,8 +130,6 @@ struct Lui {
     Shape mark_body, mark_eye_left, mark_eye_right;
     LuiPathOp scratch[512];
 };
-
-/* ---- small helpers ---- */
 
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float maxf(float a, float b) { return a > b ? a : b; }
@@ -165,7 +158,6 @@ static LuiColor fade(LuiColor c, float alpha) {
     return c;
 }
 
-/* Colour interpolation the way CSS transitions do it: premultiplied. */
 static LuiColor mix(LuiColor a, LuiColor b, float t) {
     LuiColor c;
     float alpha = a.a + (b.a - a.a) * t;
@@ -197,8 +189,6 @@ static Rect intersect(Rect a, Rect b) {
     float x0 = maxf(a.x, b.x), y0 = maxf(a.y, b.y), x1 = minf(a.x + a.w, b.x + b.w), y1 = minf(a.y + a.h, b.y + b.h);
     return rect(x0, y0, maxf(0, x1 - x0), maxf(0, y1 - y0));
 }
-
-/* ---- motion ---- */
 
 static const float EASE[4] = {0.25f, 0.1f, 0.25f, 1.0f};
 static const float EASE_OUT[4] = {0.0f, 0.0f, 0.58f, 1.0f};
@@ -247,8 +237,6 @@ static void anim_jump(Anim *a, float v) {
     a->from = a->to = v;
     a->dur = 0;
 }
-
-/* ---- shapes ---- */
 
 static void shape_parse(Shape *shape, const char *d) {
     int cap = 256, n = 0;
@@ -301,7 +289,6 @@ static void shape_parse(Shape *shape, const char *d) {
     shape->count = n;
 }
 
-/* Copies ops into scratch, mapped by (x - ox) * scale + dx. */
 static const LuiPathOp *place(Lui *ui, const LuiPathOp *ops, int count, float ox, float oy, float scale, float dx,
                               float dy) {
     int i;
@@ -319,7 +306,6 @@ static const LuiPathOp *place(Lui *ui, const LuiPathOp *ops, int count, float ox
     return ui->scratch;
 }
 
-/* Icons, in the 24-unit boxes of the page's SVGs. */
 typedef struct {
     LuiPathOp ops[48];
     int count;
@@ -378,7 +364,6 @@ static void icon_build(Icon *ic, IconKind kind) {
         break;
     case ICON_FILE:
     case ICON_FILE_CHECK:
-        /* M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z  M14 3v5h5 */
         icon_move(ic, 14, 3), icon_line(ic, 7, 3);
         icon_cubic(ic, 7 - k, 3, 5, 5 - k, 5, 5);
         icon_line(ic, 5, 19);
@@ -400,8 +385,6 @@ static void draw_icon(Lui *ui, const LuiPainter *p, IconKind kind, float x, floa
     icon_build(&ic, kind);
     p->stroke_path(p->ctx, place(ui, ic.ops, ic.count, 0, 0, scale, x, y), ic.count, stroke * scale, color);
 }
-
-/* ---- text ---- */
 
 static LuiTextStyle style(LuiFont font, float size) {
     LuiTextStyle s;
@@ -431,7 +414,6 @@ static void font_metrics(Lui *ui, const LuiPainter *p, const LuiTextStyle *s, fl
     }
 }
 
-/* CSS line-height: normal (the fonts have no line gap). */
 static float normal_line(Lui *ui, const LuiPainter *p, const LuiTextStyle *s) {
     float a, d;
     font_metrics(ui, p, s, &a, &d);
@@ -443,7 +425,6 @@ static float measure(const LuiPainter *p, const LuiTextStyle *s, const char *tex
     return p->measure(p->ctx, s, text, len);
 }
 
-/* Draws text in a line box: top, height, with the glyphs centred the CSS way. */
 static void text_in(Lui *ui, const LuiPainter *p, const LuiTextStyle *s, float x, float top, float height, LuiColor c,
                     const char *text, int len) {
     float a, d;
@@ -468,14 +449,12 @@ static int utf8_prev(const char *s, int i) {
 
 static const char ELLIPSIS[] = "\xE2\x80\xA6";
 
-/* The longest prefix (in bytes) that fits in maxw, given extra width after it. */
 static int fit_prefix(const LuiPainter *p, const LuiTextStyle *s, const char *text, int len, float maxw, float extra) {
     int lo = 0, hi = len;
     while (lo < hi) {
         int mid = (lo + hi + 1) / 2, cut = mid;
         while (cut > 0 && cut < len && ((unsigned char)text[cut] & 0xC0) == 0x80) cut--;
         if (cut <= lo) {
-            /* mid fell inside the character after lo: try that whole character */
             cut = utf8_next(text, lo, len);
             if (cut > hi || measure(p, s, text, cut) + extra > maxw) break;
             lo = cut;
@@ -487,7 +466,6 @@ static int fit_prefix(const LuiPainter *p, const LuiTextStyle *s, const char *te
     return lo;
 }
 
-/* The shortest suffix start (in bytes) whose text fits in maxw, given extra width before it. */
 static int fit_suffix(const LuiPainter *p, const LuiTextStyle *s, const char *text, int len, float maxw, float extra) {
     int start = len, next;
     while (start > 0) {
@@ -498,7 +476,6 @@ static int fit_suffix(const LuiPainter *p, const LuiTextStyle *s, const char *te
     return start;
 }
 
-/* Text with "…" at the end when it is too wide. Returns the drawn width. */
 static float text_end_ellipsis(const LuiPainter *p, const LuiTextStyle *s, float x, float baseline, LuiColor c,
                                const char *text, int len, float maxw, int draw) {
     float w = measure(p, s, text, len), ew;
@@ -527,14 +504,11 @@ static float baseline_of(Lui *ui, const LuiPainter *p, const LuiTextStyle *s, fl
     return top + (height - (a + d)) / 2 + a;
 }
 
-/* Greedy line breaking at spaces; words wider than the line break between characters when
- * break_words, else overflow. Newlines break lines. Returns the number of lines (at most max). */
 static int wrap_lines(const LuiPainter *p, const LuiTextStyle *s, const char *text, int len, float maxw, int break_words,
                       Line *out, int max, int *consumed) {
     int n = 0, pos = 0;
     while (pos < len && n < max) {
         int line_start = pos, fit_end = -1, i = pos, hard = 0;
-        /* find the end of this line */
         while (i <= len) {
             int word_end = i;
             while (word_end < len && text[word_end] != ' ' && text[word_end] != '\n') word_end++;
@@ -550,7 +524,6 @@ static int wrap_lines(const LuiPainter *p, const LuiTextStyle *s, const char *te
             break;
         }
         if (fit_end <= line_start) {
-            /* one word wider than the line */
             int word_end = line_start;
             while (word_end < len && text[word_end] != ' ' && text[word_end] != '\n') word_end++;
             if (break_words) {
@@ -567,7 +540,6 @@ static int wrap_lines(const LuiPainter *p, const LuiTextStyle *s, const char *te
         pos = fit_end;
         if (hard || (pos < len && text[pos] == '\n')) {
             pos++;
-            /* a newline right at the end leaves an empty last line */
             if (pos == len && n < max) {
                 out[n].start = pos;
                 out[n].len = 0;
@@ -581,7 +553,6 @@ static int wrap_lines(const LuiPainter *p, const LuiTextStyle *s, const char *te
     return n;
 }
 
-/* Wraps into at most max lines (max <= 8), the last ellipsized when the text goes on. */
 static void wrap_clamped(Lui *ui, const LuiPainter *p, Wrap *w, const LuiTextStyle *s, const char *text, float maxw,
                          int max) {
     int len = (int)strlen(text), consumed = 0;
@@ -626,8 +597,6 @@ static void draw_wrap(Lui *ui, const LuiPainter *p, const Wrap *w, const LuiText
     }
 }
 
-/* ---- palette ---- */
-
 static void set_palette(Lui *ui) {
     Palette *c = &ui->pal;
     if (ui->dark) {
@@ -658,8 +627,6 @@ static void set_palette(Lui *ui) {
         c->danger_ghost = rgba(200, 65, 47, 0.08f);
     }
 }
-
-/* ---- lifecycle ---- */
 
 Lui *lui_new(LuiPlatform platform) {
     Lui *ui = (Lui *)calloc(1, sizeof(Lui));
@@ -771,8 +738,6 @@ int lui_next_action(Lui *ui, LuiAction *action) {
     return 1;
 }
 
-/* ---- state ---- */
-
 static int busy(const Lui *ui) {
     return ui->phase == LUI_STARTING || ui->phase == LUI_RUNNING || ui->phase == LUI_STOPPING;
 }
@@ -830,7 +795,6 @@ void lui_show_settings(Lui *ui, int open, double now) {
     retarget(ui, now);
 }
 
-/* Collapses runs of white space, the way the page laid out the reason. */
 static char *flatten(const char *s) {
     char *out = dup_str(s), *w = out;
     const char *r = s ? s : "";
@@ -871,7 +835,6 @@ void lui_set_state(Lui *ui, const LuiState *st, double now) {
     ui->can_repair = st->can_repair;
     ui->has_known_good = st->has_known_good;
 
-    /* The log: the reason, a blank line, then the output. */
     if (st->reason && *st->reason) log_len += strlen(st->reason) + 2;
     for (i = 0; i < st->output_count; i++) log_len += strlen(st->output[i] ? st->output[i] : "") + 1;
     log = (char *)malloc(log_len + 1);
@@ -905,7 +868,6 @@ void lui_set_state(Lui *ui, const LuiState *st, double now) {
     free(ui->log);
     ui->log = log ? log : dup_str("");
 
-    /* Changes: kept as long as they are the same list, so their scroll and measuring stay. */
     {
         int same = st->change_count == ui->change_count && st->changes;
         int count = st->change_count > MAX_FILES ? MAX_FILES : st->change_count;
@@ -956,8 +918,6 @@ void lui_set_state(Lui *ui, const LuiState *st, double now) {
     retarget(ui, now);
 }
 
-/* ---- targets ---- */
-
 static Target *add_target(Lui *ui, int id, Rect r, float radius, int enabled, int button, int region) {
     Target *t;
     if (ui->target_count == MAX_TARGETS) return NULL;
@@ -997,13 +957,10 @@ static void update_hover(Lui *ui, double now) {
     ui->dirty = 1;
 }
 
-/* ---- drawing pieces ---- */
-
 typedef enum { PILL_PRIMARY, PILL_GHOST, PILL_DANGER } PillKind;
 
 static void focus_ring(Lui *ui, const LuiPainter *p, int id, Rect r, float radius, float alpha) {
     if (ui->focused != id || !ui->focus_visible) return;
-    /* outline: 2px of fg at 35%, 2px outside the element */
     p->stroke_rect(p->ctx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, radius + 3, 2, fade(ui->pal.fg, 0.35f * alpha));
 }
 
@@ -1119,8 +1076,6 @@ static void draw_mark(Lui *ui, const LuiPainter *p, float x, float y, float size
                  ui->mark_eye_right.count, &paint);
 }
 
-/* ---- screens ---- */
-
 static int primary_action(const Lui *ui) {
     if (ui->offer_recovery != 1) return LUI_ACT_START;
     if (ui->can_repair) return LUI_ACT_REPAIR;
@@ -1129,7 +1084,6 @@ static int primary_action(const Lui *ui) {
 
 static const char *undo_label(const Lui *ui) { return ui->has_known_good ? "Undo last change" : "Reinstall"; }
 
-/* The status line above the bar / button: [text][gap 8][percent], centred, at most 300 wide. */
 static void status_line(Lui *ui, const LuiPainter *p, float top, const char *text, const char *percent, LuiFont font,
                         LuiColor color, float alpha) {
     LuiTextStyle s = style(font, 13), ps = style(LUI_FONT_TEXT_500, 13);
@@ -1154,7 +1108,6 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
     int i;
     word.tracking = -0.03f * 34;
 
-    /* brand: mark 68, gap 12, wordmark 34; reason 16 below, 38 tall; centred in 18..308 */
     draw_mark(ui, p, (WF - 68) / 2 + dx, 79, 68, alpha);
     ww = measure(p, &word, "Stella", 6);
     text_in(ui, p, &word, (WF - ww) / 2 + dx, 159, 34, fade(ui->pal.fg, alpha), "Stella", 6);
@@ -1194,8 +1147,6 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
             break;
         case LUI_FAILED: {
             int start_failure = ui->offer_recovery == 1;
-            /* Undo as a link beside the button: Repair is the button, or Try again is (a download that
-             * needs the connection while the last working version is all here). */
             int show_recover = (start_failure && ui->can_repair) || ui->offer_recovery == 2;
             const char *label = !start_failure ? "Try again" : ui->can_repair ? "Repair" : undo_label(ui);
             LuiTextStyle ls = style(LUI_FONT_TEXT_500, 12);
@@ -1203,7 +1154,6 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
             status_line(ui, p, y, *ui->title ? ui->title : "Stella couldn\xE2\x80\x99t start", NULL, LUI_FONT_TEXT_600,
                         ui->pal.fg, pa);
             pill(ui, p, T_RETRY, control, PILL_PRIMARY, label, 13.5f, 1, pa, on, R_NONE, now);
-            /* links: [Undo last change] Details, centred together */
             if (show_recover) w1 = measure(p, &ls, undo_label(ui), (int)strlen(undo_label(ui)));
             w2 = measure(p, &ls, "Details", 7);
             x = (WF - (w1 + (show_recover ? gap : 0) + w2)) / 2 + dx;
@@ -1216,7 +1166,6 @@ static void paint_home(Lui *ui, const LuiPainter *p, float alpha, float dx, int 
     icon_button(ui, p, T_OPEN_SETTINGS, 338 + dx, 418, ICON_SETTINGS, 1.7f, alpha, live, now);
 }
 
-/* A settings row: label (+ hint) on the left, a value or button on the right. Returns its height. */
 static float settings_row(Lui *ui, const LuiPainter *p, float x, float y, const char *label, const char *hint,
                           float alpha, float *mid) {
     LuiTextStyle ls = style(LUI_FONT_TEXT_600, 13);
@@ -1255,13 +1204,11 @@ static void paint_settings(Lui *ui, const LuiPainter *p, float alpha, float dx, 
     icon_button(ui, p, T_BACK, 14 + dx, top, ICON_BACK, 1.8f, alpha, live, now);
     text_in(ui, p, &title, 50 + dx, top, 30, fade(ui->pal.fg, alpha), "Settings", 8);
 
-    /* the rows scroll when the error text makes them taller than the window */
     ui->scroll_view[R_ROWS] = view;
     p->push_clip(p->ctx, view.x, view.y, view.w, view.h);
     y0 = view.y - ui->scroll[R_ROWS];
     y = y0;
 
-    /* Version */
     h = settings_row(ui, p, x, y, "Version", NULL, alpha, &mid);
     {
         LuiTextStyle ms = style(LUI_FONT_MONO, 12);
@@ -1271,7 +1218,6 @@ static void paint_settings(Lui *ui, const LuiPainter *p, float alpha, float dx, 
     }
     y += h;
 
-    /* Logs */
     {
         float bw = small_pill_width(p, open);
         h = settings_row(ui, p, x, y, "Logs", "", alpha, &mid);
@@ -1279,7 +1225,6 @@ static void paint_settings(Lui *ui, const LuiPainter *p, float alpha, float dx, 
         pill(ui, p, T_OPEN_LOGS, rect(x + 340 - bw, mid - 14, bw, 28), PILL_GHOST, open, 12, 1, alpha, live, R_ROWS, now);
         y += h;
     }
-    /* Last working version */
     {
         float bw = small_pill_width(p, ret);
         const char *hint = is_busy ? "Shut Stella down first."
@@ -1291,7 +1236,6 @@ static void paint_settings(Lui *ui, const LuiPainter *p, float alpha, float dx, 
              alpha, live, R_ROWS, now);
         y += h;
     }
-    /* Reinstall */
     {
         float bw = small_pill_width(p, re);
         const char *hint = is_busy ? "Shut Stella down first." : "Download Stella again. Your data stays.";
@@ -1302,7 +1246,6 @@ static void paint_settings(Lui *ui, const LuiPainter *p, float alpha, float dx, 
         y += h;
     }
 
-    /* Last error */
     if (*ui->log) {
         LuiTextStyle ls = style(LUI_FONT_TEXT_600, 13), ms = style(LUI_FONT_MONO, 11);
         float label_h = normal_line(ui, p, &ls), text_w = 340 - 24, box_h, inner;
@@ -1388,7 +1331,6 @@ static void paint_changes(Lui *ui, const LuiPainter *p, float alpha, float dy, i
     draw_wrap(ui, p, &ui->text_wrap, &xs, x, y, 18.5f, ALIGN_LEFT, fade(ui->pal.muted, alpha));
     y += 18.5f * (float)ui->text_wrap.count + 16;
 
-    /* the files */
     view = rect(18, y, 344, maxf(0, actions_top - y));
     ui->scroll_view[R_FILES] = view;
     content = 0;
@@ -1461,7 +1403,6 @@ static void paint_changes(Lui *ui, const LuiPainter *p, float alpha, float dy, i
     scrollbar(ui, p, R_FILES, content, alpha);
     p->pop_clip(p->ctx);
 
-    /* actions */
     pill(ui, p, T_ACCEPT, rect(80, actions_top + 16, 220, 40), PILL_PRIMARY, "Start Stella anyway", 13.5f, 1, alpha, live,
          R_NONE, now);
     link(ui, p, T_SAFE, WF / 2, actions_top + 16 + 40 + 12, link_h, safe, alpha, live, now, NULL);
@@ -1490,7 +1431,6 @@ int lui_paint(Lui *ui, const LuiPainter *p, double now) {
     for (i = 0; i < 5; i++) moving |= anim_running(&ui->panel[i], now) | anim_running(&ui->panel_shift[i], now);
     moving |= anim_running(&ui->reason_fade, now) | anim_running(&ui->bar, now);
     for (i = 0; i < MAX_IDS; i++) moving |= anim_running(&ui->hover[i], now) | anim_running(&ui->press[i], now);
-    /* the bar keeps creeping while a step runs */
     if (ui->phase == LUI_STARTING) moving = 1;
 
     ui->dirty = 0;
@@ -1498,8 +1438,6 @@ int lui_paint(Lui *ui, const LuiPainter *p, double now) {
     if (ui->focused >= 0 && !target_by_id(ui, ui->focused)) ui->focused = -1;
     return moving || ui->dirty;
 }
-
-/* ---- input ---- */
 
 static void activate(Lui *ui, int id, double now) {
     switch (id) {
@@ -1608,7 +1546,6 @@ static void focus_step(Lui *ui, int back) {
         const Target *t = &ui->targets[order[next]];
         ui->focused = t->id;
         if (t->region != R_NONE) {
-            /* bring it into view: its rect was clipped to the region, so use the full row height */
             Rect v = ui->scroll_view[t->region];
             if (t->r.y <= v.y + 0.5f) scroll_region(ui, t->region, -(v.y - t->r.y) - 44);
             else if (t->r.y + t->r.h >= v.y + v.h - 0.5f) scroll_region(ui, t->region, 44);

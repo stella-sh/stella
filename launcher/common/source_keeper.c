@@ -1,5 +1,3 @@
-/* The decisions every launcher shares when Stella won't start or a move of its files was cut short
- * (source_keeper.h). No I/O. */
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic ignored "-Wunused-function"
 #endif
@@ -124,8 +122,6 @@ SkPathStep sk_settle_path(const char *now, const char *target, const char *other
         if (partial < 0) return SK_PATH_CHECK_PARTIAL;
         if (!partial) return restorable ? SK_PATH_KEPT_RESTORE : SK_PATH_KEPT;
     }
-    /* One end's content (or part of it, as git was writing it), or nothing: git's own doing, or not
-     * done yet. */
     if (!strcmp(now, target) && !strcmp(in_index ? in_index : "", target)) return SK_PATH_OURS_THERE;
     if (restorable) return SK_PATH_OURS_RESTORE;
     return *now ? SK_PATH_OURS_REMOVE : SK_PATH_OURS_THERE;
@@ -217,7 +213,6 @@ int sk_find_return(const char *log, char **ret, char **parent) {
     }
     return 0;
 }
-/* ---- The sequences (source_keeper.h, "The sequences around those decisions") ---- */
 
 #include <stdarg.h>
 
@@ -291,7 +286,6 @@ static void sk_failf(const SkHost *h, const char *fmt, ...) {
     free(message);
 }
 
-/* The host's error, copied: a later fail frees the one it holds. */
 static char *sk_error_copy(const SkHost *h) {
     const char *e = h->error(h);
     return sk_strdup(e ? e : "");
@@ -331,7 +325,6 @@ static int sk_git_raw(const SkHost *h, const char *const *args, const char *cons
     return 0;
 }
 
-/* "git <command> failed: ..." as each launcher words it. */
 static void sk_git_failed(const SkHost *h, const char *command, const SkRun *r) {
     char *detail = sk_trimmed(r->err);
     if (*detail) sk_failf(h, "git %s failed: %s", command, detail);
@@ -340,7 +333,6 @@ static void sk_git_failed(const SkHost *h, const char *command, const SkRun *r) 
     free(detail);
 }
 
-/* git's trimmed output, or NULL after fail. */
 static char *sk_git(const SkHost *h, const char *const *args, const char *const *env) {
     SkRun r;
     char *out;
@@ -367,7 +359,6 @@ static const char *const SK_IDENTITY_ENV[] = {"GIT_AUTHOR_NAME=Stella", "GIT_AUT
                                               "GIT_COMMITTER_NAME=Stella", "GIT_COMMITTER_EMAIL=stella@localhost", NULL};
 #define SK_NOTES_REF "stella-signed"
 
-/* A path git printed (maybe relative to the checkout), or a checkout path, as a path here. */
 static char *sk_here(const SkHost *h, const char *printed) {
     char *p = sk_strdup(printed), *c, *out;
     int absolute;
@@ -391,8 +382,6 @@ int sk_changed_files(const SkHost *h, char ***lines) {
     SkList l = {0};
     *lines = NULL;
     if (h->kind == SK_HOST_WINDOWS) {
-        /* A clean checkout answers the same without walking untracked folders; only a dirty one is
-         * listed in full. */
         char *quick = SK_GIT(h, "status", "--porcelain=v1", "--untracked-files=normal");
         int clean;
         if (!quick) return -1;
@@ -435,7 +424,6 @@ char *sk_sign_head(const SkHost *h, const char *expected) {
     if ((n = sk_changed_files(h, &dirty)) < 0) goto failed;
     if (n) {
         if (h->kind == SK_HOST_MACOS) {
-            /* Up to five of them. */
             char *joined = sk_strdup(""), *next;
             int i;
             for (i = 0; i < n && i < 5; i++) {
@@ -519,7 +507,7 @@ char *sk_sign_commit(const SkHost *h, const char *commit) {
     case 1:
         free(tree);
         return resolved;
-    case -1: /* the note couldn't be looked up: not taken for a missing one */
+    case -1:
         goto failed;
     }
     if (!(note = h->sign(h, tree)) || sk_add_note(h, resolved, note) != 0) goto failed;
@@ -533,8 +521,6 @@ failed:
     free(resolved);
     return NULL;
 }
-
-/* ---- The apply journal on disk ---- */
 
 static char *sk_journal_path(const SkHost *h) {
     char *dir = h->common_dir ? h->common_dir(h) : NULL, *here, *path;
@@ -551,8 +537,6 @@ static char *sk_journal_path(const SkHost *h) {
     return path;
 }
 
-/* 1 with the journal, 0 when there is none (or it can't be read: Stella logs and drops it too), -1
- * when where it lives couldn't be asked. */
 static int sk_read_journal(const SkHost *h, SkJournal *j) {
     char *path = sk_journal_path(h), *text;
     size_t len = 0;
@@ -585,8 +569,6 @@ static int sk_write_journal(const SkHost *h, const char *from, const char *to) {
     return rc;
 }
 
-/* "<what>: <why>" / "<what> (error <n>)" / the error alone, as each launcher words a file that
- * couldn't be changed. */
 static void sk_file_failed(const SkHost *h, const char *what) {
     char *detail = sk_error_copy(h);
     if (h->kind == SK_HOST_LINUX) sk_failf(h, "%s: %s", what, detail);
@@ -630,7 +612,6 @@ static int sk_git_paths(const SkHost *h, const char *const *head, const SkList *
     return 0;
 }
 
-/* git's -z output split at its NULs: 0, or -1. */
 static int sk_git_nul_list(const SkHost *h, const char *const *args, const char *const *env, SkList *out) {
     SkRun r;
     size_t at = 0;
@@ -668,7 +649,6 @@ static int sk_remove_stale_git_locks(const SkHost *h) {
         }
         branch = NULL;
     } else {
-        /* No branch (a detached HEAD) is no branch lock. */
         branch = r.code == 0 ? sk_trimmed(r.out) : NULL;
         if (r.code != 0) sk_git_failed(h, "symbolic-ref", &r);
         sk_run_free(&r);
@@ -683,7 +663,7 @@ static int sk_remove_stale_git_locks(const SkHost *h) {
         name = i == 2 ? sk_fmt("%s.lock", names[i]) : sk_strdup(names[i]);
         lock = sk_fmt("%s%c%s", dir, h->sep, name);
         free(name);
-        name = sk_here(h, lock); /* the branch's slashes as this computer's */
+        name = sk_here(h, lock);
         if (h->file_kind(h, name) != SK_FILE_NONE && h->remove_file(h, name) == 0)
             sk_logf(h, "settle: removed %s left by the interrupted move", name);
         free(name);
@@ -695,7 +675,6 @@ static int sk_remove_stale_git_locks(const SkHost *h) {
     return 0;
 }
 
-/* An index's entries (`ls-files -s`), sorted by path. */
 typedef struct {
     char *path;
     char blob[65];
@@ -744,8 +723,6 @@ static const char *sk_index_blob(const SkIndex *l, const char *path) {
     return found ? found->blob : NULL;
 }
 
-/* What each of `paths` holds in the working tree now, as git would store it (filters applied, a
- * symlink as its target): a scratch copy of the index takes them in. Absent files get "". */
 static int sk_working_blobs(const SkHost *h, const SkList *paths, SkList *blobs) {
     char *printed = SK_GIT(h, "rev-parse", "--git-path", "index"), *index, *scratch, *env;
     SkIndex listed = {0};
@@ -781,9 +758,6 @@ out:
     return rc;
 }
 
-/* Whether the file at `path` holds a strict prefix of `blob`'s content as git checks it out
- * (filters applied): a file git was still writing when it was stopped. Its content is in git.
- * 1 or 0, or -1 when git couldn't run to tell (sk_raw_failed). */
 static int sk_partial_write_of(const SkHost *h, const char *path, const char *blob) {
     char *file, *data, *path_arg;
     size_t len = 0;
@@ -857,7 +831,6 @@ void sk_settle_interrupted_move(const SkHost *h) {
     if (sk_remove_stale_git_locks(h) != 0 && !linux_host) goto failed;
     if (sk_git_nul_list(h, SK_ARGS("diff", "--raw", "-z", "--no-abbrev", "--no-renames", j.from, j.to), NULL, &raw) != 0)
         goto failed;
-    /* ":<mode> <mode> <from blob> <to blob> <status>", then the path. */
     for (i = 0; i + 1 < raw.count; i += 2) {
         char fb[65] = "", tb[65] = "";
         if (!sk_raw_diff_blobs(raw.items[i], fb, tb)) continue;
@@ -877,7 +850,6 @@ void sk_settle_interrupted_move(const SkHost *h) {
         if (what == SK_PATH_CHECK_PARTIAL) {
             int partial = sk_partial_write_of(h, paths.items[i], o);
             if (partial == 0) partial = sk_partial_write_of(h, paths.items[i], t);
-            /* A prefix that couldn't be checked isn't taken for someone's edit. */
             if (partial < 0) goto failed;
             what = sk_settle_path(n, t, o, in_index, partial);
         }
@@ -914,15 +886,12 @@ void sk_settle_interrupted_move(const SkHost *h) {
             free(file);
             goto failed;
         }
-        /* Folders the move made for it, now empty. */
         while ((slash = strrchr(file, h->sep)) && slash > file + app_len) {
             *slash = 0;
             if (h->remove_dir(h, file) != 0) break;
         }
         free(file);
     }
-    /* Settled once HEAD is the target, every touched path's index entry is the target's, and every
-     * path of ours holds the target's content. */
     {
         SkList off = {0}, staged = {0}, unstaged = {0};
         char *at = SK_GIT(h, "rev-parse", "HEAD");
@@ -984,10 +953,6 @@ out:
     sl_clear(&ours); sl_clear(&ours_restore); sl_clear(&ours_remove); sl_clear(&theirs_restore); sl_clear(&kept);
 }
 
-/* Fast-forwards HEAD to `to` (a descendant) and signs it. `to` is signed and the move journaled
- * before git touches a file, as Stella's own moves are: one cut short is settled at the next
- * start (sk_settle_interrupted_move). Not while an earlier move is still unsettled (its journal
- * would be lost). */
 int sk_advance_head(const SkHost *h, const char *to) {
     SkJournal earlier;
     char *from = NULL, *presigned, *signed_head;
@@ -1031,7 +996,6 @@ int sk_advance_head(const SkHost *h, const char *to) {
     sk_remove_journal(h);
     return 0;
 }
-/* ---- Pull-forward, heal and return (step b) ---- */
 
 static const char *sk_err(const SkHost *h) {
     const char *e = h->error(h);
@@ -1103,9 +1067,6 @@ static int sk_clean_merge_tree(const SkHost *h, const char *base, const char *ou
     return 0;
 }
 
-/* HEAD moved onto onto into *to: a fast-forward when HEAD has nothing of its own, else a clean merge
- * commit; NULL when they don't merge cleanly (and, on Linux, when the commit couldn't be made).
- * 0, or -1. */
 static int sk_onto_published(const SkHost *h, const char *head, const char *onto, char **to) {
     char *tree, *subject;
     int a;
@@ -1124,8 +1085,6 @@ static int sk_onto_published(const SkHost *h, const char *head, const char *onto
     return *to || h->kind == SK_HOST_LINUX ? 0 : -1;
 }
 
-/* The stella-engine version a commit's launcher.json pins (malloc'd), or NULL. Windows reads HEAD's
- * from the checkout itself, which was just found clean. */
 char *sk_pinned_engine(const SkHost *h, const char *rev) {
     char *text = NULL, *spec, *version = NULL;
     size_t len = 0;
@@ -1152,8 +1111,6 @@ char *sk_pinned_engine(const SkHost *h, const char *rev) {
     return version;
 }
 
-/* Onto the published version: after a start that failed (pull-forward, "start-failure"), or at
- * start when HEAD pins no engine and the published version does (engine-version). 1 when HEAD moved. */
 static int sk_move_to_published(const SkHost *h, int engine) {
     const char *step = engine ? "engine-version" : "start-failure";
     char *head = NULL, *tip = NULL, *fled = NULL, *to = NULL, *head_engine = NULL, *tip_engine = NULL, **dirty;
@@ -1250,7 +1207,6 @@ static char *sk_token(char **rest, char sep) {
     return start;
 }
 
-/* "a b c" into up to max ids (pointers into line). */
 static int sk_ids(char *line, char **ids, int max) {
     int n = 0;
     char *rest = line, *id;
@@ -1258,8 +1214,6 @@ static int sk_ids(char *line, char **ids, int max) {
     return n;
 }
 
-/* One commit-tree for the replays: *cur moves to the new commit (NULL when tree is NULL or, on Linux,
- * the commit couldn't be made). 0, or -1. */
 static int sk_replay_commit(const SkHost *h, char **cur, const char *tree, const char *other, const char *message) {
     char *next = NULL;
     if (tree)
@@ -1287,14 +1241,12 @@ static int sk_replay_after_return(const SkHost *h, const char *ret, const char *
     for (save = list; cur && (line = sk_token(&save, '\n'));) {
         if ((n = sk_ids(line, ids, 64)) < 2) continue;
         if (n == 2) {
-            /* A change of its own: what it changed goes onto cur. */
             if (sk_clean_merge_tree(h, ids[1], cur, ids[0], &tree) < 0 || sk_replay_commit(h, &cur, tree, NULL, "replay") < 0)
                 goto failed;
             free(tree);
             tree = NULL;
             continue;
         }
-        /* A merge: what it merged is merged again. */
         for (i = 2; i < n && cur; i++) {
             if (sk_clean_merge_tree(h, NULL, cur, ids[i], &tree) < 0 || sk_replay_commit(h, &cur, tree, ids[i], "replay") < 0)
                 goto failed;
@@ -1355,10 +1307,6 @@ int sk_heal_returned_version(const SkHost *h) {
     }
     if (!(mark = SK_GIT(h, "update-ref", SK_HEALED_RETURN_REF, ret))) goto stopped;
     free(mark);
-    /* What came after the return (updates merged, changes made) goes again onto the version it went
-     * back from, then the published version: the result is what the install would run had it never
-     * gone back. Merges since then kept the old files, so re-applying what the return took out onto
-     * HEAD would also undo fixes those merges brought. */
     if (sk_replay_after_return(h, ret, parent, tip, &back) < 0) goto failed;
     if (!back) {
         sk_logf(h, "heal: what came after %.12s doesn't apply cleanly onto %.12s and the published %.12s; leaving it", ret,
@@ -1423,11 +1371,7 @@ static int sk_replay_own_changes(const SkHost *h, const char *known, char **out)
         if ((n = sk_ids(line, ids, 64)) < 2) continue;
         if (n > 2) {
             if ((a = sk_is_ancestor(h, ids[2], published)) < 0) goto failed;
-            if (a) continue; /* an update */
-            /* A merge from elsewhere: merged again, unless it would bring published commits known
-             * doesn't have (the version being left). Linux merges it again when they have no merge
-             * base. git that couldn't run is no answer (sk_raw_failed): only one that ran and found
-             * none declines the replay. */
+            if (a) continue;
             if (sk_git_raw(h, SK_ARGS("merge-base", ids[2], published), NULL, &r) != 0) {
                 if (sk_raw_failed(h) < 0) goto failed;
                 base = NULL;
@@ -1480,8 +1424,6 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
     at = SK_GIT(h, "rev-parse", "HEAD");
     if (!at && !on_linux) goto out;
     if (known && at && strcmp(known, at) != 0) {
-        /* Undo chosen by the user goes back to the last working version itself: put again on top,
-         * the change it undoes (one made here since) would be the one to start again. */
         if ((a = automatic ? sk_is_ancestor(h, known, at) : 0) < 0) goto out;
         if (a) {
             if (sk_replay_own_changes(h, known, &replayed) < 0) goto out;
@@ -1492,8 +1434,6 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
                 goto out;
             }
             if (strcmp(replayed, known) != 0) {
-                /* Nothing but the own changes came since: with them on top it is the tree that just
-                 * failed, so going back with them would start it again. */
                 char *spec = sk_fmt("%s^{tree}", replayed), *replayed_tree = SK_GIT(h, "rev-parse", spec),
                      *failed_tree = replayed_tree ? SK_GIT(h, "rev-parse", "HEAD^{tree}") : NULL;
                 int same = failed_tree && !strcmp(replayed_tree, failed_tree);
@@ -1535,11 +1475,6 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
         if (!(known = SK_GIT(h, "rev-parse", SK_KNOWN_GOOD_REF "^{commit}")) && !on_linux) goto out;
         if ((a = known ? sk_is_ancestor(h, known, head) : 0) < 0) goto out;
         if (a) {
-            /* Back to that commit itself, not a new one with its tree: later updates then arrive as
-             * they would have, with nothing of the version that broke reverted inside them.
-             * SK_RETURNED_FROM_REF keeps what was left, so a failed start doesn't take it again. */
-            /* A version gone back from before, that this one doesn't hold (an Undo, then another change
-             * undone too), stays reachable under its own name. */
             {
                 char *before = NULL, *kept_ref;
                 if (sk_ref_commit(h, SK_RETURNED_FROM_REF, &before) == 0 && before && strcmp(before, head) != 0 &&
@@ -1592,7 +1527,6 @@ out:
     free(made);
     return rc;
 }
-/* ---- A start that failed (step c) ---- */
 
 int sk_recover_start_failure(const SkHost *h, const char *ran_engine) {
     char *head_tree, *known_tree = NULL, *list_path, *list, *known_engine, *line;
@@ -1635,7 +1569,6 @@ int sk_recover_start_failure(const SkHost *h, const char *ran_engine) {
         if (h->append_file) {
             h->append_file(h, list_path, line, strlen(line));
         } else {
-            /* A list that can't be read again now (briefly locked) is the one read above. */
             char *now = h->read_file(h, list_path, &len), *whole = sk_fmt("%s%s", now ? now : list ? list : "", line);
             h->write_file(h, list_path, whole, strlen(whole));
             free(now);

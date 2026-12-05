@@ -78,8 +78,6 @@ static size_t mj_put_utf8(char *dst, unsigned cp) {
 }
 
 static char *mj_parse_string_raw(mj_parser *ps) {
-    /* Sized to this string's own span (to its closing quote): its escapes decode to no more bytes
-     * than they take. */
     const char *start = ps->p, *q = start;
     char *out;
     size_t n = 0;

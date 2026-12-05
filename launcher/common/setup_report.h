@@ -1,12 +1,6 @@
 #ifndef STELLA_SETUP_REPORT_H
 #define STELLA_SETUP_REPORT_H
 
-/* What the launchers count about a new install's setup (the anonymous counts'
- * `setup_outcome`, packages/contracts/telemetry/anonymous-counts.ts): which
- * stage, how it ended, its step, and for a failure a class of its error. Only
- * these fixed names leave the computer, never an error's text. The macOS
- * launcher has the same rules in SetupReport.swift. */
-
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,7 +10,6 @@
 
 static int setup_report_has(const char *lower, const char *needle) { return strstr(lower, needle) != NULL; }
 
-/* A class for a failure's message: SETUP_FAILURE_CAUSES. */
 static const char *setup_failure_cause(const char *message) {
     char lower[1024];
     size_t i, n = message ? strlen(message) : 0;
@@ -55,14 +48,9 @@ static const char *setup_failure_cause(const char *message) {
     return "other";
 }
 
-/* What marks an install's `started` in a queued line: it is sent in a batch of
- * its own, since an older telemetry worker refuses it and a refused batch is
- * not sent again. */
 #define SETUP_STARTED_MARK "\"outcome\":\"started\""
-/* A `start` stage's count, which older workers refuse too: it goes with the `started` ones. */
 #define SETUP_START_MARK "\"stage\":\"start\""
 
-/* A step name from SETUP_OUTCOME_STEPS or a start's SETUP_START_KINDS, or "other". */
 static const char *setup_step_name(const char *step) {
     static const char *const known[] = {"bootstrap", "bundle", "bun",      "engine", "git",          "source",
                                         "sign",      "packages", "start", "after_update", "ordinary", NULL};
@@ -73,15 +61,13 @@ static const char *setup_step_name(const char *step) {
 }
 
 
-/* Startup dimension values in packages/contracts/telemetry/anonymous-counts.ts.
- * Only the main supervisor thread mutates this; hydration never reads it. */
 typedef struct {
     char app_release[13];
     char engine_version[13];
     const char *termination;
     const char *phase;
-    int ready; /* Stella said ready (not sent with setup counts; an update's note says "ready" for it) */
-    char head[65]; /* the commit this start ran (HEAD at spawn; empty for a bundle); only matched locally */
+    int ready;
+    char head[65];
 } SetupStartup;
 
 static void setup_startup_revision(char out[13], const char *revision, int app) {
@@ -113,11 +99,6 @@ static void setup_startup_head(SetupStartup *startup, const char *head) {
     startup->head[n] = 0;
 }
 
-/* The launcher's note of how the start it went back from ended, written beside refs/stella/returned-from as
- * <checkout's git dir>/stella-returned-from.json; the app adds it to its update_outcome would_not_start count
- * (packages/desktop-rune/main/observability/update-outcomes.ts, UpdateStart in the telemetry contract). Only the
- * values above and the commit left. Only a start of that very commit says how it ended: any other (the checkout
- * moved on after it, a recovery window chosen later) reads as not-started. */
 #define RETURNED_FROM_NOTE "stella-returned-from.json"
 static int setup_startup_note(char *out, size_t size, const SetupStartup *startup, const char *commit) {
     int started = startup && startup->phase && startup->head[0] && !strcmp(startup->head, commit);
@@ -170,23 +151,14 @@ static const char *setup_startup_signal(int signal_number) {
 }
 #endif
 
-/* ---- A start that doesn't reach Stella's window (the `start` stage) ----
- * Every start that isn't a first install's runs the `start` stage from Stella's spawn to its
- * ready; it is counted only when it ends without one (failed, or abandoned: shut down by the
- * user, or the launcher stopped), or as `done` for the first start of a version after an
- * update. Which that is comes from <root>/start-ready, the version (SETUP_START_VERSION) the
- * last start that reached ready ran: its commit (or app bundle's) and its engine. */
 #define SETUP_START_READY_FILE "start-ready"
 #define SETUP_START_VERSION_MAX 160
-#define SETUP_START_TOUCH_SECONDS 5 /* how often a waiting start's stage file is saved again */
+#define SETUP_START_TOUCH_SECONDS 5
 
-/* The version a start runs, into out: "<commit> <engine version, or electron>". */
 static void setup_start_version(char out[SETUP_START_VERSION_MAX], const char *commit, const char *engine) {
     snprintf(out, SETUP_START_VERSION_MAX, "%.80s %.40s", commit ? commit : "", engine ? engine : "electron");
 }
 
-/* The start's kind (SETUP_START_KINDS) from start-ready's text (NULL: not there or unreadable,
- * so not known: no kind). */
 static const char *setup_start_kind(const char *ready_text, const char *version) {
     size_t n;
     if (!ready_text) return NULL;
@@ -231,7 +203,6 @@ static const char *setup_start_kind(const char *ready_text, const char *version)
 #define SETUP_ATTEMPTS_MAX 99
 #define SETUP_ATTEMPT_MARK ",\"attempt\":"
 
-/* A lowercase v4 UUID, as the telemetry worker takes (isAnonymousCountsInstallId). */
 static int setup_is_install_id(const char *id) {
     static const char *const shape = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
     size_t i;
@@ -245,7 +216,6 @@ static int setup_is_install_id(const char *id) {
     return 1;
 }
 
-/* The id in an install-id file's text (trailing whitespace allowed), into out[37]; 0 if none. */
 static int setup_install_id_text(const char *text, size_t len, char out[37]) {
     while (len && (text[len - 1] == '\n' || text[len - 1] == '\r' || text[len - 1] == ' ' || text[len - 1] == '\t')) len--;
     if (len != 36) return 0;

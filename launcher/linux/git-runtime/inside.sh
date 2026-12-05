@@ -1,12 +1,4 @@
 #!/bin/bash
-# Runs in the Dockerfile's container (build.sh starts it): builds git for one architecture
-# from the checked sources in $SRC, with zlib, OpenSSL and curl linked in statically, so the only
-# library it needs from the machine is glibc. git is built with RUNTIME_PREFIX: it finds its
-# helpers (libexec/git-core) and templates beside itself wherever it is unpacked, with no
-# GIT_EXEC_PATH in anybody's environment. Its system configuration stays the machine's
-# /etc/gitconfig (sysconfdir=/etc), so credential helpers, URL rewrites and a company CA set there apply.
-#
-#   inside.sh <x64|arm64> <out dir>
 set -euo pipefail
 arch="$1"
 out="$2"
@@ -75,7 +67,6 @@ Source SHA-256: $GIT_SHA256
 Linked statically: zlib $ZLIB_VERSION, OpenSSL $OPENSSL_VERSION, curl $CURL_VERSION (launcher/linux/git-runtime)
 EOF
 mkdir -p "$out"
-# Reproducible-ish: sorted names, fixed owner and times, so the same sources give the same bytes.
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00Z' -C "$root" -cf - . \
   | gzip -n -9 >"$out/git-$GIT_VERSION-linux-$arch.tar.gz"
 rm -rf "$work"
