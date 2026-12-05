@@ -6,6 +6,8 @@ import {
   usageLimitHoldsCloudReply,
   type ClaudeUsageLimit,
   type ClaudeUsageLimitCard,
+  type UsageLimitOffer,
+  USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX,
 } from "@stella/contracts/claude-usage-limit";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import { runToolEffect, sleepWithAbortEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
@@ -74,6 +76,9 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
           budgetMicroCents: binding.authority.budgetMicroCents,
           ...(binding.authority.lighterUntil !== undefined
             ? { lighterUntil: binding.authority.lighterUntil }
+            : {}),
+          ...(this.current?.turnId === binding.turnId && this.current.clientMsgId?.startsWith(USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX)
+            ? { modelLimitSwitch: true as const }
             : {}),
           execution,
         };
@@ -380,6 +385,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
   protected async holdForClaudeUsageLimit(
     turn: ChatTurnRequest,
     limit: ClaudeUsageLimit,
+    offer?: UsageLimitOffer,
   ): Promise<boolean> {
     try {
       const response = (await ownerGateStub(this.env.OWNER_GATES, turn.ownerId).ownerInternal({
@@ -410,6 +416,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
       state: "held",
       ...(limit.resetsAt !== undefined ? { until: limit.resetsAt } : {}),
       ...(limit.monthly ? { monthly: true as const } : {}),
+      ...(offer && !limit.monthly ? { offer } : {}),
     };
     const appended = this.journal.appendCard({
       turnId: turn.turnId,

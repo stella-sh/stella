@@ -25,6 +25,10 @@ import {
   claudeModelFamilyOf,
   claudeModelLimitFamilyOf,
   claudeModelLimitStandInText,
+  claudeModelLimitOffer,
+  claudeModelLimitOfferText,
+  type UsageLimitOffer,
+  type ClaudeModelFamily,
   CLAUDE_MODEL_LIMIT_CONTINUE,
   claudeRejectedRateLimitOf,
   claudeUsageLimitOf,
@@ -1939,6 +1943,8 @@ const runNativeAgentTurnSignedIn = async (options: {
   claudeToolHost?: CloudClaudeToolHost;
   onStreamEvent?: (event: ClaudeStreamJsonEvent, model: string) => void;
   onModelFallback?: (text: string) => void;
+  offerModelSwitch?: true;
+  modelLimitSwitch?: true;
   onSteps?: (read: (options: { openCall?: boolean }) => AgentMessage[]) => void;
   cancellation?: NativeTurnCancellation;
   inbox?: AgentInbox;
@@ -2074,7 +2080,11 @@ const runNativeAgentTurnSignedIn = async (options: {
     if (await firstFableCreditsNotice(options.threadId)) options.onModelFallback?.(CLAUDE_FABLE_CREDITS_NOTICE);
   }
   const picked = fableOnCredits ? claudeModelFamilyOf(CLAUDE_FABLE_CREDITS_STAND_IN) : pickedFamily();
-  const standingIn = picked && limits.standIn(picked);
+  const offering = options.offerModelSwitch === true;
+  const takeStandIn = async (family: ClaudeModelFamily) =>
+    !offering ? limits.standIn(family) : options.modelLimitSwitch ? await limits.choose(family) : limits.chosen(family);
+  const standingIn = picked && (await takeStandIn(picked));
+  let offer: UsageLimitOffer | undefined;
   let execution = standingIn ? { ...options.execution, model: standingIn.standIn } : planExecution;
   let rejectedLimit: { type?: string; resetsAt?: number } | undefined;
   const record = createNativeTranscript({
@@ -2176,9 +2186,13 @@ const runNativeAgentTurnSignedIn = async (options: {
       if (execution.model === "default") defaultFamily = family;
       const found = await limits.note(family, rejectedLimit?.resetsAt ?? limit.resetsAt ?? Date.now() + 30 * 60_000);
       if (!found) break;
+      if (!(await takeStandIn(family))) {
+        offer = claudeModelLimitOffer(family, found.standIn);
+        break;
+      }
       const notice = claudeModelLimitStandInText({ limited: family, standIn: found.standIn, resetsAt: found.resetsAt });
       console.info(`[cloud-claude] ${notice}`);
-      options.onModelFallback?.(notice);
+      if (offering && !options.modelLimitSwitch) options.onModelFallback?.(notice);
       execution = { ...options.execution, model: found.standIn };
       resumeAttempt();
       result = mergeClaudeAttempts(result, await run());
@@ -2205,7 +2219,7 @@ const runNativeAgentTurnSignedIn = async (options: {
     const account = options.claudeAccount.email;
     result.error = limit.monthly
       ? `Claude monthly spend limit reached for ${account}.`
-      : `Claude usage limit reached for ${account}.${limit.resetsAt !== undefined ? ` It resets at ${new Date(limit.resetsAt).toISOString()}.` : ""}`;
+      : `Claude usage limit reached for ${account}${offer ? `: ${claudeModelLimitOfferText(offer)}` : ""}.${limit.resetsAt !== undefined ? ` It resets at ${new Date(limit.resetsAt).toISOString()}.` : ""}`;
   }
   if (result.error && isClaudeLoginFailureText(result.error)) {
     console.warn(`[cloud-claude] Anthropic refused the Claude login: ${result.error.slice(0, 400)}`);

@@ -48,6 +48,8 @@ export type CloudOrchestratorCliTurnSpec = {
   compact?: true;
   quiet?: boolean;
   webTools?: true;
+  offerModelSwitch?: true;
+  modelLimitSwitch?: true;
 };
 
 export const CLOUD_CLI_WEB_TOOLS: readonly string[] = ["WebSearch", "WebFetch"];
@@ -151,6 +153,8 @@ export const parseCloudOrchestratorCliTurnSpec = (
     ...(compact ? { compact: true } : {}),
     ...(value.quiet === true ? { quiet: true } : {}),
     ...(value.webTools === true ? { webTools: true } : {}),
+    ...(value.offerModelSwitch === true ? { offerModelSwitch: true } : {}),
+    ...(value.modelLimitSwitch === true ? { modelLimitSwitch: true } : {}),
   };
 };
 

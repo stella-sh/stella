@@ -11,7 +11,7 @@ import {
 } from "@stella/contracts/stella-usage-limit";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
 import { piBrainArrival, type PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
-import { claudeUsageLimitOf } from "@stella/contracts/claude-usage-limit";
+import { claudeModelLimitOfferOf, claudeUsageLimitOf } from "@stella/contracts/claude-usage-limit";
 import {
   isSafeguardBlockText,
   SAFEGUARD_TERMINAL_NOTICE,
@@ -506,6 +506,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       this.current = {
         turnId: turn.turnId,
         execution: this.turnExecutions.get(turn.turnId),
+        clientMsgId: turn.clientMsgId,
       };
       const harnessExecution =
         turn.execution.engine === "anthropic" ? undefined : turn.execution;
@@ -1267,7 +1268,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             ? this.claudeCodeTransport().takeFailure(turn.turnId)
             : undefined;
         const usageLimit = claudeCodeFailure ? claudeUsageLimitOf(claudeCodeFailure) : null;
-        if (usageLimit && (await this.holdForClaudeUsageLimit(turn, usageLimit))) {
+        if (usageLimit && (await this.holdForClaudeUsageLimit(turn, usageLimit, claudeModelLimitOfferOf(claudeCodeFailure)))) {
           return await this.completeChatTurn(turn, "", args.started);
         }
         const safeguard =

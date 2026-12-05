@@ -99,6 +99,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
   protected current: {
     turnId: string;
     execution: TurnExecution<Response> | undefined;
+    clientMsgId?: string;
   } | null = null;
   protected finalizedTurnId: string | null = null;
 

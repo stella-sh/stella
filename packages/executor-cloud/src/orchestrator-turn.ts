@@ -636,6 +636,8 @@ export const runOrchestratorTurn = async (args: {
     startFresh: input.startFresh,
     compact: input.compact,
     webTools: input.webTools,
+    offerModelSwitch: input.offerModelSwitch,
+    modelLimitSwitch: input.modelLimitSwitch,
   });
   if (!spec) {
     return failed(
@@ -820,6 +822,8 @@ export const runOrchestratorTurn = async (args: {
           : {}),
         claudeToolHost: mcpHost,
         onModelFallback: (text) => lane.emit({ type: "status", state: "model-fallback", text }),
+        ...(spec.offerModelSwitch ? { offerModelSwitch: true as const } : {}),
+        ...(spec.modelLimitSwitch ? { modelLimitSwitch: true as const } : {}),
         cancellation: turnCancellation,
         ...(inbox ? { inbox } : {}),
         ...(keeperClientPromise

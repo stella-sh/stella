@@ -57,13 +57,21 @@ export const readCloudModelLimits = async (account: string) => {
   const limits = new ClaudeModelLimits();
   const families = ["fable", "opus", "sonnet"] as const;
   const [resolved] = await Promise.all([read("default"), ...families.map(async (family) => {
-    const until = Number(await read(family));
-    if (Number.isFinite(until) && until > Date.now()) limits.note(account, family, until);
+    const [until, chosen] = await Promise.all([read(family), read(`${family}.chosen`)]);
+    if (!Number.isFinite(Number(until)) || Number(until) <= Date.now()) return;
+    limits.note(account, family, Number(until));
+    if (chosen === until) limits.choose(account, family);
   })]);
   return {
     defaultFamily: claudeModelFamilyOf(resolved),
     rememberDefault: (family: ClaudeModelFamily) => write("default", family),
     standIn: (family: ClaudeModelFamily) => limits.standIn(account, family),
+    chosen: (family: ClaudeModelFamily) => limits.chosen(account, family),
+    async choose(family: ClaudeModelFamily) {
+      const found = limits.choose(account, family);
+      if (found) await write(`${family}.chosen`, await read(family));
+      return found;
+    },
     async note(family: ClaudeModelFamily, until: number) {
       const now = Date.now();
       const expires = claudeModelLimitExpiry(until, now);

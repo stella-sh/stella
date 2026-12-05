@@ -42,6 +42,7 @@ export type CloudClaudeCodeTurn = {
   audience: string;
   budgetMicroCents: number;
   execution: Extract<CloudExecutionSelection, { engine: "anthropic" }>;
+  modelLimitSwitch?: true;
 };
 
 export type CloudClaudeCodeHost = {
@@ -308,6 +309,8 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
               ...(!side && spec.nativeTools.some((name) => CLOUD_CLI_WEB_TOOLS.includes(name))
                 ? { webTools: true as const }
                 : {}),
+              ...(!side && !agentThreadId ? { offerModelSwitch: true as const } : {}),
+              ...(!side && !agentThreadId && turn.modelLimitSwitch ? { modelLimitSwitch: true as const } : {}),
             },
             signal: spec.signal,
           });
