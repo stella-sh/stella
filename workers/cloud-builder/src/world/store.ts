@@ -2201,8 +2201,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   viewTarRanges(view: WorldView): Array<{ from: string; to: string | null }> {
-    // `.stella` sorts before `.stella/…`; the core range covers both, and everything else in it falls outside the view.
-    const ranges = [{ from: ".stellA", to: ".stella0" }];
+    const ranges = [{ from: ".stella", to: ".stella0" }];
     if (view.key) ranges.push({ from: `${savePrefix(view.key)}/`, to: `${savePrefix(view.key)}0` });
     return ranges;
   }
@@ -2212,7 +2211,9 @@ export class WorldSqlStore implements WorldToolFileApi {
     cursor: string,
     limit: number,
     before: string | null = null,
+    includeCursor = false,
   ): TarEntryRow[] {
+    const afterCursor = includeCursor ? ">=" : ">";
     if (before !== null) {
       return this.sql
         .exec<TarEntryRow>(
@@ -2223,7 +2224,7 @@ export class WorldSqlStore implements WorldToolFileApi {
              JOIN world_nodes n ON n.node_id = d.node_id
              LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256
             WHERE d.manifest_id = ?
-              AND (${DIRENT_PATH_EXPR}) > ?
+              AND (${DIRENT_PATH_EXPR}) ${afterCursor} ?
               AND (${DIRENT_PATH_EXPR}) < ?
             ORDER BY ${DIRENT_PATH_EXPR}
             LIMIT ?`,
@@ -2243,7 +2244,7 @@ export class WorldSqlStore implements WorldToolFileApi {
            JOIN world_nodes n ON n.node_id = d.node_id
            LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256
           WHERE d.manifest_id = ?
-            AND (${DIRENT_PATH_EXPR}) > ?
+            AND (${DIRENT_PATH_EXPR}) ${afterCursor} ?
           ORDER BY ${DIRENT_PATH_EXPR}
           LIMIT ?`,
         manifestId,
@@ -3577,11 +3578,13 @@ export class WorldSqlStore implements WorldToolFileApi {
       assertLiveUnchanged(true);
       for (const range of view ? store.viewTarRanges(view) : [{ from: "", to: null }]) {
         let cursor = range.from;
+        let includeCursor = true;
         for (;;) {
           assertLiveUnchanged();
-          const rows = store.tarPageRows(exportedManifestId, cursor, 512, range.to);
+          const rows = store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
           if (rows.length === 0) break;
           cursor = rows.at(-1)!.path;
+          includeCursor = false;
           if (!view) {
             yield* emitPage(rows);
             continue;
