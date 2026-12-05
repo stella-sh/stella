@@ -41,9 +41,6 @@ env:
   STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER || 'FromYou, LLC' }}
   STELLA_LINUX_UPDATE_PUBLIC_KEY: ${{ vars.STELLA_LINUX_UPDATE_PUBLIC_KEY }}
   STELLA_DEV_BACKEND_URL: ${{ vars.STELLA_DEV_BACKEND_URL || 'https://stella-v2-cloud-builder-dev.fromyou.workers.dev' }}
-  # The self-tests mark the built launcher as downloaded from this stella.sh guide (the address a
-  # browser records on the file) and check that the launcher hands it to Stella, which names the
-  # guide in <root>/stella-home/state/install-source.json (install-source.ts).
   INSTALL_SOURCE_GUIDE: game-mods/gta-6-mods
 
 concurrency:
@@ -185,7 +182,6 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          # A re-run of failed jobs restores the build of whichever attempt made it.
           restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -268,7 +264,6 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          # A re-run of failed jobs restores the build of whichever attempt made it.
           restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -302,7 +297,6 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          # A re-run of failed jobs restores the build of whichever attempt made it.
           restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -403,7 +397,6 @@ jobs:
           STELLA_LAUNCHER_KEY_FILE: ${{ runner.temp }}/test-key/signing.pem
           STELLA_LAUNCHER_BACKEND_URL: ${{ env.STELLA_DEV_BACKEND_URL }}
           VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.json
-        # Stella's engine draws through Wayland only: a headless sway stands in for the desktop.
         run: |
           set -euo pipefail
           bin=launcher/linux/build/stella-launcher
@@ -504,9 +497,6 @@ jobs:
             -in "$RUNNER_TEMP/update-message" -sigfile "$RUNNER_TEMP/update.sig"
           base64 -w0 "$RUNNER_TEMP/update.sig" > SHA256SUMS.sig
 
-      # The launchers fetch Bun (and their other GitHub runtimes) from this mirror
-      # first, so every pin they ship is mirrored before they go out. A failure
-      # here only costs speed: the launchers fall back to GitHub.
       - uses: actions/checkout@v4
         if: env.R2_ACCESS_KEY_ID != '' && env.R2_SECRET_ACCESS_KEY != '' && env.R2_BUCKET != '' && env.R2_ENDPOINT != ''
         with:

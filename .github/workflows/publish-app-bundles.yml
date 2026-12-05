@@ -1,20 +1,5 @@
 name: Publish App Bundles
 
-# Builds the app bundles a first install opens Stella from (scripts/publish-app-bundle.mjs) for
-# the published app source of a namespace, each on its own platform with the Bun the launcher
-# installs there, and with publish on uploads them to R2 app-bundles/<namespace>/<commit>/ and
-# points the branch's manifest at them: app-bundles/<namespace>/app-bundle-rune.json (the backend's
-# APP_BUNDLE_MANIFEST_URL_RUNE) for rune, app-bundle.json (APP_BUNDLE_MANIFEST_URL, what launchers
-# from before the channel split read) for main (packages/contracts/app-source-channel.ts).
-# Platforms built elsewhere (`build --upload` on a machine of that platform) keep their entries:
-# assemble gathers every platform published for the commit, stops with nothing moved when a read
-# fails, and drops a platform the commit already offered only when `withdraw` names it. The
-# manifest moves only once the commit has every platform the live manifest offers; until then it
-# stays on the last complete commit (assemble again after the other machines upload).
-# A staged release (publish-app-source.mjs --stage; commit=staged builds it) only gets its catalog
-# here: `publish-app-bundle.mjs assemble --promote` puts the branch, the manifest and the release
-# notice on it together, once every platform is up.
-
 on:
   workflow_dispatch:
     inputs:

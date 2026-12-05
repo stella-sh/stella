@@ -17,7 +17,6 @@ $bun = Get-ChildItem -Path (Join-Path $Root "runtimes") -Filter bun.exe -Recurse
 Write-Host "app: $app"
 Write-Host "git: $($git.FullName)"
 Write-Host "bun: $($bun.FullName)"
-# It runs on the launcher's Bun, as the UI host does.
 if (-not $bun) { throw "No launcher Bun under $Root" }
 
 $scratch = Join-Path $env:RUNNER_TEMP "stella-links-scratch"

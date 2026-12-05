@@ -1,9 +1,5 @@
 name: Test Azure Signing
 
-# Manual only. Builds the Windows launcher and signs it with Azure Artifact Signing so the result
-# can be installed and updated on a real Windows machine before the release workflows move off
-# DigiCert. Never uploads to R2; the signed Stella.exe is only kept as a run artifact.
-
 on:
   workflow_dispatch:
     inputs:

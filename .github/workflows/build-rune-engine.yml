@@ -74,7 +74,6 @@ jobs:
           fetch-depth: 1
           sparse-checkout: packages/desktop-rune
 
-      # Rune is a git dependency on a private repo; RUNE_DEPLOY_KEY is a read-only deploy key on it.
       - name: Rune access
         env:
           RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
@@ -93,8 +92,6 @@ jobs:
           rustup target add ${{ matrix.target }}
           rustc --version
 
-      # Linux builds inside Ubuntu 22.04 (linux-build/build.sh) with its own cargo home and toolchain
-      # under ~/.cache/stella-linux-compat, cached here beside the target dir.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/desktop-rune/engine
@@ -160,8 +157,6 @@ jobs:
   linux-launch:
     name: launch (linux-x64, headless sway + lavapipe)
     needs: engine
-    # Runs on its own platform's engine even when another platform's build failed or lost its runner;
-    # a missing engine fails the download step.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -207,7 +202,6 @@ jobs:
           out="$RUNNER_TEMP/launch"
           mkdir -p "$out"
           engine_pid=""
-          # A private headless Wayland display: sway on wlroots' headless backend, software rendering.
           wl="$RUNNER_TEMP/wl"
           mkdir -p -m 700 "$wl"
           printf '%s\n' 'xwayland disable' 'output HEADLESS-1 mode --custom 1320x860@60Hz position 0 0' \
@@ -249,9 +243,6 @@ jobs:
           export BIN="$RUNNER_TEMP/engine/stella-engine-linux-x64"
           run_dir="$("$BUN" scripts/session.ts dir)"
           trap '"$BUN" scripts/session.ts stop --keep-data || true; cp "$run_dir/host.log" "$out/services-host.log" 2>/dev/null || true' EXIT
-          # The copy plays and records through the runner's Pulse (null sink, ci_mic = its monitor): the
-          # harness's muting, private per-run sink and stand-in microphone protect a developer's machine,
-          # and would leave the voice loop below nothing to hear. --speakers: this runner has no speakers.
           "$BUN" scripts/session.ts start --account signed-out --audible --mic real --speakers | tail -n 5
           audio='const a = new Audio("/sounds/message-chime.mp3"); a.volume = 0.5; const t0 = performance.now();
             const ended = new Promise((resolve, reject) => { a.onended = () => resolve(performance.now() - t0); a.onerror = () => reject(new Error(a.error?.message ?? "error")); setTimeout(() => reject(new Error("no ended in 15 s")), 15000); });
@@ -261,7 +252,6 @@ jobs:
           "$BUN" scripts/session.ts eval "$audio" | tee "$out/audio.json"
           jq -r '"audio: playing after \(.value.playingMs|floor) ms, ended after \(.value.endedMs|floor) ms (message-chime.mp3 is 0.68 s); devices \(.value.devices)"' "$out/audio.json" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -e '.ok and .value.endedMs > 600' "$out/audio.json" >/dev/null
-          # The engine plays on silently when it cannot open an output; that is a failure here.
           if grep -m1 "audio output unavailable" "$run_dir/host.log"; then echo "engine audio output unavailable" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
           media='const m = stella.host.media; const t0 = performance.now(); const release = await m.use(); const readyMs = performance.now() - t0; const caps = m.caps;
             let mic; try { const got = await m.invoke("acquireSharedMicrophone"); await m.invoke("releaseMicrophone", [got.lease, { immediate: true }]); mic = "granted"; } catch (error) { mic = String(error && error.message || error); }
@@ -305,8 +295,6 @@ jobs:
   windows-launch:
     name: launch (win-x64, WebView2)
     needs: engine
-    # Runs on its own platform's engine even when another platform's build failed or lost its runner;
-    # a missing engine fails the download step.
     if: ${{ !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 45
@@ -350,7 +338,6 @@ jobs:
           mkdir -p "$out"
           export BIN="$RUNNER_TEMP/engine/stella-engine-win-x64.exe"
           run_dir=$(cygpath -u "$("$BUN" scripts/session.ts dir)")
-          # Each eval gets the step's 300 s bound; the harness's own 30 s default cuts off the capture check (22 to 45 s here).
           ev() { echo "== $(date +%T) eval $2" >&2; EVAL_TIMEOUT_MS=290000 timeout 300 "$BUN" scripts/session.ts eval "$1"; }
           trap 'echo "== $(date +%T) stop" >&2; timeout 120 "$BUN" scripts/session.ts stop || echo "session stop failed or timed out" | tee -a "$GITHUB_STEP_SUMMARY"; cp "$run_dir/host.log" "$out/services-host.log" 2>/dev/null || true; cp "$run_dir/metrics.jsonl" "$out/metrics.jsonl" 2>/dev/null || true; find "$run_dir" -name "runtime.log*" -exec cp {} "$out/" \; 2>/dev/null || true' EXIT
           echo "== $(date +%T) start" >&2

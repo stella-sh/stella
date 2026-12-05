@@ -1,13 +1,5 @@
 name: Sign Bun (Windows)
 
-# Authenticode-signs the Windows Bun builds packages/desktop/launcher.json pins and publishes them
-# beside the originals on dl.stella.sh, at runtimes/bun/<release>-signed/ with the same zip names.
-# Windows 11 Smart App Control (and WDAC, AppLocker, reputation-based antivirus) refuses to start an
-# unsigned, little-known exe, so a Bun canary build Oven left unsigned can't run Stella there. Signed
-# with the launcher's certificate (the same DigiCert KeyLocker setup and checks as
-# build-launchers.yml's windows-sign). The new path is immutable: a run refuses to overwrite one.
-# Then pin the printed zip sha256 and memberSha256 values in launcher.json and the launchers.
-
 on:
   workflow_dispatch:
     inputs:
@@ -183,7 +175,6 @@ jobs:
           name: bun-windows-signed
           path: signed
 
-      # The same member, name, mode and date as Oven's zip; only bun.exe's bytes change.
       - name: Zip each signed bun.exe like the original
         run: |
           set -euo pipefail
@@ -240,7 +231,6 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
         run: |
           set -euo pipefail
-          # Immutable: launchers pin these by sha256, so a published zip is never replaced.
           for file in out/*.zip; do
             key="runtimes/bun/$RELEASE/$(basename "$file")"
             if aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$R2_ENDPOINT" > /dev/null 2>&1; then

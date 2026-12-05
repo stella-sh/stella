@@ -1,14 +1,5 @@
 name: Publish Rune Engine
 
-# Builds stella-engine for every desktop platform, signs it (macOS: inside a Developer ID signed
-# Stella.app, the identity Electron Stella had; Windows: Authenticode with the launcher's
-# certificate) and, with publish on, uploads it to R2 runtimes/stella-engine/<version>/ with a
-# manifest.json. <version> is the engine key (scripts/engine-version.mjs: the git trees of
-# packages/desktop-rune/engine and the ../p2p crate it links), so a build is only published once,
-# a p2p change is a new version, and nothing installed changes until `node scripts/pin-rune-engine.mjs` copies
-# the manifest into packages/desktop/launcher.json and that source is released.
-# Rune is private: the build reads it with RUNE_DEPLOY_KEY and only binaries leave CI.
-
 on:
   workflow_dispatch:
     inputs:
@@ -111,8 +102,6 @@ jobs:
           rustup toolchain install --profile minimal
           rustup target add ${{ matrix.target }}
 
-      # Linux: inside Ubuntu 22.04 (linux-build/build.sh), so the engine starts on 22.04, Debian 12
-      # and newer; it refuses a binary that needs a newer glibc than linux-build/glibc-floor.
       - name: Build
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -374,7 +363,6 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
         run: |
           set -euo pipefail
-          # The manifest goes last: its presence means every file it names is there.
           for file in out/*.zip; do
             aws s3 cp "$file" "s3://${R2_BUCKET}/runtimes/stella-engine/$VERSION/$(basename "$file")" \
               --cache-control "public, max-age=31536000, immutable" --endpoint-url "$R2_ENDPOINT"
