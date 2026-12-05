@@ -78,7 +78,14 @@ import type {
   RuntimeLocalAgentRequest,
 } from "@stella/contracts/protocol";
 import type { JsonRpcPeer } from "@stella/contracts/protocol/rpc-peer";
-import type { RuntimeClientAttachParams } from "@stella/contracts/protocol/runtime-client";
+import type {
+  HeldSocketEvent,
+  RuntimeClientAttachParams,
+  RuntimeSleepResume,
+  RuntimeSleepTicket,
+} from "@stella/contracts/protocol/runtime-client";
+import { HeldPresenceSockets } from "./held-presence-sockets.js";
+import type { PlacementSleepResume } from "./execution-placement-bridge.js";
 import type {
   LocalCronJobCreateInput,
   LocalCronJobRecord,
@@ -144,6 +151,9 @@ export type StellaRuntimeHostHandlers = Partial<
 export type StellaRuntimeHostOptions = {
   initializeParams: RuntimeClientAttachParams["initializeParams"];
   hostHandlers: StellaRuntimeHostHandlers;
+  initialConfig?: RuntimeConfigureParams;
+  sleepResume?: RuntimeSleepResume;
+  hostHeldPresence?: boolean;
   workerMode?: "child" | "inproc";
   workerEntryPath?: string;
   disableLocalScheduler?: boolean;
@@ -295,8 +305,20 @@ export class StellaRuntimeHost {
   alwaysOnChoice: { client: BackendClient; choice: AlwaysOnChoice | null; stop(): void } | null = null;
   pendingDestinationHandoffs = new Map<string, { canceled: boolean }>();
   hostDatabase: SqliteConnection | null = null;
+  heldPresenceSockets: HeldPresenceSockets | null = null;
+  placementResume: PlacementSleepResume | undefined;
+  hostExecutionPlacementSyncing = 0;
   constructor(options: StellaRuntimeHostOptions) {
     this.options = options;
+    if (options.initialConfig) this.configCache = { ...options.initialConfig };
+    this.placementResume = options.sleepResume?.placement as PlacementSleepResume | undefined;
+    if (options.hostHeldPresence) {
+      this.heldPresenceSockets = new HeldPresenceSockets(async (op) => {
+        const handler = this.options.hostHandlers.presenceSocket;
+        if (!handler) throw new Error("This app cannot hold presence sockets.");
+        await handler(op);
+      });
+    }
     for (const [name, call] of Object.entries(appServiceCalls)) {
       (this as unknown as Record<string, unknown>)[name] = (...args: unknown[]) =>
         call({ ...this.options, host: this as never }, ...args);
@@ -761,6 +783,7 @@ export class StellaRuntimeHost {
     }
   }
   async syncHostExecutionPlacement() {
+    this.hostExecutionPlacementSyncing += 1;
     const operation = this.hostExecutionPlacementSyncQueue.then(() =>
       this.syncHostExecutionPlacementNow(),
     );
@@ -768,7 +791,11 @@ export class StellaRuntimeHost {
       () => undefined,
       () => undefined,
     );
-    return await operation;
+    try {
+      return await operation;
+    } finally {
+      this.hostExecutionPlacementSyncing -= 1;
+    }
   }
   scheduleHostExecutionPlacementRetry() {
     if (this.hostExecutionPlacementRetryTimer) return;
@@ -850,7 +877,11 @@ export class StellaRuntimeHost {
     getFileLogger()?.process("placement.bridge-start", {
       replacing: Boolean(previous),
     });
+    const placementResume = this.placementResume;
+    this.placementResume = undefined;
     const bridge = createExecutionPlacementBridge({
+      ...(this.heldPresenceSockets ? { socketHolder: this.heldPresenceSockets } : {}),
+      ...(placementResume ? { resume: placementResume } : {}),
       client,
       database: this.hostDatabase,
       deviceIdentity: this.deviceIdentity!,
@@ -1413,11 +1444,70 @@ export class StellaRuntimeHost {
       this.initializeHostServices(),
     ]);
     this.syncHostAccountServices();
-    await this.syncHostExecutionPlacement();
+    if (this.options.sleepResume) {
+      void this.syncHostExecutionPlacement().catch((error) => {
+        console.warn(
+          "[runtime-host] Execution placement failed to resume after sleep:",
+          error instanceof Error ? error.message : String(error),
+        );
+      });
+    } else {
+      await this.syncHostExecutionPlacement();
+    }
     this.events.emit("runtime-connected", undefined);
     this.events.emit("runtime-ready", await this.buildHealthSnapshot(null));
   }
-  async stop(options?: { killWorker?: boolean; restarting?: boolean }) {
+  sleepState(): { blockers: string[]; ticket: RuntimeSleepTicket } {
+    const blockers: string[] = [];
+    if (!this.started || !this.hostReady) blockers.push("host-starting");
+    if (this.hasPendingWorkerRestartIntent()) blockers.push("pending-restart");
+    if (this.placedDispatchByRunId.size > 0) blockers.push("placed-dispatch");
+    if (this.pendingDestinationHandoffs.size > 0) blockers.push("destination-handoff");
+    if (this.schedulerInitPromise || this.schedulerStartTimer) blockers.push("scheduler-starting");
+    if (this.hostAuthTokenForcePromise || this.deviceSuccessionClaimPromise) blockers.push("account");
+    if (this.hostExecutionPlacementSyncing > 0 || this.hostExecutionPlacementRetryTimer) {
+      blockers.push("placement-sync");
+    }
+    let wakeAt: number | null = null;
+    let zoneSensitive = false;
+    const scheduler = this.schedulerService?.sleepState();
+    if (scheduler) {
+      if (scheduler.busy) blockers.push("scheduler-running");
+      if (scheduler.liveEventSources > 0) blockers.push("event-sources");
+      wakeAt = scheduler.wakeAt;
+      zoneSensitive = scheduler.zoneSensitive;
+    }
+    let resume: RuntimeSleepResume | undefined;
+    const bridge = this.hostExecutionPlacementBridge;
+    if (bridge) {
+      const placement = bridge.sleepState();
+      if (!placement.quiescent) {
+        blockers.push(`placement:${placement.reason}`);
+      } else {
+        if (placement.wakeAt !== null) {
+          wakeAt = wakeAt === null ? placement.wakeAt : Math.min(wakeAt, placement.wakeAt);
+        }
+        resume = { placement: placement.resume };
+      }
+    }
+    return {
+      blockers,
+      ticket: {
+        wakeAt,
+        ...(zoneSensitive ? { zoneSensitive: true } : {}),
+        ...(resume ? { resume } : {}),
+      },
+    };
+  }
+  presenceSocketEvents(events: unknown) {
+    if (!Array.isArray(events)) return { ok: false };
+    this.heldPresenceSockets?.receive(events as HeldSocketEvent[]);
+    return { ok: true };
+  }
+  noteClientsChanged(clients: { count: number; held: readonly string[] | null }) {
+    this.heldPresenceSockets?.noteClientsChanged(clients);
+  }
+  async stop(options?: { killWorker?: boolean; restarting?: boolean; sleeping?: boolean }) {
     this.started = false;
     this.hostReady = false;
     this.workerHealthCache = null;
@@ -1427,7 +1517,14 @@ export class StellaRuntimeHost {
     await this.workerController.stop(
       options?.killWorker ? "restart" : "stopped",
     );
-    await this.stopHostServices(options?.restarting ? { restarting: true } : undefined);
+    await this.stopHostServices(
+      options?.sleeping
+        ? { sleeping: true }
+        : options?.restarting
+          ? { restarting: true }
+          : undefined,
+    );
+    if (!options?.sleeping) this.heldPresenceSockets?.closeAll("runtime_stopped");
     this.deviceIdentity = null;
     this.configCache = {};
     this.events.emit("runtime-disconnected", { reason: "stopped" });
@@ -2897,7 +2994,7 @@ export class StellaRuntimeHost {
     this.hostExecutionPlacementBridge?.noteRestarting();
   }
 
-  async stopHostServices(options?: { restarting?: boolean }) {
+  async stopHostServices(options?: { restarting?: boolean; sleeping?: boolean }) {
     this.schedulerGeneration += 1;
     this.schedulerRetryAttempt = 0;
     if (this.schedulerStartTimer) {
@@ -2912,7 +3009,13 @@ export class StellaRuntimeHost {
     this.placements.clear();
     this.cancelHostExecutionPlacementRetry();
     await this.hostExecutionPlacementSyncQueue;
-    await this.hostExecutionPlacementBridge?.stop(options?.restarting ? { restarting: true } : undefined);
+    await this.hostExecutionPlacementBridge?.stop(
+      options?.sleeping
+        ? { sleeping: true }
+        : options?.restarting
+          ? { restarting: true }
+          : undefined,
+    );
     this.hostExecutionPlacementBridge = null;
     this.hostDatabase?.close();
     this.hostDatabase = null;

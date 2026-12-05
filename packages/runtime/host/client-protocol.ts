@@ -78,6 +78,7 @@ export const RUNTIME_HOST_CALLS = [
   "googleWorkspaceConnect",
   "googleWorkspaceDisconnect",
   "answerRemoteExecutionRequest",
+  "presenceSocketEvents",
   ...RUNTIME_APP_SERVICE_CALLS,
 ] as const;
 
@@ -121,6 +122,7 @@ export const RUNTIME_HOST_HANDLERS = [
   "appServiceProgress",
   "requestConnectorSignIn",
   "waitForConnectorOAuthCallback",
+  "presenceSocket",
 ] as const;
 
 export type RuntimeHostHandler = (typeof RUNTIME_HOST_HANDLERS)[number];

@@ -161,7 +161,37 @@ type DeviceIdentity = {
 
 export type DevicePresenceProof = { alg: string; signature: string; publicKey?: string };
 
+export type PlacementSleepResume = {
+  deviceId: string;
+  ownerId: string;
+  ownerGeneration: string;
+  builderOrigin: string;
+  presenceSessionId: string;
+  socket?: {
+    id: string;
+    token: string;
+    reauth: boolean;
+    restartNotice: boolean;
+    returns: boolean;
+    dispatchUpdates: boolean;
+    availability: string;
+  };
+};
+
+export type PlacementSleepState =
+  | { quiescent: false; reason: string }
+  | { quiescent: true; wakeAt: number | null; resume: PlacementSleepResume };
+
+export type HeldPlacementSocket = ExecutionPlacementSocket & { readonly heldId: string };
+
+export type PlacementSocketHolder = {
+  create(url: string, protocols: string[]): HeldPlacementSocket;
+  adopt(id: string): HeldPlacementSocket | null;
+};
+
 type PlacementBridgeOptions = {
+  socketHolder?: PlacementSocketHolder;
+  resume?: PlacementSleepResume;
   client: ExecutionPlacementClient;
   database: SqliteConnection;
   deviceIdentity: DeviceIdentity;
@@ -404,6 +434,8 @@ export class ExecutionPlacementBridge {
   private socketHeardAt = 0;
   private socketDialedAt = 0;
   private socketTokenTimer: HostTimerHandle | null = null;
+  private socketTokenRefreshAt: number | null = null;
+  private socketToken: string | null = null;
   private socketReauth = false;
   private socketRestartNotice = false;
   private gateTakesReturns = false;
@@ -448,6 +480,57 @@ export class ExecutionPlacementBridge {
 
   get isRegistered() {
     return this.isRunning && this.sessionReady;
+  }
+
+  sleepState(): PlacementSleepState {
+    const busy: Array<[boolean, string]> = [
+      [!this.started || this.stopped, "stopped"],
+      [!this.sessionReady, "registering"],
+      [this.openingSocket, "dialing"],
+      [this.offerTasks.size > 0 || this.offersInFlight.size > 0, "offers"],
+      [this.executing.size > 0 || this.executionTasks.size > 0, "executing"],
+      [this.terminalFlushes.size > 0 || this.pendingCompletes.size > 0, "completing"],
+      [this.pendingClaims.size > 0, "claiming"],
+      [this.dispatchWatchers.size > 0 || this.unwatchedDispatches.size > 0, "watching"],
+      [this.pendingReauth !== null, "reauth"],
+      [this.pendingConsent !== null, "consent"],
+      [this.leases.busy, "leases"],
+      [this.deviceRequests.busy, "device-requests"],
+    ];
+    for (const [blocked, reason] of busy) {
+      if (blocked) return { quiescent: false, reason };
+    }
+    if (this.inbox.listAllUnfinished().length > 0) return { quiescent: false, reason: "inbox" };
+    const session = this.requireSession();
+    const base = {
+      deviceId: this.options.deviceIdentity.deviceId,
+      ownerId: session.ownerId,
+      ownerGeneration: session.ownerGeneration,
+      builderOrigin: this.builderOrigin!,
+      presenceSessionId: session.presenceSessionId,
+    };
+    const socket = this.socket;
+    if (!socket) return { quiescent: false, reason: "socket-closed" };
+    const heldId = (socket as Partial<HeldPlacementSocket>).heldId;
+    if (!heldId || !this.socketProven || socket.readyState !== 1 || !this.socketToken) {
+      return { quiescent: false, reason: "socket" };
+    }
+    return {
+      quiescent: true,
+      wakeAt: this.socketTokenRefreshAt,
+      resume: {
+        ...base,
+        socket: {
+          id: heldId,
+          token: this.socketToken,
+          reauth: this.socketReauth,
+          restartNotice: this.socketRestartNotice,
+          returns: this.gateTakesReturns,
+          dispatchUpdates: this.dispatchUpdatesAt !== null,
+          availability: this.advertisedAvailability,
+        },
+      },
+    };
   }
 
   get ownerGateOrigin(): string | null {
@@ -779,7 +862,7 @@ export class ExecutionPlacementBridge {
     }
   }
 
-  private closeSocket(code = 1000, reason = "desktop_stopped") {
+  private closeSocket(code = 1000, reason = "desktop_stopped", keepHeld = false) {
     this.leases.cancelReconnect();
     this.socketPingTimer?.cancel();
     this.socketPingTimer = null;
@@ -794,6 +877,12 @@ export class ExecutionPlacementBridge {
     this.socket = null;
     this.socketProven = false;
     this.advertisedAvailability = "";
+    this.socketToken = null;
+    this.socketTokenRefreshAt = null;
+    if (keepHeld && socket && (socket as Partial<HeldPlacementSocket>).heldId) {
+      this.options.event?.("placement.presence-held", {});
+      return;
+    }
     if (socket && socket.readyState < 2) {
       this.options.event?.("placement.presence-closing", { code, reason });
       socket.close(code, reason);
@@ -867,7 +956,9 @@ export class ExecutionPlacementBridge {
     credential: string,
     presenceSessionId: string,
   ) {
+    const holder = this.options.socketHolder;
     const create =
+      (holder ? (target: string, protocols: string[]) => holder.create(target, protocols) : null) ??
       this.options.createSocket ??
       ((target: string, protocols: string[]) =>
         new WebSocket(
@@ -884,9 +975,39 @@ export class ExecutionPlacementBridge {
     }
     this.socket = socket;
     this.socketProven = false;
-    this.socketHeardAt = this.steady();
     this.socketDialedAt = this.steady();
     this.options.event?.("placement.presence-dial", { presenceSessionId });
+    this.wireSocket(socket, token, presenceSessionId);
+  }
+
+  private adoptHeldSocket(
+    held: NonNullable<PlacementSleepResume["socket"]>,
+    presenceSessionId: string,
+  ): boolean {
+    const socket = this.options.socketHolder?.adopt(held.id) ?? null;
+    if (!socket || socket.readyState !== 1) return false;
+    this.socket = socket;
+    this.socketProven = true;
+    this.socketReauth = held.reauth;
+    this.socketRestartNotice = held.restartNotice;
+    this.gateTakesReturns = held.returns;
+    this.restartNoticeSent = false;
+    this.dispatchUpdatesAt = held.dispatchUpdates ? this.steady() : null;
+    this.advertisedAvailability = held.availability;
+    this.socketDialedAt = this.steady();
+    this.leases.resetReconnectBackoff();
+    this.wireSocket(socket, held.token, presenceSessionId);
+    this.sendKeepalive();
+    return true;
+  }
+
+  private wireSocket(
+    socket: ExecutionPlacementSocket,
+    token: string,
+    presenceSessionId: string,
+  ) {
+    this.socketHeardAt = this.steady();
+    this.socketToken = token;
     this.socketPingTimer?.cancel();
     this.socketPingTimer = forkInterval(DEVICE_PRESENCE_PING_INTERVAL_MS, () => {
       if (this.socket !== socket) return;
@@ -975,6 +1096,7 @@ export class ExecutionPlacementBridge {
     delayMs: number,
   ) {
     this.socketTokenTimer?.cancel();
+    this.socketTokenRefreshAt = Date.now() + delayMs;
     this.socketTokenTimer = forkDelayed(delayMs, () => {
       if (this.socket !== socket) return;
       const current = this.options.getAuthToken?.()?.trim();
@@ -1024,6 +1146,8 @@ export class ExecutionPlacementBridge {
     this.socketProbeTimer = null;
     this.socketTokenTimer?.cancel();
     this.socketTokenTimer = null;
+    this.socketToken = null;
+    this.socketTokenRefreshAt = null;
     if (code !== undefined) {
       try {
         if (socket.terminate) socket.terminate();
@@ -1139,6 +1263,7 @@ export class ExecutionPlacementBridge {
       const pending = this.pendingReauth;
       if (!pending || pending.socket !== socket || this.socket !== socket) return;
       this.clearPendingReauth();
+      this.socketToken = pending.token;
       this.armTokenRefresh(
         socket,
         pending.token,
@@ -1453,7 +1578,17 @@ export class ExecutionPlacementBridge {
     }
     this.stopped = false;
     const epoch = ++this.lifecycleEpoch;
-    const identity = await this.readIdentity();
+    const resume =
+      this.options.resume?.deviceId === this.options.deviceIdentity.deviceId
+        ? this.options.resume
+        : undefined;
+    const identity = resume
+      ? {
+          ownerId: resume.ownerId,
+          ownerGeneration: resume.ownerGeneration,
+          builderOrigin: resume.builderOrigin,
+        }
+      : await this.readIdentity();
     if (this.stopped || epoch !== this.lifecycleEpoch) {
       throw new Error("Execution placement stopped while starting.");
     }
@@ -1468,12 +1603,20 @@ export class ExecutionPlacementBridge {
     this.presenceSessionId = session.presenceSessionId;
     await this.stageRestartCancellations();
     this.started = true;
-    await this.registerDevice();
+    if (!resume) await this.registerDevice();
     if (this.stopped || epoch !== this.lifecycleEpoch) {
       throw new Error("Execution placement stopped while registering.");
     }
     this.markRegistered();
-    this.openSocket();
+    const adopted =
+      resume?.socket && resume.presenceSessionId === session.presenceSessionId
+        ? this.adoptHeldSocket(resume.socket, session.presenceSessionId)
+        : false;
+    this.options.event?.("placement.bridge-resume", {
+      resumed: Boolean(resume),
+      adopted,
+    });
+    if (!adopted) this.openSocket();
     this.leases.startHeartbeat(() => {
       void this.heartbeat();
     });
@@ -1491,9 +1634,9 @@ export class ExecutionPlacementBridge {
     );
   }
 
-  async stop(options: { restarting?: boolean } = {}): Promise<void> {
+  async stop(options: { restarting?: boolean; sleeping?: boolean } = {}): Promise<void> {
     if (this.stopTask) return await this.stopTask;
-    const task = this.stopAndQuiesce(options.restarting === true);
+    const task = this.stopAndQuiesce(options.restarting === true, options.sleeping === true);
     this.stopTask = task;
     try {
       await task;
@@ -1509,8 +1652,8 @@ export class ExecutionPlacementBridge {
     this.options.event?.("placement.presence-restart-notice", { sent: this.restartNoticeSent });
   }
 
-  private async stopAndQuiesce(restarting: boolean): Promise<void> {
-    if (restarting) this.noteRestarting();
+  private async stopAndQuiesce(restarting: boolean, sleeping = false): Promise<void> {
+    if (restarting && !sleeping) this.noteRestarting();
     this.options.event?.("placement.bridge-stopping", { restarting });
     this.stopped = true;
     this.started = false;
@@ -1565,7 +1708,9 @@ export class ExecutionPlacementBridge {
         );
       }
     }
-    if (restarting) {
+    if (sleeping) {
+      this.closeSocket(1000, "desktop_sleeping", true);
+    } else if (restarting) {
       this.closeSocket(DEVICE_PRESENCE_RESTART_CLOSE_CODE, DEVICE_PRESENCE_RESTART_CLOSE_REASON);
     } else {
       this.closeSocket(1000, "desktop_stopped");

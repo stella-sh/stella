@@ -1058,6 +1058,20 @@ export class LocalSchedulerService {
     this.scheduleNextTick()
   }
 
+  sleepState(): { busy: boolean; liveEventSources: number; wakeAt: number | null; zoneSensitive: boolean } {
+    const now = Date.now()
+    const busy =
+      this.tickInFlight ||
+      this.state.cronJobs.some((job) => job.runningAtMs !== undefined) ||
+      this.state.heartbeats.some((config) => config.runningAtMs !== undefined)
+    return {
+      busy,
+      liveEventSources: this.eventSources.size,
+      wakeAt: this.getNextDueAt(),
+      zoneSensitive: this.maxTimerDelayMs(now) === FLOATING_CRON_ZONE_CHECK_MS,
+    }
+  }
+
   wake() {
     if (!this.started) return
     if (this.tickInFlight) {
