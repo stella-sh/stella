@@ -1200,6 +1200,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       ) : (
         <AssistantReplyBody
           text={bodyText}
+          conversationId={conversationId}
           messageKey={item.id}
           colors={colors}
           fill={boundedAssistantBubble}

@@ -951,7 +951,7 @@ export const AssistantMessageRow = memo(
               >
                 {(lifted) => (
                   <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                    {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} messageKey={row.sourceMessageId ?? row.id} cacheKey={lifted ? `${row.cacheKey ?? row.id}:held` : row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={phone ? undefined : menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
+                    {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={lifted ? `${row.cacheKey ?? row.id}:held` : row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={phone ? undefined : menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
                     {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                     {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                   </ChatTextColor.Provider>
