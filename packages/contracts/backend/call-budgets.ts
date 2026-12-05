@@ -36,7 +36,6 @@ const SLOW_CALLS = new Set<string>([
   "engines.finishClaudeDeviceLogin",
   "engines.signOutClaudeCloud",
   "engines.disconnect",
-  // Safe to resend only because clients always attach a request id (the server replays its receipt).
   "schedules.reminderDone",
   "schedules.reminderSnooze",
 ]);
@@ -98,15 +97,23 @@ const IDEMPOTENT_CALLS = new Set<string>([
   "skills.heads",
 ]);
 
+const REPLAYED_BY_REQUEST_ID = new Set<string>(["schedules.reminderDone", "schedules.reminderSnooze"]);
+
+const carriesRequestId = (args: unknown): boolean =>
+  typeof args === "object" && args !== null && typeof (args as { requestId?: unknown }).requestId === "string";
+
+const isIdempotent = (name: string, args: unknown): boolean =>
+  IDEMPOTENT_CALLS.has(name) || (REPLAYED_BY_REQUEST_ID.has(name) && carriesRequestId(args));
+
 const isLookup = (name: string): boolean => {
   const verb = name.slice(name.lastIndexOf(".") + 1);
   return LOOKUP_SUFFIXES.includes(verb);
 };
 
-export const backendCallBudget = (name: CallName | string): CallBudget => {
+export const backendCallBudget = (name: CallName | string, args?: unknown): CallBudget => {
   if (SLOW_CALLS.has(name)) {
-    return { timeoutMs: REQUEST_BUDGET_MS.slow, idempotent: IDEMPOTENT_CALLS.has(name) };
+    return { timeoutMs: REQUEST_BUDGET_MS.slow, idempotent: isIdempotent(name, args) };
   }
   if (isLookup(name)) return { timeoutMs: REQUEST_BUDGET_MS.lookup, idempotent: true };
-  return { timeoutMs: REQUEST_BUDGET_MS.call, idempotent: IDEMPOTENT_CALLS.has(name) };
+  return { timeoutMs: REQUEST_BUDGET_MS.call, idempotent: isIdempotent(name, args) };
 };

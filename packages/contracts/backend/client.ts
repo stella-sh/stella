@@ -225,7 +225,7 @@ export class BackendClient {
     args: CallArgs<K>,
     options: BackendCallOptions = {},
   ): Promise<CallResult<K>> {
-    const budget = backendCallBudget(name);
+    const budget = backendCallBudget(name, args);
     const timeoutMs = options.timeoutMs ?? budget.timeoutMs;
     const idempotent = options.idempotent ?? budget.idempotent;
     return await retryIdempotent(
