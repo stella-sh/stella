@@ -1,4 +1,10 @@
+import "./secure-random";
+import * as SecureStore from "expo-secure-store";
 import { serverNow } from "@stella/contracts/server-clock";
+import {
+  CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM,
+} from "@stella/contracts/cloud-browser";
+import { XWING_PUBLIC_KEY_BYTES, xwingEncapsulate } from "@stella/contracts/pq-hybrid";
 import { gcm } from "@noble/ciphers/aes.js";
 import { x25519 } from "@noble/curves/ed25519.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
@@ -18,6 +24,7 @@ import type {
 
 const ALGORITHM = "x25519-hkdf-sha256-aes-256-gcm-v1" as const;
 const MAX_PLAINTEXT_BYTES = 32 * 1024;
+const HYBRID_SEEN_KEY = "stella.cloudBrowser.transferHybridSeen.v1";
 
 const stableJson = (value: unknown): string => {
   if (value === null || typeof value !== "object") {
@@ -48,14 +55,26 @@ const transferAad = (args: {
   interactionId: string;
   interactionRevision: number;
   displayOrigin: string;
-}): Uint8Array =>
-  utf8ToBytes(
+  hybrid: boolean;
+}): Uint8Array => {
+  const { hybrid, ...binding } = args;
+  return utf8ToBytes(
     stableJson({
       schemaVersion: 1,
       purpose: "stella-cloud-browser-session-transfer",
-      ...args,
+      ...(hybrid ? { algorithm: CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM } : {}),
+      ...binding,
     }),
   );
+};
+
+const hybridKeyOf = (
+  capability: CloudBrowserSessionTransferCapability,
+): Uint8Array | null => {
+  if (capability.hybridPublicKey === undefined) return null;
+  const bytes = base64UrlToBytes(capability.hybridPublicKey);
+  return bytes.byteLength === XWING_PUBLIC_KEY_BYTES ? bytes : null;
+};
 
 export const canCaptureCloudBrowserSession =
   isCloudBrowserSessionCaptureAvailable;
@@ -79,6 +98,13 @@ export const captureAndEncryptCloudBrowserSession = async (args: {
   ) {
     throw new Error("Invalid cloud browser transfer boundary.");
   }
+  const hybridKey = hybridKeyOf(args.capability);
+  if (args.capability.hybridPublicKey !== undefined && !hybridKey) {
+    throw new Error("Invalid cloud browser transfer boundary.");
+  }
+  if (!hybridKey && SecureStore.getItem(HYBRID_SEEN_KEY) === "1") {
+    throw new Error("The secure browser's transfer key came without its post-quantum half, so the session was not sent.");
+  }
   const cookies = (
     await captureCloudBrowserCookies(loginUrl.toString())
   ).filter((cookie) => cookieAppliesToOrigin(cookie, origin));
@@ -89,21 +115,35 @@ export const captureAndEncryptCloudBrowserSession = async (args: {
   if (plaintext.byteLength > MAX_PLAINTEXT_BYTES) {
     throw new Error("The site session is too large to transfer.");
   }
+  const aad = transferAad({
+    capabilityId: args.capability.capabilityId,
+    interactionId: args.interactionId,
+    interactionRevision: args.interactionRevision,
+    displayOrigin: origin.origin,
+    hybrid: hybridKey !== null,
+  });
+  const salt = utf8ToBytes(bytesToHex(sha256(aad)));
+  const iv = getRandomBytes(12);
+  if (hybridKey) {
+    if (SecureStore.getItem(HYBRID_SEEN_KEY) !== "1") SecureStore.setItem(HYBRID_SEEN_KEY, "1");
+    const { cipherText, sharedSecret } = xwingEncapsulate(hybridKey);
+    const key = hkdf(sha256, sharedSecret, salt, aad, 32);
+    return {
+      schemaVersion: 1,
+      algorithm: CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM,
+      capabilityId: args.capability.capabilityId,
+      encapsulation: bytesToBase64Url(cipherText),
+      iv: bytesToBase64Url(iv),
+      ciphertext: bytesToBase64Url(gcm(key, iv, aad).encrypt(plaintext)),
+    };
+  }
   const secretKey = getRandomBytes(32);
   const clientPublicKey = x25519.getPublicKey(secretKey);
   const sharedSecret = x25519.getSharedSecret(
     secretKey,
     base64UrlToBytes(args.capability.publicKey),
   );
-  const aad = transferAad({
-    capabilityId: args.capability.capabilityId,
-    interactionId: args.interactionId,
-    interactionRevision: args.interactionRevision,
-    displayOrigin: origin.origin,
-  });
-  const salt = utf8ToBytes(bytesToHex(sha256(aad)));
   const key = hkdf(sha256, sharedSecret, salt, aad, 32);
-  const iv = getRandomBytes(12);
   return {
     schemaVersion: 1,
     algorithm: ALGORITHM,

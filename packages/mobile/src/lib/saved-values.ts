@@ -1,3 +1,4 @@
+import "./secure-random";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { gcm } from "@noble/ciphers/aes.js";
 import { bytesToUtf8, utf8ToBytes } from "@noble/ciphers/utils.js";
@@ -36,9 +37,13 @@ import {
   type UserAskField,
   type UserAskSecureInputDetail,
 } from "@stella/contracts/user-ask";
+import { openSavedValueWith, sealSavedValueFor } from "@stella/contracts/saved-values-seal";
 import {
+  addToRoster,
   deletionValid,
   openEnvelope,
+  rosterLacksHybridKeys,
+  type SavedValuesMember,
   removeFromRoster,
   savedValueRecipients,
   signedEnvelope,
@@ -52,6 +57,7 @@ import { getOrCreateMobileDeviceId } from "./phone-access";
 import {
   forgetDevice,
   phoneName,
+  selfMember,
   type SavedValuesDeviceKeys,
 } from "./saved-values-device";
 import {
@@ -69,59 +75,12 @@ const WITHDRAW_BUDGET_MS = 4_000;
 const GET_BATCH = 100;
 const HEAL_DELAY_MS = 6_000;
 
-const sealKey = (
-  sharedSecret: Uint8Array,
-  binding: SavedValueSealBinding,
-): { key: Uint8Array; aad: Uint8Array } => {
-  const aad = savedValueSealAad(binding);
-  const salt = savedValueSealSalt(bytesToHex(sha256(aad)));
-  return {
-    aad,
-    key: hkdf(sha256, sharedSecret, salt, aad, SAVED_VALUE_KEY_BYTES),
-  };
-};
-
 const openSeal = (
   seal: SavedValueSeal,
   keys: SavedValuesDeviceKeys,
-  binding: SavedValueSealBinding,
-): string | null => {
-  if (seal.algorithm !== SAVED_VALUE_SEAL_ALGORITHM) return null;
-  try {
-    const shared = x25519.getSharedSecret(
-      keys.secretKey,
-      base64UrlToBytes(seal.clientPublicKey),
-    );
-    const { key, aad } = sealKey(shared, binding);
-    return bytesToUtf8(
-      gcm(key, base64UrlToBytes(seal.iv), aad).decrypt(
-        base64UrlToBytes(seal.ciphertext),
-      ),
-    );
-  } catch {
-    return null;
-  }
-};
-
-const sealTo = (
-  plaintext: Uint8Array,
-  recipientPublicKey: string,
-  binding: SavedValueSealBinding,
-): SavedValueSeal => {
-  const ephemeral = Crypto.getRandomBytes(SAVED_VALUE_PUBLIC_KEY_BYTES);
-  const shared = x25519.getSharedSecret(
-    ephemeral,
-    base64UrlToBytes(recipientPublicKey),
-  );
-  const { key, aad } = sealKey(shared, binding);
-  const iv = Crypto.getRandomBytes(SAVED_VALUE_IV_BYTES);
-  return {
-    algorithm: SAVED_VALUE_SEAL_ALGORITHM,
-    clientPublicKey: bytesToBase64Url(x25519.getPublicKey(ephemeral)),
-    iv: bytesToBase64Url(iv),
-    ciphertext: bytesToBase64Url(gcm(key, iv, aad).encrypt(plaintext)),
-  };
-};
+  binding: Omit<SavedValueSealBinding, "algorithm">,
+): string | null =>
+  openSavedValueWith(seal, { privateKey: keys.secretKey, hybridSecretKey: keys.hybridSecretKey }, binding);
 
 const sealedRecords = new Map<string, SavedValueRecord>();
 
@@ -140,6 +99,7 @@ const publishDevice = async (): Promise<void> => {
     mine !== undefined &&
     mine.kind === "phone" &&
     mine.publicKey === keys.publicKey &&
+    mine.hybridPublicKey === keys.hybridPublicKey &&
     serverNow() - mine.updatedAt < SAVED_VALUES_DEVICE_REFRESH_MS;
   if (current || publishing) return;
   if (mine && steadyNow() - lastPublishAttemptAt < PUBLISH_RETRY_MS) return;
@@ -150,6 +110,7 @@ const publishDevice = async (): Promise<void> => {
       deviceId: keys.deviceId,
       kind: "phone",
       publicKey: keys.publicKey,
+      hybridPublicKey: keys.hybridPublicKey,
       name: phoneName(),
     });
   } finally {
@@ -169,6 +130,7 @@ export const useSavedValuesSync = (): void => {
   useEffect(() => {
     if (!owner || !value) return;
     void noteSavedValuesState(owner, value)
+      .then(upgradeToHybrid)
       .then(publishDevice)
       .catch(() => undefined);
   }, [owner, value]);
@@ -298,6 +260,7 @@ const openAll = async (): Promise<OpenedRecords | null> => {
             updatedAt: head.updatedAt,
             by: head.updatedBy,
             sig: head.deleteSig,
+            hsig: head.deleteHsig,
             roster,
           }),
       )
@@ -333,13 +296,12 @@ const openAll = async (): Promise<OpenedRecords | null> => {
 const sealEnvelope = (
   envelope: string,
   record: { id: string; updatedAt: number },
-  recipients: readonly { deviceId: string; sealKey: string }[],
+  recipients: readonly SavedValuesMember[],
 ): Record<string, SavedValueSeal> => {
-  const plaintext = utf8ToBytes(envelope);
   const sealed: Record<string, SavedValueSeal> = {};
   for (const recipient of recipients) {
     try {
-      sealed[recipient.deviceId] = sealTo(plaintext, recipient.sealKey, {
+      sealed[recipient.deviceId] = sealSavedValueFor(envelope, recipient, {
         recordId: record.id,
         recipientId: recipient.deviceId,
         updatedAt: record.updatedAt,
@@ -380,6 +342,36 @@ const putRecord = async (args: {
     sealed: sealEnvelope(envelope, payload, recipients),
   });
   return result.accepted;
+};
+
+let upgrading = false;
+
+const upgradeToHybrid = async (): Promise<void> => {
+  if (upgrading) return;
+  const membership = await savedValuesMembership();
+  if (!membership) return;
+  const listed = membership.roster.members.get(membership.keys.deviceId);
+  const me = { ...selfMember(membership.keys), name: listed?.name ?? phoneName() };
+  if (!rosterLacksHybridKeys(membership.roster, me)) return;
+  upgrading = true;
+  try {
+    const opened = await openAll();
+    if (!opened) return;
+    for (const record of opened.records) {
+      if (record.signedBy !== opened.keys.deviceId || typeof JSON.parse(record.envelope).hsig === "string") continue;
+      await putRecord({
+        payload: { ...record.payload, updatedAt: record.updatedAt + 1 },
+        keys: opened.keys,
+        roster: opened.roster,
+        state: opened.state,
+      });
+    }
+    await getBackendClient().call("savedValues.rosterAppend", {
+      entry: addToRoster({ roster: opened.roster, device: me, by: me.deviceId, key: opened.keys.signing, at: serverNow() }),
+    });
+  } finally {
+    upgrading = false;
+  }
 };
 
 let healing = false;

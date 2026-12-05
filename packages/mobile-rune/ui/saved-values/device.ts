@@ -6,6 +6,7 @@
 
 import { x25519 } from "@noble/curves/ed25519.js";
 import { SAVED_VALUE_PUBLIC_KEY_BYTES } from "@stella/contracts/saved-values";
+import { xwingPublicKey } from "@stella/contracts/pq-hybrid";
 import {
   fromBase64Url,
   signingKeyFromSecret,
@@ -20,11 +21,13 @@ const DEVICE_ID_ITEM = "stella.phone.deviceId.v1";
 const SEAL_KEY_ITEM = "stella.savedValues.deviceKey.v1";
 const SIGN_KEY_ITEM = "stella.savedValues.signKey.v1";
 const TRUST_ITEM = "stella.savedValues.trust.v1";
+const HYBRID_SEAL_ITEM = "stella.savedValues.hybridSealKey.v1";
+const HYBRID_SIGN_ITEM = "stella.savedValues.hybridSignSeed.v1";
 const SECRET_BYTES = SAVED_VALUE_PUBLIC_KEY_BYTES;
 const MAX_NAME_CHARS = 120;
 
 /** Every Keychain item this file keeps, for a server the phone forgets. */
-export const SAVED_VALUES_ITEMS = [DEVICE_ID_ITEM, SEAL_KEY_ITEM, SIGN_KEY_ITEM, TRUST_ITEM];
+export const SAVED_VALUES_ITEMS = [DEVICE_ID_ITEM, SEAL_KEY_ITEM, SIGN_KEY_ITEM, HYBRID_SEAL_ITEM, HYBRID_SIGN_ITEM, TRUST_ITEM];
 
 const secureGet = (item: string): string | null => __native.secureGet?.(secureKeyFor(item)) ?? null;
 const secureSet = (item: string, value: string) => {
@@ -47,6 +50,8 @@ export type SavedValuesDeviceKeys = Readonly<{
   deviceId: string;
   secretKey: Uint8Array;
   publicKey: string;
+  hybridSecretKey: Uint8Array;
+  hybridPublicKey: string;
   signing: SavedValuesSigningKey;
 }>;
 
@@ -75,8 +80,16 @@ export const loadDeviceKeys = (): Promise<SavedValuesDeviceKeys> => {
   deviceKeys ??= (async () => {
     const deviceId = phoneDeviceId();
     const secretKey = readOrMakeSecret(SEAL_KEY_ITEM);
-    const signing = signingKeyFromSecret(readOrMakeSecret(SIGN_KEY_ITEM));
-    return { deviceId, secretKey, publicKey: toBase64Url(x25519.getPublicKey(secretKey)), signing };
+    const signing = signingKeyFromSecret(readOrMakeSecret(SIGN_KEY_ITEM), readOrMakeSecret(HYBRID_SIGN_ITEM));
+    const hybridSecretKey = readOrMakeSecret(HYBRID_SEAL_ITEM);
+    return {
+      deviceId,
+      secretKey,
+      publicKey: toBase64Url(x25519.getPublicKey(secretKey)),
+      hybridSecretKey,
+      hybridPublicKey: toBase64Url(xwingPublicKey(hybridSecretKey)),
+      signing,
+    };
   })().catch((error: unknown) => {
     deviceKeys = null;
     throw error;
@@ -95,6 +108,9 @@ export const selfMember = (keys: SavedValuesDeviceKeys): SavedValuesMember => ({
   name: phoneName(),
   signKey: keys.signing.publicKey,
   sealKey: keys.publicKey,
+  ...(keys.signing.hybrid
+    ? { hybridSignKey: keys.signing.hybrid.publicKey, hybridSealKey: keys.hybridPublicKey }
+    : {}),
 });
 
 export type SavedValuesStopped = "declined" | "removed";
@@ -134,5 +150,5 @@ export const saveTrust = async (trust: SavedValuesTrust): Promise<void> => secur
 /** This phone leaves the saved logins: new keys next time (its id stays, as in the RN app). */
 export const forgetDevice = async (): Promise<void> => {
   deviceKeys = null;
-  for (const item of [SEAL_KEY_ITEM, SIGN_KEY_ITEM, TRUST_ITEM]) secureRemove(item);
+  for (const item of [SEAL_KEY_ITEM, SIGN_KEY_ITEM, HYBRID_SEAL_ITEM, HYBRID_SIGN_ITEM, TRUST_ITEM]) secureRemove(item);
 };

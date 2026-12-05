@@ -912,6 +912,7 @@ function SecureAskSurface({
             fieldId: field.id,
             value: raw,
             recipientKey: ask.recipientKey,
+            originDeviceId: ask.originDeviceId,
           }),
         });
       } catch {

@@ -1,7 +1,27 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
+import {
+  XWING_PUBLIC_KEY_BYTES,
+  hybridClassicalPublicKey,
+  hybridPublicKey,
+  hybridSign,
+  hybridSignatureSizes,
+  hybridVerify,
+} from "./pq-hybrid.js";
 import type { SavedValueDevice } from "./saved-values.js";
+
+/**
+ * Devices sign with Ed25519 and, once they publish a hybrid key, also with ed25519+mldsa44
+ * (pq-hybrid.ts) whose Ed25519 half is the same key as signKey. A hybrid signature ("hsig") rides
+ * inside what the Ed25519 signature covers, so older devices still verify the Ed25519 one:
+ *   roster entry: hsig signs ROSTER_CONTEXT + stableJson(body without hsig and sig), label ROSTER_LABEL;
+ *                 sig signs ROSTER_CONTEXT + stableJson(body with hsig).
+ *   record:       hsig signs the payload, label RECORD_LABEL; sig signs RECORD_CONTEXT + payload.
+ *   deletion:     hsig signs DELETE_CONTEXT + stableJson({ id, updatedAt }), label DELETE_LABEL.
+ * Once a device's entry on the list carries hybridSignKey and hybridSealKey, everything it signs
+ * needs a valid hsig and the list may never list it without them again.
+ */
 
 export const SAVED_VALUES_TRUST_VERSION = 1 as const;
 export const SAVED_VALUES_JOIN_TTL_MS = 15 * 60_000;
@@ -12,6 +32,13 @@ const ROSTER_CONTEXT = "stella-saved-values-roster\n";
 const RECORD_CONTEXT = "stella-saved-value-record\n";
 const DELETE_CONTEXT = "stella-saved-value-delete\n";
 const CODE_CONTEXT = "stella-saved-values-code\n";
+const ROSTER_LABEL = "stella-saved-values-roster";
+const RECORD_LABEL = "stella-saved-value-record";
+const DELETE_LABEL = "stella-saved-value-delete";
+
+export const SAVED_VALUES_HYBRID_SIGNATURE = "ed25519+mldsa44" as const;
+const HYBRID_SIZES = hybridSignatureSizes(SAVED_VALUES_HYBRID_SIGNATURE);
+const ED25519_PUBLIC_KEY_BYTES = 32;
 
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value);
 
@@ -60,15 +87,40 @@ export const stableJson = (value: unknown): string => {
 export const sha256Hex = (value: string | Uint8Array): string =>
   bytesToHex(sha256(typeof value === "string" ? utf8(value) : value));
 
-export type SavedValuesSigningKey = Readonly<{ secretKey: Uint8Array; publicKey: string }>;
+export type SavedValuesSigningKey = Readonly<{
+  secretKey: Uint8Array;
+  publicKey: string;
+  hybrid?: Readonly<{ secretKey: Uint8Array; publicKey: string }>;
+}>;
 
-export const signingKeyFromSecret = (secretKey: Uint8Array): SavedValuesSigningKey => ({
-  secretKey,
-  publicKey: toBase64Url(ed25519.getPublicKey(secretKey)),
-});
+export const SAVED_VALUES_HYBRID_SEED_BYTES = 32;
+
+export const newHybridSigningSeed = (): Uint8Array => randomBytes(SAVED_VALUES_HYBRID_SEED_BYTES);
+
+export const signingKeyFromSecret = (secretKey: Uint8Array, hybridSeed?: Uint8Array | null): SavedValuesSigningKey => {
+  const publicKey = toBase64Url(ed25519.getPublicKey(secretKey));
+  if (!hybridSeed) return { secretKey, publicKey };
+  if (hybridSeed.length !== SAVED_VALUES_HYBRID_SEED_BYTES) throw new Error("A hybrid signing seed is 32 bytes.");
+  const hybridSecret = new Uint8Array(HYBRID_SIZES.secretKey);
+  hybridSecret.set(secretKey, 0);
+  hybridSecret.set(hybridSeed, secretKey.length);
+  return {
+    secretKey,
+    publicKey,
+    hybrid: {
+      secretKey: hybridSecret,
+      publicKey: toBase64Url(hybridPublicKey(SAVED_VALUES_HYBRID_SIGNATURE, hybridSecret)),
+    },
+  };
+};
 
 const signText = (key: SavedValuesSigningKey, text: string): string =>
   toBase64Url(ed25519.sign(utf8(text), key.secretKey));
+
+const hybridSignText = (key: SavedValuesSigningKey, label: string, text: string): string | undefined =>
+  key.hybrid
+    ? toBase64Url(hybridSign(SAVED_VALUES_HYBRID_SIGNATURE, key.hybrid.secretKey, label, utf8(text)))
+    : undefined;
 
 const verifyText = (publicKey: string, text: string, signature: string): boolean => {
   try {
@@ -78,6 +130,55 @@ const verifyText = (publicKey: string, text: string, signature: string): boolean
   }
 };
 
+const hybridVerifyText = (publicKey: string, label: string, text: string, signature: unknown): boolean => {
+  if (typeof signature !== "string") return false;
+  try {
+    return hybridVerify(
+      SAVED_VALUES_HYBRID_SIGNATURE,
+      fromBase64Url(publicKey),
+      label,
+      utf8(text),
+      fromBase64Url(signature),
+    );
+  } catch {
+    return false;
+  }
+};
+
+const decodedLength = (value: unknown): number => {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) return -1;
+  try {
+    return fromBase64Url(value).length;
+  } catch {
+    return -1;
+  }
+};
+
+const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
+  left.length === right.length && left.every((byte, index) => byte === right[index]);
+
+/** Both hybrid keys, well formed, with hybridSignKey's Ed25519 half equal to signKey; or neither. */
+export const memberKeysValid = (device: Partial<SavedValuesMember>): boolean => {
+  const { hybridSignKey, hybridSealKey } = device;
+  if (hybridSignKey === undefined && hybridSealKey === undefined) return true;
+  if (
+    decodedLength(hybridSignKey) !== HYBRID_SIZES.publicKey ||
+    decodedLength(hybridSealKey) !== XWING_PUBLIC_KEY_BYTES ||
+    decodedLength(device.signKey) !== ED25519_PUBLIC_KEY_BYTES
+  ) {
+    return false;
+  }
+  return sameBytes(
+    hybridClassicalPublicKey(SAVED_VALUES_HYBRID_SIGNATURE, fromBase64Url(hybridSignKey!)),
+    fromBase64Url(device.signKey!),
+  );
+};
+
+export const memberIsHybrid = (
+  device: Pick<SavedValuesMember, "hybridSignKey" | "hybridSealKey">,
+): device is SavedValuesMember & { hybridSignKey: string; hybridSealKey: string } =>
+  typeof device.hybridSignKey === "string" && typeof device.hybridSealKey === "string";
+
 export type SavedValuesDeviceKind = "computer" | "phone";
 
 export type SavedValuesMember = Readonly<{
@@ -86,6 +187,8 @@ export type SavedValuesMember = Readonly<{
   name: string;
   signKey: string;
   sealKey: string;
+  hybridSignKey?: string;
+  hybridSealKey?: string;
 }>;
 
 type EntryCommon = {
@@ -94,6 +197,7 @@ type EntryCommon = {
   prev: string;
   at: number;
   by: string;
+  hsig?: string;
 };
 
 export type SavedValuesRosterEntryBody =
@@ -110,7 +214,12 @@ export const rosterEntryHash = (entry: SavedValuesRosterEntry): string => sha256
 export const signRosterEntry = (
   body: SavedValuesRosterEntryBody,
   key: SavedValuesSigningKey,
-): SavedValuesRosterEntry => ({ ...body, sig: signText(key, entryText(body)) });
+): SavedValuesRosterEntry => {
+  const { hsig: _unused, ...bare } = body;
+  const hsig = hybridSignText(key, ROSTER_LABEL, entryText(bare as SavedValuesRosterEntryBody));
+  const signed = (hsig ? { ...bare, hsig } : bare) as SavedValuesRosterEntryBody;
+  return { ...signed, sig: signText(key, entryText(signed)) };
+};
 
 export type SavedValuesRosterPin = Readonly<{ genesis: string; seq: number; hash: string }>;
 
@@ -144,7 +253,8 @@ const isMember = (value: unknown): value is SavedValuesMember => {
     typeof device.signKey === "string" &&
     device.signKey.length === 43 &&
     typeof device.sealKey === "string" &&
-    device.sealKey.length === 43
+    device.sealKey.length === 43 &&
+    memberKeysValid(device)
   );
 };
 
@@ -157,6 +267,7 @@ export const checkRoster = (
   const invalid = (detail: string): SavedValuesRosterCheck => ({ ok: false, reason: "invalid", detail });
   const members = new Map<string, SavedValuesRosterMember>();
   const removed = new Set<string>();
+  const wentHybrid = new Set<string>();
   let previous = "";
   let genesis = "";
   for (let index = 0; index < sorted.length; index += 1) {
@@ -169,26 +280,38 @@ export const checkRoster = (
       return invalid(`entry ${index} is malformed`);
     }
     const text = entryText(body as SavedValuesRosterEntryBody);
+    const { hsig, ...bare } = body as SavedValuesRosterEntryBody;
+    const hybridText = entryText(bare as SavedValuesRosterEntryBody);
+    const hybridHolds = (signer: SavedValuesMember | undefined) =>
+      !signer || !memberIsHybrid(signer) || hybridVerifyText(signer.hybridSignKey, ROSTER_LABEL, hybridText, hsig);
     if (entry.op === "found") {
       if (index !== 0 || !isMember(entry.device) || entry.by !== entry.device.deviceId) {
         return invalid("the founding entry is malformed");
       }
-      if (!verifyText(entry.device.signKey, text, sig)) return invalid("the founding entry's signature is wrong");
+      if (!verifyText(entry.device.signKey, text, sig) || !hybridHolds(entry.device)) {
+        return invalid("the founding entry's signature is wrong");
+      }
       members.set(entry.device.deviceId, { ...entry.device, addedAt: entry.at, addedBy: entry.by });
+      if (memberIsHybrid(entry.device)) wentHybrid.add(entry.device.deviceId);
     } else if (index === 0) {
       return invalid("the list doesn't start with a founding entry");
     } else if (entry.op === "add") {
       if (!isMember(entry.device)) return invalid(`entry ${index} names no device`);
       const device = entry.device;
       const signer = members.get(entry.by);
-      if (!signer || !verifyText(signer.signKey, text, sig)) {
+      const vouching = signer && !memberIsHybrid(signer) && entry.by === device.deviceId ? device : signer;
+      if (!signer || !verifyText(signer.signKey, text, sig) || !hybridHolds(vouching)) {
         return invalid(`entry ${index} isn't signed by a device on the list`);
+      }
+      if (wentHybrid.has(device.deviceId) && !memberIsHybrid(device)) {
+        return invalid(`entry ${index} lists a post-quantum device without its post-quantum keys`);
       }
       members.set(device.deviceId, { ...device, addedAt: entry.at, addedBy: entry.by });
       removed.delete(device.deviceId);
+      if (memberIsHybrid(device)) wentHybrid.add(device.deviceId);
     } else if (entry.op === "remove") {
       const signer = members.get(entry.by);
-      if (!signer || !verifyText(signer.signKey, text, sig) || typeof entry.target !== "string") {
+      if (!signer || !verifyText(signer.signKey, text, sig) || !hybridHolds(signer) || typeof entry.target !== "string") {
         return invalid(`entry ${index} isn't signed by a device on the list`);
       }
       if (members.delete(entry.target)) removed.add(entry.target);
@@ -244,7 +367,17 @@ export const removeFromRoster = (args: {
 
 export const onRoster = (roster: SavedValuesRoster, device: SavedValuesMember): boolean => {
   const member = roster.members.get(device.deviceId);
-  return !!member && member.signKey === device.signKey && member.sealKey === device.sealKey;
+  if (!member || member.signKey !== device.signKey || member.sealKey !== device.sealKey) return false;
+  return (
+    !memberIsHybrid(member) ||
+    (member.hybridSignKey === device.hybridSignKey && member.hybridSealKey === device.hybridSealKey)
+  );
+};
+
+/** On the list, but still without the hybrid keys this device now has: it should add them. */
+export const rosterLacksHybridKeys = (roster: SavedValuesRoster, device: SavedValuesMember): boolean => {
+  const member = roster.members.get(device.deviceId);
+  return !!member && memberIsHybrid(device) && !memberIsHybrid(member);
 };
 
 export const savedValueRecipients = (args: {
@@ -258,7 +391,12 @@ export const savedValueRecipients = (args: {
     .filter((member) => {
       if (member.deviceId === args.selfId) return true;
       const card = seen.get(member.deviceId);
-      return !!card && card.publicKey === member.sealKey && args.now - card.updatedAt < SAVED_VALUES_QUIET_MS;
+      return (
+        !!card &&
+        card.publicKey === member.sealKey &&
+        (!memberIsHybrid(member) || card.hybridPublicKey === member.hybridSealKey) &&
+        args.now - card.updatedAt < SAVED_VALUES_QUIET_MS
+      );
     })
     .sort((left, right) => left.deviceId.localeCompare(right.deviceId));
 };
@@ -325,11 +463,20 @@ export type SavedValueEnvelope = Readonly<{
   v: 2;
   by: string;
   sig: string;
+  hsig?: string;
   payload: string;
 }>;
 
-export const signedEnvelope = (args: { payload: string; by: string; key: SavedValuesSigningKey }): string =>
-  JSON.stringify({ v: 2, by: args.by, sig: signText(args.key, RECORD_CONTEXT + args.payload), payload: args.payload });
+export const signedEnvelope = (args: { payload: string; by: string; key: SavedValuesSigningKey }): string => {
+  const hsig = hybridSignText(args.key, RECORD_LABEL, args.payload);
+  return JSON.stringify({
+    v: 2,
+    by: args.by,
+    sig: signText(args.key, RECORD_CONTEXT + args.payload),
+    ...(hsig ? { hsig } : {}),
+    payload: args.payload,
+  });
+};
 
 export const openEnvelope = (text: string, roster: SavedValuesRoster): string | null => {
   try {
@@ -339,6 +486,9 @@ export const openEnvelope = (text: string, roster: SavedValuesRoster): string | 
     }
     const signer = roster.members.get(envelope.by);
     if (!signer || !verifyText(signer.signKey, RECORD_CONTEXT + envelope.payload, envelope.sig)) return null;
+    if (memberIsHybrid(signer) && !hybridVerifyText(signer.hybridSignKey, RECORD_LABEL, envelope.payload, envelope.hsig)) {
+      return null;
+    }
     return envelope.payload;
   } catch {
     return null;
@@ -348,16 +498,24 @@ export const openEnvelope = (text: string, roster: SavedValuesRoster): string | 
 const deleteText = (args: { id: string; updatedAt: number }) =>
   DELETE_CONTEXT + stableJson({ id: args.id, updatedAt: args.updatedAt });
 
-export const signDeletion = (args: { id: string; updatedAt: number; key: SavedValuesSigningKey }): string =>
-  signText(args.key, deleteText(args));
+export const signDeletion = (args: {
+  id: string;
+  updatedAt: number;
+  key: SavedValuesSigningKey;
+}): Readonly<{ deleteSig: string; deleteHsig?: string }> => {
+  const deleteHsig = hybridSignText(args.key, DELETE_LABEL, deleteText(args));
+  return { deleteSig: signText(args.key, deleteText(args)), ...(deleteHsig ? { deleteHsig } : {}) };
+};
 
 export const deletionValid = (args: {
   id: string;
   updatedAt: number;
   by: string;
   sig: string | undefined;
+  hsig: string | undefined;
   roster: SavedValuesRoster;
 }): boolean => {
   const signer = args.roster.members.get(args.by);
-  return !!signer && !!args.sig && verifyText(signer.signKey, deleteText(args), args.sig);
+  if (!signer || !args.sig || !verifyText(signer.signKey, deleteText(args), args.sig)) return false;
+  return !memberIsHybrid(signer) || hybridVerifyText(signer.hybridSignKey, DELETE_LABEL, deleteText(args), args.hsig);
 };
