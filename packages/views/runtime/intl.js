@@ -23,9 +23,6 @@ const Intl = (function () {
     return (cut < 0 ? locale : locale.slice(0, cut)).toLowerCase();
   }
 
-  // ---------------------------------------------------------------- numbers
-
-  /** Group and decimal marks, and where a currency goes, for the languages people use most. */
   const SYMBOLS = {
     en: [",", ".", true], ja: [",", ".", true], zh: [",", ".", true], ko: [",", ".", true], he: [",", ".", true], th: [",", ".", true], hi: [",", ".", true],
     de: [".", ",", false], es: [".", ",", false], it: [".", ",", false], nl: [".", ",", false], pt: [".", ",", false], id: [".", ",", false], tr: [".", ",", false], da: [".", ",", false], el: [".", ",", false],
@@ -80,7 +77,6 @@ const Intl = (function () {
     return i === 0 ? s : s.slice(i);
   };
 
-  /** The shortest decimal digits of a finite, non-negative number: [digits, exponent] with value = 0.digits × 10^exponent. */
   function decimalOf(x) {
     let s = String(x);
     let exp = 0;
@@ -112,7 +108,6 @@ const Intl = (function () {
     return { digits: end === raw.length ? raw : raw.slice(0, end), point };
   }
 
-  /** Adds one to a string of digits ("199" → "200", "99" → "100"). */
   function increment(digits) {
     let i = digits.length - 1;
     while (i >= 0 && digits.charCodeAt(i) === 57) i--;
@@ -121,7 +116,6 @@ const Intl = (function () {
     return digits.slice(0, i) + String.fromCharCode(digits.charCodeAt(i) + 1) + (zeros > 0 ? "0".repeat(zeros) : "");
   }
 
-  /** Keeps the first `keep` digits, rounding half away from zero (as Intl does); the point moves when it carries. */
   function keepDigits(d, keep) {
     let digits = d.digits;
     let point = d.point;
@@ -138,7 +132,6 @@ const Intl = (function () {
     return { digits, point };
   }
 
-  /** Digits and a point as [integer digits, fraction digits]. */
   function split(digits, point) {
     if (!digits) return ["0", ""];
     if (point <= 0) return ["0", "0".repeat(-point) + digits];
@@ -149,7 +142,6 @@ const Intl = (function () {
   const POW10 = [1, 10, 100, 1000, 10000, 100000, 1000000];
   const PAD_ZEROS = ["", "0", "00", "000", "0000", "00000", "000000"];
 
-  /** Rounds to `places` decimals, as [integer digits, fraction digits padded to `places`]. */
   function roundFixed(x, places) {
     if (x === 0) return ["0", places > 0 ? (places <= 6 ? PAD_ZEROS[places] : "0".repeat(places)) : ""];
     // Fast native arithmetic path: `decimalOf(x)` differs from IEEE-754 `x` by at most 0.5 ULP(x),
@@ -183,7 +175,6 @@ const Intl = (function () {
     return [stripLeadZero(int) || "0", frac];
   }
 
-  /** Rounds to `sig` significant digits, as [integer digits, fraction digits]. */
   function roundSignificant(x, sig) {
     if (x === 0) return ["0", ""];
     const d = decimalOf(x);
@@ -196,7 +187,6 @@ const Intl = (function () {
     return [stripLeadZero(int) || "0", frac];
   }
 
-  /** How many significant digits [int, frac] shows. */
   const significant = (int, frac) => {
     if (isAllZero(int)) {
       let i = 0;
@@ -276,7 +266,6 @@ const Intl = (function () {
         this.minimumSignificantDigits = this.minimumSignificantDigits || 1;
         this.maximumSignificantDigits = this.maximumSignificantDigits || 21;
       }
-      // Precompute locale & static currency decorations once per formatter instance.
       const l = lang(this.locale);
       const sym = symbolsOf(this.locale);
       this._lang = l;
@@ -303,7 +292,6 @@ const Intl = (function () {
     }
   }
 
-  /** The parts of one number, as `formatToParts` gives them. */
   NumberFormat.prototype.formatToParts = function (value) {
     const parts = [];
     const add = (type, text) => {
@@ -442,7 +430,6 @@ const Intl = (function () {
     return [int, trimFraction(frac, min)];
   };
 
-  /** Compact numbers round to two significant digits, or to whole units once there are more (1.2K, 12K, 123K). */
   NumberFormat.prototype.roundCompact = function (x) {
     if (this.minimumSignificantDigits !== undefined || this.fractionGiven) return this.round(x, null);
     const whole = roundFixed(x, 0);
@@ -452,8 +439,6 @@ const Intl = (function () {
   };
 
   NumberFormat.prototype.format = function (value) {
-    // Fast direct string path for the common standard-notation decimal/currency/percent formats:
-    // skips allocating the `formatToParts` array, per-part objects, and `grouped.split(group)`.
     if (
       this.notation === "standard" &&
       this.minimumSignificantDigits === undefined &&
@@ -531,8 +516,6 @@ const Intl = (function () {
   };
   NumberFormat.supportedLocalesOf = (locales) => (Array.isArray(locales) ? locales : locales ? [locales] : []);
 
-  // ---------------------------------------------------------------- dates
-
   const COMPONENTS = ["weekday", "era", "year", "month", "day", "dayPeriod", "hour", "minute", "second", "fractionalSecondDigits", "dateStyle", "timeStyle"];
   const UTC_ZONES = { utc: 1, "etc/utc": 1, gmt: 1, "etc/gmt": 1, "etc/universal": 1, "etc/zulu": 1, z: 1, zulu: 1, universal: 1 };
 
@@ -547,7 +530,6 @@ const Intl = (function () {
       const rest = {};
       for (const k in options) if (k !== "timeZone" && k !== "timeZoneName") rest[k] = options[k];
       if (UTC_ZONES[zone] === 1) {
-        // The UTC wall clock is the local wall clock moved by the local offset.
         const shifted = new Date(date.getTime() + date.getTimezoneOffset() * 60000);
         const text = fn.call(shifted, locale, rest);
         return options.timeZoneName ? text + " UTC" : text;
@@ -569,7 +551,6 @@ const Intl = (function () {
   DateTimeFormat.prototype.format = function (value) {
     const d = dateOf(value);
     if (isNaN(d.getTime())) throw new RangeError("Invalid time value");
-    // With no date or time fields, Intl.DateTimeFormat shows the date alone.
     return formatDate(d, this.locale, this.options, !this.hasComponents);
   };
   DateTimeFormat.prototype.formatToParts = function (value) {
@@ -630,8 +611,6 @@ const Intl = (function () {
     return { locale: this.locale, calendar: "gregory", numberingSystem: "latn", timeZone, ...this.options };
   };
   DateTimeFormat.supportedLocalesOf = NumberFormat.supportedLocalesOf;
-
-  // ---------------------------------------------------------------- plurals, relative times, lists, collation
 
   class PluralRules {
     constructor(locales, options) {
@@ -737,7 +716,6 @@ const Intl = (function () {
     }
     return hit;
   }
-  /** Pre-parsed numeric collation tokens (`string` or safe `number`), cached across comparisons and renders. */
   function numericTokens(s) {
     let hit = numericKeyCache.get(s);
     if (hit !== undefined) return hit;
@@ -850,8 +828,6 @@ const Intl = (function () {
       return hit;
     }
     if (typeof options !== "object") return new NumberFormat(loc, options);
-    // Read every supported option directly (including non-enumerable or inherited ones) once,
-    // encode both type and value, and bypass the cache if any value is non-primitive or contains NUL.
     const norm = {};
     let key = loc;
     for (let i = 0; i < NF_OPT_KEYS.length; i++) {
