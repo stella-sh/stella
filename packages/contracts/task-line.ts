@@ -282,10 +282,6 @@ export const callLine = (name: string, rawArgs?: unknown): string | undefined =>
       return str(args.title) ? `Building ${quoted(str(args.title)!)}` : "Building a view";
     case "schedule":
       return args.action === "list" ? "Checking schedules" : "Scheduling";
-    case "drive_upload":
-      return file ? `Uploading ${baseName(file)}` : "Uploading to Drive";
-    case "drive_download":
-      return "Downloading from Drive";
     case "code":
     case "node_repl":
     case "js":

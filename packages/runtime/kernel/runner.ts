@@ -42,6 +42,9 @@ import {
 } from "./runner/model-selection.js";
 import { sanitizeStellaBase } from "./runner/shared.js";
 import { reconcileComputerAgents } from "./runner/computer-agent-reconcile.js";
+import { driveFolderPath, startDriveSync, STELLA_DRIVE_ENV } from "./drive-sync/drive-sync.js";
+import { readLocalOwnerEndpoint } from "./local-owner-endpoint.js";
+import { hostname } from "node:os";
 import { loadGoogleWorkspaceTools } from "./google-workspace/load-google-workspace-tools.js";
 import type {
   AgentHealth,
@@ -149,6 +152,22 @@ export const createStellaHostRunner = (
 ): RunnerPublicApi => {
   const context = createRunnerContext(options);
   context.toolHost.setToolCallHooks(context.hookEmitter);
+  process.env[STELLA_DRIVE_ENV] = driveFolderPath(context.stellaDataDir);
+  const driveSync = startDriveSync({
+    stellaDataDir: context.stellaDataDir,
+    deviceName: hostname().trim() || context.deviceId,
+    getAuth: () => {
+      const baseUrl = context.state?.backendUrl?.trim();
+      const authToken = context.state?.authToken?.trim();
+      if (baseUrl && authToken) {
+        const scope = resolveJwtOwnerScope(authToken);
+        return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
+      }
+      const local = readLocalOwnerEndpoint(context.stellaDataDir);
+      return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
+    },
+    onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
+  });
   let restartReportInbox = () => {};
   let resumeComputerAgentCloudRecords = () => {};
   let resumeClaudeSessionSync = () => {};
@@ -159,6 +178,7 @@ export const createStellaHostRunner = (
     if (next === prev) return;
     context.state.authToken = value;
     context.backend.noteAuthToken();
+    driveSync.nudge();
     if (next) {
       restartReportInbox();
       resumeComputerAgentCloudRecords();
@@ -355,6 +375,7 @@ export const createStellaHostRunner = (
     disposeBackendClient: () => context.backend.dispose(),
     flushBeforeStop: () => claudeSessionSync.flushForShutdown(),
     shutdownTasks: async () => {
+      await driveSync.stop();
       computerAgentCloudRecords.stop();
       claudeSessionSync.stop();
       if (claudeSessionSyncSink() === claudeSessionSync) {
@@ -368,6 +389,7 @@ export const createStellaHostRunner = (
     hookEmitter: context.hookEmitter,
     setBackendUrl: (value) => {
       context.backend.setBackendUrl(value);
+      driveSync.nudge();
       scheduleRemotePromptRevalidation();
       queueMicrotask(() => agentReportInbox.start());
       computerAgentCloudRecords.resume();

@@ -369,17 +369,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Picking it up elsewhere",
     "Heading over",
   ],
-  drive: ["Checking your Drive", "Working with files", "Pulling up files"],
-  drive_upload: [
-    "Saving to your Drive",
-    "Uploading it",
-    "Putting it in your Drive",
-  ],
-  drive_download: [
-    "Getting it from your Drive",
-    "Downloading it",
-    "Pulling it from your Drive",
-  ],
   map: ["Making a map", "Mapping it out", "Finding it on the map", "Plotting it"],
   connector_status: [
     "Checking your connections",
@@ -442,8 +431,6 @@ const CODE_ACTIVITY_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])video_gen\b/, "video_gen"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])web\b/, "web"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])schedule_/, "schedule"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])drive_upload\b/, "drive_upload"],
-  [/\btools\s*(?:\.\s*|\[\s*\\?["'])drive_download\b/, "drive_download"],
   [/\bsky\s*\./, "computer_use"],
   [/\bbrowser\s*\./, "browser"],
 ];
@@ -629,8 +616,6 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   map: "Still mapping it out",
   history: "Still looking back",
   memory: "Still checking my notes",
-  drive_upload: "Still uploading",
-  drive_download: "Still downloading",
   switch_to: "Still switching over",
   switch_destination: "Still moving over",
 };

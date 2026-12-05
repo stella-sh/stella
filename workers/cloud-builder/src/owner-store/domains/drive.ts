@@ -1200,6 +1200,9 @@ const checkCompareAndDelete = (paths: readonly string[]): void => {
 const driveVersionMismatch = (): RpcError =>
   new RpcError("CONFLICT", "That file changed since it was shown, so it wasn't deleted. Look at it again first.", { reason: "drive_version_mismatch" });
 
+const replacedVersionMismatch = (): RpcError =>
+  new RpcError("CONFLICT", "That file changed since this copy of it was read, so it wasn't replaced. Read it again first.", { reason: "drive_version_mismatch" });
+
 class RestoreBlocked extends Error {}
 
 const freeSiblingPath = (db: OwnerDbReader, space: string, path: string): string | null => {
@@ -1742,7 +1745,7 @@ const readableFile = async (
 
 const finalizeUpload = async (
   ctx: OwnerContext,
-  args: { path: string; uploadId: string; contentType?: string; source?: string; ifAbsent?: boolean },
+  args: { path: string; uploadId: string; contentType?: string; source?: string; ifAbsent?: boolean; expectedUpdatedAt?: number },
 ): Promise<DriveFinalizeResult> => {
   const path = normalizeDrivePath(args.path);
   const uploadId = args.uploadId.trim();
@@ -1763,6 +1766,8 @@ const finalizeUpload = async (
       reason: "upload_not_found",
     });
   };
+  const versionMismatch = (existing: FileRow | null): boolean =>
+    args.expectedUpdatedAt !== undefined && (existing?.updated_at ?? null) !== args.expectedUpdatedAt;
   const keepExisting = (current: UploadRow, now: number): DriveFinalizeResult | null => {
     if (!createOnly(current)) return null;
     const existing = getFile(ctx.db, space, path);
@@ -1777,6 +1782,10 @@ const finalizeUpload = async (
   }
   const keptBeforeCopy = keepExisting(pending, Date.now());
   if (keptBeforeCopy) return keptBeforeCopy;
+  if (versionMismatch(getFile(ctx.db, space, path))) {
+    retirePendingUpload(ctx, pending, Date.now());
+    throw replacedVersionMismatch();
+  }
 
   const bucket = bucketOf(ctx);
   const signer = signerOf(ctx);
@@ -1852,6 +1861,11 @@ const finalizeUpload = async (
       retirePendingUpload(ctx, current, finishedAt);
       releaseCopy();
       return { result: { ...fileRecord(existing), keptExisting: true }, installed: false };
+    }
+    if (versionMismatch(existing)) {
+      retirePendingUpload(ctx, current, finishedAt);
+      releaseCopy();
+      return { refused: replacedVersionMismatch() };
     }
     const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
     const fileCache = new Map<string, FileRow | null>([[path, existing]]);
@@ -3510,6 +3524,7 @@ export const driveDomain = {
         contentType: optional(string({ max: 1_000 })),
         source: optional(string({ max: 200 })),
         ifAbsent: optional(boolean()),
+        expectedUpdatedAt: optional(number()),
       }),
       handler: finalizeUpload,
     },
@@ -3619,45 +3634,10 @@ export const driveDomain = {
       const { plan, unlimited } = billingPlan(ctx);
       return { ...usage(ctx.db), plan, unlimited, quota: unlimited ? UNLIMITED_QUOTA : planQuota(plan) };
     },
-    "drive.list": (ctx: OwnerContext, raw: unknown) => {
-      const input = record(raw);
-      const limit = finiteNumber(input.limit);
-      return listPage(
-        ctx.db,
-        spaceOf(ctx),
-        {
-          ...(typeof input.prefix === "string" ? { prefix: input.prefix.slice(0, 4_000) } : {}),
-          ...(limit !== undefined ? { limit } : {}),
-          ...(typeof input.after === "string" ? { after: input.after.slice(0, 4_000) } : {}),
-          ...(input.order === "path" ? { order: "path" as const } : {}),
-        },
-        1,
-      );
-    },
     "drive.fileUrl": (ctx: OwnerContext, raw: unknown) => {
       const input = record(raw);
       if (typeof input.path !== "string") throw invalid("A drive path is required.");
       return fileUrl(ctx, { path: input.path });
-    },
-    "drive.moveToTrash": async (ctx: OwnerContext, raw: unknown) => {
-      const input = record(raw);
-      const paths = stringList(input.paths).slice(0, DRIVE_TRASH_MAX_ITEMS);
-      if (paths.length === 0) throw invalid("A delete names at least one drive path.");
-      if (input.expectedUpdatedAt !== undefined) {
-        const expected = finiteNumber(input.expectedUpdatedAt);
-        if (expected === undefined) throw invalid("expectedUpdatedAt must be a number.");
-        return moveToTrash(ctx, paths, true, expected);
-      }
-      return moveToTrash(ctx, paths);
-    },
-    "drive.trash": (ctx: OwnerContext, raw: unknown) => {
-      const limit = finiteNumber(record(raw).limit);
-      return listTrash(ctx.db, spaceOf(ctx), limit !== undefined ? { limit } : {});
-    },
-    "drive.restore": (ctx: OwnerContext, raw: unknown) => {
-      const ids = stringList(record(raw).ids).slice(0, DRIVE_TRASH_MAX_ITEMS);
-      if (ids.length === 0) throw invalid("A restore names at least one Recently deleted entry.");
-      return restoreEntries(ctx, ids);
     },
     "drive.turnFiles": turnFiles,
     "drive.turnStage": turnStage,

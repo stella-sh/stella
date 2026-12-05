@@ -172,7 +172,6 @@ export type ToolHostOptions = {
   getStellaSiteAuth?: () => { baseUrl: string; authToken: string } | null;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;
-  driveBackend?: import("./defs/drive.js").DriveBackend;
   publishView?: import("./defs/view.js").ViewPublisher;
   setViewData?: import("./defs/view.js").ViewDataSetter;
   lookupView?: import("./defs/view.js").ViewLookup;

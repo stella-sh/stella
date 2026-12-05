@@ -4,7 +4,6 @@ const CLOUD_GENERAL_TOOLS = [
   "apply_patch",
   "web",
   "view",
-  "drive",
   "Read",
   "Write",
   "Edit",

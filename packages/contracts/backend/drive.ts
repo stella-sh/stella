@@ -102,7 +102,7 @@ export type DriveCalls = {
     result: { path: string; uploadId: string; uploadUrl: string; contentType: string; savedToDrive?: false };
   };
   "drive.finalizeUpload": {
-    args: { path: string; uploadId: string; contentType?: string; source?: string; ifAbsent?: boolean };
+    args: { path: string; uploadId: string; contentType?: string; source?: string; ifAbsent?: boolean; expectedUpdatedAt?: number };
     result: DriveFinalizeResult;
   };
   "drive.fileUrl": {

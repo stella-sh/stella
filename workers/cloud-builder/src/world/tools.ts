@@ -66,6 +66,45 @@ const pagedEntries = async function* (
   }
 };
 
+const DIRECTORY_LISTING_MAX = 500;
+const DIRECTORY_SCAN_MAX = 20_000;
+
+const listDirectory = async (api: WorldToolFileApi, path: string, root: string): Promise<string> => {
+  const prefix = path ? `${path}/` : "";
+  const children = new Map<string, { folder: boolean; size: number; mtime: number; files: number }>();
+  let scanned = 0;
+  let partial = false;
+  for await (const entry of pagedEntries(api, path)) {
+    if (!entry.path.startsWith(prefix) || entry.path === path) continue;
+    if (++scanned > DIRECTORY_SCAN_MAX) {
+      partial = true;
+      break;
+    }
+    const rest = entry.path.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    const name = slash >= 0 ? rest.slice(0, slash) : rest;
+    const child = children.get(name) ?? { folder: false, size: 0, mtime: 0, files: 0 };
+    child.folder ||= slash >= 0 || entry.kind === "dir";
+    if (entry.kind === "file") {
+      child.size += entry.size;
+      child.files += 1;
+    }
+    child.mtime = Math.max(child.mtime, entry.mtime ?? 0);
+    children.set(name, child);
+  }
+  const rows = [...children]
+    .sort(([a, x], [b, y]) => Number(y.folder) - Number(x.folder) || a.localeCompare(b))
+    .slice(0, DIRECTORY_LISTING_MAX)
+    .map(([name, child]) => {
+      const modified = child.mtime ? new Date(child.mtime).toISOString().slice(0, 16).replace("T", " ") : "";
+      return child.folder
+        ? `${name}/  (${child.files} file${child.files === 1 ? "" : "s"}, ${child.size} bytes${modified ? `, newest ${modified}` : ""})`
+        : `${name}  (${child.size} bytes${modified ? `, ${modified}` : ""})`;
+    });
+  const more = children.size > DIRECTORY_LISTING_MAX || partial;
+  return `Folder: ${absoluteWorldPath(path, root)}\n${rows.length === 0 ? "(empty)" : rows.join("\n")}${more ? "\n\n[Only part of this folder is listed; Read a subfolder for the rest.]" : ""}`;
+};
+
 const asError = (error: unknown): string =>
   error instanceof Error ? error.message : "Unknown file tool error.";
 
@@ -233,6 +272,7 @@ const handleRead = async (
     const entry = await api.stat(path);
     if (!entry)
       throw new Error(`File not found: ${absoluteWorldPath(path, root)}`);
+    if (entry.kind === "dir") return await listDirectory(api, path, root);
     if (entry.kind !== "file")
       throw new Error(`Path is not a file: ${absoluteWorldPath(path, root)}`);
     const offsetValue = Number(args.offset ?? 1);

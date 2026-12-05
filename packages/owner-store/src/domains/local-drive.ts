@@ -637,6 +637,7 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
         contentType: optional(string({ max: 1_000 })),
         source: optional(string({ max: 200 })),
         ifAbsent: optional(boolean()),
+        expectedUpdatedAt: optional(number()),
       }),
       handler: (ctx, args): DriveFinalizeResult => {
         const path = normalizeLocalDrivePath(args.path);
@@ -658,6 +659,14 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
             if ((args.ifAbsent || pending.create_only === 1) && installed) {
               ctx.db.run("DELETE FROM local_drive_uploads WHERE upload_id = ?", pending.upload_id);
               return { kind: "kept", record: { ...recordOf(installed), keptExisting: true }, uploadId: pending.upload_id };
+            }
+            if (args.expectedUpdatedAt !== undefined && (installed?.updated_at ?? null) !== args.expectedUpdatedAt) {
+              ctx.db.run("DELETE FROM local_drive_uploads WHERE upload_id = ?", pending.upload_id);
+              return {
+                kind: "refused",
+                uploadId: pending.upload_id,
+                error: new RpcError("CONFLICT", "That file changed since this copy of it was read, so it wasn't replaced. Read it again first.", { reason: "drive_version_mismatch" }),
+              };
             }
             const staged = blobs.staged(pending.upload_id);
             if (staged === null) throw new RpcError("NOT_FOUND", "That upload did not reach storage. Try uploading again.", { reason: "upload_not_found" });

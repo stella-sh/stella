@@ -14,7 +14,6 @@
     "./cloud-agent-helpers-protocol": "./src/cloud-agent-helpers-protocol.ts",
     "./code-wake-protocol": "./src/code-wake-protocol.ts",
     "./cloud-view-protocol": "./src/cloud-view-protocol.ts",
-    "./cloud-drive-protocol": "./src/cloud-drive-protocol.ts",
     "./cloud-activity-protocol": "./src/cloud-activity-protocol.ts",
     "./cloud-world-capability-protocol": "./src/cloud-world-capability-protocol.ts",
     "./cloud-code-connect-protocol": "./src/cloud-code-connect-protocol.ts",

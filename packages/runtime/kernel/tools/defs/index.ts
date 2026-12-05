@@ -13,8 +13,6 @@ import { createExecCommandTool } from "./exec-command.js";
 import { grepTool } from "./grep.js";
 import { createHtmlTool } from "./html.js";
 import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKindSetter, cloudSessionViewLookup, cloudSessionViewPublisher, createViewTool, hostRendersViews } from "./view.js";
-import { createDriveTool } from "./drive.js";
-import { createDriveTransferTools } from "./drive-transfer.js";
 import { createImageGenTool } from "./image-gen.js";
 import { createMapTool } from "./map.js";
 import { createMultiToolUseParallelTool } from "./multi-tool-use-parallel.js";
@@ -201,20 +199,6 @@ export const buildBuiltinTools = (
   );
 
   tools.push(connectPlanTool);
-
-  const driveAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
-  tools.push(
-    createDriveTool({
-      ...(driveAuth ? { getCloudBackendAuth: driveAuth } : {}),
-      ...(options.driveBackend ? { backend: options.driveBackend } : {}),
-    }),
-  );
-
-  tools.push(
-    ...createDriveTransferTools({
-      ...(driveAuth ? { getCloudBackendAuth: driveAuth } : {}),
-    }),
-  );
 
   tools.push(readTool);
   tools.push(grepTool);

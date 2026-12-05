@@ -2,7 +2,6 @@ import type { JournalMessageRecord, JournalRecord } from "./conversation-protoco
 
 export const ORCHESTRATOR_CODE_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "ask_user",
-  "drive",
   "email",
   "html",
   "image_gen",

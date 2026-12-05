@@ -30,7 +30,6 @@ import { createToolHost, type ToolHost } from "@stella/runtime/kernel/tools/host
 import type { ShellExitSnapshot } from "@stella/runtime/kernel/tools/shell.js";
 import type { ToolDefinition } from "@stella/runtime/kernel/extensions/types.js";
 import { toolCallIdentity, type ToolResult } from "@stella/runtime/kernel/tools/types.js";
-import { CLOUD_DRIVE_CALL_PATH, type CloudDriveCallResponse } from "./cloud-drive-protocol.js";
 import { createBrokerCloudBrowser, type BrokerCloudBrowser } from "./cloud-browser-client.js";
 import { createBrokerConnectClient } from "./cloud-code-services.js";
 import { CLOUD_HOST_STATE, CLOUD_TOOL_PROCESS_IDENTITY } from "./cloud-process-isolation.js";
@@ -164,17 +163,6 @@ const createHost = (): ToolHost => {
       call: async (method, args, signal) => await live("The cloud browser").browser.call(method, args, signal),
     },
     codeConnectClient: delegatingConnect,
-    driveBackend: {
-      scope: `cloud-turn-broker\0${threadId ?? ""}`,
-      call: async (name, args) => {
-        const turn = live("drive");
-        const response = await postThrough(turn)(CLOUD_DRIVE_CALL_PATH, { turnId: turn.turnId, name, args });
-        const body = (await response.json().catch(() => null)) as CloudDriveCallResponse | null;
-        if (!body) throw new Error(`the Drive didn't answer (${response.status})`);
-        if (!body.ok) throw new Error(body.error);
-        return body.value;
-      },
-    },
     ...(officeBinPath ? { stellaOfficeBinPath: officeBinPath } : {}),
     askUser: async (...args) => await live("ask_user").asks.handlers.askUser(...args),
     requestSecureInput: async (...args) => await live("request_secure_input").asks.handlers.requestSecureInput(...args),

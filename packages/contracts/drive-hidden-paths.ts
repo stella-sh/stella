@@ -35,6 +35,11 @@ export const DRIVE_TRANSFER_RETENTION_MS = DRIVE_TRANSFER_RETENTION_DAYS * 24 * 
 export const isDriveTransferPath = (drivePath: string): boolean =>
   segmentsOf(drivePath)[0] === DRIVE_TRANSFERS_ROOT;
 
+export const isSyncedDrivePath = (drivePath: string): boolean => {
+  const segments = segmentsOf(drivePath);
+  return segments.every((segment, index) => !segment.startsWith(".") || (index === 0 && segment === DRIVE_TRANSFERS_ROOT && segments.length > 1));
+};
+
 const transferSegment = (value: string): string =>
   value.replace(/[\u0000-\u001f\u007f\\]/g, "-").replace(/^\.+$/, "-").trim() || "file";
 

@@ -16,7 +16,6 @@ import { createCloudHtmlTool } from "../cloud-html-tool.js";
 import { createCloudViewTool } from "../cloud-view-tool.js";
 import { renderCloudViewShot } from "../cloud-view-shot.js";
 import { unwrapRpc } from "../owner-store/errors.js";
-import { createCloudDriveTool } from "../cloud-drive-tool.js";
 import { createCloudReadTool } from "../cloud-read-tool.js";
 import {
   createDriveFileSession,
@@ -195,7 +194,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
             : {}),
           ...(world ? { world } : {}),
         }),
-        createCloudDriveTool({ ownerInternal: toolContext.ownerInternal }),
         createSlackMemoryTool({
           turnId: turn.turnId,
           ownerInternal: toolContext.ownerInternal,
@@ -258,7 +256,6 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           : {}),
         ...(world ? { world } : {}),
       }),
-      createCloudDriveTool({ ownerInternal: toolContext.ownerInternal }),
       ...createCloudScheduleTools(toolContext),
       ...createCloudEmailTools(toolContext),
       createCloudConnectorStatusTool({
