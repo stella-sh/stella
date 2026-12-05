@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runToolEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS } from "@stella/runtime/kernel/integrations/claude-code-mcp-timeouts.js";
 import type { ExecutionSession } from "../../sandbox-client.js";
 import {
   TURN_OWNER_GENERATION_HEADER,
@@ -317,13 +318,7 @@ export const builderFallbackRetryKey = (
 
 export const AGENT_TURN_HEARTBEAT_MS = 15_000;
 
-/**
- * A cloud agent turn has no fixed length; it ends when it stops making progress
- * (model output or tool activity reaching its broker). Its longest legitimate
- * silence is one Claude Code MCP tool call, which may stay idle for
- * CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS (30 minutes).
- */
-export const AGENT_LIVENESS_WINDOW_MS = 35 * 60_000;
+export const AGENT_LIVENESS_WINDOW_MS = CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS + 5 * 60_000;
 
 export const agentLivenessWindowMs = (turn: Pick<TurnRequest, "watchdogMs">): number =>
   Math.max(1_000, turn.watchdogMs ?? AGENT_LIVENESS_WINDOW_MS);

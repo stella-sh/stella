@@ -1,7 +1,7 @@
 const TOKEN_PREFIX = "cw1";
 const TOKEN_DOMAIN = "stella.code-wake.v1";
-/** Background work holds a container at most this long (`BACKGROUND_HOLD_MAX_MS`); its last wake must still get in. */
-export const CODE_WAKE_CAPABILITY_TTL_MS = 7 * 60 * 60_000;
+export const BACKGROUND_HOLD_MAX_MS = 6 * 60 * 60_000;
+export const CODE_WAKE_CAPABILITY_TTL_MS = BACKGROUND_HOLD_MAX_MS + 60 * 60_000;
 
 export type CodeWakeClaims = {
   v: 1;

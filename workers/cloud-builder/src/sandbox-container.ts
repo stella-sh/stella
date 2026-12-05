@@ -1,3 +1,4 @@
+import { BACKGROUND_HOLD_MAX_MS } from "./code-wake-capability.js";
 import { MOUNT_SAVES_SCRIPT, SANDBOX_SAVES_HOST } from "./sandbox-saves.js";
 import { MOUNT_DRIVE_VIEW_SCRIPT } from "./sandbox-drive-view.js";
 import { CLOUD_CLAUDE_ACCOUNTS_ROOT } from "@stella/contracts/cloud-native-state";
@@ -293,7 +294,6 @@ const RELEASE_DELAY_MS = 2_000;
 const WARM_WINDOW_MS = 45_000;
 const BACKGROUND_HOLD_KEY = "backgroundHold";
 const BACKGROUND_SETTLED_KEY = "backgroundSettled";
-const BACKGROUND_HOLD_MAX_MS = 6 * 60 * 60_000;
 const BACKGROUND_HOLD_CHECK_MS = 5 * 60_000;
 const BACKGROUND_HOLD_RETRY_MS = 60_000;
 const UNSAVED_HOLD_KEY = "unsavedHold";
