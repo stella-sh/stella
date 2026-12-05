@@ -13,14 +13,17 @@ name = "stella-transpile"
 path = "src/bin/stella-transpile.rs"
 
 [dependencies]
-oxc = { version = "0.161.0", features = ["transformer", "codegen", "semantic", "ast_visit"] }
-oxc_resolver = "11.25.0"
+oxc = { version = "0.158.0", features = ["transformer", "codegen", "semantic", "ast_visit"] }
+oxc_resolver = "=11.24.3"
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 globset = "0.4"
 walkdir = "2"
+rolldown = "=1.3.2"
+rolldown_common = "=1.3.2"
+tokio = { version = "1", features = ["rt"] }
 
 [profile.release]
 debug = false

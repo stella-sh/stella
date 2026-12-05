@@ -13,7 +13,7 @@ import { uiBuildMode } from "./ui-mode";
 import { createUiRegistry, type SwapResult, type UiRegistry } from "./ui-registry";
 import { installReadyLazy } from "./ui-ready";
 import { shareHostModules } from "./host-modules";
-import { DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
+import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
 import { createOxcBuilder, uiTranspiler } from "./ui-modules-oxc";
 import { inEngineVm } from "./hermes-modules";
 
@@ -150,7 +150,22 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     cacheTimer.unref();
   };
 
+  let oxcRequests = 0;
+  const oxcSpec = () => ({ entry: options.entry, tsconfig: options.tsconfig, external: options.external });
+  const primeOxc = () => {
+    if (!oxc || !registry || synced) return;
+    const started = ++oxcRequests;
+    void oxc
+      .build(oxcSpec(), { ...registry.have(), syncToken: null })
+      .then((modules) => {
+        if (oxcRequests !== started || synced || !modules.syncToken || modules.deps.code || Object.keys(modules.code).length > 0) return;
+        synced = { child: null, token: modules.syncToken };
+      })
+      .catch(() => {});
+  };
+
   const buildOxc = async (builder: NonNullable<typeof oxc>): Promise<{ code: string; modules?: ModulesBuild; builder: Child | null }> => {
+    oxcRequests++;
     cancelCache();
     const current = startFresh ? null : registry;
     const request = current
@@ -158,7 +173,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       : { have: {}, deps: null };
     let modules: ModulesBuild;
     try {
-      modules = await builder.build({ entry: options.entry, tsconfig: options.tsconfig, external: options.external }, request);
+      modules = await builder.build(oxcSpec(), request);
     } catch (error) {
       synced = null;
       throw error;
@@ -256,8 +271,14 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     });
     const own = lines["boot.js"];
     if (own) reg.mapFile(own.url, own.starts);
-    const { [DEPS_KEY]: depsCode, [HELPERS_KEY]: helpersCode, ...code } = boot.factories;
-    lastSwap = reg.apply({ entry: boot.entry, graph: boot.graph, code: code as Record<string, any>, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any } });
+    const { [DEPS_KEY]: depsCode, [HELPERS_KEY]: helpersCode, ...rest } = boot.factories;
+    const code: Record<string, any> = {};
+    const chunks: Record<string, any> = {};
+    for (const [key, factory] of Object.entries(rest)) {
+      if (key.startsWith(DEPS_CHUNK_PREFIX)) chunks[key.slice(DEPS_CHUNK_PREFIX.length)] = factory;
+      else code[key] = factory;
+    }
+    lastSwap = reg.apply({ entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
     return reg;
   };
 
@@ -300,6 +321,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       settleTimer = null;
       Bun.gc(true);
       Bun.shrink();
+      primeOxc();
     }, options.settleMs ?? 2000);
     settleTimer.unref();
   };

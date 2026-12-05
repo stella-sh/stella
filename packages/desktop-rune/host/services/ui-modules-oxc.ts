@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Subprocess } from "bun";
-import { envExpression, LAZY_PROSE_CONTRACTS, REPO_ROOT, UI_SRC } from "../vite-compat";
+import { envExpression, LAZY_PROSE_CONTRACTS } from "../vite-compat";
 import { uiBuildMode } from "./ui-mode";
 import { buildGraph, graphTarget, inEngineVm, transpiler } from "./hermes-modules";
 import type { ModulesBuild, ModulesRequest } from "./ui-modules-format";
@@ -21,7 +21,11 @@ export type OxcConfig = {
 
 export type OxcModulesBuild = ModulesBuild & { timings?: Record<string, number> };
 
-export const uiTranspiler = (): "bun" | "oxc" => (inEngineVm() || process.env.STELLA_UI_TRANSPILER === "oxc" ? "oxc" : "bun");
+export const uiTranspiler = (): "bun" | "oxc" => {
+  if (inEngineVm()) return "oxc";
+  if (process.env.STELLA_UI_TRANSPILER === "bun") return "bun";
+  return transpilerBinary() ? "oxc" : "bun";
+};
 
 const DEFAULT_BIN = path.resolve(import.meta.dir, "../../engine/transpile/target/release/stella-transpile");
 
@@ -33,10 +37,12 @@ export const transpilerBinary = (): string | null => {
 export function oxcConfig(spec: UiBuildSpec): OxcConfig {
   const lazyProse: Record<string, string[]> = {};
   for (const [file, options] of Object.entries(LAZY_PROSE_CONTRACTS)) lazyProse[file] = [...(options.eager ?? [])];
+  const entry = path.resolve(spec.entry);
+  const uiSrc = path.dirname(entry);
   return {
-    root: REPO_ROOT,
-    entry: path.resolve(spec.entry),
-    uiSrc: UI_SRC,
+    root: path.resolve(uiSrc, "../../.."),
+    entry,
+    uiSrc,
     external: spec.external,
     mode: uiBuildMode(),
     envExpr: envExpression(),
@@ -53,12 +59,15 @@ export type OxcBuilder = {
   dispose(): void;
 };
 
-/** The engine's own oxc pipeline, when the host runs inside the engine. */
+let engineBuilders = 0;
+
+/** The engine's own oxc pipeline, when the host runs inside the engine; one named pipeline per builder (app UI, each draft preview). */
 function createEngineOxcBuilder(): OxcBuilder {
+  const name = `ui-${++engineBuilders}`;
   return {
-    build: (spec, request) => buildGraph("ui", { ...oxcConfig(spec), target: graphTarget() }, request) as Promise<OxcModulesBuild>,
+    build: (spec, request) => buildGraph(name, { ...oxcConfig(spec), target: graphTarget() }, request) as Promise<OxcModulesBuild>,
     pid: () => null,
-    dispose: () => transpiler().dispose("ui"),
+    dispose: () => transpiler().dispose(name),
   };
 }
 

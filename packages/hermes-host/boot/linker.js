@@ -138,7 +138,13 @@
       var file = dirname(build.entry) + "/" + options.label + "-packages.js";
       var factory = unit("deps~" + build.deps.hash, file, build.deps.code);
       var module = { exports: {} };
-      factory.call(module.exports, module.exports, function (spec) { return options.host(spec.charCodeAt(0) === 0 ? spec.slice(3) : spec); }, module, file, dirname(file));
+      var chunks = build.deps.chunks || {};
+      var depsRequire = function (spec) { return options.host(spec.charCodeAt(0) === 0 ? spec.slice(3) : spec); };
+      depsRequire.chunk = function (name) {
+        if (chunks[name] === undefined) throw new Error("packages chunk " + name + " isn't in the " + options.label + " build");
+        return unit("deps~" + build.deps.hash + ":" + name, file + "/" + name, chunks[name]);
+      };
+      factory.call(module.exports, module.exports, depsRequire, module, file, dirname(file));
       deps = { info: { hash: build.deps.hash, entries: build.deps.entries }, exports: module.exports };
       depValues.clear();
     }

@@ -42,10 +42,10 @@ pub fn transpile_module(root: PathBuf) -> Module {
         .sync("target", |_, _| Ok(Value::String(target().unwrap_or("esnext").into())))
 }
 
-/// The language level units are lowered to for the VM behind `STELLA_JS_HOST`: Hermes needs async lowered (T2c), JSC runs esnext.
+/// The `stella-transpile` target for the VM behind `STELLA_JS_HOST` (INTERFACES.md "T2c module format").
 fn target() -> Option<&'static str> {
     match std::env::var("STELLA_JS_HOST").as_deref() {
-        Ok("jsc") => None,
+        Ok("jsc") => Some("jsc"),
         _ => Some("hermes"),
     }
 }
