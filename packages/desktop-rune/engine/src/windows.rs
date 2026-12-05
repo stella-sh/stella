@@ -1018,8 +1018,8 @@ pub fn drain_now() {
 
 /// The bridge drained and the outbox written with no window polling (`pump.rs`): a shown window
 /// the compositor gives no frames never polls.
-pub fn pump_unpolled() {
-    if !crate::pump::taken() {
+pub fn pump_unpolled(token: u64) {
+    if !crate::pump::take(token) {
         return;
     }
     flush_outbox();

@@ -1,15 +1,20 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const GRACE: Duration = Duration::from_millis(100);
 
 static WAITING: AtomicU64 = AtomicU64::new(0);
+static GENERATION: AtomicU32 = AtomicU32::new(0);
 static START: OnceLock<Instant> = OnceLock::new();
 static SIGNAL: OnceLock<(Mutex<bool>, Condvar)> = OnceLock::new();
 
-fn now_ms() -> u64 {
-    START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
+fn now_ms() -> u32 {
+    START.get_or_init(Instant::now).elapsed().as_millis() as u32
+}
+
+fn since_ms(token: u64) -> u32 {
+    token as u32
 }
 
 fn signal() -> &'static (Mutex<bool>, Condvar) {
@@ -26,7 +31,12 @@ fn wake(signal: &(Mutex<bool>, Condvar)) {
 }
 
 pub fn note_waiting() {
-    if WAITING.compare_exchange(0, now_ms(), Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+    if WAITING.load(Ordering::Acquire) != 0 {
+        return;
+    }
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed).wrapping_add(1).max(1);
+    let token = (u64::from(generation) << 32) | u64::from(now_ms());
+    if WAITING.compare_exchange(0, token, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
         wake(signal());
     }
 }
@@ -41,25 +51,28 @@ pub fn taken() -> bool {
     WAITING.swap(0, Ordering::AcqRel) != 0
 }
 
+pub fn take(token: u64) -> bool {
+    WAITING.compare_exchange(token, 0, Ordering::AcqRel, Ordering::Relaxed).is_ok()
+}
+
 fn run() {
     let (flag, cv) = signal();
     let mut drain_asked_for = 0;
     loop {
-        let since = WAITING.load(Ordering::Acquire);
+        let token = WAITING.load(Ordering::Acquire);
         let app = crate::services::APP.get();
         let wait = match app {
-            Some(app) if since != 0 && since != drain_asked_for => {
-                let due = since + GRACE.as_millis() as u64;
-                let now = now_ms();
-                if now >= due {
-                    app.update_if(|_, _| {
-                        crate::windows::pump_unpolled();
+            Some(app) if token != 0 && token != drain_asked_for => {
+                let waited = Duration::from_millis(u64::from(now_ms().wrapping_sub(since_ms(token))));
+                if waited >= GRACE {
+                    app.update_if(move |_, _| {
+                        crate::windows::pump_unpolled(token);
                         false
                     });
-                    drain_asked_for = since;
+                    drain_asked_for = token;
                     continue;
                 }
-                Some(Duration::from_millis(due - now))
+                Some(GRACE - waited)
             }
             _ => None,
         };
