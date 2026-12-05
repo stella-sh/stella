@@ -67,7 +67,7 @@ pub fn info() -> Info {
         totalmem: os.totalmem as f64,
         cpu_count: std::thread::available_parallelism().map_or(1, |n| n.get() as u32),
         cpu_model: os.cpu_model,
-        time_zone: crate::sys::time_zone(),
+        time_zone: time_zone(),
         locale: crate::sys::locale(),
     }
 }
@@ -226,6 +226,16 @@ static EXIT_HOOK: OnceLock<ExitHook> = OnceLock::new();
 /// Lets the engine shut down its own way when JS calls `process.exit`; without a hook the process exits.
 pub fn set_exit_hook(hook: impl Fn(i32) + Send + Sync + 'static) {
     let _ = EXIT_HOOK.set(Box::new(hook));
+}
+
+#[cfg(feature = "intl")]
+fn time_zone() -> String {
+    crate::intl::system_time_zone()
+}
+
+#[cfg(not(feature = "intl"))]
+fn time_zone() -> String {
+    crate::sys::time_zone()
 }
 
 type ExitFn = Box<dyn Fn(i32)>;

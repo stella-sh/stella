@@ -9,7 +9,6 @@ use windows_sys::Win32::System::Threading::{
     HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, IO_COUNTERS, NORMAL_PRIORITY_CLASS, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_TERMINATE,
     REALTIME_PRIORITY_CLASS, SetPriorityClass, TerminateProcess,
 };
-use windows_sys::Win32::System::Time::{DYNAMIC_TIME_ZONE_INFORMATION, GetDynamicTimeZoneInformation};
 
 use super::{OsInfo, Rusage};
 use crate::error::NodeError;
@@ -82,14 +81,9 @@ pub fn os_info() -> OsInfo {
     }
 }
 
+#[cfg(not(feature = "intl"))]
 pub fn time_zone() -> String {
-    if let Some(tz) = crate::core::get_env("TZ").filter(|t| !t.is_empty()) {
-        return tz;
-    }
-    let mut info: DYNAMIC_TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
-    // SAFETY: fills the struct.
-    unsafe { GetDynamicTimeZoneInformation(&mut info) };
-    crate::tz::windows_to_iana(&from_wide(&info.TimeZoneKeyName)).unwrap_or_else(|| "UTC".to_owned())
+    crate::core::get_env("TZ").filter(|t| !t.is_empty()).unwrap_or_else(|| "UTC".to_owned())
 }
 
 pub fn locale() -> String {
