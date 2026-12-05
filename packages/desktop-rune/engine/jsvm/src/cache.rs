@@ -1,6 +1,7 @@
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use sha2::{Digest, Sha256};
 
@@ -12,7 +13,26 @@ pub struct BytecodeCache {
     dir: PathBuf,
     tag: String,
     optimize: bool,
+    packs: Mutex<Option<HashMap<String, Slice>>>,
+    live: Mutex<Vec<Weak<memmap2::Mmap>>>,
 }
+
+/// Where one unit's bytecode lives: a whole per-unit file, or a range of a pack.
+#[derive(Clone)]
+pub struct Slice {
+    pub map: Arc<memmap2::Mmap>,
+    pub offset: usize,
+    pub len: usize,
+}
+
+impl Slice {
+    pub fn bytes(&self) -> &[u8] {
+        &self.map[self.offset..self.offset + self.len]
+    }
+}
+
+const PACK_MAGIC: &[u8; 8] = b"STLHPK01";
+const PACK_ALIGN: usize = 16;
 
 /// Every compile option the shim sets (shim.cpp `sth_compile_free`, `sth_run_source`); part of each cache key.
 pub const COMPILE_OPTIONS: &str = "es6-block-scoping,generators,async-generators,bundle,v1";
@@ -22,7 +42,104 @@ pub type Unit = (Option<String>, String, Vec<u8>);
 
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
-        BytecodeCache { dir, tag: format!("{engine_rev}/{}/{COMPILE_OPTIONS}", if optimize { "O" } else { "O0" }), optimize }
+        BytecodeCache { dir, tag: format!("{engine_rev}/{}/{COMPILE_OPTIONS}", if optimize { "O" } else { "O0" }), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()) }
+    }
+
+    fn packs_dir(&self) -> PathBuf {
+        self.dir.join("packs")
+    }
+
+    fn with_packs<R>(&self, f: impl FnOnce(&mut HashMap<String, Slice>) -> R) -> R {
+        let mut guard = self.packs.lock().unwrap_or_else(|e| e.into_inner());
+        let packs = guard.get_or_insert_with(|| {
+            let mut all = HashMap::new();
+            for entry in std::fs::read_dir(self.packs_dir()).into_iter().flatten().flatten() {
+                if entry.path().extension().is_some_and(|e| e == "hbp") {
+                    read_pack(&entry.path(), &mut all);
+                }
+            }
+            all
+        });
+        f(packs)
+    }
+
+    /// Bytecode for a unit from a pack or its own file, mapped but not read.
+    pub fn find(&self, key: Option<&str>, source: &[u8]) -> Option<Slice> {
+        let hashed = self.key(key.map_or(source, str::as_bytes));
+        if let Some(s) = self.with_packs(|p| p.get(&hashed).cloned()) {
+            return Some(s);
+        }
+        let file = std::fs::File::open(self.path_for(&hashed)).ok()?;
+        // SAFETY: cache files are only ever created whole by rename and never written after.
+        let map = Arc::new(unsafe { memmap2::Mmap::map(&file) }.ok()?);
+        self.live.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&map));
+        let len = map.len();
+        Some(Slice { map, offset: 0, len })
+    }
+
+    /// Packs the cached units `keys` (in this order, e.g. first-use order of a boot) into `packs/<name>.hbp`;
+    /// later loads of those keys map that one file. Returns how many units it holds.
+    pub fn write_pack(&self, name: &str, keys: &[String]) -> Result<usize, JsError> {
+        let mut units: Vec<(String, Vec<u8>)> = Vec::new();
+        for k in keys {
+            let hashed = self.key(k.as_bytes());
+            if units.iter().any(|(h, _)| *h == hashed) {
+                continue;
+            }
+            let bytes = match self.with_packs(|p| p.get(&hashed).map(|s| s.bytes().to_vec())) {
+                Some(b) => b,
+                None => match std::fs::read(self.path_for(&hashed)) {
+                    Ok(b) => b,
+                    Err(_) => continue,
+                },
+            };
+            units.push((hashed, bytes));
+        }
+        let header = PACK_MAGIC.len() + 4 + units.len() * (32 + 16);
+        let mut offset = header.next_multiple_of(PACK_ALIGN);
+        let mut out = Vec::with_capacity(offset + units.iter().map(|u| u.1.len() + PACK_ALIGN).sum::<usize>());
+        out.extend_from_slice(PACK_MAGIC);
+        out.extend_from_slice(&(units.len() as u32).to_le_bytes());
+        for (h, b) in &units {
+            out.extend_from_slice(h.as_bytes());
+            out.extend_from_slice(&(offset as u64).to_le_bytes());
+            out.extend_from_slice(&(b.len() as u64).to_le_bytes());
+            offset = (offset + b.len()).next_multiple_of(PACK_ALIGN);
+        }
+        for (_, b) in &units {
+            out.resize(out.len().next_multiple_of(PACK_ALIGN), 0);
+            out.extend_from_slice(b);
+        }
+        let dir = self.packs_dir();
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{name}.hbp"));
+        let tmp = dir.join(format!("{name}.tmp{}", std::process::id()));
+        std::fs::write(&tmp, &out)?;
+        std::fs::rename(&tmp, &path)?;
+        self.with_packs(|p| read_pack(&path, p));
+        Ok(units.len())
+    }
+
+    /// Drops every mapped bytecode page from this process; pages fault back in from the page cache when run again.
+    pub fn release_pages(&self) {
+        let mut maps: Vec<Arc<memmap2::Mmap>> = Vec::new();
+        {
+            let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            live.retain(|w| w.strong_count() > 0);
+            maps.extend(live.iter().filter_map(Weak::upgrade));
+        }
+        self.with_packs(|p| {
+            for s in p.values() {
+                if !maps.iter().any(|m| Arc::ptr_eq(m, &s.map)) {
+                    maps.push(s.map.clone());
+                }
+            }
+        });
+        #[cfg(unix)]
+        for m in maps {
+            // SAFETY: read-only file mappings; MADV_DONTNEED only drops clean pages that re-fault from the file.
+            let _ = unsafe { m.unchecked_advise(memmap2::UncheckedAdvice::DontNeed) };
+        }
     }
 
     pub fn key(&self, source: &[u8]) -> String {
@@ -48,7 +165,8 @@ impl BytecodeCache {
     }
 
     pub fn contains(&self, key: Option<&str>, source: &[u8]) -> bool {
-        self.unit_path(key, source).exists()
+        let hashed = self.key(key.map_or(source, str::as_bytes));
+        self.with_packs(|p| p.contains_key(&hashed)) || self.path_for(&hashed).exists()
     }
 
     fn store(&self, key: Option<&str>, source: &[u8], bytes: &[u8]) -> std::io::Result<PathBuf> {
@@ -101,6 +219,26 @@ impl BytecodeCache {
         match failed.into_inner().unwrap() {
             Some(e) => Err(e),
             None => Ok(todo.len()),
+        }
+    }
+}
+
+fn read_pack(path: &Path, into: &mut HashMap<String, Slice>) {
+    let Ok(file) = std::fs::File::open(path) else { return };
+    // SAFETY: packs are only ever created whole by rename and never written after.
+    let Ok(map) = (unsafe { memmap2::Mmap::map(&file) }) else { return };
+    let map = Arc::new(map);
+    if map.len() < 12 || &map[..8] != PACK_MAGIC {
+        return;
+    }
+    let count = u32::from_le_bytes(map[8..12].try_into().unwrap_or_default()) as usize;
+    for i in 0..count {
+        let at = 12 + i * 48;
+        let Some(entry) = map.get(at..at + 48) else { return };
+        let (Ok(hash), Ok(off), Ok(len)) = (std::str::from_utf8(&entry[..32]), entry[32..40].try_into().map(u64::from_le_bytes), entry[40..48].try_into().map(u64::from_le_bytes)) else { return };
+        let (offset, len) = (off as usize, len as usize);
+        if offset.checked_add(len).is_some_and(|end| end <= map.len()) {
+            into.insert(hash.to_owned(), Slice { map: map.clone(), offset, len });
         }
     }
 }
