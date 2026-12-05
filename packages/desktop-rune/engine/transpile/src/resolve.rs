@@ -61,10 +61,7 @@ impl Resolver {
     }
 
     pub fn is_external(&self, spec: &str) -> bool {
-        if spec.starts_with("node:") || spec.starts_with("bun:") || spec == "bun" || NODE_BUILTINS.contains(&spec) {
-            return true;
-        }
-        self.external.iter().any(|e| spec == e || spec.strip_prefix(e.as_str()).is_some_and(|rest| rest.starts_with('/')) || e.strip_suffix("/*").is_some_and(|p| spec.starts_with(&format!("{p}/"))))
+        is_external_spec(&self.external, spec)
     }
 
     pub fn resolve(&self, spec: &str, importer: &Path, kind: SpecKind) -> Result<Target, String> {
@@ -111,4 +108,10 @@ impl Resolver {
 fn is_plain_asset(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     !matches!(ext.as_str(), "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "json" | "css")
+}
+pub fn is_external_spec(external: &[String], spec: &str) -> bool {
+    if spec.starts_with("node:") || spec.starts_with("bun:") || spec == "bun" || NODE_BUILTINS.contains(&spec) {
+        return true;
+    }
+    external.iter().any(|e| spec == e || spec.strip_prefix(e.as_str()).is_some_and(|rest| rest.starts_with('/')) || e.strip_suffix("/*").is_some_and(|p| spec.starts_with(&format!("{p}/"))))
 }
