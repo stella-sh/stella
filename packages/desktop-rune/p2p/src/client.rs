@@ -14,7 +14,7 @@ use tokio_stream::StreamExt;
 
 use crate::pairing::{self, Code};
 use crate::store::{Computer, now_ms};
-use crate::{ALPN, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, ComputerLink, Inner, PAIR_ALPN, lock, wire};
+use crate::{ALPN, CLOSE_INSECURE, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, ComputerLink, Inner, PAIR_ALPN, lock, pq, wire};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Head-start for direct LAN IPs before opening a relay fallback attempt in parallel.
@@ -102,9 +102,29 @@ pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
                 format!("Couldn't reach that computer: {e}")
             }
         })?;
+    let unproven = || "Couldn't confirm that computer's identity. Show a new code on it and try again.".to_owned();
+    if let Some(pin) = &code.pq {
+        if !pq::hybrid(&conn) {
+            conn.close(CLOSE_INSECURE.into(), b"insecure");
+            return Err(unproven());
+        }
+        let announced = async {
+            let mut recv = conn.accept_uni().await.map_err(|e| e.to_string())?;
+            wire::read(&mut recv).await?.ok_or_else(|| "closed".to_owned())
+        };
+        let proven = match tokio::time::timeout(Duration::from_secs(15), announced).await {
+            Ok(Ok(frame)) => crate::host::proof_of(&conn, "computer", &frame),
+            _ => None,
+        };
+        if proven.as_ref().and_then(|p| p.as_ref().ok()) != Some(pin) {
+            conn.close(CLOSE_INSECURE.into(), b"insecure");
+            return Err(unproven());
+        }
+    }
+    let admitted = pq::Admitted { pin: code.pq.clone(), hybrid: pq::hybrid(&conn) };
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
     let name = lock(&inner.name).clone();
-    wire::write(&mut send, &json!({ "v": 1, "secret": BASE64URL_NOPAD.encode(&code.secret), "name": name, "platform": inner.platform })).await?;
+    wire::write(&mut send, &json!({ "v": 1, "secret": BASE64URL_NOPAD.encode(&code.secret), "name": name, "platform": inner.platform, "pq": pq::prove(&inner.identity, &conn, "device") })).await?;
     let _ = send.finish();
     let reply = tokio::time::timeout(Duration::from_secs(15), wire::read(&mut recv))
         .await
@@ -112,9 +132,12 @@ pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
         .ok_or("The computer closed the connection.")?;
     conn.close(0u32.into(), b"paired");
     if reply.get("ok").and_then(|o| o.as_bool()) != Some(true) {
+        if reply.get("error").and_then(|e| e.as_str()) == Some(pq::INSECURE) {
+            return Err(unproven());
+        }
         return Err("That pairing code has expired or was already used. Show a new one on the computer.".into());
     }
-    saved(inner, code.host, &reply, code.relay, code.addrs)
+    saved(inner, code.host, &reply, code.relay, code.addrs, admitted)
 }
 
 /// Who a pairing code names, as that computer itself answers (the connection proves it holds the
@@ -144,11 +167,16 @@ pub async fn preview(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
 }
 
 /// Keeps a computer that just accepted this device and starts the link to it.
-pub(crate) fn saved(inner: &Arc<Inner>, host: EndpointId, reply: &Value, relay: Option<String>, addrs: Vec<String>) -> Result<Value, String> {
+pub(crate) fn saved(inner: &Arc<Inner>, host: EndpointId, reply: &Value, relay: Option<String>, addrs: Vec<String>, admitted: pq::Admitted) -> Result<Value, String> {
     let text = |k: &str, fallback: &str| reply.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(80).collect::<String>()).filter(|x| !x.is_empty()).unwrap_or_else(|| fallback.to_owned());
-    let computer = Computer { id: host.to_string(), name: text("name", "Computer"), platform: text("platform", "unknown"), paired_at: now_ms(), relay, addrs, last_seen_at: Some(now_ms()) };
+    let computer = Computer { id: host.to_string(), name: text("name", "Computer"), platform: text("platform", "unknown"), paired_at: now_ms(), relay, addrs, last_seen_at: Some(now_ms()), pq_key: admitted.pin, pq_kx: admitted.hybrid };
     let rev = {
         let mut store = lock(&inner.store);
+        if let Some(known) = store.computer(&computer.id)
+            && ((known.pq_key.is_some() && known.pq_key != computer.pq_key) || (known.pq_kx && !computer.pq_kx))
+        {
+            return Err("Couldn't confirm that computer's identity. Show a new code on it and try again.".into());
+        }
         store.commit(|peers| {
             peers.computers.retain(|c| c.id != computer.id);
             peers.computers.push(computer.clone());
@@ -283,6 +311,7 @@ fn ending(error: &ConnectionError) -> Option<&'static str> {
                 c if c == CLOSE_REVOKED as u64 => Some("revoked"),
                 c if c == CLOSE_NOT_PAIRED as u64 => Some("not_paired"),
                 c if c == CLOSE_REPLACED as u64 => Some("replaced"),
+                c if c == CLOSE_INSECURE as u64 => Some(pq::INSECURE),
                 _ => None,
             }
         }
@@ -302,15 +331,25 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
         }
         let attempt = async {
             let conn = connect_prefer_direct(&inner, host, computer.relay.as_deref(), &computer.addrs, ALPN, CONNECT_TIMEOUT).await?;
+            if (computer.pq_key.is_some() || computer.pq_kx) && !pq::hybrid(&conn) {
+                conn.close(CLOSE_INSECURE.into(), b"insecure");
+                return Err(pq::INSECURE.to_owned());
+            }
             let hello = async {
                 let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
                 let name = lock(&inner.name).clone();
-                wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform })).await?;
+                wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform, "pq": pq::prove(&inner.identity, &conn, "device") })).await?;
                 let reply = wire::read(&mut recv).await?.ok_or("closed")?;
                 Ok::<_, String>((send, recv, reply))
             };
             match tokio::time::timeout(CONNECT_TIMEOUT, hello).await {
-                Ok(Ok((send, recv, reply))) => Ok((conn, send, recv, reply)),
+                Ok(Ok((send, recv, reply))) => match pq::admit(computer.pq_key.as_deref(), computer.pq_kx, &conn, crate::host::proof_of(&conn, "computer", &reply)) {
+                    Ok(admitted) => Ok((conn, send, recv, reply, admitted)),
+                    Err(e) => {
+                        conn.close(CLOSE_INSECURE.into(), b"insecure");
+                        Err(e)
+                    }
+                },
                 Ok(Err(e)) => Err(conn.close_reason().as_ref().and_then(ending).map(str::to_owned).unwrap_or(e)),
                 Err(_) => Err("unreachable".to_owned()),
             }
@@ -330,7 +369,7 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
             }
         };
         match outcome {
-            Ok((conn, _send, mut recv, hello)) => {
+            Ok((conn, _send, mut recv, hello, admitted)) => {
                 backoff = Duration::from_millis(500);
                 offline_since = None;
                 let needs_save = {
@@ -361,6 +400,17 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                             changed = true;
                         }
                         computer.last_seen_at = Some(now);
+                        if (admitted.pin.is_some() && computer.pq_key != admitted.pin) || (admitted.hybrid && !computer.pq_kx) {
+                            computer.pq_key = admitted.pin.clone().or(computer.pq_key);
+                            computer.pq_kx |= admitted.hybrid;
+                            let kept = computer.clone();
+                            if let Err(e) = store.commit(|peers| {
+                                peers.computers.retain(|c| c.id != kept.id);
+                                peers.computers.push(kept);
+                            }) {
+                                eprintln!("stella-p2p: {e}");
+                            }
+                        }
                         store.put_computer(computer);
                         changed
                     } else {
@@ -369,7 +419,9 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                 };
                 let name = hello.get("name").cloned().unwrap_or(Value::Null);
                 let mut last_path = crate::host::path_is_relay(&conn);
-                set_state(&inner, &id, generation, json!({ "state": "online", "name": name, "path": crate::host::path_value(last_path) }), Some(Some(conn.clone())));
+                let kx = pq::group_name(&conn);
+                let proven = admitted.pin.is_some();
+                set_state(&inner, &id, generation, json!({ "state": "online", "name": name, "path": crate::host::path_value(last_path), "kx": kx, "pq": proven }), Some(Some(conn.clone())));
                 if needs_save {
                     let save_inner = inner.clone();
                     tokio::task::spawn_blocking(move || {
@@ -405,7 +457,7 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                             let next_path = list.iter().find(|p| p.is_selected()).map(|p| p.is_relay());
                             if next_path != last_path {
                                 last_path = next_path;
-                                set_state(&inner, &id, generation, json!({ "state": "online", "name": name, "path": crate::host::path_value(last_path) }), None);
+                                set_state(&inner, &id, generation, json!({ "state": "online", "name": name, "path": crate::host::path_value(last_path), "kx": kx, "pq": proven }), None);
                             }
                         }
                         _ = watch.tick() => {

@@ -1,7 +1,10 @@
-//! What a node keeps on disk, in `<dataDir>`: its secret key (`identity.key`, 32 bytes) and who
-//! it trusts (`peers.json`): the devices paired to it and the computers it paired to. Both files
-//! are owner-only and replaced atomically.
+//! What a node keeps on disk, in `<dataDir>`: its secret keys (`identity.key` and
+//! `identity-pq.key`, 32 bytes each), who it trusts (`peers.json`): the devices paired to it and
+//! the computers it paired to, and the post-quantum pins (`pq-ratchet.json`). All are owner-only
+//! and replaced atomically.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -19,6 +22,10 @@ pub struct Device {
     pub paired_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_key: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pq_kx: bool,
 }
 
 /// A computer this device paired to, with where it was last reachable.
@@ -35,6 +42,10 @@ pub struct Computer {
     pub addrs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_key: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pq_kx: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -49,6 +60,9 @@ pub struct Peers {
     pub port: Option<u16>,
     #[serde(default, skip_serializing_if = "NearbyGuard::is_clear")]
     pub nearby_guard: NearbyGuard,
+    /// Pairing mailboxes that have carried a short code's X-Wing key: one that stops is refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rendezvous_pq: Vec<String>,
 }
 
 /// Failed nearby pairings (wrong digits, requests denied or left unanswered), kept across restarts
@@ -70,16 +84,71 @@ impl NearbyGuard {
     }
 }
 
+/// The one-way post-quantum ratchets (crate::pq), also kept apart from `peers.json` in
+/// `pq-ratchet.json`: an older build that rewrites `peers.json` drops fields it doesn't know, and
+/// a ratchet must outlive that. On start the two are merged, never lowered.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Ratchets {
+    #[serde(default)]
+    devices: BTreeMap<String, Pin>,
+    #[serde(default)]
+    computers: BTreeMap<String, Pin>,
+    #[serde(default)]
+    rendezvous: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Pin {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
+    #[serde(default)]
+    kx: bool,
+}
+
+impl Ratchets {
+    fn of(peers: &Peers) -> Ratchets {
+        let pin = |key: &Option<String>, kx: bool| (key.is_some() || kx).then(|| Pin { key: key.clone(), kx });
+        Ratchets {
+            devices: peers.devices.iter().filter_map(|d| Some((d.id.clone(), pin(&d.pq_key, d.pq_kx)?))).collect(),
+            computers: peers.computers.iter().filter_map(|c| Some((c.id.clone(), pin(&c.pq_key, c.pq_kx)?))).collect(),
+            rendezvous: peers.rendezvous_pq.clone(),
+        }
+    }
+
+    fn raise(&self, peers: &mut Peers) {
+        for device in &mut peers.devices {
+            if let Some(pin) = self.devices.get(&device.id) {
+                device.pq_key = pin.key.clone().or(device.pq_key.take());
+                device.pq_kx |= pin.kx;
+            }
+        }
+        for computer in &mut peers.computers {
+            if let Some(pin) = self.computers.get(&computer.id) {
+                computer.pq_key = pin.key.clone().or(computer.pq_key.take());
+                computer.pq_kx |= pin.kx;
+            }
+        }
+        for base in &self.rendezvous {
+            if !peers.rendezvous_pq.contains(base) {
+                peers.rendezvous_pq.push(base.clone());
+            }
+        }
+    }
+}
+
 pub struct Store {
     dir: PathBuf,
     pub peers: Peers,
+    ratchets: RefCell<Ratchets>,
 }
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
     {
         let mut options = fs::OpenOptions::new();
@@ -136,16 +205,39 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Peers::default(),
             Err(e) => return Err(format!("can't read paired devices ({}): {e}", peers_path.display())),
         };
-        Ok((Store { dir: dir.to_owned(), peers }, key))
+        let ratchet_path = dir.join("pq-ratchet.json");
+        let ratchets = match fs::read(&ratchet_path) {
+            Ok(bytes) => serde_json::from_slice::<Ratchets>(&bytes).unwrap_or_else(|e| {
+                let damaged = dir.join(format!("pq-ratchet.json.damaged-{}", now_ms()));
+                let _ = fs::rename(&ratchet_path, &damaged);
+                eprintln!("stella-p2p: pq-ratchet.json was unreadable ({e}); kept as {}", damaged.display());
+                Ratchets::default()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ratchets::default(),
+            Err(e) => return Err(format!("can't read post-quantum pins ({}): {e}", ratchet_path.display())),
+        };
+        let mut peers = peers;
+        ratchets.raise(&mut peers);
+        let store = Store { dir: dir.to_owned(), peers, ratchets: RefCell::new(ratchets) };
+        if Ratchets::of(&store.peers) != *store.ratchets.borrow() {
+            store.save()?;
+        }
+        Ok((store, key))
     }
 
     pub fn save(&self) -> Result<(), String> {
-        Self::write(&self.dir, &self.peers)
+        self.write(&self.peers)
     }
 
-    fn write(dir: &Path, peers: &Peers) -> Result<(), String> {
+    fn write(&self, peers: &Peers) -> Result<(), String> {
+        let ratchets = Ratchets::of(peers);
+        if ratchets != *self.ratchets.borrow() {
+            let bytes = serde_json::to_vec_pretty(&ratchets).map_err(|e| e.to_string())?;
+            write_private(&self.dir.join("pq-ratchet.json"), &bytes).map_err(|e| format!("can't save post-quantum pins: {e}"))?;
+            *self.ratchets.borrow_mut() = ratchets;
+        }
         let bytes = serde_json::to_vec_pretty(peers).map_err(|e| e.to_string())?;
-        write_private(&dir.join("peers.json"), &bytes).map_err(|e| format!("can't save paired devices: {e}"))
+        write_private(&self.dir.join("peers.json"), &bytes).map_err(|e| format!("can't save paired devices: {e}"))
     }
 
     /// Changes who is trusted durably first: the change is made to a copy, the copy replaces
@@ -155,7 +247,7 @@ impl Store {
     pub fn commit<T>(&mut self, change: impl FnOnce(&mut Peers) -> T) -> Result<T, String> {
         let mut next = self.peers.clone();
         let out = change(&mut next);
-        Self::write(&self.dir, &next)?;
+        self.write(&next)?;
         self.peers = next;
         Ok(out)
     }

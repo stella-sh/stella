@@ -20,7 +20,7 @@ use tokio_stream::StreamExt;
 
 use crate::pake::{self, Exchange};
 use crate::store::{NearbyGuard, now_ms};
-use crate::{Inner, PAIR_ALPN, client, host, lock, wire};
+use crate::{Inner, PAIR_ALPN, client, host, lock, pq, wire};
 
 /// Wrong digits (and requests denied or left unanswered) a computer takes before it stops taking
 /// nearby requests for a while; each pause is twice the last, up to `MAX_PAUSE`.
@@ -188,6 +188,14 @@ pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStr
     if !from_own_network(&inner, &conn).await {
         return refuse(conn, send, json!({ "ok": false, "error": "not_local" })).await;
     }
+    let admitted = match host::admit_pairing(&inner, &conn, host::proof_of(&conn, "device", &hello)) {
+        Ok(admitted) => admitted,
+        Err(e) => return refuse(conn, send, json!({ "ok": false, "error": e })).await,
+    };
+    let bound = match admitted.pin.as_deref().map(|device_pin| pq::nearby_binding(&conn, device_pin, inner.identity.pin())).transpose() {
+        Ok(bound) => bound,
+        Err(e) => return refuse(conn, send, json!({ "ok": false, "error": e })).await,
+    };
     let request = inner.next_rid.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (decide, mut decisions) = mpsc::unbounded_channel();
     let busy = {
@@ -218,19 +226,28 @@ pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStr
             let code = pake::six_digits();
             (inner.emit)(json!({ "kind": "pairing", "state": "confirm", "request": request, "code": code, "device": asker }));
             let guesses = async {
-                wire::write(&mut send, &json!({ "t": "code" })).await?;
+                wire::write(&mut send, &json!({ "t": "code", "pq": pq::prove(&inner.identity, &conn, "computer") })).await?;
                 let (id_device, id_computer) = ids(device, inner.endpoint.id());
                 loop {
                     let Some(frame) = wire::read(&mut recv).await? else { return Ok("cancelled") };
                     let theirs = unb64(&frame, "msg");
                     let (exchange, ours) = Exchange::start(false, code.as_bytes(), &id_device, &id_computer);
                     let keys = exchange.finish(&theirs)?;
-                    wire::write(&mut send, &json!({ "t": "spake", "msg": b64(&ours), "confirm": b64(&keys.confirm("computer")) })).await?;
+                    let confirm = match &bound {
+                        Some(bound) => keys.confirm_bound("computer", bound),
+                        None => keys.confirm("computer"),
+                    };
+                    wire::write(&mut send, &json!({ "t": "spake", "msg": b64(&ours), "confirm": b64(&confirm) })).await?;
                     let Some(answer) = wire::read(&mut recv).await? else { return Ok("cancelled") };
-                    if answer.get("t").and_then(|t| t.as_str()) == Some("confirm") && keys.check("device", &unb64(&answer, "proof")) {
+                    let proof = unb64(&answer, "proof");
+                    let matched = match &bound {
+                        Some(bound) => keys.check_bound("device", bound, &proof),
+                        None => keys.check("device", &proof),
+                    };
+                    if answer.get("t").and_then(|t| t.as_str()) == Some("confirm") && matched {
                         succeeded(&inner);
                         // `accepted` now; `paired` once it connects as a paired device (host::keep_device).
-                        host::keep_device(&inner, &device.to_string(), &hello)?;
+                        host::keep_device(&inner, &device.to_string(), &hello, &admitted)?;
                         let name = lock(&inner.name).clone();
                         wire::write(&mut send, &json!({ "ok": true, "name": name, "platform": inner.platform })).await?;
                         let _ = send.finish();
@@ -471,7 +488,7 @@ pub async fn ask(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
         let conn = tokio::time::timeout(Duration::from_secs(10), inner.endpoint.connect(addr.clone(), PAIR_ALPN)).await.map_err(|_| reach())?.map_err(|_| reach())?;
         let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
         let name = lock(&inner.name).clone();
-        wire::write(&mut send, &json!({ "v": 1, "mode": "nearby", "name": name, "platform": inner.platform })).await?;
+        wire::write(&mut send, &json!({ "v": 1, "mode": "nearby", "name": name, "platform": inner.platform, "pq": pq::prove(&inner.identity, &conn, "device") })).await?;
         let reply = match tokio::time::timeout(ALLOW_TTL + Duration::from_secs(10), wire::read(&mut recv)).await {
             Err(_) => return Err("The computer didn't answer.".to_owned()),
             Ok(Ok(Some(reply))) => reply,
@@ -484,7 +501,15 @@ pub async fn ask(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
             conn.close(0u32.into(), b"bye");
             return Err(refusal(&reply));
         }
-        Ok((conn, send, recv))
+        let computer_pin = match host::proof_of(&conn, "computer", &reply) {
+            Some(Ok(pin)) if pq::hybrid(&conn) => Some(pin),
+            Some(_) => {
+                conn.close(crate::CLOSE_INSECURE.into(), b"insecure");
+                return Err("Couldn't confirm that computer's identity. Ask it again.".to_owned());
+            }
+            None => None,
+        };
+        Ok((conn, send, recv, computer_pin))
     };
     // The map's sender is the only other one: removing it (cancel, or a newer ask) ends `cancelled`.
     drop(tx);
@@ -493,8 +518,8 @@ pub async fn ask(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
         _ = cancelled => Err("Cancelled.".to_owned()),
     };
     match outcome {
-        Ok((conn, send, recv)) => {
-            tokio::spawn(answer_digits(inner.clone(), computer, addr, conn, send, recv, rx));
+        Ok((conn, send, recv, computer_pin)) => {
+            tokio::spawn(answer_digits(inner.clone(), computer, addr, conn, send, recv, rx, computer_pin));
             Ok(json!({ "state": "code" }))
         }
         Err(e) => {
@@ -523,6 +548,7 @@ pub fn cancel(inner: &Inner, id: &str) {
     lock(&inner.asking).remove(id);
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn answer_digits(
     inner: Arc<Inner>,
     computer: EndpointId,
@@ -531,8 +557,11 @@ async fn answer_digits(
     mut send: SendStream,
     mut recv: RecvStream,
     mut codes: mpsc::Receiver<(String, oneshot::Sender<Result<Value, String>>)>,
+    computer_pin: Option<String>,
 ) {
     let id = computer.to_string();
+    let bound = computer_pin.as_deref().and_then(|pin| pq::nearby_binding(&conn, inner.identity.pin(), pin).ok());
+    let hybrid = pq::hybrid(&conn);
     let (id_device, id_computer) = ids(inner.endpoint.id(), computer);
     let ended = |reason: &str| json!({ "kind": "nearby", "id": id, "state": "ended", "reason": reason });
     let reason = loop {
@@ -549,8 +578,16 @@ async fn answer_digits(
             wire::write(&mut send, &json!({ "t": "spake", "msg": b64(&ours) })).await?;
             let theirs = wire::read(&mut recv).await?.ok_or("closed")?;
             let keys = exchange.finish(&unb64(&theirs, "msg"))?;
-            if keys.check("computer", &unb64(&theirs, "confirm")) {
-                wire::write(&mut send, &json!({ "t": "confirm", "proof": b64(&keys.confirm("device")) })).await?;
+            let matched = match &bound {
+                Some(bound) => keys.check_bound("computer", bound, &unb64(&theirs, "confirm")),
+                None => computer_pin.is_none() && keys.check("computer", &unb64(&theirs, "confirm")),
+            };
+            if matched {
+                let proof = match &bound {
+                    Some(bound) => keys.confirm_bound("device", bound),
+                    None => keys.confirm("device"),
+                };
+                wire::write(&mut send, &json!({ "t": "confirm", "proof": b64(&proof) })).await?;
                 let done = wire::read(&mut recv).await?.ok_or("closed")?;
                 return Ok::<_, String>(Ok(done));
             }
@@ -563,7 +600,7 @@ async fn answer_digits(
                 conn.close(0u32.into(), b"paired");
                 let relay = addr.relay_urls().next().map(|u| u.to_string());
                 let addrs = addr.ip_addrs().map(|a| a.to_string()).collect();
-                let _ = reply.send(client::saved(&inner, computer, &done, relay, addrs));
+                let _ = reply.send(client::saved(&inner, computer, &done, relay, addrs, pq::Admitted { pin: computer_pin.clone(), hybrid }));
                 break "paired";
             }
             Ok(Ok(Err(left))) if left > 0 => {

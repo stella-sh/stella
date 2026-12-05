@@ -36,6 +36,7 @@ mod local;
 mod nearby;
 pub mod pairing;
 pub mod pake;
+pub mod pq;
 mod short;
 pub mod store;
 mod wire;
@@ -63,6 +64,7 @@ pub const PAIR_ALPN: &[u8] = b"stella/pair/1";
 pub const CLOSE_NOT_PAIRED: u32 = 403;
 pub const CLOSE_REVOKED: u32 = 4001;
 pub const CLOSE_REPLACED: u32 = 4002;
+pub const CLOSE_INSECURE: u32 = 4005;
 
 pub type Emit = Arc<dyn Fn(Value) + Send + Sync>;
 
@@ -165,6 +167,7 @@ pub(crate) struct Inner {
     enrolling: Mutex<HashMap<String, std::time::Instant>>,
     /// The pairing dialog the live offer belongs to (`pairing.* {owner}`).
     offer_owner: Mutex<OfferOwner>,
+    identity: pq::Identity,
 }
 
 /// The newest pairing dialog to claim the offer, and the newest one that closed.
@@ -233,6 +236,7 @@ async fn bind(config: &Config, key: SecretKey, port: u16, local: &local::LocalLo
         }
     };
     builder = builder
+        .crypto_provider(pq::provider())
         .secret_key(key)
         .alpns(vec![ALPN.to_vec(), PAIR_ALPN.to_vec()])
         .transport_config(transport_config());
@@ -260,6 +264,7 @@ impl Node {
             .build()
             .map_err(|e| format!("can't start the device link: {e}"))?;
         let (store, key) = store::Store::open(&config.data_dir)?;
+        let identity = pq::Identity::load(&config.data_dir, &key)?;
         let port = config.port.or(store.peers.port).unwrap_or(0);
         let local = local::LocalLookup::default();
         let endpoint = runtime.block_on(async {
@@ -296,6 +301,7 @@ impl Node {
             next_link: AtomicU64::new(1),
             enrolling: Mutex::new(HashMap::new()),
             offer_owner: Mutex::new(OfferOwner::default()),
+            identity,
         });
         let bound = inner.endpoint.bound_sockets().into_iter().find(|a| a.is_ipv4()).map(|a| a.port());
         {
