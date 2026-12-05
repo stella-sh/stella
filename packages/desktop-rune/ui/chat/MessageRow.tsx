@@ -960,7 +960,7 @@ export const AssistantMessageRow = memo(
               ) : (
               <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={widgets ? "full" : "fit"} maxW={surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
                 <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
+                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
                   {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                   {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                 </ChatTextColor.Provider>
