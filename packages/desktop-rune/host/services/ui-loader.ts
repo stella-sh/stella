@@ -14,6 +14,7 @@ import { createUiRegistry, type SwapResult, type UiRegistry } from "./ui-registr
 import { installReadyLazy } from "./ui-ready";
 import { shareHostModules } from "./host-modules";
 import { DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
+import { createOxcBuilder, uiTranspiler } from "./ui-modules-oxc";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
@@ -45,7 +46,8 @@ export function createUiLoader(options: UiLoaderOptions) {
   const recycleAfter = options.recycleAfter ?? 100;
   const recycleAboveMb = options.recycleAboveMb ?? 400;
   const envModules = process.env.STELLA_RUNE_UI_MODULES;
-  const modulesFrom = envModules === "0" ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
+  const oxc = uiTranspiler() === "oxc" ? createOxcBuilder() : null;
+  const modulesFrom = oxc ? "boot" : envModules === "0" ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
   const bootModules = modulesFrom === "boot";
   const bundleNext = () => modulesFrom === "never" || (modulesFrom === "swap" && loads <= 1 && !registry);
   const hostRequire = createRequire(options.requireFrom ?? options.entry);
@@ -54,7 +56,7 @@ export function createUiLoader(options: UiLoaderOptions) {
   let nextId = 0;
   let child: Child | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
-  let synced: { child: Child; token: string } | null = null;
+  let synced: { child: Child | null; token: string } | null = null;
   let lastInputs: string[] = [];
 
   const spawnChild = (onGone: (c: Child) => void = (c) => { if (child === c) child = null; }): Child => {
@@ -146,7 +148,26 @@ export function createUiLoader(options: UiLoaderOptions) {
     cacheTimer.unref();
   };
 
-  const build = async (): Promise<{ code: string; modules?: ModulesBuild; builder: Child }> => {
+  const buildOxc = async (builder: NonNullable<typeof oxc>): Promise<{ code: string; modules?: ModulesBuild; builder: Child | null }> => {
+    cancelCache();
+    const current = startFresh ? null : registry;
+    const request = current
+      ? { ...current.have(), syncToken: synced?.token ?? null }
+      : { have: {}, deps: null };
+    let modules: ModulesBuild;
+    try {
+      modules = await builder.build({ entry: options.entry, tsconfig: options.tsconfig, external: options.external }, request);
+    } catch (error) {
+      synced = null;
+      throw error;
+    }
+    if (modules.inputs.length > 0) lastInputs = modules.inputs;
+    if (options.bootCache && lastInputs.length > 0) scheduleCache(lastInputs);
+    return { code: "", modules, builder: null };
+  };
+
+  const build = async (): Promise<{ code: string; modules?: ModulesBuild; builder: Child | null }> => {
+    if (oxc) return buildOxc(oxc);
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     cancelCache();
     const c = (child ??= spawnChild());
@@ -280,7 +301,7 @@ export function createUiLoader(options: UiLoaderOptions) {
     }, options.settleMs ?? 2000);
     settleTimer.unref();
   };
-  process.once("exit", () => { child?.proc.kill(); cacheChild?.proc.kill(); });
+  process.once("exit", () => { child?.proc.kill(); cacheChild?.proc.kill(); oxc?.dispose(); });
 
   return {
     warm() {
@@ -338,7 +359,7 @@ export function createUiLoader(options: UiLoaderOptions) {
             synced = null;
             throw error;
           }
-          synced = modules.syncToken && child === builder ? { child: builder, token: modules.syncToken } : null;
+          synced = modules.syncToken && (oxc || child === builder) ? { child: builder, token: modules.syncToken } : null;
           replaceBundle();
           settle();
           return value;
@@ -396,6 +417,7 @@ export function createUiLoader(options: UiLoaderOptions) {
     dispose() {
       if (idleTimer) clearTimeout(idleTimer);
       cancelCache();
+      oxc?.dispose();
       if (child) retire(child);
     },
   };
