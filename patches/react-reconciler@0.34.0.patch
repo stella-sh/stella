@@ -1,0 +1,143 @@
+diff --git a/cjs/react-reconciler.development.js b/cjs/react-reconciler.development.js
+index bf1f625b6872f9e7647dea747c9df012e2e30533..4dd2804e9cef9366456b53422db8887e53f576a7 100644
+--- a/cjs/react-reconciler.development.js
++++ b/cjs/react-reconciler.development.js
+@@ -9258,6 +9258,24 @@
+       );
+       return workInProgress.child;
+     }
++    function markContextPropagatedIfUnchanged(workInProgress) {
++      for (var parent = workInProgress, inside = !1; null !== parent; ) {
++        if (!inside)
++          if (0 !== (parent.flags & 524288)) inside = !0;
++          else if (0 !== (parent.flags & 262144)) break;
++        if (10 === parent.tag) {
++          var previous = parent.alternate;
++          if (null === previous) return;
++          previous = previous.memoizedProps;
++          if (null !== previous && !objectIs(parent.pendingProps.value, previous.value)) return;
++        } else if (parent === hostTransitionProviderCursor.current) {
++          previous = parent.alternate;
++          if (null === previous || previous.memoizedState.memoizedState !== parent.memoizedState.memoizedState) return;
++        }
++        parent = parent.return;
++      }
++      workInProgress.flags |= 262144;
++    }
+     function bailoutOnAlreadyFinishedWork(
+       current,
+       workInProgress,
+@@ -9269,16 +9287,12 @@
+       if (0 === (renderLanes & workInProgress.childLanes))
+         if (null !== current) {
+           if (
+-            (propagateParentContextChanges(
+-              current,
+-              workInProgress,
+-              renderLanes,
+-              !1
+-            ),
++            (propagateParentContextChanges(current, workInProgress, renderLanes, !1),
+             0 === (renderLanes & workInProgress.childLanes))
+           )
+             return null;
+         } else return null;
++      else null !== current && markContextPropagatedIfUnchanged(workInProgress);
+       if (null !== current && workInProgress.child !== current.child)
+         throw Error("Resuming work not yet implemented.");
+       if (null !== workInProgress.child) {
+diff --git a/cjs/react-reconciler.production.js b/cjs/react-reconciler.production.js
+index f0ec175577b071a676ca90e07e9911400b17d4c0..91597feffc7ed78f9b5cdb72cc8364d00bb92fb5 100644
+--- a/cjs/react-reconciler.production.js
++++ b/cjs/react-reconciler.production.js
+@@ -5380,22 +5380,36 @@ module.exports = function ($$$config) {
+     reconcileChildren(current, workInProgress, newProps.children, renderLanes);
+     return workInProgress.child;
+   }
++  function markContextPropagatedIfUnchanged(workInProgress) {
++    for (var parent = workInProgress, inside = !1; null !== parent; ) {
++      if (!inside)
++        if (0 !== (parent.flags & 524288)) inside = !0;
++        else if (0 !== (parent.flags & 262144)) break;
++      if (10 === parent.tag) {
++        var previous = parent.alternate;
++        if (null === previous) return;
++        previous = previous.memoizedProps;
++        if (null !== previous && !objectIs(parent.pendingProps.value, previous.value)) return;
++      } else if (parent === hostTransitionProviderCursor.current) {
++        previous = parent.alternate;
++        if (null === previous || previous.memoizedState.memoizedState !== parent.memoizedState.memoizedState) return;
++      }
++      parent = parent.return;
++    }
++    workInProgress.flags |= 262144;
++  }
+   function bailoutOnAlreadyFinishedWork(current, workInProgress, renderLanes) {
+     null !== current && (workInProgress.dependencies = current.dependencies);
+     workInProgressRootSkippedLanes |= workInProgress.lanes;
+     if (0 === (renderLanes & workInProgress.childLanes))
+       if (null !== current) {
+         if (
+-          (propagateParentContextChanges(
+-            current,
+-            workInProgress,
+-            renderLanes,
+-            !1
+-          ),
++          (propagateParentContextChanges(current, workInProgress, renderLanes, !1),
+           0 === (renderLanes & workInProgress.childLanes))
+         )
+           return null;
+       } else return null;
++    else null !== current && markContextPropagatedIfUnchanged(workInProgress);
+     if (null !== current && workInProgress.child !== current.child)
+       throw Error(formatProdErrorMessage(153));
+     if (null !== workInProgress.child) {
+diff --git a/cjs/react-reconciler.profiling.js b/cjs/react-reconciler.profiling.js
+index 328e8964c03e8efe9aded3fc12f0fd5a2cc6969b..9dd9ab95f5e7f4a8acffefb6b1293eae750e1dd2 100644
+--- a/cjs/react-reconciler.profiling.js
++++ b/cjs/react-reconciler.profiling.js
+@@ -5809,6 +5809,24 @@ module.exports = function ($$$config) {
+     reconcileChildren(current, workInProgress, newProps.children, renderLanes);
+     return workInProgress.child;
+   }
++  function markContextPropagatedIfUnchanged(workInProgress) {
++    for (var parent = workInProgress, inside = !1; null !== parent; ) {
++      if (!inside)
++        if (0 !== (parent.flags & 524288)) inside = !0;
++        else if (0 !== (parent.flags & 262144)) break;
++      if (10 === parent.tag) {
++        var previous = parent.alternate;
++        if (null === previous) return;
++        previous = previous.memoizedProps;
++        if (null !== previous && !objectIs(parent.pendingProps.value, previous.value)) return;
++      } else if (parent === hostTransitionProviderCursor.current) {
++        previous = parent.alternate;
++        if (null === previous || previous.memoizedState.memoizedState !== parent.memoizedState.memoizedState) return;
++      }
++      parent = parent.return;
++    }
++    workInProgress.flags |= 262144;
++  }
+   function bailoutOnAlreadyFinishedWork(current, workInProgress, renderLanes) {
+     null !== current && (workInProgress.dependencies = current.dependencies);
+     profilerStartTime = -1;
+@@ -5816,16 +5834,12 @@ module.exports = function ($$$config) {
+     if (0 === (renderLanes & workInProgress.childLanes))
+       if (null !== current) {
+         if (
+-          (propagateParentContextChanges(
+-            current,
+-            workInProgress,
+-            renderLanes,
+-            !1
+-          ),
++          (propagateParentContextChanges(current, workInProgress, renderLanes, !1),
+           0 === (renderLanes & workInProgress.childLanes))
+         )
+           return null;
+       } else return null;
++    else null !== current && markContextPropagatedIfUnchanged(workInProgress);
+     if (null !== current && workInProgress.child !== current.child)
+       throw Error(formatProdErrorMessage(153));
+     if (null !== workInProgress.child) {
