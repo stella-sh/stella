@@ -1,10 +1,10 @@
-import type { SavedValueCalls, SavedValuesState } from "@stella/contracts/backend/saved-values";
+import { SAVED_VALUES_HYBRID_CAPABILITY, type SavedValueCalls, type SavedValuesState } from "@stella/contracts/backend/saved-values";
 import {
   SAVED_VALUES_MAX_DEVICES,
   SAVED_VALUES_MAX_RECORDS,
   SAVED_VALUE_DEVICE_KINDS,
   SAVED_VALUE_HYBRID_SEAL_ALGORITHM,
-  SAVED_VALUE_MAX_PAYLOAD_BYTES,
+  SAVED_VALUE_MAX_ENVELOPE_BYTES,
   SAVED_VALUE_SEAL_ALGORITHM,
   type SavedValueDevice,
   type SavedValueHead,
@@ -74,7 +74,7 @@ const XWING_PUBLIC_KEY_CHARS = 1622;
 const XWING_ENCAPSULATION_CHARS = 1494;
 const HYBRID_SIGNATURE_CHARS = 3312;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
-const MAX_SEAL_CHARS = Math.ceil((SAVED_VALUE_MAX_PAYLOAD_BYTES + 64) * 4 / 3) + 256;
+const MAX_SEAL_CHARS = Math.ceil((SAVED_VALUE_MAX_ENVELOPE_BYTES + 64) * 4 / 3) + 256;
 const RELEASE_TIMEOUT_NOTE = "No computer answered in time.";
 
 type DeviceRow = {
@@ -163,6 +163,7 @@ const readState = (db: OwnerDbReader, nowOf: () => number): SavedValuesState => 
     .map(headOf);
   db.memory?.set(RECORD_COUNT_CACHE_KEY, records.length);
   return {
+    hybrid: SAVED_VALUES_HYBRID_CAPABILITY,
     roster: readRoster(db),
     joins: readJoins(db, nowOf),
     devices: db
@@ -220,20 +221,22 @@ const parseSealed = (value: unknown): Record<string, SavedValueSeal> => {
   return value as Record<string, SavedValueSeal>;
 };
 
-const dropSealsFor = (ctx: OwnerContext, deviceId: string) => {
+const dropSealsFor = (ctx: OwnerContext, deviceId: string, only: "all" | "hybrid") => {
   const rows = ctx.db.all<RecordRow>(
     "SELECT * FROM saved_value_records WHERE deleted = 0 AND recipients LIKE ?",
     `%${JSON.stringify(deviceId)}%`,
   );
   for (const row of rows) {
-    const recipients = (JSON.parse(row.recipients) as string[]).filter((id) => id !== deviceId);
     let sealed: Record<string, SavedValueSeal> = {};
     try {
       sealed = row.sealed ? (JSON.parse(row.sealed) as Record<string, SavedValueSeal>) : {};
     } catch {
       sealed = {};
     }
+    const held = sealed[deviceId];
+    if (only === "hybrid" && held && held.algorithm !== SAVED_VALUE_HYBRID_SEAL_ALGORITHM) continue;
     delete sealed[deviceId];
+    const recipients = (JSON.parse(row.recipients) as string[]).filter((id) => id !== deviceId);
     ctx.db.run(
       "UPDATE saved_value_records SET recipients = ?, sealed = ? WHERE id = ?",
       JSON.stringify(recipients),
@@ -263,8 +266,10 @@ const putDevice = (
   if (known?.hybrid_public_key && hybridPublicKey === null) {
     throw new RpcError("FORBIDDEN", "This device has a post-quantum key, so it can't go back to one without it.");
   }
-  if (known && (known.public_key !== args.publicKey || known.hybrid_public_key !== hybridPublicKey)) {
-    dropSealsFor(ctx, args.deviceId);
+  if (known && known.public_key !== args.publicKey) {
+    dropSealsFor(ctx, args.deviceId, "all");
+  } else if (known?.hybrid_public_key && known.hybrid_public_key !== hybridPublicKey) {
+    dropSealsFor(ctx, args.deviceId, "hybrid");
   }
   const existing = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM saved_value_devices WHERE device_id != ?", args.deviceId);
   if ((existing?.n ?? 0) >= SAVED_VALUES_MAX_DEVICES) {
@@ -421,14 +426,14 @@ const writeEntry = (ctx: OwnerContext, entry: SavedValuesRosterEntry) => {
 
 const afterEntry = (ctx: OwnerContext, entry: SavedValuesRosterEntry) => {
   if (entry.op === "remove") {
-    dropSealsFor(ctx, entry.target);
+    dropSealsFor(ctx, entry.target, "all");
     ctx.db.run("DELETE FROM saved_value_devices WHERE device_id = ?", entry.target);
   } else if (entry.op === "add") {
     const card = ctx.db.one<{ public_key: string }>(
       "SELECT public_key FROM saved_value_devices WHERE device_id = ?",
       entry.device.deviceId,
     );
-    if (card && card.public_key !== entry.device.sealKey) dropSealsFor(ctx, entry.device.deviceId);
+    if (card && card.public_key !== entry.device.sealKey) dropSealsFor(ctx, entry.device.deviceId, "all");
   }
 };
 

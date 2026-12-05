@@ -306,6 +306,9 @@ export const checkRoster = (
       if (wentHybrid.has(device.deviceId) && !memberIsHybrid(device)) {
         return invalid(`entry ${index} lists a post-quantum device without its post-quantum keys`);
       }
+      if (wentHybrid.has(device.deviceId) && !memberIsHybrid(signer)) {
+        return invalid(`entry ${index} changes a post-quantum device without a post-quantum signature`);
+      }
       members.set(device.deviceId, { ...device, addedAt: entry.at, addedBy: entry.by });
       removed.delete(device.deviceId);
       if (memberIsHybrid(device)) wentHybrid.add(device.deviceId);

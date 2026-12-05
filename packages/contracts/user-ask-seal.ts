@@ -35,9 +35,11 @@ import {
  *   x25519-hkdf-sha256-aes-256-gcm-v1: X25519 to the ask's publicKey; `clientPublicKey` is the
  *     sender's ephemeral key. Only for asks that offer no hybrid key.
  *
- * A sealer that has once seen a hybrid key from a peer (the asking device) refuses to seal for that
- * peer without one again. The phone, the web and desktop seal; desktop main and the cloud executor
- * hold the recipient key and open. Every side runs this one module.
+ * A sealer that has once seen a hybrid key from a device on a server refuses to seal for that device
+ * there without one again. The pin catches a key that lost its hybrid half on the way (an old relay or
+ * client); it is not an authentication of the ask: the relay names the asking device and hands over its
+ * keys. Asks from the cloud executor are not pinned. The phone, the web and desktop seal; desktop main
+ * and the cloud executor hold the recipient key and open. Every side runs this one module.
  */
 
 export type UserAskRecipientSecret = Readonly<{
@@ -48,10 +50,24 @@ export type UserAskRecipientSecret = Readonly<{
 
 export type RandomBytes = (length: number) => Uint8Array;
 
+/** `has` throws when the pins can't be read; `add` returns only once the pin is durably stored. */
 export type UserAskHybridPeers = Readonly<{
   has: (peer: string) => boolean;
   add: (peer: string) => void;
 }>;
+
+export type HybridPinPurpose = "user-ask" | "browser-transfer";
+
+export const hybridPinKey = (args: { server: string; peer: string; purpose: HybridPinPurpose }): string =>
+  `stella.pq.seen.v1.${bytesToHex(sha256(new TextEncoder().encode(`${args.server}\u0000${args.purpose}\u0000${args.peer}`))).slice(0, 40)}`;
+
+export const hybridPinServer = (backendUrl: string): string => {
+  try {
+    return new URL(backendUrl).origin;
+  } catch {
+    return backendUrl;
+  }
+};
 
 export class UserAskSealDowngradeError extends Error {
   constructor() {
