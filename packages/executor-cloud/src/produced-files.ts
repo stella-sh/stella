@@ -252,7 +252,6 @@ export type ProducedFileDelivery = {
   skipped: Array<{ path: string; reason: string }>;
   renamed: Array<{ from: string; to: string; reason: string }>;
   replaced: Array<{ path: string; reason: string }>;
-  /** Files whose save request failed (no answer, or an error), so a later try can still save them. */
   failed: string[];
 };
 

@@ -94,7 +94,6 @@ export const attachedToolClientPaths = (
 const roundTrip = (socketPath: string, frame: unknown): Promise<unknown> =>
   new Promise((resolve, reject) => {
     let buffered = "";
-    // A character can be split between chunks: decode across them, never each on its own.
     const decoder = new StringDecoder("utf8");
     let settled = false;
     const finish = (outcome: () => void): void => {

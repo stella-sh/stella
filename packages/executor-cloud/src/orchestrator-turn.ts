@@ -168,10 +168,6 @@ export class OrchestratorEventLane {
     return run;
   }
 
-  /**
-   * Drains any pending events without issuing a separate HTTP flush, handing
-   * them to `task` to piggyback on the same broker request (e.g. a tool call).
-   */
   enqueueWithPendingBatch<T>(
     task: (batch?: CloudOrchestratorEventBatch) => Promise<T>,
   ): Promise<T> {
@@ -566,7 +562,6 @@ export const toolResultFromOrchestrator = (
         : [],
     )
     .join("\n");
-  // A failure's pictures (what a broken view showed) come back with its error, as a success's do.
   const images: AuthorizedToolImage[] = content.flatMap((block) =>
     block?.type === "image" &&
     typeof block.data === "string" &&
@@ -736,8 +731,6 @@ export const runOrchestratorTurn = async (args: {
     }
   };
 
-  // Start opening the Claude keeper immediately in parallel with MCP host,
-  // inbox, and sandbox setup so a fresh keeper boot never sits on the critical path.
   const keeperClientPromise =
     args.inbox && !spec.compact
       ? openClaudeKeeper(input.threadId).catch(() => undefined)

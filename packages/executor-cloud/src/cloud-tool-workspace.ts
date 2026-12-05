@@ -80,17 +80,10 @@ export const resolveOfficeBinPath = (): string | undefined => {
 };
 
 export type TurnDrive = {
-  /** The turn's note on the drive folder. */
   notice: string;
   view: { link: DriveViewLink; root: string };
 };
 
-/**
- * Readies the user's drive for a task's turn: attaches to the whole-Drive view (drive-view.ts) the container mounted at
- * boot, downloading nothing. Only a confirmed absent view answers CLOUD_DRIVE_VIEW_MISSING_ERROR (an empty drive folder
- * would pass for an empty Drive; the backend moves the thread to a fresh sandbox on it); a daemon that does not answer
- * fails the turn with a retryable error.
- */
 export const prepareTurnDrive = async (options: {
   turnId: string;
   workspaceRoot: string;
@@ -106,7 +99,6 @@ export const prepareTurnDrive = async (options: {
   });
   markTurnStep("toolFilesystemPrepared");
   const link = await attachDriveView(options.post, options.turnId);
-  // The view is mounted but its daemon did not answer: a retry may reach it, and the thread stays on this sandbox.
   if (!link) throw new Error("The Drive in this task's cloud sandbox did not answer, so the task did not run. Try again.");
   try {
     const [journal, pending] = await Promise.all([

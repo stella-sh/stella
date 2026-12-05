@@ -1,8 +1,3 @@
-// A computer's own models, for when no one is signed in: the account's `engines.*` and `providers.*`
-// (`@stella/contracts/backend/engines`, `providers`) over the computer's preferences, sign-ins and
-// runtime catalog, so a device's model picker in one of its chats shows what that computer can run
-// and sets the model it runs. Sign-ins themselves stay on the computer: a device sees which engines
-// and providers it is signed in to, never their credentials, and can't connect or remove any.
 import { isLegacyCloudExecution, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { EngineConnection, EngineSettings } from "@stella/contracts/backend/engines";
 import { isAccountProviderId, isComputerOnlyProviderId, type AccountProvider, type ProviderModel, type ProviderSettings } from "@stella/contracts/backend/providers";
@@ -13,26 +8,17 @@ import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { CoreDomain, OwnerDbReader } from "../core.js";
 
-/** What this computer can run beyond Stella's own models, as its host last found it. */
 export type LocalModelOffer = {
-  /** Signed in to Claude Code here. */
   claudeCode: boolean;
-  /** Signed in to a ChatGPT plan here. */
   chatGpt: boolean;
-  /** Its providers with a key or sign-in here (or none needed), besides the engines' own. */
-  /** `last4` names an API key as the account does, by its last four characters; the key never leaves. */
   providers: Array<{ id: string; method: "api_key" | "oauth"; last4?: string }>;
 };
 
 export type EngineModel = { id: string; name: string; description?: string };
 
-/** The computer's models, as its host reads and changes them. */
 export type LocalEngineSource = {
-  /** Applies a choice to the computer's preferences; returns the choice they hold now. */
   setExecution(execution: CloudExecutionSelection): CloudExecutionSelection | null;
-  /** The models an engine offers on this computer (Claude Code's, or its ChatGPT plan's). */
   engineModels(provider: "chatgpt" | "anthropic"): Promise<EngineModel[]>;
-  /** One provider's models in this computer's catalog. */
   providerModels(provider: string): Promise<ProviderModel[]>;
 };
 
@@ -49,7 +35,6 @@ const offerOf = (db: OwnerDbReader): { offer: LocalModelOffer; updatedAt: number
   return row ? { offer: JSON.parse(row.offer) as LocalModelOffer, updatedAt: row.updated_at } : { offer: NO_OFFER, updatedAt: 0 };
 };
 
-/** The engines this computer is signed in to, as the account names a connection; it is their one place. */
 const connectionsOf = (offer: LocalModelOffer, updatedAt: number): EngineConnection[] => [
   ...(offer.claudeCode
     ? [{ provider: "anthropic" as const, accountId: "local", label: "Claude Code", active: true, places: [{ kind: "device" as const, deviceId: "local", isDefault: true, active: true, updatedAt }], updatedAt }]
@@ -179,12 +164,10 @@ export const createLocalEngines = (source: LocalEngineSource): CoreDomain => ({
     },
   },
   internal: {
-    /** The computer's own preferences changed (its pickers, or a turn): the model they hold now. */
     "engines.observe": (ctx, args) => {
       record(ctx.db, (args as { selection?: CloudExecutionSelection | null }).selection ?? null, ctx.now);
       return null;
     },
-    /** The host found what this computer can run (at start, and when its sign-ins or catalog change). */
     "engines.observeOffer": (ctx, args) => {
       const json = JSON.stringify((args as { offer: LocalModelOffer }).offer);
       const row = ctx.db.one<OfferRow>("SELECT offer, updated_at FROM local_model_offer WHERE id = 1");

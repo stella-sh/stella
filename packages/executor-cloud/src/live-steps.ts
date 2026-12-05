@@ -4,7 +4,6 @@ import * as Fiber from "effect/Fiber";
 
 import { CLOUD_STEPS_PATH, stepKey, type CloudStepsRequest } from "./cloud-activity-protocol.js";
 
-/** Quiet after the last stream event before the settled steps are posted, and the longest a step waits regardless. */
 const SETTLE_MS = 2_000;
 const MAX_WAIT_MS = 10_000;
 const BATCH_BYTES = 1024 * 1024;
@@ -16,11 +15,6 @@ const scheduleTimer = (ms: number, onFire: () => void): (() => void) => {
   };
 };
 
-/**
- * Posts a cloud task's steps to its log in Stella's cloud as they settle during the turn, so its thread reads live and a
- * stopped turn keeps what it did. The turn's own history (and its log's record of the whole turn) is still written once
- * the turn's state is saved; the log keeps the first copy of each step.
- */
 export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<Response>, threadId: string) => {
   let read: ((options: { openCall?: boolean }) => AgentMessage[]) | undefined;
   let cancelTimer: (() => void) | undefined;
@@ -29,14 +23,12 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
   let closed = false;
   const sent = new Set<string>();
 
-  /** `quiet`: the stream has been still for a while, so a last answer's tool calls are all in. */
   const flush = (quiet: boolean): Promise<void> => {
     cancelTimer?.();
     cancelTimer = undefined;
     waitingSince = undefined;
     chain = chain
       .then(async () => {
-        // Keyed as the broker keys it in the log, so a step is sent once whatever its place in a later read.
         const fresh = (read?.({ openCall: quiet }) ?? []).flatMap((message, ordinal) => {
           const row = { ordinal, role: message.role, payloadJson: JSON.stringify(message) };
           const id = stepKey(row);
@@ -66,7 +58,6 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
   };
 
   return {
-    /** A stream event arrived; `next` reads the settled steps when they are posted. */
     changed(next: (options: { openCall?: boolean }) => AgentMessage[]): void {
       read = next;
       if (closed) return;
@@ -79,7 +70,6 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
       cancelTimer?.();
       cancelTimer = scheduleTimer(SETTLE_MS, () => void flush(true));
     },
-    /** The run ended: posts what settled since the last post, then stops. */
     async close(): Promise<void> {
       if (closed) return await chain;
       closed = true;

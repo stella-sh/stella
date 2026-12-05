@@ -31,11 +31,9 @@ type FileIdentity = {
 export type DriveTreeSnapshot = ReadonlyMap<string, FileIdentity>;
 
 const WALK_MAX_ENTRIES = 20_000;
-/** Files a turn saves from the Drive view's store: all it changed, as nothing else keeps them past the container. */
 const SAVE_MAX_FILES = 5_000;
 const INLINE_FLUSH_BYTES = 32 * 1024 * 1024;
 const COLLECT_BATCH = 8;
-/** Deletions a turn sends from the Drive view's journal; the rest stay pending (and hidden) for the next turn. */
 const DELETE_MAX_FILES = 5_000;
 const DELETE_BATCH = 100;
 const STAGE_BATCH = 25;
@@ -142,7 +140,6 @@ export type DriveWriteBack = {
   notice: string;
   saved: string[];
   deleted: string[];
-  /** Changed files a failed request left unsaved (still in the view's store, so a later write-back sends them). */
   unsaved: string[];
 };
 
@@ -153,10 +150,6 @@ type LargeFile = {
   sha256: string;
 };
 
-/**
- * Saves a turn's changes from the whole-Drive view (drive-view.ts): its store holds only what the task changed, so every
- * file in it is saved; links resolve against the view's own folder, and deletions come from its journal.
- */
 export const writeBackDrive = async (options: {
   turnId: string;
   identity: ToolProcessIdentity;
@@ -167,12 +160,10 @@ export const writeBackDrive = async (options: {
 }): Promise<DriveWriteBack> => {
   const root = path.resolve(DRIVE_VIEW_FILES);
   const view = options.view;
-  // The view's store belongs to its daemon's own user, not the task's.
   const fileIdentity = { ...options.identity, uid: DRIVE_VIEW_DAEMON_ID, gid: DRIVE_VIEW_DAEMON_ID };
   const owner = { uid: fileIdentity.uid, gid: fileIdentity.gid };
   const journal = await view.link.journal();
   const bases = new Map(Object.entries(journal.bases));
-  // A version the task read replaces; a file it replaced unread (no version) is saved beside the Drive's.
   const known = new Map<string, number>();
   for (const [drivePath, entry] of bases) if (entry.updatedAt > 0) known.set(drivePath, entry.updatedAt);
   const reasons: string[] = [];
@@ -180,7 +171,6 @@ export const writeBackDrive = async (options: {
   const after = await walkDriveTree(root);
 
   const linked = linkedDrivePaths(options.linked, path.resolve(view.root));
-  // Everything in the view's store is a change the Drive doesn't have yet.
   const changed = [...after.files.keys()].sort();
   const candidates = [
     ...new Set([
@@ -204,7 +194,6 @@ export const writeBackDrive = async (options: {
     );
   }
 
-  // A store file whose bytes are still the version it was copied up from needs no save.
   const unchanged = (drivePath: string, size: number, sha256: string) => {
     const copied = bases.get(drivePath);
     return Boolean(copied?.sha) && copied!.size === size && copied!.sha === sha256;
@@ -451,7 +440,6 @@ export const writeBackDrive = async (options: {
   for (const [drivePath, knownUpdatedAt] of Object.entries(journal.deletions)) {
     if (deletions.length >= DELETE_MAX_FILES) break;
     if (!validDrivePath(drivePath)) continue;
-    // A rename's source leaves the Drive only once its destination's bytes are there.
     const destination = journal.moves[drivePath];
     if (
       destination !== undefined &&
@@ -506,7 +494,6 @@ export const writeBackDrive = async (options: {
     );
   }
 
-  // Remote files the reply links show on its card as they are in the Drive.
   const remoteLinked = linked.filter(
     (drivePath) => !after.files.has(drivePath) && validDrivePath(drivePath),
   );

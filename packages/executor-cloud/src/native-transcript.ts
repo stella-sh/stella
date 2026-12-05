@@ -81,12 +81,6 @@ const clipParts = (content: unknown, max: number): unknown =>
       })
     : content;
 
-/**
- * Fits a turn into `max` characters of history without losing its shape: the oldest steps give up detail first (long
- * tool output, then old thinking, then long tool arguments and replies), and only if that is still not enough are the
- * oldest steps left out, with a note saying so. The prompt and the newest steps stay whole. A long run that hands off
- * many times keeps its searchable work instead of being cut to its prompt and answer.
- */
 export const fitTurnToHistory = (turn: AgentMessage[], max: number): AgentMessage[] => {
   let total = sizeOf(turn);
   if (total <= max) return turn;
@@ -123,7 +117,6 @@ export const fitTurnToHistory = (turn: AgentMessage[], max: number): AgentMessag
     },
   ];
   for (const stage of stages) if (shrink(stage)) return out as AgentMessage[];
-  // Still too long: leave out the oldest steps whole (an answer with its tool results), keeping the prompt first.
   let dropped = 0;
   while (total > max && out.length > 2) {
     let end = 2;
@@ -247,15 +240,9 @@ export const createNativeTranscript = (args: {
       execution = next;
       promptEchoed = false;
     },
-    /**
-     * The turn so far as it will be recorded, its prompt first, without a last answer that may still grow: one that
-     * ends in a tool call waits on that tool and is kept.
-     */
     steps(options: { openCall?: boolean } = {}): AgentMessage[] {
       const shown = messages.filter((message) => message.role !== "assistant" || (message.content as unknown as Block[]).length > 0);
       const last = shown.at(-1);
-      // A last answer is complete once something follows it. One ending in a tool call is kept when `openCall` (the
-      // stream has been quiet a while, so no parallel call is still coming): it waits on that tool.
       const growing =
         last?.role === "assistant" &&
         !(options.openCall === true && (last.content as unknown as Block[]).some((part) => part.type === "toolCall"));

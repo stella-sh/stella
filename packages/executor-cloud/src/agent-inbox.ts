@@ -1,17 +1,12 @@
 import { mkdir, readFile, readdir, rename, rm } from "node:fs/promises";
 import { CLOUD_TURN_INBOX_MESSAGE_PATTERN } from "@stella/contracts/cloud-turn-attempt";
 
-/** A message steered into a running attempt; messageId is the owner's command id when the sender gave one. */
 export type InboxMessage = { text: string; messageId?: string };
 
 export type AgentInbox = {
   take(): Promise<InboxMessage[]>;
   close(): Promise<InboxMessage[]>;
   reopen(): Promise<void>;
-  /**
-   * The model took this message into its input (its CLI replayed it into the session). Until then the owner keeps it
-   * owed and offers it again if the attempt ends, so a message taken from the inbox is never lost with its process.
-   */
   admit?(message: InboxMessage): void;
 };
 

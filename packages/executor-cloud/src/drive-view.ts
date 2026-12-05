@@ -3,23 +3,12 @@ import { readFile } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import { WORLD_ROOT } from "./workspace-paths.js";
 
-/**
- * The user's whole Drive at a task's `/workspace/world/drive`: a filesystem the container mounts at boot
- * (`stella-saves-fs drive`, workers/cloud-builder/saves-fs/drive.go) that lists the Drive a folder at a time and
- * fetches a file the first time something opens it. What the task changes lives in the store (`DRIVE_VIEW_FILES`),
- * which this turn saves like any drive folder; what it deletes from the Drive is in the daemon's journal.
- *
- * The daemon reaches the Drive only through a running turn: the executor attaches to its control socket and relays
- * the view's two calls (and nothing else) through the turn broker.
- */
 export const DRIVE_VIEW_ROOT = `${WORLD_ROOT}/drive`;
 export const DRIVE_VIEW_STORE = "/workspace/.stella-drive";
 export const DRIVE_VIEW_FILES = `${DRIVE_VIEW_STORE}/files`;
 export const DRIVE_VIEW_CONTROL = "/run/stella-drive/control.sock";
 export const DRIVE_VIEW_FS_TYPE = "fuse.stella-drive";
-/** The daemon's own user (sandbox-drive-view.ts): the store's files are its, out of the task's reach. */
 export const DRIVE_VIEW_DAEMON_ID = 42_425;
-/** The only broker routes the daemon may have relayed (turn-credential-broker TURN_BROKER_DRIVE_PATHS tree/locate). */
 export const DRIVE_VIEW_ROUTES: ReadonlySet<string> = new Set(["/api/cloud/drive/tree", "/api/cloud/drive/locate"]);
 
 const CALL_TIMEOUT_MS = 60_000;
@@ -27,7 +16,6 @@ const ATTACH_TIMEOUT_MS = 5_000;
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
-/** `run`'s answer, or `late`'s once `ms` pass first. */
 const within = <T>(run: () => Promise<T>, ms: number, late: () => T): Promise<T> =>
   Effect.runPromise(
     Effect.raceFirst(
@@ -36,7 +24,6 @@ const within = <T>(run: () => Promise<T>, ms: number, late: () => T): Promise<T>
     ),
   );
 
-/** Whether the view is mounted; throws when the mount table can't be read (no proof either way). */
 export const driveViewMounted = async (mountsFile = "/proc/self/mounts"): Promise<boolean> => {
   const mounts = await readFile(mountsFile, "utf8");
   return mounts
@@ -50,11 +37,8 @@ export const driveViewMounted = async (mountsFile = "/proc/self/mounts"): Promis
 export type DriveViewBase = { updatedAt: number; size: number; sha?: string };
 
 export type DriveViewJournal = {
-  /** Store files copied up from the Drive: the version each replaces when saved. */
   bases: Record<string, DriveViewBase>;
-  /** Drive files the task deleted, with the version it saw. */
   deletions: Record<string, number>;
-  /** Deletions that are a rename's source, by source: each waits until its destination's bytes are in the Drive. */
   moves: Record<string, string>;
 };
 
@@ -62,19 +46,16 @@ export type DriveViewFile = { path: string; size: number; updatedAt: number; inS
 
 export type DriveViewLink = {
   journal(): Promise<DriveViewJournal>;
-  /** After a save: drop the store copies now in the Drive (if unchanged since read) and the answered deletions. */
   settle(args: {
     evict: Array<{ path: string; ino: number; size: number; mtimeMs: number; ctimeMs: number }>;
     finished: string[];
   }): Promise<{ evicted: string[] }>;
-  /** What the view shows at these paths (files only). */
   stat(paths: readonly string[]): Promise<DriveViewFile[]>;
   close(): void;
 };
 
 type Post = (route: string, body: unknown) => Promise<Response>;
 
-/** Attaches this turn to the Drive view; null when it can't (the turn then reports the view unavailable). */
 export const attachDriveView = async (
   post: Post,
   turnId: string,
@@ -102,7 +83,6 @@ export const attachDriveView = async (
       return;
     }
     try {
-      // The broker serves a call for the turn it names.
       const response = await post(route, { ...(body && typeof body === "object" ? body : {}), turnId });
       send({ t: "reply", id, status: response.status, text: await response.text() });
     } catch (error) {

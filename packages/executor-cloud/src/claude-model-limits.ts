@@ -22,10 +22,6 @@ export const readCloudClaudePlan = async (accountDirectory: string): Promise<Cla
   }
 };
 
-/**
- * Whether this thread is yet to be told its Fable pick runs on Opus on its login's plan; marks it told. Each cloud turn
- * is a new executor process, so the mark lives with the host's state, outside the agent's mounts.
- */
 export const firstFableCreditsNotice = async (threadId: string): Promise<boolean> => {
   const dir = path.join(CLOUD_HOST_STATE, "claude-fable-credits");
   const file = path.join(dir, createHash("sha256").update(threadId).digest("hex").slice(0, 32));
@@ -38,9 +34,6 @@ export const firstFableCreditsNotice = async (threadId: string): Promise<boolean
   }
 };
 
-/** Each cloud turn is a new executor process. Keep the observations outside the agent's mounts, one atomic file per
- * account and family so simultaneous turns observing different limits don't overwrite each other. Cache only: a
- * missing or unavailable cache lets the CLI try the user's pick and report the current limit itself. */
 export const readCloudModelLimits = async (account: string) => {
   if (!isCloudClaudeAccountKey(account)) throw new Error("Invalid Claude account key.");
   const dir = path.join(CLOUD_HOST_STATE, "claude-model-limits", account);

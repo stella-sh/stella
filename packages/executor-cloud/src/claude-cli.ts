@@ -13,14 +13,6 @@ const NATIVE_CLI = path.join(CLI_HOME, ".local", "bin", "claude");
 const IMAGE_CLI = "/usr/local/bin/claude";
 const IMAGE_CLI_PACKAGE =
   "/opt/stella/node_modules/@anthropic-ai/claude-code/package.json";
-// Turns run the official Claude Code the image ships (pinned in
-// workers/cloud-builder/scripts/prepare-image.mjs, bumped with each release),
-// so a container writes no CLI to its disk and its snapshot stays small. This
-// is the oldest copy a turn may run: 2.1.294 takes every flag Stella passes
-// (--thinking, --resume-session-at and --system-prompt-snapshot included) and
-// renews a login the way the store expects. Raise it when Stella starts
-// relying on something newer; below it, the container installs the current
-// release and the turn waits for it.
 const IMAGE_CLI_FLOOR = [2, 1, 294] as const;
 const STATUS_FILE = path.join(CLI_HOME, "refresh.json");
 const LOCK_DIR = path.join(CLI_HOME, "refresh.lock");
@@ -204,7 +196,6 @@ const imageServes = async (): Promise<boolean> => {
 export const prepareCloudClaudeCli = async (): Promise<void> => {
   if (!existsSync(EXECUTOR)) return;
   if (await imageServes()) {
-    // A copy a container installed before the image shipped a current one stays unused.
     if (process.env.STELLA_CLAUDE_CLI_PATH === NATIVE_CLI) delete process.env.STELLA_CLAUDE_CLI_PATH;
     return;
   }
@@ -228,7 +219,6 @@ export const prepareCloudClaudeCli = async (): Promise<void> => {
   }
 };
 
-/** Reads the CLI and bundled executor files a turn will start into the page cache (and installs the CLI first when the image's is too old). */
 export const warmCloudClaudeCli = async (): Promise<void> => {
   if (!existsSync(EXECUTOR)) return;
   let cli = IMAGE_CLI;

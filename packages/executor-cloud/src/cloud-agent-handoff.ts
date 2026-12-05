@@ -13,7 +13,6 @@ import {
 } from "@stella/contracts/context-handoff";
 import type { ToolMetadata, ToolResult } from "@stella/runtime/kernel/tools/types.js";
 
-/** How a worker calls it: from inside `code`, like every tool but `code` and `send_message`. */
 const HANDOFF_CALL = `\`tools.${CONTEXT_HANDOFF_TOOL}({ notes })\` in \`code\``;
 
 export const cloudAgentHandoffTool: ToolMetadata = {
@@ -68,7 +67,6 @@ export const createCloudAgentHandoff = (args: { model: string; atTokens?: string
       const bucket = Math.floor(tokens / step);
       if (bucket <= nudgedAt) return undefined;
       nudgedAt = bucket;
-      // A worker in code mode hands off from inside `code`; its background work carries on in its keeper.
       const text = contextHandoffNudge({
         tokens,
         threshold: at,

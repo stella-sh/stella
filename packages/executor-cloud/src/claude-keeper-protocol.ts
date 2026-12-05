@@ -13,12 +13,6 @@ export type ClaudeKeeperState = {
    * the same contents) is one it can no longer see.
    */
   folders: string;
-  /**
-   * True when the parked Claude CLI was pre-booted in a spare container with
-   * deferred credentials before any turn ran. Reuse verifies `key`, `files`,
-   * and `folders` without requiring a sealed prior session MAC or credentials
-   * hash from prewarm time.
-   */
   prewarmed?: true;
 };
 
@@ -35,7 +29,6 @@ export type ClaudeKeeperRequest =
       key: string;
       reusable: boolean;
       state: ClaudeKeeperState | null;
-      /** Omitted to probe whether an already-parked process can be reused before spawning a fresh one. */
       spawn?: ClaudeKeeperSpawn;
     }
   | { t: "write"; data: string }

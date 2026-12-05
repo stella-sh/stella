@@ -1,9 +1,3 @@
-// A computer's own Drive, for when no one is signed in: the same calls and views as the account's
-// Drive (`@stella/contracts/backend/drive`), with each file's bytes in a folder on this computer
-// instead of the cloud's storage. The host that runs the store keeps the bytes (`LocalDriveBlobs`):
-// an upload lands at the URL `drive.prepareUpload` hands out, `drive.finalizeUpload` makes it the
-// file's content, and `drive.fileUrl` signs a short-lived URL to read it. Paired devices reach the
-// same rows and bytes over the device link.
 import type {
   DriveFile,
   DriveFileRecord,
@@ -37,26 +31,14 @@ import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { CoreDomain, OwnerCoreContext, OwnerDbReader } from "../core.js";
 
-/** Where a local Drive's bytes live: the host's folder and the URLs it serves them at. */
 export type LocalDriveBlobs = {
-  /** Where an upload's bytes are sent (one HTTP PUT), until `expiresAt`. */
   uploadUrl(uploadId: string, expiresAt: number): string;
-  /** How many bytes an upload received, or null when none arrived. */
   staged(uploadId: string): number | null;
-  /** A new name for a version of a file's content. */
   name(): string;
-  /** Makes an upload's bytes the content named `blob` (a `name()`); throws when it can't. */
   commit(uploadId: string, blob: string): void;
-  /** Forgets an upload that won't be finalized. */
   discard(uploadId: string): void;
-  /** Removes content no file names any more. */
   remove(blob: string): void;
-  /** A URL that reads one file's content until `expiresAt`. */
   readUrl(blob: string, file: { name: string; contentType: string }, expiresAt: number): string;
-  /**
-   * A picture of a web page's first screen in `shape`, drawn once per version of its content and
-   * kept with it: the name `readUrl` reads it by, or null when this computer can't draw it now.
-   */
   pagePreview?(blob: string, page: { path: string }, shape: PagePreviewShape): Promise<string | null>;
 };
 
@@ -66,7 +48,6 @@ const MAX_CONTENT_TYPE_LENGTH = 255;
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 const DEFAULT_LIST_LIMIT = 1_000;
 const MAX_LIST_LIMIT = 100_000;
-/** No plan limits on a computer's own disk; one file still has to fit a transfer. */
 const MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
 const UPLOAD_TTL_MS = 60 * 60_000;
 const READ_URL_TTL_MS = 60 * 60_000;
@@ -96,13 +77,6 @@ export const LOCAL_DRIVE_MIGRATION = {
   ],
 };
 
-/**
- * Each file's creation (`file_id`): kept through new versions of its content, new when a path is used
- * again after its file was deleted. Which account took a file (`local_owner_imports`, the localImports
- * domain, which every store with this Drive runs first) follows it and goes when it is deleted.
- * Claims earlier versions made by path move to the file at that path, unless that file was made after
- * the claim, when it is another file.
- */
 export const LOCAL_DRIVE_FILE_IDENTITY_MIGRATION = {
   id: "localDrive.2-file-identity",
   statements: [
@@ -123,24 +97,11 @@ export const LOCAL_DRIVE_FILE_IDENTITY_MIGRATION = {
   ],
 };
 
-/** Which upload installed each file's current content, so a late finalize can tell its own from another's. */
 export const LOCAL_DRIVE_UPLOAD_RECEIPT_MIGRATION = {
   id: "localDrive.3-upload-receipt",
   statements: ["ALTER TABLE local_drive_files ADD COLUMN upload_id TEXT"],
 };
 
-/**
- * A receipt names the content its upload installed (`upload_blob`, a blob name never used for any
- * other content), not just the upload: it holds only while the file's content is still that blob.
- * Any write that changes the content or the upload without naming the same blob as the receipt's
- * (an older version of this app writing after a downgrade, which knows nothing of receipts or
- * keeps the column as it was) drops the receipt, by trigger, so no later finalize can take bytes
- * it didn't install as its own. Receipts written before this one can't be told apart from such
- * stale ones and go too: a late retry of one of those uploads is asked to upload again.
- *
- * Uploads also record whether they create (`create_only`), as the account's Drive does: one asked
- * to at prepare, or prepared while its path was empty, keeps a file that appeared there since.
- */
 export const LOCAL_DRIVE_RECEIPT_BLOB_MIGRATION = {
   id: "localDrive.4-receipt-blob",
   statements: [
@@ -160,17 +121,11 @@ export const LOCAL_DRIVE_RECEIPT_BLOB_MIGRATION = {
   ],
 };
 
-/** Whether any file still names a blob is one lookup, not a pass over every file. */
 export const LOCAL_DRIVE_BLOB_INDEX_MIGRATION = {
   id: "localDrive.5-blob-index",
   statements: ["CREATE INDEX IF NOT EXISTS local_drive_files_blob ON local_drive_files (blob)"],
 };
 
-/**
- * Recently deleted, as the account's Drive keeps it: a delete moves a file's row, or every row
- * under a folder, into local_drive_trash under one entry and keeps its blob until the entry is
- * restored or due (DRIVE_TRASH_RETENTION_DAYS), when its blobs go once no file names them.
- */
 export const LOCAL_DRIVE_TRASH_MIGRATION = {
   id: "localDrive.6-trash",
   statements: [
@@ -201,8 +156,6 @@ export const LOCAL_DRIVE_TRASH_MIGRATION = {
        PRIMARY KEY (entry, path)
      )`,
     "CREATE INDEX local_drive_trash_blob ON local_drive_trash (blob)",
-    // A file's account import claim, held while it's in Recently deleted (the live row's delete
-    // trigger drops it): put back on restore, so a restored file stays its account's.
     `CREATE TABLE local_drive_trash_claims (
        item TEXT PRIMARY KEY,
        subject TEXT NOT NULL,
@@ -212,12 +165,6 @@ export const LOCAL_DRIVE_TRASH_MIGRATION = {
   ],
 };
 
-/**
- * One stamp floor for the whole local Drive: every write's `updated_at` is above every stamp before
- * it (two uploads in one millisecond, a restore over a newer file, a path deleted and written
- * again), so a path never shows the same `updatedAt` for two versions. That is what makes
- * `drive.moveToTrash`'s `expectedUpdatedAt` a real version check.
- */
 export const LOCAL_DRIVE_VERSION_FLOOR_MIGRATION = {
   id: "localDrive.7-version-floor",
   statements: [
@@ -233,7 +180,6 @@ export const LOCAL_DRIVE_VERSION_FLOOR_MIGRATION = {
   ],
 };
 
-/** The next write stamp: now, or just above the last one. Call inside the write's transaction. */
 const nextVersionStamp = (ctx: OwnerCoreContext): number => {
   const floor = ctx.db.one<{ stamp: number }>("SELECT stamp FROM local_drive_version_floor WHERE id = 1")?.stamp ?? 0;
   const stamp = Math.max(Date.now(), ctx.now, floor + 1);
@@ -311,7 +257,6 @@ type UploadRow = {
 
 const invalid = (message: string) => new RpcError("BAD_REQUEST", message);
 
-/** The account's Drive rules for a path (workers/cloud-builder drive.ts `normalizeDrivePath`). */
 export const normalizeLocalDrivePath = (raw: string): string => {
   const value = (raw ?? "").trim().split("\\").join("/");
   if (!value) throw invalid("A drive path is required.");
@@ -359,7 +304,6 @@ const recordOf = (row: FileRow): DriveFileRecord => ({
   updatedAt: row.updated_at,
 });
 
-/** A page of the Drive's files: under `prefix` in path order, past `after` when given (a path, or a folder ending in `/` to skip); the whole Drive newest first unless `order` asks for path order. */
 const listFiles = (db: OwnerDbReader, args: { prefix?: string; limit?: number; after?: string }): DriveFile[] => listPage(db, args, 0).files;
 
 const listPage = (db: OwnerDbReader, args: { prefix?: string; limit?: number; after?: string; order?: "path" }, extra: 0 | 1): { files: DriveFile[]; more: boolean } => {
@@ -368,7 +312,6 @@ const listPage = (db: OwnerDbReader, args: { prefix?: string; limit?: number; af
   const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? DEFAULT_LIST_LIMIT)));
   const limit = pageLimit + extra;
   const range = driveListRangeSql(driveListRange(prefix, args.after));
-  // Stella's own dot-folder files are left out before the limit unless the listing asks for them (drive-hidden-paths).
   const hideInternal = listingHidesInternalFiles(prefix);
   const hidden = hideInternal ? ` AND ${NOT_HIDDEN_DRIVE_PATH_SQL}` : "";
   const rows = byPath
@@ -396,7 +339,6 @@ const fileVersions = (db: OwnerDbReader, paths: string[]): DriveFileVersions => 
   return versions;
 };
 
-/** Pending uploads past their time leave with their bytes. */
 const sweepUploads = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
   for (const row of ctx.db.all<UploadRow>("SELECT * FROM local_drive_uploads WHERE expires_at < ?", ctx.now)) {
     ctx.db.run("DELETE FROM local_drive_uploads WHERE upload_id = ?", row.upload_id);
@@ -404,7 +346,6 @@ const sweepUploads = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
   }
 };
 
-/** Removes content once no file (in the Drive or Recently deleted) names it; decided under the writer lock, so no other connection is mid-way to naming it. */
 const releaseBlob = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, blob: string): void => {
   const release = () => {
     if (ctx.db.one("SELECT 1 AS found FROM local_drive_files WHERE blob = ?", blob)) return;
@@ -417,10 +358,6 @@ const releaseBlob = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, blob: string
 
 const inTransaction = <T>(ctx: OwnerCoreContext, fn: () => T): T => (ctx.db.transaction ? ctx.db.transaction(fn) : fn());
 
-/**
- * Moves what `path` names (a file, else a folder: every file under `path/`) into a new Recently
- * deleted entry. Null when it names nothing.
- */
 const trashPath = (
   ctx: OwnerCoreContext,
   path: string,
@@ -429,7 +366,6 @@ const trashPath = (
   expectedUpdatedAt?: number,
 ): DriveTrashEntry | null =>
   inTransaction(ctx, () => {
-    // A path can name a file and a folder at once (`a` and `a/b`): a delete that says which never takes the other.
     const file = kind === "folder" ? null : ctx.db.one<FileRow>("SELECT * FROM local_drive_files WHERE path = ?", path);
     if (kind === "file" && !file) return null;
     if (file && expectedUpdatedAt !== undefined && file.updated_at !== expectedUpdatedAt) {
@@ -499,7 +435,6 @@ const purgeTrashEntry = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, id: stri
   return true;
 };
 
-/** Transfers past their time (drive-hidden-paths.ts) go outright, never through Recently deleted. */
 const sweepTransfers = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
   const range = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT}/`));
   const due = ctx.db.all<{ path: string; blob: string }>(
@@ -513,7 +448,6 @@ const sweepTransfers = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => 
   }
 };
 
-/** Entries past their time go for good, and so do expired transfers; run by every Drive write, since this store has no jobs. */
 const sweepTrash = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
   sweepTransfers(ctx, blobs);
   for (const row of ctx.db.all<{ id: string }>("SELECT id FROM local_drive_trash_entries WHERE purge_at <= ? LIMIT 200", ctx.now)) {
@@ -521,7 +455,6 @@ const sweepTrash = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
   }
 };
 
-/** `exact`: as the account Drive's: a path is its file, or its folder when it ends in `/`; without it, a file else a folder. */
 const moveToTrash = (
   ctx: OwnerCoreContext,
   blobs: LocalDriveBlobs,
@@ -620,7 +553,6 @@ const restoreEntries = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, ids: read
       return { id, path: root, files: entry.files, renamed };
       });
     } catch (error) {
-      // The whole entry stays in Recently deleted: nothing of it is put back, nothing is lost.
       if (!(error instanceof RestoreBlocked)) throw error;
       result.failed.push({ id, reason: error.message });
       continue;
@@ -631,7 +563,6 @@ const restoreEntries = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, ids: read
   return result;
 };
 
-/** Read without the clock, so the view doesn't refresh with it: an entry past its time shows until the next Drive write sweeps it. */
 const listTrash = (db: OwnerDbReader, args: { limit?: number }): DriveTrashListing => {
   const limit = Math.min(TRASH_LIST_MAX, Math.max(1, Math.floor(args.limit ?? TRASH_LIST_DEFAULT)));
   const rows = db.all<TrashEntryRow>(
@@ -644,7 +575,6 @@ const listTrash = (db: OwnerDbReader, args: { limit?: number }): DriveTrashListi
   return { entries: rows.slice(0, limit).map(trashEntryOf), files: totals?.files ?? 0, sizeBytes: totals?.bytes ?? 0, more: rows.length > limit };
 };
 
-/** Whether a file's current content is what `uploadId` installed: its receipt, and the blob it names still the file's. */
 const hasReceipt = (row: FileRow, uploadId: string): boolean =>
   row.upload_id === uploadId && row.upload_blob !== null && row.upload_blob === row.blob;
 
@@ -712,12 +642,6 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
         const path = normalizeLocalDrivePath(args.path);
         const uploadId = args.uploadId.trim();
         if (!ctx.db.transaction) throw new RpcError("UNAVAILABLE", "This store can't finalize uploads.");
-        // Everything finalize decides on (the pending upload, the receipt, the file it replaces)
-        // is read, and its answer returned, inside one write transaction, so another connection to
-        // this file can't change the rows between the check and the answer. The bytes move last:
-        // a failure before that leaves the upload pending; the commit failing after it removes
-        // them, so no bytes are left that no file names. An upload refused for its size leaves
-        // its pending row in the transaction and its bytes after it commits.
         let moved: string | null = null;
         let outcome: FinalizeOutcome;
         try {
@@ -738,7 +662,6 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
             const staged = blobs.staged(pending.upload_id);
             if (staged === null) throw new RpcError("NOT_FOUND", "That upload did not reach storage. Try uploading again.", { reason: "upload_not_found" });
             if (staged !== pending.claimed_bytes) {
-              // Larger than it said, or cut short (a send that broke off): either way not the file it named.
               ctx.db.run("DELETE FROM local_drive_uploads WHERE upload_id = ?", pending.upload_id);
               return {
                 kind: "refused",
@@ -804,7 +727,6 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
         const row = ctx.db.one<FileRow>("SELECT * FROM local_drive_files WHERE path = ?", path);
         if (!row) throw new RpcError("NOT_FOUND", "That file is not in your drive.");
         if (isDriveTransferPath(path) && row.updated_at + DRIVE_TRANSFER_RETENTION_MS <= ctx.now) {
-          // A Drive nobody writes to never sweeps: an expired transfer goes when it is next read.
           sweepTransfers(ctx, blobs);
           throw new RpcError("NOT_FOUND", "That transfer expired and was deleted.");
         }
@@ -848,7 +770,6 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
         const path = normalizeLocalDrivePath(args.path);
         const row = ctx.db.one<FileRow>("SELECT * FROM local_drive_files WHERE path = ?", path);
         if (!row) return { deleted: false };
-        // The user's files go to Recently deleted; Stella's own hidden state goes outright.
         if (!isHiddenDrivePath(path)) return { deleted: moveToTrash(ctx, blobs, [path], true).entries.length > 0 };
         ctx.db.run("DELETE FROM local_drive_files WHERE path = ?", path);
         releaseBlob(ctx, blobs, row.blob);
@@ -863,7 +784,6 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
         expectedUpdatedAt: optional(number()),
       }),
       handler: (ctx, args) => {
-        // Compare-and-delete (see the account store): one file path, checked in the move's transaction.
         if (args.expectedUpdatedAt !== undefined && (args.paths.length !== 1 || /[\\/]\s*$/.test(args.paths[0]!))) {
           throw new RpcError("BAD_REQUEST", "expectedUpdatedAt needs exactly one file path.");
         }

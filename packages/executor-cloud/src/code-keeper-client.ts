@@ -27,7 +27,6 @@ const REPLY_WAIT_MS = 30_000;
 const sleep = (ms: number) => Effect.runPromise(Effect.sleep(ms));
 
 export type CodeKeeperClient = {
-  /** The keeper started for this turn: its kernel holds nothing from earlier turns. */
   readonly fresh: boolean;
   call(
     callId: string,
@@ -38,7 +37,6 @@ export type CodeKeeperClient = {
     onUpdate?: ToolUpdateCallback,
   ): Promise<ToolResult>;
   status(): Promise<KeeperBackground>;
-  /** The turn ends: the keeper finishes its per-turn work and says what background work carries on. */
   detach(): Promise<KeeperBackground>;
   close(): void;
 };
@@ -71,7 +69,6 @@ const startKeeper = (socketPath: string): void => {
   launcher.unref();
 };
 
-/** The thread's running keeper, started first if there is none. */
 const reachKeeper = async (threadId: string): Promise<net.Socket> => {
   const { socket: socketPath } = codeKeeperPaths(threadId);
   await mkdir(CODE_KEEPER_DIRECTORY, { recursive: true, mode: 0o700 });
@@ -95,16 +92,11 @@ const reachKeeper = async (threadId: string): Promise<net.Socket> => {
   );
 };
 
-/**
- * Attaches this turn to its thread's code keeper. `answer` serves the keeper's requests that need this turn: its
- * broker (`post`) and the agent tools a cell calls (`send_message`, `switch_to`).
- */
 export const attachCodeKeeper = async (args: {
   threadId: string;
   conversationId: string;
   turnId: string;
   wake?: CodeWakeAccess;
-  /** Tools this turn's conversation runs itself, offered to cells as `tools.<name>` (served through `answer`). */
   remoteTools?: RemoteToolSpec[];
   answer: (request: CodeKeeperRpc) => Promise<unknown>;
 }): Promise<CodeKeeperClient> => {
@@ -239,7 +231,6 @@ export const attachCodeKeeper = async (args: {
   };
 };
 
-/** For the container's control command: stop a thread's background work, if its keeper runs. */
 export const stopCodeKeeperWork = async (threadId: string): Promise<{ stopped: boolean }> => {
   const { socket: socketPath } = codeKeeperPaths(threadId);
   const socket = await connect(socketPath).catch(() => undefined);
@@ -262,7 +253,6 @@ export const stopCodeKeeperWork = async (threadId: string): Promise<{ stopped: b
   });
 };
 
-/** For the container's control command: what background work a thread's keeper still has. */
 export const codeKeeperBackground = async (threadId: string): Promise<KeeperBackground | null> => {
   const { socket: socketPath } = codeKeeperPaths(threadId);
   const socket = await connect(socketPath).catch(() => undefined);

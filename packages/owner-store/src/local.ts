@@ -1,8 +1,3 @@
-// A computer's own owner store, for when no one is signed in: the same domains the account's cloud
-// store runs (`CoreDomain`s), on the computer's SQLite, answering the same backend API. Its own UI,
-// its runtime and the devices paired to it all read and write these rows, so what the computer
-// shows and what its devices see are one source. A call or view only the cloud serves answers
-// FORBIDDEN with reason `needs_account`.
 import type { BackendError, RpcResponse } from "@stella/contracts/backend/protocol";
 import { NEEDS_ACCOUNT } from "@stella/contracts/backend/protocol";
 import type { CallName, ViewName } from "@stella/contracts/backend/api";
@@ -10,7 +5,6 @@ import type { CoreCallDef, CoreDomain, CoreViewDef, OwnerCaller, OwnerCoreContex
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
 
-/** The SQLite both bun:sqlite's Database and node:sqlite's DatabaseSync are. */
 export type LocalSqlite = {
   exec(sql: string): unknown;
   prepare(sql: string): {
@@ -55,7 +49,6 @@ const WRITE_TARGET =
   /\b(?:INSERT(?:\s+OR\s+[A-Za-z]+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+[A-Za-z]+)?|DELETE\s+FROM)\s+["`[]?([A-Za-z_][A-Za-z0-9_]*)/gi;
 const SCHEMA_CHANGE = /^\s*(?:CREATE|DROP|ALTER)\b/i;
 
-/** The tables a statement writes; null when it may change the schema (every view reads again). */
 const writeTargets = (query: string): string[] | null => {
   if (SCHEMA_CHANGE.test(query)) return null;
   const tables = new Set<string>();
@@ -66,7 +59,6 @@ const writeTargets = (query: string): string[] | null => {
   return tables.size > 0 ? [...tables] : null;
 };
 
-/** The frames a live view sends, as the cloud's live socket does. */
 export type LocalLiveFrame = { t: "value"; value: unknown } | { t: "error"; error: BackendError };
 
 type Watch = {
@@ -110,26 +102,18 @@ export class LocalOwnerStore {
       for (const [name, def] of Object.entries(domain.views ?? {})) if (def) this.views.set(name, def as CoreViewDef<ViewName>);
       for (const [name, def] of Object.entries(domain.internal ?? {})) this.internals.set(name, def);
     }
-    // Another process can hold this file's writer lock (two copies of the app on one data folder):
-    // a write waits for it a bounded while, then fails instead of hanging or failing at once.
     this.sql.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     this.sql.exec("PRAGMA journal_mode = WAL");
     this.sql.exec("PRAGMA synchronous = NORMAL");
     this.migrate([{ name: "system", migrations: [RATE_LIMIT_MIGRATION] }, ...options.domains]);
   }
 
-  /**
-   * Applies each migration this file hasn't had, once, even with another process opening the same
-   * file at the same moment: which migrations are applied is read again after the writer lock is
-   * held, so a migration the other process applied while this one waited is skipped, not run twice.
-   */
   private migrate(domains: CoreDomain[]): void {
     this.sql.exec("CREATE TABLE IF NOT EXISTS _owner_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
     const appliedIds = () =>
       new Set((this.sql.prepare("SELECT id FROM _owner_migrations").all() as Array<{ id: string }>).map((row) => row.id));
     const pending = (applied: Set<string>) =>
       domains.flatMap((domain) => (domain.migrations ?? []).filter((migration) => !applied.has(migration.id)));
-    // The unlocked read only says whether to take the lock; the decision is made under it.
     if (pending(appliedIds()).length === 0) return;
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -141,7 +125,6 @@ export class LocalOwnerStore {
         });
         break;
       } catch (error) {
-        // The other process held the lock past busy_timeout: a few more bounded waits, then give up.
         if (!isBusy(error) || attempt >= MIGRATE_BUSY_ATTEMPTS) throw error;
         this.log("migrate_busy", { attempt });
       }
@@ -241,12 +224,10 @@ export class LocalOwnerStore {
     return { ownerId: LOCAL_OWNER_ID, caller: LOCAL_CALLER, db: this.reader(), jobs: this.jobs, now };
   }
 
-  /** Whether this store serves the call (anything else needs the account's cloud). */
   serves(name: string): boolean {
     return this.calls.has(name);
   }
 
-  /** Runs one backend call, as `POST /api/rpc/<name>` does in the cloud. */
   async call(name: string, args: unknown, bodyBytes = 0): Promise<RpcResponse> {
     const def = this.calls.get(name);
     if (!def) return { ok: false, error: needsAccount(name) };
@@ -261,14 +242,12 @@ export class LocalOwnerStore {
     }
   }
 
-  /** Runs an operation the computer itself makes (never a device's), as the cloud's internal calls. */
   async internal(name: string, args: unknown): Promise<unknown> {
     const def = this.internals.get(name);
     if (!def) throw unknownOperation(name);
     return await def(this.context(), args ?? {});
   }
 
-  /** A live view: its value now and each time a write changes it; returns the release. */
   watch(view: string, args: unknown, send: (frame: LocalLiveFrame) => void): () => void {
     const watch: Watch = { view, argsJson: JSON.stringify(args ?? null), send, tables: null, clock: false, at: 0, last: null };
     this.watches.add(watch);

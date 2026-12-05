@@ -80,18 +80,15 @@ const log = (event: string, fields: Record<string, unknown> = {}): void => {
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** With nothing attached and no background work for this long, the keeper ends (its kernel's bindings with it). */
 const IDLE_EXIT_MS = 30 * 60_000;
 const LEDGER_OUTPUT_CHARS = 1_500;
 
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
 
-/** One turn's executor, attached: the broker it answers for and the per-turn hosts built on it. */
 type Attached = {
   socket: net.Socket;
   turnId: string;
   pending: Map<string, Pending>;
-  /** Its calls still running; interrupting one aborts its tool call's signal. */
   calls: Map<string, Fiber.Fiber<ToolResult>>;
   browser: BrokerCloudBrowser;
   connect: ReplConnectClient;
@@ -123,7 +120,6 @@ const rpc = (turn: Attached, request: CodeKeeperRpc): Promise<unknown> =>
     send(turn.socket, { t: "rpc", id, ...request } as CodeKeeperEvent);
   });
 
-/** The turn a tool's broker call goes through; a background job that outlived its turn has none. */
 const live = (what: string): Attached => {
   if (!attached) {
     throw new Error(
@@ -168,8 +164,6 @@ const createHost = (): ToolHost => {
       call: async (method, args, signal) => await live("The cloud browser").browser.call(method, args, signal),
     },
     codeConnectClient: delegatingConnect,
-    // The account's Drive (list, fetch, delete, Recently deleted, restore) through the turn broker: this sandbox has
-    // no sign-in of its own.
     driveBackend: {
       scope: `cloud-turn-broker\0${threadId ?? ""}`,
       call: async (name, args) => {
@@ -189,8 +183,6 @@ const createHost = (): ToolHost => {
       if (!handler) throw new Error("use_secure_value is not available here.");
       return await handler(...args);
     },
-    // A task's views go into the user's conversation (out of sight until Stella shows them) through the turn broker,
-    // named for that chat rather than this task's own thread.
     viewConversationId: conversationId!,
     publishView: async (view) => {
       const turn = live("view");
@@ -200,7 +192,6 @@ const createHost = (): ToolHost => {
       if (!body) return { error: `the chat didn't answer (${response.status})` };
       return body.ok ? { posted: body.posted } : { error: body.error };
     },
-    // New data alone for a view: the turn broker puts it into the account's view index.
     setViewData: async ({ slug, data, createdAt }) => {
       const turn = live("view");
       const request: CloudViewDataRequest = { turnId: turn.turnId, dataOnly: true, slug, data, createdAt };
@@ -210,7 +201,6 @@ const createHost = (): ToolHost => {
       if (!body.ok) throw new Error(body.error);
       return { updated: body.updated, id: "", filePath: body.filePath, title: body.title, dataAt: body.dataAt };
     },
-    // A picture of a view: nothing draws it in this sandbox, so the turn broker's cloud browser does.
     shootView: async ({ slug, title, source, data }) => {
       const turn = live("view");
       const request: CloudViewShotRequest = {
@@ -228,7 +218,6 @@ const createHost = (): ToolHost => {
       if ("missing" in body) return { missing: body.missing };
       return { shot: { ...body.shot, image: new Uint8Array(Buffer.from(body.shot.image, "base64")) } };
     },
-    // A view's newest version (its edits apply to it): the turn broker reads the account's view index.
     lookupView: async (_conversationId, slug) => {
       const turn = live("view");
       const request: CloudViewLookupRequest = { turnId: turn.turnId, lookup: true, slug };
@@ -258,24 +247,15 @@ const createHost = (): ToolHost => {
   });
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Background work: what runs and ended, the wakes it owes, and the ledger a restart reports from.
-
-// This keeper's run: a ledger it leaves names it, so a restart notice about that ledger has one id wherever it is sent
-// from (here, after the restart, or the builder, when the container stops while the thread waits on that work).
 const epoch = `${Date.now().toString(36)}-${process.pid}-${randomUUID().slice(0, 8)}`;
 
-// Moves on every change to the thread's background work (started, ended, claimed, told): with `epoch` it fences the
-// container hold the builder keeps for that work, so a wake about older work never releases a hold for newer work.
 let revision = 0;
 const bumpRevision = () => {
   revision += 1;
 };
 
-// Commands and paths leave this process only redacted: wakers, the restart ledger, a hold's notice, logs.
 const redacted = async (text: string): Promise<string> => await redactSecureValuesInText(text);
 
-/** Outstanding work of the thread: running, or ended and not yet acknowledged (its wake may be on its way). */
 const outstanding = (): string[] => {
   if (!host || !threadId) return [];
   const own = threadId;
@@ -323,7 +303,6 @@ const postWake = async (request: CodeWakeRequest): Promise<boolean> => {
     });
     const body = (await response.json().catch(() => null)) as CodeWakeResponse | null;
     if (response.ok && body?.ok) return true;
-    // The thread is gone: nothing is left to tell.
     if (body && !body.ok && body.gone) return true;
     log("wake_refused", { status: response.status, error: body && !body.ok ? body.error : null });
     return false;
@@ -333,7 +312,6 @@ const postWake = async (request: CodeWakeRequest): Promise<boolean> => {
   }
 };
 
-/** Outstanding work once the given sessions are told. */
 const remainingAfter = (told: readonly string[]): number => outstanding().filter((id) => !told.includes(id)).length;
 
 // The full output of background work too long for its wake, in the spool (CODE_KEEPER_EXIT_LOGS). Root writes only into
@@ -415,7 +393,6 @@ const exitWake = createBackgroundExitWake({
     bumpRevision();
     void recordLedger();
   },
-  // A command that has printed nothing for a while wakes its task too, as on a computer.
   watchShellIdle: (sessionId, onIdle) => host!.watchShellIdle(sessionId, onIdle),
   readRunningShell: (sessionId) => host!.readRunningShell(sessionId),
   writeExitLog,
@@ -434,8 +411,6 @@ const exitWake = createBackgroundExitWake({
   },
 });
 
-// Each piece of background work is armed on its own (its own wake entry), once, so a new one never re-arms (and so
-// never drops) one whose wake is on its way.
 const armed = new Set<string>();
 const armBackground = () => {
   if (!host || !threadId || !conversationId) return;
@@ -530,7 +505,6 @@ const onBackgroundChanged = () => {
   void recordLedger();
 };
 
-// A restart: the ledger an earlier keeper left says what its background work was doing when it went away.
 let restart: Ledger | undefined;
 
 const readLedger = async (file: string): Promise<Ledger | undefined> => {
@@ -563,7 +537,6 @@ const takeOverLedger = async (): Promise<void> => {
     entries.filter((entry) => (seen.has(entry.sessionId) ? false : (seen.add(entry.sessionId), true)));
   const ended = unique(owned.flatMap((ledger) => ledger.ended));
   const running = unique(owned.flatMap((ledger) => ledger.running));
-  // One notice for what it reports: the one owed already, else the one the builder may have sent for the left ledger.
   const eventId = owned.find((ledger) => ledger.eventId)?.eventId;
   restart = {
     at: Math.min(...owned.map((ledger) => ledger.at)),
@@ -631,9 +604,6 @@ const tellRestart = (): void => {
     });
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Turns: attach, calls, detach.
-
 const settlePending = (turn: Attached, reason: string) => {
   for (const pending of turn.pending.values()) pending.reject(new Error(reason));
   turn.pending.clear();
@@ -641,8 +611,6 @@ const settlePending = (turn: Attached, reason: string) => {
 
 const endTurn = (turn: Attached, reason: string) => {
   if (attached === turn) attached = undefined;
-  // A call whose executor went away (its turn was stopped or failed) stops with it; work it left in the background
-  // (a code job, a background command) carries on.
   for (const fiber of turn.calls.values()) Effect.runFork(Fiber.interrupt(fiber));
   turn.calls.clear();
   settlePending(turn, reason);
@@ -672,7 +640,6 @@ const attach = async (
     host.onTaskShellsChanged(onBackgroundChanged);
   }
   if (request.wake) wakeAccess = request.wake;
-  // The conversation's own tools (a Pi conversation's schedules and media), each run by the attached turn.
   if (request.remoteTools) {
     host!.unregisterExtensionTools();
     host!.registerExtensionTools(
@@ -726,13 +693,11 @@ const attach = async (
   lastActive = Date.now();
   send(socket, { t: "attached", fresh });
   fresh = false;
-  // Background work that ended while nothing could be told now has a way to wake its thread.
   armBackground();
   tellRestart();
 };
 
 const call = async (turn: Attached, request: Extract<CodeKeeperRequest, { t: "call" }>): Promise<void> => {
-  // The agent tools a cell calls (`tools.send_message(...)`) run in the executor, as nested calls of this code call.
   const releaseBridge =
     request.name === "code" && threadId
       ? registerCodeAgentToolBridge(
@@ -823,9 +788,6 @@ const onRequest = (socket: net.Socket, request: CodeKeeperRequest): void => {
   }
 };
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The process.
-
 const removeStaleSocket = async (): Promise<void> => {
   const live = await new Promise<boolean>((resolve) => {
     const probe = net.connect(socketPath);
@@ -871,7 +833,6 @@ server.listen(socketPath, () => {
   log("listening", { pid: process.pid });
 });
 
-// Once a minute: background work keeps it (and retries a restart notice); with none and no turn attached it goes idle.
 Effect.runFork(
   Effect.sync(() => {
     if (attached) return;

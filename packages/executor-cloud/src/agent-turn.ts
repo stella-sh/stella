@@ -142,7 +142,6 @@ import { cloudAgentToolContext } from "./cloud-tool-context.js";
 import { markTurnStep } from "./turn-timing.js";
 import { openClaudeKeeper } from "./claude-keeper-client.js";
 
-/** As many admitted message ids as the owner settles from one receipt. */
 const ADMITTED_RESULT_MAX = 200;
 
 import {
@@ -280,7 +279,6 @@ export const runAgentTurn = (
       const workspaceRoot = WORLD_ROOT;
       const workspaceStateDir = toolStateDir(workspaceRoot);
       const driveWorkspace = worldDriveWorkspace(workspaceRoot);
-      // The whole-Drive view answers through this turn until it ends.
       let driveViewLink: DriveViewLink | undefined;
       yield* Effect.addFinalizer(() => Effect.sync(() => driveViewLink?.close()));
       const toolHome = CLOUD_TOOL_HOME;
@@ -322,9 +320,6 @@ export const runAgentTurn = (
           });
       };
 
-      // Overlap world sync and drive hydration with Claude CLI startup and MCP
-      // tool registration; both finish in `beforePrompt` before the user prompt
-      // is ever sent to the model.
       markTurnStep("worldPullStarted");
       const worldPullPromise: Promise<{ ok: true } | { ok: false; error: Error }> =
         pullWorldProjection({ root: workspaceRoot, access: input.world }).then(
@@ -377,7 +372,6 @@ export const runAgentTurn = (
         ...(input.skills ? { skills: input.skills } : {}),
       });
       const turnContext = input.turnContext?.trim() ?? "";
-      // Only for the tool catalog: the worker's tools run in its code keeper.
       const catalogHost = yield* Effect.acquireRelease(
         Effect.sync(() => cloudCatalogToolHost(input.conversationId)),
         (host) => Effect.promise(() => host.shutdown().catch(() => undefined)),
@@ -393,10 +387,8 @@ export const runAgentTurn = (
         codeAgentTools,
       });
       const turnInputs: string[] = [input.prompt];
-      // This turn's inputs and messages to other agents, in order, for finding unanswered teammates.
       const turnLog: unknown[] = [{ role: "user", content: input.prompt }];
       const messenger = createCloudAgentMessenger(postJson, input.turnId, turnLog);
-      // Earlier turns' transcript, newest message first.
       const earlierHistory = (): unknown[] =>
         (input.history ?? []).toReversed().flatMap((row) => {
           try {
@@ -408,7 +400,6 @@ export const runAgentTurn = (
       let nudged = false;
       let backstop = false;
       let wakers: string[] = [];
-      // The last waker lookup failed: what can wake it is unknown, so it is never done or a silent end on that.
       let wakersUnknown = false;
       let owedHelpers = false;
       let finishedAgain = false;
@@ -418,8 +409,6 @@ export const runAgentTurn = (
       });
       const history = input.history ?? [];
       const brief = cloudAgentBrief(history, input.prompt, history[0]?.seq === 1);
-      // The agent tools a cell calls (`tools.send_message(...)`, `tools.switch_to(...)`, `tools.spawn_agent(...)`) run here,
-      // in this turn.
       const nestedSends = new Map<string, number>();
       const nestedHelperCalls = new Map<string, number>();
       const agentTool = async (rpc: Extract<CodeKeeperRpc, { op: "agent-tool" }>): Promise<AgentToolReply> => {
@@ -441,7 +430,6 @@ export const runAgentTurn = (
         }
         if (rpc.name === CLOUD_AGENT_MOVE_TOOL) return replyOf(await runCloudAgentMove(postJson, input.turnId, rpc.args));
         if (isCloudAgentHelperTool(rpc.name)) {
-          // Helpers of its own: its conversation's Stella in the cloud starts, lists and stops them for this task.
           const key = `${rpc.name}:${rpc.callId}`;
           const sequence = (nestedHelperCalls.get(key) ?? 0) + 1;
           nestedHelperCalls.set(key, sequence);
@@ -542,8 +530,6 @@ export const runAgentTurn = (
       );
 
       markTurnStep("inboxOpened");
-      // Receipts for messages the model took in: the owner holds each steered message until its receipt, and offers it
-      // again if this attempt ends without one. Each is sent as it lands and all are confirmed before the result.
       const admitted = new Set<string>();
       const unconfirmed = new Set<string>();
       let backgroundWork: AgentBackgroundWork | undefined;
@@ -622,7 +608,6 @@ export const runAgentTurn = (
               },
               onStreamEvent: (() => {
                 const progress = cloudAgentProgressFromStream(emitEvent);
-                // What this task is doing (its line and actions), read off Claude's own stream.
                 const trace = claudeStreamTracer((update) => {
                   const request: CloudTraceRequest = { turnId: input.turnId, trace: update };
                   void postJson(CLOUD_ACTIVITY_PATH, request).catch(() => undefined);
@@ -659,8 +644,6 @@ export const runAgentTurn = (
                 nudge: async (live) => {
                   if (messenger.report() !== undefined || messenger.sentToStarter()) return undefined;
                   const teammates = () => unansweredTeammates([...turnLog].reverse().concat(earlierHistory()));
-                  // Reminded once already: what can still wake it now decides between waiting and a silent end.
-                  // Its background work (code jobs, background commands) wakes it when it ends, as on a computer.
                   const ownWork = async () => backgroundWakers(await keeperStatus());
                   const lookup = async () => {
                     const standing = await messenger.wakers(teammates());
@@ -676,8 +659,6 @@ export const runAgentTurn = (
                   }
                   if (live && !starterMessageSender(turnInputs)) return undefined;
                   const { standing, working } = await lookup();
-                  // Its finished report was in, or it was reminded and still sent nothing; a reminded turn that waited on
-                  // its own helpers or schedules didn't finish, so those still live mean it is waiting, not done.
                   const prior =
                     !live && !standing.startedWork && working.length === 0 && input.resultFields?.includes("finished") === true
                       ? finishedBefore([...turnLog].reverse().concat(earlierHistory()))
@@ -687,9 +668,6 @@ export const runAgentTurn = (
                     owesStarter: starterMessageSender(turnInputs) !== undefined,
                     nudged: false,
                     backstop: false,
-                    // Already finished (its report is in) and nothing from its starter or the user this run (a teammate's
-                    // note woke it). Unless this run started a helper or a schedule aimed at itself, or has background work
-                    // of its own: that is a promised follow-up it waits for.
                     finished:
                       prior === "report" ||
                       (prior === "reminded" && standing.wakers !== undefined && !standing.wakers.some((waker) => !isTeammateWaker(waker))),
@@ -771,16 +749,12 @@ export const runAgentTurn = (
         produced = native.messages;
         nativeStateCheckpoint = native.nativeStateCheckpoint;
       }
-      // Messages still in the inbox were never given to the model: without a receipt the owner offers them again.
       yield* Effect.promise(() => inbox.close().catch(() => []));
       yield* Effect.promise(async () => {
-        // A receipt that failed is retried once; one still missing makes the owner offer that message again, which
-        // can repeat it but never loses it.
         await sendReceipts();
         if (unconfirmed.size > 0) await sendReceipts();
       });
       markTurnStep("worldPushStarted");
-      // Files left out of the save for their size, named in the task's result so its starter sees them.
       const unsaved = new Set<string>();
       const executorBoundaryPushFailure = yield* Effect.promise(async () => {
         try {
@@ -925,11 +899,9 @@ export const runAgentTurn = (
         payloadJson: JSON.stringify(message),
       }));
 
-      // The turn's own tools stop here; background work it started carries on in the keeper and wakes it when it ends.
       const shutdownFailures = yield* Effect.promise(async () => {
         const results = await Promise.allSettled([
           keeper.detach().then((work) => {
-            // Outstanding work holds the container: still running, or ended with its wake not yet accepted.
             backgroundWork = backgroundWorkOf(work);
           }),
           claudeToolMcpHost?.close() ?? Promise.resolve(),
@@ -1051,25 +1023,18 @@ export const runAgentTurn = (
 
 export const explicitEnding = (turn: {
   report: string | undefined;
-  /** It had finished before this run, and this run's quiet end owes nothing: it stays finished, with no new report. */
   finishedAgain?: boolean;
   nudged: boolean;
-  /** Its one reminder came when it owed its starter nothing. */
   backstop?: boolean;
-  /** The worker files a finished turn with no new report (older workers only know a silent end). */
   canFinish?: boolean;
   sentToStarter: boolean;
   wakers?: readonly string[];
-  /** The last lookup of what can wake it failed. */
   wakersUnknown?: boolean;
-  /** A helper of its own waits on its reply. */
   owedHelpers?: boolean;
   lastWords: string;
 }): { finalText: string; waitingFor?: string; wakers?: string[]; finished?: true } => {
   if (turn.report !== undefined) return { finalText: turn.report };
   if (turn.finishedAgain) return { finalText: "", finished: true };
-  // Reminded, it still sent nothing and nothing can wake it (a teammate it is waiting on can): a silent end, or done
-  // when that reminder answered its starter's message. A reminder it never got (the turn ended first) leaves it waiting.
   const verdict = quietEndVerdict({
     quiet: !turn.sentToStarter,
     owesStarter: false,

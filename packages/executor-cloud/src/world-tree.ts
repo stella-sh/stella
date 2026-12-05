@@ -35,22 +35,12 @@ export type WorldListingEntry = {
   target?: string;
 };
 
-/**
- * A file's entry also keeps the inode and change time it was hashed at (never sent): its sum is reused only while
- * both are unchanged, so a rewrite that keeps its size and modification time (`cp -p`, an archive) is hashed again.
- * Entries without them (an earlier index, a restore's seed for files still arriving) are trusted on size and time
- * once, and the next listing records them.
- */
 export type WorldLocalIdentity = { ino?: number; ctimeMs?: number };
 
 export type WorldIndexEntry = Omit<WorldListingEntry, "path"> & WorldLocalIdentity;
 
 export type WorldIndex = Record<string, WorldIndexEntry>;
 
-/**
- * What a path held at the last sync (the workspace's index entry), or null for nothing. A pull changes a path only
- * while it still holds that: a path a tool changed since is the task's own unsaved work, which the next save sends.
- */
 export type WorldExpectation = WorldIndexEntry | null;
 
 export type WorldTreeOperation =
@@ -68,17 +58,12 @@ export type WorldTreeOperation =
   | { op: "symlink"; path: string; target: string; mtime: number; expect: WorldExpectation }
   | { op: "times"; path: string; mtime: number };
 
-/**
- * What a pull did: the paths it left as the workspace holds them because they changed there since the last sync (or
- * were in the way), and the inode and change time of each file it installed or found already holding the new content.
- */
 export type WorldApplyResult = {
   applied: number;
   kept: string[];
   identities: Record<string, { ino: number; ctimeMs: number }>;
 };
 export const WORLD_PATH_LIMIT_BYTES = 1_024;
-/** Largest single file a save holds (the world's own limit; about the sandbox's whole disk). */
 export const WORLD_FILE_LIMIT_BYTES = 20 * 1024 * 1024 * 1024;
 export const WORLD_ENTRY_LIMIT = 200_000;
 const STAGING = ".stella/sync-staging";
@@ -168,11 +153,8 @@ export const listWorldTree = async (
 ): Promise<{ entries: WorldListingEntry[]; index: WorldIndex; oversized: string[] }> => {
   const entries: WorldListingEntry[] = [];
   const index: WorldIndex = {};
-  // Files over the limit stay out of the save (their last saved version, if any, stays as it was); the rest saves.
   const oversized: string[] = [];
   const durableNodeModules = indexedNodeModulesDirectories(previous);
-  // While a restore still fetches large files in the background (world-materialization.ts), a file trusted on size
-  // and time gets no identity: its bytes are still arriving, and each arrival moves its change time.
   const restoring = existsSync(path.join(path.dirname(root), ".world-restore.pending"));
   const walk = async (
     relative: string,
@@ -215,7 +197,6 @@ export const listWorldTree = async (
       let trustedBlind = false;
       if (kind === "file" && stat.size > WORLD_FILE_LIMIT_BYTES) {
         oversized.push(child);
-        // The last saved version stays, a whole folder when the big file took one's place.
         for (const [kept, prior] of Object.entries(previous)) {
           if (kept !== child && !kept.startsWith(`${child}/`)) continue;
           entries.push({ path: kept, ...prior });
@@ -267,7 +248,6 @@ export const listWorldTree = async (
         await walk(child, durableNodeModulesEntry);
       } else if (sha256 !== undefined) {
         const identity = trustedBlind ? {} : { ino: stat.ino, ctimeMs: stat.ctimeMs };
-        // The identity rides to the executor's index only (world-sync.ts listWorldProjection), not to the world.
         const listed: WorldListingEntry = { path: child, ...common, kind, sha256 };
         entries.push(Object.assign(listed, identity));
         index[child] = { ...common, kind, sha256, ...identity };
@@ -622,10 +602,6 @@ class OpenWriters {
   }
 }
 
-/**
- * Whether every folder above a path is a real folder (no link or file in its place): "missing" when one is gone.
- * Checked before a pull reads or changes a path, so a folder a tool swapped for a link never leads a pull elsewhere.
- */
 const ancestorsOf = async (root: string, relative: string): Promise<"held" | "missing" | "changed"> => {
   let current = root;
   for (const segment of relative.split("/").slice(0, -1)) {
@@ -637,11 +613,6 @@ const ancestorsOf = async (root: string, relative: string): Promise<"held" | "mi
   return "held";
 };
 
-/**
- * Whether a path still holds what the last sync left there. A file is judged by the inode and change time it was
- * listed at (any write moves them; an entry without them is read and compared by its sum), and one a process holds
- * open for writing never counts as held.
- */
 const holdsExpected = async (
   root: string,
   relative: string,
@@ -687,7 +658,6 @@ type WantedEntry = Readonly<{
 
 type FileIdentity = { ino: number; ctimeMs: number };
 
-/** The identity of a path that already holds exactly what a pull would put there (a tool wrote the same), else null. */
 const holdsWanted = async (
   root: string,
   relative: string,
@@ -718,10 +688,6 @@ const holdsWanted = async (
     : null;
 };
 
-/**
- * Creates the missing folders above a path for an entry the last sync didn't have; false when something other than
- * a folder is in the way (left alone).
- */
 const guardedParents = async (root: string, relative: string): Promise<boolean> => {
   const parent = path.posix.dirname(relative);
   if (parent === ".") return true;
@@ -739,7 +705,6 @@ const guardedParents = async (root: string, relative: string): Promise<boolean> 
   return true;
 };
 
-/** Empties the way for a new entry where the last sync left a folder: only an empty one goes. */
 const clearExpectedDirectory = async (destination: string): Promise<boolean> => {
   try {
     await rmdir(destination);
@@ -751,10 +716,6 @@ const clearExpectedDirectory = async (destination: string): Promise<boolean> => 
   }
 };
 
-/**
- * The identity of the file a pull just put in place: only while the path is still the inode it installed with the
- * size and time it gave it, after its last change of its own (so the staged name is already gone).
- */
 const installedIdentity = async (
   destination: string,
   ino: number,
@@ -769,13 +730,6 @@ const installedIdentity = async (
     : undefined;
 };
 
-/**
- * Puts a pulled file or link in place, but only over what the last sync left there (or where nothing was and nothing
- * is). Anything else at the path is the workspace's own change since, so it stays and the path is reported as kept.
- * `staged` is the file's bytes beside the tree (consumed: moved or linked in, then its name removed); null when the
- * last sync's copy already holds them (only its mode and time may move). Returns the installed file's identity,
- * "placed" for a link, or "kept".
- */
 const placeEntry = async (
   root: string,
   relative: string,
@@ -791,7 +745,6 @@ const placeEntry = async (
   };
   if (!(await holdsExpected(root, relative, expected, writers))) return await already();
   if (wanted.kind === "file" && staged === null && wanted.sha256 !== expected?.sha256) return await already();
-  // Folders are checked before anything goes, so a path is never left empty for want of its parent.
   if (expected === null && !(await guardedParents(root, relative))) return "kept";
   const replacedDirectory = expected?.kind === "dir";
   if (replacedDirectory && !(await clearExpectedDirectory(destination))) return "kept";
@@ -815,7 +768,6 @@ const placeEntry = async (
       return "placed";
     }
     if (staged === null) {
-      // The last sync's copy already holds these bytes; only a mode or time the save changed moves.
       const held = await lstat(destination);
       if ((held.mode & 0o7777) !== (wanted.mode & 0o7777)) await chmod(destination, wanted.mode & 0o7777);
       if (Math.abs(Math.trunc(held.mtimeMs) - wanted.mtime) > 1) {
@@ -839,18 +791,11 @@ const placeEntry = async (
     }
     return (await installedIdentity(destination, ino, wanted)) ?? "kept";
   } catch (error) {
-    // A folder this emptied for the entry comes back, so a failed pull never reads as the workspace deleting it.
     if (replacedDirectory) await mkdir(destination, { mode: expected.mode & 0o7777 }).catch(() => undefined);
     throw error;
   }
 };
 
-/**
- * Makes a pulled folder exist. An existing folder stays, its mode moving only when the save changed it and the
- * workspace didn't; a missing one is made only when the last sync had none (else the workspace deleted it); a file
- * or link in the way goes only when it is what the last sync left there. Returns "created" for a folder this made,
- * "held" for one already there, or "kept".
- */
 const placeDirectory = async (
   root: string,
   relative: string,
@@ -885,7 +830,6 @@ const placeDirectory = async (
   return (await lstat(destination)).isDirectory() ? "created" : "kept";
 };
 
-/** Removes a path the save no longer has, only while it holds what the last sync left there. */
 const removeExpected = async (
   root: string,
   relative: string,
@@ -902,7 +846,6 @@ const removeExpected = async (
   return true;
 };
 
-/** Staged copies a pull cut off left behind (its helper killed): pulls run one at a time, so any found are stale. */
 const freshStaging = async (root: string): Promise<string> => {
   const staging = absoluteWorldPath(root, STAGING);
   if (await lstatOrNull(staging)) await removeTree(staging);
@@ -1010,12 +953,6 @@ const paxMtime = (value: string): number => {
   return match[1] ? -milliseconds : milliseconds;
 };
 
-/**
- * Reads one archived file's bytes. When the workspace's last synced copy has the same size, the bytes are compared
- * with it as they arrive and nothing is written while they match, so an unchanged file (most of a save) takes no
- * disk; from the first difference on, the copy's matching start (checked against what arrived) and the rest go to a
- * staged file. Returns the bytes' sum and whether a staged file holds them.
- */
 const stageArchivedFile = async (
   staged: string,
   entry: Readonly<{ path: string; mode: number; mtime: number; size: number }>,
@@ -1086,11 +1023,6 @@ type ExportMember = WorldListingEntry & { staged?: string };
 
 const TAR_META_LIMIT_BYTES = 1024 * 1024;
 
-/**
- * Reads a save's archive (cloud-builder world store export: ustar headers, PAX path/linkpath/mtime records) to its end
- * without touching the tree. A file whose bytes differ from the workspace's last synced copy is kept beside the tree;
- * one with the same bytes is only noted. An archive cut off before its end throws, leaving the tree as it was.
- */
 const stageWorldExport = async (
   root: string,
   staging: string,
@@ -1168,7 +1100,6 @@ const stageWorldExport = async (
       ...(read.staged && !unchanged ? { staged } : {}),
     });
   }
-  // The rest is the archive's closing zeros.
   while (await reader.bytes(512)) {
     /* drain */
   }
@@ -1182,13 +1113,6 @@ const within = (relative: string, folders: ReadonlySet<string>): boolean => {
   return false;
 };
 
-/**
- * Brings the workspace to a whole save while tools may still be writing in it: every path changes only where it
- * still holds what the last sync left there (`base`), so a file a tool wrote, changed or deleted since stays as the
- * tool left it and is reported as kept (with everything under a folder kept that way). The archive is read to its
- * end before the tree is touched, so one cut off changes nothing. Returns the save's own listing (what the workspace
- * now has in sync with it, with the identity of each file in place) and the kept paths.
- */
 export const mergeWorldExport = async (
   root: string,
   base: WorldIndex,
@@ -1203,7 +1127,6 @@ export const mergeWorldExport = async (
     const kept: string[] = [];
     const keptFolders = new Set<string>();
     const index: WorldIndex = {};
-    // What the save no longer has goes first (deepest first), so a folder it turned into a file is empty by then.
     const gone = Object.keys(base)
       .filter((entryPath) => !exported.has(entryPath) && isSyncedPath(entryPath))
       .sort((left, right) => right.length - left.length);

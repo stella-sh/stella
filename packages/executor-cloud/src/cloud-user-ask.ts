@@ -199,7 +199,6 @@ export const createCloudUserAskHost = (args: {
         return (await attempt({ op: "resolve", askId })) as AnswerRead;
       } catch (error) {
         if (error instanceof TransientAskError) throw error;
-        // An owner from before "resolve" defaults the ask with its own job; reading waits for that.
         ownerResolves = false;
       }
     }
@@ -238,7 +237,6 @@ export const createCloudUserAskHost = (args: {
         };
       }
       const now = Date.now();
-      // Past the deadline only the owner decides between an answer and the default, so an outage here never picks one.
       const due = input.deadlineAt !== null && now >= input.deadlineAt;
       if (!due) {
         const remaining =

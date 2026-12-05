@@ -632,7 +632,6 @@ export const cloudClaudeRoleProfile = (args: {
         autoCompactWindowTokens: CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW,
       };
 
-/** `seeded`: a dev test login the Worker writes into the container itself; the owner's store doesn't keep it. */
 export type CloudClaudeAccountInput = CloudClaudeAccountRef & { seeded?: true };
 
 const planField = (value: unknown): string | undefined =>
@@ -698,7 +697,6 @@ export const buildClaudeChildEnv = (options: {
   delete childEnv.CLAUDE_CODE_OAUTH_TOKEN;
   delete childEnv.STELLA_TURN_TOKEN;
   delete childEnv.STELLA_CODEX_TURN_TOKEN;
-  // Strip transient shell-added variables so keeper keys match across exec/startProcess launches.
   delete childEnv.SHLVL;
   delete childEnv._;
   delete childEnv.OLDPWD;
@@ -751,7 +749,6 @@ export const buildCloudClaudeTakeoverArgs = (options: {
   "stream-json",
   "--replay-user-messages",
   ...(options.includePartialMessages ? ["--include-partial-messages"] : []),
-  // A resumed session otherwise keeps the model it last ran on: a usage-limit stand-in's, or an earlier pick's.
   ...(options.model === "default" && options.resume ? ["--model", "default"] : resolveClaudeModelArgs(options.model)),
   ...resolveClaudeReasoningArgs(options.reasoningEffort),
   "--dangerously-skip-permissions",
@@ -1388,7 +1385,6 @@ export const runCloudClaude = async (options: {
     const holdForBackground = (): boolean => {
       if (!backgroundHoldable()) return false;
       if (heldForBackground) return true;
-      // A hold is silent toward the broker, so it must end well inside the session's liveness window.
       const until = Date.now() + CLOUD_CLAUDE_BACKGROUND_HOLD_LIMIT_MS;
       heldForBackground = true;
       markTurnStep("claudeHeldForBackground");
@@ -1516,7 +1512,6 @@ export const runCloudClaude = async (options: {
               : undefined;
           if (message !== undefined) {
             injected.delete(event.uuid as string);
-            // Replayed: the CLI took it into this session, so the owner can stop holding it for this attempt.
             if (message.messageId) inbox?.admit?.(message);
             if (!options.handoff?.isNudge(message.text)) steered.push(message.text);
           }
@@ -1898,7 +1893,6 @@ const writeHistorySession = async (args: {
 };
 
 type NativeAgentTurnOptions = Parameters<typeof runNativeAgentTurnSignedIn>[0] & {
-  /** The turn broker, through which this container keeps its copy of the Claude login current. */
   claudeLogin?: CloudClaudeLoginPost;
 };
 
@@ -1923,7 +1917,6 @@ export const runNativeAgentTurn = async (
 const runNativeAgentTurnSignedIn = async (options: {
   profile: CloudClaudeRoleProfile;
   prompt: string;
-  /** This turn's observations (drive files, online computers): sent with the prompt, never in the system prompt. */
   turnContext?: string;
   systemPrompt: string;
   execution: Extract<CloudExecutionSelection, { engine: "anthropic" }>;
@@ -1941,7 +1934,6 @@ const runNativeAgentTurnSignedIn = async (options: {
   claudeToolHost?: CloudClaudeToolHost;
   onStreamEvent?: (event: ClaudeStreamJsonEvent, model: string) => void;
   onModelFallback?: (text: string) => void;
-  /** Told after each stream event; `read` gives the turn's settled steps so far (see `createNativeTranscript`). */
   onSteps?: (read: (options: { openCall?: boolean }) => AgentMessage[]) => void;
   cancellation?: NativeTurnCancellation;
   inbox?: AgentInbox;
@@ -2061,8 +2053,6 @@ const runNativeAgentTurnSignedIn = async (options: {
   let defaultFamily = limits.defaultFamily;
   const pickedFamily = () => claudeModelFamilyOf(options.execution.model) ??
     (options.execution.model === "default" ? defaultFamily : undefined);
-  // A Fable pick runs on Opus where the login's plan bills Fable as usage credits: Claude Code with -p spends them
-  // without asking. The model-limit stand-in is then chosen for Opus.
   const fableOnCredits =
     pickedFamily() === "fable" &&
     claudeFableUsesCredits({
@@ -2100,7 +2090,6 @@ const runNativeAgentTurnSignedIn = async (options: {
     }
     record.observe(event);
     options.onStreamEvent?.(event, execution.model);
-    // Only whole messages change the turn's steps, not partial-message events.
     if (event.type === "assistant" || event.type === "user") options.onSteps?.((stepOptions) => record.steps(stepOptions));
   };
   const run = () => {
@@ -2151,13 +2140,11 @@ const runNativeAgentTurnSignedIn = async (options: {
   const carriedSession = adopted ? options.adoptedSession!.sessionId : writtenSession;
   const strippedThinking = new Set<string>();
   const resumeAttempt = () => {
-    // The CLI has already appended the prompt (and any admitted steering or tool results) to this session.
     if (result.promptReplayed && result.sessionId) inputPrompt = CLAUDE_MODEL_LIMIT_CONTINUE;
     freshSessionId = undefined;
     sentInputPrompt = inputPrompt;
     record.beginAttempt(execution);
   };
-  // Retries and handoffs are continuations of one turn: preserve completed tools, admitted steering and usage.
   for (;;) {
     if (options.cancellation?.aborted) break;
     // Thinking signed under the other host's login or the previous model may not verify after a switch.
@@ -2204,7 +2191,6 @@ const runNativeAgentTurnSignedIn = async (options: {
     result = mergeClaudeAttempts(before, after);
   }
   if (defaultFamily && defaultFamily !== limits.defaultFamily) await limits.rememberDefault(defaultFamily);
-  // Normalize only after classification: a text-only refusal can be the only evidence the limit covers one model.
   const limit = result.error && claudeUsageLimitOf(result.error);
   if (limit) {
     const account = options.claudeAccount.email;
@@ -2284,10 +2270,6 @@ const runNativeAgentTurnSignedIn = async (options: {
   };
 };
 
-// Which part of a kept Claude's key changed since the thread's last turn
-// (claudeKeyChanged<Part> in the turn's timings), so a fresh process that
-// could have been a reuse can be traced. Only digests are kept, in the
-// keeper's root-only folder.
 export const markChangedKeeperKeyParts = async (
   threadId: string,
   parts: Record<string, unknown>,

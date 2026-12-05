@@ -1,9 +1,3 @@
-// A conversation's activity (`@stella/contracts/backend/activity`): what each running task is doing
-// (`activity.trace`, sent by the host it runs on from the task's own calls). Devices watch
-// `activity.get`. Shared by the account's cloud store and a computer's own store when no one is
-// signed in; each UI overlays the tasks it knows.
-// The board and the step checklists this domain also kept are gone: `activity.board` and
-// `activity.steps` answer apps from before their removal and store nothing, and their rows were cleared.
 import {
   addTraceTimes,
   LEGACY_BOARD_REMOVED,
@@ -40,25 +34,16 @@ export const ACTIVITY_BOARD_IDS_MIGRATION = {
   statements: ["ALTER TABLE activity_boards ADD COLUMN id_high INTEGER NOT NULL DEFAULT 0"],
 };
 
-/** `activity.get` reads a chat's newest checklists in time order instead of every checklist the chat kept. */
 export const ACTIVITY_STEPS_RECENT_MIGRATION = {
   id: "activity.3-steps-recent",
   statements: ["CREATE INDEX IF NOT EXISTS activity_steps_recent ON activity_steps (conversation_id, updated_at DESC)"],
 };
 
-/**
- * The board is gone: its topics are cleared. The table stays (empty, never read) so a store
- * rolled back to code from before the removal still opens.
- */
 export const ACTIVITY_BOARD_REMOVED_MIGRATION = {
   id: "activity.4-board-removed",
   statements: ["DELETE FROM activity_boards"],
 };
 
-/**
- * Each task's trace replaces its step checklist: the checklists are cleared, and the table stays
- * (empty, never read) so a store rolled back to code from before still opens.
- */
 export const ACTIVITY_TRACE_MIGRATION = {
   id: "activity.5-trace",
   statements: [
@@ -76,12 +61,9 @@ export const ACTIVITY_TRACE_MIGRATION = {
 };
 
 const CONVERSATION_PATTERN = /^[\w.:-]{1,160}$/u;
-/** A host sends a running task's trace every 10 seconds at most; this leaves room for 50 at once. */
 const TRACE_RATE = { count: 300, windowMs: 60_000 };
-/** A trace older than its whole strip shows nothing; a day keeps a paused task's line. */
 const TRACE_KEEP_MS = 24 * 60 * 60 * 1000;
 const MAX_TRACE_ROWS = 60;
-/** The most ops an old app's board call is answered for. */
 const LEGACY_BOARD_MAX_OPS = 20;
 
 const conversationArg = string({ min: 1, max: 160, pattern: CONVERSATION_PATTERN });
@@ -109,7 +91,6 @@ const readTrace = (db: OwnerDbReader, conversationId: string, now: number): Acti
   return trace;
 };
 
-/** `items`, `steps` and `tasks` stay empty for apps from before the board and checklists were removed. */
 export const readActivity = (db: OwnerDbReader, conversationId: string, now: number): ActivitySnapshot => ({
   items: [],
   steps: {},
@@ -117,7 +98,6 @@ export const readActivity = (db: OwnerDbReader, conversationId: string, now: num
   tasks: {},
 });
 
-/** An old app's `board` call (its orchestrator's tool, a person's Dismiss): nothing is kept. */
 export const legacyBoard = (args: { ops: unknown[] }): { results: LegacyBoardOpResult[]; items: readonly never[] } => ({
   results: args.ops.slice(0, LEGACY_BOARD_MAX_OPS).map((op) => {
     const id = op && typeof op === "object" && typeof (op as { id?: unknown }).id === "string" ? (op as { id: string }).id : undefined;
@@ -126,7 +106,6 @@ export const legacyBoard = (args: { ops: unknown[] }): { results: LegacyBoardOpR
   items: [],
 });
 
-/** A task's trace with a host's update counted in. */
 export const applyTrace = (
   ctx: OwnerCoreContext,
   args: { conversationId: string; agentId: string; line?: string; lineAt?: number; times: number[] },
@@ -140,7 +119,6 @@ export const applyTrace = (
     null,
   );
   const line = args.line === undefined ? undefined : plainLine(args.line).slice(0, TRACE_LIMITS.maxLineChars);
-  // Hosts send without waiting, so updates can land out of order: a line read before the one kept loses.
   const lineAt = Math.min(args.lineAt ?? ctx.now, ctx.now);
   const newer = line !== undefined && line !== "" && !(current?.lineAt !== undefined && lineAt < current.lineAt);
   const next: TaskTrace = {
@@ -186,15 +164,12 @@ const traceLimited = (ctx: OwnerCoreContext, args: TraceArgs) => {
   return applyTrace(ctx, args);
 };
 
-/** An old app's `steps` call (its tasks' checklist tool): nothing is kept. */
 const legacySteps = (): { steps: readonly never[] } => ({ steps: [] });
 
-/** Forgets a deleted conversation's traces. */
 export const deleteConversationActivity = (db: OwnerDb, conversationId: string): void => {
   db.run("DELETE FROM activity_trace WHERE conversation_id = ?", conversationId);
 };
 
-/** The activity domain, with what this store knows of the tasks. */
 export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreContext, V extends OwnerCoreViewContext = OwnerCoreViewContext>() =>
   ({
     name: "activity",
@@ -223,7 +198,6 @@ export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreConte
       },
     },
     internal: {
-      // A cloud task's trace (turn broker).
       "activity.trace": (ctx: C, args: unknown) => traceLimited(ctx, traceArgs(args) as TraceArgs),
     },
     purge: (ctx: C) => {

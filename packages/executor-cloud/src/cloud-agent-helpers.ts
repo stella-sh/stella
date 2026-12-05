@@ -9,7 +9,6 @@ import {
 
 export { CLOUD_AGENT_HELPER_TOOLS, isCloudAgentHelperTool } from "./cloud-agent-helpers-protocol.js";
 
-/** `spawn_agent` for a task in Stella's cloud: the desktop tool's parameters, less `directory` (no folder here to start in). */
 export const cloudSpawnAgentTool: ToolMetadata = {
   name: "spawn_agent",
   description:
@@ -58,7 +57,6 @@ export const cloudStopAgentTool: ToolMetadata = {
 
 export const cloudAgentHelperTools: readonly ToolMetadata[] = [cloudSpawnAgentTool, cloudStopAgentTool];
 
-/** Runs one helper tool call of this task's cell through its turn broker; its conversation's Stella carries it out. */
 export const runCloudAgentHelper = async (
   post: (route: string, body: unknown) => Promise<Response>,
   turnId: string,

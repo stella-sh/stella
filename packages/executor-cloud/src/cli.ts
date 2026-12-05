@@ -43,8 +43,6 @@ if (process.argv.includes("--attached-tool-host")) {
   process.exit(0);
 }
 
-// `--code-keeper-control stop|status <threadId>`: the container's owner stops a stopped thread's background work, or
-// asks what it still runs. Prints one JSON line.
 const keeperControl = process.argv.indexOf("--code-keeper-control");
 if (keeperControl >= 0) {
   const [action, threadId] = process.argv.slice(keeperControl + 1);
@@ -59,9 +57,6 @@ if (keeperControl >= 0) {
   process.exit(0);
 }
 
-// `--world-save`: the container's owner saves the world changes a run's end could not (its access comes in the
-// environment, never the command line). Push only: a pull here could restore over the very changes it is saving.
-// Prints one JSON line; exits 1 when the save failed.
 if (process.argv.includes("--world-save")) {
   const access = {
     origin: process.env.STELLA_WORLD_ORIGIN ?? "",
@@ -97,8 +92,6 @@ if (!attempt) {
   );
 }
 
-// Read the turn input before loading the heavy runtime so orchestrator turns
-// skip the agent-only workspace/drive/tool-host module graph.
 const rawInput = await readFile(attempt.input, "utf8");
 await rm(attempt.input, { force: true });
 markTurnStep("inputRead");

@@ -602,9 +602,6 @@ export class TurnCredentialBrokerClient {
               delayMs = Math.min(delayMs * 2, 1_000);
               continue;
             }
-            // The broker refused this call as out of sequence, before running it: a call cut
-            // off by a restart of the broker's session leaves the two counters apart. Resend it
-            // where the broker is, rather than losing the rest of the turn.
             const expected = Number(
               response.headers.get(TURN_BROKER_RESPONSE_HEADERS.nextSequence) ?? "",
             );
@@ -654,9 +651,6 @@ export class TurnCredentialBrokerClient {
             break;
           }
         }
-        // This call's outcome is unknown (the broker may or may not have taken it), so it fails.
-        // The broker itself stays open: the next call carries the same sequence, and the broker
-        // either takes it or names the one it expects, so nothing runs twice.
         const ambiguous = new Error(
           "Turn credential broker response was ambiguous.",
           { cause: lastError },

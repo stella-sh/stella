@@ -29,11 +29,6 @@ const WAIT_FOR_RENEWAL_MS = 100_000;
 const RETRY_AFTER_FAILURE_MS = 30_000;
 const RENEW_RUN_TIMEOUT_MS = 75_000;
 const COMMIT_ATTEMPTS = 6;
-/**
- * How long a turn keeps asking for its login while the owner's store can't
- * answer yet (a deploy still reaching it, a restart, a first import of an
- * older backup) before it gives up and says so.
- */
 const WAIT_FOR_STORE_MS = 120_000;
 const STORE_RETRY_FIRST_MS = 1_000;
 const STORE_RETRY_MAX_MS = 5_000;
@@ -44,12 +39,6 @@ const note = (event: string, fields: Record<string, unknown> = {}): void => {
   console.error(JSON.stringify({ event: `cloud_claude_login_${event}`, ...fields }));
 };
 
-/**
- * `final` marks a refusal asking again can't change: the store's own answer
- * (it read the login and refused) or a request the broker or store turned
- * away for good. Only a store that couldn't be reached or couldn't answer yet
- * is worth asking again.
- */
 type Asked = CloudClaudeLoginAnswer & { final?: true };
 
 const ask = async (
@@ -79,7 +68,6 @@ const ask = async (
   }
 };
 
-/** The store couldn't answer this time but may on the next ask. */
 const passing = (answer: Asked): boolean =>
   !answer.ok && answer.reason === "unavailable" && answer.final !== true;
 
@@ -92,12 +80,6 @@ const realDirectory = async (directory: string): Promise<void> => {
   await mkdir(directory, { recursive: true, mode: 0o700 });
 };
 
-/**
- * Puts `file` in the account folder as Claude Code's credentials file. The
- * folder stays the same folder (a kept Claude process sees it through a bind
- * mount) and the file is swapped whole, so Claude Code, which reads the file
- * again when it changes on disk, never sees half of one.
- */
 const writeCredentialsFile = async (directory: string, file: string): Promise<boolean> => {
   await mkdir(CLOUD_CLAUDE_ACCOUNTS_ROOT, { recursive: true, mode: 0o700 });
   await realDirectory(directory);
@@ -111,11 +93,6 @@ const writeCredentialsFile = async (directory: string, file: string): Promise<bo
   return true;
 };
 
-/**
- * Copies of logins this container got before the owner's store kept them
- * (the old restore put every account's whole file here) lose their refresh
- * token, so no Claude Code in this container can renew a login on its own.
- */
 const dropRefreshTokens = async (): Promise<void> => {
   const entries = await readdir(CLOUD_CLAUDE_ACCOUNTS_ROOT, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
@@ -130,7 +107,6 @@ const dropRefreshTokens = async (): Promise<void> => {
   }
 };
 
-/** What a renewal changes in the file, hashed: the tokens and whether the login ended. */
 const loginState = (credentials: string): string | null => {
   const oauth = claudeCredentialsOf(credentials)?.oauth;
   if (!oauth) return null;
@@ -154,20 +130,11 @@ const processIdentity = async (pid: number | undefined): Promise<string | null> 
 const running = async (identity: string | undefined): Promise<boolean> =>
   identity !== undefined && (await processIdentity(Number(identity.split(":")[0]))) === identity;
 
-/**
- * One renewal, kept on this container's disk from the moment Claude Code gets
- * the full file until the owner's store has answered for what it wrote. A
- * killed turn leaves it here; the next turn to open a login in this container
- * (or in one restored from its snapshot) hands it in.
- */
 type PendingRenewal = {
   key: string;
   lease: string;
-  /** The login Claude Code was given (`loginState`): the same afterwards means it didn't renew. */
   given: string;
-  /** The executor that took the lease; while it runs, the renewal is its own to finish. */
   executor: string | null;
-  /** The renewing Claude Code; while it runs, the file may still change. */
   claude?: string;
 };
 
@@ -202,7 +169,6 @@ const renewRoot = async (): Promise<void> => {
   await chmod(RENEW_ROOT, 0o700);
 };
 
-/** Sets up the lease's renewal folder whole, so a half-written one is never taken for a renewal. */
 const stageRenewal = async (key: string, lease: string, credentials: string): Promise<string> => {
   await renewRoot();
   const staging = await mkdtemp(path.join(RENEW_ROOT, STAGING_PREFIX));
@@ -218,21 +184,6 @@ const stageRenewal = async (key: string, lease: string, credentials: string): Pr
   return directory;
 };
 
-/**
- * The unmodified Claude Code renews the login: it gets the full file in a
- * private folder no turn can see and answers one tiny request, before which it
- * renews the access token (it does that itself once five minutes or less are
- * left). It runs in its own session under its own time limit, so killing the
- * turn (which signals the turn's whole process group) never stops it between
- * Anthropic renewing the login and Claude Code writing the new file. Stella
- * only reads back the file Claude Code wrote.
- *
- * Its supervisor (the shell that becomes `timeout`, keeping its pid and start
- * time) waits for a go-ahead until its identity is in the pending file, so a
- * turn that finds this renewal left behind always knows whether Claude Code may
- * still be writing it. An executor killed before the go-ahead closes the pipe
- * and Claude Code never starts.
- */
 const renewWithClaudeCode = async (directory: string, pending: PendingRenewal): Promise<void> => {
   await prepareCloudClaudeCli();
   const child = spawn(
@@ -301,13 +252,6 @@ const unavailableText =
 
 type Ask = (request: CloudClaudeLoginRequest) => Promise<Asked>;
 
-/**
- * What came of one kept renewal: `committed` (the store took the file and
- * answered with the copy to use), `settled` (nothing left to hand in: Claude
- * Code didn't renew, or the store already has this renewal or a later one),
- * or `kept` (the store couldn't answer; the renewal stays on disk for the next
- * try, which is the only way its new refresh token survives).
- */
 type Settled =
   | { kind: "committed"; answer: { version: number; file: string; expiresAt: number | null } }
   | { kind: "settled" }
@@ -330,10 +274,6 @@ const settleRenewal = async (post: Ask, directory: string, pending: PendingRenew
     await rm(directory, { recursive: true, force: true });
     return { kind: "committed", answer: committed };
   }
-  // Only the store's own word ends a renewal: it took the file (`ended` is
-  // its answer for a login Claude Code found ended) or already holds this
-  // renewal or a later one (`lost`). Anything else, such as a broker that
-  // no longer serves a stopped turn, leaves it for a turn that can ask.
   if (!committed.ok && (committed.reason === "lost" || committed.reason === "ended")) {
     await rm(directory, { recursive: true, force: true });
     note("commit_refused", { reason: committed.reason });
@@ -343,16 +283,8 @@ const settleRenewal = async (post: Ask, directory: string, pending: PendingRenew
   return { kind: "kept", credentials };
 };
 
-/** Renewals this executor is in the middle of; every other one found on disk is a leftover. */
 const ownRenewals = new Set<string>();
 
-/**
- * Hands in every renewal a killed or unlucky turn left in this container.
- * One still in its executor's hands is left to it; one whose Claude Code is
- * still running is waited for when it is `waitFor`'s login (it may be about
- * to write the only live refresh token), else left for later. Returns what
- * the store answered for `waitFor`, and whether anything is still kept.
- */
 const settleLeftovers = async (
   post: Ask,
   waitFor: string,
@@ -376,14 +308,9 @@ const settleLeftovers = async (
     if (ownRenewals.has(directory)) continue;
     const pending = LEASE_FOLDER.test(entry.name) ? await readPending(directory) : null;
     if (!pending) {
-      // Before renewals were kept, a killed turn left its private folder
-      // (named r-…) behind with no record of whose login it was.
       await rm(directory, { recursive: true, force: true });
       continue;
     }
-    // Whether anyone may still write this renewal: its executor first (its
-    // identity is fixed when the folder is staged), then, once that has
-    // exited and can publish nothing more, the Claude Code it recorded.
     const busy = async () => {
       if (pending.executor !== null && pending.executor !== self && (await running(pending.executor))) return true;
       const current = await readPending(directory);
@@ -423,15 +350,6 @@ const settleLeftovers = async (
   return { ...(answer ? { answer } : {}), ...(kept ? { kept } : {}), left };
 };
 
-/**
- * Keeps this container's copy of one Claude login current for a turn. The
- * copy has no refresh token; when its access token is about to end, the
- * container either picks up the file another container's Claude Code already
- * renewed, or takes the account's lease and has Claude Code renew it here,
- * handing the result back to the owner's store. A renewal stays on this
- * container's disk until the store has answered for it, however the turn
- * ends, and the next turn here hands in whatever an earlier one left.
- */
 export const openCloudClaudeLoginSync = async (options: {
   key: string;
   turnId: string;
@@ -455,14 +373,10 @@ export const openCloudClaudeLoginSync = async (options: {
     markTurnStep("claudeLoginUseRecovered");
     note("use_recovered", { waitedMs: Date.now() - startedAt });
   }
-  // The store answers, so whatever an earlier turn here left can go in now,
-  // before this turn picks a copy (a renewal handed in now may even bring an
-  // ended login back).
   const leftovers = await settleLeftovers(post, key);
   if (leftovers.answer) first = { ok: true, ...leftovers.answer };
   if (!first.ok) {
     if (first.reason === "missing" || first.reason === "ended") {
-      // Claude Code then finds no usable login and the turn says the sign-in ended.
       await rm(path.join(directory, ".credentials.json"), { force: true });
       markTurnStep("claudeLoginEnded");
       return { close: async () => undefined };
@@ -491,11 +405,6 @@ export const openCloudClaudeLoginSync = async (options: {
     if (await writeCredentialsFile(directory, answer.file)) markTurnStep("claudeLoginCopied");
   };
 
-  /**
-   * A renewal the store hasn't taken yet is still this login's newest: this
-   * turn uses it meanwhile, and no lease is asked for, since renewing the
-   * stored copy again would spend a refresh token Anthropic already replaced.
-   */
   const keepUsing = async (credentials: string) => {
     const use = claudeUseCopy(credentials);
     const renewedTo = claudeAccessExpiry(credentials);
@@ -538,9 +447,6 @@ export const openCloudClaudeLoginSync = async (options: {
         }
         if (settled.kind === "settled") break;
         if (attempt + 1 >= COMMIT_ATTEMPTS || closed) {
-          // The store stays unreachable: the renewal waits on disk (lease
-          // still held, so no other turn spends the old refresh token) and is
-          // handed in on a later check, or by the next turn here.
           note("commit_pending", {});
           await keepUsing(settled.credentials);
           settleLater();

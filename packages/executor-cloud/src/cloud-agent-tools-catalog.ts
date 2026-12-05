@@ -22,7 +22,6 @@ const notHere = (): never => {
   throw new Error("This tool host only describes the catalog; tools run in the thread's code keeper.");
 };
 
-/** A tool host that only lists the cloud catalog (its tools run in the thread's code keeper, `code-keeper.ts`). */
 export const cloudCatalogToolHost = (conversationId: string): ToolHost => {
   const officeBinPath = resolveOfficeBinPath();
   return createToolHost({
@@ -53,7 +52,6 @@ export const cloudCatalogToolHost = (conversationId: string): ToolHost => {
   });
 };
 
-/** What differs for code in Stella's cloud: no computer use (`sky`). */
 const CLOUD_CODE_NOTE = "In Stella's cloud there is no `sky` (computer use).";
 
 const forCloud = (tool: ToolMetadata): ToolMetadata =>
@@ -67,14 +65,6 @@ const forCloud = (tool: ToolMetadata): ToolMetadata =>
         }
       : tool;
 
-/**
- * The tools a cloud agent turn offers its Claude Code model, shared by live turns (`agent-turn.ts`) and spare
- * prewarming (`prewarm-claude-keeper.ts`) so `toolCatalogHash`, `claudeToolNames` and `nativeTools` are byte-for-byte
- * identical. A worker runs in code mode, as on a computer: its model is offered `code` and `send_message` and no
- * built-ins, and every other tool is `tools.<name>` inside `code`. The part of `code`'s description Claude Code would
- * cut off goes into the system prompt (`codePrompt`, appended to it by the caller).
- */
-/** The agent tools a cloud worker's cells reach (`tools.<name>`), run by its turn's executor. */
 const CLOUD_CODE_AGENT_TOOLS = ["send_message", "switch_to", CONTEXT_HANDOFF_TOOL, ...CLOUD_AGENT_HELPER_TOOLS] as const;
 
 export const resolveCloudAgentToolCatalog = (toolHost: Pick<ToolHost, "getToolCatalog">) => {
@@ -86,9 +76,7 @@ export const resolveCloudAgentToolCatalog = (toolHost: Pick<ToolHost, "getToolCa
     .map((name) => byName.get(name))
     .filter((tool): tool is ToolMetadata => Boolean(tool))
     .map(forCloud)
-    // The cloud's context handoff, reached like the rest as `tools.handoff({ notes })`.
     .concat(cloudAgentHandoffTool)
-    // Helpers of its own (`tools.spawn_agent(...)`, `tools.stop_agent(...)`), as on a computer.
     .concat(cloudAgentHelperTools);
   const code = byName.get("code");
   if (!code) throw new Error("The cloud tool catalog has no code tool.");
@@ -97,14 +85,11 @@ export const resolveCloudAgentToolCatalog = (toolHost: Pick<ToolHost, "getToolCa
     description: `${WORKER_CODE_DESCRIPTION} ${CLOUD_CODE_NOTE}${buildDemotedCodeSuffix(inCode)}`,
   };
   const claudeToolSet = resolveClaudeCodeToolSet({ role: "worker", catalog: [codeTool], builtinsOff: true });
-  // The model's two tools, as on a computer: `code` and `send_message`.
   const fitted = fitCodeDescriptionForClaudeCode([...claudeToolSet.tools, cloudAgentMessageTool], "");
   return {
     claudeToolSet,
     cloudToolMetadata: fitted.tools,
-    /** Every tool a cell may call as `tools.<name>`; the agent tools among them run in the executor. */
     codeToolNames: [...cloudGeneralToolNames(), ...CLOUD_CODE_AGENT_TOOLS],
-    /** The agent tools among them, with their schemas: `tools.$describe` and `tools.$search` read them from here. */
     codeAgentTools: [cloudAgentMessageTool, cloudAgentMoveTool, cloudAgentHandoffTool].map(
       (tool): CodeAgentToolSpec => ({ name: tool.name, description: tool.description, parameters: tool.parameters }),
     ),
@@ -112,6 +97,5 @@ export const resolveCloudAgentToolCatalog = (toolHost: Pick<ToolHost, "getToolCa
   };
 };
 
-/** The system prompt with `code`'s documentation that didn't fit its tool description. */
 export const withCodePrompt = (systemPrompt: string, codePrompt: string): string =>
   codePrompt ? `${systemPrompt.trimEnd()}\n\n${codePrompt}` : systemPrompt;

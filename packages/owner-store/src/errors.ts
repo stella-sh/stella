@@ -27,10 +27,6 @@ export class RpcError extends Error {
   }
 }
 
-/**
- * A store asked for an operation its code doesn't have: the caller runs a
- * newer deploy than the store does. Older stores said so only in the message.
- */
 export const unknownOperation = (name: string): RpcError =>
   new RpcError("NOT_FOUND", `Unknown internal operation ${name}.`, { reason: "unknown_operation" });
 

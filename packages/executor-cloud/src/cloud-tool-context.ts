@@ -31,7 +31,6 @@ export const cloudAgentToolContext = (args: {
     ...CLOUD_TOOL_PROCESS_IDENTITY,
     home: args.workspaceRoot,
   },
-  // The Drive view lets only the task's user write (saves-fs drive.go), so Write and Edit save there as that user.
   toolIdentityWriteRoots: [DRIVE_VIEW_ROOT],
   agentId: args.threadId,
   agentDepth: 1,

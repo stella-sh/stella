@@ -97,16 +97,10 @@ export type AttachedToolHostInput = Readonly<{
   }>;
   httpPort?: number;
   httpToken?: string;
-  /**
-   * A code-mode worker's run (a Pi conversation's task): its `code` runs in the thread's code keeper, whose background
-   * work wakes the thread through `codeWake` when it ends.
-   */
   conversationId?: string;
   codeWake?: CodeWakeAccess;
 }>;
 
-// How long quiesce waits, after canceling the running tools, for every
-// admitted call to settle before it gives up and reports "unsettled".
 const QUIESCE_SETTLE_MS = 30_000;
 
 const asError = (error: unknown): Error =>
@@ -279,16 +273,11 @@ const appendSyncNotices = (
           }
         : {
             kind: "error",
-            // The notice is kept whole; a long error gives way to it.
             message: `${result.outcome.message.slice(0, Math.max(0, 8_000 - notice.length - 2))}\n\n${notice}`,
           },
   };
 };
 
-/**
- * Every call a daemon in this container runs, by id and fingerprint: its result outlives the daemon, so a call sent again
- * after the agent's side restarted is answered from here. In /run, so it goes with the container.
- */
 const CALL_LEDGER_DIR = "/run/stella-attached-calls";
 const CALL_LEDGER_KEEP_MS = 6 * 60 * 60 * 1000;
 
@@ -314,7 +303,6 @@ const interruptedCall = (toolName: string, why: "stopped" | "replaced"): string 
 const readFrame = (socket: Socket, maxBytes: number): Promise<unknown> =>
   new Promise((resolve, reject) => {
     let buffered = "";
-    // A character can be split between chunks: decode across them, never each on its own.
     const decoder = new StringDecoder("utf8");
     const onData = (chunk: Buffer): void => {
       buffered += decoder.write(chunk);
@@ -362,7 +350,6 @@ const writeFrame = (socket: Socket, frame: unknown): Promise<void> =>
 export type AttachedToolHostReport = Readonly<{
   bootNotices: readonly string[];
   deliveredFiles: readonly string[];
-  /** The part of the end-of-turn save that failed: those changes exist only in this container until a retry. */
   unsaved?: AttachedToolUnsaved;
 }>;
 
@@ -372,21 +359,11 @@ export type AttachedToolDispatcher = Readonly<{
   ): Promise<AttachedToolResponse | AttachedToolControlResponse>;
 }>;
 
-/** Whether quiesce still admits work; a call checks it again right before its tool runs. */
 export type AttachedToolAdmission = Readonly<{ open(): boolean }>;
 
 const CLOSING =
   "This agent's workspace is closing, so that call did not run.";
 
-/**
- * Answers tool calls and controls for one attached turn. Quiesce closes
- * admission, cancels what is running, and waits (bounded) for every admitted
- * call to settle, including its own world push, before `reconcile` syncs the
- * workspace back. When calls are still unsettled at the bound it answers
- * "unsettled" and syncs nothing, so a clean quiesce always means no admitted
- * call can still change the workspace. A save that failed answers "quiesced"
- * with `unsaved`; quiescing again retries the save (only the failed part).
- */
 export const createAttachedToolDispatcher = (args: {
   identity: Readonly<{ turnId: string; attemptGeneration: number }>;
   bootNotices: readonly string[] | (() => Promise<readonly string[]>);
@@ -403,10 +380,6 @@ export const createAttachedToolDispatcher = (args: {
     linkedPaths: readonly string[],
   ) => Promise<AttachedToolHostReport>;
   settleMs: number;
-  /**
-   * A code-mode worker's code keeper: its wakers for the run's end, and, once the run's calls have settled, detaching
-   * it, which says what background work carries on (and so holds the container).
-   */
   codeKeeper?: Readonly<{
     wakers(): Promise<readonly string[]>;
     detach(): Promise<AgentBackgroundWork | undefined>;
@@ -421,7 +394,6 @@ export const createAttachedToolDispatcher = (args: {
         | Readonly<{ settled: false; running: number }>
       >
     | undefined;
-  // The last save's report; one that left changes unsaved is tried again by the next quiesce.
   let saving: Promise<AttachedToolHostReport> | undefined;
 
   const settle = async (): Promise<number> => {
@@ -445,7 +417,6 @@ export const createAttachedToolDispatcher = (args: {
     await writeFile(temporary, JSON.stringify(entry), { mode: 0o600 });
     await rename(temporary, target);
   };
-  // A record matters only until the agent's side could ask again after a restart; older ones go.
   void (async () => {
     const cutoff = Date.now() - CALL_LEDGER_KEEP_MS;
     for (const name of await readdir(CALL_LEDGER_DIR).catch(() => [] as string[])) {
@@ -454,7 +425,6 @@ export const createAttachedToolDispatcher = (args: {
       if (info && info.mtimeMs < cutoff) await rm(file, { force: true }).catch(() => undefined);
     }
   })();
-  // Only a missing record reads as "never ran"; a record that can't be read is an error, never permission to run again.
   const readLedger = async (key: string): Promise<CallLedgerEntry | null> => {
     let text: string;
     try {
@@ -465,7 +435,6 @@ export const createAttachedToolDispatcher = (args: {
     }
     return JSON.parse(text) as CallLedgerEntry;
   };
-  // The claim to run a call: an exclusive create, so of two deliveries of one call only one runs it.
   const claimLedger = async (key: string): Promise<boolean> => {
     await mkdir(CALL_LEDGER_DIR, { recursive: true, mode: 0o700 });
     try {
@@ -511,7 +480,6 @@ export const createAttachedToolDispatcher = (args: {
         error: "This request does not belong to the attached turn.",
       };
     }
-    // The turn is part of the key, so a later run that reuses a call id never gets an earlier run's answer.
     const key = `${request.turnId}:${request.toolCallId}:${request.fingerprint}`;
     const known = args.calls.get(key);
     if (known?.kind === "done") {
@@ -522,8 +490,6 @@ export const createAttachedToolDispatcher = (args: {
       return { ...envelope, status: "failed", error: known.error };
     }
     if (!known) {
-      // Another daemon in this container (an earlier attempt of this turn, before the agent's side restarted) may
-      // have run it: its record answers, and a call is never run twice.
       const ledgered = await readLedger(key);
       if (ledgered) return { ...envelope, ...answerLedgered(ledgered, request.toolName) };
       if (request.resume) {
@@ -532,7 +498,6 @@ export const createAttachedToolDispatcher = (args: {
     }
     if (closing) return { ...envelope, status: "failed", error: CLOSING };
     if (!known && !(await claimLedger(key))) {
-      // Another delivery of this call claimed it first: answer from its record.
       const ledgered = await readLedger(key);
       if (!ledgered) throw new Error("A claimed call's record disappeared.");
       return { ...envelope, ...answerLedgered(ledgered, request.toolName) };
@@ -550,7 +515,6 @@ export const createAttachedToolDispatcher = (args: {
       { ...request.params },
       admission,
     );
-    // The outcome is on record before it is answered, so a delivery after a restart always finds it.
     const recorded = run.then(
       (result) => writeLedger(key, { state: "done", result }),
       (error: unknown) => writeLedger(key, { state: "lost", error: asError(error).message.slice(0, 8_000) }),
@@ -563,7 +527,6 @@ export const createAttachedToolDispatcher = (args: {
     void tracked.then(() => admitted.delete(tracked));
     try {
       const result = await run;
-      // A record that couldn't be written loses only the answer to a later redelivery, never this one.
       await recorded.catch(() => undefined);
       return {
         ...envelope,
@@ -615,7 +578,6 @@ export const createAttachedToolDispatcher = (args: {
       });
       const running = await settle();
       if (running > 0) return { settled: false, running } as const;
-      // The keeper's background work carries on past this run; what it writes later syncs with a later run.
       const background = await args.codeKeeper?.detach().catch((error: unknown) => {
         console.error(`code keeper detach failed: ${asError(error).message}`);
         return undefined;
@@ -623,13 +585,10 @@ export const createAttachedToolDispatcher = (args: {
       return { settled: true, background } as const;
     })());
     if (outcome.settled) {
-      // One save at a time: a quiesce that arrives while one runs joins it, and only the first to see a failed one
-      // starts the retry (the others join that).
       const observed = saving;
       const last = observed ? await observed.catch(() => undefined) : undefined;
       if (saving === observed && (!observed || !last || last.unsaved)) {
         saving = args.reconcile(request.linkedPaths).then((report) =>
-          // A retry that saved what failed keeps the files the first save delivered.
           last ? { ...report, deliveredFiles: [...new Set([...last.deliveredFiles, ...report.deliveredFiles])] } : report,
         );
       }
@@ -687,9 +646,6 @@ export const runAttachedToolHost = (
       const workspaceRoot = WORLD_ROOT;
       const workspaceStateDir = toolStateDir(workspaceRoot);
 
-      // A code-mode worker's `code` runs in its thread's code keeper, which outlives this run: cells that yield become
-      // background jobs that wake the thread when they end. The keeper's agent tools and the conversation's own
-      // tools run in the conversation, reached through the turn broker.
       const codeMode = input.conversationId !== undefined && input.codeWake !== undefined;
       const conversationTool = async (
         request: PiAgentToolRequest,
@@ -708,7 +664,6 @@ export const runAttachedToolHost = (
       type OpenKeeper = {
         client: CodeKeeperClient;
         allowedToolNames: string[];
-        /** The worker's agent tools, or undefined while unknown (the listing failed): asked again by the next code call. */
         codeAgentTools: readonly PiRemoteToolSpec[] | undefined;
       };
       const agentToolsOf = (listed: Awaited<ReturnType<typeof conversationTool>> | null): readonly PiRemoteToolSpec[] | undefined =>
@@ -777,7 +732,6 @@ export const runAttachedToolHost = (
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => keeperOpened?.client.close()),
       );
-      // Attached at once, so a fresh keeper reports background work a restart stopped without waiting for a call.
       if (codeMode) void openKeeper().catch(() => undefined);
       const keeperCalls = new Set<Fiber.Fiber<ToolResult, Error>>();
       const driveWorkspace = worldDriveWorkspace(workspaceRoot);
@@ -796,7 +750,6 @@ export const runAttachedToolHost = (
         };
       })();
       driveReady.catch(() => undefined);
-      // The whole-Drive view answers through this turn until it ends.
       yield* Effect.addFinalizer(() =>
         Effect.promise(async () => {
           (await driveReady.catch(() => null))?.turnDrive.view.link.close();
@@ -828,9 +781,6 @@ export const runAttachedToolHost = (
           }).pipe(Effect.orDie),
       );
 
-      // Start initial world pull alongside drive hydration so the world-tree
-      // helper and initial revision check are already done before the first
-      // workspace tool call arrives.
       let initialWorldPull: Promise<string | null> | undefined =
         pullWorldProjection({
           root: workspaceRoot,
@@ -862,13 +812,11 @@ export const runAttachedToolHost = (
           return { error: "code runs only for a task's workspace." };
         }
         const opened = await openKeeper();
-        // A listing that failed (or a server that sent none) leaves the agent tools unknown: ask once more per call.
         if (!opened.codeAgentTools) {
           const again = agentToolsOf(await listConversationTools());
           if (again) opened.codeAgentTools = again;
         }
         const { client, allowedToolNames, codeAgentTools } = opened;
-        // Quiesce interrupts it, which aborts the keeper's call (the cell carries on as a background job).
         const fiber = Effect.runFork(
           Effect.tryPromise({
             try: (signal) =>
@@ -948,8 +896,6 @@ export const runAttachedToolHost = (
         } else {
           await driveReady;
         }
-        // Quiesce may have closed and canceled the running tools while this
-        // call was still pulling; starting it now would outlive the sync.
         if (!admission.open()) {
           const error = new Error(
             `This agent's workspace is closing, so ${toolName} did not run.`,
@@ -1021,8 +967,6 @@ export const runAttachedToolHost = (
         return serialized;
       };
 
-      // The end-of-turn save: the world save, then the Drive write-back. A part that failed is reported, never thrown,
-      // and only that part runs again on a retry (a Drive write-back that saved its files has nothing left to send).
       let worldSaved = false;
       let worldTried = false;
       let driveSaved: Readonly<{ bootNotices: readonly string[]; deliveredFiles: readonly string[] }> | undefined;
@@ -1032,7 +976,6 @@ export const runAttachedToolHost = (
       ): Promise<AttachedToolHostReport> => {
         let worldError: string | undefined;
         if (!worldSaved) {
-          // Only the first try pulls: a retry pushes the changes it holds, never letting a pull replace them first.
           if (!worldTried) {
             worldTried = true;
             await pullWorldProjection({
@@ -1047,7 +990,6 @@ export const runAttachedToolHost = (
             access: input.world,
           }).then(
             (pushed) => {
-              // The task has answered by now; the same notice reaches it on its next call in this workspace.
               if (pushed.notSaved?.length) {
                 console.error(JSON.stringify({ event: "world_files_not_saved", paths: pushed.notSaved.slice(0, 20) }));
               }
@@ -1093,12 +1035,10 @@ export const runAttachedToolHost = (
           console.error(`drive write-back failed: ${driveError}`);
           return null;
         });
-        // A failed write-back goes to the run's end (which keeps this container and tells the user), not a notice here.
         if (!writeBack) return { bootNotices, deliveredFiles: [], unsaved: driveError ?? "The Drive write-back failed." };
         const pending = writeBack.unsaved.length
           ? `${writeBack.unsaved.slice(0, 5).join(", ")}${writeBack.unsaved.length > 5 ? ` and ${writeBack.unsaved.length - 5} more` : ""} could not be saved to the Drive`
           : undefined;
-        // A retry tells only what it changed: the first write-back already gave its notice.
         const notice = driveAttempts++ === 0 ? writeBack.notice.trim() : "";
         if (notice) {
           await postJson("/api/cloud/events", {
@@ -1194,7 +1134,6 @@ export const runAttachedToolHost = (
         },
         reconcile: async (linkedPaths) => {
           const report = await reconcile(linkedPaths);
-          // A save that left changes unsaved keeps this host serving, so the run's end can quiesce again to retry it.
           if (!report.unsaved) await Effect.runPromise(Deferred.succeed(done, report));
           return report;
         },

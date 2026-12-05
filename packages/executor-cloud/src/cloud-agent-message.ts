@@ -34,18 +34,12 @@ export type CloudAgentMessenger = {
   report: () => string | undefined;
   sentToStarter: () => boolean;
   sent: () => readonly string[];
-  /**
-   * What can still wake this task: its helpers, schedules aimed at it, and these unanswered teammates while still at
-   * work, or undefined when that could not be read. `startedWork`: this turn started one of those helpers or schedules.
-   * `owedHelpers`: a helper of its own waits on its reply.
-   */
   wakers: (teammates: readonly string[]) => Promise<{ wakers: string[] | undefined; startedWork: boolean; owedHelpers: boolean }>;
 };
 
 export const createCloudAgentMessenger = (
   post: (route: string, body: unknown) => Promise<Response>,
   turnId: string,
-  /** This turn's transcript in order: each message sent to an agent other than the starter is added as its call. */
   turnLog?: unknown[],
 ): CloudAgentMessenger => {
   let report: string | undefined;

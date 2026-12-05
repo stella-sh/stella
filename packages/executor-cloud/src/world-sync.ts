@@ -57,11 +57,6 @@ const worldCapabilityExpiresAt = (capability: string): number | null => {
   }
 };
 
-/**
- * World access for a turn with no fixed length: its capability is short-lived,
- * so a sync that runs near or past its expiry first asks the turn broker for a
- * fresh one.
- */
 export const renewableWorldAccess = (
   initial: WorldSyncAccess,
   renew: () => Promise<string>,
@@ -91,11 +86,9 @@ export const renewableWorldAccess = (
 export type WorldMarker = Readonly<{
   manifestId: string;
   revision: number;
-  /** The task save the workspace holds beside the core; absent for the whole world (before saves). */
   view?: string;
 }>;
 
-/** The save a world capability opens beside the core, or undefined for the whole world. */
 export const worldCapabilityView = (capability: string): string | undefined => {
   const payload = capability.split(".")[1];
   if (!payload) return undefined;
@@ -127,11 +120,7 @@ const asError = (error: unknown): Error =>
 const statePaths = (root: string) => ({
   marker: worldSyncMarkerPath(root),
   index: path.join(path.dirname(root), ".stella-world-index.json"),
-  // A save sent but not confirmed: its id and the listing it carried (cloud-builder world-materialization removes it
-  // with the index when the tree is replaced).
   pendingPush: path.join(path.dirname(root), ".stella-world-pending-push.json"),
-  // The restore's entries for large files it is still fetching in the background (cloud-builder
-  // `WORLD_DEFERRED_INDEX_NAME`): their sums, so the first scan never opens one, which would wait for it.
   deferredIndex: path.join(path.dirname(root), ".stella-world-deferred-index.json"),
   lock: path.join(path.dirname(root), ".world-materialize.lock"),
 });
@@ -315,7 +304,6 @@ const worldTreeJson = async (
     return await worldTreeResult(helper);
   });
 
-/** The inode and change time a listed file was hashed at (world-tree.ts WorldLocalIdentity), when both are there. */
 const localIdentity = (row: Record<string, unknown>): WorldLocalIdentity =>
   Number.isSafeInteger(row.ino) && typeof row.ctimeMs === "number" && Number.isFinite(row.ctimeMs)
     ? { ino: Number(row.ino), ctimeMs: row.ctimeMs }
@@ -442,7 +430,6 @@ export const readWorldMarker = async (root: string): Promise<WorldMarker> => {
   };
 };
 
-/** The marker, or null when there is none: the workspace's last restore never finished (see restoreWorldExport). */
 const heldWorldMarker = async (root: string): Promise<WorldMarker | null> => {
   try {
     return await readWorldMarker(root);
@@ -633,10 +620,6 @@ const fetchBlobInto = async (
   }
 };
 
-/**
- * An index entry for a path a pull left as the workspace holds it: the save's entry, with an identity no file has, so
- * the next listing reads the file again and the save sends what the workspace holds.
- */
 const keptEntry = (entry: WorldIndexEntry): WorldIndexEntry =>
   entry.kind === "file" ? { ...entry, ino: -1, ctimeMs: -1 } : entry;
 
@@ -659,11 +642,6 @@ const parseApplyResult = (value: unknown): WorldApplyResult => {
   };
 };
 
-/**
- * Applies a delta pull. Each change carries what the path held at the last sync, and the tree helper changes the path
- * only while it still holds that, so a file a running tool (or one whose save failed) changed since is never
- * replaced or deleted; it stays for the next save to send, over the pulled version.
- */
 const applyChanges = async (
   root: string,
   access: WorldSyncAccess,
@@ -734,8 +712,6 @@ const applyChanges = async (
   }
   const kept = new Set(result.kept);
   for (const { path: entryPath, ...entry } of entries) {
-    // A file this pull installed is the one its sum names: its identity now, so a rewrite before the next scan that
-    // keeps its size and time is still seen (world-tree.ts WorldLocalIdentity).
     const identity = result.identities[entryPath];
     next[entryPath] = kept.has(entryPath) ? keptEntry(entry) : { ...entry, ...(identity ?? {}) };
   }
@@ -791,13 +767,6 @@ class TarEndWatch {
   }
 }
 
-/**
- * Replaces the workspace with the whole save, for a workspace with no sync of this save to merge around (its last
- * restore never finished, or it holds another task's save or a spare's bare core). The marker and the listing of the
- * tree being replaced go before the tree is touched: a restore cut off partway leaves neither, so no save, tool call or
- * base takes the partial tree for the old one (its next save would delete every file the restore had not reached
- * yet), and the next pull restores again.
- */
 const restoreWorldExport = async (
   root: string,
   access: WorldSyncAccess,
@@ -836,12 +805,6 @@ const restoreWorldExport = async (
   return marker;
 };
 
-/**
- * Brings a workspace that fell behind the world's change log up to the whole save without emptying it: the tree helper
- * reads the archive to its end before touching the tree, then changes only the paths that still hold what the last
- * sync left there (`base`). Files a running tool, or a save that failed, changed since stay as they are and go out
- * with the next save. An archive cut off partway changes nothing, and the marker and listing stay for the next pull.
- */
 const resyncWorldExport = async (
   root: string,
   access: WorldSyncAccess,
@@ -878,7 +841,6 @@ const resyncWorldExport = async (
     console.error(JSON.stringify({ event: "world_resync_kept_local", count: kept.length, paths: kept.slice(0, 20) }));
   }
   const state = statePaths(root);
-  // The save's own listing replaces both: a lost save either landed (and is in it) or is sent again from the tree.
   await Promise.all([state.pendingPush, state.deferredIndex].map((file) => rm(file, { force: true })));
   await writeIndex(root, index);
   const marker = { manifestId, revision, ...(view !== undefined ? { view } : {}) };
@@ -962,7 +924,6 @@ const timed = async <T>(
 export const worldBaseEstablished = async (root: string): Promise<boolean> =>
   (await readIndex(statePaths(root).index))?.complete === true;
 
-/** Whether the workspace holds the save this capability opens (a spare's bare core or another task's save doesn't). */
 export const worldHoldsView = async (root: string, capability: string): Promise<boolean> => {
   const view = worldCapabilityView(capability);
   if (view === undefined) return true;
@@ -983,18 +944,13 @@ export const pullWorldProjection = async (args: {
   await timed("pull", () => withWorldSyncLock(args.root, async () => {
     const held = await heldWorldMarker(args.root);
     const view = worldCapabilityView(args.access.capability);
-    // A workspace whose last restore never finished, or that holds another task's save (or a spare's bare core),
-    // starts over from this task's own.
     if (!held || (view !== undefined && held.view !== view)) {
       return await restoreWorldExport(args.root, args.access);
     }
-    // A save whose answer was lost is settled first: if it landed, its listing is the last sync, so what it sent is
-    // never taken for the workspace's own change over what others saved since.
     let marker = await resolvePendingPush(args.root, args.access, held);
     const base = await establishedBase(args.root);
     for (;;) {
       const changes = await getChanges(args.access, marker.revision);
-      // Behind the change log's floor: the whole save, merged around what the workspace changed since its last sync.
       if (changes.resync) return await resyncWorldExport(args.root, args.access, base);
       if (changes.revision <= marker.revision) return marker;
       const kept = await applyChanges(args.root, args.access, changes, base);
@@ -1298,12 +1254,9 @@ const uploadBatches = async (
   );
 };
 
-/** Blobs at least this big go straight to R2 in parallel parts instead of through the world's Durable Object. */
 export const WORLD_DIRECT_UPLOAD_MIN_BYTES = 4 * 1024 * 1024;
 export const WORLD_DIRECT_PART_BYTES = 16 * 1024 * 1024;
-/** Parts in flight at once across every blob of a push; enough to fill the sandbox's network. */
 export const WORLD_DIRECT_PART_CONCURRENCY = 12;
-/** Waits between attempts, about a minute in all, so a deploy or restart of the world mid-save is ridden out. */
 const WORLD_RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const;
 
 class WorldHttpError extends Error {
@@ -1315,7 +1268,6 @@ class WorldHttpError extends Error {
   }
 }
 
-/** Retries what a world restart or a dropped connection interrupts; a refused request (4xx but 408/429) is final. */
 const withWorldRetry = async <T>(run: () => Promise<T>): Promise<T> => {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -1330,7 +1282,6 @@ const withWorldRetry = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
-/** The world's older upload route answers 400 for a world mid-restart too, so only other refusals are final. */
 const legacyUploadError = (status: number): Error =>
   status === 400 || status < 400
     ? new Error(`World blob upload failed with HTTP ${status}.`)
@@ -1360,17 +1311,11 @@ const createLimiter = (limit: number) => {
   };
 };
 
-/** Worlds that answered they cannot take direct uploads (a backend from before them), keyed by origin. */
 const directUploadUnsupported = new Set<string>();
 
 const uploadRouteUrl = (access: WorldSyncAccess, sha256: string, query: string): string =>
   routeUrl(access, `upload/${sha256}?${query}`);
 
-/**
- * Sends one blob straight to R2: asks which parts the world already holds (none for a new blob, all for one it has),
- * sends the rest in parallel, and has the world assemble and check it. A send cut off part-way resumes from the parts
- * that landed; one whose upload was abandoned meanwhile starts over.
- */
 const uploadBlobDirect = async (
   root: string,
   access: WorldSyncAccess,
@@ -1414,8 +1359,6 @@ const uploadBlobDirect = async (
           ),
         ),
       );
-      // The world takes the blob's hash on trust, as it takes the rest of this sandbox's push, so the bytes sent must be
-      // the ones hashed: a file written to since it was listed is left for the next save, which lists it again.
       const settled = await stat(path.resolve(root, blob.path)).catch(() => null);
       if (!settled || settled.size !== blob.size || settled.ctimeMs >= listedAt) {
         throw new Error(`${blob.path} changed while it was being saved; the next save sends it.`);
@@ -1429,16 +1372,11 @@ const uploadBlobDirect = async (
       });
       return "stored";
     } catch (error) {
-      // 409: the world dropped this blob's upload (abandoned, or a part it no longer knows); start it again.
       if (!(error instanceof WorldHttpError && error.status === 409) || round >= 2) throw error;
     }
   }
 };
 
-/**
- * Sends the blobs a push is missing: large ones straight to R2 in parallel parts, small ones batched through the world.
- * Falls back to the world for every blob when the backend predates direct uploads.
- */
 const uploadMissingBlobs = async (
   root: string,
   access: WorldSyncAccess,
@@ -1476,15 +1414,8 @@ const uploadMissingBlobs = async (
 
 type PendingPush = { pushId: string; view: string | null; createdAt: number; index: WorldIndex };
 
-/** Receipts last a day on the world; past half that, an unconfirmed save is not asked about. */
 const PENDING_PUSH_MAX_AGE_MS = 12 * 3_600_000;
 
-/**
- * Settles a save whose every answer was lost (retries ran out, or the sandbox's executor restarted) before another is
- * worked out. Asking applies nothing: a save that landed makes its listing the new baseline, so its changes are not
- * sent again over what other tasks saved since; one that never landed is dropped, and the next save sends the files
- * as they are now.
- */
 const resolvePendingPush = async (
   root: string,
   access: WorldSyncAccess,
@@ -1524,7 +1455,6 @@ const resolvePendingPush = async (
 };
 
 export type WorldPushResult = WorldMarker & {
-  /** Files left out of the save because they are over the per-file limit; everything else was saved. */
   notSaved?: readonly string[];
 };
 
@@ -1579,9 +1509,7 @@ export const pushWorldProjection = async (args: {
           { sha256: entry.sha256, path: entry.path, size: entry.size },
         ]),
     );
-    // One id for this save across every retry, so a retry of a save that landed is not applied twice.
     const pushId = randomUUID();
-    // On disk before it is sent, so a save whose answers are all lost is settled before the next (see above).
     await writeJsonAtomic(statePaths(args.root).pendingPush, {
       pushId,
       view: marker.view ?? null,
@@ -1609,7 +1537,6 @@ export const pushWorldProjection = async (args: {
     return { ...nextMarker, ...notSaved };
   }));
 
-/** What a task is told about files left out of its save for being over the per-file limit. */
 export const notSavedNotice = (paths: readonly string[]): string => {
   const named = paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
   return `NOT SAVED: ${named} ${paths.length === 1 ? "is" : "are"} over the 20 GiB per-file limit, so ${paths.length === 1 ? "it exists" : "they exist"} only in this sandbox (everything else was saved). Split or compress ${paths.length === 1 ? "it" : "them"} to keep ${paths.length === 1 ? "it" : "them"}.`;

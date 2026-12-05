@@ -1,10 +1,3 @@
-// A cloud Claude login has one authoritative copy of Claude Code's own
-// `.credentials.json`, kept by the owner's store. Turn containers hold a copy
-// without the refresh token, so their Claude Code can use the login but never
-// renew it. When the access token is about to end, one container at a time
-// takes the account's lease, lets an unmodified Claude Code renew it from the
-// full file, and hands the file Claude Code wrote back before the lease ends.
-
 export const CLOUD_CLAUDE_LOGIN_BROKER_PATH = "/api/cloud/claude/login";
 
 /**
@@ -14,7 +7,6 @@ export const CLOUD_CLAUDE_LOGIN_BROKER_PATH = "/api/cloud/claude/login";
  */
 export const CLOUD_CLAUDE_LOGIN_RENEW_BEFORE_MS = 4 * 60_000;
 
-/** How long a lease lasts if its holder disappears. */
 export const CLOUD_CLAUDE_LOGIN_LEASE_MS = 3 * 60_000;
 
 export type CloudClaudeLoginRequest =
@@ -25,11 +17,6 @@ export type CloudClaudeLoginRequest =
 
 export type CloudClaudeLoginRefusal = "missing" | "ended" | "busy" | "lost" | "unavailable";
 
-/**
- * `file` is the copy a turn's Claude Code uses (no refresh token); only a
- * granted lease carries `credentials`, the full file, for the one Claude Code
- * allowed to renew it.
- */
 export type CloudClaudeLoginAnswer =
   | { ok: true; version: number; file: string; expiresAt: number | null }
   | { ok: true; version: number; lease: string; credentials: string; expiresAt: number | null }
@@ -70,7 +57,6 @@ export const parseCloudClaudeLoginAnswer = (value: unknown): CloudClaudeLoginAns
   };
 };
 
-/** Claude Code's credentials file, parsed; null when it isn't one. */
 export const claudeCredentialsOf = (
   text: string,
 ): { oauth: Record<string, unknown>; whole: Record<string, unknown> } | null => {
@@ -100,6 +86,5 @@ export const claudeUseCopy = (credentials: string): string | null => {
   return JSON.stringify({ claudeAiOauth: use });
 };
 
-/** When the login's access token ends (ms), as Claude Code recorded it. */
 export const claudeAccessExpiry = (credentials: string): number | null =>
   finite(claudeCredentialsOf(credentials)?.oauth.expiresAt);

@@ -5,7 +5,6 @@ import {
 } from "./code-wake-protocol.js";
 
 export const SHELL_COMMAND_TOOL_NAME = "Bash";
-/** A code-mode worker's `code`: run by the thread's code keeper in the container (`code-keeper.ts`). */
 export const ATTACHED_CODE_TOOL_NAME = "code";
 export const LEGACY_SHELL_COMMAND_TOOL_NAME = "exec_command";
 
@@ -95,13 +94,6 @@ export type AttachedToolExchangePaths = Readonly<{
 
 const ATTACHED_TOOL_EXCHANGE_ID = /^[A-Za-z0-9-]{8,64}$/u;
 
-/**
- * One request/result pair per bridge exchange. Every call (and every control
- * frame) gets its own files inside the root-only daemon directory, so calls
- * that run at the same time can never read each other's request or result.
- * The shared `paths.request`/`paths.result` names are kept only for older
- * builders that still use them.
- */
 export const attachedToolExchangePaths = (
   paths: AttachedToolPaths,
   exchangeId: string,
@@ -115,11 +107,6 @@ export const attachedToolExchangePaths = (
   };
 };
 
-/**
- * A response belongs to a request only when both its call id and the
- * fingerprint of the exact tool name + params match. Anything else is another
- * call's answer and must never be delivered as this call's result.
- */
 export const attachedToolResponseMatches = (
   request: Pick<AttachedToolRequest, "toolCallId" | "fingerprint">,
   response: Pick<AttachedToolResponse, "toolCallId" | "fingerprint">,
@@ -169,10 +156,6 @@ export type AttachedToolRequest = Readonly<{
   fingerprint: string;
   toolName: AttachedToolName;
   params: Readonly<Record<string, unknown>>;
-  /**
-   * Sent again after the agent's side restarted mid-call: answered from the call's record in this container (its
-   * result, or "pending" while the earlier daemon still runs it), never by running it a second time.
-   */
   resume?: true;
 }>;
 
@@ -213,7 +196,6 @@ export type AttachedToolControlRequest =
       linkedPaths: readonly string[];
     }>
   | Readonly<{
-      // What background work the thread's code keeper still has (its wakers), for the run's end.
       version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
       turnId: string;
       attemptGeneration: number;
@@ -262,7 +244,6 @@ const worldSyncTimingOf = (value: unknown): WorldSyncTiming => {
   return timing;
 };
 
-/** What part of a run's end-of-turn save failed, and why. */
 export type AttachedToolUnsaved = Readonly<{ world?: string; drive?: string }>;
 
 const unsavedOf = (value: unknown): AttachedToolUnsaved => {
@@ -286,12 +267,7 @@ export type AttachedToolControlResponse =
       status: "quiesced";
       deliveredFiles: readonly string[];
       worldSync?: WorldSyncTiming;
-      /** Background work the code keeper carries on with after this run: it holds the container until it ends. */
       background?: AgentBackgroundWork;
-      /**
-       * Why this run's changes are not all saved (the world save or the Drive write-back failed): they exist only in
-       * this container, so it must be kept until a retry saves them. Quiesce again to retry the failed part.
-       */
       unsaved?: AttachedToolUnsaved;
     }>
   | Readonly<{
@@ -300,9 +276,6 @@ export type AttachedToolControlResponse =
       wakers: readonly string[];
     }>
   | Readonly<{
-      // Quiesce stopped admitting calls and canceled the running ones, but
-      // `running` of them had not settled in time, so nothing was synced back
-      // and the workspace must not be kept or reused.
       version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
       status: "unsettled";
       running: number;
@@ -713,11 +686,6 @@ const backgroundWorkOf = (value: unknown): AgentBackgroundWork => {
   };
 };
 
-/**
- * The route a Pi worker's code keeper reaches its conversation through (the turn broker serves it in the Pi
- * conversation): the agent tools a cell calls (`tools.send_message(...)`, run as nested calls of that code call) and
- * the conversation's own tools (`op: "list"` names them; the keeper offers them as `tools.<name>`).
- */
 export const PI_AGENT_TOOL_PATH = "/api/cloud/agent-tool";
 
 export type PiRemoteToolSpec = Readonly<{
@@ -731,7 +699,6 @@ export type PiAgentToolRequest =
   | Readonly<{
       turnId: string;
       op: "call";
-      /** `agent`: an agent tool, run as a nested call of the code call `callId`; `remote`: one of the listed tools. */
       kind: "agent" | "remote";
       callId: string;
       name: string;
@@ -739,7 +706,6 @@ export type PiAgentToolRequest =
     }>;
 
 export type PiAgentToolResponse =
-  /** `agentTools`: the agent tools the worker's cells reach, with schemas (absent from conversations before Dec 2026). */
   | Readonly<{ ok: true; tools: readonly PiRemoteToolSpec[]; agentTools?: readonly PiRemoteToolSpec[] }>
   | Readonly<{ ok: true; text: string; isError: boolean }>
   | Readonly<{ ok: false; error: string }>;
