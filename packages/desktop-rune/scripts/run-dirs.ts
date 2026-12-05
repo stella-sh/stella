@@ -11,10 +11,12 @@
 // a shared temp root holds other people's and other tools' folders, and an `sr-*` name alone proves nothing.
 // Folders from before the marker (sr-* directly in /var/tmp or /tmp) are never swept; remove them by hand.
 
-import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, constants } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, constants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { installedAppSharingGit } from "./isolation.mjs";
 import { releaseRunSink, type RunSink } from "./run-sink";
 
 const LINUX = process.platform === "linux";
@@ -65,6 +67,19 @@ const closeToOthers = (root: string) => {
 };
 
 export const runDirFor = (name: string) => path.join(runsRoot(), `sr-${name}`);
+
+const isDraftCheckout = (repo: string): boolean => {
+  const installed = installedAppSharingGit(repo);
+  if (!installed) return false;
+  const gitPath = (which: string) => {
+    const out = spawnSync("git", ["rev-parse", "--path-format=absolute", which], { cwd: repo, encoding: "utf8" }).stdout?.trim() ?? "";
+    try { return realpathSync(out); } catch { return out; }
+  };
+  const real = (entry: string) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } };
+  return gitPath("--absolute-git-dir") !== gitPath("--git-common-dir") && real(installed) !== real(repo);
+};
+
+export const defaultRunName = (repo: string) => `${isDraftCheckout(repo) ? "d" : "c"}${createHash("sha256").update(repo).digest("hex").slice(0, 7)}`;
 
 const fail = (message: string): never => {
   throw new Error(message);

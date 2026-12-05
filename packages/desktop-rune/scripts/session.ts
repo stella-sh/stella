@@ -116,7 +116,7 @@ import { DRAFT_AI_ENV, DRAFT_COPY_ENV, parseStandInScript, STAND_IN_SCRIPT_PARTS
 import { launcherRoot, pinnedBunVersion, stellaBun } from "../host/services/stella-bun";
 import { borrowClaudeLogin, ensureSway, installedAppSharingGit, isolatedXdgEnv, realUserHome, removeBorrowedClaudeLogin } from "./isolation.mjs";
 import { carrying, descendants, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
-import { forceRemove, markRunDir, runDirFor, runsRoot, sweepDeadRuns } from "./run-dirs";
+import { defaultRunName, forceRemove, markRunDir, runDirFor, runsRoot, sweepDeadRuns } from "./run-dirs";
 import { noteSinkSurvivors, openRunSink, releaseRunSink } from "./run-sink";
 import { callerSids, endJob, grant as winGrant, type LaunchSpec, type ProbeResult, readTestAccount, revoke as winRevoke, TEST_ACCOUNT_RECORD, type TestAccount } from "./win-jail";
 
@@ -127,18 +127,7 @@ const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? (
 const has = (name: string) => args.includes(name);
 const MAC = process.platform === "darwin";
 const WIN = process.platform === "win32";
-const defaultRunName = () => `${isDraftCheckout() ? "d" : "c"}${createHash("sha256").update(REPO).digest("hex").slice(0, 7)}`;
-function isDraftCheckout(): boolean {
-  const installed = installedAppSharingGit(REPO);
-  if (!installed) return false;
-  const gitPath = (which: string) => {
-    const out = spawnSync("git", ["rev-parse", "--path-format=absolute", which], { cwd: REPO, encoding: "utf8" }).stdout?.trim() ?? "";
-    try { return realpathSync(out); } catch { return out; }
-  };
-  const real = (entry: string) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } };
-  return gitPath("--absolute-git-dir") !== gitPath("--git-common-dir") && real(installed) !== real(REPO);
-}
-const runName = flag("--name") ?? process.env.STELLA_RUNE_RUN ?? defaultRunName();
+const runName = flag("--name") ?? process.env.STELLA_RUNE_RUN ?? defaultRunName(REPO);
 const RUN_DIR = runDirFor(runName);
 if (!/^[a-z0-9-]{1,22}$/i.test(runName)) throw new Error(`Run name "${runName}" must be 1-22 of a-z, 0-9 and -.`);
 const POINTER = path.join(RUN_DIR, "run.json");
