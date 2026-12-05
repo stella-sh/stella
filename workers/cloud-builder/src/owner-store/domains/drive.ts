@@ -117,8 +117,6 @@ const WRITE_DEBT_GRACE_MS = 15 * 60_000;
 const SYNC_MAX_FILES = 100;
 const SYNC_MAX_BYTES = 128 * MB;
 const SYNC_URL_EXPIRES_SECONDS = 1_800;
-const SYNC_MAX_INCLUDE = 25;
-const SYNC_MAX_DELETIONS = 100;
 const SYNC_MAX_PRESENCE = 500;
 const STAGE_MAX_FILES = 25;
 const STAGE_URL_EXPIRES_SECONDS = 30 * 60;
@@ -663,24 +661,6 @@ const mapWithConcurrency = async <T, R>(
   return results;
 };
 
-const existingDrivePaths = (
-  db: OwnerDbReader,
-  space: string,
-  paths: readonly string[],
-): Set<string> => {
-  const present = new Set<string>();
-  for (let index = 0; index < paths.length; index += DRIVE_VERSIONS_SQL_CHUNK) {
-    const chunk = paths.slice(index, index + DRIVE_VERSIONS_SQL_CHUNK);
-    // sql-binds: at most DRIVE_VERSIONS_SQL_CHUNK (90) paths per batch, plus 1
-    const rows = db.all<{ path: string }>(
-      `SELECT path FROM drive_files WHERE space = ? AND path IN (${chunk.map(() => "?").join(", ")})`,
-      space,
-      ...chunk,
-    );
-    for (const row of rows) present.add(row.path);
-  }
-  return present;
-};
 
 const attachmentDisposition = (name: string): string => {
   const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_") || "download";
@@ -3196,191 +3176,6 @@ const turnLocate = async (
   );
   return { files, expiresAt: now + SYNC_URL_EXPIRES_SECONDS * 1_000 };
 };
-export type DriveSyncManifest = {
-  prefix: string;
-  files: Array<{
-    path: string;
-    relativePath: string;
-    sizeBytes: number;
-    contentType: string;
-    source: string;
-    origin: string;
-    updatedAt: number;
-    url: string;
-  }>;
-  skipped: Array<{ path: string; sizeBytes: number; reason: string; updatedAt: number; origin: string }>;
-  deleted: Array<{ path: string; relativePath: string; deletedAt: number }>;
-  absent: string[];
-  syncedAt: number;
-  deletedComplete: boolean;
-};
-
-const syncRank = (row: { path: string; origin: string }, wanted: Set<string>): number =>
-  wanted.has(row.path) ? 0 : row.origin === "upload" ? 1 : 2;
-
-const deletionsWindow = (
-  db: OwnerDbReader,
-  space: string,
-  since: number,
-  newestFirst: boolean,
-): { deleted: Array<{ path: string; deletedAt: number }>; cursor: number | null } => {
-  const rows = db.all<{ path: string; deleted_at: number }>(
-    `SELECT path, deleted_at FROM drive_deletions WHERE space = ? AND deleted_at >= ?
-     ORDER BY deleted_at ${newestFirst ? "DESC" : "ASC"} LIMIT ?`,
-    space,
-    Math.max(0, since),
-    SYNC_MAX_DELETIONS + (newestFirst ? 0 : 1),
-  );
-  const window = rows.slice(0, SYNC_MAX_DELETIONS);
-  const live =
-    window.length > 0
-      ? existingDrivePaths(
-          db,
-          space,
-          [...new Set(window.map((row) => row.path))],
-        )
-      : new Set<string>();
-  const deleted = window
-    .filter((row) => !live.has(row.path))
-    .map((row) => ({ path: row.path, deletedAt: row.deleted_at }));
-  if (newestFirst || rows.length <= SYNC_MAX_DELETIONS) return { deleted, cursor: null };
-  const last = window[window.length - 1]!.deleted_at;
-  return { deleted, cursor: last > since ? last : last + 1 };
-};
-
-type SyncFileRow = Pick<
-  FileRow,
-  "path" | "r2_key" | "name" | "size_bytes" | "content_type" | "source" | "origin" | "updated_at"
->;
-
-/**
- * The most recent files for a turn to download, for executors from before the whole-Drive view was required (their
- * drive-sync.ts), which a container booted before that release still runs. Delete it with `/api/cloud/drive/sync`
- * (turn-credential-broker.ts, turn-broker.ts) once no such container can run: MAX_IDLE_TIMEOUT_MS (6 h) after that
- * release deploys, so with the release after it.
- */
-const turnSync = async (ctx: OwnerContext, raw: unknown): Promise<DriveSyncManifest> => {
-  const input = record(raw);
-  const space = spaceOf(ctx);
-  const prefix = "";
-  const now = Date.now();
-  const wanted = new Set<string>();
-  for (const candidate of stringList(input.include).slice(0, SYNC_MAX_INCLUDE)) {
-    try {
-      wanted.add(normalizeDrivePath(candidate));
-    } catch {
-    }
-  }
-  const byPath = new Map<string, SyncFileRow>();
-  for (const row of ctx.db.all<SyncFileRow>(
-    `SELECT path, r2_key, name, size_bytes, content_type, source, origin, updated_at FROM drive_files WHERE space = ? AND ${NOT_HIDDEN_DRIVE_PATH_SQL} ORDER BY updated_at DESC LIMIT ?`,
-    space,
-    MAX_LIST_LIMIT,
-  )) {
-    byPath.set(row.path, row);
-  }
-  const missingWanted = [...wanted].filter((path) => !byPath.has(path));
-  if (missingWanted.length > 0) {
-    // sql-binds: at most SYNC_MAX_INCLUDE (25) paths, plus 1
-    const extraRows = ctx.db.all<SyncFileRow>(
-      `SELECT path, r2_key, name, size_bytes, content_type, source, origin, updated_at FROM drive_files WHERE space = ? AND path IN (${missingWanted.map(() => "?").join(", ")})`,
-      space,
-      ...missingWanted,
-    );
-    for (const row of extraRows) byPath.set(row.path, row);
-  }
-  const rows = [...byPath.values()].filter(
-    (row) => row.path.startsWith(prefix) && !isEvidenceThumbnailDrivePath(row.path),
-  );
-  const skipped: DriveSyncManifest["skipped"] = [];
-  const ordered = rows.sort(
-    (a, b) => syncRank(a, wanted) - syncRank(b, wanted) || b.updated_at - a.updated_at,
-  );
-  const signer = ordered.length > 0 ? signerOf(ctx) : null;
-  const acceptedRows: SyncFileRow[] = [];
-  let usedBytes = 0;
-  for (const row of ordered) {
-    if (acceptedRows.length >= SYNC_MAX_FILES) {
-      skipped.push({
-        path: row.path,
-        sizeBytes: row.size_bytes,
-        reason: `only the ${SYNC_MAX_FILES} most relevant drive files are loaded into a turn`,
-        updatedAt: row.updated_at,
-        origin: row.origin,
-      });
-      continue;
-    }
-    if (usedBytes + row.size_bytes > SYNC_MAX_BYTES) {
-      skipped.push({
-        path: row.path,
-        sizeBytes: row.size_bytes,
-        reason: `it does not fit the ${formatMb(SYNC_MAX_BYTES)} a turn loads`,
-        updatedAt: row.updated_at,
-        origin: row.origin,
-      });
-      continue;
-    }
-    usedBytes += row.size_bytes;
-    acceptedRows.push(row);
-  }
-  const files: DriveSyncManifest["files"] = await Promise.all(
-    acceptedRows.map(async (row) => ({
-      path: row.path,
-      relativePath: row.path.slice(prefix.length),
-      sizeBytes: row.size_bytes,
-      contentType: row.content_type,
-      source: row.source,
-      origin: row.origin,
-      updatedAt: row.updated_at,
-      url: await signGet(signer!, row.r2_key, SYNC_URL_EXPIRES_SECONDS, row.name, now),
-    })),
-  );
-
-  const listed = new Set([...files, ...skipped].map((entry) => entry.path));
-  const asked = new Set<string>();
-  for (const candidate of stringList(input.have).slice(0, SYNC_MAX_PRESENCE)) {
-    let path: string;
-    try {
-      path = normalizeDrivePath(candidate);
-    } catch {
-      continue;
-    }
-    if (path.startsWith(prefix) && !listed.has(path)) asked.add(path);
-  }
-  const askedList = [...asked];
-  const presentAsked = askedList.length > 0 ? existingDrivePaths(ctx.db, space, askedList) : new Set<string>();
-  const absent = askedList.filter((path) => !presentAsked.has(path));
-
-  const horizon = now - TOMBSTONE_TTL_MS;
-  const since = finiteNumber(input.since);
-  const cursor = since !== undefined && since > 0 ? Math.min(Math.floor(since), now) : 0;
-  const effectiveSince = Math.max(cursor, horizon);
-  const ascending = deletionsWindow(ctx.db, space, effectiveSince, false);
-  const recent =
-    ascending.cursor === null && effectiveSince === horizon
-      ? { deleted: [] as Array<{ path: string; deletedAt: number }>, cursor: null }
-      : deletionsWindow(ctx.db, space, horizon, true);
-  const seen = new Set<string>();
-  const deleted: DriveSyncManifest["deleted"] = [];
-  for (const entry of [...ascending.deleted, ...recent.deleted]) {
-    if (!entry.path.startsWith(prefix) || seen.has(entry.path)) continue;
-    seen.add(entry.path);
-    deleted.push({
-      path: entry.path,
-      relativePath: entry.path.slice(prefix.length),
-      deletedAt: entry.deletedAt,
-    });
-  }
-  return {
-    prefix,
-    files,
-    skipped,
-    deleted,
-    absent,
-    syncedAt: ascending.cursor ?? now,
-    deletedComplete: ascending.cursor === null && cursor >= horizon,
-  };
-};
 
 export const adoptCrewSpace = (
   ctx: OwnerContext,
@@ -3878,7 +3673,6 @@ export const driveDomain = {
     "drive.turnTree": (ctx: OwnerContext, raw: unknown) =>
       record(raw).flat === true ? turnSubtree(ctx.db, spaceOf(ctx), record(raw)) : turnTree(ctx.db, spaceOf(ctx), raw),
     "drive.turnLocate": turnLocate,
-    "drive.turnSync": turnSync,
     "drive.turnAttachments": turnAttachments,
     "drive.signImages": signImages,
     "drive.adoptCrewSpace": (ctx: OwnerContext) => {

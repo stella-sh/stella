@@ -2302,9 +2302,6 @@ export const runAgentAttempt = async (
       turnId: turn.turnId,
       attemptGeneration: turn.attemptGeneration,
       prompt: turn.prompt,
-      // Read only by executors from before the Drive view was required (their drive download). Delete once no
-      // container booted before that release can still run (MAX_IDLE_TIMEOUT_MS after it deploys).
-      workspaceRestored: Boolean(args.turnStateWorkspaceRestore),
       nativeStateIntegrityKey,
       ...(nativeStatePreviousIntegrityKeys.length > 0
         ? { nativeStatePreviousIntegrityKeys }

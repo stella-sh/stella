@@ -689,17 +689,7 @@ export const serveTurnDriveRequest = async (
             ? { name: "drive.turnTree", args: { path: body.path, after: body.after, limit: body.limit, flat: body.flat } }
             : path === TURN_BROKER_DRIVE_PATHS.locate
             ? { name: "drive.turnLocate", args: { paths: body.paths } }
-          : path === TURN_BROKER_DRIVE_PATHS.sync
-            ? {
-                name: "drive.turnSync",
-                args: {
-                  turnId: turn.turnId,
-                  include: body.include,
-                  since: body.since,
-                  have: body.have,
-                },
-              }
-            : path === TURN_BROKER_DRIVE_PATHS.call &&
+          : path === TURN_BROKER_DRIVE_PATHS.call &&
                 (CLOUD_DRIVE_CALLS as readonly unknown[]).includes(body.name) &&
                 body.args !== null &&
                 typeof body.args === "object" &&

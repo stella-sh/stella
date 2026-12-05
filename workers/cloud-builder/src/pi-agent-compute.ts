@@ -550,8 +550,6 @@ export const openPiComputeLease = async (
         turnId,
         attemptGeneration,
         threadId,
-        prompt: "",
-        workspaceRestored: true,
         turnBroker: { credentialsPath },
         world: {
           origin,

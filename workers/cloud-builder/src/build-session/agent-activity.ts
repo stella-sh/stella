@@ -13,8 +13,6 @@ export const serveAgentActivityRequest = async (
   if (turn.agentRole === "orchestrator" || !turn.threadId) return reply({ ok: false, error: "Only a task keeps a trace." });
   const conversationId = turn.conversationId ?? turn.originConversationId;
   if (!conversationId) return reply({ ok: false, error: "This task has no chat to show its activity in." });
-  // Executors from before the checklist's removal still send step ops: they are answered and kept nowhere.
-  if (Array.isArray(body.ops)) return reply({ ok: true, steps: [] });
   const trace = body.trace as { line?: unknown; lineAt?: unknown; times?: unknown } | undefined;
   if (!trace || !Array.isArray(trace.times)) return reply({ ok: false, error: "trace.times is a list." });
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
