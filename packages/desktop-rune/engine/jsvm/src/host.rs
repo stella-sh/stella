@@ -75,12 +75,19 @@ impl Default for Config {
 pub(crate) enum Msg {
     Eval { url: String, code: EvalCode },
     Call(FnId, Vec<Value>),
-    Settle(DeferredId, Result<Value, String>),
+    Settle(DeferredId, Settlement),
     Release(FnId),
     Run(Box<dyn FnOnce(&mut Control) + Send>),
     Collect,
     Reload,
     Stop,
+}
+
+pub(crate) type SettleFn = Box<dyn FnOnce(&mut Control) -> Result<Value, JsError> + Send>;
+
+pub(crate) enum Settlement {
+    Done(Result<Value, JsError>),
+    With(SettleFn),
 }
 
 pub(crate) enum EvalCode {
@@ -170,7 +177,7 @@ impl HostHandle {
                         let next = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
                         let Ok((d, job)) = next else { return };
                         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| Err(JsError::new("native task panicked")));
-                        host.send(Msg::Settle(d, r.map_err(|e| e.message)));
+                        host.send(Msg::Settle(d, Settlement::Done(r)));
                     }
                 });
             }
@@ -240,7 +247,22 @@ const PRELUDE: &str = include_str!("prelude.js");
 fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<BytecodeCache>>) -> Module {
     let report = on_event.clone();
     let h2 = handle.clone();
+    let pack_cache = cache.clone();
+    let has_cache = cache.clone();
     Module::new("core")
+        .sync("hasUnit", move |_, a| {
+            let key = a.string(0)?;
+            Ok(Value::Bool(has_cache.as_ref().is_some_and(|c| c.contains(Some(&key), &[]))))
+        })
+        .task("writePack", move |_, a| {
+            let cache = pack_cache.clone().ok_or_else(|| JsError::new("no bytecode cache configured"))?;
+            let name = a.string(0)?;
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                return Err(JsError::type_error("pack name must be [A-Za-z0-9_-]+"));
+            }
+            let keys = (1..a.len()).map(|i| a.string(i)).collect::<Result<Vec<_>, _>>()?;
+            Ok(Box::new(move || cache.write_pack(&name, &keys).map(|n| Value::Number(n as f64))))
+        })
         .task("warmUnits", move |_, a| {
             let cache = cache.clone().ok_or_else(|| JsError::new("no bytecode cache configured"))?;
             let n = a.len() / 3;
@@ -252,9 +274,9 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
             Ok(Box::new(move || cache.warm(units).map(|n| Value::Number(n as f64))))
         })
         .sync("now", |_, _| Ok(Value::Number(EPOCH.with(|e| e.elapsed().as_secs_f64() * 1000.0))))
-        .sync("timeOrigin", |_, _| {
+        .constant("timeOrigin", {
             let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0;
-            Ok(Value::Number(since - EPOCH.with(|e| e.elapsed().as_secs_f64() * 1000.0)))
+            Value::Number(since - EPOCH.with(|e| e.elapsed().as_secs_f64() * 1000.0))
         })
         .sync("setTimer", |_, a| {
             let ms = a.f64(0)?;
@@ -281,7 +303,7 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
             Ok(Value::Undefined)
         })
         .sync("reportError", move |_, a| {
-            let error = JsError { name: a.string(0)?, message: a.string(1)?, stack: a.opt_string(2)? };
+            let error = JsError { name: a.string(0)?, message: a.string(1)?, stack: a.opt_string(2)?, props: Vec::new() };
             let kind = if a.string(3).unwrap_or_default() == "unhandledrejection" { "unhandled rejection" } else { "uncaught exception" };
             report(&h2, Event::Error { error: &error, kind });
             Ok(Value::Undefined)
@@ -356,6 +378,9 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             let Some(msg) = msg else {
                 if !collected_since_work && config.idle_gc_after.is_some_and(|after| last_work.elapsed() >= after) {
                     vm.collect();
+                    if let Some(c) = &cache {
+                        c.release_pages();
+                    }
                     collected_since_work = true;
                 }
                 continue;
@@ -367,7 +392,13 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 Msg::Eval { url, code } => eval(&mut *vm, &cache, &url, code, config.optimize).and_then(|_| vm.drain()),
                 Msg::Call(f, args) if f.generation == generation => vm.call(f, args).and_then(|_| vm.drain()),
                 Msg::Call(..) => Ok(()),
-                Msg::Settle(d, r) if d.generation == generation => vm.settle(d, r).and_then(|_| vm.drain()),
+                Msg::Settle(d, s) if d.generation == generation => {
+                    let r = match s {
+                        Settlement::Done(r) => r,
+                        Settlement::With(f) => f(&mut Control { vm: &mut *vm, cache: &cache }),
+                    };
+                    vm.settle(d, r).and_then(|_| vm.drain())
+                }
                 Msg::Settle(..) => Ok(()),
                 Msg::Release(f) => {
                     if f.generation == generation {
@@ -381,6 +412,9 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 }
                 Msg::Collect => {
                     vm.collect();
+                    if let Some(c) = &cache {
+                        c.release_pages();
+                    }
                     collected_since_work = true;
                     Ok(())
                 }

@@ -51,7 +51,7 @@ mod imp {
             let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());
             match l.0.as_ref() {
                 Some(cb) => {
-                    if !cb.call(vec![Value::Bytes(chunk)]) {
+                    if !cb.call(vec![Value::U8Array(chunk)]) {
                         return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "the JS host is gone"));
                     }
                 }
@@ -75,7 +75,7 @@ mod imp {
                 let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());
                 let held = std::mem::take(&mut l.1);
                 if !held.is_empty() {
-                    cb.call(vec![Value::Bytes(held)]);
+                    cb.call(vec![Value::U8Array(held)]);
                 }
                 l.0 = Some(cb);
                 Ok(Value::Undefined)
