@@ -52,7 +52,11 @@ const option = (name, fallback) => {
   const index = args.indexOf(`--${name}`);
   return index >= 0 && args[index + 1] ? args[index + 1] : fallback;
 };
-const namespace = option("namespace", "stella-app-dev");
+const namespace = option("namespace", "");
+if (!namespace) {
+  console.error("usage: publish-app-source.mjs --namespace <stella-app-dev|stella-app-prod|...> [--ref <sha>] [--release <n>] [--stage] [--out <dir>] [--backend <url>]");
+  process.exit(1);
+}
 const ref = option("ref", "HEAD");
 const outDir = option("out", "");
 const depsSeed = args.includes("--deps-seed");
