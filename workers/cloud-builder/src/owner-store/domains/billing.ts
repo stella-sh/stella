@@ -21,6 +21,7 @@ import {
 } from "@stella/contracts/stella-usage-limit";
 import {
   LIGHTER_MODEL_AT_USED_SHARE,
+  PAYING_SUBSCRIPTION_STATUSES,
   PLAN_CATALOG,
   normalizeBillingPlan,
 } from "@stella/contracts/billing-plans";
@@ -60,7 +61,6 @@ const MICRO_CENTS_PER_USD = 100_000_000;
 const LIFETIME_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 const GRANT_SETTLEMENT_GRACE_MS = 10 * 60 * 1000;
 const RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "past_due", "complimentary"]);
 const CREDIT_CURRENCY = "usd";
 const CREDIT_MIN_CENTS = 100;
 const CREDIT_MAX_CENTS = 50_000;
@@ -377,10 +377,10 @@ const updateAccount = (db: OwnerDb, fields: Partial<AccountRow>): void => {
 const plan = (row: AccountRow): BillingPlan => normalizeBillingPlan(row.plan);
 
 const hasLiveSubscription = (row: AccountRow): boolean =>
-  plan(row) !== "free" && ACTIVE_SUBSCRIPTION_STATUSES.has(row.subscription_status);
+  plan(row) !== "free" && PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status);
 
 const isPaying = (row: AccountRow): boolean =>
-  (plan(row) !== "free" && ACTIVE_SUBSCRIPTION_STATUSES.has(row.subscription_status)) ||
+  (plan(row) !== "free" && PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status)) ||
   row.credit_balance > 0;
 
 const identityLevel = (row: AccountRow): IdentityLevel =>
@@ -632,7 +632,7 @@ const modelAccess = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number 
   );
 
 const subscribedPlan = (row: AccountRow): BillingPlan =>
-  plan(row) !== "free" && ACTIVE_SUBSCRIPTION_STATUSES.has(row.subscription_status) ? plan(row) : "free";
+  plan(row) !== "free" && PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status) ? plan(row) : "free";
 
 export const cloudSandboxAccess = (ctx: {
   db: OwnerDbReader;
@@ -1456,7 +1456,7 @@ const liveStripeSubscription = async (
     expand: ["data.default_payment_method"],
   });
   const active = (list.data ?? []).filter(
-    (subscription) => subscription.status !== "complimentary" && ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status),
+    (subscription) => subscription.status !== "complimentary" && PAYING_SUBSCRIPTION_STATUSES.has(subscription.status),
   );
   if (active.length > 1) {
     console.error(
@@ -1860,7 +1860,7 @@ const syncSubscription = (ctx: OwnerContext, subscription: StripeSubscription): 
     console.error(JSON.stringify({ event: "billing_subscription_price_mismatch", plan: mapped, priceId, mismatch }));
   }
   const paid = mismatch ? null : mapped;
-  const live = subscription.status !== "complimentary" && ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status);
+  const live = subscription.status !== "complimentary" && PAYING_SUBSCRIPTION_STATUSES.has(subscription.status);
   const quarantined = live && !paid;
   const keepsPlan =
     quarantined && row.stripe_subscription_id === subscription.id && plan(row) !== "free" ? plan(row) : null;
@@ -2325,7 +2325,7 @@ const applyStripeEventInOrder = async (ctx: OwnerContext, event: StripeEvent): P
 export const stopStripeRenewal = async (ctx: OwnerContext): Promise<void> => {
   const row = readAccount(ctx.db, ctx.now);
   if (!row.stripe_subscription_id || row.cancel_at_period_end === 1) return;
-  if (!ACTIVE_SUBSCRIPTION_STATUSES.has(row.subscription_status ?? "")) return;
+  if (!PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status ?? "")) return;
   const { stripeRequest, StripeError } = await loadStripe();
   try {
     await stripeRequest(ctx.env, "POST", `/subscriptions/${encodeURIComponent(row.stripe_subscription_id)}`, {

@@ -10,6 +10,8 @@ export const isBillingPlan = (value: unknown): value is BillingPlan =>
 export const isPaidBillingPlan = (value: unknown): value is PaidBillingPlan =>
   typeof value === "string" && (PAID_BILLING_PLANS as readonly string[]).includes(value);
 
+export const PAYING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(["active", "trialing", "past_due", "complimentary"]);
+
 export const normalizeBillingPlan = (value: unknown): BillingPlan => {
   if (isBillingPlan(value)) return value;
   if (value === "go" || value === "go_fallback") return "plus";

@@ -1,4 +1,4 @@
-import { isPaidBillingPlan, normalizeBillingPlan, type PaidBillingPlan } from "../billing-plans.js";
+import { isPaidBillingPlan, normalizeBillingPlan, PAYING_SUBSCRIPTION_STATUSES, type PaidBillingPlan } from "../billing-plans.js";
 import {
   INSTALL_SOURCE_PLANS,
   isInstallGuideId,
@@ -240,12 +240,6 @@ export type SignInFrom = (typeof SIGN_IN_FROM)[number];
 
 export const isSignInFrom = (value: unknown): value is SignInFrom =>
   typeof value === "string" && (SIGN_IN_FROM as readonly string[]).includes(value);
-
-/**
- * Subscription states that pay, as the backend's billing `isPaying` reads them
- * (workers/cloud-builder/src/owner-store/domains/billing.ts).
- */
-const PAYING_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(["active", "trialing", "past_due", "complimentary"]);
 
 export const payingPlanOf = (status: {
   plan: unknown;
