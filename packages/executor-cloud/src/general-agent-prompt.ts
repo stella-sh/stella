@@ -44,13 +44,12 @@ export const driveViewNotice = (
 };
 
 const SKILL_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/u;
-// The skills Stella ships plus the 50 a user can mirror (CLOUD_SKILL_RUNTIME_MAX_SKILLS).
-const MAX_PROMPT_SKILLS = 64;
+export const CLOUD_SKILL_RUNTIME_MAX_SKILLS = 64;
 
 const skillSection = (skills: GeneralAgentPromptSkills | undefined): string => {
   const entries = (skills?.entries ?? []).filter((skill) => SKILL_SLUG.test(skill.slug));
   if (entries.length === 0) return "";
-  if (entries.length > MAX_PROMPT_SKILLS) {
+  if (entries.length > CLOUD_SKILL_RUNTIME_MAX_SKILLS) {
     throw new Error("Cloud skill catalog exceeded its runtime bound.");
   }
   const catalog = entries.map((skill) => {

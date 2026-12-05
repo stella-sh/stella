@@ -1,11 +1,11 @@
 import {
   CLOUD_SKILL_RUNTIME_MAX_BYTES,
   CLOUD_SKILL_RUNTIME_MAX_FILES,
-  CLOUD_SKILL_RUNTIME_MAX_SKILLS,
   type CloudHomeStore,
   type CloudSkillCatalogSnapshot,
 } from "./cloud-home-store.js";
 import { sha256Hex } from "./hash.js";
+import { CLOUD_SKILL_RUNTIME_MAX_SKILLS } from "@stella/executor-cloud/general-agent-prompt";
 import type { ExecutionSession } from "./sandbox-client.js";
 import { strictSessionExec } from "./strict-session-process.js";
 import { WORLD_ROOT } from "./workspace.js";

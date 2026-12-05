@@ -2,6 +2,7 @@ import { BUILTIN_SKILL_SLUGS, builtinSkillFile, builtinSkills } from "./builtin-
 import type { BackendError, RpcResponse } from "@stella/contracts/backend/protocol";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
 import { ownerGateStub } from "./rpc-release.js";
+import { CLOUD_SKILL_RUNTIME_MAX_SKILLS } from "@stella/executor-cloud/general-agent-prompt";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", {
@@ -13,8 +14,6 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const SAFE_SKILL_PATH =
   /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\\)(?!.*(?:^|\/)\.)[^\u0000-\u001f\u007f]+$/u;
 
-// Room for the skills Stella ships plus the 50 a user can mirror from their computers.
-export const CLOUD_SKILL_RUNTIME_MAX_SKILLS = 64;
 export const CLOUD_SKILL_RUNTIME_MAX_FILES = 1_000;
 export const CLOUD_SKILL_RUNTIME_MAX_BYTES = 50 * 1024 * 1024;
 

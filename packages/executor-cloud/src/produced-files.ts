@@ -6,7 +6,7 @@ import {
   readWorkspaceFileNoFollow,
   statWorkspaceFileNoFollow,
 } from "@stella/runtime/kernel/tools/workspace-file-boundary.js";
-import { driveBatchKey } from "@stella/contracts/backend/drive";
+import { DRIVE_MAX_FILES_PER_REPORT, driveBatchKey } from "@stella/contracts/backend/drive";
 
 export const PRODUCED_FILE_AUTHORIZED_BYTES = Symbol(
   "stella.produced-file.authorized-bytes",
@@ -35,8 +35,6 @@ export const toDriveFile = (file: ProducedFileReport) => ({
 
 export const INLINE_LIMIT_BYTES = 8 * 1024 * 1024;
 const MAX_REPORTED_FILES = 25;
-/** Files one report may carry (the owner's DRIVE_MAX_FILES_PER_REPORT). */
-const REPORT_BATCH_MAX_FILES = 50;
 
 const STATE_DIR_SEGMENT = ".stella";
 
@@ -305,7 +303,7 @@ export const reportProducedFiles = async (options: {
     const cost = payload.contentBase64 !== undefined ? file.sizeBytes : 0;
     if (
       batch.length > 0 &&
-      (batch.length >= REPORT_BATCH_MAX_FILES || batchBytes + cost > INLINE_LIMIT_BYTES)
+      (batch.length >= DRIVE_MAX_FILES_PER_REPORT || batchBytes + cost > INLINE_LIMIT_BYTES)
     ) {
       batches.push(batch);
       batch = [];

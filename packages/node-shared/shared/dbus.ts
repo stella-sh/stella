@@ -1,10 +1,5 @@
 import net from "node:net";
 
-/**
- * Calls `fire` once after `ms`; the returned function cancels it. Built on the platform's
- * AbortSignal.timeout rather than effect-timers.ts: this file and the Secret Service helper run as
- * raw source before the app's packages are installed, so they may import only node: modules.
- */
 export const afterDelay = (ms: number, fire: () => void): (() => void) => {
   const signal = AbortSignal.timeout(ms);
   signal.addEventListener("abort", fire, { once: true });

@@ -2,7 +2,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ExternalCli } from "./external-cli-resolution.js";
-// Dependency-free: install-agent-clis.mjs loads this while the first `bun install` is still running.
 import { setTimeout as sleep } from "node:timers/promises";
 
 const LOCK_MAX_AGE_MS = 30 * 60_000;

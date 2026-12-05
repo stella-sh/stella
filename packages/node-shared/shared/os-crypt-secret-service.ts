@@ -1,5 +1,3 @@
-// Package-free on purpose: os-crypt.ts runs this file with Bun before the app's packages are
-// installed (a fresh Linux install), so it and dbus.ts import only node: modules.
 import { afterDelay, Bus, sessionBusAddress, v } from "./dbus";
 
 export const SECRET_SERVICE_NOT_FOUND = 3;

@@ -47,6 +47,7 @@ export const isReceiptBatchKey = (key: string): boolean => key.startsWith("r:");
 
 export const DRIVE_TRASH_RETENTION_DAYS = 30;
 export const DRIVE_TRASH_MAX_ITEMS = 50;
+export const DRIVE_MAX_FILES_PER_REPORT = 50;
 
 export type DriveTrashEntry = {
   id: string;

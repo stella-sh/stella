@@ -1,5 +1,4 @@
-// The wire between a cloud task's code keeper (in its container) and the cloud builder, which wakes that task when its
-// background work ends. Dependency-free: the builder's worker imports it too.
+import { AGENT_MESSAGE_MAX_CHARS } from "@stella/contracts/agent-directory";
 
 export const CODE_WAKE_PATH = "/internal/agents/code-wake";
 
@@ -25,8 +24,7 @@ export type AgentBackgroundWork = BackgroundWorkFence & {
 };
 
 export const BACKGROUND_WORK_COMMANDS_MAX = 8;
-/** The owner store's limit for a message's text. */
-export const CODE_WAKE_TEXT_MAX_CHARS = 16_000;
+export const CODE_WAKE_TEXT_MAX_CHARS = AGENT_MESSAGE_MAX_CHARS * 2;
 export const BACKGROUND_WORK_COMMAND_CHARS = 200;
 
 export const stoppedBackgroundWorkText = (commands: readonly string[], reason: "restart" | "limit"): string =>
