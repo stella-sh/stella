@@ -1,3 +1,18 @@
+// Repeatable performance run of Stella on Rune, on a private display through scripts/session.ts (never the
+// user's screen or ~/.stella). Every scenario drives real input (`/control/input`) and times it from the
+// engine's metrics (commit generation → frame) and the host trace (STELLA_RUNE_TRACE=1, host/services/trace.ts).
+//
+//   bun scripts/perf.ts [--name pf] [--email <test account> | --account signed-out] [--n 5] [--only launch,scroll,...] [--out <file.json>] [--keep]
+//                       [--mode production|development]
+//
+// Scenarios: launch (cold launch → first paint → composer mounted → chat rows → composer takes a key),
+// scroll (wheel through the long chat), stream (a real reply streaming while keys are typed), viewers (image,
+// PDF, HTML, markdown: tab tap → item drawn, then tab switches), detach (viewer → own window, live resize),
+// settings (open, search, section switch), idle (CPU and PSS of the whole process tree).
+// Times are ms; "settled" is when the app stopped committing (no commit for 300 ms).
+// The UI runs in production mode (React's production build), as installed Stella does; `--mode development`
+// measures what a dev session runs, which is markedly slower.
+
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";

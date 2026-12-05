@@ -1,3 +1,111 @@
+// Isolated Rune Stella test copies for proofs: what the verify-stella skill drives on the desktop
+// (.agents/skills/verify-stella/references/desktop-rune.md). A run folder outside the home with its
+// own data dir, user-data dir, HOME, protected-storage key and (by default) a signed-in dev test
+// account, on the engine build users run. Never touches the user's ~/.stella or account.
+//
+// Lifecycle
+//   bun scripts/session.ts start [--account signed-in|plus|pro|max|signed-out|lent|stand-in] [--ai stand-in|real] [--stand-in <script.json>]
+//       [--email <test account>] [--engine pinned|build|<path>]
+//       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
+//       [--open-url <stella://…>]   start it the way the system does for a link
+//   bun scripts/session.ts restart          stop, then start again on the same data, home and account (a real app restart)
+//   bun scripts/session.ts info             the run record, health and open windows
+//   bun scripts/session.ts stand-in <script.json>   a stand-in copy's script: checked, then copied over its stand-in.json (read on every model call)
+//   bun scripts/session.ts stop [--keep-data]   stop it and delete the run folder (its logs go to the evidence folder first)
+//   bun scripts/session.ts windows-account  Windows, once per computer: make the account copies run as (one UAC approval)
+// A run lives only as long as whoever started it (its owner): a Stella task's run ends when that task is stopped or that
+// Stella quits, a terminal's when that shell ends, another agent's when its CLI does. A warden (`session.ts warden`,
+// started by `start`, outside the copy) watches the owner and stops the run when it goes; on a terminate signal it
+// stops the run at once, and on Linux it also stops what's left (the private display, bus and desktop) once the app has
+// ended. The copy's host reads a lifeline only the warden holds (STELLA_RUNE_LIFELINE), so a copy whose warden is gone,
+// however it went, quits too. What a run started is recorded outside the run folder (the copy can't reach it):
+// ~/.cache/stella-verify/run-control/<name>.json, beside the lock that keeps one name's starts and stops from
+// interleaving. Only that record says what `stop` ends; a start that fails or is cut short is rolled back from it, and a
+// warden's stop (`stop --mark`) ends only its own run, never a newer one of the same name. The run's process groups are in the starting task's ledger (STELLA_TASK_PROCESS_LEDGER),
+// so a Stella stopping that task ends them itself. The owner is the nearest ancestor that isn't a shell running a
+// command, a script runner or a wrapper: in a Stella task, that Stella's runtime; STELLA_VERIFY_OWNER_PID=<pid> names
+// another, STELLA_VERIFY_OWNER_PID=none lets a run outlive everything (stop it yourself).
+// Looking and driving (logical window points; `--window <id>` from `info` picks another window)
+//   bun scripts/session.ts elements [--key <part>] [--role <role>] [--label <part>] [--text <part>] [--all]
+//   bun scripts/session.ts tap (--key|--role|--label|--text … [--nth <n>] | --x <x> --y <y>) [--double] [--secondary]
+//   bun scripts/session.ts type --text <text> [--paste] [--enter]
+//   bun scripts/session.ts key <name> [--cmd] [--shift] [--alt] [--ctrl]
+//   bun scripts/session.ts wait (--key|--role|--label|--text …) [--gone] [--timeout <ms>]
+//   bun scripts/session.ts settle [--quiet <ms>] [--timeout <ms>] [--ignore <key part>]…     nothing moves, fades or changes: take the shot now
+//   bun scripts/session.ts input '<Rune script events JSON>'
+//   bun scripts/session.ts shot <file.png> [--window <id>] [--screen]   the window's pixels; --screen: the whole private display (Linux)
+//   bun scripts/session.ts record <dir> [--seconds <s>] [--fps <n>] [--window <id>]
+//   bun scripts/session.ts eval '<async function body using api, windows, electron, extra, main>'
+// The stand-in desktop (Linux): its own session bus, see privateDesktop below
+//   bun scripts/session.ts desktop [state]                       bound global shortcuts, notifications, tray items and menus, keyring items
+//   bun scripts/session.ts desktop shortcut <Ctrl+Shift+Y|id>      press a bound global shortcut (portal Activated, then Deactivated)
+//   bun scripts/session.ts desktop file-dialog <path>...           answer the next open/save dialog with these paths (none queued: it cancels)
+//   bun scripts/session.ts desktop notification <id> [--action <key>]   click a notification (default action unless named)
+//   bun scripts/session.ts desktop tray [--click <menu label>]    activate the tray icon, or pick an item from its menu
+//
+// --engine: `pinned` (default) is the published engine packages/desktop/launcher.json pins, the one the
+// launchers start for this source; it is downloaded once into ~/.cache/stella-verify/rune-engine/<version>/.
+// `build` is your cargo build of packages/desktop-rune/engine (needed when the change touches engine/).
+// BIN=<path> still names a binary directly.
+// --keep-data restarts a run stopped with `stop --keep-data` on its own data, user-data and home. A plain `stop`
+// deletes the run folder; `start` also deletes other runs whose processes are gone and that sat untouched for 2 hours
+// (24 hours after `stop --keep-data`), so runs an agent never stopped can't pile up.
+// --claude-login fixture uses a synthetic login and ANTHROPIC_BASE_URL (a loopback proof server), never a borrowed token;
+// --claude-plan gives that login a plan and seat tier as Claude Code records them (pro, max, team:team_standard, ...).
+// --claude-login host lends the run this computer's Claude Code login (access token only, in the run's own
+// CLAUDE_CONFIG_DIR, deleted on stop) and picks Claude Code on Haiku, so a run gets real replies.
+// --installed lets app-source updates move this checkout, as in an installed app (prove those from a clone).
+// --account lent: no test account; the copy is signed out and its AI is lent by the running Stella whose agent starts it
+// (packages/contracts/lent-ai.ts; STELLA_LENT_AI_FILE in that agent's shell): its plan or Starter AI, its model keys, its
+// Claude Code and Antigravity logins, its model choices (seeded into the copy's preferences) and its backend.
+// --ai stand-in (--account stand-in): no test account and no AI at all: every model the copy calls answers from a script
+// (packages/contracts/stand-in.ts), so its turns run through its real harness and spend nothing. The copy is signed out
+// (STELLA_DRAFT_COPY=1, STELLA_DRAFT_AI=stand-in); its script is <data>/stand-in.json (`standIn` in the run record),
+// seeded with a fallback-only one, or --stand-in <file>'s; `stand-in <file>` replaces it while the copy runs.
+// --ai real: the lent AI below (--account lent), starting each engine on its provider's smallest model (the copy's
+// preference, which it can change).
+// Draft copies: run from a draft of an installed Stella (a worktree of its app, e.g. $STELLA_DRAFTS_DIR/<name>), start
+// runs the draft as a Stella of its own on the stand-in (default) or lent AI (--ai real) (never --installed): STELLA_DRAFT_COPY=1 keeps
+// its app-source off the shared git data, which the jail hands in read-only with the installed packages, and the UI runs
+// in production mode. On Linux without bwrap it runs unjailed (warned); a bwrap that fails refuses; without pactl, muted
+// and silent. It never takes --real-desktop, and its run is d<hash>, apart from developer test-account runs (c<hash>).
+// A lent or stand-in copy sets STELLA_DRAFT_COPY too (auth-service.ts refuses any session), keeps only such a run's data
+// (--keep-data), and when the lender's Claude Code is on its default login, its home holds your ~/.claude and ~/.claude.json.
+// --audible plays sound; test copies are muted otherwise (STELLA_RUNE_MUTE_AUDIO). On Linux every run's sound,
+// audible or not, goes to the run's own null sink (`sink` in the run record; record `<sink>.monitor`), never a real
+// output: Pulse clients (the media page, Chromium, web views) through PULSE_SINK, ALSA/PipeWire ones (the engine's
+// player, message sounds) through PIPEWIRE_NODE. --speakers is for a person testing by hand on the real output.
+// --mic <audio file|silence|real>: dictation and voice record from a stand-in microphone, never a device
+// (RUNE_TEST_MIC, host/services/test-microphone.ts). Silence by default; a file (any format ffmpeg reads)
+// is converted to 16 kHz mono WAV and played once per dictation. `real` opens this computer's microphone (on Linux
+// only with --speakers or muted, since PIPEWIRE_NODE would point the microphone at the run's sink).
+// With STELLA_LAUNCHER=1 and a socket on fd 3, the app gets that launcher channel, as from a launcher.
+// Home jail: a copy's agent never sees the user's own files. It gets the run's home (<run>/home, with its own empty
+// Desktop, Documents, Downloads, Music, Pictures…): on Linux the real home path itself shows the run's home (bwrap
+// mount namespace; /tmp is the run's, other disks, the Docker socket and the user's session sockets are hidden), on
+// macOS the real home answers "Operation not permitted" (sandbox-exec), on Windows the copy runs as the local account
+// `stella-test-copy` (scripts/win-jail.ts) on a desktop of its own, so the real profile, the user's registry, processes
+// and windows answer "Access is denied"; that account is made once with `bun scripts/session.ts windows-account` (one
+// administrator approval). Until then a Windows copy runs as the user, with a warning: it can read the user's files.
+// Only the checkout, the run's evidence, the shared caches and the tools the run is handed are there by their real
+// paths (`homeShared` in the run record); the checkout's secrets (.dev.vars, .env) are closed to a Windows copy.
+// A real file a proof needs goes in on purpose: `cp <file> "$(bun scripts/session.ts dir)/home/Downloads/"`.
+// STELLA_VERIFY_HOME_JAIL=0 turns it off. `<run>/home-jail.json` is the jail's command, to run anything where the copy runs.
+// STELLA_VERIFY_PRINT_JAIL=1 start …: a dry run that prints the jail's command and the copy's env names, and launches nothing.
+// Linux runs the engine on a private headless Wayland display (sway on wlroots' headless backend,
+// software rendering; SCALE=<n> sets its output scale). macOS runs windows unseen (RUNE_UNSEEN: invisible, click-through, never activated, still
+// presenting for shot/record/input); --show puts a real window on screen under a shared window slot
+// (~/projects/rune-window-slot.sh), without focus.
+// Linux --show runs on the real display (Hyprland: floating, no initial focus, W×H at POS="x y").
+// Linux headless runs refresh at 60 Hz; STELLA_VERIFY_HZ (e.g. 240) sets another rate for frame-rate work
+// (with STELLA_RUNE_WLR_RENDERER/STELLA_RUNE_WLR_DRM to composite on the GPU).
+// Linux runs (--show included) get their own session bus and runtime folder with stand-ins for the
+// shortcut portal, notifications, tray and keyring (scripts/harness-desktop.ts): nothing reaches the user's
+// desktop services. Light/dark (and accent, contrast, reduced motion) follow the user's real desktop
+// unless THEME=dark|light pins it; with no real desktop to read, runs are dark. --real-desktop uses the user's session bus instead (only to prove real portal behaviour).
+// --default-size opens the main window as the launcher does (no STELLA_RUNE_W/H: Electron's size and
+// place); SCREEN=WxH sizes the private display. The run name defaults to one per checkout.
+
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";

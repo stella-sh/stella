@@ -1,3 +1,12 @@
+// Where the host's main thread goes during a launch: event-loop stalls and a JSC sampling profile.
+// Preloaded into the host through BUN_OPTIONS (session.ts passes it on); other Bun processes ignore it.
+//
+//   BUN_OPTIONS="--preload $PWD/scripts/launch-probe.ts" bun scripts/session.ts start --keep-data ...
+//   bun scripts/launch-probe.ts <run dir> [from ms] [to ms]    # report: stalls, then the hottest stacks in the window
+//
+// Writes launch-probe.json in the session's run folder (`session.ts dir`) LAUNCH_PROBE_MS after the host starts.
+// Times are ms since the host process started (performance.now()), as the boot marks (STELLA_RUNE_BOOT_TRACE=1).
+
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 

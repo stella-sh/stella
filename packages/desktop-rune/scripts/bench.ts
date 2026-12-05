@@ -1,3 +1,7 @@
+// Full benchmark of the compiled Rune engine + TS UI host, on the real display.
+// Same metric definitions as the Electron baseline: cold start, RSS/PSS, idle/active CPU,
+// frame intervals, input latency, hot-swap latency.
+//   bun scripts/bench.ts [out.json]
 import { readFileSync, existsSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { $ } from "bun";
 
