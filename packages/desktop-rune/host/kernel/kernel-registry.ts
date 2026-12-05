@@ -3,6 +3,7 @@ import * as checkoutMove from "./checkout-move";
 import * as hostScope from "./host-scope";
 import * as handover from "./handover";
 import * as kernelFiles from "./kernel-files";
+import * as nativeTimers from "./native-timers";
 import * as platformVault from "./platform-vault";
 import * as reconciler from "../reconciler";
 import * as store from "../store";
@@ -19,6 +20,7 @@ import * as sourceStamps from "../services/source-stamps";
 import * as memoryTrim from "../services/memory-trim";
 import * as hostModules from "../services/host-modules";
 import * as uiScope from "../services/ui-scope";
+import * as transparentFrames from "../services/transparent-frames";
 import * as uiLoader from "../services/ui-loader";
 import * as uiRegistry from "../services/ui-registry";
 import * as uiCache from "../services/ui-cache";
@@ -56,6 +58,7 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/kernel/bridge-io": bridgeIo,
   "@stella-kernel/host/kernel/checkout-move": checkoutMove,
   "@stella-kernel/host/kernel/host-scope": hostScope,
+  "@stella-kernel/host/kernel/native-timers": nativeTimers,
   "@stella-kernel/host/kernel/handover": handover,
   "@stella-kernel/host/kernel/kernel-files": kernelFiles,
   "@stella-kernel/host/kernel/platform-vault": platformVault,
@@ -75,6 +78,7 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/services/memory-trim": memoryTrim,
   "@stella-kernel/host/services/host-modules": hostModules,
   "@stella-kernel/host/services/ui-scope": uiScope,
+  "@stella-kernel/host/services/transparent-frames": transparentFrames,
   "@stella-kernel/host/services/ui-loader": uiLoader,
   "@stella-kernel/host/services/ui-registry": uiRegistry,
   "@stella-kernel/host/services/ui-cache": uiCache,

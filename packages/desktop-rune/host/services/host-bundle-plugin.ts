@@ -3,7 +3,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { atAppRoot, relocateModulePaths, MODULE_PATHS } from "../../../../scripts/lib/module-paths.mjs";
 import { BROWSER_PAGES, browserPageFile, buildBrowserPage, type BrowserPageName } from "./browser-pages";
-import { kernelModuleIdForAbsolute } from "../kernel/kernel-files";
+import { isKernelPrivateModuleId, kernelModuleIdForAbsolute } from "../kernel/kernel-files";
 import { getWorkspaceMap, resolveWorkspaceIn, WORKSPACE_SPECIFIER } from "./workspace-packages";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
@@ -231,6 +231,7 @@ export async function hostRuntimeBundlePlugin(options: {
           return undefined;
         }
         const kernelId = kernelModuleIdForAbsolute(resolved, root);
+        if (kernelId && isKernelPrivateModuleId(kernelId)) throw new Error(`${args.importer} imports ${args.path}, which only the Kernel loads`);
         relKernelCache.set(key, kernelId);
         if (kernelId) return { path: kernelId, external: true };
         return undefined;
@@ -240,6 +241,7 @@ export async function hostRuntimeBundlePlugin(options: {
         const resolved = resolveWs(args.path);
         if (!resolved) return undefined;
         const kernelId = kernelModuleIdForAbsolute(resolved, root);
+        if (kernelId && isKernelPrivateModuleId(kernelId)) throw new Error(`${args.importer} imports ${args.path}, which only the Kernel loads`);
         if (kernelId) return { path: kernelId, external: true };
         return { path: resolved };
       });

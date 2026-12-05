@@ -69,6 +69,15 @@ export const KERNEL_MODULE_REL_PATHS = [
 
 const KERNEL_REL_SET = new Set<string>(KERNEL_MODULE_REL_PATHS);
 
+export const KERNEL_PRIVATE_REL_PATHS = [
+  "host/kernel/kernel-registry.ts",
+  "host/kernel/host-swapper.ts",
+  "host/main.tsx",
+  "host/app.tsx",
+  "host/services/stdio.ts",
+  "host/services/bun-guard.ts",
+] as const;
+
 export const KERNEL_PINNED_PACKAGES = new Set<string>([
   "react",
   "react-dom",
@@ -114,10 +123,15 @@ export function kernelModuleIdForAbsolute(absFile: string, repoRoot: string): st
   if (!rel.startsWith(RUNE_PREFIX)) return null;
   const inside = rel.slice(RUNE_PREFIX.length);
   if (inside.startsWith("host/kernel/") || inside.startsWith("host/dom/") || KERNEL_REL_SET.has(inside)) {
-    return `@stella-kernel/${inside.replace(/\.(tsx?|mjs|cjs|js)$/, "")}`;
+    return kernelModuleId(inside);
   }
   return null;
 }
+
+const kernelModuleId = (inside: string) => `@stella-kernel/${inside.replace(/\.(tsx?|mjs|cjs|js)$/, "")}`;
+const KERNEL_PRIVATE_IDS = new Set<string>(KERNEL_PRIVATE_REL_PATHS.map(kernelModuleId));
+
+export const isKernelPrivateModuleId = (id: string): boolean => KERNEL_PRIVATE_IDS.has(id);
 
 export function isReloadableHostMainPath(repoRelPath: string): boolean {
   const norm = normalizeRepoPath(repoRelPath);
