@@ -22,7 +22,7 @@ export type ModulesBuild = {
   names: Record<string, string[]>;
   exports?: Record<string, string[]>;
   helpers?: HelpersInfo;
-  deps: DepsInfo & { code?: string };
+  deps: DepsInfo & { code?: string; chunks?: Record<string, string> };
   inputs: string[];
 };
 
@@ -39,6 +39,7 @@ export type ModulesBootFile = {
 export type ModulesLines = Record<string, { url: string; starts: Record<string, number> }>;
 export const MODULES_LINES = "ui-modules.json";
 export const DEPS_KEY = "stella:deps";
+export const DEPS_CHUNK_PREFIX = "stella:deps/";
 export const HELPERS_KEY = "stella:helpers";
 
 export const declaredExports = (source: string): string[] => {

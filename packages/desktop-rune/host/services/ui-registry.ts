@@ -18,7 +18,7 @@ export type RegistryBuild = {
   names: { [file: string]: string[] };
   exports?: { [file: string]: string[] };
   helpers?: { hashes: { [name: string]: string }; code?: ModuleCode };
-  deps: DepsInfo & { code?: ModuleCode };
+  deps: DepsInfo & { code?: ModuleCode; chunks?: Record<string, ModuleCode> };
 };
 
 type Instance = {
@@ -426,6 +426,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     // Never toString a boot factory here: JSC caches the text on the function for as long as it lives.
     for (const name of entry.exports ?? (typeof code === "string" ? declaredExports(code) : [])) defineKey(entry, name);
     try {
+      if (entry.hash) noteUnit(entry.hash);
       const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, instance.require, module, entry.file, path.dirname(entry.file)));
       instance.scope = scope;
     } catch (error) {
@@ -555,13 +556,26 @@ export function createUiRegistry(options: UiRegistryOptions) {
     importers = next;
   };
 
-  const loadDeps = (info: DepsInfo, code: ModuleCode) => {
+  const unitsSeen = new Set<string>();
+  const noteUnit = (key: string) => {
+    unitsSeen.add(key);
+  };
+
+  const loadDeps = (info: DepsInfo, code: ModuleCode, chunks: Record<string, ModuleCode> | undefined) => {
     const gen = options.nextGeneration();
     const module = { exports: {} as any };
     const file = path.join(path.dirname(entryFile), "ui-packages.js");
-    const realRequire = ((spec: string) => options.hostRequire(spec)) as Require;
+    const realRequire = Object.assign((spec: string) => options.hostRequire(spec), {
+      chunk(name: string): Factory {
+        const chunk = chunks?.[name];
+        if (chunk === undefined) throw new Error(`UI packages chunk ${name} isn't in the deps bundle`);
+        noteUnit(`deps~${info.hash}:${name}`);
+        return typeof chunk === "function" ? (chunk as Factory) : compile(chunk, `${file}/${name}`, gen, `deps~${info.hash}:${name}`);
+      },
+    }) as unknown as Require;
     if (typeof code === "function") bootGen(DEPS_KEY, gen);
     const factory = typeof code === "function" ? code : compile(code, file, gen, `deps~${info.hash}`);
+    noteUnit(`deps~${info.hash}`);
     const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, realRequire, module, file, path.dirname(file)));
     deps = { info, exports: module.exports, scope, gen };
     depValues.clear();
@@ -624,6 +638,10 @@ export function createUiRegistry(options: UiRegistryOptions) {
       for (const [file, entry] of entries) if (entry.hash) out[file] = entry.hash;
       return { have: out, deps: deps?.info.hash ?? null, helpers: helpers?.hashes ?? null };
     },
+    /** Unit keys (graph hash, `deps~<hash>`, or `deps~<hash>:<chunk>`) in first-evaluation order: the order of a bytecode pack. */
+    unitOrder(): string[] {
+      return [...unitsSeen];
+    },
     depsHash(): string | null {
       return deps?.info.hash ?? null;
     },
@@ -640,7 +658,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       if (booting) {
         if (!build.deps.code) throw new Error("the first UI build has no packages bundle");
         entryFile = build.entry;
-        loadDeps(build.deps, build.deps.code);
+        loadDeps(build.deps, build.deps.code, build.deps.chunks);
         if (build.helpers?.code) {
           const code = build.helpers.code;
           const make = (typeof code === "function" ? code : (0, eval)(`${code}\n//# sourceURL=stella-ui-helpers.js`)) as () => object;

@@ -17,7 +17,12 @@ pub use resolve::Target;
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
-pub const PIPELINE_VERSION: &str = "stella-transpile-1";
+pub const PIPELINE_VERSION: &str = "stella-transpile-4";
+
+/// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
+pub fn embedded_vm(target: &str) -> bool {
+    matches!(target, "hermes" | "hermes-host" | "jsc")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -102,6 +107,8 @@ pub struct DepsOut {
     pub entries: BTreeMap<String, DepEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chunks: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -274,8 +281,12 @@ impl Pipeline {
         }
         *self = Self::new();
         self.config_key = key;
-        self.config = Some(config.clone());
-        self.resolver = Some(Resolver::new(config));
+        let mut config = config.clone();
+        if config.target.as_deref().is_some_and(embedded_vm) {
+            config.mode = Mode::Production;
+        }
+        self.resolver = Some(Resolver::new(&config));
+        self.config = Some(config);
     }
 
     pub fn build(&mut self, config: &Config, request: &ModulesRequest) -> Result<ModulesBuild, BuildError> {
@@ -399,7 +410,7 @@ impl Pipeline {
         let deps_hash = hash36(format!("{PIPELINE_VERSION}\n{}\n{:?}\n{:?}\n{}", config.mode.as_str(), lock, config.target, entry_list.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")).as_bytes());
         let deps_stale = self.deps.as_ref().is_none_or(|d| d.hash != deps_hash) || lock != self.lock_stamp;
         if deps_stale {
-            let built = deps::build_deps(&config, self.resolver.as_ref().unwrap(), &entries, deps_hash.clone(), self.deps.take()).map_err(BuildError)?;
+            let built = deps::build_deps(&config, &entries, deps_hash.clone()).map_err(BuildError)?;
             self.deps = Some(built);
             self.lock_stamp = lock;
         }
@@ -516,7 +527,7 @@ impl Pipeline {
                 exports,
                 maps,
                 helpers,
-                deps: DepsOut { hash: deps_state.hash.clone(), entries: if edges_changed { deps_state.entries.clone() } else { BTreeMap::new() }, code: None },
+                deps: DepsOut { hash: deps_state.hash.clone(), entries: if edges_changed { deps_state.entries.clone() } else { BTreeMap::new() }, code: None, chunks: None },
                 inputs: if edges_changed { self.inputs() } else { Vec::new() },
                 timings: Timings::default(),
             }
@@ -548,6 +559,7 @@ impl Pipeline {
                     hash: deps_state.hash.clone(),
                     entries: deps_state.entries.clone(),
                     code: (request.deps.as_ref() != Some(&deps_state.hash)).then(|| deps_state.code.to_string()),
+                    chunks: (request.deps.as_ref() != Some(&deps_state.hash)).then(|| deps_state.chunks.iter().map(|(k, v)| (k.clone(), v.to_string())).collect()),
                 },
                 inputs: self.inputs(),
                 timings: Timings::default(),
@@ -761,4 +773,18 @@ fn link_app(out: &ModuleOut, targets: &[Target]) -> String {
     let node: Vec<bool> = targets.iter().map(|t| matches!(t, Target::External(_))).collect();
     substitute(&out.code, &ids, &node)
 }
+
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn release_freed_memory() {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn release_freed_memory() {}
 

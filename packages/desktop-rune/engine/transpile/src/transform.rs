@@ -72,12 +72,13 @@ fn source_type_for(path: &Path) -> SourceType {
     }
 }
 
-/// `hermes`: what Static Hermes needs beyond its own ES support (T2b language audit): `async`/`await`
-/// and async generators become generators stepped by `babelHelpers` (the host shim's `__stellaAsync`
-/// carries AsyncLocalStorage across resumes). Any other value is an oxc/esbuild target list.
+/// `hermes` / `jsc`: an engine-embedded VM that runs async/await natively. `hermes-host`: the Host graph, whose
+/// AsyncLocalStorage readers need async functions as generators stepped by `babelHelpers` (native await
+/// skips the host shim's hooks). Any other value is an oxc/esbuild target list.
 fn transform_options(mode: Mode, target: Option<&str>) -> Result<TransformOptions, String> {
     let mut options = match target {
-        Some("hermes") => {
+        Some("hermes" | "jsc") => TransformOptions::default(),
+        Some("hermes-host") => {
             let mut o = TransformOptions::default();
             o.env.es2017.async_to_generator = true;
             o.env.es2018.async_generator_functions = true;
@@ -127,6 +128,12 @@ fn lower(input: &TransformInput) -> Result<(String, Option<String>), String> {
     }
     let generated = Codegen::new().with_options(codegen_options(input.source_map.then_some(input.path))).build(&program);
     Ok((generated.code, generated.map.map(|m| m.to_json_string())))
+}
+
+pub fn lower_script(path: &Path, source: &str, mode: Mode, target: Option<&str>) -> Result<String, String> {
+    let no_path = |_: &Path| String::new();
+    let input = TransformInput { path, source, package: true, mode, env_expr: "", app_path_expr: &no_path, app_url_expr: &no_path, target, source_map: false };
+    lower(&input).map(|(code, _)| code)
 }
 
 pub fn transform_module(input: &TransformInput) -> Result<ModuleOut, String> {
@@ -789,7 +796,7 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
             self.dynamic.push((s.span, s.value.display().to_string(), SpecKind::Dynamic));
             return;
         }
-        if self.input.target == Some("hermes") {
+        if self.input.target.is_some_and(crate::embedded_vm) {
             self.edits.push(Edit { start: it.span.start, end: it.source.span().start, text: "__stellaImport(".into() });
         }
         walk::walk_import_expression(self, it);
