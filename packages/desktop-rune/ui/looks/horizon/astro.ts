@@ -1,23 +1,15 @@
 import { ZONES } from "./data";
 
-/**
- * Where the sun and the moon are, from the clock alone: low-precision series (the sun within a
- * hundredth of a degree, the moon within about a third), which is finer than a window can show.
- * Angles are radians unless a name says degrees; azimuth runs from north through east.
- */
 const RAD = Math.PI / 180;
 const TAU = Math.PI * 2;
 const DAY = 86_400_000;
-/** Degrees the sky turns in a day (a sidereal day is a little shorter than a solar one). */
 const TURN = 360.98564736629;
 
 const wrap = (x: number) => ((x % TAU) + TAU) % TAU;
-/** An angle folded into -π..π. */
 export const fold = (x: number) => wrap(x + Math.PI) - Math.PI;
 
 export type Place = { lat: number; lon: number };
 
-/** Where the user probably is: their time zone's reference city, or failing that the meridian of their standard time at a temperate latitude. */
 export function placeOf(zone: string | undefined, date = new Date()): Place {
   const [region, ...rest] = (zone ?? "").split("/");
   const block = ZONES.split(";").find((b) => b.startsWith(`${region}/`));
@@ -32,10 +24,8 @@ export function placeOf(zone: string | undefined, date = new Date()): Place {
   return { lat: (region === "Australia" ? -33 : 40) * RAD, lon: (-standard / 4) * RAD };
 }
 
-/** Days since the J2000 epoch. */
 const days = (ms: number) => ms / DAY - 10957.5;
 
-/** Local sidereal time: the right ascension now crossing the meridian. */
 const sidereal = (n: number, lon: number) => wrap((280.46061837 + TURN * n) * RAD + lon);
 
 const OBLIQUITY = 23.4393 * RAD;
@@ -47,10 +37,8 @@ function equatorial(lambda: number, beta: number) {
 }
 
 export type Body = {
-  /** Altitude above the horizon and azimuth. */
   alt: number;
   az: number;
-  /** Hour angle (negative before it crosses the meridian) and declination. */
   hour: number;
   dec: number;
 };
@@ -74,9 +62,7 @@ export function sunAt(ms: number, place: Place): Body {
 }
 
 export type Moon = Body & {
-  /** Lit fraction of the disc, 0 (new) to 1 (full). */
   lit: number;
-  /** How far round its month it is, 0..1: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter. */
   age: number;
 };
 
@@ -90,31 +76,25 @@ export function moonAt(ms: number, place: Place): Moon {
   const beta = (5.128 * Math.sin(f) + 0.281 * Math.sin(m + f) + 0.278 * Math.sin(m - f) + 0.173 * Math.sin(2 * d - f)) * RAD;
   const { ra, dec } = equatorial(lambda, beta);
   const body = horizontal(ra, dec, sidereal(n, place.lon), place.lat);
-  // The moon is close enough that standing on the Earth's surface lowers it by up to a degree.
   body.alt -= 0.9507 * RAD * Math.cos(body.alt);
   const apart = lambda - sunEcliptic(n);
   return { ...body, lit: (1 - Math.cos(beta) * Math.cos(apart)) / 2, age: wrap(apart) / TAU };
 }
 
-/** A star's place in the sky from its right ascension and declination. */
 export function starAt(ra: number, dec: number, lst: number, lat: number) {
   return horizontal(ra, dec, lst, lat);
 }
 
 export const siderealAt = (ms: number, place: Place) => sidereal(days(ms), place.lon);
 
-/** The sun's centre at the moment its upper edge touches a flat horizon, refraction included. */
 const RISE = -0.833 * RAD;
 
 export type SunDay = {
-  /** When the sun is highest today. */
   noon: number;
-  /** Sunrise and sunset, or null where the sun stays up or down all day. */
   rise: number | null;
   set: number | null;
 };
 
-/** Today's solar noon, sunrise and sunset, for the local day `ms` falls in. */
 export function sunDay(ms: number, place: Place): SunDay {
   const midday = new Date(ms);
   midday.setHours(12, 0, 0, 0);

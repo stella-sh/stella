@@ -8,22 +8,18 @@ import { derive, mixOklch, useOwnTokens, type Tokens } from "../theme";
 import { LOOKS, lookEntry } from "./registry";
 import { dismissKeptNotice, keepLook, setKeptLook, undoTryOn, useLookState, wearTryOn } from "./store";
 
-/** The id the "Change how Stella looks" chip and this pill share, so one grows out of the other. */
 export const TRY_ON_MATCH = "look-try-on";
 
 const H = 42;
 const BUTTON_H = 30;
-/** The menu's trigger fits the look's name, from here up. */
 const NAME_MIN_W = 112;
 
-/** Points at the menu, which opens upward. */
 const CHEVRON_UP: IconData = {
   name: "look-try-on/chevron-up",
   view: 24,
   body: '<path d="m6.5 14.75 5.5-5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
-/** Matches the starter chips' row, which this pill takes the place of. */
 const NARROW_W = 600;
 
 const pillLook = (t: Tokens) =>
@@ -36,14 +32,8 @@ const pillLook = (t: Tokens) =>
     keepText: k.c.background,
   }));
 
-/** The i18n key of a look's name; Stella's own look for null. */
 export const lookNameKey = (id: string | null) => lookEntry(id)?.nameKey ?? "app.looks.names.original";
 
-/**
- * Trying looks on: pick one from the menu that opens upward from the pill, then keep the one being
- * worn or go back to Stella's default look. It sits where the starter chips were and stays Stella's own glass under
- * every look, so the control that changes everything is the one thing that doesn't change.
- */
 const TryOnPill = memo(function TryOnPill({ narrow, menuOpen, setMenuOpen }: { narrow: boolean } & TryOnMenu) {
   const t = useT();
   const tokens = useOwnTokens();
@@ -52,7 +42,6 @@ const TryOnPill = memo(function TryOnPill({ narrow, menuOpen, setMenuOpen }: { n
   const c = pillLook(tokens);
   const focused = useRef(false);
 
-  // The line after Keep leaves when the user gets on with something.
   useEffect(() => {
     if (keptAt === null) return;
     return () => dismissKeptNotice();
@@ -214,10 +203,8 @@ const TryOnPill = memo(function TryOnPill({ narrow, menuOpen, setMenuOpen }: { n
   );
 });
 
-/** Whether the pill's look menu is open, held by the stack so the line above can step aside for it. */
 export type TryOnMenu = { menuOpen: boolean; setMenuOpen: (open: boolean) => void };
 
-/** The pill in the above-composer stack, at the starter chips' own margins. */
 export function TryOnRow(menu: TryOnMenu) {
   const [narrow, setNarrow] = useState(false);
   return (

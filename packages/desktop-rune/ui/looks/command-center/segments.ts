@@ -1,6 +1,5 @@
 import type { Map } from "./project";
 
-/** Which of a seven-segment digit's bars are lit, in the order top, top-right, bottom-right, bottom, bottom-left, top-left, middle. */
 const SEGMENTS: Record<string, number> = { "0": 0b0111111, "1": 0b0000110, "2": 0b1011011, "3": 0b1001111, "4": 0b1100110, "5": 0b1101101, "6": 0b1111101, "7": 0b0000111, "8": 0b1111111, "9": 0b1101111 };
 const DW = 26;
 const DH = 46;
@@ -24,7 +23,6 @@ function digitPath(bits: number, ox: number, map?: Map): string {
 
 export const CLOCK_VIEW: [number, number] = [6 * DW + 5 * 5 + 2 * 12 + 10, DH];
 
-/** Six digits in three pairs with colons between; `bits` overrides the digits with raw segments (a display finding itself), `map` carries the face onto a plate. */
 export function clockPath(digits: string, colons: boolean, bits?: (i: number) => number, map?: Map): string {
   let d = "";
   let ox = 0;

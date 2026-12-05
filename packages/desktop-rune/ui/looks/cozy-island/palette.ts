@@ -1,6 +1,5 @@
 import type { ThemeColors } from "@stella/theme";
 
-/** The interface's colours: cream paper, brown ink, warm teal; a lantern-lit indigo for the evening. */
 export const PALETTE: { light: ThemeColors; dark: ThemeColors } = {
   light: {
     background: "#FBF3DA",
@@ -52,31 +51,21 @@ export const PALETTE: { light: ThemeColors; dark: ThemeColors } = {
   },
 };
 
-/** What the surfaces are made of, beyond the theme's own tokens. */
 export type Paper = {
-  /** Dialogue bubbles, the composer, cards. */
   cream: string;
-  /** The darker edge under a cream piece: its thickness. */
   lip: string;
-  /** The seam stitched inside menus and cards. */
   stitch: string;
-  /** The user's bubble and its lip. */
   mint: string;
   mintLip: string;
   mintInk: string;
-  /** The name tag. */
   tag: string;
   tagLip: string;
   tagInk: string;
-  /** Soft tinted shadow under floating pieces. */
   shade: string;
   shadeDeep: string;
-  /** App-icon tiles and their darker edges, in order. */
   tiles: readonly string[];
   tileLips: readonly string[];
-  /** The row a menu or list is pointing at. */
   pick: string;
-  /** Cream under the pointer. */
   backing: string;
   ink: string;
   inkSoft: string;
@@ -146,7 +135,6 @@ export const PAPER: { light: Paper; dark: Paper } = {
 
 export type Season = "spring" | "summer" | "autumn" | "winter";
 
-/** The scene's colours for a mode. */
 export type Scene = {
   night: boolean;
   sky: [string, string, string];
@@ -303,7 +291,6 @@ export const SCENE: { light: Scene; dark: Scene } = {
   },
 };
 
-/** The season outside (northern months): a few touches in the scene follow it. */
 export function seasonOf(date: Date): Season {
   const month = date.getMonth();
   if (month >= 2 && month <= 4) return "spring";
@@ -312,7 +299,6 @@ export function seasonOf(date: Date): Season {
   return "winter";
 }
 
-/** What drifts down now and then, by season. */
 export function driftColors(season: Season, s: Scene): readonly string[] {
   if (season === "spring") return s.night ? ["#E6B4D2", "#F2D0E2"] : ["#FFC1DC", "#FFDDEB", "#FFFFFF"];
   if (season === "autumn") return s.night ? ["#D98A4E", "#C9643E", "#E0B04E"] : ["#FF9A4D", "#E8663C", "#FFC83D"];

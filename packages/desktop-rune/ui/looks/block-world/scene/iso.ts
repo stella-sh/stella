@@ -1,8 +1,6 @@
 import { cast, rgb, type Lch } from "./color";
 
-/** One art pixel in points: the whole look, world and interface, is drawn on this grid. */
 export const PX = 2;
-/** Half a block's width and a block's height, in art pixels. */
 export const HALF = 8;
 export const RISE = 8;
 
@@ -68,7 +66,6 @@ const BASE: Record<number, Lch> = {
 
 const turn = (h: number, target: number, amount: number) => (h + ((((target - h + 540) % 360) - 180) * amount) + 360) % 360;
 
-/** The six tones of a material by day: edge light, lit top, top in shadow, the side facing us, the side turned away, and the darkest line. */
 function dayTones([l, c, h]: Lch, soft = 1): Lch[] {
   return [
     [Math.min(0.99, l + 0.07 * soft), c * 0.9, turn(h, 100, 0.12)],
@@ -107,7 +104,6 @@ export function makePalette(dark: boolean, sky: number): Palette {
   return { cold, warm, glow: pack([0.93, 0.13, 92]), pane: pack(dark ? [0.36, 0.05, 262] : [0.8, 0.075, 225]), sky };
 }
 
-/** A block of voxels: `n` along the axis running down-right on screen, `m` down-left, `z` up. */
 export type Model = { n: number; m: number; z: number; v: Uint8Array; lights: number[]; flipped: Set<number> };
 
 export const makeModel = (n: number, m: number, z: number): Model => ({ n, m, z, v: new Uint8Array(n * m * z), lights: [], flipped: new Set() });
@@ -128,13 +124,11 @@ export const hash = (i: number, j: number, k = 0) => {
 };
 
 export const sizeOf = (g: Model) => ({ wide: (g.n + g.m) * HALF, tall: (g.n + g.m - 2) * (HALF / 2) + (g.z - 1) * RISE + HALF * 2 });
-/** Where a voxel's bounding square starts, in art pixels from the model's own corner. */
 export const spot = (g: Model, i: number, j: number, k: number): [number, number] => [(i - j + g.m - 1) * HALF, (i + j) * (HALF / 2) + (g.z - 1 - k) * RISE];
 
 export type Canvas = { wide: number; tall: number; color: Int32Array; ids: Int32Array };
 export const makeCanvas = (wide: number, tall: number): Canvas => ({ wide, tall, color: new Int32Array(wide * tall), ids: new Int32Array(wide * tall) });
 
-/** The material and tone of one art pixel of a side face (`u` across, `v` down, both 0..7). */
 function side(mat: number, u: number, v: number, h: number, face: number): number {
   const tone = face === LEFT ? MID : DARK;
   const line = face === LEFT ? DARK : DEEP;
@@ -168,7 +162,6 @@ function side(mat: number, u: number, v: number, h: number, face: number): numbe
   }
 }
 
-/** A top face's own marks, where a material has any (`x` 0..15, `r` 0..7 inside the diamond). */
 function crown(mat: number, x: number, r: number, h: number): number {
   switch (mat) {
     case Mat.grass:
@@ -202,11 +195,6 @@ const mixTo = (color: number, to: number, t: number) => {
   return ((ch(16) << 16) | (ch(8) << 8) | ch(0)) + 1;
 };
 
-/**
- * Paints a model back to front in a 2:1 isometric view: each visible face one flat tone (top
- * lightest, the side toward +j mid, the side toward +i dark), a light edge where a top meets open
- * air, a dark line where a taller block stands on it, and shadows cast down-right.
- */
 export function paintModel(g: Model, pal: Palette, out: Canvas, options: PaintOptions = {}) {
   const { ox = 0, oy = 0, tint = 0, night = false, flowers = true } = options;
   const solid = (i: number, j: number, k: number) => {
@@ -326,7 +314,6 @@ export function paintModel(g: Model, pal: Palette, out: Canvas, options: PaintOp
 
 export type Path = { d: string; fill: string };
 
-/** A canvas as one path of merged rectangles per colour, in points. */
 export function trace(buffer: Int32Array, wide: number, tall: number, scale = PX): Path[] {
   const parts = new Map<number, string[]>();
   const emit = (c: number, x: number, y: number, w: number, h: number) => {
@@ -371,7 +358,6 @@ export function trace(buffer: Int32Array, wide: number, tall: number, scale = PX
 export type Art = { w: number; h: number; paths: Path[] };
 export const artOf = (canvas: Canvas): Art => ({ w: canvas.wide * PX, h: canvas.tall * PX, paths: trace(canvas.color, canvas.wide, canvas.tall) });
 
-/** The painted part of a canvas alone, as art. */
 export function cropped(canvas: Canvas): Art {
   let x0 = canvas.wide;
   let y0 = canvas.tall;
@@ -393,7 +379,6 @@ export function cropped(canvas: Canvas): Art {
   return { w: wide * PX, h: tall * PX, paths: trace(buffer, wide, tall) };
 }
 
-/** One block on its own, as the item a broken block leaves behind. */
 export function blockArt(mat: number, pal: Palette): Art {
   const g = makeModel(1, 1, 1);
   put(g, 0, 0, 0, mat === Mat.window || mat === Mat.door ? Mat.plank : mat);
@@ -403,13 +388,11 @@ export function blockArt(mat: number, pal: Palette): Art {
   return artOf(canvas);
 }
 
-/** The colours a block breaks into. */
 export const crumbs = (mat: number, pal: Palette): string[] => {
   const of = mat === Mat.window || mat === Mat.door ? Mat.plank : mat;
   return [LIGHT, MID, DARK, RIM].map((t) => hexOf(pal.cold[of * TONES + t]!));
 };
 
-/** The outline of one block and three stages of it cracking, as art the size of a block. */
 export function blockMarks(): { outline: Art; cracks: Art[] } {
   const g = makeModel(1, 1, 1);
   put(g, 0, 0, 0, Mat.stone);

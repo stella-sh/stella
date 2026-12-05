@@ -1,4 +1,3 @@
-/** Colour in OKLab, where the sky's ramps are mixed so a blend of two hours never goes grey or muddy. */
 export type Lab = readonly [l: number, a: number, b: number];
 
 const toLinear = (u: number) => (u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4);
@@ -22,19 +21,16 @@ function linear([L, a, b]: Lab): [number, number, number] {
   return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
 }
 
-/** Two hex digits for a value from 0 to 1. */
 const digits = (u: number) =>
   Math.round(Math.min(1, Math.max(0, u)) * 255)
     .toString(16)
     .padStart(2, "0");
 
-/** `#rrggbb`, or `#rrggbbaa` with `alpha` below 1. */
 export function hex(c: Lab, alpha = 1): string {
   const [r, g, b] = linear(c);
   return `#${digits(toGamma(r))}${digits(toGamma(g))}${digits(toGamma(b))}${alpha >= 1 ? "" : digits(alpha)}`;
 }
 
-/** WCAG relative luminance. */
 export function luminance(c: Lab): number {
   const [r, g, b] = linear(c);
   const clamp = (u: number) => Math.min(1, Math.max(0, u));
@@ -49,10 +45,8 @@ export const contrast = (a: Lab, b: Lab) => {
 
 export const mix = (a: Lab, b: Lab, t: number): Lab => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-/** `c` with lightness `l` and its chroma scaled. */
 export const tone = (c: Lab, l: number, chroma = 1): Lab => [l, c[1] * chroma, c[2] * chroma];
 
-/** `c` darkened (or lightened) just enough for its luminance to sit at or under (over) `limit`, keeping its hue. */
 export function bound(c: Lab, limit: number, side: "under" | "over"): Lab {
   const now = luminance(c);
   if (side === "under" ? now <= limit : now >= limit) return c;
@@ -60,7 +54,6 @@ export function bound(c: Lab, limit: number, side: "under" | "over"): Lab {
   let hi = side === "under" ? c[0] : 1;
   for (let i = 0; i < 12; i++) {
     const mid = (lo + hi) / 2;
-    // Past the gamut's edge chroma only clips, so it eases off as a colour is pushed toward white.
     const k = side === "over" ? 1 - 0.55 * Math.max(0, (mid - c[0]) / (1 - c[0] + 1e-6)) : 1;
     if (luminance(tone(c, mid, k)) > limit) hi = mid;
     else lo = mid;
@@ -76,7 +69,6 @@ export const smooth = (lo: number, hi: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** A table of rows keyed by their first number, read at `x`: numbers interpolate, colours mix in OKLab. */
 export function keyed<T extends readonly (number | Lab)[]>(rows: readonly (readonly [number, ...T])[], x: number): T {
   let i = 0;
   while (i < rows.length - 2 && x > rows[i + 1]![0]) i++;

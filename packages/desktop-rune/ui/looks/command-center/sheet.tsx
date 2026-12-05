@@ -12,12 +12,9 @@ import { clockPath } from "./segments";
 import { lettered, letters, outline, plate, tilePaths, tileWall, type Map } from "./project";
 import type { Words } from "./words";
 
-/** The foot of the log, where the composer and the try-on pill are: the sheet never covers it. */
 const FOOT = DECK + DECK_RULE;
 const CONSOLE_H = 156 + FOOT;
-/** A sheet that mounts within this of the last one leaving is the same wearing (the interface was swapped in place). */
 const SAME_WEARING_MS = 500;
-/** Worn already when its code loads: the look came on with the app, which gets the short cut. */
 let cameWithApp = lookState().worn === "command-center";
 const LEFT = Symbol.for("stella.looks.command-center.left");
 const memory = globalThis as { [LEFT]?: number };
@@ -25,12 +22,9 @@ const memory = globalThis as { [LEFT]?: number };
 const NONE: VectorPath[] = [];
 const rect = (x: number, y: number, w: number, h: number) => `M${x} ${y}H${x + w}V${y + h}H${x}Z`;
 
-/** The alert's first beat, in frames of its phase: the slab, before the danger plate holds the window. */
 export const ALERT_SLAB = [2, 24] as const;
-/** The big word on the slab: two frames bare, five on, two dimming, three bare. */
 const slabWord = (f: number) => (f < 2 ? 0 : (f - 2) % 10 < 5 ? 1 : (f - 2) % 10 < 7 ? 0.4 : 0);
 
-/** The tile plate as the sheet shows it: a wall receding to the left, leaning. */
 export function tilePlate(w: number, h: number, cols: number, rows: number): Map {
   return plate(cols * 1.5 + 0.5, rows * 1.732, [
     [-0.12 * w, 0.2 * h],
@@ -40,11 +34,6 @@ export function tilePlate(w: number, h: number, cols: number, rows: number): Map
   ]);
 }
 
-/**
- * What takes the whole window for a moment: the arrival when the look is put on (black, a flash,
- * emergency tiles turning up in perspective, the alert slab, the clock, then the panels coming
- * on one after another) and the slab an alert opens with. Only cuts and held frames.
- */
 export function Sheet({ t }: { t: Words }) {
   const w = useViewport((width) => width);
   const full = useViewport((_, height) => height);

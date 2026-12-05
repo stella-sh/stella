@@ -5,7 +5,6 @@ const W = 46;
 const H = 15;
 const BOX = 56;
 
-/** A strip of masking tape with torn ends, as points turned by `angle` about the box's centre. */
 function strip(seed: number, angle: number): string {
   const rand = rng(seed);
   const pts: Pt[] = [];
@@ -23,7 +22,6 @@ function strip(seed: number, angle: number): string {
   );
 }
 
-/** Tape holding a note to the page, over its top edge. */
 export function Tape({ color, side }: { color: string; side: "start" | "end" | "both" }) {
   const paths = useMemo(() => [{ d: strip(7, -0.09), fill: color, opacity: 0.82 }], [color]);
   const cross = useMemo(() => [{ d: strip(11, 0.11), fill: color, opacity: 0.82 }], [color]);

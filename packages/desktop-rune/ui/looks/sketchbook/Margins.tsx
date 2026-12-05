@@ -9,12 +9,10 @@ import type { Page } from "./page";
 import { draw, nib, rng, trace, type Pt, type Stroke } from "./rough";
 
 const PAD = 10;
-/** Points a second the pen covers while a doodle draws itself. */
 const PEN_SPEED = 430;
 const PEN_LIFT_MS = 70;
 const FRAMES = 4;
 const MOST = 14;
-/** A tapped doodle pales like pencil after this long, and is gone after the second. */
 const PALES_AFTER_MS = 70_000;
 const GONE_AFTER_MS = 260_000;
 const ERASE_MS = 320;
@@ -25,14 +23,11 @@ type Item = {
   top: number;
   w: number;
   h: number;
-  /** Marks in the item's own points. */
   marks: Mark[];
   seed: number;
   crayon: string;
   born: number;
-  /** Lives in the margin or the gutter rather than at a spot: where across it and how far down the page, both 0 to 1. */
   pinned?: readonly [keyof Zones, number, number];
-  /** Drawn by the user's own hand: already there, nothing to reveal. */
   own?: boolean;
   wait?: number;
   erased?: boolean;
@@ -57,7 +52,6 @@ function place(seed: number, x: number, y: number, crayons: readonly string[], s
   return { id: nextId++, left: x - s / 2 - PAD, top: y - s / 2 - PAD, w: s + 2 * PAD, h: s + 2 * PAD, marks, seed, crayon: crayons[Math.floor(rand() * crayons.length)]!, born: Date.now() };
 }
 
-/** A small drawing that draws itself where it stands: `d` in a 100 x 100 box, shown `size` points across. */
 export function Sketch({ d, size, page, seed = 3, wait = 0, ink = page.ink, weight }: { d: string; size: number; page: Page; seed?: number; wait?: number; ink?: string; weight?: number }) {
   const item = useMemo<Item>(
     () => ({ id: nextId++, left: -PAD, top: -PAD, w: size + 2 * PAD, h: size + 2 * PAD, marks: trace(d).map((p) => ({ p: p.map(([x, y]): Pt => [PAD + (x * size) / 100, PAD + (y * size) / 100]), c: 1 as const, w: weight })), seed, crayon: ink, born: 0, wait }),
@@ -151,7 +145,6 @@ function Drawn({ item, page, faded }: { item: Item; page: Page; faded: boolean }
   );
 }
 
-/** The paper beside the writing, as spans of x: the ruled margin and the gutter past the writing's end. */
 type Zones = { margin: readonly [number, number] | null; gutter: readonly [number, number] | null };
 
 const SMALLEST = 44;
@@ -166,10 +159,6 @@ function zonesOf(w: number, margin: number): Zones {
 
 const within = (item: Item, x: number, y: number) => x >= item.left + PAD / 2 && x <= item.left + item.w - PAD / 2 && y >= item.top + PAD / 2 && y <= item.top + item.h - PAD / 2;
 
-/**
- * What lives on the page: a few doodles in the margins from the start, one more wherever empty
- * paper is tapped (tap a doodle to rub it out), and whatever the user draws by dragging.
- */
 export function Margins({ page, w, h, margin, blank }: { page: Page; w: number; h: number; margin: number; blank: boolean }) {
   const [items, setItems] = useState<Item[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -235,7 +224,6 @@ export function Margins({ page, w, h, margin, blank }: { page: Page; w: number; 
     return out;
   }, [items, zones, h]);
 
-  /** The span of paper a doodle at `x`, `y` may take: the margin, the gutter, or anywhere on a page with nothing written on it. */
   const roomAt = (x: number, y: number): readonly [number, number] | null => {
     if (y < HEAD_H) return null;
     for (const span of [zones.margin, zones.gutter]) if (span && x >= span[0] && x <= span[1]) return span;

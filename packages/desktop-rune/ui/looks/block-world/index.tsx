@@ -4,7 +4,6 @@ import { Hotbar, HotbarBand, Hud, Signpost, STAGE } from "./hud";
 import { Scene } from "./scene/Scene";
 import { PALETTE, styler, surfaces, tokens } from "./ui";
 
-/** Block World: Stella as a block game. The chat log runs down one side, the world keeps the other, and the places are a hotbar. */
 const look: LookDefinition = {
   id: "block-world",
   modes: ["light", "dark"],

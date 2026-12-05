@@ -15,11 +15,6 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 const inOut = (u: number) => u * u * (3 - 2 * u);
 const round = (v: number | undefined, by: number) => (v === undefined ? "" : Math.round(v * by));
 
-/**
- * One element the scene moves: it hears only what changed. The engine eases an upright piece back
- * onto whole pixels each time it stops, a run of frames for every move; a turned piece costs one
- * frame. So whatever drifts here is kept turned.
- */
 export class Mover {
   private handle: Handle | null = null;
   private placed = "";
@@ -42,7 +37,6 @@ export class Mover {
   }
 }
 
-/** Whether Stella is at work: the stone lantern burns while she is. */
 export const hearth = { working: false };
 
 export type Plot = { w: number; h: number; k: number; night: boolean };
@@ -62,7 +56,6 @@ const AMBIENT = 11;
 const SPARE = 16;
 export const MOTES = AMBIENT + SPARE;
 export const PIPS = 3;
-/** How far below its standing place a spirit goes to be out of sight. */
 const DIVE = 84;
 
 const disc = (r: number) => oval(12, 12, r, r);
@@ -73,7 +66,6 @@ const moteShape = (kind: Mote["kind"], tone: string, light: string): VectorPath[
       ? [{ d: "M12 13L12 20", stroke: tone, strokeWidth: 0.9, cap: "round", opacity: 0.85 }, { d: "M12 13L7 7M12 13L12 5M12 13L17 7M12 13L5 10.5M12 13L19 10.5M12 13L9.3 5.5M12 13L14.7 5.5", stroke: tone, strokeWidth: 0.7, cap: "round" }, { d: oval(12, 20.5, 1, 1.4), fill: "#8a7a55" }]
       : [{ d: disc(10), fill: tone, opacity: 0.1 }, { d: disc(6), fill: tone, opacity: 0.2 }, { d: disc(2.2), fill: "#fffbe0" }];
 
-/** A dragonfly, 48 by 30, heading right (`face` 1) or left, its wings up or down. */
 export function drawDragonfly(face: number, up: boolean, body: string, wing: string): VectorPath[] {
   const x = (v: number) => (face > 0 ? v : 48 - v);
   const wingTo = (ax: number, ay: number, bx: number, by: number) => `M${x(30)} 15Q${x(ax)} ${ay} ${x(bx)} ${by}Q${x((ax + bx) / 2 + 3)} ${(ay + by) / 2 + 4} ${x(30)} 15Z`;
@@ -86,7 +78,6 @@ export function drawDragonfly(face: number, up: boolean, body: string, wing: str
   ];
 }
 
-/** Everything in the garden that moves, and what it does when touched. */
 export class Scene {
   plot: Plot = { w: 1400, h: 900, k: 1, night: false };
   private garden!: Garden;
@@ -96,7 +87,6 @@ export class Scene {
   private atWork = false;
   away = false;
   narrow = false;
-  /** No room beside the composer: the spirits look over its top edge instead of standing in front of it. */
   peeking = false;
   ground = 46;
 
@@ -114,7 +104,6 @@ export class Scene {
 
   private rand = (lo: number, hi: number) => lo + (hi - lo) * this.random();
 
-  /** Lays the garden out for a window and a time of day; what was there keeps its place and mood. */
   plan(plot: Plot, garden: Garden) {
     const turned = this.garden !== garden;
     const { w, h, k } = plot;
@@ -211,7 +200,6 @@ export class Scene {
     }
   }
 
-  /** Sends `count` petals, seeds or sparks out from a point. */
   burst(x: number, y: number, kind: Mote["kind"], tone: string, count: number, lift = 0) {
     for (let i = 0; i < count; i++) {
       const mote = this.motes[AMBIENT + (this.nextSpare++ % SPARE)];
@@ -565,7 +553,6 @@ export class Scene {
     mote.mover.draw(`${mote.kind}|${mote.tone}`, () => moteShape(mote.kind, mote.tone, this.garden.near.rim));
   }
 
-  /** Moves the garden on by `dt` seconds. */
   step(dt: number) {
     const { w, night } = this.plot;
     this.clock += dt;

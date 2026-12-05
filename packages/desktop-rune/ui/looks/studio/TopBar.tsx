@@ -19,11 +19,6 @@ import { WORDS } from "./words";
 
 const NAME_TEXT = look(13.5, 600, { lh: 1.3, em: -0.01 });
 
-/**
- * The rail's heading, drawn in the top bar's row over the rail's first line: the Stella mark (it
- * shows Stella at work or speaking, and opens Stella's options) and the control that collapses
- * the rail.
- */
 const RailHeading = memo(function RailHeading() {
   const t = useTokens();
   const tr = useT();
@@ -118,7 +113,6 @@ const RailHeading = memo(function RailHeading() {
   );
 });
 
-/** Studio's top bar: the rail's heading over the rail, then the bar's own groups at the two ends of the chat's column. The centre's activity bubble is the rail's Tasks. */
 export function StudioTopBar({ start, end }: TopBarParts) {
   const { isRTL } = useI18n();
   return (

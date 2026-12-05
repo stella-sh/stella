@@ -19,13 +19,11 @@ const shaded = (tone: string, by: string) => {
   return `#${a.map((v, i) => Math.round((v * b[i]!) / 255).toString(16).padStart(2, "0")).join("")}`;
 };
 
-/** Paper tooth: the sheet's tone stippled with a shade of itself, held still. Drawn as a plain layer: a blend mode would cost a copy of the window per sheet, every frame. */
 export const tooth = (ink: Inks, dark: boolean, seed = 1, tone = ink.paper): FxLayer => {
   const shade = shaded(tone, ink.tooth);
   return { fill: "grainGradient", kind: "linear", colors: [tone, shade, tone, shade, tone, shade], angle: 0.5 + (seed % 5) * 0.2, amount: 1, size: 1, fps: 0, opacity: dark ? 0.34 : 0.4, seed };
 };
 
-/** A shadow as paper casts it on a painted wall: wide, soft and warm. */
 export const cast = (ink: Inks, dark: boolean, lift: 1 | 2 | 3): Shadow[] => {
   const strength = dark ? 1.9 : 1;
   return [

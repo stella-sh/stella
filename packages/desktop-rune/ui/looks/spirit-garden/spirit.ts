@@ -1,31 +1,21 @@
 import type { VectorPath } from "../../rune";
 import { n, oval } from "./paint";
 
-/** A garden spirit's drawing box: it stands on the bottom edge, centred. */
 export const PIP = { w: 48, h: 60 };
 
 export type Coat = { body: string; shade: string; cap: string; capLight: string; eye: string; blush: string };
 export type Eyes = "open" | "shut" | "wide" | "glad";
 export type Pose = {
-  /** How far it is pressed down (above 0) or stretched up (below). */
   squash: number;
-  /** Where it looks, -1 (left) to 1. */
   look: number;
   eyes: Eyes;
-  /** Which foot is off the ground: 0 neither, 1 the left, 2 the right. */
   step: 0 | 1 | 2;
-  /** Which way the sprout on its cap leans, -1 to 1. */
   sprout: number;
-  /** How warm its cheeks are, 0 to 1. */
   glow: number;
 };
 
 export const poseKey = (p: Pose) => `${Math.round(p.squash * 25)}|${Math.round(p.look * 2)}|${p.eyes}|${p.step}|${Math.round(p.sprout * 2)}|${Math.round(p.glow * 2)}`;
 
-/**
- * A garden spirit: a seed with a cap, two small eyes and two smaller feet. `kind` picks its cap:
- * an acorn's, a tuft of moss with a sprout, or a fallen petal.
- */
 export function drawSpirit(kind: number, coat: Coat, pose: Pose): VectorPath[] {
   const squash = Math.round(pose.squash * 25) / 25;
   const look = Math.round(pose.look * 2) / 2;

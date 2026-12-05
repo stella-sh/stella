@@ -1,4 +1,3 @@
-/** The look's own words, one row per locale in the order of `KEYS`. Constellations keep their Latin names everywhere, as star charts do. */
 const KEYS = ["sunrise", "sunset", "drag", "moon0", "moon1", "moon2", "moon3", "moon4", "moon5", "moon6", "moon7", "night", "dawn", "morning", "midday", "afternoon", "golden", "dusk", "blue"] as const;
 
 export type Words = Record<(typeof KEYS)[number], string>;
@@ -36,14 +35,12 @@ const ROWS: Record<string, string> = {
 
 export const WORDS = Object.fromEntries(Object.entries(ROWS).map(([locale, row]) => [locale, Object.fromEntries(row.split("|").map((word, i) => [KEYS[i], word]))])) as { en: Words } & Record<string, Words>;
 
-/** The phase's name for how far round its month the moon is (0..1): the four named moments last about a day and a half each. */
 export function moonName(words: Words, age: number): string {
   const quarters = age * 4;
   if (Math.abs(quarters - Math.round(quarters)) < 0.11) return words[`moon${(Math.round(quarters) % 4) * 2}` as keyof Words];
   return words[`moon${Math.floor(quarters) * 2 + 1}` as keyof Words];
 }
 
-/** What this part of the day is called, from where the sun stands. */
 export function phaseName(words: Words, sky: { alt: number; dawn: boolean; sun: { hour: number } }): string {
   const { alt, dawn } = sky;
   if (alt < -10) return words.night;

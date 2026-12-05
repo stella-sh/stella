@@ -6,7 +6,6 @@ const encode = (x: number) => {
   return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
 };
 
-/** An OKLCH colour as a packed sRGB integer. */
 export function rgb([l, c, h]: Lch): number {
   const hr = (h * Math.PI) / 180;
   const a = c * Math.cos(hr);
@@ -24,7 +23,6 @@ export function rgb([l, c, h]: Lch): number {
 export const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
 export const css = (lch: Lch) => hex(rgb(lch));
 
-/** The colour with its chroma scaled and another colour's cast laid over it, mixed in Oklab so no hue passes through its neighbours. */
 export function cast([l, c, h]: Lch, keep: number, [, tc, th]: Lch): Lch {
   const a = c * Math.cos((h * Math.PI) / 180) * keep + tc * Math.cos((th * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180) * keep + tc * Math.sin((th * Math.PI) / 180);

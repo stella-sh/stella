@@ -10,7 +10,6 @@ type Flyer = { x: number; y: number; vx: number; vy: number; tx: number; ty: num
 
 const TOUCH = { w: 46, h: 40 };
 
-/** Butterflies wandering from flower to flower; pressed, one darts away and comes back later. */
 function Butterflies({ where }: { where: Plan }) {
   const { s, w, top, sparkle } = useIsland();
   const count = where.mid ? 3 : 2;
@@ -27,7 +26,6 @@ function Butterflies({ where }: { where: Plan }) {
     });
   }
 
-  // A window that changed size moved the flowers: whoever sat on one sits on it still.
   useLayoutEffect(() => {
     for (const flyer of flyers.current) {
       if (flyer.flower < 0) continue;
@@ -144,7 +142,6 @@ type Glow = { hx: number; hy: number; a: number; b: number; p: number; q: number
 
 const FIREFLY = 26;
 
-/** The evening's fireflies, drifting over the lawn; pressed, they scatter. */
 function Fireflies({ where }: { where: Plan }) {
   const { s, w, h, sparkle } = useIsland();
   const count = where.wide ? 8 : where.mid ? 6 : 4;
@@ -216,7 +213,6 @@ type Mote = { on: boolean; x: number; y: number; vy: number; turn: number; spin:
 
 const MOTES = 8;
 
-/** What the season lets fall: blossom, leaves or snow, a few at a time. */
 function Drift({ where, shedders }: { where: Plan; shedders: MutableRefObject<((x: number, y: number, count: number) => void) | null> }) {
   const { s, season, w, h } = useIsland();
   const colors = useMemo(() => driftColors(season, s), [season, s]);
@@ -301,7 +297,6 @@ type Present = { id: number; x: number; y: number; drop: Loop; fall: number; kin
 
 const POP = spreadLoop(0.4, 0.5);
 
-/** Now and then a present drifts over on a balloon. Pop the balloon and it drops, bounces and opens. */
 function BalloonRide() {
   const { s, w, h, top, sparkle } = useIsland();
   const [ride, setRide] = useState<Ride | null>(null);
@@ -379,7 +374,6 @@ function BalloonRide() {
   );
 }
 
-/** Everything on the island that moves by itself. */
 export function Life({ where, shedders }: { where: Plan; shedders: MutableRefObject<((x: number, y: number, count: number) => void) | null> }) {
   const { s } = useIsland();
   return (

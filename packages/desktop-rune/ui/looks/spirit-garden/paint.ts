@@ -1,5 +1,3 @@
-/** Brushes for the garden's painted layers: seeded randomness and the few shapes everything is built from. */
-
 export type Rand = () => number;
 export type Point = [number, number];
 
@@ -17,7 +15,6 @@ export const between = (r: Rand, lo: number, hi: number) => lo + (hi - lo) * r()
 export const pick = <T>(r: Rand, from: readonly T[]): T => from[Math.floor(r() * from.length)]!;
 export const n = (v: number) => String(Math.round(v * 10) / 10);
 
-/** A smooth curve through `points` (Catmull-Rom as cubic Béziers). */
 export function smooth(points: Point[], closed = false): string {
   const count = points.length;
   if (count < 2) return "";
@@ -31,7 +28,6 @@ export function smooth(points: Point[], closed = false): string {
   return closed ? `${d}Z` : d;
 }
 
-/** A hand-rounded closed shape: an ellipse whose rim wanders by `wobble` of its radius. */
 export function blob(r: Rand, cx: number, cy: number, rx: number, ry: number, wobble = 0.16, count = 9): string {
   const points: Point[] = [];
   const turn = r() * Math.PI * 2;
@@ -43,14 +39,12 @@ export function blob(r: Rand, cx: number, cy: number, rx: number, ry: number, wo
   return smooth(points, true);
 }
 
-/** A leaf or petal: pointed at both ends, `len` long and `wide` at its belly, from its stem end at (x, y) along `angle`. */
 export function leaf(x: number, y: number, len: number, wide: number, angle: number, belly = 0.42): string {
   const [c, s] = [Math.cos(angle), Math.sin(angle)];
   const to = (u: number, v: number) => `${n(x + u * c - v * s)} ${n(y + u * s + v * c)}`;
   return `M${to(0, 0)}C${to(len * belly * 0.5, -wide)} ${to(len * 0.8, -wide * 0.7)} ${to(len, 0)}C${to(len * 0.8, wide * 0.7)} ${to(len * belly * 0.5, wide)} ${to(0, 0)}Z`;
 }
 
-/** One loaded brush touch: a soft-ended stroke `len` long and `wide` thick centred on (x, y). */
 export function dab(x: number, y: number, len: number, wide: number, angle: number): string {
   const [c, s] = [Math.cos(angle), Math.sin(angle)];
   const to = (u: number, v: number) => `${n(x + u * c - v * s)} ${n(y + u * s + v * c)}`;
@@ -58,7 +52,6 @@ export function dab(x: number, y: number, len: number, wide: number, angle: numb
   return `M${to(-h, 0)}C${to(-h * 0.6, -wide)} ${to(h * 0.5, -wide * 0.9)} ${to(h, -wide * 0.1)}C${to(h * 0.6, wide * 0.8)} ${to(-h * 0.4, wide)} ${to(-h, 0)}Z`;
 }
 
-/** A branch or stem along `points`, `from` thick at its start and `to` at its tip. */
 export function limb(points: Point[], from: number, to: number): string {
   const left: Point[] = [];
   const right: Point[] = [];
@@ -75,14 +68,12 @@ export function limb(points: Point[], from: number, to: number): string {
   return smooth([...left, ...right.reverse()], true);
 }
 
-/** A blade of grass from its foot at (x, base), `tall` high, its tip leaning `lean` to the side. */
 export function blade(x: number, base: number, tall: number, lean: number, wide: number): string {
   const [tx, ty] = [x + lean, base - tall];
   const [mx, my] = [x + lean * 0.22, base - tall * 0.58];
   return `M${n(x - wide / 2)} ${n(base)}Q${n(mx - wide * 0.35)} ${n(my)} ${n(tx)} ${n(ty)}Q${n(mx + wide * 0.55)} ${n(my)} ${n(x + wide / 2)} ${n(base)}Z`;
 }
 
-/** A ridge line across `width`: slow rolls with a little unevenness, as points left to right. */
 export function ridge(r: Rand, width: number, y: number, roll: number, step = 40): Point[] {
   const points: Point[] = [];
   const [p1, p2, p3] = [r() * 6.3, r() * 6.3, r() * 6.3];
@@ -93,7 +84,6 @@ export function ridge(r: Rand, width: number, y: number, roll: number, step = 40
   return points;
 }
 
-/** The ground under a ridge: its line closed down to `floor`. */
 export const under = (line: Point[], floor: number) => `${smooth(line)}L${n(line[line.length - 1]![0])} ${n(floor)}L${n(line[0]![0])} ${n(floor)}Z`;
 
 export const path = (d: string, fill: string, opacity?: number) => `<path d="${d}" fill="${fill}"${opacity === undefined ? "" : ` opacity="${n(opacity * 100) === "100" ? 1 : Math.round(opacity * 100) / 100}"`}/>`;
@@ -117,16 +107,12 @@ export function brushes(seed: number): string {
 }
 
 const displaced = (id: string, by: number, body: string) => `<g transform="scale(${by})"><g filter="url(#${id})"><g transform="scale(${Math.round(1e5 / by) / 1e5})">${body}</g></g></g>`;
-/** `body` with the wandering edge of a loaded brush. */
 export const edged = (body: string) => displaced("edge", EDGE, body);
-/** `body` with the broken edge a half-dry brush leaves. */
 export const frayed = (body: string) => displaced("fray", FRAY, body);
 
-/** An ellipse as four curves, for drawings that take a path. */
 export const oval = (cx: number, cy: number, rx: number, ry: number) =>
   `M${n(cx - rx)} ${n(cy)}C${n(cx - rx)} ${n(cy - ry * 0.56)} ${n(cx - rx * 0.56)} ${n(cy - ry)} ${n(cx)} ${n(cy - ry)}C${n(cx + rx * 0.56)} ${n(cy - ry)} ${n(cx + rx)} ${n(cy - ry * 0.56)} ${n(cx + rx)} ${n(cy)}C${n(cx + rx)} ${n(cy + ry * 0.56)} ${n(cx + rx * 0.56)} ${n(cy + ry)} ${n(cx)} ${n(cy + ry)}C${n(cx - rx * 0.56)} ${n(cy + ry)} ${n(cx - rx)} ${n(cy + ry * 0.56)} ${n(cx - rx)} ${n(cy)}Z`;
 
-/** The streaks a half-dry brush drags across a wash, as a tiling fill (`url(#drag)`). */
 export function dragged(seed: number, light: string): string {
   return (
     `<filter id="drag-f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".012 .16" numOctaves="2" seed="${seed}" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.2 -.95"/><feFlood flood-color="${light}" result="c"/><feComposite in="c" in2="SourceGraphic" operator="in"/></filter>` +

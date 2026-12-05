@@ -1,4 +1,3 @@
-/** The look's own words. */
 export const WORDS = {
   en: { hint: "Tap the paper to doodle", todo: "To do" },
   ar: { hint: "انقر على الورقة لترسم خربشة", todo: "قائمة المهام" },

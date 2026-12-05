@@ -12,13 +12,6 @@ import { now, onClockJump, place, skyNow } from "./clock";
 import { FOOT, PLACES, ROW, STRIP_END, usePlan } from "./plan";
 import { moonName, WORDS } from "./text";
 
-/**
- * The strip: everything the user operates, as one line on the ground at the window's foot. The
- * composer is the app's own and stands in it; beside it the places, and at the far end what
- * Stella is doing, the hour's readouts and the app's controls. Nothing here is glass: it is light
- * ink on the land, which is dark in both modes.
- */
-
 const INK = "#f3f6fc";
 const SOFT = "#f3f6fcb8";
 const FAINT = "#f3f6fc2e";
@@ -26,7 +19,6 @@ const HOVER = "#ffffff1c";
 const HELD = "#ffffff2b";
 const BUTTON = 36;
 
-/** The places, drawn as bare marks beside the composer; their panels rise from them. */
 export function Places({ places }: { places: LookPlace[] }) {
   const p = usePlan();
   const at = p.wide ? { left: p.edge + p.column + PLACES.gap, bottom: ROW.centre - BUTTON / 2 } : { left: p.edge, bottom: (FOOT - BUTTON) / 2 - FOOT };
@@ -62,14 +54,12 @@ export function Places({ places }: { places: LookPlace[] }) {
 
 const READ = { size: 12.5, weight: 500, tracking: 0.2, features: "tnum", nowrap: true } as const;
 
-/** The sun over the horizon with the way it is going. */
 const sunMark = (up: boolean) => [
   { d: "M1 11.5H13", stroke: SOFT, strokeWidth: 1.1, cap: "round" as const },
   { d: "M4 11.5a3 3 0 0 1 6 0", stroke: SOFT, strokeWidth: 1.1, cap: "round" as const },
   { d: up ? "M7 6V1.5M5 3.4l2-2 2 2" : "M7 1.5V6M5 4.1l2 2 2-2", stroke: INK, strokeWidth: 1.1, cap: "round" as const, join: "round" as const },
 ];
 
-/** The moon as it is tonight: its lit part on the side it is lit from (as seen from north or south of the equator). */
 function moonMark(lit: number, waxing: boolean, north: boolean) {
   const r = 5.5;
   const bulge = Math.abs(1 - 2 * lit) * r;
@@ -79,7 +69,6 @@ function moonMark(lit: number, waxing: boolean, north: boolean) {
 
 const Rule = () => <box w={1} h={14} fill={FAINT} shrink={false} />;
 
-/** The hour, the sun's times and the moon, as much of them as the window has room for. */
 function Readouts({ level }: { level: number }) {
   const locale = useLocale();
   const words = useLookText(WORDS);
@@ -128,7 +117,6 @@ function Readouts({ level }: { level: number }) {
   );
 }
 
-/** The app's own controls in light ink, whatever the hour's mode: the ground under them is dark by day and by night. */
 function OnGround({ children }: { children: ReactNode }) {
   const { selectedThemeId } = useTheme();
   return (
@@ -138,7 +126,6 @@ function OnGround({ children }: { children: ReactNode }) {
   );
 }
 
-/** The top bar's controls, taken down to the far end of the strip; only the window's own button stays in the sky. */
 export function Almanac({ controls }: TopBarParts) {
   const p = usePlan();
   const mac = getPlatform() === "darwin";

@@ -3,7 +3,6 @@ import { ChatMessagesContext } from "@/context/chat-messages-context";
 import { ChatRuntimeContext } from "@/context/chat-runtime-context";
 import { alarm, directive, feed, ops, streaming } from "./ops";
 
-/** How many directives the conversation holds: the console's sequence number. */
 export function useSent(): number {
   const messages = useContext(ChatMessagesContext);
   let sent = 0;
@@ -11,11 +10,6 @@ export function useSent(): number {
   return sent;
 }
 
-/**
- * Reports the conversation to the display: a directive going out, Stella working and how far the
- * turn has come, and a task failing. It draws nothing; it sits inside the composer, which is where
- * the conversation is in reach.
- */
 export function ChatSignals() {
   const runtime = useContext(ChatRuntimeContext);
   const conversation = runtime?.conversation;
@@ -72,7 +66,6 @@ export function ChatSignals() {
   return null;
 }
 
-/** Sounds the alarm when it appears, with the failure's own words: placed in a toast that reports one. */
 export function Alarm({ title, detail }: { title?: string; detail?: string }) {
   useEffect(() => alarm(title || detail ? { title: title || detail || "", detail: title ? detail : undefined } : undefined), []);
   return null;

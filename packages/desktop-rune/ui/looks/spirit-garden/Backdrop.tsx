@@ -12,20 +12,13 @@ import { speaks, voice } from "./text";
 
 type PieceProps = Omit<BoxProps, "w" | "h" | "scale"> & {
   svg: string;
-  /** The painting's own size. */
   w: number;
   h: number;
-  /** Raster pixels per unit of the painting. */
   density?: number;
-  /** How large it is shown. */
   size?: number;
   mover?: Mover;
 };
 
-/**
- * One painted piece. It mounts empty and takes its painting once it is on screen, so the painting
- * is made off the frame, and it is shown at any size without being painted again.
- */
 function Piece({ svg, w, h, density = 2, size = 1, mover, ...rest }: PieceProps) {
   const empty = useMemo(() => blank(w, h), [w, h]);
   const [placed, setPlaced] = useState(false);
@@ -35,9 +28,7 @@ function Piece({ svg, w, h, density = 2, size = 1, mover, ...rest }: PieceProps)
 
 const LANTERN_SIZE = 1.3;
 const SHADOW_TILT = [0.05, -0.07];
-/** In a window too narrow for the whole distance, the moon keeps this clear of the right edge, beside the reading column. */
 const MOON_CLEAR = 22;
-/** Left alone this long, the garden stops breathing and holds as a painting until someone comes back. */
 const HOLDS_STILL_AFTER_MS = 30_000;
 
 export function Backdrop() {

@@ -2,22 +2,15 @@ import type { VectorPath } from "../vector-path";
 import { C, hash, hexPath, pad } from "./palette";
 import { advance, letters, outline, plate, tilePaths, tileWall, type Tile } from "./project";
 
-/** What a program draws from: the bay's size, the open viewport in it, how far the program has run, and what the display knows. */
 export type Shot = {
   w: number;
   h: number;
-  /** The viewport's top and bottom edges: the part of the bay no plate covers. */
   top: number;
   bottom: number;
-  /** Steps since the display cut to this program. */
   n: number;
-  /** How far the turn has come (0 to 2); -1 with no turn in hand, 3 once the last one landed. */
   stage: number;
-  /** The emergency word in the display's lettering, or "" when it has no letters for it. */
   word: string;
-  /** The phases' names in the display's lettering ("" where it has no letters for one). */
   phases: string[];
-  /** The reply in hand: its activity over the last samples (0 to 1, newest last), ms since the directive, characters and steps received. */
   flow: number[];
   elapsed: number;
   chars: number;
@@ -25,7 +18,6 @@ export type Shot = {
   units: number;
 };
 
-/** One program of the display: a still part drawn once and a part redrawn every step. `flash` is the flat frame a cut to it holds. */
 export type Program = {
   code: string;
   flash?: string;
@@ -46,7 +38,6 @@ const barPlate = (w: number, h: number) =>
     [0.22 * w, 1.3 * h],
   ]);
 
-/** The registers: rows of bars, read off one by one, each marked as it is read. */
 const registers: Program = {
   code: "RG-40",
   still: (w, h) => {
@@ -89,7 +80,6 @@ const registers: Program = {
 };
 
 
-/** A viewport lower than this is the telemetry strip: a program draws its ground and movement alone. */
 const SCOPE_FULL = 220;
 
 const hexAt = (cx: number, cy: number, r: number, turn = 0) => {
@@ -104,10 +94,6 @@ const arc = (cx: number, cy: number, r: number, a0: number, a1: number) =>
   `M${f1(cx + r * Math.cos(a0))} ${f1(cy + r * Math.sin(a0))}A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${f1(cx + r * Math.cos(a1))} ${f1(cy + r * Math.sin(a1))}`;
 const circle = (cx: number, cy: number, r: number) => `M${f1(cx - r)} ${f1(cy)}A${r} ${r} 0 1 1 ${f1(cx + r)} ${f1(cy)}A${r} ${r} 0 1 1 ${f1(cx - r)} ${f1(cy)}Z`;
 
-/**
- * The resting reticle: rings turning slowly over a lattice, and at their centre the reply's three
- * phases as cells around Stella's own, lit as far as the last turn came.
- */
 const reticle: Program = {
   code: "RN-60",
   still: (w, h, top, bottom) => {
@@ -189,11 +175,6 @@ const reticle: Program = {
 
 const SCOPE_AXIS = 52;
 
-/**
- * The scope a reply in hand is shown on: two families of curves about a zero line, whose swing is
- * the reply's real activity, a cursor that reads its rate, and counters of the time it has taken
- * and the characters received.
- */
 export const ANALYSIS: Program = {
   code: "PS-10",
   flash: C.orange,
@@ -273,7 +254,6 @@ export const ANALYSIS: Program = {
 
 let emergency: { w: number; h: number; tiles: Tile[] } | undefined;
 
-/** The emergency wall: red tiles turning up from one corner in perspective, then turning over in a wave. */
 export const EMERGENCY: Program = {
   code: "EM-00",
   flash: C.red,
@@ -298,8 +278,6 @@ export const EMERGENCY: Program = {
   },
 };
 
-/** The unit board: shown while units are out. */
 export const UNITS: Program = { ...registers, flash: C.orange };
 
-/** The display at rest. */
 export const REST: Program = reticle;

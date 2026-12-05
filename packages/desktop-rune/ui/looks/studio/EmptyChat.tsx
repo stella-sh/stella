@@ -24,7 +24,6 @@ function Shortcut({ id, icon, label, keys, onPress }: { id: string; icon: IconDa
   );
 }
 
-/** Studio's empty chat: the app's own line, and under it the two keys that work the workspace. */
 export function StudioEmptyChat() {
   const t = useTokens();
   const tr = useT();

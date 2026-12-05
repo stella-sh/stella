@@ -16,7 +16,6 @@ import { hearth, Mover } from "./scene";
 import { cast, inks } from "./surfaces";
 import { FACE, voice } from "./text";
 
-/** Something that hangs: touched, or caught by a breath of wind, it swings a little and settles. */
 class Swing {
   readonly mover = new Mover();
   private amp = 0;
@@ -70,10 +69,8 @@ function useSwing(x: number): Swing {
   return swing;
 }
 
-/** Whether Stella's mark sits in the stone lantern just now, for the styler, which sees elements but not the window. */
 export const stance = { lantern: false };
 
-/** How wide the row of places is when it hangs along the top edge, so the top bar's own things start after it. */
 let stripLead = 0;
 const leadListeners = new Set<() => void>();
 const watchLead = (listener: () => void) => {
@@ -89,7 +86,6 @@ const setLead = (next: number) => {
 const DROP = [6, 30, 12, 36, 20];
 const CHARM = 34;
 
-/** The height of the old tree's bough over a point `u` along the canopy's own width. */
 function boughAt(u: number): number {
   const limb = [[62, 172], [120, 104], [204, 66], [300, 54], [392, 66]] as const;
   if (u <= 62) return 172 + (62 - u) * 0.6;
@@ -101,7 +97,6 @@ function boughAt(u: number): number {
   return 66;
 }
 
-/** The window as the garden is painted in it, and what the margin beside the conversation has room for: the slips abreast, the stone lantern standing clear. Neither while a viewer is open over it. */
 function useRoom(count = 4) {
   const edges = useChatColumnEdges();
   const w = useViewport((width) => width);
@@ -117,7 +112,6 @@ function useRoom(count = 4) {
 
 type Hung = { children: ReactNode; cord: number; x?: number };
 
-/** A small round of paper on a cord. `bare` hangs the child itself, when it is already a round thing. */
 function Charm({ children, cord, x = 0, bare = false }: Hung & { bare?: boolean }) {
   const t = useTokens();
   const ink = inks(t);
@@ -137,7 +131,6 @@ function Charm({ children, cord, x = 0, bare = false }: Hung & { bare?: boolean 
   );
 }
 
-/** The paper window Stella's mark sits behind: lit from within at night and whenever she is at work. */
 function Lamp({ children, lit }: { children: ReactNode; lit: boolean }) {
   const t = useTokens();
   const ink = inks(t);
@@ -150,7 +143,6 @@ function Lamp({ children, lit }: { children: ReactNode; lit: boolean }) {
   );
 }
 
-/** A pale board on two cords, lettered in ink. */
 function Board({ children, cord, cords, x = 0 }: Hung & { cords?: [number, number] }) {
   const t = useTokens();
   const ink = inks(t);
@@ -170,7 +162,6 @@ function Board({ children, cord, cords, x = 0 }: Hung & { cords?: [number, numbe
   );
 }
 
-/** A place as a wish slip tied to the bough: its mark, its name, its own tint. */
 function Slip({ place, index, x, top, from }: { place: LookPlace; index: number; x: number; top: number; from: number }) {
   const t = useTokens();
   const ink = inks(t);
@@ -207,7 +198,6 @@ function Slip({ place, index, x, top, from }: { place: LookPlace; index: number;
   );
 }
 
-/** The places: wish slips hanging from the old tree's bough where there is room beside the conversation, small paper charms along the top edge where there is not. */
 export function Places({ places }: { places: LookPlace[] }) {
   const t = useTokens();
   const ink = inks(t);
@@ -244,12 +234,6 @@ export function Places({ places }: { places: LookPlace[] }) {
   );
 }
 
-/**
- * The top bar's things, each given a place in the garden: the bell and the clock hang in the old
- * tree, the AI and the account are lettered on a board under the blossom branch, and Stella's own
- * mark sits in the stone lantern, which burns while she works. Whatever the margin beside the
- * conversation has no room for hangs in one row along the top edge.
- */
 export function TopBar({ controls }: TopBarParts) {
   const night = useTokens().dark;
   const room = useRoom();

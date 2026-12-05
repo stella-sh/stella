@@ -2,17 +2,13 @@ import type { ThemeColors } from "@stella/theme";
 import type { FarPaint } from "./far";
 import type { NearPaint } from "./near";
 
-/** The garden's paint box: a summer afternoon and the same garden at night. */
 export type Garden = {
   far: FarPaint;
   near: NearPaint;
-  /** The light a lit lantern throws. */
   lamplight: string;
-  /** What drifts on the air: petals by day, and at night the things that glow. */
   petals: string[];
   seedFluff: string;
   firefly: string;
-  /** A garden spirit's body, its shade, its cap, the cap's highlight, its eyes and its blush. */
   spirit: { body: string; shade: string; cap: string[]; capLight: string[]; eye: string; blush: string };
   dragonfly: { body: string; wing: string };
 };
@@ -89,7 +85,6 @@ export const NIGHT: Garden = {
   dragonfly: { body: "#8fd0c8", wing: "#d6fff0" },
 };
 
-/** Paper, ink and wash for the interface by day. */
 export const PAPER_DAY: ThemeColors = {
   background: "#f6f0de",
   backgroundWeak: "#efe8d3",
@@ -115,7 +110,6 @@ export const PAPER_DAY: ThemeColors = {
   accentForeground: "#2f3a26",
 };
 
-/** The same paper by lantern light. */
 export const PAPER_NIGHT: ThemeColors = {
   background: "#17252a",
   backgroundWeak: "#132024",
@@ -141,36 +135,24 @@ export const PAPER_NIGHT: ThemeColors = {
   accentForeground: "#e4eed6",
 };
 
-/** What the interface's paper is made of and painted with. */
 export type Inks = {
   paper: string;
-  /** Paper under the pointer. */
   paperWarm: string;
-  /** The user's words: a sage wash and the pigment pooled at its edge. */
   sage: string;
   sagePooled: string;
-  /** The wash that rises from the foot of a reply. */
   wash: string;
-  /** A painted header band. */
   band: string;
-  /** The thin line painted inside a card's edge. */
   line: string;
-  /** A brush stroke under the composer's words. */
   stroke: string;
   moss: string;
   mossPooled: string;
-  /** What a sheet's tone is multiplied by where paper tooth darkens it. */
   tooth: string;
   sprig: { stem: string; leaf: string; bloom: string; heart: string }[];
-  /** A shadow's colour, as the "r,g,b" of an rgba(). */
   shade: string;
-  /** The wish slips that hang from the bough, one tint each, and the pigment pooled at their edges. */
   slips: [string, string][];
-  /** The pale board that hangs from the blossom branch, and its grain. */
   wood: string;
   grain: string;
   cord: string;
-  /** Paper with a flame behind it, and the light it gives, as the "r,g,b" of an rgba(). */
   lamplit: string;
   glow: string;
 };

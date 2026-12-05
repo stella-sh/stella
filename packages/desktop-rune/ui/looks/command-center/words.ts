@@ -1,4 +1,3 @@
-/** The console's own words. Codes (OPS-01, SEQ, T-) are names and stay as they are. */
 const en = {
   emergency: "EMERGENCY",
   alert: "ALERT",
@@ -52,7 +51,6 @@ const w = (list: string): Words => {
   return out as Words;
 };
 
-/** One line per locale, in the order of `en`'s keys. */
 export const WORDS: { en: Words } & Record<string, Words> = {
   en,
   ar: w("طوارئ|إنذار|خطأ|إشعار|زال الخطر|استعداد|تحليل|إرسال|أمر|رد|المشغّل|بانتظار الأمر|إدخال الأمر|تشخيص|ساعة المهمة|المنقضي|الحمل|الحقل|اختيار|مسح|تحذير|عيّنة|وحدات|نشطة|تعمل|انتظار|تم|لا وحدات منتشرة|سجل الإرسال|الشاشة الرئيسية|التشغيل التالي|لا تشغيل مجدول|مقبول|الجواب|تنبيهات|لا تنبيهات|المزيد|الأخير|إرسال|خطر|إغلاق|إيقاف"),

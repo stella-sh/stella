@@ -1,9 +1,5 @@
 import type { LookEntry, LookId } from "./types";
 
-/**
- * The looks that ship with Stella, in try-on order. Each is a folder beside this file whose
- * `index.tsx` default-exports a `LookDefinition`; it loads only when it is first worn or tried.
- */
 export const LOOKS: readonly LookEntry[] = [
   { id: "studio", nameKey: "app.looks.names.studio", load: () => import("./studio/index") },
   { id: "horizon", nameKey: "app.looks.names.horizon", load: () => import("./horizon/index") },

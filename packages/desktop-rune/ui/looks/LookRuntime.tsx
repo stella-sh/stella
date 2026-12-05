@@ -12,13 +12,8 @@ import type { LookDefinition, LookId } from "./types";
 
 const host = () => (globalThis as { stella?: typeof stella }).stella;
 
-/** A font file imported by a look (`import face from "./face.ttf"`), as a path the engine reads. */
 export const fontFile = (imported: string) => (imported.startsWith("file:") ? fileURLToPath(imported) : imported);
 
-/**
- * Catches a look's own part failing to draw: the look comes off and Stella is itself again, with
- * what the user was doing intact, rather than the window's error screen.
- */
 class LookBoundary extends Component<{ look: LookId; fallback?: ReactNode; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
@@ -42,7 +37,6 @@ function part(look: LookDefinition, Part: ComponentType | undefined, fallback?: 
   );
 }
 
-/** What is behind everything: the look's scene, or the theme's gradient. */
 export function LookBackdrop() {
   const look = useTokens().look;
   const { gradientMode, gradientColor } = useTheme();
@@ -50,36 +44,27 @@ export function LookBackdrop() {
   return look ? part(look, look.Backdrop, theme) : theme;
 }
 
-/** The look's column docked at the window's start edge, beside the chat, under the chat's runtime. */
 export function LookDock() {
   const look = useTokens().look;
   return look?.Dock ? <WithChat>{part(look, look.Dock)}</WithChat> : null;
 }
 
-/** The look's layer over the app, under dialogs, menus and toasts. */
 export function LookOverlay() {
   const look = useTokens().look;
   return look ? part(look, look.Overlay) : null;
 }
 
-/** A column or band the look docks at that side of the app's content region, under the chat's runtime so its panels can read what Stella is doing. */
 export function LookSideDock({ side }: { side: "end" | "top" | "bottom" }) {
   const look = useTokens().look;
   const Part = look?.layout?.docks?.[side];
   return look && Part ? <WithChat>{part(look, Part)}</WithChat> : null;
 }
 
-/** The look's stand-in for the empty chat's greeting, or `children`. */
 export function LookEmptyChat({ children }: { children: ReactNode }) {
   const look = useTokens().look;
   return look?.EmptyChat ? part(look, look.EmptyChat, children) : <>{children}</>;
 }
 
-/**
- * The parts of a look that are not drawn by React: its fonts and its element styler. Mounted once,
- * in the main window. Both are set again whenever this mounts, since a hot swap retires the
- * functions the previous interface handed to the host.
- */
 export function LookRuntime() {
   const tokens = useTokens();
   const look = tokens.look ?? null;
@@ -108,7 +93,6 @@ export function LookRuntime() {
     host()?.setElementStyler?.(styler);
   }, [look, tokens]);
 
-  // While trying looks on, the others are a click away: their modules load now and the transition is warm.
   const trying = tryOn !== null;
   useEffect(() => {
     if (!trying) return;

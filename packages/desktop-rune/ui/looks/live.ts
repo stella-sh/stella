@@ -1,9 +1,3 @@
-/**
- * What Stella is doing, as plain data for a look's own panels: tasks, apps, files, schedules. These
- * read the same stores the app's own lists read, so a panel a look draws from them (a quest log, a
- * unit board, a mission clock) is the real thing, live. The task hooks need the chat's runtime:
- * docks get it for free, anything else wraps itself in `WithChat` (./chat-reach).
- */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payload";
 import type { LocalCronJobRecord } from "@stella/contracts/scheduling";
@@ -27,7 +21,6 @@ import { useActivity } from "../shell/workspace/ActivityParts";
 
 const RECENTLY_DONE_MS = 30 * 60 * 1000;
 
-/** What the Tasks section counts and whether it has anything to list: the conversation's running tasks (paused and waiting ones too). */
 export function useTasksSummary(): { running: number; any: boolean } {
   const chat = useChatRuntime();
   const conversationId = useUiState().state.conversationId;
@@ -39,7 +32,6 @@ export function useTasksSummary(): { running: number; any: boolean } {
 
 export type DoneTask = { id: string; title: string; at: number };
 
-/** The conversation's tasks that finished well in the last half hour, newest first: what a look ticks off or stamps. */
 export function useRecentlyDoneTasks(): DoneTask[] {
   const tasks = useChatRuntime().conversation.tasks;
   const now = useMinute();
@@ -77,9 +69,7 @@ export function useAppRows(): AppRow[] {
 }
 
 export type FileRow = { id: string; title: string; kind: DisplayTabKind; payload?: DisplayTabPayload; tabId?: string; lit: boolean; at: number };
-/** What is open or set aside first, then the newest files Stella made or opened, each once: the Files menu's own list. */
 export function useFileRows(): FileRow[] {
-  // The files a person opens; code, logs and the rest are in Files' "Other files" and in search.
   const entries = splitWorkFiles(useWorkFileEntries()).everyday;
   const viewer = useFileViewer();
   const { tabs } = useDisplayTabList();
@@ -131,13 +121,11 @@ const watchMinute = (listener: () => void) => {
 };
 const noWatch = () => () => {};
 
-/** One minute's clock for the whole rail while the window shows, for the ages and next-run times it prints. */
 export function useMinute(): number {
   const visible = useDocumentVisible();
   return useSyncExternalStore(visible ? watchMinute : noWatch, () => minute);
 }
 
-/** Every schedule that is on, soonest first; a watch waiting on an event comes after the timed ones. */
 export function useUpcomingSchedules(): LocalCronJobRecord[] {
   const { hasConnectedAccount } = useAuthSessionState();
   const desktop = typeof window !== "undefined" ? window.desktop?.schedule : undefined;

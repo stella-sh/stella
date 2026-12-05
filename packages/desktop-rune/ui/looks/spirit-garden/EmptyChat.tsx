@@ -5,7 +5,6 @@ import { sprig } from "./paper";
 import { inks } from "./surfaces";
 import { FACE, TEXT, voice } from "./text";
 
-/** The empty chat: one quiet line with a flower pressed at each end. */
 export function EmptyChat() {
   const t = useTokens();
   const words = useLookText(TEXT);

@@ -28,21 +28,18 @@ const PANEL_RADIUS = 14;
 const SEARCH_TEXT = look(13, 450, { lh: 1.3 });
 
 
-/** Whether the rail shows as its strip: the user collapsed it, or the window is too narrow to dock it. */
 export function useRailStrip(): { strip: boolean; narrow: boolean } {
   const narrow = useViewport((w) => w < NARROW_BELOW);
   const collapsed = railCollapsed.use();
   return { strip: narrow || collapsed, narrow };
 }
 
-/** The room the rail takes at the window's start edge this frame, which the top bar's own start keeps clear. */
 export function useRailRoom(): number {
   const { strip } = useRailStrip();
   const width = railWidth.use();
   return useGlidingWidth(strip ? RAIL.strip : clampRailWidth(width));
 }
 
-/** The rail's column: as wide as the rail is drawn this frame, so the chat beside it follows the glide. */
 function RailFrame({ children }: { children: ReactNode }) {
   const tr = useT();
   return (
@@ -52,7 +49,6 @@ function RailFrame({ children }: { children: ReactNode }) {
   );
 }
 
-/** One of the strip's icons: a place of the rail when it is collapsed, opening its list beside it. */
 function StripButton({ id, icon, label, active, badge, spin, onPress }: { id: string; icon: IconData; label: string; active: boolean; badge?: number; spin?: boolean; onPress: () => void }) {
   const t = useTokens();
   const l = studioLook(t);
@@ -92,7 +88,6 @@ function StripButton({ id, icon, label, active, badge, spin, onPress }: { id: st
   );
 }
 
-/** The field-shaped row that opens Search, with its shortcut. */
 function SearchRow({ active, onPress }: { active: boolean; onPress: () => void }) {
   const t = useTokens();
   const tr = useT();
@@ -130,7 +125,6 @@ function SearchRow({ active, onPress }: { active: boolean; onPress: () => void }
   );
 }
 
-/** A section of the rail: its heading and, unfolded, its rows. */
 function Section({
   id,
   label,
@@ -143,7 +137,6 @@ function Section({
   id: SectionId;
   label: string;
   count?: number;
-  /** "folded": the rows already say how many (the task list's own rows), so the heading counts only while they are folded away. */
   countWhen?: "always" | "folded";
   busy?: boolean;
   action?: { label: string; onPress: () => void };
@@ -163,13 +156,6 @@ function Section({
   );
 }
 
-/**
- * Studio's rail: the places of the app docked beside the chat as live lists (tasks at work, Apps,
- * files, what is scheduled) with Search over them. It drags wider and narrower from its edge,
- * collapses to a strip of icons whose lists open beside it, and keeps to that strip in a narrow
- * window. Its heading (the Stella mark and the collapse control) is drawn by the top bar, which
- * lies over the rail's first row.
- */
 export const Dock = memo(function Dock() {
   const t = useTokens();
   const tr = useT();
@@ -214,7 +200,6 @@ export const Dock = memo(function Dock() {
         return;
       }
       const dx = isRTL ? -d.dx : d.dx;
-      // Dragged well past its narrowest, the rail folds to its strip, as a split view's pane does.
       if (d.phase === "end") {
         setDragging(false);
         if (grab.current + dx < RAIL.min - 72) railCollapsed.set(true);

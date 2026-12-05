@@ -5,11 +5,9 @@ import type { Tokens } from "../../theme/tokens";
 import type { ElementStyler, LookDefinition, SurfaceFrame, SurfaceStyler } from "../types";
 
 export const PIXEL = "Jersey 10";
-/** The pixel face's own sizes: one and two points to the font's pixel. */
 export const LABEL = 18.667;
 export const TITLE = 37.333;
 
-/** A panel material: its face, the lit and shaded edges of its bevel, and its outline. */
 export type Mat = { face: string; hi: string; lo: string; edge: string };
 export type Mats = { stone: Mat; socket: Mat; paper: Mat; wood: Mat; grass: Mat; gold: Mat; ember: Mat; shadow: string; glint: string; ink: string; tag: string; select: string };
 
@@ -97,7 +95,6 @@ export const PALETTE: Record<"light" | "dark", ThemeColors> = {
 type Cut = { x: number; y: number; blur: number; spread: number; color: string; inset: boolean };
 export const hard = (x: number, y: number, color: string): Cut => ({ x, y, blur: 0, spread: 0, color, inset: false });
 const inset = (x: number, y: number, color: string): Cut => ({ x, y, blur: 0, spread: 0, color, inset: true });
-/** The bevel any plain box can carry: lit from the top left, two points deep. */
 const bevel = (m: Mat): Cut[] => [inset(2, 2, m.hi), inset(-2, -2, m.lo)];
 
 export function tokens(t: Tokens): Tokens {
@@ -135,10 +132,6 @@ export function tokens(t: Tokens): Tokens {
 
 type PlateOptions = { sunk?: boolean; hover?: boolean; lift?: number; grain?: "planks" | "lines" };
 
-/**
- * A panel as this world builds them: a two-point outline with stepped corners, a face, and a bevel
- * lit from the top left. `sunk` turns the bevel inside out (a slot something sits in).
- */
 export function Plate({ m, shade, glint, sunk, hover, lift = 4, grain }: PlateOptions & { m: Mat; shade: string; glint: string }) {
   const lit = sunk ? m.lo : m.hi;
   const dim = sunk ? m.hi : m.lo;
@@ -244,7 +237,6 @@ export const surfaces: NonNullable<LookDefinition["surfaces"]> = {
 
 const SQUARED = new WeakMap<object, object>();
 
-/** A markdown style with every corner squared, the same object back for the same style. */
 function squared(style: object): object {
   const known = SQUARED.get(style);
   if (known) return known;
@@ -259,7 +251,6 @@ function squared(style: object): object {
   return next;
 }
 
-/** Text that is read rather than glanced at: it closes like a sentence. */
 const SENTENCE = /[.?!]$/;
 const COVERED = /^[ -~ -ſ–—‘-‚“-„•…€←-↓]*$/;
 

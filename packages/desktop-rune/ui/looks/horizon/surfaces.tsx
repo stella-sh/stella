@@ -6,12 +6,6 @@ import { tintSky } from "./clock";
 import { clamp } from "./colour";
 import { noteMessage } from "./rest";
 
-/**
- * The standard surfaces as panes of the hour's air: thin glass lit from where the sun or moon
- * stands, with a glint along each pane's upper edge on that side.
- */
-
-/** The light a pane's edge catches: its colour, how strong, and how far across (0..1) it falls. */
 function light(t: Tokens) {
   const sky = tintSky();
   const sunUp = sky.alt > -5;

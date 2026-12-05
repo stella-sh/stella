@@ -6,13 +6,10 @@ import { ops, runFrame, settle, useTempo } from "./ops";
 import { C } from "./palette";
 import { WORDS } from "./words";
 
-/** With hands off the app the console at rest barely moves, an analysis slows, and a sequence still plays in full. */
 const IDLE_FPS: Record<number, number> = { 30: 30, 15: 4, 10: 1 };
 
-/** Held still (reduced motion, or the window out of focus), the console's clocks and counters still read true: they are read this often. */
 const READOUT_MS = 1000;
 
-/** The console's ground, solid black, and its clock: every pane draws from the one frame this runs. */
 export function Scene() {
   const width = useViewport((value) => value);
   const height = useViewport((_, value) => value);

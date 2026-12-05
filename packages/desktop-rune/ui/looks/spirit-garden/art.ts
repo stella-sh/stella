@@ -5,11 +5,9 @@ import { DAY, NIGHT, type Garden } from "./palette";
 
 export const FLOWER_KINDS: readonly FlowerKind[] = ["daisy", "poppy", "bell", "cosmos"];
 
-/** Every painted piece of the garden for one time of day, as SVG documents. */
 export type Art = {
   garden: Garden;
   far: string;
-  /** The distance without its brushwork: laid in at once while the finished painting is made. */
   wash: string;
   canopy: string;
   branch: string;
@@ -18,12 +16,9 @@ export type Art = {
   lantern: { dark: string; lit: string };
   tufts: string[];
   flowers: Record<FlowerKind, { bud: string; open: string }>;
-  /** Soft light: the lantern's, and what a night flower gives off. */
   lamp: string;
   halo: string;
-  /** A cloud's shadow on the meadow by day, a drift of mist at night. */
   shadow: string;
-  /** Sun that has come through the leaves, in two scatterings. */
   dapples: [string, string];
 };
 
@@ -46,7 +41,6 @@ function dapple(seed: number, tone: string): string {
 
 const painted: { day?: Art; night?: Art } = {};
 
-/** The garden's paintings for day or night; painted on first use, then kept. */
 export function gardenArt(night: boolean): Art {
   const key = night ? "night" : "day";
   const kept = painted[key];

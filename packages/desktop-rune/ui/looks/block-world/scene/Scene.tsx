@@ -22,7 +22,6 @@ const CRITTERS = 3;
 const BANDS = 5;
 export const PHASES = 4;
 
-/** The sky from its top band to its lowest, for each hour the sun or moon can be nudged to. */
 const SKIES: Record<"day" | "night", [Lch, Lch][]> = {
   day: [
     [[0.8, 0.075, 236], [0.94, 0.045, 82]],
@@ -65,7 +64,6 @@ const MARKS = blockMarks();
 const SOFT = new Set<number>([Mat.leaf, Mat.pine, Mat.blossom, Mat.trunk]);
 const FIXED = new Set<number>([Mat.window, Mat.door, Mat.lamp, Mat.water]);
 
-/** Everything in the world that moves or answers a click, kept outside React: it writes to elements directly. */
 class Life {
   env!: Env;
   bits = refs(BITS);
@@ -105,7 +103,6 @@ class Life {
     return [geo.ix + (sx + HALF) * PX, geo.iy + (sy + HALF / 2) * PX];
   }
 
-  /** Places everything for a new world: a resize, the other mode, or the first frame. */
   arrange() {
     const { geo, land } = this.env;
     const g = land.model;
@@ -297,7 +294,6 @@ class Life {
     this.run();
   }
 
-  /** A click anywhere nothing in front handled it. */
   click(px: number, py: number) {
     const { geo, island, dark, cast } = this.env;
     const critter = this.herd.findIndex((c) => px >= c.x - 4 && px <= c.x + 24 && py >= c.y - 4 && py <= c.y + 26);
@@ -443,7 +439,6 @@ function Layer({ art, at, opacity = 1, reference }: { art: Art; at?: Place; opac
   return <vector ref={reference} inert absolute={at ?? ORIGIN} w={art.w} h={art.h} viewBox={[art.w, art.h]} paths={art.paths} opacity={opacity} />;
 }
 
-/** Art painted once: the engine keeps an element's build while it has an id and nothing on it changes, so what moves is the box around it. */
 function Still({ id, art, at, opacity = 1, reference }: { id: string; art: Art; at?: Place; opacity?: number; reference?: RefObject<HostElement | null> }) {
   return (
     <box ref={reference} inert absolute={at ?? ORIGIN} w={art.w} h={art.h} opacity={opacity}>
@@ -455,7 +450,6 @@ function Still({ id, art, at, opacity = 1, reference }: { id: string; art: Art; 
 const BLANK: Art = { w: 32, h: 32, paths: [] };
 const BREAKABLE = [Mat.grass, Mat.dirt, Mat.stone, Mat.sand, Mat.plank, Mat.wall, Mat.roof, Mat.brick, Mat.ore, Mat.path, Mat.snow, Mat.cloud];
 
-/** The world behind the app: a block island adrift in the sky that keeps living and answers every click. */
 export function Scene() {
   const dark = useTokens().dark;
   const live = useSceneLive();

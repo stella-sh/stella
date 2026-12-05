@@ -1,13 +1,4 @@
-/**
- * The hand that draws Sketchbook. Every line in the look is a `Stroke`: an ideal centre line
- * walked at pen speed, pushed off course by smooth noise (a slow wander that belongs to the shape
- * and a faster one that belongs to the frame, which is what makes a redrawn line "boil"), with a
- * pen pressure that swells and thins along the way. A stroke is inked in runs of that weight, so the line
- * has a nib's weight rather than a plotter's.
- */
-
 export type Pt = readonly [number, number];
-/** A drawn line: its centre points and the half width of the nib at each. */
 export type Stroke = { x: number[]; y: number[]; h: number[] };
 
 export function rng(seed: number): () => number {
@@ -28,7 +19,6 @@ const lattice = (seed: number, i: number) => {
   return (h >>> 0) / 2147483648 - 1;
 };
 
-/** Smooth noise in -1..1 along one axis. */
 export function noise(seed: number, x: number): number {
   const i = Math.floor(x);
   const f = x - i;
@@ -36,7 +26,6 @@ export function noise(seed: number, x: number): number {
   return lattice(seed, i) * (1 - u) + lattice(seed, i + 1) * u;
 }
 
-/** Points along a polyline at even steps of `step` (the last point kept). */
 export function walk(points: readonly Pt[], step: number): Pt[] {
   const out: Pt[] = [points[0]!];
   let carry = 0;
@@ -60,25 +49,17 @@ export function walk(points: readonly Pt[], step: number): Pt[] {
 }
 
 export type Hand = {
-  /** The shape's own seed: its wander stays the same from frame to frame. */
   seed: number;
-  /** The frame's seed: what differs between two drawings of the same line. */
   frame?: number;
-  /** Nib width in points. */
   weight?: number;
-  /** How far the line strays, in points. */
   wander?: number;
-  /** How far one frame differs from the next, in points. */
   boil?: number;
-  /** Where along its length the noise starts, so a line that grows keeps the part already drawn. */
   from?: number;
-  /** Leaves the ends blunt (a loop that closes on itself). */
   blunt?: boolean;
 };
 
 const STEP = 5;
 
-/** Draws a polyline by hand. */
 export function draw(points: readonly Pt[], hand: Hand): Stroke {
   const { seed, frame = 0, weight = 1.5, wander = 1.1, boil = 0.5, from = 0, blunt = false } = hand;
   const p = walk(points, STEP);
@@ -112,13 +93,8 @@ const f1 = (v: number) => Math.round(v * 10) / 10;
 
 export type Inked = { d: string; stroke?: string; strokeWidth?: number; fill?: string; opacity?: number };
 
-/** Points a nib travels before its weight is read again. */
 const RUN = 14;
 
-/**
- * A stroke as the engine draws it: runs of line, each at the nib's weight there, so the line
- * swells and thins along its length. `upto` (0..1) stops short, for a pen-stroke reveal.
- */
 export function nib(stroke: Stroke, color: string, upto = 1, into: Inked[] = []): Inked[] {
   const total = stroke.x.length;
   if (total < 2 || upto <= 0) return into;
@@ -136,14 +112,12 @@ export function nib(stroke: Stroke, color: string, upto = 1, into: Inked[] = [])
   return into;
 }
 
-/** The centre line of a stroke as one open path at a single weight (pencil shading). */
 export function thread(stroke: Stroke): string {
   let d = "";
   for (let i = 0; i < stroke.x.length; i++) d += `${i === 0 ? "M" : "L"}${f1(stroke.x[i]!)} ${f1(stroke.y[i]!)}`;
   return d;
 }
 
-/** A closed outline of points as a filled path. */
 export function area(points: readonly Pt[]): string {
   let d = "";
   for (let i = 0; i < points.length; i++) d += `${i === 0 ? "M" : "L"}${f1(points[i]![0])} ${f1(points[i]![1])}`;
@@ -158,10 +132,6 @@ const arc = (cx: number, cy: number, r: number, a0: number, a1: number, out: Pt[
   }
 };
 
-/**
- * A rounded rectangle walked clockwise in one go, as a hand draws a pill: it starts on the top
- * edge at `start` (0..1 along it) and, with `lap`, carries on past where it began.
- */
 export function loop(x: number, y: number, w: number, h: number, r: number, start = 0.3, lap = 0): Pt[] {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
   const sx = x + r + (w - 2 * r) * start;
@@ -187,7 +157,6 @@ export function loop(x: number, y: number, w: number, h: number, r: number, star
   return out;
 }
 
-/** An ellipse walked for `turns` of a circle from angle `a0`, its radius drifting by `drift` so the ends miss each other. */
 export function ring(cx: number, cy: number, rx: number, ry: number, turns = 1.07, a0 = -2.2, drift = 0.05): Pt[] {
   const steps = Math.max(12, Math.ceil((turns * 2 * Math.PI * Math.max(rx, ry)) / 3.5));
   const out: Pt[] = [];
@@ -200,10 +169,6 @@ export function ring(cx: number, cy: number, rx: number, ry: number, turns = 1.0
   return out;
 }
 
-/**
- * Samples a path of absolute `M L Q C Z` commands into polylines, one per pen-down. `O cx cy rx ry`
- * is an ellipse drawn in one go, a little past where it began.
- */
 export function trace(d: string): Pt[][] {
   const out: Pt[][] = [];
   const tokens = d.match(/[MLQCZO]|-?\d*\.?\d+/g) ?? [];
@@ -283,7 +248,6 @@ export function trace(d: string): Pt[][] {
   return out;
 }
 
-/** A straight line that starts `before` early and runs `after` long, as ruled lines cross at a corner. */
 export function line(a: Pt, b: Pt, before = 0, after = 0): Pt[] {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const ux = (b[0] - a[0]) / len;
@@ -294,7 +258,6 @@ export function line(a: Pt, b: Pt, before = 0, after = 0): Pt[] {
   ];
 }
 
-/** Parallel pencil strokes across a band: from `(x, y)` over `length`, each stroke leaning by `(dx, dy)`. */
 export function hatch(seed: number, x: number, y: number, length: number, along: "x" | "y", dx: number, dy: number, gap = 4.2): string {
   const rand = rng(seed);
   let d = "";
@@ -307,7 +270,6 @@ export function hatch(seed: number, x: number, y: number, length: number, along:
   return d;
 }
 
-/** A marker swipe: a band with wavering edges and chisel ends, its second pass a little narrower. */
 export function swipe(seed: number, x: number, y: number, w: number, h: number, frame = 0): string {
   const top: Pt[] = [];
   const bottom: Pt[] = [];
@@ -324,7 +286,6 @@ export function swipe(seed: number, x: number, y: number, w: number, h: number, 
   return area([...top, ...bottom.reverse()]);
 }
 
-/** A back-and-forth scribble that fills a rounded box, as a hand shades a shape in with one stroke. */
 export function scribble(seed: number, x: number, y: number, w: number, h: number, r: number, gap = 5): Pt[] {
   const rand = rng(seed);
   r = Math.min(r, w / 2, h / 2);

@@ -1,12 +1,9 @@
 import type { VectorPath } from "../../vector-path";
 import type { Scene, Season } from "../palette";
 
-/** The island's drawings: each returns an SVG document (or paths) in the scene's colours. */
-
 const doc = (w: number, h: number, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 const n = (v: number) => Math.round(v * 10) / 10;
 
-/** A repeatable pseudo-random stream, so the same island is drawn every time. */
 export function seeded(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -20,7 +17,6 @@ export function seeded(seed: number) {
 
 export const TREE = { w: 200, h: 250, origin: [0.5, 0.97] as [number, number] };
 
-/** A round leafy tree in three soft tiers. */
 export function treeSvg(s: Scene, season: Season, variant: 0 | 1): string {
   const autumn = season === "autumn" && variant === 1;
   const crown = autumn ? (s.night ? "#A8643E" : "#F2994A") : s.crown;
@@ -59,7 +55,6 @@ export function treeSvg(s: Scene, season: Season, variant: 0 | 1): string {
   );
 }
 
-/** Where fruit hangs in the tree's own box. */
 export const FRUIT_SPOTS: [number, number][] = [
   [52, 126],
   [140, 112],
@@ -79,7 +74,6 @@ export function fruitSvg(s: Scene): string {
 
 export const PINE = { w: 120, h: 190, origin: [0.5, 0.97] as [number, number] };
 
-/** A cedar in rounded tiers, for the back of the lawn. */
 export function pineSvg(s: Scene, season: Season): string {
   const tier = (top: number, half: number, drop: number) =>
     `M60 ${top}Q${60 + half * 0.5} ${top + drop * 0.5} ${60 + half} ${top + drop - 8}Q${60 + half + 4} ${top + drop + 4} ${60 + half - 10} ${top + drop + 2}H${60 - half + 10}Q${60 - half - 4} ${top + drop + 4} ${60 - half} ${top + drop - 8}Q${60 - half * 0.5} ${top + drop * 0.5} 60 ${top}Z`;
@@ -107,7 +101,6 @@ export function cloudSvg(s: Scene, variant: number): string {
 
 export const ORB = { w: 150, h: 150 };
 
-/** The morning sun, or the evening's big moon. */
 export function orbSvg(s: Scene): string {
   if (s.night) {
     return doc(
@@ -171,7 +164,6 @@ export function signSvg(s: Scene, season: Season): string {
 
 export const LANTERN = { w: 64, h: 132, origin: [0.72, 0.1] as [number, number] };
 
-/** A paper lantern on a bent post: lit in the evening. */
 export function lanternSvg(s: Scene): string {
   const paper = s.night ? "#FFD98A" : "#FFF1C4";
   const band = s.night ? "#FFB85C" : "#F2D48E";
@@ -230,7 +222,6 @@ export function giftSvg(s: Scene, open: boolean): string {
   );
 }
 
-/** The little things a present can hold. */
 export const SURPRISES = ["star", "heart", "fruit", "shell", "clover"] as const;
 export type Surprise = (typeof SURPRISES)[number];
 export const SURPRISE = { w: 34, h: 34 };
@@ -258,7 +249,6 @@ export const SPARKLE = { w: 16, h: 16 };
 export const sparklePaths = (color: string): VectorPath[] => [{ d: "M8 0Q9 7 16 8Q9 9 8 16Q7 9 0 8Q7 7 8 0Z", fill: color }];
 
 export const FISH = { w: 54, h: 22 };
-/** A fish's shadow under the water, swimming left, or right when `flip`. */
 export const fishPaths = (s: Scene, flip: boolean): VectorPath[] => [
   { d: flip ? "M50 11Q40 0 24 2Q14 4 10 11L2 4V18L10 11Q14 18 24 20Q40 22 50 11Z" : "M4 11Q14 0 30 2Q40 4 44 11L52 4V18L44 11Q40 18 30 20Q14 22 4 11Z", fill: s.fish, opacity: s.night ? 0.5 : 0.28 },
 ];
@@ -269,7 +259,6 @@ export const driftPaths = (color: string, season: Season): VectorPath[] =>
 
 export const BUTTERFLY = { w: 34, h: 28 };
 
-/** A butterfly with its wings `open` (0 folded shut to 1 spread). */
 export function butterflyPaths(wing: readonly [string, string], body: string, open: number): VectorPath[] {
   const k = 0.16 + 0.84 * open;
   const upper = (side: 1 | -1) => `M17 13Q${n(17 + side * 6 * k)} ${1} ${n(17 + side * 14 * k)} 3Q${n(17 + side * 18 * k)} 8 ${n(17 + side * 11 * k)} 14Q${n(17 + side * 5 * k)} 15 17 13Z`;
@@ -284,7 +273,6 @@ export function butterflyPaths(wing: readonly [string, string], body: string, op
 
 export const GROUND_H = 360;
 
-/** The lawn's top edge at `x`: one long gentle crest, like a hill seen from across it. */
 export const lawnTop = (x: number, w: number) => {
   const u = (x - w / 2) / (w / 2);
   return 72 + 44 * u * u;
@@ -298,7 +286,6 @@ const edge = (w: number, y: (x: number) => number, step = 24) => {
   return d;
 };
 
-/** The far hills, the lawn with its woven pattern, the sand and the still water under the waves. */
 export function groundPaths(s: Scene, w: number, season: Season): VectorPath[] {
   const H = GROUND_H;
   const sides = lawnTop(0, w);
@@ -366,7 +353,6 @@ export function groundPaths(s: Scene, w: number, season: Season): VectorPath[] {
   return paths;
 }
 
-/** The moving edge of the sea: the wave's body and its foam, at a moment. */
 export function wavePaths(s: Scene, w: number, phase: number, lap: number): VectorPath[] {
   const top = (x: number) => waterTop(x, phase, lap);
   const line = edge(w, top, 28);
@@ -378,7 +364,6 @@ export function wavePaths(s: Scene, w: number, phase: number, lap: number): Vect
   ];
 }
 
-/** The evening's stars across the sky, as one drawing. */
 export function starPaths(w: number, h: number): VectorPath[] {
   const rand = seeded(23);
   let small = "";
@@ -396,7 +381,6 @@ export function starPaths(w: number, h: number): VectorPath[] {
   ];
 }
 
-/** A ring spreading on the water. */
 export const RIPPLE = { w: 120, h: 40 };
 export const ripplePaths = (s: Scene): VectorPath[] => [
   { d: "M8 20a52 14 0 1 0 104 0a52 14 0 1 0-104 0Z", stroke: s.foam, strokeWidth: 2.4, opacity: 0.9 },

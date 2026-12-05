@@ -17,7 +17,6 @@ const FILL = { left: 0, top: 0, right: 0, bottom: 0 };
 
 type Burst = { id: number; x: number; y: number; color: string; flings: Loop[] };
 
-/** Sparkles thrown out from a point, each played once and then gone. */
 const Bursts = memo(function Bursts({ bursts }: { bursts: Burst[] }) {
   return (
     <>
@@ -36,7 +35,6 @@ const Ground = memo(function Ground({ s, w, top }: { s: Scene; w: number; top: n
   return <vector id="island-ground" absolute={{ left: 0, top }} w={w} h={GROUND_H} viewBox={[w, GROUND_H]} paths={paths} cache inert enter="none" />;
 });
 
-/** The sun or the moon, the stars, and the clouds going by. */
 function Sky() {
   const { s, w, h, sparkle } = useIsland();
   const orb = useRef<HostElement | null>(null);
@@ -349,11 +347,6 @@ function Flower({ id, spot, color, kind }: { id: string; spot: Spot; color: numb
 
 const NAP_AFTER_MS = 10 * 60_000;
 
-/**
- * The island behind Stella: a lawn with trees, a letterbox and flowers above a small shore, under a
- * morning or an evening sky. It is painted once and a few small things move on one slow clock;
- * left alone it settles to a sway and then to a still picture, and pressing its pieces makes them answer.
- */
 export function Backdrop() {
   const t = useTokens();
   const s = t.dark ? SCENE.dark : SCENE.light;
@@ -378,7 +371,6 @@ export function Backdrop() {
     },
     { fps: 30, idleFps: asleep ? 0 : settled ? 5 : 30 },
   );
-  // Once the user is away, the scene keeps its full rate for a moment while what is flying lands.
   useLayoutEffect(() => {
     if (!away) return;
     calm.current.busy = performance.now() + 5000;

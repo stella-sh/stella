@@ -17,7 +17,6 @@ import { useLookText } from "../seams";
 import { MoreRow, QuietLine, RailRow, studioLook } from "./parts";
 import { WORDS } from "./words";
 
-/** Where a section's list is shown: in the rail (a few rows, a quiet line when empty) or in the collapsed rail's popover (more rows, the app's own empty state). */
 export type ListPlace = "rail" | "popover";
 
 type ListProps = { place: ListPlace; onNavigate?: () => void };
@@ -26,7 +25,6 @@ const LIMIT: Record<ListPlace, number> = { rail: 6, popover: 14 };
 
 const keyOf = (id: string) => id.replace(/[^\w-]/gu, "_").slice(-40);
 
-/** The activity rows at the rail's own density. */
 const RAIL_SCALE: ActivityScale = {
   ...ACTIVITY_SCALE.compact,
   title: 13,
@@ -45,7 +43,6 @@ const RAIL_SCALE: ActivityScale = {
   pad: { top: 0, x: 8, bottom: 2 },
 };
 
-/** The running tasks: Activity's own rows, so a row unfolds and opens its task exactly as Activity does. */
 export const TasksList = memo(function TasksList({ any }: { any: boolean }) {
   const words = useLookText(WORDS);
   if (!any) return <QuietLine id="studio-tasks-empty">{words.nothingRunning}</QuietLine>;
@@ -77,7 +74,6 @@ function AppLine({ row, onNavigate }: { row: AppRow; onNavigate?: () => void }) 
   );
 }
 
-/** The user's Apps, then their Views, opening as the Apps place opens them. */
 export const AppsList = memo(function AppsList({ rows, place, onNavigate }: ListProps & { rows: readonly AppRow[] }) {
   const t = useT();
   if (rows.length === 0) {
@@ -158,7 +154,6 @@ export const FilesList = memo(function FilesList({ rows, place, onNavigate }: Li
 
 const KIND_ICON: Record<string, IconData> = { reminder: Icons.stella.Clock, task: Icons.stella.Wand2, watch: Icons.stella.Eye };
 
-/** Upcoming scheduled tasks, reminders and watches; a row opens Schedule on that entry. */
 export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate }: ListProps & { jobs: readonly LocalCronJobRecord[] }) {
   const t = useT();
   const words = useLookText(WORDS);
@@ -200,7 +195,6 @@ export const ScheduleList = memo(function ScheduleList({ jobs, place, onNavigate
   );
 });
 
-/** A list in the collapsed rail's popover: its title, the way to all of it, and the rows scrolling under them. */
 export function PopoverList({ title, action, children }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode }) {
   return (
     <col w="full" pad={8} gap={2}>

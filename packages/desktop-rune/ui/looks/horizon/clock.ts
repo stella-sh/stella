@@ -5,13 +5,6 @@ import { placeOf, type Place } from "./astro";
 import { onPlan } from "./plan";
 import { DARK_BELOW, skyAt, type Sky } from "./sky";
 
-/**
- * The look's one clock. The scene paints from `now()` as often as it likes; the interface's
- * colours follow `tintSky()`, which moves only when the sky has changed by a step the eye can
- * see, since each step re-derives every token in the app.
- */
-
-/** A moment to show in place of now, as a local date and time (`2026-06-21T05:10`): the clock runs on from it. For demos and screenshots. */
 const CLOCK_KEY = "stella-look-horizon-clock";
 
 const shiftOf = (value: string | null) => {
@@ -34,18 +27,11 @@ export const place = (): Place => (where ??= placeOf(Intl.DateTimeFormat().resol
 export const now = () => Date.now() + shift + scrub;
 export const skyNow = () => skyAt(now(), place(), wantsDark);
 
-/** How long everything takes over twilight's change of mode. */
 export const DUSK_MS = 2600;
 let duskUntil = 0;
 let quick: ReturnType<typeof setTimeout> | undefined;
 let still = false;
 
-/**
- * Through twilight's change of mode the sky and the interface cross over together, slowly: the
- * engine springs each commit's colours over the time last set, read as it draws the frame. The app
- * sets its own quick time whenever a window's tokens change, so this sets the slow one as the
- * change begins and again behind each such change, until the change is over.
- */
 export function easeWithDusk() {
   const left = duskUntil - performance.now();
   if (left <= 0) return;
@@ -57,16 +43,13 @@ export function easeWithDusk() {
   quick = setTimeout(() => engine.colorMotion(THEME_SPRING), left + 200);
 }
 
-/** When the change of mode under way at twilight is over (in the past: none is). */
 export const duskEnds = () => duskUntil;
 
-/** Reduced motion: the change of mode is not drawn out. */
 export function holdStill(value: boolean) {
   still = value;
 }
 export const scrubbed = () => scrub;
 
-/** The sun's altitude rounded to the step at which the palette visibly moves: half a degree through twilight, wider in full day and deep night. */
 function step(alt: number, coarse: boolean) {
   if (alt <= -18) return -18;
   if (coarse) return Math.round(alt / 3) * 3;
@@ -74,7 +57,6 @@ function step(alt: number, coarse: boolean) {
   return Math.round(alt * 2) / 2;
 }
 
-/** Brings the interface's colours up to `sky` if it has moved a visible step (`coarse`: a larger one, while the day is being dragged). */
 export function settle(coarse = false, switched = false) {
   const sky = skyNow();
   const key = `${sky.dark}${sky.dawn}${step(sky.alt, coarse)}`;
@@ -89,7 +71,6 @@ export function settle(coarse = false, switched = false) {
   for (const listener of tintListeners) listener();
 }
 
-/** The sky the interface is tinted from. */
 export function tintSky(): Sky {
   if (!tint) {
     tint = skyNow();
@@ -106,7 +87,6 @@ export const revisionStore = {
   get: () => revision,
 };
 
-/** The user chose Dark: the interface stays dark through the day. */
 export function setWantsDark(value: boolean) {
   if (value === wantsDark) return;
   wantsDark = value;
@@ -114,12 +94,10 @@ export function setWantsDark(value: boolean) {
   for (const listener of clockListeners) listener();
 }
 
-/** Moves the shown moment away from now by `ms` (dragging the sun); 0 is now. */
 export function setScrub(ms: number) {
   scrub = ms;
 }
 
-/** Called when the shown moment jumps (the demo clock was set). */
 export function onClockJump(listener: () => void) {
   clockListeners.add(listener);
   return () => void clockListeners.delete(listener);

@@ -1,6 +1,5 @@
 type Words = { hint: string; tasks: string; hand: string };
 
-/** Block World's own words, by Stella's locale. */
 export const WORDS: { en: Words } & Record<string, Words> = {
   en: { hint: "Tap the island. It taps back.", tasks: "Tasks", hand: "In hand" },
   ar: { hint: "انقر على الجزيرة. ستردّ عليك.", tasks: "المهام", hand: "في اليد" },

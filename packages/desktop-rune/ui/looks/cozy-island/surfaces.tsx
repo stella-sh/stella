@@ -17,7 +17,6 @@ const BOB: Loop = {
 };
 const ARROW = "M2.6 1.5H13.4Q15.6 1.5 14.3 3.4L9.4 10.4Q8 12.2 6.6 10.4L1.7 3.4Q0.4 1.5 2.6 1.5Z";
 
-/** Who is speaking: a tab tilted on the bubble's top-left corner. */
 export const NameTag = memo(function NameTag({ p, fresh }: { p: Paper; fresh: boolean }) {
   return (
     <row noLook inert absolute={{ left: 14, top: -15 }} h={24} px={11} radius={12} align="center" fill={p.tag} shadows={[{ x: 0, y: 2, blur: 0, spread: 0, color: p.tagLip }]} rotate={-0.06} origin={[0, 1]} enter={fresh ? TAG_POP : "none"}>
@@ -28,7 +27,6 @@ export const NameTag = memo(function NameTag({ p, fresh }: { p: Paper; fresh: bo
   );
 });
 
-/** The little arrow under a line of dialogue; it bobs a few times when the line is new, then rests. */
 export const ContinueArrow = memo(function ContinueArrow({ p, fresh }: { p: Paper; fresh: boolean }) {
   return <vector noLook inert absolute={{ right: 22, bottom: -7 }} w={16} h={13} viewBox={[16, 13]} paths={[{ d: ARROW, fill: p.tag }]} loop={fresh ? BOB : undefined} enter="none" />;
 });
@@ -45,7 +43,6 @@ function awning(p: Paper): VectorPath[] {
   return paths;
 }
 
-/** The scalloped awning along a sheet's top edge. */
 const Awning = memo(function Awning({ p }: { p: Paper }) {
   return (
     <box noLook inert absolute={{ left: 0, top: 0, right: 0 }} h={24} clip={0}>
@@ -54,7 +51,6 @@ const Awning = memo(function Awning({ p }: { p: Paper }) {
   );
 });
 
-/** A sparkle at a chip's corner while the pointer is over it. */
 const Twinkle = memo(function Twinkle({ color }: { color: string }) {
   return <vector noLook inert absolute={{ right: -5, top: -7 }} w={16} h={16} viewBox={[16, 16]} paths={sparklePaths(color)} hoverOpacity={[0, 1]} opacity={0} motion={{ dur: 0.3, bounce: 0.5 }} />;
 });
@@ -66,7 +62,6 @@ const BADGES: Record<string, { tile: number; paths: (ink: string) => VectorPath[
   loading: { tile: 2, paths: (ink) => [{ d: "M7.4 12V12.1M12 12V12.1M16.6 12V12.1", stroke: ink, strokeWidth: 2.8, cap: "round" }] },
 };
 
-/** What kind of news a banner brings, on a badge pinned to its corner. */
 const Badge = memo(function Badge({ p, lips, kind }: { p: Paper; lips: Kit["tileLips"]; kind: string }) {
   const badge = BADGES[kind] ?? BADGES.default!;
   return (

@@ -12,7 +12,6 @@ export const ICONS = {
   open: { name: "studio/open", view: 24, body: stroke(`<path d="M8 16 16.5 7.5"/><path d="M9.5 7.5h7v7"/>`, 1.8) },
 } satisfies Record<string, IconData>;
 
-/** The rail's colours and its panel material: Liquid Glass, or an opaque panel under Reduce Transparency. */
 export function studioLook(t: Tokens) {
   return derive(t, "look-studio", (k) => {
     const tint = k.dark ? mix(k.c.overlaySurface, 46, k.c.background) : mix(k.c.background, 96.5, k.c.foreground);
@@ -50,7 +49,6 @@ const META_TEXT = look(11.5, 450, { lh: 1.3, em: 0.004 });
 const HEAD_TEXT = look(11.5, 600, { lh: 1.3, em: 0.012 });
 const QUIET_TEXT = look(12.5, 400, { lh: 1.35 });
 
-/** One line of the rail: an icon, a title and what there is to say about it at the far end. */
 export const RailRow = memo(function RailRow({
   id,
   icon,
@@ -62,11 +60,9 @@ export const RailRow = memo(function RailRow({
 }: {
   id: string;
   icon?: IconData;
-  /** The row's own drawing in the icon's place (a file-kind icon). */
   glyph?: (color: string) => ReactNode;
   title: string;
   meta?: string;
-  /** Shown or open right now. */
   lit?: boolean;
   onPress: () => void;
 }) {
@@ -110,7 +106,6 @@ export const RailRow = memo(function RailRow({
   );
 });
 
-/** A shortcut written beside what it does. */
 export function KeyHint({ children }: { children: string }) {
   const l = studioLook(useTokens());
   return (
@@ -120,7 +115,6 @@ export function KeyHint({ children }: { children: string }) {
   );
 }
 
-/** The line at a list's end that leads to all of it. */
 export function MoreRow({ id, label, onPress }: { id: string; label: string; onPress: () => void }) {
   const t = useTokens();
   const l = studioLook(t);
@@ -133,7 +127,6 @@ export function MoreRow({ id, label, onPress }: { id: string; label: string; onP
   );
 }
 
-/** What a section says while it holds nothing: one quiet line where its rows would start. */
 export function QuietLine({ id, children }: { id: string; children: string }) {
   const l = studioLook(useTokens());
   return (
@@ -145,10 +138,6 @@ export function QuietLine({ id, children }: { id: string; children: string }) {
   );
 }
 
-/**
- * A section's heading: pressing it folds the section, its count is live, and its action (where
- * all of it lives) shows under the pointer or the keyboard.
- */
 export const SectionHead = memo(function SectionHead({
   id,
   label,
@@ -162,7 +151,6 @@ export const SectionHead = memo(function SectionHead({
   label: string;
   count?: number;
   open: boolean;
-  /** Something in the section is at work right now. */
   busy?: boolean;
   onToggle: () => void;
   action?: { label: string; onPress: () => void };

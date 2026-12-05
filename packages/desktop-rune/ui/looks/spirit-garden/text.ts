@@ -1,4 +1,3 @@
-/** The look's own words. */
 export const TEXT = {
   en: { quiet: "The garden is listening." },
   ar: { quiet: "الحديقة تُصغي." },
@@ -32,9 +31,7 @@ export const TEXT = {
 
 export const FACE = "Kiwi Maru";
 
-/** The languages the bundled display face can write whole; the rest keep the app's own face rather than mix two. */
 const WRITTEN = new Set(["da", "de", "en", "es", "fi", "fr", "id", "it", "nb", "nl", "pt", "sv"]);
 
-/** Whether headings are set in the display face, for the language in use. */
 export const voice = { display: true };
 export const speaks = (locale: string) => WRITTEN.has(locale);

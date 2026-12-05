@@ -15,12 +15,10 @@ import { makeIslet } from "./scene/land";
 import { hard, LABEL, mats, PIXEL, Plate, TITLE, type Mats } from "./ui";
 import { WORDS } from "./words";
 
-/** The window is wide enough for the world to have its own side: the hotbar and the tasks sit over it. */
 export const WIDE = 1124;
 export const STAGE = 792;
 const SLOT = 48;
 const snap = (v: number) => Math.round(v / PX) * PX;
-/** Where the world's own side is centred, the island with it. */
 export const worldCentre = (W: number) => snap(Math.max(W - 344, W / 2));
 
 const INK: Record<string, string> = { k: "#1c1824", W: "#9a6a3a", w: "#c08a4c", D: "#6b4424", y: "#f8dc6a", Y: "#e6b33c", o: "#b07a1c", g: "#8fdc6a", G: "#3f9f38", b: "#9fd8f4", B: "#4f9fd8", r: "#f4a090", R: "#d9564a", c: "#bfe6f7", h: "#ffffff", s: "#d8d4ca", S: "#a19c90" };
@@ -50,7 +48,6 @@ function Picture({ art, size }: { art: Art; size?: number }) {
   return <vector noLook inert w={size ?? art.w} h={size ?? art.h} viewBox={[art.w, art.h]} paths={art.paths} shrink={false} />;
 }
 
-/** The plate an item's name shows on while its slot is under the pointer. */
 function NameTag({ m, children }: { m: Mats; children: string }) {
   return (
     <col noLook inert absolute={{ left: -40, right: -40, bottom: SLOT + 6 }} align="center" hoverOpacity={[0, 1]}>
@@ -87,7 +84,6 @@ function HandSlot({ m, label }: { m: Mats; label: string }) {
   );
 }
 
-/** The places as a hotbar of inventory slots, and the slot for the block in hand beside them. */
 export function Hotbar({ places }: { places: LookPlace[] }) {
   const t = useTokens();
   const words = useLookText(WORDS);
@@ -111,13 +107,11 @@ export function Hotbar({ places }: { places: LookPlace[] }) {
   );
 }
 
-/** Room under the chat for the hotbar when the window has no side for the world. */
 export function HotbarBand() {
   const W = useViewport((w) => Math.round(w));
   return W >= WIDE ? null : <box noLook inert w="full" h={SLOT + 28} shrink={false} />;
 }
 
-/** A group of the top bar's own controls set in one stone plate. */
 function Key({ m, children, px = 4 }: { m: Mats; children: ReactNode; px?: number }) {
   return (
     <row noLook h={40} px={px} gap={2} align="center" shrink={false} noWindowDrag>
@@ -129,7 +123,6 @@ function Key({ m, children, px = 4 }: { m: Mats; children: ReactNode; px?: numbe
 
 const QUEST_SCALE: ActivityScale = { ...ACTIVITY_SCALE.compact, title: 13, meta: 11.5, label: 11.5, icon: 14, iconBox: 16, rowPy: 5, rowPx: 8, rowGap: 9, radius: 0, chevron: 22, chevronIcon: 12, sectionMt: 6, sectionMb: 2, pad: { top: 0, x: 4, bottom: 4 } };
 
-/** What Stella is working on, pinned to the corner as a game pins its objectives: Activity's own rows. */
 const Quests = memo(function Quests({ m }: { m: Mats }) {
   const words = useLookText(WORDS);
   const { running, any } = useTasksSummary();
@@ -171,7 +164,6 @@ function Clock({ m }: { m: Mats }) {
   );
 }
 
-/** The top bar as a game's HUD: Stella and the day's clock in one corner, the menu buttons in the other, tasks pinned beneath. */
 export function Hud({ controls }: TopBarParts) {
   const t = useTokens();
   const m = mats(t);
@@ -202,7 +194,6 @@ export function Hud({ controls }: TopBarParts) {
   );
 }
 
-/** The empty chat: a signpost on an islet of its own. */
 export function Signpost() {
   const t = useTokens();
   const say = useT();

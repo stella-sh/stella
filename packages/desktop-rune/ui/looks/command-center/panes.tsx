@@ -28,13 +28,11 @@ const clockOf = (ms: number) => {
 
 type Unit = { id: string; code: string; title: string; note?: string; state: "working" | "done"; time: string; since?: number };
 
-/** How long since `at`, to the second: T+MM:SS, with hours once there are any. */
 const running = (at: number) => {
   const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
   return s >= 3600 ? `T+${pad(Math.floor(s / 3600), 2)}:${pad(Math.floor(s / 60) % 60, 2)}:${pad(s % 60, 2)}` : `T+${pad(Math.floor(s / 60), 2)}:${pad(s % 60, 2)}`;
 };
 
-/** What Stella has out: the running tasks, then the ones that finished in the last half hour. */
 export function useUnits(): { units: Unit[]; active: number; done: number } {
   const chat = useChatRuntime();
   const conversationId = useUiState().state.conversationId;
@@ -53,7 +51,6 @@ export function useUnits(): { units: Unit[]; active: number; done: number } {
     return { units, active: model.workingEntries.length, done: finished.length };
   }, [finished, model, tasks]);
 }
-/** A sub-plate's head: its name on a solid tag, its second voice, and a figure at the far end, over a rule. */
 function SubHead({ name, jp, children }: { name: string; jp: string; children?: React.ReactNode }) {
   const accent = useAccent();
   return (
@@ -119,7 +116,6 @@ function UnitRow({ unit, word }: { unit: Unit; word: string }) {
   );
 }
 
-/** The units Stella has out, with their condition. A unit opens the Progress popover. Nothing out is one line saying so. */
 export const Units = memo(function Units({ t, limit, ...rest }: { t: Words; limit: number } & BoxProps) {
   const { units, active, done } = useUnits();
   const accent = useAccent();
@@ -145,7 +141,6 @@ export const Units = memo(function Units({ t, limit, ...rest }: { t: Words; limi
   );
 });
 
-/** When the next scheduled run falls, or 0. */
 export function useNextRun(): number {
   const jobs = useUpcomingSchedules();
   return jobs.find((job) => !isEventIdle(job.nextRunAtMs))?.nextRunAtMs ?? 0;
@@ -158,10 +153,6 @@ const MODE_TONE = { rest: C.green, launch: C.orange, analysis: C.orange, alert: 
 const modeCell = (w: number, tone?: string): VectorPath[] => (tone ? slab(w, MODE_H, tone) : slab(w, MODE_H, C.panelUp, "#4A2506"));
 const SEAL_STRIPE = stripes(18, 44, 10);
 
-/**
- * The display's first plate: the time left to the next scheduled run in a seven-segment face, the
- * run after it, and the console's condition on a strip of four cells. It opens the schedule.
- */
 export const MissionClock = memo(function MissionClock({ w, t }: { w: number; t: Words }) {
   const tr = useT();
   const jobs = useUpcomingSchedules();
@@ -279,7 +270,6 @@ export const MissionClock = memo(function MissionClock({ w, t }: { w: number; t:
 
 const STAGE_W = 3;
 const STAGE_H = 38;
-/** fill, edge, ink */
 const STAGE_DRESS = [
   ["#0D0906", "#3D1F05", "#7D6248"],
   [C.orange, C.orange, C.black],
@@ -288,11 +278,6 @@ const STAGE_DRESS = [
   [C.cyan, C.cyan, C.black],
 ] as const;
 
-/**
- * The reply in hand. Its three phases fill as the turn really passes them (accepted, working, the
- * answer landing), the counter runs what it has taken and holds the figure after, and the strip
- * under it counts the notifications unread.
- */
 export const Reply = memo(function Reply({ t, pw, ...rest }: { t: Words; pw: number } & BoxProps) {
   const sent = useSent();
   const items = useNotifications();

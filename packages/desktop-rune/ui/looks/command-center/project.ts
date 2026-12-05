@@ -6,7 +6,6 @@ export type Map = (u: number, v: number) => Point;
 
 const f1 = (v: number) => Math.round(v * 10) / 10;
 
-/** The projection that carries the rectangle (0,0)–(pw,ph) onto the four screen corners given clockwise from its top left: a flat plate seen in perspective. */
 export function plate(pw: number, ph: number, [p0, p1, p2, p3]: [Point, Point, Point, Point]): Map {
   const dx1 = p1[0] - p2[0];
   const dx2 = p3[0] - p2[0];
@@ -29,7 +28,6 @@ export function plate(pw: number, ph: number, [p0, p1, p2, p3]: [Point, Point, P
   };
 }
 
-/** A closed outline through `points`, each carried by `map`. */
 export function outline(map: Map, points: number[]): string {
   let d = "";
   for (let i = 0; i < points.length; i += 2) {
@@ -39,10 +37,6 @@ export function outline(map: Map, points: number[]): string {
   return `${d}Z`;
 }
 
-/**
- * The display's plotter lettering: each character as strokes on a grid 4 wide and 6 tall, a point
- * as two digits. Drawn by a vector, it can be carried by any projection and it cuts like the rest.
- */
 const STROKES: Record<string, string> = {
   A: "06 03 20 43 46,04 44",
   B: "00 30 41 42 33 03,33 44 45 36 06 00",
@@ -90,13 +84,10 @@ const STROKES: Record<string, string> = {
   "#": "12 42,14 44,10 16,30 36",
 };
 
-/** Whether the lettering has every character of `text`. */
 export const lettered = (text: string) => [...text].every((ch) => ch === " " || ch in STROKES);
 
-/** The advance of one character for lettering `size` tall. */
 export const advance = (size: number) => size * 0.86;
 
-/** `text` in the display's lettering, `size` tall, its top left at (x, y) in the space `map` carries. */
 export function letters(text: string, x: number, y: number, size: number, map?: Map): string {
   const unit = size / 6;
   const step = advance(size);
@@ -122,9 +113,8 @@ export function letters(text: string, x: number, y: number, size: number, map?: 
 
 const HEX = [-1, 0, -0.5, -0.866, 0.5, -0.866, 1, 0, 0.5, 0.866, -0.5, 0.866];
 
-export type Tile = { cx: number; cy: number; /** Its place in the order tiles come on. */ rank: number };
+export type Tile = { cx: number; cy: number; rank: number };
 
-/** The emergency wall's tiles, on a plate `cols` by `rows` tiles in size, ordered outward from one corner. */
 export function tileWall(cols: number, rows: number, corner: number): Tile[] {
   const tiles: Tile[] = [];
   for (let col = -1; col <= cols; col++) for (let row = -1; row <= rows; row++) tiles.push({ cx: col * 1.5 + 1, cy: row * 1.732 + (col & 1 ? 0.866 : 0) + 0.866, rank: 0 });
@@ -133,10 +123,6 @@ export function tileWall(cols: number, rows: number, corner: number): Tile[] {
   return tiles;
 }
 
-/**
- * One emergency tile as it stands on its plate: `turn` is how far it has turned to face us (0 edge
- * on, 1 flat), `lit` whether it is the bright state. The word is lettered across it when it can be.
- */
 export function tilePaths(out: VectorPath[], map: Map, tile: Tile, turn: number, lit: boolean, word: string) {
   const { cx, cy } = tile;
   const face: number[] = [];
