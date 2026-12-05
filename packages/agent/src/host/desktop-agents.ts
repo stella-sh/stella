@@ -37,17 +37,8 @@ export function desktopAgentsHost(
     directory?: StellaAgentsHost["directory"];
     dataDir?: string;
     endAgentShells?: (threadId: string) => Promise<number>;
-    /** Closes the task's code runtimes; how many closed. */
     endAgentCodeRuntime?: (threadId: string) => Promise<number>;
-    /**
-     * Ends everything of a stopped task here (its CLI turn and process, shells, code runtime, processes), in line with
-     * the task's other teardowns so a resume waits for it. Used in place of the steps below when given.
-     */
     endTask?: (threadId: string) => Promise<number>;
-    /**
-     * Stops the agent's engine turn (its Claude Code or Gemini CLI run) before its processes end. The CLI is one of
-     * them: ended under a turn still running, it reads to the engine as a crash, which relaunches it to recover.
-     */
     stopAgentTurn?: (threadId: string) => void;
     endedCommands?: StellaAgentsHost["endedCommands"];
     runningCommands?: StellaAgentsHost["runningCommands"];

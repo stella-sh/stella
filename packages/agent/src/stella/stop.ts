@@ -39,7 +39,6 @@ export async function stopStella(harness: Harness, root: Conversation, context: 
 
 const TURN_SCAN_PAGE = 200;
 
-/** Whether the turn `prompt` opened is still the chat's newest: no later prompt of this computer's started another. */
 const turnIsNewest = async (tx: Tx, root: Conversation, prompt: EntryId): Promise<boolean> => {
   const opened = await tx.entry(prompt);
   if (!opened || opened.conversationId !== root.id || !startsJournalTurn(opened)) return false;
@@ -52,12 +51,6 @@ const turnIsNewest = async (tx: Tx, root: Conversation, prompt: EntryId): Promis
   }
 };
 
-/**
- * Stops one journal turn of this computer's (`pi:<syncId>:<promptEntryId>`) and nothing after it: the run is aborted by
- * the task that runs it, checked against that turn in the same commit, so a turn that already ended (and the next one
- * it made way for) is left alone. `interrupt` is read in that commit too and called only once the run is marked, so
- * whatever it captures belongs to this turn. Resolves whether the turn was stopped.
- */
 export async function stopTurn(
   harness: Harness,
   root: Conversation,
@@ -72,7 +65,6 @@ export async function stopTurn(
   return await stopPromptTurn(harness, root, prompt as EntryId, context, interrupt);
 }
 
-/** `stopTurn` for the turn its prompt entry opened, by that entry's id. */
 export async function stopPromptTurn(
   harness: Harness,
   root: Conversation,

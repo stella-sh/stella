@@ -168,8 +168,6 @@ export function byokModels(
   const localNames = new Map<string, string>();
   const completions = openAICompletionsApi();
   const asNamed = <M extends Model<Api>>(model: M): M => ({ ...model, id: localNames.get(model.id) ?? model.id });
-  // A local server that isn't running, or doesn't have the model, fails with a raw transport error;
-  // say which server it was and what to do instead.
   const explained = (model: Model<Api>, inner: AssistantMessageEventStream): AssistantMessageEventStream => {
     const target = { baseUrl: model.baseUrl, model: localNames.get(model.id) ?? model.id };
     const explain = (message: AssistantMessage): AssistantMessage => {

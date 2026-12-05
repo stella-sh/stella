@@ -23,12 +23,9 @@ export type StellaContextSources = {
   rules?(context: Context): Promise<string | undefined>;
   skillsCatalog(context: Context): Promise<string | undefined>;
   executionContext(conversationId: ConversationId, context: Context): Promise<ExecutionContextSnapshot | undefined>;
-  /** For the orchestrator: where its turns ran before this place and why they moved, when they did. */
   placement?(context: Context): Promise<string | undefined>;
-  /** Whether the user is signed in to a Stella account here; undefined when this host can't tell. */
   account?(context: Context): Promise<StellaAccountState | undefined>;
   locale?(context: Context): Promise<string | undefined>;
   codeHistory?(agentType: StellaAgentRole["agentType"], context: Context): Promise<boolean>;
-  /** What a worker's prompt adds after the worker contract on this host (the cloud's workspace layout). */
   workerGuidance?(context: Context): Promise<string | undefined>;
 };

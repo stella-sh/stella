@@ -29,21 +29,10 @@ import { runningHelpers } from "./agents.ts";
 import { isPiCompactionBoundary } from "./handover.ts";
 import { CLI_WINDOW_FLOOR, contextSizeOf } from "./context-gauge.ts";
 
-/**
- * Self-written context handoffs, in the background.
- *
- * When a conversation's context crosses the handoff threshold, the request goes out as usual and a background job asks
- * the same model, on the same (cached) prefix, for handoff notes covering everything before the request's latest
- * assistant step. The conversation carries on meanwhile. When the notes are ready, a `pi.compaction` boundary whose
- * head is that step is written through a write submission: placed at once when idle, otherwise at the run's next
- * boundary. The new context is the notes followed, word for word, by that step and everything after it, so messages
- * sent while the notes were written stay. Engine compaction stays as the last-resort ceiling.
- */
 export const STELLA_HANDOFF_EXTENSION = "stella-handoff";
 
 const ENTRY_SCAN_PAGE = 200;
 const TURN_SCAN_LIMIT = 2_000;
-/** The part a handoff would replace must be at least this share of the threshold, so a fresh context isn't handed on. */
 const MIN_PREFIX_FRACTION = 0.25;
 const MIN_NOTES_CHARS = 40;
 const RETRY_AFTER_FAILURE_MS = 2 * 60_000;
@@ -79,11 +68,6 @@ const estimateTokensCached = (message: Message): number => {
   return tokens;
 };
 
-/**
- * The context's size: the newest measured answer plus estimates for what follows it. An answer from before the latest
- * boundary's placement (kept word for word by a background handoff) was measured on the old, larger context, so only
- * answers newer than the boundary count.
- */
 const measure = (messages: readonly Message[], cli: boolean): { tokens: number; window?: number; boundary: number } => {
   const boundary = lastBoundaryAt(messages);
   const placedAt = boundary < 0 ? undefined : messages[boundary]!.timestamp;
@@ -107,7 +91,6 @@ const entryText = (entry: EntryRecord): string => textOf(entry.model?.[0]);
 
 type Pending = {
   conversationId: ConversationId;
-  /** The request's latest assistant step: the first message the fresh context keeps. */
   cutoff: AssistantMessage;
   prefix: readonly Message[];
   tokens: number;
@@ -167,7 +150,6 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
       return { ...(brief ? { task: entryText(brief) } : {}), turn };
     }, context);
 
-  /** The entry holding `message` in the committed context, found by its role and timestamp. */
   const entryOf = async (harness: Harness, conversationId: ConversationId, message: AssistantMessage, context: Context) => {
     const conversation = await harness.conversation(conversationId, context);
     if (!conversation) return undefined;

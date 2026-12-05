@@ -136,7 +136,6 @@ type AgentRecord = {
   startedAt?: number;
   origin?: AgentOrigin;
   held?: string[];
-  /** An outside move under way: the held messages it carries are taken out of `held` until the cloud answers. */
   relocating?: {
     key: string;
     to: string;
@@ -146,11 +145,6 @@ type AgentRecord = {
     model?: string;
     dispatched?: number;
   };
-  /**
-   * Messages on their way to it where it runs now, by delivery id: each holds the call that sent it and the held
-   * messages it carries, taken out of `held` in the commit that made it, until where it runs answers. An answer that
-   * it arrived retires only that delivery (and completes its call); a refusal puts its held messages back.
-   */
   sending?: Record<string, AwaySend>;
   stopped?: true;
   paused?: true;
@@ -252,28 +246,16 @@ export type StellaAgentRecord = {
 type StellaAgents = {
   agents: Record<string, AgentRecord>;
   calls: Record<string, { threadId: string; reporter: number }>;
-  /** Agents asked of another host whose answer hasn't come back, by call key: a stop of this agent settles them too. */
   spawning?: Record<string, PendingSpawn>;
-  /**
-   * The stop membership of the agent whose conversation this is: every helper of it that runs elsewhere, and every one
-   * it was still asking another host for, when a stop of it landed. Each stays here, keyed by its thread id (or
-   * `spawn:<call key>`), until where it runs acknowledges its stop; one not acknowledged is marked `missed`.
-   */
   stopping?: Record<string, StopMember>;
 };
 
-/** A plain copy of a document value read in a commit, to keep after it (a commit's values are its own drafts). */
 const detached = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** `dispatched` counts the sends of it that may have left (written before each goes out). */
 type AwaySend = { callKey: string; text: string; reserved: string[]; model?: string; dispatched?: number };
 
 type StopMember = { stop: number; threadId?: string; callKey?: string; missed?: true };
 
-/**
- * How a subtree stop went for the agent it was asked of: stopped by this computer (it ran here), the answer of where
- * it runs now, or not known to have stopped. Only the first is ever told as "stopped on this computer".
- */
 export type AgentStopRoot = { here: true } | { receipt: AgentStopResult } | { miss: AgentStopMiss };
 
 export type AgentSubtreeStop = {
@@ -290,7 +272,6 @@ type PendingSpawn = {
   engine?: string;
 };
 
-/** `StellaAgentsDoc`'s kind, as commit observers see it. */
 export const STELLA_AGENTS_DOC_KIND = "stella.agents";
 
 export const StellaAgentsDoc = defineDoc<StellaAgents>({
@@ -319,17 +300,11 @@ export type AgentRun = {
 export type AgentRunEnd = {
   answer?: string;
   aborted?: true;
-  /** The run was interrupted to put the task on another model; it carries on there. */
   switched?: true;
   error?: string;
   waiting?: true;
   waitingFor?: string;
   wakers?: string[];
-  /**
-   * The task is finished once this run ends: its finished report goes with it (`answer`), or (with an
-   * empty `answer`) it had already gone and this turn, woken by its own command or monitor or by a
-   * teammate's note, added nothing, so it stays finished with no wait and no report.
-   */
   finished?: true;
 };
 
@@ -392,15 +367,8 @@ export const noteRemoteReport = async (
   return true;
 };
 
-/** The first line Stella's cloud puts on a helper's report to the agent that started it (`agent-reports.ts`). */
 const REPORT_HEADING = /^\[Agent (completed|failed|canceled)\][^\n]*\(thread (\S+?)\)(?:\n|$)/u;
 
-/**
- * A placed task's helper report reaches it from Stella's cloud as a steer keyed by the report's id
- * (`report:<helper>:<attempt>`), or as the prompt of a new run, which carries only the run's own input id. Either way
- * it opens with the cloud's report heading naming the helper. Like a report delivered to a hosted turn, it settles the
- * task's record of that helper, which would otherwise read as at work for good.
- */
 const noteReportInput = async (
   tx: Pick<Tx, "doc">,
   conversationId: ConversationId,
@@ -459,7 +427,6 @@ export type PlacedAgentRun = {
   threadId?: string;
   description: string;
   prompt: string;
-  /** The id of the input this run answers: the dispatch's clientMsgId, which Stella's cloud gives each run it starts. */
   inputId?: string;
   runsOn?: RunsOn;
   signal?: AbortSignal;
@@ -481,7 +448,6 @@ export type RemoteAgentHost = {
       model?: string;
       parentThreadId?: string;
       workspace?: AgentWorkspaceSize;
-      /** The id the agent takes, when its starter already named it (a scheduled task the account follows). */
       threadId?: string;
     },
     context: Context,
@@ -507,7 +473,6 @@ export type StellaAgentsHost = {
   rootPlacement: StellaPlacement;
   beginAgentRun?(run: AgentRun, context: Context): Promise<void>;
   ensureModel?(model: ModelRef, context: Context): Promise<void>;
-  /** Fits a task's conversation into `model`'s context window before it runs on it (compacting when it is smaller). */
   fitModel?(agentConversationId: ConversationId, model: ModelRef, context: Context): Promise<void>;
   endAgentRun?(run: AgentRun, context: Context, end?: AgentRunEnd): Promise<void>;
   runNote?(run: AgentRun, context: Context): Promise<string | undefined>;
@@ -527,11 +492,6 @@ export type StellaAgentsHost = {
   endedCommands?(threadId: string): Promise<string | undefined>;
   runningCommands?(threadId: string): Promise<{ id: string; command: string }[]>;
   wakeSources?(threadId: string): Promise<string[]>;
-  /**
-   * Whether the task started something since `since` (epoch ms) that can wake it: a background
-   * command, a monitor or a schedule aimed at it. A finished task's later turn that did is a promised
-   * follow-up, not a quiet end.
-   */
   startedWakeSince?(threadId: string, since: number): Promise<boolean>;
   directory?: AgentDirectoryHost;
   agentDirectory?(threadId: string): string;
@@ -544,9 +504,7 @@ export type StellaAgentsHost = {
 };
 
 export type ThreadHistoryOptions = {
-  /** A thread this store hosts in a conversation of its own, apart from its record here (a cloud agent thread). */
   hosted?: (threadId: string) => ConversationId | undefined;
-  /** Only agents' threads: no chat's own journal and no other session (Memory is off). */
   agentsOnly?: boolean;
 };
 
@@ -571,14 +529,11 @@ export type AgentDirectoryHost = {
     args: { key: string; threadId: string; to: string; message: string; requesterThreadId?: string; model?: string },
     context: Context,
   ): Promise<AgentMoveResult>;
-  /** The cloud's final answer for the outside move sent under `key` (see `agentThreads.settleMove`). */
   settleMove?(args: { key: string; threadId: string }, context: Context): Promise<AgentMoveSettlement>;
-  /** A history query over a thread's log in Stella's cloud, as last synced (`agentLogs.history`). */
   history?(
     args: { threadId: string; query: Record<string, unknown> },
     context: Context,
   ): Promise<{ result: unknown; holder?: string; syncedAt?: number }>;
-  /** A history query over a chat's journal in Stella's cloud: this chat's Stella, or another session. */
   sessionHistory?(args: { conversationId: string; query: Record<string, unknown> }, context: Context): Promise<unknown>;
 };
 
@@ -615,17 +570,12 @@ const stoppedShort = (entries: readonly { kind: string; model?: readonly unknown
 
 const AGENT_STOPPED_SPAWN = "You were stopped, so no agent was started.";
 
-/** Whether a stop of this agent has landed: its run is being ended, so it starts nothing more. */
 const stopLandedOn = async (tx: Tx, self: StellaAgentRole): Promise<boolean> => {
   if (self.parentConversationId === undefined || !self.threadId) return false;
   const record = (await tx.doc(StellaAgentsDoc, self.parentConversationId as ConversationId)).agents[self.threadId];
   return record !== undefined && wasStopped(record);
 };
 
-/**
- * Records an agent another host started for a call, once, settling its pending request. It is recorded stopped
- * when `fence` says so or a stop of the agent that asked for it has landed since; returns whether it was.
- */
 const admitSpawned = async (
   tx: Tx,
   home: ConversationId,
@@ -656,7 +606,6 @@ const admitSpawned = async (
 const wasStopped = (agent: AgentRecord): boolean => agent.stopped === true || agent.paused === true;
 const wasStoppedRecord = (agent: AgentRecord | undefined): boolean => agent !== undefined && wasStopped(agent);
 
-/** Messages for it not yet known to have reached it: held here, or on their way to where it runs. */
 const heldCount = (agent: AgentRecord): number =>
   (agent.held?.length ?? 0) +
   Object.values(agent.sending ?? {}).reduce((sum, pending) => sum + pending.reserved.length + 1, 0) +
@@ -776,7 +725,6 @@ type ReporterInput = {
   backstop?: true;
   after?: number;
   owed?: string[];
-  /** The agent's stop count when this input was sent: a stop after it is newer than the input, whoever sent it. */
   stops?: number;
 };
 
@@ -846,12 +794,6 @@ const inputComing = async (
   return false;
 };
 
-/**
- * A run that fails leaves the inputs queued behind it queued (pi-durable's `afterFailedRun: "keep"`) until another input
- * comes. A task's inputs each have a reporter waiting on them and nothing else sends one, so the task would stay
- * working forever with its input unread: an idle task with input still queued starts its next run with it, as an
- * answer would have. Read and started in one commit, so it never races a run another input starts.
- */
 const answerQueued = async (tx: Tx, agent: ConversationHandle, conversationId: ConversationId): Promise<void> => {
   if ((await tx.doc(LiveDoc, conversationId)).run !== undefined) return;
   if (!(await tx.doc(InboxDoc, conversationId)).items.some((item) => item.mode !== "write")) return;
@@ -873,12 +815,6 @@ const agentsBusy = async (read: BusyReader, conversationId: ConversationId, dept
   return false;
 };
 
-/**
- * Helpers of the task whose conversation this is that ended their turn waiting on its reply (they
- * messaged it and stopped), read inside the transaction so a helper's turn end and its starter's
- * turn end always see each other. `except` leaves out a helper's own reporter while it is settling;
- * `untold` leaves out waits the starter was already reminded of.
- */
 const helpersWaitingOnStarter = async (
   tx: Tx,
   conversationId: ConversationId,
@@ -1022,7 +958,6 @@ const localView = async (
   };
 };
 
-/** What an agent list shows of a transcript: kept until something is written to it (`keptPerTranscript`). */
 type TranscriptSummary = { latest: AssistantMessage | undefined; prose: string[]; stoppedShort: boolean };
 
 const transcriptSummary = (harness: Harness, conversationId: ConversationId, context: Context): Promise<TranscriptSummary> =>
@@ -1039,7 +974,6 @@ const transcriptSummary = (harness: Harness, conversationId: ConversationId, con
     };
   });
 
-/** `localView` for listing every agent of a chat: the transcript part comes from `transcriptSummary`. */
 const listedView = async (
   harness: Harness,
   record: AgentRecord,
@@ -1107,14 +1041,12 @@ const deliveredResult = (delivery: { threadId: string; outcome?: AgentMessageDel
   ],
 });
 
-/** What a thread listing reads a store through: the asking agent's conversation, its docs and its entries. */
 type ThreadStore = Pick<ToolExecutionApi, "snapshot" | "conversationId"> & {
   commit<T>(change: (tx: Tx) => Promise<T>, context: Context): Promise<T>;
 };
 
 type ListedAgentRow = AgentDirectoryAgentRow & { runningTools?: string[]; heldMessages?: number };
 
-/** Entry kinds a history read returns (`historyEntryEffect`): a read counted from the end counts these. */
 const HISTORY_ENTRY_KINDS: ReadonlySet<string> = new Set(["pi.user", "pi.assistant", "pi.tool-result"]);
 
 type DirectoryLedger = {
@@ -1146,7 +1078,6 @@ const abortableDelay = (ms: number, context: Context): Promise<void> =>
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 
-/** A code-mode worker's model tools, as the harness stores them. */
 const workerModelTools = (): ToolRegistration[] => WORKER_MODEL_TOOLS.map((name) => ({ name }) as ToolRegistration);
 
 export function stellaAgents(host: StellaAgentsHost) {
@@ -1162,12 +1093,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     const reporter = await tx.createTask(Reporter, stamped, { ownership: { kind: "conversation" }, background: true, conversationId: home });
     state.calls[`turn:${reporter}`] = { threadId: input.threadId, reporter };
   };
-  /**
-   * A helper's turn ended waiting on its starter's reply. A starter that is running, or has an input
-   * on its way, is reminded at the end of that turn; an idle one would never hear of it (it took the
-   * helper's message in a turn that ended before the helper's did), so it is woken with the reminder
-   * now. Both ends run in one transaction each, so exactly one of them reminds.
-   */
   const remindIdleStarter = async (tx: Tx, own: ConversationId, starter: StellaAgentRole, settling: number): Promise<void> => {
     const home = starter.parentConversationId as ConversationId | undefined;
     if (starter.agentType === "orchestrator" || home === undefined || !starter.threadId) return;
@@ -1186,7 +1111,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       owed: waitingOnIt.map((helper) => helper.threadId),
     });
   };
-  /** Records a task that moved away from here; inputs held meanwhile follow it there. */
   const markMovedAway = async (
     tx: Tx,
     home: ConversationId,
@@ -1201,7 +1125,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     noteRemote(state, threadId, { kind: "started", seen: given.slice(0, -1) });
     agent.moved = true;
     agent.away = true;
-    // The engine an agent thread hosted here was started on no longer reaches it: where it moved to does.
     delete agent.engine;
     agent.placement = moved.deviceId === AGENT_MOVE_CLOUD ? { kind: "cloud" } : { kind: "device", deviceId: moved.deviceId };
     agent.startedAt ??= Date.now();
@@ -1235,7 +1158,6 @@ export function stellaAgents(host: StellaAgentsHost) {
             }
             const owed = reporter.input.owed;
             if (owed?.length) {
-              // A reminder that helpers wait on this task's reply goes only while one of them still does.
               const still = new Set((await helpersWaitingOnStarter(tx, agentConversationId)).map((helper) => helper.threadId));
               const helpers = (await tx.doc(StellaAgentsDoc, agentConversationId)).agents;
               const waitingOnIt = owed.some((id) => {
@@ -1253,7 +1175,6 @@ export function stellaAgents(host: StellaAgentsHost) {
               );
               if (coming || (await tookInputAfter(tx, agentConversationId, reporter.input.after))) {
                 if (coming && agent && !reporter.input.backstop) agent.owesStarter = true;
-                // The input that overtook it ends a turn of its own, which reminds of these waits again.
                 if (owed?.length) {
                   const helpers = (await tx.doc(StellaAgentsDoc, agentConversationId)).agents;
                   for (const id of owed) {
@@ -1280,9 +1201,6 @@ export function stellaAgents(host: StellaAgentsHost) {
           return;
         }
         let moveFailed: string | undefined;
-        // A move it asked for (switch_to) is settled before anything runs here: while its run that asked is still on, the
-        // move can't go yet, so this input waits for it to end; then the move goes (or is settled under its id, when it
-        // may already be Stella's cloud's) and the input follows the agent wherever that leaves it.
         for (;;) {
           const moving = (await runtime.snapshot(StellaAgentDoc, agentConversationId, context))?.moving;
           if (!moving) break;
@@ -1332,7 +1250,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         let settled: SettledSubmissionRecord | undefined;
         let refused: string | undefined;
         let end: AgentRunEnd = {};
-        // What the task starts from here on (a command, monitor or schedule) is this run's own work.
         const runStartedAt = Date.now();
         let submitted = false;
         let ownSubmission: unknown;
@@ -1355,15 +1272,10 @@ export function stellaAgents(host: StellaAgentsHost) {
             }
             await switchSettled(agentConversationId);
             switchesAtSubmit = await switchesOf(runtime, agentConversationId, context);
-            // A stop that landed since the deliver commit is newer than this input: hold it in the commit that would
-            // admit it, so the stop can't fall between the check and the run.
             let admitted: SubmissionId | undefined;
             let heldByStop = false;
             await runtime.commit(async (tx) => {
               const current = (await tx.doc(StellaAgentsDoc, runtime.conversationId)).agents[threadId];
-              // Its placement, read in the commit that would admit the input: a move that settled (or was asked for)
-              // since the checks above means this computer no longer runs it, so the input goes round again and
-              // follows the move instead of starting a run here.
               if (current?.moved || (execution?.moveAgent && (await tx.doc(StellaAgentDoc, agentConversationId)).moving !== undefined)) {
                 placementChanged = true;
                 return { status: "running", checkpoint: { phase: "deliver", carried: [...(moveFailed ? [moveFailed] : []), ...carried] } };
@@ -1383,7 +1295,6 @@ export function stellaAgents(host: StellaAgentsHost) {
                 whenBusy: reporter.input.wake ? "followUp" : "steer",
                 requestId: `agent-msg:${reporter.id}`,
               });
-              // Its input already queued behind a run that failed (a restart brings it back here): that run left it queued.
               await answerQueued(tx, agent, agentConversationId);
               return undefined;
             }, context);
@@ -1399,7 +1310,6 @@ export function stellaAgents(host: StellaAgentsHost) {
             const own = await submission.wait(context);
             settled = own;
             if (own.status === "unanswered" && own.reason !== "aborted") {
-              // Its run failed: inputs that queued behind it (a restart's wake, another message) would wait for good.
               await runtime
                 .commit(async (tx) => {
                   await answerQueued(tx, agent, agentConversationId);
@@ -1421,7 +1331,6 @@ export function stellaAgents(host: StellaAgentsHost) {
             (await switchesOf(runtime, agentConversationId, context)) !== switchesAtSubmit &&
             !wasStoppedRecord((await runtime.snapshot(StellaAgentsDoc, runtime.conversationId, context))?.agents[threadId]);
           if (switched) {
-            // Interrupted to put it on another model: the input that switched it carries on, so this one ends quietly.
             end = { switched: true };
             await runtime.commit(async (tx) => {
               if (withdrawn) await nextTurn(tx, runtime.conversationId, { ...reporter.input, message: [...carried, message].join("\n\n") });
@@ -1572,22 +1481,17 @@ export function stellaAgents(host: StellaAgentsHost) {
                 checkpoint: { phase: "report", status: "completed", waiting: true, waitingFor, ...(send.length ? { notes: send } : {}) },
               };
             };
-            // A finished task's turn that sends nothing new (its report is in) stays finished: never waiting.
             const finishedAgain = (): { status: "running"; checkpoint: ReporterState } => {
               delete agent.waiting;
               end = { answer: "", finished: true };
               return { status: "running", checkpoint: { phase: "report", status: "completed", ...(send.length ? { notes: send } : {}) } };
             };
             if (passOn) return idle();
-            // Another input of the same run already reported this answer; if that was its finished report, this one adds nothing.
             if (agent.reported.includes(settled.answer)) return agent.finished === true ? finishedAgain() : idle();
             agent.reported.push(settled.answer);
             const said = turn as Awaited<ReturnType<typeof turnToStarter>> | undefined;
             const owes = said !== undefined && (said.tookStarter || agent.owesStarter === true);
-            // Its report was in, but this run started something that wakes it (a command, monitor or schedule): that is a
-            // promised follow-up, so it waits for it like any task rather than ending finished with its wake disarmed.
             if (startedWork) delete agent.finished;
-            // Its report is already in and nothing from its starter came since (a teammate's note woke it): a quiet end owes nothing.
             const finished = agent.finished === true && !owes;
             delete agent.owesStarter;
             const coming = await inputComing(
@@ -1600,7 +1504,6 @@ export function stellaAgents(host: StellaAgentsHost) {
             const waitingOnYou = coming
               ? []
               : await takeWaitingOnYou(tx, agentConversationId, standingAtEnd?.elsewhereWaitingOnYou ?? [], said?.messaged ?? []);
-            // A helper waiting on its reply keeps it open: it isn't finished, and the wait is reminded again from where it is seen.
             const owedHelpers =
               (standingAtEnd?.elsewhereWaitingOnYou.length ?? 0) > 0 || (await helpersWaitingOnStarter(tx, agentConversationId)).length > 0;
             const verdict = quietEndVerdict({
@@ -1639,7 +1542,6 @@ export function stellaAgents(host: StellaAgentsHost) {
           }, context);
         } finally {
           host.agentLog?.kick(agentConversationId);
-          // Not admitted because it no longer runs here: this delivery goes round again, so no run of it ended.
           if (!placementChanged) await host.endAgentRun?.(run, context, end);
         }
       },
@@ -1834,12 +1736,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     agent?.model?.modelId === runsOn.model?.modelId &&
     (agent?.thinkingLevel ?? undefined) === runsOn.thinkingLevel;
 
-  /**
-   * Puts a task on another model or engine with its whole conversation. A run on or onto a CLI engine (Claude Code,
-   * Antigravity) is interrupted (helpers it started keep working) and the new engine reads the transcript back in;
-   * a run moving between Stella's own models takes the new one at its next request. Switches of one task run one
-   * after another.
-   */
   const switchModel = (
     store: SwitchStore,
     agentConversationId: ConversationId,
@@ -1853,8 +1749,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         if (runsOnAlready(agent, runsOn)) return undefined;
         await host.ensureModel?.(runsOn.model, context);
         const moved = agent?.model?.provider !== runsOn.model.provider || agent?.model?.modelId !== runsOn.model.modelId;
-        // A CLI engine can't change model midway, and a run changing engine would have its tools swapped under a
-        // call in flight; only a change between Stella's own models applies at the run's next request.
         const interrupted =
           (await store.snapshot(LiveDoc, agentConversationId, context))?.run !== undefined &&
           (onCliEngine(agent?.model) || onCliEngine(runsOn.model));
@@ -1890,7 +1784,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     return work;
   };
 
-  /** A model a task can switch to here, resolved as spawn_agent resolves it. */
   const switchTarget = async (requested: string, caller: RunsOn, context: Context): Promise<SwitchedRunsOn & { label: string }> => {
     const choice = await chooseAgentModel(requested, caller, undefined, context);
     const runsOn = "runsOn" in choice ? choice.runsOn : undefined;
@@ -1907,7 +1800,6 @@ export function stellaAgents(host: StellaAgentsHost) {
   const switchFailedText = (error: unknown): string =>
     `[switch_to: your model switch did not happen: ${error instanceof Error ? error.message : String(error)} You still run on the model you had, with everything as you left it; carry on with your work.]`;
 
-  /** A switch_to with only a model, taken when the turn that asked for it ends: what the task reads next. */
   const takeSwitch = async (
     store: SwitchStore,
     agentConversationId: ConversationId,
@@ -1983,7 +1875,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     const prior = state.calls[args.callKey];
     if (prior) {
       const placedBack = args.adoptAs ? state.agents[prior.threadId] : undefined;
-      // Placed back here after a move away: it runs here again, so lookups walk into it.
       if (placedBack && placedBack.conversationId >= 0 && runsElsewhere(placedBack)) {
         placedBack.placedAs = args.adoptAs!;
         runsHereAgain(placedBack);
@@ -2017,7 +1908,6 @@ export function stellaAgents(host: StellaAgentsHost) {
           ...(switchTo && !agentsMove && !host.agentModel ? [switchTo] : []),
         ],
       },
-      // A worker runs in code mode: its model is offered `code` and `send_message`.
       modelTools: workerModelTools(),
     });
     const role = await tx.doc(StellaAgentDoc, child.id);
@@ -2156,8 +2046,6 @@ export function stellaAgents(host: StellaAgentsHost) {
           placement: { kind: placement.kind, ...(placement.kind === "device" ? { deviceId: placement.deviceId } : {}) },
           ...(engine ? { engine } : {}),
         };
-        // The request is written down before it is sent, in the same commit that checks this agent is not being stopped:
-        // a stop that lands first refuses it, and one that lands after finds it and stops what it started.
         if (!prior) {
           await api.commit(async (tx) => {
             if (await stopLandedOn(tx, caller)) throw new Error(AGENT_STOPPED_SPAWN);
@@ -2438,7 +2326,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     },
   });
 
-  /** A task's tool results end with a one-line context gauge (see `contextGaugeOf`); Stella's own never do. */
   const contextGaugeHook = hook(ToolTask, {
     afterTool: async (call, result, api, context) => {
       if (call.parent || result.control) return undefined;
@@ -2450,11 +2337,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     },
   });
 
-  /**
-   * A task's tool call that runs past `LONG_TOOL_CALL_MS` (other than one waiting on the user) wakes whoever started the
-   * task, once per call, with what `history.threads()` shows for it: the starter decides whether to stop and resume it. The
-   * timer lives in memory with the call (a restart interrupts the call anyway); the told mark on the task makes it once.
-   */
   let boundHarness: Harness | undefined;
   const longCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const LONG_CALLS_TOLD_KEPT = 16;
@@ -2476,10 +2358,6 @@ export function stellaAgents(host: StellaAgentsHost) {
 
   const sameNames = (stored: readonly string[], wanted: readonly string[]) =>
     stored.length === wanted.length && stored.every((name, index) => name === wanted[index]);
-  /**
-   * A worker created before code mode, stored without its two-tool list, gets it from its next request. The request in
-   * flight still works: both lists offer `code`.
-   */
   const workerToolsHook = hook(GenerationTask, {
     beforeRequest: async (_request, api, context) => {
       const role = await api.snapshot(StellaAgentDoc, api.conversationId, context);
@@ -2569,8 +2447,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       );
       return;
     }
-    // To a lead, as a helper's note would go: a running lead reads it before its next step, an idle one wakes, and a
-    // stopped one holds it like any other note.
     const from = senderOf(self, stellaThread ?? STELLA_MESSAGE_TARGET);
     const target = root === undefined ? undefined : (await agentTree(harness, root, context)).find((agent) => agent.threadId === lead);
     if (target && !target.record.origin && target.reports && !runsElsewhere(target.record) && target.record.conversationId >= 0) {
@@ -2792,9 +2668,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     const self = await roleOf(api, api.conversationId, context);
     const framed = formatAgentMessage(senderOf(self, conversation ?? STELLA_MESSAGE_TARGET), message, { starter: true });
     type Relocation = NonNullable<AgentRecord["relocating"]>;
-    // The held messages a move carries are reserved for it in one commit, so no other delivery sends them too;
-    // its outcome retires or releases only that reservation, and an unanswered one is asked again under its id. Once
-    // a copy may have left, only the cloud's fenced answer for that id (settleMove) releases them.
     const settleRelocation = async (relocation: Relocation, moved: Pick<AgentMoveResult, "to"> | undefined) =>
       await api.commit(async (tx) => {
         const state = await tx.doc(StellaAgentsDoc, api.conversationId);
@@ -2809,7 +2682,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         delete agent.engine;
         delete agent.stopped;
         delete agent.paused;
-        // The call that asked for this move is complete, whoever got its answer: a replay of it must not send again.
         const asked = relocation.key.startsWith("move:") ? relocation.key.slice("move:".length) : callKey;
         if (!state.calls[asked]) state.calls[asked] = { threadId, reporter: -1 };
         noteRemote(state, threadId, { kind: "messaged" });
@@ -2971,10 +2843,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     return { self, root, top, ...(parentThreadId ? { parentThreadId } : {}) };
   };
 
-  /**
-   * Every agent recorded under `root`. With `here`, it also goes into the conversation a task that runs elsewhere still
-   * has on this computer: a task placed back here runs its turns, and starts its helpers, in that conversation.
-   */
   const agentTree = async (
     reader: Pick<ToolExecutionApi, "snapshot">,
     root: ConversationId,
@@ -3078,10 +2946,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     };
   };
 
-  /**
-   * Stella's cloud is where tasks running elsewhere stand. It is asked about every one whose record here still has it
-   * at work (newest first, in as many asks as that takes), and about as many settled ones as the last ask has room for.
-   */
   const listElsewhere = async (tree: readonly TreeAgent[], context: Context) => {
     const directory = host.directory;
     if (!directory) return undefined;
@@ -3114,11 +2978,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     }
   };
 
-  /**
-   * A task elsewhere that Stella's cloud has as ended while its record here still has it at work (its report reached
-   * its lead by a path that didn't note it): the record takes the cloud's outcome, so it stops reading as at work here
-   * too, whether or not the cloud can be reached next time.
-   */
   const settleFromLedger = async (
     api: ThreadStore,
     tree: readonly TreeAgent[],
@@ -3148,7 +3007,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     }, context);
   };
 
-  /** Everyone the caller (`api.conversationId`) can reach, with each one's live condition now. */
   const threadsListing = async (api: ThreadStore, context: Context): Promise<ThreadListing> => {
     const { self, root, parentThreadId } = await chainOf(api, context);
     const conversationId = (await host.directory?.conversationId(context).catch(() => undefined)) ?? STELLA_MESSAGE_TARGET;
@@ -3174,12 +3032,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     });
   };
 
-  /**
-   * `history` beyond the caller's own thread: `op: "threads"` lists everyone it can reach, and a query with `thread` reads
-   * that thread. A thread whose conversation is in this store is read here (`own` answers for a conversation of it); one
-   * running elsewhere, on another computer or in the cloud, is read from its log in Stella's cloud as last synced; another
-   * session from its chat in the cloud. `caller` is the asking agent's thread_id, or undefined for this chat's Stella.
-   */
   const threadHistory = async (
     harness: Harness,
     caller: string | undefined,
@@ -3192,8 +3044,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     const memoryOff = "Memory is off, so history reads only the threads of your tasks (history.threads() lists them).";
     const root = (await harness.root(context)).id;
     const tree = await agentTree(harness, root, context, { here: true });
-    // A thread this store hosts for another chat's spawn (a cloud agent thread) keeps its conversation apart from the
-    // record of it here, which reads as running elsewhere.
     const here = (threadId: string): ConversationId | undefined =>
       hosted?.(threadId) ??
       (tree.find((agent) => agent.threadId === threadId && !runsElsewhere(agent.record) && agent.record.conversationId >= 0)
@@ -3214,7 +3064,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     const conversationId = (await host.directory?.conversationId(context).catch(() => undefined)) ?? STELLA_MESSAGE_TARGET;
     const directory = host.directory;
     if (!wanted || wanted === caller || (caller === undefined && (wanted === conversationId || wanted.toLowerCase() === STELLA_MESSAGE_TARGET))) {
-      // Stella's own history is its chat's journal in the cloud; a chat with none (signed out) reads its store here.
       if (caller === undefined && agentsOnly) throw new Error(memoryOff);
       if (caller === undefined && directory?.sessionHistory) return await directory.sessionHistory({ conversationId, query }, context);
       return await own(callerConversation, await fromEnd(harness, callerConversation, query, context));
@@ -3226,8 +3075,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (agentsOnly) throw new Error(memoryOff);
       return await directory.sessionHistory({ conversationId: session, query }, context);
     }
-    // One round trip: whether the caller reaches the thread (and where it runs) is asked alongside its log, which is
-    // dropped unless it does.
     const [listed, logged] = await Promise.all([
       directory?.list(context, { threadIds: [wanted] }),
       directory?.history?.({ threadId: wanted, query }, context).then(
@@ -3259,7 +3106,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     };
   };
 
-  /** A read counted from the end (negative seqs), turned into this conversation's own seqs. */
   const fromEnd = async (harness: Harness, conversationId: ConversationId, query: Record<string, unknown>, context: Context) => {
     const back = historyReadFromEnd(query);
     if (back === 0) return query;
@@ -3361,12 +3207,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     throw new Error(`${threadId} runs where this conversation cannot reach it now.`);
   };
 
-  /**
-   * Sends one delivery of messages to an agent that moved away, under its own id: an answer that it arrived retires
-   * that delivery alone and completes the call that made it, whoever sends it. A refusal or a send that never left puts
-   * its held messages back first in line only when no earlier send under its id may have arrived; otherwise, as with no
-   * answer, it keeps them, to be sent again under the same id.
-   */
   const deliverAway = async (
     api: ToolExecutionApi,
     home: ConversationId,
@@ -3439,7 +3279,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     return delivery ?? { threadId };
   };
 
-  /** Deliveries to it that never got an answer go again first, under their own ids, so their calls complete. */
   const reconcileAway = async (api: ToolExecutionApi, home: ConversationId, threadId: string, except: string | undefined, context: Context) => {
     const sending = (await api.snapshot(StellaAgentsDoc, home, context))?.agents[threadId]?.sending ?? {};
     for (const [deliveryKey, pending] of Object.entries(sending)) {
@@ -3462,8 +3301,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     if (before?.calls[callKey]) return deliveredResult({ threadId });
     if (!before?.agents[threadId]) throw new Error(`No agent ${threadId} here. history.threads() lists the ones you started.`);
     await reconcileAway(api, home, threadId, deliveryKey, context);
-    // The held messages it carries are reserved for this delivery in one commit, with its text fixed: a replay of this
-    // call sends the same text under the same id, and no other delivery sends them too.
     let pending: AwaySend | undefined;
     let done = false;
     await api.commit(async (tx) => {
@@ -3498,10 +3335,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     const elsewhere: AgentStopResult[] = [];
     const missed: AgentStopMiss[] = [];
     let endedProcesses = 0;
-    // Each agent here is marked stopped in the same commit that reads its helpers and the ones it is still asking
-    // another host for, and records them as its stop's members: a helper admitted before the mark is read by it, one
-    // still being asked for is a member by its call key, and after the mark it admits no new one (a promotion of a
-    // pending spawn either lands before the commit, and is read as a helper, or after it, and was read as pending).
     const below: TreeAgent[] = [];
     const pendingSpawns: Array<{ home: ConversationId; ownerThreadId: string; callKey: string; pending: PendingSpawn }> = [];
     const markAndCapture = async (agent: TreeAgent, depth: number): Promise<void> => {
@@ -3529,7 +3362,6 @@ export function stellaAgents(host: StellaAgentsHost) {
           };
         });
         const spawning = Object.entries(state.spawning ?? {}).map(([callKey, pending]): [string, PendingSpawn] => [callKey, detached(pending)]);
-        // This stop's members replace an earlier stop's: it is sent to each of them again.
         const members: Record<string, StopMember> = {};
         for (const child of children) if (runsElsewhere(child.record)) members[child.threadId] = { stop, threadId: child.threadId };
         for (const [callKey] of spawning) members[`spawn:${callKey}`] = { stop, callKey };
@@ -3545,7 +3377,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     };
     if (!target.record.remote) await markAndCapture(target, 1);
     const order = [...below.reverse(), target];
-    /** A member's stop is settled in its stopping agent's ledger: acknowledged ones leave it, the rest stay missed. */
     const settleMember = async (home: ConversationId, key: string, acked: boolean): Promise<void> => {
       await store.commit(async (tx) => {
         const state = await tx.doc(StellaAgentsDoc, home);
@@ -3557,7 +3388,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         return undefined;
       }, context);
     };
-    // Only an answer that it stopped (or that its stop is held for it) counts; every other outcome is reported.
     const stopThere = async (agent: Pick<TreeAgent, "threadId" | "record">): Promise<AgentStopResult | AgentStopMiss> => {
       const stop = remoteHostOf(agent.record)?.stop;
       const stopElsewhere = host.directory?.stop;
@@ -3585,8 +3415,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       } else missed.push(answer);
       return answer;
     };
-    // An agent being asked of another host when the stop landed: the request is sent again under its id, which only
-    // names the agent it started (or starts it now), and that agent is stopped too; its answer settles the member.
     for (const { home, ownerThreadId, callKey, pending } of pendingSpawns) {
       const label = `the agent "${pending.request.description}" that ${ownerThreadId} was starting`;
       const there = remoteHostOf({ conversationId: -1, description: pending.request.description, placement: pending.placement, reported: [], ...(pending.engine ? { engine: pending.engine } : {}) });
@@ -3606,7 +3434,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       await store.commit((tx) => admitSpawned(tx, home, callKey, threadId, pending, "stopped"), context);
       const record = (await store.snapshot(StellaAgentsDoc, home, context))?.agents[threadId];
       if (below.some((agent) => agent.threadId === threadId)) {
-        // Read as a helper too (it was promoted before its stopping agent's mark): it is stopped once, as a helper.
         await settleMember(home, `spawn:${callKey}`, true);
         continue;
       }
@@ -3737,15 +3564,12 @@ export function stellaAgents(host: StellaAgentsHost) {
       thinkingLevel?: ModelThinkingLevel;
       catchUp?: boolean;
       lineage?: AgentLineage;
-      /** A model as spawn_agent names one, chosen as spawn_agent's is, instead of where this host starts agents. */
       requestedModel?: string;
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }> => {
     const root = await harness.root(context);
     const rootAgent = await root.agent(context);
-    // Like spawn_agent: where this conversation's model starts its agents on an engine of their own (Claude Code in
-    // the cloud runs them as agent threads in containers), an agent the host starts goes there too.
     const requested = args.model ? undefined : (args.requestedModel ?? host.defaultAgentModel?.(rootAgent));
     const choice = requested ? await chooseAgentModel(requested, rootAgent, undefined, context) : undefined;
     if (requested && choice && "engine" in choice) {
@@ -3835,11 +3659,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     }, context);
   };
 
-  /**
-   * Tasks that had sent their finished report but were left recorded as waiting by builds before a
-   * finished task's quiet turn kept it finished: their wait is cleared here, and each is returned (with
-   * the attempt that ended waiting) so the cloud's record of that attempt can be settled as finished too.
-   */
   const settleFinishedWaits = async (
     harness: Harness,
     context: Context,
@@ -3853,10 +3672,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       const cleared = await harness.commit(async (tx) => {
         const record = (await tx.doc(StellaAgentsDoc, agent.parentConversationId)).agents[agent.threadId];
         if (record?.finished !== true || record.waiting === undefined) return false;
-        // A turn of it running (or on its way) clears the wait itself when it is delivered.
         if ((await tx.doc(LiveDoc, record.conversationId as ConversationId)).run !== undefined) return false;
         if ((await liveReporters(tx, agent.parentConversationId)).some((reporter) => reporter.input.threadId === agent.threadId)) return false;
-        // A helper of it waiting on its reply is a real wait, reminded where it is seen.
         if ((await helpersWaitingOnStarter(tx, record.conversationId as ConversationId)).length > 0) return false;
         delete record.waiting;
         return true;
@@ -3875,11 +3692,6 @@ export function stellaAgents(host: StellaAgentsHost) {
   const treeAgent = async (harness: Harness, threadId: string, context: Context): Promise<TreeAgent | undefined> =>
     (await agentTree(harness, (await harness.root(context)).id, context, { here: true })).find((agent) => agent.threadId === threadId);
 
-  /**
-   * An agent thread the host runs here, in `hostedConversationId`, as one of this conversation's agents: whatever this
-   * conversation's own record of it says (one it started on the engine that hosts it here is recorded as running there),
-   * it is reached in that conversation, never sent back to the engine.
-   */
   const hostedOrTreeAgent = async (
     harness: Harness,
     threadId: string,
@@ -3947,7 +3759,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       .map((entry) => textOf(entry.model?.[0] as AssistantMessage | undefined))
       .find((text) => text.length > 0);
     const shown = deviceAgentStatus(standing);
-    // Why it failed, for a cloud record this computer settles later (it would otherwise read as merely interrupted).
     const error = shown.agentStatus === "failed" && latest?.stopReason === "error" ? agentFailureText(latest) : undefined;
     return { ...shown, attempt, ...(lastText ? { lastText } : {}), ...(error ? { error } : {}) };
   };
@@ -4031,11 +3842,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       reportFrom?: string;
       note?: true;
       wake?: true;
-      /**
-       * The conversation of a thread the host runs here as one of this conversation's agents while it is recorded as
-       * running elsewhere (an agent thread this conversation started on an engine that hosts it here): the message
-       * goes into that conversation instead of back to the engine.
-       */
       hostedConversationId?: number;
     },
     context: Context,
@@ -4152,7 +3958,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       }
     }
     if (args.runsOn?.model) {
-      // Its starter or the task itself switched its model through Stella's cloud: it runs on it from this run on.
       try {
         await switchModel(
           harness,
@@ -4169,7 +3974,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (!current) return [];
       await noteReportInput(tx, current.conversationId as ConversationId, args.inputId, args.prompt);
       delete current.away;
-      // A run of it starts here: whatever it waited on before is over (as a turn delivered to it clears it).
       delete current.waiting;
       if (current.carried?.runKey === args.runKey) return [...current.carried.messages];
       delete current.stopped;
@@ -4195,7 +3999,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     let nudged = false;
     let backstop = false;
     let tookStarter = false;
-    // What the task starts from here on (a command, monitor or schedule) is this run's own work.
     const runStartedAt = Date.now();
     const markFinished = (finished: boolean) =>
       harness.commit(async (tx) => {
@@ -4253,7 +4056,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         host.agentLog?.kick(agent.id);
       }
       const stopped = args.signal?.aborted === true || (settled.status === "unanswered" && settled.reason === "aborted");
-      // A newer run of it switched its model and interrupted this one; that run carries on.
       const switchedAway = stopped && args.signal?.aborted !== true && (await switchesOf(harness, agent.id, context)) !== switchesAtSubmit;
       const rewake =
         retry === 1
@@ -4341,7 +4143,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         (tx) => takeWaitingOnYou(tx, agent.id, standing?.elsewhereWaitingOnYou ?? [], turn.messaged),
         context,
       );
-      // Its report was in, but this run started something that wakes it: a promised follow-up it waits for like any task.
       if (
         !tookStarter &&
         wakers !== undefined &&
@@ -4359,7 +4160,6 @@ export function stellaAgents(host: StellaAgentsHost) {
         owesStarter: turn.tookStarter,
         nudged,
         backstop,
-        // Its report is already in and nothing from its starter came since (a teammate's note woke it): a quiet end owes nothing.
         finished: !tookStarter && (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.finished === true,
         wakers,
         owedHelpers,
@@ -4520,17 +4320,8 @@ export function stellaAgents(host: StellaAgentsHost) {
     };
   };
 
-  /** Moves being settled, by agent conversation and move key: every caller in this process waits on the one settling. */
   const movesSettling = new Map<string, Promise<{ moved: string; deviceId: string } | { failed: string } | undefined>>();
 
-  /**
-   * Settles the agent's pending move (`switch_to`) by the cloud's answer to its stable id, and records it moved in the
-   * commit that settles it. A move that may have reached the cloud (a copy went before, from this run or one before a
-   * restart, or one went and its answer was lost) is settled only by the cloud's own word on that id: carried out, or
-   * refused under `settleMove`'s fence. A local failure (nothing could be sent) or a refusal of a later copy is no such
-   * word, so until one comes the agent runs nowhere here and the move is asked again. Only a move that never left this
-   * computer, or whose only copy the cloud refused, fails at once.
-   */
   const takeMove = async (
     store: Pick<ToolExecutionApi, "snapshot"> & { commit(change: (tx: Tx) => Promise<undefined>, context: Context): Promise<unknown> },
     agentConversationId: ConversationId,
@@ -4564,8 +4355,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     onMoved?: (tx: Tx, moved: { moved: string; deviceId: string }) => Promise<void>,
   ): Promise<{ moved: string; deviceId: string } | { failed: string } | undefined> => {
     const moveAgent = execution!.moveAgent!;
-    // Whether a copy may already have gone is read in the commit that marks this one as going, so a restart (or a
-    // second settler) never takes an earlier copy for one that never left.
     let possiblySent = true;
     let current = false;
     await store.commit(async (tx) => {
@@ -4595,7 +4384,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       deviceId: move.deviceId,
     });
     let lastRefusal: string | undefined;
-    // The cloud's final word on a move that may have reached it, or nothing when it can't be had now.
     const askCloud = async (): Promise<{ moved: string; deviceId: string } | { failed: string } | undefined> => {
       if (!execution?.settleMove) return undefined;
       try {
@@ -4629,7 +4417,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       }
       if (answer !== "unknown") lastRefusal = done && "error" in done ? done.error : failure instanceof Error ? failure.message : String(failure);
       if (!possiblySent && (answer === "not_sent" || answer === "refused")) {
-        // Nothing left before this attempt, and this one either never left or its only copy was refused.
         outcome = { failed: lastRefusal ?? "the move did not happen." };
         continue;
       }
@@ -4641,17 +4428,12 @@ export function stellaAgents(host: StellaAgentsHost) {
       const role = await tx.doc(StellaAgentDoc, agentConversationId);
       if (role.moving?.key !== move.key) return undefined;
       delete role.moving;
-      // Moved is recorded with the move's settling, so no input finds it neither pending nor moved.
       if (onMoved && "moved" in settled) await onMoved(tx, settled);
       return undefined;
     }, context);
     return outcome;
   };
 
-  /**
-   * What an error from a cloud request says about the request: the cloud refused it (nothing happened), already
-   * carried it out under its id, never received it (it failed before anything was sent), or can't be told.
-   */
   const cloudAnswer = (error: unknown): "refused" | "carried_out" | "not_sent" | "unknown" => {
     if (typeof error !== "object" || error === null) return "not_sent";
     const { code, reason } = error as { code?: unknown; reason?: unknown };
@@ -4706,7 +4488,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       return false;
     }, context);
 
-  /** From the task's recent transcript: the agents it messaged (other than its starter) that have not sent it anything since. */
   const recentTeammates = async (
     store: { commit<T>(change: (tx: Tx) => Promise<T>, context: Context): Promise<T> },
     agentConversationId: ConversationId,
@@ -4729,12 +4510,6 @@ export function stellaAgents(host: StellaAgentsHost) {
 
   type ElsewhereWaitingOnYou = HelperWaitingOnYou & { updatedAt: number };
 
-  /**
-   * What can wake a task now, and which of its helpers on other computers wait on its reply. A
-   * waiting helper wakes its starter only through something of its own that is still live: one
-   * that waits on nothing, or only on the starter's own reply, can never wake it, so it is not
-   * listed (a wait on the starter is a debt, reminded at the starter's turn end).
-   */
   const waitStanding = async (
     store: Pick<ToolExecutionApi, "snapshot"> & { commit<T>(change: (tx: Tx) => Promise<T>, context: Context): Promise<T> },
     agentConversationId: ConversationId,
@@ -4782,15 +4557,10 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (asked === "messaged") found.push(STARTER_REPLY_WAKER);
       else if (asked === "asked") found.push(QUESTION_ASKED_WAKER);
     }
-    // When nothing above can wake it, ask the directory, which knows every agent wherever it runs: a helper whose
-    // record here can't tell (one it started before moving here, say), and a teammate it messaged that is still at
-    // work and can still answer.
     if (host.directory && found.length === 0) {
       const directory = host.directory;
       const unanswered = await recentTeammates(store, agentConversationId, role, context).catch(() => [] as string[]);
       const helperIds = working.map(([threadId]) => threadId);
-      // A helper that ran here, or was stopped, is already settled by its record above: the directory's row for it can
-      // lag (its end is still queued for the account) and must not count it as at work again.
       const settledHere = new Set(
         Object.entries(helpers?.agents ?? {})
           .filter(([, agent]) => wasStopped(agent) || (!runsElsewhere(agent) && agent.conversationId >= 0))
@@ -4829,13 +4599,6 @@ export function stellaAgents(host: StellaAgentsHost) {
     opts: { atEnd?: boolean } = {},
   ): Promise<string[] | undefined> => (await waitStanding(store, agentConversationId, context, opts))?.wakers;
 
-  /**
-   * At a task's turn end: its helpers that wait on its reply and haven't been reminded of that wait
-   * yet, marked reminded. Helpers here are read in the transaction, so a message sent to one this
-   * turn has already cleared its wait; helpers on other computers come from the directory read
-   * before it (so those messaged this turn are left out), and their last reminded wait is kept on
-   * their record.
-   */
   const takeWaitingOnYou = async (
     tx: Tx,
     agentConversationId: ConversationId,
@@ -4900,7 +4663,6 @@ export function stellaAgents(host: StellaAgentsHost) {
       ...(switchTo ? [switchTo] : []),
     ],
   });
-  // Kept so stored agents that name it still resolve; every agent selects it and the orchestrator never does.
   const waitingExtension = defineExtension({
     name: STELLA_AGENT_WAITING_EXTENSION,
     tools: [],

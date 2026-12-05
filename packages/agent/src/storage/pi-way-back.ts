@@ -11,16 +11,10 @@
  * (well-formed text without NUL: 1.8 refuses the rest where it comes in and its migration refuses to convert it).
  */
 
-/** The first pi-durable SQLite schema that stores indexed strings as plain text (pi-durable 1.8). */
 export const PI_PLAIN_TEXT_SCHEMA = 3;
 
 const JSON_LITERAL_SCHEMA = PI_PLAIN_TEXT_SCHEMA - 1;
 
-/**
- * The statements that take a store at `storedVersion` back to what a pi-durable supporting up to `supportedVersion`
- * opens, in one transaction, or `undefined` when nothing needs to change. A store newer than this way back knows
- * is left for pi to refuse.
- */
 export function piWayBackStatements(storedVersion: number | undefined, supportedVersion: number): readonly string[] | undefined {
   if (storedVersion !== PI_PLAIN_TEXT_SCHEMA || supportedVersion !== JSON_LITERAL_SCHEMA) return undefined;
   return [

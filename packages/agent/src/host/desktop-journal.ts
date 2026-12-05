@@ -86,9 +86,7 @@ export type JournalReadRecord = {
 
 const AGENT_OPERATION = /^pia:/;
 
-/** How long after another computer's turns its context checkpoint may still be published (a compaction's summary). */
 const CHECKPOINT_PUBLISH_LAG_MS = 10 * 60_000;
-/** Minimum gap between repeat checkpoint polls when no new remote turns arrived since the last look. */
 const CHECKPOINT_RECHECK_MS = 60_000;
 const OPEN_TURN_CACHE_LIMIT = 256;
 
@@ -133,9 +131,7 @@ export type DesktopJournal = {
     appendId: string;
     records: Array<{ role: "user" | "assistant"; payloadJson: string }>;
   }): Promise<void>;
-  /** True once for a journal begun just now, while its chat may hold history from before it: that history goes in first. */
   takeFresh?(): boolean;
-  /** Only this computer writes this journal (a chat kept here): there is never anything to catch up on before a turn. */
   soleWriter?: true;
   relay?(message: RelayedMessage): Promise<void>;
 };
@@ -217,21 +213,10 @@ export type JournalMirror = {
   importNow(options?: { force?: boolean }): Promise<void>;
   remoteTurns(): PiRemoteTurn[];
   turnOpen(): boolean;
-  /** True while this mirror owns unfinished background work (relays, retries, open turns, or unpublished checkpoints). */
   hasPendingWork(): boolean;
-  /**
-   * A message Stella runs elsewhere for: this computer stopped its own run and sent the message on.
-   * Resolves true once it reached her there, false if it couldn't; undefined for a message it kept.
-   */
   handedOn(clientMsgId: string): Promise<boolean> | undefined;
-  /**
-   * Takes the newest checkpoint another computer published (its compaction or handoff) as this context's boundary,
-   * when other computers' turns came in since the last look. Run before a turn here, so a chat that moves to this
-   * computer starts from that boundary instead of everything since this computer's own last one.
-   */
   adoptCheckpoint(): Promise<boolean>;
   delivered(withinMs: number): Promise<boolean>;
-  /** What this computer's reply in the chat waits on now; devices show it on the open turn. */
   hold(hold: TurnHold | null): void;
   standing: Promise<boolean>;
   sync(): void;
@@ -328,11 +313,8 @@ export async function journalMirror(args: {
   report: (error: unknown) => void;
   onRemoteTurns?: (turns: PiRemoteTurn[]) => void;
   onUsageLimit?: (card: ClaudeUsageLimitCard, createdAtMs: number) => void;
-  /** The account signed in here (its owner id), null signed out: what the cloud's answers below are about. */
   account?: () => string | null;
-  /** The cloud answered for this chat under `account` (the one signed in when it was asked): true it has it, false not (404/410). */
   onAccount?: (inAccount: boolean, account: string | null) => void;
-  /** The user restored an earlier version of a view (on any device); Stella reads it in the conversation. */
   onViewRestore?: (card: ViewCard) => Promise<void>;
   safeguardInfo?: (blocked: AssistantMessage) => Promise<SafeguardBlockInfo> | SafeguardBlockInfo;
   onSafeguard?: (event: SafeguardEvent) => Promise<void>;
@@ -362,12 +344,6 @@ export async function journalMirror(args: {
   let activeRelays = 0;
   const unsent = new Map<string, { attempts: number; said: string }>();
   let unsentRetry: ReturnType<typeof setTimeout> | undefined;
-  /**
-   * When the server said this chat's conversation isn't there for the signed-in account (404/410): reads and turn
-   * begins stop asking until GONE_RECHECK_MS later (a sign-in to the account that has it makes the next look work),
-   * and new turns here stay on this computer.
-   */
-  // Kept per account: another sign-in here asks again at once.
   const accountNow = () => args.account?.() ?? null;
   let gone: { at: number; account: string | null } | undefined;
   let answeredFor: string | null | undefined;
@@ -526,12 +502,6 @@ export async function journalMirror(args: {
     }
   };
 
-  // Another computer's turns came in since this one last looked: it may have handed its context on, and its checkpoint
-  // is what keeps this computer's context as short as its own. That checkpoint can land a while after its turns (it is
-  // published once its summary is written), so a look that finds none soon after an import looks again on a later
-  // turn (throttled to CHECKPOINT_RECHECK_MS when no new remote turns arrived), until one comes far enough after the
-  // import that it would be in. Starts at 0 for shared journals so a chat opened here looks once; sole-writer chats
-  // never have another computer's checkpoint.
   let importedAt: number | undefined = journal.soleWriter ? undefined : 0;
   let lastCheckpointLookAt = -1;
   let lastImportedSeen = -1;
@@ -563,7 +533,6 @@ export async function journalMirror(args: {
     for (const id of synced.relayed ?? []) relayed.add(id);
     const start = await journalImportAfter(synced, journal.start);
     if (start.seed !== undefined) {
-      // Cold seed just called journal.start(); avoid an immediate duplicate start() call in adoptCheckpoint.
       lastCheckpointLookAt = Date.now();
       if (start.seed.checkpoint) {
         importedAt = undefined;
@@ -706,7 +675,6 @@ export async function journalMirror(args: {
         try {
           await importOnce();
         } catch (error) {
-          // The server's final word for this chat: nothing to take in, and asking again gets the same answer.
           if (!isConversationGone(error)) throw error;
           noteGone(error, account);
           return;
@@ -729,7 +697,6 @@ export async function journalMirror(args: {
       return Number.isSafeInteger(entryId) ? [entryId as EntryId] : [];
     });
 
-  /** A finish this computer's own journal couldn't write yet: tried again, later each time. */
   let finishRetries = 0;
   let finishRetry: ReturnType<typeof setTimeout> | undefined;
   const retryFinish = () => {
@@ -767,7 +734,6 @@ export async function journalMirror(args: {
     checkpointRetry.unref?.();
   };
 
-  /** Writes a held turn's answer and end to the journal; false while that couldn't happen yet. */
   const finishTurn = async (localTurnId: string): Promise<boolean> => {
     const open = known.get(localTurnId);
     if (open?.s !== "held" || open.holder !== holder) return true;
@@ -825,9 +791,6 @@ export async function journalMirror(args: {
     } catch (error) {
       report(error);
       if (journal.soleWriter) {
-        // This computer's own journal: nothing refuses a finish, so this was a write that failed
-        // (a full disk, say). The turn stays held with its entries, which is everything the finish
-        // needs: it is written again later, or after a restart, rather than given up as lost.
         retryFinish();
         return false;
       }
@@ -884,7 +847,6 @@ export async function journalMirror(args: {
       return "refused";
     }
     const journaled = piJournalUserMessage(user as PiUserMessage);
-    // No shortcut on a "gone" chat here: this turn may be another account's, whose begin waits for that account.
     const account = accountNow();
     try {
       const ack = await journal.begin({
@@ -934,7 +896,6 @@ export async function journalMirror(args: {
           record = await args.readBrain();
           break;
         } catch (error) {
-          // Not there for this account: no other computer holds it either, and the held turn's begin says so next.
           if (isConversationGone(error)) {
             noteGone(error);
             break;
@@ -976,8 +937,6 @@ export async function journalMirror(args: {
     const state = await doc();
     remember(mirrorTurnsOf(state));
     await settleEnding();
-    // A turn left beginning by an earlier run is begun again under its own id; before its id was kept, the id came
-    // from the turn itself, and one under another id is never begun again, so it ends here instead of staying open.
     const syncId = state.syncId ?? beginningSyncId(mirrorTurnsOf(state)) ?? randomUUID();
     const orphans = mirrorTurnsOf(state).filter(
       (turn) => turn.s === "beginning" && !turn.localTurnId.startsWith(`pi:${syncId}:`),
@@ -1024,7 +983,6 @@ export async function journalMirror(args: {
             } else if (startsJournalTurn(entry)) {
               if (open) {
                 if (events.length > 0) await apply(events.splice(0));
-                // The turn before goes into the journal whole before the next one starts after it.
                 if (!(await finishTurn(open.localTurnId))) {
                   if (persistedSyncId !== syncId || persistedMirrored !== mirrored) {
                     await apply([], (current) => {
@@ -1045,7 +1003,6 @@ export async function journalMirror(args: {
                 : localTurnId;
               const typed = journaled.hidden ? undefined : relayedMessage(relayId, message as PiUserMessage);
               await apply([[localTurnId, { e: "begin" }]], (current) => {
-                // The id this turn is begun under: one interrupted by a restart is begun again under the same id.
                 current.syncId = syncId;
               });
               persistedSyncId = syncId;

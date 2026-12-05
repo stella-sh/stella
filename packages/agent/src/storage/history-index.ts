@@ -1,13 +1,3 @@
-/**
- * One rebuildable index per thread. A short read on an unindexed thread needs only its durable
- * message range and the IDs removed by safeguards. Indexed queries catch up before answering.
- * `history_terms` holds each record's search stems as one `ascii` token each, so a phrase query finds exactly the
- * records `searchHistoryRecords` would match, and `history_records` keeps the token counts its ranking needs.
- *
- * All SQLite/FTS5 indexing and search work runs on a dedicated unref'd worker thread with an LRU
- * cache of open index handles, in-memory corpus totals, and `fts5vocab` top-K ranking across both
- * single-term and multi-term/phrase queries so the main runtime loop stays unstalled.
- */
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { link, mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
@@ -41,7 +31,6 @@ const SWEEP_EVERY_MS = 24 * 60 * 60_000;
 const UTIMES_THROTTLE_MS = 60_000;
 const MAX_OPEN_INDEXES = 16;
 const IDLE_INDEX_CLOSE_MS = 60_000;
-/** Holds the place of a word that normalizes to nothing; no search stem can equal it. */
 const EMPTY_STEM = "";
 
 const SCHEMA = [
@@ -824,8 +813,6 @@ const getIndexWorker = (): HistoryIndexWorkerClient | null => {
   return sharedWorker;
 };
 
-// --- Synchronous fallback (used only when worker threads are unavailable) ---
-
 const openIndexSync = (file: string, privateBuild = false): Database => {
   const db = new Database(file, { create: true });
   try {
@@ -1001,8 +988,6 @@ const linkUnavailable = (error: unknown): boolean =>
   error instanceof Error &&
   ["EPERM", "EACCES", "EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EINVAL"].includes((error as NodeJS.ErrnoException).code ?? "");
 
-/** A first build is private: no WAL checkpoints, no shared write lock across page reads. Publish a closed,
- * fsynced database without replacing anyone else's. A crash can only leave an unused file for the sweep. */
 const buildFirstIndex = async (
   file: string,
   entriesAfter: HistoryEntriesAfter,
@@ -1012,7 +997,6 @@ const buildFirstIndex = async (
   const probe = `${stage}.probe.sqlite`;
   const fd = await open(stage, "wx+", 0o600);
   try {
-    // Filesystems without hard links take the ordinary WAL path *before* doing any indexing work.
     try {
       await link(stage, probe);
     } catch (error) {
@@ -1023,7 +1007,6 @@ const buildFirstIndex = async (
     if (worker) {
       await worker.request<void>({ op: "stageOpen", stage });
       try {
-        // Double-buffer: overlap fetching page N+1 from pi-durable with indexing page N in the worker.
         let after = 0;
         let inFlight: Promise<void> = Promise.resolve();
         for (;;) {
@@ -1072,7 +1055,6 @@ const buildFirstIndex = async (
   }
 };
 
-/** Brings the worker-cached index up to the thread's last entry. */
 const catchUpWorker = async (
   worker: HistoryIndexWorkerClient,
   file: string,
@@ -1132,7 +1114,6 @@ const catchUpSync = async (file: string, entriesAfter: HistoryEntriesAfter): Pro
   }
 };
 
-/** Only exclusion IDs, never message bodies. Dropped when its store closes or search builds the real index. */
 type ReadGuard = { through: number; removed: Set<number> };
 const MAX_GUARD_THREADS = 256;
 const MAX_GUARD_TARGETS = 4096;
@@ -1145,7 +1126,7 @@ const readWithoutIndex = async (
   to: number,
 ): Promise<{ records: OwnHistoryRow[]; complete: boolean } | undefined> => {
   let guard = guards.get(file);
-  guards.delete(file); // Don't retain a partial scan on cancellation, reset or overflow.
+  guards.delete(file);
   let page = await entriesAfter(guard?.through ? guard.through - 1 : 0);
   if (guard && guard.through > 0 && Number(page.entries[0]?.id) !== guard.through) {
     guard = undefined;
@@ -1165,7 +1146,6 @@ const readWithoutIndex = async (
   }
   if (guards.size >= MAX_GUARD_THREADS) guards.delete(guards.keys().next().value!);
   guards.set(file, guard);
-  // Restrict the range to the same visible tail whose safeguard entries were scanned.
   const records: OwnHistoryRow[] = [];
   const through = Math.min(to, guard.through);
   let after = Math.max(0, from - 1);
@@ -1183,7 +1163,6 @@ const readWithoutIndex = async (
 };
 
 export type HistoryIndexes = {
-  /** The index of the threads stored in one conversation store, named by that store's file name. */
   forStore(storeFile: string): OwnHistoryIndex;
 };
 
@@ -1227,7 +1206,6 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
     file: string,
     args: Record<string, unknown>,
   ): Promise<unknown> => {
-    // Validate arguments synchronously via answerOwnHistoryWith so error messages stay identical.
     let action: Promise<unknown> | undefined;
     const syncResult = answerOwnHistoryWith(
       {
@@ -1268,7 +1246,6 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
   const answer = async (file: string, entriesAfter: HistoryEntriesAfter, args: Record<string, unknown>, source: object) => {
     const exists = await Bun.file(file).exists();
     const { fromSeq: from, toSeq: to } = args;
-    // This many distinct IDs cannot overflow the public read limit, even before filtering.
     if (
       !exists && args.op === "read" && typeof from === "number" && typeof to === "number" &&
       Number.isSafeInteger(from) && Number.isSafeInteger(to) && to >= from && to - from < OWN_READ_RECORDS_MAX

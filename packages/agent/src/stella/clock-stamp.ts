@@ -3,12 +3,10 @@ import type { Message } from "@earendil-works/pi-ai";
 import type { Conversation, Cursor, EntryId } from "@earendil-works/pi-durable";
 import { formatDateTimeReminder, wrapSystemReminder } from "@stella/contracts/message-timestamp";
 
-/** A message that starts Stella's turn carries the date and time when none did in this long. */
 export const CLOCK_STAMP_GAP_MS = 5 * 60_000;
 
 const INITIAL_PAGE = 8;
 const PAGE = 50;
-// `<current-time>` is the cloud's earlier form, still in older conversations.
 const STAMP_RE = /Current date and time: |<current-time>/;
 
 const carriesStamp = (message: Message): boolean =>
@@ -27,7 +25,6 @@ type ClockStampTail = {
 
 const tailByConversation = new WeakMap<Conversation, ClockStampTail>();
 
-/** The hidden date-and-time line for a message `root` takes in at `now`, or undefined when one went in less than five minutes ago. */
 export async function clockStamp(
   root: Conversation,
   now: number,

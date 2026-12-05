@@ -6,11 +6,6 @@ export const abortError = (signal: AbortSignal): Error => {
   );
 };
 
-/**
- * Races an async credential lookup against a turn's AbortSignal so a runtime shutdown/close
- * unwinds parked host-handler RPCs immediately (letting pi-durable pause and resume the task)
- * instead of hanging until the quit timeout or turning into a failed model turn.
- */
 export const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
   if (!signal) return promise;
   if (signal.aborted) {

@@ -1,7 +1,3 @@
-/**
- * The two ends of a move as its notes name them: where it came from, and where it runs now ("on <computer>" or "in
- * Stella's cloud"). Two computers with the same name are told apart by their device ids.
- */
 export const moveEnds = (
   from: { name: string; deviceId?: string },
   to: { name: string; deviceId: string },
@@ -15,11 +11,8 @@ export const moveEnds = (
 
 export const relocatedAgentBrief = (moved: {
   from: string;
-  /** `from` in later mentions, without the device id the first one may carry. */
   fromName?: string;
-  /** Where it runs now, as a phrase: "on <computer>" or "in Stella's cloud". */
   where: string;
-  /** Who asked for the move: Stella, or the agent that started it (its name and thread id). */
   by?: { label: string; threadId: string };
   why: string;
   entries: number;

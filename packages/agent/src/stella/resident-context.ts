@@ -34,14 +34,11 @@ export const RESIDENT_SECTION_KEYS: ReadonlySet<string> = new Set([
   "email",
   "emotes",
   "response-language",
-  // The conversation board's section, gone since the board was removed: kept so stored turns from
-  // before still read as resident context, and its removal shows once as "No longer applies".
   "conversation-board",
 ]);
 
 export const ENGINE_MODEL_SECTION = "engine-model";
 
-/** The agent prompt itself (orchestrator.md / general.md, rendered): the system prompt the model reads. */
 export const SYSTEM_PROMPT_SECTION = "preamble";
 
 export type RunsOn = { engine: "Stella" | "Claude Code" | "Google Antigravity"; model: string; reasoning?: string };
@@ -55,18 +52,9 @@ export const engineModelText = (run: RunsOn): string => `You run on ${describeRu
 
 export const BUILT_IN_MODEL_SECTION = "built-in-model";
 
-/** Stella's own hosted model (the `stella/…` aliases), as opposed to one reached through Stella's gateway. */
 export const isBuiltInStellaModel = (provider: string, modelId: string): boolean =>
   provider === STELLA_PROVIDER_ID && (parseStellaModelId(modelId)?.alias ?? modelId).startsWith("stella/");
 
-/**
- * Said to every conversation on a built-in Stella model, whatever the user's
- * plan: the gateway picks the actual model per plan (Free and paid resolve to
- * different upstreams, and near a limit a paid chat can move to a lighter
- * one), and the prompt can't see that choice. So it names neither the
- * upstream model nor the plan; a paid user must not be told they are on a
- * free model.
- */
 export const BUILT_IN_MODEL_TEXT = [
   "This conversation runs on Stella's built-in AI, which Stella chooses for the user's plan. It does everyday and concrete work well: downloads, files, conversions, and setups with known steps and tools.",
   "Claude, ChatGPT and Gemini do better at open-ended technical work: research where the facts are recent or murky, long debugging, reverse engineering, game ports and mods, emulator and sideloading chains.",
@@ -165,7 +153,6 @@ const PATCH_LEAD = (name: string) =>
 const partName = (key: string, text: string): string =>
   key === SYSTEM_PROMPT_SECTION ? "your system prompt" : (text.match(/<startup_doc path="([^"]+)">/)?.[1] ?? `<${key}>`);
 
-/** A whole part as a change note shows it: the system prompt has no tag of its own, so it gets one. */
 const wholePart = (key: string, text: string): string =>
   key === SYSTEM_PROMPT_SECTION ? `<system-prompt>\n${text}\n</system-prompt>` : text;
 
@@ -348,15 +335,10 @@ const residentStateSnapshots = new WeakMap<Message, StateSnapshot>();
 const residentOrder = [...RESIDENT_SECTION_KEYS];
 const residentOrderIndex = new Map<string, number>(residentOrder.map((key, idx) => [key, idx]));
 
-/** `seen` holds every part as the model now has it; `base` the instruction parts the system prompt still carries. */
 const recordState = (message: Message, seen: ReadonlyMap<string, string>, base: ReadonlyMap<string, string>) => {
   residentStateSnapshots.set(message, { seen: new Map(seen), base });
 };
 
-/**
- * The context as of `messages` in one piece, for a session that starts over from it: the resident parts whole, and
- * the instruction parts changed since the system prompt's baseline as their change, since that prompt still leads.
- */
 export const residentContextAsOf = (messages: readonly Message[]): string | undefined => {
   const last = messages.findLast((message) => residentContextKind(message) !== undefined);
   if (last === undefined) return undefined;
@@ -435,7 +417,6 @@ export const withResidentContext = (messages: readonly Message[]): readonly Mess
   const out: Message[] = canResume ? existing.cpOut.slice() : [];
   const residentMessages = new Set<Message>();
   const seen = canResume ? new Map(existing.seen) : new Map<string, string>();
-  // Instruction parts as the system prompt carries them; replaced whole, never changed in place.
   let base: ReadonlyMap<string, string> = canResume ? existing.base : new Map();
   const pending = canResume ? new Map(existing.pending) : new Map<string, string | null>();
   let pendingTimestamp = canResume ? existing.pendingTimestamp : 0;
@@ -550,7 +531,6 @@ export const withResidentContext = (messages: readonly Message[]): readonly Mess
       continue;
     }
     changed = true;
-    // After the baseline an instruction change goes as a change note too; the system prompt keeps its wording.
     const staticSections = baselineSeen ? [] : instructions;
     const { sections: _sections, ...rest } = message;
     const system: SystemMessage =
@@ -574,8 +554,6 @@ export const withResidentContext = (messages: readonly Message[]): readonly Mess
     }
     let at = 0;
     while (at < out.length && out[at]!.role === "system") at += 1;
-    // A baseline written after kept history (a handoff keeps the steps after its cutoff) goes in front of them, inside
-    // the output the checkpoint covers: that checkpoint no longer matches its input, so the next call starts over.
     if (at < safeOutLen) {
       safeInputLen = 0;
       safeOutLen = 0;

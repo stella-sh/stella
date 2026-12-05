@@ -74,18 +74,12 @@ type HomeFolders = { readonly home: string; readonly stellaHome: string };
 
 const trimSeparators = (dir: string): string => dir.replace(/[\\/]+$/u, "");
 
-/** Whether Stella's folder is `<home>/.stella`, the folder a shell or Claude Code reaches as `~/.stella`. */
 const stellaHomeUnderHome = (folders: HomeFolders): boolean => {
   const home = trimSeparators(folders.home);
   const stellaHome = trimSeparators(folders.stellaHome);
   return stellaHome === `${home}/.stella` || stellaHome === `${home}\\.stella`;
 };
 
-/**
- * Prompts name Stella's files as `~/.stella/...`. When Stella's folder is elsewhere (an isolated
- * copy, a custom data folder) every tool would expand that `~` to the real home, so the prompt
- * names the folder itself instead.
- */
 const stellaHomePaths = (folders: HomeFolders | undefined): ((text: string) => string) => {
   if (!folders || stellaHomeUnderHome(folders)) return (text) => text;
   const stellaHome = trimSeparators(folders.stellaHome);

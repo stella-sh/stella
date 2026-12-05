@@ -102,16 +102,11 @@ export type OpenStellaHarness = {
       thinkingLevel?: ModelThinkingLevel;
       catchUp?: boolean;
       lineage?: AgentLineage;
-      /** A model as spawn_agent names one, chosen as spawn_agent's is. */
       requestedModel?: string;
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }>;
   markCatchUp(threadId: string, context: Context): Promise<void>;
-  /**
-   * `stopKey` names this stop: every stop it sends on is named from it, so a stop asked again sends the same ones.
-   * `hostedConversationId`, as for messageAgent, stops the thread in that conversation here.
-   */
   stopAgent(threadId: string, context: Context, stopKey?: string, hostedConversationId?: number): Promise<AgentSubtreeStop | undefined>;
   agentStanding(
     threadId: string,
@@ -131,10 +126,6 @@ export type OpenStellaHarness = {
   >;
   recheckWaiting(threadId: string, context: Context, hostedConversationId?: number): Promise<"told" | "live" | "unknown" | "not_waiting">;
   agentRecords(context: Context): Promise<StellaAgentRecord[]>;
-  /**
-   * A `history` query of `caller` (an agent's thread_id, or undefined for Stella) beyond its own thread: `op: "threads"`,
-   * or any query with `thread`. `own` answers a query over one conversation of this store.
-   */
   threadHistory(
     caller: string | undefined,
     args: Record<string, unknown>,
@@ -152,14 +143,12 @@ export type OpenStellaHarness = {
       reportFrom?: string;
       note?: true;
       wake?: true;
-      /** The conversation here of an agent thread this conversation's record shows running elsewhere. */
       hostedConversationId?: number;
     },
     context: Context,
   ): Promise<void>;
   runPlacedAgent(args: PlacedAgentRun, context: Context): Promise<PlacedAgentResult>;
   steerPlacedAgent(args: { key: string; agentKey: string; message: string }, context: Context): Promise<boolean>;
-  /** Clears the wait left on tasks that had already finished; returns them so the cloud's record can follow. */
   settleFinishedWaits(context: Context): Promise<Array<{ threadId: string; attempt: number; parentThreadId?: string }>>;
 };
 

@@ -1,4 +1,3 @@
-/** The GenAI request and response shapes Stella and pi-ai touch; other fields pass through untyped. */
 type Open = { [key: string]: any };
 
 export type Blob = { data?: string; mimeType?: string; displayName?: string };

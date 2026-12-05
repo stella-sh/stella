@@ -41,7 +41,6 @@ export const removedHistoryTargets = (entry: EntryRecord): readonly number[] | u
   return data?.state === "removed" ? data.targets : undefined;
 };
 
-/** What one entry adds to a thread's history: a message row, and/or earlier rows a safeguard removed. */
 export const historyEntryEffect = (entry: EntryRecord): { row?: OwnHistoryRow; removes?: readonly number[] } => {
   const removes = removedHistoryTargets(entry);
   const role = ROLE_OF[entry.kind];
@@ -60,15 +59,12 @@ export const historyEntryEffect = (entry: EntryRecord): { row?: OwnHistoryRow; r
   return { ...(row ? { row } : {}), ...(removes ? { removes } : {}) };
 };
 
-/** One page of visible entries in (after, through], oldest first; `done` once no more are in range. */
 export type HistoryEntriesAfter = (after: number, through?: number) => Promise<{ entries: readonly EntryRecord[]; done: boolean }>;
 
-/** Answers a history query for a thread from an index it keeps up to date through `entriesAfter`. */
 export type OwnHistoryIndex = (
   conversationId: ConversationId,
   entriesAfter: HistoryEntriesAfter,
   args: Record<string, unknown>,
-  /** Stable only for the lifetime of this open source store. */
   source: object,
 ) => Promise<unknown>;
 
@@ -111,7 +107,6 @@ const threadRows = async (
   }
 };
 
-/** A history query over one conversation of this store: an index answers it when given, else its rows are read. */
 export const conversationHistoryQuery = async (
   harness: Harness,
   conversationId: ConversationId,

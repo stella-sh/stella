@@ -200,12 +200,6 @@ type ThreadError = { name?: string; message: string; code?: unknown; errno?: unk
 
 type ThreadReply = { id: number; value?: unknown; error?: ThreadError };
 
-/**
- * A shared database worker thread hosting multiple open conversation databases keyed by `dbId`.
- * Each `dbId` has its own SQLite connection, pragmas and statement LRU cache. Requests are
- * answered in strict FIFO arrival order; WAL checkpoint fsyncs are offloaded to the dedicated
- * WAL checkpoint thread so commits on one database never head-of-line block another.
- */
 const THREAD_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { Database } = require("bun:sqlite");
@@ -307,7 +301,6 @@ const threadError = (error: ThreadError): Error => {
 
 let nextDbId = 1;
 
-/** One pooled SQLite worker thread hosting one or more open conversation databases. */
 class DatabaseWorker {
   private readonly worker: Worker;
   private readonly waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
@@ -328,7 +321,6 @@ class DatabaseWorker {
         cacheSize: STATEMENT_CACHE_SIZE,
       },
     });
-    // The thread keeps the process alive only while it owes an answer, as a database on this thread would.
     this.worker.unref();
     this.worker.on("message", (reply: ThreadReply) => {
       const waiter = this.waiting.get(reply.id);
@@ -425,7 +417,6 @@ function removeFromPool(target: DatabaseWorker): void {
 }
 
 function reclaimIdleWorker(idle: DatabaseWorker): void {
-  // Keep at most one warm idle worker briefly for fast cold reopen; terminate excess idle workers immediately.
   if (workerPool.length > 1) {
     removeFromPool(idle);
     void idle.terminate();
@@ -440,11 +431,9 @@ function reclaimIdleWorker(idle: DatabaseWorker): void {
 }
 
 function acquirePoolWorker(dbId: number, onStopped: (worker: DatabaseWorker) => void): DatabaseWorker {
-  // Prune any dead workers first.
   for (let i = workerPool.length - 1; i >= 0; i--) {
     if (!workerPool[i]!.alive) workerPool.splice(i, 1);
   }
-  // Prefer an already-idle worker (load === 0) first.
   let chosen: DatabaseWorker | undefined;
   for (const candidate of workerPool) {
     if (candidate.load === 0) {
@@ -504,11 +493,6 @@ type PipelinedItem =
   | { kind: "single"; start: () => void }
   | { kind: "exclusive"; start: () => Promise<void> };
 
-/**
- * Preserves strict call-order isolation around exclusive scopes (`transaction`, `open`, `close`)
- * while pipelining consecutive single-shot database requests onto the worker's FIFO queue
- * without waiting a full round trip between each queued read/write.
- */
 class PipelinedQueue {
   private exclusiveActive = false;
   private readonly queue: PipelinedItem[] = [];
@@ -570,13 +554,6 @@ class PipelinedQueue {
   }
 }
 
-/**
- * A conversation database on a pooled worker thread. Requests go to the thread in call order;
- * a transaction holds back other work (as `SqliteDatabase` requires), while queued single-shot
- * ops pipeline onto the worker's FIFO queue as soon as the transaction releases. If the worker
- * dies, its open transaction is gone with its connection, owed calls fail, and the next call
- * opens on a healthy pooled worker.
- */
 export class BunSqliteThreadDatabase implements SqliteDatabase {
   private readonly access = new PipelinedQueue();
   private readonly dbId = nextDbId++;
@@ -587,7 +564,6 @@ export class BunSqliteThreadDatabase implements SqliteDatabase {
 
   constructor(private readonly path: string) {}
 
-  /** The live worker, opening the database on a pooled worker when there is none. */
   private live(): Promise<DatabaseWorker> {
     if (this.closed) return Promise.reject(new Error("SQLite database is closed"));
     if (this.thread?.alive && this.opened) return this.opened;
@@ -600,14 +576,12 @@ export class BunSqliteThreadDatabase implements SqliteDatabase {
       this.walCheckpoints = undefined;
     });
     this.thread = thread;
-    // Check if the shared WAL checkpoint thread is available so COMMITs never fsync on this worker.
     let initialAutoCheckpoint = WAL_AUTO_CHECKPOINT_PAGES;
     const checkpoints = checkpointWalOffThread(this.path, (frames) => {
       if (frames === 0) {
         initialAutoCheckpoint = 0;
         return;
       }
-      // Restore SQLite's own auto-checkpoint if the background checkpoint thread dies.
       if (!this.closed && this.thread === thread && thread.alive) {
         void thread.request(this.dbId, "exec", { sql: `PRAGMA wal_autocheckpoint = ${frames}` }).catch(ignore);
       }
@@ -631,7 +605,6 @@ export class BunSqliteThreadDatabase implements SqliteDatabase {
     return opened;
   }
 
-  /** Opens the database (pragmas included), so a database that can't open fails here. */
   open(): Promise<void> {
     return this.access.runExclusive(() => this.live().then(ignore));
   }
@@ -640,7 +613,6 @@ export class BunSqliteThreadDatabase implements SqliteDatabase {
     return this.access.runSingle(() => {
       if (this.closed) return Promise.reject(new Error("SQLite database is closed"));
       if (this.thread?.alive && this.opened) {
-        // Fast synchronous post when the database is already open and ready.
         const current = this.thread;
         if (this.openedReady) return current.request<T>(this.dbId, op, { sql, params });
       }
@@ -686,7 +658,6 @@ export class BunSqliteThreadDatabase implements SqliteDatabase {
         return result;
       } catch (error) {
         scope.active = false;
-        // A thread that died took its connection, and with it the transaction.
         if (!thread.alive) {
           this.openedReady = false;
           throw error;
@@ -747,17 +718,11 @@ export async function openBunSqliteDatabase(path: string): Promise<SqliteDatabas
     await adapter.open();
     return adapter;
   } catch {
-    // No thread could open it: open it on this thread, as before, which also throws the
-    // database's own error when the file is the problem.
     await adapter.close().catch(ignore);
     return openInThread(path);
   }
 }
 
-/**
- * Open a conversation database for pi-durable, as its only writer (`writer-lock.ts`): the lock is taken before
- * anything reads or migrates the file and let go once the database is closed.
- */
 export async function openBunSqliteStorage(path: string): Promise<SqliteStorage> {
   if (path !== ":memory:") await mkdir(dirname(path), { recursive: true });
   const release = path === ":memory:" ? ignore : await takeWriterLock(path);

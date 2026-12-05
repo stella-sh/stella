@@ -40,7 +40,6 @@ const cloneFile = async (from: string, to: string): Promise<void> => {
   await rename(partial, to);
 };
 
-/** Take a store pi-durable 1.8 upgraded back to what this build's pi-durable opens (`pi-way-back.ts`), before it opens it. */
 export async function stepBackPiSchema(path: string): Promise<"stepped-back" | "none"> {
   if (piWayBackStatements(PI_PLAIN_TEXT_SCHEMA, CURRENT_SQLITE_SCHEMA_VERSION) === undefined) return "none";
   if (path === ":memory:" || !(await exists(path))) return "none";

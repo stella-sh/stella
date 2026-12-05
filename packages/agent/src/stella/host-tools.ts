@@ -31,7 +31,6 @@ const WITHHELD_BY_PROVIDER: Readonly<Record<string, readonly string[]>> = {
   [CHATGPT_PROVIDER_ID]: ["web"],
 };
 
-/** Tools that only mean something while the conversation runs on Stella's own models. */
 const STELLA_MODEL_ONLY_TOOLS: ReadonlySet<string> = new Set(["connect_plan"]);
 
 export const STELLA_ORCHESTRATOR_TOOLS = "stella-tools-orchestrator";
@@ -73,7 +72,6 @@ export type StellaToolCall = {
   threadId?: string;
   cwd?: string;
   withheld?: readonly string[];
-  /** A code-mode worker's `code` call: the agent tools its cells reach (`tools.spawn_agent`, ...), with their schemas. */
   agentTools?: readonly CodeAgentToolSpec[];
 };
 
@@ -86,9 +84,7 @@ export type StellaToolOutcome = {
 export interface StellaToolHost {
   specs(role: StellaToolRole): readonly StellaToolSpec[];
   readsImages?: boolean;
-  /** `onHeld` is told while the call waits on the user or a held media call inside it. */
   run(call: StellaToolCall, context: Context, onHeld?: (held: boolean) => void): Promise<StellaToolOutcome>;
-  /** Keeps what a task is doing (its line and actions) where its chat's devices see it. Fire and forget. */
   trace?(threadId: string, update: TraceUpdate): void;
 }
 
@@ -157,8 +153,6 @@ type ToolSchema = ToolRegistration["parameters"];
 const providerSchema = (
   spec: StellaToolSpec,
 ): Pick<ToolRegistration, "parameters" | "prepareArguments"> => {
-  // The tool's own repair of arguments models commonly get wrong (Bash's `command` for `cmd`),
-  // run before the call is checked against its schema.
   const repair = getToolArgumentPreparer(spec.name);
   if (!needsProviderToolSchemaNormalization(spec.parameters)) {
     return {
@@ -179,10 +173,6 @@ const meterStarts = new Map<string, { at: number; calls: number }>();
 const compact = (tokens: number): string =>
   tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : tokens >= 1_000 ? `${Math.round(tokens / 1_000)}k` : String(tokens);
 
-/**
- * A code-mode worker's meter: one line after a Stella tool's result (never in the cached prefix) with this task's
- * calls, elapsed time and spend so far.
- */
 const workerMeter = async (
   api: Parameters<ToolRegistration["execute"]>[1],
   context: Context,
@@ -207,18 +197,12 @@ const workerMeter = async (
   return `[meter · call ${start.calls} · ${elapsed} · in ${compact(fresh + cached)} (${compact(cached)} cached) · out ${compact(output)}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}]`;
 };
 
-/**
- * The agent tools a code-mode worker's cells reach, as its agent resolves them now (spawn_agent and stop_agent are gone
- * at the nesting limit, switch_to where nothing can move it). They run through this harness, not the tool host, so the
- * host's `tools.$describe` and `tools.$search` know them only from this list.
- */
 const codeAgentToolSpecs = async (api: Parameters<ToolRegistration["execute"]>[1], context: Context): Promise<CodeAgentToolSpec[]> =>
   (await api.agent(context)).callable
     .filter((tool) => CODE_AGENT_TOOLS.includes(tool.name))
     .map((tool) => ({
       name: tool.name,
       description: tool.description,
-      // A plain JSON copy: the schema crosses into the code runtime, and on the cloud into the workspace container.
       parameters: JSON.parse(JSON.stringify(tool.parameters ?? {})) as Record<string, unknown>,
     }));
 
@@ -242,7 +226,6 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
     const codeMode = workerCodeMode(role);
     const agentTools =
       codeMode && spec.name === STELLA_CODE_TOOL_NAME ? await codeAgentToolSpecs(api, context).catch(() => undefined) : undefined;
-    // A code-mode worker on a CLI engine runs with no built-ins, so it has no native search: Stella's own `web` stands in.
     const nativeOff = codeMode && (provider === CLAUDE_CODE_PROVIDER_ID || provider === ANTIGRAVITY_CLI_PROVIDER_ID);
     const withheld = provider && !nativeOff ? WITHHELD_BY_PROVIDER[provider] : undefined;
     // pi-durable cancels a call's context when the call ends. Work a tool
@@ -275,7 +258,6 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       holdTold = holdTold.then(() => api.details(details, context)).catch(() => undefined);
     };
     let outcome: StellaToolOutcome;
-    // Code mode: the agent tools a cell calls (`tools.spawn_agent(...)`) run as nested calls of this code call.
     const releaseBridge =
       codeMode && spec.name === STELLA_CODE_TOOL_NAME && agent?.threadId
         ? registerCodeAgentToolBridge({ threadId: agent.threadId, callId: api.callId }, async (name, nestedArgs) => {
@@ -284,7 +266,6 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
             const value = nested.structuredOutput;
             const shown = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
             if (nested.isError) {
-              // A refusal (a thrown error) leaves no output, only its error diagnostic: that is the reason the cell gets.
               const reasons = nested.diagnostics.filter((note) => note.severity === "error").map((note) => note.message);
               const text = [...new Set([shown, ...reasons].map((part) => part.trim()).filter(Boolean))].join("\n");
               const notes = nested.diagnostics.map((note) => note.message.trim()).filter(Boolean).join("\n");
@@ -357,13 +338,8 @@ const imageRead = (host: StellaToolHost): Wrap =>
     return wrapped;
   });
 
-/** Tracers of the tasks this host ran lately, by thread; the oldest go past this many. */
 const MAX_TRACERS = 200;
 
-/**
- * Each task's model responses become its activity line and trace (`@stella/contracts/task-line`):
- * read off what the model wrote and called, after the response, never as a call of the task's own.
- */
 const taskTrace = (host: StellaToolHost): HookRegistration => {
   const tracers = new Map<string, TaskTracer>();
   const tracerOf = (threadId: string, send: (update: TraceUpdate) => void): TaskTracer => {

@@ -114,7 +114,6 @@ export function createTurnLimits(options: TurnLimitsOptions, report: (error: unk
   const stream = (models: Models, args: StreamArgs) => {
     const [model, transcript, streamOptions] = args;
     const sessionId = streamOptions?.sessionId;
-    // A background handoff's notes request runs beside the turn, which the watchdog guards; it has a deadline of its own.
     if (!sessionId || sessionId !== rootSession || isBackgroundHandoffRequest(transcript.messages)) return models.streamSimple(...args);
     const out = createAssistantMessageEventStream();
     const controller = new AbortController();

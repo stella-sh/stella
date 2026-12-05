@@ -98,7 +98,6 @@ export class SSEDecoder {
     return null;
   }
 
-  /** An event the stream ended inside of, without its closing blank line. */
   flush(): ServerSentEvent | null {
     return this.decode("");
   }

@@ -244,7 +244,6 @@ export class BaseAnthropic extends StainlessClient {
     }
   }
 
-  /** Whether a client with no explicit auth should look for local credential files. Stella's never does. */
   _shouldResolveDefaultCredentials(): boolean {
     return true;
   }

@@ -107,12 +107,6 @@ const PRESENCE_FIRST_READ_MS = 1_500;
 
 let presenceWatch: { key: string; client: BackendClient; latest?: UserPresence | null; first: Promise<void> } | undefined;
 
-/**
- * Where the user last used Stella on any of their devices (`presence.get`), for the facts a turn the
- * user didn't start carries. Watched live on one socket, so a turn reads the newest without a request;
- * undefined while signed out or before the account answered. One watch per backend and account, so
- * a different account signing in never reads the last one's presence.
- */
 export function desktopPresenceSource(
   auth: () => { baseUrl: string; authToken: string } | null,
   account?: () => string | null,
@@ -157,7 +151,6 @@ export type DesktopSourcesOptions = {
   locale?: () => Promise<string | undefined>;
   cloudStored?: boolean;
   executionContext?: () => Promise<ExecutionContextSnapshot | undefined>;
-  /** Where this chat's turns ran before this computer and why, after a move (`piBrainArrival`). */
   placement?: () => Promise<string | undefined>;
   signedIn?: () => boolean;
 };

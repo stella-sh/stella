@@ -13,7 +13,6 @@ const MLDEV_ONLY = (name: string) =>
 const VERTEX_ONLY = (name: string) =>
   `${name} parameter is only supported in Gemini Developer API mode, not in Gemini Enterprise Agent Platform mode.`;
 
-/** setValueByPath for plain key paths: an existing object merges, an empty or equal value is a no-op. */
 const setValue = (target: Obj, keys: readonly string[], value: unknown) => {
   let data = target;
   for (const key of keys.slice(0, -1)) {
@@ -63,7 +62,6 @@ const mldevOnly = (...names: string[]): Rule[] => names.map((from) => ({ from, r
 const vertexOnly = (...names: string[]): Rule[] => names.map((from) => ({ from, reject: MLDEV_ONLY }));
 const passItems = (item: unknown) => item;
 
-// Schema transformers (tSchema and the tTool parameter rewrite).
 const SCHEMA_TYPES = new Set(["TYPE_UNSPECIFIED", "STRING", "NUMBER", "INTEGER", "BOOLEAN", "ARRAY", "OBJECT", "NULL"]);
 const schemaType = (value: string) => (SCHEMA_TYPES.has(value.toUpperCase()) ? value.toUpperCase() : "TYPE_UNSPECIFIED");
 
@@ -153,7 +151,6 @@ const tSpeechConfig = (config: unknown): Obj => {
   throw new Error(`Unsupported speechConfig type: ${typeof config}`);
 };
 
-// Content transformers (tContent, tContents, tParts, tPart).
 const isContent = (value: unknown) =>
   value !== null && value !== undefined && typeof value === "object" && "parts" in value && Array.isArray((value as Obj).parts);
 const isFunctionPart = (value: unknown) =>
@@ -244,7 +241,6 @@ const tCachedContentName = (context: ConverterContext, name: unknown): string =>
   return appendPrefix ? `${prefix}/${name}` : name;
 };
 
-// Request converters.
 const PART_TAIL = keep("videoMetadata");
 const PART_METADATA = keep("mediaProcessing", "speechMetadata", "documentMetadata", "spreadsheetMetadata", "audioMetadata");
 
@@ -408,7 +404,6 @@ const configRules = (context: ConverterContext, backend: Backend): Rule[] => {
   ];
 };
 
-/** The streamGenerateContent body (and the model path segment) for `params`. */
 export const generateContentRequest = (context: ConverterContext, params: Obj): { model: string; body: Obj } => {
   const backend: Backend = context.vertex ? "vertex" : "mldev";
   const body: Obj = {};
@@ -423,7 +418,6 @@ export const generateContentRequest = (context: ConverterContext, params: Obj): 
   return { model: model as string, body };
 };
 
-// Response converters.
 const candidateMldev: Rule[] = [
   ...keep("content"),
   {

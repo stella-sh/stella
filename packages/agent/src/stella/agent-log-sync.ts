@@ -62,21 +62,14 @@ const ROLE_OF_KIND: Record<string, "user" | "assistant" | "toolResult" | undefin
 };
 
 const PAGE = 100;
-/** Escaped UTF-8 bytes of records per append; a record bigger than this goes alone. */
 const APPEND_BATCH_BYTES = 768 * 1024;
 const RETRY_MS = [1_000, 5_000, 15_000, 60_000];
-/** A refusal the server says won't change on retry waits this long, not the transient backoff. */
 const REFUSED_RETRY_MS = 10 * 60_000;
-/** How long a server that refused a large record is taken to keep the old cap. */
 const LARGE_REFUSED_MS = 60 * 60_000;
 const KICK_DEBOUNCE_MS = 5_000;
 
 const recordKey = (syncId: string, entry: EntryId | number) => `${syncId}:${entry}`;
 
-/**
- * A record ready to send. `fallback` is the same record within the inline cap, for a server
- * from before large records, which refuses the large one.
- */
 type Pending = { draft: AgentLogRecordDraft; bytes: number; fallback?: () => AgentLogRecordDraft };
 
 const pendingOf = (draft: AgentLogRecordDraft, fallback?: () => AgentLogRecordDraft): Pending => ({
@@ -85,7 +78,6 @@ const pendingOf = (draft: AgentLogRecordDraft, fallback?: () => AgentLogRecordDr
   ...(fallback && draft.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES ? { fallback } : {}),
 });
 
-/** The server refused the request itself; the same request will be refused again. */
 const refusedAsInvalid = (error: unknown): boolean =>
   (error as { code?: unknown } | null)?.code === "BAD_REQUEST";
 
@@ -111,8 +103,6 @@ export function agentLogSync(options: {
   const again = new Set<number>();
   const retries = new Map<number, number>();
   const pendingTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  // One backoff per log: while it waits, new entries wait with it (the retry sends them), so a
-  // busy backend gets one retry of a batch at a time, not one per failure plus one per kick.
   const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const cancelRetry = (conversationId: ConversationId) => {
     const timer = retryTimers.get(conversationId);
@@ -141,10 +131,7 @@ export function agentLogSync(options: {
         if (acked !== undefined) doc.ackedSeq = Math.max(doc.ackedSeq ?? -1, acked);
         return undefined;
       }, context);
-    // Keys are made from the sync id: keep it before anything is sent, so a first append whose
-    // answer is lost is sent again under the same keys rather than written twice.
     if (!state.syncId) await save();
-    // Its working folder here, sent with its log: a move by someone else names it as left behind.
     const cwd = (await harness.snapshot(AgentDoc, conversationId, context).catch(() => undefined))?.cwd ?? undefined;
     const send = (records: AgentLogRecordDraft[]) => transport.append({ threadId, records, ...(cwd ? { cwd } : {}) });
     const appended = (result: AgentLogCalls["agentLogs.append"]["result"]) => {
@@ -161,7 +148,6 @@ export function agentLogSync(options: {
         }
       }
       if (!record.fallback) throw refused;
-      // A server from before large records: send this one within the old cap, under the same key.
       if (refused !== undefined) largeRefusedAt = Date.now();
       appended(await send([record.fallback()]));
     };
@@ -172,8 +158,6 @@ export function agentLogSync(options: {
         return;
       } catch (error) {
         if (!refusedAsInvalid(error)) throw error;
-        // A refused append writes nothing. Send its records one at a time, in order, so only
-        // the refused one is sent another way and every record before it still lands.
         if (batch.length === 1) return await appendOne(batch[0]!, error);
       }
       for (const record of batch) await appendOne(record);
@@ -317,8 +301,6 @@ export function agentLogSync(options: {
             kick(api.conversationId);
             return undefined;
           },
-          // A step's tool calls reach the cloud while they run, so another device reading the thread sees a call in
-          // flight (and one running too long) as a call with no result yet.
           afterResponse: (_message, api) => {
             kick(api.conversationId);
           },
@@ -360,7 +342,6 @@ const draftOf = async (
   return pendingOf({
     key,
     role: "checkpoint",
-    // Servers keep a checkpoint in its row, so it is always within the inline cap.
     payloadJson: agentLogCheckpointJson({
       summary,
       ...(keptSeq !== undefined ? { firstKeptSeq: keptSeq } : { firstKeptKey: recordKey(syncId, entry.head) }),

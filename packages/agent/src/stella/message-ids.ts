@@ -6,8 +6,6 @@ import { appendMessageRefTag, formatMessageRefTag } from "@stella/contracts/repl
 import { boundedReplay } from "./doc-checkpoint.ts";
 
 const MAX_IDS = 2_000;
-// A shared chat's number arrives with the cloud's answer to the turn's start, usually well inside this; offline
-// or slow, the message goes out untagged rather than hold the reply (the number is for links, not the answer).
 const RECORD_WAIT_MS = 1_000;
 const TAGGED_RE = /<system-reminder>message #\d+<\/system-reminder>/;
 

@@ -29,10 +29,6 @@ import {
 } from "@stella/contracts/stand-in";
 import type { StellaGatewayAccess, StellaModelSpec } from "./stella.ts";
 
-// A draft copy's stand-in AI (contracts/stand-in.ts) for Stella's own harness: every model a stand-in copy's harness
-// calls (Stella's models, account and direct keys, ChatGPT) answers from the script through pi-ai's faux provider, so
-// replies, tool calls and usage run as they would on a real model, and nothing goes to a gateway or provider.
-
 export const standInActive = (): boolean => isStandInActive(process.env);
 
 export const standInScriptPath = (): string =>
@@ -40,7 +36,6 @@ export const standInScriptPath = (): string =>
   path.join(process.env.STELLA_DATA_DIR?.trim() || path.join(os.homedir(), ".stella"), ...STAND_IN_SCRIPT_PARTS);
 
 let unreadable: string | undefined;
-/** The script as it is now (read on every model call), or null: no file, or one that isn't a script. */
 export const readStandInScript = (): StandInScript | null => {
   const file = standInScriptPath();
   let text: string;
@@ -66,7 +61,6 @@ const textOf = (content: Message["content"]): string =>
 
 export type StandInTurn = { trigger: string; stepIndex: number; result: string; system: string };
 
-/** What a model call answers: the latest incoming (user) message, the answers since it, its latest tool result. */
 export const standInTurn = (messages: readonly Message[], systemPrompt?: string): StandInTurn => {
   let at = -1;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -91,7 +85,6 @@ export const standInTurn = (messages: readonly Message[], systemPrompt?: string)
   };
 };
 
-/** A background call (a title, a summary) that no rule matches: a plain line, not the script's fallback. */
 const BACKGROUND_TEXT = "Stand-in reply.";
 
 export type StandInReply = {
@@ -100,7 +93,6 @@ export type StandInReply = {
   rule: number | null;
 };
 
-/** The script's answer to a model call, logged as one STAND_IN_LOG_PREFIX line. */
 export const standInReply = (args: { engine: string; turn: StandInTurn; background?: boolean; model?: string }): StandInReply => {
   const { turn } = args;
   const answer = standInAnswer({
@@ -115,7 +107,6 @@ export const standInReply = (args: { engine: string; turn: StandInTurn; backgrou
   const content: FauxContentBlock[] = [
     ...(step.thinking ? [fauxThinking(step.thinking)] : []),
     ...(step.text || !tools.length ? [fauxText(step.text ?? "")] : []),
-    // The script is JSON, so its args are too.
     ...tools.map((tool) => fauxToolCall(tool.name, (tool.args ?? {}) as Parameters<typeof fauxToolCall>[1])),
   ];
   console.info(
@@ -127,7 +118,6 @@ export const standInReply = (args: { engine: string; turn: StandInTurn; backgrou
 
 type FauxCore = ReturnType<typeof createFauxCore>;
 const cores = new Map<string, FauxCore>();
-/** One faux core per API and provider, so a reply carries the model's own api and provider, as a real one does. */
 const coreFor = (model: Model<Api>): FauxCore => {
   const key = `${model.api}\u0000${model.provider}`;
   let core = cores.get(key);
@@ -138,10 +128,6 @@ const coreFor = (model: Model<Api>): FauxCore => {
   return core;
 };
 
-/**
- * A stream that answers from the script. Usage is the faux provider's estimate (tokens from the prompt and reply,
- * cache reads and writes per session, zero cost), so usage accounting runs as on a real model.
- */
 export const standInStream =
   (engine: string, options: { background?: boolean } = {}) =>
   (model: Model<Api>, context: TranscriptContext, streamOptions?: SimpleStreamOptions): AssistantMessageEventStream => {
@@ -157,7 +143,6 @@ export const standInStream =
         return fauxAssistantMessage(reply.content, { stopReason: reply.stopReason });
       },
     ]);
-    // The faux core takes the response just queued, synchronously; a deferred request is answered at once.
     const { deferred: _deferred, ...sent } = (streamOptions ?? {}) as SimpleStreamOptions & { deferred?: unknown };
     return core.stream(model, context, sent);
   };
@@ -166,7 +151,6 @@ const STAND_IN_AUTH: Provider["auth"] = {
   apiKey: { name: "Stand-in AI", resolve: async () => ({ auth: { apiKey: "stand-in" }, source: "stand-in" }) },
 };
 
-/** The provider, answering from the script: no key or login needed, no catalog refresh, no images or classifiers. */
 export const standInProvider = (provider: Provider, engine = "stella"): Provider => {
   const stream = standInStream(engine);
   const {
@@ -180,8 +164,6 @@ export const standInProvider = (provider: Provider, engine = "stella"): Provider
   return { ...kept, auth: STAND_IN_AUTH, stream: stream as Provider["stream"], streamSimple: stream };
 };
 
-/** In a stand-in copy: every provider set on these models answers from the script, except `kept` ones (the CLI
- * engines, whose own stand-ins run their real CLIs). Elsewhere the models are returned untouched. */
 export const standInModels = <M extends MutableModels>(models: M, kept: readonly string[] = []): M => {
   if (!standInActive()) return models;
   const setProvider = models.setProvider.bind(models);
@@ -189,7 +171,6 @@ export const standInModels = <M extends MutableModels>(models: M, kept: readonly
   return models;
 };
 
-/** Stella's models in a stand-in copy: no catalog, gateway or capability; the provider answers from the script. */
 export const STAND_IN_GATEWAY_ORIGIN = "http://stand-in.invalid";
 export const standInGatewayAccess = (): StellaGatewayAccess => ({
   relayBaseUrl: `${STAND_IN_GATEWAY_ORIGIN}/v1/relay`,
@@ -210,10 +191,6 @@ export const standInStellaSpecs = (alias: string, agentTypes: readonly string[])
     reasoning: true,
     supportsImages: true,
   }));
-/**
- * A one-shot completion (a title, a summary, a View's AI call) in a stand-in copy: answered from the script as a
- * background call (a plain line unless a rule matches), streamed through the same faux provider as turns.
- */
 export const standInCompletion = async (args: {
   label: string;
   systemPrompt?: string;

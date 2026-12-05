@@ -1,19 +1,9 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId, EntryRecord, Harness, Tx } from "@earendil-works/pi-durable";
 
-/**
- * What a list of agents reads from each agent's transcript, kept until a commit writes to that
- * transcript. The activity board asks for every agent of a chat every 2 s while one runs, and a
- * chat keeps every agent it ever started: reading each transcript's newest 40 entries (tool output
- * included) per ask made the runtime's cost grow with every agent ever started, not with what
- * changed. Commits name the conversations they write, so an agent nothing wrote to since the last
- * ask is answered from memory.
- */
 type Tracker = {
-  /** Bumped for a conversation by each commit that writes an entry to it or changes its record. */
   readonly versions: Map<ConversationId, number>;
   readonly kept: Map<string, { version: number; value: unknown }>;
-  /** Oldest entry's time per conversation: it never changes once it exists. */
   readonly firstAt: Map<ConversationId, number | undefined>;
 };
 
@@ -32,7 +22,6 @@ const trackerOf = (harness: Harness): Tracker | undefined => {
           else if (change.type === "conversation") bump(change.value.id);
         }
       },
-      // A closed or failed session reads afresh from then on.
       end: () => {
         trackers.set(harness, null);
       },
@@ -45,11 +34,6 @@ const trackerOf = (harness: Harness): Tracker | undefined => {
   return tracker;
 };
 
-/**
- * `read` for `conversationId`, or what it gave last time when no commit has written to that
- * conversation since. The version is taken before reading, so a write that lands during the read
- * makes the next ask read again.
- */
 export const keptPerTranscript = async <T>(
   harness: Harness,
   conversationId: ConversationId,
@@ -67,7 +51,6 @@ export const keptPerTranscript = async <T>(
   return value;
 };
 
-/** When the conversation's oldest entry was written (its message's `timestamp`), read once. */
 export const firstEntryAt = async (harness: Harness, conversationId: ConversationId, context: Context): Promise<number | undefined> => {
   const tracker = trackerOf(harness);
   if (tracker?.firstAt.has(conversationId)) return tracker.firstAt.get(conversationId);
@@ -76,7 +59,6 @@ export const firstEntryAt = async (harness: Harness, conversationId: Conversatio
     context,
   );
   const at = (first?.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
-  // Only a found time is final; an empty transcript gets its first entry later.
   if (tracker && at !== undefined) tracker.firstAt.set(conversationId, at);
   return at;
 };

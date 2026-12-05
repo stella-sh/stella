@@ -1,4 +1,3 @@
-/** The Chat Completions shapes pi-ai names in its declarations; bodies stay open, as Stella only passes them through. */
 type Open = { [key: string]: any };
 
 export type ChatCompletionRole = "developer" | "system" | "user" | "assistant" | "tool" | "function";

@@ -177,7 +177,6 @@ const federationProvider = (config: FederationConfig, baseURL: string, fetchImpl
   };
 };
 
-/** Caches a federated access token: refreshes in the background under two minutes left, and waits for it under thirty seconds. */
 export class TokenCache {
   private cached: Token | null = null;
   private pending: Promise<Token> | null = null;

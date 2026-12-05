@@ -87,15 +87,10 @@ const failed = (model: Model<Api>, error: unknown): AssistantMessage => ({
   timestamp: Date.now(),
 });
 
-// ChatGPT refused the token, or answered a token that ran out (a bare 400).
 const refusedOrRanOut = (message: string): boolean => chatGptRefusedSignIn(message) || chatGptBareBadRequest(message);
 
 type RenewKey = (refused: string) => Promise<string | null | undefined>;
 
-/**
- * Runs a request, and when ChatGPT refuses its sign-in before answering anything, renews the sign-in and asks once
- * more: an access token lasts an hour, and one that ran out (or was replaced) shouldn't fail the turn.
- */
 const withRenewal = <O extends { apiKey?: string; signal?: AbortSignal }>(
   model: Model<Api>,
   run: (options: O | undefined) => AssistantMessageEventStream,
@@ -150,7 +145,6 @@ const withRenewal = <O extends { apiKey?: string; signal?: AbortSignal }>(
   });
   return out;
 };
-// A failed turn names where it ran, so the app can say "ChatGPT" and record the cause.
 const markedError = (message: AssistantMessage): AssistantMessage =>
   message.stopReason === "error" && !message.errorMessage?.includes(CHATGPT_PLAN_ERROR_MARK)
     ? {
@@ -177,9 +171,7 @@ const marked = (model: Model<Api>, inner: AssistantMessageEventStream): Assistan
 export function chatGptProvider(options: {
   models: readonly Model<"openai-responses">[];
   transport?: ChatGptTransport;
-  /** A renewed access token for a request ChatGPT refused with `refused` (this computer's own sign-in only). */
   renewKey?: RenewKey;
-  /** Why this computer has no ChatGPT sign-in to send, when it had one (ended, or couldn't be renewed). */
   signInProblem?: () => string | undefined;
 }): Provider {
   const responses = openAIResponsesApi();
@@ -225,7 +217,6 @@ export function chatGptProvider(options: {
         resolve: async ({ credential }) => {
           const key = credential?.key?.trim() || (transport ? TRANSPORT_PLACEHOLDER_KEY : undefined);
           if (key) return { auth: { apiKey: key }, source: transport ? "Stella cloud" : "Stella" };
-          // No token to send: the request fails below saying why, instead of as an unconfigured provider.
           return options.signInProblem?.() ? { auth: {}, source: "Stella" } : undefined;
         },
       },

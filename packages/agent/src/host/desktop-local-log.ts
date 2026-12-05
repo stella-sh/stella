@@ -58,10 +58,6 @@ export type LocalLogWrite =
       timestamp: number;
       clientMsgId?: string;
       display?: PiUserDisplay;
-      /**
-       * Taken into a run still under way (a message sent while Stella worked): its last step called tools and nothing
-       * ended it, so the tools before this row belong with the run's next reply, not the message before.
-       */
       continuesRun?: true;
     }
   | {
@@ -125,7 +121,6 @@ const LocalLogSyncDoc = defineDoc<{ importedSeq?: number; mirrored?: number; rep
 
 const PAGE = 200;
 
-/** An assistant step that called tools and wasn't stopped or failed: its run goes on after their results. */
 const endsOnTools = (message: AssistantMessage): boolean =>
   message.content.some((part) => part.type === "toolCall") && piTerminalNotice(message) === undefined;
 const RELAY_SCAN_PAGE = 4;
@@ -335,11 +330,7 @@ export async function localLogMirror(args: {
     const initialReplyTo = state.replyTo;
     let mirrored = initialMirrored;
     let held = false;
-    // Track the most recent pi.user or assistant reply seen in this mirror pass so relayedReport
-    // avoids a separate SQLite commit/scan on every assistant reply.
     let lastPreceding: { kind: "user"; ended: LocalLogWrite | undefined } | { kind: "reply" } | undefined;
-    // Whether the run is mid-way after the entries mirrored so far (its last step called tools and nothing ended it);
-    // unknown until an entry of this pass says, and then read back from the entries before.
     let midRun: boolean | undefined;
     const midRunBefore = async (entryId: number): Promise<boolean> => {
       const items = await harness.commit(
@@ -422,7 +413,6 @@ export async function localLogMirror(args: {
               if (clientMsgId) await recordMessageId(harness, root.id, clientMsgId, row.seq ?? NO_MESSAGE_ID, context);
             }
             lastPreceding = { kind: "user", ended };
-            // A prompt keeps the run's state: taken in mid-run, the run goes on after it.
             midRun ??= await midRunBefore(entry.id);
           } else if (entry.kind === "pi.assistant" && message.role === "assistant") {
             midRun = endsOnTools(message);

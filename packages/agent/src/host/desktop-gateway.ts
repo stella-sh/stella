@@ -32,7 +32,6 @@ export type DesktopGatewayOptions = {
   getAuthToken(): Promise<string | undefined> | string | undefined;
   refreshAuthToken?(): Promise<string | undefined> | string | undefined;
   getDeviceSigner(): Promise<DeviceSigner> | DeviceSigner;
-  /** While signed out: the Stella backend that gives this device a trial. */
   trialBackendUrl?(): string | null | undefined;
 };
 
@@ -188,7 +187,6 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
       if (!capability) throw new Error("Stella is not signed in.");
       return capability;
     },
-    // Stella's own plan refusals carry its mark from here on (see markStellaGatewayRefusal).
     fetch: async (input, init) =>
       markStellaGatewayRefusal(
         await relayFetch(input, init),
@@ -203,7 +201,6 @@ export async function resolveStellaModels(
   alias: string,
   agentTypes: readonly StellaAgentType[],
 ): Promise<StellaModelSpec[]> {
-  // A stand-in copy's models resolve nowhere: they answer from its script (provider/stand-in.ts).
   if (standInActive()) return standInStellaSpecs(alias, agentTypes);
   return Promise.all(
     agentTypes.map(async (agentType) => {

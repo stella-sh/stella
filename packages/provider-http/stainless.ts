@@ -33,11 +33,9 @@ export type RawResponse = {
   response: Response;
   options: FinalRequestOptions;
   controller: AbortController;
-  /** Drops the request's listener on the caller's signal once the body is settled. */
   release: () => void;
 };
 
-// A body dropped unread (e.g. from `asResponse()`) still lets go of the caller's signal.
 const abandonedBodies =
   typeof FinalizationRegistry === "function" ? new FinalizationRegistry<() => void>((release) => release()) : null;
 
@@ -120,7 +118,6 @@ const sleep = (ms: number, signal: AbortSignal | null | undefined) =>
 
 const defaultFetch: Fetch = (input, init) => fetch(input, init);
 
-/** A response whose body is parsed only when awaited, with the raw `Response` beside it. */
 export class APIPromise<T> extends Promise<T> {
   private parsed?: Promise<T>;
 
@@ -175,7 +172,6 @@ export abstract class StainlessClient {
 
   protected abstract readonly sdkVersion: string;
   protected abstract readonly errors: ErrorFactory;
-  /** Headers ahead of auth, after the platform headers. */
   protected abstract baseHeaders(options: FinalRequestOptions, timeout: number, retryCount: number): HeadersLike;
   protected abstract authHeaders(options: FinalRequestOptions): Promise<HeadersLike>;
   protected abstract validateHeaders(headers: NullableHeaders): void;
@@ -304,7 +300,6 @@ export abstract class StainlessClient {
     return { url, init, timeout };
   }
 
-  /** Last word on the outgoing headers, after every source is merged and validated. */
   protected prepareHeaders(_headers: Headers, _options: FinalRequestOptions): void {}
 
   protected shouldRetry(response: Response, _options: FinalRequestOptions): boolean {
