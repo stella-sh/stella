@@ -13,6 +13,9 @@ import { DELIMITER_ROW, markdownHasTable } from "../kit/markdown-table-width";
  * A table that can't fit even with its prose at short lines scrolls sideways; its labels then stay
  * whole up to a longer length, and its prose wraps only between runs of a few words, so a column
  * never narrows to one word.
+ *
+ * Only display text changes: code spans, link targets, reference labels, autolinks and HTML stay
+ * byte for byte, and anything that isn't plainly a table row is left alone.
  */
 
 const NBSP = "\u00a0";
@@ -54,57 +57,113 @@ export function isFigureCell(visible: string): boolean {
   return visible.split(/\s+/).every(isFigureWord);
 }
 
+/** The index just past the `]` closing the `[` at `open`, or -1. */
+function closeBracket(s: string, open: number): number {
+  let depth = 0;
+  for (let j = open; j < s.length; j++) {
+    const ch = s[j];
+    if (ch === "\\") j++;
+    else if (ch === "`") {
+      const end = codeSpanEnd(s, j);
+      if (end > j) j = end - 1;
+    } else if (ch === "[") depth++;
+    else if (ch === "]" && --depth === 0) return j + 1;
+  }
+  return -1;
+}
+
+/** The index just past the code span opening at `at` (a run of backticks), or -1 when it never closes. */
+function codeSpanEnd(s: string, at: number): number {
+  let n = 0;
+  while (s[at + n] === "`") n++;
+  const fence = "`".repeat(n);
+  let from = at + n;
+  for (;;) {
+    const hit = s.indexOf(fence, from);
+    if (hit < 0) return -1;
+    let run = 0;
+    while (s[hit + run] === "`") run++;
+    if (run === n) return hit + n;
+    from = hit + run;
+  }
+}
+
+/** The index just past `(target "title")` opening at `open`, or -1. */
+function closeParen(s: string, open: number): number {
+  let depth = 0;
+  for (let j = open; j < s.length; j++) {
+    if (s[j] === "\\") j++;
+    else if (s[j] === "(") depth++;
+    else if (s[j] === ")" && --depth === 0) return j + 1;
+  }
+  return -1;
+}
+
 /**
  * `cell` (raw Markdown) with its breaks limited: `whole` keeps it on one line; otherwise words
  * join into runs of at least `run` visible characters, with a real space only between runs.
- * Link targets, autolinks and HTML tags keep their spaces.
  */
 export function limitCellBreaks(cell: string, whole: boolean, run: number): string {
-  let out = "";
+  const first = cell.search(/\S/);
+  if (first < 0) return cell;
+  const last = cell.trimEnd().length - 1;
+  let out = cell.slice(0, first);
   let runLen = 0;
-  let i = 0;
-  const n = cell.length;
-  while (i < n) {
+  const verbatim = (from: number, to: number) => {
+    out += cell.slice(from, to);
+    runLen += to - from;
+    return to;
+  };
+  let i = first;
+  while (i <= last) {
     const ch = cell[i]!;
-    // A link's `](target "title")`: copied as is.
-    if (ch === "]" && cell[i + 1] === "(") {
-      let depth = 0;
-      let j = i + 1;
-      for (; j < n; j++) {
-        if (cell[j] === "\\") { j++; continue; }
-        if (cell[j] === "(") depth++;
-        else if (cell[j] === ")" && --depth === 0) break;
-      }
-      out += cell.slice(i, j + 1);
-      i = j + 1;
+    if (ch === "\\" && i < last) {
+      i = verbatim(i, i + 2);
       continue;
     }
-    // `<https://…>` autolinks and inline HTML tags: copied as is.
+    if (ch === "`") {
+      const end = codeSpanEnd(cell, i);
+      if (end > 0) {
+        i = verbatim(i, end);
+        continue;
+      }
+    }
+    if (ch === "[" || (ch === "!" && cell[i + 1] === "[")) {
+      const open = ch === "!" ? i + 1 : i;
+      const close = closeBracket(cell, open);
+      if (close > 0) {
+        if (cell[close] === "(") {
+          // An inline link: its text is display text, its target is copied as is.
+          const end = closeParen(cell, close);
+          if (end > 0) {
+            out += cell.slice(i, open + 1);
+            out += limitCellBreaks(cell.slice(open + 1, close - 1), whole, run);
+            out += "]";
+            i = verbatim(close, end);
+            continue;
+          }
+        }
+        // A reference link (`[text][label]`, `[label][]`, `[label]`): its text is its label too.
+        let end = close;
+        if (cell[end] === "[") {
+          const ref = closeBracket(cell, end);
+          if (ref > 0) end = ref;
+        }
+        i = verbatim(i, end);
+        continue;
+      }
+    }
+    // `<https://…>` autolinks and inline HTML tags.
     if (ch === "<" && /^<(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/?[a-zA-Z])/.test(cell.slice(i, i + 12))) {
       const end = cell.indexOf(">", i);
       if (end > i) {
-        out += cell.slice(i, end + 1);
-        i = end + 1;
+        i = verbatim(i, end + 1);
         continue;
       }
-    }
-    if (ch === "\\" && i + 1 < n) {
-      out += cell.slice(i, i + 2);
-      runLen++;
-      i += 2;
-      continue;
     }
     if (ch === " " || ch === "\t") {
-      // Keep leading and trailing spaces (they pad the pipes) and collapse nothing.
-      const before = out.trim().length > 0;
-      const after = cell.slice(i + 1).trim().length > 0;
-      if (!before || !after) {
-        out += ch;
-        i++;
-        continue;
-      }
       if (!whole && runLen >= run) {
-        out += " ";
+        out += ch;
         runLen = 0;
       } else {
         out += NBSP;
@@ -114,42 +173,39 @@ export function limitCellBreaks(cell: string, whole: boolean, run: number): stri
       continue;
     }
     out += ch;
-    if (!/[*_`~]/.test(ch)) runLen++;
+    if (!/[*_~]/.test(ch)) runLen++;
     // Dashes and slashes are break opportunities too: inside a whole cell, join what follows.
-    if (whole && /[-–—/]/.test(ch) && i + 1 < n && /\S/.test(cell[i + 1]!)) out += WORD_JOINER;
+    if (whole && /[-–—/]/.test(ch) && i < last && /\S/.test(cell[i + 1]!)) out += WORD_JOINER;
     i++;
   }
-  return out;
+  return out + cell.slice(last + 1);
 }
 
-/** A row's cells (raw, padding kept), split on pipes that aren't escaped, without its outer pipes. */
+/** A row's cells (raw, padding kept), split on pipes that aren't escaped (as GFM splits, code spans included), without its outer pipes. */
 function splitRow(body: string): { lead: string; cells: string[]; trail: string } {
   const lead = body.match(/^\s*\|?/)![0];
   const trailMatch = body.slice(lead.length).match(/(?<!\\)\|?\s*$/);
   const trail = trailMatch ? trailMatch[0] : "";
   const inner = body.slice(lead.length, body.length - trail.length);
   const cells: string[] = [];
-  let cur = "";
+  let start = 0;
   for (let i = 0; i < inner.length; i++) {
-    const ch = inner[i]!;
-    if (ch === "\\" && i + 1 < inner.length) {
-      cur += ch + inner[i + 1];
-      i++;
-    } else if (ch === "|") {
-      cells.push(cur);
-      cur = "";
-    } else cur += ch;
+    const ch = inner[i];
+    if (ch === "\\") i++;
+    else if (ch === "|") {
+      cells.push(inner.slice(start, i));
+      start = i + 1;
+    }
   }
-  cells.push(cur);
+  cells.push(inner.slice(start));
   return { lead, cells, trail };
 }
 
-type Cell = { raw: string; visible: string; figure: boolean };
+type Cell = { raw: string; visible: string; len: number; figure: boolean };
 
 /** The widest unbreakable run a cell leaves, in characters, under `mode`. */
 function cellFit(c: Cell, mode: Mode): number {
-  const len = [...c.visible].length;
-  if (c.figure || len <= mode.nowrap) return len;
+  if (c.figure || c.len <= mode.nowrap) return c.len;
   let widest = 0;
   let runLen = 0;
   for (const w of c.visible.split(/\s+/)) {
@@ -163,72 +219,110 @@ function cellFit(c: Cell, mode: Mode): number {
   return Math.max(widest, runLen);
 }
 
-/** One table's rows (lines without the quote/indent prefix), its cells' breaks limited for `avail` points. */
+/** One table's rows (lines without the quote/indent prefix or CR; row 1 is the delimiter), its cells' breaks limited for `avail` points. */
 function limitTable(rows: string[], avail: number, fontSize: number, pad: number): string[] {
   const parsed = rows.map((r, i) => (i === 1 ? null : splitRow(r)));
-  const cells: (Cell[] | null)[] = parsed.map((p) =>
-    p ? p.cells.map((raw) => { const visible = visibleCellText(raw); return { raw, visible, figure: isFigureCell(visible) }; }) : null,
+  const cells = parsed.map((p) =>
+    p
+      ? p.cells.map((raw): Cell => {
+          const visible = visibleCellText(raw);
+          return { raw, visible, len: [...visible].length, figure: isFigureCell(visible) };
+        })
+      : null,
   );
-  const cols = Math.max(0, ...cells.map((r) => r?.length ?? 0));
   const charW = fontSize * CHAR_EM;
-  const widthAt = (mode: Mode) => {
-    let total = 0;
-    for (let j = 0; j < cols; j++) {
-      let fit = 0;
-      for (const r of cells) if (r?.[j]) fit = Math.max(fit, cellFit(r[j]!, mode));
-      total += fit * charW + pad;
-    }
-    return total;
-  };
-  const scrolls = widthAt(FITS) > avail;
+  const fits: number[] = [];
+  for (const r of cells) r?.forEach((c, j) => (fits[j] = Math.max(fits[j] ?? 0, cellFit(c, FITS))));
+  const scrolls = fits.reduce((sum, f) => sum + f * charW + pad, 0) > avail;
   const mode = scrolls ? SCROLLS : FITS;
   return rows.map((row, i) => {
     const p = parsed[i];
     const r = cells[i];
     if (!p || !r) return row;
-    const out = r.map((c) => limitCellBreaks(c.raw, c.figure || [...c.visible].length <= mode.nowrap, scrolls ? mode.run : 0));
+    const out = r.map((c) => limitCellBreaks(c.raw, c.figure || c.len <= mode.nowrap, scrolls ? mode.run : 0));
     return p.lead + out.join("|") + p.trail;
   });
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const PREFIX = /^[ \t>]*/;
+/** A line's quote markers (`> `, nested too); indentation stays in the body. */
+const PREFIX = /^(?: {0,3}> ?)*/;
+/** A line that starts another block, which ends a table: a heading, quote, list item, fence, rule or HTML block. */
+const OTHER_BLOCK = /^ {0,3}(?:#{1,6}(?:\s|$)|>|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|`{3,}|~{3,}|<[a-zA-Z/!?]|(?:[-*_][ \t]*){3,}$)/;
+
+const columnCount = (row: string) => splitRow(row).cells.length;
 
 /**
  * `src` with every GFM table's cells limited as the module comment says, for tables laid out in
- * `avail` points at `fontSize` with `pad` points between columns. Code blocks are left alone.
+ * `avail` points at `fontSize` with `pad` points between columns. Code blocks (fenced, in quotes
+ * too, or indented) and anything that isn't plainly a table are left alone.
  */
 export function phoneTableSource(src: string, avail: number, fontSize: number, pad: number): string {
   if (!(avail > 0) || !markdownHasTable(src)) return src;
   const lines = src.split("\n");
+  const crOf = (l: string) => (l.endsWith("\r") ? "\r" : "");
+  const strip = (l: string) => (l.endsWith("\r") ? l.slice(0, -1) : l);
   let fence = "";
+  let fencePrefix = "";
+  let prevBlank = true;
+  let inIndented = false;
   let changed = false;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const f = line.match(FENCE);
+    const line = strip(lines[i]!);
+    const prefix = line.match(PREFIX)![0];
+    const body = line.slice(prefix.length);
     if (fence) {
-      if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && line.trim() === f[1]) fence = "";
+      const f = body.match(FENCE);
+      if (prefix === fencePrefix && f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && body.trim() === f[1]) fence = "";
       continue;
     }
+    const f = body.match(FENCE);
     if (f) {
       fence = f[1]!;
+      fencePrefix = prefix;
+      prevBlank = false;
       continue;
     }
-    const next = lines[i + 1];
-    if (!line.includes("|") || next === undefined || !next.includes("-") || !DELIMITER_ROW.test(next)) continue;
+    const blank = body.trim() === "";
+    // Indented code: four or more spaces (or a tab) starting after a blank line.
+    if (/^(?: {4}|\t)/.test(body) && (prevBlank || inIndented)) {
+      inIndented = true;
+      prevBlank = false;
+      continue;
+    }
+    if (!blank) inIndented = false;
+    const next = lines[i + 1] === undefined ? undefined : strip(lines[i + 1]!);
+    const isHeader =
+      body.includes("|") &&
+      next !== undefined &&
+      next.startsWith(prefix) &&
+      next.includes("-") &&
+      DELIMITER_ROW.test(next) &&
+      !/^ {4}/.test(next.slice(prefix.length)) &&
+      columnCount(body) === columnCount(next.slice(prefix.length));
+    if (!isHeader) {
+      prevBlank = blank;
+      continue;
+    }
     let end = i + 2;
-    while (end < lines.length && lines[end]!.trim() !== "" && lines[end]!.includes("|") && !FENCE.test(lines[end]!)) end++;
-    const prefixes = lines.slice(i, end).map((l) => l.match(PREFIX)![0]);
-    const bodies = lines.slice(i, end).map((l, k) => l.slice(prefixes[k]!.length));
+    while (end < lines.length) {
+      const l = strip(lines[end]!);
+      if (!l.startsWith(prefix)) break;
+      const b = l.slice(prefix.length);
+      if (b.trim() === "" || !b.includes("|") || OTHER_BLOCK.test(b) || /^ {4}/.test(b)) break;
+      end++;
+    }
+    const bodies = lines.slice(i, end).map((l) => strip(l).slice(prefix.length));
     const limited = limitTable(bodies, avail, fontSize, pad);
     for (let k = 0; k < limited.length; k++) {
-      const next = prefixes[k]! + limited[k]!;
+      const next = prefix + limited[k]! + crOf(lines[i + k]!);
       if (next !== lines[i + k]) {
         lines[i + k] = next;
         changed = true;
       }
     }
     i = end - 1;
+    prevBlank = false;
   }
   return changed ? lines.join("\n") : src;
 }

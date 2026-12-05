@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { TableAction } from "../../host/rune-jsx/props";
 import { derive, fontSize, layer, mix, type Tokens, useTokens } from "../theme";
 import { systemFontFamily } from "../theme/system-font";
+import { onPhone } from "../shell/phone";
 import { engine } from "./engine";
 import { markdownStyle } from "./Markdown";
 import { tableWidthStyle } from "./markdown-table-width";
@@ -202,8 +203,8 @@ export function useTableActions(id: string): { onTableAction: (a: TableAction) =
   const [copied, markCopied] = useCopied();
   const onTableAction = useCallback(
     (a: TableAction) => {
-      // A phone keeps short cells on one line with no-break spaces and word joiners (`phoneTableSource`); copies get plain spaces.
-      const table = { rows: a.rows.map((r) => r.map((c) => c.replace(/\u00a0/g, " ").replace(/\u2060/g, ""))), align: a.align };
+      // A phone's chat keeps short cells on one line with no-break spaces and word joiners (`phoneTableSource`); its copies get plain spaces.
+      const table = { rows: onPhone() ? a.rows.map((r) => r.map((c) => c.replace(/\u00a0/g, " ").replace(/\u2060/g, ""))) : a.rows, align: a.align };
       if (a.action === "fullscreen") return setState({ table, menu: null, fullscreen: true });
       const kind = a.action === "download" ? "download" : "copy";
       if (!a.rect) return void (kind === "copy" ? copyTable(table, "md").then(markCopied) : downloadTable(table, "csv"));
