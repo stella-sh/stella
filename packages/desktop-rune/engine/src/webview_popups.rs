@@ -37,12 +37,8 @@ fn gaction_target(item: *mut c_void) -> *mut c_void {
     get.map_or(std::ptr::null_mut(), |get| unsafe { get(item) })
 }
 
-/// An item of the page's menu: its label, whether it's enabled, and what picking it does (`None`
-/// for a separator).
 pub type Item = (String, bool, Option<Box<dyn Fn()>>);
 
-/// The page's context menu, trimmed to what acts on the page, goes to `show` with where it opens
-/// (the view's GTK units) instead of opening as GTK's own; nothing opens when that leaves nothing.
 pub fn native_context_menu(view: &WebView, show: impl Fn(Vec<Item>, (f64, f64), Box<dyn FnOnce()>) + 'static) {
     view.webview().connect_context_menu(move |web, menu, event, _| {
         // What the page doesn't offer leaves WebKit's menu, which WebKit then builds as usual:
@@ -50,7 +46,6 @@ pub fn native_context_menu(view: &WebView, show: impl Fn(Vec<Item>, (f64, f64), 
         let mut items: Vec<Item> = Vec::new();
         for item in menu.items() {
             if item.is_separator() {
-                // No separator first, last, or after another.
                 if items.last().is_some_and(|i| i.2.is_some()) {
                     items.push((String::new(), false, None));
                 } else {
@@ -102,7 +97,6 @@ pub fn native_context_menu(view: &WebView, show: impl Fn(Vec<Item>, (f64, f64), 
     });
 }
 
-/// A GAction reference and its target's, given back when the menu that holds them goes.
 struct Held(usize, usize);
 
 impl Drop for Held {

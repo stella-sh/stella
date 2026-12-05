@@ -10,7 +10,6 @@ use serde_json::Value;
 
 use crate::webview;
 
-/// What one view gets, at `t` seconds from now, in its own points.
 #[derive(Clone, Debug)]
 enum Ev {
     Move(f32, f32),
@@ -34,7 +33,6 @@ struct Step {
 }
 
 thread_local! {
-    /// The view an injected press last landed in, which then takes injected keys.
     static FOCUS: Cell<Option<u32>> = const { Cell::new(None) };
 }
 
@@ -53,8 +51,6 @@ fn mods(e: &Value) -> Mods {
     Mods { shift: flag("shift"), ctrl: flag("ctrl") || (flag("cmd") && !cfg!(target_os = "macos")), alt: flag("alt") }
 }
 
-/// Takes from `events` (a `control.input` script) those aimed at `window`'s webviews, sends them
-/// to the views, and returns the rest for Rune.
 pub fn route(window: u32, events: Vec<Value>) -> Vec<Value> {
     let mut rest = Vec::new();
     let mut steps: Vec<Step> = Vec::new();
@@ -178,8 +174,6 @@ pub fn route(window: u32, events: Vec<Value>) -> Vec<Value> {
     rest
 }
 
-/// Forgets a closed view.
-/// The view moved to node `to` (a remount kept it).
 pub fn rekey(from: u32, to: u32) {
     if FOCUS.get() == Some(from) {
         FOCUS.set(Some(to));
@@ -193,8 +187,6 @@ pub fn forget(n: u32) {
 }
 
 mod platform {
-    //! Seat events from the web host's display (`crate::nest`), as the compositor would send
-    //! them to the page's surface: trusted DOM events, click counts, focus and keys.
     use std::time::{Duration, Instant};
 
     use crate::nest::Inject;
@@ -204,7 +196,6 @@ mod platform {
     pub fn send(steps: Vec<Step>) {
         let now = Instant::now();
         for (k, step) in steps.into_iter().enumerate() {
-            // Steps due together keep their order.
             let due = now + Duration::from_secs_f64(step.t.max(0.0) + k as f64 * 1e-6);
             let z = crate::webview::zoom_of(step.view);
             let at = |x: f32, y: f32| (f64::from(x * z), f64::from(y * z));
@@ -234,8 +225,6 @@ mod platform {
         }
     }
 
-    /// The evdev code for a script key name (DOM names, or one character on a US layout), and
-    /// whether it takes Shift.
     fn key(name: &str) -> Option<(u32, bool)> {
         let named = match name {
             "Enter" | "Return" => 28,

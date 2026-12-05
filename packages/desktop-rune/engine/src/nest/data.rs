@@ -19,7 +19,6 @@ use ws::protocol::{wl_data_device, wl_data_device_manager, wl_data_offer, wl_dat
 use super::surface::{Role, Surf, conv};
 use super::{State, Up, lock};
 
-/// What Rune's data device told its tap (raw proxies as addresses).
 #[derive(Debug)]
 pub enum TapEv {
     DataOffer(usize),
@@ -40,13 +39,11 @@ pub enum PrimaryEv {
     Selection(usize),
 }
 
-/// For the main thread, on Rune's objects.
 pub enum DataUp {
     Accept { offer: usize, serial: u32, mime: Option<String> },
     Receive { offer: usize, mime: String, fd: OwnedFd },
     Finish(usize),
     Actions { offer: usize, actions: u32, preferred: u32 },
-    /// The offer is Rune's again (`release_tapped_offer`).
     Release(usize),
     SetSelection { source: Option<wc::protocol::wl_data_source::WlDataSource>, serial: u32 },
     StartDrag { source: wc::protocol::wl_data_source::WlDataSource, origin: wc::protocol::wl_surface::WlSurface, icon: Option<wc::protocol::wl_surface::WlSurface>, serial: u32 },
@@ -58,7 +55,6 @@ pub enum DataUp {
 pub struct Data {
     devices: Vec<wl_data_device::WlDataDevice>,
     offers: HashMap<usize, wl_data_offer::WlDataOffer>,
-    /// The drag over a web host surface: Rune's offer for it (0: none).
     dnd: Option<usize>,
     pdevices: Vec<ps::zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1>,
     poffers: HashMap<usize, ps::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
@@ -85,9 +81,6 @@ pub fn globals(state: &mut State) {
 
 fn up(state: &State, u: DataUp) { state.up(Up::Data(u)) }
 
-// --- Rune's taps ---------------------------------------------------------------------------------
-
-/// An offer of the web host's for Rune's offer `ptr`.
 pub struct OfferData {
     ptr: usize,
     st: Mutex<OfferState>,
@@ -203,13 +196,10 @@ pub fn primary_tap(state: &mut State, ev: PrimaryEv) {
             for d in &state.data.pdevices {
                 d.selection(o.as_ref());
             }
-            // Rune destroys the offers that are no longer the selection.
             state.data.poffers.retain(|p, _| *p == ptr);
         }
     }
 }
-
-// --- wl_data_device_manager ----------------------------------------------------------------------
 
 impl ws::GlobalDispatch<wl_data_device_manager::WlDataDeviceManager, ()> for State {
     fn bind(_: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<wl_data_device_manager::WlDataDeviceManager>, _: &(), init: &mut ws::DataInit<'_, Self>) {
@@ -217,7 +207,6 @@ impl ws::GlobalDispatch<wl_data_device_manager::WlDataDeviceManager, ()> for Sta
     }
 }
 
-/// A source of the web host's.
 #[derive(Default)]
 pub struct Src {
     st: Mutex<SrcState>,
@@ -228,7 +217,6 @@ struct SrcState {
     mimes: Vec<String>,
     actions: Option<u32>,
     real: Option<wc::protocol::wl_data_source::WlDataSource>,
-    /// 1: a selection's, 2: a drag's.
     used: u8,
 }
 
@@ -282,7 +270,6 @@ impl ws::Dispatch<wl_data_source::WlDataSource, Src> for State {
     }
 }
 
-/// A real source of the engine's for the web host's `s`.
 fn real_source(state: &State, s: &wl_data_source::WlDataSource, data: &Src) -> Option<wc::protocol::wl_data_source::WlDataSource> {
     let ddm = state.g.ddm.as_ref()?;
     let mut st = lock(&data.st);
@@ -441,15 +428,12 @@ impl wc::Dispatch<wc::protocol::wl_data_source::WlDataSource, wl_data_source::Wl
 
 wc::delegate_noop!(State: ignore wc::protocol::wl_data_device_manager::WlDataDeviceManager);
 
-// --- Primary selection ---------------------------------------------------------------------------
-
 impl ws::GlobalDispatch<ps::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1, ()> for State {
     fn bind(_: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<ps::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>, _: &(), init: &mut ws::DataInit<'_, Self>) {
         init.init(r, ());
     }
 }
 
-/// A primary source of the web host's: its types and its real source.
 #[derive(Default)]
 pub struct PSrc(Mutex<(Vec<String>, Option<pc::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1>)>);
 

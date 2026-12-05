@@ -80,7 +80,6 @@ pub fn output_removed(state: &mut State, name: u32) {
     }
 }
 
-/// The web host's objects for real output `output`, of the client `like` belongs to.
 pub fn children_of(state: &State, output: &wc::protocol::wl_output::WlOutput, like: &wl_surface::WlSurface) -> Vec<wl_output::WlOutput> {
     let Some(name) = output.data::<u32>() else { return Vec::new() };
     state.outputs.list.get(name).map(|o| o.children.iter().filter(|c| c.id().same_client_as(&like.id())).cloned().collect()).unwrap_or_default()
@@ -125,7 +124,6 @@ impl wc::Dispatch<wc::protocol::wl_output::WlOutput, u32> for State {
                     wc::WEnum::Value(f) => f.bits(),
                     wc::WEnum::Unknown(u) => u,
                 };
-                // The current mode is the one that counts.
                 if flags & 1 != 0 || o.info.mode.is_none() {
                     o.info.mode = Some((flags, width, height, refresh));
                 }
@@ -166,8 +164,6 @@ impl ws::Dispatch<wl_output::WlOutput, u32> for State {
         }
     }
 }
-
-// --- xdg_output ----------------------------------------------------------------------------------
 
 pub fn globals(state: &mut State) {
     if let Some(m) = &state.g.xdg_output {
@@ -242,8 +238,6 @@ impl ws::Dispatch<xs::zxdg_output_v1::ZxdgOutputV1, u32> for State {
         }
     }
 }
-
-// --- The web host's own shell ----------------------------------------------------------------------
 
 impl ws::GlobalDispatch<xdg_wm_base::XdgWmBase, ()> for State {
     fn bind(_: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<xdg_wm_base::XdgWmBase>, _: &(), init: &mut ws::DataInit<'_, Self>) {

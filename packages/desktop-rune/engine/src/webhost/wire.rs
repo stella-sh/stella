@@ -1,14 +1,8 @@
-//! The engine ↔ web host channel: one Unix stream socket, each message a little-endian `u32`
-//! byte length, a `u32` count of file descriptors and that many bytes of JSON. Descriptors (a
-//! page snapshot's pixels, a scheme response's body, the ends of a clipboard pipe) ride the same
-//! `sendmsg` as their message's header, so they arrive no later than it and in order.
-
 use std::collections::VecDeque;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 
-/// Most descriptors one message carries.
 const MAX_FDS: usize = 8;
 
 fn cmsg_space(n: usize) -> usize {
@@ -16,7 +10,6 @@ fn cmsg_space(n: usize) -> usize {
     unsafe { libc::CMSG_SPACE((n * std::mem::size_of::<RawFd>()) as u32) as usize }
 }
 
-/// Writes one message, whole, with `fds`.
 pub fn send(sock: &UnixStream, msg: &serde_json::Value, fds: &[BorrowedFd<'_>]) -> io::Result<()> {
     let body = msg.to_string().into_bytes();
     let fds = &fds[..fds.len().min(MAX_FDS)];
@@ -62,7 +55,6 @@ pub fn send(sock: &UnixStream, msg: &serde_json::Value, fds: &[BorrowedFd<'_>]) 
     Ok(())
 }
 
-/// Reads messages from a stream, keeping the descriptors that came with them.
 pub struct Reader {
     buf: Vec<u8>,
     fds: VecDeque<OwnedFd>,
@@ -75,7 +67,6 @@ impl Default for Reader {
 impl Reader {
     pub fn new() -> Self { Self { buf: Vec::new(), fds: VecDeque::new() } }
 
-    /// The next whole message already read, if any.
     pub fn take(&mut self) -> Option<(serde_json::Value, Vec<OwnedFd>)> {
         loop {
             if self.buf.len() < 8 {
@@ -90,13 +81,11 @@ impl Reader {
             let fds: Vec<OwnedFd> = (0..nfds).filter_map(|_| self.fds.pop_front()).collect();
             match serde_json::from_slice(&body) {
                 Ok(v) => return Some((v, fds)),
-                // A message that isn't JSON is dropped, with its descriptors.
                 Err(_) => continue,
             }
         }
     }
 
-    /// Reads what the socket has (blocking if it is blocking); `Ok(false)` at end of stream.
     pub fn fill(&mut self, sock: &UnixStream) -> io::Result<bool> {
         let mut chunk = vec![0u8; 64 * 1024];
         let mut control = vec![0u8; cmsg_space(MAX_FDS * 4)];
@@ -140,7 +129,6 @@ impl Reader {
     }
 }
 
-/// An anonymous memory file holding `bytes`, sealed against changes.
 pub fn memfd(name: &str, bytes: &[u8]) -> io::Result<OwnedFd> {
     let cname = std::ffi::CString::new(name).unwrap_or_default();
     // SAFETY: memfd_create with a valid name; the descriptor is owned from here.
@@ -157,7 +145,6 @@ pub fn memfd(name: &str, bytes: &[u8]) -> io::Result<OwnedFd> {
     Ok(file.into())
 }
 
-/// The whole contents of a memory file (or any file) from its start.
 pub fn read_all(fd: OwnedFd) -> io::Result<Vec<u8>> {
     use std::io::{Read, Seek};
     let mut file = std::fs::File::from(fd);

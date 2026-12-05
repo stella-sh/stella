@@ -1,10 +1,3 @@
-//! The web host's seat: the engine's own pointer, keyboard and touch on the real seat hear what
-//! the compositor sends the app, and what falls on the web host's surfaces (the pointer over them;
-//! touch points that went down on them; keys while a view has them, `Input::keys`) passes on with
-//! the compositor's own serials, which the web host then uses for its cursor and selections as
-//! given. Its text input (IME) is a real `zwp_text_input_v3` of the engine's, its cursor rectangle
-//! moved into the engine window.
-
 use std::collections::HashMap;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, Mutex};
@@ -23,21 +16,16 @@ use super::{Shared, State, Up, lock};
 
 pub const SEAT_MAX: u32 = 8;
 
-/// Input from `control.input` for a view, in its logical units.
 #[derive(Clone, Debug)]
 pub enum Inject {
     Move(f64, f64),
     Down(f64, f64, u32),
     Up(f64, f64, u32),
     Wheel(f64, f64, f64, f64),
-    /// An evdev key code, pressed or released, with Shift, Ctrl and Alt held.
     Key { code: u32, press: bool, shift: bool, ctrl: bool, alt: bool },
-    /// A touchscreen's event on the view, through the same path as the real seat's (which a
-    /// headless test display has none of): the web host's seat gains touch first if it hasn't.
     Touch(TouchStep),
 }
 
-/// A touch event on a view, in its coordinates.
 #[derive(Clone, Copy, Debug)]
 pub enum TouchStep {
     Down(i32, f64, f64),
@@ -47,9 +35,7 @@ pub enum TouchStep {
     Cancel,
 }
 
-/// A touch event for the web host, from the real seat or injected.
 enum Touch {
-    /// `surface`: the web host's surface it went down on (None: not a page's; the engine's own).
     Down { serial: u32, time: u32, surface: Option<wl_surface::WlSurface>, id: i32, x: f64, y: f64 },
     Up { serial: u32, time: u32, id: i32 },
     Motion { time: u32, id: i32, x: f64, y: f64 },
@@ -61,7 +47,6 @@ enum Touch {
 
 #[derive(Default, Clone, Copy, PartialEq)]
 enum KbWin {
-    /// The compositor hasn't said (the keyboard was made while the window had focus).
     #[default]
     Unknown,
     In(usize),
@@ -77,32 +62,22 @@ pub struct Input {
     ptr_focus: Option<wl_surface::WlSurface>,
     ptr_serial: u32,
     hover_told: Option<Instant>,
-    /// The latest serial the compositor gave the app.
     pub last_serial: u32,
-    /// The latest pointer button press's serial (a drag starts from it).
     pub press_serial: u32,
     keymap: Option<(u32, Arc<OwnedFd>, u32)>,
     repeat: Option<(i32, i32)>,
     mods: [u32; 4],
     window: KbWin,
-    /// The view the engine window's keys go to.
     pub keys: Option<u32>,
     kb_focus: Option<wl_surface::WlSurface>,
-    /// Scroll in 120ths not yet a whole step, for a web host seat older than `axis_value120`.
     acc120: [i32; 2],
     text_inputs: Vec<(ts::zwp_text_input_v3::ZwpTextInputV3, tc::zwp_text_input_v3::ZwpTextInputV3)>,
-    /// The real text input has entered the window.
     ti_entered: bool,
-    /// Buttons `control.input` holds down.
     injected_held: u32,
     touch: Option<wc::protocol::wl_touch::WlTouch>,
     touches: Vec<wl_touch::WlTouch>,
-    /// The web host's surface each touch point went down on, by its id: a point stays with its
-    /// surface until it lifts, its coordinates that surface's.
     points: HashMap<i32, wl_surface::WlSurface>,
-    /// A touch event went to the web host since its last frame.
     touch_unframed: bool,
-    /// The web host's seats, told when the real seat gains or loses touch.
     seats: Vec<wl_seat::WlSeat>,
     has_touch: bool,
 }
@@ -112,7 +87,6 @@ impl Input {
         let _ = (g, qh);
     }
 
-    /// A new web host: nothing of the last one's stays.
     pub fn reset(&mut self) {
         self.pointers.clear();
         self.keyboards.clear();
@@ -142,8 +116,6 @@ impl Input {
         self.points.retain(|_, c| c != s);
     }
 
-    /// What the web host's seat offers: the pointer and keyboard always, touch while the real
-    /// seat has it.
     fn caps(&self) -> wl_seat::Capability {
         let mut c = wl_seat::Capability::Pointer | wl_seat::Capability::Keyboard;
         if self.has_touch {
@@ -152,8 +124,6 @@ impl Input {
         c
     }
 
-    /// The real seat gained or lost touch: the web host's seats hear it (a touchscreen gone
-    /// cancels what the page was touching).
     fn set_touch(&mut self, has: bool) {
         if !has {
             self.cancel_touch();
@@ -167,8 +137,6 @@ impl Input {
         }
     }
 
-    /// Ends every touch sequence the web host is in (the compositor took the touch back, or the
-    /// touchscreen went away).
     fn cancel_touch(&mut self) {
         if self.points.is_empty() && !self.touch_unframed {
             return;
@@ -180,7 +148,6 @@ impl Input {
         }
     }
 
-    /// Moves the web host's keyboard focus to the view that has the keys (`None`: off it).
     pub fn refocus(&mut self, _g: &super::Real, shared: &Arc<Shared>) {
         let target = self.keys.and_then(|n| {
             let views = lock(&shared.views);
@@ -223,7 +190,6 @@ impl Input {
         let _ = shared;
     }
 
-    /// Where the view holding the keyboard sits in its window.
     fn kb_offset(&self, state_views: &Arc<Shared>) -> (i32, i32) {
         let Some(n) = self.keys else { return (0, 0) };
         lock(&state_views.views).get(&n).map(|s| s.at).unwrap_or((0, 0))
@@ -239,14 +205,8 @@ pub fn globals(state: &mut State) {
     }
 }
 
-// --- The real seat -------------------------------------------------------------------------------
-
 impl wc::Dispatch<wc::protocol::wl_seat::WlSeat, ()> for State {
     fn event(state: &mut Self, seat: &wc::protocol::wl_seat::WlSeat, event: wc::protocol::wl_seat::Event, _: &(), _: &wc::Connection, qh: &wc::QueueHandle<Self>) {
-        // The seat's devices come and go (a mouse unplugged or reconnecting, a virtual pointer or
-        // keyboard): a pointer or keyboard made while the seat had one hears nothing once it
-        // lost it, so each loss lets it go and each gain makes a new one. The web host's seat
-        // keeps both throughout and just hears from whichever is current.
         if let wc::protocol::wl_seat::Event::Capabilities { capabilities: wc::WEnum::Value(caps) } = event {
             use wc::protocol::wl_seat::Capability as C;
             let inp = &mut state.input;
@@ -268,8 +228,6 @@ impl wc::Dispatch<wc::protocol::wl_seat::WlSeat, ()> for State {
             if caps.contains(C::Pointer) && inp.pointer.is_none() {
                 inp.pointer = Some(seat.get_pointer(qh, ()));
             }
-            // A keyboard gone is a keyboard leave (no key or modifier stays down in the page); the
-            // next one's enter puts the keys back.
             if !caps.contains(C::Keyboard)
                 && let Some(k) = inp.keyboard.take()
             {
@@ -331,8 +289,6 @@ impl wc::Dispatch<wc::protocol::wl_pointer::WlPointer, ()> for State {
                 for p in &inp.pointers {
                     p.motion(time, surface_x, surface_y);
                 }
-                // Rune hears where the pointer is over a view (for what holds it to light its
-                // hover), at most every 100 ms.
                 if inp.hover_told.is_none_or(|t| t.elapsed() >= Duration::from_millis(100))
                     && let Some(n) = state.view_of(&c)
                 {
@@ -403,7 +359,6 @@ impl wc::Dispatch<wc::protocol::wl_pointer::WlPointer, ()> for State {
                 for p in inp.pointers.iter().filter(|p| p.version() >= 8) {
                     p.axis_value120(a, value120);
                 }
-                // An older seat counts whole steps.
                 let i = (raw as usize).min(1);
                 inp.acc120[i] += value120;
                 let steps = inp.acc120[i] / 120;
@@ -431,8 +386,6 @@ impl wc::Dispatch<wc::protocol::wl_touch::WlTouch, ()> for State {
     fn event(state: &mut Self, _: &wc::protocol::wl_touch::WlTouch, event: wc::protocol::wl_touch::Event, _: &(), _: &wc::Connection, _: &wc::QueueHandle<Self>) {
         use wc::protocol::wl_touch::Event as E;
         let t = match event {
-            // Only points that go down on a web host's surface are the page's; the rest are the
-            // engine window's, which Rune's own touch hears.
             E::Down { serial, time, surface, id, x, y } => {
                 let surface = surface.data::<super::surface::SurfLink>().and_then(|l| lock(&l.0).clone());
                 Touch::Down { serial, time, surface, id, x, y }
@@ -449,8 +402,6 @@ impl wc::Dispatch<wc::protocol::wl_touch::WlTouch, ()> for State {
     }
 }
 
-/// Passes a touch event on to the web host: a point that went down on its surface stays with
-/// that surface until it lifts or the sequence is cancelled.
 fn touch(state: &mut State, t: Touch) {
     let inp = &mut state.input;
     match t {
@@ -462,7 +413,6 @@ fn touch(state: &mut State, t: Touch) {
             }
             inp.points.insert(id, c.clone());
             inp.touch_unframed = true;
-            // A touch gives the view the keys, as a press does (and a drag may start from it).
             inp.press_serial = serial;
             if let Some(n) = state.view_of(&c) {
                 state.up(Up::Pressed(n));
@@ -572,8 +522,6 @@ impl wc::Dispatch<wc::protocol::wl_keyboard::WlKeyboard, ()> for State {
     }
 }
 
-// --- The web host's seat -------------------------------------------------------------------------
-
 impl ws::GlobalDispatch<wl_seat::WlSeat, ()> for State {
     fn bind(state: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<wl_seat::WlSeat>, _: &(), init: &mut ws::DataInit<'_, Self>) {
         let seat = init.init(r, ());
@@ -670,15 +618,12 @@ impl ws::Dispatch<wl_touch::WlTouch, ()> for State {
     }
 }
 
-// --- Text input ----------------------------------------------------------------------------------
-
 impl ws::GlobalDispatch<ts::zwp_text_input_manager_v3::ZwpTextInputManagerV3, ()> for State {
     fn bind(_: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<ts::zwp_text_input_manager_v3::ZwpTextInputManagerV3>, _: &(), init: &mut ws::DataInit<'_, Self>) {
         init.init(r, ());
     }
 }
 
-/// The real text input's link back.
 #[derive(Default)]
 pub struct TiLink(Mutex<Option<ts::zwp_text_input_v3::ZwpTextInputV3>>);
 
@@ -777,9 +722,6 @@ impl wc::Dispatch<tc::zwp_text_input_v3::ZwpTextInputV3, TiLink> for State {
 
 wc::delegate_noop!(State: ignore tc::zwp_text_input_manager_v3::ZwpTextInputManagerV3);
 
-// --- control.input -------------------------------------------------------------------------------
-
-/// `control.input` for view `n`, as the compositor would send it.
 pub fn inject(state: &mut State, n: u32, ev: Inject) {
     let Some(child) = lock(&state.shared.views).get(&n).and_then(|s| s.child.clone()).filter(|c| c.is_alive()) else { return };
     let inp = &mut state.input;
@@ -831,7 +773,6 @@ pub fn inject(state: &mut State, n: u32, ev: Inject) {
             if down {
                 inp.press_serial = serial;
                 inp.injected_held |= 1 << b.min(31);
-                // An injected press gives the view the keys, as a real one does.
                 inp.keys = Some(n);
                 inp.focus(Some(child.clone()), &state.shared);
                 state.up(Up::Pressed(n));

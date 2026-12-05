@@ -1,15 +1,3 @@
-//! The web host process (`stella-engine --web-host`): every Linux `<webview>`'s WebKitGTK page,
-//! out of the engine's process.
-//!
-//! GTK runs here on a Wayland display of the engine's own (`crate::nest`), handed over as
-//! `WAYLAND_SOCKET`, so nothing GTK, GDK, EGL or WebKit's UI side does can touch the engine's
-//! connection to the real compositor or its memory: a crash, an abort, a protocol error or a hang
-//! here ends this process alone, and the engine shows each page's slot as stopped, with a reload.
-//! Each view is a GTK window with no role (`gdk_wayland_window_set_use_custom_surface`); the
-//! engine draws its surface's buffers as a subsurface of its own window, places it, takes its
-//! input and hands it the keyboard. Everything else (creation, loads, scripts, posts, scheme
-//! requests and answers, menus, snapshots) goes over the control socket (`wire`).
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_void};
@@ -35,7 +23,6 @@ unsafe extern "C" {
     fn wl_proxy_get_version(proxy: *mut c_void) -> u32;
 }
 
-/// The engine's end of the control socket.
 static SOCK: Mutex<Option<UnixStream>> = Mutex::new(None);
 
 fn send_with(v: Value, fds: &[std::os::fd::BorrowedFd<'_>]) {
@@ -43,7 +30,6 @@ fn send_with(v: Value, fds: &[std::os::fd::BorrowedFd<'_>]) {
     if let Some(s) = guard.as_ref()
         && wire::send(s, &v, fds).is_err()
     {
-        // The engine is gone: nothing here outlives it.
         std::process::exit(0);
     }
 }
@@ -61,17 +47,12 @@ struct HView {
 thread_local! {
     static VIEWS: RefCell<HashMap<u32, HView>> = RefCell::new(HashMap::new());
     static CONTEXT: RefCell<Option<wry::WebContext>> = const { RefCell::new(None) };
-    /// What picking from each open page menu does, by token.
     static MENUS: RefCell<HashMap<u64, Box<dyn FnOnce(Option<&str>)>>> = RefCell::new(HashMap::new());
-    /// File choosers waiting for the engine's dialog, by token.
     static CHOOSERS: RefCell<HashMap<u64, webkit2gtk::FileChooserRequest>> = RefCell::new(HashMap::new());
-    /// Colour choosers by token, waiting for their window's export or with their dialog up.
     static COLORS: RefCell<HashMap<u64, ColorChooser>> = RefCell::new(HashMap::new());
-    /// The real display, opened for the first dialog.
     static DIALOG_DISPLAY: RefCell<Option<gdk::Display>> = const { RefCell::new(None) };
 }
 
-/// A page's colour chooser: WebKit's request, its dialog once shown, and the page's view.
 type ColorChooser = (webkit2gtk::ColorChooserRequest, Option<gtk::ColorChooserDialog>, webkit2gtk::WebView);
 
 static PENDING: Mutex<Option<HashMap<u64, RequestAsyncResponder>>> = Mutex::new(None);
@@ -79,7 +60,6 @@ static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1)
 
 fn next_token() -> u64 { NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
 
-/// Runs the host; returns the process's exit code.
 pub fn run() -> i32 {
     let Some(fd) = std::env::var("STELLA_WEBHOST_FD").ok().and_then(|v| v.parse::<i32>().ok()) else {
         eprintln!("stella-webhost: no control socket");
@@ -122,13 +102,11 @@ pub fn run() -> i32 {
         return 3;
     }
     atk_bridge::set(false);
-    // The control socket's messages, read on a thread and handled on GTK's, in order.
     let spawned = std::thread::Builder::new().name("stella-webhost-read".into()).spawn(move || {
         let mut rd = wire::Reader::new();
         loop {
             match rd.fill(&reader) {
                 Ok(true) => {}
-                // The engine is gone: nothing here outlives it.
                 _ => std::process::exit(0),
             }
             while let Some((v, fds)) = rd.take() {
@@ -144,8 +122,6 @@ pub fn run() -> i32 {
     0
 }
 
-/// A crash (a fault, an abort) shuts the control socket first, so the engine shows the pages as
-/// stopped at once rather than once the core dump is written; the signal's default action follows.
 fn on_crash_close(fd: i32) {
     static FD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
     extern "C" fn handler(_: libc::c_int) {
@@ -333,16 +309,12 @@ fn handle(v: &Value, mut fds: Vec<OwnedFd>) {
     }
 }
 
-/// Failures the engine's isolation is proven against, on request (`webview.debugHost`).
 fn debug(what: &str, n: u32) {
     match what {
         "abort" => std::process::abort(),
         "hang" => loop {
             std::thread::sleep(std::time::Duration::from_secs(3600));
         },
-        // A request the display must refuse (a buffer scale of 0 on a view's surface): the
-        // display ends this process's connection, as the real compositor ended the engine's
-        // over NVIDIA's explicit sync before the pages had a process of their own.
         "protocolError" => {
             let surface = with_view(n, |x| x.child.surface()).flatten().or_else(|| VIEWS.with(|v| v.borrow().values().find_map(|x| x.child.surface())));
             if let Some(surface) = surface {
@@ -357,11 +329,7 @@ fn debug(what: &str, n: u32) {
                 }
             }
         }
-        // The web host takes the clipboard and the primary selection thousands of times in a
-        // row, each a new source the display makes a real one for and destroys the last: the
-        // engine sets them while the display's thread destroys them.
         "clipStorm" => {
-            // Test hook: fast clipboard/primary churn, paced so the host keeps reading its socket.
             let left = Rc::new(Cell::new(1500u32));
             glib::timeout_add_local(std::time::Duration::from_millis(2), move || {
                 let i = left.get();
@@ -377,7 +345,6 @@ fn debug(what: &str, n: u32) {
             });
         }
         "colorPick" => {
-            // Test hook: picks red in the open colour dialog and presses Select.
             use gtk::prelude::*;
             let open: Vec<gtk::ColorChooserDialog> = COLORS.with(|c| c.borrow().values().filter_map(|x| x.1.clone()).collect());
             for d in open {
@@ -395,7 +362,6 @@ fn debug(what: &str, n: u32) {
     }
 }
 
-/// Props fixed at creation, as the engine sends them.
 fn create(n: u32, v: &Value, html_fd: Option<String>) -> Result<(), String> {
     if VIEWS.with(|x| x.borrow().contains_key(&n)) {
         return Ok(());
@@ -459,7 +425,6 @@ fn create(n: u32, v: &Value, html_fd: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Tells the engine which surface on its display is view `n`'s, once GTK has made it.
 fn tell_surface(n: u32) {
     let Some(id) = with_view(n, |x| x.child.surface()).flatten() else { return };
     // SAFETY: GDK's live wl_surface proxy.
@@ -510,7 +475,6 @@ fn build(n: u32, p: &Value, background: Option<[u8; 4]>, b: WebViewBuilder<'_>, 
     for scheme in schemes {
         let scheme = scheme.clone();
         b = b.with_asynchronous_custom_protocol(scheme.clone(), move |id, req: Request<Vec<u8>>, responder: RequestAsyncResponder| {
-            // One handler per scheme serves every view: the asking view picks the node.
             let n = id.strip_prefix("stella-").and_then(|v| v.parse().ok()).unwrap_or(n);
             let rid = next_token();
             PENDING.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(rid, responder);
@@ -550,7 +514,6 @@ fn main_frame_navigations(n: u32, view: &WebView) {
     });
 }
 
-/// The page's URL as it changes, its page process ending, and whether that process answers.
 fn page_state(n: u32, view: &WebView) {
     use webkit2gtk::WebViewExt;
     let web = view.webview();
@@ -596,8 +559,6 @@ fn color_chooser(n: u32, view: &WebView) {
     });
 }
 
-/// Shows colour chooser `token`'s dialog on the real display, the child of the window whose
-/// export `handle` is, if any.
 fn color_dialog(token: u64, handle: Option<&str>) {
     use gtk::prelude::*;
     use webkit2gtk::ColorChooserRequestExt;
@@ -622,7 +583,6 @@ fn color_dialog(token: u64, handle: Option<&str>) {
         if r == gtk::ResponseType::Ok {
             req.set_rgba(&d.rgba());
         }
-        // `finish` ends the request, whose handler closes this dialog.
         req.finish();
         end_color_picker(&web);
     });
@@ -647,7 +607,6 @@ fn end_color_picker(web: &webkit2gtk::WebView) {
     web.evaluate_javascript(JS, Some("stella-color"), None, None::<&gtk::gio::Cancellable>, |_| {});
 }
 
-/// Colour chooser `token` ended: its dialog closes and the window's export goes.
 fn color_done(token: u64) {
     use gtk::prelude::*;
     let Some((_, dialog, _)) = COLORS.with(|c| c.borrow_mut().remove(&token)) else { return };
@@ -658,7 +617,6 @@ fn color_done(token: u64) {
     send(json!({ "t": "colorDone", "token": token }));
 }
 
-/// The real display the engine runs on, for dialogs; `None` (logged) when it can't be opened.
 fn dialog_display() -> Option<gdk::Display> {
     DIALOG_DISPLAY.with(|d| {
         let mut d = d.borrow_mut();
@@ -673,8 +631,6 @@ fn dialog_display() -> Option<gdk::Display> {
     })
 }
 
-/// GDK's `gdk_wayland_window_set_transient_for_exported`: `window` becomes the child of the
-/// window another client exported as `handle`.
 fn transient_for_exported(window: &gdk::Window, handle: &str) {
     use glib::translate::ToGlibPtr;
     let Ok(h) = std::ffi::CString::new(handle) else { return };
@@ -751,7 +707,6 @@ fn wayland_input(n: u32, view: &WebView) {
     });
 }
 
-/// The page's visible pixels, unpremultiplied RGBA, with their size.
 fn snapshot(view: &WebView, done: impl FnOnce(Option<(u32, u32, Vec<u8>)>) + 'static) {
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
     view.webview().snapshot(SnapshotRegion::Visible, SnapshotOptions::TRANSPARENT_BACKGROUND, None::<&gtk::gio::Cancellable>, move |res| {
@@ -820,30 +775,22 @@ mod atk_bridge {
 }
 
 fn bridge_views() {
-    // The engine turns the bridge on and off (`a11y`); with no views left it goes off.
     if VIEWS.with(|v| v.borrow().is_empty()) {
         atk_bridge::set(false);
     }
 }
 
-// --- A view's window ---------------------------------------------------------------------------
-
-/// What of a view shows: device-pixel rows at `scale` pixels a point, or `None` for all of it.
 #[derive(Default)]
 struct Mask {
     shows: Option<(Vec<[i32; 4]>, f64)>,
 }
 
-/// A view's GTK window: a surface with no role, which the engine shows as a subsurface of its
-/// window. Its pixels outside what shows (`Mask`) are cleared after GTK draws, so the engine's
-/// surface shows through there.
 pub struct Child {
     window: gtk::Window,
     vbox: gtk::Box,
     size: Cell<(i32, i32)>,
     mask: Rc<RefCell<Mask>>,
     fill: Rc<Cell<Option<[f64; 4]>>>,
-    /// The surface id last told to the engine.
     told: Cell<u32>,
 }
 
@@ -857,7 +804,6 @@ impl Child {
         let mask: Rc<RefCell<Mask>> = Rc::default();
         let fill_cell: Rc<Cell<Option<[f64; 4]>>> = Rc::new(Cell::new(background.map(|c| c.map(|v| f64::from(v) / 255.0))));
         let fill = fill_cell.clone();
-        // Before the view draws: its page colour, which shows until WebKit's first frame.
         window.connect_draw(move |_, cr| {
             match fill.get() {
                 Some([r, g, b, _]) => cr.set_source_rgb(r, g, b),
@@ -868,7 +814,6 @@ impl Child {
             cr.set_operator(gtk::cairo::Operator::Over);
             glib::Propagation::Proceed
         });
-        // After it drew: what doesn't show is cleared.
         let m = mask.clone();
         window.connect_local("draw", true, move |args| {
             if let Some(cr) = args.get(1).and_then(|v| v.get::<gtk::cairo::Context>().ok()) {
@@ -890,7 +835,6 @@ impl Child {
         Self { window, vbox, size: Cell::new((0, 0)), mask, fill: fill_cell, told: Cell::new(0) }
     }
 
-    /// The window's wl_surface, once GDK has one.
     fn surface(&self) -> Option<*mut c_void> {
         let gw = self.window.window()?;
         // SAFETY: GDK's own realized window.
@@ -936,7 +880,6 @@ impl Drop for Child {
     }
 }
 
-/// Clears the window's pixels outside what shows, so the engine's surface shows through there.
 fn clear_outside(cr: &gtk::cairo::Context, mask: &Mask) {
     let Some((rows, scale)) = &mask.shows else { return };
     let _ = cr.save();
@@ -1000,7 +943,6 @@ const GL_COLOR_BUFFER_BIT: u32 = 0x4000;
 const GL_FRAMEBUFFER: u32 = 0x8D40;
 const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
 
-/// The GL calls `clear_outside_gl` makes, through libepoxy (GTK's GL loader, already loaded).
 struct Gl {
     get_floatv: unsafe extern "C" fn(u32, *mut f32),
     get_integerv: unsafe extern "C" fn(u32, *mut i32),
@@ -1066,8 +1008,6 @@ fn cstr(p: *const c_char) -> String {
     // SAFETY: a NUL-terminated string from C.
     unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
 }
-
-// --- Clipboard targets ---------------------------------------------------------------------------
 
 type TargetsReceived = unsafe extern "C" fn(*mut c_void, *mut c_void, i32, *mut c_void);
 

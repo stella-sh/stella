@@ -1,7 +1,3 @@
-//! Linux: what the web host and its display (`crate::webhost`, `crate::nest`) tell the engine,
-//! turned into the page events, menus, dialogs and keys every OS's views give TS; and the views'
-//! keys, which the proxy hands the page while the engine holds them back from Rune.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
@@ -17,21 +13,14 @@ pub type Wv = remote::RemoteView;
 pub type Native = Rc<remote::Child>;
 
 thread_local! {
-    /// The view the engine window's keys go to, by window.
     pub static KEYS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
-    /// The view (by birth node) the proxy hands the keyboard to.
     static KEYED: Cell<Option<u32>> = const { Cell::new(None) };
-    /// What picking from each open page menu does, by its token (`open_menu`).
     static MENUS: RefCell<HashMap<u64, Box<dyn FnOnce(Option<&str>)>>> = RefCell::new(HashMap::new());
-    /// Scheme requests TS answers, by the engine's id: the web host and its own id.
     static REQUESTS: RefCell<HashMap<u64, (u64, u64)>> = RefCell::new(HashMap::new());
-    /// File choosers a page opened, waiting for their window's next poll (which has a `Tx`).
     static CHOOSERS: RefCell<Vec<(u32, u64, u64, bool)>> = const { RefCell::new(Vec::new()) };
-    /// The pointer moves already given Rune for a view, so a stale one isn't given again.
     static HOVERED: Cell<Option<(u32, [f32; 2])>> = const { Cell::new(None) };
 }
 
-/// A new view's page and where it shows, in the web host (started if none runs).
 pub fn create(n: u32, window: u32, p: &crate::props::Props, r: [f32; 4]) -> Result<(Wv, Native), String> {
     let (display, _) = super::wayland_of(window).ok().or_else(super::any_wayland).ok_or("the webview's window isn't open")?;
     let generation = webhost::ensure(display)?;
@@ -75,9 +64,6 @@ pub fn create(n: u32, window: u32, p: &crate::props::Props, r: [f32; 4]) -> Resu
     Ok((remote::RemoteView { n, generation }, Rc::new(remote::Child::new(n, generation, std::ptr::null_mut()))))
 }
 
-/// GTK's accessibility bridge in the web host runs while a view sits in a shown window: Electron
-/// exposes nothing of a hidden window, such as the media page's background one. Worked out from
-/// the views in `VIEWS`, so it runs once a new one is in (`webview.rs`), as well as when one goes.
 pub fn a11y() {
     let windows: Vec<u32> = VIEWS.with(|v| v.borrow().values().filter(|x| x.failed.is_none()).map(|view| view.window).collect());
     let shown = engine::read(|e| windows.iter().any(|w| e.tree.get(*w).is_some_and(|n| n.props.kind.as_deref() != Some("background"))));
@@ -86,9 +72,6 @@ pub fn a11y() {
 
 fn window_name(window: u32) -> Option<String> { engine::read(|e| e.tree.get(window).and_then(|n| n.props.id.clone())) }
 
-/// A page's own menu (its context menu, a `<select>` list), which can't show beside a
-/// subsurface, opens drawn in the engine window by the host (`webviewMenu`, at window points
-/// `(x, y)`, at least `width` wide); `picked` runs with the chosen item's id, or `None`.
 fn open_menu(window: u32, (x, y, width): (f32, f32, f32), items: Vec<Value>, picked: impl FnOnce(Option<&str>) + 'static) {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let token = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -96,7 +79,6 @@ fn open_menu(window: u32, (x, y, width): (f32, f32, f32), items: Vec<Value>, pic
     engine::send(json!({ "t": "webviewMenu", "token": token, "window": window_name(window), "x": x, "y": y, "minWidth": (width > 0.0).then_some(width), "items": items }));
 }
 
-/// The host's answer to `open_menu`.
 pub fn menu_picked(v: &Value) -> Result<Value, String> {
     let token = v.get("token").and_then(Value::as_u64).ok_or("webview.menuPicked: needs token")?;
     if let Some(f) = MENUS.with(|m| m.borrow_mut().remove(&token)) {
@@ -113,9 +95,6 @@ fn tell_keys(born: Option<u32>) {
     }
 }
 
-/// View `n` takes the engine window's keys (a click in it, or `webview.focus`): the proxy hands
-/// the page the keyboard, and Rune holds its own key handling back until a press on its surface
-/// or another element's focus ends it.
 pub fn keys_start(n: u32) {
     let Some((window, born, view_ok)) = VIEWS.with(|v| v.borrow().get(&n).map(|x| (x.window, x.born, x.failed.is_none()))) else { return };
     if !view_ok {
@@ -145,7 +124,6 @@ pub fn keys_start(n: u32) {
     })));
 }
 
-/// View `n` gives the keys back (hidden, closed, failed, `webview.blur`).
 pub fn keys_end(n: u32) {
     let Some(window) = KEYS.with(|k| k.borrow().iter().find(|(_, v)| **v == n).map(|(w, _)| *w)) else { return };
     KEYS.with(|k| k.borrow_mut().remove(&window));
@@ -158,7 +136,6 @@ pub fn keys_end(n: u32) {
     }
 }
 
-/// Windows whose keys went to a view that is gone have them back.
 pub fn keys_gone() {
     let stale: Vec<u32> = KEYS.with(|k| k.borrow().iter().filter(|(_, n)| VIEWS.with(|x| !x.borrow().get(*n).is_some_and(|v| v.failed.is_none()))).map(|(w, _)| *w).collect());
     for window in stale {
@@ -172,7 +149,6 @@ pub fn keys_gone() {
     }
 }
 
-/// Input for view `n` from `control.input`, through its display as from the seat.
 pub fn inject(n: u32, at: std::time::Instant, ev: Inject) {
     let born = VIEWS.with(|v| v.borrow().get(&n).map(|x| x.born)).unwrap_or(n);
     if let Some(nest) = webhost::nest() {
@@ -180,7 +156,6 @@ pub fn inject(n: u32, at: std::time::Instant, ev: Inject) {
     }
 }
 
-/// The view (current node) and its window, rect and UI zoom for a page the web host names.
 fn placed(born: u32) -> Option<(u32, u32, [f32; 4], f32)> {
     let n = live(born);
     VIEWS.with(|v| v.borrow().get(&n).map(|x| (n, x.window, x.rect, ui_zoom(x.window))))
@@ -188,8 +163,6 @@ fn placed(born: u32) -> Option<(u32, u32, [f32; 4], f32)> {
 
 fn num(v: &Value, k: &str) -> f32 { v.get(k).and_then(Value::as_f64).unwrap_or(0.0) as f32 }
 
-/// What the web hosts and their display said since the last poll; `window`'s file choosers open
-/// with its `tx`.
 pub fn tick(s: &mut crate::windows::Win, tx: &mut rune::Tx) {
     let (msgs, ups) = webhost::take();
     for m in msgs {
@@ -291,8 +264,6 @@ fn message(generation: u64, v: Value, mut fds: Vec<OwnedFd>) {
                 None => webhost::send(generation, json!({ "t": "fileChosen", "token": token, "paths": [] }), Vec::new()),
             }
         }
-        // `<input type=color>`: the web host shows GTK's colour dialog as a window of its own on
-        // the real display, made the child of the page's window, whose export it asks for here.
         "colorChooser" if current => {
             let token = v.get("token").and_then(Value::as_u64).unwrap_or(0);
             match webhost::nest() {
@@ -318,7 +289,6 @@ fn message(generation: u64, v: Value, mut fds: Vec<OwnedFd>) {
     }
 }
 
-/// The web host of `generation` ended or stopped answering: every page in it fails in place.
 fn host_lost(generation: u64, why: &str, end_it: bool) {
     eprintln!("stella-engine: web host (generation {generation}) lost: {why}");
     webhost::lost(generation, end_it);
@@ -359,11 +329,7 @@ fn up(u: Up) {
                 redraw(window);
             }
         }
-        // One web host's display connection ended: its pages fail (a host replaced while it died
-        // was failed already, and `host_lost` ignores it).
         Up::HostGone(generation, why) => host_lost(generation, &why, true),
-        // The proxy itself stopped (its thread ended): every page fails, and the next view starts
-        // a new proxy and web host.
         Up::Stopped(why) => {
             if let Some(g) = webhost::generation() {
                 host_lost(g, &why, true);
@@ -379,7 +345,6 @@ fn up(u: Up) {
     }
 }
 
-/// `webview.respond` on Linux: TS's answer to a scheme request goes to the web host that asked.
 pub fn respond(rid: u64, status: u16, headers: Option<&serde_json::Map<String, Value>>, body: Vec<u8>) -> Result<(), String> {
     let (generation, theirs) = REQUESTS.with(|r| r.borrow_mut().remove(&rid)).ok_or("no such request")?;
     let fd = crate::webhost::wire::memfd("stella-response", &body).map_err(|e| e.to_string())?;
@@ -387,8 +352,6 @@ pub fn respond(rid: u64, status: u16, headers: Option<&serde_json::Map<String, V
     Ok(())
 }
 
-/// Opens the file choosers waiting for `s`'s window, the engine's own dialog in place of GTK's
-/// (which the web host never shows); the answer goes back to the page.
 fn open_choosers(s: &mut crate::windows::Win, tx: &mut rune::Tx) {
     let window = s.node;
     let mine: Vec<(u32, u64, u64, bool)> = CHOOSERS.with(|c| {

@@ -1,26 +1,3 @@
-//! The web host's Wayland display: a validating proxy from the web host process's GTK to the
-//! real compositor, on the engine's own connection.
-//!
-//! The web host (`webhost::host`) connects here, not to the compositor. Every surface it makes
-//! gets a real surface on the engine's connection; each commit's state (buffer, damage, scale,
-//! regions, frame callbacks) is checked against what the real compositor would refuse and
-//! forwarded whole, so the buffers WebKit and GTK draw reach the screen without a copy, as a
-//! subsurface of the engine's window, placed by the engine. Anything the real compositor would
-//! answer with a protocol error (which ends the whole connection, and so the app) is refused
-//! here instead, as a protocol error to the web host alone. Input goes the other way: the
-//! engine's own pointer and keyboard objects hear the compositor and pass to the web host what
-//! falls on its surfaces. Its clipboard, drags and primary selection go through Rune's data
-//! devices (`rune::wayland_data`), which Hyprland and KWin give a client alone.
-//!
-//! Sommelier (ChromeOS) and Chromium's out-of-process rendering take the same shape. Only what
-//! GTK and WebKitGTK use is offered: no explicit sync (`wp_linux_drm_syncobj`), so NVIDIA's
-//! driver keeps implicit sync, which drew the first web frame's protocol error.
-//!
-//! It runs on a thread of its own, with its own event queue on the engine's connection: a host
-//! that floods or stalls it never holds the window's thread. The main thread places views
-//! (`Nest::show`, `move_to`, under `Shared::views`) so a view moves with the commit that moves
-//! the UI around it.
-
 pub mod data;
 mod input;
 mod shell;
@@ -48,86 +25,50 @@ pub use input::{Inject, TouchStep};
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 
-/// The life of the engine-side proxies the main thread sends requests with by address: selection
-/// and drag sources, and the surfaces a drag starts from or shows. A clone of a proxy doesn't keep
-/// the native object from an explicit destroy, so this thread destroys them holding this lock and
-/// the main thread holds it from checking they live until its request is sent.
-/// (Lock order: the nest's own locks, then this; the main thread takes only this.)
 static WIRE: Mutex<()> = Mutex::new(());
 
 pub(crate) fn wire() -> std::sync::MutexGuard<'static, ()> { lock(&WIRE) }
 
-/// A view's place on the engine's side, shared with the main thread.
 #[derive(Default)]
 pub struct Slot {
-    /// The web host's surface for the view, and its real surface.
     child: Option<ws::protocol::wl_surface::WlSurface>,
     real: Option<wc::protocol::wl_surface::WlSurface>,
-    /// Its subsurface on the engine window's surface while shown.
     sub: Option<wc::protocol::wl_subsurface::WlSubsurface>,
-    /// The engine window's surface (a raw `wl_surface`, winit's).
     parent: usize,
     at: (i32, i32),
     shown: bool,
-    /// Where it takes the pointer, in its own logical units; `None` everywhere.
     input: Option<Vec<[i32; 4]>>,
 }
 
-/// What the main thread and the proxy's thread share. Every real request on a view's surface is
-/// made under `views`, so the main thread's (its place, its input region and the commit that
-/// applies it) never falls between a forwarded commit's requests.
 #[derive(Default)]
 pub struct Shared {
     pub(crate) views: Mutex<HashMap<u32, Slot>>,
-    /// The real surfaces standing for the web host's, as raw pointers (`rune::wayland_data`'s
-    /// taps ask whether a drag's surface is one).
     pub(crate) surfaces: Mutex<HashSet<usize>>,
-    /// What the proxy has for the main thread.
     pub(crate) ups: Mutex<Vec<Up>>,
 }
 
-/// From the main thread to the proxy's.
 pub enum Cmd {
-    /// The web host of this generation connected, on this end of its socket. It replaces the one
-    /// before, which may still be connected while it dies (a crash writing its core dump).
     Client(UnixStream, u64),
-    /// View `n` is the web host's surface with this protocol id.
     Bind { n: u32, id: u32 },
     Unbind(u32),
-    /// The view the engine window's keys go to, if any.
     Keys(Option<u32>),
-    /// Input for a view from `control.input`, when due.
     Inject(Instant, u32, Inject),
-    /// Export view `n`'s window (xdg-foreign) for a dialog of the web host's: `Up::Exported`.
     Export { n: u32, generation: u64, token: u64 },
-    /// The dialog closed: the window's export goes.
     Unexport(u64),
-    /// What Rune's data device heard, for the web host.
     Data(data::TapEv),
     Primary(data::PrimaryEv),
 }
 
-/// From the proxy to the main thread.
 pub enum Up {
-    /// A press landed in view `n`: it takes the keys.
     Pressed(u32),
-    /// The pointer is over view `n` at these logical units of it (`entered`: just came in).
     Hover { n: u32, x: f64, y: f64, entered: bool },
-    /// View `n`'s subsurface was made: its window's next commit shows it.
     Redraw(u32),
-    /// The connection of the web host of this generation ended (it closed, crashed, broke the
-    /// protocol, or a newer one replaced it).
     HostGone(u64, String),
-    /// The proxy itself stopped (its thread ended or panicked).
     Stopped(String),
-    /// Requests on Rune's offers and data devices, made on the main thread, Rune's.
     Data(data::DataUp),
-    /// The compositor's handle for the window of a view, which a dialog of the web host of this
-    /// generation is made the child of (`Cmd::Export`); `None` when there is none.
     Exported { generation: u64, token: u64, handle: Option<String> },
 }
 
-/// The real compositor's globals the proxy uses, bound on its own queue.
 pub(crate) struct Real {
     compositor: wc::protocol::wl_compositor::WlCompositor,
     subcompositor: wc::protocol::wl_subcompositor::WlSubcompositor,
@@ -141,25 +82,20 @@ pub(crate) struct Real {
     exporter: Option<foreign_c::zxdg_exporter_v2::ZxdgExporterV2>,
 }
 
-/// The proxy: server side for the web host, client side on the engine's connection.
 pub struct State {
     pub(crate) dh: ws::DisplayHandle,
     pub(crate) qh: wc::QueueHandle<State>,
     pub(crate) g: Real,
     pub(crate) shared: Arc<Shared>,
     pub(crate) client: Option<ws::Client>,
-    /// Views to bind once the web host's request making their surface arrives.
     binds: HashMap<u32, u32>,
-    /// Real surfaces by raw pointer, for what Rune's taps name.
     pub(crate) by_ptr: HashMap<usize, ws::protocol::wl_surface::WlSurface>,
-    /// Surfaces whose commits wait for a buffer still being imported.
     pub(crate) deferred: Vec<ws::protocol::wl_surface::WlSurface>,
     pub(crate) surface: surface::Formats,
     pub(crate) input: input::Input,
     pub(crate) data: data::Data,
     pub(crate) outputs: shell::Outputs,
     injects: VecDeque<(Instant, u32, Inject)>,
-    /// Window exports for the web host's dialogs, by token, with the view each is for.
     exports: HashMap<u64, (u32, foreign_c::zxdg_exported_v2::ZxdgExportedV2)>,
 }
 
@@ -169,7 +105,6 @@ impl State {
         crate::windows::wake_all();
     }
 
-    /// The view a surface of the web host's belongs to: the one it is, or the one it sits in.
     pub(crate) fn view_of(&self, s: &ws::protocol::wl_surface::WlSurface) -> Option<u32> {
         let mut at = s.clone();
         for _ in 0..32 {
@@ -216,8 +151,6 @@ impl State {
     }
 }
 
-/// Gives a shown view's real surface its subsurface on the engine window's surface, if it has
-/// none; whether it made one.
 fn show_slot(subcompositor: &wc::protocol::wl_subcompositor::WlSubcompositor, qh: &wc::QueueHandle<State>, slot: &mut Slot, real: &wc::protocol::wl_surface::WlSurface) -> bool {
     if !slot.shown || slot.sub.is_some() || slot.parent == 0 || !real.is_alive() {
         return false;
@@ -230,7 +163,6 @@ fn show_slot(subcompositor: &wc::protocol::wl_subcompositor::WlSubcompositor, qh
     true
 }
 
-/// Sets the view's input region on its real surface and applies it.
 fn apply_input(compositor: &wc::protocol::wl_compositor::WlCompositor, qh: &wc::QueueHandle<State>, slot: &Slot) {
     let Some(real) = slot.real.as_ref().filter(|r| r.is_alive()) else { return };
     match &slot.input {
@@ -247,7 +179,6 @@ fn apply_input(compositor: &wc::protocol::wl_compositor::WlCompositor, qh: &wc::
     real.commit();
 }
 
-/// A wl_surface proxy for a surface winit made, on the connection `like` is on.
 fn foreign_surface(like: &impl wc::Proxy, ptr: usize) -> Option<wc::protocol::wl_surface::WlSurface> {
     let conn = like.backend().upgrade()?;
     let conn = wc::Connection::from_backend(conn);
@@ -257,7 +188,6 @@ fn foreign_surface(like: &impl wc::Proxy, ptr: usize) -> Option<wc::protocol::wl
     wc::protocol::wl_surface::WlSurface::from_id(&conn, id).ok()
 }
 
-/// The main thread's handle on the proxy.
 pub struct Nest {
     shared: Arc<Shared>,
     qh: wc::QueueHandle<State>,
@@ -267,11 +197,9 @@ pub struct Nest {
     wake: Arc<OwnedFd>,
 }
 
-/// The pieces the thread hands back once it has bound the real globals.
 type Started = Result<(wc::QueueHandle<State>, wc::protocol::wl_compositor::WlCompositor, wc::protocol::wl_subcompositor::WlSubcompositor), String>;
 
 impl Nest {
-    /// Starts the proxy on the engine's connection (`display`, winit's raw `wl_display`).
     pub fn start(display: *mut c_void) -> Result<Nest, String> {
         // SAFETY: winit's display lives as long as the event loop; the proxy's thread only ends
         // with the process.
@@ -314,7 +242,6 @@ impl Nest {
         unsafe { libc::write(self.wake.as_raw_fd(), (&one as *const u64).cast(), 8) };
     }
 
-    /// A socket for the new web host of `generation`: its end, as `WAYLAND_SOCKET`.
     pub fn connect(&self, generation: u64) -> Result<UnixStream, String> {
         let (ours, theirs) = UnixStream::pair().map_err(|e| e.to_string())?;
         self.send(Cmd::Client(ours, generation));
@@ -323,8 +250,6 @@ impl Nest {
 
     pub fn take_ups(&self) -> Vec<Up> { std::mem::take(&mut *lock(&self.shared.ups)) }
 
-    /// Shows view `n` at `(x, y)` on the engine window's surface `parent`; whether its
-    /// subsurface was made now (the window's next commit shows it).
     pub fn show(&self, n: u32, parent: *mut c_void, x: i32, y: i32) -> bool {
         let mut views = lock(&self.shared.views);
         let slot = views.entry(n).or_default();
@@ -354,15 +279,6 @@ impl Nest {
         }
     }
 
-    /// Adds the shown view `n`'s box (`w`×`h` at its place) to its engine window surface's
-    /// pending damage, for that surface's next commit.
-    ///
-    /// The page's subsurface commits on its own (desynchronized), so the compositor's damage for
-    /// a window frame that changed only the app around it misses the page. Hyprland repaints such
-    /// a frame into an older buffer of its own, one frame behind the page there: at 240 Hz the
-    /// page shows its previous frame for one refresh. Damaging the page's box with every window
-    /// commit has the compositor redraw it from the page's newest buffer each time. It costs the
-    /// compositor one more rectangle to draw, not the app.
     pub fn damage_under(&self, n: u32, w: i32, h: i32) {
         let views = lock(&self.shared.views);
         let Some(slot) = views.get(&n).filter(|s| s.shown && s.sub.is_some() && s.parent != 0) else { return };
@@ -385,7 +301,6 @@ impl Nest {
         }
     }
 
-    /// Where view `n` takes the pointer, in its logical units; `None` everywhere.
     pub fn set_input(&self, n: u32, rows: Option<Vec<[i32; 4]>>) {
         let mut views = lock(&self.shared.views);
         let slot = views.entry(n).or_default();
@@ -396,8 +311,6 @@ impl Nest {
         apply_input(&self.compositor, &self.qh, slot);
     }
 
-    /// Forgets view `n` (closed, or its web host gone).
-    /// (Its slot goes on the proxy's thread, which unties the web host's surface from it.)
     pub fn forget(&self, n: u32) {
         if let Some(slot) = lock(&self.shared.views).get_mut(&n) {
             slot.shown = false;
@@ -408,7 +321,6 @@ impl Nest {
         self.send(Cmd::Unbind(n));
     }
 
-    /// Takes every view's subsurface off the engine's windows (the proxy's thread is gone).
     pub fn clear(&self) {
         let mut views = lock(&self.shared.views);
         for (_, mut slot) in views.drain() {
@@ -419,7 +331,6 @@ impl Nest {
         lock(&self.shared.surfaces).clear();
     }
 
-    /// Whether `ptr` (a raw `wl_surface`) is one of the web host's.
     pub fn owns(&self, ptr: usize) -> bool { lock(&self.shared.surfaces).contains(&ptr) }
 }
 
@@ -472,7 +383,6 @@ fn run(conn: wc::Connection, shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, wake:
         injects: VecDeque::new(),
         exports: HashMap::new(),
     };
-    // What the real globals tell at once (formats, the seat's devices, outputs).
     state.surface.start(&state.g, &qh);
     state.input.start(&state.g, &qh);
     shell::start_outputs(&mut state, &globals);
@@ -508,7 +418,6 @@ fn run(conn: wc::Connection, shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, wake:
         }
         if fds[0].revents & libc::POLLIN != 0 {
             if let Err(e) = guard.read() {
-                // The engine's own connection broke: the app is going down anyway.
                 return Err(format!("the compositor connection: {e}"));
             }
         } else {
@@ -531,7 +440,6 @@ fn run(conn: wc::Connection, shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, wake:
                     }
                     state.input.reset();
                     state.data.reset();
-                    // The dialogs of the host before went with it.
                     for (_, (_, e)) in state.exports.drain() {
                         e.destroy();
                     }
@@ -547,7 +455,6 @@ fn run(conn: wc::Connection, shared: Arc<Shared>, rx: mpsc::Receiver<Cmd>, wake:
                 }
                 Cmd::Unbind(n) => {
                     state.binds.remove(&n);
-                    // A dialog of the view's stays up, no longer tied to the window.
                     state.exports.retain(|_, (v, e)| {
                         if *v == n {
                             e.destroy();

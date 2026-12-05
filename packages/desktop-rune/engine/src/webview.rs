@@ -1,16 +1,3 @@
-//! `<webview>`: lazy OS WebViews (wry) placed on their slot's drawn rect. Nothing WebView-related
-//! exists until one mounts. macOS: WKWebView subview; Windows: WebView2 child HWND; Linux: a
-//! WebKitGTK page in the web host process (`crate::webhost`), shown as a Wayland subsurface of the
-//! engine window's through the engine's own display for it (`crate::nest`).
-//!
-//! A page that stops (its web process, or on Linux its web host, ends or stops answering) fails
-//! in place: its slot shows that it stopped, with a reload, and the app goes on (`fail`).
-//!
-//! Pages keep working as they did in an Electron `<iframe>`: `window.parent.postMessage` and
-//! `window.top.postMessage` reach TS as `message` events, and TS posts back with
-//! `webview.post`, which the page hears as a `message` event. Custom schemes are answered by TS
-//! (`request` event → `webview.respond`).
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -30,8 +17,6 @@ use crate::engine::{self, element_event};
 use crate::props::Props;
 use crate::windows::Win;
 
-/// Linux pages run in the web host (`webview_remote`): a view is a handle on its page there
-/// (`Wv`) and on where it shows (`Native`, its subsurface on the engine window).
 #[cfg(target_os = "linux")]
 #[path = "webview_remote.rs"]
 mod remote;
@@ -48,9 +33,7 @@ struct View {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     native: Native,
     window: u32,
-    /// The node it was created for, which its page's events and scheme requests name.
     born: u32,
-    /// The element's `id` and the props fixed at creation, which a remount must match to keep it.
     key: Option<String>,
     baked: Baked,
     protocols: Arc<[String]>,
@@ -59,30 +42,16 @@ struct View {
     rect: [f32; 4],
     visible: bool,
     corners: [f32; 4],
-    /// An overlay (a modal layer, a popover, a menu) covers it: the native view is hidden and its
-    /// slot draws the page's last snapshot, so engine-drawn layers above it stay on top.
     covered: bool,
-    /// A layer that leaves the page live overlaps it: its slot draws the page's snapshot under
-    /// the live view, for what that layer and the elements cut into the page blur and blend over.
     backed: bool,
-    /// Why its page stopped (its web process or web host ended, or stopped answering): the
-    /// native view is hidden and its slot shows that it stopped, with a reload (`revive`).
     failed: Option<String>,
-    /// What of it shows, as last applied to the native view, with the rect, corners and scale
-    /// it was applied for.
     applied: Option<(Shape, [f32; 4], [f32; 4], f32)>,
-    /// The page zoom TS asked for (`webview.zoom`), and the window scale and UI zoom it was
-    /// applied at.
     zoom: f64,
     zoomed_at: (f32, f32),
     #[cfg(target_os = "linux")]
     backdrop: Option<[u8; 4]>,
 }
 
-/// The part of a placed webview that shows, in window coordinates: inside its clipping
-/// ancestors (`vis`, rounded by `round` where a rounded clip's corner reaches it), less the
-/// elements painted over it (`cuts`: rect and corner radii). `hits`: boxes over it that draw
-/// nothing but take the pointer, as CSS boxes over a page do.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shape {
     pub vis: [f32; 4],
@@ -91,12 +60,8 @@ pub struct Shape {
     pub hits: Vec<Cut>,
 }
 
-/// A rect over a view and its corner radii.
 pub type Cut = ([f32; 4], [f32; 4]);
 
-/// The clipped area of a view at `r` inside its clipping ancestors `chain`: the rect and the
-/// radius of each of its corners that a rounded clip's corner cuts (top-left, top-right,
-/// bottom-right, bottom-left). `None` when nothing of it is inside.
 fn clipped(r: [f32; 4], chain: &[u32]) -> Option<([f32; 4], [f32; 4])> {
     let clips: Vec<([f32; 4], f32)> = CLIPS.with(|m| chain.iter().filter_map(|c| m.borrow().get(c).copied()).collect());
     let mut vis = r;
@@ -116,25 +81,17 @@ fn clipped(r: [f32; 4], chain: &[u32]) -> Option<([f32; 4], [f32; 4])> {
     Some((vis, round))
 }
 
-/// An element painted over a window's webviews, by node: where it was drawn, and the window
-/// build that last made it one (an older build's entry no longer applies).
 struct Over {
     window: u32,
     rect: Option<[f32; 4]>,
     corners: [f32; 4],
     build: u64,
     paints: bool,
-    /// Whether it shows (Rune's `on_drawn_shows`): one that paints but doesn't (faded out, a
-    /// hover-only control at rest) still takes the pointer, as CSS's does, but shows the page.
     shows: bool,
-    /// The page under it shows through it (a blur or a translucent fill): the view it is cut
-    /// into draws the page's snapshot under it (`backed`).
     sees: bool,
-    /// The webviews it is over; the window's others are over it or beside it, and keep its rect.
     above: crate::view::Above,
 }
 
-/// Props a native view takes only when it is created.
 #[derive(Clone, PartialEq)]
 struct Baked {
     protocols: Vec<String>,
@@ -149,7 +106,6 @@ fn baked(p: &Props) -> Baked {
     Baked { protocols: p.protocols.clone(), preload: p.preload.clone(), user_agent: p.user_agent.clone(), microphone: p.microphone, transparent: p.transparent, devtools: p.devtools }
 }
 
-/// What a page has told its element so far, replayed to the element that keeps it.
 #[derive(Default)]
 struct Page {
     node: u32,
@@ -157,19 +113,16 @@ struct Page {
     loaded: Option<String>,
 }
 
-/// Pages by the node their view was born for.
 static PAGES: Mutex<Option<HashMap<u32, Page>>> = Mutex::new(None);
 
 fn pages<R>(f: impl FnOnce(&mut HashMap<u32, Page>) -> R) -> R {
     f(PAGES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new))
 }
 
-/// The node now holding the view born for `born`.
 fn live(born: u32) -> u32 {
     pages(|p| p.get(&born).map(|x| x.node)).unwrap_or(born)
 }
 
-/// An event of the page born for `born`, sent to the element holding it now.
 fn page_event(born: u32, name: &str, extra: serde_json::Value) {
     let node = pages(|p| {
         let page = p.entry(born).or_insert_with(|| Page { node: born, ..Page::default() });
@@ -186,32 +139,20 @@ fn page_event(born: u32, name: &str, extra: serde_json::Value) {
 
 thread_local! {
     static VIEWS: RefCell<HashMap<u32, View>> = RefCell::new(HashMap::new());
-    /// Views placed before their window had a native handle, with where they go.
     static WAITING: RefCell<HashMap<u32, (u32, [f32; 4])>> = RefCell::new(HashMap::new());
-    /// Views started at their slot's laid-out rect before it was drawn there (`slot`), with their
-    /// window and that rect: they load hidden while the slot is on its way (a viewer opening).
     static EARLY: RefCell<HashMap<u32, (u32, [f32; 4])>> = RefCell::new(HashMap::new());
-    /// Where each frame draws each webview's slot (`El::drawn_rect_into`), read when its page loads.
     static DRAWN: RefCell<HashMap<u32, rune::Live<[f32; 4]>>> = RefCell::new(HashMap::new());
-    /// Views whose WebView couldn't be made, with where they go: their slot shows the stopped page
-    /// and its Reload, and nothing makes them again by itself (no loop on a page that can't open).
     static UNOPENED: RefCell<HashMap<u32, (u32, [f32; 4])>> = RefCell::new(HashMap::new());
 }
 
 #[cfg(not(target_os = "linux"))]
 thread_local! {
-    /// The WebView each page has now, by the node it was born for: a failure its old WebView
-    /// reports late is dropped.
     static BUILT: RefCell<HashMap<u32, u64>> = RefCell::new(HashMap::new());
-    /// Pages whose process ended, as WebKit or WebView2 told it from inside their callbacks;
-    /// `pump` fails them, outside any of the engine's borrows.
     static ENDED: RefCell<Vec<(u32, u64, &'static str)>> = const { RefCell::new(Vec::new()) };
 }
 #[cfg(not(target_os = "linux"))]
 static NEXT_BUILT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// The page born for `born` lost its process (`why`) in its WebView `built`: it fails in place
-/// at the next pump.
 #[cfg(not(target_os = "linux"))]
 fn ended(born: u32, built: u64, why: &'static str) {
     ENDED.with(|e| e.borrow_mut().push((born, built, why)));
@@ -244,8 +185,6 @@ pub(crate) const PARENT_SHIM: &str = r#"(() => {
   }
 })();"#;
 
-/// Tells the engine when the page scrolls, once a frame, for a snapshot under the elements
-/// over it (`reback`).
 pub(crate) const SCROLL_SHIM: &str = r#"(() => {
   if (!window.ipc || window.__stellaScrolls) return;
   window.__stellaScrolls = true;
@@ -258,15 +197,11 @@ pub(crate) const SCROLL_SHIM: &str = r#"(() => {
 })();"#;
 
 thread_local! {
-    /// Drawn rects of the scroll viewports and clipping boxes webviews sit in, with the radius
-    /// they round their clip to.
     static CLIPS: RefCell<HashMap<u32, ([f32; 4], f32)>> = RefCell::new(HashMap::new());
     static OVER: RefCell<HashMap<u32, Over>> = RefCell::new(HashMap::new());
-    /// Each window's view build count.
     static BUILDS: RefCell<HashMap<u32, u64>> = RefCell::new(HashMap::new());
 }
 
-/// Starts a build of `window`'s view: elements over its webviews mark themselves again.
 pub fn begin_build(window: u32) {
     BUILDS.with(|b| *b.borrow_mut().entry(window).or_default() += 1);
 }
@@ -275,9 +210,6 @@ fn build_of(window: u32) -> u64 {
     BUILDS.with(|b| b.borrow().get(&window).copied().unwrap_or(0))
 }
 
-/// An element over a webview: the native view leaves its drawn rect (rounded by its corners)
-/// to the engine, in what takes the pointer and, when the element `paints`, in what shows.
-/// `clip`: it also clips the webviews inside it, to that radius (`clipper`).
 pub fn over(e: El, window: u32, n: u32, corners: [f32; 4], paints: bool, sees: bool, above: crate::view::Above, clip: Option<f32>) -> El {
     let build = build_of(window);
     OVER.with(|o| {
@@ -327,7 +259,6 @@ pub fn forget_over(n: u32) {
     }
 }
 
-/// Re-places `window`'s views (every window's with `None`) whose shape changed.
 pub fn refresh_all() {
     let views: Vec<(u32, u32, [f32; 4])> = VIEWS.with(|v| v.borrow().iter().map(|(n, x)| (*n, x.window, x.rect)).collect());
     for (n, window, r) in views {
@@ -353,15 +284,12 @@ fn contains(outer: [f32; 4], inner: [f32; 4]) -> bool {
     inner[0] >= outer[0] - eps && inner[1] >= outer[1] - eps && inner[0] + inner[2] <= outer[0] + outer[2] + eps && inner[1] + inner[3] <= outer[1] + outer[3] + eps
 }
 
-/// Whether window point (x, y) falls on what shows of a view with this shape.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn shows(s: &Shape, x: f32, y: f32) -> bool {
     let within = |r: [f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
     within(s.vis) && in_corners(x - s.vis[0], y - s.vis[1], s.vis[2], s.vis[3], s.round) && !s.cuts.iter().chain(&s.hits).any(|(r, c)| within(*r) && in_corners(x - r[0], y - r[1], r[2], r[3], *c))
 }
 
-/// Whether (x, y) inside a w×h box lies within its corner radii (top-left, top-right,
-/// bottom-right, bottom-left).
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn in_corners(x: f32, y: f32, w: f32, h: f32, c: [f32; 4]) -> bool {
     let c = c.map(|r| r.min(w / 2.0).min(h / 2.0));
@@ -379,7 +307,6 @@ fn in_corners(x: f32, y: f32, w: f32, h: f32, c: [f32; 4]) -> bool {
     corner.is_none_or(|(r, cx, cy)| (x - cx).powi(2) + (y - cy).powi(2) <= r * r)
 }
 
-/// The shown webview of `window` under window point (x, y): its node and placed rect.
 #[cfg(target_os = "linux")]
 pub fn at(window: u32, x: f32, y: f32) -> Option<(u32, [f32; 4])> {
     VIEWS.with(|v| {
@@ -390,15 +317,12 @@ pub fn at(window: u32, x: f32, y: f32) -> Option<(u32, [f32; 4])> {
     })
 }
 
-/// The UI zoom of view `n`'s window (`webview_input`'s points to the page's units).
 #[cfg(target_os = "linux")]
 pub fn zoom_of(n: u32) -> f32 { VIEWS.with(|v| v.borrow().get(&n).map(|x| x.window)).map(ui_zoom).unwrap_or(1.0) }
 
-/// Input for view `n` from `control.input`, due at `at`.
 #[cfg(target_os = "linux")]
 pub fn inject(n: u32, at: std::time::Instant, ev: crate::nest::Inject) { remote::inject(n, at, ev) }
 
-/// What of view `n` at `r` in `window` shows; `None` when nothing does.
 fn shape(n: u32, window: u32, r: [f32; 4]) -> Option<Shape> {
     let chain = engine::read(|e| e.tree.clip_of.get(&n).cloned()).unwrap_or_default();
     let (vis, round) = clipped(r, &chain)?;
@@ -432,14 +356,6 @@ fn shape(n: u32, window: u32, r: [f32; 4]) -> Option<Shape> {
     Some(Shape { vis, round, cuts, hits })
 }
 
-/// The slot element: an empty box whose drawn rect the WebView follows, showing the page's
-/// snapshot while an overlay covers or backs it.
-///
-/// Its drawn rect is reported once every motion of it and its ancestors rests, including the
-/// tail of an opening viewer's fade, most of a second after the fade looks done. So a slot's
-/// first WebView starts at the slot's laid-out rect as soon as layout places it, loads hidden,
-/// and shows when its page has loaded if the slot is drawn there by then (an opacity fade moves
-/// nothing); otherwise the drawn rect shows it where it rests.
 pub fn slot(n: u32) -> El {
     let failed = VIEWS.with(|v| v.borrow().get(&n).and_then(|x| x.failed.clone())).or_else(|| UNOPENED.with(|u| u.borrow().contains_key(&n)).then(|| "unopened".to_owned()));
     let e = match (failed, COVERS.with(|c| c.borrow().get(&n).cloned())) {
@@ -461,7 +377,6 @@ pub fn slot(n: u32) -> El {
         })
 }
 
-/// What a stopped page's slot shows: that it stopped, and a button that loads it again.
 fn stopped(n: u32) -> El {
     let dark = crate::webview_look::scheme().unwrap_or(false);
     let c = |hex: &str| crate::props::parse_color(hex).unwrap_or(rune::Color::TRANSPARENT);
@@ -492,10 +407,6 @@ fn stopped(n: u32) -> El {
         .child(reload)
 }
 
-/// Node `n` was laid out at `r` in `window`: a webview with no WebView yet starts it there,
-/// hidden, unless it shows nowhere yet, and one started early follows its layout. (An element's
-/// `layout` handler calls this too, since a webview that reports its layout to the UI has that
-/// handler in place of its slot's.)
 pub fn laid_out(n: u32, window: u32, r: [f32; 4]) {
     if r[2] < 1.0 || r[3] < 1.0 || WAITING.with(|w| w.borrow().contains_key(&n)) || UNOPENED.with(|u| u.borrow().contains_key(&n)) {
         return;
@@ -511,8 +422,6 @@ pub fn laid_out(n: u32, window: u32, r: [f32; 4]) {
     place(n, window, r);
 }
 
-/// Node `n`'s page loaded: a WebView started early shows now if its slot is drawn where it was
-/// laid out, within the half point Rune's drawn reports tell apart.
 fn loaded(n: u32) {
     let Some((window, r)) = EARLY.with(|e| e.borrow().get(&n).copied()) else { return };
     let Some(drawn) = DRAWN.with(|d| d.borrow().get(&n).map(|l| l.get())) else { return };
@@ -525,17 +434,11 @@ fn loaded(n: u32) {
 }
 
 thread_local! {
-    /// Drawn rects of the overlay layers (modal layers, anchored popovers and menus), by node.
     static OVERLAYS: RefCell<HashMap<u32, (u32, [f32; 4])>> = RefCell::new(HashMap::new());
-    /// The layers that leave the pages under them live (popovers): elements over the webviews,
-    /// whose drawn rects `OVER` holds.
     static BACKERS: RefCell<std::collections::HashSet<u32>> = RefCell::new(std::collections::HashSet::new());
-    /// The snapshot each covered or backed webview's slot draws.
     static COVERS: RefCell<HashMap<u32, rune::Pixels>> = RefCell::new(HashMap::new());
 }
 
-/// A lifted layer, tracked as an overlay when it is anchored or holds a modal: native webviews
-/// draw above every engine layer, so one it overlaps steps aside for it.
 pub fn overlay(layer: El, eng: &engine::Engine, n: u32) -> El {
     if !active() {
         return layer;
@@ -577,8 +480,6 @@ pub fn forget_overlay(n: u32) {
     }
 }
 
-/// Webview node `n` and its ancestors: what an element over webviews names it by
-/// (`crate::view::Above`), and the ones holding it (`beneath`).
 fn lineage(n: u32) -> std::collections::HashSet<u32> {
     engine::read(|e| {
         let mut line = std::collections::HashSet::from([n]);
@@ -593,9 +494,6 @@ fn lineage(n: u32) -> std::collections::HashSet<u32> {
     })
 }
 
-/// Of elements `keys`, those drawn under webview `n`, which never cover, back or cut it: the ones
-/// holding it, and those in a layer painted below its own (a dialog's scrim, for a page in the
-/// dialog). A page in the window's base layer has every layer over it.
 fn beneath(n: u32, holders: &std::collections::HashSet<u32>, keys: impl IntoIterator<Item = u32>) -> std::collections::HashSet<u32> {
     engine::read(|e| {
         let tree = &e.tree;
@@ -621,8 +519,6 @@ fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3] && a[2] > 0.0 && a[3] > 0.0 && b[2] > 0.0 && b[3] > 0.0
 }
 
-/// Covers each of `window`'s webviews an overlay overlaps, backs the live ones a layer that
-/// leaves pages live overlaps, and uncovers the rest.
 fn reconcile(window: u32) {
     let overlays: Vec<(u32, [f32; 4])> = OVERLAYS.with(|o| o.borrow().iter().filter(|(_, (w, _))| *w == window).map(|(n, (_, r))| (*n, *r)).collect());
     let build = build_of(window);
@@ -724,12 +620,9 @@ fn back(n: u32, window: u32, done: impl FnOnce() + 'static) {
 }
 
 thread_local! {
-    /// Backed views whose snapshot is being taken again, and whether the page scrolled since.
     static REBACKING: RefCell<HashMap<u32, bool>> = RefCell::new(HashMap::new());
 }
 
-/// The page of a backed view loaded or scrolled: its snapshot is taken again, one at a time, so what
-/// shows through the elements over it follows the page.
 fn reback(n: u32) {
     let Some(window) = VIEWS.with(|v| v.borrow().get(&n).filter(|x| x.backed).map(|x| x.window)) else { return };
     let busy = REBACKING.with(|r| {
@@ -763,7 +656,6 @@ fn redraw(window: u32) {
     engine::wake(window);
 }
 
-/// Records a scroll viewport's or clipping box's drawn rect and re-places the webviews inside it.
 pub fn clipper(e: El, id: u32, radius: f32) -> El {
     e.on_drawn_layout_tx(move |s: &mut Win, r: [f32; 4], tx: &mut rune::Tx| {
         tx.live_only();
@@ -771,7 +663,6 @@ pub fn clipper(e: El, id: u32, radius: f32) -> El {
     })
 }
 
-/// Clipping box `id` of `window` drawn at `r`: the webviews inside it are clipped there.
 fn clip_drawn(window: u32, id: u32, radius: f32, r: [f32; 4]) {
     CLIPS.with(|c| c.borrow_mut().insert(id, (r, radius)));
     let inside: Vec<(u32, [f32; 4])> = engine::read(|e| e.tree.clip_of.iter().filter(|(_, c)| c.contains(&id)).map(|(w, _)| *w).collect::<Vec<_>>())
@@ -809,14 +700,11 @@ fn hwnd_of(window: u32) -> windows::Win32::Foundation::HWND {
     windows::Win32::Foundation::HWND(raw.unwrap_or_default() as *mut _)
 }
 
-/// The window's UI zoom (`<window zoom>`), 1 unzoomed: webview rects and shapes are in the
-/// zoomed view's points, `zoom` window points each.
 fn ui_zoom(window: u32) -> f32 {
     let z = engine::read(|e| e.tree.get(window).and_then(|n| n.props.zoom)).unwrap_or(1.0);
     if z.is_finite() { z.clamp(0.1, 10.0) } else { 1.0 }
 }
 
-/// The engine window's Wayland display and surface.
 #[cfg(target_os = "linux")]
 fn wayland_of(window: u32) -> Result<(*mut std::ffi::c_void, *mut std::ffi::c_void), String> {
     use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle};
@@ -838,21 +726,17 @@ fn wayland_of(window: u32) -> Result<(*mut std::ffi::c_void, *mut std::ffi::c_vo
     }
 }
 
-/// The Wayland display and surface of the first engine window that has a surface.
 #[cfg(target_os = "linux")]
 fn any_wayland() -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
     let windows: Vec<u32> = engine::read(|e| e.windows.keys().copied().collect());
     windows.into_iter().find_map(|w| wayland_of(w).ok())
 }
 
-/// Whether the window's views run without its surface (a hidden window, a Linux background
-/// one): until it has one, or for good where it is never on screen (`windows::surfaceless`).
 #[cfg(target_os = "linux")]
 fn detached(window: u32) -> bool {
     engine::read(|e| e.tree.get(window).is_some_and(|n| crate::windows::surfaceless(&n.props)))
 }
 
-/// Places the views that waited for GTK to have a display, in windows that never open.
 #[cfg(target_os = "linux")]
 fn place_detached() {
     let waiting: Vec<(u32, (u32, [f32; 4]))> = WAITING.with(|w| {
@@ -865,12 +749,6 @@ fn place_detached() {
     }
 }
 
-/// Before a window presents: each shown view's subsurface goes where this frame drew its slot,
-/// so it moves with the commit that moves the UI around it (a resize, a scroll, a spring), not a
-/// frame behind it, as the slot's drawn-layout report (`place`) would. Only its position: its
-/// size and shape still follow with `place`, as a page re-laid out at a new size draws a frame
-/// later anyway, and resizing it here shifts the page's last frame inside it meanwhile. And the
-/// view's box joins the commit's damage, so the compositor redraws the page with it.
 #[cfg(target_os = "linux")]
 fn follow_drawn() {
     VIEWS.with(|v| {
@@ -924,8 +802,6 @@ thread_local! {
     static WIN_CONTEXT: RefCell<Option<wry::WebContext>> = const { RefCell::new(None) };
 }
 
-/// Linux views are pages in the web host, which shares one WebKit context among them, like
-/// Electron's default session.
 fn create(n: u32, window: u32, p: &Props, r: [f32; 4]) -> Result<(Wv, Native), String> {
     #[cfg(target_os = "linux")]
     return remote::create(n, window, p, r);
@@ -960,7 +836,6 @@ pub fn set_data_dir(dir: &str, prewarm: bool) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         win_env::set_data_dir(dir, prewarm)?;
-        // The main window's next update starts the warm environment it held back.
         crate::windows::wake_all();
         Ok(())
     }
@@ -971,10 +846,6 @@ pub fn set_data_dir(dir: &str, prewarm: bool) -> Result<(), String> {
     }
 }
 
-/// Starts WebView2 a second after the main window first commits, so the first page anyone opens
-/// (the welcome guide, a canvas, an app) doesn't wait seconds for it. The warm controller keeps
-/// WebView2's browser and one renderer up until the first view, the memory Electron spends on
-/// Chromium from launch; a launch with no page open still shows as soon as without it.
 #[cfg(target_os = "windows")]
 pub fn prewarm(window: u32, tx: &mut rune::Tx) {
     const AFTER: std::time::Duration = std::time::Duration::from_secs(1);
@@ -995,7 +866,6 @@ pub fn prewarm(window: u32, tx: &mut rune::Tx) {
     };
     match AFTER.checked_sub(since.elapsed()) {
         Some(left) if !left.is_zero() => tx.wake_after(left),
-        // Until the host names the data folder (set_data_dir wakes this window again).
         _ if !win_env::named() => {}
         _ => {
             SINCE.set(Some(None));
@@ -1065,17 +935,14 @@ mod win_env {
         })
     }
 
-    /// Whether the host has named the data folder (nothing starts WebView2 before that).
     pub fn named() -> bool {
         DATA_DIR.with(|d| d.borrow().is_some())
     }
 
-    /// The folder the host named.
     pub fn folder() -> Option<PathBuf> {
         DATA_DIR.with(|d| d.borrow().clone())
     }
 
-    /// Whether the main window warms WebView2 ahead of the first page.
     pub fn prewarms() -> bool {
         PREWARM.get()
     }
@@ -1086,10 +953,6 @@ mod win_env {
         lower(canon(a)) == lower(canon(b))
     }
 
-    /// The data folder the environment starts with. The first time, it takes over the folder
-    /// WebView2 kept beside an earlier engine binary of the same launcher install (`<exe>.WebView2`
-    /// in this or a sibling `stella-engine-<version>` folder, newest first), so sign-ins and
-    /// storage survive the move.
     fn data_dir() -> Option<PathBuf> {
         let dir = DATA_DIR.with(|d| d.borrow().clone())?;
         if !dir.exists()
@@ -1105,8 +968,6 @@ mod win_env {
                         eprintln!("stella-engine: WebView2 data copied from {} to {} (move failed: {e})", old.display(), dir.display());
                         let _ = std::fs::remove_dir_all(&old);
                     }
-                    // `dir` stays missing, so the next start tries again; this one keeps the
-                    // sign-ins and storage by running from the old folder in place.
                     Err(copy) => {
                         eprintln!("stella-engine: WebView2 data stays at {} this time (move: {e}; copy: {copy})", old.display());
                         return Some(old);
@@ -1121,10 +982,6 @@ mod win_env {
         Some(dir)
     }
 
-    /// Copies a legacy data folder to `dir` when it can't be renamed there (another volume, a
-    /// file held open): into a sibling `.partial` folder first, renamed into place only once the
-    /// whole copy landed, so a failed copy never leaves a `dir` that ends the migration. Caches
-    /// WebView2 rebuilds by itself stay behind.
     fn copy_legacy(old: &std::path::Path, dir: &std::path::Path) -> std::io::Result<()> {
         const CACHES: &[&str] = &["Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "Crashpad"];
         fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
@@ -1155,10 +1012,6 @@ mod win_env {
         copied
     }
 
-    /// Only an engine the launcher installed into its own root (`<STELLA_LAUNCHER_DATA_DIR>\runtimes\
-    /// stella-engine-<version>\`) migrates, and only from that same `runtimes` folder: those
-    /// folders held this install's pages and nobody else's. A harness or development engine
-    /// (a build folder several profiles share) never takes another profile's data.
     fn legacy_data_dir() -> Option<PathBuf> {
         let exe = std::env::current_exe().ok()?;
         let name = format!("{}.WebView2", exe.file_name()?.to_string_lossy());
@@ -1179,9 +1032,6 @@ mod win_env {
         candidates.into_iter().filter(|p| p.is_dir()).max_by_key(|p| modified(p))
     }
 
-    /// Whether views can be built now; on first ask once the data folder is named, starts the
-    /// environment, warmed in `parent`. Views wait (like views whose window has no native handle
-    /// yet) until then.
     pub fn ready(parent: HWND) -> bool {
         if !named() {
             return false;
@@ -1192,8 +1042,6 @@ mod win_env {
         ENV.with(|e| !matches!(*e.borrow(), State::Starting | State::Lost(_)))
     }
 
-    /// The browser process of `env` ended (WebView2's ProcessFailed): every page in it fails
-    /// (each view hears it too), and the next page waits for a new environment.
     pub fn lost(env: &ICoreWebView2Environment) {
         ENV.with(|e| {
             let mut e = e.borrow_mut();
@@ -1206,8 +1054,6 @@ mod win_env {
         });
     }
 
-    /// `env`'s browser process has exited, whether or not a page was open to hear it end: the
-    /// next page starts a new environment.
     fn exited(env: &ICoreWebView2Environment) {
         ENV.with(|e| {
             let mut e = e.borrow_mut();
@@ -1221,7 +1067,6 @@ mod win_env {
         crate::windows::wake_all();
     }
 
-    /// The pid of the browser process of the shared environment, and of its page processes.
     pub fn pids() -> (Option<u32>, Vec<u32>) {
         use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_PROCESS_KIND, COREWEBVIEW2_PROCESS_KIND_BROWSER, COREWEBVIEW2_PROCESS_KIND_RENDERER, ICoreWebView2Environment8};
         use windows::core::Interface;
@@ -1255,7 +1100,6 @@ mod win_env {
         })
     }
 
-    /// Closes the warm controller once a view keeps the browser up.
     pub fn cool() {
         let warm = ENV.with(|e| match &mut *e.borrow_mut() {
             State::Ready(_, warm) => warm.take(),
@@ -1491,7 +1335,6 @@ fn build(n: u32, window: u32, p: &Props, r: [f32; 4], b: WebViewBuilder<'_>, sch
     Ok((view, ()))
 }
 
-/// Runs `f` on every open view.
 #[cfg(not(target_os = "linux"))]
 pub fn each(f: impl Fn(&WebView)) {
     VIEWS.with(|v| v.borrow().values().for_each(|view| f(&view.view)));
@@ -1630,7 +1473,6 @@ mod win_hover {
         crate::windows::wake_all();
     }
 
-    /// On the UI thread: hands Rune the latest pointer the hook saw over a view.
     pub fn drain() {
         let Some(p) = LATEST.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         let root = match p {
@@ -1662,8 +1504,6 @@ mod win_hover {
 #[cfg(target_os = "linux")]
 fn native_origin(r: [f32; 4], z: f32) -> [i32; 2] { [(r[0] * z).round() as i32, (r[1] * z).round() as i32] }
 
-/// A view's box in the engine window's logical units at UI zoom `z`: `[x, y, w, h]`, its edges
-/// rounded where its subsurface and its page's window sit.
 #[cfg(target_os = "linux")]
 fn native_box(r: [f32; 4], z: f32) -> [i32; 4] {
     let [x, y] = native_origin(r, z);
@@ -1672,8 +1512,6 @@ fn native_box(r: [f32; 4], z: f32) -> [i32; 4] {
     [x, y, w.max(1), h.max(1)]
 }
 
-/// Places view `native` of `window` at `r`: its subsurface moves with the engine surface's next
-/// commit, which a redraw brings.
 #[cfg(target_os = "linux")]
 fn native_bounds(native: &crate::webhost::view::Child, window: u32, r: [f32; 4]) {
     let [x, y, w, h] = native_box(r, ui_zoom(window));
@@ -1682,7 +1520,6 @@ fn native_bounds(native: &crate::webhost::view::Child, window: u32, r: [f32; 4])
     }
 }
 
-/// The host's answer to `open_menu`.
 pub fn menu_picked(v: &serde_json::Value) -> Result<serde_json::Value, String> {
     #[cfg(target_os = "linux")]
     return remote::menu_picked(v);
@@ -1693,8 +1530,6 @@ pub fn menu_picked(v: &serde_json::Value) -> Result<serde_json::Value, String> {
     }
 }
 
-/// The app focused one of its own elements in `window` (`focus`, with no press on Rune's surface
-/// to end the redirect): the view holding the window's keys gives them back.
 pub fn keys_to_window(window: u32) {
     #[cfg(target_os = "linux")]
     if let Some(n) = KEYS.with(|k| k.borrow().get(&window).copied()) {
@@ -1704,7 +1539,6 @@ pub fn keys_to_window(window: u32) {
     let _ = window;
 }
 
-/// Creates the WebView of node `n` in a hidden window, at `r` until the window shows and draws.
 pub fn place_hidden(n: u32, window: u32, r: [f32; 4]) {
     if VIEWS.with(|v| v.borrow().contains_key(&n)) {
         return;
@@ -1713,13 +1547,11 @@ pub fn place_hidden(n: u32, window: u32, r: [f32; 4]) {
     if WAITING.with(|w| w.borrow().contains_key(&n)) {
         return;
     }
-    // Linux views start without the window, once any window has a Wayland display.
     #[cfg(target_os = "linux")]
     WAITING.with(|w| w.borrow_mut().remove(&n));
     place(n, window, r);
 }
 
-/// Places (creating on first use) the WebView for node `n` at its slot's drawn rect.
 pub fn place(n: u32, window: u32, r: [f32; 4]) {
     let exists = VIEWS.with(|v| v.borrow().contains_key(&n));
     if !exists && UNOPENED.with(|u| u.borrow().contains_key(&n)) {
@@ -1793,7 +1625,6 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
             native_bounds(&view.native, window, r);
             view.rect = r;
         }
-        // A view takes its window's surface once it has one, and shows anew there.
         #[cfg(target_os = "linux")]
         if let Some(s) = surface
             && view.native.set_parent(s)
@@ -1802,12 +1633,9 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
             view.applied = None;
         }
         let hidden = r[2] < 1.0 || r[3] < 1.0 || shape.is_none() || view.covered || unseen || EARLY.with(|e| e.borrow().contains_key(&n));
-        // Without a surface, nothing lays the view out or covers it: it runs, unseen.
         #[cfg(target_os = "linux")]
         let hidden = if surface.is_none() { r[2] < 1.0 || r[3] < 1.0 || unseen } else { hidden };
-        // A stopped page's slot shows that it stopped, never the page.
         let hidden = hidden || view.failed.is_some();
-        // A view starts marked visible; one without a surface maps here.
         #[cfg(target_os = "linux")]
         if surface.is_none() && !hidden {
             view.native.set_visible(true);
@@ -1846,7 +1674,6 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
         }
         (false, false)
     });
-    // A subsurface shows with the engine surface's next commit.
     if showed && cfg!(target_os = "linux") {
         redraw(window);
     }
@@ -1856,8 +1683,6 @@ pub fn place(n: u32, window: u32, r: [f32; 4]) {
     }
 }
 
-/// Whether `n` or an ancestor is `hidden` or fully transparent (a retained tab in the
-/// background), where the engine draws nothing and a page would still show.
 fn unseen(n: u32) -> bool {
     engine::read(|e| {
         let mut at = n;
@@ -1879,12 +1704,8 @@ fn unseen(n: u32) -> bool {
 /// it neither draws nor takes the pointer outside it.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod native_shape {
-    /// Rows of the view's own rounded rect, of what its clips leave, of what is cut out, and of
-    /// what only takes the pointer from it.
     #[cfg(target_os = "windows")]
     type Region<'a> = (&'a [[i32; 4]], &'a [[i32; 4]], &'a [[i32; 4]], &'a [[i32; 4]]);
-    /// Device-pixel rows `[x, y, w, h]` covering a rect with corner radii (top-left, top-right,
-    /// bottom-right, bottom-left), relative to `origin`; rows with the same span are merged.
     fn rows(r: [f32; 4], c: [f32; 4], k: f32, origin: [i32; 2]) -> Vec<[i32; 4]> {
         let (x0, y0) = ((r[0] * k).round() as i32, (r[1] * k).round() as i32);
         let (x1, y1) = (((r[0] + r[2]) * k).round() as i32, ((r[1] + r[3]) * k).round() as i32);
@@ -1909,7 +1730,6 @@ mod native_shape {
         out
     }
 
-    /// The view at `r` shows `shape` (window coordinates), rounded by its own `corners`.
     #[cfg(target_os = "windows")]
     pub fn apply(view: &wry::WebView, r: [f32; 4], shape: &super::Shape, corners: [f32; 4], k: f32) {
         let origin = [(r[0] * k).round() as i32, (r[1] * k).round() as i32];
@@ -1925,9 +1745,6 @@ mod native_shape {
         platform::set(view, Some((&own, &vis, &cuts, &hits)));
     }
 
-    /// The view at `r` shows `shape` (window coordinates), rounded by its own `corners`: drawn
-    /// at GTK's scale `gs` (device pixels a logical unit), its input region in logical units, at
-    /// the window's UI zoom `z`.
     #[cfg(target_os = "linux")]
     pub fn apply(native: &crate::webhost::view::Child, r: [f32; 4], shape: &super::Shape, corners: [f32; 4], z: f32, gs: f32) {
         let whole = shape.cuts.is_empty() && shape.hits.is_empty() && super::contains(shape.vis, r) && corners.iter().chain(&shape.round).all(|c| *c <= 0.0);
@@ -2004,31 +1821,24 @@ mod native_shape {
     }
 }
 
-/// Applies the view's page zoom at window scale `k` and the window's UI zoom `z`: a CSS pixel is
-/// one engine point, which the UI zoom enlarges as Electron's page zoom does its iframes.
 fn zoom(view: &View, k: f32, z: f32) {
     let _ = k;
     let _ = view.view.zoom(f64::from(z) * view.zoom);
 }
 
-/// The webview's corner radii (top-left, top-right, bottom-right, bottom-left).
 fn corners(p: &Props) -> [f32; 4] {
     p.corners.unwrap_or([p.radius.unwrap_or(0.0); 4])
 }
 
-/// A shown webview's pixels at its placed rect, for drawing into a captured frame: only inside
-/// `clip` and outside `cuts`, as on screen.
 pub struct Shot {
     pub rect: [f32; 4],
     pub corners: [f32; 4],
     pub clip: Option<[f32; 4]>,
-    /// The corner radii a rounded clip gives `clip`.
     pub clip_round: [f32; 4],
     pub cuts: Vec<([f32; 4], [f32; 4])>,
     pub image: image::RgbaImage,
 }
 
-/// Snapshots still to come, those taken, and who hears them all.
 type Gathering = (usize, Vec<Shot>, Option<Box<dyn FnOnce(Vec<Shot>) + Send>>);
 
 type SnapDone = std::rc::Rc<RefCell<Option<Box<dyn FnOnce(Option<image::RgbaImage>)>>>>;
@@ -2040,13 +1850,9 @@ type SnapDone = std::rc::Rc<RefCell<Option<Box<dyn FnOnce(Option<image::RgbaImag
 const SNAP_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 thread_local! {
-    /// Snapshots not yet answered, with when each gives up.
     static SNAPS: RefCell<Vec<(std::time::Instant, SnapDone)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Takes the page's current pixels, at the view's size in device pixels or larger. `done` hears
-/// once: the pixels, or none if the page didn't answer within `SNAP_WAIT` (a late answer is
-/// dropped).
 fn snap(view: &Wv, done: impl FnOnce(Option<image::RgbaImage>) + 'static) {
     let slot: SnapDone = std::rc::Rc::new(RefCell::new(Some(Box::new(done))));
     SNAPS.with(|s| s.borrow_mut().push((std::time::Instant::now() + SNAP_WAIT, slot.clone())));
@@ -2064,7 +1870,6 @@ fn snap(view: &Wv, done: impl FnOnce(Option<image::RgbaImage>) + 'static) {
     win_snap::snapshot(view, done);
 }
 
-/// Answers, with none, the snapshots whose page didn't answer in time; forgets answered ones.
 fn expire_snaps() {
     let now = std::time::Instant::now();
     let late: Vec<SnapDone> = SNAPS.with(|s| {
@@ -2087,7 +1892,6 @@ fn expire_snaps() {
     }
 }
 
-/// Snapshots every shown webview of `window` and hands them to `done` once all have answered.
 pub fn snapshots(window: u32, done: Box<dyn FnOnce(Vec<Shot>) + Send>) {
     let targets: Vec<(u32, [f32; 4], Option<Shape>)> = VIEWS.with(|v| {
         v.borrow().iter().filter(|(_, x)| x.window == window && x.visible).map(|(n, x)| (*n, x.rect, x.applied.as_ref().map(|a| a.0.clone()))).collect()
@@ -2107,7 +1911,6 @@ pub fn snapshots(window: u32, done: Box<dyn FnOnce(Vec<Shot>) + Send>) {
             done(std::mem::take(&mut p.1));
         }
     };
-    // Captured frames are in window points.
     let z = ui_zoom(window);
     let at = |q: [f32; 4]| q.map(|v| v * z);
     for (n, rect, shape) in targets {
@@ -2128,9 +1931,6 @@ pub fn snapshots(window: u32, done: Box<dyn FnOnce(Vec<Shot>) + Send>) {
     }
 }
 
-/// WebView2's capture of the page as a PNG, decoded on a worker. Its answer, or a capture that
-/// couldn't start, reaches `done` from the window's next poll: never inside the caller, which
-/// holds the views (`cover` places the view from `done`).
 #[cfg(target_os = "windows")]
 mod win_snap {
     use std::cell::{Cell, RefCell};
@@ -2208,7 +2008,6 @@ mod win_snap {
         }
     }
 
-    /// On the UI thread, from the window's poll.
     pub fn answer() {
         let ready = std::mem::take(&mut *READY.lock().unwrap_or_else(|e| e.into_inner()));
         for (id, image) in ready {
@@ -2219,14 +2018,12 @@ mod win_snap {
     }
 }
 
-/// A click-through window `node` hears the pointer move over it while `on`.
 #[cfg(target_os = "windows")]
 pub fn forward_pointer(node: u32, on: bool) {
     let root = on.then(|| hwnd_of(node).0 as isize).filter(|r| *r != 0);
     win_hover::forward(node, root);
 }
 
-/// What other threads left for the UI thread: snapshots and the pointer over a view.
 #[cfg(target_os = "windows")]
 pub fn tick() {
     win_snap::answer();
@@ -2261,8 +2058,6 @@ mod mac {
     type Decide = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, *mut WKNavigationAction, *mut AnyObject);
     static WRY_DECIDE: OnceLock<Decide> = OnceLock::new();
 
-    /// Whether the navigation whose policy is being decided targets a main frame, while wry's
-    /// navigation handler runs inside that decision.
     pub fn deciding_main_frame() -> Option<bool> {
         DECIDING.get()
     }
@@ -2324,8 +2119,6 @@ mod mac {
     // SAFETY: a CGImage is immutable, and Quartz allows reading one from any thread.
     unsafe impl Send for Image {}
 
-    /// The page's pixels as `done` gets them on the main thread; the decode runs on a worker, so
-    /// a recording's snapshot every frame leaves the main thread to WebKit and the host.
     pub fn snapshot(view: &wry::WebView, done: impl FnOnce(Option<image::RgbaImage>) + 'static) {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         WAITING.with(|w| w.borrow_mut().insert(id, Box::new(done)));
@@ -2376,14 +2169,12 @@ mod mac {
     }
 
     thread_local! {
-        /// What each masked WKWebView shows, in its own top-left coordinates, by view pointer.
         static HOLES: RefCell<HashMap<usize, super::Shape>> = RefCell::new(HashMap::new());
     }
 
     type HitTest = unsafe extern "C-unwind" fn(&AnyObject, Sel, CGPoint) -> *mut AnyObject;
     static SUPER_HIT: OnceLock<HitTest> = OnceLock::new();
 
-    /// The masked parts of a WKWebView pass the pointer to the engine's view under it.
     unsafe extern "C-unwind" fn hit_test(this: &AnyObject, sel: Sel, point: CGPoint) -> *mut AnyObject {
         let key = this as *const AnyObject as usize;
         let shape = HOLES.try_with(|h| h.borrow().get(&key).cloned()).ok().flatten();
@@ -2428,8 +2219,6 @@ mod mac {
         });
     }
 
-    /// Shows only `shape` of the WKWebView placed at `r` (all of it with `None`), and lets the
-    /// pointer through where it doesn't show.
     pub fn mask(view: &wry::WebView, r: [f32; 4], shape: Option<&super::Shape>, z: f32) {
         let wk = view.webview();
         let key = objc2::rc::Retained::as_ptr(&wk) as usize;
@@ -2483,8 +2272,6 @@ mod mac {
         CATransaction::commit();
     }
 
-    /// Adds a rect with per-corner radii, listed from the corner at its lowest x and y going
-    /// round through increasing x.
     fn rounded(path: &CGMutablePath, r: CGRect, radii: [f32; 4]) {
         let (x0, y0) = (r.origin.x, r.origin.y);
         let (x1, y1) = (x0 + r.size.width, y0 + r.size.height);
@@ -2501,13 +2288,11 @@ mod mac {
         CGMutablePath::close_subpath(Some(path));
     }
 
-    /// Forgets a closing view's mask.
     pub fn unmask(view: &wry::WebView) {
         let key = objc2::rc::Retained::as_ptr(&view.webview()) as usize;
         HOLES.with(|h| h.borrow_mut().remove(&key));
     }
 
-    /// Rounds the WKWebView's own layer, which clips the page drawn in its sublayers.
     pub fn round(view: &wry::WebView, c: [f32; 4]) {
         let wk = view.webview();
         let r = c.iter().copied().fold(0.0f32, f32::max);
@@ -2533,9 +2318,6 @@ mod mac {
     }
 }
 
-/// A transparent view's page background on Linux: what the engine draws under it (its own and its
-/// ancestors' fills down to the first opaque one, over Electron's default white): a WebKitGTK
-/// view made transparent redraws only its last damage on a full repaint, leaving the rest black.
 #[cfg(target_os = "linux")]
 fn backdrop(n: u32) -> Option<[u8; 4]> {
     engine::read(|e| {
@@ -2561,12 +2343,10 @@ fn backdrop(n: u32) -> Option<[u8; 4]> {
     })
 }
 
-/// Follows prop changes (url, html, corners) of live views.
 pub fn sync(n: u32, p: &Props) {
     VIEWS.with(|v| {
         let mut v = v.borrow_mut();
         let Some(view) = v.get_mut(&n) else { return };
-        // A stopped page loads what its element names when it is reloaded (`revive`).
         if view.failed.is_some() {
             return;
         }
@@ -2597,16 +2377,11 @@ pub fn active() -> bool {
         || TEARDOWN.with(|t| t.get().is_some_and(|until| std::time::Instant::now() < until))
 }
 
-/// How soon the loop must tick again without a frame of its own: a view waiting for its window's
-/// native handle retries on it, parked views expire on it, and an unanswered snapshot gives up
-/// on it. (Linux pages run in the web host,
-/// whose messages wake the windows themselves.)
 pub fn tick_every() -> Option<std::time::Duration> {
     const SHOWN: std::time::Duration = std::time::Duration::from_millis(8);
     if WAITING.with(|w| !w.borrow().is_empty()) || PARKED.with(|p| !p.borrow().is_empty()) {
         return Some(SHOWN);
     }
-    // A snapshot that may still go unanswered wakes the loop when it gives up.
     SNAPS.with(|s| s.borrow().iter().filter(|(_, slot)| slot.borrow().is_some()).map(|(until, _)| *until).min()).map(|until| until.saturating_duration_since(std::time::Instant::now()))
 }
 
@@ -2624,19 +2399,13 @@ pub fn retry_waiting() {
     }
 }
 
-/// How long a view of a remounted window waits for its `<webview>` to mount again (one that waits
-/// on an async source, like a registered canvas URL).
 const PARK_FOR: std::time::Duration = std::time::Duration::from_secs(3);
 
 thread_local! {
     static TEARDOWN: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
-    /// Views of remounted windows that no remounted `<webview>` has claimed yet, hidden, with when
-    /// they were parked.
     static PARKED: RefCell<Vec<(std::time::Instant, View)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Whether the remounted element with props `p` takes over `view`: the same `id` (without ids,
-/// the same page) and the same creation-time props.
 fn same_page(view: &View, p: &Props) -> bool {
     baked(p) == view.baked
         && match &view.key {
@@ -2645,9 +2414,6 @@ fn same_page(view: &View, p: &Props) -> bool {
         }
 }
 
-/// A window remounted onto its native window (`windows::windows_changed`) keeps its pages: each
-/// view of `old` moves to the remounted `window`'s `<webview>` that is the same page (`same_page`),
-/// now or when that element first lays out within `PARK_FOR`; the rest close then.
 pub fn take_over(old: u32, window: u32) {
     UNOPENED.with(|u| u.borrow_mut().retain(|_, (w, _)| *w != old));
     let mut views: Vec<(u32, View)> = VIEWS.with(|v| {
@@ -2711,8 +2477,6 @@ pub fn take_over(old: u32, window: u32) {
     }
 }
 
-/// Node `to` holds `view` from now on and hears the page's state again (`ready`, its title, a
-/// finished load marked `kept`).
 fn adopt(to: u32, view: View) {
     let born = view.born;
     VIEWS.with(|v| v.borrow_mut().insert(to, view));
@@ -2730,7 +2494,6 @@ fn adopt(to: u32, view: View) {
     }
 }
 
-/// A parked view that `n` (in `window`, props `p`) is the same page as, now held by `n`.
 fn claim_parked(n: u32, window: u32, p: &Props) -> bool {
     let view = PARKED.with(|parked| {
         let mut parked = parked.borrow_mut();
@@ -2740,7 +2503,6 @@ fn claim_parked(n: u32, window: u32, p: &Props) -> bool {
     view.map(|v| adopt(n, v)).is_some()
 }
 
-/// Closes parked views nothing claimed in time.
 fn expire_parked() {
     let gone: Vec<View> = PARKED.with(|parked| {
         let mut parked = parked.borrow_mut();
@@ -2751,7 +2513,6 @@ fn expire_parked() {
     destroy(gone);
 }
 
-/// Drops the WebView (and its web process) of a removed node.
 pub fn close(n: u32) {
     EARLY.with(|e| e.borrow_mut().remove(&n));
     UNOPENED.with(|u| u.borrow_mut().remove(&n));
@@ -2767,7 +2528,6 @@ pub fn close(n: u32) {
     }
 }
 
-/// Drops every view of a window that is closing, before its native window goes.
 pub fn close_window(window: u32) {
     UNOPENED.with(|u| u.borrow_mut().retain(|_, (w, _)| *w != window));
     let gone: Vec<View> = VIEWS.with(|v| {
@@ -2784,7 +2544,6 @@ pub fn close_window(window: u32) {
     destroy(gone.into_iter().chain(parked).collect());
 }
 
-/// Drops views and lets GTK finish their teardown.
 fn destroy(views: Vec<View>) {
     if views.is_empty() {
         return;
@@ -2804,7 +2563,6 @@ fn destroy(views: Vec<View>) {
     drop(views);
 }
 
-/// What the web host said since the last poll (Linux), from `s`'s poll.
 pub fn pump(s: &mut Win, tx: &mut rune::Tx) {
     #[cfg(target_os = "linux")]
     remote::tick(s, tx);
@@ -2819,10 +2577,6 @@ pub fn pump(s: &mut Win, tx: &mut rune::Tx) {
     }
 }
 
-/// View `n`'s page stopped (`why`: its web process ended, or the web host ended or stopped
-/// answering): its native view hides and gives the keys back, and its slot shows that it stopped
-/// with a reload. The app goes on; nothing restarts the page by itself, so a page that crashes as
-/// it loads can't loop.
 fn fail(n: u32, why: &str) {
     let Some(window) = VIEWS.with(|v| {
         let mut v = v.borrow_mut();
@@ -2848,7 +2602,6 @@ fn fail(n: u32, why: &str) {
     redraw(window);
 }
 
-/// Parked views whose web host is gone close (nothing can claim a stopped page).
 #[cfg(target_os = "linux")]
 fn fail_parked(generation: u64) {
     let gone: Vec<View> = PARKED.with(|parked| {
@@ -2860,8 +2613,6 @@ fn fail_parked(generation: u64) {
     destroy(gone);
 }
 
-/// Loads a stopped page again: a new view (and on Linux a new web host, if the old one is gone
-/// or stopped answering) where the old one was, with its element's props now.
 fn revive(n: u32) {
     if let Some((window, rect)) = UNOPENED.with(|u| u.borrow_mut().remove(&n)) {
         eprintln!("stella-engine: webview {n} opening again");
@@ -2873,7 +2624,6 @@ fn revive(n: u32) {
     let Some((window, rect)) = VIEWS.with(|v| v.borrow().get(&n).filter(|x| x.failed.is_some()).map(|x| (x.window, x.rect))) else { return };
     let gone = VIEWS.with(|v| v.borrow_mut().remove(&n));
     if let Some(view) = gone {
-        // Keep the page's record (its node) for the new view's events.
         let born = view.born;
         pages(|p| drop(p.remove(&born)));
         #[cfg(target_os = "linux")]
@@ -2886,17 +2636,12 @@ fn revive(n: u32) {
     redraw(window);
 }
 
-/// `webview.debugHost {what}`.
 fn debug_host(n: u32, what: &str) -> Result<serde_json::Value, String> {
     #[cfg(target_os = "linux")]
     {
         if what == "pid" {
             return Ok(json!({ "pid": crate::webhost::pid() }));
         }
-        // A touchscreen's sequences on the page's middle, through the web host's seat as the
-        // real seat's touch would send them (a test display has no touchscreen): "touchOn" gives
-        // the seat touch, then "touchTap", "touchSwipe" (upward, scrolling the page) or
-        // "touchCancel" (down, then the compositor takes it back).
         if let Some(kind) = what.strip_prefix("touch") {
             use crate::nest::{Inject, TouchStep as T};
             let r = with_view(n, |w| w.rect)?;
@@ -2925,8 +2670,6 @@ fn debug_host(n: u32, what: &str) -> Result<serde_json::Value, String> {
         with_view(n, |w| w.view.debug(what))?;
         Ok(serde_json::Value::Null)
     }
-    // No web host of our own here: a page's processes are WebKit's or WebView2's, and tests end
-    // or stop them from outside by these pids.
     #[cfg(target_os = "macos")]
     {
         if what != "pid" {
@@ -2949,9 +2692,6 @@ fn with_view<R>(n: u32, f: impl FnOnce(&View) -> R) -> Result<R, String> {
     VIEWS.with(|v| v.borrow().get(&n).map(f).ok_or_else(|| "no such webview".to_string()))
 }
 
-/// `webview.*` commands from TS.
-/// `blob`: the bytes of the blob the command names (`blob` id), read before the command runs so
-/// no engine state is borrowed while it does (a reload makes the page again, which reads it).
 pub fn command(cmd: &str, n: u32, v: &serde_json::Value, blob: Option<std::sync::Arc<[u8]>>) -> Result<serde_json::Value, String> {
     let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_owned();
     match cmd {
@@ -2965,9 +2705,6 @@ pub fn command(cmd: &str, n: u32, v: &serde_json::Value, blob: Option<std::sync:
         "webview.loadHtml" => with_view(n, |w| w.view.load_html(&s("html")).map_err(|e| e.to_string()))??,
         "webview.reload" if with_view(n, |w| w.failed.is_some())? => revive(n),
         "webview.reload" => with_view(n, |w| w.view.reload().map_err(|e| e.to_string()))??,
-        // Failures the isolation is proven against (`abort`, `hang` and `protocolError` of the
-        // Linux web host; `killPage`, its page's web process, on every OS), and the web host's
-        // pid, for tests.
         "webview.debugHost" => return debug_host(n, &s("what")),
         "webview.back" => with_view(n, |w| w.view.evaluate_script("history.back()").map_err(|e| e.to_string()))??,
         "webview.forward" => with_view(n, |w| w.view.evaluate_script("history.forward()").map_err(|e| e.to_string()))??,

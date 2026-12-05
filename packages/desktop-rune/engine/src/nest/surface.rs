@@ -1,7 +1,3 @@
-//! Surfaces, their buffers (`wl_shm`, `zwp_linux_dmabuf_v1`) and subsurfaces: each a real one on
-//! the engine's connection. A surface's requests are held until its commit, checked as a whole,
-//! and forwarded together (`commit`); what the compositor would refuse never reaches it.
-
 use std::collections::VecDeque;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::sync::Mutex;
@@ -18,7 +14,6 @@ use super::{State, lock};
 
 pub const COMPOSITOR_MAX: u32 = 6;
 
-/// A protocol enum value from one side's type to the other's.
 pub(crate) fn conv<A: Into<u32>, B: TryFrom<u32>>(a: A) -> Option<B> { B::try_from(a.into()).ok() }
 
 fn wenum<T: Into<u32>>(v: ws::WEnum<T>) -> u32 {
@@ -27,8 +22,6 @@ fn wenum<T: Into<u32>>(v: ws::WEnum<T>) -> u32 {
         ws::WEnum::Unknown(u) => u,
     }
 }
-
-// --- State ---------------------------------------------------------------------------------------
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
 pub enum Role {
@@ -42,12 +35,9 @@ pub enum Role {
 
 type Ops = Vec<(bool, [i32; 4])>;
 
-/// A surface's requests since its last commit.
 #[derive(Default)]
 struct Pending {
-    /// `Some(None)`: detach.
     buffer: Option<Option<(wl_buffer::WlBuffer, i32, i32)>>,
-    /// `(buffer coordinates, rect)`.
     damage: Vec<(bool, [i32; 4])>,
     frames: Vec<wl_callback::WlCallback>,
     opaque: Option<Option<Ops>>,
@@ -60,48 +50,37 @@ struct Pending {
 #[derive(Default)]
 pub struct SurfState {
     pending: Pending,
-    /// Commits waiting for a buffer still being imported, in order.
     deferred: VecDeque<Pending>,
     scale: i32,
     transform: u32,
-    /// The attached buffer's size.
     size: Option<(i32, i32)>,
     pub role: Role,
-    /// Its real subsurface, when the web host made it one of its own surface's.
     pub sub: Option<wc::protocol::wl_subsurface::WlSubsurface>,
-    /// The surface it is a subsurface of.
     pub parent: Option<wl_surface::WlSurface>,
-    /// The view it is.
     pub view: Option<u32>,
 }
 
-/// A web host surface.
 pub struct Surf {
     pub real: wc::protocol::wl_surface::WlSurface,
     pub st: Mutex<SurfState>,
 }
 
-/// The real surface's link back.
 #[derive(Default)]
 pub struct SurfLink(pub Mutex<Option<wl_surface::WlSurface>>);
 
 pub enum BufReal {
     Ready(wc::protocol::wl_buffer::WlBuffer),
-    /// Its DMA-BUF is still being imported.
     Pending,
     Failed,
-    /// Destroyed by the web host before its import finished.
     Gone,
 }
 
-/// A web host buffer.
 pub struct Buf {
     pub w: i32,
     pub h: i32,
     pub real: Mutex<BufReal>,
 }
 
-/// The real buffer's link back.
 #[derive(Default)]
 pub struct BufLink(pub Mutex<Option<wl_buffer::WlBuffer>>);
 
@@ -116,7 +95,6 @@ pub struct Params {
     planes: Mutex<([Option<(OwnedFd, u32, u32, u64)>; 4], bool)>,
 }
 
-/// What a real `params` answers for.
 pub struct ParamsLink {
     child: Option<ds::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1>,
     immed: Option<wl_buffer::WlBuffer>,
@@ -124,18 +102,15 @@ pub struct ParamsLink {
     h: i32,
 }
 
-/// The real compositor's buffer formats and DMA-BUF feedback, relayed as they are.
 #[derive(Default)]
 pub struct Formats {
     shm: Vec<u32>,
-    /// `(fourcc, modifier)`, from the feedback's format table (v4) or `modifier` events (v3).
     table: Vec<(u32, u64)>,
     table_fd: Option<(OwnedFd, u32)>,
     main_device: Vec<u8>,
     tranches: Vec<(Vec<u8>, Vec<u8>, u32)>,
     building: Option<(Vec<u8>, Vec<u8>, u32)>,
     feedback_ready: bool,
-    /// A `done` closed the last round: the next tranche starts the list anew.
     fresh: bool,
     feedbacks: Vec<ds::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1>,
 }
@@ -153,8 +128,6 @@ impl Formats {
         }
     }
 }
-
-// --- Globals -------------------------------------------------------------------------------------
 
 pub fn globals(state: &mut State) {
     let v = state.g.compositor.version().min(COMPOSITOR_MAX);
@@ -271,7 +244,6 @@ impl ws::Dispatch<wl_surface::WlSurface, Surf> for State {
             sub.destroy();
         }
         st.deferred.clear();
-        // A drag's origin or icon: the main thread may be sending its request with it right now.
         let _w = super::wire();
         data.real.destroy();
     }
@@ -281,7 +253,6 @@ impl ws::Dispatch<wl_callback::WlCallback, ()> for State {
     fn request(_: &mut Self, _: &ws::Client, _: &wl_callback::WlCallback, _: wl_callback::Request, _: &(), _: &ws::DisplayHandle, _: &mut ws::DataInit<'_, Self>) {}
 }
 
-/// A commit: applied now, or after the commits before it wait no longer.
 fn commit(state: &mut State, s: &wl_surface::WlSurface, data: &Surf) {
     let mut st = lock(&data.st);
     let p = std::mem::take(&mut st.pending);
@@ -297,7 +268,6 @@ fn commit(state: &mut State, s: &wl_surface::WlSurface, data: &Surf) {
     apply(state, s, data, p);
 }
 
-/// Applies the deferred commits whose buffers are ready now.
 pub fn flush_deferred(state: &mut State) {
     let surfaces = std::mem::take(&mut state.deferred);
     for s in surfaces {
@@ -326,7 +296,6 @@ fn apply(state: &mut State, s: &wl_surface::WlSurface, data: &Surf, p: Pending) 
     let mut st = lock(&data.st);
     let scale = p.scale.unwrap_or(st.scale);
     let transform = p.transform.unwrap_or(st.transform);
-    // What gets attached, and its size.
     let mut attach: Option<Option<(wc::protocol::wl_buffer::WlBuffer, i32, i32)>> = None;
     let mut size = st.size;
     if let Some(b) = &p.buffer {
@@ -343,7 +312,6 @@ fn apply(state: &mut State, s: &wl_surface::WlSurface, data: &Surf, p: Pending) 
                 match &*lock(&d.real) {
                     BufReal::Ready(real) => attach = Some(Some((real.clone(), *x, *y))),
                     _ => {
-                        // Its import failed: the web host's surface can't show it.
                         s.post_error(wl_surface::Error::InvalidSize, "a buffer that failed to import");
                         return;
                     }
@@ -417,7 +385,6 @@ fn apply(state: &mut State, s: &wl_surface::WlSurface, data: &Surf, p: Pending) 
             r.destroy();
         }
     }
-    // A view's input region is the engine's (`Nest::set_input`).
     if let Some(ops) = &p.input
         && !is_view
     {
@@ -432,8 +399,6 @@ fn apply(state: &mut State, s: &wl_surface::WlSurface, data: &Surf, p: Pending) 
     }
     real.commit();
 }
-
-// --- Real surface events -------------------------------------------------------------------------
 
 impl wc::Dispatch<wc::protocol::wl_surface::WlSurface, SurfLink> for State {
     fn event(state: &mut Self, _: &wc::protocol::wl_surface::WlSurface, event: wc::protocol::wl_surface::Event, link: &SurfLink, _: &wc::Connection, _: &wc::QueueHandle<Self>) {
@@ -475,8 +440,6 @@ impl wc::Dispatch<wc::protocol::wl_callback::WlCallback, wl_callback::WlCallback
         }
     }
 }
-
-// --- Subsurfaces ---------------------------------------------------------------------------------
 
 impl ws::GlobalDispatch<wl_subcompositor::WlSubcompositor, ()> for State {
     fn bind(_: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<wl_subcompositor::WlSubcompositor>, _: &(), init: &mut ws::DataInit<'_, Self>) {
@@ -565,8 +528,6 @@ fn sibling_of(ss: &wl_subsurface::WlSubsurface, sibling: &wl_surface::WlSurface,
     }
     Some(sd.real.clone())
 }
-
-// --- wl_shm --------------------------------------------------------------------------------------
 
 impl ws::GlobalDispatch<wl_shm::WlShm, ()> for State {
     fn bind(state: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<wl_shm::WlShm>, _: &(), init: &mut ws::DataInit<'_, Self>) {
@@ -664,8 +625,6 @@ impl wc::Dispatch<wc::protocol::wl_shm::WlShm, ()> for State {
 
 wc::delegate_noop!(State: ignore wc::protocol::wl_shm_pool::WlShmPool);
 
-// --- Buffers -------------------------------------------------------------------------------------
-
 impl ws::Dispatch<wl_buffer::WlBuffer, Buf> for State {
     fn request(_: &mut Self, _: &ws::Client, _: &wl_buffer::WlBuffer, _: wl_buffer::Request, _: &Buf, _: &ws::DisplayHandle, _: &mut ws::DataInit<'_, Self>) {}
 
@@ -688,8 +647,6 @@ impl wc::Dispatch<wc::protocol::wl_buffer::WlBuffer, BufLink> for State {
         }
     }
 }
-
-// --- DMA-BUF -------------------------------------------------------------------------------------
 
 impl ws::GlobalDispatch<ds::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1, ()> for State {
     fn bind(state: &mut Self, _: &ws::DisplayHandle, _: &ws::Client, r: ws::New<ds::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>, _: &(), init: &mut ws::DataInit<'_, Self>) {

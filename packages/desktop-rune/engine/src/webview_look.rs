@@ -1,16 +1,10 @@
-//! What a page sees of its host before its own styles: the preferred color scheme (on Linux, the
-//! web host keeps it, with Chromium's default fonts).
-
 use std::sync::atomic::{AtomicU8, Ordering};
 
 #[cfg(not(target_os = "linux"))]
 use wry::WebView;
 
-/// 0 until the UI names the app's scheme, then 1 light or 2 dark.
 static SCHEME: AtomicU8 = AtomicU8::new(0);
 
-/// `webview.colorScheme {dark}`: pages prefer the app's color scheme, as Chromium gives an iframe
-/// its owner's, live for every open page.
 pub fn set_color_scheme(dark: bool) {
     if SCHEME.swap(if dark { 2 } else { 1 }, Ordering::Relaxed) == if dark { 2 } else { 1 } {
         return;
@@ -21,13 +15,11 @@ pub fn set_color_scheme(dark: bool) {
     crate::webview::each(apply_scheme);
 }
 
-/// Before a new view's first load.
 #[cfg(not(target_os = "linux"))]
 pub fn prepare(view: &WebView) {
     apply_scheme(view);
 }
 
-/// The app's color scheme once the UI names it: dark or not.
 pub fn scheme() -> Option<bool> {
     match SCHEME.load(Ordering::Relaxed) {
         0 => None,

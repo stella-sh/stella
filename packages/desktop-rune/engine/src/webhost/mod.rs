@@ -1,13 +1,3 @@
-//! Linux `<webview>`s out of the engine's process: one web host process (`host`, this same
-//! binary run as `stella-engine --web-host`) holds every page's WebKitGTK view, on a Wayland
-//! display of the engine's own (`crate::nest`), and talks to the engine over a socket (`wire`).
-//!
-//! Nothing the web host does can end the engine: a crash, an abort, a hang or a protocol error
-//! there ends that process (or its display connection) alone. The engine hears it (end of the
-//! socket, a protocol error on its display, a missed ping) and every page shows as stopped in
-//! place, with a reload that starts a new web host. One for all pages, as Electron has one
-//! browser process: one WebKit context and session, one set of scheme handlers.
-
 pub mod host;
 pub mod view;
 pub mod wire;
@@ -27,7 +17,6 @@ use crate::nest::{self, Nest};
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 
-/// One message from a web host, with its generation (a new host after a failure is the next).
 pub struct Msg {
     pub generation: u64,
     pub v: Value,
@@ -37,7 +26,6 @@ pub struct Msg {
 static INBOX: Mutex<Vec<Msg>> = Mutex::new(Vec::new());
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-/// A running web host.
 struct Host {
     generation: u64,
     pid: u32,
@@ -50,10 +38,7 @@ struct Host {
 thread_local! {
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
     static NEST: RefCell<Option<Rc<Nest>>> = const { RefCell::new(None) };
-    /// The engine's display, to find Rune's data and primary devices for what the web host sets.
-    /// (Asked at each use: Rune destroys a device on this thread when its seat goes.)
     static DISPLAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// Rune's primary offer that is the selection now: the only one still sure to live.
     static PRIMARY_NOW: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -63,10 +48,8 @@ use std::rc::Rc;
 /// (`try_with`: views still open at exit drop while thread-locals are torn down.)
 pub fn nest() -> Option<Rc<Nest>> { NEST.try_with(|n| n.borrow().clone()).ok().flatten() }
 
-/// The current web host's generation, if one runs.
 pub fn generation() -> Option<u64> { HOST.try_with(|h| h.borrow().as_ref().filter(|h| h.alive.load(Ordering::Acquire)).map(|h| h.generation)).ok().flatten() }
 
-/// Starts the proxy on `display` (winit's) and a web host, unless they run.
 pub fn ensure(display: *mut c_void) -> Result<u64, String> {
     if let Some(g) = generation() {
         return Ok(g);
@@ -80,13 +63,11 @@ pub fn ensure(display: *mut c_void) -> Result<u64, String> {
             let n = Rc::new(Nest::start(display)?);
             NEST.with(|x| *x.borrow_mut() = Some(n.clone()));
             DISPLAY.with(|d| d.set(display as usize));
-            // Shared now, so Rune keeps the devices for the web host's selections.
             let _ = rune::wayland_data::share_data_device(display);
             let _ = rune::wayland_data::share_primary_device(display);
             n
         }
     };
-    // A tap set anew is handed the current selection: the new web host hears it.
     rune::wayland_data::set_data_tap(Some(Box::new(Tap(nest.clone()))));
     rune::wayland_data::set_primary_tap(Some(Box::new(PTap(nest.clone()))));
     spawn(&nest)
@@ -106,8 +87,6 @@ fn spawn(nest: &Nest) -> Result<u64, String> {
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .stdin(std::process::Stdio::null());
-    // The real display, for the host's own dialogs (a colour chooser): a window there is the
-    // host's connection, so whatever goes wrong with it ends the host, never the engine.
     if let Some(d) = std::env::var_os("WAYLAND_DISPLAY") {
         cmd.env("STELLA_WEBHOST_DIALOG_DISPLAY", d);
     }
@@ -136,7 +115,6 @@ fn spawn(nest: &Nest) -> Result<u64, String> {
     let alive = Arc::new(AtomicBool::new(true));
     let reaped = Arc::new(Mutex::new(false));
     let (tx, rx) = mpsc::channel::<(Value, Vec<OwnedFd>)>();
-    // Writes never block the window's thread, however slow the host.
     let w = ours.try_clone().map_err(|e| e.to_string())?;
     std::thread::Builder::new()
         .name("stella-webhost-out".into())
@@ -174,7 +152,6 @@ fn spawn(nest: &Nest) -> Result<u64, String> {
                     crate::windows::wake_all();
                 }
             }
-            // Its pages stop now, not once a crashed host's core dump is written.
             a2.store(false, Ordering::Release);
             lock(&INBOX).push(Msg { generation, v: json!({ "t": "gone", "why": "its connection closed" }), fds: Vec::new() });
             crate::windows::wake_all();
@@ -183,8 +160,6 @@ fn spawn(nest: &Nest) -> Result<u64, String> {
             eprintln!("stella-engine: web host {pid} ended: {status}");
         })
         .map_err(|e| e.to_string())?;
-    // A host that stops answering (a hang in GTK or WebKit's UI side) is told apart from a busy
-    // one by its pings: no answer in 6 s and its pages show as stopped.
     let (a3, tx3) = (alive.clone(), tx.clone());
     std::thread::Builder::new()
         .name("stella-webhost-ping".into())
@@ -211,7 +186,6 @@ fn spawn(nest: &Nest) -> Result<u64, String> {
     Ok(generation)
 }
 
-/// Sends `v` to the web host of `generation` (none other: a stopped host's views stay stopped).
 pub fn send(generation: u64, v: Value, fds: Vec<OwnedFd>) {
     let _ = HOST.try_with(|h| {
         if let Some(h) = h.borrow().as_ref().filter(|h| h.generation == generation) {
@@ -220,7 +194,6 @@ pub fn send(generation: u64, v: Value, fds: Vec<OwnedFd>) {
     });
 }
 
-/// Sends `v` to the current web host, if any.
 pub fn send_any(v: Value) {
     HOST.with(|h| {
         if let Some(h) = h.borrow().as_ref() {
@@ -243,8 +216,6 @@ pub fn kill() {
     }
 }
 
-/// The proxy's thread ended: its subsurfaces leave the engine's windows, and the next view starts
-/// a new proxy (and web host) on the same connection.
 pub fn nest_lost() {
     kill();
     if let Some(n) = NEST.with(|n| n.borrow_mut().take()) {
@@ -254,18 +225,14 @@ pub fn nest_lost() {
     rune::wayland_data::set_primary_tap(None);
 }
 
-/// The pid of the web host, for tests and metrics.
 pub fn pid() -> Option<u32> { HOST.with(|h| h.borrow().as_ref().map(|h| h.pid)) }
 
-/// What the web hosts and the proxy said since the last call.
 pub fn take() -> (Vec<Msg>, Vec<nest::Up>) {
     let msgs = std::mem::take(&mut *lock(&INBOX));
     let ups = nest().map(|n| n.take_ups()).unwrap_or_default();
     (msgs, ups)
 }
 
-/// Marks the host of `generation` gone, so the next view starts a new one: one that stopped
-/// answering, or whose display connection broke, is killed; one that closed its socket is ending.
 pub fn lost(generation: u64, end_it: bool) {
     let current = HOST.with(|h| h.borrow().as_ref().map(|h| h.generation));
     if current != Some(generation) {
@@ -277,8 +244,6 @@ pub fn lost(generation: u64, end_it: bool) {
         h.alive.store(false, Ordering::Release);
     }
 }
-
-// --- Rune's data devices -------------------------------------------------------------------------
 
 struct Tap(Rc<Nest>);
 
@@ -327,7 +292,6 @@ unsafe extern "C" {
     fn wl_proxy_get_version(proxy: *mut c_void) -> u32;
 }
 
-/// Makes what the web host asked of Rune's offers and devices, on the main thread (Rune's).
 pub fn data_up(u: nest::data::DataUp) {
     use nest::data::DataUp as D;
     use wayland_client::Proxy;
@@ -335,8 +299,6 @@ pub fn data_up(u: nest::data::DataUp) {
     let device = || rune::wayland_data::share_data_device(display).filter(|d| !d.is_null());
     let primary = || rune::wayland_data::share_primary_device(display).filter(|d| !d.is_null());
     let p = |x: usize| x as *mut c_void;
-    // The address of a proxy of the nest's, or None once destroyed. Only meaningful under
-    // `nest::wire()`, which the nest holds to destroy them.
     fn live<P: Proxy>(x: &P) -> Option<*mut c_void> { Some(x.id().as_ptr().cast::<c_void>()).filter(|p| !p.is_null() && x.is_alive()) }
     // SAFETY: each request is made on a live proxy: a data offer Rune handed the tap and the tap
     // hasn't given back (released only by `Release` here, after the web host's own offer went),
@@ -383,7 +345,6 @@ pub fn data_up(u: nest::data::DataUp) {
             }
             D::StartDrag { source, origin, icon, serial } => {
                 let _w = nest::wire();
-                // The source and origin are required; an icon gone just leaves the drag without one.
                 let (Some(s), Some(o)) = (live(&source), live(&origin)) else { return };
                 let i = icon.as_ref().and_then(live).unwrap_or(std::ptr::null_mut());
                 if let Some(d) = device() {

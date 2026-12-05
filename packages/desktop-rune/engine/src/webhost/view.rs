@@ -1,7 +1,3 @@
-//! The engine's handles on one page of the web host: `RemoteView` (its page, with a wry-like
-//! API, as `webview` drives every OS's views) and `Child` (where it shows: its subsurface on the
-//! engine window, through `crate::nest`).
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -11,14 +7,11 @@ use serde_json::{Value, json};
 use super::{nest, send, wire};
 
 thread_local! {
-    /// Each page's URL as its web host last told it, by view.
     static URLS: RefCell<HashMap<u32, String>> = RefCell::new(HashMap::new());
-    /// Snapshots waiting for the web host, by id.
     static SNAPS: RefCell<HashMap<u64, Box<dyn FnOnce(Option<image::RgbaImage>)>>> = RefCell::new(HashMap::new());
     static NEXT_SNAP: Cell<u64> = const { Cell::new(1) };
 }
 
-/// A page in the web host `generation`, as view `n` (the node it was born for).
 pub struct RemoteView {
     pub n: u32,
     pub generation: u64,
@@ -58,15 +51,12 @@ impl RemoteView {
 
     pub fn focus(&self) { self.send(json!({ "t": "focus" })); }
 
-    /// The page's URL, as the web host last told it.
     pub fn url(&self) -> Result<String, String> { URLS.with(|u| u.borrow().get(&self.n).cloned()).ok_or_else(|| "no URL yet".to_string()) }
 
-    /// Wry's; the place and visibility are `Child`'s.
     pub fn set_bounds<T>(&self, _: T) -> Result<(), String> { Ok(()) }
 
     pub fn set_visible(&self, _: bool) -> Result<(), String> { Ok(()) }
 
-    /// The page's visible pixels.
     pub fn snapshot(&self, done: impl FnOnce(Option<image::RgbaImage>) + 'static) {
         let id = NEXT_SNAP.with(|n| n.replace(n.get() + 1));
         SNAPS.with(|s| s.borrow_mut().insert(id, Box::new(done)));
@@ -93,7 +83,6 @@ pub fn set_url(n: u32, url: Option<String>) {
     });
 }
 
-/// The web host's answer to a snapshot: unpremultiplied RGBA in `fd`, `w`×`h`.
 pub fn snapshot_reply(v: &Value, fd: Option<std::os::fd::OwnedFd>) {
     let id = v.get("id").and_then(Value::as_u64).unwrap_or(0);
     let (w, h) = (v.get("w").and_then(Value::as_u64).unwrap_or(0) as u32, v.get("h").and_then(Value::as_u64).unwrap_or(0) as u32);
@@ -107,7 +96,6 @@ fn snapshot_done(id: u64, image: Option<image::RgbaImage>) {
     }
 }
 
-/// Answers every snapshot still waiting (its web host is gone).
 pub fn snapshots_gone() {
     let waiting: Vec<_> = SNAPS.with(|s| s.borrow_mut().drain().map(|(_, d)| d).collect());
     for done in waiting {
@@ -115,7 +103,6 @@ pub fn snapshots_gone() {
     }
 }
 
-/// Where view `n` shows: a subsurface of its engine window's surface.
 pub struct Child {
     n: u32,
     generation: u64,
@@ -123,9 +110,7 @@ pub struct Child {
     at: Cell<(i32, i32)>,
     size: Cell<(i32, i32)>,
     shown: Cell<bool>,
-    /// The web host's window has been shown (GTK maps it once; hiding is the subsurface's).
     mapped: Cell<bool>,
-    /// GTK's scale for the page's window, as the web host told it.
     scale: Cell<i32>,
 }
 
@@ -143,10 +128,8 @@ impl Child {
 
     pub fn set_scale(&self, k: i32) { self.scale.set(k.max(1)) }
 
-    /// The colour under the page, until it draws.
     pub fn set_background(&self, color: Option<[u8; 4]>) { self.send(json!({ "t": "background", "color": color })); }
 
-    /// The engine window surface it belongs to; whether it changed (it hides until shown again).
     pub fn set_parent(&self, parent: *mut c_void) -> bool {
         if self.parent.get() == parent {
             return false;
@@ -156,7 +139,6 @@ impl Child {
         true
     }
 
-    /// Places it at `(x, y)` in the engine window's logical units, `w`×`h`; whether it moved.
     pub fn set_bounds(&self, x: i32, y: i32, w: i32, h: i32) -> bool {
         let (w, h) = (w.max(1), h.max(1));
         if self.size.get() != (w, h) {
@@ -183,7 +165,6 @@ impl Child {
         }
     }
 
-    /// Has the engine surface's next commit redraw the page's box ([`crate::nest::Nest::damage_under`]).
     pub fn damage_under(&self) {
         if !self.shown.get() || !slot_damage() {
             return;
@@ -194,7 +175,6 @@ impl Child {
         }
     }
 
-    /// Shows or hides it; a shown one appears with the engine surface's next commit.
     pub fn set_visible(&self, visible: bool) {
         if self.shown.get() == visible {
             return;
@@ -213,8 +193,6 @@ impl Child {
         }
     }
 
-    /// What of it shows (device-pixel rows at `scale` pixels a point, or `None`: all) and where
-    /// it takes the pointer (logical rows; `None`: everywhere).
     pub fn set_mask(&self, shows: Option<(Vec<[i32; 4]>, f64)>, input: Option<Vec<[i32; 4]>>) {
         match shows {
             Some((rows, scale)) => self.send(json!({ "t": "mask", "shows": rows, "scale": scale })),
@@ -234,7 +212,6 @@ impl Drop for Child {
     }
 }
 
-/// `STELLA_WEB_SLOT_DAMAGE=0` stops [`Child::damage_under`], to compare against.
 fn slot_damage() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("STELLA_WEB_SLOT_DAMAGE").is_none_or(|v| v != "0"))
