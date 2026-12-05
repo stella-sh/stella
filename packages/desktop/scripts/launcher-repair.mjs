@@ -1,36 +1,4 @@
 #!/usr/bin/env bun
-// Repair, from the launcher's "Stella couldn't start" screen: one bounded pass of the user's own
-// model at the checkout that fails to start, keeping their change rather than reverting it.
-//
-// The launcher copies this file out of the last version that started (refs/stella/known-good,
-// else HEAD) and runs it with its Bun, so a change that broke Stella can't break its repair. It
-// must stay one file with no imports beyond Node's own modules.
-//
-// Routes, each on the account Stella has chosen for that provider (never another of the user's,
-// like one a terminal CLI is signed in to), and skipped before anything is sent when Stella has
-// none for it:
-// - Claude Code: `claude -p` in the checkout, on the login Stella's turns use;
-// - ChatGPT, Gemini, Stella's own models and a model on the user's API key: Stella's headless
-//   runtime (packages/runtime/headless/cli.ts) from an export of the last version that started,
-//   with the desktop's own sign-in (--desktop-user-data) and saved logins (--credentials-data-dir:
-//   the ChatGPT account chosen in Stella, API keys) and Stella's own Gemini sign-in. A model other
-//   than the saved one goes to it with --run-model, which overlays the preferences for that run.
-// The saved choice (<data dir>/preferences.json) goes first. When a route can't run (not set up,
-// offline, signed out, or the run ends at once with nothing changed, like a usage limit), the
-// next gets its turn while there's time, but never once the checkout has changed: the subscription CLIs by when each was last used here,
-// then Stella's own models, then the API key. The result names why each one couldn't run, from
-// what it printed (Claude Code prints its errors on stdout).
-// The prompt goes to the model in a file or on stdin, never as one command-line argument (Windows
-// caps a whole command line at 32K characters, Linux one argument at 128K).
-// Only a run that finished in time, exited cleanly and left code that still parses is kept: the
-// runner then commits the files the model changed (never other edits already in the checkout) and
-// the launcher signs it and starts Stella. Anything else puts back what the model changed, with
-// its version of each file kept in <work>/unfinished-<time>/.
-//
-// usage: bun launcher-repair.mjs --app <checkout> --data-dir <dir> --user-data <dir> --work <dir>
-//          --failure <file> [--log <file>]... [--known-good <sha>] [--backend <url>]
-//          [--timeout <seconds>] --result <file>
-// The result file gets {"ok":bool,"route":string,"message":string}; message is one short line.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
