@@ -49,10 +49,11 @@
 //   on the packages its apply installed.
 //
 // Nothing here holds state: the Kernel loads it once (KERNEL_MODULE_REL_PATHS) and every host generation binds to
-// that copy. Timers are captured at load, so a retry never runs on a disposed generation's timers.
+// that copy.
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { nativeSetTimeout } from "./native-timers";
 
 export const APPLY_JOURNAL_FILE = "stella-apply-journal.json";
 export const DEPS_REPAIR_FILE = "stella-deps-repair.json";
@@ -76,7 +77,6 @@ export type CheckoutGit = (
   options?: { env?: Record<string, string>; input?: string },
 ) => Promise<GitResult>;
 
-const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
 const pause = (ms: number) =>
   new Promise<void>((resolve) => {
     const timer = nativeSetTimeout(resolve, ms);
