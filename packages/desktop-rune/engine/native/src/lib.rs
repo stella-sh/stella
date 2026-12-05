@@ -3,3 +3,20 @@
 
 pub mod error;
 pub mod handles;
+pub mod events;
+pub mod rt;
+mod sys;
+#[cfg(windows)]
+mod tz;
+pub mod core;
+pub mod fs;
+pub mod proc;
+pub mod net;
+pub mod tls;
+mod decode;
+pub mod fetch;
+pub mod ws;
+pub mod http;
+pub mod glue;
+
+pub use glue::modules;

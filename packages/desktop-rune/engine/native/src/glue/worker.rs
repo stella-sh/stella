@@ -1,0 +1,149 @@
+//! `worker`: a second JS VM on its own thread with the same natives (worker_threads), messages as JSON + ArrayBuffers.
+
+use std::sync::{Arc, Mutex};
+
+use stella_jsvm::{Callback, Config, Event as VmEvent, Host, JsError, Module, Value};
+
+use super::{set_sink, strings};
+use crate::events::{SinkSlot, Val};
+use crate::handles::Handles;
+
+#[derive(Default)]
+struct Worker {
+    host: Option<Host>,
+    inbox: Option<Callback>,
+    queued: Vec<Vec<Value>>,
+}
+
+type Workers = Arc<Handles<Arc<Mutex<Worker>>>>;
+
+/// What a worker VM's `worker` namespace talks to: its parent's sink and its own entry there.
+#[derive(Clone)]
+pub struct ParentLink {
+    sink: SinkSlot,
+    handle: u32,
+    entry: Arc<Mutex<Worker>>,
+    workers: Workers,
+}
+
+fn buffers(v: Value) -> Vec<Value> {
+    match v {
+        Value::Array(items) => items.into_iter().filter(|i| matches!(i, Value::Bytes(_) | Value::U8Array(_))).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn stop(workers: &Workers, handle: u32, sink: &SinkSlot, code: i32) {
+    let Some(entry) = workers.remove(handle) else { return };
+    let host = entry.lock().unwrap_or_else(|e| e.into_inner()).host.take();
+    let sink = sink.clone();
+    std::thread::spawn(move || {
+        if let Some(h) = host {
+            h.stop();
+        }
+        sink.emit(handle, "exit", vec![Val::Num(code.into())]);
+    });
+}
+
+pub fn module(parent: Option<ParentLink>) -> Module {
+    let workers: Workers = Arc::default();
+    let sink = SinkSlot::default();
+    let generation = Arc::new(Mutex::new(0u32));
+    let mut m = Module::new("worker").constant("isWorker", parent.is_some());
+    let (w1, w2, w3) = (workers.clone(), workers.clone(), workers.clone());
+    let (s1, s2, s3) = (sink.clone(), sink.clone(), sink);
+    m = m
+        .sync("spawn", move |_, a| {
+            let entry_path = a.string(0)?;
+            let data = a.opt_string(1)?;
+            if a.len() > 2 && !matches!(a.kind(2), "undefined" | "null") {
+                for line in strings(&a.value(2)?) {
+                    if let Some((k, v)) = line.split_once('=') {
+                        crate::core::set_env(k, Some(v));
+                    }
+                }
+            }
+            let entry = Arc::new(Mutex::new(Worker::default()));
+            let handle = w1.insert(entry.clone());
+            let link = ParentLink { sink: s1.clone(), handle, entry: entry.clone(), workers: w1.clone() };
+            let mut modules = super::io::modules();
+            modules.push(module(Some(link)).constant("workerData", data.map_or(Value::Null, Value::String)));
+            let (sink, workers) = (s1.clone(), w1.clone());
+            let config = Config {
+                name: format!("worker-{handle}"),
+                modules: modules.into_iter().map(Arc::new).collect(),
+                on_event: Arc::new(move |_, e| match e {
+                    VmEvent::Error { error, .. } => sink.emit(handle, "error", vec![Val::Str(error.to_string())]),
+                    VmEvent::Dead { reason } | VmEvent::GaveUp { reason } => {
+                        sink.emit(handle, "error", vec![Val::Str(reason.to_owned())]);
+                        stop(&workers, handle, &sink, 1);
+                    }
+                    VmEvent::Fresh { .. } => {}
+                }),
+                ..Config::default()
+            };
+            let host = Host::start(config).map_err(|e| {
+                w1.remove(handle);
+                JsError::new(e).with("code", "ERR_WORKER_INIT_FAILED")
+            })?;
+            let h = host.handle();
+            let (sink, workers) = (s1.clone(), w1.clone());
+            h.run(move |_| {
+                crate::core::set_thread_exit(Box::new(move |code| stop(&workers, handle, &sink, code)));
+            });
+            h.eval_file(entry_path);
+            entry.lock().unwrap_or_else(|e| e.into_inner()).host = Some(host);
+            Ok(Value::Number(handle.into()))
+        })
+        .sync("post", move |_, a| {
+            let h = a.u32(0)?;
+            let msg = vec![Value::String(a.string(1)?), Value::Array(if a.len() > 2 { buffers(a.value(2)?) } else { Vec::new() })];
+            if let Some(entry) = w2.with(h, |e| e.clone()) {
+                let mut w = entry.lock().unwrap_or_else(|e| e.into_inner());
+                match &w.inbox {
+                    Some(cb) => {
+                        cb.call(msg);
+                    }
+                    None => w.queued.push(msg),
+                }
+            }
+            Ok(Value::Undefined)
+        })
+        .sync("terminate", move |_, a| {
+            stop(&w3, a.u32(0)?, &s2, 1);
+            Ok(Value::Undefined)
+        })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &s3, &generation, || {}));
+    if let Some(link) = parent {
+        let l2 = link.clone();
+        m = m
+            .sync("parentPost", move |_, a| {
+                let mut args = vec![Val::Str(a.string(0)?)];
+                let bufs: Vec<Val> = if a.len() > 1 {
+                    buffers(a.value(1)?)
+                        .into_iter()
+                        .filter_map(|b| match b {
+                            Value::Bytes(b) | Value::U8Array(b) => Some(Val::Bytes(b)),
+                            _ => None,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                args.push(Val::Arr(bufs));
+                link.sink.emit(link.handle, "message", args);
+                Ok(Value::Undefined)
+            })
+            .sync("setParentSink", move |cx, a| {
+                let cb = cx.callback(a.function(0)?);
+                let mut w = l2.entry.lock().unwrap_or_else(|e| e.into_inner());
+                for msg in w.queued.drain(..) {
+                    cb.call(msg);
+                }
+                w.inbox = Some(cb);
+                let _ = &l2.workers;
+                Ok(Value::Undefined)
+            });
+    }
+    m
+}
