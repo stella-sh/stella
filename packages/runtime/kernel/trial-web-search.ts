@@ -9,7 +9,6 @@ import type { DeviceSigner } from "@stella/node-shared/home/device.js";
 import {
   deviceKeyProofForSigner,
   hybridDeviceProofsFor,
-  noteClassicalProofRefused,
   noteHybridProofRefused,
 } from "./gateway-session.js";
 import { trialMachineId } from "./trial-machine.js";
@@ -72,7 +71,6 @@ export const trialWebSearch = async (args: {
       return { text: "WebSearch failed: the request was refused.", results: [] };
     }
     if (hybrid && noteHybridProofRefused(url, response)) hybrid = false;
-    else if (!hybrid && noteClassicalProofRefused(args.signer, url, response)) hybrid = true;
     response = await send(serverNow, hybrid);
   }
   if (response.ok) {

@@ -243,11 +243,11 @@ export async function handleAnonTrialCapabilityRoute(
 
   const db = env.DB;
   try {
-    const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
-    if (typeof trial === "string") return refuse(trial);
-    if (finished(trial, now)) return refuse("finished");
     const device = await admittedDeviceKey(db, verified, now);
     if (!device) return badRequest("dpop_invalid");
+    const trial = await trialFor(env, db, { deviceKeyHash: device.deviceKeyHash, machine: body.machine, request, now });
+    if (typeof trial === "string") return refuse(trial);
+    if (finished(trial, now)) return refuse("finished");
 
     const budgetMicroCents = Math.max(0, BUDGET_MICRO_CENTS - trial.spent_micro_cents);
     const signed = await signCapability(
@@ -310,13 +310,14 @@ export async function handleAnonTrialSearchRoute(
 
   const db = env.DB;
   try {
-    const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
+    const device = await admittedDeviceKey(db, verified, now);
+    if (!device) return badRequest("dpop_invalid");
+    const trial = await trialFor(env, db, { deviceKeyHash: device.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
     const maxCost = webSearchMaxCostMicroCents(env);
     if (finished(trial, now) || BUDGET_MICRO_CENTS - trial.spent_micro_cents < maxCost) {
       return refuse("finished");
     }
-    if (!(await admittedDeviceKey(db, verified, now))) return badRequest("dpop_invalid");
     const trialKey = trial.device_key_hash;
     const recent = await db
       .prepare("SELECT COUNT(*) AS n FROM anon_trial_usage WHERE device_key_hash = ? AND model = ? AND created_at > ?")
