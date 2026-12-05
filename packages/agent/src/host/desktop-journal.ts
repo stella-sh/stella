@@ -1,4 +1,4 @@
-import { parseClaudeUsageLimitCard, type ClaudeUsageLimitCard } from "@stella/contracts/claude-usage-limit";
+import { parseClaudeUsageLimitCard, type ClaudeUsageLimitCard, type UsageLimitHold } from "@stella/contracts/claude-usage-limit";
 import { parseReminderCard, reminderAssistantMessage } from "@stella/contracts/reminders";
 import { parseWelcomeCard, welcomeAssistantMessage, welcomeMarkOf } from "@stella/contracts/welcome-message";
 import { parseViewCard, viewRestoreAssistantMessage, type ViewCard } from "@stella/contracts/view-card";
@@ -95,9 +95,7 @@ export type DesktopJournal = {
   start(): Promise<JournalStart>;
   publishCheckpoint(checkpoint: { summary: string; firstKept: JournalCheckpointFirstKept }): Promise<void>;
   read(afterSeq: number): Promise<{ records: JournalReadRecord[]; complete: boolean }>;
-  usageLimitHolds?(): Promise<
-    Array<{ threadId?: string; until?: number; deviceId?: string; monthly?: true; createdAtMs: number }>
-  >;
+  usageLimitHolds?(): Promise<UsageLimitHold[]>;
   ownTurn(turnId: string): boolean;
   begin(turn: {
     localTurnId: string;
@@ -482,18 +480,8 @@ export async function journalMirror(args: {
     if (holdsRebuilt || !journal.usageLimitHolds || !args.onUsageLimit) return;
     holdsRebuilt = true;
     try {
-      for (const hold of await journal.usageLimitHolds()) {
-        args.onUsageLimit(
-          {
-            type: "usage-limit",
-            state: "held",
-            ...(hold.threadId ? { threadId: hold.threadId } : {}),
-            ...(hold.until !== undefined ? { until: hold.until } : {}),
-            ...(hold.deviceId ? { deviceId: hold.deviceId } : {}),
-            ...(hold.monthly ? { monthly: true as const } : {}),
-          },
-          hold.createdAtMs,
-        );
+      for (const { createdAtMs, ...hold } of await journal.usageLimitHolds()) {
+        args.onUsageLimit({ type: "usage-limit", state: "held", ...hold }, createdAtMs);
       }
     } catch (error) {
       holdsRebuilt = false;

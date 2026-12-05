@@ -2,6 +2,7 @@ import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
   parseClaudeUsageLimitCard,
   type ClaudeUsageLimitCard,
+  type UsageLimitHold,
 } from "@stella/contracts/claude-usage-limit";
 import type { OwnerHomeContext } from "../owner-home-context.js";
 import {
@@ -748,13 +749,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
     return latest;
   }
 
-  protected usageLimitHolds(): Array<{
-    threadId?: string;
-    until?: number;
-    deviceId?: string;
-    monthly?: true;
-    createdAtMs: number;
-  }> {
+  protected usageLimitHolds(): UsageLimitHold[] {
     return [...this.usageLimitCards().values()]
       .filter(({ card }) => card.state === "held")
       .map(({ card, createdAtMs }) => ({
@@ -762,6 +757,7 @@ export abstract class OrchestratorOwner extends OrchestratorSessionCore {
         ...(card.until !== undefined ? { until: card.until } : {}),
         ...(card.deviceId ? { deviceId: card.deviceId } : {}),
         ...(card.monthly ? { monthly: true as const } : {}),
+        ...(card.offer ? { offer: card.offer } : {}),
         createdAtMs,
       }));
   }

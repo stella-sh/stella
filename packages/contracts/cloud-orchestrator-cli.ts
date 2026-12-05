@@ -49,7 +49,6 @@ export type CloudOrchestratorCliTurnSpec = {
   quiet?: boolean;
   webTools?: true;
   offerModelSwitch?: true;
-  modelLimitSwitch?: true;
 };
 
 export const CLOUD_CLI_WEB_TOOLS: readonly string[] = ["WebSearch", "WebFetch"];
@@ -154,7 +153,6 @@ export const parseCloudOrchestratorCliTurnSpec = (
     ...(value.quiet === true ? { quiet: true } : {}),
     ...(value.webTools === true ? { webTools: true } : {}),
     ...(value.offerModelSwitch === true ? { offerModelSwitch: true } : {}),
-    ...(value.modelLimitSwitch === true ? { modelLimitSwitch: true } : {}),
   };
 };
 
@@ -246,6 +244,7 @@ export type CloudCliAssistantMessage = {
 };
 
 export type CloudOrchestratorEvent =
+  | { type: "model_limit_offer"; accountKey: string; choice: import("./cloud-native-state.js").CloudModelSwitch; promptAccepted: boolean }
   | { type: "text_delta"; text: string }
   | { type: "status"; state: "running" | "compacting" | "model-fallback"; text: string }
   | { type: "compaction"; id: string; summary: string; preservedMessages?: number }

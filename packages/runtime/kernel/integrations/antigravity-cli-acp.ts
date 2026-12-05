@@ -31,6 +31,7 @@ import {
   currentAntigravitySignIn,
   isAntigravityAuthRequired,
   isAntigravityUsageLimit,
+  isAntigravityModelQuota,
   noteAntigravityModels,
   noteAntigravitySignIn,
   refreshAntigravitySignIn,
@@ -244,7 +245,7 @@ export const antigravityQuotaResetMs = (error: unknown, now = Date.now()): numbe
   const text = `${String(message ?? "")} ${data === undefined ? "" : typeof data === "string" ? data : JSON.stringify(data)}`;
   const at = /reset_?time(?:_?stamp)?"?\s*[:=]\s*"([^"]+)"/iu.exec(text)?.[1];
   const parsed = at ? Date.parse(at) : Number.NaN;
-  if (Number.isFinite(parsed)) return Math.max(0, parsed - now);
+  if (Number.isFinite(parsed)) return parsed > now ? parsed - now : undefined;
   const reset = /resets?\s+(?:after|in)\s+/iu.exec(text);
   if (reset) {
     const part = /(?:\s*,?\s*(?:and\s+)?)(\d+(?:\.\d+)?)\s*(milliseconds?|ms|days?|hours?|minutes?|seconds?|[dhms])(?![a-z])/iy;
@@ -259,7 +260,7 @@ export const antigravityQuotaResetMs = (error: unknown, now = Date.now()): numbe
   }
   const delay = /retry_?delay"?\s*[:=]\s*"(\d+(?:\.\d+)?)s"/iu.exec(text)?.[1];
   const ms = delay ? Number(delay) * 1_000 : Number.NaN;
-  return Number.isFinite(ms) ? ms : undefined;
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 };
 
 /**
@@ -269,7 +270,7 @@ export const antigravityQuotaResetMs = (error: unknown, now = Date.now()): numbe
 const createQuotaLimits = () => {
   const until = new Map<string, number>();
   const told = new Map<string, Set<string>>();
-  const chosen = new Set<string>();
+  const chosen = new Map<string, string>();
   const limited = (base: string): boolean => {
     const at = until.get(base);
     if (at === undefined) return false;
@@ -286,22 +287,31 @@ const createQuotaLimits = () => {
       limited(base);
       until.set(base, Math.max(until.get(base) ?? 0, Date.now() + wait));
     },
-    choose(request: AntigravityTurnRequest, wire: string) {
+    choose(request: AntigravityTurnRequest, wire: string, other: string) {
       const base = antigravityModelBase(wire);
       if (!limited(base)) return;
-      chosen.add(base);
+      chosen.set(base, antigravityModelBase(other));
       const sessions = told.get(base) ?? new Set<string>();
       sessions.add(request.ref.sessionKey);
       told.set(base, sessions);
     },
-    chosen(wire: string): boolean {
+    chosen(wire: string, other: string): boolean {
       const base = antigravityModelBase(wire);
-      return limited(base) && chosen.has(base);
+      return limited(base) && chosen.get(base) === antigravityModelBase(other);
     },
     otherThan(available: readonly string[], wire: string, level: ModelThinkingLevel, attempted?: ReadonlySet<string>, onlyChosen?: boolean): string | undefined {
       const base = antigravityModelBase(wire);
       if (!attempted && !limited(base)) return undefined;
-      if (!attempted && onlyChosen && !chosen.has(base)) return undefined;
+      if (!attempted && onlyChosen) {
+        const visited = new Set([base]);
+        let next = chosen.get(base);
+        while (next && !visited.has(next)) {
+          if (!limited(next)) return antigravityWireModel(available, next, level);
+          visited.add(next);
+          next = chosen.get(next);
+        }
+        return undefined;
+      }
       for (const model of antigravityModelsOf(available)) {
         if (model === base || attempted?.has(model) || limited(model)) continue;
         const other = antigravityWireModel(available, model, level);
@@ -310,7 +320,7 @@ const createQuotaLimits = () => {
       return undefined;
     },
     tell(request: AntigravityTurnRequest, from: string, to: string) {
-      if (request.ref.role !== "orchestrator") return;
+      if (!request.offerModelSwitch) return;
       const base = antigravityModelBase(from);
       const sessions = told.get(base) ?? new Set<string>();
       if (sessions.has(request.ref.sessionKey)) return;
@@ -1151,7 +1161,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         } catch (error) {
           // Google's quota is per model: when it ran out before Gemini said or did anything, the turn runs again on
           // another model the account has. Once any answer or tool call came, it fails as it is.
-          if (!wire || !isAntigravityUsageLimit(error) || request.signal.aborted || live.turn !== turn || live.exited) throw error;
+          if (!wire || !isAntigravityUsageLimit(error) || !isAntigravityModelQuota(error) || request.signal.aborted || live.turn !== turn || live.exited) throw error;
           quotaLimits.note(wire, error);
           const unsafe = () => turn.worked || turn.messageOpen || turn.blockIndex >= 0 || turn.calls.size > 0 || turn.claimWaiters.size > 0 ||
             request.signal.aborted || live.turn !== turn || live.closed;
@@ -1160,7 +1170,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           const other = quotaLimits.otherThan(live.models, wire, request.thinkingLevel, attempted);
           if (!other) throw error;
           let next = other;
-          if (request.offerModelSwitch && !quotaLimits.chosen(wire)) {
+          if (request.offerModelSwitch && !quotaLimits.chosen(wire, other)) {
             const offer = {
               plan: "Google",
               limited: antigravityModelName(antigravityModelBase(wire)),
@@ -1168,7 +1178,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
             };
             const outcome = await holdForQuota(request, offer, antigravityQuotaResetMs(error));
             if (unsafe()) throw error;
-            if (outcome === "switch") quotaLimits.choose(request, wire);
+            if (outcome === "switch") quotaLimits.choose(request, wire, other);
             else {
               attempted.delete(antigravityModelBase(wire));
               next = wire;

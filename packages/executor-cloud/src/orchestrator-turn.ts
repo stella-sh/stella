@@ -637,7 +637,6 @@ export const runOrchestratorTurn = async (args: {
     compact: input.compact,
     webTools: input.webTools,
     offerModelSwitch: input.offerModelSwitch,
-    modelLimitSwitch: input.modelLimitSwitch,
   });
   if (!spec) {
     return failed(
@@ -823,7 +822,6 @@ export const runOrchestratorTurn = async (args: {
         claudeToolHost: mcpHost,
         onModelFallback: (text) => lane.emit({ type: "status", state: "model-fallback", text }),
         ...(spec.offerModelSwitch ? { offerModelSwitch: true as const } : {}),
-        ...(spec.modelLimitSwitch ? { modelLimitSwitch: true as const } : {}),
         cancellation: turnCancellation,
         ...(inbox ? { inbox } : {}),
         ...(keeperClientPromise
@@ -871,6 +869,7 @@ export const runOrchestratorTurn = async (args: {
       }
       markTurnStep("orchestratorToolsSettled");
     }
+    if (native.modelLimitOffer) lane.emit({ type: "model_limit_offer", accountKey: claudeAccount.key, ...native.modelLimitOffer });
     finalText = native.finalText.trim();
     error = native.error ?? error;
     assembler.close();

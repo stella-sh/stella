@@ -25,10 +25,6 @@ import {
   claudeModelFamilyOf,
   claudeModelLimitFamilyOf,
   claudeModelLimitStandInText,
-  claudeModelLimitOffer,
-  claudeModelLimitOfferText,
-  type UsageLimitOffer,
-  type ClaudeModelFamily,
   CLAUDE_MODEL_LIMIT_CONTINUE,
   claudeRejectedRateLimitOf,
   claudeUsageLimitOf,
@@ -50,6 +46,8 @@ import {
   CLOUD_CLAUDE_ACCOUNTS_ROOT,
   cloudNativeStateRoot,
   isCloudClaudeAccountKey,
+  parseCloudModelSwitch,
+  type CloudModelSwitch,
   type CloudClaudeAccountRef,
 } from "@stella/contracts/cloud-native-state";
 import { isClaudeSessionId } from "@stella/contracts/backend/claude-sessions";
@@ -143,6 +141,7 @@ export type NativeAgentTurnResult = {
   finalText: string;
   error?: string;
   usage: { inputTokens: number; outputTokens: number; llmCalls: number };
+  modelLimitOffer?: { choice: CloudModelSwitch; promptAccepted: boolean };
   messages: AgentMessage[];
   nativeStateCheckpoint?: Pick<
     NativeStateAttestation,
@@ -654,6 +653,7 @@ export const parseCloudClaudeAccountInput = (
     ? {
         key: row.key,
         email: row.email,
+        ...(Array.isArray(row.switches) ? { switches: row.switches.flatMap((item) => parseCloudModelSwitch(item) ?? []) } : {}),
         ...(typeof row.profileAt === "number" && Number.isSafeInteger(row.profileAt) && row.profileAt > 0 ? { profileAt: row.profileAt } : {}),
         ...(planField(row.plan) ? { plan: planField(row.plan)! } : {}),
         ...(planField(row.seatTier) ? { seatTier: planField(row.seatTier)! } : {}),
@@ -1917,7 +1917,7 @@ export const runNativeAgentTurn = async (
         })
       : undefined;
   try {
-    return await runNativeAgentTurnSignedIn(login?.profile ? { ...options, claudeAccount: { key: options.claudeAccount.key, email: options.claudeAccount.email, ...login.profile } } : options);
+    return await runNativeAgentTurnSignedIn(login?.profile ? { ...options, claudeAccount: { ...options.claudeAccount, ...login.profile } } : options);
   } finally {
     await login?.close();
   }
@@ -1944,7 +1944,6 @@ const runNativeAgentTurnSignedIn = async (options: {
   onStreamEvent?: (event: ClaudeStreamJsonEvent, model: string) => void;
   onModelFallback?: (text: string) => void;
   offerModelSwitch?: true;
-  modelLimitSwitch?: true;
   onSteps?: (read: (options: { openCall?: boolean }) => AgentMessage[]) => void;
   cancellation?: NativeTurnCancellation;
   inbox?: AgentInbox;
@@ -2081,11 +2080,14 @@ const runNativeAgentTurnSignedIn = async (options: {
   }
   const picked = fableOnCredits ? claudeModelFamilyOf(CLAUDE_FABLE_CREDITS_STAND_IN) : pickedFamily();
   const offering = options.offerModelSwitch === true;
-  const takeStandIn = async (family: ClaudeModelFamily) =>
-    !offering ? limits.standIn(family) : options.modelLimitSwitch ? await limits.choose(family) : limits.chosen(family);
-  const standingIn = picked && (await takeStandIn(picked));
-  let offer: UsageLimitOffer | undefined;
-  let execution = standingIn ? { ...options.execution, model: standingIn.standIn } : planExecution;
+  const choices = options.claudeAccount.switches?.filter((choice) => choice.until > Date.now()) ?? [];
+  const chosenFor = (family: typeof picked) => choices.find((choice) => choice.limited === family) ??
+    (!family && options.execution.model === "default" ? choices.find((choice) => choice.forDefault) : undefined);
+  const chosen = chosenFor(picked);
+  const target = chosen && (choices.find((choice) => choice.limited === chosen.switchTo)?.switchTo ?? chosen.switchTo);
+  const standIn = offering ? target : picked && limits.standIn(picked)?.standIn;
+  let offer: CloudModelSwitch | undefined;
+  let execution = standIn ? { ...options.execution, model: standIn } : planExecution;
   let rejectedLimit: { type?: string; resetsAt?: number } | undefined;
   const record = createNativeTranscript({
     prompt: options.prompt,
@@ -2186,13 +2188,11 @@ const runNativeAgentTurnSignedIn = async (options: {
       if (execution.model === "default") defaultFamily = family;
       const found = await limits.note(family, rejectedLimit?.resetsAt ?? limit.resetsAt ?? Date.now() + 30 * 60_000);
       if (!found) break;
-      if (!(await takeStandIn(family))) {
-        offer = claudeModelLimitOffer(family, found.standIn);
+      if (offering) {
+        offer = parseCloudModelSwitch({ limited: family, switchTo: found.standIn, until: found.resetsAt, forDefault: execution.model === "default" });
         break;
       }
-      const notice = claudeModelLimitStandInText({ limited: family, standIn: found.standIn, resetsAt: found.resetsAt });
-      console.info(`[cloud-claude] ${notice}`);
-      if (offering && !options.modelLimitSwitch) options.onModelFallback?.(notice);
+      console.info(`[cloud-claude] ${claudeModelLimitStandInText({ limited: family, standIn: found.standIn, resetsAt: found.resetsAt })}`);
       execution = { ...options.execution, model: found.standIn };
       resumeAttempt();
       result = mergeClaudeAttempts(result, await run());
@@ -2217,9 +2217,10 @@ const runNativeAgentTurnSignedIn = async (options: {
   const limit = result.error && claudeUsageLimitOf(result.error);
   if (limit) {
     const account = options.claudeAccount.email;
+    const resetsAt = offer?.until ?? limit.resetsAt;
     result.error = limit.monthly
       ? `Claude monthly spend limit reached for ${account}.`
-      : `Claude usage limit reached for ${account}${offer ? `: ${claudeModelLimitOfferText(offer)}` : ""}.${limit.resetsAt !== undefined ? ` It resets at ${new Date(limit.resetsAt).toISOString()}.` : ""}`;
+      : `Claude usage limit reached for ${account}.${resetsAt !== undefined ? ` It resets at ${new Date(resetsAt).toISOString()}.` : ""}`;
   }
   if (result.error && isClaudeLoginFailureText(result.error)) {
     console.warn(`[cloud-claude] Anthropic refused the Claude login: ${result.error.slice(0, 400)}`);
@@ -2282,6 +2283,7 @@ const runNativeAgentTurnSignedIn = async (options: {
   } = result;
   return {
     ...publicResult,
+    ...(offer ? { modelLimitOffer: { choice: offer, promptAccepted: result.promptReplayed === true } } : {}),
     messages,
     nativeStateCheckpoint: {
       engine: checkpoint.engine,

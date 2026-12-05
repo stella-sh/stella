@@ -208,6 +208,7 @@ export type ClaudeCodeTurnSpec = {
   onNativeToolEnd(end: { toolUseId: string; result: string; isError: boolean }): void;
   onStatus(status: ClaudeCodeStatus): void;
   onSessionId(sessionId: string): void;
+  onPromptAccepted?(): void;
   onCompaction(compaction: ClaudeCodeCompaction): void;
   control(turn: {
     inject(input: { text: string; images: ImageContent[]; onConsumed?: () => void; onDropped?: () => void }): boolean;
@@ -1379,6 +1380,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             }
           }
         },
+        onPromptAccepted: answered,
         onSessionId: (sessionId) => {
           session.cliSessionId = sessionId;
           if (record.cliSessionId !== sessionId) {

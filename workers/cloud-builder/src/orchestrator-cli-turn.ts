@@ -1,3 +1,4 @@
+import { isCloudClaudeAccountKey, parseCloudModelSwitch } from "@stella/contracts/cloud-native-state";
 import {
   CLOUD_CLI_NATIVE_RESULT_MAX_CHARS,
   isOrchestratorCliThreadId,
@@ -141,6 +142,12 @@ const parseCliEvent = (value: unknown): CloudOrchestratorEvent | null => {
       return typeof value.text === "string"
         ? { type: "text_delta", text: value.text }
         : null;
+    case "model_limit_offer": {
+      const choice = parseCloudModelSwitch(value.choice);
+      return choice && isCloudClaudeAccountKey(value.accountKey) && typeof value.promptAccepted === "boolean"
+        ? { type: "model_limit_offer", accountKey: value.accountKey, choice, promptAccepted: value.promptAccepted }
+        : null;
+    }
     case "status":
       return (value.state === "running" || value.state === "compacting" || value.state === "model-fallback") &&
         typeof value.text === "string"

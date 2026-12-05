@@ -168,6 +168,7 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     "agent_events",
     "usage_limit_backoff",
     "usage_limit_pauses",
+    "claude_model_switches",
     "conversation_main",
   ]) {
     ctx.db.run(`DELETE FROM ${table}`);
