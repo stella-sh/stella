@@ -27,7 +27,7 @@ export type LifecycleServerOptions = {
   onShutdownStarting?: (reason: WorkerShutdownReason) => void;
 };
 
-export type WorkerShutdownReason = "idle" | "quit" | "signal" | "restart";
+export type WorkerShutdownReason = "idle" | "quit" | "signal" | "restart" | "sleep";
 
 const DEFAULT_IDLE_SHUTDOWN_MS = 10_000;
 const RELAUNCH_GRACE_MS = 2 * 60_000;

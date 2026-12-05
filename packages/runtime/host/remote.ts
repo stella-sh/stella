@@ -47,6 +47,17 @@ import {
 import { startOrAttachWorker } from "./lifecycle.js";
 import { stopRunningWorkerEffect } from "./lifecycle/attach.js";
 import { WorkerStartFailedError } from "./lifecycle/errors.js";
+import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
+import type { RuntimeConfigureParams } from "@stella/contracts/protocol";
+import type {
+  HeldSocketOp,
+  RuntimeSleepAnswer,
+  RuntimeSleepRequest,
+  RuntimeSleepResume,
+  RuntimeSleepTicket,
+} from "@stella/contracts/protocol/runtime-client";
+import { runtimeSleepEnabled } from "../worker/runtime-sleep.js";
+import { runtimeSleepRecord, type RuntimeSleepRecord } from "./presence-keeper.js";
 
 export type RemoteRuntimeHostOptions = {
   initializeParams: RuntimeClientAttachParams["initializeParams"];
@@ -79,6 +90,34 @@ const EXIT_POLL_DELAYS_MS = [5, 10, 20, 50];
 const LATE_SHUTDOWN_RPC_TIMEOUT_MS = 1_000;
 const RESTART_SHUTDOWN_RPC_TIMEOUT_MS = 5_000;
 const REAP_POLL_MS = 5;
+const SLEEP_COMMIT_TIMEOUT_MS = 15_000;
+const WAKE_SLICE_MS = 60_000;
+const WAKE_EARLY_MS = 1_000;
+
+const zoneKey = (): string => {
+  let zone = "";
+  try {
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  } catch {
+  }
+  return `${zone}|${new Date().getTimezoneOffset()}`;
+};
+
+const sameConfig = (a: RuntimeConfigureParams, b: RuntimeConfigureParams): boolean => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (a[key as keyof RuntimeConfigureParams] !== b[key as keyof RuntimeConfigureParams]) return false;
+  }
+  return true;
+};
+
+type PendingSleep = {
+  connection: Connection;
+  ticket: RuntimeSleepTicket;
+  gate: Promise<void>;
+  release: () => void;
+  deadline: HostTimerHandle;
+};
 
 const awaitWithinBudget = <T>(
   promise: Promise<T>,
@@ -135,10 +174,20 @@ export class RemoteRuntimeHost {
   }
   private reconnectTimer: HostTimerHandle | null = null;
   private reconnectAttempt = 0;
+  private readonly sleepEnabled = runtimeSleepEnabled(process.env);
+  private readonly sleepRecord: RuntimeSleepRecord;
+  private sleepPhase: "awake" | "pending" | "asleep" = "awake";
+  private pendingSleep: PendingSleep | null = null;
+  private wakeTimer: HostTimerHandle | null = null;
+  private wakeResume: RuntimeSleepResume | undefined;
+  private waking: { reason: string; startedAt: number } | null = null;
+  private configSnapshot: RuntimeConfigureParams = {};
+  private inFlightCalls = 0;
   private readonly fenceLogAt = new Map<string, number>();
   private fenceDrops = 0;
 
   constructor(private readonly options: RemoteRuntimeHostOptions) {
+    this.sleepRecord = runtimeSleepRecord(options.initializeParams.stellaAppDir);
     this.events.setMaxListeners(0);
     for (const method of RUNTIME_HOST_CALLS) {
       this[method] = (...args: unknown[]) => this.call(method, args);
@@ -158,6 +207,11 @@ export class RemoteRuntimeHost {
     this.stopped = false;
     this.stopping = false;
     this.stopShutdownMode = null;
+    const asleep = this.sleepEnabled ? this.sleepRecord.asleep : null;
+    if (asleep && !this.connection) {
+      this.enterAsleep(asleep, "adopted");
+      return;
+    }
     await this.ensureConnected();
   }
 
@@ -171,6 +225,21 @@ export class RemoteRuntimeHost {
     } = {},
   ): Promise<void> {
     this.stopComingBack = options.comingBack === true;
+    this.resolvePendingSleep("cancelled");
+    this.wakeTimer?.cancel();
+    this.wakeTimer = null;
+    if (this.sleepPhase === "asleep") {
+      this.sleepRecord.keeper.setSink(null);
+      if (options.shutdownRuntime) {
+        this.sleepRecord.asleep = null;
+        this.sleepRecord.keeper.closeAll("desktop_stopped");
+      }
+    } else if (options.shutdownRuntime) {
+      this.sleepRecord.keeper.closeAll("desktop_stopped");
+    } else {
+      this.sleepRecord.keeper.setSink(null);
+    }
+    this.sleepPhase = "awake";
     const totalBudgetMs = Math.max(0, options.exitTimeoutMs ?? RUNTIME_EXIT_TIMEOUT_MS);
     const deadline = performance.now() + totalBudgetMs;
     const remainingMs = () => Math.max(0, deadline - performance.now());
@@ -289,6 +358,7 @@ export class RemoteRuntimeHost {
 
   async restartRuntimeWorker(): Promise<boolean> {
     if (this.stopped || this.stopping) return false;
+    if (this.sleepPhase === "asleep") return true;
     return await this.requestRuntimeShutdown(false, RESTART_SHUTDOWN_RPC_TIMEOUT_MS);
   }
 
@@ -331,12 +401,177 @@ export class RemoteRuntimeHost {
     if (this.stopped) {
       throw createRuntimeUnavailableError("Stella's runtime has been stopped.");
     }
-    const connection = await this.ensureConnected();
-    return await connection.peer.request(RUNTIME_CLIENT_METHODS.CALL, {
-      method,
-      args,
-      attachmentId: connection.attachmentId,
-    } satisfies FencedRuntimeCallParams);
+    let woke = false;
+    if (this.sleepEnabled) {
+      while (this.pendingSleep) await this.pendingSleep.gate;
+      if (this.sleepPhase === "asleep") {
+        const answer = this.answerWhileAsleep(method, args);
+        if (answer) return answer.value;
+        woke = true;
+        this.wake(method);
+      } else if (method === "configure") {
+        this.configSnapshot = { ...this.configSnapshot, ...((args[0] ?? {}) as RuntimeConfigureParams) };
+      }
+    }
+    this.inFlightCalls += 1;
+    try {
+      const connection = await this.ensureConnected().catch((error: unknown) => {
+        if (!woke || this.stopped) throw error;
+        getFileLogger()?.process("host.runtime-wake-retry", {
+          error: error instanceof Error ? error.message.slice(0, 200) : String(error),
+        });
+        return this.ensureConnected();
+      });
+      const result = await connection.peer.request(RUNTIME_CLIENT_METHODS.CALL, {
+        method,
+        args,
+        attachmentId: connection.attachmentId,
+      } satisfies FencedRuntimeCallParams);
+      if (method === "health" && result && typeof result === "object") {
+        this.sleepRecord.health = result as Record<string, unknown>;
+      } else if (method === "healthCheck") {
+        this.sleepRecord.healthCheck = result;
+      }
+      return result;
+    } finally {
+      this.inFlightCalls -= 1;
+    }
+  }
+
+  private answerWhileAsleep(
+    method: RuntimeHostCall,
+    args: unknown[],
+  ): { value: unknown } | null {
+    switch (method) {
+      case "health":
+        return this.sleepRecord.health
+          ? { value: { ...this.sleepRecord.health, busy: false, replying: false } }
+          : null;
+      case "healthCheck":
+        return this.sleepRecord.healthCheck ? { value: this.sleepRecord.healthCheck } : null;
+      case "ensureWorkerStarted":
+        return { value: { ok: true } };
+      case "configure": {
+        const next = { ...this.configSnapshot, ...((args[0] ?? {}) as RuntimeConfigureParams) };
+        if (!sameConfig(next, this.configSnapshot)) {
+          this.configSnapshot = next;
+          return null;
+        }
+        return { value: { ok: true } };
+      }
+      default:
+        return null;
+    }
+  }
+
+  private onSleepRequest(connection: Connection, value: unknown): RuntimeSleepAnswer {
+    const ticket = (value as RuntimeSleepRequest | null)?.ticket;
+    if (
+      !this.sleepEnabled ||
+      !ticket ||
+      !this.started ||
+      this.stopped ||
+      this.stopping ||
+      connection.retired ||
+      connection !== this.connection ||
+      this.sleepPhase !== "awake" ||
+      this.inFlightCalls > 0 ||
+      this.connecting
+    ) {
+      return { accept: false };
+    }
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.pendingSleep = {
+      connection,
+      ticket,
+      gate,
+      release,
+      deadline: forkDelayed(SLEEP_COMMIT_TIMEOUT_MS, () => this.resolvePendingSleep("timeout")),
+    };
+    this.sleepPhase = "pending";
+    return { accept: true };
+  }
+
+  private resolvePendingSleep(outcome: "asleep" | "cancelled" | "timeout"): void {
+    const pending = this.pendingSleep;
+    if (!pending) return;
+    this.pendingSleep = null;
+    pending.deadline.cancel();
+    if (outcome === "asleep") {
+      this.enterAsleep(pending.ticket, "worker-exited");
+    } else {
+      this.sleepPhase = "awake";
+      if (outcome === "timeout") {
+        getFileLogger()?.process("host.runtime-sleep-timeout", {});
+      }
+    }
+    pending.release();
+  }
+
+  private enterAsleep(ticket: RuntimeSleepTicket, how: "worker-exited" | "adopted"): void {
+    this.sleepPhase = "asleep";
+    this.sleepRecord.asleep = ticket;
+    this.wakeResume = ticket.resume;
+    this.sleepRecord.keeper.setSink(null);
+    this.sleepRecord.keeper.sleep((reason) => this.wake(reason));
+    this.armWakeTimer(ticket);
+    getFileLogger()?.process("host.runtime-asleep", {
+      how,
+      wakeInMs: ticket.wakeAt === null ? null : Math.max(0, ticket.wakeAt - Date.now()),
+      heldSockets: this.sleepRecord.keeper.heldIds.length,
+    });
+  }
+
+  private armWakeTimer(ticket: RuntimeSleepTicket): void {
+    this.wakeTimer?.cancel();
+    this.wakeTimer = null;
+    if (ticket.wakeAt === null && !ticket.zoneSensitive) return;
+    const zoneAtSleep = zoneKey();
+    const tick = () => {
+      this.wakeTimer = null;
+      if (this.sleepPhase !== "asleep") return;
+      const now = Date.now();
+      if (ticket.wakeAt !== null && now >= ticket.wakeAt - WAKE_EARLY_MS) {
+        this.wake("timer");
+        return;
+      }
+      if (ticket.zoneSensitive && zoneKey() !== zoneAtSleep) {
+        this.wake("time-zone");
+        return;
+      }
+      const remaining =
+        ticket.wakeAt === null
+          ? WAKE_SLICE_MS
+          : Math.min(WAKE_SLICE_MS, ticket.wakeAt - WAKE_EARLY_MS - now);
+      this.wakeTimer = forkDelayed(Math.max(0, remaining), tick);
+    };
+    tick();
+  }
+
+  private wake(reason: string): void {
+    if (this.sleepPhase !== "asleep") return;
+    this.sleepPhase = "awake";
+    this.sleepRecord.asleep = null;
+    this.wakeTimer?.cancel();
+    this.wakeTimer = null;
+    this.sleepRecord.keeper.awake();
+    this.waking = { reason, startedAt: performance.now() };
+    if (!this.started || this.stopping) return;
+    this.ensureConnected().catch((error) => {
+      console.warn(
+        "[runtime-client] Waking the runtime failed:",
+        error instanceof Error ? error.message : error,
+      );
+      this.scheduleReconnect();
+    });
+  }
+
+  private onPresenceSocketOp(value: unknown): { ok: true } {
+    this.sleepRecord.keeper.handle(value as HeldSocketOp);
+    return { ok: true };
   }
 
   private async ensureConnected(): Promise<Connection> {
@@ -414,6 +649,12 @@ export class RemoteRuntimeHost {
       RUNTIME_CLIENT_METHODS.HOST_HANDLER,
       (params) => this.runHostHandler(connection, params),
     );
+    handle.peer.registerRequestHandler(RUNTIME_CLIENT_METHODS.SLEEP, async (params) =>
+      this.onSleepRequest(connection, params),
+    );
+    handle.peer.registerNotificationHandler(RUNTIME_CLIENT_METHODS.SLEEP_CANCEL, () => {
+      if (this.pendingSleep?.connection === connection) this.resolvePendingSleep("cancelled");
+    });
     handle.peer.registerNotificationHandler(
       RUNTIME_CLIENT_METHODS.EVENT,
       (params) => {
@@ -433,6 +674,8 @@ export class RemoteRuntimeHost {
       ...(connection.serverId ? { expectedServerId: connection.serverId } : {}),
     };
     this.pendingAttachSocket = attached.socket;
+    const wakeResume = this.wakeResume;
+    this.wakeResume = undefined;
     try {
       const result = await handle.peer.request<FencedRuntimeAttachResult>(
         RUNTIME_CLIENT_METHODS.ATTACH,
@@ -440,6 +683,18 @@ export class RemoteRuntimeHost {
           initializeParams: this.options.initializeParams,
           ...(this.options.disableLocalScheduler
             ? { disableLocalScheduler: true }
+            : {}),
+          ...(this.sleepEnabled
+            ? {
+                sleep: {
+                  capable: true as const,
+                  heldSockets: this.sleepRecord.keeper.heldIds,
+                  ...(Object.keys(this.configSnapshot).length > 0
+                    ? { config: this.configSnapshot }
+                    : {}),
+                  ...(wakeResume ? { resume: wakeResume } : {}),
+                },
+              }
             : {}),
           ...fence,
         } satisfies RuntimeClientAttachParams & RuntimeAttachFence,
@@ -456,6 +711,7 @@ export class RemoteRuntimeHost {
         );
       }
     } catch (error) {
+      this.wakeResume ??= wakeResume;
       connection.retired = true;
       handle.dispose();
       attached.socket.destroy();
@@ -496,6 +752,27 @@ export class RemoteRuntimeHost {
     }
     this.connection = connection;
     this.reconnectAttempt = 0;
+    if (this.sleepEnabled) {
+      this.sleepRecord.keeper.setSink((events) => {
+        void this.call("presenceSocketEvents", [events]).catch((error) => {
+          console.warn(
+            "[runtime-client] Presence frames could not reach the runtime:",
+            error instanceof Error ? error.message : error,
+          );
+        });
+      });
+    }
+    const waking = this.waking;
+    this.waking = null;
+    if (waking) {
+      getFileLogger()?.process("host.runtime-woke", {
+        reason: waking.reason,
+        ms: Math.round(performance.now() - waking.startedAt),
+        spawned: attached.spawned,
+        pid: connection.pid,
+      });
+      return connection;
+    }
     this.events.emit("runtime-connected", undefined);
     void this.call("health", []).then(
       (snapshot) => this.events.emit("runtime-ready", snapshot),
@@ -570,6 +847,11 @@ export class RemoteRuntimeHost {
 
   private handleConnectionLost(connection: Connection): void {
     connection.retired = true;
+    if (this.pendingSleep?.connection === connection) {
+      if (this.connection === connection) this.connection = null;
+      this.resolvePendingSleep("asleep");
+      return;
+    }
     if (this.connection !== connection) return;
     this.connection = null;
     this.events.emit("runtime-disconnected", {
@@ -635,6 +917,9 @@ export class RemoteRuntimeHost {
         RPC_ERROR_CODES.INVALID_PARAMS,
         `${RUNTIME_ATTACHMENT_STALE}: ${String(name)} was sent to a route this app no longer serves.`,
       );
+    }
+    if (name === "presenceSocket" && this.sleepEnabled) {
+      return this.onPresenceSocketOp(Array.isArray(params?.args) ? params.args[0] : undefined);
     }
     const handler = isRuntimeHostHandler(name)
       ? this.options.hostHandlers[name]
