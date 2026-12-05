@@ -2241,6 +2241,7 @@
       "restrictedPlan": "{plan} 요금제는 Stella가 고른 모델을 사용합니다.",
       "retry": "다시 시도",
       "unavailable": "사용 불가",
+      "fableOnCredits": "Opus로 실행: 현재 Claude 요금제에서는 Fable이 유료 사용 크레딧을 사용합니다.",
       "unavailableTitle": "이 모델은 더 이상 사용할 수 없습니다 — 다른 모델을 선택하세요.",
       "upgrade": "업그레이드"
     },

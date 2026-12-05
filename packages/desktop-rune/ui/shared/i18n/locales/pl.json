@@ -2271,6 +2271,7 @@
       "restrictedPlan": "Plan {plan} używa modelu wybranego przez Stellę.",
       "retry": "Ponów",
       "unavailable": "Niedostępny",
+      "fableOnCredits": "Działa na Opus: w Twoim planie Claude Fable zużywa płatne kredyty użycia.",
       "unavailableTitle": "Ten model nie jest już dostępny — wybierz inny.",
       "upgrade": "Ulepsz plan"
     },

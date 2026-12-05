@@ -2251,6 +2251,7 @@
       "restrictedPlan": "{plan} planı Stella'nın seçimini kullanır.",
       "retry": "Yeniden dene",
       "unavailable": "Kullanılamıyor",
+      "fableOnCredits": "Opus'ta çalışır: Fable, Claude planınızda ücretli kullanım kredisi harcar.",
       "unavailableTitle": "Bu model artık kullanılamıyor — başka birini seçin.",
       "upgrade": "Yükselt"
     },

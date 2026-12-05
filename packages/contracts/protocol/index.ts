@@ -229,6 +229,9 @@ export type HostLlmCredentialsResult =
       email?: string;
       signedIn: boolean;
       unreachable?: "keychain";
+      /** The login's plan (Claude Code's subscriptionType) and seat tier, when known (contracts/claude-plan.ts). */
+      plan?: string;
+      seatTier?: string;
     }
   | { ok: false; reason: string };
 

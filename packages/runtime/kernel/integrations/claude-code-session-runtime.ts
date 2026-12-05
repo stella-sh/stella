@@ -70,7 +70,12 @@ import {
   CLAUDE_CODE_PLAIN_TOOL_NAMES_ENV,
   stellaToolNameFromClaudeCode,
 } from "@stella/contracts/claude-code-tool-names";
-import { getClaudeCodeConfig } from "../storage/local-llm-credential-access.js";
+import { getClaudeCodeConfig, type ClaudeCodeConfigAccess } from "../storage/local-llm-credential-access.js";
+import {
+  CLAUDE_FABLE_CREDITS_NOTICE,
+  CLAUDE_FABLE_CREDITS_STAND_IN,
+  claudeFableUsesCredits,
+} from "@stella/contracts/claude-plan";
 import { isStandInActive, STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
 import { prepareClaudeHostLogin, CLAUDE_HOST_LOGIN_FD, type ClaudeHostLogin } from "./claude-code-host-login.js";
 import { claudeCliCommand } from "./stand-in/claude-cli-launch.js";
@@ -446,6 +451,8 @@ type ClaudeCodeSession = {
   rejectedRateLimit?: { type?: string; resetsAt?: number };
   /** The model-limit stand-in this session last told the user about. */
   modelLimitNotice?: string;
+  /** `modelOverride` is Opus in place of a Fable pick that would bill this login's usage credits. */
+  planOverride?: boolean;
   fableOverloadFailures?: number;
   allowEmptyNativeFinal?: boolean;
   consumedSteeringTexts?: string[];
@@ -2269,6 +2276,8 @@ class ClaudeCodeSessionRuntime {
    */
   modelLimits = new ClaudeModelLimits();
   resolvedFamilies = new Map<string, ClaudeModelFamily>();
+  /** Sessions already told their Fable pick runs on Opus on this login's plan. */
+  fableCreditsNoticed = new Set<string>();
   wakeUsageLimitHolds(select: (sessionKey: string) => boolean = () => true): number {
     let woken = 0;
     for (const [sessionKey, wake] of [...this.usageLimitWakers]) {
@@ -2498,6 +2507,7 @@ class ClaudeCodeSessionRuntime {
     session.modelOverride = undefined;
     session.modelLimitOverride = false;
     session.modelBeforeLimit = undefined;
+    session.planOverride = false;
     session.fableOverloadFailures = 0;
     session.allowEmptyNativeFinal = false;
     session.consumedSteeringTexts = [];
@@ -2994,6 +3004,35 @@ class ClaudeCodeSessionRuntime {
       text: claudeModelLimitStandInText({ limited: family, standIn: found.standIn, resetsAt: found.resetsAt }),
     });
   }
+  /**
+   * A Fable pick (or an alias this login last ran on Fable) runs on Opus where the login's plan bills Fable as usage
+   * credits (Pro, standard Team and Enterprise seats): Claude Code run with -p spends them without asking. Chosen
+   * again on each launch, since the login may have changed; the model-limit stand-in is chosen after it.
+   */
+  applyPlanModel(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, login: ClaudeCodeConfigAccess, loginKey: string) {
+    if (session.modelLimitOverride) {
+      session.modelOverride = session.modelBeforeLimit;
+      session.modelLimitOverride = false;
+    }
+    if (session.planOverride) {
+      session.modelOverride = undefined;
+      session.planOverride = false;
+    }
+    if (session.modelOverride || !claudeFableUsesCredits(login)) return;
+    if (this.requestedModelFamily(loginKey, request) !== "fable") {
+      const alias = parseClaudeCodeModel(request.modelId) ?? "default";
+      if (this.resolvedFamilies.get(JSON.stringify([loginKey, alias])) !== "fable") return;
+    }
+    session.modelOverride = CLAUDE_FABLE_CREDITS_STAND_IN;
+    session.planOverride = true;
+    if (this.fableCreditsNoticed.has(request.sessionKey)) return;
+    this.fableCreditsNoticed.add(request.sessionKey);
+    console.info("[claude-code] Fable bills usage credits on this Claude login's plan; the turn runs on Opus", {
+      plan: login.plan,
+      ...(login.seatTier ? { seatTier: login.seatTier } : {}),
+    });
+    request.onStatusChange?.({ state: "model-fallback", text: CLAUDE_FABLE_CREDITS_NOTICE });
+  }
   /** Starts a turn on the stand-in while its own model's weekly limit is reached on this Claude login. */
   applyModelLimitStandIn(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, loginKey: string) {
     if (session.modelLimitOverride) {
@@ -3378,6 +3417,7 @@ class ClaudeCodeSessionRuntime {
     const mcpHost = await this.ensureMcpHost(session, request);
     const claudeConfig = await getClaudeCodeConfig();
     const claudeConfigDir = claudeConfig.configDir ?? null;
+    this.applyPlanModel(session, request, claudeConfig, claudeConfig.email ?? claudeConfigDir ?? "");
     this.applyModelLimitStandIn(session, request, claudeConfig.email ?? claudeConfigDir ?? "");
     const launchConfig = this.buildProcessLaunchConfig(
       session,

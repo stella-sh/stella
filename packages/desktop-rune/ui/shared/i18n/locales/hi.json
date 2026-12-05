@@ -2251,6 +2251,7 @@
       "restrictedPlan": "{plan} प्लान Stella की पसंद का उपयोग करता है।",
       "retry": "फिर कोशिश करें",
       "unavailable": "अनुपलब्ध",
+      "fableOnCredits": "Opus पर चलता है: आपके Claude प्लान पर Fable सशुल्क उपयोग क्रेडिट इस्तेमाल करता है।",
       "unavailableTitle": "यह मॉडल अब उपलब्ध नहीं है — दूसरा चुनें।",
       "upgrade": "अपग्रेड करें"
     },

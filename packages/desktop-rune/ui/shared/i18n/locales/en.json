@@ -2251,6 +2251,7 @@
       "restrictedPlan": "{plan} plan uses Stella's pick.",
       "retry": "Retry",
       "unavailable": "Unavailable",
+      "fableOnCredits": "Runs on Opus: Fable uses paid usage credits on your Claude plan.",
       "unavailableTitle": "This model is no longer available — pick another.",
       "upgrade": "Upgrade"
     },

@@ -4,6 +4,8 @@ export type ClaudeLocalConfig = {
   loggedIn: boolean;
   email?: string;
   plan?: string;
+  /** The Team or Enterprise seat's tier, as Claude Code recorded it (`oauthAccount.seatTier`). */
+  seatTier?: string;
   /** A Claude login lasts a fixed time from signing in, however often it is used. */
   loginExpiresAt?: number;
   ended?: boolean;

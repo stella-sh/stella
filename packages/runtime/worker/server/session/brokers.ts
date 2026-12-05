@@ -87,6 +87,8 @@ export const make = async (args: {
           ...(result.email ? { email: result.email } : {}),
           signedIn: result.signedIn,
           ...(result.unreachable ? { unreachable: result.unreachable } : {}),
+          ...(result.plan ? { plan: result.plan } : {}),
+          ...(result.seatTier ? { seatTier: result.seatTier } : {}),
         };
       },
     });

@@ -2251,6 +2251,7 @@
       "restrictedPlan": "A(z) {plan} csomag a Stella választását használja.",
       "retry": "Újra",
       "unavailable": "Nem érhető el",
+      "fableOnCredits": "Opuson fut: a Fable fizetős használati krediteket használ a Claude-csomagodban.",
       "unavailableTitle": "Ez a modell már nem érhető el — válassz másikat.",
       "upgrade": "Csomag váltása"
     },

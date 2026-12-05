@@ -70,19 +70,24 @@ const readStoredLogin = async (dir: string | null): Promise<StoredClaudeLogin & 
   return { ...readStoredClaudeLogin(JSON.stringify(stored.document)), ...(plan ? { plan } : {}) };
 };
 
-const storedEmail = (dir: string | null): string | undefined => {
+/** The account Claude Code recorded beside the login: its email and, on Team and Enterprise, the seat's tier. */
+const storedAccount = (dir: string | null): { email?: string; seatTier?: string } => {
   try {
     const parsed = JSON.parse(
       fs.readFileSync(
         path.join(dir ?? defaultConfigDir() ?? homedir(), ".claude.json"),
         "utf8",
       ),
-    ) as { oauthAccount?: { emailAddress?: unknown } };
-    return text(parsed.oauthAccount?.emailAddress);
+    ) as { oauthAccount?: { emailAddress?: unknown; seatTier?: unknown } };
+    const email = text(parsed.oauthAccount?.emailAddress);
+    const seatTier = text(parsed.oauthAccount?.seatTier);
+    return { ...(email ? { email } : {}), ...(seatTier ? { seatTier } : {}) };
   } catch {
-    return undefined;
+    return {};
   }
 };
+
+const storedEmail = (dir: string | null): string | undefined => storedAccount(dir).email;
 
 const epochMs = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -111,6 +116,9 @@ export type ClaudeCodeConfigForTurn = {
   email?: string;
   signedIn: boolean;
   unreachable?: "keychain";
+  /** The login's plan and seat tier, for what its plan includes (contracts/claude-plan.ts). */
+  plan?: string;
+  seatTier?: string;
 };
 
 export type ClaudeLocalAccountsOptions = {
@@ -283,12 +291,13 @@ export class ClaudeLocalAccounts {
     return {
       cliInstalled: this.cliInstalled,
       configs: (this.configs ?? []).map(
-        ({ configId, isDefault, loggedIn, email, plan, loginExpiresAt, ended, unreachable }) => ({
+        ({ configId, isDefault, loggedIn, email, plan, seatTier, loginExpiresAt, ended, unreachable }) => ({
           configId,
           isDefault,
           loggedIn,
           ...(email ? { email } : {}),
           ...(plan ? { plan } : {}),
+          ...(seatTier ? { seatTier } : {}),
           ...(loginExpiresAt !== undefined ? { loginExpiresAt } : {}),
           ...(ended ? { ended: true } : {}),
           ...(unreachable ? { unreachable } : {}),
@@ -655,13 +664,14 @@ export class ClaudeLocalAccounts {
       if (!stored.alive || (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())) {
         return { ...base, loggedIn: false, known: false };
       }
-      const email = storedEmail(dir);
+      const { email, seatTier } = storedAccount(dir);
       return {
         ...base,
         loggedIn: true,
         known: true,
         ...(email ? { email } : {}),
         ...(stored.plan ? { plan: stored.plan } : {}),
+        ...(seatTier ? { seatTier } : {}),
         ...(stored.expiresAt !== undefined ? { loginExpiresAt: stored.expiresAt } : {}),
       };
     }
@@ -712,13 +722,17 @@ export class ClaudeLocalAccounts {
       if (loggedIn && this.rejected.get(configId) === (loginExpiresAt ?? null)) loggedIn = false;
       else if (loggedIn) this.rejected.delete(configId);
     }
-    const ended = !loggedIn && (present || Boolean(storedEmail(dir)) || this.rejected.has(configId));
+    const account = storedAccount(dir);
+    const ended = !loggedIn && (present || Boolean(account.email) || this.rejected.has(configId));
+    // `claude auth status` doesn't say the seat; Claude Code keeps it beside the email.
+    const seatTier = loggedIn && (!email || !account.email || lower(account.email) === lower(email)) ? account.seatTier : undefined;
     return {
       ...base,
       loggedIn,
       known: true,
       ...(email ? { email } : {}),
       ...(plan && loggedIn ? { plan } : {}),
+      ...(seatTier ? { seatTier } : {}),
       ...(loginExpiresAt !== undefined ? { loginExpiresAt } : {}),
       ...(ended ? { ended: true } : {}),
     };
@@ -857,6 +871,8 @@ export class ClaudeLocalAccounts {
       configDir: config.dir,
       ...(config.email ? { email: config.email } : {}),
       signedIn: true,
+      ...(config.plan ? { plan: config.plan } : {}),
+      ...(config.seatTier ? { seatTier: config.seatTier } : {}),
     };
   }
 

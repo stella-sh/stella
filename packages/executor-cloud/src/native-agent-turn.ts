@@ -30,6 +30,11 @@ import {
   claudeUsageLimitOf,
 } from "@stella/contracts/claude-usage-limit";
 import {
+  CLAUDE_FABLE_CREDITS_NOTICE,
+  CLAUDE_FABLE_CREDITS_STAND_IN,
+  claudeFableUsesCredits,
+} from "@stella/contracts/claude-plan";
+import {
   CLAUDE_CODE_PLAIN_TOOL_NAMES_ENV,
   CLAUDE_CODE_STELLA_SERVER_NAME,
 } from "@stella/contracts/claude-code-tool-names";
@@ -75,7 +80,7 @@ import {
   MAX_STALLED_COMPACTIONS,
 } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import { resolveExternalCliPath } from "@stella/node-shared/integrations/external-cli-resolution.js";
-import { readCloudModelLimits } from "./claude-model-limits.js";
+import { firstFableCreditsNotice, readCloudClaudePlan, readCloudModelLimits } from "./claude-model-limits.js";
 import { prepareCloudClaudeCli } from "./claude-cli.js";
 import { openCloudClaudeLoginSync, type CloudClaudeLoginPost } from "./claude-login-sync.js";
 import {
@@ -2046,9 +2051,19 @@ const runNativeAgentTurnSignedIn = async (options: {
   let defaultFamily = limits.defaultFamily;
   const pickedFamily = () => claudeModelFamilyOf(options.execution.model) ??
     (options.execution.model === "default" ? defaultFamily : undefined);
-  const picked = pickedFamily();
+  // A Fable pick runs on Opus where the login's plan bills Fable as usage credits: Claude Code with -p spends them
+  // without asking. The model-limit stand-in is then chosen for Opus.
+  const fableOnCredits =
+    pickedFamily() === "fable" &&
+    claudeFableUsesCredits(await readCloudClaudePlan(cloudClaudeAccountDirectory(options.claudeAccount)));
+  const planExecution = fableOnCredits ? { ...options.execution, model: CLAUDE_FABLE_CREDITS_STAND_IN } : options.execution;
+  if (fableOnCredits) {
+    console.info("[cloud-claude] Fable bills usage credits on this login's plan; the turn runs on Opus.");
+    if (await firstFableCreditsNotice(options.threadId)) options.onModelFallback?.(CLAUDE_FABLE_CREDITS_NOTICE);
+  }
+  const picked = fableOnCredits ? claudeModelFamilyOf(CLAUDE_FABLE_CREDITS_STAND_IN) : pickedFamily();
   const standingIn = picked && limits.standIn(picked);
-  let execution = standingIn ? { ...options.execution, model: standingIn.standIn } : options.execution;
+  let execution = standingIn ? { ...options.execution, model: standingIn.standIn } : planExecution;
   let rejectedLimit: { type?: string; resetsAt?: number } | undefined;
   const record = createNativeTranscript({
     prompt: options.prompt,

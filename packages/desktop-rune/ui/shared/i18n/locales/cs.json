@@ -2271,6 +2271,7 @@
       "restrictedPlan": "Plán {plan} používá model zvolený Stellou.",
       "retry": "Zkusit znovu",
       "unavailable": "Nedostupné",
+      "fableOnCredits": "Běží na Opus: Fable na vašem tarifu Claude čerpá placené kredity za využití.",
       "unavailableTitle": "Tento model už není dostupný — vyberte jiný.",
       "upgrade": "Upgradovat"
     },

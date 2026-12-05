@@ -2261,6 +2261,7 @@
       "restrictedPlan": "Planul {plan} folosește alegerea Stellei.",
       "retry": "Reîncearcă",
       "unavailable": "Indisponibil",
+      "fableOnCredits": "Rulează pe Opus: Fable folosește credite de utilizare plătite în planul tău Claude.",
       "unavailableTitle": "Acest model nu mai este disponibil — alege altul.",
       "upgrade": "Upgrade"
     },

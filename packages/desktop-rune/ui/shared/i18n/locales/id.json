@@ -2241,6 +2241,7 @@
       "restrictedPlan": "Paket {plan} menggunakan pilihan Stella.",
       "retry": "Coba lagi",
       "unavailable": "Tidak tersedia",
+      "fableOnCredits": "Berjalan di Opus: Fable memakai kredit penggunaan berbayar di paket Claude Anda.",
       "unavailableTitle": "Model ini tidak tersedia lagi — pilih yang lain.",
       "upgrade": "Tingkatkan"
     },

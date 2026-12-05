@@ -2241,6 +2241,7 @@
       "restrictedPlan": "แผน {plan} ใช้ตัวเลือกที่ Stella แนะนำ",
       "retry": "ลองอีกครั้ง",
       "unavailable": "ไม่พร้อมใช้งาน",
+      "fableOnCredits": "ทำงานบน Opus: Fable ใช้เครดิตการใช้งานแบบชำระเงินในแพ็กเกจ Claude ของคุณ",
       "unavailableTitle": "โมเดลนี้ไม่พร้อมใช้งานแล้ว — เลือกโมเดลอื่น",
       "upgrade": "อัปเกรด"
     },

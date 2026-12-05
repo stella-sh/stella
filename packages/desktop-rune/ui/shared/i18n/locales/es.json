@@ -2261,6 +2261,7 @@
       "restrictedPlan": "El plan {plan} usa la elección de Stella.",
       "retry": "Reintentar",
       "unavailable": "No disponible",
+      "fableOnCredits": "Se ejecuta en Opus: Fable usa créditos de uso de pago en tu plan de Claude.",
       "unavailableTitle": "Este modelo ya no está disponible: elige otro.",
       "upgrade": "Mejorar plan"
     },

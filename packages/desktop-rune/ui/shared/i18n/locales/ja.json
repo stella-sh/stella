@@ -2241,6 +2241,7 @@
       "restrictedPlan": "{plan} プランでは Stella の選択を使用します。",
       "retry": "再試行",
       "unavailable": "利用不可",
+      "fableOnCredits": "Opus で実行: お使いの Claude プランでは Fable に有料の利用クレジットが使われます。",
       "unavailableTitle": "このモデルは利用できなくなりました — 別のモデルを選んでください。",
       "upgrade": "アップグレード"
     },

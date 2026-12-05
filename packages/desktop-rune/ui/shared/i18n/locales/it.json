@@ -2261,6 +2261,7 @@
       "restrictedPlan": "Il piano {plan} usa la scelta di Stella.",
       "retry": "Riprova",
       "unavailable": "Non disponibile",
+      "fableOnCredits": "Usa Opus: con il tuo piano Claude, Fable consuma crediti di utilizzo a pagamento.",
       "unavailableTitle": "Questo modello non è più disponibile: scegline un altro.",
       "upgrade": "Aggiorna piano"
     },

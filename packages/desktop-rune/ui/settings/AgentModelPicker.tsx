@@ -13,6 +13,8 @@ import { useStellaModelsSignIn } from "@/global/auth/hooks/use-stella-models-sig
 import { saveModelSelection } from "@/global/settings/lib/save-model-selection";
 import { rediscoverLocalModels, useModelCatalog } from "@/global/settings/hooks/use-model-catalog";
 import { useClaudeCodeModelCatalog } from "@/global/settings/hooks/use-claude-code-model-catalog";
+import { useClaudeFableUsesCredits } from "@/features/claude/use-claude-fable-credits";
+import { claudeModelsOffered, isClaudeFableModel } from "@stella/contracts/claude-plan";
 import { getStellaResolvedModelName } from "@/global/settings/lib/model-catalog";
 import { buildModelDefaultsMap, buildResolvedModelDefaultsMap, getConfigurableAgents, getDefaultModelOptionLabel, getModelPickerDisplayLabel, getLocalModelDefaults, normalizeModelOverrides, } from "@/global/settings/lib/model-defaults";
 import { listReasoningEffortOptions, reasoningLevelsForModel, type ReasoningEffortOptionId, } from "@/global/settings/lib/reasoning-effort-options";
@@ -171,6 +173,8 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
   const sEnginePlace = useEnginePlace();
     const t = useT();
     const { destination, computers } = useModelDestination();
+    // Fable is left out where the Claude login a pick runs on would pay for it in usage credits.
+    const fableOnCredits = useClaudeFableUsesCredits(destination);
     const antigravityHere = useAntigravity().status;
     const runsElsewhere = destination.kind !== "here";
     const askToSignInForStella = useStellaModelsSignIn();
@@ -475,11 +479,13 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             ? CLAUDE_CODE_SECTION_KEY
             : sectionOfModelValue(activeModelValue);
     const claudeCodeCatalog = useClaudeCodeModelCatalog(active && (claudeCodeSectionOpen || committedEngine === "claude_code_local"));
-    const claudeCodeModels = useMemo(() => claudeCodeCatalog.models?.map((model) => ({
-        id: model.id,
-        label: model.displayName || model.id,
-        description: model.description,
-    })) ?? null, [claudeCodeCatalog.models]);
+    const claudeCodeModels = useMemo(() => claudeCodeCatalog.models
+        ? claudeModelsOffered(claudeCodeCatalog.models, fableOnCredits).map((model) => ({
+            id: model.id,
+            label: model.displayName || model.id,
+            description: model.description,
+        }))
+        : null, [claudeCodeCatalog.models, fableOnCredits]);
     const claudeCodeModelsLoading = claudeCodeCatalog.loading;
     const lastToastedErrorRef = useRef<string | null>(null);
     useEffect(() => {
@@ -942,6 +948,18 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             models.some((model) => model.id === selectedClaudeCodeModel)) {
             return models;
         }
+        // A saved Fable pick stays (the same pick runs Fable on a login whose plan includes it); here it runs on Opus.
+        if (fableOnCredits && isClaudeFableModel(selectedClaudeCodeModel)) {
+            const listed = claudeCodeCatalog.models?.find((model) => model.id === selectedClaudeCodeModel);
+            return [
+                ...models,
+                {
+                    id: selectedClaudeCodeModel,
+                    label: listed?.displayName || "Fable",
+                    description: t("settings.compactModelList.fableOnCredits"),
+                },
+            ];
+        }
         return [
             ...models,
             {
@@ -951,7 +969,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
                 unavailable: true,
             },
         ];
-    }, [claudeCodeModels, selectedClaudeCodeModel, t]);
+    }, [claudeCodeCatalog.models, claudeCodeModels, fableOnCredits, selectedClaudeCodeModel, t]);
     // Only the levels the selected model really runs at, the saved one shown as the level it runs at there.
     const reasoningLevels = reasoningLevelsForModel({
         engine: engineGovernsActiveTab ? committedEngine : "default",

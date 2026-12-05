@@ -2241,6 +2241,7 @@
       "restrictedPlan": "{plan} 套餐使用 Stella 的推荐选择。",
       "retry": "重试",
       "unavailable": "不可用",
+      "fableOnCredits": "使用 Opus 运行：在你的 Claude 套餐中，Fable 会消耗付费使用额度。",
       "unavailableTitle": "此模型已不再可用 — 请另选一个。",
       "upgrade": "升级"
     },

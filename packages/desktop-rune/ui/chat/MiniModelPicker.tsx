@@ -15,6 +15,8 @@ import { normalizeReasoningEffortLevel, reasoningEffortRunsAt } from "@stella/co
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { buildRecentModelRows, createKnownModelIdPredicate, readRecentModels, recordRecentModel } from "@/global/settings/lib/recent-models";
 import { modelBlockedAt, planOfModel, useModelDestination } from "@/features/execution-placement/use-model-destination";
+import { useClaudeFableUsesCredits } from "@/features/claude/use-claude-fable-credits";
+import { isClaudeFableModel } from "@stella/contracts/claude-plan";
 import { enginePlaceBadge } from "@/global/execution-placement/EnginePlace";
 import { useT } from "@/shared/i18n";
 import { showToast, BrandIcon, Icon, Icons, Popover } from "../kit";
@@ -282,7 +284,12 @@ function MiniModelPickerPopoverBody({
     ),
     reasoningLevels,
   );
-  const isKnownModelId = useMemo(() => createKnownModelIdPredicate(new Set(allModels.map((model) => model.id))), [allModels]);
+  const fableOnCredits = useClaudeFableUsesCredits(destination);
+  const isKnownModelId = useMemo(() => {
+    const known = createKnownModelIdPredicate(new Set(allModels.map((model) => model.id)));
+    // A recent Fable pick isn't offered where the Claude login would pay for it in usage credits.
+    return fableOnCredits ? (id: string) => known(id) && (id === currentId || !(id.startsWith("claude-code/") && isClaudeFableModel(id))) : known;
+  }, [allModels, currentId, fableOnCredits]);
   const recentRows = useMemo(() => buildRecentModelRows({ currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, isKnownModelId, recentIds]);
 
   const handleReasoningEffortSelect = useCallback(

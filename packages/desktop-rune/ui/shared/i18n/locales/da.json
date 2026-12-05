@@ -2251,6 +2251,7 @@
       "restrictedPlan": "{plan}-planen bruger Stellas valg.",
       "retry": "Prøv igen",
       "unavailable": "Ikke tilgængelig",
+      "fableOnCredits": "Kører på Opus: Fable bruger betalte forbrugskreditter på dit Claude-abonnement.",
       "unavailableTitle": "Denne model er ikke længere tilgængelig — vælg en anden.",
       "upgrade": "Opgrader"
     },

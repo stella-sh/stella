@@ -2251,6 +2251,7 @@
       "restrictedPlan": "Tilaus {plan} käyttää Stellan valintaa.",
       "retry": "Yritä uudelleen",
       "unavailable": "Ei käytettävissä",
+      "fableOnCredits": "Toimii Opuksella: Fable käyttää Claude-tilauksessasi maksullisia käyttökrediittejä.",
       "unavailableTitle": "Tämä malli ei ole enää käytettävissä — valitse toinen.",
       "upgrade": "Päivitä tilaus"
     },

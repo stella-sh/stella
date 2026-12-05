@@ -2251,6 +2251,7 @@
       "restrictedPlan": "Het {plan}-abonnement gebruikt Stella’s keuze.",
       "retry": "Opnieuw proberen",
       "unavailable": "Niet beschikbaar",
+      "fableOnCredits": "Draait op Opus: Fable gebruikt betaald gebruikstegoed met je Claude-abonnement.",
       "unavailableTitle": "Dit model is niet meer beschikbaar — kies een ander.",
       "upgrade": "Upgraden"
     },

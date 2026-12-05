@@ -2251,6 +2251,7 @@
       "restrictedPlan": "Der Tarif {plan} nutzt Stellas Auswahl.",
       "retry": "Erneut versuchen",
       "unavailable": "Nicht verfügbar",
+      "fableOnCredits": "Läuft mit Opus: Fable verbraucht in deinem Claude-Tarif bezahltes Nutzungsguthaben.",
       "unavailableTitle": "Dieses Modell ist nicht mehr verfügbar — wähle ein anderes.",
       "upgrade": "Upgrade"
     },

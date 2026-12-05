@@ -2241,6 +2241,7 @@
       "restrictedPlan": "{plan} 方案使用 Stella 的推薦選擇。",
       "retry": "重試",
       "unavailable": "無法使用",
+      "fableOnCredits": "使用 Opus 執行：在你的 Claude 方案中，Fable 會消耗付費使用額度。",
       "unavailableTitle": "此模型已無法使用 — 請另選一個。",
       "upgrade": "升級方案"
     },

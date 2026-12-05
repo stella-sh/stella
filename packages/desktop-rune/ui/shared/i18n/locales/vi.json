@@ -2241,6 +2241,7 @@
       "restrictedPlan": "Gói {plan} dùng lựa chọn của Stella.",
       "retry": "Thử lại",
       "unavailable": "Không khả dụng",
+      "fableOnCredits": "Chạy trên Opus: Fable dùng tín dụng sử dụng trả phí trong gói Claude của bạn.",
       "unavailableTitle": "Mô hình này không còn khả dụng — hãy chọn mô hình khác.",
       "upgrade": "Nâng cấp"
     },

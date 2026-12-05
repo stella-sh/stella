@@ -10,6 +10,7 @@ import type { AntigravityStatus } from "@stella/contracts/antigravity";
 import type { ProviderModel } from "@stella/contracts/backend/providers";
 import { listChatGptModels } from "@stella/contracts/chatgpt-siwc-flows";
 import { antigravityModelOptions } from "@stella/contracts/engine-model-catalog";
+import { claudeFableUsesCredits, claudeModelsOffered, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 import { expandRuntimeModelCatalogModels, type RuntimeModelCatalogSnapshot } from "@stella/contracts/model-catalog";
 import { getLocalModelPreferences, updateLocalModelPreferences, type LocalModelPreferencesSnapshot } from "@stella/node-shared/preferences/local-preferences";
 import { getChatGptAccessToken, hasUsableChatGptProfile } from "@stella/node-shared/storage/chatgpt-profiles";
@@ -41,12 +42,14 @@ const runtimeService = async <T>(method: string, ...args: unknown[]): Promise<T>
 
 const antigravityStatus = () => runtimeService<AntigravityStatus | null>("antigravityStatus").catch(() => null);
 
-type ClaudeAccounts = { configForTurn(options: { cached?: boolean }): Promise<{ signedIn?: boolean }> };
+type ClaudeAccounts = { configForTurn(options: { cached?: boolean }): Promise<{ signedIn?: boolean } & ClaudeLoginPlan> };
 
-const claudeCodeSignedIn = async (): Promise<boolean> => {
+const claudeCodeLogin = async () => {
   const accounts = mainContext()?.services.claudeLocalAccounts as ClaudeAccounts | undefined;
-  return (await accounts?.configForTurn({ cached: true }).catch(() => null))?.signedIn === true;
+  return (await accounts?.configForTurn({ cached: true }).catch(() => null)) ?? null;
 };
+
+const claudeCodeSignedIn = async (): Promise<boolean> => (await claudeCodeLogin())?.signedIn === true;
 
 /** What this computer can run now: its engine sign-ins, and its providers that have models in its catalog. */
 export const localModelOffer = async (root: string): Promise<LocalModelOffer> => {
@@ -75,8 +78,12 @@ const chatGptModels = async (root: string): Promise<EngineModel[]> => {
 
 const claudeCodeModels = async (root: string): Promise<EngineModel[]> => {
   const apiKey = getLocalLlmCredential(root, "anthropic");
-  const listed = await runtimeService<{ models: Array<{ id: string; displayName: string; description?: string }> }>("listClaudeCodeModels", apiKey ? { apiKey } : {});
-  return listed.models.map((model) => ({ id: model.id, name: model.displayName, ...(model.description ? { description: model.description } : {}) }));
+  const [listed, login] = await Promise.all([
+    runtimeService<{ models: Array<{ id: string; displayName: string; description?: string }> }>("listClaudeCodeModels", apiKey ? { apiKey } : {}),
+    claudeCodeLogin(),
+  ]);
+  // Fable is left out where this computer's Claude login would pay for it in usage credits.
+  return claudeModelsOffered(listed.models, claudeFableUsesCredits(login)).map((model) => ({ id: model.id, name: model.displayName, ...(model.description ? { description: model.description } : {}) }));
 };
 
 const providerModels = async (provider: string): Promise<ProviderModel[]> => {

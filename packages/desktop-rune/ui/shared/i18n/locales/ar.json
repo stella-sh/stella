@@ -2291,6 +2291,7 @@
       "restrictedPlan": "خطة {plan} تستخدم اختيار Stella.",
       "retry": "إعادة المحاولة",
       "unavailable": "غير متاح",
+      "fableOnCredits": "يعمل على Opus: يستخدم Fable أرصدة استخدام مدفوعة في خطة Claude لديك.",
       "unavailableTitle": "لم يعد هذا النموذج متاحًا — اختر غيره.",
       "upgrade": "ترقية"
     },

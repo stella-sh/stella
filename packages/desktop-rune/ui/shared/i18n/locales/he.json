@@ -2261,6 +2261,7 @@
       "restrictedPlan": "תוכנית {plan} משתמשת בבחירה של Stella.",
       "retry": "נסה שוב",
       "unavailable": "לא זמין",
+      "fableOnCredits": "פועל על Opus: ‏Fable משתמש בקרדיטי שימוש בתשלום בתוכנית Claude שלך.",
       "unavailableTitle": "המודל הזה כבר לא זמין — בחר אחר.",
       "upgrade": "שדרג"
     },

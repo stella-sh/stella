@@ -3,6 +3,40 @@ import path from "node:path";
 import { claudeModelFamilyOf, claudeModelLimitExpiry, ClaudeModelLimits, type ClaudeModelFamily } from "@stella/contracts/claude-usage-limit";
 import { isCloudClaudeAccountKey } from "@stella/contracts/cloud-native-state";
 import { CLOUD_HOST_STATE } from "./cloud-process-isolation.js";
+import { createHash } from "node:crypto";
+import type { ClaudeLoginPlan } from "@stella/contracts/claude-plan";
+
+/**
+ * The plan of the cloud Claude login in `accountDirectory`, from the credentials Claude Code keeps there. A cloud login
+ * keeps no seat tier, so a Team or Enterprise seat reads as unknown (contracts/claude-plan.ts leaves those as they are).
+ */
+export const readCloudClaudePlan = async (accountDirectory: string): Promise<ClaudeLoginPlan> => {
+  try {
+    const parsed = JSON.parse(await readFile(path.join(accountDirectory, ".credentials.json"), "utf8")) as {
+      claudeAiOauth?: { subscriptionType?: unknown };
+    };
+    const plan = parsed.claudeAiOauth?.subscriptionType;
+    return typeof plan === "string" && plan.trim() ? { plan: plan.trim() } : {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Whether this thread is yet to be told its Fable pick runs on Opus on its login's plan; marks it told. Each cloud turn
+ * is a new executor process, so the mark lives with the host's state, outside the agent's mounts.
+ */
+export const firstFableCreditsNotice = async (threadId: string): Promise<boolean> => {
+  const dir = path.join(CLOUD_HOST_STATE, "claude-fable-credits");
+  const file = path.join(dir, createHash("sha256").update(threadId).digest("hex").slice(0, 32));
+  try {
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    await writeFile(file, "", { flag: "wx", mode: 0o600 });
+    return true;
+  } catch (error) {
+    return (error as { code?: unknown }).code !== "EEXIST";
+  }
+};
 
 /** Each cloud turn is a new executor process. Keep the observations outside the agent's mounts, one atomic file per
  * account and family so simultaneous turns observing different limits don't overwrite each other. Cache only: a
