@@ -116,7 +116,7 @@ function reportError(error: unknown) {
   if (g.process?.emit?.("uncaughtException", error)) return;
   g.reportError ? g.reportError(error) : console.error(error);
 }
-export function installLoop() { N.core.setLoopSink(onTimer, onTick); }
+export function installLoop() { N.core.setLoopSink((kind) => (kind === 2 ? onTick() : onTimer())); }
 
 export function setTimeout(fn: Callback, ms = 0, ...args: unknown[]): Timeout {
   return new Timeout(fn, Math.max(1, Number(ms) || 0), args, false);

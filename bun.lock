@@ -59,6 +59,7 @@
         "@better-auth/passkey": "1.7.7",
         "@silvia-odwyer/photon-node": "0.3.4",
         "@stella/contracts": "workspace:*",
+        "@stella/hermes-host": "workspace:*",
         "@stella/node-shared": "workspace:*",
         "@stella/owner-store": "workspace:*",
         "@stella/runtime": "workspace:*",

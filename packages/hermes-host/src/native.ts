@@ -66,7 +66,10 @@ export interface CoreNative {
   setTimer(ms: number): void;
   /** Runs `onTick` once at the next loop turn, after pending I/O events (setImmediate). */
   requestTick(): void;
-  setLoopSink(onTimer: () => void, onTick: () => void): void;
+  /** The loop's callback: kind 1 = the armed deadline passed, 2 = a requested tick. */
+  setLoopSink(sink: (kind: 1 | 2) => void): void;
+  /** Evaluates a script or module factory through the engine's bytecode cache (key = content hash, null = uncached); returns its completion value. */
+  loadUnit?(key: string | null, url: string, code: string | Uint8Array): unknown;
   /** A line or chunk to the process's stdout (1) or stderr (2). */
   writeStd(fd: 1 | 2, data: Bytes | string): void;
   memoryUsage(): { rss: number; heapTotal: number; heapUsed: number; external: number; arrayBuffers: number };
@@ -438,6 +441,28 @@ export interface StellaNative {
   markdown: MarkdownNative;
   worker: WorkerNative;
   platform: PlatformNative;
+  rune?: RuneNative;
+  transpile?: TranspileNative;
+}
+
+/** The engine's in-process bridge (INTERFACES.md "T2a hermes-core"); absent when the host is its own process. */
+export interface RuneNative {
+  /** One bridge frame, 4-byte little-endian length prefix included. */
+  send(frame: Bytes): void;
+  /** Engine → host NDJSON batches; chunks held before the first listener are delivered to it. */
+  listen(fn: (chunk: Uint8Array | ArrayBuffer) => void): void;
+}
+
+/** The engine's oxc module pipeline (engine/transpile), the same call as the `stella-transpile` JSON-lines server. */
+export interface TranspileNative {
+  /** `config` and `request` as JSON text (INTERFACES.md "T2c module format"); resolves with the ModulesBuild JSON text or rejects with the build error. */
+  buildAsync(pipeline: string, config: string, request: string): Promise<string>;
+  /** Drops a pipeline's state (its incremental hashes). */
+  dispose(pipeline: string): void;
+  /** The host kernel's build (`host/hermes-main.ts`), as ModulesBuild JSON text; the engine calls it to boot. */
+  kernel(): string;
+  /** The oxc `target` the VM needs: "hermes" (async lowered) or "esnext". */
+  target?(): string;
 }
 
 declare global {
