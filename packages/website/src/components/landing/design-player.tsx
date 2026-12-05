@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { prefersReducedMotion } from "./motion";
 import type { Look } from "./redesigns";
 import p from "./design-player.module.css";
@@ -224,11 +224,14 @@ export function DesignPlayer() {
     void Promise.all([mod.loadFonts(look.fonts), warmed]).then(() => readyRef.current.add(step.look));
   };
 
-  useEffect(() => {
-    if (!mod) return;
-    void mod.loadFonts(mod.START.fonts);
+  const prepareFirstLooks = useEffectEvent((loaded: Redesigns) => {
+    void loaded.loadFonts(loaded.START.fonts);
     for (let i = 0; i < 6; i++) prepare(i);
-  }, [mod]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+
+  useEffect(() => {
+    if (mod) prepareFirstLooks(mod);
+  }, [mod]);
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -308,10 +311,35 @@ export function DesignPlayer() {
 
   const needsClock = visible && !reduced && (touring || view.step >= 0);
 
+  const startTour = useEffectEvent(() => say(0, LEAD_MS));
+
+  const advance = useEffectEvent((dt: number, fps: number) => {
+    const time = timeRef.current;
+    const v = viewRef.current;
+    time.total += dt;
+    if (v.step >= 0) {
+      const step = STEPS[v.step]!;
+      const lead = time.leadMs;
+      time.elapsed += dt;
+      const ready = readyRef.current.has(step.look);
+      if (!time.premounted && !time.swapping && ready && time.elapsed >= Math.max(0, lead - PREMOUNT_MS)) premount();
+      if (!time.swapping && time.elapsed >= lead) {
+        if (ready) swap();
+        else time.elapsed = lead;
+      }
+      if (touring && time.elapsed >= durOf(step)) {
+        say(v.step + 1, LEAD_MS);
+      }
+      const fill = fillRef.current;
+      if (fill && touring) fill.style.transform = `scaleX(${Math.min(1, time.elapsed / durOf(step)).toFixed(4)})`;
+    }
+    const skinT = SKIN_T0 + (time.total - time.lookStart) / 1000;
+    clock.set(Math.round(skinT * fps) / fps);
+  });
+
   useEffect(() => {
     if (!mod || !needsClock) return;
-    const time = timeRef.current;
-    if (touring && viewRef.current.step < 0) say(0, LEAD_MS);
+    if (touring && viewRef.current.step < 0) startTour();
     const fps = window.matchMedia("(pointer: coarse)").matches ? 30 : 60;
     let raf = 0;
     let last = performance.now();
@@ -319,30 +347,11 @@ export function DesignPlayer() {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(100, now - last);
       last = now;
-      const v = viewRef.current;
-      time.total += dt;
-      if (v.step >= 0) {
-        const step = STEPS[v.step]!;
-        const lead = time.leadMs;
-        time.elapsed += dt;
-        const ready = readyRef.current.has(step.look);
-        if (!time.premounted && !time.swapping && ready && time.elapsed >= Math.max(0, lead - PREMOUNT_MS)) premount();
-        if (!time.swapping && time.elapsed >= lead) {
-          if (ready) swap();
-          else time.elapsed = lead;
-        }
-        if (touring && time.elapsed >= durOf(step)) {
-          say(v.step + 1, LEAD_MS);
-        }
-        const fill = fillRef.current;
-        if (fill && touring) fill.style.transform = `scaleX(${Math.min(1, time.elapsed / durOf(step)).toFixed(4)})`;
-      }
-      const skinT = SKIN_T0 + (time.total - time.lookStart) / 1000;
-      clock.set(Math.round(skinT * fps) / fps);
+      advance(dt, fps);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [mod, needsClock, touring]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mod, needsClock, touring]);
 
   const go = (i: number) => {
     if (!mod) {
