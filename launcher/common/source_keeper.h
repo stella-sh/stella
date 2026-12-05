@@ -127,9 +127,27 @@ struct SkHost {
     int (*go_back)(const SkHost *h, int automatic);
     void (*restoring)(const SkHost *h, const char *status, double from, double to);
     int (*append_file)(const SkHost *h, const char *path, const char *data, size_t len);
+    /* The install's hybrid tree key (pq/stella_pq.h, p256+mldsa44): its P-256 half is the key behind
+     * sign and verify. tree_key gives that key's uncompressed public point and the ML-DSA-44 seed, and
+     * 0 when this install has no seed (classical notes only). p256_sign signs over SHA-256 as raw r||s;
+     * p256_verify checks raw r||s against the same key. */
+    int (*tree_key)(const SkHost *h, unsigned char p256_public[65], unsigned char seed[32]);
+    int (*p256_sign)(const SkHost *h, const unsigned char *message, size_t len, unsigned char signature[64]);
+    int (*p256_verify)(const SkHost *h, const unsigned char *message, size_t len, const unsigned char signature[64]);
+    int (*random)(const SkHost *h, unsigned char *out, size_t len);
 };
 
 char *sk_sign_head(const SkHost *h, const char *expected);
+/* Signing writes the classical note (refs/notes/stella-signed, read by every launcher and app) and,
+ * with a tree key, the hybrid note (refs/notes/stella-signed-hybrid). A commit counts as signed by a
+ * valid hybrid note, or by a valid classical note until this install is ratcheted: sk_tree_ratchet
+ * gives every reachable classically signed commit its hybrid note, then records the ratchet in
+ * <root>/tree-signing-hybrid, after which classical-only notes never count here again. It answers 1
+ * once ratcheted, 0 while it can't be yet (no tree key, or a step failed; it is tried again). */
+int sk_tree_ratchet(const SkHost *h);
+int sk_tree_ratcheted(const SkHost *h);
+/* base64 of the hybrid public key (P-256 point || ML-DSA-44 public), or NULL without a tree key. */
+char *sk_tree_public_key(const SkHost *h);
 char *sk_sign_commit(const SkHost *h, const char *commit);
 /* Whether commit (tree) carries a valid note from the install key: 1, 0 (none, or not this key's), or
  * -1 when git couldn't run to look (Windows only, after fail; Linux and macOS read that as 0). */

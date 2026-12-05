@@ -1,5 +1,6 @@
 import Foundation
 import LauncherUI
+import Security
 
 final class SharedHost {
     let git: GitTool
@@ -38,6 +39,8 @@ final class SharedHost {
         raw.pointee.app = UnsafePointer(appPath)
         raw.pointee.sep = CChar(UInt8(ascii: "/"))
         raw.pointee.pid = Int(getpid())
+        rootPath = strdup(signer.root.path)
+        raw.pointee.root = UnsafePointer(rootPath)
         raw.pointee.git = { h, args, env, out in
             let host = SharedHost.of(h)
             guard let out else { return -1 }
@@ -75,6 +78,27 @@ final class SharedHost {
         }
         raw.pointee.verify = { h, tree, note in
             SharedHost.of(h).signer.verify(tree: SharedHost.text(tree), note: SharedHost.text(note)) ? 1 : 0
+        }
+        raw.pointee.tree_key = { h, p256Public, seed in
+            guard let p256Public, let seed, let key = SharedHost.of(h).signer.treeKey() else { return 0 }
+            key.p256Public.copyBytes(to: p256Public, count: 65)
+            key.seed.copyBytes(to: seed, count: 32)
+            return 1
+        }
+        raw.pointee.p256_sign = { h, message, len, signature in
+            guard let message, let signature,
+                  let made = SharedHost.of(h).signer.p256Sign(Data(bytes: message, count: len)), made.count == 64
+            else { return 0 }
+            made.copyBytes(to: signature, count: 64)
+            return 1
+        }
+        raw.pointee.p256_verify = { h, message, len, signature in
+            guard let message, let signature else { return 0 }
+            return SharedHost.of(h).signer.p256Verify(Data(bytes: message, count: len), Data(bytes: signature, count: 64)) ? 1 : 0
+        }
+        raw.pointee.random = { _, out, len in
+            guard let out else { return 0 }
+            return SecRandomCopyBytes(kSecRandomDefault, len, out) == errSecSuccess ? 1 : 0
         }
         raw.pointee.log = { _, line in log(SharedHost.text(line)) }
         raw.pointee.progress = { h, status, from, to in SharedHost.of(h).progress?(SharedHost.text(status), from, to) }

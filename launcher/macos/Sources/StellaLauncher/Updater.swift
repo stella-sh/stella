@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import LauncherUI
 
 enum InstanceLock {
     private static var fd: Int32 = -1
@@ -255,6 +256,10 @@ final class LauncherUpdater {
             let current = max(Self.ownVersion, stagedVersion ?? 0, stagedOnDisk ?? 0)
             guard latest > current else {
                 log("update: up to date (latest \(latest), have \(current))")
+                if !Deployment.releasePublicKey.isEmpty, !releaseRatcheted,
+                   let (status, sums) = try? fetchRaw("\(base)/SHA256SUMS"), status == 200 {
+                    try? checkReleaseSignature(base, version: latest, sums: sums, enforcing: false)
+                }
                 return .current
             }
             if latest == TrialRecord.read(paths.root).refused {
@@ -267,7 +272,10 @@ final class LauncherUpdater {
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
             defer { try? fm.removeItem(at: work) }
 
-            let sha = try expectedSHA(base)
+            let (sumsStatus, sums) = try fetchRaw("\(base)/SHA256SUMS")
+            guard sumsStatus == 200 else { throw LauncherError("HTTP \(sumsStatus) for SHA256SUMS") }
+            try checkReleaseSignature(base, version: latest, sums: sums, enforcing: true)
+            let sha = try expectedSHA(String(decoding: sums, as: UTF8.self))
             guard let zipURL = URL(string: "\(base)/\(Self.asset)") else { throw LauncherError("bad update URL") }
             let zip = work.appendingPathComponent(Self.asset)
             try Net.download(zipURL, to: zip, sha256: sha)
@@ -303,8 +311,58 @@ final class LauncherUpdater {
         return version
     }
 
-    private func expectedSHA(_ base: String) throws -> String {
-        let sums = try fetchText("\(base)/SHA256SUMS")
+    private var releaseRatchet: URL { paths.root.appendingPathComponent(SPQ_RELEASE_RATCHET_FILE) }
+    private var releaseRatcheted: Bool { FileManager.default.fileExists(atPath: releaseRatchet.path) }
+
+    /// The release's hybrid signature (pq/stella_pq.h) on top of the Apple signature check. Once one
+    /// verifies here this install records it; from then on (enforcing) a release without a valid one is
+    /// refused, and before that a release that doesn't publish one is left to the Apple check alone.
+    private func checkReleaseSignature(_ base: String, version: Int, sums: Data, enforcing: Bool) throws {
+        guard let key = Data(base64Encoded: Deployment.releasePublicKey) else {
+            if !Deployment.releasePublicKey.isEmpty { throw LauncherError("the pinned release key is malformed") }
+            return
+        }
+        let (status, body) = try fetchRaw("\(base)/\(SPQ_RELEASE_SIGNATURE_FILE)")
+        if status == 404 || status == 410 {
+            if enforcing && releaseRatcheted {
+                throw LauncherError("\(version) has no post-quantum signature, which every release must have here now")
+            }
+            return
+        }
+        guard status == 200 else {
+            if enforcing { throw LauncherError("HTTP \(status) for \(SPQ_RELEASE_SIGNATURE_FILE)") }
+            return
+        }
+        let text = String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let signature = Data(base64Encoded: text) ?? Data()
+        let valid = key.withUnsafeBytes { k in
+            sums.withUnsafeBytes { s in
+                signature.withUnsafeBytes { g in
+                    spq_release_verify(k.bindMemory(to: UInt8.self).baseAddress, k.count, version, s.baseAddress, s.count,
+                                       g.bindMemory(to: UInt8.self).baseAddress, g.count) == 1
+                }
+            }
+        }
+        guard valid else {
+            if enforcing { throw LauncherError("\(SPQ_RELEASE_SIGNATURE_FILE) does not verify against the pinned key") }
+            log("update: \(SPQ_RELEASE_SIGNATURE_FILE) does not verify against the pinned key")
+            return
+        }
+        if !releaseRatcheted {
+            try? Data("\(SPQ_RELEASE_ALG)\n".utf8).write(to: releaseRatchet, options: .atomic)
+            log("update: \(version) carries a valid post-quantum signature; releases without one are refused from now on")
+        }
+    }
+
+    private func fetchRaw(_ address: String) throws -> (Int, Data) {
+        guard let url = URL(string: address) else { throw LauncherError("bad URL \(address)") }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try Net.fetch(request)
+        return (response.statusCode, data)
+    }
+
+    private func expectedSHA(_ sums: String) throws -> String {
         for line in sums.split(whereSeparator: \.isNewline) {
             let fields = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
             guard fields.count == 2 else { continue }

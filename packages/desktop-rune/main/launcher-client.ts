@@ -6,9 +6,12 @@ import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { fstatSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
+import { hybridVerify } from "@stella/contracts/pq-hybrid";
 
 export const LAUNCHER_RELAUNCH_EXIT_CODE = 75;
 const SIGNED_NOTES_REF = "stella-signed";
+const HYBRID_NOTES_REF = "stella-signed-hybrid";
+const HYBRID_TREE_LABEL = "stella-launcher-tree";
 const SIGN_TIMEOUT_MS = 30_000;
 
 type PendingSign = {
@@ -254,14 +257,31 @@ export const assertHeadSigned = async (cwd: string): Promise<void> => {
   if (!encodedKey) {
     throw new Error("The launcher did not provide its signing key.");
   }
-  const [tree, note] = await Promise.all([
+  const treeKey = process.env.STELLA_LAUNCHER_TREE_KEY?.trim();
+  const ratcheted = process.env.STELLA_LAUNCHER_TREE_RATCHET === "1";
+  const [tree, note, hybridNote] = await Promise.all([
     git(cwd, ["rev-parse", "HEAD^{tree}"]),
     gitRaw(cwd, ["notes", "--ref", SIGNED_NOTES_REF, "show", "HEAD"]),
+    treeKey ? gitRaw(cwd, ["notes", "--ref", HYBRID_NOTES_REF, "show", "HEAD"]) : null,
   ]);
   const unsigned = new Error(
     "This version of Stella was changed outside of Stella's updates, so Stella won't build on it.",
   );
-  if (note.code !== 0) throw unsigned;
+  const message = Buffer.from(`stella-tree-v1\n${tree}\n`);
+  if (
+    treeKey &&
+    hybridNote?.code === 0 &&
+    hybridVerify(
+      "p256+mldsa44",
+      Buffer.from(treeKey, "base64"),
+      HYBRID_TREE_LABEL,
+      message,
+      Buffer.from(hybridNote.stdout.trim(), "base64"),
+    )
+  ) {
+    return;
+  }
+  if (ratcheted || note.code !== 0) throw unsigned;
   let key: ReturnType<typeof createPublicKey>;
   if (cachedSigningKey && cachedSigningKey.encoded === encodedKey) {
     key = cachedSigningKey.key;
@@ -275,7 +295,7 @@ export const assertHeadSigned = async (cwd: string): Promise<void> => {
   }
   const valid = verifySignature(
     "sha256",
-    Buffer.from(`stella-tree-v1\n${tree}\n`),
+    message,
     key,
     Buffer.from(note.stdout.trim(), "base64"),
   );

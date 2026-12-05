@@ -696,6 +696,7 @@ final class Launcher {
             throw OutsideChangesFound(changes: changes)
         }
         log("verify: HEAD signed and clean")
+        if !LauncherTrial.pending { signer.ratchet(git: git, app: paths.app) }
         do { try healReturnedVersion(git: git, signer: signer) } catch { log("heal: \(error)") }
         takePublishedEngineVersion(git: git, signer: signer)
         let rune = engineRequested
@@ -1203,6 +1204,12 @@ final class Launcher {
             for (key, value) in Install.plannedGit(paths: paths, baseEnv: [:]).runtimeEnv { env[key] = value }
         }
         if let signer { env["STELLA_LAUNCHER_PUBKEY"] = signer.publicKeySPKIBase64 }
+        env.removeValue(forKey: "STELLA_LAUNCHER_TREE_KEY")
+        env.removeValue(forKey: "STELLA_LAUNCHER_TREE_RATCHET")
+        if let signer, let git {
+            if let treeKey = signer.treePublicKey(git: git) { env["STELLA_LAUNCHER_TREE_KEY"] = treeKey }
+            if signer.treeRatcheted(git: git) { env["STELLA_LAUNCHER_TREE_RATCHET"] = "1" }
+        }
         if bundleStage {
             env["STELLA_APP_HYDRATION"] = paths.hydrationFile.path
             env["GIT_CEILING_DIRECTORIES"] = paths.root.path

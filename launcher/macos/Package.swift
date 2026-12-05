@@ -8,6 +8,7 @@ let package = Package(
         .target(
             name: "LauncherUI",
             path: "Sources/LauncherUI",
+            exclude: ["pq/mldsa-native"],
             publicHeadersPath: "include"
         ),
         .executableTarget(

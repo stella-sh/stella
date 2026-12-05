@@ -18,6 +18,9 @@ fi
 if [ -n "${STELLA_RELEASES_URL:-}" ]; then
   /usr/libexec/PlistBuddy -c "Add :StellaReleasesURL string ${STELLA_RELEASES_URL%/}" "$app/Contents/Info.plist"
 fi
+if [ -n "${STELLA_LAUNCHER_RELEASE_PUBLIC_KEY:-}" ]; then
+  /usr/libexec/PlistBuddy -c "Add :StellaLauncherReleasePublicKey string $STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" "$app/Contents/Info.plist"
+fi
 if [ -n "${STELLA_APPLE_TEAM_ID:-}" ]; then
   /usr/libexec/PlistBuddy -c "Add :StellaAppleTeamID string $STELLA_APPLE_TEAM_ID" "$app/Contents/Info.plist"
 fi

@@ -88,6 +88,7 @@ enum Deployment {
     static let releasesURL = value("StellaReleasesURL", "https://dl.stella.sh")
     static let appleTeamID = value("StellaAppleTeamID", "7UVYHQ763X")
     static let published = value("StellaLauncherPublished", "0") == "1"
+    static let releasePublicKey = value("StellaLauncherReleasePublicKey", "")
 }
 
 enum Pins {
