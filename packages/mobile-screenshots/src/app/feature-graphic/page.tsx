@@ -4,7 +4,6 @@ import { StoreAura } from "@/components/StoreAura";
 import "../store.css";
 import "./feature-graphic.css";
 
-/** Google Play feature graphic, 1024 x 500. */
 export default function FeatureGraphic() {
   const Assistant = SCENES.assistant;
   return (

@@ -12,7 +12,6 @@ export function Icon({ name, size = 22, color = "currentColor", stroke = 2, fill
   );
 }
 
-/** Screen sizes in points, matching the layouts the app actually uses on each device. */
 export const FRAMES = {
   iphone: { w: 402, h: 874, bezel: 11, radius: 56, tablet: false, ios: true },
   android: { w: 412, h: 892, bezel: 10, radius: 34, tablet: false, ios: false },
@@ -43,7 +42,6 @@ export function StatusBar({ frame, light = false, locked = false }: { frame: Fra
 
 export function DeviceFrame({ frame, scale = 1, style, screen, over, light, locked, darkHome, className = "" }: {
   frame: Frame; scale?: number; style?: CSSProperties; screen: ReactNode;
-  /** Layers that leave the screen and float in front of the hardware, in screen points. */
   over?: ReactNode; light?: boolean; locked?: boolean; darkHome?: boolean; className?: string;
 }) {
   const spec = FRAMES[frame];

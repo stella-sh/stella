@@ -1,14 +1,4 @@
 #!/bin/bash
-# Builds stella-desktop_<version>_<arch>.deb around a released Linux launcher, for
-# Ubuntu, Debian, Mint, Pop!_OS and the rest: opened from the browser's
-# downloads it installs in the App Center (or Software), which also installs
-# what Stella's engine needs (WebKitGTK 4.1 and the rest), so no terminal.
-#
-#   packaging/deb/build-deb.sh <launcher binary> <launcher version> <x64|arm64> <out.deb>
-#
-# Same layout as the AUR package (packaging/aur): the launcher can't update
-# /usr, so the wrapper runs the per-user copy it keeps updated once that is as
-# new. Plain ar and tar, so it builds anywhere, dpkg or not.
 set -euo pipefail
 
 [ $# -eq 4 ] || { echo "usage: $0 <launcher binary> <launcher version> <x64|arm64> <out.deb>" >&2; exit 64; }
@@ -35,9 +25,6 @@ install -Dm644 "$repo/packages/desktop/build/icon.png" "$root/usr/share/pixmaps/
 install -Dm644 "$repo/LICENSE" "$root/usr/share/doc/stella-desktop/copyright"
 
 installed_kb="$(du -sk "$root" | cut -f1)"
-# The newest glibc the launcher links against, or the engine's floor if that's newer (the engine
-# comes later, from the app bundle, built on Ubuntu 22.04 by packages/desktop-rune/engine/linux-build): an
-# older system refuses the package instead of installing a Stella that can't start.
 glibc="$(grep -ao 'GLIBC_[0-9][0-9.]*' "$binary" | sed 's/^GLIBC_//' | sort -uV | tail -1)"
 [ -n "$glibc" ] || { echo "$binary names no glibc version" >&2; exit 1; }
 glibc="$(printf '%s\n%s\n' "$glibc" "$(cat "$repo/packages/desktop-rune/engine/linux-build/glibc-floor")" | sort -V | tail -1)"

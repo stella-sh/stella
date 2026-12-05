@@ -32,9 +32,6 @@ const accountEmail = () => {
   return email;
 };
 
-// Re-minting the session sets the account's plan, so keep the run's own plan
-// (a Free run stays Free); STELLA_VERIFY_PLAN overrides, default pro, and
-// STELLA_VERIFY_PLAN=keep leaves the account's plan and usage as they are.
 const accountPlan = () => {
   if (process.env.STELLA_VERIFY_PLAN?.trim() === "keep") return {};
   const plan = process.env.STELLA_VERIFY_PLAN?.trim() || (process.env.STELLA_VERIFY_ACCOUNT_EMAIL ? "" : runAccount().plan) || "pro";
@@ -74,7 +71,6 @@ if (mode === "call") {
   });
   console.log(JSON.stringify(await response.json(), null, 2));
 } else if (mode === "history-query") {
-  // What the model's code-tool `history.search` / `history.read` gets for this conversation.
   const response = await fetch(`${backend}/conversations/${encodeURIComponent(name)}/history/query`, {
     method: "POST",
     headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json" },

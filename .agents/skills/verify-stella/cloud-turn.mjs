@@ -143,8 +143,6 @@ const startedBody = await started.json().catch(() => null);
 console.log(JSON.stringify({ ownerId, email, conversationId, status: started.status, response: startedBody }));
 if (!started.ok) process.exit(1);
 
-// The pi socket is always open: a run that ends without an answer (a failed model call) writes
-// nothing to /history, so its run_end is what ends the wait. `--watch-pi` also prints its frames.
 let pi;
 {
   const { emptyPiChat, reducePiChat, piMessageText, piUserHidden, piTerminalNotice } = await import("../../../packages/contracts/pi-chat.ts");
@@ -215,7 +213,6 @@ while (Date.now() < deadline) {
     break;
   }
   if (pi.ended && !pi.state.running && !waitReport) {
-    // Ended with no answer in /history: say how it ended instead of waiting out --wait.
     const failed = pi.state.entries.filter((entry) => entry.kind === "pi.assistant").at(-1)?.model?.at(-1);
     const terminal = failed ? pi.piTerminalNotice(failed) : undefined;
     console.log(

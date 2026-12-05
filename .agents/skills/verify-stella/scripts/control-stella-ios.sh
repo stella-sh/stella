@@ -11,7 +11,6 @@ mac_repo="${STELLA_IOS_MAC_REPO:-$repo_root}"
 mac_path="$HOME/.bun/bin:$system_path"
 sim_profile_source="$skill_dir/scripts/ios-sim-profile.json"
 max_booted="${STELLA_IOS_MAX_BOOTED:-4}"
-# The Rune phone app's development build (packages/mobile-rune/scripts/build-ios.sh on rune/mobile-p2p).
 rune_bundle_id="${STELLA_IOS_BUNDLE_ID:-com.stella.rune.dev}"
 
 usage() {
@@ -213,9 +212,6 @@ REMOTE
       shift
     done
     mkdir -p "$run_dir"
-    # Every simulator this helper boots is slimmed with simslim first (see
-    # features/ios.md, "Slim simulators"): the repo profile plus any --except
-    # categories, or stock with --stock.
     slim_profile=""
     if [[ "$sim_stock" != "1" ]]; then
       slim_profile="$run_dir/ios-sim-profile.json"
@@ -247,7 +243,6 @@ fi
 if /usr/bin/xcrun simctl list devices booted | /usr/bin/grep -Fq "$udid"; then
   started=0
   if test -n "$profile"; then
-    # Never reboot a device that is already up: it may be another run.
     if simslim verify "$udid" --profile "$profile" >/dev/null 2>&1; then
       slim="$(/usr/bin/sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$profile")"
     else
@@ -258,8 +253,6 @@ if /usr/bin/xcrun simctl list devices booted | /usr/bin/grep -Fq "$udid"; then
     slim=unchanged
   fi
 else
-  # Agents boot stock-named devices (iPhone …, iPad …); custom-named ones
-  # (for example the Muse devices) belong to the user and do not count.
   booted="$(/usr/bin/xcrun simctl list devices booted | /usr/bin/grep -E '\(Booted\)' | /usr/bin/sed -E 's/^ *//' || true)"
   count="$(printf '%s\n' "$booted" | /usr/bin/grep -cE '^(iPhone|iPad)' || true)"
   if test "$count" -ge "$max_booted"; then
@@ -271,13 +264,9 @@ else
     exit 3
   fi
   if test -n "$profile"; then
-    # Writes the profile launchd disable overrides while the device is off
-    # (no-op when they already match), so its first boot starts none of them.
     simslim on "$udid" --profile "$profile" --preserve-boot-state >&2
     slim="$(/usr/bin/sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$profile")"
   else
-    # --stock: clear any slim overrides (no-op on a stock device). The next
-    # ordinary boot through this helper slims it again.
     if command -v simslim >/dev/null; then
       simslim off "$udid" --preserve-boot-state >&2
     fi
@@ -326,7 +315,6 @@ REMOTE
       printf 'No one-time token minted.\n' >&2
       exit 2
     }
-    # The app reads STELLA_OTT from its launch environment (js/boot-dom.ts) and drops it after signing in.
     run_zsh "$bundle_id" "$(target_udid)" "$ott" <<'REMOTE'
 set -eu
 /usr/bin/xcrun simctl get_app_container "$2" "$1" >/dev/null 2>&1 || {
@@ -336,8 +324,6 @@ set -eu
 /usr/bin/xcrun simctl terminate "$2" "$1" >/dev/null 2>&1 || true
 SIMCTL_CHILD_STELLA_OTT="$3" /usr/bin/xcrun simctl launch "$2" "$1" >/dev/null
 REMOTE
-    # The app redeems the token after launch (dev builds only), so this reports the launch, not the sign-in:
-    # confirm the account in the app (screen) or in its log (logs) before relying on it.
     printf '%s' "$minted" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(`launched_with_token=yes\nsigned_in=unverified\nemail=${p.email}\nowner_id=${p.ownerId}\nplan=${p.plan}\n`)'
     ;;
   info)
@@ -531,7 +517,6 @@ REMOTE
 set -eu
 {
   /usr/bin/xcrun simctl spawn "$1" log show --last 5m --style compact --predicate 'process == "StellaRune"' | /usr/bin/tail -n 200
-  # The app's own log (engine reports and the JS app log) is Documents/engine.log in its data container.
   data="$(/usr/bin/xcrun simctl get_app_container "$1" "$2" data 2>/dev/null || true)"
   if test -n "$data" && test -f "$data/Documents/engine.log"; then
     printf -- '--- %s Documents/engine.log ---\n' "$2"

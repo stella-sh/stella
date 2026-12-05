@@ -67,13 +67,11 @@ const bail = (message) => {
   fail(message);
 };
 
-// A keyring's data folder must not resolve inside the real home: checked before anything starts.
 const probe = flag("--keyring") && keyringDaemonRefusal({ ...env, DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(runtime, "bus")}` });
 if (probe) bail(`refusing --keyring: ${probe}. Pass a --root outside ${realHome} (the default is a new folder in ${tempBase}).`);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Own session bus. No service folders: nothing is activated on demand, so a test sees only what it starts.
 const socket = path.join(runtime, "bus");
 const conf = path.join(root, "dbus.conf");
 writeFileSync(conf, `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
