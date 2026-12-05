@@ -1001,15 +1001,12 @@ const purgeTrashEntry = (ctx: OwnerContext, id: string, now: number): boolean =>
     return true;
   });
 
-/**
- * Schedules the purge for the next entry due. From inside the purge job itself the job's own row
- * still exists (and is removed when it returns), so `armJob` would skip; `replace` schedules anew.
- */
-const armTrashPurge = (ctx: OwnerContext, replace = false): void => {
-  const next = ctx.db.one<{ at: number | null }>("SELECT MIN(purge_at) AS at FROM drive_trash_entries")?.at;
-  if (typeof next !== "number") return;
-  if (replace) ctx.jobs.schedule(DRIVE_TRASH_JOB, Math.max(next, ctx.now + 1_000), null, { id: DRIVE_TRASH_JOB });
-  else armJob(ctx, DRIVE_TRASH_JOB, next);
+const nextTrashPurgeAt = (ctx: OwnerContext): number | null =>
+  ctx.db.one<{ at: number | null }>("SELECT MIN(purge_at) AS at FROM drive_trash_entries")?.at ?? null;
+
+const armTrashPurge = (ctx: OwnerContext): void => {
+  const next = nextTrashPurgeAt(ctx);
+  if (next !== null) armJob(ctx, DRIVE_TRASH_JOB, next);
 };
 
 const capTrash = (ctx: OwnerContext, now: number): void => {
@@ -1035,10 +1032,9 @@ const runTrashPurge = (ctx: OwnerContext): void => {
     TRASH_PURGE_PER_RUN,
   );
   for (const row of due) purgeTrashEntry(ctx, row.id, now);
-  if (due.length === TRASH_PURGE_PER_RUN) {
-    ctx.jobs.schedule(DRIVE_TRASH_JOB, now + CLEANUP_CONTINUE_MS, null, { id: DRIVE_TRASH_JOB });
-  } else {
-    armTrashPurge(ctx, true);
+  const next = due.length === TRASH_PURGE_PER_RUN ? now + CLEANUP_CONTINUE_MS : nextTrashPurgeAt(ctx);
+  if (next !== null) {
+    ctx.jobs.schedule(DRIVE_TRASH_JOB, Math.max(next, now + 1_000), null, { id: DRIVE_TRASH_JOB });
   }
 };
 
@@ -1093,7 +1089,6 @@ const runTransferExpiry = (ctx: OwnerContext): void => {
     )?.at;
     if (typeof oldest === "number") next = Math.min(next ?? Infinity, oldest + DRIVE_TRANSFER_RETENTION_MS);
   }
-  // From inside its own run the job's row still exists, so armJob would skip: schedule anew.
   if (next !== null) {
     ctx.jobs.schedule(DRIVE_TRANSFERS_JOB, Math.max(next, now + CLEANUP_CONTINUE_MS), null, { id: DRIVE_TRANSFERS_JOB });
   }
