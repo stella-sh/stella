@@ -4006,9 +4006,6 @@
         "settingsTitle": "規則與設定",
         "yours": "你的規則",
         "hint": "告訴 Stella 什麼重要、什麼不重要，她會作為規則保存在這裡。",
-        "wake": "立即通知你",
-        "act": "Stella 立即處理",
-        "ignore": "不顯示在此頁面",
         "remove": "移除規則：{rule}",
         "removeConfirmTitle": "要移除這條規則嗎？",
         "removeConfirmBody": "Stella 將不再遵循「{rule}」。"
@@ -4030,14 +4027,6 @@
       "hideDetails": "隱藏詳細資訊",
       "onIt": "處理中…",
       "working": "Stella 正在處理。",
-      "ignored": {
-        "eyebrow": "已過濾",
-        "count": {
-          "other": "已忽略 {count} 封郵件"
-        },
-        "short": "已忽略 · {count}",
-        "hint": "如果希望這些寄件者的郵件下次出現在此頁面，請在聊天中告訴 Stella。"
-      },
       "inboxes": {
         "title": "收件匣",
         "reading": "讀取中",

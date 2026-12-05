@@ -4116,9 +4116,6 @@
         "settingsTitle": "Reglas y ajustes",
         "yours": "Tus reglas",
         "hint": "Dile a Stella qué importa y qué no, y lo guardará aquí como regla.",
-        "wake": "Te avisa enseguida",
-        "act": "Stella actúa enseguida",
-        "ignore": "No aparece en esta página",
         "remove": "Quitar la regla: {rule}",
         "removeConfirmTitle": "¿Quitar esta regla?",
         "removeConfirmBody": "Stella deja de seguir «{rule}»."
@@ -4140,16 +4137,6 @@
       "hideDetails": "Ocultar detalles",
       "onIt": "En ello…",
       "working": "Stella se está encargando.",
-      "ignored": {
-        "eyebrow": "Descartados",
-        "count": {
-          "many": "{count} correos ignorados",
-          "one": "{count} correo ignorado",
-          "other": "{count} correos ignorados"
-        },
-        "short": "Ignorados · {count}",
-        "hint": "Dile a Stella en el chat si algo de estos remitentes debe aparecer aquí la próxima vez."
-      },
       "inboxes": {
         "title": "Bandejas de entrada",
         "reading": "Leyendo",

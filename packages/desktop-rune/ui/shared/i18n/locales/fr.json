@@ -4116,9 +4116,6 @@
         "settingsTitle": "Règles et réglages",
         "yours": "Vos règles",
         "hint": "Dites à Stella ce qui compte et ce qui ne compte pas : elle le garde ici sous forme de règle.",
-        "wake": "Vous prévient tout de suite",
-        "act": "Stella agit tout de suite",
-        "ignore": "N'apparaît pas sur cette page",
         "remove": "Retirer la règle : {rule}",
         "removeConfirmTitle": "Supprimer cette règle ?",
         "removeConfirmBody": "Stella cesse de suivre « {rule} »."
@@ -4140,16 +4137,6 @@
       "hideDetails": "Masquer les détails",
       "onIt": "En cours…",
       "working": "Stella s'en occupe.",
-      "ignored": {
-        "eyebrow": "Écartés",
-        "count": {
-          "many": "{count} e-mails ignorés",
-          "one": "{count} e-mail ignoré",
-          "other": "{count} e-mails ignorés"
-        },
-        "short": "Ignorés · {count}",
-        "hint": "Dites à Stella dans le chat si un e-mail de ces expéditeurs doit apparaître ici la prochaine fois."
-      },
       "inboxes": {
         "title": "Boîtes mail",
         "reading": "Lecture active",

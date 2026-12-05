@@ -4006,9 +4006,6 @@
         "settingsTitle": "Quy tắc và cài đặt",
         "yours": "Quy tắc của bạn",
         "hint": "Cho Stella biết điều gì quan trọng và điều gì không, Stella sẽ lưu lại ở đây thành quy tắc.",
-        "wake": "Báo bạn ngay",
-        "act": "Stella xử lý ngay",
-        "ignore": "Không đưa vào trang này",
         "remove": "Xóa quy tắc: {rule}",
         "removeConfirmTitle": "Gỡ quy tắc này?",
         "removeConfirmBody": "Stella sẽ ngừng làm theo “{rule}”."
@@ -4030,14 +4027,6 @@
       "hideDetails": "Ẩn chi tiết",
       "onIt": "Đang làm…",
       "working": "Stella đang xử lý.",
-      "ignored": {
-        "eyebrow": "Đã lọc bỏ",
-        "count": {
-          "other": "Đã bỏ qua {count} email"
-        },
-        "short": "Đã bỏ qua · {count}",
-        "hint": "Hãy nói với Stella trong cuộc trò chuyện nếu lần sau email từ những người gửi này cần có mặt ở đây."
-      },
       "inboxes": {
         "title": "Hộp thư",
         "reading": "Đang đọc",

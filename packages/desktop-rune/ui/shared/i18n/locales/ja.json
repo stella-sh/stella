@@ -4006,9 +4006,6 @@
         "settingsTitle": "ルールと設定",
         "yours": "あなたのルール",
         "hint": "大切なこととそうでないことを Stella に伝えると、ここにルールとして残ります。",
-        "wake": "すぐに知らせます",
-        "act": "Stella がすぐに対応します",
-        "ignore": "このページには表示しません",
         "remove": "ルールを削除: {rule}",
         "removeConfirmTitle": "このルールを削除しますか？",
         "removeConfirmBody": "Stella は「{rule}」に従わなくなります。"
@@ -4030,14 +4027,6 @@
       "hideDetails": "詳細を隠す",
       "onIt": "対応中…",
       "working": "Stella が対応しています。",
-      "ignored": {
-        "eyebrow": "除外",
-        "count": {
-          "other": "除外したメール {count}件"
-        },
-        "short": "除外 · {count}",
-        "hint": "これらの送信者のメールを次回このページに表示したい場合は、チャットで Stella に伝えてください。"
-      },
       "inboxes": {
         "title": "受信トレイ",
         "reading": "確認対象",

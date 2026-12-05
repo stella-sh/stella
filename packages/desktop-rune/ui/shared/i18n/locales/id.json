@@ -4006,9 +4006,6 @@
         "settingsTitle": "Aturan & pengaturan",
         "yours": "Aturan Anda",
         "hint": "Beri tahu Stella apa yang penting dan apa yang tidak, lalu ia menyimpannya di sini sebagai aturan.",
-        "wake": "Langsung mengabari",
-        "act": "Stella langsung bertindak",
-        "ignore": "Tidak masuk halaman ini",
         "remove": "Hapus aturan: {rule}",
         "removeConfirmTitle": "Hapus aturan ini?",
         "removeConfirmBody": "Stella berhenti mengikuti “{rule}”."
@@ -4030,14 +4027,6 @@
       "hideDetails": "Sembunyikan detail",
       "onIt": "Dikerjakan…",
       "working": "Stella sedang mengerjakannya.",
-      "ignored": {
-        "eyebrow": "Disaring",
-        "count": {
-          "other": "{count} email diabaikan"
-        },
-        "short": "Diabaikan · {count}",
-        "hint": "Beri tahu Stella di chat jika sesuatu dari pengirim ini perlu masuk halaman ini lain kali."
-      },
       "inboxes": {
         "title": "Kotak masuk",
         "reading": "Dibaca",

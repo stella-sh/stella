@@ -4006,9 +4006,6 @@
         "settingsTitle": "กฎและการตั้งค่า",
         "yours": "กฎของคุณ",
         "hint": "บอก Stella ว่าอะไรสำคัญและอะไรไม่สำคัญ แล้ว Stella จะเก็บไว้ที่นี่เป็นกฎ",
-        "wake": "บอกคุณทันที",
-        "act": "Stella ลงมือทันที",
-        "ignore": "ไม่แสดงในหน้านี้",
         "remove": "ลบกฎ: {rule}",
         "removeConfirmTitle": "นำกฎนี้ออกไหม",
         "removeConfirmBody": "Stella จะหยุดทำตาม “{rule}”"
@@ -4030,14 +4027,6 @@
       "hideDetails": "ซ่อนรายละเอียด",
       "onIt": "กำลังทำ…",
       "working": "Stella กำลังจัดการอยู่",
-      "ignored": {
-        "eyebrow": "กรองออก",
-        "count": {
-          "other": "ไม่แสดงอีเมล {count} ฉบับ"
-        },
-        "short": "ไม่แสดง · {count}",
-        "hint": "บอก Stella ในแชทหากครั้งหน้าอยากให้อีเมลจากผู้ส่งเหล่านี้แสดงในหน้านี้"
-      },
       "inboxes": {
         "title": "กล่องจดหมาย",
         "reading": "กำลังอ่าน",

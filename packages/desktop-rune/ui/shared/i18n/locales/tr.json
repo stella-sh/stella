@@ -4062,9 +4062,6 @@
         "settingsTitle": "Kurallar ve ayarlar",
         "yours": "Kurallarınız",
         "hint": "Stella'ya neyin önemli olup neyin olmadığını söyleyin, burada kural olarak saklasın.",
-        "wake": "Hemen haber verir",
-        "act": "Stella hemen harekete geçer",
-        "ignore": "Bu sayfada yer almaz",
         "remove": "Kuralı kaldır: {rule}",
         "removeConfirmTitle": "Bu kural kaldırılsın mı?",
         "removeConfirmBody": "Stella artık “{rule}” kuralını uygulamaz."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Ayrıntıları gizle",
       "onIt": "Yapılıyor…",
       "working": "Stella ilgileniyor.",
-      "ignored": {
-        "eyebrow": "Elenenler",
-        "count": {
-          "one": "{count} e-posta yok sayıldı",
-          "other": "{count} e-posta yok sayıldı"
-        },
-        "short": "Yok sayılan · {count}",
-        "hint": "Bu gönderenlerden gelenlerin bir dahaki sefere bu sayfada görünmesini isterseniz sohbette Stella'ya söyleyin."
-      },
       "inboxes": {
         "title": "Gelen kutuları",
         "reading": "Okunuyor",

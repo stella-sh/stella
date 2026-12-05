@@ -1,19 +1,13 @@
+import { EMAIL_PUSH_KIND, type EmailCalls, type EmailPageState, type EmailPushData } from "@stella/contracts/backend/email";
 import {
-  EMAIL_PUSH_KIND,
-  type EmailCalls,
-  type EmailPageState,
-  type EmailPushData,
-  type EmailRule,
-  type EmailRuleKind,
-} from "@stella/contracts/backend/email";
-import {
-  applyEmailPageUpdate,
+  cleanEmailText,
   describeEmailPage,
-  EMAIL_PAGE_SECTIONS,
+  EMAIL_PAGE_LIMITS,
+  emailNoteLines,
   readEmailPage,
+  writeEmailPage,
   type EmailPage,
   type EmailPageItem,
-  type EmailPageUpdate,
 } from "@stella/contracts/email-page";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import { GoogleApiError, gmailFetcher, type Fetcher } from "../../integrations/google.js";
@@ -135,7 +129,7 @@ const THREAD_TEXT_CHARS = 14_000;
 const MESSAGE_TEXT_CHARS = 5_000;
 const SEARCH_PER_ACCOUNT = 15;
 const SEARCH_SHOWN = 25;
-const RULES_MAX = 60;
+const NOTE_ASKED = "note";
 
 const CAPS = {
   free: { perDay: 40, usdPerMonth: 0.01 },
@@ -564,6 +558,19 @@ export const EMAIL_SWEEP_INDEXES_MIGRATION = {
   ],
 };
 
+export const EMAIL_NOTE_MIGRATION = {
+  id: "email.15-rules-into-note",
+  statements: [
+    `UPDATE email_state SET note = TRIM(note || CASE WHEN TRIM(note) = '' THEN '' ELSE char(10) END || (
+       SELECT group_concat(line, char(10)) FROM (
+         SELECT '- ' || text || ' (' || CASE action WHEN 'ignore' THEN 'leave it off the page' WHEN 'act' THEN 'do it at once'
+           ELSE 'tell me at once' END || ': ' || match_text || ')' AS line
+           FROM email_rules ORDER BY created_at)))
+     WHERE id = 1 AND EXISTS (SELECT 1 FROM email_rules)`,
+    "DELETE FROM email_rules",
+  ],
+};
+
 type StateRow = {
   enabled: number;
   note: string;
@@ -621,16 +628,6 @@ type MailRow = {
   gate_attempts: number;
   gate_next_at: number | null;
   wake_id: string | null;
-};
-
-type RuleRow = {
-  rule_id: string;
-  text: string;
-  match_text: string;
-  action: string;
-  created_at: number;
-  fired_count: number;
-  last_fired_at: number | null;
 };
 
 type LiveAccount = { email: string; get: () => Promise<Fetcher> };
@@ -909,36 +906,16 @@ const accessOf = (ctx: OwnerContext, snapshot: OwnerSnapshot): SorterAccess => (
     : {}),
 });
 
-const rulesOf = (db: OwnerDbReader): RuleRow[] =>
-  db.all<RuleRow>(
-    "SELECT rule_id, text, match_text, action, created_at, fired_count, last_fired_at FROM email_rules ORDER BY created_at",
-  );
+const noteOf = (db: OwnerDbReader): string => stateOf(db)?.note?.trim() ?? "";
 
-const kindOf = (action: string): EmailRuleKind => (action === "act" ? "act" : action === "ignore" ? "ignore" : "wake");
+const noteText = (db: OwnerDbReader): string => {
+  const note = noteOf(db);
+  return note ? `The user's email note, in their words:\n${note}` : "The user's email note is empty.";
+};
 
-const toRule = (row: RuleRow): EmailRule => ({
-  ruleId: row.rule_id,
-  text: row.text,
-  when: row.match_text,
-  kind: kindOf(row.action),
-  createdAt: row.created_at,
-  firedCount: row.fired_count,
-  ...(row.last_fired_at !== null ? { lastFiredAt: row.last_fired_at } : {}),
-});
-
-const ruleId = (): string => `r${crypto.randomUUID().replace(/-/gu, "").slice(0, 10)}`;
-
-const rulesText = (db: OwnerDbReader): string => {
-  const rules = rulesOf(db).map(toRule);
-  const note = stateOf(db)?.note?.trim() ?? "";
-  return [
-    note ? `What matters to the user, in their words: ${note}` : "",
-    rules.length > 0
-      ? `The user's email rules:\n${rules.map((rule) => `- ${rule.ruleId} (${rule.kind}): "${rule.text}" — about: ${rule.when}`).join("\n")}`
-      : "The user has no email rules yet.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+const setNote = (ctx: OwnerContext, raw: unknown): void => {
+  ensureState(ctx);
+  ctx.db.run("UPDATE email_state SET note = ?, updated_at = ? WHERE id = 1", cleanEmailText(raw, EMAIL_PAGE_LIMITS.note), ctx.now);
 };
 
 const wroteTo = (db: OwnerDbReader, address: string): number =>
@@ -956,13 +933,12 @@ const notePeople = (ctx: OwnerContext, mail: GmailMail): void => {
 };
 
 type GateOutcome =
-  | { state: "done"; urgentP: number; ruleId?: string }
+  | { state: "done"; urgentP: number; asked: boolean }
   | { state: "off" | "skipped" | "capped" | "denied" | "retry" | "busy" };
 
 const estimatedTokens = (input: WakeInput): number =>
   Math.ceil(
-    (input.note.length + input.from.length + input.to.length + input.cc.length + input.subject.length + Math.min(input.text.length, 1_200)) / 4 +
-      input.rules.reduce((sum, rule) => sum + rule.when.length / 4 + 8, 0),
+    (input.note.length + input.from.length + input.to.length + input.cc.length + input.subject.length + Math.min(input.text.length, 1_200)) / 4,
   ) + 400;
 
 const gateOne = async (
@@ -985,9 +961,8 @@ const gateOne = async (
   ) {
     return { state: "busy" };
   }
-  const wakeRules = rulesOf(ctx.db).filter((rule) => kindOf(rule.action) !== "ignore");
   const input: WakeInput = {
-    note: stateOf(ctx.db)?.note ?? "",
+    note: noteOf(ctx.db),
     account,
     from: mail.from,
     to: mail.to,
@@ -997,7 +972,6 @@ const gateOne = async (
     text: mail.text,
     bulk: mail.bulk,
     wroteToSender: wroteTo(ctx.db, mail.fromAddress),
-    rules: wakeRules.map((rule) => ({ ruleId: rule.rule_id, when: rule.match_text })),
   };
   const estimate = estimatedTokens(input);
   if (gateCapped(ctx, planOf(ctx, snapshot), zone, claimedAt, estimate)) return { state: "capped" };
@@ -1020,7 +994,7 @@ const gateOne = async (
   try {
     const verdict = await checkWake(accessOf(ctx, snapshot), input);
     inputTokens = verdict.inputTokens;
-    return { state: "done", urgentP: verdict.urgentP, ...(verdict.ruleId ? { ruleId: verdict.ruleId } : {}) };
+    return { state: "done", urgentP: verdict.urgentP, asked: verdict.asked };
   } catch (error) {
     if (error instanceof DecisionRefused) return { state: "denied" };
     log("gate_failed", { message: errorText(error) });
@@ -1030,8 +1004,8 @@ const gateOne = async (
   }
 };
 
-const wantsWake = (gate: GateOutcome): gate is { state: "done"; urgentP: number; ruleId?: string } =>
-  gate.state === "done" && (gate.ruleId !== undefined || gate.urgentP >= WAKE_THRESHOLD);
+const wantsWake = (gate: GateOutcome): gate is { state: "done"; urgentP: number; asked: boolean } =>
+  gate.state === "done" && (gate.asked || gate.urgentP >= WAKE_THRESHOLD);
 
 type TurnOutcome =
   | { kind: "started" }
@@ -1176,12 +1150,11 @@ const openWake = (ctx: OwnerContext, plan: "free" | "paid", zone: string): WakeR
   );
   if (rows.length === 0) return null;
   const ids = rows.map((row) => row.mail_id);
-  const rules = new Map(rulesOf(ctx.db).map((rule) => [rule.rule_id, rule] as const));
-  const ruleIds = [...new Set(rows.flatMap((row) => (row.rule_id && rules.has(row.rule_id) ? [row.rule_id] : [])))];
+  const asked = rows.some((row) => row.rule_id !== null);
   const { day, hour } = localParts(ctx.now, zone);
   const state = stateOf(ctx.db);
   const today = state?.wake_day === day ? (state.wakes_today ?? 0) : 0;
-  const quiet = ruleIds.length === 0 && (hour >= QUIET_FROM_HOUR || hour < QUIET_UNTIL_HOUR);
+  const quiet = !asked && (hour >= QUIET_FROM_HOUR || hour < QUIET_UNTIL_HOUR);
   if (quiet || today >= WAKES_PER_DAY[plan]) {
     eachIdBatch(ids, (batch) => ctx.db.run(`UPDATE email_mail SET woke = 3 WHERE woke = 1 AND mail_id IN ${ID_LIST_SQL}`, batch));
     log("wake_held", { owner: ctx.ownerId.slice(0, 12), count: rows.length });
@@ -1192,7 +1165,7 @@ const openWake = (ctx: OwnerContext, plan: "free" | "paid", zone: string): WakeR
   const batch: WakeRow = {
     wake_id: wakeId,
     client_msg_id: `email-wake:${wakeId}`,
-    rule_ids: JSON.stringify(ruleIds),
+    rule_ids: JSON.stringify(asked ? [NOTE_ASKED] : []),
     wake_day: day,
     attempts: 0,
     next_at: ctx.now,
@@ -1255,18 +1228,15 @@ const runWake = async (ctx: OwnerContext): Promise<void> => {
     scheduleWakeIfWaiting(ctx, ctx.now + WAKE_DEBOUNCE_MS);
     return;
   }
-  const rules = new Map(rulesOf(ctx.db).map((rule) => [rule.rule_id, rule] as const));
-  const matched = idList(batch.rule_ids).flatMap((id) => (rules.get(id) ? [rules.get(id)!] : []));
+  const asked = idList(batch.rule_ids).length > 0;
   if (batch.prompt === null || batch.conversation_id === null) {
     const about = rows
       .slice(0, 5)
       .map((row) => `${row.from_name || row.from_address}, "${row.subject}" (${row.account})`)
       .join("; ");
-    const ruleLines = [...new Set(matched.map((rule) => rule.action === "act" ? `Their instruction: "${rule.text}"` : `They asked to hear about it at once ("${rule.text}"): if it matches, mark its page item urgent so it reaches their phone.`))];
     const prompt = [
-      `Email that may not wait: ${rows.length === 1 ? "an email" : `${rows.length} emails`} just arrived that ${matched.length > 0 ? "match the user's email rules" : "the gate thinks shouldn't wait for your next read"}: ${about}.`,
-      ...ruleLines,
-      "Read the new mail with the email tool's inbox and decide.",
+      `Email that may not wait: ${rows.length === 1 ? "an email" : `${rows.length} emails`} just arrived that ${asked ? "the user's email note asks to hear about or handle at once" : "the gate thinks shouldn't wait for your next read"}: ${about}.`,
+      "Read the new mail with the email tool's inbox and decide, following their note.",
     ].join("\n");
     const destination = await resolveDestination(ctx).catch(() => undefined);
     hold(ctx, fence);
@@ -1313,9 +1283,6 @@ const runWake = async (ctx: OwnerContext): Promise<void> => {
   if (!current || current.client_msg_id !== batch.client_msg_id) return;
   if (outcome.kind === "started") {
     ctx.db.run("UPDATE email_mail SET woke = 2, wake_id = NULL WHERE wake_id = ?", batch.wake_id);
-    for (const rule of matched) {
-      ctx.db.run("UPDATE email_rules SET fired_count = fired_count + 1, last_fired_at = ? WHERE rule_id = ?", ctx.now, rule.rule_id);
-    }
     ctx.db.run("DELETE FROM email_wakes WHERE wake_id = ?", batch.wake_id);
     scheduleWakeIfWaiting(ctx, ctx.now + WAKE_DEBOUNCE_MS);
     log("woke", { owner: ctx.ownerId.slice(0, 12), count: rows.length, attempts: current.attempts + 1 });
@@ -1393,7 +1360,7 @@ const insertMail = (ctx: OwnerContext, account: string, mail: GmailMail, directi
     mail.receivedAt,
     ctx.now,
     verdict?.urgentP ?? null,
-    verdict?.ruleId ?? null,
+    verdict?.asked ? NOTE_ASKED : null,
     direction === "in" && gate && wantsWake(gate) ? 1 : 0,
     direction === "in" ? (gate?.state ?? null) : null,
     retry ? 1 : 0,
@@ -1797,7 +1764,7 @@ const runGateRetry = async (ctx: OwnerContext): Promise<void> => {
        WHERE mail_id = ? AND gate = 'retry'`,
       gate.state,
       verdict?.urgentP ?? null,
-      verdict?.ruleId ?? null,
+      verdict?.asked ? NOTE_ASKED : null,
       wantsWake(gate) ? 1 : 0,
       row.mail_id,
     );
@@ -2218,7 +2185,7 @@ const runPushRetry = async (ctx: OwnerContext): Promise<void> => {
   if (next && holds(ctx.db, fence)) ctx.jobs.schedule(PUSH_JOB, Math.max(next, Date.now() + 1_000), {}, { id: PUSH_JOB });
 };
 
-const pageState = (ctx: Reader): EmailPageState => {
+const pageState = (ctx: Reader) => {
   const state = stateOf(ctx.db);
   const on = state?.enabled === 1;
   const accounts = ctx.db.all<{ email: string }>("SELECT email FROM email_accounts ORDER BY created_at").map((row) => row.email);
@@ -2226,16 +2193,40 @@ const pageState = (ctx: Reader): EmailPageState => {
   const google = fake.length > 0 ? [] : stellaGoogleAccounts(ctx.db, "gmail");
   const gmailConnected =
     fake.length > 0 ? fake : google.filter((account) => account.connected).map((account) => account.email ?? account.label);
-  return {
+  const note = state?.note?.trim() ?? "";
+  const view: EmailPageState = {
     enabled: on,
     accounts,
     page: readPage(ctx.db, ctx.now),
+    note,
     unread: on ? unreadIncoming(ctx.db) : 0,
     ...(on && state?.next_read_at ? { nextReadAt: state.next_read_at } : {}),
     gmailConnected,
     needsReconnect: gmailConnected.length === 0 && (google.length > 0 || composioGmailOnly(ctx.db)),
-    rules: rulesOf(ctx.db).map(toRule),
   };
+  return { ...view, page: { ...view.page, ...LEGACY_PAGE_FIELDS }, rules: legacyRules(note) };
+};
+
+/** Installed desktops and phones from before the note read `rules` and `page.ignored`, and remove rules by id. */
+const LEGACY_PAGE_FIELDS = { ignored: { count: 0 } };
+
+const legacyRules = (note: string) =>
+  emailNoteLines(note).map((line, index) => ({ ruleId: `n${index}`, text: line, when: line, createdAt: 0, firedCount: 0 }));
+
+const legacyRulesAction = (ctx: OwnerContext, args: ToolArgs): string => {
+  const op = text(args, "op", 16);
+  const lines = emailNoteLines(noteOf(ctx.db));
+  if (op === "add") {
+    const words = text(args, "text", 500);
+    const when = text(args, "when", 400);
+    if (words) setNote(ctx, [...lines, when ? `${words} (${when})` : words].join("\n"));
+  } else if (op === "remove") {
+    const index = /^n(\d+)$/u.exec(text(args, "rule", 64))?.[1];
+    if (index !== undefined) setNote(ctx, lines.filter((_line, at) => at !== Number(index)).join("\n"));
+  } else if (op === "note") {
+    setNote(ctx, args.note);
+  }
+  return noteText(ctx.db);
 };
 
 type ToolArgs = Record<string, unknown>;
@@ -2281,11 +2272,10 @@ const toYou = (row: MailRow): string => {
   return "not addressed to you";
 };
 
-const inbox = (ctx: OwnerContext, zone: string, full = false): string => {
+const inbox = (ctx: OwnerContext, zone: string): string => {
   const rows = unreadRows(ctx.db);
   const incoming = rows.filter((row) => row.direction === "in");
   const sent = rows.filter((row) => row.direction === "out");
-  const rules = new Map(rulesOf(ctx.db).map((rule) => [rule.rule_id, rule] as const));
   const multi = new Set(rows.map((row) => row.account)).size > 1 || ctx.db.all("SELECT email FROM email_accounts").length > 1;
   const page = readPage(ctx.db, ctx.now);
   const since = page.readAt;
@@ -2329,7 +2319,7 @@ const inbox = (ctx: OwnerContext, zone: string, full = false): string => {
       latest.bulk === 1 ? "mailing list" : "",
       wroteTo(ctx.db, latest.from_address) > 0 ? "a person they write to" : "",
       latest.woke ? "flagged as not able to wait" : "",
-      latest.rule_id && rules.get(latest.rule_id) ? `matches rule ${latest.rule_id}` : "",
+      latest.rule_id ? "their note asks for this at once" : "",
     ].filter(Boolean);
     const files = attachmentsOf(latest);
     blocks.push({
@@ -2353,13 +2343,7 @@ const inbox = (ctx: OwnerContext, zone: string, full = false): string => {
       lines.push(`- ${clock(row.received_at, zone, true)} to ${row.to_line.slice(0, 160)} · "${row.subject}" · account ${row.account} · thread ${row.thread_id}`);
     }
   }
-  const standing = pageAndRules(ctx.db, page);
-  if (full || standing.digest !== toldDigest(ctx.db)) {
-    lines.push("", standing.text);
-    tellDigest(ctx, standing.digest);
-  } else {
-    lines.push("", `The Email page and the user's email rules are as at your last read (${pageCounts(page)}); email \`page\` with nothing to change shows them.`);
-  }
+  lines.push("", noteText(ctx.db), "", describeEmailPage(page, false), "(`page` with nothing given shows each item in full.)");
   const readAt = Date.now();
   const ids = [...shown.flatMap((block) => block.ids), ...sentShown.map((row) => row.mail_id)];
   eachIdBatch(ids, (batch) => ctx.db.run(`UPDATE email_mail SET read_at = ? WHERE read_at IS NULL AND mail_id IN ${ID_LIST_SQL}`, readAt, batch));
@@ -2367,24 +2351,6 @@ const inbox = (ctx: OwnerContext, zone: string, full = false): string => {
   markPageRead(ctx, readAt);
   return lines.join("\n");
 };
-
-const pageAndRules = (db: OwnerDbReader, page: EmailPage): { text: string; digest: string } => {
-  const text = `${rulesText(db)}\n\n${describeEmailPage(page)}`;
-  let hash = 0xcbf29ce484222325n;
-  for (let index = 0; index < text.length; index += 1) hash = ((hash ^ BigInt(text.charCodeAt(index))) * 0x100000001b3n) & 0xffffffffffffffffn;
-  return { text, digest: `${text.length}:${hash.toString(16)}` };
-};
-
-const toldDigest = (db: OwnerDbReader): string | null =>
-  db.one<{ told_digest: string | null }>("SELECT told_digest FROM email_state WHERE id = 1")?.told_digest ?? null;
-
-const tellDigest = (ctx: OwnerContext, digest: string): void => {
-  ctx.db.run("UPDATE email_state SET told_digest = ? WHERE id = 1", digest);
-};
-
-const pageCounts = (page: EmailPage): string =>
-  EMAIL_PAGE_SECTIONS.map((section) => `${page.items.filter((item) => item.section === section).length} ${section}`).join(", ") +
-  `, ${page.ignored.count} ignored`;
 
 const readThreadText = async (ctx: OwnerContext, zone: string, args: ToolArgs): Promise<string> => {
   const thread = text(args, "thread", 128);
@@ -2970,9 +2936,10 @@ const sharesAccount = (a: string[] | null, b: string[] | null): boolean =>
 const referenced = (page: EmailPage, account: string, draftId: string): boolean =>
   draftRefs(page).some((ref) => ref.draftId === draftId && sharesAccount(ref.accounts, [account]));
 
-const reattachDrafts = (ctx: OwnerContext, before: EmailPage, update: EmailPageUpdate): string[] => {
+const reattachDrafts = (ctx: OwnerContext, before: EmailPage, items: unknown[]): string[] => {
   const problems: string[] = [];
-  for (const raw of update.items ?? []) {
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") continue;
     const record = raw as Record<string, unknown>;
     const draftId = typeof record.draftId === "string" ? record.draftId.trim() : "";
     if (!draftId) continue;
@@ -3147,21 +3114,16 @@ const pushLine = (states: PushState[]): string => {
 };
 
 const updatePage = async (ctx: OwnerContext, fence: Fence, args: ToolArgs): Promise<string> => {
-  if (!Array.isArray(args.items) && !Array.isArray(args.remove) && !(args.ignored && typeof args.ignored === "object")) {
-    const standing = pageAndRules(ctx.db, readPage(ctx.db, ctx.now));
-    tellDigest(ctx, standing.digest);
-    return standing.text;
-  }
+  const items = Array.isArray(args.items) ? args.items.map((item) => (item && typeof item === "object" ? { ...item } : item)) : null;
+  const remove = Array.isArray(args.remove) ? args.remove : null;
+  const noted = "note" in args;
+  if (noted) setNote(ctx, args.note);
+  if (!items && !remove) return noted ? `Saved. ${noteText(ctx.db)}` : `${noteText(ctx.db)}\n\n${describeEmailPage(readPage(ctx.db, ctx.now), true)}`;
   const live = (await liveAccounts(ctx).catch(() => [] as LiveAccount[])).map((account) => account.email);
   hold(ctx, fence);
-  const update: EmailPageUpdate = {
-    ...(Array.isArray(args.items) ? { items: (args.items as EmailPageUpdate["items"])!.map((item) => ({ ...item })) } : {}),
-    ...(Array.isArray(args.remove) ? { remove: (args.remove as unknown[]).filter((id): id is string => typeof id === "string") } : {}),
-    ...(args.ignored && typeof args.ignored === "object" ? { ignored: args.ignored as EmailPageUpdate["ignored"] } : {}),
-  };
-  const before = readPage(ctx.db, ctx.now);
-  const draftProblems = reattachDrafts(ctx, before, update);
-  const { page, problems, newlyUrgent } = applyEmailPageUpdate(before, update, ctx.now);
+  const current = readPage(ctx.db, ctx.now);
+  const draftProblems = items ? reattachDrafts(ctx, current, items) : [];
+  const { page, problems, newlyUrgent } = writeEmailPage(current, { ...(items ? { items } : {}), ...(remove ? { remove } : {}) }, ctx.now);
   for (const item of page.items) {
     const times = (item.threads ?? []).map(
       (thread) =>
@@ -3176,8 +3138,7 @@ const updatePage = async (ctx: OwnerContext, fence: Fence, args: ToolArgs): Prom
   }
   writePage(ctx, page);
   const pushes = newlyUrgent.map((item) => queueUrgentPush(ctx, item));
-  queueDraftCleanup(ctx, before, page, live);
-  tellDigest(ctx, pageAndRules(ctx.db, page).digest);
+  queueDraftCleanup(ctx, current, page, live);
   await runDraftCleanup(ctx);
   const states: PushState[] = [];
   for (const pushId of pushes) {
@@ -3190,44 +3151,12 @@ const updatePage = async (ctx: OwnerContext, fence: Fence, args: ToolArgs): Prom
     );
   }
   const needs = page.items.filter((item) => item.section === "needs_you").length;
-  return [`Updated the Email page: ${needs} need${needs === 1 ? "s" : ""} the user.${pushLine(states)}`, ...draftProblems, ...problems].join("\n");
-};
-
-const ruleAction = (ctx: OwnerContext, args: ToolArgs): string => {
-  ensureState(ctx);
-  const op = text(args, "op", 16) || "list";
-  if (op === "add") {
-    const words = text(args, "text", 500);
-    const when = text(args, "when", 400);
-    const kind = text(args, "kind", 16);
-    if (!words || !when || !["wake", "act", "ignore"].includes(kind)) {
-      throw new RpcError("BAD_REQUEST", "Adding a rule needs text (their words), when (which emails) and kind (wake, act or ignore).");
-    }
-    if ((ctx.db.one<{ count: number }>("SELECT COUNT(*) AS count FROM email_rules")?.count ?? 0) >= RULES_MAX) {
-      throw new RpcError("CONFLICT", `There are already ${RULES_MAX} email rules; remove one first.`);
-    }
-    const id = ruleId();
-    ctx.db.run(
-      "INSERT INTO email_rules (rule_id, text, match_text, action, created_at) VALUES (?, ?, ?, ?, ?)",
-      id,
-      words,
-      when,
-      kind,
-      ctx.now,
-    );
-    return `Saved rule ${id}.\n${rulesText(ctx.db)}`;
-  }
-  if (op === "remove") {
-    const id = text(args, "rule", 64);
-    ctx.db.run("DELETE FROM email_rules WHERE rule_id = ?", id);
-    return `Removed rule ${id}.\n${rulesText(ctx.db)}`;
-  }
-  if (op === "note") {
-    const note = text(args, "note", 800).replace(/\s+/gu, " ");
-    ctx.db.run("UPDATE email_state SET note = ?, updated_at = ? WHERE id = 1", note, ctx.now);
-    return rulesText(ctx.db);
-  }
-  return rulesText(ctx.db);
+  return [
+    `Updated the Email page: ${needs} need${needs === 1 ? "s" : ""} the user.${pushLine(states)}`,
+    ...draftProblems,
+    ...problems,
+    ...(noted ? [noteText(ctx.db)] : []),
+  ].join("\n");
 };
 
 const emailTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: string }> => {
@@ -3235,7 +3164,7 @@ const emailTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: strin
   const action = text(args, "action", 32);
   const snapshot = await ctx.host.snapshot();
   const zone = zoneOf(ctx, snapshot);
-  if (action === "rules") return { text: ruleAction(ctx, args) };
+  if (action === "rules") return { text: legacyRulesAction(ctx, args) };
   if (action === "search") return { text: await searchText(ctx, zone, args) };
   if (action === "read") return { text: await readThreadText(ctx, zone, args) };
   if (action === "draft") return { text: await draftReply(ctx, args) };
@@ -3255,7 +3184,7 @@ const emailTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: strin
         log("sync_failed", { owner: ctx.ownerId.slice(0, 12), message: errorText(error) });
       });
       hold(ctx, fence);
-      return { text: inbox(ctx, zone, args.full === true) };
+      return { text: inbox(ctx, zone) };
     }
     if (action === "page") return { text: await updatePage(ctx, fence, args) };
   } catch (error) {
@@ -3266,7 +3195,7 @@ const emailTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: strin
     await setEnabled(ctx, { enabled: false });
     return { text: "Email is off: Stella no longer reads the mail on her own, and the page is cleared." };
   }
-  throw new RpcError("BAD_REQUEST", "action must be inbox, read, search, draft, send, archive, page, rules or off.");
+  throw new RpcError("BAD_REQUEST", "action must be inbox, read, search, draft, send, archive, page or off.");
 };
 
 const OWN_JOBS = [TICK_JOB, READ_JOB, WAKE_JOB, GATE_JOB, PUSH_JOB, DRAFTS_JOB, ...RETIRED_JOBS];
@@ -3337,6 +3266,7 @@ export const emailDomain = {
     EMAIL_SEND_APPROVAL_MIGRATION,
     EMAIL_WRITE_FENCES_MIGRATION,
     EMAIL_SWEEP_INDEXES_MIGRATION,
+    EMAIL_NOTE_MIGRATION,
   ],
   calls: {
     "email.setEnabled": {

@@ -4170,9 +4170,6 @@
         "settingsTitle": "Pravidla a nastavení",
         "yours": "Vaše pravidla",
         "hint": "Řekněte Stelle, co je důležité a co ne, a ona si to tu uloží jako pravidlo.",
-        "wake": "Dá vědět hned",
-        "act": "Stella hned jedná",
-        "ignore": "Na této stránce se nezobrazí",
         "remove": "Odebrat pravidlo: {rule}",
         "removeConfirmTitle": "Odebrat toto pravidlo?",
         "removeConfirmBody": "Stella přestane dodržovat „{rule}“."
@@ -4194,17 +4191,6 @@
       "hideDetails": "Skrýt podrobnosti",
       "onIt": "Pracuje se…",
       "working": "Stella na tom pracuje.",
-      "ignored": {
-        "eyebrow": "Odfiltrováno",
-        "count": {
-          "few": "{count} ignorované e-maily",
-          "many": "{count} ignorovaného e-mailu",
-          "one": "{count} ignorovaný e-mail",
-          "other": "{count} ignorovaných e-mailů"
-        },
-        "short": "Ignorováno · {count}",
-        "hint": "Pokud se má příště něco od těchto odesílatelů na této stránce objevit, řekněte to Stelle v chatu."
-      },
       "inboxes": {
         "title": "Schránky",
         "reading": "Čte se",

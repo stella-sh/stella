@@ -4116,9 +4116,6 @@
         "settingsTitle": "Regras e ajustes",
         "yours": "Suas regras",
         "hint": "Diga à Stella o que importa e o que não importa, e ela guarda aqui como regra.",
-        "wake": "Avisa você na hora",
-        "act": "A Stella age na hora",
-        "ignore": "Fica fora desta página",
         "remove": "Remover a regra: {rule}",
         "removeConfirmTitle": "Remover esta regra?",
         "removeConfirmBody": "A Stella deixa de seguir “{rule}”."
@@ -4140,16 +4137,6 @@
       "hideDetails": "Ocultar detalhes",
       "onIt": "Cuidando disso…",
       "working": "A Stella está cuidando disso.",
-      "ignored": {
-        "eyebrow": "Filtrados",
-        "count": {
-          "many": "{count} e-mails ignorados",
-          "one": "{count} e-mail ignorado",
-          "other": "{count} e-mails ignorados"
-        },
-        "short": "Ignorados · {count}",
-        "hint": "Diga à Stella no chat se algo destes remetentes deve aparecer aqui da próxima vez."
-      },
       "inboxes": {
         "title": "Caixas de entrada",
         "reading": "Em leitura",

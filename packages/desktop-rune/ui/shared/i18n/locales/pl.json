@@ -4170,9 +4170,6 @@
         "settingsTitle": "Reguły i ustawienia",
         "yours": "Twoje reguły",
         "hint": "Powiedz Stelli, co jest ważne, a co nie, a zapisze to tutaj jako regułę.",
-        "wake": "Daje znać od razu",
-        "act": "Stella działa od razu",
-        "ignore": "Nie trafia na tę stronę",
         "remove": "Usuń regułę: {rule}",
         "removeConfirmTitle": "Usunąć tę regułę?",
         "removeConfirmBody": "Stella przestanie stosować „{rule}”."
@@ -4194,17 +4191,6 @@
       "hideDetails": "Ukryj szczegóły",
       "onIt": "W toku…",
       "working": "Stella się tym zajmuje.",
-      "ignored": {
-        "eyebrow": "Odfiltrowane",
-        "count": {
-          "few": "{count} pominięte e-maile",
-          "many": "{count} pominiętych e-maili",
-          "one": "{count} pominięty e-mail",
-          "other": "{count} pominiętego e-maila"
-        },
-        "short": "Pominięte · {count}",
-        "hint": "Powiedz Stelli na czacie, jeśli coś od tych nadawców ma następnym razem trafić na tę stronę."
-      },
       "inboxes": {
         "title": "Skrzynki",
         "reading": "Czytana",

@@ -4062,9 +4062,6 @@
         "settingsTitle": "Rules & settings",
         "yours": "Your rules",
         "hint": "Tell Stella what matters and what doesn't, and she keeps it here as a rule.",
-        "wake": "Tells you at once",
-        "act": "Stella acts at once",
-        "ignore": "Left off this page",
         "remove": "Remove rule {rule}",
         "removeConfirmTitle": "Remove this rule?",
         "removeConfirmBody": "Stella stops following “{rule}”."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Hide details",
       "onIt": "On it…",
       "working": "Stella's on it.",
-      "ignored": {
-        "eyebrow": "Filtered out",
-        "count": {
-          "one": "Ignored {count} email",
-          "other": "Ignored {count} emails"
-        },
-        "short": "Ignored · {count}",
-        "hint": "Tell Stella in chat if anything from these senders should reach this page next time."
-      },
       "inboxes": {
         "title": "Inboxes",
         "reading": "Reading",

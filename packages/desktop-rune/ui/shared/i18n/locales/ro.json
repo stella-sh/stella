@@ -4116,9 +4116,6 @@
         "settingsTitle": "Reguli și setări",
         "yours": "Regulile tale",
         "hint": "Spune-i Stellei ce contează și ce nu, iar ea păstrează totul aici ca regulă.",
-        "wake": "Te anunță imediat",
-        "act": "Stella acționează imediat",
-        "ignore": "Nu apare pe această pagină",
         "remove": "Elimină regula: {rule}",
         "removeConfirmTitle": "Elimini această regulă?",
         "removeConfirmBody": "Stella nu mai urmează „{rule}”."
@@ -4140,16 +4137,6 @@
       "hideDetails": "Ascunde detaliile",
       "onIt": "În lucru…",
       "working": "Stella se ocupă.",
-      "ignored": {
-        "eyebrow": "Filtrate",
-        "count": {
-          "few": "{count} e-mailuri ignorate",
-          "one": "{count} e-mail ignorat",
-          "other": "{count} de e-mailuri ignorate"
-        },
-        "short": "Ignorate · {count}",
-        "hint": "Spune-i Stellei în chat dacă ceva de la acești expeditori ar trebui să apară aici data viitoare."
-      },
       "inboxes": {
         "title": "Căsuțe de e-mail",
         "reading": "Se citește",

@@ -4062,9 +4062,6 @@
         "settingsTitle": "Regeln & Einstellungen",
         "yours": "Deine Regeln",
         "hint": "Sag Stella, was wichtig ist und was nicht, und sie hält es hier als Regel fest.",
-        "wake": "Sagt dir sofort Bescheid",
-        "act": "Stella handelt sofort",
-        "ignore": "Erscheint nicht auf dieser Seite",
         "remove": "Regel entfernen: {rule}",
         "removeConfirmTitle": "Diese Regel entfernen?",
         "removeConfirmBody": "Stella befolgt „{rule}“ nicht mehr."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Details ausblenden",
       "onIt": "In Arbeit…",
       "working": "Stella kümmert sich darum.",
-      "ignored": {
-        "eyebrow": "Aussortiert",
-        "count": {
-          "one": "{count} ignorierte E-Mail",
-          "other": "{count} ignorierte E-Mails"
-        },
-        "short": "Ignoriert · {count}",
-        "hint": "Sag Stella im Chat Bescheid, wenn etwas von diesen Absendern beim nächsten Mal hier erscheinen soll."
-      },
       "inboxes": {
         "title": "Postfächer",
         "reading": "Wird gelesen",

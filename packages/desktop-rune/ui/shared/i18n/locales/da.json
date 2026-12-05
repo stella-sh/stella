@@ -4062,9 +4062,6 @@
         "settingsTitle": "Regler og indstillinger",
         "yours": "Dine regler",
         "hint": "Fortæl Stella, hvad der er vigtigt, og hvad der ikke er, så gemmer hun det her som en regel.",
-        "wake": "Siger til med det samme",
-        "act": "Stella handler med det samme",
-        "ignore": "Vises ikke på denne side",
         "remove": "Fjern reglen: {rule}",
         "removeConfirmTitle": "Fjern denne regel?",
         "removeConfirmBody": "Stella holder op med at følge “{rule}”."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Skjul detaljer",
       "onIt": "I gang…",
       "working": "Stella er i gang med det.",
-      "ignored": {
-        "eyebrow": "Sorteret fra",
-        "count": {
-          "one": "{count} ignoreret e-mail",
-          "other": "{count} ignorerede e-mails"
-        },
-        "short": "Ignoreret · {count}",
-        "hint": "Sig til Stella i chatten, hvis noget fra disse afsendere skal med på siden næste gang."
-      },
       "inboxes": {
         "title": "Indbakker",
         "reading": "Læses",

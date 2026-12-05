@@ -4062,9 +4062,6 @@
         "settingsTitle": "Regler och inställningar",
         "yours": "Dina regler",
         "hint": "Berätta för Stella vad som är viktigt och inte, så sparar hon det här som en regel.",
-        "wake": "Säger till direkt",
-        "act": "Stella agerar direkt",
-        "ignore": "Visas inte på den här sidan",
         "remove": "Ta bort regeln: {rule}",
         "removeConfirmTitle": "Ta bort den här regeln?",
         "removeConfirmBody": "Stella slutar följa ”{rule}”."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Dölj detaljer",
       "onIt": "På gång…",
       "working": "Stella tar hand om det.",
-      "ignored": {
-        "eyebrow": "Bortsorterat",
-        "count": {
-          "one": "{count} ignorerat mejl",
-          "other": "{count} ignorerade mejl"
-        },
-        "short": "Ignorerat · {count}",
-        "hint": "Säg till Stella i chatten om något från de här avsändarna ska visas här nästa gång."
-      },
       "inboxes": {
         "title": "Inkorgar",
         "reading": "Läses",

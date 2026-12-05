@@ -1,4 +1,5 @@
 export const EMAIL_PAGE_CANVAS = "email";
+export const EMAIL_PAGE_CHECK_ACTION = "check";
 
 export type EmailPageSection = "needs_you" | "handled" | "waiting";
 export const EMAIL_PAGE_SECTIONS: readonly EmailPageSection[] = ["needs_you", "handled", "waiting"];
@@ -11,26 +12,18 @@ export type EmailPageItem = {
   title: string;
   gist: string;
   detail?: string;
+  action?: string;
   draft?: string;
   draftId?: string;
-  action?: string;
   from?: string;
-  count?: number;
   threads?: EmailPageThread[];
   urgent?: boolean;
   at: number;
   mailAt?: number;
 };
 
-export type EmailPageIgnored = {
-  count: number;
-  gist?: string;
-  senders?: { name: string; count: number }[];
-};
-
 export type EmailPage = {
   items: EmailPageItem[];
-  ignored: EmailPageIgnored;
   readAt?: number;
   updatedAt: number;
 };
@@ -39,123 +32,108 @@ export type EmailPageView = {
   enabled: boolean;
   accounts: string[];
   page: EmailPage;
+  note: string;
   unread: number;
   nextReadAt?: number;
 };
 
-export const emptyEmailPage = (now: number): EmailPage => ({ items: [], ignored: { count: 0 }, updatedAt: now });
+export const emptyEmailPage = (now: number): EmailPage => ({ items: [], updatedAt: now });
 
 export const EMAIL_PAGE_LIMITS = {
   items: 40,
-  title: 140,
-  gist: 600,
-  detail: 4_000,
-  draft: 10_000,
   action: 32,
-  from: 160,
   threads: 12,
-  senders: 12,
+  note: 3_000,
 } as const;
+
+const TEXT_FIELDS = {
+  title: { max: 140, multiline: false },
+  gist: { max: 600, multiline: true },
+  detail: { max: 4_000, multiline: true },
+  draft: { max: 10_000, multiline: true },
+  draftId: { max: 128, multiline: false },
+  from: { max: 160, multiline: false },
+  action: { max: 200, multiline: false },
+} as const;
+
+type TextField = keyof typeof TEXT_FIELDS;
 
 const ITEM_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/u;
 
-const line = (value: unknown, max: number): string =>
-  typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, max) : "";
-const block = (value: unknown, max: number): string =>
+const cleanLine = (value: string, max: number): string =>
+  value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, max);
+
+export const cleanEmailText = (value: unknown, max: number): string =>
   typeof value === "string" ? value.replace(/\r\n?/gu, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/gu, "").trim().slice(0, max) : "";
 
-export type EmailPageItemUpdate = { id: string } & Partial<Record<keyof Omit<EmailPageItem, "id" | "at" | "mailAt">, unknown>>;
-
-export type EmailPageUpdate = {
-  items?: EmailPageItemUpdate[];
-  remove?: string[];
-  ignored?: { count?: unknown; gist?: unknown; senders?: unknown } | null;
-  readAt?: number;
-};
-
-const threadsOf = (value: unknown): EmailPageThread[] | undefined => {
-  if (!Array.isArray(value)) return undefined;
+const threadsOf = (value: unknown): EmailPageThread[] => {
+  if (!Array.isArray(value)) return [];
   const out: EmailPageThread[] = [];
   for (const entry of value) {
-    const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
-    const account = line(record?.account, 320).toLowerCase();
-    const thread = line(record?.thread, 128);
+    const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    const account = typeof record.account === "string" ? cleanLine(record.account, 320).toLowerCase() : "";
+    const thread = typeof record.thread === "string" ? cleanLine(record.thread, 128) : "";
     if (account && /^[A-Za-z0-9_-]+$/u.test(thread)) out.push({ account, thread });
     if (out.length >= EMAIL_PAGE_LIMITS.threads) break;
   }
   return out;
 };
 
-export const applyEmailPageUpdate = (
+/**
+ * Items are upserted by id: a field given replaces the stored one, null or "" clears it, and a field left out keeps
+ * its value. `remove` drops items by id.
+ */
+export const writeEmailPage = (
   page: EmailPage,
-  update: EmailPageUpdate,
+  write: { items?: unknown[]; remove?: unknown[] },
   now: number,
 ): { page: EmailPage; problems: string[]; newlyUrgent: EmailPageItem[] } => {
   const problems: string[] = [];
   const byId = new Map(page.items.map((item) => [item.id, item] as const));
   const newlyUrgent: EmailPageItem[] = [];
-  for (const id of update.remove ?? []) {
-    if (typeof id === "string" && !byId.delete(id)) problems.push(`There is no item ${id} to remove.`);
+  for (const id of write.remove ?? []) {
+    if (typeof id === "string") byId.delete(id);
   }
-  for (const raw of update.items ?? []) {
-    const id = typeof raw?.id === "string" ? raw.id.trim() : "";
+  for (const entry of write.items ?? []) {
+    const raw = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    const id = typeof raw.id === "string" ? raw.id.trim() : "";
     if (!ITEM_ID_RE.test(id)) {
       problems.push(`Item id ${JSON.stringify(id)} must be lowercase letters, digits and '-', up to 48.`);
       continue;
     }
     const before = byId.get(id);
-    const has = (key: string) => Object.prototype.hasOwnProperty.call(raw, key);
-    const section = has("section")
-      ? EMAIL_PAGE_SECTIONS.find((entry) => entry === raw.section)
-      : before?.section;
-    const title = has("title") ? line(raw.title, EMAIL_PAGE_LIMITS.title) : (before?.title ?? "");
-    const gist = has("gist") ? block(raw.gist, EMAIL_PAGE_LIMITS.gist) : (before?.gist ?? "");
-    if (!section || !title || !gist) {
+    const item: Record<string, unknown> = { id, ...before };
+    for (const key of Object.keys(TEXT_FIELDS) as TextField[]) {
+      if (!(key in raw)) continue;
+      const { max, multiline } = TEXT_FIELDS[key];
+      const value = typeof raw[key] === "string" ? (multiline ? cleanEmailText(raw[key], max) : cleanLine(raw[key] as string, max)) : "";
+      if (value) item[key] = value;
+      else delete item[key];
+    }
+    if ("section" in raw) item.section = EMAIL_PAGE_SECTIONS.find((section) => section === raw.section);
+    if ("threads" in raw) {
+      const threads = threadsOf(raw.threads);
+      if (threads.length > 0) item.threads = threads;
+      else delete item.threads;
+    }
+    if ("urgent" in raw) {
+      if (raw.urgent === true) item.urgent = true;
+      else delete item.urgent;
+    }
+    if (!item.section || !item.title || !item.gist) {
       problems.push(`Item ${id} needs a section (needs_you, handled or waiting), a title and a gist.`);
       continue;
     }
-    const pick = <T>(key: keyof EmailPageItem, read: (value: unknown) => T | undefined): T | undefined =>
-      has(key) ? read(raw[key as keyof typeof raw]) : (before?.[key] as T | undefined);
-    const detail = pick("detail", (value) => block(value, EMAIL_PAGE_LIMITS.detail) || undefined);
-    const draft = pick("draft", (value) => block(value, EMAIL_PAGE_LIMITS.draft) || undefined);
-    const draftId = pick("draftId", (value) => line(value, 128) || undefined);
-    const action = pick("action", (value) => {
-      const text = line(value, 200);
-      if (!text || /^(?:none|n\/a|no action(?: needed)?|nothing)\.?$/iu.test(text)) return undefined;
-      if (text.length > EMAIL_PAGE_LIMITS.action) {
-        problems.push(`Item ${id}'s action "${text}" is too long for its button: 2 to 4 words ("Send reply", "Pay it", "Confirm 7:30").`);
-        return undefined;
-      }
-      return text;
-    });
-    const from = pick("from", (value) => line(value, EMAIL_PAGE_LIMITS.from) || undefined);
-    const count = pick("count", (value) =>
-      typeof value === "number" && Number.isFinite(value) && value > 1 ? Math.min(Math.round(value), 100_000) : undefined,
-    );
-    const threads = pick("threads", (value) => {
-      const list = threadsOf(value);
-      return list && list.length > 0 ? list : undefined;
-    });
-    const urgent = section === "needs_you" && pick("urgent", (value) => (value === true ? true : undefined)) === true;
-    const item: EmailPageItem = {
-      id,
-      section,
-      title,
-      gist,
-      ...(detail ? { detail } : {}),
-      ...(draft ? { draft } : {}),
-      ...(draftId ? { draftId } : {}),
-      ...(action ? { action } : {}),
-      ...(from ? { from } : {}),
-      ...(count ? { count } : {}),
-      ...(threads ? { threads } : {}),
-      ...(urgent ? { urgent: true } : {}),
-      ...(before?.mailAt ? { mailAt: before.mailAt } : {}),
-      at: now,
-    };
-    if (urgent && !before?.urgent) newlyUrgent.push(item);
+    if (typeof item.action === "string" && item.action.length > EMAIL_PAGE_LIMITS.action) {
+      problems.push(`Item ${id}'s action "${item.action}" is too long for its button: 2 to 4 words ("Send reply", "Pay it", "Confirm 7:30").`);
+      delete item.action;
+    }
+    if (item.section !== "needs_you") delete item.urgent;
+    item.at = now;
+    const written = item as EmailPageItem;
+    if (written.urgent && !before?.urgent) newlyUrgent.push(written);
     byId.delete(id);
-    byId.set(id, item);
+    byId.set(id, written);
   }
   let items = [...byId.values()];
   if (items.length > EMAIL_PAGE_LIMITS.items) {
@@ -168,30 +146,8 @@ export const applyEmailPageUpdate = (
     problems.push(`The page holds ${EMAIL_PAGE_LIMITS.items} items; the oldest handled and waiting ones were dropped.`);
     items = items.filter((item) => keep.has(item.id));
   }
-  let ignored = page.ignored;
-  if (update.ignored) {
-    const count = typeof update.ignored.count === "number" && update.ignored.count >= 0 ? Math.round(update.ignored.count) : ignored.count;
-    const gist = Object.prototype.hasOwnProperty.call(update.ignored, "gist")
-      ? line(update.ignored.gist, 300) || undefined
-      : ignored.gist;
-    const senders = Array.isArray(update.ignored.senders)
-      ? update.ignored.senders
-          .map((entry) => {
-            const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
-            return { name: line(record.name, 120), count: typeof record.count === "number" ? Math.max(1, Math.round(record.count)) : 1 };
-          })
-          .filter((entry) => entry.name)
-          .slice(0, EMAIL_PAGE_LIMITS.senders)
-      : ignored.senders;
-    ignored = { count, ...(gist ? { gist } : {}), ...(senders && senders.length ? { senders } : {}) };
-  }
   return {
-    page: {
-      items,
-      ignored,
-      ...(update.readAt ? { readAt: update.readAt } : page.readAt ? { readAt: page.readAt } : {}),
-      updatedAt: now,
-    },
+    page: { items, ...(page.readAt ? { readAt: page.readAt } : {}), updatedAt: now },
     problems,
     newlyUrgent,
   };
@@ -208,7 +164,6 @@ export const readEmailPage = (json: string | null | undefined, now: number): Ema
     const parsed = JSON.parse(json) as Partial<EmailPage>;
     return {
       items: Array.isArray(parsed.items) ? parsed.items.filter((item) => stillShown(item, now)) : [],
-      ignored: parsed.ignored && typeof parsed.ignored === "object" ? parsed.ignored : { count: 0 },
       ...(typeof parsed.readAt === "number" ? { readAt: parsed.readAt } : {}),
       updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : now,
     };
@@ -217,8 +172,8 @@ export const readEmailPage = (json: string | null | undefined, now: number): Ema
   }
 };
 
-export const describeEmailPage = (page: EmailPage): string => {
-  if (page.items.length === 0 && page.ignored.count === 0) return "The Email page is empty.";
+export const describeEmailPage = (page: EmailPage, full: boolean): string => {
+  if (page.items.length === 0) return "The Email page is empty.";
   const lines = EMAIL_PAGE_SECTIONS.flatMap((section) => {
     const items = page.items.filter((item) => item.section === section);
     return items.length === 0
@@ -227,19 +182,18 @@ export const describeEmailPage = (page: EmailPage): string => {
           `${section}:`,
           ...items.map(
             (item) =>
-              `- ${item.id}${item.urgent ? " (urgent)" : ""}: ${item.title} — ${item.gist}${item.action ? ` [button: ${item.action}]` : ""}${item.draft ? ` [draft reply${item.draftId ? ` ${item.draftId}` : ""}]` : ""}`,
+              `- ${item.id}${item.urgent ? " (urgent)" : ""}: ${item.title}${full ? ` — ${item.gist}` : ""}${item.action ? ` [button: ${item.action}]` : ""}${item.draftId ? ` [draft ${item.draftId}]` : ""}`,
           ),
         ];
   });
-  return [
-    "The Email page now:",
-    ...lines,
-    `ignored: ${page.ignored.count}${page.ignored.gist ? ` (${page.ignored.gist})` : ""}`,
-  ].join("\n");
+  return ["The Email page:", ...lines].join("\n");
 };
 
-export const EMAIL_PAGE_CHECK_ACTION = "check";
+export const emailNoteLines = (note: string): string[] =>
+  note
+    .split("\n")
+    .map((line) => line.replace(/^\s*[-•*]\s+/u, "").trim())
+    .filter(Boolean);
 
 export const gmailThreadUrl = (thread: EmailPageThread): string =>
   `https://mail.google.com/mail/?authuser=${encodeURIComponent(thread.account)}#all/${encodeURIComponent(thread.thread)}`;
-

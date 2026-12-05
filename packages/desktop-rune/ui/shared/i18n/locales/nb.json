@@ -4062,9 +4062,6 @@
         "settingsTitle": "Regler og innstillinger",
         "yours": "Reglene dine",
         "hint": "Fortell Stella hva som er viktig og ikke, så lagrer hun det her som en regel.",
-        "wake": "Sier fra med en gang",
-        "act": "Stella handler med en gang",
-        "ignore": "Vises ikke på denne siden",
         "remove": "Fjern regelen: {rule}",
         "removeConfirmTitle": "Fjerne denne regelen?",
         "removeConfirmBody": "Stella slutter å følge «{rule}»."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Skjul detaljer",
       "onIt": "I gang…",
       "working": "Stella er i gang med det.",
-      "ignored": {
-        "eyebrow": "Sortert bort",
-        "count": {
-          "one": "{count} ignorert e-post",
-          "other": "{count} ignorerte e-poster"
-        },
-        "short": "Ignorert · {count}",
-        "hint": "Si fra til Stella i chatten hvis noe fra disse avsenderne skal med på siden neste gang."
-      },
       "inboxes": {
         "title": "Innbokser",
         "reading": "Leses",

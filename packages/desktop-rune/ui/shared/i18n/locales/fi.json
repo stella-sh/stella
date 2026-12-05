@@ -4062,9 +4062,6 @@
         "settingsTitle": "Säännöt ja asetukset",
         "yours": "Omat sääntösi",
         "hint": "Kerro Stellalle, mikä on tärkeää ja mikä ei, niin hän pitää sen tässä sääntönä.",
-        "wake": "Kertoo heti",
-        "act": "Stella toimii heti",
-        "ignore": "Ei näy tällä sivulla",
         "remove": "Poista sääntö: {rule}",
         "removeConfirmTitle": "Poistetaanko tämä sääntö?",
         "removeConfirmBody": "Stella lakkaa noudattamasta sääntöä ”{rule}”."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Piilota tiedot",
       "onIt": "Työn alla…",
       "working": "Stella hoitaa asiaa.",
-      "ignored": {
-        "eyebrow": "Suodatettu pois",
-        "count": {
-          "one": "{count} ohitettu sähköposti",
-          "other": "{count} ohitettua sähköpostia"
-        },
-        "short": "Ohitetut · {count}",
-        "hint": "Kerro Stellalle keskustelussa, jos jonkin näiden lähettäjien viestin pitäisi ensi kerralla näkyä tällä sivulla."
-      },
       "inboxes": {
         "title": "Postilaatikot",
         "reading": "Luetaan",

@@ -4062,9 +4062,6 @@
         "settingsTitle": "Regels en instellingen",
         "yours": "Jouw regels",
         "hint": "Vertel Stella wat belangrijk is en wat niet, dan bewaart ze het hier als regel.",
-        "wake": "Laat het je meteen weten",
-        "act": "Stella handelt meteen",
-        "ignore": "Komt niet op deze pagina",
         "remove": "Regel verwijderen: {rule}",
         "removeConfirmTitle": "Deze regel verwijderen?",
         "removeConfirmBody": "Stella volgt “{rule}” niet meer."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Details verbergen",
       "onIt": "Mee bezig…",
       "working": "Stella is ermee bezig.",
-      "ignored": {
-        "eyebrow": "Weggefilterd",
-        "count": {
-          "one": "{count} genegeerde e-mail",
-          "other": "{count} genegeerde e-mails"
-        },
-        "short": "Genegeerd · {count}",
-        "hint": "Laat het Stella in de chat weten als iets van deze afzenders volgende keer wel op deze pagina moet komen."
-      },
       "inboxes": {
         "title": "Postvakken",
         "reading": "Wordt gelezen",

@@ -4006,9 +4006,6 @@
         "settingsTitle": "규칙 및 설정",
         "yours": "내 규칙",
         "hint": "무엇이 중요하고 무엇이 중요하지 않은지 Stella에게 말하면 여기에 규칙으로 저장해요.",
-        "wake": "바로 알려 드려요",
-        "act": "Stella가 바로 처리해요",
-        "ignore": "이 페이지에 표시하지 않아요",
         "remove": "규칙 삭제: {rule}",
         "removeConfirmTitle": "이 규칙을 삭제할까요?",
         "removeConfirmBody": "Stella가 더 이상 “{rule}”을(를) 따르지 않습니다."
@@ -4030,14 +4027,6 @@
       "hideDetails": "자세히 숨기기",
       "onIt": "처리 중…",
       "working": "Stella가 처리하고 있어요.",
-      "ignored": {
-        "eyebrow": "걸러낸 메일",
-        "count": {
-          "other": "제외한 이메일 {count}개"
-        },
-        "short": "제외 · {count}",
-        "hint": "이 발신자의 메일이 다음에 이 페이지에 표시되어야 하면 채팅에서 Stella에게 말해 주세요."
-      },
       "inboxes": {
         "title": "받은편지함",
         "reading": "읽는 중",

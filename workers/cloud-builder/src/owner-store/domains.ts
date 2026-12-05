@@ -124,7 +124,6 @@ const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
       "email_mail",
       "email_page",
       "email_people",
-      "email_rules",
       "email_sends",
       "email_state",
       "email_watches",

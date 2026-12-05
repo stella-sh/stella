@@ -4116,9 +4116,6 @@
         "settingsTitle": "Regole e impostazioni",
         "yours": "Le tue regole",
         "hint": "Di' a Stella cosa conta e cosa no: lo terrà qui come regola.",
-        "wake": "Ti avvisa subito",
-        "act": "Stella agisce subito",
-        "ignore": "Escluse da questa pagina",
         "remove": "Rimuovi la regola: {rule}",
         "removeConfirmTitle": "Rimuovere questa regola?",
         "removeConfirmBody": "Stella smette di seguire “{rule}”."
@@ -4140,16 +4137,6 @@
       "hideDetails": "Nascondi dettagli",
       "onIt": "In corso…",
       "working": "Se ne sta occupando Stella.",
-      "ignored": {
-        "eyebrow": "Escluse",
-        "count": {
-          "many": "{count} email ignorate",
-          "one": "{count} email ignorata",
-          "other": "{count} email ignorate"
-        },
-        "short": "Ignorate · {count}",
-        "hint": "Di' a Stella in chat se la prossima volta qualcosa da questi mittenti deve comparire qui."
-      },
       "inboxes": {
         "title": "Caselle di posta",
         "reading": "In lettura",

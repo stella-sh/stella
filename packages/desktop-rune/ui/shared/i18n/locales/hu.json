@@ -4062,9 +4062,6 @@
         "settingsTitle": "Szabályok és beállítások",
         "yours": "A te szabályaid",
         "hint": "Mondd el Stellának, mi fontos és mi nem, ő pedig szabályként megőrzi itt.",
-        "wake": "Azonnal szól",
-        "act": "Stella azonnal intézkedik",
-        "ignore": "Nem kerül erre az oldalra",
         "remove": "Szabály eltávolítása: {rule}",
         "removeConfirmTitle": "Eltávolítod ezt a szabályt?",
         "removeConfirmBody": "Stella többé nem követi ezt: „{rule}”."
@@ -4086,15 +4083,6 @@
       "hideDetails": "Részletek elrejtése",
       "onIt": "Folyamatban…",
       "working": "Stella már intézi.",
-      "ignored": {
-        "eyebrow": "Kiszűrve",
-        "count": {
-          "one": "{count} mellőzött e-mail",
-          "other": "{count} mellőzött e-mail"
-        },
-        "short": "Mellőzött · {count}",
-        "hint": "Szólj Stellának a csevegésben, ha ezektől a feladóktól valaminek legközelebb meg kell jelennie itt."
-      },
       "inboxes": {
         "title": "Postafiókok",
         "reading": "Olvasás alatt",

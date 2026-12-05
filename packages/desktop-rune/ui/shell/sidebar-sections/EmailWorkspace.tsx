@@ -1,7 +1,7 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { EmailPageState, EmailRuleKind } from "@stella/contracts/backend/email";
+import type { EmailPageState } from "@stella/contracts/backend/email";
 import type { CanvasActionEvent } from "@stella/contracts/canvas-actions";
-import { EMAIL_PAGE_CANVAS, EMAIL_PAGE_CHECK_ACTION, gmailThreadUrl, type EmailPageIgnored, type EmailPageItem, type EmailPageSection } from "@stella/contracts/email-page";
+import { EMAIL_PAGE_CANVAS, EMAIL_PAGE_CHECK_ACTION, emailNoteLines, gmailThreadUrl, type EmailPageItem, type EmailPageSection } from "@stella/contracts/email-page";
 import { backendClient } from "@/platform/backend/backend-client";
 import { getPlatform } from "@/platform/desktop/platform";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -17,12 +17,6 @@ const SECTION_ORDER: readonly { key: EmailPageSection; titleKey: string }[] = [
   { key: "handled", titleKey: "email.workspace.sections.handled" },
 ];
 
-const RULE_KIND_LABEL_KEY: Record<EmailRuleKind, string> = {
-  wake: "email.workspace.rules.wake",
-  act: "email.workspace.rules.act",
-  ignore: "email.workspace.rules.ignore",
-};
-
 type PendingKind = "working" | "sent";
 
 const PENDING_LABEL_KEY: Record<PendingKind, string> = {
@@ -32,7 +26,7 @@ const PENDING_LABEL_KEY: Record<PendingKind, string> = {
 
 const TypingContext = createContext<(typing: boolean) => void>(() => {});
 
-type Selection = { kind: "item"; id: string } | { kind: "ignored" } | { kind: "settings" };
+type Selection = { kind: "item"; id: string } | { kind: "settings" };
 
 const COMPACT_BELOW = 820;
 const STACKED_SUMMARY_AT = 560;
@@ -117,6 +111,8 @@ const findEmailOffsetIndex = (offsets: readonly number[], target: number): numbe
 
 const sortItems = (items: readonly EmailPageItem[], section: EmailPageSection): EmailPageItem[] =>
   items.filter((item) => item.section === section).sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || b.at - a.at);
+
+const threadCount = (item: EmailPageItem): number => item.threads?.length ?? 0;
 
 const quiet = (section: EmailPageSection) => section === "handled" || section === "waiting";
 
@@ -290,7 +286,7 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
   const metaParts: { key: string; text: string; strong?: boolean }[] = [];
   if (item.from) metaParts.push({ key: "from", text: item.from, strong: true });
   if (accountsCount > 1 && thread?.account) metaParts.push({ key: "account", text: thread.account });
-  if (item.count && item.count > 1) metaParts.push({ key: "count", text: tPlural("email.brief.emails", item.count) });
+  if (threadCount(item) > 1) metaParts.push({ key: "count", text: tPlural("email.brief.emails", threadCount(item)) });
   if (time) metaParts.push({ key: "time", text: time });
   const handled = item.section === "handled";
   const context = look(fontSize.sm, 500);
@@ -389,53 +385,12 @@ function EmailDetailView({ item, accountsCount, locale, pending, tellOpen, tellD
   );
 }
 
-function Senders({ senders }: { senders: NonNullable<EmailPageIgnored["senders"]> }) {
-  const tk = useTokens();
-  return (
-    <col role="list" mt={22} pt={1} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-      {senders.map((sender) => (
-        <row key={sender.name} role="listitem" justify="between" gap={12} pt={11} pb={12} borderSides={[0, 0, 1, 0]} border={line(tk)}>
-          <text {...look(fontSize.base, 500)} minW={0} color={tk.c.textStrong}>
-            {sender.name}
-          </text>
-          <text {...look(fontSize.base, 400)} mt={1} features={TNUM} color={tk.c.textWeak} shrink={false}>
-            {String(sender.count)}
-          </text>
-        </row>
-      ))}
-    </col>
-  );
-}
-
 function Footnote({ children }: { children: string }) {
   const tk = useTokens();
   return (
     <text {...look(fontSize.sm, 400, { lh: 1.5 })} mt={18} color={tk.c.textWeaker}>
       {children}
     </text>
-  );
-}
-
-function EmailIgnoredView({ ignored }: { ignored: EmailPageIgnored }) {
-  const { t, tPlural } = useI18n();
-  const tk = useTokens();
-  const senders = ignored.senders ?? [];
-  return (
-    <StageInner id="email-ignored-view">
-      <text {...look(fontSize.sm, 500)} color={tk.c.textWeak}>
-        {t("email.workspace.ignored.eyebrow")}
-      </text>
-      <text {...look(fontSize["2xl"], 600, { lh: 1.28, em: -0.022 })} mt={10} color={tk.c.textStrong} role="heading">
-        {tPlural("email.workspace.ignored.count", ignored.count)}
-      </text>
-      {ignored.gist ? (
-        <text {...look(fontSize.base, 400)} mt={9} features={TNUM} color={tk.c.textWeak}>
-          {ignored.gist}
-        </text>
-      ) : null}
-      {senders.length > 0 ? <Senders senders={senders} /> : null}
-      <Footnote>{t("email.workspace.ignored.hint")}</Footnote>
-    </StageInner>
   );
 }
 
@@ -494,12 +449,12 @@ function RowValue({ children }: { children: string }) {
   );
 }
 
-function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff, onBack, onRemoveRule, onTurnOff }: { state: EmailPageState; locale: string; showBack: boolean; removingRuleId: string | null; turningOff: boolean; onBack: () => void; onRemoveRule: (ruleId: string) => Promise<unknown>; onTurnOff: () => Promise<unknown> }) {
+function EmailSettingsView({ state, locale, showBack, removingRule, turningOff, onBack, onRemoveRule, onTurnOff }: { state: EmailPageState; locale: string; showBack: boolean; removingRule: number | null; turningOff: boolean; onBack: () => void; onRemoveRule: (index: number) => Promise<unknown>; onTurnOff: () => Promise<unknown> }) {
   const { t } = useI18n();
   const tk = useTokens();
   const [confirmOff, setConfirmOff] = useState(false);
-  const [pendingRule, setPendingRule] = useState<{ ruleId: string; text: string; open: boolean } | null>(null);
-  const rules = state.rules ?? [];
+  const [pendingRule, setPendingRule] = useState<{ index: number; text: string; open: boolean } | null>(null);
+  const rules = emailNoteLines(state.note ?? "");
 
   return (
     <col id="email-settings-view">
@@ -515,12 +470,12 @@ function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff
       <SettingsGroup first title={t("email.workspace.rules.yours")}>
         {rules.length > 0 ? (
           <SettingsList>
-            {rules.map((rule) => {
-              const removing = removingRuleId === rule.ruleId;
+            {rules.map((rule, index) => {
+              const removing = removingRule === index;
               return (
-                <SettingsRow key={rule.ruleId}>
-                  <RowCopy main={rule.text} sub={RULE_KIND_LABEL_KEY[rule.kind] ? t(RULE_KIND_LABEL_KEY[rule.kind]) : ""} />
-                  <Button variant="danger" size="sm" disabled={removing} onPress={() => setPendingRule({ ruleId: rule.ruleId, text: rule.text, open: true })}>
+                <SettingsRow key={`${index}:${rule}`}>
+                  <RowCopy main={rule} sub="" />
+                  <Button variant="danger" size="sm" disabled={removingRule !== null} onPress={() => setPendingRule({ index, text: rule, open: true })}>
                     {removing ? t("global.schedule.removing") : t("email.section.remove")}
                   </Button>
                 </SettingsRow>
@@ -530,7 +485,7 @@ function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff
         ) : null}
         <Footnote>{t("email.workspace.rules.hint")}</Footnote>
         {pendingRule ? (
-          <ConfirmDialog id="email-rule-remove-confirm" open={pendingRule.open} onOpenChange={(open) => setPendingRule((current) => (current ? { ...current, open } : null))} title={t("email.workspace.rules.removeConfirmTitle")} body={t("email.workspace.rules.removeConfirmBody", { rule: pendingRule.text })} confirmLabel={t("email.section.remove")} onConfirm={() => onRemoveRule(pendingRule.ruleId)} />
+          <ConfirmDialog id="email-rule-remove-confirm" open={pendingRule.open} onOpenChange={(open) => setPendingRule((current) => (current ? { ...current, open } : null))} title={t("email.workspace.rules.removeConfirmTitle")} body={t("email.workspace.rules.removeConfirmBody", { rule: pendingRule.text })} confirmLabel={t("email.section.remove")} onConfirm={() => onRemoveRule(pendingRule.index)} />
         ) : null}
       </SettingsGroup>
 
@@ -571,31 +526,6 @@ function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff
   );
 }
 
-function IgnoredToggle({ ignored, open, onToggle }: { ignored: EmailPageIgnored; open: boolean; onToggle: () => void }) {
-  const { tPlural } = useI18n();
-  const tk = useTokens();
-  return (
-    <>
-      <row id="email-ignored-toggle" role="button" label={tPlural("email.workspace.ignored.count", ignored.count)} expanded={open} focusable w="full" align="center" justify="between" gap={10} py={6} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.xs }} onPress={onToggle}>
-        <text {...look(fontSize.base, 500)} color={tk.c.textWeak} hoverColor={tk.c.textStrong}>
-          {tPlural("email.workspace.ignored.count", ignored.count)}
-        </text>
-        <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} strokeWidth={1.9} color={tk.c.textMuted} />
-      </row>
-      {open ? (
-        <>
-          {ignored.gist ? (
-            <text {...look(fontSize.sm, 400)} mt={3} color={tk.c.textWeak}>
-              {ignored.gist}
-            </text>
-          ) : null}
-          {ignored.senders?.length ? <Senders senders={ignored.senders} /> : null}
-        </>
-      ) : null}
-    </>
-  );
-}
-
 const RailRow = memo(function RailRow({
   item,
   selected,
@@ -617,7 +547,8 @@ const RailRow = memo(function RailRow({
   const tk = useTokens();
   const l = emailLook(tk);
   const time = formatWhen(item.mailAt ?? item.at, locale, dayCtx);
-  const fromLabel = item.from ? (item.count && item.count > 1 ? `${item.from} · ${item.count}` : item.from) : item.count && item.count > 1 ? tPlural("email.brief.emails", item.count) : "";
+  const count = threadCount(item);
+  const fromLabel = item.from ? (count > 1 ? `${item.from} · ${count}` : item.from) : count > 1 ? tPlural("email.brief.emails", count) : "";
   const titleLook = look(fontSize.base, quiet(item.section) ? 500 : 600, { lh: 1.35, em: -0.014 });
   return (
     <col
@@ -715,7 +646,7 @@ const CompactItem = memo(function CompactItem({
   const time = formatWhen(item.mailAt ?? item.at, locale, dayCtx);
   const meta: string[] = [];
   if (item.from) meta.push(item.from);
-  if (item.count && item.count > 1) meta.push(tPlural("email.brief.emails", item.count));
+  if (threadCount(item) > 1) meta.push(tPlural("email.brief.emails", threadCount(item)));
   if (accountsCount > 1 && thread?.account) meta.push(thread.account);
   const emphasizeAction = Boolean(item.urgent || (open && item.draft));
   const handled = item.section === "handled";
@@ -796,8 +727,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const [tellSending, setTellSending] = useState<Record<string, boolean>>({});
   const [pendingById, setPendingById] = useState<Record<string, PendingKind>>({});
   const [checking, setChecking] = useState(false);
-  const [compactIgnoredOpen, setCompactIgnoredOpen] = useState(false);
-  const [removingRuleId, setRemovingRuleId] = useState<string | null>(null);
+  const [removingRule, setRemovingRule] = useState<number | null>(null);
   const [turningOff, setTurningOff] = useState(false);
   const lastReadAtRef = useRef<number | undefined>(state.page.readAt);
   const lastItemAtRef = useRef<Map<string, number>>(new Map());
@@ -866,7 +796,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
     return { flatItems: flat, itemById: byId, indexById: idxById };
   }, [grouped]);
   const needsYouCount = grouped[0]?.items.length ?? 0;
-  const hasIgnored = state.page.ignored.count > 0;
 
   useEffect(() => {
     if (state.page.readAt !== lastReadAtRef.current) {
@@ -901,12 +830,10 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
 
   const activeSelection = useMemo<Selection | null>(() => {
     if (selection?.kind === "settings") return selection;
-    if (selection?.kind === "ignored") return hasIgnored ? selection : null;
     if (selection?.kind === "item" && itemById.has(selection.id)) return selection;
     if (flatItems.length > 0) return { kind: "item", id: flatItems[0]!.id };
-    if (hasIgnored) return { kind: "ignored" };
     return null;
-  }, [selection, flatItems, itemById, hasIgnored]);
+  }, [selection, flatItems, itemById]);
 
   const selectedItem = activeSelection?.kind === "item" ? (itemById.get(activeSelection.id) ?? null) : null;
 
@@ -977,12 +904,15 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const handleToggleTell = useCallback((id: string, open: boolean) => setTellingOpen((prev) => ({ ...prev, [id]: open })), []);
   const handleTellChange = useCallback((id: string, value: string) => setTellDrafts((prev) => ({ ...prev, [id]: value })), []);
 
-  const handleRemoveRule = useCallback(async (ruleId: string) => {
-    setRemovingRuleId(ruleId);
+  const noteRef = useRef(state.note);
+  noteRef.current = state.note;
+  const handleRemoveRule = useCallback(async (index: number) => {
+    setRemovingRule(index);
     try {
-      await backendClient.call("email.tool", { action: "rules", op: "remove", rule: ruleId });
+      const note = emailNoteLines(noteRef.current ?? "").filter((_line, at) => at !== index).join("\n");
+      await backendClient.call("email.tool", { action: "page", note });
     } finally {
-      setRemovingRuleId((current) => (current === ruleId ? null : current));
+      setRemovingRule(null);
     }
   }, []);
 
@@ -1006,7 +936,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const settingsOpen = activeSelection?.kind === "settings";
   const summaryLabel = needsYouCount > 0 ? tPlural("email.card.needYou", needsYouCount) : state.page.readAt ? t("email.workspace.summary.caughtUp") : t("email.workspace.summary.waitingFirstRead");
   const readLabel = state.page.readAt ? t("email.workspace.summary.readAt", { time: formatWhen(state.page.readAt, locale, dayCtx) }) : t("email.workspace.summary.notRead");
-  const rulesCount = state.rules.length;
+  const rulesCount = emailNoteLines(state.note ?? "").length;
   const measured = width > 0;
   const compact = measured && width < COMPACT_BELOW;
   const stacked = measured && width <= STACKED_SUMMARY_AT;
@@ -1172,7 +1102,7 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const checkButton = (id: string) => <Button id={id} size="sm" variant="ghost" icon={Icons.stella.RefreshCw} busy={checking} onPress={() => void handleCheckNow()}>{checking ? t("email.section.checking") : t("email.section.checkNow")}</Button>;
 
   const settings = (showBack: boolean) => (
-    <EmailSettingsView state={state} locale={locale} showBack={showBack} removingRuleId={removingRuleId} turningOff={turningOff} onBack={toggleSettings} onRemoveRule={handleRemoveRule} onTurnOff={handleTurnOff} />
+    <EmailSettingsView state={state} locale={locale} showBack={showBack} removingRule={removingRule} turningOff={turningOff} onBack={toggleSettings} onRemoveRule={handleRemoveRule} onTurnOff={handleTurnOff} />
   );
 
   const renderWindowedList = (isCompact: boolean) => {
@@ -1315,11 +1245,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                 },
               }}
             />
-            {hasIgnored ? (
-              <col w="full" mt={12} pt={17} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-                <IgnoredToggle ignored={state.page.ignored} open={compactIgnoredOpen} onToggle={() => setCompactIgnoredOpen((open) => !open)} />
-              </col>
-            ) : null}
           </col>
         </col>
       ) : compact ? (
@@ -1389,11 +1314,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                         </col>
                       );
                     })}
-                {hasIgnored ? (
-                  <col mt={26} pt={15} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-                    <IgnoredToggle ignored={state.page.ignored} open={compactIgnoredOpen} onToggle={() => setCompactIgnoredOpen((open) => !open)} />
-                  </col>
-                ) : null}
                 {state.nextReadAt ? (
                   <text {...look(fontSize.sm, 400)} mt={24} pt={15} borderSides={[1, 0, 0, 0]} border={line(tk)} color={tk.c.textWeaker}>
                     {t("email.workspace.nextCheck.at", { time: formatWhen(state.nextReadAt, locale, dayCtx) })}
@@ -1467,30 +1387,14 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
                   })}
             </col>
 
-            {hasIgnored || state.nextReadAt ? (
-              <row id="email-rail-foot" align="center" justify={hasIgnored ? "between" : "end"} gap={8} shrink={false} minH={40} pt={7} pb={6} px={10} borderSides={[1, 0, 0, 0]} border={line(tk)}>
-                {hasIgnored ? (
-                  <box ml={-6} shrink={false}>
-                    <Button
-                      id="email-ignored-trigger"
-                      variant={activeSelection?.kind === "ignored" ? "secondary" : "ghost"}
-                      size="sm"
-                      selected={activeSelection?.kind === "ignored"}
-                      iconRight={Icons.stella.ChevronRight}
-                      onPress={() => setSelection({ kind: "ignored" })}
-                    >
-                      {t("email.workspace.ignored.short", { count: state.page.ignored.count })}
-                    </Button>
-                  </box>
-                ) : null}
-                {state.nextReadAt ? (
-                  <row align="center" gap={5} px={6} shrink={false}>
-                    <Icon icon={Icons.stella.Clock} size={11.5} strokeWidth={1.85} color={tk.c.textWeaker} />
-                    <text {...look(fontSize.xs, 400)} features={TNUM} color={tk.c.textWeaker} nowrap>
-                      {t("email.workspace.nextCheck.short", { time: formatWhen(state.nextReadAt, locale, dayCtx) })}
-                    </text>
-                  </row>
-                ) : null}
+            {state.nextReadAt ? (
+              <row id="email-rail-foot" align="center" justify="end" gap={8} shrink={false} minH={40} pt={7} pb={6} px={10} borderSides={[1, 0, 0, 0]} border={line(tk)}>
+                <row align="center" gap={5} px={6} shrink={false}>
+                  <Icon icon={Icons.stella.Clock} size={11.5} strokeWidth={1.85} color={tk.c.textWeaker} />
+                  <text {...look(fontSize.xs, 400)} features={TNUM} color={tk.c.textWeaker} nowrap>
+                    {t("email.workspace.nextCheck.short", { time: formatWhen(state.nextReadAt, locale, dayCtx) })}
+                  </text>
+                </row>
               </row>
             ) : null}
           </col>
@@ -1498,8 +1402,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
           <col id="email-stage" grow={1} minW={0} minH={0} scrollY>
             {settingsOpen ? (
               <StageInner id="email-settings-stage">{settings(flatItems.length > 0)}</StageInner>
-            ) : activeSelection?.kind === "ignored" ? (
-              <EmailIgnoredView ignored={state.page.ignored} />
             ) : selectedItem ? (
               <EmailDetailView
                 key={selectedItem.id}
