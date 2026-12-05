@@ -1,0 +1,38 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Positive integer handles over native objects, as every streaming or stateful namespace hands to JS.
+pub struct Handles<T> {
+    next: AtomicU32,
+    items: Mutex<HashMap<u32, T>>,
+}
+
+impl<T> Default for Handles<T> {
+    fn default() -> Self {
+        Handles { next: AtomicU32::new(1), items: Mutex::new(HashMap::new()) }
+    }
+}
+
+impl<T> Handles<T> {
+    pub fn insert(&self, item: T) -> u32 {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.lock().insert(id, item);
+        id
+    }
+    pub fn remove(&self, id: u32) -> Option<T> {
+        self.lock().remove(&id)
+    }
+    pub fn with<R>(&self, id: u32, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        self.lock().get_mut(&id).map(f)
+    }
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u32, T>> {
+        self.items.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
