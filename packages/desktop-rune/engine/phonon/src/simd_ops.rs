@@ -1,18 +1,10 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
-//! Vectorized & parallelized non-GEMM ops for Phonon-2.5:
-//! - Fast polynomial `exp` / `silu` / `sigmoid` (AVX2 & AVX-512, < 2e-6 rel err)
-//! - Parallel SIMD LayerNorm + asymmetric u8 quantization
-//! - Parallel SIMD SiLU + asymmetric u8 quantization
-//! - Parallel SIMD GLU + depthwise Conv1d (with [K, C] transposed weights) + SiLU + quantize
-//! - Parallel SIMD multi-head relative self-attention
-
 use crate::kernels::{CpuTier, QuantActivations, quantize_row_u8, tier_supported};
 use crate::mel::N_MELS;
 use crate::model::{CONV_KERNEL, HEAD_DIM, HIDDEN_SIZE, INTERMEDIATE_SIZE, LayerNormWeights, NUM_HEADS, SUB_CHANNELS};
 use crate::pool::ThreadPool;
 
-/// Scalar fast exp (Schraudolph + degree-4 Cephes minimax polynomial on [-ln2/2, ln2/2]).
 #[inline]
 pub fn fast_exp_scalar(x: f32) -> f32 {
     let x = x.clamp(-87.3, 88.7);
@@ -175,7 +167,6 @@ unsafe fn quantize_row_u8_avx2(src: &[f32], dst: &mut [u8]) -> (f32, f32) {
     quantize_row_u8_minmax_avx2(src, dst, mn, mx)
 }
 
-/// Parallel SIMD quantization `src[rows, cols]` -> `dst`.
 pub fn quantize_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -215,7 +206,6 @@ pub fn quantize_par(
     });
 }
 
-/// Parallel SIMD LayerNorm + asymmetric `u8` quantization.
 pub fn layernorm_and_quantize_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -262,7 +252,6 @@ pub fn layernorm_and_quantize_par(
     });
 }
 
-/// Parallel SIMD residual add (`x[i] += alpha * h[i]`) fused with LayerNorm + quantize!
 pub fn add_scaled_layernorm_quantize_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -314,7 +303,6 @@ pub fn add_scaled_layernorm_quantize_par(
     });
 }
 
-/// Parallel SIMD residual add (`x += alpha * h`) fused with in-place output LayerNorm!
 pub fn add_scaled_layernorm_inplace_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -445,7 +433,6 @@ unsafe fn ln_row_avx2(src: &[f32], w: &[f32], b: &[f32], dst: &mut [f32]) -> (f3
     (mn, mx)
 }
 
-/// Parallel SIMD SiLU + asymmetric `u8` quantization (`[T, 4096]`).
 pub fn silu_and_quantize_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -572,13 +559,12 @@ unsafe fn silu_row_avx2(src: &[f32], dst: &mut [f32]) -> (f32, f32) {
     (mn, mx)
 }
 
-/// Parallel SIMD GLU + Depthwise Conv1d (with `[CONV_KERNEL, HIDDEN_SIZE]` weights!) + fused BN + SiLU + quantize.
 pub fn conv_glu_dw_silu_quant_par(
     tier: CpuTier,
     pool: &ThreadPool,
     pw1: &[f32],
-    dw_w_kc: &[f32], // [CONV_KERNEL * HIDDEN_SIZE] transposed!
-    dw_bias: &[f32], // [HIDDEN_SIZE]
+    dw_w_kc: &[f32],
+    dw_bias: &[f32],
     glu_buf: &mut Vec<f32>,
     t_len: usize,
     dst: &mut QuantActivations,
@@ -586,7 +572,6 @@ pub fn conv_glu_dw_silu_quant_par(
     assert!(tier_supported(tier), "unsupported CPU tier {:?}", tier);
     assert!(pw1.len() >= t_len.saturating_mul(2 * HIDDEN_SIZE));
     assert!(dw_w_kc.len() >= CONV_KERNEL * HIDDEN_SIZE && dw_bias.len() >= HIDDEN_SIZE);
-    // Pass 1: parallel SIMD GLU `[T, 2048] -> [T, 1024]`
     glu_buf.resize(t_len * HIDDEN_SIZE, 0.0);
     let glu_ptr = glu_buf.as_mut_ptr() as usize;
     pool.parallel_for_chunks(t_len, 4, |ts, te| {
@@ -607,7 +592,6 @@ pub fn conv_glu_dw_silu_quant_par(
         }
     });
 
-    // Pass 2: parallel SIMD Depthwise Conv1d + BN bias + SiLU + u8 quantize (all in L1 per frame!)
     dst.prepare(t_len, HIDDEN_SIZE);
     let stride = dst.row_stride;
     let data_ptr = dst.data.as_mut_ptr() as usize;
@@ -799,7 +783,6 @@ unsafe fn fma_vec_avx2(acc: &mut [f32], a: &[f32], b: &[f32]) {
     }
 }
 
-/// Fused parallel SIMD subsampling Conv0 (1 -> 256, k=3, s=2, p=1) + ReLU over output window `[o1_start..o1_end)`.
 pub fn sub_conv0_window_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -815,7 +798,7 @@ pub fn sub_conv0_window_par(
     assert!(mel.len() >= t_mel.saturating_mul(N_MELS));
     assert!(w_kc.len() >= 9 * SUB_CHANNELS && bias.len() >= SUB_CHANNELS);
     let t_out = o1_end.saturating_sub(o1_start);
-    let f1 = N_MELS / 2; // 64
+    let f1 = N_MELS / 2;
     out.resize(t_out * f1 * SUB_CHANNELS, 0.0);
     if t_out == 0 {
         return (0, f1);
@@ -880,7 +863,6 @@ pub fn sub_conv0_window_par(
     (t_out, f1)
 }
 
-/// Fused parallel SIMD subsampling Conv0 (1 -> 256, k=3, s=2, p=1) + ReLU.
 pub fn sub_conv0_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -904,7 +886,6 @@ unsafe fn conv0_pixel_avx512(
     dst: *mut f32,
 ) {
     use std::arch::x86_64::*;
-    // All 256 floats fit in 16 ZMM registers! Zero RAM traffic between taps!
     let mut a = [
         _mm512_loadu_ps(bias.add(0)),
         _mm512_loadu_ps(bias.add(16)),
@@ -947,7 +928,6 @@ unsafe fn conv0_pixel_avx2(
 ) {
     use std::arch::x86_64::*;
     let zero = _mm256_setzero_ps();
-    // Process 256 floats in 4 register-resident chunks of 64 floats (8 YMMs each) -> zero spills!
     for blk in 0..4usize {
         let off = blk * 64;
         let mut a0 = _mm256_loadu_ps(bias.add(off));
@@ -982,8 +962,6 @@ unsafe fn conv0_pixel_avx2(
     }
 }
 
-/// Fused parallel SIMD subsampling Depthwise 3x3 (s=2, p=1) + immediate u8 quantization in L1
-/// over an output time window `[o_start..o_end)` reading from an input tile `[inp_t_start..inp_t_start+inp_t_len)`.
 pub fn sub_dw_quant_window_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -1096,7 +1074,6 @@ pub fn sub_dw_quant_window_par(
     (t_out, f_out)
 }
 
-/// Fused parallel SIMD subsampling Depthwise 3x3 (s=2, p=1) + immediate u8 quantization in L1!
 pub fn sub_dw_quant_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -1197,8 +1174,6 @@ unsafe fn dw_pixel_avx2(
     }
 }
 
-/// Parallel SIMD multi-head relative self-attention with MR=4 query tiling (4x less K/R/V bandwidth!).
-/// Parallelizes across `(head, t_block)` so all CPU cores stay busy even with only 8 heads!
 pub fn rel_attention_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -1219,7 +1194,6 @@ pub fn rel_attention_par(
     assert!(rel.len() >= pos_len * HIDDEN_SIZE);
     assert!(bias_u.len() >= HIDDEN_SIZE && bias_v.len() >= HIDDEN_SIZE);
     assert!(ctx_out.len() >= t_len * HIDDEN_SIZE);
-    // Repack K, V, and R per-head into contiguous `[NUM_HEADS, T, 128]` slabs for zero L1/TLB thrash!
     let k_size = NUM_HEADS * t_len * HEAD_DIM;
     let v_off = k_size;
     let r_off = 2 * k_size;
@@ -1296,7 +1270,6 @@ pub fn rel_attention_par(
                         qv4[q][d] = q_row[d] + bv[d];
                     }
                 }
-                // base_p for t+q is (t_len - 1 - t - q), so min base_p is for q=3: t_len - 1 - t - 3
                 let base_p0 = t_len - 1 - t;
                 let max4 = match tier {
                     #[cfg(target_arch = "x86_64")]
@@ -1595,7 +1568,6 @@ unsafe fn attn_v_4q_avx512(
     let is2 = inv_sums[2];
     let is3 = inv_sums[3];
 
-    // 2 halves of 64 floats (4 ZMMs * 4 queries = 16 ZMM accs + 4 V + 4 w = 24 ZMMs -> zero spills!)
     for half in 0..2usize {
         let doff = half * 64;
         let mut o00 = _mm512_setzero_ps();
@@ -1693,7 +1665,6 @@ unsafe fn attn_v_4q_avx2(
     let is2 = inv_sums[2];
     let is3 = inv_sums[3];
 
-    // 8 chunks of 16 floats (2 YMMs * 4 queries = 8 acc YMMs + 2 V + 1 w = 11 YMMs -> zero spills!)
     for blk in 0..8usize {
         let doff = blk * 16;
         let mut o00 = _mm256_setzero_ps();
@@ -1785,7 +1756,6 @@ unsafe fn attn_scores_avx512(
     scores: &mut [f32],
 ) -> f32 {
     use std::arch::x86_64::*;
-    // Preload all 128 floats of qu and qv into 16 ZMM registers!
     let qu0 = _mm512_loadu_ps(qu.as_ptr());
     let qu1 = _mm512_loadu_ps(qu.as_ptr().add(16));
     let qu2 = _mm512_loadu_ps(qu.as_ptr().add(32));

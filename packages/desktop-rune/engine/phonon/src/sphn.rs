@@ -1,15 +1,3 @@
-//! `SPHN1` (`stella-phonon-v1`) — single-file, zero-dependency, 100% bit-exact lossless
-//! model container with 8-way interleaved 12-bit rANS entropy coding.
-//!
-//! Design goals:
-//! - **Single self-contained file** (`phonon-2.5.sphn`): embeds vocabulary + all 723 tensors.
-//!   Zero `config.json`, zero `packed_manifest.json`, zero disk unpacking step!
-//! - **Zero C / external crate dependencies**: ~250 lines of pure Rust, adds < 6 KB to binary.
-//! - **100% bit-exact lossless**: reproduces every single five-value code, int6 weight, fp16 tensor,
-//!   and scale identically to `model.fermion` (0.00% WER delta vs reference).
-//! - **Parallel direct-to-SIMD load**: each quantized matrix is independently coded so worker
-//!   threads decompress directly into `FiveValMatrix` / `Int8Matrix` SIMD panels in parallel.
-
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -26,8 +14,8 @@ pub const SPHN_MAGIC: &[u8; 4] = b"SPHN";
 pub const SPHN_VERSION: u32 = 1;
 
 const PROB_BITS: u32 = 12;
-const PROB_SCALE: u32 = 1 << PROB_BITS; // 4096
-const RANS_L: u32 = 1 << 16; // 65536
+const PROB_SCALE: u32 = 1 << PROB_BITS;
+const RANS_L: u32 = 1 << 16;
 const LANES: usize = 8;
 
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
@@ -43,10 +31,6 @@ fn checked_subslice<'a>(data: &'a [u8], offset: usize, len: usize, what: &str) -
     data.get(offset..end)
         .ok_or_else(|| format!("{what}: range {offset}..{end} exceeds length {}", data.len()))
 }
-
-// ============================================================================
-// Frequency table normalization (sum == 4096, freq >= 1 for any count > 0)
-// ============================================================================
 
 fn normalize_freqs(counts: &[u64]) -> Vec<u16> {
     let n = counts.len();
@@ -81,7 +65,6 @@ fn normalize_freqs(counts: &[u64]) -> Vec<u16> {
             idx += 1;
         }
     } else if diff < 0 {
-        // Reduce largest frequencies (keeping >= 1)
         let mut by_freq: Vec<(u16, usize)> = freqs
             .iter()
             .enumerate()
@@ -117,7 +100,6 @@ fn build_cdf(freqs: &[u16]) -> Vec<u16> {
     cdf
 }
 
-/// Encode `syms[i]` (with context `ctxs[i]`) using 8-way interleaved 12-bit rANS into a `Vec<u8>`.
 fn rans_encode_interleaved(
     syms: &[u8],
     ctxs: &[u8],
@@ -129,7 +111,6 @@ fn rans_encode_interleaved(
     let mut states = [RANS_L; LANES];
     let mut words: Vec<u16> = Vec::with_capacity(n / 4 + 32);
 
-    // Encode strictly backwards so forward decode visits index 0..n on lane (i & 7)!
     for i in (0..n).rev() {
         let l = i & (LANES - 1);
         let c = ctxs[i] as usize;
@@ -139,7 +120,7 @@ fn rans_encode_interleaved(
         debug_assert!(freq > 0);
 
         let mut x = states[l];
-        let max_hi = (RANS_L >> PROB_BITS) * freq; // <= 16 * 4096 = 65536
+        let max_hi = (RANS_L >> PROB_BITS) * freq;
         if (x >> 16) >= max_hi {
             words.push((x & 0xFFFF) as u16);
             x >>= 16;
@@ -147,14 +128,12 @@ fn rans_encode_interleaved(
         states[l] = ((x / freq) << PROB_BITS) + (x % freq) + start;
     }
 
-    // Flush final states (reverse order of decode init)
     for l in (0..LANES).rev() {
         let x = states[l];
         words.push((x & 0xFFFF) as u16);
         words.push((x >> 16) as u16);
     }
 
-    // Reverse u16 words and serialize little-endian
     let mut out = Vec::with_capacity(words.len() * 2);
     for &w in words.iter().rev() {
         out.extend_from_slice(&w.to_le_bytes());
@@ -162,8 +141,6 @@ fn rans_encode_interleaved(
     out
 }
 
-/// Fast branchless 5-symbol interleaved rANS decoder (zero 4 KB LUT pollution!).
-/// `cdfs` has shape `[n_ctx][6]` (`cdf[0]=0, ..., cdf[5]=4096`).
 #[inline]
 fn rans_decode_5sym(
     stream: &[u8],
@@ -214,7 +191,6 @@ fn rans_decode_5sym(
         let x = states[l];
         let slot = (x & (PROB_SCALE - 1)) as u16;
 
-        // Branchless 4-compare CDF lookup for 5 symbols!
         let sym = (slot >= cdf[1]) as usize
             + (slot >= cdf[2]) as usize
             + (slot >= cdf[3]) as usize
@@ -240,7 +216,6 @@ fn rans_decode_5sym(
     Ok(())
 }
 
-/// Fast LUT-based interleaved rANS decoder for arbitrary alphabet size `A <= 256` (int6=64, bytes=256).
 fn rans_decode_general(
     stream: &[u8],
     n: usize,
@@ -258,8 +233,6 @@ fn rans_decode_general(
         return Err("truncated rANS general stream".into());
     }
     let n_ctx = freqs_per_ctx.len();
-    // Build compact LUT per context: packed u32 = (sym << 24) | ((freq - 1) << 12) | bias (slot - start).
-    // Storing `freq - 1` fits the full valid range `1..=4096` (including single-symbol contexts with freq=4096) in 12 bits!
     let mut luts: Vec<Vec<u32>> = Vec::with_capacity(n_ctx);
     for freqs in freqs_per_ctx {
         if freqs.len() > 256 {
@@ -321,10 +294,6 @@ fn rans_decode_general(
     Ok(())
 }
 
-// ============================================================================
-// Split-byte rANS helpers for fp16 scales, fp16 tensors, and vocab
-// ============================================================================
-
 fn encode_bytes_rans(data: &[u8]) -> Vec<u8> {
     if data.is_empty() {
         return Vec::new();
@@ -365,7 +334,6 @@ fn decode_bytes_rans(blob: &[u8], max_out: usize) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Compress fp16 slice by splitting into [lo_bytes] and [hi_bytes] (exponents concentrate in hi_bytes!).
 fn encode_fp16_split_rans(raw_fp16: &[u8]) -> Vec<u8> {
     let n_el = raw_fp16.len() / 2;
     let mut lo = Vec::with_capacity(n_el);
@@ -376,7 +344,6 @@ fn encode_fp16_split_rans(raw_fp16: &[u8]) -> Vec<u8> {
     }
     let elo = encode_bytes_rans(&lo);
     let ehi = encode_bytes_rans(&hi);
-    // Only use rANS on a half if it actually shrinks it
     let lo_cmp = elo.len() + 1 < lo.len();
     let hi_cmp = ehi.len() + 1 < hi.len();
     let mut out = Vec::with_capacity(12 + elo.len().min(lo.len()) + ehi.len().min(hi.len()));
@@ -429,10 +396,6 @@ fn decode_fp16_split_rans(blob: &[u8], max_bytes: usize) -> Result<Vec<u8>, Stri
     Ok(out)
 }
 
-// ============================================================================
-// Quantile binning + Five-Value / Int6 context selection
-// ============================================================================
-
 fn quantile_bins(vals: &[f32], n_bins: usize) -> Vec<u8> {
     if n_bins <= 1 || vals.is_empty() {
         return vec![0u8; vals.len()];
@@ -480,16 +443,12 @@ fn estimate_ctx_bytes(syms: &[u8], ctxs: &[u8], n_ctx: usize, alpha: usize) -> f
     bits / 8.0
 }
 
-/// 5-iteration KL-divergence k-means on 5-symbol histograms (rows or cols) -> `n_clusters` sharp
-/// probability clusters! Unlike equal-count quantiles, this allocates clusters to sparse outlier rows/cols
-/// where the actual Shannon entropy savings live.
 fn kl_cluster_5sym(hist: &[[u32; 5]], n_clusters: usize) -> Vec<u8> {
     let m = hist.len();
     if m == 0 || n_clusters <= 1 {
         return vec![0u8; m];
     }
     let k = n_clusters.min(m);
-    // Compute zero-fraction for initialization (spread evenly across min..max range + quantiles)
     let mut zfs: Vec<(f32, usize)> = hist
         .iter()
         .enumerate()
@@ -502,7 +461,6 @@ fn kl_cluster_5sym(hist: &[[u32; 5]], n_clusters: usize) -> Vec<u8> {
     let zmin = zfs[0].0;
     let zmax = zfs[m - 1].0;
 
-    // Initialize centroids: half by uniform value spacing across [zmin, zmax], half by quantiles
     let mut cent = vec![[0.2f32; 5]; k];
     for c in 0..k {
         let idx = if c < k / 2 {
@@ -558,11 +516,6 @@ fn kl_cluster_5sym(hist: &[[u32; 5]], n_clusters: usize) -> Vec<u8> {
     assign
 }
 
-/// Five-value coding modes (scales are stored in the global pooled fp16 scale block!):
-/// - 1: row-clustered (n_r <= 32, row_cls[rows])
-/// - 2: col-clustered (n_c <= 32, col_cls[cols])
-/// - 3: 2D row x col (n_r=8 x n_c=8 = 64 ctx, row_cls[rows] + col_cls[cols] packed 4-bit)
-/// - 4: lag-2 sinusoidal (r4 x col_parity(2) x prev2(5) = 40 ctx, row_cls[rows] packed 4-bit)
 fn encode_five_value_sphn(codes: &[u8], rows: usize, cols: usize) -> Vec<u8> {
     let mut row_hist = vec![[0u32; 5]; rows];
     let mut col_hist = vec![[0u32; 5]; cols];
@@ -578,7 +531,6 @@ fn encode_five_value_sphn(codes: &[u8], rows: usize, cols: usize) -> Vec<u8> {
 
     let n = rows * cols;
 
-    // Candidate 1: KL-clustered 32 row classes
     let r_cls32 = kl_cluster_5sym(&row_hist, 32);
     let mut ctx_r32 = vec![0u8; n];
     for r in 0..rows {
@@ -586,7 +538,6 @@ fn encode_five_value_sphn(codes: &[u8], rows: usize, cols: usize) -> Vec<u8> {
     }
     let cost_r32 = estimate_ctx_bytes(codes, &ctx_r32, 32, 5) + (rows as f64) + 320.0;
 
-    // Candidate 2: KL-clustered 32 col classes
     let c_cls32 = kl_cluster_5sym(&col_hist, 32);
     let mut ctx_c32 = vec![0u8; n];
     for r in 0..rows {
@@ -594,7 +545,6 @@ fn encode_five_value_sphn(codes: &[u8], rows: usize, cols: usize) -> Vec<u8> {
     }
     let cost_c32 = estimate_ctx_bytes(codes, &ctx_c32, 32, 5) + (cols as f64) + 320.0;
 
-    // Candidate 3: 2D KL-clustered row(8) x col(8) = 64 contexts!
     let r_cls8 = kl_cluster_5sym(&row_hist, 8);
     let c_cls8 = kl_cluster_5sym(&col_hist, 8);
     let mut ctx_2d = vec![0u8; n];
@@ -607,7 +557,6 @@ fn encode_five_value_sphn(codes: &[u8], rows: usize, cols: usize) -> Vec<u8> {
     }
     let cost_2d = estimate_ctx_bytes(codes, &ctx_2d, 64, 5) + ((rows + cols) as f64) * 0.5 + 640.0;
 
-    // Candidate 4: Lag-2 sinusoidal context (r4 * 2 + (c&1)) * 5 + prev2 (40 contexts!)
     let r_cls4 = kl_cluster_5sym(&row_hist, 4);
     let mut ctx_l2 = vec![0u8; n];
     for r in 0..rows {
@@ -662,8 +611,6 @@ fn encode_five_value_sphn(codes: &[u8], rows: usize, cols: usize) -> Vec<u8> {
 
     let stream = rans_encode_interleaved(codes, &ctxs, &freqs_per_ctx);
 
-    // Wire layout (no per-matrix scale overhead — scales live in global pooled fp16 block!):
-    // [mode: u8][n_ctx: u8][freqs: n_ctx * 5 * u16][side_len: u32][side][stream]
     let mut out = Vec::with_capacity(2 + n_ctx * 10 + 4 + side_bytes.len() + stream.len());
     out.push(mode);
     out.push(n_ctx as u8);
@@ -878,8 +825,6 @@ fn decode_five_value_sphn(blob: &[u8], rows: usize, cols: usize) -> Result<Vec<u
     Ok(codes)
 }
 
-/// Encode `int6` matrix (`q in [-32, 31]` -> `u in [0, 63]`) with best of {single, row8, col8}.
-/// Scales live in the global pooled fp16 scale block!
 fn encode_int6_sphn(q: &[i8], rows: usize, cols: usize) -> Vec<u8> {
     let n = rows * cols;
     let u: Vec<u8> = q.iter().map(|&v| (v as i32 + 32) as u8).collect();
@@ -1068,10 +1013,6 @@ fn decode_int6_sphn(blob: &[u8], shape: &[usize]) -> Result<Vec<i8>, String> {
     Ok(u.into_iter().map(|v| (v as i32 - 32) as i8).collect())
 }
 
-// ============================================================================
-// SPHN1 Manifest & Container Pack / Load
-// ============================================================================
-
 #[derive(Serialize, Deserialize)]
 struct SphnManifest {
     format: String,
@@ -1095,7 +1036,7 @@ struct SphnFp16Entry {
 #[derive(Serialize, Deserialize)]
 struct SphnRecord {
     n: String,
-    k: String, // "five_value" | "int6"
+    k: String,
     shape: Vec<usize>,
     off: u64,
     len: u64,
@@ -1116,13 +1057,10 @@ struct FermionEntry {
     b: usize,
 }
 
-/// Pack an unpacked Fermion directory (`model.fermion` + `config.json`) into a single
-/// 100% bit-exact lossless `.sphn` file using all CPU cores!
 pub fn pack_fermion_dir_to_sphn(fermion_dir: &Path, out_path: &Path, num_threads: Option<usize>) -> Result<u64, String> {
     let n_threads = num_threads.unwrap_or_else(default_thread_count);
     let pool = ThreadPool::new(n_threads);
 
-    // 1. Read vocab from config.json
     let cfg_text = std::fs::read_to_string(fermion_dir.join("config.json"))
         .map_err(|e| format!("read config.json: {e}"))?;
     let cfg_val: serde_json::Value =
@@ -1139,7 +1077,6 @@ pub fn pack_fermion_dir_to_sphn(fermion_dir: &Path, out_path: &Path, num_threads
         .join("\n");
     let vocab_enc = encode_bytes_rans(vocab_joined.as_bytes());
 
-    // 2. Read model.fermion
     let f = File::open(fermion_dir.join("model.fermion"))
         .map_err(|e| format!("open model.fermion: {e}"))?;
     let mut rdr = BufReader::with_capacity(4 * 1024 * 1024, f);
@@ -1177,7 +1114,6 @@ pub fn pack_fermion_dir_to_sphn(fermion_dir: &Path, out_path: &Path, num_threads
 
     let fp16_pool_enc = encode_fp16_split_rans(&fp16_pool_raw);
 
-    // 3. Compress all 299 quantized records in parallel!
     let n_jobs = quant_jobs.len();
     let mut encoded: Vec<Vec<u8>> = (0..n_jobs).map(|_| Vec::new()).collect();
     let enc_ptr = encoded.as_mut_ptr() as usize;
@@ -1203,7 +1139,6 @@ pub fn pack_fermion_dir_to_sphn(fermion_dir: &Path, out_path: &Path, num_threads
         }
     });
 
-    // 4. Assemble manifest + write file
     let mut data_off = 0u64;
     let vocab_offset = data_off;
     let vocab_len = vocab_enc.len() as u64;
@@ -1258,8 +1193,6 @@ pub fn pack_fermion_dir_to_sphn(fermion_dir: &Path, out_path: &Path, num_threads
     Ok(total_bytes)
 }
 
-/// Load `PhononModel` directly from a single `.sphn` file — parallel direct-to-SIMD unpacking,
-/// zero temp files, zero disk unpacking step!
 pub fn load_sphn_file(path: &Path, num_threads: Option<usize>) -> Result<PhononModel, String> {
     let tier = detect_cpu_tier();
     let n_threads = num_threads.unwrap_or_else(default_thread_count);
@@ -1280,7 +1213,6 @@ pub fn load_sphn_file(path: &Path, num_threads: Option<usize>) -> Result<PhononM
     let manifest: SphnManifest =
         serde_json::from_slice(&manifest_json).map_err(|e| format!("parse .sphn manifest: {e}"))?;
 
-    // Decode vocab
     let v_off = usize::try_from(manifest.vocab_offset).map_err(|_| "vocab offset overflow")?;
     let v_len = usize::try_from(manifest.vocab_len).map_err(|_| "vocab len overflow")?;
     let v_start = data_base.checked_add(v_off).ok_or("vocab start overflow")?;
@@ -1289,7 +1221,6 @@ pub fn load_sphn_file(path: &Path, num_threads: Option<usize>) -> Result<PhononM
     let vocab_str = String::from_utf8(vocab_bytes).map_err(|e| format!("vocab utf8: {e}"))?;
     let vocab: Vec<String> = vocab_str.split('\n').map(|s| s.to_string()).collect();
 
-    // Decode fp16 pool
     let p_off = usize::try_from(manifest.fp16_pool_offset).map_err(|_| "fp16 pool offset overflow")?;
     let p_len = usize::try_from(manifest.fp16_pool_len).map_err(|_| "fp16 pool len overflow")?;
     let p_start = data_base.checked_add(p_off).ok_or("fp16 pool start overflow")?;
@@ -1309,7 +1240,6 @@ pub fn load_sphn_file(path: &Path, num_threads: Option<usize>) -> Result<PhononM
         fp16_map.insert(e.n.clone(), vals);
     }
 
-    // Parallel decode of all 299 quantized matrices DIRECTLY into FiveValMatrix / Int8Matrix!
     enum DecodedQuant {
         FiveVal(FiveValMatrix),
         Int6(Vec<usize>, Vec<i8>, Vec<f32>),
@@ -1381,7 +1311,6 @@ pub fn load_sphn_file(path: &Path, num_threads: Option<usize>) -> Result<PhononM
         }
     });
 
-    // Drop file_bytes early to keep peak RAM low!
     drop(file_bytes);
 
     let mut fv_map: HashMap<String, FiveValMatrix> = HashMap::with_capacity(264);
@@ -1401,13 +1330,10 @@ pub fn load_sphn_file(path: &Path, num_threads: Option<usize>) -> Result<PhononM
     assemble_phonon_model(tier, pool, vocab, &mut fp16_map, &mut fv_map, &mut i6_map)
 }
 
-/// Raw decoded records extracted from a `.sphn` v1 container (used to convert v1 -> v2 losslessly).
 pub(crate) struct RawSphnRecords {
     pub vocab_utf8: Vec<u8>,
     pub fp16_raw: HashMap<String, Vec<u8>>,
-    /// `name -> (rows, cols, codes_u8, lo_f16_bytes, hi_f16_bytes)`
     pub five_value: HashMap<String, (usize, usize, Vec<u8>, Vec<u8>, Vec<u8>)>,
-    /// `name -> (shape, q_i8, sc_f16_bytes)`
     pub int6: HashMap<String, (Vec<usize>, Vec<i8>, Vec<u8>)>,
 }
 

@@ -1,5 +1,3 @@
-//! End-to-end Phonon-2.5 inference (subsampling -> 24-layer FastConformer -> TDT greedy decode).
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -52,17 +50,11 @@ pub struct EncProfile {
     pub io_wait_ms: f64,
 }
 
-/// Reusable, memory-aliased scratch buffers.
-/// Tiled subsampling caps `scratch_a` at <= 4.4 MB for subsampling regardless of audio length,
-/// and non-overlapping FFN / QKV / Conv / Attention stages share `scratch_a` / `scratch_b` / `scratch_c`.
 pub struct Workspace {
     pub x: Vec<f32>,
     pub buf_h: Vec<f32>,
-    /// Shared across: subsampling tile A, FFN (`T*4096`), QKV (`T*3072`), Conv PW1 (`T*2048`).
     pub scratch_a: Vec<f32>,
-    /// Shared across: subsampling tile B, Attention KV slab (`(4T-1)*1024`).
     pub scratch_b: Vec<f32>,
-    /// Shared across: Attention `rel` (`(2T-1)*1024`), Conv `glu` (`T*1024`).
     pub scratch_c: Vec<f32>,
     pub buf_ctx: Vec<f32>,
     pub buf_encp: Vec<f32>,
@@ -89,9 +81,8 @@ impl Workspace {
         }
     }
 
-    /// Shrink unusually large temporary capacities after an extra-long take so steady-state RAM stays tiny.
     pub fn trim_excess(&mut self) {
-        const CAP_LIMIT_F32: usize = 2 * 1024 * 1024; // 8 MB
+        const CAP_LIMIT_F32: usize = 2 * 1024 * 1024;
         for v in [
             &mut self.x,
             &mut self.buf_h,
@@ -115,9 +106,6 @@ impl Default for Workspace {
     }
 }
 
-/// Bit-exact time-tiled Subsampling Conv2d stack (`[T_mel, 128] -> [T_sub, 1024]`).
-/// Processes 16 output frames (~1.28 s) per tile with exact receptive-field halo so peak RAM
-/// stays <= 5.5 MB even on 60-second audio (vs 201 MB untiled!).
 pub fn run_subsampling(model: &PhononModel, mel: &[f32], t_mel: usize, ws: &mut Workspace) -> usize {
     if t_mel == 0 {
         return 0;
@@ -241,7 +229,6 @@ fn relu_inplace_par(pool: &crate::pool::ThreadPool, buf: &mut [f32]) {
     });
 }
 
-/// Relative sinusoidal positional embeddings `[2*T - 1, 1024]`.
 pub fn compute_rel_pos(t_len: usize) -> Vec<f32> {
     let pos_len = 2 * t_len - 1;
     let half = HIDDEN_SIZE / 2;
@@ -262,7 +249,6 @@ pub fn compute_rel_pos(t_len: usize) -> Vec<f32> {
     out
 }
 
-/// Single resident Conformer layer forward pass (in-place on `ws.x[T, 1024]`).
 pub fn run_conformer_layer(
     model: &PhononModel,
     layer: &ConformerLayerWeights,
@@ -274,7 +260,6 @@ pub fn run_conformer_layer(
     let pos_len = 2 * t_len - 1;
     ws.buf_h.resize(t_len * HIDDEN_SIZE, 0.0);
 
-    // ---- 1. FFN1 (0.5 residual) ----
     let mut t0 = Instant::now();
     layernorm_and_quantize_par(tier, pool, &ws.x, &layer.norm_ff1, t_len, HIDDEN_SIZE, &mut ws.q_act);
     ws.prof.ln_q_ms += t0.elapsed().as_secs_f64() * 1000.0;
@@ -292,7 +277,6 @@ pub fn run_conformer_layer(
     gemm_five_val(tier, pool, &ws.q_ff, &layer.ff1_lin2, &mut ws.buf_h);
     ws.prof.gemm_ff_ms += t0.elapsed().as_secs_f64() * 1000.0;
 
-    // ---- 2. Fused 0.5 residual + Attention LayerNorm + quantize ----
     t0 = Instant::now();
     add_scaled_layernorm_quantize_par(
         tier, pool, &mut ws.x, &ws.buf_h, 0.5, &layer.norm_attn, t_len, HIDDEN_SIZE, &mut ws.q_act,
@@ -329,7 +313,6 @@ pub fn run_conformer_layer(
     gemm_five_val(tier, pool, &ws.q_act, &layer.o_proj, &mut ws.buf_h);
     ws.prof.gemm_o_ms += t0.elapsed().as_secs_f64() * 1000.0;
 
-    // ---- 3. Fused residual + Conv LayerNorm + quantize ----
     t0 = Instant::now();
     add_scaled_layernorm_quantize_par(
         tier, pool, &mut ws.x, &ws.buf_h, 1.0, &layer.norm_conv, t_len, HIDDEN_SIZE, &mut ws.q_act,
@@ -358,7 +341,6 @@ pub fn run_conformer_layer(
     gemm_five_val(tier, pool, &ws.q_act, &layer.pw_conv2, &mut ws.buf_h);
     ws.prof.gemm_pw_ms += t0.elapsed().as_secs_f64() * 1000.0;
 
-    // ---- 4. Fused residual + FFN2 LayerNorm + quantize ----
     t0 = Instant::now();
     add_scaled_layernorm_quantize_par(
         tier, pool, &mut ws.x, &ws.buf_h, 1.0, &layer.norm_ff2, t_len, HIDDEN_SIZE, &mut ws.q_act,
@@ -378,7 +360,6 @@ pub fn run_conformer_layer(
     gemm_five_val(tier, pool, &ws.q_ff, &layer.ff2_lin2, &mut ws.buf_h);
     ws.prof.gemm_ff_ms += t0.elapsed().as_secs_f64() * 1000.0;
 
-    // ---- 5. Fused 0.5 residual + Output LayerNorm ----
     t0 = Instant::now();
     add_scaled_layernorm_inplace_par(
         tier, pool, &mut ws.x, &ws.buf_h, 0.5, &layer.norm_out, t_len, HIDDEN_SIZE,
@@ -386,7 +367,6 @@ pub fn run_conformer_layer(
     ws.prof.norm_out_ms += t0.elapsed().as_secs_f64() * 1000.0;
 }
 
-/// Validate all 9 `Sm2` matrices inside a freshly read streamed layer blob in parallel!
 pub fn validate_layer_payloads<'a>(
     pool: &crate::pool::ThreadPool,
     meta: &StreamedLayerMeta,
@@ -417,7 +397,6 @@ pub fn validate_layer_payloads<'a>(
     ])
 }
 
-/// Run one streamed `SPHN` v2 Conformer layer zero-copy directly out of the aligned NVMe slot buffer!
 pub fn run_conformer_layer_streamed(
     model: &PhononModel,
     aux: &ConformerLayerAux,
@@ -560,7 +539,6 @@ fn run_conformer_layer_streamed_after_ln1(
     ws.prof.norm_out_ms += t0.elapsed().as_secs_f64() * 1000.0;
 }
 
-/// Run full encoder (`mel -> subsampling -> 24 Conformer layers -> encoder_projector`), returning `T`.
 pub fn run_encoder(model: &PhononModel, mel: &[f32], t_mel: usize, ws: &mut Workspace) -> usize {
     match run_encoder_cancellable(model, mel, t_mel, ws, None) {
         Ok(Some(t_len)) => t_len,
@@ -572,9 +550,6 @@ pub fn run_encoder(model: &PhononModel, mel: &[f32], t_mel: usize, ws: &mut Work
     }
 }
 
-/// Cancellable variant of `run_encoder`: checks `cancel` between layers so stale speculative
-/// streaming passes abort cleanly in < 5 ms.
-/// Returns `Ok(Some(t_len))` on completion, `Ok(None)` when cancelled, or `Err(msg)` on I/O/format failure.
 pub fn run_encoder_cancellable(
     model: &PhononModel,
     mel: &[f32],
@@ -640,8 +615,6 @@ pub fn run_encoder_cancellable(
                 if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                     return Ok(None);
                 }
-                // Run LayerNorm + quantize using resident aux[l].norm_ff1 BEFORE waiting/prefetching
-                // so layer l's NVMe read gets extra overlap and IoWorker wakeups don't preempt ln+q!
                 let tln = Instant::now();
                 layernorm_and_quantize_par(
                     model.tier,
@@ -705,7 +678,6 @@ fn is_special(piece: &str) -> bool {
     (piece.starts_with("<|") && piece.ends_with("|>")) || piece == "<unk>" || piece == "<pad>"
 }
 
-/// Cached 2-layer LSTM + Joint TDT greedy decoding loop.
 pub fn run_tdt_decode(model: &PhononModel, encp: &[f32], t_len: usize) -> Transcript {
     let dec = &model.decoder;
     let tier = model.tier;
@@ -901,15 +873,11 @@ pub fn run_tdt_decode(model: &PhononModel, encp: &[f32], t_len: usize) -> Transc
     }
 }
 
-/// Maximum audio chunk passed to a single encoder forward pass (~35 s = 560k samples).
-/// Keeps peak scratch memory strictly bounded even on multi-minute one-shot audio.
 const MAX_ONESHOT_CHUNK_SAMPLES: usize = 35 * SAMPLE_RATE;
 const MIN_SPLIT_SEARCH_SAMPLES: usize = 25 * SAMPLE_RATE;
 
-/// Find the quietest 20 ms window in `[MIN_SPLIT_SEARCH_SAMPLES..MAX_ONESHOT_CHUNK_SAMPLES]`
-/// so long one-shot audio splits cleanly at natural pauses rather than mid-word.
 fn find_quiet_split(wave: &[f32]) -> usize {
-    let win = SAMPLE_RATE / 50; // 20 ms = 320 samples
+    let win = SAMPLE_RATE / 50;
     let lo = MIN_SPLIT_SEARCH_SAMPLES.min(wave.len());
     let hi = MAX_ONESHOT_CHUNK_SAMPLES.min(wave.len());
     if hi <= lo + win {

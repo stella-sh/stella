@@ -1,21 +1,3 @@
-//! Audio file playback behind the host's `HTMLMediaElement` on Linux and Windows (macOS plays
-//! through AVFoundation in the host): symphonia decodes, cpal plays.
-//!
-//! - `audio.play {id, path, volume, device}`: starts `path` on the output named `device` (null,
-//!   "" or "default": the system default); replies `{device, sampleRate, channels, duration}`
-//!   once it is playing. With no usable output it plays into a silent real-time sink, as
-//!   Chromium does, so `ended` still comes when the audio would have finished.
-//! - `audio.play {id, stream: true, format, volume, device}`: the same for bytes that arrive while
-//!   it plays (`format`, e.g. "mp3", is the container hint): the reply comes once the first
-//!   `audio.feed` bytes decode to samples, and it plays them as they come. A file or stream that
-//!   ends or fails before any samples fails the play itself.
-//! - `audio.feed {id, blob}` appends a blob's bytes to that stream; `audio.feed {id, end: true}`
-//!   says no more come, so it ends after what it has. A stream that runs dry waits (silence).
-//! - `audio.control {id, op: pause|resume|stop|volume|output, value}`.
-//! - `audio.devices`: `MediaDeviceInfo`s (inputs and outputs, `default` entries first).
-//!
-//! Events: `{t:"audio", id, kind:"ended"}` and `{t:"audio", id, kind:"error", message}`.
-
 use serde_json::Value;
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
@@ -62,7 +44,6 @@ mod imp {
         Output(Option<String>),
     }
 
-    /// A playing id's token, the channel to its playback thread and, for a stream, its bytes.
     struct Player {
         token: u64,
         tx: Sender<Control>,
@@ -70,7 +51,6 @@ mod imp {
     }
 
     impl Player {
-        /// Stops the thread, waking it first if it waits on a stream's next bytes.
         fn stop(&self) {
             if let Some(feed) = &self.feed {
                 feed.cancel();
@@ -87,7 +67,6 @@ mod imp {
         f(guard.get_or_insert_with(HashMap::new))
     }
 
-    /// A stream's bytes as they arrive: the decoder reads them, waiting while there are none yet.
     #[derive(Default)]
     struct Feed {
         state: Mutex<FeedState>,
@@ -115,7 +94,6 @@ mod imp {
             self.update(|s| s.ended = true);
         }
 
-        /// A stopped stream reads as ended, so a decoder waiting on it returns at once.
         fn cancel(&self) {
             self.update(|s| s.cancelled = true);
         }
@@ -164,7 +142,6 @@ mod imp {
         }
     }
 
-    /// Where a playback's bytes come from.
     enum Input {
         File(String),
         Stream { feed: Arc<Feed>, format: Option<String> },
@@ -489,7 +466,6 @@ mod imp {
     }
 
     impl Source {
-        /// The next interleaved samples, or None at the end.
         fn next(&mut self) -> Result<Option<(Vec<f32>, usize)>, String> {
             loop {
                 let packet = match self.format.next_packet() {
@@ -515,7 +491,6 @@ mod imp {
         }
     }
 
-    /// Linear-interpolation rate conversion and channel mapping onto the output's format.
     struct Converter {
         from_rate: u32,
         to_rate: u32,
@@ -641,8 +616,6 @@ mod imp {
             Output::Device { name, .. } => Value::from(name.clone()),
             Output::Null { .. } => Value::Null,
         };
-        // It answers only once sound is queued: a source that opens but yields no samples (bad data, a stream
-        // that ends or breaks before its first frame) fails the play, so the caller can still use its own copy.
         let mut first = VecDeque::new();
         let mut decoded_all = false;
         while first.is_empty() && !decoded_all {

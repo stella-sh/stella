@@ -1,15 +1,3 @@
-//! Zero-dependency native streaming engine for `STWKCF01` (StellaConformer-Pro).
-//!
-//! Full lossless hill-climb architecture (`R6`):
-//!   - Exact 256-pt half-size Real FFT w/ AVX2/FMA butterflies + SIMD windowing
-//!   - Channel-last branchless SIMD 2D subsampling (ZERO transposes!)
-//!   - Pre-rotated RoPE + Head-major padded KV Ring Buffer (33x fewer RoPE ops, ZERO memmoves, 4-key SIMD Q·K!)
-//!   - Ring-buffered transposed Depthwise Conv k=15 (ZERO memmoves, 16-wide AVX-512F / 8-wide AVX2!)
-//!   - Runtime-dispatched AVX-512F (8-row GEMV, 4x4 GEMM) / AVX2+FMA (4-row GEMV, 2x4 GEMM) lossless W8A32 kernels
-//!   - Pre-transposed contiguous Head LayerNorm+ReLU + bit-exact `head.conv0` interior caching (5.3x fewer conv0 MACs!)
-//!   - Vectorized Head MHA (4-key SIMD Q·K + SIMD V accum), vectorized SiLU & GLU, zero-copy weight load
-//!   - Optional whisper-safe Quiet-State Gate (-82 dBFS) & Adaptive Stride-2 Head w/ exact backfill!
-
 use crate::fft::{Fft512, SparseMelFilter, HOP, N_BINS, N_FFT, N_MELS, TAIL};
 use crate::simd::{
     attn_qk_batch_f32, attn_v_accum_f32, detect_isa, dot_f32, dw3x3_pixel_64, dw_conv1d_ring_f32,
@@ -18,13 +6,13 @@ use crate::simd::{
 };
 
 pub const CF_MAGIC: &[u8; 8] = b"STWKCF01";
-pub const CF_STEP_SAMPLES: usize = 1280; // 80 ms at 16 kHz
+pub const CF_STEP_SAMPLES: usize = 1280;
 pub const CF_STEP_MELS: usize = 8;
 pub const CF_N_CTX: usize = 16;
-pub const CF_WARMUP_STEPS: usize = 25; // 2.0 s of silence
+pub const CF_WARMUP_STEPS: usize = 25;
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)] // read from the file, checked against the constants
+#[allow(dead_code)]
 pub struct CfHeader {
     pub n_fft: usize,
     pub n_mels: usize,
@@ -49,7 +37,7 @@ pub struct CfHeader {
 pub struct QMat {
     pub out_ch: usize,
     pub in_size: usize,
-    pub stride: usize, // padded to multiple of 64 bytes for AVX-512 VNNI!
+    pub stride: usize,
     pub q: Vec<i8>,
     pub row_sum: Vec<f32>,
     pub scale: Vec<f32>,
@@ -95,7 +83,6 @@ pub struct CfBlockW {
     pub o: QMat,
     pub ln_conv: LnW,
     pub pw1: QMat,
-    /// Pre-transposed `[kconv, d]` for SIMD ring-buffer depthwise conv!
     pub dw_w: Vec<f32>,
     pub dw_b: Vec<f32>,
     pub conv_norm: LnW,
@@ -111,7 +98,6 @@ pub struct CfWeights {
     pub h: CfHeader,
     pub window: [f32; N_FFT],
     pub mel: SparseMelFilter,
-    /// Pre-transposed `[9, sub_c]` for 64-ch SIMD subsampling!
     pub sub0_w: Vec<f32>,
     pub sub0_b: Vec<f32>,
     pub sub1_dw_w: Vec<f32>,
@@ -120,13 +106,11 @@ pub struct CfWeights {
     pub sub2_dw_w: Vec<f32>,
     pub sub2_dw_b: Vec<f32>,
     pub sub2_pw: QMat,
-    /// Reordered input cols from `[sub_c, 5]` -> `[5, sub_c]` for zero-transpose sub2_pw -> lin!
     pub lin: QMat,
     pub blocks: Vec<CfBlockW>,
     pub enc_out: QMat,
     pub det_norm: LnW,
     pub h_conv0: QMat,
-    /// Pre-transposed `[16, head_dim]` for contiguous SIMD LayerNorm+ReLU!
     pub h_ln0: LnW,
     pub h_conv1: QMat,
     pub h_ln1: LnW,
@@ -195,7 +179,6 @@ fn transpose_2d(src: &[f32], rows: usize, cols: usize) -> Vec<f32> {
 }
 
 fn transpose_head_ln(ln: LnW, hd: usize) -> LnW {
-    // Original layout: `[hd, CF_N_CTX]` -> contiguous `[CF_N_CTX, hd]`!
     LnW {
         w: transpose_2d(&ln.w, hd, CF_N_CTX),
         b: transpose_2d(&ln.b, hd, CF_N_CTX),
@@ -218,7 +201,6 @@ fn reorder_conv1d_k3(m: QMat, in_ch: usize) -> QMat {
 }
 
 fn reorder_lin_sub_c_f5(m: QMat, sc: usize) -> QMat {
-    // Original input layout: `[sc, 5]` (oc * 5 + f) -> channel-last `[5, sc]` (f * sc + oc)!
     debug_assert_eq!(m.in_size, sc * 5);
     let mut new_q = vec![0i8; m.out_ch * m.in_size];
     for o in 0..m.out_ch {
@@ -310,18 +292,14 @@ impl CfWeights {
 #[derive(Clone)]
 struct CfState {
     audio_tail: [f32; TAIL],
-    sub0: Vec<f32>,       // [40]
-    sub1: Vec<f32>,       // [20 * 64] channel-last!
-    sub2: Vec<f32>,       // [10 * 64] channel-last!
-    /// Pre-rotated head-major padded KV ring buffers: `[n_layers][heads * left * dh_pad]`
+    sub0: Vec<f32>,
+    sub1: Vec<f32>,
+    sub2: Vec<f32>,
     kv_k: Vec<Vec<f32>>,
     kv_v: Vec<Vec<f32>>,
-    /// Transposed ring-buffered depthwise conv state: `[n_layers][(kconv-1) * d]`
     conv_c: Vec<Vec<f32>>,
-    /// 17 frames of normalized encoder outputs (0..16 = prev step, 1..17 = current step)
     ctx17: Vec<f32>,
     conv0_raw_cache: Vec<f32>,
-    /// 0 = invalid, 1 = 1 step old (shift by 1, compute 3 frames), 2 = 2 steps old (shift by 2, compute 4 frames!)
     conv0_age: u8,
     step: u64,
     head_skipped_prev: bool,
@@ -331,10 +309,8 @@ struct CfState {
 
 #[derive(Clone, Copy, Debug)]
 pub struct PerfConfig {
-    /// Adaptive stride-2 Head with exact lossless backfill when score >= backfill_thresh.
     pub adaptive_stride2_head: bool,
     pub backfill_thresh: f32,
-    /// Whisper-safe quiet-state gate (-90 dBFS RMS: 32 dB below softest whisper peaks!).
     pub quiet_gate: bool,
     pub quiet_rms_thresh: f32,
 }
@@ -345,7 +321,7 @@ impl Default for PerfConfig {
             adaptive_stride2_head: false,
             backfill_thresh: 0.05,
             quiet_gate: false,
-            quiet_rms_thresh: 0.00005, // -86 dBFS RMS (28 dB below softest -58 dBFS whispers!)
+            quiet_rms_thresh: 0.00005,
         }
     }
 }
@@ -360,19 +336,18 @@ pub struct ConformerEngine {
     st: CfState,
     warm: CfState,
     perf: PerfConfig,
-    // Reusable zero-alloc scratch buffers
     pcm_buf: [f32; TAIL + CF_STEP_SAMPLES],
     win_frame: [f32; N_FFT],
     re: [f32; N_FFT],
     im: [f32; N_FFT],
     power: [f32; N_BINS],
-    mel_pad: [f32; (N_MELS + 2) * (CF_STEP_MELS + 1)], // [42, 9]
-    s0_pad: Vec<f32>,     // [22 * 5 * 64] channel-last!
-    s1_dw: Vec<f32>,      // [20 * 64]
-    s1_pw: Vec<f32>,      // [20 * 64]
-    s1_pad: Vec<f32>,     // [12 * 3 * 64] channel-last!
-    s2_dw: Vec<f32>,      // [5 * 64]
-    s2_out: Vec<f32>,     // [5 * 64] -> feeds reordered `lin` directly!
+    mel_pad: [f32; (N_MELS + 2) * (CF_STEP_MELS + 1)],
+    s0_pad: Vec<f32>,
+    s1_dw: Vec<f32>,
+    s1_pw: Vec<f32>,
+    s1_pad: Vec<f32>,
+    s2_dw: Vec<f32>,
+    s2_out: Vec<f32>,
     x: Vec<f32>,
     h1: Vec<f32>,
     ff_h: Vec<f32>,
@@ -383,20 +358,19 @@ pub struct ConformerEngine {
     glu_h: Vec<f32>,
     dw_h: Vec<f32>,
     frame: Vec<f32>,
-    // Head padded f32 scratch
-    ctx_pad: Vec<f32>,    // [18 * dim]
-    hc0_pad: Vec<f32>,    // [18 * hd]
-    hc1_raw: Vec<f32>,    // [16 * hd]
-    hc1_pad: Vec<f32>,    // [18 * hd]
-    hc2_raw: Vec<f32>,    // [16 * hd]
-    hc2_pad: Vec<f32>,    // [18 * hd]
-    h_qkv: Vec<f32>,      // [16 * 3 * hd]
-    h_k_head: Vec<f32>,   // [4 * 16 * 32] head-major for 4-key SIMD Q·K!
-    h_v_head: Vec<f32>,   // [4 * 16 * 32] head-major for SIMD V accum!
-    h_att: Vec<f32>,      // [16 * hd]
-    h_proj: Vec<f32>,     // [16 * hd]
-    h_mean: Vec<f32>,     // [hd]
-    h_norm: Vec<f32>,     // [hd]
+    ctx_pad: Vec<f32>,
+    hc0_pad: Vec<f32>,
+    hc1_raw: Vec<f32>,
+    hc1_pad: Vec<f32>,
+    hc2_raw: Vec<f32>,
+    hc2_pad: Vec<f32>,
+    h_qkv: Vec<f32>,
+    h_k_head: Vec<f32>,
+    h_v_head: Vec<f32>,
+    h_att: Vec<f32>,
+    h_proj: Vec<f32>,
+    h_mean: Vec<f32>,
+    h_norm: Vec<f32>,
     pcm_pending: Vec<f32>,
 }
 
@@ -411,7 +385,7 @@ impl ConformerEngine {
         let left = w.h.left;
         let heads = w.h.heads;
         let dh = d / heads;
-        let dh_pad = (dh + 15) & !15; // 36 -> 48 (3 ZMMs / 6 YMMs, ZERO tail!)
+        let dh_pad = (dh + 15) & !15;
         let half_dh = dh / 2;
         let hd = w.h.head_dim;
 
@@ -468,7 +442,6 @@ impl ConformerEngine {
             h_norm: vec![0.0; hd],
             pcm_pending: Vec::with_capacity(CF_STEP_SAMPLES * 2),
         };
-        // Fast exact 2.0s silence warmup (analytical silence log-mel skips 200 zero-input FFTs!)
         for i in 0..CF_WARMUP_STEPS {
             eng.step_encoder_silence();
             if i == CF_WARMUP_STEPS - 1 {
@@ -509,7 +482,6 @@ impl ConformerEngine {
             let thresh_sq = self.perf.quiet_rms_thresh * self.perf.quiet_rms_thresh * (CF_STEP_SAMPLES as f32);
             if sum_sq < thresh_sq {
                 if self.st.step >= 40 && self.st.quiet_frames >= 32 {
-                    // KV ring is already 100% filled with steady-state silence; freezing step preserves exact RoPE!
                     return self.st.last_head_score;
                 }
                 self.st.quiet_frames += 1;
@@ -558,7 +530,6 @@ impl ConformerEngine {
     fn step_encoder_only(&mut self, chunk: &[f32; CF_STEP_SAMPLES]) {
         let isa = self.isa;
 
-        // 1. Causal 256-pt half-FFT STFT (AVX2/FMA) + sparse 40-bin LogMel -> mel_pad[1..41, 1..9]
         self.pcm_buf[..TAIL].copy_from_slice(&self.st.audio_tail);
         self.pcm_buf[TAIL..].copy_from_slice(chunk);
         self.st.audio_tail.copy_from_slice(&self.pcm_buf[CF_STEP_SAMPLES..]);
@@ -586,12 +557,9 @@ impl ConformerEngine {
     fn step_encoder_from_mel_pad(&mut self) {
         let isa = self.isa;
 
-        // 2. Channel-Last Branchless SIMD Subsampling (ZERO transposes!)
-        let sc = self.w.h.sub_c; // 64
-        // sub0: 1->64 over mel_pad[42, 9] -> s0_pad[22, 5, 64]
+        let sc = self.w.h.sub_c;
         for of in 0..20 {
             let row_base = (of + 1) * 5;
-            // Restore cached t=0 pixel
             self.s0_pad[row_base * sc..(row_base + 1) * sc]
                 .copy_from_slice(&self.st.sub1[of * sc..(of + 1) * sc]);
             let r0 = of * 2 * 9;
@@ -607,12 +575,10 @@ impl ConformerEngine {
                 let dst_off = (row_base + ot + 1) * sc;
                 sub0_pixel_64(isa, &vals, &self.w.sub0_w, &self.w.sub0_b, &mut self.s0_pad[dst_off..dst_off + sc]);
             }
-            // Cache t=4 pixel for next step
             let last_off = (row_base + 4) * sc;
             self.st.sub1[of * sc..(of + 1) * sc].copy_from_slice(&self.s0_pad[last_off..last_off + sc]);
         }
 
-        // sub1 DW: 64-ch 3x3 over s0_pad[22, 5, 64] -> s1_dw[20, 64] directly!
         let s0p = self.s0_pad.as_ptr();
         for of in 0..10 {
             let r0 = of * 2 * 5;
@@ -629,7 +595,6 @@ impl ConformerEngine {
                 dw3x3_pixel_64(isa, ptrs, &self.w.sub1_dw_w, &self.w.sub1_dw_b, &mut self.s1_dw[out_off..out_off + sc]);
             }
         }
-        // sub1 PW (batched 20 frames) -> ReLU directly into s1_pad[12, 3, 64]!
         qmat_gemm_f32(isa, &self.s1_dw, sc, 0, 20, &self.w.sub1_pw, &mut self.s1_pw);
         for f in 0..10 {
             let row_base = (f + 1) * 3;
@@ -644,7 +609,6 @@ impl ConformerEngine {
             self.st.sub2[f * sc..(f + 1) * sc].copy_from_slice(dst2);
         }
 
-        // sub2 DW: 64-ch 3x3 over s1_pad[12, 3, 64] -> s2_dw[5, 64] directly!
         let s1p = self.s1_pad.as_ptr();
         for of in 0..5 {
             let r0 = of * 2 * 3;
@@ -657,11 +621,9 @@ impl ConformerEngine {
             ] };
             dw3x3_pixel_64(isa, ptrs, &self.w.sub2_dw_w, &self.w.sub2_dw_b, &mut self.s2_dw[of * sc..(of + 1) * sc]);
         }
-        // sub2 PW (batched 5 frames) -> ReLU in-place -> feeds reordered `lin` with ZERO transpose!
         qmat_gemm_f32(isa, &self.s2_dw, sc, 0, 5, &self.w.sub2_pw, &mut self.s2_out);
         for v in &mut self.s2_out { *v = v.max(0.0); }
 
-        // 3. Linear projection (320 -> d)
         let d = self.w.h.d;
         let heads = self.w.h.heads;
         let left = self.w.h.left;
@@ -676,7 +638,6 @@ impl ConformerEngine {
         let kv_write_slot = (step as usize) % left;
         let conv_pos = (step as usize) % cpad;
 
-        // Compute current-step RoPE cos/sin ONCE per step (18 pairs total!)
         let mut r_cos = [0.0f32; 32];
         let mut r_sin = [0.0f32; 32];
         let step_f = step as f64;
@@ -689,21 +650,18 @@ impl ConformerEngine {
 
         qmat_vec_f32(isa, &self.s2_out, &self.w.lin, &mut self.x);
 
-        // 4. 4x Causal Conformer Blocks (100% SIMD, ZERO memmoves, pre-rotated RoPE ring buffer!)
         let mut qr = [0.0f32; 48];
         let mut kr = [0.0f32; 48];
         let mut v_cur = [0.0f32; 48];
         let mut head_out = [0.0f32; 48];
 
         for (bi, blk) in self.w.blocks.iter().enumerate() {
-            // Half-step FF1
             ln_f32(isa, &self.x, &blk.ff1_ln.w, &blk.ff1_ln.b, &mut self.h1, false);
             qmat_vec_f32(isa, &self.h1, &blk.ff1_1, &mut self.ff_h);
             silu_inplace_f32(isa, &mut self.ff_h);
             qmat_vec_f32(isa, &self.ff_h, &blk.ff1_2, &mut self.h1);
             saxpy_f32(isa, &mut self.x, &self.h1, 0.5);
 
-            // Causal RoPE Multi-Head Attention (pre-rotated ring buffer -> 33x fewer RoPE ops!)
             ln_f32(isa, &self.x, &blk.ln_att.w, &blk.ln_att.b, &mut self.h1, false);
             qmat_vec_f32(isa, &self.h1, &blk.qkv, &mut self.qkv);
             let kc = &mut self.st.kv_k[bi];
@@ -713,7 +671,6 @@ impl ConformerEngine {
                 let hoff = h * dh;
                 let h_base = h * left * dh_pad;
 
-                // Rotate Q and K_cur ONCE by step_abs!
                 for i in 0..half_dh {
                     let c = r_cos[i]; let s = r_sin[i];
                     let q0 = self.qkv[hoff + 2 * i];     let q1 = self.qkv[hoff + 2 * i + 1];
@@ -723,7 +680,6 @@ impl ConformerEngine {
                 }
                 v_cur[..dh].copy_from_slice(&self.qkv[2 * d + hoff..2 * d + hoff + dh]);
 
-                // Permutation-invariant linear SIMD Q·K over cached slots 0..n_cached!
                 let mut mx = if n_cached > 0 {
                     attn_qk_batch_f32(
                         isa, &qr[..dh_pad], &kc[h_base..h_base + left * dh_pad],
@@ -732,12 +688,10 @@ impl ConformerEngine {
                 } else {
                     f32::NEG_INFINITY
                 };
-                // Current step dot product
                 let sc_cur = dot_f32(isa, &qr[..dh_pad], &kr[..dh_pad]) * attn_scale;
                 self.attn_sc[n_cached] = sc_cur;
                 if sc_cur > mx { mx = sc_cur; }
 
-                // Softmax over 0..=n_cached
                 let mut sum_e = 0.0f32;
                 for t in 0..=n_cached {
                     let e = fast_exp(self.attn_sc[t] - mx);
@@ -747,7 +701,6 @@ impl ConformerEngine {
                 let inv_s = 1.0 / sum_e;
                 for t in 0..=n_cached { self.attn_sc[t] *= inv_s; }
 
-                // Linear SIMD V accumulation over 0..n_cached + current V
                 if n_cached > 0 {
                     attn_v_accum_f32(
                         isa, &vc[h_base..h_base + left * dh_pad], dh_pad,
@@ -759,7 +712,6 @@ impl ConformerEngine {
                 saxpy_f32(isa, &mut head_out[..dh_pad], &v_cur[..dh_pad], self.attn_sc[n_cached]);
                 self.attn_y[hoff..hoff + dh].copy_from_slice(&head_out[..dh]);
 
-                // Write rotated K_cur and V_cur into ring slot (ZERO copy_within!)
                 let w_off = h_base + kv_write_slot * dh_pad;
                 kc[w_off..w_off + dh_pad].copy_from_slice(&kr[..dh_pad]);
                 vc[w_off..w_off + dh_pad].copy_from_slice(&v_cur[..dh_pad]);
@@ -768,7 +720,6 @@ impl ConformerEngine {
             qmat_vec_f32(isa, &self.attn_y, &blk.o, &mut self.h1);
             saxpy_f32(isa, &mut self.x, &self.h1, 1.0);
 
-            // Causal Depthwise Conv Module (SIMD GLU + ring-buffered SIMD k=15 DW conv!)
             ln_f32(isa, &self.x, &blk.ln_conv.w, &blk.ln_conv.b, &mut self.h1, false);
             qmat_vec_f32(isa, &self.h1, &blk.pw1, &mut self.pw1_h);
             glu_f32(isa, &self.pw1_h[..d], &self.pw1_h[d..2 * d], &mut self.glu_h);
@@ -781,7 +732,6 @@ impl ConformerEngine {
             qmat_vec_f32(isa, &self.h1, &blk.pw2, &mut self.dw_h);
             saxpy_f32(isa, &mut self.x, &self.dw_h, 1.0);
 
-            // Half-step FF2 + final LayerNorm
             ln_f32(isa, &self.x, &blk.ff2_ln.w, &blk.ff2_ln.b, &mut self.h1, false);
             qmat_vec_f32(isa, &self.h1, &blk.ff2_1, &mut self.ff_h);
             silu_inplace_f32(isa, &mut self.ff_h);
@@ -791,7 +741,6 @@ impl ConformerEngine {
             self.x.copy_from_slice(&self.h1);
         }
 
-        // 5. Encoder output + det.norm -> push into 17-frame context window
         let dim = self.w.h.dim;
         qmat_vec_f32(isa, &self.x, &self.w.enc_out, &mut self.h1[..dim]);
         ln_f32(isa, &self.h1[..dim], &self.w.det_norm.w, &self.w.det_norm.b, &mut self.frame, false);
@@ -806,20 +755,17 @@ impl ConformerEngine {
         let dim = self.w.h.dim;
         let hd = self.w.h.head_dim;
 
-        // Copy ctx into padded [18, dim] buffer (frame 0 & 17 are zero)
         self.ctx_pad[..dim].fill(0.0);
         self.ctx_pad[dim..(CF_N_CTX + 1) * dim]
             .copy_from_slice(&self.st.ctx17[win_start * dim..(win_start + CF_N_CTX) * dim]);
         self.ctx_pad[(CF_N_CTX + 1) * dim..(CF_N_CTX + 2) * dim].fill(0.0);
 
-        // Conv0: bit-exact interior caching for BOTH stride-1 (3/16 frames) AND stride-2 (4/16 frames)!
         if win_start == 1 && cache_age == 1 {
             self.st.conv0_raw_cache.copy_within(2 * hd..15 * hd, hd);
             qmat_gemm_f32(isa, &self.ctx_pad, dim, 0, 1, &self.w.h_conv0, &mut self.st.conv0_raw_cache);
             qmat_gemm_f32(isa, &self.ctx_pad, dim, 14, 16, &self.w.h_conv0, &mut self.st.conv0_raw_cache);
             self.st.conv0_age = 1;
         } else if win_start == 1 && cache_age == 2 {
-            // Frame 1..13 at step t == frame 3..15 at step t-2 (bit-exact interior!)
             self.st.conv0_raw_cache.copy_within(3 * hd..15 * hd, hd);
             qmat_gemm_f32(isa, &self.ctx_pad, dim, 0, 1, &self.w.h_conv0, &mut self.st.conv0_raw_cache);
             qmat_gemm_f32(isa, &self.ctx_pad, dim, 13, 16, &self.w.h_conv0, &mut self.st.conv0_raw_cache);
@@ -828,30 +774,25 @@ impl ConformerEngine {
             qmat_gemm_f32(isa, &self.ctx_pad, dim, 0, CF_N_CTX, &self.w.h_conv0, &mut self.st.conv0_raw_cache);
             self.st.conv0_age = if win_start == 1 { 1 } else { 0 };
         }
-        // Contiguous 2048-float SIMD LayerNorm + ReLU directly into padded [1..17] slice!
         self.hc0_pad[..hd].fill(0.0);
         self.hc0_pad[(CF_N_CTX + 1) * hd..].fill(0.0);
         ln_f32(isa, &self.st.conv0_raw_cache, &self.w.h_ln0.w, &self.w.h_ln0.b, &mut self.hc0_pad[hd..(CF_N_CTX + 1) * hd], true);
 
-        // Conv1 (16 frames, 4x4 AVX-512F / 2x4 AVX2+FMA W8A32 GEMM!)
         qmat_gemm_f32(isa, &self.hc0_pad, hd, 0, CF_N_CTX, &self.w.h_conv1, &mut self.hc1_raw);
         self.hc1_pad[..hd].fill(0.0);
         self.hc1_pad[(CF_N_CTX + 1) * hd..].fill(0.0);
         ln_f32(isa, &self.hc1_raw, &self.w.h_ln1.w, &self.w.h_ln1.b, &mut self.hc1_pad[hd..(CF_N_CTX + 1) * hd], true);
 
-        // Conv2 (16 frames, 4x4 AVX-512F / 2x4 AVX2+FMA W8A32 GEMM!)
         qmat_gemm_f32(isa, &self.hc1_pad, hd, 0, CF_N_CTX, &self.w.h_conv2, &mut self.hc2_raw);
         self.hc2_pad[..hd].fill(0.0);
         self.hc2_pad[(CF_N_CTX + 1) * hd..].fill(0.0);
         ln_f32(isa, &self.hc2_raw, &self.w.h_ln2.w, &self.w.h_ln2.b, &mut self.hc2_pad[hd..(CF_N_CTX + 1) * hd], true);
 
-        // Head MHA QKV projection over hc2_pad[1..17]
         let hc2_mid = &self.hc2_pad[hd..(CF_N_CTX + 1) * hd];
         qmat_gemm_f32(isa, hc2_mid, hd, 0, CF_N_CTX, &self.w.h_mha_in, &mut self.h_qkv);
 
-        // Pack K and V into head-major `[hh][16][hdh]` for 4-key SIMD Q·K & SIMD V accum!
         let hh = self.w.h.head_heads;
-        let hdh = hd / hh; // 32 (exact 2x ZMM / 4x YMM!)
+        let hdh = hd / hh;
         let h_sc = (hdh as f32).powf(-0.5);
         for h in 0..hh {
             let hoff = h * hdh;
@@ -882,7 +823,6 @@ impl ConformerEngine {
             }
         }
 
-        // out_proj (16 frames) + residual + attn_norm + mean + linear out
         qmat_gemm_f32(isa, &self.h_att, hd, 0, CF_N_CTX, &self.w.h_mha_out, &mut self.h_proj);
         self.h_mean.fill(0.0);
         for t in 0..CF_N_CTX {

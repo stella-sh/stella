@@ -1,14 +1,3 @@
-//! `SPHN2` (`stella-phonon-v2`) — 4 KB sector-aligned, zero-unpack, streaming-layer lossless
-//! model container designed for **≤ 100 MB honest RAM** (0 MB OS page cache) and **< 0.05 s cold start**.
-//!
-//! Layout:
-//! - Page 0 (`0..4096`): magic `"SPHN"`, version `2u32`, resident span, max layer bytes, 24 layer spans.
-//! - Resident blob (`4096..`, ~21.5 MB): vocab + fp16 norms/biases + packed 6-bit decoder/subsampling
-//!   weights + five-value row scales & `(net_lo, net_hi)` sums. Read in ~7 ms via QD2 direct I/O!
-//! - 24 Conformer layer blobs (each 4096-byte aligned, ~6.3 MB each, ~151 MB total): 9 pre-fused
-//!   `Sm2` (`[1-bit nonzero mask + 2-bit nonzero values]`) matrices streamed double-buffered on demand
-//!   using `FILE_FLAG_NO_BUFFERING` (Windows) / `O_DIRECT` (Linux).
-
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -36,9 +25,6 @@ use crate::sphn::{RawSphnRecords, SPHN_MAGIC, extract_sphn1_raw_records};
 
 pub const SPHN_VERSION_2: u32 = 2;
 
-/// Minimum sustained uncached read throughput (MiB/s) required to stream ~151 MB/pass cleanly
-/// behind layer compute. Below this (HDDs, slow USB/SD, network shares), v2 keeps the 24 Sm2
-/// layer blobs (~151 MB) in memory instead.
 pub const MIN_STREAM_READ_MB_S: f64 = 400.0;
 
 const MAX_RESIDENT_BYTES: usize = 64 * 1024 * 1024;
@@ -75,7 +61,7 @@ struct Sphn2MatMeta {
 
 #[derive(Serialize, Deserialize)]
 struct Sphn2LayerMeta {
-    mats: Vec<Sphn2MatMeta>, // exactly 9: ff1_1, ff1_2, qkv, rel_k, o, pw1, pw2, ff2_1, ff2_2
+    mats: Vec<Sphn2MatMeta>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -146,7 +132,6 @@ fn decode_i16_le_slice(bytes: &[u8]) -> Vec<i16> {
     out
 }
 
-/// Convert an existing lossless `.sphn` v1 file straight into a deterministic `.sphn` v2 streaming-layer file.
 pub fn pack_sphn1_to_sphn2(
     sphn1_path: &Path,
     out_path: &Path,
@@ -164,7 +149,6 @@ fn write_sphn2_from_raw(
     let n_threads = num_threads.unwrap_or_else(default_thread_count);
     let pool = ThreadPool::new(n_threads);
 
-    // 1. Pack resident binary payloads (vocab + sorted fp16 + sorted packed int6)
     let mut res_data: Vec<u8> = Vec::with_capacity(24 * 1024 * 1024);
     let vocab_off = res_data.len();
     res_data.extend_from_slice(&raw.vocab_utf8);
@@ -203,7 +187,6 @@ fn write_sphn2_from_raw(
         });
     }
 
-    // 2. Prepare 24 layers × 9 pre-fused matrices (with QKV vertically fused [3072, 1024]!)
     struct LayerMatrixInput {
         rows: usize,
         cols: usize,
@@ -262,7 +245,6 @@ fn write_sphn2_from_raw(
         ]);
     }
 
-    // 3. Pack all 24 layers into Sm2 blobs in parallel!
     struct PackedLayer {
         blob: Vec<u8>,
         mat_offsets: [usize; 9],
@@ -285,7 +267,6 @@ fn write_sphn2_from_raw(
             let mut net_his = Vec::with_capacity(9);
             for (mi, inp) in li_ref[l].iter().enumerate() {
                 let (sm2_bytes, nl, nh) = pack_sm2_matrix(inp.rows, inp.cols, &inp.codes);
-                // Align each matrix to 16 bytes inside layer blob
                 let pad = (16 - (blob.len() & 15)) & 15;
                 blob.resize(blob.len() + pad, 0);
                 mat_offsets[mi] = blob.len();
@@ -306,7 +287,6 @@ fn write_sphn2_from_raw(
         }
     });
 
-    // 4. Append per-layer five-value scales + (net_lo, net_hi) into res_data and build Sphn2LayerMeta
     let mut layer_metas = Vec::with_capacity(NUM_LAYERS);
     let mut layer_blobs: Vec<Vec<u8>> = Vec::with_capacity(NUM_LAYERS);
     for l in 0..NUM_LAYERS {
@@ -346,12 +326,10 @@ fn write_sphn2_from_raw(
     };
     let meta_json = serde_json::to_vec(&meta).map_err(|e| format!("serialize v2 meta: {e}"))?;
 
-    // Resident section = [u32 meta_json_len][meta_json][res_data] padded to 4096 bytes
     let resident_raw_len = 4 + meta_json.len() + res_data.len();
     let resident_aligned_len = align_up_4k(resident_raw_len);
     let resident_pad = resident_aligned_len - resident_raw_len;
 
-    // Compute 4096-byte aligned layer offsets starting right after header + resident section
     let mut cur_off = (SECTOR_ALIGN + resident_aligned_len) as u64;
     let mut max_layer_aligned = 0usize;
     let mut layer_spans: Vec<(u64, u32, u32)> = Vec::with_capacity(NUM_LAYERS);
@@ -363,7 +341,6 @@ fn write_sphn2_from_raw(
         cur_off += aligned_len as u64;
     }
 
-    // Build 4096-byte Header Page 0
     let mut hdr = vec![0u8; SECTOR_ALIGN];
     hdr[0..4].copy_from_slice(SPHN_MAGIC);
     hdr[4..8].copy_from_slice(&SPHN_VERSION_2.to_le_bytes());
@@ -380,7 +357,6 @@ fn write_sphn2_from_raw(
         p += 16;
     }
 
-    // Write file cleanly
     let out_f = File::create(out_path).map_err(|e| format!("create {}: {e}", out_path.display()))?;
     let mut w = BufWriter::with_capacity(4 * 1024 * 1024, out_f);
     w.write_all(&hdr).map_err(|e| format!("write hdr: {e}"))?;
@@ -403,12 +379,10 @@ fn write_sphn2_from_raw(
     Ok(cur_off)
 }
 
-/// Ultra-fast (< 0.05 s cold start, ≤ 75 MB peak RAM, 0 MB OS page cache) loader for `SPHN` v2 files.
 pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<PhononModel, String> {
     let tier = detect_cpu_tier();
     let n_threads = num_threads.unwrap_or_else(default_thread_count);
 
-    // 1. Read 4 KB header page via unbuffered direct I/O (0 OS page cache!)
     let mut hdr_buf = AlignedBuf::new(SECTOR_ALIGN)?;
     {
         let df = DirectFile::open(path)?;
@@ -469,8 +443,6 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
     }
     drop(hdr_buf);
 
-    // 2. Read ~21.5 MB resident section via QD2 unbuffered direct I/O (~7 ms on NVMe!)
-    //    and use its real uncached throughput + OS rotational check to choose streamed vs resident-sm2.
     let rotational = is_rotational_device(path);
     let (res_buf, read_probe) = read_aligned_qd2_timed(path, SECTOR_ALIGN as u64, res_aligned)?;
     let res_all = res_buf.as_slice(res_raw);
@@ -494,7 +466,6 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
         ));
     }
 
-    // Vocab (validate byte size and line count BEFORE allocating String headers!)
     const MAX_V2_VOCAB_BYTES: usize = 1024 * 1024;
     if meta.vocab_len == 0 || meta.vocab_len > MAX_V2_VOCAB_BYTES {
         return Err(format!("v2 invalid vocab_len {}", meta.vocab_len));
@@ -507,10 +478,8 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
     }
     let vocab: Vec<String> = vocab_str.split('\n').map(|s| s.to_string()).collect();
 
-    // Spawn compute pool (open LayerStreamer AFTER dropping res_buf to cut load-time peak RAM by ~13 MB!)
     let pool = ThreadPool::new(n_threads);
 
-    // Index fp16 and int6 entries by name
     let mut fp16_idx: HashMap<&str, (usize, usize)> = HashMap::with_capacity(meta.fp16_entries.len());
     for e in &meta.fp16_entries {
         if e.len % 2 != 0 {
@@ -542,7 +511,6 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
         int6_idx.insert(e.n.as_str(), e);
     }
 
-    // Unpack small resident int6 matrices in parallel!
     let make_int8_mat = |wk: &str, bk: Option<&str>, exp_rows: usize, exp_cols: usize| -> Result<Int8Matrix, String> {
         let e = int6_idx.get(wk).ok_or_else(|| format!("v2 missing int6 {wk}"))?;
         let rows = *e.shape.first().ok_or("v2 int6 empty shape")?;
@@ -567,7 +535,6 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
         Ok(Int8Matrix::from_i8(exp_rows, exp_cols, &q, sc, bias))
     };
 
-    // Subsampling
     let transpose_ck = |src: &[f32], c: usize, k: usize| -> Vec<f32> {
         let mut dst = vec![0.0f32; k * c];
         for ci in 0..c {
@@ -592,7 +559,6 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
         linear: make_int8_mat("encoder.subsampling.linear.weight", Some("encoder.subsampling.linear.bias"), HIDDEN_SIZE, SUB_CHANNELS * 16)?,
     };
 
-    // Decoder (keep decoder.embedding packed 6-bit = 3.93 MB, zero unpack!)
     let enc_proj = make_int8_mat("encoder_projector.weight", Some("encoder_projector.bias"), DEC_HIDDEN, HIDDEN_SIZE)?;
     let emb_e = int6_idx.get("decoder.embedding.weight").ok_or("v2 missing decoder.embedding.weight")?;
     let expected_emb_packed = VOCAB_SIZE * (DEC_HIDDEN / 4) * 3;
@@ -620,17 +586,16 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
     let dec_proj = make_int8_mat("decoder.decoder_projector.weight", Some("decoder.decoder_projector.bias"), DEC_HIDDEN, DEC_HIDDEN)?;
     let joint_head = make_int8_mat("joint.head.weight", Some("joint.head.bias"), VOCAB_SIZE + DURATIONS.len(), DEC_HIDDEN)?;
 
-    // Build 24 ConformerLayerAux + StreamedLayerMeta (tiny resident metadata + exact shape validation!)
     const EXPECTED_SHAPES: [(usize, usize); 9] = [
-        (INTERMEDIATE_SIZE, HIDDEN_SIZE), // ff1_1
-        (HIDDEN_SIZE, INTERMEDIATE_SIZE), // ff1_2
-        (3 * HIDDEN_SIZE, HIDDEN_SIZE),   // qkv
-        (HIDDEN_SIZE, HIDDEN_SIZE),       // rel_k
-        (HIDDEN_SIZE, HIDDEN_SIZE),       // o
-        (2 * HIDDEN_SIZE, HIDDEN_SIZE),   // pw1
-        (HIDDEN_SIZE, HIDDEN_SIZE),       // pw2
-        (INTERMEDIATE_SIZE, HIDDEN_SIZE), // ff2_1
-        (HIDDEN_SIZE, INTERMEDIATE_SIZE), // ff2_2
+        (INTERMEDIATE_SIZE, HIDDEN_SIZE),
+        (HIDDEN_SIZE, INTERMEDIATE_SIZE),
+        (3 * HIDDEN_SIZE, HIDDEN_SIZE),
+        (HIDDEN_SIZE, HIDDEN_SIZE),
+        (HIDDEN_SIZE, HIDDEN_SIZE),
+        (2 * HIDDEN_SIZE, HIDDEN_SIZE),
+        (HIDDEN_SIZE, HIDDEN_SIZE),
+        (INTERMEDIATE_SIZE, HIDDEN_SIZE),
+        (HIDDEN_SIZE, INTERMEDIATE_SIZE),
     ];
 
     let qmax = tier.five_val_qmax();
@@ -715,7 +680,6 @@ pub fn load_sphn2_file(path: &Path, num_threads: Option<usize>) -> Result<Phonon
         });
     }
 
-    // Free resident read buffer BEFORE allocating either the 2 × ~6.5 MB streaming slots or resident Sm2 blobs!
     drop(res_buf);
 
     let too_slow = read_probe.bytes >= 4 * 1024 * 1024 && read_probe.mb_per_s < MIN_STREAM_READ_MB_S;

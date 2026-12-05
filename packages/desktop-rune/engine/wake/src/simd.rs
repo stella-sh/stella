@@ -1,12 +1,3 @@
-//! Ultra-fast runtime-dispatched lossless SIMD kernels (5-tier ISA dispatch!).
-//!
-//! Zero external dependencies! Runtime ISA selection guarantees peak throughput on EVERY CPU:
-//!   - `Avx512Vnni` (Zen 4/5, Intel 11th+): 64 MACs/inst `_mm512_dpbusd_epi32` asymmetric U8xI8 (zero i16 overflow!)
-//!   - `Avx512F`    (Skylake-X/etc):        16-wide ZMM lossless W8A32 FMA
-//!   - `AvxVnni`    (Intel 12th/13th/14th/Core Ultra laptops!): 32 MACs/inst `_mm256_dpbusd_avx_epi32` asymmetric U8xI8
-//!   - `Avx2Fma`    (all older x86_64 laptops): 8-wide YMM lossless W8A32 FMA
-//!   - `Scalar`     (ARM64 NEON auto-vec / WASM)
-
 use crate::conformer::QMat;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -73,8 +64,6 @@ pub fn fast_exp(x: f32) -> f32 {
 
 #[inline(always)] pub fn fast_sigmoid(x: f32) -> f32 { 1.0 / (1.0 + fast_exp(-x)) }
 #[inline(always)] pub fn fast_silu(x: f32) -> f32 { x / (1.0 + fast_exp(-x)) }
-
-// ---------------- Dispatch Wrappers ----------------
 
 #[inline]
 pub fn qmat_vec_f32(isa: Isa, x: &[f32], w: &QMat, out: &mut [f32]) {
@@ -334,8 +323,6 @@ pub fn sum_sq_f32(isa: Isa, x: &[f32]) -> f32 {
     dot_f32(isa, x, x)
 }
 
-// ---------------- Scalar Fallbacks ----------------
-
 #[inline]
 fn scalar_qmat_vec_f32(x: &[f32], w: &QMat, out: &mut [f32]) {
     let n = w.in_size;
@@ -364,8 +351,6 @@ fn scalar_ln_f32(x: &[f32], w: &[f32], b: &[f32], out: &mut [f32], relu: bool) {
         for i in 0..n { out[i] = (x[i] - mean) * inv_std * w[i] + b[i]; }
     }
 }
-
-// ---------------- AVX2 + FMA & AVX-VNNI Kernels ----------------
 
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
@@ -1001,8 +986,6 @@ unsafe fn avx2_qmat_gemm_f32(x: &[f32], x_stride: usize, t_start: usize, t_end: 
     }
 }
 
-// ---------------- AVX-512 VNNI & AVX-512F Kernels (64 MACs/inst!) ----------------
-
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
 unsafe fn hsum4_epi32_avx512(
@@ -1088,14 +1071,13 @@ unsafe fn quantize_asym_u8_avx512(x: &[f32], n: usize, stride: usize, qp: *mut u
     (x_min, dx)
 }
 
-/// 8-row unrolled AVX-512 VNNI `_mm512_dpbusd_epi32` GEMV w/ 4-way SIMD horizontal reduction!
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx512f,avx512bw,avx512vnni,fma")]
 unsafe fn avx512_vnni_qmat_vec_f32(x: &[f32], w: &QMat, out: &mut [f32]) {
     use std::arch::x86_64::*;
     use std::mem::MaybeUninit;
     let n = w.in_size;
-    let st = w.stride; // exact multiple of 64!
+    let st = w.stride;
     let out_c = w.out_ch;
     let mut qx = MaybeUninit::<[u8; 2048]>::uninit();
     let qxp = qx.as_mut_ptr() as *mut u8;
@@ -1160,14 +1142,13 @@ unsafe fn avx512_vnni_qmat_vec_f32(x: &[f32], w: &QMat, out: &mut [f32]) {
     }
 }
 
-/// 4-row x 4-frame AVX-512 VNNI `_mm512_dpbusd_epi32` GEMM w/ 4-way SIMD reduction & zero dead memset!
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx512f,avx512bw,avx512vnni,fma")]
 unsafe fn avx512_vnni_qmat_gemm_f32(x: &[f32], x_stride: usize, t_start: usize, t_end: usize, w: &QMat, out: &mut [f32]) {
     use std::arch::x86_64::*;
     use std::mem::MaybeUninit;
     let n = w.in_size;
-    let st = w.stride; // multiple of 64!
+    let st = w.stride;
     let out_c = w.out_ch;
     let t_len = t_end - t_start;
     let mut qx_buf = MaybeUninit::<[u8; 16 * 2048]>::uninit();
@@ -1235,7 +1216,6 @@ unsafe fn avx512_vnni_qmat_gemm_f32(x: &[f32], x_stride: usize, t_start: usize, 
 
                 i += 64;
             }
-            // Reduce by frame: f0 = [c00, c10, c20, c30] -> contiguous store directly to out[(t+0)*out_c + o .. +4]!
             let f0 = hsum4_epi32_avx512(c00, c10, c20, c30);
             let f1 = hsum4_epi32_avx512(c01, c11, c21, c31);
             let f2 = hsum4_epi32_avx512(c02, c12, c22, c32);
@@ -1640,10 +1620,6 @@ unsafe fn avx512_qmat_gemm_f32(x: &[f32], x_stride: usize, t_start: usize, t_end
 }
 
 
-// ================================================================================
-// AArch64 NEON + Dot-Product (`vdotq_s32`) Kernels (Apple Silicon M1–M4 / iOS / Android)
-// ================================================================================
-
 #[cfg(target_arch = "aarch64")]
 #[inline(always)]
 unsafe fn neon_fast_exp_f32x4(x: std::arch::aarch64::float32x4_t) -> std::arch::aarch64::float32x4_t {
@@ -1660,8 +1636,6 @@ unsafe fn neon_fast_exp_f32x4(x: std::arch::aarch64::float32x4_t) -> std::arch::
     vmulq_f32(p, scale)
 }
 
-/// Asymmetric signed i8 quantization `x[i] ≈ mid + dx * qx[i]` with `qx[i] ∈ [-127, 127]`.
-/// Uses full 255-level dynamic range with `vdotq_s32` (16 signed MACs/inst, zero i16 overflow!).
 #[cfg(target_arch = "aarch64")]
 #[inline]
 #[target_feature(enable = "neon")]
@@ -1724,7 +1698,7 @@ unsafe fn quantize_asym_i8_neon(x: &[f32], n: usize, stride: usize, qp: *mut i8)
 unsafe fn neon_dotprod_qmat_vec_f32(x: &[f32], w: &QMat, out: &mut [f32]) {
     use std::arch::aarch64::*;
     let n = w.in_size;
-    let st = w.stride; // padded multiple of 64 bytes
+    let st = w.stride;
     let out_c = w.out_ch;
     let mut qx_buf = [0i8; 2048];
     let qxp = qx_buf.as_mut_ptr();
@@ -1876,7 +1850,6 @@ unsafe fn neon_dotprod_qmat_gemm_f32(
     }
 }
 
-/// Lossless W8A32 NEON FMA fallback (for ARMv8.0 without `dotprod`, or `--isa=neon` parity check!).
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
 unsafe fn neon_qmat_vec_f32(x: &[f32], w: &QMat, out: &mut [f32]) {

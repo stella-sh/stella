@@ -1,5 +1,3 @@
-//! Minimal zero-dependency IEEE-754 half-precision (binary16) conversion.
-
 #[inline]
 pub fn f16_to_f32(bits: u16) -> f32 {
     let sign = ((bits as u32) & 0x8000) << 16;
@@ -10,7 +8,6 @@ pub fn f16_to_f32(bits: u16) -> f32 {
         if mant == 0 {
             f32::from_bits(sign)
         } else {
-            // Subnormal: normalize
             let mut m = mant;
             let mut e: i32 = -14;
             while (m & 0x0400) == 0 {
@@ -22,7 +19,6 @@ pub fn f16_to_f32(bits: u16) -> f32 {
             f32::from_bits(sign | f_exp | (m << 13))
         }
     } else if exp == 31 {
-        // Inf / NaN
         f32::from_bits(sign | 0x7F80_0000 | (mant << 13))
     } else {
         let f_exp = (exp + 112) << 23;

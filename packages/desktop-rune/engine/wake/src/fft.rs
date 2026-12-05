@@ -1,14 +1,10 @@
-//! Ultra-fast exact 512-pt Real FFT (computed via 256-pt half-size complex FFT -> 2x fewer ops!)
-//! + runtime-dispatched AVX-512F / AVX2+FMA stages + sparse 40-bin Slaney Mel filterbank.
-//! Bit-exact match (< 1e-5 float32) with the training front end.
-
 use crate::simd::Isa;
 
 pub const N_FFT: usize = 512;
-pub const N_HALF: usize = N_FFT / 2; // 256
-pub const N_BINS: usize = N_FFT / 2 + 1; // 257
+pub const N_HALF: usize = N_FFT / 2;
+pub const N_BINS: usize = N_FFT / 2 + 1;
 pub const HOP: usize = 160;
-pub const TAIL: usize = N_FFT - HOP; // 352
+pub const TAIL: usize = N_FFT - HOP;
 pub const N_MELS: usize = 40;
 
 #[derive(Clone)]
@@ -41,11 +37,9 @@ impl SparseMelFilter {
     }
 }
 
-/// Exact 512-pt real FFT via 256-pt complex FFT with contiguous per-stage twiddles + SIMD butterflies.
 #[derive(Clone)]
 pub struct Fft512 {
     bitrev256: [u8; N_HALF],
-    /// Contiguous twiddles for stages half = 2, 4, 8, 16, 32, 64, 128 (total 254 floats!)
     tw_re: [f32; 256],
     tw_im: [f32; 256],
     cos512: [f32; N_HALF],
@@ -96,13 +90,11 @@ impl Fft512 {
 
     #[inline]
     fn pack_and_small_stages(&self, input: &[f32; N_FFT], re: &mut [f32; N_FFT], im: &mut [f32; N_FFT]) {
-        // Pack + bit-reverse
         for i in 0..N_HALF {
             let j = self.bitrev256[i] as usize;
             re[i] = input[2 * j];
             im[i] = input[2 * j + 1];
         }
-        // Stage 1 (half=1) & Stage 2 (half=2, twiddles = 1, -i) fused in 4-element blocks!
         let mut i = 0;
         while i < N_HALF {
             let r0 = re[i];     let i0 = im[i];
@@ -113,14 +105,12 @@ impl Fft512 {
             let a1r = r0 - r1; let a1i = i0 - i1;
             let b0r = r2 + r3; let b0i = i2 + i3;
             let b1r = r2 - r3; let b1i = i2 - i3;
-            // W_4^1 = -i => (-i)*(b1r + i*b1i) = b1i - i*b1r
             re[i]     = a0r + b0r; im[i]     = a0i + b0i;
             re[i + 2] = a0r - b0r; im[i + 2] = a0i - b0i;
             re[i + 1] = a1r + b1i; im[i + 1] = a1i - b1r;
             re[i + 3] = a1r - b1i; im[i + 3] = a1i + b1r;
             i += 4;
         }
-        // Stage 3 (half=4)
         let mut blk = 0;
         while blk < N_HALF {
             for j in 0..4 {

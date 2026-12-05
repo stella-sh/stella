@@ -1,9 +1,3 @@
-//! Zero-dependency native Stage-2 Bidirectional Verifier (`STWKVF01` — 3.0s Sliced Whisper-tiny.en).
-//!
-//! Runs ONLY on rare Stage-1 candidate triggers (~5–20 times/hour -> <0.05 ms/s amortized CPU!).
-//! Reuses the exact 5-tier runtime-dispatched SIMD kernels (`AVX-512 VNNI`, `AVX-VNNI`, `AVX-512F`,
-//! `AVX2+FMA`, `AArch64 NEON vdotq_s32`, `NEON`) from `crate::simd`!
-
 use crate::conformer::{LnW, QMat};
 use crate::simd::{
     attn_qk_batch_f32, attn_v_accum_f32, detect_isa, dot_f32, fast_exp, ln_f32, qmat_gemm_f32,
@@ -11,7 +5,7 @@ use crate::simd::{
 };
 
 pub const VF_MAGIC: &[u8; 8] = b"STWKVF01";
-pub const VF_WIN_SAMPLES: usize = 48000; // 3.0 s @ 16 kHz
+pub const VF_WIN_SAMPLES: usize = 48000;
 
 #[inline(always)]
 fn gelu_exact(x: f32) -> f32 {
@@ -22,9 +16,7 @@ fn gelu_exact(x: f32) -> f32 {
     0.5 * x * (1.0 + (1.0 - e) / (1.0 + e))
 }
 
-/// Exact 400-pt Real DFT via mixed-radix 16x25 decomposition (zero deps, <1e-5 match with torch.stft(n_fft=400)!).
 struct Dft400 {
-    // Twiddle factors for 25-pt DFT and 400-pt recombine
     c25: [f32; 25 * 25],
     s25: [f32; 25 * 25],
     c16: [f32; 16 * 16],
@@ -65,10 +57,7 @@ impl Dft400 {
         Self { c25, s25, c16, s16, ctw, stw }
     }
 
-    /// Compute exact 201-bin power spectrum of a 400-sample real windowed frame.
-    /// Factoring N = 16 * 25: X[k2 + 25*k1] = sum_{n1=0..15} W16^{k1*n1} * W400^{n1*k2} * (sum_{n2=0..24} x[16*n2 + n1] W25^{k2*n2})
     fn power_spectrum(&self, x: &[f32; 400], pow: &mut [f32; 201]) {
-        // Step 1: 16 real 25-pt DFTs (only need k2 = 0..25, using conjugate symmetry k2=13..24 from 1..12!)
         let mut t_re = [0.0f32; 16 * 25];
         let mut t_im = [0.0f32; 16 * 25];
         for n1 in 0..16 {
@@ -76,12 +65,10 @@ impl Dft400 {
             for n2 in 0..25 {
                 col[n2] = x[16 * n2 + n1];
             }
-            // k2 = 0 (pure real)
             let mut s0 = 0.0f32;
             for n2 in 0..25 { s0 += col[n2]; }
             t_re[n1 * 25] = s0;
             t_im[n1 * 25] = 0.0;
-            // k2 = 1..=12, mirror to 25-k2
             for k2 in 1..=12 {
                 let cr = &self.c25[k2 * 25..(k2 + 1) * 25];
                 let sr = &self.s25[k2 * 25..(k2 + 1) * 25];
@@ -91,7 +78,6 @@ impl Dft400 {
                     r += col[n2] * cr[n2];
                     im += col[n2] * sr[n2];
                 }
-                // Multiply by twiddle W400^{n1 * k2}
                 let twr = self.ctw[n1 * 25 + k2];
                 let twi = self.stw[n1 * 25 + k2];
                 t_re[n1 * 25 + k2] = r * twr - im * twi;
@@ -99,12 +85,10 @@ impl Dft400 {
                 let k2m = 25 - k2;
                 let twrm = self.ctw[n1 * 25 + k2m];
                 let twim = self.stw[n1 * 25 + k2m];
-                // conjugate of (r, im) is (r, -im)
                 t_re[n1 * 25 + k2m] = r * twrm + im * twim;
                 t_im[n1 * 25 + k2m] = r * twim - im * twrm;
             }
         }
-        // Step 2: for each output bin k = k2 + 25*k1 <= 200 (so k1 = 0..=8)
         for k1 in 0..=8 {
             let c16r = &self.c16[k1 * 16..(k1 + 1) * 16];
             let s16r = &self.s16[k1 * 16..(k1 + 1) * 16];
@@ -174,7 +158,6 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// Reorder Conv1d weight `(out_ch, in_ch, 3)` -> `(out_ch, 3 * in_ch)` so time-major `[t-1, t, t+1]` slices are contiguous!
 fn reorder_conv1d_k3(qm: QMat, in_ch: usize) -> QMat {
     let oc = qm.out_ch;
     let mut new_q = vec![0i8; oc * in_ch * 3];
@@ -309,8 +292,6 @@ impl VerifierEngine {
         })
     }
 
-    /// Run exact bidirectional Stage-2 verification on a 3.0s (48,000-sample) audio clip.
-    /// Returns raw logit (apply sigmoid(logit) for probability).
     pub fn verify_logit(&mut self, wav_in: &[f32]) -> f32 {
         let isa = self.isa;
         // 1. Center-padded reflect-padded 48,000 + 400 samples (matches torch.stft center=True!)
@@ -329,13 +310,11 @@ impl VerifierEngine {
                 *s *= gain;
             }
         }
-        // Reflect pad left 200 and right 200
         for i in 0..200 {
             padded[199 - i] = padded[201 + i];
             padded[200 + VF_WIN_SAMPLES + i] = padded[200 + VF_WIN_SAMPLES - 2 - i];
         }
 
-        // 2. 300 frames of 80-bin log10-mel (padded with 1 zero frame before & after for conv1 k=3!)
         let mut mel = vec![0.0f32; (self.n_frames + 2) * self.n_mels];
         let mut frame = [0.0f32; 400];
         let mut pow = [0.0f32; 201];
@@ -360,20 +339,16 @@ impl VerifierEngine {
             for v in row.iter_mut() { *v = (v.max(floor) + 4.0) * 0.25; }
         }
 
-        // 3. Conv1(80->384, k=3, pad=1, s=1) + GELU -> padded (n_frames+2, d) for conv2!
         let d = self.d;
         let mut h1 = vec![0.0f32; (self.n_frames + 2) * d];
         qmat_gemm_f32(isa, &mel, self.n_mels, 0, self.n_frames, &self.conv1, &mut h1[d..(self.n_frames + 1) * d]);
         for v in &mut h1[d..(self.n_frames + 1) * d] { *v = gelu_exact(*v); }
 
-        // 4. Conv2(384->384, k=3, pad=1, s=2) + GELU + pos_embed -> (n_tokens=150, d)
         let nt = self.n_tokens;
         let mut h = vec![0.0f32; nt * d];
-        // Stride-2 conv2: input windows start at t=0, 2, 4, ..., 298 inside h1!
         qmat_gemm_f32(isa, &h1, 2 * d, 0, nt, &self.conv2, &mut h);
         for i in 0..(nt * d) { h[i] = gelu_exact(h[i]) + self.pos_embed[i]; }
 
-        // 5. 4x Bidirectional Pre-LN Transformer blocks (d=384, 6 heads, dh=64, ff=1536)
         let nh = self.n_heads;
         let dh = d / nh;
         let scale = 1.0 / (dh as f32).sqrt();
@@ -396,7 +371,6 @@ impl VerifierEngine {
             qmat_gemm_f32(isa, &norm_buf, d, 0, nt, &blk.k, &mut k_buf);
             qmat_gemm_f32(isa, &norm_buf, d, 0, nt, &blk.v, &mut v_buf);
 
-            // Transpose K and V to head-major [nh, nt, dh] for cache-friendly SIMD QK & V accum!
             for t in 0..nt {
                 for hd in 0..nh {
                     let src = t * d + hd * dh;
@@ -437,7 +411,6 @@ impl VerifierEngine {
             for i in 0..(nt * d) { h[i] += proj_out[i]; }
         }
 
-        // 6. Final LayerNorm + Attention Pool + Max Pool + MLP Head
         for t in 0..nt {
             ln_f32(isa, &h[t * d..(t + 1) * d], &self.layer_norm.w, &self.layer_norm.b, &mut norm_buf[t * d..(t + 1) * d], false);
         }

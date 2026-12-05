@@ -1,19 +1,5 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
-//! High-performance CPU SIMD microkernels for Phonon-2.5.
-//!
-//! Runtime-dispatched across:
-//! - x86_64 AVX-512 VNNI (`vpdpbusd` 512-bit, zero-spill MR=4 x NR=4, pinned LUTs, single activation load/phase)
-//! - x86_64 AVX-VNNI (`vpdpbusd` 256-bit, zero-spill MR=4 x NR=2, pinned LUTs — Intel Core Ultra / 12th-14th gen!)
-//! - x86_64 AVX2 (`vpmaddubsw` + `vpmaddwd`, MR=4 x NR=2, Q_MAX=64 overflow-free)
-//! - Portable scalar fallback
-//!
-//! Memory optimizations:
-//! - Five-value matrices are panel-packed `[N/4, K/128, 4, 64]` (0.5 bytes/weight = 302 MB total RAM).
-//! - Quantized activations use non-power-of-two `row_stride = cols + 64` to eliminate L1D set-conflict thrashing.
-//! - `gemm_int8` switches to M-parallelism when `M >= 2*N` (subsampling conv3/conv6) so tiny weights stay in L1/L2.
-//! - `gemv_int8_tdt_argmax` computes joint.head + argmax(tokens) + argmax(durations) in one fused parallel pass.
-
 use crate::pool::ThreadPool;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +31,6 @@ impl CpuTier {
     }
 }
 
-/// Return true iff the current CPU supports every instruction set used by `tier`.
 pub fn tier_supported(tier: CpuTier) -> bool {
     match tier {
         CpuTier::Scalar => true,
@@ -122,8 +107,6 @@ pub fn non_aliasing_stride(cols: usize) -> usize {
     }
 }
 
-/// Asymmetric per-token `u8` quantized activations:
-///   `x[m, k] ≈ x_min[m] + x_scale[m] * data[m * row_stride + k]`
 pub struct QuantActivations {
     pub rows: usize,
     pub cols: usize,
@@ -170,7 +153,6 @@ impl QuantActivations {
         }
     }
 
-    /// Copy a slice of pre-quantized rows (each `cols` wide, packed contiguously in `src_u8`) into `self`.
     pub fn copy_prequantized(&mut self, src_u8: &[u8], src_min: &[f32], src_scale: &[f32], rows: usize, cols: usize) {
         self.prepare(rows, cols);
         let stride = self.row_stride;
@@ -209,7 +191,6 @@ pub fn quantize_row_u8(src: &[f32], dst: &mut [u8]) -> (f32, f32) {
     (mn, scale)
 }
 
-/// Panel-packed 4-bit five-value matrix `W[rows, cols]` (`rows % 4 == 0`, `cols % 128 == 0`).
 pub struct FiveValMatrix {
     pub rows: usize,
     pub cols: usize,
@@ -310,7 +291,6 @@ impl FiveValMatrix {
     }
 }
 
-/// Dense signed `i8` matrix (used for `int6` records where `q in [-32, 31]`).
 pub struct Int8Matrix {
     pub rows: usize,
     pub cols: usize,
@@ -345,7 +325,6 @@ impl Int8Matrix {
     }
 }
 
-/// Compute `out[M, N] = act[M, K] @ mat[N, K]^T` (no bias) in parallel using dynamic chunk stealing.
 pub fn gemm_five_val(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -401,8 +380,6 @@ pub fn gemm_five_val(
     });
 }
 
-/// Compute `out[M, N] = act[M, K] @ mat[N, K]^T + bias` for `Int8Matrix` (`int6`).
-/// Automatically parallelizes over `M` when `M >= 2*N` (subsampling conv3/conv6) so tiny weights stay in L1/L2!
 pub fn gemm_int8(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -499,7 +476,6 @@ pub fn gemv_int8(
     dispatch_gemm_int8(tier, x_u8, &xmin_s, &xsc_s, mat.stride, mat, out.as_mut_ptr(), 1, 0, mat.rows);
 }
 
-/// Parallel `out = x @ mat^T + bias` using dynamic work-stealing (for decoder projections).
 pub fn gemv_int8_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -520,8 +496,6 @@ pub fn gemv_int8_par(
     });
 }
 
-/// Parallel fused LSTM gate GEMV: `out[o] = (x1 @ mat1^T + b1)[o] + (x2 @ mat2^T + b2)[o]`
-/// in a SINGLE thread-pool dispatch with dynamic work-stealing!
 pub fn gemv_int8_dual_add_par(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -553,8 +527,6 @@ pub fn gemv_int8_dual_add_par(
         while cur < n_end {
             let blk = (n_end - cur).min(512);
             let b_end = cur + blk;
-            // Write into stack scratch shifted so out_base.add(cur..b_end) maps to tmp[0..blk]:
-            // Call row-range helper directly without pointer underflow.
             gemv_int8_range_into(tier, x1_u8, xmin1[0], xsc1[0], mat1, cur, b_end, &mut tmp1[..blk]);
             gemv_int8_range_into(tier, x2_u8, xmin2[0], xsc2[0], mat2, cur, b_end, &mut tmp2[..blk]);
             let dst = unsafe { (out_ptr as *mut f32).add(cur) };
@@ -809,8 +781,6 @@ unsafe fn dot_u8_i8_avx2(a: *const u8, b: *const i8, stride: usize) -> i32 {
     hsum_i32_ymm(c)
 }
 
-/// Fused parallel `joint.head` GEMV + argmax over `0..vocab_size` (tokens) and `vocab_size..vocab_size+5` (durations).
-/// Uses dynamic atomic work-stealing (critical for hybrid P+E CPUs!) and zero heap allocation.
 pub fn gemv_int8_tdt_argmax(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -1148,10 +1118,6 @@ unsafe fn gemv_int8_argmax_avx2(
     (best_i, best_v)
 }
 
-// ============================================================================
-// Portable Scalar Fallbacks
-// ============================================================================
-
 unsafe fn gemm_five_val_scalar(
     act: &QuantActivations,
     mat: &FiveValMatrix,
@@ -1223,10 +1189,6 @@ unsafe fn gemm_int8_scalar(
     }
 }
 
-// ============================================================================
-// x86_64 AVX-512 VNNI Zero-Spill Panel-Packed Microkernels
-// ============================================================================
-
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx512f")]
@@ -1265,8 +1227,6 @@ unsafe fn gemm_five_val_avx512vnni(
     let a_ptr = act.data.as_ptr();
     let w_ptr = mat.packed.as_ptr();
 
-    // Interleaved L1-resident unpacked panel buffer: [K/64, 4, 64] (<= 16 KB, ZERO 4KB power-of-2 L1D aliasing!)
-    // At k-step `kb = kk/64`, the 4 weight vectors sit contiguously at `w_l1 + kb*256 + {0, 64, 128, 192}`.
     let mut w_l1 = [0i8; 4 * 4096];
     let wl = w_l1.as_mut_ptr();
 
@@ -1278,7 +1238,6 @@ unsafe fn gemm_five_val_avx512vnni(
         let lut3 = _mm512_broadcast_i32x4(_mm_loadu_si128(mat.lut[o + 3].as_ptr() as *const __m128i));
         let panel_base = w_ptr.add(p_idx * panel_bytes);
 
-        // Step 1: Unpack the 4-row panel ONCE into interleaved [K/64, 4, 64] L1D layout!
         for b in 0..n_blocks {
             let pb = panel_base.add(b * 256);
             let dst_lo = wl.add((b * 2) * 256);
@@ -1301,7 +1260,6 @@ unsafe fn gemm_five_val_avx512vnni(
             _mm512_storeu_si512(dst_hi.add(192) as *mut _, _mm512_shuffle_epi8(lut3, _mm512_and_si512(_mm512_srli_epi16::<4>(p3), mask_lo)));
         }
 
-        // Step 2: Pure vpdpbusd MR=6 x NR=4 over contiguous interleaved L1D weight stream!
         let n_k64 = k / 64;
         let mut m = 0usize;
         while m + 6 <= m_total {
@@ -1576,10 +1534,6 @@ unsafe fn gemm_int8_avx512vnni(
     }
 }
 
-// ============================================================================
-// x86_64 AVX-VNNI Zero-Spill Microkernels (Intel Core Ultra / 12th-14th Gen!)
-// ============================================================================
-
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx2")]
@@ -1615,7 +1569,6 @@ unsafe fn gemm_five_val_avxvnni(
     let a_ptr = act.data.as_ptr();
     let w_ptr = mat.packed.as_ptr();
 
-    // Interleaved [K/32, 4, 32] L1D unpacked panel (<= 16 KB, ZERO 4KB L1D cache-set aliasing!).
     let mut w_l1 = [0i8; 4 * 4096];
     let wl = w_l1.as_mut_ptr();
 
@@ -1623,7 +1576,6 @@ unsafe fn gemm_five_val_avxvnni(
         let o = p_idx * 4;
         let panel_base = w_ptr.add(p_idx * panel_bytes);
 
-        // Step 1: Unpack all 4 rows of the panel ONCE into interleaved [K/32, 4, 32] L1D layout!
         for r in 0..4usize {
             let lut = _mm256_broadcastsi128_si256(_mm_loadu_si128(mat.lut[o + r].as_ptr() as *const __m128i));
             for b in 0..n_blocks {
@@ -1638,7 +1590,6 @@ unsafe fn gemm_five_val_avxvnni(
             }
         }
 
-        // Step 2: Pure vpdpbusd MR=3 x NR=4 microkernel over contiguous interleaved L1D stream!
         let n_k32 = k / 32;
         let mut m = 0usize;
         while m + 3 <= m_total {
@@ -1869,10 +1820,6 @@ unsafe fn gemm_int8_avxvnni(
     }
 }
 
-// ============================================================================
-// AArch64 NEON Microkernels (Linux ARM64 & Windows ARM64)
-// ============================================================================
-
 #[cfg(target_arch = "aarch64")]
 #[inline]
 unsafe fn dot16_u8_i8_neon(
@@ -2004,7 +1951,6 @@ unsafe fn gemm_five_val_neon(
     for p_idx in p_start..p_end {
         let o = p_idx * 4;
         let panel_base = w_ptr.add(p_idx * panel_bytes);
-        // Unpack 4 rows into interleaved [K/16, 4, 16] L1 buffer using vqtbl1q_s8
         for r in 0..4usize {
             let lut = vld1q_s8(mat.lut[o + r].as_ptr());
             for b in 0..n_blocks {
@@ -2178,10 +2124,6 @@ unsafe fn gemm_int8_neon(
         o += 1;
     }
 }
-
-// ============================================================================
-// x86_64 Plain AVX2 Microkernels
-// ============================================================================
 
 #[cfg(target_arch = "x86_64")]
 #[inline]

@@ -1,16 +1,9 @@
-//! CPU and memory of the "Hey Stella" cascade as Stella runs it, on one thread:
-//! `cargo run --release --example bench -- <stage1.stwk> <stage2.stwk> <speech.f32> [<wav>...]`
-//! `speech.f32` is 16 kHz mono little-endian f32 (continuous speech, for false wakes and
-//! stage-2 traffic); a quiet room (white noise at -60 dBFS) is made here. Each WAV (16 kHz mono
-//! 16-bit) is fed with a second of silence around it and should wake.
-
 use std::time::Instant;
 use stella_wake::{Detector, DetectorConfig, STEP_SAMPLES};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let empty = peak_rss_mb();
-    // As the engine does: read the files, build the detector, let the file bytes go.
     let t = Instant::now();
     let mut detector = {
         let stage1 = std::fs::read(&args[1]).expect("stage 1");
@@ -26,7 +19,6 @@ fn main() {
     let stage2 = std::fs::read(&args[2]).expect("stage 2");
     let speech: Vec<f32> = std::fs::read(&args[3]).expect("speech").chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
 
-    // Continuous speech: what stage 1 costs while people talk, plus every stage-2 call it asks for.
     let t = Instant::now();
     let mut wakes = 0;
     for chunk in speech.chunks(STEP_SAMPLES) {
@@ -38,8 +30,6 @@ fn main() {
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     println!("speech {:.0} s: {:.3} ms CPU per s of audio, {} stage-2 calls ({:.0}/h), {} wakes, stage 1 rested {:.1}% of steps", secs, ms / secs, detector.verifications, detector.verifications as f64 * 3600.0 / secs, wakes, rested(&detector, 0, 0));
 
-    // A quiet room: a real microphone's noise floor, never digital silence. Once with stage 1
-    // resting in room noise (as Stella runs it), once without, in this same process.
     let mut seed = 0x2545_f491_4f6c_dd1du64;
     let noise: Vec<f32> = (0..16000 * 300)
         .map(|_| {
@@ -62,13 +52,11 @@ fn main() {
             detector.push(chunk);
         }
         let ms = t.elapsed().as_secs_f64() * 1000.0;
-        // After the first 5 s the noise floor is known; this is what a quiet room costs from then on.
         println!("{name} 300 s: {:.3} ms CPU per s of audio ({:.3} after the first 5 s), {} stage-2 calls, stage 1 rested {:.1}% of steps", ms / 300.0, settled.0.elapsed().as_secs_f64() * 1000.0 / 295.0, detector.verifications - before, rested(detector, run0, rest0));
         let _ = settled.1;
     }
     drop(always);
 
-    // One stage-2 call, by itself: a "Hey Stella" (or something close) costs this once.
     let mut times = Vec::new();
     for path in &args[4..] {
         let clip = wav(path);
@@ -90,7 +78,6 @@ fn main() {
     }
     let window = vec![0.01f32; 48000];
     let mut verifier = Detector::new(&stage1, &stage2, DetectorConfig { gate: 0.0, threshold: 2.0, rest_in_room_noise: false }).expect("models");
-    // gate 0 asks stage 2 every 5 steps: time 20 calls over 100 steps, minus stage 1's share.
     let t2 = Instant::now();
     for _ in 0..100 {
         verifier.push(&window[..STEP_SAMPLES]);
@@ -106,13 +93,11 @@ fn main() {
     println!("stage 2: {:.1} ms per call ({} calls)", (with - without) / verifier.verifications.max(1) as f64, verifier.verifications);
 }
 
-/// Share of 80 ms steps since (run0, rest0) where stage 1 rested in room noise.
 fn rested(detector: &Detector, run0: u64, rest0: u64) -> f64 {
     let (run, rest) = (detector.steps_run - run0, detector.steps_rested - rest0);
     rest as f64 * 100.0 / (run + rest).max(1) as f64
 }
 
-/// Resident memory of this process now, in MB.
 #[cfg(unix)]
 fn rss_mb() -> f64 {
     let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().expect("ps");
@@ -130,7 +115,6 @@ fn wav(path: &str) -> Vec<f32> {
     b[data..].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0).collect()
 }
 
-/// Peak resident memory of this process, in MB.
 #[cfg(unix)]
 fn peak_rss_mb() -> f64 {
     #[repr(C)]
@@ -152,7 +136,6 @@ fn peak_rss_mb() -> f64 {
     memory().0
 }
 
-/// Peak and current working set, in MB.
 #[cfg(windows)]
 fn memory() -> (f64, f64) {
     #[repr(C)]

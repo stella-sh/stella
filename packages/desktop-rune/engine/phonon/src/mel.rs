@@ -12,24 +12,18 @@ use std::f64::consts::PI;
 
 pub const SAMPLE_RATE: usize = 16_000;
 pub const N_FFT: usize = 512;
-pub const N_BINS: usize = N_FFT / 2 + 1; // 257
+pub const N_BINS: usize = N_FFT / 2 + 1;
 pub const HOP_LENGTH: usize = 160;
 pub const WIN_LENGTH: usize = 400;
 pub const N_MELS: usize = 128;
 pub const PREEMPH: f32 = 0.97;
-pub const LOG_GUARD: f32 = 1.0 / 16_777_216.0; // 2^-24
+pub const LOG_GUARD: f32 = 1.0 / 16_777_216.0;
 
-/// Precomputed Slaney mel filterbank and FFT twiddle tables.
 pub struct MelFrontend {
-    /// Symmetric Hann window padded to 512 (centered: 56 zeros, 400 Hann, 56 zeros).
     window: [f32; N_FFT],
-    /// Sparse mel filterbank: for each mel bin, `(start_bin, weights)` over `0..257`.
-    /// Exploiting sparsity cuts mel matmul work by ~30x!
     mel_ranges: [(usize, usize); N_MELS],
     mel_weights: Vec<f32>,
-    /// Bit-reversal table for 512-pt radix-2 FFT.
     bitrev: [u16; N_FFT],
-    /// Twiddle factors `(cos, -sin)` for each radix-2 stage.
     twiddle_re: [f32; N_FFT / 2],
     twiddle_im: [f32; N_FFT / 2],
 }
@@ -62,7 +56,7 @@ impl MelFrontend {
     pub fn new() -> Self {
         // Symmetric Hann window of length 400 (torch.hann_window(400, periodic=False)), centered in 512.
         let mut window = [0.0f32; N_FFT];
-        let pad = (N_FFT - WIN_LENGTH) / 2; // 56
+        let pad = (N_FFT - WIN_LENGTH) / 2;
         for i in 0..WIN_LENGTH {
             let v = 0.5 * (1.0 - (2.0 * PI * (i as f64) / ((WIN_LENGTH - 1) as f64)).cos());
             window[pad + i] = v as f32;
@@ -112,7 +106,6 @@ impl MelFrontend {
             }
         }
 
-        // Bit-reversal for 512 = 2^9
         let mut bitrev = [0u16; N_FFT];
         for i in 0..N_FFT {
             let mut x = i;
@@ -144,7 +137,6 @@ impl MelFrontend {
 
     #[inline]
     fn fft_512(&self, re: &mut [f32; N_FFT], im: &mut [f32; N_FFT]) {
-        // Bit-reversal permutation
         for i in 0..N_FFT {
             let j = self.bitrev[i] as usize;
             if i < j {
@@ -152,9 +144,8 @@ impl MelFrontend {
                 im.swap(i, j);
             }
         }
-        // Iterative Cooley-Tukey radix-2 DIT
         let mut half = 1usize;
-        let mut step_shift = 8usize; // log2(512/2) = 8
+        let mut step_shift = 8usize;
         while half < N_FFT {
             let len = half << 1;
             let mut start = 0usize;
@@ -179,7 +170,6 @@ impl MelFrontend {
         }
     }
 
-    /// Compute a single unnormalized 128-bin log-mel frame from a 512-sample pre-emphasized slice.
     #[inline]
     pub fn compute_frame(&self, slice_512: &[f32], out_128: &mut [f32]) {
         debug_assert_eq!(slice_512.len(), N_FFT);
@@ -208,7 +198,6 @@ impl MelFrontend {
         }
     }
 
-    /// Per-feature unbiased normalization over `[n_frames, 128]` in place.
     pub fn normalize_mel_inplace(mel: &mut [f32], n_frames: usize) {
         if n_frames <= 1 {
             return;
@@ -247,7 +236,6 @@ impl MelFrontend {
         }
     }
 
-    /// Compute normalized `[T_mel, 128]` log-mel features from 16 kHz mono f32 PCM (parallelized!).
     pub fn compute_par(&self, pool: &crate::pool::ThreadPool, wave: &[f32]) -> (Vec<f32>, usize) {
         if wave.is_empty() {
             return (Vec::new(), 0);
@@ -299,7 +287,6 @@ impl MelFrontend {
             }
         });
 
-        // Per-feature unbiased normalization over `n_frames`
         if n_frames > 1 {
             let inv_n = 1.0f64 / (n_frames as f64);
             let inv_nm1 = 1.0f64 / ((n_frames - 1) as f64);
@@ -338,7 +325,6 @@ impl MelFrontend {
         (mel, n_frames)
     }
 
-    /// Compute normalized `[T_mel, 128]` log-mel features from 16 kHz mono f32 PCM.
     pub fn compute(&self, wave: &[f32]) -> (Vec<f32>, usize) {
         if wave.is_empty() {
             return (Vec::new(), 0);
@@ -346,7 +332,6 @@ impl MelFrontend {
         let n_samples = wave.len();
         let n_frames = 1 + n_samples / HOP_LENGTH;
 
-        // Pre-emphasis with centered zero padding (256 zeros on each side)
         let pad = N_FFT / 2;
         let mut padded = vec![0.0f32; n_samples + 2 * pad];
         padded[pad] = wave[0];
@@ -385,7 +370,6 @@ impl MelFrontend {
             }
         }
 
-        // Per-feature unbiased normalization over `n_frames`
         if n_frames > 1 {
             let inv_n = 1.0f64 / (n_frames as f64);
             let inv_nm1 = 1.0f64 / ((n_frames - 1) as f64);

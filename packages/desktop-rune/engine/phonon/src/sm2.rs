@@ -1,19 +1,9 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
-//! `Sm2` (Sparse-Mask + 2-bit Nonzero) 100% lossless five-value weight representation & SIMD GEMM.
-//!
-//! Phonon-2.5 five-value weights are 51.1% zeros and 48.9% 4-level nonzeros `{-hi, -lo, +lo, +hi}`:
-//! - 1 bit per weight nonzero mask + 2 bits per nonzero weight = **~1.98 bits/weight** (~151 MB
-//!   for all 24 Conformer layers, half the size of 4-bit panels, 2× faster NVMe streaming!).
-//! - Hardware BMI2 `_pdep_u64` expands 8 weights straight into 8 byte indices (`0..=4`) in 2
-//!   instructions, feeding `vpshufb` straight into the 16 KB L1D `w_l1` panel buffer with zero
-//!   intermediate RAM allocation!
-
 use crate::fp16::decode_f16_slice;
 use crate::kernels::{CpuTier, QuantActivations, tier_supported};
 use crate::pool::ThreadPool;
 
-/// 2 KB LUT mapping 8-bit nonzero mask -> 8-byte `pdep` mask (`0x03` in nonzero byte lanes).
 #[cfg(target_arch = "x86_64")]
 static EXP_BYTE: [u64; 256] = {
     let mut t = [0u64; 256];
@@ -33,7 +23,6 @@ static EXP_BYTE: [u64; 256] = {
     t
 };
 
-/// 2 KB LUT mapping 8-bit nonzero mask -> `+1` byte addend (`0x01` in nonzero byte lanes).
 #[cfg(target_arch = "x86_64")]
 static EXP_ADD: [u64; 256] = {
     let mut t = [0u64; 256];
@@ -53,7 +42,6 @@ static EXP_ADD: [u64; 256] = {
     t
 };
 
-/// 256-byte LUT mapping 8-bit nonzero mask -> number of 2-bit nonzero payload bits (`popcnt(m) * 2`).
 #[cfg(target_arch = "x86_64")]
 static EXP_BITS: [u8; 256] = {
     let mut t = [0u8; 256];
@@ -65,11 +53,9 @@ static EXP_BITS: [u8; 256] = {
     t
 };
 
-/// Tiny resident per-matrix metadata for a streamed `Sm2` matrix.
 pub struct Sm2Meta {
     pub rows: usize,
     pub cols: usize,
-    /// Compact `[q_lo, q_hi]` per row (`2 B/row` instead of `16 B/row`, saving 6.2 MB across 24 layers).
     pub q_lohi: Vec<[i8; 2]>,
     pub scale: Vec<f32>,
     pub row_sum_q: Vec<f32>,
@@ -143,8 +129,6 @@ impl Sm2Meta {
     }
 }
 
-/// Pack row-major five-value `codes` (`0=-hi, 1=-lo, 2=0, 3=+lo, 4=+hi`) into an `Sm2` binary payload,
-/// also returning `(net_lo[rows], net_hi[rows])` for exact `row_sum_q` reconstruction at any `qmax`.
 pub fn pack_sm2_matrix(rows: usize, cols: usize, codes: &[u8]) -> (Vec<u8>, Vec<i16>, Vec<i16>) {
     assert_eq!(rows % 4, 0);
     assert_eq!(cols % 128, 0);
@@ -193,7 +177,6 @@ pub fn pack_sm2_matrix(rows: usize, cols: usize, codes: &[u8]) -> (Vec<u8>, Vec<
                     let c = src[base + b];
                     if c != 2 {
                         m8 |= 1u8 << b;
-                        // Map {0=-hi, 1=-lo, 3=+lo, 4=+hi} -> 2-bit {0, 1, 2, 3}
                         let nz2: u8 = match c {
                             0 => 0,
                             1 => 1,
@@ -243,9 +226,6 @@ pub fn pack_sm2_matrix(rows: usize, cols: usize, codes: &[u8]) -> (Vec<u8>, Vec<
     (out, net_lo, net_hi)
 }
 
-/// Shape-validated zero-copy view of one `Sm2` matrix inside a streamed layer buffer.
-/// Constructible only via `Sm2Payload::validate`, guaranteeing all panel/row/bitstream offsets
-/// (including the 8-byte unaligned u64 read pad) are strictly in-bounds before any unsafe SIMD GEMM.
 #[derive(Clone, Copy)]
 pub struct Sm2Payload<'a> {
     bytes: &'a [u8],
@@ -260,7 +240,6 @@ impl<'a> Sm2Payload<'a> {
     }
 }
 
-/// Validate all panel offsets and lengths inside an `Sm2` payload using 8-byte word popcount.
 pub fn validate_sm2_payload(bytes: &[u8], rows: usize, cols: usize) -> Result<(), String> {
     if rows == 0 || cols == 0 || rows % 4 != 0 || cols % 128 != 0 || cols > 4096 {
         return Err(format!("invalid sm2 shape [{rows}, {cols}]"));
@@ -299,7 +278,6 @@ pub fn validate_sm2_payload(bytes: &[u8], rows: usize, cols: usize) -> Result<()
     Ok(())
 }
 
-/// Compute `out[M, N] = act[M, K] @ sm2[N, K]^T` in parallel using dynamic panel stealing!
 pub fn gemm_sm2(
     tier: CpuTier,
     pool: &ThreadPool,
@@ -385,10 +363,6 @@ unsafe fn panel_slice<'a>(bytes: &'a [u8], n_panels: usize, p_idx: usize) -> &'a
     bytes.get_unchecked(n_panels * 4 + off..)
 }
 
-// ============================================================================
-// x86_64 AVX-512 VNNI + BMI2 (`_pdep_u64` straight into L1D `[K/64, 4, 64]`)
-// ============================================================================
-
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx512f")]
@@ -441,8 +415,6 @@ unsafe fn gemm_sm2_avx512vnni_bmi2(
         let o = p_idx * 4;
         let pd = panel_slice(bytes, n_panels, p_idx).as_ptr();
 
-        // Step 1: Unpack all 4 rows of the Sm2 panel ONCE into interleaved [K/64, 4, 64] L1D layout!
-        // Precompute all 8 bit_pos offsets up front so all 8 unaligned loads + _pdep_u64 run out-of-order!
         for r in 0..4usize {
             let lut = _mm512_broadcast_i32x4(_mm_cvtsi64_si128(meta.row_lut_u64(o + r) as i64));
             let ro = u16::from_le_bytes([*pd.add(r * 2), *pd.add(r * 2 + 1)]) as usize;
@@ -491,7 +463,6 @@ unsafe fn gemm_sm2_avx512vnni_bmi2(
             }
         }
 
-        // Step 2: Identical MR=6 x NR=4 zero-spill AVX-512 VNNI GEMM over w_l1!
         let sc = [meta.scale[o], meta.scale[o + 1], meta.scale[o + 2], meta.scale[o + 3]];
         let rsum = [meta.row_sum_q[o], meta.row_sum_q[o + 1], meta.row_sum_q[o + 2], meta.row_sum_q[o + 3]];
 
@@ -604,10 +575,6 @@ unsafe fn gemm_sm2_avx512vnni_bmi2(
     }
 }
 
-// ============================================================================
-// x86_64 AVX-VNNI + BMI2 (Intel Core Ultra / 12th-14th Gen, MR=3 x NR=4!)
-// ============================================================================
-
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,avxvnni,bmi2")]
 unsafe fn gemm_sm2_avxvnni_bmi2(
@@ -633,7 +600,6 @@ unsafe fn gemm_sm2_avxvnni_bmi2(
     let add_ptr = EXP_ADD.as_ptr();
     let bits_ptr = EXP_BITS.as_ptr();
 
-    // Interleaved [K/32, 4, 32] L1D unpacked panel (<= 16 KB, ZERO 4KB L1D cache-set aliasing!).
     let mut w_l1 = [0i8; 4 * 4096];
     let wl = w_l1.as_mut_ptr();
 
@@ -682,7 +648,6 @@ unsafe fn gemm_sm2_avxvnni_bmi2(
         let sc = [meta.scale[o], meta.scale[o + 1], meta.scale[o + 2], meta.scale[o + 3]];
         let rsum = [meta.row_sum_q[o], meta.row_sum_q[o + 1], meta.row_sum_q[o + 2], meta.row_sum_q[o + 3]];
 
-        // MR=3 x NR=4 zero-spill (12 YMM accumulators + 3 A + 1 W = 16 YMM!)
         let mut m = 0usize;
         while m + 3 <= m_total {
             let ap0 = a_ptr.add(m * a_stride);
@@ -764,10 +729,6 @@ unsafe fn gemm_sm2_avxvnni_bmi2(
         }
     }
 }
-
-// ============================================================================
-// x86_64 Plain AVX2 + BMI2 (`vpmaddubsw` + `vpmaddwd`, Q_MAX=64)
-// ============================================================================
 
 #[cfg(target_arch = "x86_64")]
 #[inline]
@@ -931,10 +892,6 @@ unsafe fn gemm_sm2_avx2_bmi2(
         }
     }
 }
-
-// ============================================================================
-// AArch64 NEON + Portable Scalar Fallback
-// ============================================================================
 
 #[cfg(target_arch = "aarch64")]
 #[inline]

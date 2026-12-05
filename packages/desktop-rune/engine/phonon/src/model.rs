@@ -1,5 +1,3 @@
-//! Phonon-2.5 model weights & container loader (`model.fermion` + `config.json`, plus `.sphn` later).
-
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
@@ -23,7 +21,7 @@ pub const HEAD_DIM: usize = 128;
 pub const CONV_KERNEL: usize = 9;
 pub const SUB_CHANNELS: usize = 256;
 pub const DEC_HIDDEN: usize = 640;
-pub const VOCAB_SIZE: usize = 8193; // 8192 pieces + blank(8192)
+pub const VOCAB_SIZE: usize = 8193;
 pub const BLANK_ID: usize = 8192;
 pub const DURATIONS: [usize; 5] = [0, 1, 2, 3, 4];
 pub const MAX_SYMBOLS_PER_STEP: usize = 10;
@@ -34,20 +32,14 @@ pub struct LayerNormWeights {
 }
 
 pub struct SubsamplingWeights {
-    /// `[9, 256]` (transposed for contiguous SIMD!)
     pub conv0_w_kc: Vec<f32>,
     pub conv0_b: Vec<f32>,
-    /// `[9, 256]` depthwise (transposed for contiguous SIMD!)
     pub conv2_w_kc: Vec<f32>,
     pub conv2_b: Vec<f32>,
-    /// `[256, 256]` pointwise as Int8Matrix!
     pub conv3: Int8Matrix,
-    /// `[9, 256]` depthwise (transposed for contiguous SIMD!)
     pub conv5_w_kc: Vec<f32>,
     pub conv5_b: Vec<f32>,
-    /// `[256, 256]` pointwise as Int8Matrix!
     pub conv6: Int8Matrix,
-    /// `[1024, 4096]`
     pub linear: Int8Matrix,
 }
 
@@ -57,19 +49,15 @@ pub struct ConformerLayerWeights {
     pub ff1_lin2: FiveValMatrix,
 
     pub norm_attn: LayerNormWeights,
-    /// Vertically fused `[Q; K; V]` = `[3072, 1024]`
     pub qkv_proj: FiveValMatrix,
     pub rel_k_proj: FiveValMatrix,
     pub o_proj: FiveValMatrix,
-    /// `[8 * 128]`
     pub bias_u: Vec<f32>,
     pub bias_v: Vec<f32>,
 
     pub norm_conv: LayerNormWeights,
     pub pw_conv1: FiveValMatrix,
-    /// Depthwise conv weights `[9, 1024]` (transposed!) with BatchNorm scale pre-fused!
     pub dw_conv_w_kc: Vec<f32>,
-    /// Pre-fused BatchNorm bias `[1024]` (`bn_bias - bn_mean * bn_scale`)!
     pub dw_bn_bias: Vec<f32>,
     pub pw_conv2: FiveValMatrix,
 
@@ -92,38 +80,27 @@ pub struct ConformerLayerAux {
     pub norm_out: LayerNormWeights,
 }
 
-/// Metadata & byte spans for the 9 five-value matrices inside a streamed `SPHN` v2 layer blob:
-/// `[0] ff1_lin1, [1] ff1_lin2, [2] qkv_proj, [3] rel_k_proj, [4] o_proj,
-///  [5] pw_conv1, [6] pw_conv2, [7] ff2_lin1, [8] ff2_lin2`
 pub struct StreamedLayerMeta {
     pub mats: [Sm2Meta; 9],
     pub mat_offsets: [usize; 9],
     pub mat_lens: [usize; 9],
 }
 
-/// How the loaded model stores its 24 Conformer layers and what storage probe produced that choice.
 #[derive(Debug, Clone, Copy)]
 pub struct StorageInfo {
-    /// "streamed" (v2 SSD), "resident-sm2" (v2 kept in RAM on HDD/slow disk), or "resident-v1".
     pub mode: &'static str,
-    /// Measured uncached sequential read speed (MiB/s) of the ~21.5 MB resident blob (v2 only).
     pub read_mb_s: Option<f64>,
-    /// OS rotational-disk hint (Some(true) = spinning HDD, Some(false) = SSD, None = unknown).
     pub rotational: Option<bool>,
-    /// Short machine-readable reason for the chosen mode.
     pub reason: &'static str,
 }
 
 pub enum EncoderWeights {
-    /// All 24 Conformer layers kept resident in RAM (4-bit nibble panels; .sphn v1 / model.fermion).
     Resident(Vec<ConformerLayerWeights>),
-    /// 24 Conformer layers streamed double-buffered from SSD via direct unbuffered I/O (.sphn v2).
     Streamed {
         aux: Vec<ConformerLayerAux>,
         metas: Vec<StreamedLayerMeta>,
         streamer: Arc<LayerStreamer>,
     },
-    /// 24 Sm2 layer blobs (~151 MB total) kept resident in RAM (.sphn v2 fallback on HDD / slow disk).
     ResidentSm2 {
         aux: Vec<ConformerLayerAux>,
         metas: Vec<StreamedLayerMeta>,
@@ -131,8 +108,6 @@ pub enum EncoderWeights {
     },
 }
 
-/// Compact packed 6-bit token embedding (`8193 × 640` = 3.93 MB instead of 21.0 MB f32).
-/// Only one row (640 floats) is decoded per emitted token during TDT decoding (~300 ns).
 pub struct PackedInt6Embedding {
     pub rows: usize,
     pub cols: usize,
@@ -198,7 +173,6 @@ impl PackedInt6Embedding {
 }
 
 pub struct DecoderWeights {
-    /// Compact 6-bit packed embedding table (`8193 × 640`, 3.93 MB).
     pub embedding: PackedInt6Embedding,
     pub lstm_ih_l0: Int8Matrix,
     pub lstm_hh_l0: Int8Matrix,
@@ -213,8 +187,6 @@ pub struct PhononModel {
     pub pool: ThreadPool,
     pub mel: MelFrontend,
     pub vocab: Vec<String>,
-    /// Precomputed & pre-quantized relative positional embeddings for pos_id in `[-MAX_POS..=+MAX_POS]`.
-    /// Stored in descending order: index `0` is `pos_id = +MAX_POS`, index `2*MAX_POS` is `pos_id = -MAX_POS`.
     pub pos_max_t: usize,
     pub pos_u8: Vec<u8>,
     pub pos_xmin: Vec<f32>,
@@ -246,8 +218,6 @@ struct FermionRecord {
     b: usize,
 }
 
-/// Decode five-value wire blob straight into `(codes[O*I], lo[O], hi[O])`.
-/// Codes: `0=-hi, 1=-lo, 2=0, 3=+lo, 4=+hi`.
 pub fn decode_five_value_wire(blob: &[u8], rows: usize, cols: usize) -> Result<(Vec<u8>, Vec<f32>, Vec<f32>), String> {
     if rows == 0 || cols == 0 || rows % 4 != 0 || cols % 128 != 0 || cols > 4096 {
         return Err(format!("invalid five_value shape [{rows}, {cols}]"));
@@ -266,7 +236,6 @@ pub fn decode_five_value_wire(blob: &[u8], rows: usize, cols: usize) -> Result<(
     let mut codes = vec![2u8; total];
     let mut nnz = 0usize;
 
-    // Precomputed LUT for base-3 byte -> 5 trits (values 0, 1, 2)
     static TRIT_LUT: [[u8; 5]; 243] = {
         let mut t = [[0u8; 5]; 243];
         let mut x = 0usize;
@@ -283,7 +252,6 @@ pub fn decode_five_value_wire(blob: &[u8], rows: usize, cols: usize) -> Result<(
         t
     };
 
-    // First pass: decode trits (0 => -1, 1 => 0, 2 => +1), count nnz
     for o in 0..rows {
         let row_t = &trits[o * rb..(o + 1) * rb];
         let row_c = &mut codes[o * cols..(o + 1) * cols];
@@ -293,7 +261,6 @@ pub fn decode_five_value_wire(blob: &[u8], rows: usize, cols: usize) -> Result<(
             let rem = (cols - c).min(5);
             for j in 0..rem {
                 let v = d[j];
-                // temporarily store trit (0, 1, 2)
                 row_c[c + j] = v;
                 if v != 1 {
                     nnz += 1;
@@ -312,20 +279,19 @@ pub fn decode_five_value_wire(blob: &[u8], rows: usize, cols: usize) -> Result<(
     let lo_bytes = &blob[trit_bytes + rbytes..trit_bytes + rbytes + 2 * rows];
     let hi_bytes = &blob[trit_bytes + rbytes + 2 * rows..expected];
 
-    // Second pass: map (trit, is_hi) -> code in {0=-hi, 1=-lo, 2=0, 3=+lo, 4=+hi}
     let mut nz_idx = 0usize;
     for v in codes.iter_mut() {
         let trit = *v;
         if trit == 1 {
-            *v = 2; // 0
+            *v = 2;
         } else {
             let is_hi = ((hi_bits[nz_idx >> 3] >> (nz_idx & 7)) & 1) != 0;
             nz_idx += 1;
             *v = match (trit, is_hi) {
-                (0, true) => 0,  // -hi
-                (0, false) => 1, // -lo
-                (2, false) => 3, // +lo
-                (2, true) => 4,  // +hi
+                (0, true) => 0,
+                (0, false) => 1,
+                (2, false) => 3,
+                (2, true) => 4,
                 _ => 2,
             };
         }
@@ -336,7 +302,6 @@ pub fn decode_five_value_wire(blob: &[u8], rows: usize, cols: usize) -> Result<(
     Ok((codes, lo, hi))
 }
 
-/// Decode `int6` record into `(q_i8[O*ncol], scale_f32[O])`.
 pub fn decode_int6_blob(blob: &[u8], shape: &[usize]) -> Result<(Vec<i8>, Vec<f32>), String> {
     if shape.is_empty() || shape[0] == 0 {
         return Err("int6 empty shape".into());
@@ -385,7 +350,6 @@ fn int6_to_f32(q: &[i8], scales: &[f32], rows: usize) -> Vec<f32> {
 }
 
 impl PhononModel {
-    /// Load from an unpacked Fermion directory containing `model.fermion` and `config.json`.
     pub fn load_fermion_dir(dir: &Path, num_threads: Option<usize>) -> Result<Self, String> {
         let tier = crate::kernels::detect_cpu_tier();
         let n_threads = num_threads.unwrap_or_else(default_thread_count);
@@ -405,7 +369,6 @@ impl PhononModel {
             .map(|v| v.as_str().unwrap_or("").to_string())
             .collect();
 
-        // Read `model.fermion` into raw record blobs
         let f = File::open(dir.join("model.fermion"))
             .map_err(|e| format!("open model.fermion: {e}"))?;
         let mut rdr = BufReader::with_capacity(4 * 1024 * 1024, f);
@@ -463,7 +426,6 @@ impl PhononModel {
             }
         }
 
-        // Parallel unpack + pack all 264 five-value matrices into SIMD nibble layout!
         let qmax = tier.five_val_qmax();
         let n_fv = fv_blobs.len();
         let mut fv_out: Vec<Option<Result<FiveValMatrix, String>>> = (0..n_fv).map(|_| None).collect();
@@ -491,8 +453,6 @@ impl PhononModel {
     }
 }
 
-/// Validate every tensor's exact architecture dimensions and assemble a `PhononModel`.
-/// Shared by both `model.fermion` and `.sphn` loaders so malformed weights are rejected before any SIMD runs.
 pub(crate) fn assemble_phonon_model(
     tier: CpuTier,
     pool: ThreadPool,
@@ -585,7 +545,6 @@ pub(crate) fn assemble_phonon_model(
         })
     };
 
-    // Subsampling
     let transpose_ck = |src: &[f32], c: usize, k: usize| -> Vec<f32> {
         let mut dst = vec![0.0f32; k * c];
         for ci in 0..c {
@@ -631,7 +590,6 @@ pub(crate) fn assemble_phonon_model(
         )?,
     };
 
-    // 24 Conformer layers
     let mut layers = Vec::with_capacity(NUM_LAYERS);
     for l in 0..NUM_LAYERS {
         let p = format!("encoder.layers.{l}");
@@ -640,7 +598,6 @@ pub(crate) fn assemble_phonon_model(
         let v = take_fv_shape(fv_map, &format!("{p}.self_attn.v_proj"), HIDDEN_SIZE, HIDDEN_SIZE)?;
         let qkv_proj = FiveValMatrix::concat_rows(&[&q, &k, &v]);
 
-        // Fuse BatchNorm1d into depthwise_conv weights & bias at load time and transpose to [9, 1024]!
         let dw_w = take_int6_dense_shape(
             int6_raw,
             &format!("{p}.conv.depthwise_conv.weight"),
@@ -727,7 +684,6 @@ pub(crate) fn assemble_phonon_model(
         HIDDEN_SIZE,
     )?;
 
-    // Decoder + Joint (compact 6-bit packed embedding = 3.93 MB; pre-add LSTM bias_ih + bias_hh)
     let (emb_sh, emb_q, emb_sc) = int6_raw
         .remove("decoder.embedding.weight")
         .ok_or("missing int6 decoder.embedding.weight")?;
@@ -799,7 +755,6 @@ pub(crate) fn assemble_phonon_model(
         DEC_HIDDEN,
     )?;
 
-    // Precompute quantized relative positional embeddings in parallel (<1 ms at cold start!)
     let pos_max_t = 512usize;
     let (pos_u8, pos_xmin, pos_xscale) = build_pos_cache(&pool, pos_max_t);
 

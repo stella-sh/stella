@@ -1,15 +1,3 @@
-//! Low-latency spin-barrier thread pool with dynamic atomic work-stealing.
-//!
-//! Designed specifically for Conformer inference on both symmetric desktop CPUs (AMD Zen 5)
-//! and hybrid P-core + E-core laptops (Intel Core Ultra / 12th-14th gen):
-//! - Short spin window before parking eliminates ~30-50 us OS futex latency across ~150 barriers/clip.
-//! - Dynamic atomic tile stealing keeps P-cores fed without waiting on slower E-cores.
-//! - A dispatch never waits for a worker that hasn't started on it: once the caller has taken the
-//!   last chunk it closes the dispatch, workers that arrive later skip it, and the caller waits only
-//!   for workers already inside. A worker the OS hasn't scheduled (background load, a thread still
-//!   parked, a low-power core) no longer holds up every one of a clip's ~150 steps; on a shared
-//!   Core Ultra 5 115U that made 1 in 4 first encodes take 1-3 s instead of ~0.1 s.
-
 use std::any::Any;
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -19,12 +7,9 @@ use std::thread::{self, JoinHandle};
 
 type JobFn = unsafe fn(*const (), usize);
 
-/// `Shared::open` when no dispatch accepts workers (generations start at 1).
 const CLOSED: usize = 0;
 
 thread_local! {
-    /// Address of the `Shared` allocation currently executing a job on this thread (0 if none),
-    /// used to prevent reentrant deadlocks on the same `ThreadPool`.
     static ACTIVE_POOL: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -51,35 +36,25 @@ impl Drop for ActivePoolGuard {
 
 struct Shared {
     n_threads: usize,
-    /// Generation counter incremented on each dispatch.
     epoch: AtomicUsize,
-    /// The generation workers may still join (`CLOSED` once its caller has finished its share).
     open: AtomicUsize,
-    /// Workers inside a job now.
     active: AtomicUsize,
-    /// Current work function and context pointer.
     job_fn: AtomicPtr<()>,
     job_ctx: AtomicPtr<()>,
-    /// First panic payload captured by any worker during the current dispatch.
     has_worker_panic: AtomicBool,
     worker_panic: Mutex<Option<Box<dyn Any + Send>>>,
-    /// Shutdown signal.
     shutdown: AtomicBool,
-    /// Fallback condvar when workers sleep after spin timeout.
     park_mu: Mutex<usize>,
     park_cv: Condvar,
-    /// Number of currently parked workers.
     parked: AtomicUsize,
 }
 
 pub struct ThreadPool {
-    /// Serializes concurrent callers to `broadcast` so only one job is ever in flight.
     dispatch_lock: Mutex<()>,
     shared: Arc<Shared>,
     workers: Vec<JoinHandle<()>>,
 }
 
-/// Detect recommended physical-core thread count for CPU inference.
 pub fn default_thread_count() -> usize {
     if let Ok(val) = std::env::var("STELLA_PHONON_THREADS") {
         if let Ok(n) = val.parse::<usize>() {
@@ -107,7 +82,6 @@ pub fn default_thread_count() -> usize {
         }
     }
 
-    // Fallback: avoid SMT oversubscription and cap at 16.
     if logical > 16 {
         (logical / 2).min(16)
     } else if logical >= 10 {
@@ -192,7 +166,6 @@ fn detect_windows_compute_physical_cores() -> Option<usize> {
         Some(buf)
     }
 
-    // Collect L3 cache affinity mask per processor group (group -> mask).
     let mut l3_masks: std::collections::HashMap<u16, usize> = std::collections::HashMap::new();
     if let Some(cbuf) = query(RELATION_CACHE) {
         let mut off = 0usize;
@@ -330,12 +303,6 @@ impl ThreadPool {
         ACTIVE_POOL.with(|c| c.get() == id)
     }
 
-    /// Run `f(tid)` on the caller (`tid = 0`) and on the workers that start before the caller's own
-    /// `f(0)` returns. A worker that arrives after that skips the dispatch, so `f` must be a
-    /// work-stealing loop whose `f(0)` alone finishes all the work (every user is). Blocks until every
-    /// worker that started has finished. Concurrent callers serialize cleanly, reentrant calls run
-    /// sequentially on the current thread, and panics on either caller or worker threads always
-    /// rendezvous before unwinding.
     pub fn broadcast<F: Fn(usize) + Sync>(&self, f: &F) {
         if self.shared.n_threads == 1 {
             f(0);
@@ -399,7 +366,6 @@ impl ThreadPool {
             }
         }
 
-        // Clear raw pointers once all workers have exited the job.
         self.shared.job_fn.store(std::ptr::null_mut(), Ordering::Relaxed);
         self.shared.job_ctx.store(std::ptr::null_mut(), Ordering::Relaxed);
 
@@ -421,9 +387,6 @@ impl ThreadPool {
         }
     }
 
-    /// Parallel dynamic-stealing loop over `0..total` in chunks of at least `min_chunk`.
-    /// Auto-scales chunk size to ~4 chunks per thread to eliminate cross-CCD atomic contention
-    /// while preserving dynamic work-stealing for hybrid P-core + E-core CPUs.
     pub fn parallel_for_chunks<F: Fn(usize, usize) + Sync>(
         &self,
         total: usize,
@@ -456,7 +419,6 @@ fn worker_loop(shared: Arc<Shared>, tid: usize) {
     let pool_id = Arc::as_ptr(&shared) as usize;
     let mut last_gen = 0usize;
     loop {
-        // Spin briefly to catch consecutive GEMMs in a layer with <1 us latency
         let mut cur_gen = shared.epoch.load(Ordering::Acquire);
         if cur_gen == last_gen {
             let mut spins = 0u32;
@@ -472,7 +434,6 @@ fn worker_loop(shared: Arc<Shared>, tid: usize) {
             }
         }
 
-        // If still idle, park on condvar so idle CPU usage is 0%
         while cur_gen == last_gen {
             if shared.shutdown.load(Ordering::Acquire) {
                 return;
@@ -495,7 +456,6 @@ fn worker_loop(shared: Arc<Shared>, tid: usize) {
         last_gen = cur_gen;
         shared.active.fetch_add(1, Ordering::SeqCst);
         if shared.open.load(Ordering::SeqCst) != cur_gen {
-            // Arrived after the caller finished this dispatch's work: nothing left to do.
             shared.active.fetch_sub(1, Ordering::Release);
             continue;
         }

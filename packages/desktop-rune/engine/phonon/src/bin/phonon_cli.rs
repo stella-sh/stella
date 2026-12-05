@@ -1,5 +1,3 @@
-//! Standalone CLI for verifying and benchmarking `stella-phonon` on Linux and Windows.
-
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -273,7 +271,6 @@ fn main() {
             let manifest_text = std::fs::read_to_string(audio_dir.join("manifest.json")).expect("read manifest");
             let utts: Vec<ManifestRow> = serde_json::from_str(&manifest_text).expect("parse manifest");
 
-            // Preload wavs so I/O isn't mixed into inference timing
             let waves: Vec<Vec<f32>> = utts
                 .iter()
                 .map(|u| {
@@ -282,7 +279,6 @@ fn main() {
                 })
                 .collect();
 
-            // Warmup 2 runs
             let mut ws = Workspace::new();
             let m = engine.model();
             let _ = m.transcribe_f32(&waves[0], &mut ws);
@@ -401,7 +397,6 @@ fn main() {
                 read_wav_16k_f32(&audio_dir.join(fname)).expect("read wav")
             };
 
-            // Warmup via a streaming session (loads only clip 0 so test harness never hoards 21 MB of WAVs!)
             {
                 let w0 = load_utt_wav(&utts[0]);
                 let mut s = engine.start_session();
@@ -410,7 +405,7 @@ fn main() {
             }
 
             let trailing_silence_ms = |w: &[f32]| -> f64 {
-                let frame = 160usize; // 10ms
+                let frame = 160usize;
                 let mut quiet = 0usize;
                 let mut pos = w.len();
                 while pos >= frame {
@@ -427,7 +422,7 @@ fn main() {
             };
 
             let tail_zeros = vec![0.0f32; tail_ms * 16];
-            let chunk_samples = if realtime { 320usize } else { 1600usize }; // 20ms realtime vs 100ms fast
+            let chunk_samples = if realtime { 320usize } else { 1600usize };
 
             let mut keyup_times = Vec::with_capacity(utts.len());
             let mut keyup_natural = Vec::new();
@@ -553,9 +548,8 @@ fn main() {
                 std::fs::write(out, serde_json::to_string_pretty(&report).unwrap()).expect("write json");
             }
 
-            // 2. Multi-sentence long dictations (~25-49s each, 0.55s natural pause between sentences)
             if !realtime {
-                let pause = vec![0.0f32; 8800]; // 0.55s silence
+                let pause = vec![0.0f32; 8800];
                 for take in 0..4usize {
                     let base = take * 5;
                     if base + 5 > utts.len() {

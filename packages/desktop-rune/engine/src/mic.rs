@@ -1,23 +1,3 @@
-//! Native microphone capture for dictation on Linux and Windows (macOS runs master's
-//! `mic_capture` helper), so a dictation needs no WebView: what Electron's helper streams,
-//! 16 kHz mono signed 16-bit PCM from the default input, lifted by the helper's makeup gain.
-//!
-//! - `mic.prepare {}`: Windows: opens the default input ahead of a dictation without starting it
-//!   (no capture runs, so the system shows no microphone in use) and holds it a few seconds, so a
-//!   `mic.start` that follows skips the open. A WASAPI open costs ~60 ms on a warm device and
-//!   ~800 ms on one that sat idle (a laptop array's effects chain coming up). Elsewhere a no-op.
-//! - `mic.start {gen}`: opens the default input (or takes the prepared one); any other capture
-//!   stops first.
-//! - `mic.stop {gen}`: keeps reading until the device has handed over what it captured before the
-//!   stop (its buffers hold the last ~25–100 ms), sends what is left, then `ended`.
-//!
-//! Events: `{t:"mic", gen, kind:"live", ms}` once audio flows (`ms` since `mic.start`),
-//! `{kind:"signal", ms}` once the device delivered a sample that isn't exactly zero (before the
-//! 16-bit conversion: an input whose effects chain is still settling hands over sound far below
-//! one 16-bit step for its first ~0.6 s, which is a working microphone, unlike one the system
-//! mutes, which delivers zeros), `{kind:"audio", pcm}` (base64, ~20 ms each), `{kind:"ended"}`,
-//! `{kind:"failed", message}`.
-
 use serde_json::Value;
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
@@ -40,33 +20,25 @@ mod imp {
 
     const RATE: u32 = 16_000;
     const CHUNK: Duration = Duration::from_millis(20);
-    /// Ten seconds of audio: a host that stops reading doesn't grow the engine.
     const MAX_PENDING: usize = RATE as usize * 10;
-    /// The longest a stop waits for the device to hand over what it captured before the stop.
     const MAX_DRAIN: Duration = Duration::from_millis(250);
-    /// How long a prepared input waits for its `mic.start` before it is closed again.
     #[cfg(windows)]
     const PREPARED_HOLD: Duration = Duration::from_secs(8);
 
-    /// When a stop was asked for, and whether the device has since delivered audio captured at or
-    /// after that moment (so nothing said before the stop is still in its buffers).
     #[derive(Default)]
     struct Drain {
         stop_at: Mutex<Option<Instant>>,
         caught_up: AtomicBool,
     }
 
-    /// What the device's callback hands the capture thread.
     #[derive(Default)]
     struct Shared {
         pending: Mutex<Vec<f32>>,
         failed: Mutex<Option<String>>,
         drain: Drain,
-        /// The device delivered a sample that isn't exactly zero.
         signal: AtomicBool,
     }
 
-    /// A capture's go: its generation, its stop, and when `mic.start` came.
     struct Begin {
         generation: u64,
         stopped: Receiver<()>,
@@ -74,7 +46,6 @@ mod imp {
     }
 
     static CURRENT: Mutex<Option<(u64, Sender<()>)>> = Mutex::new(None);
-    /// The prepared input's thread, by its number, waiting for a `Begin`.
     #[cfg(windows)]
     static PREPARED: Mutex<Option<(u64, Sender<Begin>)>> = Mutex::new(None);
     #[cfg(windows)]
@@ -111,7 +82,6 @@ mod imp {
             let _ = previous.send(());
         }
         let begin = Begin { generation, stopped, at: Instant::now() };
-        // Sent under the lock, so a prepared thread that times out meanwhile still finds it (`prepare`).
         #[cfg(windows)]
         let begin = match PREPARED.lock().unwrap_or_else(|e| e.into_inner()).take() {
             Some((_, go)) => match go.send(begin) {
@@ -132,7 +102,6 @@ mod imp {
         }
     }
 
-    /// Opens the default input on its own thread and holds it, unstarted, for the next `mic.start`.
     #[cfg(windows)]
     fn prepare() {
         if CURRENT.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
@@ -150,7 +119,6 @@ mod imp {
             let begin = match wait.recv_timeout(PREPARED_HOLD) {
                 Ok(begin) => Some(begin),
                 Err(_) => {
-                    // Unclaimed: withdraw, unless a start already took this thread and sent its go.
                     let mut prepared = PREPARED.lock().unwrap_or_else(|e| e.into_inner());
                     if prepared.as_ref().is_some_and(|(p, _)| *p == id) {
                         prepared.take();
@@ -172,7 +140,6 @@ mod imp {
         }
     }
 
-    /// Starts an opened input and streams it until its stop.
     fn run(stream: cpal::Stream, shared: Arc<Shared>, begin: Begin) {
         let Begin { generation, stopped, at } = begin;
         if let Err(e) = stream.play() {
@@ -229,7 +196,6 @@ mod imp {
         emit(generation, json!({ "kind": "ended" }));
     }
 
-    /// Opens the default input; it runs once played (`run`).
     fn open(shared: Arc<Shared>) -> Result<cpal::Stream, String> {
         let device = cpal::default_host().default_input_device().ok_or("No microphone is connected.")?;
         let supported = device.default_input_config().map_err(|e| format!("The microphone could not be opened: {e}"))?;
@@ -285,8 +251,6 @@ mod imp {
                 }
                 let stop_at = *shared.drain.stop_at.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(stop_at) = stop_at {
-                    // `capture` is when this delivery's first frame was captured, so its last frame
-                    // is that plus its length: once that reaches the stop, the stop is covered.
                     let stamp = info.timestamp();
                     let age = stamp.callback.duration_since(&stamp.capture).unwrap_or_default();
                     let length = Duration::from_secs_f64((data.len() / channels) as f64 / rate as f64);
@@ -303,8 +267,6 @@ mod imp {
         )
     }
 
-    /// Averages the input over each output sample's span (a box filter, enough to keep speech
-    /// above 8 kHz from folding back), or repeats samples when the input is slower.
     struct Downsampler {
         step: f64,
         edge: f64,
@@ -335,11 +297,6 @@ mod imp {
         }
     }
 
-    /// Master's `MakeupGain` (packages/native/src/mic_capture.swift). Laptop and headset
-    /// microphones hand over speech around -40 dBFS; this lifts it to the level the waveform
-    /// (whose room-noise floor assumes it) and the recognizers expect, and never clips a loud
-    /// voice: up to 4x, eased down per chunk so the chunk's peak stays under 0.8, recovering
-    /// by 1.3x a second.
     struct MakeupGain {
         gain: f32,
     }

@@ -1,20 +1,3 @@
-//! Local Phonon-2.5 speech-to-text dictation engine bridge (Windows and Linux only).
-//!
-//! Runs all model loading, incremental streaming mel/clause encoding, and TDT decoding on a
-//! single FIFO-ordered worker thread so Stella's UI render loop is never blocked.
-//!
-//! Commands (feature `local-dictation` in `STELLA_RUNE_ENGINE_FEATURES`):
-//! - `dictation.status {}` -> `{ supported, loaded, modelPath, tier, threads, activeSession, sessionGen }`
-//! - `dictation.load { path, threads? }` -> `{ loaded: true, path, tier, threads, loadMs }`
-//! - `dictation.unload {}` -> `{ loaded: false }`
-//! - `dictation.start { gen?, commitOnSilence?, minClauseS?, silencePauseS?, maxClauseS?, silenceRms? }`
-//!   -> `{ started: true, gen }` (rejects if a session is already active; call finish/cancel first)
-//! - `dictation.push { gen?, pcm }` -> `{ partialText, clausesCommitted, gen }`
-//!   (base64 16 kHz mono s16le PCM, identical wire format to `mic.rs` `{ kind: "audio", pcm }`)
-//! - `dictation.finish { gen? }` -> `{ text, words: [{ word, startS, endS }], clausesCommitted, finishMs, gen }`
-//! - `dictation.cancel { gen? }` -> `{ cancelled, gen }`
-//! - `dictation.transcribe { pcm? | wavPath? }` -> `{ text, words, audioS, decodeMs }`
-
 use serde_json::Value;
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
@@ -47,9 +30,7 @@ mod imp {
     use std::time::Instant;
     use stella_phonon::{PhononEngine, PhononSession, SessionConfig, TranscriptWord};
 
-    /// Maximum total queued RPC payload bytes waiting on the dictation worker (32 MB).
     const MAX_QUEUED_BYTES: usize = 32 * 1024 * 1024;
-    /// Maximum WAV file size accepted by `dictation.transcribe { wavPath }` (128 MB).
     const MAX_WAV_BYTES: u64 = 128 * 1024 * 1024;
 
     struct Job {
@@ -147,7 +128,6 @@ mod imp {
             let res = match catch_unwind(AssertUnwindSafe(|| handle(&mut st, &job.cmd, &job.v))) {
                 Ok(r) => r,
                 Err(payload) => {
-                    // Drop any partially mutated session so the worker stays healthy for future requests.
                     st.session = None;
                     Err(format!("dictation internal error: {}", panic_message(payload)))
                 }
@@ -210,7 +190,6 @@ mod imp {
                     }
                 }
 
-                // Drop old session & engine before loading new one so peak RAM doesn't double.
                 st.session = None;
                 st.engine = None;
                 st.model_path = None;

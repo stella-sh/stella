@@ -1,21 +1,3 @@
-//! "Hey Stella": the wake word listens on the default microphone in the engine, on every
-//! platform, and tells the host only when it hears it (`wake/`, a stage-1 streaming Conformer
-//! and a stage-2 verifier). Audio never leaves this thread.
-//!
-//! - `wake.start {gen, stage1, stage2, testMic?}`: loads the two model files and listens until its
-//!   stop; any other listener stops first. A test copy's stand-in microphone (`testMic`, its
-//!   `RUNE_TEST_MIC`: `silence` or a 16 kHz mono 16-bit WAV, played once in real time) takes the
-//!   device's place, so a copy never opens a real microphone.
-//! - `wake.stop {gen}`
-//!
-//! Events: `{t:"wake", gen, kind:"listening", device, isa}` each time an input opens,
-//! `{kind:"wake", score}` when it hears "Hey Stella", `{kind:"failed", message}` when it can't
-//! load or the input fails (it keeps trying the input), `{kind:"ended"}` after its stop.
-//!
-//! The input follows the system's default microphone: a different default, or one that fails,
-//! is reopened within a few seconds. It doesn't share `mic.rs`'s capture: that one is held only
-//! while a dictation runs, this one the whole time the wake word is on.
-
 use serde_json::Value;
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
@@ -32,19 +14,12 @@ mod imp {
     use std::time::{Duration, Instant};
     use stella_wake::{Detector, DetectorConfig, Resampler};
 
-    /// How often the thread takes what the device delivered.
     const TICK: Duration = Duration::from_millis(80);
-    /// How often it checks the default input is still the one it has open.
     const DEVICE_CHECK: Duration = Duration::from_secs(3);
-    /// How long after a failed open it tries again.
     const REOPEN_AFTER: Duration = Duration::from_secs(3);
-    /// Two seconds at 48 kHz: a thread held up (stage 2, a busy machine) loses audio, not memory.
     const MAX_PENDING: usize = 96_000;
 
     static CURRENT: Mutex<Option<(u64, Sender<()>)>> = Mutex::new(None);
-    /// Held by the one worker that may load models and hold an input: a replacement waits for its
-    /// predecessor (told to stop as it was replaced) to let go of the device, so quick off/on or
-    /// pause/resume never stacks loads or opens two inputs.
     static WORKER: Mutex<()> = Mutex::new(());
 
     pub fn command(cmd: &str, v: &Value) {
@@ -79,7 +54,6 @@ mod imp {
         }
         let spawned = std::thread::Builder::new().name("stella-wake".into()).spawn(move || {
             let _worker = WORKER.lock().unwrap_or_else(|e| e.into_inner());
-            // Stopped (or replaced) while waiting its turn: nothing to load.
             if stopped.try_recv().is_ok() || CURRENT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_none_or(|(g, _)| *g != generation) {
                 return emit(generation, json!({ "kind": "ended" }));
             }
@@ -104,7 +78,6 @@ mod imp {
         }
     }
 
-    /// What the device's callback hands the thread: mono samples at the device's rate.
     #[derive(Default)]
     struct Shared {
         pending: Mutex<Vec<f32>>,
@@ -122,7 +95,6 @@ mod imp {
         let mut input: Option<Input> = None;
         let mut next_open = Instant::now();
         let mut next_check = Instant::now() + DEVICE_CHECK;
-        // A failure is said once until the input works again.
         let mut reported = false;
         let mut samples = Vec::new();
         let mut resampled = Vec::new();
@@ -171,7 +143,6 @@ mod imp {
                 next_check = Instant::now() + DEVICE_CHECK;
                 let default = cpal::default_host().default_input_device().and_then(|d| d.name().ok());
                 if default.as_deref() != Some(current.name.as_str()) {
-                    // A new default (or none): reopen on the next tick.
                     input = None;
                     next_open = Instant::now();
                 }
@@ -181,7 +152,6 @@ mod imp {
         emit(generation, json!({ "kind": "ended" }));
     }
 
-    /// A test copy's stand-in: the file once in real time, then silence; never a device.
     fn listen_test(generation: u64, mut detector: Detector, stopped: Receiver<()>, test: &str) {
         let samples = if test == "silence" {
             Ok(Vec::new())
@@ -200,8 +170,6 @@ mod imp {
         let mut fed = 0usize;
         let silence = vec![0.0f32; 16_000];
         while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(TICK) {
-            // Like a microphone, time goes on after the file ends: silence, so a phrase that ends
-            // the file still gets the steps after it that stage 2 waits for.
             let due = (started.elapsed().as_secs_f64() * stella_wake::SAMPLE_RATE as f64) as usize;
             while due > fed {
                 let part = if fed < samples.len() { &samples[fed..due.min(samples.len())] } else { &silence[..(due - fed).min(silence.len())] };
@@ -214,7 +182,6 @@ mod imp {
         emit(generation, json!({ "kind": "ended" }));
     }
 
-    /// The samples of a 16 kHz mono 16-bit WAV file.
     fn wav_samples(wav: &[u8]) -> Result<Vec<f32>, String> {
         if wav.len() < 12 || &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
             return Err("not a WAV file".into());

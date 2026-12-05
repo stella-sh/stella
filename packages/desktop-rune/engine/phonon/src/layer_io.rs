@@ -1,10 +1,3 @@
-//! Unbuffered direct-I/O (`FILE_FLAG_NO_BUFFERING` on Windows, `O_DIRECT` on Linux) QD2
-//! double-buffered layer streamer for `SPHN` v2 models.
-//!
-//! Keeps OS file-cache / standby-list residency at ~0 MB while sustaining 3.5–4.5 GB/s
-//! sequential NVMe throughput (~1.4 ms/layer on Intel Core Ultra laptops, 100% hidden behind
-//! layer compute).
-
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
@@ -109,7 +102,6 @@ impl Drop for AlignedBuf {
     }
 }
 
-/// Platform direct-I/O read-only file handle (bypasses OS page cache when supported).
 pub struct DirectFile {
     #[cfg(windows)]
     handle: isize,
@@ -326,7 +318,6 @@ impl DirectFile {
         }
     }
 
-    /// Best-effort eviction from OS page cache before a timed probe when O_DIRECT fell back to buffered I/O.
     pub fn evict_cache(&self, offset: u64, len: usize) {
         #[cfg(target_os = "linux")]
         if !self.direct && len > 0 {
@@ -504,10 +495,6 @@ impl Drop for IoWorker {
     }
 }
 
-/// Double-buffered QD2 unbuffered layer streamer.
-/// Holds only 2 aligned layer buffers (~13 MB total) and 2 direct I/O worker threads.
-/// Workers are declared BEFORE `buffers` and explicitly joined in `Drop` so no worker can ever
-/// touch freed memory even if a `LayerPass` guard is leaked via `std::mem::forget`.
 struct StreamerInner {
     w0: IoWorker,
     w1: IoWorker,
@@ -550,7 +537,6 @@ impl LayerStreamer {
         self.spans.len()
     }
 
-    /// Lock the streamer for the duration of one encoder pass (holds both aligned slots).
     pub fn begin_pass(&self) -> LayerPass<'_> {
         let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         LayerPass {
@@ -566,7 +552,6 @@ pub struct LayerPass<'a> {
 }
 
 impl<'a> LayerPass<'a> {
-    /// Start an asynchronous QD2 unbuffered read of `layer_idx` into `slot` (0 or 1).
     pub fn prefetch(&mut self, layer_idx: usize, slot: usize) {
         let slot = slot & 1;
         let span = self.spans[layer_idx];
@@ -574,7 +559,6 @@ impl<'a> LayerPass<'a> {
         self.guard.slot_raw_len[slot] = span.raw_len;
 
         let base_ptr = self.guard.buffers[slot].as_mut_ptr() as usize;
-        // Split into 2 sector-aligned halves for QD2 (~4.54 GB/s on NVMe!)
         let half = align_up_4k(span.aligned_len / 2);
         let len0 = half.min(span.aligned_len);
         let len1 = span.aligned_len.saturating_sub(len0);
@@ -596,8 +580,6 @@ impl<'a> LayerPass<'a> {
         self.guard.slot_epochs[slot] = (ep0, ep1);
     }
 
-    /// Wait for `slot` (0 or 1) to complete its QD2 read, immediately start prefetching
-    /// `next_layer` into the opposite slot (`slot ^ 1`), and return the slice of raw bytes for `slot`.
     pub fn wait_and_prefetch(&mut self, slot: usize, next_layer: Option<usize>) -> Result<&[u8], String> {
         let slot = slot & 1;
         let (ep0, ep1) = self.guard.slot_epochs[slot];
@@ -630,7 +612,6 @@ impl Drop for LayerPass<'_> {
     }
 }
 
-/// Measured throughput from the unbuffered resident-blob read at model load time.
 #[derive(Debug, Clone, Copy)]
 pub struct ReadProbe {
     pub bytes: usize,
@@ -639,12 +620,10 @@ pub struct ReadProbe {
     pub direct_io: bool,
 }
 
-/// Fast QD2 unbuffered aligned read of an arbitrary aligned range (used for cold-start resident blob!).
 pub fn read_aligned_qd2(path: &Path, file_offset: u64, aligned_len: usize) -> Result<AlignedBuf, String> {
     read_aligned_qd2_timed(path, file_offset, aligned_len).map(|(buf, _)| buf)
 }
 
-/// Same as `read_aligned_qd2`, also returning the real uncached throughput (`ReadProbe`) of the read.
 pub fn read_aligned_qd2_timed(
     path: &Path,
     file_offset: u64,
@@ -709,16 +688,11 @@ pub fn read_aligned_qd2_timed(
     ))
 }
 
-/// Failure mode when preloading all 24 `Sm2` layer blobs into RAM.
 pub enum ResidentReadError {
-    /// Process hit its memory / commit limit; caller can cleanly fall back to ~13 MB streaming.
     OutOfMemory,
-    /// Real file I/O error.
     Io(String),
 }
 
-/// Read all 24 `Sm2` layer blobs sequentially into memory using fallible allocation (so low-RAM
-/// machines fall back cleanly to streaming instead of aborting).
 pub fn read_all_layers_resident(path: &Path, spans: &[LayerSpan]) -> Result<Vec<Vec<u8>>, ResidentReadError> {
     let mut f = std::fs::File::open(path)
         .map_err(|e| ResidentReadError::Io(format!("open {} for resident layers: {e}", path.display())))?;
@@ -747,9 +721,6 @@ pub fn read_all_layers_resident(path: &Path, spans: &[LayerSpan]) -> Result<Vec<
     Ok(blobs)
 }
 
-/// Cheap OS check for whether `path` resides on a spinning rotational disk (HDD).
-/// Returns `Some(true)` for HDD, `Some(false)` for solid-state, or `None` when unknown
-/// (network mounts, virtual filesystems, btrfs pseudo-devs, etc. — let real read speed decide).
 pub fn is_rotational_device(path: &Path) -> Option<bool> {
     #[cfg(target_os = "linux")]
     {
