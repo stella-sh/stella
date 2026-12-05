@@ -39,14 +39,14 @@ Run in `workers/model-gateway`, once without `--env` and once with `--env produc
 | --- | --- | --- |
 | `STELLA_RELAY_PROBE_SECRET`, provider API keys (`OPENROUTER_API_KEY`, `FIREWORKS_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_AI_API_KEY`, `META_MODEL_API_KEY`) | secret | already set |
 | `STELLA_ALERT_WEBHOOK_URL` | secret, optional | A Slack-compatible incoming-webhook URL (the body is `{ "text": ... }`). Owner enforcement status changes post here. Skip to disable. |
-| `CAPABILITY_JWKS` | var | Public ES256 keys of cloud-builder's `CAPABILITY_SIGNING_KID` for that environment. Already set in `wrangler.jsonc`. |
+| `CAPABILITY_JWKS` | var | Public keys of cloud-builder's `CAPABILITY_SIGNING_KID` (ES256) and `CAPABILITY_HYBRID_SIGNING_KID` (ES256+ML-DSA-44) for that environment. Already set in `wrangler.jsonc`. |
 
 ```sh
 bunx wrangler secret put STELLA_ALERT_WEBHOOK_URL
 bunx wrangler secret put STELLA_ALERT_WEBHOOK_URL --env production
 ```
 
-A new signing key pair comes from `bun scripts/generate-capability-keys.mjs <kid>` (prints the PKCS8 private PEM for cloud-builder's `CAPABILITY_SIGNING_KEY` secret and the JWK entry for `CAPABILITY_JWKS`).
+A new signing key comes from `bun scripts/generate-capability-keys.mjs capability <kid>` (prints the hybrid secret for cloud-builder's `CAPABILITY_HYBRID_SIGNING_KEY` and the entry for `CAPABILITY_JWKS`); DEPLOY.md's hybrid token rollout says in which order they go live.
 
 ## 3. Cloudflare Turnstile (web and desktop)
 

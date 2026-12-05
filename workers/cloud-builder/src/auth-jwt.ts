@@ -2,6 +2,8 @@ import type { IdentityLevel } from "@stella/contracts/gateway/api";
 import { CLOCK_SKEW_S, JWKS_MIN_REFETCH_MS } from "./conversation-types.js";
 import { withInfrastructureDeadline } from "./build-session/shared/keys.js";
 import { admitSession, ownerGateRevocations, type RevocationSource } from "./session-revocation.js";
+import { HYBRID_JWS_ALGORITHM, HYBRID_JWS_LABELS, verifyHybridJwsSignature } from "@stella/contracts/hybrid-jws";
+import { hybridSessionJwk, hybridSessionJwt, hybridSessionSigner } from "./auth/session-jwt.js";
 
 export type VerifiedToken = {
   ownerId: string;
@@ -147,11 +149,18 @@ const loadPublicJwksDirect = async (env: Cloudflare.Env): Promise<{ keys: unknow
   return keys.length > 0 ? { keys } : null;
 };
 
-export const loadPublicJwks = async (env: Cloudflare.Env): Promise<unknown> => {
+const loadClassicalJwks = async (env: Cloudflare.Env): Promise<{ keys: unknown[] }> => {
   const direct = await loadPublicJwksDirect(env).catch(() => null);
   if (direct) return direct;
+  if (hybridSessionSigner(env)) return { keys: [] };
   const { createAuth } = await import("./auth/auth.js");
-  return await createAuth(env).api.getJwks();
+  return (await createAuth(env).api.getJwks()) as { keys: unknown[] };
+};
+
+export const loadPublicJwks = async (env: Cloudflare.Env): Promise<{ keys: unknown[] }> => {
+  const classical = await loadClassicalJwks(env);
+  const hybrid = hybridSessionJwt(env);
+  return hybrid ? { keys: [...classical.keys, hybridSessionJwk(hybrid)] } : classical;
 };
 
 const loadUserKeys = async (env: Cloudflare.Env): Promise<UserKeys> => {
@@ -186,9 +195,11 @@ export const verifySignedUserToken = async (token: string, env: Cloudflare.Env):
   const header = decodeSegment(parts[0]!);
   const payload = decodeSegment(parts[1]!);
   if (!header || !payload) return fail("malformed");
-  if (header.alg !== "RS256") return fail("unsupported_alg");
+  if (header.alg !== "RS256" && header.alg !== HYBRID_JWS_ALGORITHM) return fail("unsupported_alg");
   const kid = typeof header.kid === "string" ? header.kid : "";
   if (!kid) return fail("no_kid");
+  const hybrid = hybridSessionJwt(env);
+  if (header.alg === "RS256" && hybrid?.rollout === "enforce") return fail("classical_refused");
   const nowSeconds = Math.floor(Date.now() / 1000);
   const exp = typeof payload.exp === "number" ? payload.exp : null;
   if (exp === null) return fail("no_exp");
@@ -201,23 +212,28 @@ export const verifySignedUserToken = async (token: string, env: Cloudflare.Env):
   const subject = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!subject) return fail("no_subject");
 
-  let key: CryptoKey | null;
-  try {
-    key = await userKey(env, kid);
-  } catch (error) {
-    return fail(`jwks_unavailable:${error instanceof Error ? error.message : "unknown"}`, true);
-  }
-  if (!key) return fail("unknown_kid", true);
   let valid = false;
-  try {
-    valid = await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      key,
-      base64UrlToBytes(parts[2]!).buffer as ArrayBuffer,
-      new TextEncoder().encode(`${parts[0]}.${parts[1]}`).buffer as ArrayBuffer,
-    );
-  } catch {
-    return fail("verify_threw");
+  if (header.alg === HYBRID_JWS_ALGORITHM) {
+    if (!hybrid || hybrid.key.kid !== kid) return fail("unknown_kid");
+    valid = verifyHybridJwsSignature(token, hybrid.key.publicKey, HYBRID_JWS_LABELS.sessionJwt);
+  } else {
+    let key: CryptoKey | null;
+    try {
+      key = await userKey(env, kid);
+    } catch (error) {
+      return fail(`jwks_unavailable:${error instanceof Error ? error.message : "unknown"}`, true);
+    }
+    if (!key) return fail("unknown_kid", true);
+    try {
+      valid = await crypto.subtle.verify(
+        "RSASSA-PKCS1-v1_5",
+        key,
+        base64UrlToBytes(parts[2]!).buffer as ArrayBuffer,
+        new TextEncoder().encode(`${parts[0]}.${parts[1]}`).buffer as ArrayBuffer,
+      );
+    } catch {
+      return fail("verify_threw");
+    }
   }
   if (!valid) return fail("bad_signature");
   if (payload.anon === true) return fail("anonymous");

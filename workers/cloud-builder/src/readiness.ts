@@ -1,3 +1,4 @@
+import { parseHybridJwsSecret } from "@stella/contracts/hybrid-jws";
 import { isValidServiceBearerSecret } from "./service-bearer.js";
 
 export const CLOUD_BUILDER_REQUIRED_FIELDS = [
@@ -30,10 +31,22 @@ export type CloudBuilderRotationField =
   | "BETTER_AUTH_SECRET_V2"
   | "OWNER_SECRETS_KEK_V2";
 
+type HybridKeyField =
+  | "CAPABILITY_HYBRID_SIGNING_KEY"
+  | "CAPABILITY_HYBRID_SIGNING_KID"
+  | "SESSION_JWT_HYBRID_KEY"
+  | "SESSION_JWT_HYBRID_KID";
+
+const HYBRID_KEY_PAIRS = [
+  ["CAPABILITY_HYBRID_SIGNING_KID", "CAPABILITY_HYBRID_SIGNING_KEY"],
+  ["SESSION_JWT_HYBRID_KID", "SESSION_JWT_HYBRID_KEY"],
+] as const;
+
 export type CloudBuilderReadinessInput = Partial<
   Record<
     | CloudBuilderRequiredField
     | CloudBuilderRotationField
+    | HybridKeyField
     | "OWNER_SECRETS_KEK"
     | "STELLA_PLAINTEXT_STORAGE",
     unknown
@@ -42,8 +55,8 @@ export type CloudBuilderReadinessInput = Partial<
 
 export type CloudBuilderReadiness = {
   ready: boolean;
-  missing: Array<CloudBuilderRequiredField | "OWNER_SECRETS_KEK">;
-  invalid: Array<CloudBuilderRequiredField | CloudBuilderRotationField>;
+  missing: Array<CloudBuilderRequiredField | HybridKeyField | "OWNER_SECRETS_KEK">;
+  invalid: Array<CloudBuilderRequiredField | CloudBuilderRotationField | HybridKeyField>;
 };
 
 const isNonEmptyString = (value: unknown): boolean =>
@@ -138,11 +151,19 @@ export const evaluateCloudBuilderReadiness = (
   input: CloudBuilderReadinessInput,
 ): CloudBuilderReadiness => {
   const missing: CloudBuilderReadiness["missing"] = [];
-  const invalid: Array<CloudBuilderRequiredField | CloudBuilderRotationField> = [];
+  const invalid: CloudBuilderReadiness["invalid"] = [];
+  const hybridCapability = isPresent(input.CAPABILITY_HYBRID_SIGNING_KID);
   const serviceSecretV2 = isPresent(input.BUILDER_SERVICE_SECRET_V2);
   for (const field of CLOUD_BUILDER_REQUIRED_FIELDS) {
     const value = input[field];
     if (field === "BUILDER_SERVICE_SECRET" && serviceSecretV2 && !isPresent(value)) {
+      continue;
+    }
+    if (
+      (field === "CAPABILITY_SIGNING_KEY" || field === "CAPABILITY_SIGNING_KID") &&
+      hybridCapability &&
+      !isPresent(value)
+    ) {
       continue;
     }
     if (!isPresent(value)) {
@@ -155,6 +176,13 @@ export const evaluateCloudBuilderReadiness = (
   for (const field of Object.keys(rotationValidators) as CloudBuilderRotationField[]) {
     const value = input[field];
     if (isPresent(value) && !rotationValidators[field](value)) invalid.push(field);
+  }
+
+  for (const [kidField, keyField] of HYBRID_KEY_PAIRS) {
+    if (!isPresent(input[kidField])) continue;
+    if (!validators.CAPABILITY_SIGNING_KID(input[kidField])) invalid.push(kidField);
+    if (!isPresent(input[keyField])) missing.push(keyField);
+    else if (typeof input[keyField] !== "string" || !parseHybridJwsSecret(input[keyField])) invalid.push(keyField);
   }
 
   if (

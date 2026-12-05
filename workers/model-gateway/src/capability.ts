@@ -124,6 +124,12 @@ export const capabilityFailureError = (
         "capability_invalid",
         "The capability is not valid yet.",
       );
+    case "classical_refused":
+      return new GatewayError(
+        401,
+        "capability_invalid",
+        "The capability's signature algorithm is retired for its issuer.",
+      );
     case "unknown_key":
       return new GatewayError(
         401,

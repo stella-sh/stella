@@ -1,5 +1,6 @@
 import { WATCH_STATE_MAX_BYTES } from "@stella/contracts/backend/schedules";
 import { sha256Hex } from "../hash.js";
+import { capabilitySecret } from "../capability-signer.js";
 
 const RUN_TIMEOUT_MS = 30_000;
 const CPU_MS = 10_000;
@@ -293,7 +294,7 @@ const invoke = async (worker: WorkerStub, body: Record<string, unknown>, token =
 
 /** A secret only this backend knows, so module names and tokens can't be worked out from inside a worker. */
 const secretName = async (env: Cloudflare.Env, ...parts: string[]): Promise<string> =>
-  (await sha256Hex([env.CAPABILITY_SIGNING_KEY, "watch-worker", ...parts].join("\u0000"))).slice(0, 32);
+  (await sha256Hex([capabilitySecret(env), "watch-worker", ...parts].join("\u0000"))).slice(0, 32);
 
 const sharedWorker = async (
   env: Cloudflare.Env,

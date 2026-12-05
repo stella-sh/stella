@@ -37,6 +37,7 @@ import { revokeOwnerSessions } from "../session-revocation.js";
 import { signOutEverywhere } from "./sign-out-everywhere.js";
 import { ownerModeRefusesAuthPath } from "../selfhost/owner-mode.js";
 import { betterAuthCipherKey, betterAuthKeys } from "../secret-rotation.js";
+import { hybridSessionSigner, signHybridSessionJwt } from "./session-jwt.js";
 import {
   authUrl,
   backendUrl,
@@ -429,6 +430,7 @@ type MailIngress = { request: Request; slackHandoff?: true };
 
 const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress) => {
   const backend = backendUrl(env);
+  const hybridSigner = hybridSessionSigner(env);
   if (!backend) throw new Error("CLOUD_BUILDER_PUBLIC_URL is required for auth.");
   if (!env.DB) throw new Error("D1 is not bound.");
   const authKeys = betterAuthKeys(env);
@@ -595,12 +597,16 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress
         },
       }),
       jwt({
-        jwks: { keyPairConfig: { alg: "RS256", modulusLength: 2048 } },
+        jwks: {
+          keyPairConfig: { alg: "RS256", modulusLength: 2048 },
+          ...(hybridSigner ? { remoteUrl: `${backend}/api/auth/jwks` } : {}),
+        },
         jwt: {
           issuer: backend,
           audience: STELLA_JWT_AUDIENCE,
           expirationTime: `${STELLA_JWT_TTL_SECONDS}s`,
           definePayload: ({ user, session }) => stellaJwtClaims(env, user, session),
+          ...(hybridSigner ? { sign: (payload) => signHybridSessionJwt(payload, hybridSigner) } : {}),
         },
       }),
       // Passkeys bind to the auth domain.

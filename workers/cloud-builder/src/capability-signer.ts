@@ -11,6 +11,7 @@ import {
 } from "@stella/contracts/gateway/capability";
 import {
   importCapabilitySigningKey,
+  importHybridCapabilitySigningKey,
   signCapability,
   type CapabilitySigningKey,
 } from "@stella/contracts/gateway/jwt";
@@ -18,6 +19,8 @@ import {
 export type CapabilitySignerEnv = {
   CAPABILITY_SIGNING_KEY?: string;
   CAPABILITY_SIGNING_KID?: string;
+  CAPABILITY_HYBRID_SIGNING_KEY?: string;
+  CAPABILITY_HYBRID_SIGNING_KID?: string;
 };
 
 type TurnCapabilityInputBase = {
@@ -47,29 +50,50 @@ export type MintedTurnCapability = {
 const KID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 let cachedKey:
-  | { pem: string; kid: string; key: Promise<CapabilitySigningKey> }
+  | { secret: string; kid: string; key: Promise<CapabilitySigningKey> }
   | undefined;
+
+/** The hybrid key signs once its kid is set (the gateway must already trust it); ES256 otherwise. */
+export const capabilitySigningKid = (env: CapabilitySignerEnv): string => {
+  const hybridKid = env.CAPABILITY_HYBRID_SIGNING_KID?.trim() ?? "";
+  return hybridKid || (env.CAPABILITY_SIGNING_KID?.trim() ?? "");
+};
+
+/** Backend-only key material, also used to salt names a worker must not be able to work out. */
+export const capabilitySecret = (env: CapabilitySignerEnv): string => {
+  const secret = env.CAPABILITY_SIGNING_KEY?.trim() || env.CAPABILITY_HYBRID_SIGNING_KEY?.trim();
+  if (!secret) throw new Error("No capability signing key is configured.");
+  return secret;
+};
 
 export const capabilitySigningKey = (
   env: CapabilitySignerEnv,
 ): Promise<CapabilitySigningKey> => {
-  const pem = env.CAPABILITY_SIGNING_KEY?.trim() ?? "";
-  const kid = env.CAPABILITY_SIGNING_KID?.trim() ?? "";
-  if (!pem || !kid || !KID_PATTERN.test(kid)) {
+  const hybridKid = env.CAPABILITY_HYBRID_SIGNING_KID?.trim() ?? "";
+  const hybrid = hybridKid !== "";
+  const secret = (hybrid ? env.CAPABILITY_HYBRID_SIGNING_KEY : env.CAPABILITY_SIGNING_KEY)?.trim() ?? "";
+  const kid = capabilitySigningKid(env);
+  if (!secret || !kid || !KID_PATTERN.test(kid)) {
     return Promise.reject(
       new Error(
-        "Capability signing is not configured (CAPABILITY_SIGNING_KEY / CAPABILITY_SIGNING_KID).",
+        hybrid
+          ? "Hybrid capability signing is not configured (CAPABILITY_HYBRID_SIGNING_KEY / CAPABILITY_HYBRID_SIGNING_KID)."
+          : "Capability signing is not configured (CAPABILITY_SIGNING_KEY / CAPABILITY_SIGNING_KID).",
       ),
     );
   }
-  if (cachedKey && cachedKey.pem === pem && cachedKey.kid === kid) {
+  if (cachedKey && cachedKey.secret === secret && cachedKey.kid === kid) {
     return cachedKey.key;
   }
-  const key = importCapabilitySigningKey(pem, kid).catch((error: unknown) => {
+  const key = (
+    hybrid
+      ? Promise.resolve().then(() => importHybridCapabilitySigningKey(secret, kid))
+      : importCapabilitySigningKey(secret, kid)
+  ).catch((error: unknown) => {
     if (cachedKey?.key === key) cachedKey = undefined;
     throw error;
   });
-  cachedKey = { pem, kid, key };
+  cachedKey = { secret, kid, key };
   return key;
 };
 

@@ -75,7 +75,10 @@ How it is isolated:
   values, and `STELLA_ADMIN_API_SECRET` and `BUILDER_SERVICE_SECRET` equal
   dev's, so existing tooling works unchanged. `CAPABILITY_SIGNING_KEY` is the
   `builder-preview-1` key, which the dev model gateway trusts (its
-  `CAPABILITY_JWKS`) for the Preview's cloud turns and desktop sessions. To give one Preview a third-party key (fal,
+  `CAPABILITY_JWKS`) for the Preview's cloud turns and desktop sessions; once
+  the hybrid rollout reaches dev, `CAPABILITY_HYBRID_SIGNING_KEY` and
+  `SESSION_JWT_HYBRID_KEY` (kids `builder-preview-pq-1`, `session-preview-pq-1`)
+  join them. To give one Preview a third-party key (fal,
   Stripe test, …):
   `... | bunx wrangler preview secret put NAME --worker-name stella-v2-cloud-builder-preview --name <name>`.
 - **Web search** needs no secret anywhere: every environment and Preview
@@ -127,9 +130,10 @@ buckets and KV namespace named in the `previews` block. Set the preview Worker's
 without it the URL answers error 1042). Then put the base secrets:
 `bun run preview -- setup-secrets --capability-key-file <pem>`. It reads
 `STELLA_ADMIN_API_SECRET` and `BUILDER_SERVICE_SECRET` from the environment
-or `.dev.vars`. To rotate the capability key, generate a P-256 key, put its
-public JWK as `builder-preview-1` in the model gateway's dev
-`CAPABILITY_JWKS`, deploy the gateway, and rerun `setup-secrets`. Base
+or `.dev.vars`. To rotate the capability key, generate one with
+`bun scripts/generate-capability-keys.mjs capability builder-preview-pq-1`, put
+its public entry in the model gateway's dev `CAPABILITY_JWKS`, deploy the
+gateway, and put the secret on the base config as `CAPABILITY_HYBRID_SIGNING_KEY`. Base
 secrets only reach Previews created afterwards.
 
 ## What ships how
@@ -629,6 +633,55 @@ Steps (production, from `workers/cloud-builder`):
    The next rotation after that writes a fresh value into the old name with
    the roles swapped, which is a code change in `src/secret-rotation.ts`.
 
+### Hybrid (post-quantum) signed tokens
+
+The two kinds of token Stella signs with a private key are hybrid: P-256 and
+ML-DSA-44 (`packages/contracts/hybrid-jws.ts`, built on `pq-hybrid.ts`). A token
+is accepted only when both halves verify, and neither half verifies as an ES256
+or RS256 signature. Header `alg` is `ES256+ML-DSA-44`; a token is about 3.7–4 KB
+(it travels in `Authorization`, cap 8 KB at cloud-builder and 16 KB at the
+gateway, and in `Sec-WebSocket-Protocol` for older clients' sockets).
+
+| Token | Signer secret / var (cloud-builder) | Where verifiers get the public key |
+|---|---|---|
+| Gateway capability | `CAPABILITY_HYBRID_SIGNING_KEY` / `CAPABILITY_HYBRID_SIGNING_KID` | model-gateway `CAPABILITY_JWKS` (an `AKP` entry) |
+| Session JWT | `SESSION_JWT_HYBRID_KEY` / `SESSION_JWT_HYBRID_KID`, `SESSION_JWT_HYBRID_ROLLOUT` | `/api/auth/jwks` and the `AuthKeys` binding (an `AKP` entry beside Better Auth's RS256 keys) |
+
+Keys come from `bun scripts/generate-capability-keys.mjs capability <kid>` and
+`bun scripts/generate-capability-keys.mjs session <kid>`. Kids: `builder-pq-1` /
+`session-pq-1` (dev), `builder-prod-pq-1` / `session-prod-pq-1` (prod),
+`builder-preview-pq-1` / `session-preview-pq-1` (Previews' base config). Keep each
+secret's value in the keychain like the other signing keys.
+
+The ratchet is configuration, per issuer. A capability `AKP` entry without
+`"staged": true` makes the gateway refuse every ES256 capability from that issuer
+(`capability_invalid`). The session key is served `staged` while
+`SESSION_JWT_HYBRID_ROLLOUT` is `publish` or `sign`; with the var removed it is
+served unstaged, and from then on cloud-builder, the gateway and telemetry refuse
+that issuer's RS256 JWTs (`classical_refused`). A gateway or telemetry isolate
+that has seen an unstaged hybrid session key keeps refusing RS256 from that issuer
+even if a later JWKS lacks it.
+
+Rollout, per environment (dev first, prod after a day of dev turns):
+
+1. Deploy model-gateway and telemetry with this code (they accept both formats;
+   nothing changes yet). For dev, also add the `builder-preview-pq-1` entry.
+2. Put the two secrets on cloud-builder. They stay unused until their kids are set.
+3. Add the capability key's public entry with `"staged": true` to the gateway's
+   `CAPABILITY_JWKS`; deploy the gateway.
+4. Deploy cloud-builder with `SESSION_JWT_HYBRID_KID` and
+   `SESSION_JWT_HYBRID_ROLLOUT: "publish"` (the key is served; JWTs stay RS256).
+   Wait 10 minutes (verifiers' JWKS cache).
+5. Deploy cloud-builder with `CAPABILITY_HYBRID_SIGNING_KID` and
+   `SESSION_JWT_HYBRID_ROLLOUT: "sign"`. New capabilities and JWTs are hybrid; old
+   ones still verify. Check: `/api/auth/token` returns a JWT whose header says
+   `ES256+ML-DSA-44`, and a desktop chat turn and a cloud turn finish.
+6. After at least 2 hours (the longest classical token, the session capability, lives 1 hour),
+   remove `"staged"` from the gateway entry and deploy the gateway; remove
+   `SESSION_JWT_HYBRID_ROLLOUT` and deploy cloud-builder. That is the ratchet.
+   Undoing it is the reverse config change, never a key change.
+7. The classical `CAPABILITY_SIGNING_KEY` stays set: it also salts the watch
+   workers' names. Its ES256 public entry can leave `CAPABILITY_JWKS` after step 6.
 ### Prompts
 
 Edit `packages/runtime/extensions/stella-runtime/{agent-metadata,prompts}/*.md`,
