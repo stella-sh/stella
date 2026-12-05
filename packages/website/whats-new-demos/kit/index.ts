@@ -1,8 +1,3 @@
-// Runs one What's New demo: a short, looping animation of Stella's real interface, drawn at the
-// app's own sizes in a 1200×750 window and framed by a camera on the part the release is about.
-// It plays only while it is on screen, holds its last frame under reduced motion (the system
-// setting, or the app's own Reduce motion as `?motion=reduce|full`), and follows `?theme=dark|light`.
-
 import type { StellaMarkHandle } from "../../../desktop-rune/ui/ui/stella-character/rig";
 import { createClock, type Clock } from "./motion";
 import { applyTheme, type Mode } from "./theme";
@@ -21,26 +16,20 @@ export type Scene = {
   marks: Marks;
   reduced: boolean;
   mode: Mode;
-  /** The demo's window: the wide one, or a narrow one on a phone. */
   win: { w: number; h: number };
 };
 
 export type DemoSpec<R> = {
   world?: { w: number; h: number };
-  /** The part of the wide window to show (16:10 is what the app and stella.sh frame). */
   camera: Camera;
-  /** The height to keep in view on a narrow screen, where the window itself narrows. */
   focus?: { y: number };
-  /** Minimum vertical composition to keep intact when fitting a narrow page. */
   narrowHeight?: number;
   build(scene: Scene): R;
   play(scene: Scene, refs: R): Promise<void>;
 };
 
 const HOLD_MS = 2200;
-/** Text is never drawn smaller than this share of its size. */
 const MIN_SCALE = 0.72;
-/** A fixed narrow layout keeps the composition (and its first-frame poster) in register. */
 const NARROW_W = 420;
 
 export function demo<R>(spec: DemoSpec<R>) {
@@ -49,13 +38,10 @@ export function demo<R>(spec: DemoSpec<R>) {
   const motion = params.get("motion");
   const reduced = motion === "reduce" || (motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   applyTheme(mode);
-  // Read by the poster builder so its responsive cutover follows the live composition.
   document.documentElement.dataset.camera = JSON.stringify(spec.camera);
   document.documentElement.dataset.narrowBelow = String(spec.camera.w * MIN_SCALE);
 
   const wide = spec.world ?? { w: 1200, h: 750 };
-  // A frame too narrow for the camera at a readable size shows the app in a narrow window instead
-  // of cropping through the wide one: the chat, the message box and the panels reflow as they do.
   const layout = () => {
     const vw = window.innerWidth;
     const narrow = vw < spec.camera.w * MIN_SCALE;
@@ -79,7 +65,6 @@ export function demo<R>(spec: DemoSpec<R>) {
   };
 
   let inView = !("IntersectionObserver" in window);
-  // A native preview holds its matching first frame until its local poster is removed.
   let revealed = params.get("play") !== "on-show";
   const running = () => revealed && inView && document.visibilityState === "visible";
   let active: ReturnType<typeof build> | undefined;
@@ -100,9 +85,6 @@ export function demo<R>(spec: DemoSpec<R>) {
     const all: StellaMarkHandle[] = [];
     const marks: Marks = { all, add: (m) => (all.push(m), m) };
     const clock = createClock(reduced, running);
-    // Opaque layers: dissolving between identical chrome leaves it completely steady. Each run is its
-    // own stacking context, so a raised part of the outgoing run (a panel, the Stella bubble, a rising
-    // message) dissolves with the rest of it instead of painting over the incoming run until removed.
     const root = div({ position: "absolute", inset: "0", background: "var(--bg)", isolation: "isolate", zIndex: "0" });
     stage.append(root);
     const scene: Scene = { root, clock, marks, reduced, mode, win: world };
@@ -175,8 +157,6 @@ export function demo<R>(spec: DemoSpec<R>) {
   };
   resize();
   addEventListener("resize", resize);
-  // The generated page supplies its typeface before this script. Build in the same
-  // task as parsing so its first painted frame is already laid out with that face.
   const pictures = imagesReady();
   if (document.fonts.check("400 15px Manrope") && !pictures) void play();
   else void Promise.all([document.fonts.load("400 15px Manrope").catch(() => undefined), pictures]).then(() => play());

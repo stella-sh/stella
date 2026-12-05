@@ -1,25 +1,13 @@
-// #71: a Drive folder linked in a reply opens in the viewer with everything in it; a photo opens
-// from its row, and the header's one Download saves it. Matched to the app at 1200×750 (the folder
-// view in shell/display/FolderTabContent.tsx, the viewer in shell/workspace-stage/WorkspaceStage.tsx),
-// in a 720×560 window so the viewer reads at the size What's New shows it.
 import TRAM from "demo-asset:lisbon-tram.webp";
 import VIEW from "demo-asset:lisbon-view.webp";
 import { at, chatBubble, demo, div, font, icon, photo, preloadImages, press, spinner, text, v, type IconName, type Style } from "../kit";
 
 preloadImages(TRAM, VIEW);
 
-/** The window: small enough that the chat, the viewer and its type read at What's New's size. */
 const WIN = { w: 720, h: 560 };
-/** The message box's top: its pill ends 15 above the window's bottom and is 46 tall. */
 const COMPOSER_TOP = WIN.h - 15 - 46;
-/**
- * The viewer floats 10 under the 56 top bar, as tall as the room above the composer allows
- * (viewer-geometry.ts), the window's width less 8 a side.
- */
 const VIEWER = { y: 66, r: 14, header: 40 };
-/** Header buttons: 28 square, 6 round, 2 apart; the row ends 6 in from the edge. */
 const BTN = { size: 28, gap: 2, r: 6, right: 6 };
-/** Folder rows: 36 tall, 8 round, 18 in from the sides, from 77 under the header. */
 const ROW = { h: 36, r: 8, side: 18, top: 77 };
 const ENTRIES: [IconName, string, string][] = [
   ["fileDownload", "Boarding passes.zip", "54 KB"],
@@ -37,7 +25,6 @@ const ENTRIES: [IconName, string, string][] = [
   ["filePdf", "Lisbon itinerary.pdf", "39 KB"],
 ];
 const OPENED = 1;
-/** The tram photo is 3:4. */
 const TRAM_RATIO = 3 / 4;
 const POP_OUT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5.25H7A2.75 2.75 0 0 0 4.25 8v9A2.75 2.75 0 0 0 7 19.75h9A2.75 2.75 0 0 0 18.75 17v-3"/><path d="M13.75 4.25h6v6M19.5 4.5l-7.25 7.25"/></g></svg>`;
 
@@ -53,8 +40,6 @@ demo({
     const hoverFill = dark ? "#2b2b2d" : "#efefef";
     const rowHover = dark ? "#282728" : "#f4f3f3";
 
-    // The chat: a reply that links the folder, with its favourite photo under it.
-    // The chat's content clears the left rail (76 in), and its newest message sits 24 over the message box.
     const col = narrow ? { x: 14, w: win.w - 28, win: win.w } : { x: 76, w: win.w - 76 - 24, win: win.w };
     const tileY = COMPOSER_TOP - 24 - 130;
     const tile = photo(VIEW, { ...at(col.x, tileY, 175, 130), borderRadius: 8 });
@@ -72,8 +57,6 @@ demo({
     stamp.style.left = `${(col.x + col.w / 2) - stamp.offsetWidth / 2}px`;
     stamp.style.top = `${tileY - 10 - replyH - 14 - ask.h - 24}px`;
 
-    // The viewer: the app's background inside a 1px border and the overlay shadow.
-    // Sized to the window less 8 a side (a rect the viewer keeps once resized), so it covers the chat.
     const vw = win.w - 16;
     const vh = Math.min(500, COMPOSER_TOP - 12 - 56 - 16);
     const vx = (win.w - vw) / 2;
@@ -91,7 +74,6 @@ demo({
     } as Style);
     root.append(frame);
 
-    // Header: type icon, title, then Share, Download, More | Minimize, Expand, (Open in new window), Close.
     const kindSlot = div({ ...at(14, 12.5, 15, 15) }, icon("Folder", 15, v("text-weak"), 1.75));
     const title = text("Lisbon trip", { ...at(37, 12), ...font(12, 600, 16), color: v("text-strong") });
     const saved = text("Saved", { ...at(0, 12.5), ...font(11, 400, 15), color: v("text-weak"), opacity: "0" });
@@ -114,13 +96,11 @@ demo({
     frame.append(div({ ...at(x - 7, 12, 1, 16), background: dark ? "#323234" : "#efefef" }));
     x -= 7 + BTN.size;
     button(icon("More", 15, "currentColor", 1.75), x);
-    // The glyph sits in its own slot, so swapping it for the spinner leaves the press flash alone.
     const downloadGlyph = icon("Download", 15, "currentColor", 1.75);
     const downloadSlot = div({ position: "absolute", inset: "0", display: "grid", placeItems: "center" }, downloadGlyph);
     const download = button(downloadSlot, (x -= pitch));
     button(icon("Share", 15, "currentColor", 1.75), (x -= pitch));
 
-    // Folder: its heading, then every entry, the whole list scrolling as one.
     const bodyH = vh - 2 - VIEWER.header;
     const folder = div({ ...at(0, VIEWER.header, cw, bodyH), overflow: "hidden" });
     folder.append(
@@ -143,9 +123,7 @@ demo({
     });
     frame.append(folder);
 
-    // The photo, fit into the body above the strip of everything opened from this chat.
     const viewer = div({ ...at(0, VIEWER.header, cw, bodyH), display: "none" });
-    // The photo fills the body above the 64 strip, 10 in from the sides and 4 from the top.
     const area = { x: 10, y: 4, w: cw - 20, h: bodyH - 76 };
     const ph = Math.min(area.h, area.w / TRAM_RATIO);
     const pw = ph * TRAM_RATIO;
@@ -165,14 +143,11 @@ demo({
   async play({ clock }, r) {
     await clock.wait(700);
 
-    // The folder link is pressed; the viewer fades in over the chat with the folder listed.
-    // The press settles before the viewer starts to cover the link, so the two never pull its colour both ways.
     clock.animate(r.link, [{ opacity: 1 }, { opacity: 0.55, offset: 0.4 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
     await clock.wait(170);
     clock.animate(r.frame, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: "cubic-bezier(0.33, 1, 0.68, 1)" });
     await clock.wait(1150);
 
-    // Pointer over a photo's row, then it opens in the same viewer.
     const opened = r.rows[OPENED]!;
     clock.animate(opened.fill, [{ opacity: 0 }, { opacity: 1 }], { duration: 90, easing: "ease-out" });
     await clock.wait(520);
@@ -185,7 +160,6 @@ demo({
     r.saved.style.left = `${37 + r.title.offsetWidth + 8}px`;
     await clock.wait(1000);
 
-    // Download: the button lifts under the pointer, spins while it saves, and "Saved" comes up by the name.
     clock.animate(r.download, [{ background: "transparent" }, { background: r.hoverFill }], { duration: 90, easing: "ease-out" });
     await clock.wait(500);
     press(clock, r.download);

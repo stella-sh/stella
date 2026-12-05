@@ -1,5 +1,3 @@
-// The app's own icons (packages/desktop-rune/ui/kit/icons/catalog.gen.ts). The demo build keeps only
-// the entries named here, so a demo carries a handful of icons rather than the whole catalogue.
 import * as cat from "../../../desktop-rune/ui/kit/icons/catalog.gen";
 
 export const ICONS = {
@@ -43,5 +41,4 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-/** Brand glyph tints the app's BrandIcon applies. */
 export const ICON_TINT: Partial<Record<IconName, string>> = { openai: "#10a37f" };

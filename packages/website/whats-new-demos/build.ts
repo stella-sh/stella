@@ -1,20 +1,4 @@
 /// <reference types="bun-types" />
-// Builds the What's New demos into public/whats-new/demos/ (served at stella.sh/whats-new/demos/):
-// one small page per scene in scenes/, which the What's New page on stella.sh and the desktop app's
-// What's New window both load when a release shows it. A release names its demos in
-// packages/contracts/stella-releases.ts (`demos`).
-//
-// A demo page paints its first frame already built: two same-origin classic scripts in <head>
-// (render-blocking, so nothing paints before they ran, however slowly the page itself arrives)
-// register Manrope from bytes they carry and build the scene in the same task. The pages' strict
-// CSP (public/_headers: script-src 'self', font-src 'self') stays as it is.
-//
-// Each scene also has first-frame posters (posters/, made by `bun whats-new-demos/posters.ts`) that
-// stella.sh shows under the frame while the page comes across the network. They are checked against
-// the scene's sources here: a stale or missing poster fails the build (`--dev` only warns), so a
-// release never ships a first frame that doesn't match its demo.
-//
-//   bun whats-new-demos/build.ts [--out <dir>] [--no-minify] [--dev]
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -28,24 +12,20 @@ export const POSTERS_DIR = path.join(HERE, "posters");
 export const POSTER_MANIFEST = path.join(POSTERS_DIR, "manifest.json");
 
 export type PosterManifest = {
-  /** What `bun whats-new-demos/posters.ts` last captured, per scene. */
   scenes: Record<
     string,
     {
       source: string;
       camera: { x: number; y: number; w: number; h: number };
       narrowBelow: number;
-      /** Each site poster at a few dozen pixels, as a data URI the page inlines under the real one. */
       tiny: Partial<Record<(typeof SITE_POSTERS)[number], string>>;
     }
   >;
 };
 
-/** The site's posters for one scene: dark (the site's look), wide 16:10 and phone 1:1, playing and held. */
 export const SITE_POSTERS = ["wide-full", "wide-reduce", "phone-full", "phone-reduce"] as const;
 export const sitePosterFile = (id: string, variant: (typeof SITE_POSTERS)[number]) => `${id}-${variant}.webp`;
 
-/** The page every demo is served as. `boot` registers the typeface and theme; `scene` builds the demo. */
 export const page = (boot: string, scene: string) => `<!doctype html>
 <html lang="en">
 <head>
@@ -91,16 +71,13 @@ const hash = (...parts: (string | Buffer)[]) => {
 export type BuiltDemos = {
   out: string;
   scenes: string[];
-  /** Per scene: a hash of everything its first frame is made of (sources, typeface, page). */
   source: Record<string, string>;
 };
 
 export async function buildDemos(opts: { out: string; minify?: boolean }): Promise<BuiltDemos> {
   const { out, minify = true } = opts;
-  // What the icon-subset plugin handed the bundler for the catalogue: the subset is what counts.
   let catalogSubset = "";
 
-  // Keep only the icons kit/icons.ts names, not the app's whole catalogue.
   const iconSubset: BunPlugin = {
     name: "icon-subset",
     setup(build) {
@@ -129,8 +106,6 @@ export async function buildDemos(opts: { out: string; minify?: boolean }): Promi
     },
   };
 
-  // `demo-asset:<file>` (assets/<file>) becomes a data URL inside the scene's script, so a picture
-  // is there for the first frame instead of arriving after the page has drawn.
   const inlineAssets: BunPlugin = {
     name: "inline-assets",
     setup(build) {
@@ -197,7 +172,6 @@ export async function buildDemos(opts: { out: string; minify?: boolean }): Promi
   return { out, scenes, source };
 }
 
-/** Copies each scene's site posters next to the pages, after checking they were made from these sources. */
 function copyPosters(built: BuiltDemos, dev: boolean) {
   const manifest: PosterManifest = fs.existsSync(POSTER_MANIFEST) ? JSON.parse(fs.readFileSync(POSTER_MANIFEST, "utf8")) : { scenes: {} };
   const stale: string[] = [];
@@ -207,7 +181,6 @@ function copyPosters(built: BuiltDemos, dev: boolean) {
     const fresh = manifest.scenes[id]?.source === built.source[id];
     const present = files.every((f) => fs.existsSync(path.join(POSTERS_DIR, f)));
     if (!fresh || !present) stale.push(id);
-    // A stale poster is still better than none while developing; a release build never gets here with one.
     for (const f of files) if (fs.existsSync(path.join(POSTERS_DIR, f))) fs.copyFileSync(path.join(POSTERS_DIR, f), path.join(built.out, "posters", f));
   }
   if (stale.length === 0) return;

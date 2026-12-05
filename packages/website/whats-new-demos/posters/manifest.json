@@ -1,7 +1,7 @@
 {
   "scenes": {
     "cloud-start": {
-      "source": "334870958ba317aa",
+      "source": "87bcfba664460592",
       "camera": {
         "x": 0,
         "y": 0,
@@ -17,7 +17,7 @@
       }
     },
     "connect-plan": {
-      "source": "f93f7229b3f5ed41",
+      "source": "e67445dea98017cc",
       "camera": {
         "x": 0,
         "y": 60,
@@ -33,7 +33,7 @@
       }
     },
     "drive-folder": {
-      "source": "bff8a20368fee7d9",
+      "source": "ef9b0543582994e9",
       "camera": {
         "x": 0,
         "y": 48,
@@ -49,7 +49,7 @@
       }
     },
     "inbox": {
-      "source": "9ac97d741d07c17d",
+      "source": "f9311ec78357ae82",
       "camera": {
         "x": 0,
         "y": 300,
@@ -65,7 +65,7 @@
       }
     },
     "local-dictation": {
-      "source": "3abac41e7dbc0741",
+      "source": "f9bddc46afeb4b13",
       "camera": {
         "x": 0,
         "y": 350,
@@ -81,7 +81,7 @@
       }
     },
     "local-models": {
-      "source": "0539a0696cf1300c",
+      "source": "1d19a76e3cb8e646",
       "camera": {
         "x": 0,
         "y": 0,
@@ -97,7 +97,7 @@
       }
     },
     "look-menu": {
-      "source": "019fef2009972789",
+      "source": "cc045bd16eafa1a8",
       "camera": {
         "x": 0,
         "y": 0,
@@ -113,7 +113,7 @@
       }
     },
     "stella-bubble": {
-      "source": "007bdafe981a4d6e",
+      "source": "2e2be843fbad343c",
       "camera": {
         "x": 260,
         "y": 0,
@@ -129,7 +129,7 @@
       }
     },
     "view-speed": {
-      "source": "55ec18380d3ef2c1",
+      "source": "8928b8816fe31870",
       "camera": {
         "x": 0,
         "y": 0,
@@ -145,7 +145,7 @@
       }
     },
     "voice-send": {
-      "source": "ae728b4e08c3e3c7",
+      "source": "23e1ce52ebd36987",
       "camera": {
         "x": 0,
         "y": 350,

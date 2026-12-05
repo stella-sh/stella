@@ -1,6 +1,3 @@
-// #82: a task sent to the cloud is working about two seconds later (1.3–2.3 s measured, down from
-// 25–58 s). Real time: the request goes, the reply's task card says it's starting, and 1.8 s after
-// the send it's working in the cloud.
 import { at, bubblePop, CHAT, chatBubble, composer, demo, div, font, icon, press, spinner, text, ticker, v } from "../kit";
 
 const WIN = { w: 720, h: 450 };
@@ -22,7 +19,6 @@ demo({
     c.input.style.textOverflow = "ellipsis";
     c.send.style.opacity = "1";
 
-    // The chat as it rests once the reply is in: the ask, then the reply with its task card.
     const cardW = Math.min(330, CHAT.w - 40);
     const reply = div({ position: "absolute", left: CHAT.x, width: cardW + 20, boxSizing: "border-box", padding: "8px 10px 10px", borderRadius: 18, background: v("assistant"), color: v("assistant-text"), ...font(15, 400, 23), opacity: "0" });
     reply.append(text("On it, in the cloud.", { paddingLeft: 4 }));
@@ -46,7 +42,6 @@ demo({
     earlierA.el.style.top = `${replyY - 14 - ask.h - 14 - earlierA.h}px`;
     const earlierU = chatBubble(root, "user", "Which day is best for the Lisbon trip?", 0, 420);
     earlierU.el.style.top = `${replyY - 14 - ask.h - 14 - earlierA.h - 14 - earlierU.h}px`;
-    // Before the send the newest two rows aren't there yet: the earlier chat sits lower by their height.
     const drop = replyH + 14 + ask.h + 14;
     for (const b of [earlierA, earlierU]) b.el.style.translate = `0 ${drop}px`;
     void win;
@@ -56,7 +51,6 @@ demo({
     await clock.wait(SEND_AT);
     press(clock, r.c.send);
     await clock.wait(120);
-    // Sent: the box empties, the message rises into the chat and the earlier rows make room.
     r.c.input.textContent = "Do anything";
     r.c.input.style.color = "var(--text-weaker)";
     r.c.send.style.opacity = "0.55";
@@ -69,13 +63,11 @@ demo({
       r.timer.textContent = `${(Math.min(ms, STARTED_MS) / 1000).toFixed(1)} s`;
     }, STARTED_MS);
     await clock.wait(420);
-    // The reply with its task card comes in under it, and the chat settles.
     r.reply.style.opacity = "1";
     bubblePop(clock, r.reply, "assistant");
     clock.animate(r.ask.el, [{ translate: `0 ${lift}px` }, { translate: "0 0" }], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     for (const b of r.earlier) clock.animate(b.el, [{ translate: `0 ${lift}px` }, { translate: "0 0" }], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     await clock.wait(STARTED_MS - 420);
-    // Working: 1.8 s after the send.
     r.spin.style.display = "none";
     r.done.style.display = "flex";
     r.status.textContent = "Working in the cloud";
