@@ -88,6 +88,7 @@ at Stella's account:
 | 〃 | `d1_databases[0].database_id` | from `wrangler d1 create` (1.3) |
 | 〃 | `kv_namespaces` ids (`APP_ROUTES`, `ASN_POLICY`) | from `wrangler kv namespace create` (1.3) |
 | 〃 | `artifacts[0].namespace` | any name; `stella-app-dev` is fine |
+| 〃 | `secrets.required` | replace `CAPABILITY_SIGNING_KEY` with `CAPABILITY_HYBRID_SIGNING_KEY` and `SESSION_JWT_HYBRID_KEY` (1.4) |
 | `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` | your capability key's public entry (1.4) |
 | 〃 | `kv_namespaces` ids (`CONFIG_SNAPSHOT`, `ASN_POLICY`) | your ids; `ASN_POLICY` is the same namespace cloud-builder uses |
 | `workers/telemetry/wrangler.jsonc` | `pipelines[0].stream` | your stream id (1.3) |

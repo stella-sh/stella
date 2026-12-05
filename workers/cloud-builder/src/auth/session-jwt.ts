@@ -18,24 +18,20 @@ export type HybridSessionJwt = { key: HybridJwsSigningKey; rollout: SessionJwtRo
 
 let cached: { secret: string; kid: string; key: HybridJwsSigningKey } | null = null;
 
-const signingKey = (secret: string, kid: string): HybridJwsSigningKey | null => {
+const signingKey = (secret: string, kid: string): HybridJwsSigningKey => {
   if (cached && cached.secret === secret && cached.kid === kid) return cached.key;
-  try {
-    const key = importHybridJwsSigningKey(secret, kid);
-    cached = { secret, kid, key };
-    return key;
-  } catch {
-    console.error(JSON.stringify({ event: "session_jwt_hybrid_key_invalid", kid }));
-    return null;
-  }
+  const key = importHybridJwsSigningKey(secret, kid);
+  cached = { secret, kid, key };
+  return key;
 };
 
+/** Null only while no hybrid kid is set; a kid without a usable key throws rather than fall back to RS256. */
 export const hybridSessionJwt = (env: unknown): HybridSessionJwt | null => {
   const kid = configured(env, "SESSION_JWT_HYBRID_KID");
+  if (!kid) return null;
   const secret = configured(env, "SESSION_JWT_HYBRID_KEY");
-  if (!kid || !secret) return null;
+  if (!secret) throw new Error("SESSION_JWT_HYBRID_KID is set without SESSION_JWT_HYBRID_KEY.");
   const key = signingKey(secret, kid);
-  if (!key) return null;
   const rollout = configured(env, "SESSION_JWT_HYBRID_ROLLOUT");
   return { key, rollout: rollout === "publish" || rollout === "sign" ? rollout : "enforce" };
 };

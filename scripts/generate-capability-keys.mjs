@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 import { CAPABILITY_ISSUER, generateHybridTokenKey } from "./lib/capability-keys.mjs";
 
 const [kind, kid] = process.argv.slice(2);
@@ -13,7 +13,7 @@ if (kind === "capability" && !kid.startsWith("builder")) {
   process.exit(2);
 }
 
-const key = generateHybridTokenKey();
+const key = await generateHybridTokenKey();
 if (kind === "capability") {
   console.log(`# cloud-builder var CAPABILITY_HYBRID_SIGNING_KID=${kid}`);
   console.log("# cloud-builder secret CAPABILITY_HYBRID_SIGNING_KEY (keep secret):");
