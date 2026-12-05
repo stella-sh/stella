@@ -46,7 +46,6 @@ function Inline({ parts, links }: { parts: DemoInline[]; links?: boolean }) {
   });
 }
 
-/** Markdown as the app's chat draws it. `links`: the links work (a live chat), not a demo's decoration. */
 export function Rich({ text, links }: { text: string; links?: boolean }) {
   return (
     <div className="markdown">

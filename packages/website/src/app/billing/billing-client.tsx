@@ -87,7 +87,6 @@ const returnUrl = () => new URL("/billing", window.location.origin).toString();
 
 const CHECKOUT_CANCELLED = "Checkout cancelled. Nothing changed.";
 
-/** Where a checkout started: the desktop app (`app`) or the web chat (`chat`); unset from this page. */
 type CheckoutFrom = "app" | "chat" | null;
 type Boot = { mock: BillingMockMode | null; checkout: string | null; plan: BillingPlan | null; from: CheckoutFrom };
 let bootSnapshot: Boot | null = null;
@@ -217,10 +216,6 @@ function Notice({ title, children, action }: { title: string; children: ReactNod
   );
 }
 
-/**
- * Back to where the checkout started. The app opens through its stella:// link (a bare link only
- * brings Stella to the front); the web chat is a page here.
- */
 function BackToStella({ from, primary }: { from: CheckoutFrom; primary?: boolean }) {
   const className = `billing-btn ${primary ? "billing-btn--primary" : "billing-btn--ghost"}`;
   if (from === "chat") {
@@ -238,8 +233,6 @@ function BackToStella({ from, primary }: { from: CheckoutFrom; primary?: boolean
 }
 
 function SignedOut({ boot }: { boot: Boot }) {
-  // Back from a checkout started in the app: this browser may not be signed in, but the payment
-  // went to the account the app is signed in to. Say so, and point back to the app.
   if (boot.checkout === "success" || boot.checkout === "cancel") {
     const paid = boot.checkout === "success";
     return (
@@ -353,8 +346,6 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
 
   const plan = normalizeBillingPlan(status.plan);
   const isPaid = isPaidBillingPlan(plan);
-  // A returned checkout reads "confirming" until the account itself shows no
-  // checkout still waiting on Stripe (billing.status is live).
   const confirming = (status.checkouts?.confirming ?? 0) > 0;
   const [notice, setNotice] = useState<string | null>(() =>
     boot.checkout === "success"

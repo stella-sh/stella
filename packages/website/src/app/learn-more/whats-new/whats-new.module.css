@@ -18,7 +18,6 @@
   border-top: 1px solid rgba(10, 10, 13, 0.12);
 }
 
-/* One day: its date on the left (sticky while its releases scroll by), the day's releases on the right. */
 .day {
   display: grid;
   grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
@@ -28,7 +27,6 @@
   scroll-margin-top: 72px;
 }
 
-/* Two classes: the landing's `:where(h1..h6) { font-weight: inherit }` beats a single class. */
 .log .dayTitle {
   position: sticky;
   top: 96px;
@@ -48,7 +46,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  /* Demos no note names pair up side by side where the column has room (.gallery). */
   container-type: inline-size;
 }
 
@@ -57,7 +54,6 @@
   scroll-margin-top: 96px;
 }
 
-/* A short, light hairline between a day's releases: they read apart without a full-width rule. */
 .entry + .entry::before {
   content: "";
   display: block;
@@ -92,10 +88,6 @@
   color: rgba(10, 10, 13, 0.6);
 }
 
-/* A release demo (public/whats-new/demos): a product shot of the real app, playing while on screen.
-   Its first frame (a poster) sits under the page until the page paints that same frame over it. */
-/* Each demo's own box, so its frame turns square where its scene lays out the narrow window (page.tsx),
-   whether it fills the column or shares it. */
 .media {
   container-type: inline-size;
   min-width: 0;
@@ -120,8 +112,6 @@
   pointer-events: none;
 }
 
-/* Only the poster this frame shows is displayed, so only it loads (they're lazy). The square,
-   narrow-window ones are switched in per scene (page.tsx). */
 .poster {
   position: absolute;
   inset: 0;
@@ -158,8 +148,6 @@
   }
 }
 
-/* Features: a change with its demo. Its heading and words, then the demo right under them; more room
-   between one feature and the next than inside one, so each heading owns the demo below it. */
 .features {
   display: grid;
   gap: clamp(44px, 6svh, 60px);
@@ -202,8 +190,6 @@
   color: #0a0a0d;
 }
 
-/* Demos no note names, under the title: one fills the column; several pair up where there's room,
-   an odd one out leading at full width, each described under it. */
 .gallery {
   display: grid;
   gap: 28px 18px;
@@ -254,7 +240,6 @@
   color: #0a0a0d;
 }
 
-/* After the features, the other highlights read at the features' own size. */
 .features + .highlights li {
   font-size: 17px;
   font-weight: 500;

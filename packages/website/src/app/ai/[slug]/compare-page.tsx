@@ -251,10 +251,6 @@ function Decision({ compare }: { compare: Comparison }) {
   );
 }
 
-/**
- * A comparison page: the one real recording that bears on this choice, a short verdict, one
- * picture of the difference that matters here, then a short side-by-side with dated sources.
- */
 export function CompareAnswerPage({ page }: { page: AnswerPage }) {
   const compare = page.compare;
   if (!compare) return null;

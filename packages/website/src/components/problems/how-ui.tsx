@@ -68,7 +68,6 @@ export function GuideCard({ page, level = 3 }: { page: ProblemPage; level?: 2 | 
   );
 }
 
-/** `findable`: tag each card with its search text for the /how finder (how-finder.tsx). */
 export function GuideGrid({ pages, findable = false }: { pages: ProblemPage[]; findable?: boolean }) {
   return (
     <ul className={h.cards}>

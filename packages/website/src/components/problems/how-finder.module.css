@@ -148,7 +148,6 @@
     font-size: 16px;
   }
 
-  /* One swipeable row on phones instead of a wall of categories. */
   .chips {
     flex-wrap: nowrap;
     overflow-x: auto;

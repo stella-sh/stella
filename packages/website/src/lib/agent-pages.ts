@@ -262,7 +262,6 @@ function renderWhatsNew(): string {
   };
 
   for (const day of releaseDays(stellaReleases)) {
-    // The day alone, the same in every zone; each release's exact publish time as a UTC instant.
     lines.push(`## ${releaseDayLabel(day)}`, "");
     for (const entry of day.releases) {
       const tags = entry.tags?.length ? ` — ${entry.tags.join(", ")}` : "";

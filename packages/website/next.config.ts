@@ -5,8 +5,6 @@ import { MOVED_ANSWER_SLUGS } from "./src/lib/moved-answers";
 import { MOVED_FIX_PAGES } from "./src/lib/problems/moved-fix";
 import { MERGED_PAGES, REMOVED_FIX_PAGES, REMOVED_GUIDES, REMOVED_HUBS } from "./src/lib/problems/removed-pages";
 
-// Removed guides answer 410 Gone from app/gone, one rule per hub: the guide itself, its
-// subpaths (opengraph image, start.json) and its .md copy.
 const removedByHub = Object.entries(
   REMOVED_GUIDES.reduce<Record<string, string[]>>((hubs, id) => {
     const [hub, guide] = id.split("/");
@@ -23,7 +21,6 @@ const GONE_REWRITES = [
   { source: `/fix/:page(${REMOVED_FIX_PAGES.join("|")})`, destination: "/gone" },
 ];
 
-// The desktop app's public VITE_* settings (packages/desktop-rune/.env and its mode/local files).
 const desktopPublicEnv = ((dir: string, mode: string) => {
   const env: Record<string, string> = {};
   for (const name of [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`]) {

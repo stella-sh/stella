@@ -78,8 +78,6 @@ const applySessionToken = (
   if (!changed) return false;
 
   sessionGeneration += 1;
-  // A server-issued rotation on an already-authenticated request refreshes the same session;
-  // any sign-in, sign-out, explicit token write, or cross-tab storage change switches identity.
   const identityChanged =
     options.source !== "rotation" || prev === "" || next === "";
   if (identityChanged) {
@@ -162,7 +160,6 @@ export const hasDesktopBridgeAuth = (): boolean => {
 export const hasStoredAuth = (): boolean =>
   hasStoredSessionToken() || hasDesktopBridgeAuth();
 
-/** Returns -1 when signed out, or the monotonic identity generation (>= 0) when signed in. */
 export const getAuthKey = (): number =>
   hasStoredAuth() ? identityGeneration : -1;
 

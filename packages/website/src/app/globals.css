@@ -677,14 +677,11 @@ html[data-embedded="true"] .site-header {
   display: inline-flex;
 }
 
-/* An open menu hangs over the content after it. Its wrapper is often its own stacking context
-   (an entrance animation), so lift that wrapper over its later siblings while the menu is open. */
 :where(*:has(> .download-menu[open])) {
   position: relative;
   z-index: 40;
 }
 
-/* The /how guides the finder hides (components/problems/how-finder.tsx). */
 [data-how-group][hidden],
 [data-find][hidden] {
   display: none !important;
@@ -780,8 +777,6 @@ html[data-embedded="true"] .site-header {
   line-height: 1.4;
 }
 
-/* Phone CTAs: the app and the send-to-computer handoff side by side, the row filling the column. */
-/* The quiet second action beside the download button; phones pair the button with "Send to computer" instead. */
 @media (max-width: 700px) {
   .hero-also {
     display: none !important;

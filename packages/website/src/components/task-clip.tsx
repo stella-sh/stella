@@ -19,11 +19,6 @@ const quiet = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
   Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
 
-/**
- * A real recording of Stella doing a job, muted, playing only while it is on screen. Nothing is
- * downloaded until it scrolls into view; with reduced motion or Data Saver it waits for a tap.
- * Several clips play one after another.
- */
 export function TaskClips({ clips, className }: { clips: TaskClip[]; className?: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);

@@ -102,7 +102,6 @@ export const FAQ: Answer[] = [
 
 export type CompareRow = { label: string; stella: string; them: string };
 
-/** A page-specific picture of the one difference this comparison turns on. */
 export type CompareVisual =
   | { kind: "where"; title: string; stella: { title: string; items: string[] }; them: { title: string; items: string[] } }
   | { kind: "platforms"; title: string; rows: { name: string; stella: string | null; them: string | { note: string } | null }[] }
@@ -115,10 +114,8 @@ export type CompareVisual =
 export type Comparison = {
   them: string;
   pickThem?: string;
-  /** One real recording of Stella doing a job that bears on this choice; leads the page. */
   proof?: TaskClip;
   visual?: CompareVisual;
-  /** A recorded run's real output (lib/run-results.ts), shown after the visual. */
   run?: RunResultId;
   runTitle?: string;
   rows: CompareRow[];
@@ -149,17 +146,11 @@ export type AnswerPage = {
   why?: { title: string; body: string }[];
   whyTitle?: string;
   guides?: string[];
-  /** Show the large plan callout (with the hub's plan line) instead of the small "Runs on" strip. */
   planCallout?: boolean;
-  /** A real recording of Stella doing this, shown instead of the illustrated demo chat. */
-  /** This app page's own recording, public/clips/app-<clip>/. */
   proof?: { clip: string; caption: string };
-  /** A recorded run of this job (lib/run-results.ts): its clip leads the page and its real output follows the answer. */
   run?: RunResultId;
   runTitle?: string;
-  /** Show the dated one-paid-plan matrix (Stella, Claude Cowork, OpenClaw, Hermes Agent; lib/plan-matrix.ts). */
   planMatrix?: boolean;
-  /** The task needs a computer: phones get the send-to-computer handoff, not the phone app. */
   desktopOnly?: boolean;
 };
 
@@ -1211,7 +1202,6 @@ export function faqJsonLd(items: Answer[], url: string) {
   };
 }
 
-/** The date a comparison's sources were last checked, as ISO (from its "Checked on 5 December 2026" line). */
 export function compareCheckedIso(c: Comparison): string | undefined {
   const m = c.checked.match(/Checked on (\d{1,2}) (\w+) (\d{4})/);
   if (!m) return undefined;

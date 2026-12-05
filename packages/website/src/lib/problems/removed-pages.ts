@@ -1,8 +1,3 @@
-// Guides cut on 2026-12-01: none had a search click in its first 16+ days and most were never
-// indexed. Their addresses answer 410 Gone (see next.config.ts) so search engines drop them for
-// good; the few with a live page for the same task redirect there instead.
-
-/** Whole hubs removed: /how/<hub> redirects to /how, every guide under it is gone. */
 export const REMOVED_HUBS = [
   "pdf-excel",
   "documents",
@@ -10,7 +5,6 @@ export const REMOVED_HUBS = [
   "reading-writing",
 ];
 
-/** Single guides removed from hubs that stay ("<hub>/<guide>"). */
 export const REMOVED_GUIDES = [
   "audio/change-key-of-song",
   "audio/convert-midi-to-mp3",
@@ -75,7 +69,6 @@ export const REMOVED_GUIDES = [
   "weddings-events/make-wedding-seating-chart",
 ];
 
-/** /fix pages removed (the /fix index redirects to /how; moved ones stay in moved-fix.ts). */
 export const REMOVED_FIX_PAGES = [
   "car-usb-music",
   "creative-cloud-wont-open",
@@ -91,7 +84,6 @@ export const REMOVED_FIX_PAGES = [
   "windows-start-menu-broken",
 ];
 
-/** Removed pages with a live page for the same task: old address → new one. */
 export const MERGED_PAGES: Record<string, string> = {
   "/fix/fix-music-tags": "/how/audio/edit-mp3-tags-in-bulk",
   "/fix/plex-not-matching": "/how/torrenting/rename-organize-downloads-for-plex",

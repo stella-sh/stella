@@ -1,6 +1,5 @@
 import type { AnswerPage } from "@/lib/answers";
 
-// Generated from the reviewed drafts; edit the copy here directly.
 type AppPage = Omit<AnswerPage, "kind">;
 
 const FREE = "Free with the ChatGPT, Claude or Gemini plan you already pay for.";

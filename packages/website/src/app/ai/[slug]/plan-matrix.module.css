@@ -110,7 +110,6 @@
   text-underline-offset: 2px;
 }
 
-/* Narrow: one block per question, each app on its own line, Stella first. */
 @media (max-width: 980px) {
   .table thead {
     display: none;

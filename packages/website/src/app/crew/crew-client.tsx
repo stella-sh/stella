@@ -572,8 +572,6 @@ const draftFrom = (w: SlackWorkspace): Draft => ({
   targets: Object.fromEntries(targetsOf(w).map((target) => [target.key, targetDraftFrom(target)])),
 });
 
-// A fresh workspace from the server replaces every field the person hasn't changed since `before`, so a
-// stale copy of something changed elsewhere (notes Stella saved from Slack) isn't sent back as an edit.
 const carryEdits = <T extends object>(before: T, current: T, fresh: T): T => {
   const out = { ...fresh };
   for (const key of Object.keys(fresh) as Array<keyof T>) {

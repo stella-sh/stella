@@ -12,7 +12,6 @@ import { ANSWER_PAGES, answerTitle, type AnswerPage } from "@/lib/answers";
 import { demoFrom } from "@/lib/demo";
 import { getNiche, getProblemById, nichePath, type ProblemPage } from "@/lib/problems";
 
-/** The page's own recording (a real run or the app Stella made), if it has one. */
 const ownClips = (page: AnswerPage) => {
   if (page.run && page.run in RUN_CLIPS) return [RUN_CLIPS[page.run as keyof typeof RUN_CLIPS]];
   if (page.proof) return [appClip(page.proof.clip, page.proof.caption)];

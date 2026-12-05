@@ -31,13 +31,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/learn-more/whats-new" },
 };
 
-/**
- * A demo's first frame (whats-new-demos/posters.ts), shown under its frame until the page inside
- * paints the same frame; a few-dozen-pixel copy inlined under it is there from the first paint. Below
- * the scene's narrowBelow (measured on the demo's own box, `.media`) the demo lays out its narrow
- * window, so the frame turns square and shows the phone poster; reduced motion opens on the held frame
- * instead.
- */
 const DEMO_SCENES: Record<string, { narrowBelow: number; tiny?: Record<string, string | undefined> }> = posterManifest.scenes;
 const POSTER_VARIANTS = ["wide-full", "wide-reduce", "phone-full", "phone-reduce"] as const;
 
@@ -90,7 +83,6 @@ function Demo({ demo }: { demo: StellaReleaseDemo }) {
   );
 }
 
-/** A change with its demo: a short heading, what changed, then the demo playing right under it. */
 function Feature({ feature }: { feature: StellaReleaseFeature }) {
   const title = noteTitle(feature.note);
   const product = noteProduct(feature.note);
@@ -116,11 +108,6 @@ function ChangeRow({ item }: { item: StellaReleaseNote }) {
   );
 }
 
-/**
- * One release, read like a short post: its title and time, each change that has a demo as a feature
- * (its words, then the demo under them), the other highlights, and the rest behind a toggle. Demos no
- * note names sit together under the title, side by side where there's room.
- */
 function Release({ entry }: { entry: StellaRelease }) {
   const { gallery, features, highlights, more } = releaseLayout(entry);
   return (

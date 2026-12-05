@@ -1,10 +1,6 @@
 import type { InstallGuide } from "@stella/contracts/install-source";
 import { getNiche, getProblemPage, publishedProblemPages } from "@/lib/problems";
 
-// /how/<niche>/<slug>/start.json: what the Stella app needs to open on the
-// guide a new install was downloaded from (its welcome names the task, says
-// which AI suits it, and offers the guide's own request).
-
 export const dynamic = "force-static";
 export const dynamicParams = false;
 

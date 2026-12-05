@@ -75,11 +75,9 @@ const readAppRequestId = (): string | null => {
 
 const subscribeNothing = () => () => {};
 
-/** The Stella app's sign-in request this page finishes (`/sign-in?app=<id>`); undefined until the page is in a browser. */
 const useAppRequestId = (): string | null | undefined =>
   useSyncExternalStore(subscribeNothing, readAppRequestId, () => undefined);
 
-// A sign-in started on this page for an app request hands it to the app without asking again.
 const AUTO_CONTINUE_KEY = "stella:app-sign-in:continue";
 const HANDBACK_KEY = "stella:app-sign-in:code";
 const LAUNCH_KEY = "stella:app-sign-in:launch";
@@ -92,10 +90,6 @@ const launchInAddress = (): string | null => {
   return APP_SIGN_IN_LAUNCH_PATTERN.test(value) ? value : null;
 };
 
-/**
- * The launch secret the app put in this page's fragment proves this is the browser it opened. It is
- * kept here (an email link or Google brings the person back without it) and taken off the address.
- */
 const keepLaunch = (requestId: string) => {
   const launch = launchInAddress();
   if (!launch) return;

@@ -1,7 +1,6 @@
 import { MATRIX_APPS, type MatrixApp, PLAN_MATRIX, PLAN_MATRIX_CHECKED, PLAN_MATRIX_CHECKED_ISO, PLAN_MATRIX_SOURCES } from "@/lib/plan-matrix";
 import m from "./plan-matrix.module.css";
 
-/** One paid AI plan in Stella, Claude Cowork, OpenClaw and Hermes Agent (lib/plan-matrix.ts). */
 export function PlanMatrix({ apps, title }: { apps?: MatrixApp[]; title?: string } = {}) {
   const shown = apps ? MATRIX_APPS.filter((app) => apps.includes(app.id)) : MATRIX_APPS;
   const hidden = MATRIX_APPS.filter((app) => !shown.includes(app));

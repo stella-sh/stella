@@ -5,12 +5,6 @@ import s from "./self-change-proof.module.css";
 
 const PROMPT = "Make the send button and my message bubbles teal instead of blue.";
 
-/**
- * One real self-change, recorded in Stella (public/clips/self-modification, stills in
- * public/proof/self-change): the ask, the app before and after, and the Undo card. Build d310fcbaa,
- * Claude Opus through Claude Code; the change was one commit to ui/theme/tokens.ts and
- * ui/chat/ComposerPrimitives.tsx in that copy's own source.
- */
 export function SelfChangeProof({ clip = true }: { clip?: boolean } = {}) {
   return (
     <section className={s.proof} data-tone="light" data-bg="#ffffff" aria-labelledby="self-proof-title">

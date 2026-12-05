@@ -66,7 +66,6 @@
   }
 }
 
-/* A hub's plan note, after its first guides so the guides lead on every screen. */
 .hubPlan {
   max-width: 720px;
   padding: clamp(64px, 9svh, 110px) var(--l-margin) 0;
@@ -80,8 +79,6 @@
   display: none;
 }
 
-/* The page's own job, right under the button (beside the title on wide screens): its real
-   recording, or its chat. */
 .hero .heroDemo {
   max-width: 720px;
   margin-top: clamp(32px, 5svh, 48px);

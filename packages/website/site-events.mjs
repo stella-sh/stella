@@ -1,12 +1,3 @@
-// Anonymous counts of what visitors do to get Stella: installer clicks (/download/<platform>) and the
-// phone choices (app store links, sending the link to a computer). One Analytics Engine data point
-// per event, no identifiers: the stella.sh page it happened on, the device class and the country.
-//
-// Dataset schema (SITE_EVENTS): index1 = event; blob1 = event, blob2 = detail (platform, store or
-// action), blob3 = page path on stella.sh ("" when unknown), blob4 = device (desktop | phone |
-// tablet | bot), blob5 = guide (`niche/slug` from ?from=, else ""), blob6 = country,
-// blob7 = os (windows | mac | linux | android | ios | chromeos | other); double1 = 1.
-
 const PHONE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play"]);
 const DOWNLOAD = /^\/download\/([a-z0-9-]{1,32})\/?$/;
 const GUIDE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
@@ -51,8 +42,6 @@ const PUBLIC_SLUG_PATTERNS = [
   /^\/how\/[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/,
 ];
 
-// Private, invite, and user-scoped routes collapse to their prefix so invite codes,
-// usernames, canvas IDs, auth paths, and fork/tree IDs never reach Analytics Engine.
 const REDACTED_PREFIXES = [
   "/join",
   "/add-friend",
@@ -96,7 +85,6 @@ const sanitizePath = (rawPath) => {
   return "";
 };
 
-/** The identifier-free stella.sh page path from a same-origin URL (Referer, or beacon page). */
 const sitePath = (value, origin) => {
   if (!value || typeof value !== "string") return "";
   try {
@@ -120,7 +108,6 @@ const write = (env, request, event, detail, page, guide) => {
   }
 };
 
-/** Records an installer click once the site has answered /download/<platform> with a redirect. */
 export const recordDownload = (request, env, response, parsedUrl) => {
   if (request.method !== "GET" || response.status !== 302) return;
   const url = parsedUrl ?? new URL(request.url);
@@ -130,7 +117,6 @@ export const recordDownload = (request, env, response, parsedUrl) => {
   write(env, request, "installer", match[1], sitePath(request.headers.get("Referer"), url.origin), GUIDE.test(guide) ? guide : "");
 };
 
-/** POST /api/site-event {event, page, guide}: a phone visitor's choice, sent with sendBeacon. */
 export const siteEventResponse = async (request, env, parsedUrl) => {
   const url = parsedUrl ?? new URL(request.url);
   if (request.method === "POST") {

@@ -1,19 +1,10 @@
-/**
- * What a recorded Stella run actually left behind, shown beside its recording: the exact prompt that
- * was sent and the real files that came out (public/proof/...). Nothing here is written for the page:
- * file text is copied from the run's own output, images are cut from its own screen captures.
- */
 export type RunImage = { src: string; label: string; w: number; h: number };
 
 export type RunResult = {
-  /** The prompt, word for word as it was sent. */
   prompt: string;
-  /** What went in (first) and what came out, with an arrow between them. */
   before?: RunImage;
   after?: RunImage[];
-  /** A file the run wrote, shown as an excerpt with a link to the whole file. */
   file?: { name: string; href: string; excerpt: string[] };
-  /** One plain line on what the run was done on. */
   note: string;
   links?: { label: string; href: string }[];
 };
@@ -76,7 +67,6 @@ export const RUN_RESULTS = {
 
 export type RunResultId = keyof typeof RUN_RESULTS;
 
-/** A run as markdown, for /ai/<slug>.md and guide markdown. */
 export function runResultMarkdown(id: RunResultId, heading = "##"): string {
   const run: RunResult = RUN_RESULTS[id];
   const lines = [`${heading} A real run`, "", `Asked, word for word: “${run.prompt}”`, ""];

@@ -4,11 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import s from "./after-download.module.css";
 
-/**
- * What to do once the installer is downloading. Clicking Download leaves the page as it was while
- * the browser saves the file, so a first-time visitor is told where the file is and what comes
- * next. Download links dispatch {@link AFTER_DOWNLOAD_EVENT}; one host in the root layout shows it.
- */
 export const AFTER_DOWNLOAD_EVENT = "stella:installer-download";
 
 export type InstallerOs = "mac" | "windows";
@@ -41,7 +36,6 @@ export function AfterDownloadHost() {
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
-  // Closing from inside the panel puts focus back on the download link that opened it.
   const dismiss = () => {
     const back = opener.current;
     const inside = !!panel.current && panel.current.contains(document.activeElement);

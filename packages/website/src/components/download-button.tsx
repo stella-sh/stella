@@ -72,10 +72,7 @@ const DOWNLOADS = {
   linuxDebArm64: "/download/linux-deb-arm64",
 } as const;
 
-/** Whether this Linux browser runs on arm64; its user agent says so (`Linux aarch64`). */
 const linuxArm = (): boolean => typeof navigator !== "undefined" && /aarch64|arm64/i.test(navigator.userAgent);
-// A Chromebook gets the web app and the send-to-computer handoff: the desktop app installs on
-// ChromeOS's Linux environment (Debian 12) but isn't proven there (its graphics are virtualized).
 const chromebook = (): boolean => typeof navigator !== "undefined" && /\bCrOS\b/.test(navigator.userAgent);
 
 export const APP_STORE_URL = "https://apps.apple.com/us/app/stella-your-ai/id6761148311";
@@ -100,10 +97,6 @@ export function usePlatform(): Platform {
   );
 }
 
-/**
- * One anonymous count of a visitor's choice that leaves no request of its own on stella.sh (a store
- * link, sending the link to a computer). The worker records it beside installer clicks.
- */
 export function siteEvent(event: string, guide?: string) {
   try {
     navigator.sendBeacon?.(
@@ -121,10 +114,6 @@ const readGuideParam = (): string | null => {
   return isInstallGuideId(from) ? from : null;
 };
 
-/**
- * The stella.sh guide (`niche/slug`) this page belongs to: the /how guide it is, or the guide a
- * visitor arrived from (`?from=`, carried to /download), so every download link on it carries it.
- */
 export function usePageGuide(explicit?: string): string | undefined {
   const pathname = usePathname();
   const fromParam = useSyncExternalStore(subscribeNoop, readGuideParam, () => null);
@@ -135,16 +124,11 @@ export function usePageGuide(explicit?: string): string | undefined {
 
 const readAskParam = (): string | null => cleanAskText(new URLSearchParams(window.location.search).get("ask"));
 
-/**
- * What a visitor asked for in the Ask Stella chat, when this page carries it (`?ask=`: the
- * /download link a phone sent to its computer), so the downloads on it carry it on to the app.
- */
 export function usePageAsk(explicit?: string): string | undefined {
   const askParam = useSyncExternalStore(subscribeNoop, readAskParam, () => null);
   return explicit || askParam || undefined;
 }
 
-/** A download link (`/download…`) that carries the page's guide and Ask Stella request. */
 export function useDownloadHref(href: string, explicitGuide?: string): string {
   return withGuide(href, usePageGuide(explicitGuide), usePageAsk());
 }
@@ -189,17 +173,10 @@ export function SendToComputer({ className, guide, ask }: { className?: string; 
   );
 }
 
-/**
- * A /how guide (or a desktop-only /ai page) read on a phone: the task runs on a computer, so it says
- * so plainly and sends this page to the visitor's computer through the phone's share sheet (mail or
- * message it to yourself), or copies the link where there is no share sheet. No phone-app offer
- * here: the phone app can't do a PC task.
- */
 function GuideToComputer({ guide, ask }: { guide?: string; ask?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   async function send() {
-    // An Ask Stella request goes as the /download page that carries it on to the app.
     const url = `${window.location.origin}${ask ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask) : window.location.pathname}`;
     if (typeof navigator.share === "function") {
       siteEvent("send-link", guide);
@@ -229,11 +206,6 @@ function GuideToComputer({ guide, ask }: { guide?: string; ask?: string }) {
   );
 }
 
-/**
- * A download link that carries the stella.sh guide the visitor came from (`niche/slug`) and, from
- * the Ask Stella chat, what they asked for (`ask`): the browser records the URL on the download and
- * the app's first run reads both back from it.
- */
 export const withGuide = (url: string, guide?: string, ask?: string): string => {
   const params = [
     ...(guide ? [`from=${encodeURIComponent(guide)}`] : []),
@@ -307,10 +279,6 @@ export function LinuxInstallOptions({
   );
 }
 
-/**
- * The Linux "Install Stella" menu: a `<details>` that also closes on Escape (focus returns to the
- * button) and on a press anywhere outside it, as a menu should.
- */
 function LinuxMenu({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
@@ -373,12 +341,6 @@ export function PhoneStoreLink({ platform }: { platform: PhonePlatform }) {
   );
 }
 
-/**
- * `guide`: the /how guide this button sits on, carried into the download (see /download/[platform]).
- * `desktopOnly`: the page's task needs a computer, so phones get the send-to-computer handoff
- * instead of the phone app.
- * `ask`: what the visitor asked for in the Ask Stella chat, carried into the download.
- */
 export function DownloadButton({
   guide: explicitGuide,
   desktopOnly = false,
@@ -448,7 +410,6 @@ export function DownloadButton({
   );
 }
 
-/** A quiet second action beside the download button on wide screens (phones already pair it with "Send to computer"). */
 export function HeroAlso({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a className="button button--quiet hero-also" href={href}>

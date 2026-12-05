@@ -5,18 +5,11 @@ import f from "./how-finder.module.css";
 
 type NicheChip = { slug: string; name: string };
 
-/** The page's own URL: read once the page is live (the server renders the unfiltered index), never subscribed to. */
 const noSubscription = () => () => {};
 const readSearch = () => window.location.search;
 const serverSearch = () => "";
 
-/**
- * Search and category filter for the /how index. The guides are rendered on the server (every card
- * stays in the HTML for crawlers); this only hides the ones that don't match, using the `data-find`
- * text on each card and `data-how-group` on each category section.
- */
 export function HowFinder({ total, niches }: { total: number; niches: NicheChip[] }) {
-  // A `?q=` / `&topic=` link opens filtered; once the visitor types or picks, their choice wins (undefined = untouched).
   const search = useSyncExternalStore(noSubscription, readSearch, serverSearch);
   const [typedQuery, setQuery] = useState<string>();
   const [pickedNiche, setNiche] = useState<string | null>();
@@ -46,10 +39,8 @@ export function HowFinder({ total, niches }: { total: number; niches: NicheChip[
       group.hidden = visible === 0;
       shown += visible;
     }
-    // The cards are filtered on the page itself, so their count is written there too.
     if (count.current) count.current.textContent = shown === 0 ? "No guide for that yet. Stella can still do it: just ask." : `${shown} ${shown === 1 ? "guide" : "guides"}`;
 
-    // The address follows the visitor's own choices; until then it is the link they came in on.
     if (!touched) return;
     const url = new URL(window.location.href);
     if (deferredQuery.trim()) url.searchParams.set("q", deferredQuery.trim());

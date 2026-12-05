@@ -1,4 +1,4 @@
-const PERF_INIT_SCRIPT = /* javascript */ `
+const PERF_INIT_SCRIPT = `
 (() => {
   try {
     var html = document.documentElement;

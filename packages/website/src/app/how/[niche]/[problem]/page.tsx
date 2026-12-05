@@ -93,7 +93,6 @@ export default async function ProblemPageRoute({ params }: Params) {
   const near = neighbours(page, 3);
   const id = `${niche.slug}/${page.slug}`;
   const run = guideRun(id);
-  // The first screen shows this guide's own job: its real recording when it has one, else its chat.
   const ownClip = hasGuideClip(id);
 
   return (

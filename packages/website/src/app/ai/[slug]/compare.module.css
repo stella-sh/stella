@@ -1,5 +1,3 @@
-/* Comparison pages: verdict, one picture of the difference, a short side by side. */
-
 .verdict {
   padding: clamp(36px, 6svh, 72px) var(--l-margin) clamp(48px, 8svh, 96px);
 }
@@ -24,7 +22,6 @@
   border-top: 1px solid rgba(10, 10, 13, 0.12);
 }
 
-/* Shared proof sections (run result, plan matrix, self-change) sit in the same hairline rhythm. */
 .wrap > section {
   margin: 0 var(--l-margin);
   padding: clamp(44px, 7svh, 80px) 0 clamp(56px, 9svh, 96px);

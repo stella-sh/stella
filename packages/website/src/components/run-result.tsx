@@ -12,10 +12,6 @@ function Shot({ image }: { image: RunImage }) {
   );
 }
 
-/**
- * What a recorded run left behind (lib/run-results.ts): the exact prompt, then the real output.
- * `title` is the section heading; the page decides it so it reads in its own voice.
- */
 export function RunResult({ id, title = "What it left you." }: { id: RunResultId; title?: string }) {
   const run: RunResultData = RUN_RESULTS[id];
   const { after, before, file, links } = run;

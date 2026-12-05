@@ -70,10 +70,6 @@ const challengeHost = (): HTMLElement => {
   }
 };
 
-/**
- * Cloudflare's human check, run in this page: it passes on its own in a real browser and draws
- * itself (centred over the page) only when it needs a click.
- */
 export const getWebsiteChallengeToken = async (): Promise<
   string | undefined
 > => {

@@ -1,15 +1,9 @@
-/**
- * Real screen recordings of Stella doing a job end to end (public/clips/<id>/): no mock-ups, no
- * coded animation. Each has clip.webm and clip.mp4 for wide screens, clip-phone.mp4 (square) for
- * phones, and poster.jpg. `w`/`h` are the wide clip's pixel size, so the frame reserves its space.
- */
 export type TaskClip = {
   id: string;
   caption: string;
   w: number;
   h: number;
   phone?: boolean;
-  /** A still to show before it plays, in the clip's folder (default poster.jpg). Comparisons show the finished result. Phone clips also need <name>-phone.jpg, cut from clip-phone.mp4. */
   poster?: string;
 };
 
@@ -51,7 +45,6 @@ export const TASK_CLIPS = {
   },
 } satisfies Record<string, TaskClip>;
 
-/** The clips a page plays, in order, by the job a visitor came for. */
 export const CLIP_SETS: Record<"home" | "guide" | "compare" | "model", TaskClip[]> = {
   home: [TASK_CLIPS.files, TASK_CLIPS.plan, TASK_CLIPS.self],
   guide: [TASK_CLIPS.files, TASK_CLIPS.plan, TASK_CLIPS.self],
@@ -59,10 +52,6 @@ export const CLIP_SETS: Record<"home" | "guide" | "compare" | "model", TaskClip[
   model: [TASK_CLIPS.files, TASK_CLIPS.self, TASK_CLIPS.plan],
 };
 
-/**
- * A /how guide's own recording: Stella doing that guide's task (public/clips/guide-<niche>-<slug>/),
- * keyed by guide id (`niche/slug`). Guides without one play the home set.
- */
 export const GUIDE_CLIPS: Record<string, TaskClip> = {
   "game-mods/gta-6-mods": {
     id: "guide-game-mods-gta-6-mods",
@@ -136,10 +125,6 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
   },
 };
 
-/**
- * Recordings of Stella doing one real job end to end on a test folder (public/clips/run-<id>/), shown
- * on every page about that job with what the run left behind (lib/run-results.ts).
- */
 export const RUN_CLIPS = {
   "sims-4-mods": {
     id: "run-sims-4-mods",
@@ -157,7 +142,6 @@ export const RUN_CLIPS = {
   },
 } satisfies Record<string, TaskClip>;
 
-/** Guides that play a run recording (the run did that guide's job). */
 const GUIDE_RUNS: Record<string, keyof typeof RUN_CLIPS> = {
   "game-mods/sims-4-duplicate-cc": "sims-4-mods",
   "game-mods/stardew-valley-mods-not-working": "stardew-mods",
@@ -165,7 +149,6 @@ const GUIDE_RUNS: Record<string, keyof typeof RUN_CLIPS> = {
 
 export const guideRun = (guide: string): keyof typeof RUN_CLIPS | undefined => GUIDE_RUNS[guide];
 
-/** The guide has a recording of its own job (not the shared set). */
 export const hasGuideClip = (guide: string): boolean => Boolean(GUIDE_RUNS[guide] || GUIDE_CLIPS[guide]);
 
 export const guideClips = (guide: string): TaskClip[] => {
@@ -175,7 +158,6 @@ export const guideClips = (guide: string): TaskClip[] => {
   return own ? [own] : CLIP_SETS.guide;
 };
 
-/** An app page's own recording (public/clips/app-<name>/), the app Stella made for that job. */
 export const appClip = (id: string, caption: string): TaskClip => ({ id: `app-${id}`, caption, w: 1280, h: 960 });
 
 export const clipPath = (clip: TaskClip, file: string) => `/clips/${clip.id}/${file}`;

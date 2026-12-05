@@ -3,12 +3,6 @@ import { Fragment, type ReactNode } from "react";
 import { getProductDoc } from "@/lib/product-docs";
 import { getSiteUrl } from "@/lib/site-url";
 
-/**
- * Renders the product docs' small markdown subset (`##` headings, `- ` lists, paragraphs, `**bold**`,
- * `code`, [links](url) and bare URLs) as a page. Links to the agents' `.md` files on this site go to
- * the matching human page instead.
- */
-
 type Block =
   | { kind: "h2"; text: string; id: string }
   | { kind: "p"; text: string }
@@ -61,7 +55,6 @@ export function parseDocMarkdown(source: string): Block[] {
   return blocks;
 }
 
-/** Where a docs URL should go on the site, and what a bare one should read as. */
 function resolveHref(url: string): { href: string; label: string; internal: boolean } {
   const site = getSiteUrl();
   let parsed: URL;

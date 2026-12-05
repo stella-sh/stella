@@ -7,7 +7,6 @@ type Bar = { label: string; month: number; year: number };
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
-/** What each option adds to a bill, by the month or the year, from the dated prices on the page. */
 export function CostBars({ bars, note }: { bars: Bar[]; note: string }) {
   const [period, setPeriod] = useState<"month" | "year">("month");
   const max = Math.max(...bars.map((bar) => bar[period]), 1);

@@ -1,4 +1,3 @@
-/* Sits under the browser's own downloads button (top right in Chrome, Edge, Safari and Firefox). */
 .panel {
   position: fixed;
   top: 12px;

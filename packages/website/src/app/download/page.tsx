@@ -11,7 +11,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/download" },
 };
 
-// Only the pending server render reads this hint. If the script is blocked, hydration still detects the platform.
 const PHONE_LAYOUT_INIT = `try {
   const phone = (${detectPhonePlatform.toString()})(navigator.userAgent, navigator.maxTouchPoints);
   if (phone) document.documentElement.dataset.downloadPhone = phone;
