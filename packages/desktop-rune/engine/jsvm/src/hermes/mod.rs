@@ -10,7 +10,7 @@ use ffi::*;
 
 use crate::cache::BytecodeCache;
 use crate::host::{Config, DeferredId, FnId};
-use crate::value::{Args, Cx, CxShared, JsError, Module, NativeFn, Value};
+use crate::value::{Args, Cx, CxShared, JsError, Module, NativeFn, Resolver, Value};
 use crate::{Code, Failure, HeapStats, Vm};
 
 struct Slab<T> {
@@ -46,11 +46,28 @@ impl<T> Slab<T> {
     }
 }
 
+/// Pending promises keyed by ids that are never reused, so a late settle can't reach a newer promise.
+struct Pending {
+    items: std::collections::HashMap<u32, napi_deferred>,
+    next: u32,
+}
+
+impl Pending {
+    fn insert(&mut self, d: napi_deferred) -> u32 {
+        self.next = self.next.wrapping_add(1);
+        self.items.insert(self.next, d);
+        self.next
+    }
+    fn take(&mut self, id: u32) -> Option<napi_deferred> {
+        self.items.remove(&id)
+    }
+}
+
 struct State {
     env: napi_env,
     generation: u32,
     fns: RefCell<Slab<napi_ref>>,
-    deferreds: RefCell<Slab<napi_deferred>>,
+    deferreds: RefCell<Pending>,
     json_parse: RefCell<napi_ref>,
     json_stringify: RefCell<napi_ref>,
     cx: RefCell<Option<CxShared>>,
@@ -58,6 +75,7 @@ struct State {
 
 struct Entry {
     state: *const State,
+    rt: *mut c_void,
     module: Arc<Module>,
     index: usize,
 }
@@ -97,6 +115,7 @@ unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> 
     let r = match b.kind {
         GC => {
             unsafe { sth_collect(b.rt) };
+            crate::trim_malloc();
             state.to_js(Value::Undefined)
         }
         HEAP_STATS => {
@@ -119,19 +138,24 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
     let key = args.opt_string(0)?;
     let url = args.string(1)?;
     let owned_source;
-    let source: &[u8] = if args.kind(2) == "string" {
-        owned_source = args.string(2)?;
-        owned_source.as_bytes()
-    } else {
-        args.bytes(2)?
+    let source: &[u8] = match args.kind(2) {
+        "string" => {
+            owned_source = args.string(2)?;
+            owned_source.as_bytes()
+        }
+        "undefined" | "null" => &[],
+        _ => args.bytes(2)?,
     };
     let curl = CString::new(url.as_str()).unwrap_or_default();
-    let map = b.cache.as_ref().and_then(|c| c.lookup(key.as_deref(), source));
+    let found = b.cache.as_ref().and_then(|c| c.find(key.as_deref(), source));
+    if found.is_none() && source.is_empty() {
+        return Err(JsError::new(format!("no cached bytecode for {url}")).with("code", "ENOUNIT"));
+    }
     let mut result = null_mut();
-    let status = match map {
-        Some(map) => {
-            let (ptr, len) = (map.as_ptr(), map.len());
-            let hint = Box::into_raw(Box::new(Owned::Map(map))) as *mut c_void;
+    let status = match found {
+        Some(slice) => {
+            let (ptr, len) = (slice.bytes().as_ptr(), slice.len);
+            let hint = Box::into_raw(Box::new(Owned::Slice(slice))) as *mut c_void;
             let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false };
             unsafe { hermes_run_bytecode(state.env, ptr, len, Some(free_owned), hint, curl.as_ptr(), &flags, &mut result) }
         }
@@ -157,7 +181,7 @@ pub(crate) fn compile_free(src: &[u8], url: &str, optimize: bool) -> Result<Vec<
     let rc = unsafe { sth_compile_free(src.as_ptr(), src.len(), url.as_ptr(), optimize as i32, &mut out, &mut len, err.as_mut_ptr() as *mut c_char, err.len()) };
     if rc != 0 {
         let msg = CStr::from_bytes_until_nul(&err).map(|c| c.to_string_lossy().into_owned()).unwrap_or_default();
-        return Err(JsError { name: "SyntaxError".into(), message: msg, stack: None });
+        return Err(JsError::named("SyntaxError", msg));
     }
     // SAFETY: Hermes returned `len` malloc'd bytes at `out`, freed right after copying.
     let bytes = unsafe { std::slice::from_raw_parts(out, len) }.to_vec();
@@ -255,8 +279,11 @@ impl State {
             if vt == NAPI_UNDEFINED { None } else { self.to_string(v).ok() }
         };
         match (prop("message"), prop("name"), prop("stack")) {
-            (Some(message), name, stack) => JsError { name: name.unwrap_or_else(|| "Error".into()), message, stack },
-            (None, ..) => JsError { name: "Error".into(), message: self.to_string(e).unwrap_or_else(|_| "(unprintable exception)".into()), stack: None },
+            (Some(message), name, stack) => {
+                let props = prop("code").map(|c| vec![("code".to_owned(), Value::String(c))]).unwrap_or_default();
+                JsError { name: name.unwrap_or_else(|| "Error".into()), message, stack, props }
+            }
+            (None, ..) => JsError::new(self.to_string(e).unwrap_or_else(|_| "(unprintable exception)".into())),
         }
     }
 
@@ -323,8 +350,21 @@ impl State {
             Value::Bool(b) => unsafe { napi_get_boolean(env, b, &mut out) },
             Value::Number(n) => unsafe { napi_create_double(env, n, &mut out) },
             Value::String(s) => return self.string(&s),
-            Value::Bytes(b) => return self.bytes(BytesOwner::Vec(b)),
-            Value::Shared(b) => return self.bytes(BytesOwner::Shared(b)),
+            Value::Bytes(b) => return self.buffer(BytesOwner::Vec(b)),
+            Value::Shared(b) => return self.buffer(BytesOwner::Shared(b)),
+            Value::U8Array(b) => return self.typed(BytesOwner::Vec(b), NAPI_UINT8_ARRAY, 1),
+            Value::I32Array(b) => return self.typed(BytesOwner::I32(b), NAPI_INT32_ARRAY, 4),
+            Value::F64Array(b) => return self.typed(BytesOwner::F64(b), NAPI_FLOAT64_ARRAY, 8),
+            Value::BigInt(n) => unsafe { napi_create_bigint_int64(env, n, &mut out) },
+            Value::Object(props) => {
+                self.check(unsafe { napi_create_object(env, &mut out) })?;
+                for (k, v) in props {
+                    let key = self.string(&k)?;
+                    let v = self.to_js(v)?;
+                    self.check(unsafe { napi_set_property(env, out, key, v) })?;
+                }
+                return Ok(out);
+            }
             Value::Array(items) => {
                 self.check(unsafe { napi_create_array_with_length(env, items.len(), &mut out) })?;
                 for (i, item) in items.into_iter().enumerate() {
@@ -350,7 +390,15 @@ impl State {
         Ok(out)
     }
 
-    fn bytes(&self, owner: BytesOwner) -> Result<napi_value, JsError> {
+    fn typed(&self, owner: BytesOwner, ty: i32, size: usize) -> Result<napi_value, JsError> {
+        let count = owner.len() / size;
+        let ab = self.buffer(owner)?;
+        let mut arr = null_mut();
+        self.check(unsafe { napi_create_typedarray(self.env, ty, count, ab, 0, &mut arr) })?;
+        Ok(arr)
+    }
+
+    fn buffer(&self, owner: BytesOwner) -> Result<napi_value, JsError> {
         let len = owner.len();
         let mut ab = null_mut();
         if len == 0 {
@@ -367,29 +415,110 @@ impl State {
                 return Err(self.take_exception().unwrap_or_else(|| JsError::new("could not create an ArrayBuffer")));
             }
         }
-        let mut arr = null_mut();
-        self.check(unsafe { napi_create_typedarray(self.env, NAPI_UINT8_ARRAY, len, ab, 0, &mut arr) })?;
-        Ok(arr)
+        Ok(ab)
+    }
+
+    fn error(&self, e: &JsError) -> Result<napi_value, JsError> {
+        let msg = self.string(&e.message)?;
+        let mut err = null_mut();
+        if e.name == "TypeError" {
+            self.check(unsafe { napi_create_type_error(self.env, null_mut(), msg, &mut err) })?;
+        } else {
+            self.check(unsafe { napi_create_error(self.env, null_mut(), msg, &mut err) })?;
+            if e.name != "Error" {
+                let name = self.string(&e.name)?;
+                self.check(unsafe { napi_set_named_property(self.env, err, c"name".as_ptr(), name) })?;
+            }
+        }
+        for (k, v) in &e.props {
+            let key = self.string(k)?;
+            let v = self.to_js(v.clone())?;
+            self.check(unsafe { napi_set_property(self.env, err, key, v) })?;
+        }
+        Ok(err)
     }
 
     fn throw(&self, e: &JsError) {
-        let (Ok(msg), Ok(name)) = (self.string(&e.message), self.string(&e.name)) else { return };
-        let mut err = null_mut();
-        unsafe {
-            if e.name == "TypeError" {
-                napi_create_type_error(self.env, null_mut(), msg, &mut err);
-            } else {
-                napi_create_error(self.env, null_mut(), msg, &mut err);
-                napi_set_named_property(self.env, err, c"name".as_ptr(), name);
-            }
-            napi_throw(self.env, err);
+        if let Ok(err) = self.error(e) {
+            unsafe { napi_throw(self.env, err) };
         }
+    }
+
+    fn value_of(&self, v: napi_value, depth: u32) -> Result<Value, JsError> {
+        let env = self.env;
+        if depth > 64 {
+            return Err(JsError::range_error("argument nests too deeply"));
+        }
+        if let Some((ptr, len)) = byte_view(env, v) {
+            return Ok(Value::Bytes(if len == 0 || ptr.is_null() { Vec::new() } else { unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec() }));
+        }
+        let mut t = 0;
+        unsafe { napi_typeof(env, v, &mut t) };
+        Ok(match t {
+            0 => Value::Undefined,
+            1 => Value::Null,
+            2 => {
+                let mut b = false;
+                unsafe { napi_get_value_bool(env, v, &mut b) };
+                Value::Bool(b)
+            }
+            3 => {
+                let mut n = 0.0;
+                unsafe { napi_get_value_double(env, v, &mut n) };
+                Value::Number(n)
+            }
+            NAPI_STRING => Value::String(self.read_string(v)?),
+            NAPI_FUNCTION => Value::Function(self.keep_fn(v)?),
+            NAPI_BIGINT => {
+                let (mut n, mut lossless) = (0i64, false);
+                self.check(unsafe { napi_get_value_bigint_int64(env, v, &mut n, &mut lossless) })?;
+                Value::BigInt(n)
+            }
+            NAPI_OBJECT => {
+                let mut arr = false;
+                unsafe { napi_is_array(env, v, &mut arr) };
+                let (keys, len) = if arr {
+                    (None, self.length(v)?)
+                } else {
+                    let mut names = null_mut();
+                    self.check(unsafe { napi_get_property_names(env, v, &mut names) })?;
+                    (Some(names), self.length(names)?)
+                };
+                let mut items = Vec::with_capacity(len as usize);
+                let mut props = Vec::with_capacity(if arr { 0 } else { len as usize });
+                for i in 0..len {
+                    let mut item = null_mut();
+                    match keys {
+                        None => {
+                            self.check(unsafe { napi_get_element(env, v, i, &mut item) })?;
+                            items.push(self.value_of(item, depth + 1)?);
+                        }
+                        Some(names) => {
+                            let mut key = null_mut();
+                            self.check(unsafe { napi_get_element(env, names, i, &mut key) })?;
+                            self.check(unsafe { napi_get_property(env, v, key, &mut item) })?;
+                            props.push((self.to_string(key)?, self.value_of(item, depth + 1)?));
+                        }
+                    }
+                }
+                if arr { Value::Array(items) } else { Value::Object(props) }
+            }
+            _ => Value::Undefined,
+        })
+    }
+
+    fn length(&self, v: napi_value) -> Result<u32, JsError> {
+        let mut n = 0u32;
+        self.check(unsafe { napi_get_array_length(self.env, v, &mut n) })?;
+        Ok(n)
     }
 }
 
 enum BytesOwner {
     Vec(Vec<u8>),
     Shared(Arc<[u8]>),
+    I32(Vec<i32>),
+    F64(Vec<f64>),
 }
 
 impl BytesOwner {
@@ -397,12 +526,16 @@ impl BytesOwner {
         match self {
             BytesOwner::Vec(v) => v.len(),
             BytesOwner::Shared(s) => s.len(),
+            BytesOwner::I32(v) => v.len() * 4,
+            BytesOwner::F64(v) => v.len() * 8,
         }
     }
     fn ptr(&self) -> *const u8 {
         match self {
             BytesOwner::Vec(v) => v.as_ptr(),
             BytesOwner::Shared(s) => s.as_ptr(),
+            BytesOwner::I32(v) => v.as_ptr() as *const u8,
+            BytesOwner::F64(v) => v.as_ptr() as *const u8,
         }
     }
 }
@@ -426,36 +559,36 @@ impl NapiArgs<'_> {
         unsafe { napi_typeof(self.state.env, v, &mut t) };
         t
     }
-    fn byte_view(&self, v: napi_value) -> Option<(*const u8, usize)> {
-        let env = self.state.env;
-        let mut is = false;
-        unsafe { napi_is_typedarray(env, v, &mut is) };
-        if is {
-            let (mut ty, mut len, mut data, mut ab, mut off) = (0, 0usize, null_mut(), null_mut(), 0usize);
-            unsafe { napi_get_typedarray_info(env, v, &mut ty, &mut len, &mut data, &mut ab, &mut off) };
-            let size = match ty {
-                0..=2 => 1,
-                3 | 4 => 2,
-                5..=7 => 4,
-                _ => 8,
-            };
-            return Some((data as *const u8, len * size));
-        }
-        unsafe { napi_is_arraybuffer(env, v, &mut is) };
-        if is {
-            let (mut data, mut len) = (null_mut(), 0usize);
-            unsafe { napi_get_arraybuffer_info(env, v, &mut data, &mut len) };
-            return Some((data as *const u8, len));
-        }
-        let mut dv = false;
-        unsafe { napi_is_dataview(env, v, &mut dv) };
-        if dv {
-            let (mut len, mut data, mut ab, mut off) = (0usize, null_mut(), null_mut(), 0usize);
-            unsafe { napi_get_dataview_info(env, v, &mut len, &mut data, &mut ab, &mut off) };
-            return Some((data as *const u8, len));
-        }
-        None
+}
+
+fn byte_view(env: napi_env, v: napi_value) -> Option<(*const u8, usize)> {
+    let mut is = false;
+    unsafe { napi_is_typedarray(env, v, &mut is) };
+    if is {
+        let (mut ty, mut len, mut data, mut ab, mut off) = (0, 0usize, null_mut(), null_mut(), 0usize);
+        unsafe { napi_get_typedarray_info(env, v, &mut ty, &mut len, &mut data, &mut ab, &mut off) };
+        let size = match ty {
+            0..=2 => 1,
+            3 | 4 => 2,
+            5..=7 => 4,
+            _ => 8,
+        };
+        return Some((data as *const u8, len * size));
     }
+    unsafe { napi_is_arraybuffer(env, v, &mut is) };
+    if is {
+        let (mut data, mut len) = (null_mut(), 0usize);
+        unsafe { napi_get_arraybuffer_info(env, v, &mut data, &mut len) };
+        return Some((data as *const u8, len));
+    }
+    let mut dv = false;
+    unsafe { napi_is_dataview(env, v, &mut dv) };
+    if dv {
+        let (mut len, mut data, mut ab, mut off) = (0usize, null_mut(), null_mut(), 0usize);
+        unsafe { napi_get_dataview_info(env, v, &mut len, &mut data, &mut ab, &mut off) };
+        return Some((data as *const u8, len));
+    }
+    None
 }
 
 const KINDS: [&str; 10] = ["undefined", "null", "boolean", "number", "string", "symbol", "object", "function", "external", "bigint"];
@@ -468,7 +601,7 @@ impl Args for NapiArgs<'_> {
         match self.argv.get(i) {
             None => "undefined",
             Some(&v) => {
-                if self.byte_view(v).is_some() {
+                if byte_view(self.state.env, v).is_some() {
                     return "bytes";
                 }
                 let mut arr = false;
@@ -499,12 +632,38 @@ impl Args for NapiArgs<'_> {
         self.state.read_string(v)
     }
     fn bytes(&self, i: usize) -> Result<&[u8], JsError> {
-        let (ptr, len) = self.byte_view(self.arg(i)?).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))?;
+        let (ptr, len) = byte_view(self.state.env, self.arg(i)?).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))?;
         if len == 0 || ptr.is_null() {
             return Ok(&[]);
         }
         // SAFETY: the buffer belongs to an argument the VM keeps alive for the duration of this call.
         Ok(unsafe { std::slice::from_raw_parts(ptr, len) })
+    }
+    fn bytes_mut(&self, i: usize) -> Result<&mut [u8], JsError> {
+        let (ptr, len) = byte_view(self.state.env, self.arg(i)?).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))?;
+        if len == 0 || ptr.is_null() {
+            return Ok(&mut []);
+        }
+        // SAFETY: as `bytes`; JS can't run while the native call holds the view, so nothing else touches the buffer.
+        Ok(unsafe { std::slice::from_raw_parts_mut(ptr as *mut u8, len) })
+    }
+    fn bigint(&self, i: usize) -> Result<i64, JsError> {
+        let v = self.arg(i)?;
+        match self.state.value_of(v, 0)? {
+            Value::BigInt(n) => Ok(n),
+            Value::Number(n) if n.fract() == 0.0 => Ok(n as i64),
+            _ => Err(JsError::type_error(format!("argument {i} must be a bigint"))),
+        }
+    }
+    fn prop(&self, i: usize, name: &str) -> Result<Value, JsError> {
+        let v = self.arg(i)?;
+        if self.typeof_(v) != NAPI_OBJECT {
+            return Ok(Value::Undefined);
+        }
+        let key = CString::new(name).map_err(|_| JsError::type_error("bad property name"))?;
+        let mut out = null_mut();
+        self.state.check(unsafe { napi_get_named_property(self.state.env, v, key.as_ptr(), &mut out) })?;
+        self.state.value_of(out, 0)
     }
     fn json(&self, i: usize) -> Result<String, JsError> {
         let v = self.arg(i)?;
@@ -521,18 +680,17 @@ impl Args for NapiArgs<'_> {
         self.state.keep_fn(v)
     }
     fn value(&self, i: usize) -> Result<Value, JsError> {
-        let Some(&v) = self.argv.get(i) else { return Ok(Value::Undefined) };
-        Ok(match self.kind(i) {
-            "undefined" => Value::Undefined,
-            "null" => Value::Null,
-            "boolean" => Value::Bool(self.bool(i)?),
-            "number" => Value::Number(self.f64(i)?),
-            "string" => Value::String(self.string(i)?),
-            "bytes" => Value::Bytes(self.bytes(i)?.to_vec()),
-            "function" => Value::Function(self.state.keep_fn(v)?),
-            _ => Value::Json(self.json(i)?),
-        })
+        match self.argv.get(i) {
+            Some(&v) => self.state.value_of(v, 0),
+            None => Ok(Value::Undefined),
+        }
     }
+}
+
+fn heap_stats(rt: *mut c_void) -> HeapStats {
+    let mut h = sth_heap::default();
+    unsafe { sth_heap_info(rt, &mut h) };
+    HeapStats { allocated: h.allocated, heap_size: h.heap_size, va: h.va, malloc_estimate: h.malloc_estimate, collections: h.collections }
 }
 
 unsafe extern "C-unwind" fn trampoline(env: napi_env, info: napi_callback_info) -> napi_value {
@@ -550,7 +708,9 @@ unsafe extern "C-unwind" fn trampoline(env: napi_env, info: napi_callback_info) 
     let state = unsafe { &*entry.state };
     let args = NapiArgs { state, argv };
     let shared = state.cx.borrow().clone().expect("modules installed");
-    let mut cx = Cx { shared: &shared };
+    let rt = entry.rt;
+    let heap = move || heap_stats(rt);
+    let mut cx = Cx { shared: &shared, heap: &heap };
     let f = &entry.module.functions[entry.index].1;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f {
         NativeFn::Sync(f) => f(&mut cx, &args).and_then(|v| state.to_js(v)),
@@ -560,6 +720,19 @@ unsafe extern "C-unwind" fn trampoline(env: napi_env, info: napi_callback_info) 
             state.check(unsafe { napi_create_promise(env, &mut deferred, &mut promise) })?;
             let slot = state.deferreds.borrow_mut().insert(deferred);
             crate::value::run_task(&shared.host, DeferredId { generation: state.generation, slot }, job);
+            Ok(promise)
+        }
+        NativeFn::Promise(f) => {
+            let (mut deferred, mut promise) = (null_mut(), null_mut());
+            state.check(unsafe { napi_create_promise(env, &mut deferred, &mut promise) })?;
+            let slot = state.deferreds.borrow_mut().insert(deferred);
+            let resolver = Resolver { host: shared.host.clone(), id: DeferredId { generation: state.generation, slot }, done: false };
+            if let Err(e) = f(&mut cx, &args, resolver)
+                && let Some(d) = state.deferreds.borrow_mut().take(slot)
+            {
+                let err = state.error(&e)?;
+                state.check(unsafe { napi_reject_deferred(env, d, err) })?;
+            }
             Ok(promise)
         }
     }));
@@ -585,6 +758,7 @@ unsafe extern "C-unwind" fn free_owned(data: *const u8, size: usize, hint: *mut 
 enum Owned {
     Vec(#[allow(dead_code)] Vec<u8>),
     Map(#[allow(dead_code)] Arc<memmap2::Mmap>),
+    Slice(#[allow(dead_code)] crate::cache::Slice),
 }
 
 struct Scope(napi_env, napi_handle_scope);
@@ -625,7 +799,7 @@ impl Hermes {
             env,
             generation,
             fns: RefCell::new(Slab::new()),
-            deferreds: RefCell::new(Slab::new()),
+            deferreds: RefCell::new(Pending { items: std::collections::HashMap::new(), next: 0 }),
             json_parse: RefCell::new(null_mut()),
             json_stringify: RefCell::new(null_mut()),
             cx: RefCell::new(None),
@@ -672,7 +846,7 @@ impl Vm for Hermes {
         let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS].into_iter().map(|kind| Box::new(Builtin { state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
         for m in modules {
             for index in 0..m.functions.len() {
-                entries.push(Box::new(Entry { state: state_ptr, module: m.clone(), index }));
+                entries.push(Box::new(Entry { state: state_ptr, rt: self.rt, module: m.clone(), index }));
             }
         }
         let r = self.entry_call(|s| {
@@ -680,9 +854,24 @@ impl Vm for Hermes {
             let mut native = null_mut();
             s.check(unsafe { napi_create_object(env, &mut native) })?;
             let mut i = 0;
+            let mut objects: Vec<(&str, napi_value)> = Vec::new();
             for m in modules {
-                let mut obj = null_mut();
-                s.check(unsafe { napi_create_object(env, &mut obj) })?;
+                let obj = match objects.iter().find(|(n, _)| *n == m.name) {
+                    Some(&(_, o)) => o,
+                    None => {
+                        let mut o = null_mut();
+                        s.check(unsafe { napi_create_object(env, &mut o) })?;
+                        let key = s.string(&m.name)?;
+                        s.check(unsafe { napi_set_property(env, native, key, o) })?;
+                        objects.push((&m.name, o));
+                        o
+                    }
+                };
+                for (name, v) in &m.constants {
+                    let key = s.string(name)?;
+                    let v = s.to_js(v.clone())?;
+                    s.check(unsafe { napi_set_property(env, obj, key, v) })?;
+                }
                 for (name, _) in &m.functions {
                     let entry = &entries[i];
                     i += 1;
@@ -699,8 +888,6 @@ impl Vm for Hermes {
                         s.check(unsafe { napi_set_property(env, obj, key, f) })?;
                     }
                 }
-                let key = s.string(&m.name)?;
-                s.check(unsafe { napi_set_property(env, native, key, obj) })?;
             }
             s.check(unsafe { napi_set_named_property(env, s.global(), c"__stellaNative".as_ptr(), native) })
         });
@@ -760,7 +947,7 @@ impl Vm for Hermes {
         }
     }
 
-    fn settle(&mut self, d: DeferredId, r: Result<Value, String>) -> Result<(), Failure> {
+    fn settle(&mut self, d: DeferredId, r: Result<Value, JsError>) -> Result<(), Failure> {
         self.entry_call(|s| {
             let Some(deferred) = s.deferreds.borrow_mut().take(d.slot) else { return Ok(()) };
             match r {
@@ -768,10 +955,8 @@ impl Vm for Hermes {
                     let v = s.to_js(v)?;
                     s.check(unsafe { napi_resolve_deferred(s.env, deferred, v) })
                 }
-                Err(msg) => {
-                    let m = s.string(&msg)?;
-                    let mut err = null_mut();
-                    unsafe { napi_create_error(s.env, null_mut(), m, &mut err) };
+                Err(e) => {
+                    let err = s.error(&e)?;
                     s.check(unsafe { napi_reject_deferred(s.env, deferred, err) })
                 }
             }
@@ -789,12 +974,11 @@ impl Vm for Hermes {
     fn collect(&mut self) {
         let rt = self.rt;
         let _ = guard(|| unsafe { sth_collect(rt) });
+        crate::trim_malloc();
     }
 
     fn heap(&mut self) -> HeapStats {
-        let mut h = sth_heap::default();
-        unsafe { sth_heap_info(self.rt, &mut h) };
-        HeapStats { allocated: h.allocated, heap_size: h.heap_size, va: h.va, malloc_estimate: h.malloc_estimate, collections: h.collections }
+        heap_stats(self.rt)
     }
 
     fn dispose(self: Box<Self>, leak: bool) {

@@ -19,6 +19,9 @@ pub const NAPI_STRING: i32 = 4;
 pub const NAPI_OBJECT: i32 = 6;
 pub const NAPI_FUNCTION: i32 = 7;
 pub const NAPI_UINT8_ARRAY: i32 = 1;
+pub const NAPI_INT32_ARRAY: i32 = 5;
+pub const NAPI_FLOAT64_ARRAY: i32 = 8;
+pub const NAPI_BIGINT: i32 = 9;
 
 #[repr(C)]
 pub struct hermes_run_script_flags {
@@ -85,6 +88,12 @@ unsafe extern "C-unwind" {
     pub fn sth_run_source(env: napi_env, src: *const u8, size: usize, url: *const c_char, lazy: i32, result: *mut napi_value) -> napi_status;
     pub fn sth_compile_free(src: *const u8, size: usize, url: *const c_char, optimize: i32, out: *mut *mut u8, out_size: *mut usize, err: *mut c_char, cap: usize) -> i32;
 
+    pub fn napi_create_bigint_int64(env: napi_env, value: i64, result: *mut napi_value) -> napi_status;
+    pub fn napi_get_value_bigint_int64(env: napi_env, value: napi_value, result: *mut i64, lossless: *mut bool) -> napi_status;
+    pub fn napi_get_property_names(env: napi_env, object: napi_value, result: *mut napi_value) -> napi_status;
+    pub fn napi_get_array_length(env: napi_env, value: napi_value, result: *mut u32) -> napi_status;
+    pub fn napi_get_element(env: napi_env, object: napi_value, index: u32, result: *mut napi_value) -> napi_status;
+    pub fn napi_get_property(env: napi_env, object: napi_value, key: napi_value, result: *mut napi_value) -> napi_status;
     pub fn napi_get_global(env: napi_env, r: *mut napi_value) -> napi_status;
     pub fn napi_get_undefined(env: napi_env, r: *mut napi_value) -> napi_status;
     pub fn napi_get_null(env: napi_env, r: *mut napi_value) -> napi_status;

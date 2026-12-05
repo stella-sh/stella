@@ -14,7 +14,7 @@ mod hermes;
 
 pub use cache::{BytecodeCache, Unit};
 pub use host::{Config, Control, Event, EventHook, Host, HostHandle};
-pub use value::{Args, Callback, Cx, Job, JsError, Module, NativeFn, Value};
+pub use value::{Args, Callback, Cx, Job, JsError, Module, NativeFn, PromiseFn, Resolver, SyncFn, TaskFn, Value};
 
 pub use host::{DeferredId, FnId};
 
@@ -50,7 +50,7 @@ pub(crate) trait Vm {
     fn compile(&mut self, src: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, Failure>;
     fn call(&mut self, f: FnId, args: Vec<Value>) -> Result<(), Failure>;
     fn release(&mut self, f: FnId);
-    fn settle(&mut self, d: DeferredId, r: Result<Value, String>) -> Result<(), Failure>;
+    fn settle(&mut self, d: DeferredId, r: Result<Value, JsError>) -> Result<(), Failure>;
     fn drain(&mut self) -> Result<(), Failure>;
     fn collect(&mut self);
     fn heap(&mut self) -> HeapStats;
@@ -79,6 +79,18 @@ pub fn compile(source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsEr
     {
         let _ = (source, url, optimize);
         Err(JsError::new("this build has no JavaScript VM (enable the `hermes` feature)"))
+    }
+}
+
+/// Returns freed malloc pages to the OS after a full GC.
+pub(crate) fn trim_malloc() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: glibc's malloc_trim only releases free memory.
+        unsafe { malloc_trim(0) };
     }
 }
 
