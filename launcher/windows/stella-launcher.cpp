@@ -4278,25 +4278,27 @@ static void registerUrlScheme(const wstring &launcher) {
     }
 }
 
+static void replaceInstalledLauncher(const wstring &self, const wstring &target) {
+    if (_wcsicmp(self.c_str(), target.c_str()) == 0) return;
+    unsigned long long installed = 0;
+    if (exists(target) && (installed = launcherVersionOf(target)) > kLauncherVersion) {
+        LOG("install: %s is %llu, newer than this %llu; leaving it", utf8(target).c_str(), installed, kLauncherVersion);
+        return;
+    }
+    wstring staging = target + L".new";
+    if (CopyFileW(self.c_str(), staging.c_str(), FALSE) &&
+        MoveFileExW(staging.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING))
+        LOG("install: copied the launcher to %s", utf8(target).c_str());
+    else
+        LOG("install: could not copy the launcher to %s (error %lu)", utf8(target).c_str(), GetLastError());
+}
+
 static void installSelf() {
     wstring dir = installDir();
     wstring target = installedLauncher();
     wstring self = modulePath();
     mkdirs(dir);
-    unsigned long long installed = 0;
-    if (gTrialPipe) {
-        // On trial: Stella.exe stays the launcher that last got Stella ready until this one did.
-    } else if (_wcsicmp(self.c_str(), target.c_str()) != 0 && exists(target) &&
-        (installed = launcherVersionOf(target)) > kLauncherVersion) {
-        LOG("install: %s is %llu, newer than this %llu; leaving it", utf8(target).c_str(), installed, kLauncherVersion);
-    } else if (_wcsicmp(self.c_str(), target.c_str()) != 0) {
-        wstring staging = target + L".new";
-        if (CopyFileW(self.c_str(), staging.c_str(), FALSE) &&
-            MoveFileExW(staging.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING))
-            LOG("install: copied the launcher to %s", utf8(target).c_str());
-        else
-            LOG("install: could not copy the launcher to %s (error %lu)", utf8(target).c_str(), GetLastError());
-    }
+    if (!gTrialPipe) replaceInstalledLauncher(self, target);
     registerUrlScheme(exists(target) ? target : self);
     wstring programs = knownFolder(FOLDERID_Programs);
     if (programs.empty()) return;
