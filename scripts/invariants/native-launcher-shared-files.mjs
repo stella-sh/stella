@@ -43,6 +43,18 @@ export async function check(root) {
     "launcher/macos/Sources/StellaLauncher/SetupReport.swift": quoted(macSetup, /static let returnedFromNote = "([^"]+)"/),
   });
 
+  const sourceKeeperC = read("launcher/common/source_keeper.c");
+  const phases = quoted(checkoutMove, /type JournalPhase = ([^;]+);/);
+  const appPhases = phases ? [...phases.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join() : "";
+  const launcherPhases = [...(sourceKeeperC.match(/strcmp\(phase, "[^"]+"\)(?: && strcmp\(phase, "[^"]+"\))*/)?.[0] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join();
+  if (!appPhases || appPhases !== launcherPhases) problems.push(`launcher/common/source_keeper.c: the apply journal's phases (${launcherPhases}) must be checkout-move.ts JournalPhase's (${appPhases})`);
+  for (const key of ["from", "to", "phase", "dirty", "at"]) {
+    if (!sourceKeeperC.includes(`"${key}"`) && !sourceKeeperC.includes(`\\"${key}\\"`)) problems.push(`launcher/common/source_keeper.c: the apply journal no longer has "${key}", which Stella writes and reads`);
+  }
+  for (const [file, source] of Object.entries({ "launcher/linux/stella-launcher.c": linux, "launcher/windows/stella-launcher.cpp": windows, "launcher/macos/Sources/StellaLauncher/Prepare.swift": macPrepare })) {
+    if (!source.includes('"why"')) problems.push(`${file}: the deps-repair record's "why" is no longer read, which Stella writes`);
+  }
+
   const trial = { "launcher/linux/stella-launcher.c": linux, "launcher/windows/stella-launcher.cpp": windows, "launcher/macos/Sources/StellaLauncher/Trial.swift": macTrial };
   for (const [file, source] of Object.entries(trial)) {
     if (!source.includes("launcher-trial.json")) problems.push(`${file}: the trial record is no longer <root>/launcher-trial.json, which every launcher reads and writes`);

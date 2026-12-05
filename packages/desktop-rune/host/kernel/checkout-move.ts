@@ -196,7 +196,6 @@ export async function readApplyJournal<R>(
   };
 }
 
-/** Saved whole (field order as the launchers write it), or removed for null. */
 export async function writeApplyJournal<R>(commonDir: string, journal: ApplyJournal<R> | null) {
   const file = path.join(commonDir, APPLY_JOURNAL_FILE);
   if (!journal) {
@@ -233,7 +232,6 @@ export async function readDepsRepair(gitDir: string): Promise<DepsRepair | null>
 }
 
 export async function oweDeps(gitDir: string, repair: Omit<DepsRepair, "at">) {
-  // Field order as it always was: why, from, to, at.
   const record: DepsRepair = {
     why: repair.why.slice(0, 400),
     ...(repair.from ? { from: repair.from } : {}),
