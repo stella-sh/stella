@@ -6,7 +6,7 @@ import {
   subscribePiChat,
   watchPiChat,
 } from "./pi-chat-store";
-import { projectPiChat } from "./pi-chat-records";
+import { createPiChatProjection } from "./pi-chat-records";
 
 const NO_SUBSCRIPTION = () => () => {};
 
@@ -24,9 +24,10 @@ export const usePiChat = (conversationId: string | null) => {
   );
   const state = useSyncExternalStore(enabled ? subscribe : NO_SUBSCRIPTION, () => piChatSnapshot(conversationId));
 
+  const projectPiChat = useMemo(() => createPiChatProjection(), [conversationId]);
   const projection = useMemo(
     () => projectPiChat({ entries: state.entries, requestIds: state.requestIds, running: state.running }),
-    [state.entries, state.requestIds, state.running],
+    [projectPiChat, state.entries, state.requestIds, state.running],
   );
   const runningTool = useMemo(() => {
     const running = Object.entries(state.tools).filter(
