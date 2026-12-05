@@ -12,10 +12,6 @@ import { steadyNow } from "@stella/contracts/server-clock";
 export const createSignInAttemptId = (): string =>
   newSignInAttemptId((count) => crypto.getRandomValues(new Uint8Array(count)));
 
-/**
- * Handoff I/O for one watch. `wake` checks at once (after sleep or when the window comes back)
- * without moving any deadline; the returned cleanup stops listening.
- */
 export const signInHandoffIo = (): { io: SignInHandoffIo; dispose: () => void } => {
   const { sleep, wake } = wakeableSleep();
   const onVisible = () => {

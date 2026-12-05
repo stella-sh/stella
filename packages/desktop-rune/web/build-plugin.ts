@@ -1,14 +1,9 @@
-// What every web bundle of the Rune UI shares: the resolver plugin that puts the UI on the DOM host
-// (web/dom), with the web's replacements (web/replace) and shims, the Stella Views worker bundle, and Stella's
-// fonts as files. web/build.ts builds the chat app with it; web/share/build.ts the shared-view page.
-
 import type { BunPlugin } from "bun";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveSpecifier, viteCompatPlugin } from "../host/vite-compat";
 
-/** A page module's own URL is its chunk's, beside the View worker and assets it loads. */
 export const viteCompat = viteCompatPlugin({ appPaths: false });
 
 export const RUNE = path.resolve(import.meta.dir, "..");
@@ -28,12 +23,6 @@ function replacementOf(file: string): string | undefined {
   return fs.existsSync(candidate) ? candidate : undefined;
 }
 
-/**
- * Desktop-only UI modules whose capabilities are disabled on the website build (`platformCapabilities`
- * has `dictation: false`, `realtimeVoice: false`, `nativeBridges: false`, and `window.desktop` is
- * absent). Stubbing them keeps desktop-only audio/dictation/browser-view/local-sync bytes out of
- * the chat-app boot bundle without modifying shared desktop source.
- */
 const WEB_STUBS: Record<string, string> = {
   "ui/shell/sidebar-sections/BrowserSection.tsx": "export function BrowserSection() { return null; }\n",
   "ui/views/ViewShots.tsx": "export function ViewShots() { return null; }\n",
@@ -57,7 +46,6 @@ function stubKeyOf(file: string): string | undefined {
 export const webPlugin: BunPlugin = {
   name: "stella-rune-web",
   setup(build) {
-    // A Rune module with a web twin (web/replace/<its path in the package>) or desktop-only stub resolves to it.
     build.onResolve({ filter: /^(@\/|\.\.?\/)[^?]*$/ }, (a) => {
       if (!a.importer.startsWith(RUNE + path.sep)) return undefined;
       const file = resolveSpecifier(a.path, a.importer);
@@ -89,7 +77,6 @@ export const webPlugin: BunPlugin = {
   },
 };
 
-/** A Stella View's worker (web/views/view-worker.ts), its own bundle in `dir`; returns its file name. */
 export async function buildViewWorker(dir: string, minify: boolean): Promise<string> {
   const viewWorker = await Bun.build({
     entrypoints: [path.join(WEB, "views", "view-worker.ts")],
@@ -109,11 +96,6 @@ export async function buildViewWorker(dir: string, minify: boolean): Promise<str
   return path.basename(viewWorkerFile.path);
 }
 
-/**
- * Stella's fonts: the stylesheet and its font files in `outDir/<assets>`, each font a file (Bun
- * inlines small ones as data URLs; a page preloads them as files). Returns the stylesheet's path
- * relative to `outDir` and `emitFile`, which copies another file beside them under a hashed name.
- */
 export async function buildFonts(outDir: string, assets: string): Promise<{ css: string; emitFile: (file: string) => string }> {
   const fonts = await Bun.build({
     entrypoints: [path.join(RUNE, "ui", "shared", "styles", "fonts.css")],

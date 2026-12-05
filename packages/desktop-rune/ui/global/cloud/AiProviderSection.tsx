@@ -4,7 +4,6 @@ import { useTokens, type Style } from "../../theme";
 import { useAiAccounts } from "./ai-accounts.styles";
 import { Children, Fragment, isValidElement, useId, useState, type ReactNode } from "react";
 
-/** Mixed children as a row or column lays them out: each run of strings becomes one text in `look`; elements stay as they are. */
 function textRuns(children: ReactNode, look: Style): ReactNode[] {
   const out: ReactNode[] = [];
   let run = "";
@@ -88,7 +87,6 @@ export function AiPrimaryAccount({
   meta?: ReactNode;
   status?: ReactNode;
   trailing?: ReactNode;
-  /** The row's other actions (Manage usage), behind a ⋯. */
   menu?: AiMenuItem[];
   menuLabel?: string;
 }) {
@@ -136,17 +134,13 @@ export function AiDetailsGroup({ label, children }: { label: string; children: R
   );
 }
 
-/** What a destructive item asks before it runs: which account, and where it signs out or is removed. */
 export type AiConfirm = { title: string; body?: string; confirmLabel: string };
 
-/** One ⋯ item. An item with `confirm` is destructive: choosing it opens the confirmation, and `onSelect` runs only from its confirm button (a returned promise keeps the dialog's spinner up). */
 export type AiMenuItem = { key: string; label: string; onSelect: () => unknown; external?: boolean; confirm?: AiConfirm };
 
-/** A row's other actions behind a ⋯ (kit IconButton, ghost sm). */
 export function AiMoreMenu({ label, items, disabled }: { label: string; items: AiMenuItem[]; disabled?: boolean }) {
   const id = `ai-more-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [open, setOpen] = useState(false);
-  // The item waiting on its confirmation; kept (closed) after Cancel so the dialog's words don't blank while it fades.
   const [pending, setPending] = useState<{ item: AiMenuItem; confirm: AiConfirm; open: boolean } | null>(null);
   return (
     <>
@@ -218,7 +212,6 @@ export function AiRow({
   );
 }
 
-/** desktop-ui's `<span data-empty>` inside an `ai-primary__name`. */
 export function AiEmptyName({ children }: { children?: ReactNode }) {
   const s = useAiAccounts();
   return <text w="full" {...s.aiPrimaryName} {...s.aiPrimaryNameEmpty}>{Children.toArray(children).filter((c) => typeof c === "string" || typeof c === "number").join("")}</text>;

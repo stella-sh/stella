@@ -32,7 +32,6 @@ const ago = (at: number, locale: string) => {
 
 type Pending = { kind: "unpair"; device: P2pDevice } | { kind: "forget"; computer: P2pComputer };
 
-/** Phones and computers connected to this one directly, and the computers this one uses. */
 export function DevicesCard() {
   const s = useSelfHost();
   const sSettings = useSettings();
@@ -47,7 +46,6 @@ export function DevicesCard() {
   const [menu, setMenu] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Why the last unpair or forget didn't happen: the row stays, and so does the dialog. */
   const [failure, setFailure] = useState<string | null>(null);
 
   if (!p2p()) return null;
@@ -89,7 +87,6 @@ export function DevicesCard() {
     setPending(next);
   };
 
-  // Closes only once it's done for good (saved on this computer); a failure stays on screen.
   const confirm = async () => {
     if (!pending) return;
     const api = p2p()!;

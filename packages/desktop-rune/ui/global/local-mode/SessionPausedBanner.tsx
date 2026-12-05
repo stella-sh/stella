@@ -8,7 +8,6 @@ import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { accountLabel } from "@/global/auth/hooks/use-account-hint";
 
-/** "Session paused": a kit Notice on a small floating surface over the chat, with Sign in. */
 export const SessionPausedBanner = memo(function SessionPausedBanner() {
   const s = useLocalMode();
   const t = useT();

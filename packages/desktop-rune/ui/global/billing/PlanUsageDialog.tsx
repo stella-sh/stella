@@ -32,7 +32,6 @@ export function PlanUsageDialog({ open, onOpenChange }: PlanUsageDialogProps) {
   const focusRing = focusRingFor(useTokens());
   const Panel = tab === "plan" ? BillingPanel : tab === "ai" ? ProviderAccountsCard : UsagePanel;
   const ready = useLazyReady(open, Panel);
-  // The dialog first appears with its panel drawn; a later tab switch shows the loading panel meanwhile.
   const shown = useRef(false);
   if (!open) shown.current = false;
   else if (ready) shown.current = true;

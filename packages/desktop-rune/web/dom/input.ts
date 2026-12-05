@@ -36,7 +36,6 @@ function marksOverlay(value: string, marks: NonNullable<InputProps["marks"]>, pa
   return out;
 }
 
-/** `<input>`: a native field (textarea when `multiline`), semi-controlled so typing never races a render. */
 export function Input(raw: InputProps) {
   const p = raw;
   const field = useRef<Field | null>(null);
@@ -44,9 +43,6 @@ export function Input(raw: InputProps) {
   const over = useRef<HTMLDivElement | null>(null);
   const latest = useRef(p);
   latest.current = p;
-  // What typing reported that the owner hasn't echoed back yet, oldest first. A view's owner runs in
-  // a worker, so its echo of "S" can arrive after "Su" was typed: an echo of anything still in here
-  // is the owner catching up, not a change, and writing it would drop what was typed since.
   const reported = useRef<string[]>([]);
   const lastValue = useRef<string | undefined>(undefined);
   const lines = useRef("");
@@ -88,8 +84,6 @@ export function Input(raw: InputProps) {
       val.length > g.value.length &&
       val.startsWith(g.value)
     ) {
-      // Strictly longer prefix-preserving append with unchanged min/max bounds: content height can
-      // only stay the same or grow, so scrollHeight expands without collapsing height to "0px".
       const sh = f.scrollHeight;
       content = sh > g.height + 1 ? sh : g.height;
     } else {
@@ -129,7 +123,6 @@ export function Input(raw: InputProps) {
     const f = field.current;
     if (!f) return;
     if (p.value === undefined) {
-      // Uncontrolled: nothing echoes, so nothing is pending, and a later value is news.
       lastValue.current = undefined;
       reported.current.length = 0;
     } else if (p.value !== lastValue.current) {
@@ -192,7 +185,6 @@ export function Input(raw: InputProps) {
     const v = e.currentTarget.value;
     const pending = reported.current;
     pending.push(v);
-    // An owner that never echoes (an uncontrolled field) mustn't grow this forever.
     if (pending.length > 64) pending.splice(0, pending.length - 64);
     grow();
     latest.current.onInput?.(v);
@@ -220,8 +212,6 @@ export function Input(raw: InputProps) {
       e.preventDefault();
       e.stopPropagation();
       q.onSubmit(f.value);
-      // A submit commonly resets the field; whatever the owner says next is its answer, never a
-      // late echo of an edit (an earlier "" typed while editing would otherwise swallow a clear).
       reported.current.length = 0;
     }
   };

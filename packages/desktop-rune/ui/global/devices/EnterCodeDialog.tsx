@@ -10,15 +10,12 @@ import { useDevicesStyles } from "./devices.styles";
 const NONE: P2pNearbyComputer[] = [];
 const noop = () => () => {};
 
-/** Pairs this device to another computer's Stella: one on this network with the six digits it
- *  shows, or anywhere with the code from its Connect a device dialog. */
 export function EnterCodeDialog({ initialCode, onClose, onPaired }: { initialCode?: string; onClose: () => void; onPaired: (conversationId: string | null) => void }) {
   const s = useSelfHost();
   const d = useDevicesStyles();
   const t = useT();
   const tPlural = useTPlural();
   const api = p2p();
-  // Nearby computers are looked for only while the person has turned on finding devices on this network.
   const localNetwork = useLocalNetwork();
   const watching = api && localNetwork;
   const nearby = useSyncExternalStore(watching ? api.watchNearby : noop, watching ? api.nearby : () => NONE, () => NONE);
@@ -90,7 +87,6 @@ export function EnterCodeDialog({ initialCode, onClose, onPaired }: { initialCod
   };
 
   const unpaired = nearby.filter((c) => !c.paired);
-  // Asked, and waiting for the person at that computer to allow it.
   const waitingOn = busy ? (unpaired.find((c) => c.id === busy) ?? null) : null;
 
   const stopWaiting = () => {

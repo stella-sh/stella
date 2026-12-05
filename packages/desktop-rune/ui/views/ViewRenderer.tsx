@@ -1,7 +1,3 @@
-// Draws a Stella View's node tree (packages/views/src/protocol.ts) with Rune elements and Stella's
-// kit, so views look like the rest of Stella and follow its theme. Handlers in the tree are ids;
-// every event goes back to the view's program through `dispatch`. The same file renders on the
-// web through the DOM host.
 import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactElement, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
@@ -24,31 +20,18 @@ import { AudioPlayer, VideoPlayer } from "../shell/display/media-tab/MediaContro
 import { useEngineWindowId } from "../host/engine-window";
 
 type Dispatch = (handler: number, value?: unknown) => void;
-/**
- * How a surface draws the view, on top of what the views session already removed:
- * - `sealed`: an inline view (a ```view block in a reply). It loads nothing from outside the tree:
- *   images, video and audio show only data: sources, a Map draws no tiles, Markdown shows no images.
- * - `still`: a picture of the view (a chat card's thumbnail). Nothing in it takes the keyboard, focus
- *   or the window: no Modal, no autofocus, no autoplay, no zoom.
- */
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
 type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean };
 const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false });
-/** The source a sealed surface may load: data: URIs only (`""` for anything else). */
 const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
-/** Whether this surface is the one that moves the view's List windows (view-front.ts); its own context, so a change re-renders only Lists. */
 const ListFront = createContext(true);
-/** True for the direct children of a Row: there a field, slider or bar with no width shares the row instead of filling it. */
 const InRow = createContext(false);
-/** True inside a Pressable: there its press wins, so an Image doesn't open full size by default. */
 const InPressable = createContext(false);
 const fillMain = (width: unknown, inRow: boolean) => {
   const w = size(width);
   if (w !== undefined) return { w };
   return inRow ? { grow: 1, basis: 0, minW: 0 } : { w: "full" as const };
 };
-
-// ------------------------------------------------------------------ props → elements
 
 export type Paint = (value: unknown) => string | undefined;
 
@@ -139,12 +122,9 @@ function boxProps(p: Record<string, unknown>, t: Tokens, paint: Paint): Record<s
   if (typeof p.enter === "string") out.enter = p.enter;
   if (typeof p.exit === "string") out.exit = p.exit;
   if (typeof p.tooltip === "string") out.title = p.tooltip;
-  // The view's content column, narrower than the surface: in the middle of it.
   if (p[VIEW_CENTRE_PROP] === true) out.selfAlign = "center";
   return out;
 }
-
-// ------------------------------------------------------------------ text
 
 const TEXT_VARIANTS = {
   display: look(fontSize["4xl"], 600, { lh: 1.15, em: -0.02 }),
@@ -159,7 +139,6 @@ const TEXT_VARIANTS = {
 
 type TextVariants = { [K in keyof typeof TEXT_VARIANTS]: TextLook & { features?: string } };
 
-/** The body text a host draws a view's text against (a reply bubble's): every variant keeps its size relative to it. */
 export type ViewBodyText = { size: number; weight: number; lineHeight: number; tracking: number; features?: string; color?: string };
 
 function textVariantsFor(body: ViewBodyText): TextVariants {
@@ -240,7 +219,6 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   return <text {...style}>{singleString ? (c[0] as string) : c ? c.join("") : ""}</text>;
 }
 
-/** A web link in a view: the engine opens it where there is one, a page alone (a shared view) in a new tab. */
 function openViewLink(href: string): void {
   const url = viewHrefUrl(href);
   if (!url) return;
@@ -252,10 +230,6 @@ function openViewLink(href: string): void {
   window.open(url.toString(), "_blank", "noopener,noreferrer");
 }
 
-// ------------------------------------------------------------------ icons
-
-// Stella's own drawn icons win where they cover a name; every other Lucide name comes from the
-// shared catalog in @stella/views, loaded the first time a view mounts and kept after.
 type IconCatalog = typeof import("@stella/views/icons");
 let catalog: IconCatalog | null = null;
 let catalogLoad: Promise<void> | null = null;
@@ -273,7 +247,6 @@ const subscribeCatalog = (listener: () => void) => {
 };
 const catalogReady = () => catalog !== null;
 
-/** A Lucide icon by name as Stella draws it in views (the Apps list shows each view's first icon). */
 export function useViewIcon(name: string | null | undefined): IconData | null {
   useEffect(() => {
     if (name) loadIconCatalog();
@@ -323,24 +296,14 @@ export function iconNamed(name: unknown): IconData | null {
   return remember(icon);
 }
 
-// ------------------------------------------------------------------ nodes
-
 const optionList = (options: unknown): { value: string; label: string }[] =>
   Array.isArray(options) ? options.map((o) => (typeof o === "string" ? { value: o, label: o } : { value: String((o as { value: unknown }).value), label: String((o as { label?: unknown }).label ?? (o as { value: unknown }).value) })) : [];
 
-/**
- * The element each keyed child node was last drawn with, under which parent path. A list whose one row
- * changed hands React the very elements it had for the others, so it passes over them at once instead of
- * comparing their props: a 2,000-row View redraws for the row it changed (session.ts keeps unchanged
- * nodes the same objects across renders).
- */
 const childElements = new WeakMap<ViewNode, { parent: string; el: ReactElement }>();
 
 function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: string }) {
   if (!nodes || nodes.length === 0) return null;
   const out = new Array<ReactElement>(nodes.length);
-  // The view's children arrive flattened: sibling `.map` lists share one key space, and a list may repeat a key.
-  // React needs unique keys, so a repeated one gets a stable "~n" suffix in document order.
   let seen: Set<string> | undefined;
   for (let i = 0; i < nodes.length; i++) {
     const child = nodes[i]!;
@@ -433,8 +396,6 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       const drag = fire("onDrag");
       const hoverBg = paint(p.hoverBackground);
       const pressBg = paint(p.pressBackground);
-      // One that takes presses is a button to the keyboard and assistive tech too: Tab reaches it, Enter
-      // and Space press it, and it says its `label` (its text otherwise).
       const label = typeof p.label === "string" && p.label ? p.label : undefined;
       return (
         <col
@@ -519,7 +480,6 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Disclosure":
       return <ViewDisclosure p={p} t={t} onToggle={fire("onToggle")}>{renderKids()}</ViewDisclosure>;
     case "Modal": {
-      // A still never opens one: a dialog would take the keyboard from the page around the card.
       if (still) return null;
       const close = fire("onClose");
       return (
@@ -555,8 +515,6 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   }
 });
 
-/** A media `src` the engine can load: a Drive file's signed URL once it has one. While a new Drive file's URL is on its way it is the
- *  last one this element had, so an `<image>` keeps its picture rather than going blank (and `""` only before the first). */
 function useImageSrc(src: string): string {
   const path = driveImagePath(src);
   const [resolved, setResolved] = useState<{ path: string; url: string | null } | null>(() => (path ? { path, url: driveUrls.peek(path) } : null));
@@ -574,23 +532,15 @@ function useImageSrc(src: string): string {
   return resolved?.path === path ? (resolved.url ?? "") : (driveUrls.peek(path) ?? resolved?.url ?? "");
 }
 
-/** Images open full size on press unless they sit in a Pressable, are icon-sized, or say `zoomable={false}`. */
 const ZOOM_MIN = 96;
 function zoomsByDefault(p: Record<string, unknown>, inPressable: boolean) {
   if (inPressable) return false;
   return !["width", "height", "maxWidth", "maxHeight"].some((k) => typeof p[k] === "number" && (p[k] as number) < ZOOM_MIN);
 }
 
-/** The box an image with no size of its own holds before anything about it is known. */
 const PLACEHOLDER_ASPECT = 16 / 10;
-/** How many sources one Image's `preload` warms. */
 const PRELOAD_MAX = 16;
 
-/**
- * An Image takes its final size on the first frame whenever its size is known (it loaded before, here or as a `preload`): the
- * box follows the image's own ratio, as wide as its room up to its natural width. A new source keeps the old picture and box
- * until it has loaded. Only an image never seen holds a quiet 16:10 box until its bytes arrive.
- */
 function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: Tokens }) {
   const [open, setOpen] = useState(false);
   const { sealed, still } = useContext(RenderCtx);
@@ -614,7 +564,6 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
   const h = size(p.height);
   const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : undefined;
   const natural = known ?? (seen && seen.w > 0 ? seen : undefined);
-  // Seen but of no known size (an unreadable header): the engine sizes it from its pixels.
   const unknown = !natural && seen !== undefined;
   const pending = !natural && !unknown;
   const ratio = aspect ?? (w !== undefined && h !== undefined ? undefined : natural ? natural.w / natural.h : pending ? PLACEHOLDER_ASPECT : undefined);
@@ -659,31 +608,23 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
   );
 }
 
-/** One of an Image's `preload` sources, fetched and decoded out of sight, its size noted for when the Image moves to it. */
 function PreloadImage({ given }: { given: string }) {
   const src = useImageSrc(given);
   const onLoad = useCallback((e: { src: string; w: number; h: number }) => noteImageSize(given, { w: e.w, h: e.h }), [given]);
   return src ? <image src={src} referrer="none" w={0} h={0} preload onLoad={onLoad} /> : null;
 }
 
-/**
- * `<Video>`: the player every browser has, by default. Play and pause, a timeline to scrub, time,
- * volume, full screen, keys, and a press on the picture to play or pause. `autoplay` always starts
- * muted (the volume button unmutes); `controls={false}` is a bare picture for a decorative clip.
- */
 function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed, still } = useContext(RenderCtx);
   const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
   const windowId = useEngineWindowId();
   const [full, setFull] = useState(false);
-  // Whether this player put the window into full screen, so leaving only undoes its own.
   const owned = useRef(false);
   const controls = p.controls !== false;
   const autoplay = !still && Boolean(p.autoplay);
   const r = typeof p.radius === "number" ? p.radius : typeof p.radius === "string" ? RADIUS[p.radius] : undefined;
   const leave = useCallback(() => {
     setFull(false);
-    // Keys keep working on the player after it leaves full screen.
     setTimeout(() => void stella.engine.focus(`${id}-video-player`).catch(() => undefined), 60);
     if (!owned.current) return;
     owned.current = false;
@@ -701,7 +642,6 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
       })
       .catch(() => undefined);
   }, [full, leave, windowId]);
-  // Leaving the window's full screen another way (Escape in a browser, the window's own button) closes the player's too.
   useEffect(() => {
     if (!full) return;
     let live = true;
@@ -757,7 +697,6 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   );
 }
 
-/** `<Audio>`: play and pause, a timeline to scrub, time, volume and keys. It never starts by itself: sound waits for a press. */
 function ViewAudio({ id, p }: { id: string; p: Record<string, unknown> }) {
   const { sealed } = useContext(RenderCtx);
   const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
@@ -897,9 +836,7 @@ function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknow
   );
 }
 
-/** How close the shown rows may come to a List window's edge before it moves (runtime.js LIST_MARGIN). */
 const LIST_MARGIN = 6;
-/** How long a window move may go unanswered before it is asked for again. */
 const LIST_RETRY_MS = 500;
 
 const ViewListRow = memo(function ViewListRow({
@@ -936,12 +873,6 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
   const gap = typeof p.gap === "number" ? p.gap : 0;
   const estimate = typeof p.estimatedItemHeight === "number" ? p.estimatedItemHeight : 44;
   const bounded = p.height !== undefined || viewGrow(p.grow) !== undefined;
-  // A windowed list (VIEW_HOST_FEATURES "listWindows") carries only the rows around what's shown,
-  // from `rowStart` on, of `count`: the rest are placeholders of the estimated height. When the rows
-  // on screen near the window's edge they go back to the program, which renders the rows around them.
-  // Every surface showing the view draws the same window, so only the surface in front asks (two at
-  // different scroll positions would move it back and forth for ever), one move at a time: the latest
-  // rows go once the window lands.
   const visibleHandler = node.h?.onVisibleRows;
   const start = typeof p.rowStart === "number" ? p.rowStart : 0;
   const count = typeof p.count === "number" ? Math.max(p.count, start + rows.length) : rows.length;
@@ -981,8 +912,6 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
     shown.current = { first: visible.first, last: visible.last };
     wantRef.current();
   };
-  // A new window that holds the rows asked for answers the move; then (or when this surface comes
-  // to the front, or a new run starts back at the top) check it holds what's on screen now.
   useEffect(() => {
     const pending = asked.current;
     if (pending && pending.first >= start && pending.last < end) asked.current = null;
@@ -998,9 +927,6 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
     },
     [],
   );
-  // The last window that held what this surface shows. Where the current window doesn't reach
-  // (another surface in front moved it, or a move is on its way), the surface draws those rows
-  // rather than blank ones until its own come.
   const kept = useRef<{ start: number; rows: ViewChild[][]; keys: (string | number)[]; count: number } | null>(null);
   const seen = shown.current;
   if (!windowed || !seen || (seen.first >= start && seen.last < end) || kept.current?.count !== count) kept.current = { start, rows, keys, count };
@@ -1043,20 +969,12 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
   );
 }
 
-/** A press that moves less than this before the row lifts is left to what's under it. */
 const REORDER_SLOP = 5;
-/** How long a dropped row waits for the view's new order before it slides back. */
 const REORDER_WAIT_MS = 1200;
 
 type ReorderDrag = { key: string; from: number; dy: number; to: number; lifted: boolean };
 type ReorderSettle = { from: number; to: number; key: string; order: string; at: number };
 
-/**
- * `List onReorder`: a row pressed and dragged lifts and follows the pointer (a `y` offset, no
- * layout), the rows it passes slide out of its way on a spring, and on drop it springs into its
- * slot and `onReorder(from, to)` goes to the view. The offsets stay until the view's new order
- * arrives, and go in the same frame as it (with no spring), so nothing jumps.
- */
 function useReorder(node: ViewNode, start: number, keys: (string | number)[], gap: number, count: number, dispatch: Dispatch) {
   const handler = node.h?.onReorder;
   const heights = useRef(new Map<string, number>());
@@ -1102,7 +1020,6 @@ function useReorder(node: ViewNode, start: number, keys: (string | number)[], ga
     }
     return to;
   };
-  // Where each row is drawn, from the drag in flight or the drop waiting for its new order.
   const live = drag?.lifted ? { from: drag.from, to: drag.to, key: drag.key } : settle && !settled ? settle : null;
   const lift = live ? heightAt(live.from) : 0;
   const slotOffset = (from: number, to: number) => {
@@ -1140,7 +1057,6 @@ function useReorder(node: ViewNode, start: number, keys: (string | number)[], ga
     if (settled) return Object.assign(out, { y: 0 });
     if (!live) return out;
     if (key === live.key) {
-      // The lifted row: on the pointer while dragging, then into its slot.
       const y = drag?.lifted ? drag.dy : slotOffset(live.from, live.to);
       Object.assign(out, { y, raise: 3, shadows: drag?.lifted ? t.shadow.lg : undefined, fill: t.c.background, radius: radii.md, ...(drag?.lifted ? {} : { motion: { dur: 0.22, bounce: 0 } }) });
       return out;
@@ -1154,11 +1070,6 @@ function useReorder(node: ViewNode, start: number, keys: (string | number)[], ga
 
 type DrawBoundaryState = { error: Error | null; tree: ViewChild };
 
-/**
- * A tree the host can't draw (a prop shape no component expected) fails inside its own card or
- * panel, with a retry, instead of taking the app's route down. The next tree the view sends
- * draws again.
- */
 class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode }, DrawBoundaryState> {
   state: DrawBoundaryState = { error: null, tree: this.props.tree };
 
@@ -1180,22 +1091,16 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
   }
 }
 
-/** Each edge of the view's room fades in as content runs past it, so a view taller than a card or the panel reads as scrolling, not cut off. */
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
-/** The whole view: the tree, scrolled when taller than its room, with the dispatch context. */
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; mode?: ViewRenderMode }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode }) {
   useEffect(loadIconCatalog, []);
-  // The catalog arriving re-renders every node through the context, past their memo.
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
   const sealed = Boolean(mode?.sealed);
   const still = Boolean(mode?.still);
   const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still }), [dispatch, scope, icons, subscribeCanvas, sealed, still]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
-  // In the panel the view fills its room; elsewhere (a chat card) it is as tall as its content
-  // up to maxHeight, then scrolls.
   const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : { maxH: maxHeight };
-  // A narrow-first view sits in the middle of a wider card or panel.
   const shown = useMemo(() => centreViewContent(tree), [tree]);
   return (
     <RenderCtx.Provider value={ctx}>

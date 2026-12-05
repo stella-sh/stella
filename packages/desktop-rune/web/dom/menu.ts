@@ -8,7 +8,6 @@ const dark = () => {
   return (bg[0]! * 299 + bg[1]! * 587 + bg[2]! * 114) / 1000 < 128;
 };
 
-/** `engine.menu.popup` in a browser tab: a menu drawn in the page at the point or under the anchor, resolving with the pick. */
 export function popupMenu(items: MenuItem[], at: { x?: number; y?: number; anchor?: string }): Promise<string | null> {
   open?.close(null);
   return new Promise((resolve) => {

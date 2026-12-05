@@ -165,7 +165,6 @@ export function ShortcutsTab() {
     [],
   );
 
-  // The shortcuts being replaced mustn't fire while their keys are pressed here.
   useEffect(() => {
     if (!capturingShortcut) return;
     void setShortcutCaptureSuspended(true);
@@ -196,7 +195,6 @@ export function ShortcutsTab() {
           )} />
         {capturingShortcut === action ? (
           <row {...shortcutRecorderProps(recordShortcut, () => setCapturingShortcut(null), {
-            // A lone ⌥ tap is dictation's default on macOS; elsewhere the host turns it into Ctrl+M.
             modifierTap: action === "dictation" && window.desktop?.platform === "darwin" ? "Alt" : undefined,
           })}>
             <Button size="sm" disabled>{t("settings.shortcuts.capturing")}</Button>

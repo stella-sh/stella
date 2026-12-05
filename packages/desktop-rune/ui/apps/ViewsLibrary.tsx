@@ -1,7 +1,3 @@
-// The account's Stella Views in the Apps section, newest first, from the account's view index
-// (owner-store `viewIndex.list`, live): the Apps tab lists the ones that are apps, the Views tab
-// the rest. Opening one runs it in the panel outside its chat; each row moves its view between
-// Apps and Views in one press.
 import { memo, useCallback, useMemo, useState } from "react";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { backendClient } from "@/platform/backend/backend-client";
@@ -24,7 +20,6 @@ const hide = (view: IndexedView) => {
   backendClient.call("viewIndex.remove", { id: view.id }).catch(() => showToast(translateNow("app.apps.viewRemoveFailed")));
 };
 
-/** Add to Apps (a plus in a square, as a phone adds to its home screen) or Remove from Apps. */
 export function useViewKindIcon(isApp: boolean) {
   return useViewIcon(isApp ? "square-minus" : "square-plus") ?? (isApp ? Icons.stella.Minus : Icons.stella.Plus);
 }
@@ -83,7 +78,6 @@ const ViewCard = memo(function ViewCard({
 export function ViewsLibrary({ views }: { views: readonly IndexedView[] }) {
   const s = useAppsSection();
   const t = useT();
-  // Subscribe to icon catalog readiness once for the whole shelf instead of 2x per row.
   const plusFromCatalog = useViewIcon("square-plus");
   const minusFromCatalog = useViewIcon("square-minus");
   const catalogReady = plusFromCatalog !== null;

@@ -16,8 +16,6 @@ import { selfHostDialogs } from "@/global/self-host/self-host-store";
 
 const AuthDialogView = lazyScreen(() => import("../../../auth/AuthDialog"), (module) => module.AuthDialog);
 
-// Mounted only while the user opens "Use an API key" so fresh Starter boot makes zero
-// vault IPCs, while saving still goes through the shared credential store for Settings.
 function SignInApiKeyForm({
   active,
   keyForm,

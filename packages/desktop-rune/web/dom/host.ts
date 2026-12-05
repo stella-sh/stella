@@ -12,16 +12,13 @@ type DomProps = Record<string, unknown> & { className: string; style: Css; ref: 
 const FOCUSABLE = "[tabindex]:not([tabindex='-1']), input:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]";
 const DRAG_THRESHOLD = 3;
 const AT_BOTTOM_PX = 4;
-/** A pinned viewport eases to its grown end by this share of the way each frame, as desktop-ui's chat follow does. */
 const FOLLOW_LERP = 0.12;
-/** A glide to the end starts at most this many viewports above it; a longer trip cuts first (the engine's `GLIDE_REACH`). */
 const GLIDE_REACH = 2;
 
 type Pinnable = HTMLElement & { __runePin?: () => void; __runeUnpin?: () => void; __runeGlideToEnd?: () => void };
 
 let pressKeys = false;
 
-/** Whether the press being handled came from Return or Space (a `click` with `detail` 0), as the native host's `stella.pressedByKeys`; it holds until React DOM has flushed the press's render. */
 export const pressedByKeys = () => pressKeys;
 
 function pressFrom(keys: boolean, press: () => void) {
@@ -49,7 +46,6 @@ function playPresence(el: HTMLElement, p: BoxProps, which: "enter" | "exit"): An
   return el.animate(frames, { duration: (e.dur ?? 0.3) * 1000, easing: springCurve(e.bounce ?? 0), fill: which === "exit" ? "forwards" : "none" });
 }
 
-/** Keeps the element on screen after React removes it, playing its `exit` (Rune keeps exiting nodes until they finish). */
 function playExit(el: HTMLElement, p: BoxProps) {
   if (p.exit === "none" || !el.isConnected || !el.parentNode) return;
   const clone = el.cloneNode(true) as HTMLElement;
@@ -147,11 +143,7 @@ function wireScroll(el: HTMLElement, get: () => BoxProps): () => void {
     programmatic = true;
     el.scrollTop = top;
   };
-  // Content that grows at the end (a sent message, a reply) glides the pinned view down to it, as the
-  // native engine's growth rows do. A resized viewport, a trip over `GLIDE_REACH` viewports, reduced motion,
-  // or content changing above what shows (a conversation swapped in) lands at the end at once.
   let glide = 0;
-  // An asked-for glide (`scroll.to(id, "end", { animate })`) runs before the box's `stickBottom` turns on.
   let asked = false;
   let lastStep: number | null = null;
   let viewH = el.clientHeight;
@@ -336,7 +328,6 @@ type HostState = {
   stopModal: (() => void) | null;
 };
 
-/** Everything a host element shares (host/ELEMENTS.md, "Common props"): layout, paint, states, motion, events, scroll, overlays. */
 export function useHost(p: BoxProps, base: string): Host {
   const stateRef = useRef<HostState | null>(null);
   let st = stateRef.current;
@@ -382,7 +373,6 @@ export function useHost(p: BoxProps, base: string): Host {
     if (p.scrollY) style.overflowY = "auto";
   }
 
-  // Single mount/unmount effect for presence, autoFocus, tooltip cleanup, and active feature teardown.
   useLayoutEffect(() => {
     const node = st.el.current;
     if (!node) return;
@@ -411,8 +401,6 @@ export function useHost(p: BoxProps, base: string): Host {
   const anchorTo = p.anchor?.to;
   const modal = !!p.modal;
 
-  // Consolidated optional feature effect: manages layout, scroll, anchor, and modal independently
-  // so toggling one never tears down another, while keeping hook count tiny on every box/text.
   useLayoutEffect(() => {
     const node = st.el.current;
     if (!node) return;
@@ -422,7 +410,6 @@ export function useHost(p: BoxProps, base: string): Host {
       const onRect = (r: { x: number; y: number; w: number; h: number }) => {
         st.latest.onLayout?.(r);
         if (!st.latest.onSize) return;
-        // The engine reports the size layout gives the element, before its own x/y/scale; the client rect includes them.
         const size = node.style.transform ? { w: node.offsetWidth, h: node.offsetHeight } : { w: r.w, h: r.h };
         if (sized && sized.w === size.w && sized.h === size.h) return;
         sized = size;

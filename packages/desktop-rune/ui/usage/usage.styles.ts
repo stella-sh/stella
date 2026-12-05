@@ -1,9 +1,7 @@
 import { font, fontSize, look, mixOklch, radius, sheet } from "../theme";
 
-/** The usage screen's text: Manrope at -0.02em, line-height 1.5 unless given. */
 const ut = (size: number, weight: number = font.sansWeight, lh = 1.5) => look(size, weight, { lh, em: -0.02, family: "sans" });
 
-/** desktop-ui's usage.css container queries, by the screen's inline size. */
 export type UsageLayout = { narrow: boolean; wide: boolean };
 
 export const usageLayout = (width: number): UsageLayout => ({

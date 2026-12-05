@@ -103,12 +103,6 @@ const optionInUse = (selection: Selection | null): SignInOptionId | null => {
   return "stella";
 };
 
-/**
- * First-run AI card: Stella's own model is in use from the start (signed out
- * it runs on the device trial), so Continue, Skip and closing setup all leave
- * a working AI. Claude, ChatGPT and Gemini plans are optional one-click rows;
- * an API key sits behind a quiet link.
- */
 export function useSignInCard({
   active,
   answered,
@@ -162,8 +156,6 @@ export function useSignInCard({
 
   const inUse = optionInUse(selection);
   const selectedApiKeyProvider = apiKeyProviderOf(selection?.model);
-  // Only query protected vault API keys when the user opens the API key form,
-  // already selected an API-key model, or Stella's managed Starter AI isn't available.
   const shouldInspectApiKeys =
     apiKeysAvailable && (keyFormOpen || inUse === "apikey" || !stellaAvailable);
 
@@ -187,7 +179,6 @@ export function useSignInCard({
       })
       .catch(() => {
         if (cancelled) return;
-        // Preserve selected API-key route when vault check fails rather than overwriting it.
         setApiKeyCheckState("error");
       });
     return () => {

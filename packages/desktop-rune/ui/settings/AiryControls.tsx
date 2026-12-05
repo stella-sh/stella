@@ -12,7 +12,6 @@ export interface AiryWordOption<T extends string> {
   icon?: IconData;
 }
 
-/** A few words picked in place (Reduce motion System / On / Off, the Theme menu's words): the kit Segmented, small. `theme` stretches it across the Theme menu. */
 export function AiryWordPicker<V extends string>({
   value,
   options,
@@ -39,7 +38,6 @@ export function AiryWordPicker<V extends string>({
   );
 }
 
-/** A word with the active dot under it (`.airy-word-picker__option`, `.settings-bar-item`). */
 export function AiryDotItem({
   label,
   active,
@@ -89,7 +87,6 @@ export function AiryDotItem({
   );
 }
 
-/** desktop-ui's `SettingsTabHeader`: the tab's page title; with `cardKey` it is where a search jump to that card lands. */
 export function SettingsTabHeader({ titleKey, cardKey }: { titleKey: string; cardKey?: string }) {
   const t = useT();
   const s = useSettings();

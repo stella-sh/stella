@@ -20,12 +20,10 @@ export const clearPendingSettingsCard = (): void => {
   pendingCardKey = null;
 };
 
-/** The scroll box cards are revealed in (`.settings-panel`) and where it is. */
 export const setSettingsScrollPanel = (next: { id: string; y: number; scrollY: number } | null) => {
   panel = next;
 };
 
-/** Scrolls the pending card's top to the panel's top (`scrollIntoView({block: "start"})`) and pulses it. */
 export const revealPendingSettingsCard = (): boolean => {
   const card = pendingCardKey ? mountedCards.get(pendingCardKey) : null;
   if (!card || !panel || !pendingCardKey) return false;
@@ -49,7 +47,6 @@ const subscribePulse = (l: () => void) => {
   return () => pulseListeners.delete(l);
 };
 
-/** The card key a search jump is pulsing now, for `SettingsCard`'s highlight. */
 export const usePulsingCard = () => useSyncExternalStore(subscribePulse, () => pulse);
 
 export function SettingsCardTitle({ titleKey, labelKey, variant = "section", flush = false }: { titleKey: string; labelKey?: string; variant?: "section" | "row" | "provider"; flush?: boolean }) {
@@ -69,7 +66,6 @@ export function SettingsCardTitle({ titleKey, labelKey, variant = "section", flu
   );
 }
 
-/** Where a card with this title is (window y), as its card reports it. */
 export function noteCardPlace(titleKey: string, cardId: string, y: number) {
   const known = mountedCards.get(titleKey);
   mountedCards.set(titleKey, { cardId, y });

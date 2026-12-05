@@ -1,5 +1,3 @@
-// A view's `<Table>`: columns sized to their content (or `fr` shares of the free width), a sticky
-// header, sorting on sortable columns, striping, and rows that press.
 import { memo, useMemo, useState, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { TABLE_CELL_PAD_X, tableCellText, tableColumnWidths, tableColumns, tableLayout } from "@stella/views/format";
@@ -103,12 +101,9 @@ export function ViewTable({ id, node, paint, onRowPress, renderSlot }: { id: str
     });
   }, [rows, sort]);
 
-  // Short values (numbers, amounts, ranges with units) get the width to sit on one line. Spare width goes to fr
-  // columns or the first text column; when the table is narrow, text columns wrap first, then short values.
   const [room, setRoom] = useState(0);
   const layout = useMemo(() => tableLayout(columns, rows, { head: fontSize.sm, body: fontSize.base }), [columns, rows]);
   const widths = useMemo(() => tableColumnWidths(layout, room), [layout, room]);
-  // Until the table's width is measured (its first frame), growing columns take the spare width as flex items.
   const boxes = useMemo<CellBox[]>(
     () => layout.map((col, c) => (room === 0 && col.grow > 0 ? { basis: col.w, grow: col.grow } : { w: widths[c] })),
     [layout, widths, room],

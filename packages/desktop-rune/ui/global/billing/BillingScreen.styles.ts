@@ -1,6 +1,5 @@
 import { mixOklch, sheet, look, fontSize, font, radius } from "../../theme";
 
-/** desktop-ui's `ch` for the dialog's system face at 13px: the advance of "0". */
 const CH = 8.11;
 
 export const useBillingScreen = sheet((c) => {

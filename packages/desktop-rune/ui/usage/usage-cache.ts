@@ -11,9 +11,7 @@ type CachedUsage = {
   fetchedAt: number;
 };
 
-// @reloadable client cache of local usage pages read from the runtime worker
 const usageCache = new Map<UsageRange, CachedUsage>();
-// @reloadable in-flight IPC requests deduplicated per range
 const inFlightUsage = new Map<UsageRange, Promise<LocalModelUsagePage>>();
 const resetListeners = new Set<() => void>();
 let cacheEpoch = 0;

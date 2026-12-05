@@ -1,6 +1,3 @@
-// "Add to Apps" / "Remove from Apps" for the view open in the viewer, in its More menu: moves the
-// view between the Apps and Views tabs of the Apps section on every device (view-kind.ts). Shown
-// once the view is in the account's view index.
 import { useT } from "@/shared/i18n";
 import { MenuItem } from "../kit";
 import { useViewId } from "../shell/display/canvas-tab/CanvasShareBar";

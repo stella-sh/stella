@@ -22,7 +22,6 @@ export type CatalogModel = {
   maxTokens?: number;
   input?: Model<Api>["input"];
   reasoning?: boolean;
-  /** The levels a run on this model is really sent at (others go to the nearest); unset when unknown. */
   reasoningLevels?: readonly ReasoningEffortLevel[];
   runtimeManaged?: boolean;
   runtimeManagedAuth?: boolean;

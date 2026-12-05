@@ -164,7 +164,6 @@ export function CloudSyncCard() {
             {cloudHomeSummary}
           </text>
           {cloudHomeStatus.issues
-            // Waiting for the person to pick this account is what the Import button says; nothing differs yet.
             .filter((issue) => issue.code !== "import_confirmation_required")
             .slice(0, 4)
             .map((issue, index) => (

@@ -1,8 +1,3 @@
-// Pictures of views for the `view` tool: when an agent saves a view, its host asks for a picture of
-// the first screen (host/views/view-shots.ts), and this draws the view in a hidden window the size of
-// the side panel, with the same renderer, padding, theme and error bar the user's panel has, waits
-// for it to sit still (images in, data loaded, entrances done), captures the window and hands the
-// frame and what it drew back to the host. One picture at a time; the window closes after each.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { VIEW_SHOT_HEIGHT, VIEW_SHOT_PAD, VIEW_SHOT_SETTLE_MAX_MS, VIEW_SHOT_SETTLE_MS, VIEW_SHOT_WIDTH, type ViewShotElement } from "@stella/views/shot";
@@ -12,12 +7,9 @@ import { PreviewProblem } from "../shell/display/preview-states";
 import { ViewRoot } from "./ViewRenderer";
 
 const NOOP = () => undefined;
-/** A picture: nothing in it opens a dialog, takes focus or plays. */
 const STILL = { still: true } as const;
 const OFF_SCREEN: [number, number] = [-20_000, 0];
-/** How long the view may take to draw anything before the picture gives up. */
 const DRAW_TIMEOUT_MS = 5_000;
-/** A screen counts as still once nothing changed for this long. */
 const QUIET_MS = 300;
 const TICK_MS = 50;
 const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
@@ -43,7 +35,6 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
 
   useEffect(() => {
     const theme = { dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const };
-    // A view the user has open keeps its own room; one only this window shows gets the panel's.
     const shownElsewhere = views.isShown?.(job.filePath) ?? false;
     const release = views.subscribe(job.filePath, theme, (next) => {
       latest.current = { snapshot: next, changedAt: Date.now() };
@@ -65,7 +56,6 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
         const elements = await stella.engine.control.elements(windowId).catch(() => []);
         const own = new Set([`${windowId}:frame`, `${windowId}:room`, `${windowId}-root`]);
         const drawn = elements.filter((e) => !e.inert && e.opacity > 0.01 && e.rect[2] >= 1 && e.rect[3] >= 1 && !own.has(e.key ?? ""));
-        // Where the content ends: the lowest thing drawn that isn't one of the window's own full-height boxes.
         const content = drawn.filter((e) => e.rect[3] < VIEW_SHOT_HEIGHT - 1 && (e.text || e.label || (e.fill && !/^#?(?:[0-9a-f]{6}00|transparent)$/iu.test(e.fill)) || (e.role && e.role !== "group")));
         const contentBottom = content.length ? Math.max(...content.map((e) => e.rect[1] + e.rect[3])) : null;
         const shown: ViewShotElement[] = drawn.map((e) => ({ role: e.role, label: e.label, text: e.text, rect: e.rect }));
@@ -96,7 +86,6 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       release();
       if (!finished) finish({ ok: false, error: "Stella's window closed before it drew" });
     };
-    // One window per request: the theme it opened with is the picture's.
   }, [job.id]);
 
   const problem = snapshot?.problem ?? null;

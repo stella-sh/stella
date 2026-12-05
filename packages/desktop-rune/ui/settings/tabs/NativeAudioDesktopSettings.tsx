@@ -126,7 +126,6 @@ export function NativeWakeWordRow({ micEnabled }: { micEnabled: boolean }) {
     void window.desktop?.system?.setWakeWordAction?.(next).catch(() => setWakeWordAction(previous));
   }, [wakeWordAction]);
 
-  // With voice conversations off, a wake word set to start one turns off.
   useEffect(() => {
     if (voiceVisible) return;
     let cancelled = false;
@@ -180,7 +179,6 @@ export function NativeWakeWordRow({ micEnabled }: { micEnabled: boolean }) {
   if (!micEnabled) return null;
 
   const dictates = wakeWordAction === "dictate";
-  // Without live voice there is nothing to choose: the wake word dictates.
   const showActionPicker = wakeWordEnabled && (voiceOffered || !dictates);
   const describeDictate = showActionPicker ? dictates : dictates || !voiceOffered;
   const sendsDescription = t("settings.audio.wakeWord.action.dictateDescription", { phrase: HANDS_FREE_CLOSING_PHRASE });

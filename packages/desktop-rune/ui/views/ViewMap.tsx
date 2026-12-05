@@ -1,7 +1,3 @@
-// A view's `<Map>`: Esri's keyless raster tiles (the light or dark gray Canvas with the theme, labels
-// as a layer over it) drawn as images, with the route as a vector, pins and the user's location on top. Drag pans, the wheel
-// zooms once the map has been pressed (so a page scrolling past it never gets caught), a double
-// press or the buttons zoom too. The same file draws on the web through the DOM host.
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   MAP_ATTRIBUTION,
@@ -30,14 +26,12 @@ import { iconNamed, type Paint } from "./ViewRenderer";
 
 const LABEL = look(fontSize.xs, 500, { lh: 1.3 });
 const RADIUS: Record<string, number> = { sm: radii.sm, md: radii.md, lg: radii.lg, xl: radii.xl, full: radii.full };
-/** A press that moves less than this is a press, not a pan. */
 const TAP_SLOP = 4;
 
 type Fire = (name: string) => ((value?: unknown) => void) | undefined;
 
 type RoutePathList = Array<{ d: string; stroke: string; strokeWidth: number; cap: "round"; opacity?: number }>;
 
-/** Memoized static vector layer so pure pan translates the wrapper `<box>` without re-serializing `paths`. */
 const MapRouteVector = memo(function MapRouteVector({ w, h, paths }: { w: number; h: number; paths: RoutePathList }) {
   return <vector w={w} h={h} viewBox={[w, h]} inert paths={paths} />;
 });
@@ -54,7 +48,6 @@ type PlacedMarker = {
   showLabel: boolean;
 };
 
-/** Memoized marker layer anchored to a pan origin so pure pan moves one wrapper `<box>` instead of every pin. */
 const MapMarkersLayer = memo(function MapMarkersLayer({
   id,
   items,
@@ -101,7 +94,6 @@ const MapMarkersLayer = memo(function MapMarkersLayer({
   );
 });
 
-/** `tiles={false}` (an inline view, which loads nothing from outside): the map's paper with its route and pins, no Esri tiles. */
 export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: string; p: Record<string, unknown>; paint: Paint; fire: Fire; tiles?: boolean }) {
   const t = useTokens();
   const height = typeof p.height === "number" ? p.height : 280;
@@ -110,8 +102,6 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
   const key = cameraKey(p);
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const placedFor = useRef<string | null>(null);
-  // The view's camera props (or what its markers fit) place the map once it has a size, and again
-  // whenever they change; the user's pans and zooms in between stay.
   useEffect(() => {
     if (w <= 0 || h <= 0 || placedFor.current === key) return;
     placedFor.current = key;
@@ -171,7 +161,6 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
       setCamera(panCamera(d.camera, h, dx, dy));
       return;
     }
-    // up
     drag.current = null;
     if (d.moved) settle(panCamera(d.camera, h, dx, dy));
     else press?.(mapLatLngAt(now, w, h, e.x, e.y));
@@ -190,7 +179,6 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
   const accent = t.c.interactive;
   const routeColor = paint(p.routeColor) ?? accent;
   const ring = t.c.background;
-  // Hoist OKLCH theme mixes once per theme instead of per-marker on every pan frame.
   const mapColors = useMemo(
     () => ({
       youHalo: mix(accent, 22, "transparent"),
@@ -214,9 +202,6 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
     return mapTiles({ center: cam.center, zoom: cam.zoom }, w, h, basemap, baseZoom - 1, false);
   }, [cam, withTiles, w, h, basemap]);
 
-  // Pure-pan GPU translation for the route vector & marker layer: at fixed zoom & size, Web Mercator
-  // shifts linearly by (dx, dy) as long as (a) no culled route/marker outside the cached margin can
-  // enter the viewport and (b) no point crosses the ±halfWorld longitude wrap seam. Otherwise re-anchor.
   type RouteCache = {
     zoom: number;
     w: number;
@@ -249,7 +234,6 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
         return { dx, dy, padW: prev.padW, padH: prev.padH, vw: prev.vw, vh: prev.vh, paths: prev.paths };
       }
     }
-    // Check longitude distance to the ±halfWorld wrap seam before enabling pan translation reuse.
     let maxAbsRelX = 0;
     for (let i = 0; i < route.length; i++) {
       const pt = project(route[i]!, cam.zoom);
@@ -259,8 +243,6 @@ export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: s
       const arx = Math.abs(rx);
       if (arx > maxAbsRelX) maxAbsRelX = arx;
     }
-    // Expand the `<vector>` box by (padW, padH) around the viewport so newly revealed route segments
-    // inside the pan window are neither culled by `routePath` nor clipped by the `<vector>` bounds.
     const wantPadW = Math.max(Math.round(w * 0.5), 240);
     const wantPadH = Math.max(Math.round(h * 0.5), 200);
     const safeDx = Math.min(wantPadW - 16, halfWorld - maxAbsRelX - 16);

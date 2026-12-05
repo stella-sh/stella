@@ -1,11 +1,3 @@
-// `globalThis.stella.views` on the web (stella.sh/chat): the desktop's views host
-// (host/views/views-host.ts) for a browser. There is no file to watch here, so the source comes from
-// the conversation: the orchestrator's `view` tool results carry each version whole, and the newest
-// one for a file is the view that runs (an agent's edit arrives as a new result and swaps in, keeping
-// its state). Programs run in PsychoScript's WebAssembly in a worker each (wasm-vm.ts), storage is
-// kept in IndexedDB (storage.ts), and the capabilities are the browser's (capabilities.ts). Data
-// is the newer of the version's own and the account's live data (`@stella/views/live-data`), which
-// a `view({ slug, data })` from anywhere replaces without a new version.
 import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
@@ -24,7 +16,6 @@ import { VIEW_SEND_TRIGGER } from "@stella/contracts/backend/views";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 
 const KEEP_ALIVE_MS = 60_000;
-/** How long an open view waits for its source to arrive with the conversation before it says so. */
 const SOURCE_WAIT_MS = 4_000;
 
 type Entry = {
@@ -33,20 +24,16 @@ type Entry = {
   storage: MovableViewStorage;
   viewId: string | null;
   refs: number;
-  /** How many of the surfaces holding it are on screen: with none, its frames wait (ViewSession.setVisible). */
   shown: number;
   closeTimer: ReturnType<typeof setTimeout> | null;
   waitTimer: ReturnType<typeof setTimeout> | null;
   source: string | null;
   data: string | null;
-  /** The account's live data for this view, while it is watched. */
   live: TimedViewData | null;
   liveOff: (() => void) | null;
-  /** A preview of an older version (its own run beside the live one): the source it runs. */
   preview?: string;
 };
 
-/** The data a view runs with: the newer of its version's and the account's live data. */
 const viewData = (view: ConversationView | undefined, live: TimedViewData | null): TimedViewData | null =>
   newestViewData(view && view.data !== undefined ? { data: view.data, at: view.dataAt ?? view.createdAt } : null, live);
 
@@ -55,13 +42,9 @@ type Message = { toolEvents?: readonly ViewToolEvent[] };
 const asWeb = (theme: ViewTheme): ViewTheme => (theme.platform === "web" ? theme : { ...theme, platform: "web" });
 
 export type WebViewsHostOptions = {
-  /** Narrows the browser's capabilities (a shared view on stella.sh has no Stella to ask or chat to send to). */
   capabilities?: (browser: ViewCapabilities) => ViewCapabilities;
-  /** Fetches a URL the browser can't read itself (CORS) through Stella's backend; absent where there is no account (a shared view). */
   relayFetch?: RelayFetch;
-  /** The signed-in account's Drive, for `stella.keepFile` / `removeFile`. */
   drive?: () => ViewDriveClient | null;
-  /** Whether to keep a warm spare worker after starting a view (false on single-view shared pages). */
   keepSpare?: boolean;
 };
 
@@ -69,18 +52,13 @@ export type WebViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<Vie
 
 export function createWebViewsHost(options: WebViewsHostOptions = {}) {
   const entries = new Map<string, Entry>();
-  /** The newest version of each view the conversations shown so far carry. */
   const known = new Map<string, ConversationView>();
-  /** Each message's views, by its tool events array, so a new message doesn't rescan the others. */
   const scanned = new WeakMap<readonly ViewToolEvent[], Map<string, ConversationView>>();
-  /** Which synced view each file is (`<conversationId>/<slug>`), from the conversation that made it. */
   const identities = new Map<string, string>();
   const sync = new ViewStorageSync(browserSyncedDisk(), (message, detail) => console.warn(`[views] ${message}`, detail));
-  /** Every version of each view the conversations carry, the restores made here, and what's being previewed. */
   const history = new ViewHistory();
   let backend: WebViewsBackend | null = null;
   const liveData = new ViewLiveDataSync((message, detail) => console.warn(`[views] ${message}`, detail));
-  /** Follows the account's live data for an entry's view (named by its synced id). */
   const watchLive = (entry: Entry) => {
     entry.liveOff?.();
     entry.liveOff = null;
@@ -116,10 +94,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     },
     { ...(options.relayFetch ? { relayFetch: options.relayFetch } : {}), ...(options.drive ? { drive: options.drive } : {}) },
   );
-  // A view's `stella.send` names the file it came from (`viewPath`), so the surface showing that view can
-  // react (the Meet Stella guide steps aside). Stamped here, around whichever platform's send runs, while it
-  // dispatches the chat's send event, so platforms that bring their own capabilities need nothing new. A
-  // stack, so a send one view makes while another's is dispatching names its own file.
   const platformSend = browserCaps.send;
   if (platformSend) {
     const sending: string[] = [];
@@ -147,11 +121,9 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     requestAnimationFrame(() => fn(now()));
   };
 
-  /** Swaps the running view's data when the newer of its version's and the live data changed. */
   const applyData = (entry: Entry) => {
     if (entry.preview !== undefined) return;
     const view = known.get(entry.filePath);
-    // Before the source arrives there is nothing to run; the source brings the data along.
     if (!view) return;
     const next = viewData(view, entry.live);
     const data = next === null ? null : JSON.stringify(next.data);
@@ -194,11 +166,9 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       id: viewKey(filePath),
       title: view?.title ?? viewTitle(filePath),
       vm,
-      // The Rune renderer (ui/views/ViewRenderer.tsx) draws every optional feature.
       features: [...VIEW_HOST_FEATURES],
       storage,
       capabilities: caps,
-      // A reply's ```view block only draws and answers presses (@stella/views/call-policy).
       inline: isInlineViewPath(filePath),
       theme: asWeb(theme),
       data: startData?.data ?? null,
@@ -226,13 +196,11 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     if (!entry) return;
     if (entry.waitTimer) clearTimeout(entry.waitTimer);
     entry.liveOff?.();
-    // A recording the view left running stops with it (a platform's own capabilities may have no recorder).
     (capabilityModule as { closeBrowserView?: (viewId: string) => void }).closeBrowserView?.(entry.session.id);
     entry.session.dispose();
     entries.delete(filePath);
   };
 
-  /** An older version, run beside the live view: it starts from the view's saved values and data as they are now, and keeps its changes to itself. */
   const openPreview = (filePath: string, version: ViewVersion, theme: ViewTheme): Entry => {
     const key = viewPreviewKey(filePath, version.id);
     const existing = entries.get(key);
@@ -243,7 +211,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     }
     const live = entries.get(filePath);
     const storage = new MovableViewStorage(previewStorage(live?.storage ?? null));
-    // It runs on the view's data as it is now (the live view's, else the conversation's).
     const data = live?.data != null ? (JSON.parse(live.data) as unknown) : (known.get(filePath)?.data ?? null);
     const session = new ViewSession({ id: viewKey(key), title: version.title, vm, features: [...VIEW_HOST_FEATURES], storage, capabilities: caps, theme: asWeb(theme), data, requestFrame, now });
     session.setVisible(false);
@@ -282,7 +249,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     return Object.assign(release, { setShown });
   };
 
-  /** Makes `versionId` the view's newest version again, as a new version (so it can be undone too), on every device. */
   const restore = async (filePath: string, versionId: string): Promise<{ restored: boolean; shared: boolean; error?: string }> => {
     const target = history.find(filePath, versionId);
     if (!target) return { restored: false, shared: false, error: "That version isn't in this conversation any more." };
@@ -292,7 +258,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     const version = restoredVersion(args);
     history.addPending(version);
     history.setPreview(filePath, null);
-    // Here at once; the conversation brings the same version back (and to every other device).
     const prior = known.get(filePath);
     offer({ filePath, slug: args.slug, title: args.title, source: args.source, createdAt: args.createdAt, by: version.by, ...(prior?.data !== undefined ? { data: prior.data, ...(prior.dataAt !== undefined ? { dataAt: prior.dataAt } : {}) } : {}) });
     try {
@@ -320,7 +285,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
 
   return {
     isViewPath,
-    /** Opens (or shares) the view at `filePath` and calls `listener` with each snapshot; returns the release. */
     subscribe(filePath: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void): ViewRelease {
       return attach(open(filePath, theme), theme, listener, KEEP_ALIVE_MS);
     },
@@ -357,11 +321,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
         e.source = null;
         apply(e);
       }),
-    /**
-     * The signed-in account (`account:<userId>`) and its backend, which views' storage syncs
-     * and restores publish through; a null client while signed out. Each account keeps its own
-     * copy of every view's storage: after a switch, open views move onto the new account's.
-     */
     connectBackend(client: WebViewsBackend | null, account: string | null) {
       backend = client;
       liveData.connect(client && account ? client : null);
@@ -377,7 +336,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       const target = entry.storage.target as { synced?: boolean; account?: string | null };
       return { viewId: entry.viewId, account: target.account ?? null, connected: sync.connected, synced: target.synced ?? true };
     },
-    /** The views a conversation carries (its messages' `view` tool results): the newest of each runs. */
     offerMessages(messages: readonly Message[], conversationId?: string | null) {
       history.offerMessages(messages, conversationId);
       let any = false;
@@ -392,7 +350,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
         for (const view of views.values()) {
           if (!viewOwnedBy(view, conversationId)) continue;
           any = true;
-          // A view in a chat's own folder is named by its path; an older one by the chat that made it.
           const named = viewIdentityFromPath(view.filePath);
           const viewId = named ? syncedViewId(named.conversationId, named.slug) : conversationId ? syncedViewId(conversationId, view.slug ?? viewSlugFromPath(view.filePath)) : null;
           if (viewId) identities.set(view.filePath, viewId);
@@ -401,7 +358,6 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
           if (entry && viewId) bind(entry, viewId);
         }
       }
-      // A view is on its way to the screen: start compiling the WebAssembly now.
       if (any) preloadViews();
     },
   };

@@ -1,14 +1,7 @@
-// One Stella View's program on the web: a PsychoScript live run (WebAssembly, vendor/psychoscript-web)
-// in a worker of its own, so a busy view never stalls the page or another view. The page compiles the
-// module once and hands it to each worker; this side starts the run, pumps it in short slices from the
-// worker's event loop (its timers too), and posts back what the program posts, as the desktop engine's
-// runs do (engine/src/views.rs).
 import { initSync, Program, type LiveRun } from "./vendor/psychoscript-web/psychoscript_web.js";
 import type { FromViewWorker, ToViewWorker } from "./worker-protocol";
 
-/** Longest one `pump` computes before the worker's event loop runs again (messages, timers). */
 const PUMP_SLICE_MS = 8;
-/** Room over the view's heap budget for the compiled program and the VM itself. */
 const MEMORY_HEADROOM = 16 * 1024 * 1024;
 
 const scope = self as unknown as { postMessage(message: FromViewWorker): void; onmessage: ((event: MessageEvent<ToViewWorker>) => void) | null };
@@ -45,7 +38,6 @@ const errorText = (caught: unknown): string => {
 
 type ExitJson = { type: "finished" } | { type: "stopped" } | { type: "failed"; error: { type: string; message: string; line?: number; column?: number } };
 
-/** How the run ended, in the desktop engine's words (engine/src/views.rs `message`). */
 function exitOf(json: string | undefined): FromViewWorker & { t: "exit" } {
   const exit = json ? (JSON.parse(json) as ExitJson) : ({ type: "stopped" } as const);
   if (exit.type !== "failed") return { t: "exit", kind: exit.type };
@@ -69,7 +61,6 @@ function end(exit: FromViewWorker & { t: "exit" }) {
   post(exit);
 }
 
-/** What the program posted since the last slice, in one message. */
 function flush(live: LiveRun) {
   const out = live.takeOutbox();
   if (out === "[]") return;

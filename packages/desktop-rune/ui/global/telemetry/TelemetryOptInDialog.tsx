@@ -5,10 +5,6 @@ import { useT } from "@/shared/i18n";
 import { wakeTelemetryAccountSync } from "@/features/cloud/TelemetryPreferenceBridge";
 import { backendClient } from "@/platform/backend/backend-client";
 
-/**
- * Where optional telemetry needs a yes first (main/observability/telemetry-opt-in.ts), asked while it could go
- * (see main/observability/telemetry-eligibility.ts): from the first start on a new install. Nothing optional is sent until the answer.
- */
 export function TelemetryOptInDialog() {
   const s = useLocalMode();
   const t = useT();
@@ -38,7 +34,6 @@ export function TelemetryOptInDialog() {
     setBusy(true);
     try {
       const result = await window.desktop?.system?.answerTelemetryOptIn?.(allow);
-      // Yes gives back the account's telemetry if it was held off for this question; no turns it off.
       if (result?.restoreAccount) await backendClient.call("preferences.set", { telemetryEnabled: true }).catch(() => undefined);
       if (!allow) wakeTelemetryAccountSync();
       setOpen(false);

@@ -14,11 +14,6 @@ import {
 import { importLocalPiChat } from "@/features/chat/pi/pi-chat-store";
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 
-/**
- * Signing in moves what was done here without an account into the account:
- * the local chat is added to the end of the account's chat and Memory starts
- * syncing. Nothing in the account is replaced.
- */
 export function SignedOutLocalSync({
   signedIn,
   isPrivate,
@@ -41,7 +36,6 @@ export function SignedOutLocalSync({
       const id = await localChat.getOrCreateDefaultConversationId();
       noteSignedOutMoveFrom(id);
       const window_ = await localChat.listMessages({ conversationId: id, maxVisibleMessages: 2 });
-      // Stella's welcome alone is nothing to move: the account's chat has its own.
       const chatEmpty = window_.messages.every((message) =>
         Boolean(parseWelcomeMark((message.payload?.metadata as { welcome?: unknown } | undefined)?.welcome)),
       );
@@ -62,7 +56,6 @@ export function SignedOutLocalSync({
     (target: string) => {
       const from = pendingLocalChatSync();
       if (!from) {
-        // Nothing to copy (the signed-out chat held only its welcome): this account chat is where it went.
         noteSignedOutMoveTo(target);
         return;
       }

@@ -21,11 +21,6 @@ let tokenRequestVersion = 0;
 
 const REFRESH_MARGIN_MS = 60_000;
 
-/**
- * In a browser the token comes from the account's session cookie, so there is none to ask for
- * while the session says no one is signed in (each ask would be a 401). Waits for the first answer
- * about the session, then says whether anyone is signed in.
- */
 const browserSessionSignedIn = async (): Promise<boolean> => {
   const settled = () => {
     const current = getAuthSessionSnapshot();

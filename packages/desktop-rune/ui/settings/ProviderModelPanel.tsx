@@ -55,7 +55,6 @@ const LOCAL_PROVIDER_KEY = "local";
 const DEFAULT_TARGET = "__default__";
 const DEFAULT_LOCAL_BASE_URL = DEFAULT_LOCAL_MODEL_BASE_URL;
 const SEARCH_MODELS_PER_SECTION = 15;
-/** The model's own name in a stored local model id (`<encoded server URL>/<name>` or just `<name>`). */
 const localModelName = (stored: string): string => {
     const slash = stored.indexOf("/");
     return slash > 0 && /^https?%3A/i.test(stored.slice(0, slash)) ? stored.slice(slash + 1) : stored;
@@ -126,9 +125,7 @@ export interface ProviderModelPanelProps {
   focusSection?: { section: string; seq: number } | null;
   extraSections?: readonly ProviderModelExtraSection[];
   sectionOrder?: readonly string[] | null;
-  /** A plain word after Stella's own group label (its tier, e.g. "Starter"). */
   stellaNote?: string | null;
-  /** One quiet line over the first plan section (Claude Code, ChatGPT, Gemini) while nothing is searched. */
   plansLead?: string | null;
   onExtraSectionExpanded?: (sectionKey: string, open: boolean) => void;
   onRefresh?: () => void;
@@ -220,7 +217,6 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
         .map((provider) => provider.id)), [accountProviders]);
     const savesToAccount = isAuthenticated && accountCatalog.size > 0;
     const cancelOAuth = credentials.cancelOAuth;
-    // Another computer's chat lists only the providers that computer is signed in to.
     const linkedProviders = destination?.kind === "device" && destination.linked ? (destination.accountProviders ?? new Set<string>()) : null;
     const shownProviders = useMemo(() => (linkedProviders
         ? [...linkedProviders].filter((provider) => !visibleProviders || visibleProviders.includes(provider))
@@ -347,7 +343,6 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             return next;
         });
     }, []);
-    // A provider's model list is fetched only once its section is open here, never before.
     const showsAnotherComputer = linkedProviders !== null;
     const openProviderKeys = tabs
         .filter((tab) => tab.key !== STELLA_PROVIDER_KEY && (!collapsibleGroups || openSections.has(tab.key)))
@@ -543,9 +538,6 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
     const inlineProviderActions = searchVisible && hideSelectedTitle && hideProviderLabel && tabs.length === 1;
     const renderSearchBar = () => (<row w="full" grow={1} shrink minW={0} opacity={disabled ? 0.45 : undefined}>
         <TextField id={searchInputId} icon={Icons.stella.Search} value={query} onValueChange={setQuery} onEscape={() => {
-            // The field claims Escape, so the popover or dialog around it never sees the key:
-            // a query clears first, then Escape closes the search (where it can be closed) or
-            // the overlay the picker sits in.
             if (onRequestSearchClose) {
                 setQuery("");
                 onRequestSearchClose();
@@ -574,8 +566,6 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                     placeholder: t("settings.modelPicker.apiKeyPlaceholder"),
                 }
                 : undefined);
-        // Another computer's providers (its chat, over the device link) are signed in there: each
-        // listed one is connected, and keys and sign-ins are added or removed on that computer.
         const linked = destination?.kind === "device" && destination.linked === true;
         const localCredential = !linked && (Boolean(apiKey) || Boolean(oauthCred));
         const onAccount = !isStella && !linked && !localCredential && accountConnected.has(tab.key);

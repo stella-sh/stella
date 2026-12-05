@@ -1,7 +1,3 @@
-// The microphone and speech to text for Stella Views in a browser (the web chat and share links): `stella.record()`
-// captures through getUserMedia, resampled to the 16 kHz mono 16-bit PCM every Stella microphone gives, into a WAV
-// the page holds (a blob: URL plays it in <Audio>); `stella.transcribe()` goes through the chat's dictation routes
-// (it needs someone signed in to Stella).
 import { RECORDING, createViewRecorders, wavHeader, type RecordingMic, type RecordingSink } from "@stella/views/recording";
 import { TRANSCRIBE_DOWNLOAD_BYTES, VIEW_FILE_LIMITS, audioSourceOf, base64Size, base64ToBytes, fileContentOf, type ViewDriveClient } from "@stella/views/picked-files";
 import type { ViewCapabilities } from "@stella/views/session";
@@ -11,7 +7,6 @@ const TRANSCRIBE_PER_MINUTE = 20;
 
 type Legacy = { webkitAudioContext?: typeof AudioContext };
 
-/** The browser's microphone as 16 kHz mono s16le chunks. */
 function browserMic(): RecordingMic | null {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
   const Context = globalThis.AudioContext ?? (globalThis as Legacy).webkitAudioContext;
@@ -40,7 +35,6 @@ function browserMic(): RecordingMic | null {
       // ScriptProcessor needs no module file (an AudioWorklet would), and every browser has it.
       node = context.createScriptProcessor(4096, 1, 1);
       const ratio = context.sampleRate / RECORDING.rate;
-      // Samples an output sample still needs from the next block, and where the next output sample starts in them.
       let carry = new Float32Array(0);
       let position = 0;
       node.onaudioprocess = (event) => {
@@ -51,7 +45,6 @@ function browserMic(): RecordingMic | null {
         const count = Math.max(0, Math.floor((samples.length - position) / ratio));
         const out = new Int16Array(count);
         for (let i = 0; i < count; i++) {
-          // Averages the samples each output sample covers (a simple low-pass before taking fewer of them).
           const from = position + i * ratio;
           const a = Math.floor(from);
           const b = Math.min(samples.length, Math.max(a + 1, Math.floor(from + ratio)));
@@ -78,7 +71,6 @@ function browserMic(): RecordingMic | null {
   };
 }
 
-/** A recording kept in the page: a WAV File the view's `$file` handle names, and a blob: URL that plays it. */
 function memorySink(store: BrowserFileStore, viewId: string, urls: (url: string) => string): RecordingSink {
   const parts: Uint8Array[] = [];
   return {
@@ -97,7 +89,6 @@ function memorySink(store: BrowserFileStore, viewId: string, urls: (url: string)
   };
 }
 
-/** 16 kHz mono WAV of what a view handed `transcribe`, decoded by the browser when it isn't one already. */
 async function wavFor(raw: unknown, store: BrowserFileStore, viewId: string, drive: ViewDriveClient | null): Promise<ArrayBuffer> {
   const linked = audioSourceOf(raw);
   const content = linked ? null : fileContentOf(raw, "audio");
@@ -125,7 +116,6 @@ async function wavFor(raw: unknown, store: BrowserFileStore, viewId: string, dri
     const view = new DataView(bytes);
     if (view.getUint16(22, true) === 1 && view.getUint32(24, true) === RECORDING.rate && view.getUint16(34, true) === 16) return bytes;
   }
-  // Anything else the browser can decode (MP3, M4A, WebM, other WAVs), resampled offline.
   const Offline = globalThis.OfflineAudioContext;
   if (!Offline) throw new Error("This browser can't read that audio");
   const decoded = await new Offline(1, 1, 44_100).decodeAudioData(bytes.slice(0)).catch(() => null);
@@ -147,7 +137,6 @@ async function wavFor(raw: unknown, store: BrowserFileStore, viewId: string, dri
 }
 
 export function browserMediaCapabilities(store: BrowserFileStore, drive: () => ViewDriveClient | null = () => null): { capabilities: ViewCapabilities; closeView(viewId: string): void; stopView(viewId: string): void } {
-  // The blob: URLs each view's recordings play from, let go when the view closes.
   const urlsByView = new Map<string, string[]>();
   const recorders = createViewRecorders({
     mic: () => browserMic(),

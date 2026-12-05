@@ -1,9 +1,3 @@
-// The model preferences Stella's pickers read and write. In another computer's chat, the chat's
-// model is that computer's: it comes from its store (`engines.get`) and a pick goes back there
-// (`engines.setExecution`), while everything else a picker holds (images, voice) stays this
-// computer's own. Until that computer has said its model (an older one never does), pickers stay
-// this computer's own. Pickers reload on `stella:local-model-preferences-changed`, which this
-// fires when the chat or the computer's model changes.
 import { useSyncExternalStore } from "react";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { BackendClient } from "@stella/contracts/backend/client";
@@ -12,7 +6,6 @@ import { cloudExecutionFromLocal, localPatchForCloudExecution, sameCloudExecutio
 import { chatComputer, followChatComputer, noteChatComputerSelection, subscribeChatComputer, useChatComputerKnown } from "@/features/execution-placement/chat-computer";
 import { readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
 
-/** What a pick sends to the computer, as its chat model; the rest of a patch stays here. */
 const CHAT_MODEL_KEYS = new Set<keyof LocalModelPreferences>([
   "agentRuntimeEngine",
   "modelOverrides",
@@ -27,7 +20,6 @@ const CHAT_MODEL_KEYS = new Set<keyof LocalModelPreferences>([
   "claudeCodeReasoningEffort",
 ]);
 
-/** Every provider a computer routes to is its own. */
 const EVERY_PROVIDER: ReadonlySet<string> = { has: () => true } as unknown as ReadonlySet<string>;
 
 const system = () => window.desktop?.system;
@@ -39,7 +31,6 @@ export type ModelScope = {
   client: BackendClient | null;
 };
 
-// Account- and computer-scoped cache + persistent mutation lock across popover/panel mounts.
 let scopeGeneration = 0;
 let lastObservedTargetKey = "__local__";
 let lastObservedClient: BackendClient | null = null;
@@ -173,17 +164,14 @@ const withComputerModel = (device: LocalModelPreferences, selection: CloudExecut
   ...localPatchForCloudExecution(device, selection),
 });
 
-/** Follows the open chat: another computer's chat makes the chat model that computer's. */
 export const followModelChat = (conversationId: string | null, label?: string): void => {
   followChatComputer(conversationId, label);
   syncObservedTarget();
 };
 
 export const modelPreferences = {
-  /** Whether picks go to another computer (the open chat is one of its chats, and it said its model). */
   remote: (): boolean => chatComputer() !== null,
 
-  /** The preferences to show. */
   async get(expectedScope?: ModelScope): Promise<LocalModelPreferences | null> {
     const intent = expectedScope ?? captureModelScope();
     if (!isModelScopeCurrent(intent)) return null;
@@ -213,11 +201,9 @@ export const modelPreferences = {
     const device = await system()?.getLocalModelPreferences?.();
     if (!isModelScopeCurrent(intent)) return null;
     if (!device) throw new Error("This computer's model settings didn't load.");
-    // This computer's own keys (images, voice) are saved first, whatever the chat model does.
     const own = Object.fromEntries(Object.entries(patch).filter(([key]) => !CHAT_MODEL_KEYS.has(key as keyof LocalModelPreferences)));
     const saved = Object.keys(own).length > 0 ? ((await system()?.setLocalModelPreferences?.(own)) ?? device) : device;
     if (!isModelScopeCurrent(intent)) return null;
-    // Only a pick of the chat's model or effort goes to the other computer.
     if (Object.keys(patch).length === Object.keys(own).length) {
       const merged = withComputerModel(saved, target.selection);
       writeCachedModelPreferences(merged, intent);
@@ -241,5 +227,4 @@ export const modelPreferences = {
   },
 };
 
-/** Whether this chat is another computer's and that computer has said which model it runs. */
 export const useComputerModelKnown = (conversationId: string | null | undefined): boolean => useChatComputerKnown(conversationId);

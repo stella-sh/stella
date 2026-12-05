@@ -7,7 +7,6 @@ import { textStyle, type Css } from "./style";
 
 type Patch = Record<string, unknown>;
 
-/** A ref's `set(patch)`: props changed outside React, kept over React's own until set again (host/reconciler.ts). */
 function useDirect<P extends object>(props: P, onPatch?: (patch: Patch) => boolean): P {
   const direct = useRef<Patch | null>(null);
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -61,7 +60,6 @@ function textOf(children: ReactNode): string | null {
   return null;
 }
 
-/** `truncate="middle"`: the head ellipsizes, the tail (about a third, from a word boundary when one is near) always shows. */
 function middle(text: string): ReactNode {
   const cut = Math.max(1, Math.floor(text.length * 0.62));
   const boundary = text.slice(cut).search(/[\s._-]/);
@@ -170,11 +168,9 @@ const FIT: Record<string, string> = { cover: "cover", contain: "contain", stretc
 
 const webSrc = (src: string) => (src.startsWith("file://") ? "" : src);
 
-/** Images shown or decoded ahead (`preload`, a source an `<image>` moves to), held so the browser keeps their pixels; the least recently used go first. */
 const decoded = new Map<string, HTMLImageElement>();
 const DECODED_MAX = 48;
 
-/** `src` loaded and decoded off screen: `complete` at once when the browser already has it. */
 function decodedImage(src: string, referrer: ImageProps["referrer"]): HTMLImageElement {
   let img = decoded.get(src);
   if (img) decoded.delete(src);
@@ -194,10 +190,6 @@ function decodedImage(src: string, referrer: ImageProps["referrer"]): HTMLImageE
 
 const ready = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
 
-/**
- * The source the `<img>` shows: `src`, once it has decoded, while the one before stays on screen,
- * as the desktop engine does. A source the browser already holds decoded swaps in the same frame.
- */
 function useShownSrc(src: string, referrer: ImageProps["referrer"]): string {
   const [shown, setShown] = useReducer((_: string, next: string) => next, src);
   useLayoutEffect(() => {
@@ -225,7 +217,6 @@ export function Image(raw: ImageProps) {
   const src = useShownSrc(p.preload ? "" : wanted, p.referrer);
   const onLoad = useRef(p.onLoad);
   onLoad.current = p.onLoad;
-  // Held past this element's unmount, so the same source mounted again (another tab, a remounted view) paints at once without a fetch.
   useLayoutEffect(() => {
     if (src) decodedImage(src, p.referrer);
   }, [src, p.referrer]);
@@ -287,7 +278,6 @@ export function Surface(raw: SurfaceProps) {
     if (kind === "down") {
       const target = e.currentTarget as HTMLElement;
       target.focus({ preventScroll: true });
-      // Moves keep coming while the button is held outside it, as the engine's surfaces do.
       target.setPointerCapture?.(e.pointerId);
     }
     if (kind === "leave" && e.buttons) return;
@@ -311,7 +301,6 @@ export function Surface(raw: SurfaceProps) {
   }));
 }
 
-/** An element whose media plays in a frame (`referrer="none"`): the engine's media commands reach it here. */
 export type FramedMediaHost = HTMLElement & { __runeMedia?: HTMLMediaElement };
 
 /**
@@ -406,8 +395,6 @@ export function List(raw: ListProps) {
       frame = 0;
       const scroller = el.closest(".sy") as HTMLElement | null;
       const view = (scroller ?? document.documentElement).getBoundingClientRect();
-      // Rows stack down the list: find the first one reaching into view, then walk to the last
-      // (a windowed View List has thousands of rows; reading every rect each frame adds up).
       const rows = el.children;
       let lo = 0;
       let hi = rows.length;
@@ -456,7 +443,6 @@ export function Webview(raw: WebviewProps) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const latest = useRef(p);
   latest.current = p;
-  // `html` runs in the canvas host (hosted-html.ts); a new page is a new frame, so nothing of the old one stays.
   const hosted = p.html !== undefined;
   const generation = useRef({ html: p.html, count: 0 });
   if (generation.current.html !== p.html) generation.current = { html: p.html, count: generation.current.count + 1 };
@@ -494,7 +480,6 @@ export function Webview(raw: WebviewProps) {
     style: { background: p.transparent ? "transparent" : undefined, borderRadius: s.borderRadius },
     onLoad: (e: React.SyntheticEvent<HTMLIFrameElement>) => {
       const q = latest.current;
-      // A hosted page has loaded when the host says it has written it (above).
       if (q.html !== undefined || loadedHtml(e.currentTarget) !== undefined) return;
       let url = q.url ?? "about:blank";
       try { url = e.currentTarget.contentWindow?.location.href ?? url; } catch {}
@@ -507,7 +492,6 @@ export function Webview(raw: WebviewProps) {
   })));
 }
 
-/** The main window fills the page; every other window kind has no place in a browser tab and renders nothing. */
 export function Window(p: WindowProps) {
   const isMain = !p.kind || p.kind === "main";
   const latest = useRef(p);

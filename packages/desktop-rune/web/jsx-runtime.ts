@@ -5,7 +5,6 @@ import { Box, Icon, Image, List, Media, Surface, Text, Vector, Webview, Window }
 import { Input } from "./dom/input";
 import { Markdown } from "./dom/markdown";
 
-/** Rune host element names (host/ELEMENTS.md) → their DOM implementations. */
 const HOST: Record<string, ComponentType<any>> = {
   window: Window,
   row: Box("row"),

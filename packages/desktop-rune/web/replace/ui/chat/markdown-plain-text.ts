@@ -1,5 +1,3 @@
-// The web build's ui/chat/markdown-plain-text.ts: uses the shared mdast parser once `<markdown>`
-// has loaded it, with a zero-dependency fallback so chat boot doesn't pull micromark eagerly.
 import { getLoadedMarkdownParser } from "../../../dom/markdown";
 import { markdownInlineText } from "./markdown-inline-text";
 
@@ -52,7 +50,6 @@ function splitTableRow(line: string): string[] {
 function isTableHeader(headerLine: string, sepLine: string | undefined): boolean {
   if (!sepLine || !headerLine.includes("|") || !sepLine.includes("-")) return false;
   if (!TABLE_SEP.test(sepLine)) return false;
-  // Require at least one pipe in separator (or matching single-cell pipe header).
   return sepLine.includes("|") && splitTableRow(headerLine).length === splitTableRow(sepLine).length;
 }
 
@@ -148,10 +145,6 @@ function fallbackPlainText(source: string): string {
   return out;
 }
 
-/**
- * The text a browser's `innerText` gives for chat Markdown as Streamdown draws it: paragraphs
- * apart by a blank line, other blocks by a line break, table cells by tabs, no Markdown syntax.
- */
 export function markdownPlainText(source: string): string {
   const parseMarkdown = getLoadedMarkdownParser();
   if (!parseMarkdown) return fallbackPlainText(source);

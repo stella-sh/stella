@@ -88,7 +88,6 @@ export function SettingsSearchResults({
   const s = useSettings();
   const t = useT();
 
-  // The wake word row shows only while voice conversations are offered (NativeWakeWordRow).
   const realtimeVoice = useRealtimeVoiceOffered();
   const autoUpdate = useAutoUpdateAvailable();
   const highlightRegex = useMemo(() => buildHighlightRegex(expandedMatchTerms(query)), [query]);

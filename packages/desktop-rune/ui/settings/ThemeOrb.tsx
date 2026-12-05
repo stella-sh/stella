@@ -36,7 +36,6 @@ function orbPaint(theme: Theme, isDark: boolean, size: number): OrbPaint {
     return result;
   }
   const palette = buildGradientPalette(colors, dark, ORB_GRADIENT_COLOR);
-  // Pre-reversed paint order with pre-built Radial prop objects so renders allocate nothing.
   const radials: Radial[] = [];
   for (let index = BASE_POSITIONS.length - 1; index >= 0; index--) {
     const pos = BASE_POSITIONS[index]!;
@@ -60,7 +59,6 @@ function orbPaint(theme: Theme, isDark: boolean, size: number): OrbPaint {
   return result;
 }
 
-/** desktop-ui's theme swatch: the theme's background under its gradient blobs, as a circle inset 2px inside its button. */
 export function ThemeOrb({ theme, isDark, size = 20, inset = 3 }: { theme: Theme; isDark: boolean; size?: number; inset?: number }) {
   const paint = useMemo(() => orbPaint(theme, isDark, size), [theme, isDark, size]);
   const abs = useMemo(() => ({ left: inset, top: inset }), [inset]);

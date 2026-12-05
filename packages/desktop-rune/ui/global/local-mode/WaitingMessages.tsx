@@ -9,7 +9,6 @@ import {
   waitsFor,
 } from "@/features/cloud/paused-account";
 
-/** The messages waiting for sign-in that go into this chat. */
 export function WaitingMessages({ conversationId }: { conversationId: string | null }) {
   const s = useLocalMode();
   const t = useT();

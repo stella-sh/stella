@@ -12,14 +12,12 @@ export const hostedPageUrl = (): string => new URL(CANVAS_HOST_FILE, document.ba
 
 const LEADING_PREAMBLE = /^﻿?\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype[^>]*>)?/i;
 
-/** The page with `preload` run before its own scripts, as the desktop engine runs a webview's preload. */
 export function withPreload(html: string, preload: string | undefined): string {
   if (!preload) return html;
   const preamble = LEADING_PREAMBLE.exec(html)?.[0] ?? "";
   return `${preamble}<script>${preload.replace(/<\/(script)/gi, "<\\/$1")}</script>${html.slice(preamble.length)}`;
 }
 
-/** HTML `engine.webview.loadHtml` gave a frame, over its element's own until the element's changes. */
 const loaded = new WeakMap<HTMLIFrameElement, string>();
 
 export function loadHostedHtml(frame: HTMLIFrameElement, html: string) {
@@ -32,10 +30,6 @@ export function loadHostedHtml(frame: HTMLIFrameElement, html: string) {
 export const loadedHtml = (frame: HTMLIFrameElement): string | undefined => loaded.get(frame);
 export const clearLoadedHtml = (frame: HTMLIFrameElement) => loaded.delete(frame);
 
-/**
- * Answers the canvas host's own messages from `frame`: the page when it is ready, `onWritten` once
- * the page is in. Returns whether the message was the host's (and so not the page's).
- */
 export function answerHost(frame: HTMLIFrameElement, data: unknown, page: () => string, onWritten: () => void): boolean {
   const type = canvasHostMessageType(data);
   if (type === "stella:canvas-host-ready") frame.contentWindow?.postMessage({ type: "stella:canvas-html", html: page() }, "*");

@@ -19,7 +19,6 @@ export const REASONING_EFFORT_OPTIONS: readonly ReasoningEffortOption[] = [
   { id: "max", labelKey: "settings.reasoningEffort.max" },
 ];
 
-/** The levels to offer: only those the model really runs at, when they're known. */
 export function listReasoningEffortOptions(
   levels?: readonly ReasoningEffortLevel[],
 ): readonly ReasoningEffortOption[] {
@@ -31,11 +30,6 @@ export function listReasoningEffortOptions(
 const ANTIGRAVITY_PREFIX = "antigravity/";
 const CHATGPT_PREFIX = "chatgpt/";
 
-/**
- * The levels the picked model is really run at, any other level going to the
- * nearest of them (`reasoningEffortRunsAt`): undefined when unknown (every level
- * runs as asked), empty when the model takes no level.
- */
 export function reasoningLevelsForModel(args: {
   engine: "default" | "codex_cli" | "claude_code_local";
   modelId: string;

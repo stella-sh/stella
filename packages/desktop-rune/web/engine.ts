@@ -28,7 +28,6 @@ export function emit(e: EngineEvent) {
 
 const unsupported = (what: string) => Promise.reject(new Error(`${what} is not available in the browser`));
 
-/** The element a command targets: an input's own field, a webview's frame, or the element itself. */
 function target(id: string): HTMLElement | undefined {
   const el = elementOf(id);
   if (!el) return undefined;
@@ -37,7 +36,6 @@ function target(id: string): HTMLElement | undefined {
 }
 
 const fieldOf = (id: string) => target(id) as HTMLInputElement | HTMLTextAreaElement | undefined;
-/** The media element for an id: the element itself, or the one a `referrer="none"` frame holds. */
 const mediaOf = (id: string) => {
   const el = elementOf(id) as FramedMediaHost | undefined;
   return el?.__runeMedia ?? (el as HTMLMediaElement | undefined);
@@ -110,7 +108,6 @@ const requests: Record<string, (a: Record<string, any>) => unknown> = {
   "selection.lookUp": () => false,
 };
 
-/** When the page last took a key, pointer, wheel or touch (`performance.now()`), as the engine's `input.last`. */
 let lastInput: number | null = null;
 if (typeof window !== "undefined") {
   for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) {
@@ -244,8 +241,6 @@ export const webEngine: Engine = {
     }
     meta.content = color;
   },
-  // The page's loops are CSS animations, which play under the browser's reduced motion already;
-  // only its transitions stop (dom/sheet.ts).
   reduceMotion: async () => {},
   colorMotion: async (dur) => {
     const root = document.documentElement;
@@ -262,7 +257,6 @@ export const webEngine: Engine = {
     to: async (id, y, o = {}) => {
       const el = scrollerOf(id);
       if (!el) return;
-      // A pinned viewport's animated trip to the end glides as content growing under it does, so the two never fight.
       if (y === "end" && o.animate && o.x === undefined && el.__runeGlideToEnd) return el.__runeGlideToEnd();
       const top = y === "end" ? el.scrollHeight : y;
       if (y === "end") el.__runePin?.();
@@ -278,7 +272,6 @@ export const webEngine: Engine = {
       const el = scrollerOf(id);
       if (el) el.scrollTo({ top: el.scrollTop, behavior: "instant" });
     },
-    // The phone's (Mobile Rune): a browser's list follows its end as it does.
     follow: async () => {},
     toKey: async (id, key, at = 0) => {
       const el = scrollerOf(id);
@@ -347,7 +340,6 @@ export const webEngine: Engine = {
     const ensure = () => (loading ??= import("./views/wasm-vm").then((m) => (loaded = m.createEngineViews(emit))));
     return {
       start: async (o: Parameters<ReturnType<typeof createEngineViews>["start"]>[0]) => (await ensure()).start(o),
-      // The WASM VM keeps no runtimes by key: hosts send whole programs (the desktop engine's `views.prelude`).
       prelude: async (_o: { key: string; text: string; probe?: string; cacheDir?: string }): Promise<null> => Promise.reject(new Error("unknown command views.prelude")),
       deliver: (id: string, messages: unknown[]) => loaded?.deliver(id, messages),
       stop: (id: string) => loaded?.stop(id),
@@ -374,7 +366,6 @@ export const webEngine: Engine = {
     reload: async (id) => {
       const f = frameOf(id);
       if (!f) return;
-      // A hosted page (dom/hosted-html.ts) is another origin: load the host again, which asks for the page again.
       try {
         f.contentWindow?.location.reload();
       } catch {
@@ -388,7 +379,6 @@ export const webEngine: Engine = {
     blur: async (id) => { frameOf(id)?.blur(); },
     zoom: async () => {},
     colorScheme: async () => {},
-    // The browser keeps page data itself.
     dataDir: async () => {},
     url: async (id) => {
       const f = frameOf(id);
@@ -419,7 +409,6 @@ function screenDisplay() {
 let selectionTimer: ReturnType<typeof setTimeout> | null = null;
 let hadSelection = false;
 
-/** `selection` events: once a selection settles (pointer or keys released), or when it clears. */
 export function startSelectionEvents() {
   const settle = () => {
     if (selectionTimer) clearTimeout(selectionTimer);

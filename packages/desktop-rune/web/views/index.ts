@@ -1,6 +1,3 @@
-// `stella.views` on the web, installed at start (web/entry.ts) so the UI draws views here as it does
-// on the desktop. The host itself (the session, the TSX compiler, the WebAssembly) loads on first
-// use: when a conversation carries a view, or a surface opens one.
 import type { ViewCanvasListener, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_TOOL, type ViewToolEvent } from "@stella/views/conversation";
@@ -17,7 +14,6 @@ let loading: Promise<WebViewsHost> | null = null;
 
 const load = (): Promise<WebViewsHost> => {
   if (!loading) {
-    // Overlap WASM fetch + compile and worker startup with downloading the views-host bundle.
     void import("./wasm-vm").then((m) => m.preloadViews(), () => undefined);
     loading = import("./views-host").then(
       (m) => {
@@ -34,7 +30,6 @@ const load = (): Promise<WebViewsHost> => {
   return loading;
 };
 
-// Whether a turn ran the `view` tool (the source itself may be in the call rather than the result).
 const carriesView = (messages: readonly Message[]) =>
   messages.some((m) => m.toolEvents?.some((e) => e.type === "tool_result" && (e.payload as { toolName?: unknown } | undefined)?.toolName === VIEW_TOOL));
 
@@ -42,17 +37,12 @@ const pending = new Map<string | null, readonly Message[]>();
 let pendingFlush = false;
 let backend: WebViewsBackend | null = null;
 
-/**
- * A view's fetch that the browser couldn't read (the site sends no CORS headers), relayed through
- * Stella's backend (owner-store `views.fetch`), which reaches public sites only, as the desktop's does.
- */
 const relayFetch: RelayFetch = async (request) => {
   if (!backend || !account) throw new Error("fetching a site that doesn't allow web pages needs you signed in to Stella");
   const { backendClient } = await import("@/platform/backend/backend-client");
   return await backendClient.call("views.fetch", request, { timeoutMs: 45_000 });
 };
 
-/** Drive calls for `stella.keepFile` / `removeFile`, through the chat's backend client (loaded on first use). */
 const drive = {
   call: async (name: string, args: unknown) => {
     const { backendClient } = await import("@/platform/backend/backend-client");
@@ -60,10 +50,8 @@ const drive = {
   },
 } as unknown as ViewDriveClient;
 
-/** Not told yet: undefined. */
 let account: string | null | undefined;
 
-/** Calls `fn` with the host once it has loaded; the release stops it (or what it returned). */
 const whenLoaded = (fn: (h: WebViewsHost) => () => void): (() => void) => {
   if (host) return fn(host);
   let release: (() => void) | null = null;
@@ -80,7 +68,6 @@ const whenLoaded = (fn: (h: WebViewsHost) => () => void): (() => void) => {
   };
 };
 
-/** A view hold taken once the host loads, which remembers whether its surface is shown until then. */
 const holdWhenLoaded = (fn: (h: WebViewsHost) => ViewRelease): ViewRelease => {
   if (host) return fn(host);
   let release: ViewRelease | null = null;
@@ -134,7 +121,6 @@ export const webViews = {
   history: (filePath: string): readonly ViewVersion[] => host?.history(filePath) ?? [],
   previewing: (filePath: string): ViewVersion | null => host?.previewing(filePath) ?? null,
   setPreview: (filePath: string, versionId: string | null) => host?.setPreview(filePath, versionId),
-  /** Calls `listener` with each file whose history or preview changed, and with "*" once the host loads (any view's may have). */
   onHistory: (listener: (filePath: string) => void): (() => void) =>
     whenLoaded((h) => {
       const off = h.onHistory(listener);
@@ -147,19 +133,15 @@ export const webViews = {
   subscribeCanvas: (filePath: string, canvasId: number, listener: ViewCanvasListener): (() => void) =>
     host ? host.subscribeCanvas(filePath, canvasId, listener) : whenLoaded((h) => h.subscribeCanvas(filePath, canvasId, listener)),
   syncState: (filePath: string) => host?.syncState(filePath) ?? null,
-  /** The signed-in account (`account:<userId>`) and its backend, which views' storage syncs and restores publish through. */
   connectBackend(client: WebViewsBackend | null, signedIn?: string | null) {
     backend = client;
     account = signedIn ?? null;
     host?.connectBackend(client, account);
   },
-  /** The views a conversation carries (its messages' `view` tool results): the newest of each runs. */
   offerMessages(messages: readonly Message[], conversationId?: string | null) {
     if (host) return host.offerMessages(messages, conversationId);
     const key = conversationId ?? null;
     if (!pending.has(key) && !carriesView(messages)) return;
-    // A chat's offer is its whole message list, so its newest replaces the last; offers with no chat
-    // (the Apps list, Meet Stella, a reply's inline views) each carry their own views, so they add up.
     pending.set(key, key === null ? [...(pending.get(key) ?? []), ...messages] : messages);
     if (pendingFlush) return;
     pendingFlush = true;

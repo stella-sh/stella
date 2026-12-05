@@ -9,7 +9,6 @@ type ParseMarkdownFn = (src: string) => unknown;
 let loadedParser: ParseMarkdownFn | null = null;
 let parserPromise: Promise<ParseMarkdownFn> | null = null;
 
-/** Returns the mdast parser once loaded by the first `<markdown>` mount (or `null` before that). */
 export const getLoadedMarkdownParser = (): ParseMarkdownFn | null => loadedParser;
 
 export function loadMarkdownParser(): Promise<ParseMarkdownFn> {
@@ -80,7 +79,6 @@ function linkStyleFor(href: string, styles: LinkStyle[] | undefined): LinkStyle 
   return styles?.find((l) => href.startsWith(l.prefix));
 }
 
-/** `:name:` shortcodes the page has a picture for, drawn 1.2 em tall on the baseline as the engine's Markdown draws them; the rest stay text. */
 function withEmotes(text: string, emotes: Record<string, string>, key: number): ReactNode {
   if (!text.includes(":")) return text;
   const out: ReactNode[] = [];
@@ -161,11 +159,8 @@ function inline(n: Md, c: Ctx, key: number): ReactNode {
       }, inlines(n.children, c));
     }
     case "image": {
-      // As the engine: a `<markdown>` given no `images` loads none (a View's Markdown, an inline view's
-      // above all), and shows the alt text where the picture would be.
       if (!p.images) return createElement("span", { key, role: "img", "aria-label": n.alt || "Image" }, n.alt ?? "");
       const src = p.images[n.url ?? ""] ?? n.url ?? "";
-      // Its own line with the image margins, as the engine lifts it and Streamdown's `.markdown img` blocks it.
       return createElement("img", {
         key, src, alt: n.alt ?? "", loading: "lazy",
         style: { ...margin(c.s.imageMargin, [16, 16]), maxWidth: "100%", height: "auto", borderRadius: px(p.imageRadius ?? 0), display: "block", cursor: p.onImage ? "pointer" : undefined },
@@ -242,7 +237,6 @@ function codeBlock(n: Md, c: Ctx, key: number): ReactNode {
 
 type LineNumbers = { font?: Font; color?: string; width?: number; gap?: number };
 
-/** `cardBorder`: inside a frame, the engine's code card keeps its 1px `codeBlockBorder`, as Streamdown's code body does. */
 function codeBody(s: Style, source: string, padY: number, cardBorder: string | undefined): ReactNode {
   const code = { family: "mono", ...(s.codeBlockFont as Font) };
   const pre = createElement("pre", {
@@ -339,7 +333,6 @@ function table(n: Md, c: Ctx, key: number): ReactNode {
 }
 
 function blocks(nodes: Md[] | undefined, c: Ctx, nested = false): ReactNode[] {
-  // Streamdown's items set `[&>p]:inline`, so an item's paragraphs run on one line with the space their whitespace renders.
   return (nodes ?? []).map((n, i, all) => nested && n.type === "paragraph" && all[i - 1]?.type === "paragraph"
     ? createElement(Fragment, { key: i }, " ", block(n, c, i, nested))
     : block(n, c, i, nested));
@@ -389,7 +382,6 @@ function block(n: Md, c: Ctx, key: number, nested: boolean): ReactNode {
   }
 }
 
-/** `<markdown>`: the same mdast as the engine's rune-kit Markdown, drawn as DOM with the `mdStyle` look. */
 export function Markdown(p: MarkdownProps) {
   const h = useHost(p, "rmd");
   const s = (p.mdStyle ?? {}) as Style;
@@ -416,7 +408,6 @@ export function Markdown(p: MarkdownProps) {
   const st = h.props.style;
   Object.assign(st, fontCss((s.body ?? s.bodyFont) as Font));
   st.color = s.text;
-  // `selectionStyle: "chromium"` leaves the browser's own `::selection`, as Streamdown's page does.
   const native = s.selectionStyle === "chromium";
   if (p.selectable) h.props.className += " sel";
   if (s.selection && !native) {

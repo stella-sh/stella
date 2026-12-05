@@ -200,10 +200,8 @@ function MacPermissionSettings() {
 
   const [resettingPermission, setResettingPermission] =
     useState<PermissionKind | null>(null);
-  // The reset waiting on its confirmation; kept (closed) after Cancel so the dialog's words don't blank while it fades.
   const [pendingReset, setPendingReset] = useState<{ kind: PermissionKind; open: boolean } | null>(null);
 
-  // Runs only from the confirmation. Resetting Accessibility quits Stella (main quits once macOS has forgotten it).
   const handlePermissionReset = useCallback(
     async (kind: PermissionKind) => {
       const reset = window.desktop?.system.resetPermission;

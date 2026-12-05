@@ -134,10 +134,6 @@ subscribeBackendAccount(() => {
   lastLocalModelRediscoveryAt = 0;
 });
 
-/**
- * Asks this computer's runtime to look again for local model servers (Ollama, LM Studio…), so a
- * server started or a model pulled since shows in Models; what it finds arrives as a catalog update.
- */
 export const rediscoverLocalModels = (options?: { force?: boolean }): void => {
   if (typeof window === "undefined" || isWebsiteHost()) return;
   const now = steadyNow();
@@ -161,15 +157,9 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** Asking again for a provider's list sooner than this reads the runtime's saved list anyway. */
 const PROVIDER_LIST_ASK_COOLDOWN_MS = 60_000;
 const providerListAskedAt = new Map<string, number>();
 
-/**
- * Fetches the model lists of the providers whose sections the user opened in a model picker.
- * Nothing else fetches a provider's list: until then the catalog is the bundled one plus the lists
- * fetched before. `force` is the picker's refresh button.
- */
 export const loadProviderModelLists = async (
   providers: readonly string[],
   options?: { force?: boolean },
@@ -294,8 +284,6 @@ export function useModelCatalog(options?: { includeGroups?: boolean }) {
   }, [accountProviders, sessionCacheScope]);
   const accountQuery = useResourceStore(accountModelsStore, accountModelsKey);
 
-  // In another computer's chat, the models are that computer's: the providers it is signed in to
-  // and their models, never this computer's or Stella's (it runs no Stella models signed out).
   const onComputer = useChatComputerLabel() !== null;
   const computer = useChatComputerModels();
 

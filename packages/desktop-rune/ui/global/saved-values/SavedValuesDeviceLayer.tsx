@@ -54,10 +54,6 @@ export const SavedValuesDeviceLayer = () => {
   const [failed, setFailed] = useState(false);
 
   const request = status?.standing === "member" ? status.requests.find((entry) => !dismissed.has(entry.joinId)) : undefined;
-  // This device asking to join. It asks only when something here first needs
-  // a saved value (or the user asks from Saved logins), and the card shows
-  // from that moment, so both screens follow the same request. Skipping keeps
-  // it off the list until it asks again from Saved logins.
   const waiting = status?.standing === "waiting" ? status.waiting : undefined;
   const asking =
     !!waiting &&

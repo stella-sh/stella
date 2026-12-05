@@ -7,7 +7,6 @@ import { useSettings } from "./settings.styles";
 type TabContent = { account: boolean; place: (id: string, y: number | null) => void; last: string | null };
 const TabContentCtx = createContext<TabContent | null>(null);
 
-/** `.settings-tab-content`: the 640-wide column of cards; every card but the last ends in a hairline. */
 export function SettingsTabContent({ account = false, children, ...style }: Style & { account?: boolean; children?: ReactNode }) {
   const s = useSettings();
   const places = useRef(new Map<string, number>());
@@ -28,7 +27,6 @@ export function SettingsTabContent({ account = false, children, ...style }: Styl
   );
 }
 
-/** A non-card item of a tab's column that still makes the card above it not the last. */
 export function SettingsTabItem({ children, ...style }: Style & { children?: ReactNode }) {
   const tab = useContext(TabContentCtx);
   const id = useId();
@@ -57,7 +55,6 @@ function flatten(children: ReactNode): ReactNode[] {
   return out;
 }
 
-/** `.settings-card`: lays its rows out as CSS does (`:first-of-type` 2pt top, `:last-child` no bottom; a description ending the card loses its bottom margin). */
 export function SettingsCard({ children, ...style }: Style & { children?: ReactNode; "data-testid"?: string }) {
   const s = useSettings();
   const t = useTokens();
@@ -129,8 +126,6 @@ export function SettingsCard({ children, ...style }: Style & { children?: ReactN
     const last = i === lastIndex ? { mb: 0 } : null;
     return collapsed || last ? cloneElement(child as ReactElement<Style>, { ...collapsed, ...last }) : child;
   });
-  // `laid` is an array (children flattened through fragments), so each element needs a key; a keyless
-  // child keeps its position as one, as React gives children passed directly.
   const keyed = laid.map((el, i) => (isValidElement(el) && el.key == null ? cloneElement(el, { key: keyOf(kids[i], i) }) : el));
   const isLast = tab ? tab.last === cardId : false;
   const divider = tab && !isLast ? { pb: 24 + 1, border: mixOklch(t.c.foreground, 7, "transparent"), borderSides: [0, 0, 1, 0] as [number, number, number, number] } : tab ? { pb: 0 } : null;
@@ -154,7 +149,6 @@ export function SettingsCard({ children, ...style }: Style & { children?: ReactN
   );
 }
 
-/** desktop-ui's `settings-search-target-pulse`, as its own element: a `motion` on the card would also spring its subtree's layout. */
 export function SearchTargetGlow({ lit, fill, ring, spread }: { lit: boolean; fill: string; ring: string; spread: number }) {
   return (
     <box
@@ -169,7 +163,6 @@ export function SearchTargetGlow({ lit, fill, ring, spread }: { lit: boolean; fi
   );
 }
 
-/** `.settings-card-header`: the title row (title loses its bottom margin) with a control at the end. */
 export function SettingsCardHeader({ children, ...style }: Style & { children?: ReactNode }) {
   const s = useSettings();
   const card = useContext(CardCtx);
@@ -184,12 +177,10 @@ export function SettingsCardHeader({ children, ...style }: Style & { children?: 
 type RowSlotHost = { index: number; slots: ReadonlyMap<string, RowSlot>; hostRow: (index: number, rowId: string, y: number | null) => void };
 const RowSlotCtx = createContext<RowSlotHost | null>(null);
 
-/** A component child that may render `SettingsRow`s (or nothing); the rows it mounts take their slots in layout order. */
 const isRowHost = (el: ReactElement) =>
   typeof el.type !== "string" && el.type !== Fragment && el.type !== SettingsCardTitle && el.type !== SettingsCardHeader && el.type !== SettingsCardDesc && el.type !== SettingsCard && el.type !== SettingsTabItem;
 const keyOf = (child: ReactNode, i: number) => (isValidElement(child) && child.key != null ? child.key : `row-host-${i}`);
 
-/** `.settings-row`: info on the left, control on the right (`--stacked`: one above the other); its card decides edge padding. */
 export function SettingsRow({ children, stacked = false, first: firstProp, divided: dividedProp, last: lastProp, ...style }: Style & RowSlot & { stacked?: boolean; children?: ReactNode }) {
   const s = useSettings();
   const host = useContext(RowSlotCtx);
@@ -220,7 +211,6 @@ export function SettingsRow({ children, stacked = false, first: firstProp, divid
   );
 }
 
-/** `.settings-card-desc`, `--error` in the destructive colour. */
 export function SettingsCardDesc({ error = false, children, ...style }: Style & { error?: boolean; children?: ReactNode }) {
   const s = useSettings();
   return (
@@ -230,7 +220,6 @@ export function SettingsCardDesc({ error = false, children, ...style }: Style & 
   );
 }
 
-/** A Select in a settings row control: the kit Select, small and as wide as its choice (120–240). */
 export function SettingsSelect<V extends string = string>({ id, value, onValueChange, options, disabled, placeholder, "aria-label": aria }: SettingsSelectProps<V>) {
   const auto = useId();
   const [open, setOpen] = useState(false);

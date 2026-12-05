@@ -25,8 +25,6 @@ const remaining = (expiresAt: number, now: number) => {
 
 const qrFor = (url: string) => qrSvgDataUrl(url, { width: 400, margin: 1, errorCorrection: "L", dark: fixed.black, light: fixed.white });
 
-/** This computer's one-time code: a QR code for a phone, a short code to type on another computer,
- *  and the full code for when there's no internet. */
 export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
   const s = useSelfHost();
   const d = useDevicesStyles();
@@ -37,7 +35,6 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const [offline, setOffline] = useState(false);
   const live = useRef(true);
-  /** This dialog's codes: once it closes, its late replies can't replace or withdraw a newer dialog's. */
   const owner = useRef<number | undefined>(undefined);
 
   const start = useCallback(async () => {
@@ -47,7 +44,6 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
     setOffline(false);
     try {
       const short = await api.createShortCode(owner.current).catch(() => null);
-      // Closed while the short code was on its way: no new code for a dialog nobody sees.
       if (!live.current) return;
       const pairing = short ?? (await api.createPairing(owner.current));
       const qr = qrFor(pairing.url);
@@ -64,12 +60,10 @@ export function PairDeviceDialog({ onClose }: { onClose: () => void }) {
     const api = p2p();
     owner.current = api?.pairingOwner?.();
     void start();
-    // Redeemed: the device still has to save this computer and connect before it is connected.
     const offAccepted = api?.onAccepted?.((device) =>
       setState((current) => (current.kind === "paired" ? current : { kind: "accepted", name: device.name })),
     );
     const offPaired = api?.onPaired((device) => setState({ kind: "paired", name: device.name }));
-    // A wrong guess spends a short code; the same pairing gets a new one.
     const offShort = api?.onShortCodeEnded((reason) => {
       if (reason !== "failed" || !live.current) return;
       void api

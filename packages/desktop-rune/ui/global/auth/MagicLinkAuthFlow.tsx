@@ -24,7 +24,6 @@ type MagicLinkAuthFlowProps = {
   resendLabel?: string;
   skipLabel?: string;
   onSkip?: () => void;
-  /** The caller's layout for each part. */
   styles?: Partial<Record<"root" | "form" | "extras" | "extrasOpen" | "extrasInner" | "sent" | "openInbox" | "error" | "skip", Style>>;
 };
 

@@ -42,8 +42,6 @@ const views = createWebViewsHost({
 (globalThis as Record<string, unknown>).stella = {
   now: () => performance.timeOrigin + performance.now(),
   command: () => {},
-  // The page's own engine: views' media players read, play and seek their elements through it, and
-  // full screen is the browser's.
   engine: webEngine,
   on: onEngineEvent,
   windowPortal: () => null,
@@ -68,7 +66,6 @@ if (!payload) {
 } else {
   if (payload.source.includes("Markdown")) void loadMarkdownParser();
   const slug = /^\/c\/([^/]+)/u.exec(location.pathname)?.[1] ?? "view";
-  // Its own file per link, so each shared view keeps its own storage in this browser.
   const filePath = `shared/${slug}.view.tsx`;
   views.offerMessages([
     {

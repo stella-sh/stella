@@ -7,7 +7,6 @@ import { useAppsSection } from "../global/shared/apps-section.styles";
 import { useTopInset } from "../shell/top-inset";
 import { BUILT_IN_APPS } from "./built-in-apps";
 
-/** Apps' first group: the apps that come with Stella. */
 export function BuiltInApps() {
   const t = useT();
   const s = useAppsSection();

@@ -1,10 +1,3 @@
-// A Stella View drawn inside a reply's bubble (a ```view block, chat/inline-views.ts): no card, no
-// header, no toolbar, just the view at its content's height, on the bubble's own background, its
-// text matching the bubble's. The views host runs it like any view (host/views/views-host.ts, and
-// web/views on the web): the reply's source is offered to it the way the Apps list offers an
-// indexed view, under a path no file is at, so it runs that source.
-// While the block is still streaming in, a quiet placeholder holds its place; a view that can't
-// compile or render leaves one muted line with a retry, and the rest of the reply stays as it is.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewChild } from "@stella/views/protocol";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
@@ -17,19 +10,13 @@ import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
 import { useViewFront } from "./view-front";
 
-/** How tall an inline view grows before it scrolls inside the bubble. */
 const INLINE_MAX_H = 480;
-/** The placeholder's height: about a compact widget's, so the bubble barely moves when it lands. */
 const PENDING_H = 96;
-/** An open fence that stops growing for this long isn't streaming any more: the reply ended inside it. */
 const STALLED_MS = 15_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
-/** How many inline views' last trees the chat keeps, to draw one at once when it scrolls back in. */
 const LAST_TREES_MAX = 64;
-/** An inline view loads nothing from outside its own tree (@stella/views/call-policy). */
 const SEALED = { sealed: true } as const;
 
-/** Each inline view's last drawn tree: a row the chat let go draws it again while its run restarts. */
 const lastTrees = new Map<string, ViewChild>();
 function rememberTree(filePath: string, tree: ViewChild): void {
   lastTrees.delete(filePath);
@@ -37,7 +24,6 @@ function rememberTree(filePath: string, tree: ViewChild): void {
   if (lastTrees.size > LAST_TREES_MAX) lastTrees.delete(lastTrees.keys().next().value!);
 }
 
-/** One inline view of a reply, live. `messageKey` and `index` name its run. */
 export const InlineView = memo(function InlineView({ messageKey, index, title, source }: { messageKey: string; index: number; title: string; source: string }) {
   const t = useT();
   const filePath = useMemo(() => inlineViewPath(messageKey, index, title), [messageKey, index, title]);
@@ -49,8 +35,6 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
-  // The source goes to the host before the run starts (this effect runs before the subscribe below;
-  // a parent's would run after it, and the web host then finds no source), and again only when it changes.
   useEffect(() => {
     const at = Date.now();
     views.offerMessages(
@@ -66,8 +50,6 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
   const bubbleText = useChatTextColor(tk.c.chatAssistantBubbleText);
   const bodyText = useMemo<ViewBodyText>(() => ({ ...surface.text, features: BUBBLE_FEATURES, color: bubbleText }), [surface.text, bubbleText]);
 
-  // Out of sight (scrolled away, under the expanded viewer, in a hidden tab), its frames wait.
-  // An inline view that mounts already offscreen defers starting its VM until it enters view once.
   const inViewport = useChatRowVisible();
   const shown = useRetainedSurfaceActive() && !useSurfaceCovered() && inViewport;
   const [activated, setActivated] = useState(() => shown || views.snapshot(filePath) !== null);
@@ -132,7 +114,6 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
   );
 }
 
-/** Holds an inline view's place while it streams in or starts: a few soft bars, breathing. */
 export function InlineViewPending() {
   const tk = useTokens();
   const bar = mix(tk.c.chatAssistantBubbleText, 7, tk.c.chatAssistantBubbleFillTop);
@@ -146,7 +127,6 @@ export function InlineViewPending() {
   );
 }
 
-/** A block the reply opened and never closed: the placeholder while it grows, a note once it has stopped. */
 export function InlineViewStreaming({ source }: { source: string }) {
   const t = useT();
   const [stalled, setStalled] = useState(false);

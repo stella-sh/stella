@@ -1,6 +1,5 @@
 import { font, fontSize, look, sheet } from "../theme";
 
-/** The Apps shelf's text: headings, status lines and card labels. */
 export const useAppsText = sheet((c) => ({
   heading: { ...look(fontSize.sm, 500), color: c.textWeak },
   status: { ...look(fontSize.sm, font.sansWeight), color: c.textWeak },

@@ -92,8 +92,6 @@ export const planIncludesLines = (plan: BillingPlan, t: Translate): string[] => 
   if (plan === "free") {
     return [t("billing.v3.includes.voice"), t("billing.v3.includes.byok")];
   }
-  // Everything on a paid plan draws on its one budget, so the lines name no
-  // per-feature allowance; Pro and Max are multiples of Plus's whole budget.
   const included = [
     t("billing.v3.includes.models"),
     t("billing.v3.includes.liveVoice"),
@@ -130,7 +128,6 @@ function svgPaint(color: string): string {
   return `fill="#${m[1]}" fill-opacity="${m[2] ? (parseInt(m[2], 16) / 255).toFixed(3) : "1"}"`;
 }
 
-/** desktop-ui's held-reservation fill: `repeating-linear-gradient(-45deg, fg 40% 0 band, fg 16% band 2·band)`. */
 function HeldStripes({ band, size }: { band: number; size: number }) {
   const t = useTokens();
   const strong = mixOklch(t.c.foreground, 40, "transparent");
@@ -363,7 +360,6 @@ function UsageSection({
   const out = oneTime ? null : outLimitCopy(status, t);
   const resumesAt = out?.resetsAt ?? null;
   const offerConnect = oneTime && connectPlanOfferEnabled();
-  // Free's allowance is one per computer, and another account already used this one's.
   const onOtherAccount = oneTime && status.usageLimit?.cause === "computer";
   const rollingLabel = t("billing.v3.usage.rolling", { hours: def.budget.rollingWindowHours });
 

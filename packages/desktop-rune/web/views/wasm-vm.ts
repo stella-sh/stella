@@ -1,19 +1,12 @@
-// Stella Views' VM on the web: each run is a PsychoScript live run in a worker of its own
-// (view-worker.ts). The WebAssembly is fetched and compiled once, on first use, and every worker
-// instantiates that module; one worker is kept warm, so a view's first run and an agent's edit (a new
-// run that takes over the old one's state) start without waiting for a worker.
 import type { ViewExit, ViewRun, ViewVm } from "@stella/views/session";
 import type { ViewInput, ViewMessage, ViewPost } from "@stella/views/protocol";
 import wasmPath from "./vendor/psychoscript-web/psychoscript_web_bg.wasm";
 import type { FromViewWorker, ToViewWorker } from "./worker-protocol";
 
-/** The built worker's file name beside this chunk (web/build.ts builds it and defines this). */
 declare const __STELLA_VIEW_WORKER__: string;
 
-/** A warm worker nobody takes for this long is let go. */
 const SPARE_IDLE_MS = 60_000;
 
-/** Delay after a view starts before warming a spare worker, so the active view's first render never competes with a second WASM instantiation. */
 const SPARE_DEFER_MS = 1200;
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -108,7 +101,6 @@ async function takeWorker(): Promise<Worker> {
   return taken.worker;
 }
 
-/** Starts fetching and compiling the WebAssembly, and warms a worker (a view is about to show). */
 export function preloadViews() {
   if (!spare) keepSpare();
 }
@@ -202,10 +194,6 @@ export function createWasmVm(options: { keepSpare?: boolean } = {}): ViewVm & { 
   };
 }
 
-/**
- * `stella.engine.views` on the web: the desktop engine's command set (engine/src/views.rs) over the
- * same workers, its runs' posts, warnings and exits sent as `views` engine events.
- */
 type EngineViewsEvent =
   | { t: "views"; id: string; gen: number; kind: "posts" | "warning" | "exit"; posts?: unknown[]; message?: string; exit?: ViewExit["kind"] }
   | { t: "views"; id: ""; kind: "frame"; at: number };
@@ -250,7 +238,6 @@ export function createEngineViews(emit: (event: EngineViewsEvent) => void) {
       const entry = runs.get(id);
       return entry ? vm.resume(entry.run) : false;
     },
-    /** The page's next display frame, as the desktop engine's `views.frame`. */
     frame() {
       requestAnimationFrame((time) => emit({ t: "views", id: "", kind: "frame", at: performance.timeOrigin + time }));
     },

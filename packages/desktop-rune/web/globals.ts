@@ -12,7 +12,6 @@ function missing(path: string) {
   return { name: path, size: 0, type: "", exists: async () => false, arrayBuffer: fail, text: fail, bytes: fail, json: fail, stream: () => new ReadableStream() };
 }
 
-/** The slice of Bun's API the UI touches, over browser files: picked, dropped and pasted files under their virtual paths, and downloads for saves. */
 g.Bun ??= {
   env: {},
   file(path: string | URL) {

@@ -1,5 +1,3 @@
-// A view's `<Canvas>`: its draw commands become vector paths (transforms baked into the points),
-// with text and images laid over as Rune elements. Pointer input comes back in canvas points.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isCompactCanvasCommands } from "@stella/views/canvas";
 import { isContainedSource } from "@stella/views/call-policy";
@@ -55,7 +53,6 @@ function ellipsePath(m0: number, m1: number, m2: number, m3: number, m4: number,
     const ra2 = r1(2 * a);
     return `M${r1(x - a)} ${r1(y)}a${ra} ${rb} 0 1 0 ${ra2} 0a${ra} ${rb} 0 1 0 ${-ra2} 0Z`;
   }
-  // A circle under any orthogonal rotation + uniform scale stays an exact circle (2 arcs vs 40 trig segments).
   if (rx === ry && Math.abs(m0 * m2 + m1 * m3) < 1e-6) {
     const sx = Math.hypot(m0, m1);
     const sy = Math.hypot(m2, m3);
@@ -79,7 +76,6 @@ function ellipsePath(m0: number, m1: number, m2: number, m3: number, m4: number,
   return `${parts.join("")}Z`;
 }
 
-/** Applies affine matrix `(m0..m5)` to SVG path data (M L H V C S Q T A Z, upper or lower case). */
 function transformPath(d: string, m0: number, m1: number, m2: number, m3: number, m4: number, m5: number, ident: boolean): string {
   if (ident) return d;
   const tokens = tokenizePath(d);
@@ -214,7 +210,6 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
 
   const textColor = paint("text");
 
-  // Keep each shape as its own tight-bbox path so Rune's vector rasterizer culls per shape.
   const pushFill = (d: string, fill: string, opacity: number) => {
     paths.push(opacity < 1 ? { d, fill, opacity } : { d, fill });
   };
@@ -548,7 +543,6 @@ export function ViewCanvas({
   paint: Paint;
   onPointer?: (v: unknown) => void;
   subscribeCanvas?: SubscribeCanvas;
-  /** An inline view's canvas: it draws only images it carries (data: URIs). */
   sealed?: boolean;
 }) {
   const t = useTokens();
@@ -556,8 +550,6 @@ export function ViewCanvas({
   const h = typeof p.height === "number" ? p.height : 150;
   const [shown, setShown] = useState(w);
   const scale = p.fit ? shown / w : 1;
-  // The last frame drawn directly, over the commands the tree had then: until the tree brings new
-  // commands, a render (a theme change, a resize) draws that frame, not the older one in `p`.
   const direct = useRef<{ base: unknown; commands: unknown } | null>(null);
   if (direct.current && direct.current.base !== p.commands) direct.current = null;
   const commands = direct.current ? direct.current.commands : p.commands;
@@ -587,8 +579,6 @@ export function ViewCanvas({
     });
   }, [subscribeCanvas, cid]);
 
-  // Keep the host element's direct override synchronized whenever a React render updates paths
-  // (theme change, fallback after overlays/background change, hot swap).
   useLayoutEffect(() => {
     if (usedDirect.current && vecRef.current && lastDirectPaths.current !== scene.paths) {
       lastDirectPaths.current = scene.paths;
@@ -596,7 +586,6 @@ export function ViewCanvas({
     }
   }, [scene.paths]);
 
-  // Drag x/y are already in this element's own points.
   const toCanvas = (x: number, y: number) => ({ x: Math.round((x / scale) * 10) / 10, y: Math.round((y / scale) * 10) / 10 });
   return (
     <col

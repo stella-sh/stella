@@ -119,7 +119,6 @@ const VOICE_PROVIDER_OPTIONS: readonly ProviderOption[] = [
     { key: "xai", label: "xAI" },
 ];
 const CHATGPT_MODELS_FRESH_MS = 60_000;
-// Account- and profile-scoped cache of ChatGPT account models with bounded revalidation.
 let cachedChatGptAccountModels: {
     epoch: number;
     profileId: string | null;
@@ -173,7 +172,6 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
   const sEnginePlace = useEnginePlace();
     const t = useT();
     const { destination, computers } = useModelDestination();
-    // Fable is left out where the Claude login a pick runs on would pay for it in usage credits.
     const fableOnCredits = useClaudeFableUsesCredits(destination);
     const antigravityHere = useAntigravity().status;
     const runsElsewhere = destination.kind !== "here";
@@ -181,7 +179,6 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     const imageProviderOptions = useByokProviderOptions(IMAGE_PROVIDER_OPTIONS);
     const stellaLiveVoice = useStellaLiveVoicePlan();
     const voiceProviderChoices = useByokProviderOptions(VOICE_PROVIDER_OPTIONS);
-    // Stella's own live voice is on paid plans only; Free can still talk on its own key.
     const voiceProviderOptions = useMemo(
         () => stellaLiveVoice ? voiceProviderChoices : voiceProviderChoices.filter((option) => option.key !== "stella"),
         [stellaLiveVoice, voiceProviderChoices],
@@ -196,7 +193,6 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     const committedEngine = preferences?.agentRuntimeEngine ?? "default";
     const chatGptProfiles = useChatGptProfiles();
     const { signIn: signInChatGpt, cancelSignIn: cancelChatGptSignIn } = chatGptProfiles;
-    // In another computer's chat, ChatGPT is that computer's sign-in and its models.
     const onComputer = useChatComputerLabel() !== null;
     const computerModels = useChatComputerModels();
     const chatGptConnection: "checking" | "connected" | "disconnected" = onComputer
@@ -948,7 +944,6 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             models.some((model) => model.id === selectedClaudeCodeModel)) {
             return models;
         }
-        // A saved Fable pick stays (the same pick runs Fable on a login whose plan includes it); here it runs on Opus.
         if (fableOnCredits && isClaudeFableModel(selectedClaudeCodeModel)) {
             const listed = claudeCodeCatalog.models?.find((model) => model.id === selectedClaudeCodeModel);
             return [
@@ -970,7 +965,6 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             },
         ];
     }, [claudeCodeCatalog.models, claudeCodeModels, fableOnCredits, selectedClaudeCodeModel, t]);
-    // Only the levels the selected model really runs at, the saved one shown as the level it runs at there.
     const reasoningLevels = reasoningLevelsForModel({
         engine: engineGovernsActiveTab ? committedEngine : "default",
         modelId: current,
@@ -1028,7 +1022,6 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     }, [chatGptConnection, claudeCodeCatalog, claudeCodeSectionOpen, committedEngine, onComputer, refresh, refreshChatGptAccountModels]);
     const restrictedStellaPicks = isRestrictedModelOverrideAudience(audience);
     const restrictedPlanLabel = audience ? getPlanLabel(audience) : null;
-    // Free accounts and signed-out trials run on Stella's starter models; a paid plan's own pick isn't "Starter".
     const { isAuthenticated } = useAuthState();
     const starterTier = restrictedStellaPicks || (!isAuthenticated && !isSelfHostedServer());
     const tabItem = (key: string, label: string, title: string, isActive: boolean) => ({ value: key, label, title, isActive });

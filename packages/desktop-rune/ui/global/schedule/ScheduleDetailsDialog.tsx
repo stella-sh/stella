@@ -50,7 +50,6 @@ type DialogRow = {
   name: string;
   enabled: boolean;
   nextRunAtMs: number;
-  /** Its timing, put in words as it renders: "Tomorrow at 9 AM" turns into "Today at 9 AM" at midnight. */
   schedule?: LocalCronSchedule;
   zone?: string;
   on?: ScheduleEventSource;

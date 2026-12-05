@@ -1,9 +1,3 @@
-// A Stella View, open in the display panel where canvases open (in the chat it is a card with a
-// still of its first screen, ViewPreviewCard.tsx): the host runs one program per file
-// (host/views/views-host.ts) and every surface showing it draws each tree it posts. A program error keeps
-// the last good tree on screen with the error under it, so an agent's broken edit never blanks it.
-// While an older version is previewed (ViewHistory.tsx), every surface of the view shows that
-// version's run instead, with a bar to go back or restore it.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { viewPreviewKey } from "@stella/views/history";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
@@ -37,11 +31,8 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const [live, setLive] = useState<ViewSnapshot | null>(() => views?.snapshot(filePath) ?? null);
   const { versions, preview } = useViewHistory(filePath);
   const [previewed, setPreviewed] = useState<{ id: string; snapshot: ViewSnapshot } | null>(null);
-  // Input, size and theme go to the run on screen: the previewed version's while there is one.
   const target = preview ? viewPreviewKey(filePath, preview.id) : filePath;
 
-  // A surface out of sight (a tab behind another, a hidden section) tells the host, so the view's
-  // animation frames wait until it is back on screen.
   const active = useRetainedSurfaceActive();
   const covered = useSurfaceCovered();
   const shown = active && !covered;
@@ -52,7 +43,6 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const previewHold = useRef<ViewRelease | null>(null);
   useEffect(() => {
     if (!views) return;
-    // A full surface: a local desktop App's helper runs while one is open (host/views/view-helpers.ts).
     const hold = views.subscribe(filePath, themeRef.current, (snapshot) => {
       setLive(snapshot);
       if (snapshot.tree) noteViewScreen(filePath, themeRef.current.dark, snapshot.tree, snapshot.sourceHash);
@@ -79,7 +69,6 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     liveHold.current?.setShown?.(liveShown);
     previewHold.current?.setShown?.(shown);
   }, [liveShown, shown]);
-  // Only the surface in front moves the view's List windows (view-front.ts).
   const { front, point } = useViewFront(target, true, preview ? shown : liveShown);
   const onHover = useCallback(
     (inside: boolean) => {
@@ -90,7 +79,6 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   useEffect(() => {
     views?.theme(target, theme);
   }, [views, target, theme]);
-  // What the view's capabilities did out of sight, said once however many surfaces show it.
   useEffect(
     () =>
       views?.onNotice?.((notice) => {
@@ -106,7 +94,6 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     [views, target],
   );
   const canShare = shareable && useCanvasShare() !== null;
-  // In the viewer, Share, History and Undo live in its header and its More menu.
   const shareTarget = useMemo(() => (!shareable ? null : { kind: "view" as const, filePath }), [shareable, filePath]);
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
@@ -149,9 +136,6 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     </col>,
   );
 }
-
-// The panel's own controls depend only on which view it is, so a view drawing every frame
-// doesn't redraw them with it.
 
 const ViewPanelActions = memo(function ViewPanelActions({ filePath, scope }: { filePath: string; scope: string }) {
   return (

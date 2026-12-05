@@ -1,6 +1,3 @@
-// A view's `<DatePicker>`: a field that opens a month calendar (or the calendar alone, `inline`),
-// for one day, a day and time, or a range. Values are calendar strings (@stella/views/dates), so
-// the same day shows on every device. The same file draws on the web through the DOM host.
 import { useEffect, useMemo, useState } from "react";
 import {
   addMonths,
@@ -28,7 +25,6 @@ import { font, fontSize, look, mix, radius as radii, useTokens, type Tokens } fr
 import { iconNamed } from "./ViewRenderer";
 
 const TEXT = look(fontSize.sm, 400, { lh: 1.5 });
-/** A time row and the gap under it. */
 const TIME_ROW = 32;
 const LABEL = look(fontSize.sm, font.emphasisWeight, { lh: 1.5 });
 const DAY = look(fontSize.sm, 400, { lh: 1.3 });
@@ -123,7 +119,6 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
   const [month, setMonth] = useState({ y: anchor.y, m: anchor.m });
   const [pane, setPane] = useState<"days" | "times">("days");
   const [hover, setHover] = useState<Ymd | null>(null);
-  // A new value from the view (another device, a reset) shows its month.
   const anchorKey = ymdKey(anchor);
   useEffect(() => setMonth({ y: anchor.y, m: anchor.m }), [anchorKey]);
   const first = useMemo(() => weekStart(), []);
@@ -147,7 +142,6 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
     }),
     [t, accent],
   );
-  // While a range has only its start, the days up to the pointer show as the range it would make.
   const rangeEnd = p.range && state.start && !state.end && hover && compareYmd(hover, state.start) >= 0 ? hover : state.end;
   const inRange = (d: Ymd) => !!p.range && !!state.start && !!rangeEnd && compareYmd(d, state.start) > 0 && compareYmd(d, rangeEnd) < 0;
   const nav = (by: number) => setMonth(addMonths(month.y, month.m, by));
@@ -156,7 +150,6 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
       <Icon icon={icon} size={14} color={t.c.foreground} />
     </box>
   );
-  // The times open on the chosen one (or the nearest slot), two rows down from the top.
   useEffect(() => {
     if (pane !== "times") return;
     const want = state.hour * 60 + state.minute;
@@ -227,7 +220,6 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
           const between = inRange(date);
           const isToday = sameDay(date, today);
           const color = chosen ? onAccent : blocked ? calColors.blockedText : !inMonth ? t.c.textWeak : isToday ? accent : t.c.foreground;
-          // A range's ends and the days between join into one band.
           const band = p.range && state.start && rangeEnd && !sameDay(state.start, rangeEnd) && (between || chosen);
           const corners: [number, number, number, number] | undefined = band ? (isStart ? [CELL / 2, 0, 0, CELL / 2] : isEnd ? [0, CELL / 2, CELL / 2, 0] : [0, 0, 0, 0]) : undefined;
           return (

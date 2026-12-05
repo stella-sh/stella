@@ -73,10 +73,6 @@ export const DeviceWorkOfferLayer = () => {
       devices?.some((device) => device.deviceId !== deviceId),
   );
 
-  // Opens only in a calm moment: the window shown and focused, nothing modal open (another
-  // dialog, a menu), and no input for a few seconds. Input comes from the engine, which sees every
-  // key, press and wheel in Stella's windows; an engine without `input.last` leaves the input the
-  // UI hears (keys, presses and edits on its elements).
   useEffect(() => {
     if (!eligible || open) return;
     const since = steadyNow();

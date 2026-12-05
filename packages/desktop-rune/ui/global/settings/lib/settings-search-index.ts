@@ -5,7 +5,6 @@ export type SettingsSearchTranslate = (key: string) => string;
 export type SettingsSearchHost = "native" | "website";
 export type SettingsSearchAvailability = "all" | "native";
 export type SettingsSearchPlatform = "darwin" | "linux" | "win32";
-/** A setting that shows only while something else is on; search hides it otherwise. */
 export type SettingsSearchRequirement = "realtimeVoice" | "autoUpdate";
 
 export interface SettingsSearchEntryDef {

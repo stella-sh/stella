@@ -16,11 +16,6 @@ export const engineSwitchPatch = (
   ...buildEngineTransitionReasoningPatch(preferences, engine),
 });
 
-/**
- * The ChatGPT model to switch to: the saved one when the signed-in account
- * lists it, else one it does (Free and Go plans get GPT-6 Luna only). Unchanged
- * when the account's models can't be read.
- */
 const chatGptModelForAccount = async (preferences: LocalModelPreferences): Promise<string | undefined> => {
   const wanted = preferences.codexModel || DEFAULT_CHATGPT_MODEL;
   const listed = await window.desktop?.system

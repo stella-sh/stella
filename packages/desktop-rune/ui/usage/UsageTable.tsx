@@ -6,10 +6,6 @@ export type UsageColumn = { head: string; end?: boolean; cells: ReactNode[] };
 
 const EMPTY_WIDTHS: (number | undefined)[] = [];
 
-/**
- * desktop-ui's `.usage-table`: an auto-layout, border-collapsed HTML table at 100% width. Columns take their
- * content width and share any extra width in proportion to it; past the panel's width the table scrolls.
- */
 export function UsageTable({ columns, rows, rowContentH, measureKey = "" }: { columns: UsageColumn[]; rows: number; rowContentH: number; measureKey?: string }) {
   const s = useUsage();
   const colCount = columns.length;
@@ -108,7 +104,6 @@ export function UsageTable({ columns, rows, rowContentH, measureKey = "" }: { co
   );
 }
 
-/** A table cell's plain text: the table's tabular figures. */
 export function UsageCellText({ children, ...style }: { children: string | number } & Omit<TextProps, "children">) {
   const s = useUsage();
   return (
@@ -118,7 +113,6 @@ export function UsageCellText({ children, ...style }: { children: string | numbe
   );
 }
 
-/** desktop-ui's `.usage-panel` with its heading: a title, and an optional description, over the panel's content. */
 export function UsagePanel({ title, description, afterSummary = false, children }: { title: string; description?: string; afterSummary?: boolean; children: ReactNode }) {
   const s = useUsage();
   return (

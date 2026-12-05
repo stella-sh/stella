@@ -574,7 +574,6 @@ function TypePage() {
   );
 }
 
-/** Every canonical control on one sheet, for a side-by-side look. */
 function AllPage() {
   const [seg, setSeg] = useState("system");
   const [sel, setSel] = useState("en");

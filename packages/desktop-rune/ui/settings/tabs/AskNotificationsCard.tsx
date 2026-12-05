@@ -7,7 +7,6 @@ import { getDesktopApi } from "@/platform/desktop/api";
 
 const TITLE_KEY = "settings.askNotifications.title";
 
-/** Whether a question from Stella may show a banner here and reach the phone, kept on the account. */
 export function AskNotificationsCard() {
   const t = useT();
   const [enabled, setEnabled] = useState<boolean | null>(null);

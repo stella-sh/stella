@@ -1,7 +1,3 @@
-// A view's `<Chart>`: line, area, bar (upright or horizontal), pie and scatter, drawn as vector
-// paths sized to the space it has, with axis labels as text and a legend for several series.
-// Pointing at the plot (or dragging across it) shows the exact values at that point. Also the
-// axis-free `<Sparkline>`.
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { chartAxis, chartKind, nearestIndex, sparkShapes, sparkValues } from "@stella/views/chart";
 import { estimateTextWidth, formatAxis, formatValue } from "@stella/views/format";
@@ -12,10 +8,8 @@ import type { Paint } from "./ViewRenderer";
 const LABEL = look(fontSize.xs, 400, { lh: 1.3 });
 const TITLE = look(fontSize.md, 600, { lh: 1.4 });
 const TIP = look(fontSize.xs, 500, { lh: 1.35 });
-/** The box an axis label under the plot is centred in. */
 const TICK_W = 60;
 type LabelAlign = "start" | "center" | "end";
-/** An axis label's box, centred on its tick unless that would cut it off at either edge of the chart. */
 const labelBox = (centre: number, width: number): { left: number; align: LabelAlign } => {
   const left = Math.max(0, Math.min(width - TICK_W, centre - TICK_W / 2));
   return { left, align: left > centre - TICK_W / 2 ? "start" : left < centre - TICK_W / 2 ? "end" : "center" };
@@ -32,16 +26,11 @@ function palette(p: Record<string, unknown>, paint: Paint, t: Tokens): string[] 
   return [...base, ...base.map((c) => mix(c, 55, t.c.background))];
 }
 
-/** The scrub point: which row the pointer is over, or null. */
 function useScrub() {
   const [at, setAt] = useState<number | null>(null);
   return { at, setAt };
 }
 
-/**
- * The value card at the scrubbed row: its x label, then each series' value. It sits right of `x`
- * (`x[1]`), or left of `x[0]` when the right has no room, so it never covers what it describes.
- */
 function Tip({ t, title, rows, x, y, width }: { t: Tokens; title: string; rows: { color: string; name: string; value: string }[]; x: [number, number]; y: number; width: number }) {
   const left = width - x[1] < 150 && x[0] > 150;
   return (
@@ -151,12 +140,10 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     </col>
   );
 
-  // No data: the plot's floor alone, with no axis to read (ticks of nothing would be made up).
   const height0 = typeof p.height === "number" ? p.height : 200;
   const empty = data.length === 0 || series.length === 0 || (type === "pie" && data.every((row) => !(num(row[series[0]!]) > 0)));
   const stacked = Boolean(p.stacked) && (type === "bar" || type === "area");
 
-  // Memoize pie geometry independently of unrelated renders.
   const pieGeom = useMemo(() => {
     if (empty || type !== "pie") return null;
     const height = height0;
@@ -181,7 +168,6 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     return { height, key, total, cx, paths };
   }, [empty, type, height0, series, data, width, colors, t.c.background]);
 
-  // Memoize horizontal bar static geometry independently of scrub pointer movement.
   const horizGeom = useMemo(() => {
     if (empty || type === "pie" || !horizontal) return null;
     const values: number[] = [];
@@ -236,7 +222,6 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     return { axisH, height, bandH, labelW, paths, tickLabels, tipEndX };
   }, [empty, type, horizontal, data, series, stacked, p.height, xKey, width, colors, t.c.border, fmt, format]);
 
-  // Memoize vertical bar / line / area / scatter static geometry independently of scrub pointer movement.
   const vertGeom = useMemo(() => {
     if (empty || type === "pie" || horizontal) return null;
     const values: number[] = [];
@@ -421,7 +406,6 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
   );
 }
 
-/** `<Sparkline>`: a trend with no axes, 80 × 24 unless sized. */
 export function ViewSparkline({ p, paint }: { p: Record<string, unknown>; paint: Paint }) {
   const t = useTokens();
   const fixed = typeof p.width === "number" ? p.width : null;

@@ -1,7 +1,3 @@
-// A Stella View opened from a share link (stella.sh/c/<slug>), for anyone, with no Stella account:
-// the page the share Worker serves runs the view's program in PsychoScript's WebAssembly
-// (web/share/entry.ts) and this draws it, full page, in Stella's look, light or dark as the
-// visitor's system is. Its storage stays in the visitor's browser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
@@ -12,20 +8,14 @@ import { ViewRoot } from "./ViewRenderer";
 const FOOTER = look(fontSize.xs, 400);
 const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
 const STELLA_URL = "https://stella.sh";
-/** The longest title a "Make your own" request quotes; the whole request must fit stella.sh's 300 characters. */
 const ASK_TITLE_MAX = 90;
 
-/**
- * Where "Make your own" goes: stella.sh's download page carrying a request to copy this view, which
- * the download hands to Stella's first run (or the visitor's Stella, from the page's own link).
- */
 function makeYourOwnUrl(request: string): string {
   const url = new URL("/download", STELLA_URL);
   url.searchParams.set("ask", request);
   return url.toString();
 }
 
-/** The loading screen the page's HTML shows until the view first draws (web/share/build.ts). */
 function dismissBoot() {
   document.getElementById("boot")?.remove();
 }
@@ -44,7 +34,6 @@ function useSystemMode(): "light" | "dark" {
   return dark ? "dark" : "light";
 }
 
-/** `isPrivate`: the owner opening their own private link; it has nothing a visitor could copy. */
 export function SharedViewPage({ filePath, title, isPrivate = false }: { filePath: string; title: string; isPrivate?: boolean }) {
   const mode = useSystemMode();
   return (
@@ -76,13 +65,11 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   useEffect(() => {
     if (snapshot?.problem || snapshot?.status === "failed") dismissBoot();
   }, [snapshot?.problem, snapshot?.status]);
-  // Drawn once: a tree, or a first render that drew nothing (`return null` is a finished render too).
   const drawn = !!snapshot?.tree || snapshot?.firstRenderMs != null;
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
     document.documentElement.dataset.viewReady = "true";
-    // How long the link took to show the view, for anyone measuring it.
     performance.mark("stella-view-first-render");
   }, [drawn]);
 

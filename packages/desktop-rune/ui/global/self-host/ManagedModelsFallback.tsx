@@ -23,8 +23,6 @@ export function ManagedModelsFallback() {
     (session.data as { user?: { id?: string } } | null | undefined)?.user?.id,
   );
   const engines = useCloudEngines(signedIn);
-  // Signed in, this computer's model is the account's pick, which every device follows: only an
-  // account without one gets this computer's engine, and the account decides that atomically.
   const accountHasPick = !signedIn
     ? false
     : engines === undefined

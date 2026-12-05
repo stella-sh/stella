@@ -166,9 +166,6 @@ function DesktopAuthRuntimeEffects({
     });
   }, []);
 
-  // A sign-in finished in the person's browser: the desktop already holds the new session.
-  // Optional call: while an update moves the checkout, the outgoing host (an older release
-  // without this API) swaps in this module for a moment before it restarts.
   useEffect(
     () =>
       window.desktop?.system.onBrowserSignInResult?.((result) => {

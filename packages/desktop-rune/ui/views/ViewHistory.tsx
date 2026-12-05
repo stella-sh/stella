@@ -1,7 +1,3 @@
-// A view's version history, on its panel and its chat card: every version the conversation
-// carries (Stella's edits, tasks' edits, the user's restores), a preview of an older one on every
-// surface of the view, and a restore that makes it the newest version again on every device. A
-// restore is a new version, so it can be undone like any other change.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { undoTarget, type ViewVersion } from "@stella/views/history";
 import { viewLiveKey } from "@stella/views/paths";
@@ -19,7 +15,6 @@ const BAR_META = look(fontSize.sm, 400);
 
 type T = ReturnType<typeof useT>;
 
-/** The view's versions (oldest first) and the one being previewed, kept current. */
 export function useViewHistory(filePath: string): { versions: readonly ViewVersion[]; preview: ViewVersion | null } {
   const views = globalThis.stella.views;
   const read = useCallback(() => ({ versions: views?.history?.(filePath) ?? NONE, preview: views?.previewing?.(filePath) ?? null }), [views, filePath]);
@@ -34,7 +29,6 @@ export function useViewHistory(filePath: string): { versions: readonly ViewVersi
   return state;
 }
 
-/** When a version was made: the time today, else the date too. */
 export function versionTime(ms: number): string {
   const at = new Date(ms);
   const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -52,7 +46,6 @@ async function restore(t: T, filePath: string, version: ViewVersion) {
   else showToast({ title: t(result.shared ? "shell.display.viewHistory.restored" : "shell.display.viewHistory.restoredHere", { time }), variant: "success" });
 }
 
-/** The history button and its list of versions; choosing an older one previews it. */
 export function ViewHistoryButton({ filePath, scope, size = "sm", renderTrigger }: { filePath: string; scope: string; size?: IconButtonSize; renderTrigger?: (p: { id: string; toggle: () => void; active: boolean; label: string }) => ReactNode }) {
   const t = useT();
   const tk = useTokens();
@@ -108,7 +101,6 @@ export function ViewHistoryButton({ filePath, scope, size = "sm", renderTrigger 
   );
 }
 
-/** "Undo last change" in the viewer header's More menu, while there is an agent's change to undo. */
 export function ViewUndoMenuItem({ filePath, scope }: { filePath: string; scope: string }) {
   const t = useT();
   const { versions, preview } = useViewHistory(filePath);
@@ -121,11 +113,6 @@ export function ViewUndoMenuItem({ filePath, scope }: { filePath: string; scope:
   );
 }
 
-/**
- * Shown over a view while an older version is previewed: who made it and when, back to the
- * current one, and Restore. A version that can't run with the view's data as it is now (it fails
- * in the preview) isn't restored as it is: Stella is asked to bring it back adapted to that data.
- */
 export function ViewPreviewBar({ filePath, title, version, snapshot, scope }: { filePath: string; title: string; version: ViewVersion; snapshot: ViewSnapshot | null; scope: string }) {
   const t = useT();
   const tk = useTokens();

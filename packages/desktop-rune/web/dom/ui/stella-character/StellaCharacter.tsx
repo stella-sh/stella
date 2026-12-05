@@ -88,7 +88,6 @@ export function StellaCharacter({
     else mark.resume();
   }, [mark, paused]);
 
-  // A DOM element: the web chat draws this mark in the page itself (Rune's JSX names its own elements).
   return createElement("span", {
     ref: hostRef,
     className,

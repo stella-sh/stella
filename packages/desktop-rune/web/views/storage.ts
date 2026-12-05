@@ -1,12 +1,8 @@
-// A view's `useStorage` on the web: one IndexedDB record per view (its key-value map), written a
-// moment after the last change, as the desktop writes its storage.json. Other tabs of the app hear
-// each change on a BroadcastChannel, so a view open in two tabs stays the same in both.
 import type { ViewStorage } from "@stella/views/session";
 import { normalizeViewStorageRecord, type ViewStorageDisk } from "@stella/views/storage-sync";
 
 const DB = "stella-views";
 const STORE = "storage";
-/** Synced views (storage-sync.ts), by their `<conversationId>/<slug>`. */
 const SYNCED = "synced";
 const WRITE_DELAY_MS = 150;
 
@@ -85,13 +81,10 @@ function changes(): BroadcastChannel | null {
   return channel;
 }
 
-/** The saved storage of the view `viewKey` (the desktop's key for its file path, so the two match). */
 export function browserStorage(viewKey: string): ViewStorage {
   let values: Record<string, unknown> | null = null;
   let loading: Promise<Record<string, unknown>> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  // Once a read failed the view started without its saved data, so what it changes is never
-  // written over the record (that would drop every key it couldn't see) until the page reloads.
   let unreadable: string | null = null;
   const problems = new Set<(message: string) => void>();
   const load = (): Promise<Record<string, unknown>> => {
@@ -164,14 +157,12 @@ export function browserStorage(viewKey: string): ViewStorage {
   };
 }
 
-/** What the view kept here before it synced (by its file's key), for its first sync. */
 export const legacyBrowserStorage = (viewKey: string): Promise<Record<string, unknown> | null> =>
   read(viewKey).then(
     (values) => (Object.keys(values).length > 0 ? values : null),
     () => null,
   );
 
-/** Synced views' storage in this browser, per account (records from before that are keyed by the view id alone). */
 const syncedKey = (viewId: string, account: string | null) => (account === null ? viewId : `${account}\n${viewId}`);
 export const browserSyncedDisk = (): ViewStorageDisk => ({
   read: async (viewId, account) => normalizeViewStorageRecord(await readFrom(SYNCED, syncedKey(viewId, account))),

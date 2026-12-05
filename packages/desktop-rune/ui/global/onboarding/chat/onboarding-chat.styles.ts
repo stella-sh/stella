@@ -11,7 +11,6 @@ export const useOnboardingChat = sheet((c, t) => ({
   obcMark: { absolute: { left: 24, top: 0 }, w: 40, h: 40, raise: true, opacity: 0, motion: { dur: 0.62 }, inert: true },
   obcMarkVisible: { opacity: 1 },
   obcMarkGlyph: { w: 40, h: 40 },
-  // Room above each new message for Stella's mark (OnboardingChat's MARK_OFFSET_PX, 46) with 10 to spare.
   obcIndicator: { mt: 56 },
   obcIndicatorIdle: { clip: 0, h: 0 },
   obcTail: { minH: 32 },

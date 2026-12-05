@@ -4,7 +4,6 @@ let pending: (() => void) | null = null;
 
 export const signInThen = (action: () => void): void => {
   pending = action;
-  // A Stella model or feature picked while signed out: it runs once signed in.
   openSignInDialogFrom("capability");
 };
 

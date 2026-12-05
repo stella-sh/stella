@@ -19,7 +19,6 @@ const MIN_TICK_GAP = 24;
 const TICK_COUNT = 5;
 const TICK_CHAR_W = 5.6;
 
-/** Recharts' `getNiceTickValues([0, max], 5)`: five evenly stepped ticks from zero. */
 function niceTicks(max: number): number[] {
   if (!(max > 0)) return [0, 1, 2, 3, 4];
   const stepFor = (rough: number, correction: number) => {
@@ -34,7 +33,6 @@ function niceTicks(max: number): number[] {
   return Array.from({ length: TICK_COUNT }, (_, i) => +(i * step).toPrecision(12));
 }
 
-/** Recharts' `interval="preserveEnd"` with `minTickGap`: walk back from the last label, keeping each that clears the one after it. */
 function visibleXTicks(labels: string[], xs: number[]): number[] {
   const kept: number[] = [];
   let edge = Infinity;
@@ -52,7 +50,6 @@ type Point = [number, number];
 
 const sign = (v: number) => (v < 0 ? -1 : 1);
 
-/** d3's `curveMonotoneX`, which Recharts' `type="monotone"` draws: cubic segments whose tangents never overshoot the points. */
 function monotonePath(points: Point[]): string {
   const n = points.length;
   if (n === 0) return "";
@@ -94,7 +91,6 @@ const svgColor = (color: string, attr: "fill" | "stroke" | "stop-color") => {
   return `${attr}="#${m[1]}"${m[2] ? ` ${opacity}="${(parseInt(m[2], 16) / 255).toFixed(3)}"` : ""}`;
 };
 
-/** Recharts' `legendType="line"` icon: a line through a hollow circle. */
 const legendIcon = (color: string) =>
   `<path ${svgColor(color, "stroke")} stroke-width="4" fill="none" d="M0,16h10.667A5.333,5.333,0,1,1,21.333,16H32M21.333,16A5.333,5.333,0,1,1,10.667,16"/>`;
 

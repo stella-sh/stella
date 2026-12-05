@@ -11,7 +11,6 @@ interface SettingsSearchProps {
   placeholder?: string;
 }
 
-/** Settings' search: the kit TextField with the search icon; Escape clears it first, then closes Settings. */
 export const SettingsSearch = memo(function SettingsSearch({ value, onChange, placeholder }: SettingsSearchProps) {
   const t = useT();
   const dismiss = useDismissLayer();

@@ -9,9 +9,6 @@ import { useDevicesStyles } from "./devices.styles";
 const noop = () => () => {};
 const none = (): P2pConfirmRequest | null => null;
 
-/** On this computer, wherever the person is: a nearby device asking to pair. The person allows it
- *  first; only then do the six digits to type on the device show. It closes by itself once the
- *  device pairs or gives up. */
 export function NearbyRequestLayer() {
   const s = useSelfHost();
   const d = useDevicesStyles();
