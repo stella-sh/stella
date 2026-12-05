@@ -18,6 +18,10 @@ import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { planGradientFrame, renderGradientPixels, type GradientFrameInput } from "@stella/theme/gradient";
 
+type NativeGradient = (plan: { bg: unknown; blobs: unknown[]; overlayAlpha: number }, width: number, height: number, out: { dir: string; fileName: string }) => Promise<{ path: string }>;
+/** The engine's rasteriser when the UI runs inside the engine (INTERFACES.md "T2b capability table"); the worker otherwise. */
+export const nativeGradient = (globalThis as { __stellaNative?: { image?: { renderGradientAsync?: NativeGradient } } }).__stellaNative?.image?.renderGradientAsync;
+
 export type GradientRequest = { id: number; input: GradientFrameInput; width: number; height: number; scale: number };
 export type GradientReply = { id: number; path: string; width: number; height: number; error?: string };
 
@@ -340,11 +344,14 @@ export async function renderGradientFile({ id, input, width, height, scale }: Gr
   let filePath = join(dir, fileName);
 
   if (!isSafeCacheFile(filePath)) {
-    const pixels = new Uint8ClampedArray(w * h * 4);
     const { bg, blobs } = planGradientFrame(input);
-    renderGradientPixels(pixels, w, h, bg, blobs);
-    const png = encodeFastPng(pixels, w, h);
-    filePath = writeExclusiveAtomic(dir, fileName, png);
+    if (nativeGradient) {
+      filePath = (await nativeGradient({ bg, blobs, overlayAlpha: 0 }, w, h, { dir, fileName })).path;
+    } else {
+      const pixels = new Uint8ClampedArray(w * h * 4);
+      renderGradientPixels(pixels, w, h, bg, blobs);
+      filePath = writeExclusiveAtomic(dir, fileName, encodeFastPng(pixels, w, h));
+    }
     if (!isSafeCacheFile(filePath)) {
       throw new Error(`Failed to publish gradient file: ${filePath}`);
     }
