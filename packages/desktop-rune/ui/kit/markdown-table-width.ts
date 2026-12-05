@@ -1,7 +1,7 @@
 import { derive, mix, type Tokens } from "../theme";
 
 /** A GFM table's delimiter row (`| --- | :-: |`, `---|---`), in a quote or list too. */
-const DELIMITER_ROW = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+export const DELIMITER_ROW = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 /** Whether `text` has a Markdown table, so only Markdown with one listens for the width it may take. */
 export function markdownHasTable(text: string): boolean {
