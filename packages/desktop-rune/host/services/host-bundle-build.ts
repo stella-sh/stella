@@ -1,8 +1,3 @@
-// Builds the two-part host boot bundle (host-bundle.ts) from the sources as they are:
-//   1. `app.js` (+ `.jsc`): immutable Kernel shell (reconciler, DOM, UI loader, platform anchors, swapper)
-//   2. `host-runtime.js` (+ `.jsc`): reloadable Host+Main generation factory (all `main/**` + reloadable `host/**`)
-//   3. `lazy-sucrase.js` and `lazy-zod.js`: on-demand chunks loaded on first use.
-
 import { renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { hostBundlePlugin, hostRuntimeBundlePlugin, zodLazyLocalesPlugin } from "./host-bundle-plugin";
@@ -88,7 +83,6 @@ const startedAt = Date.now();
 const externals = new Set<string>();
 const pageInputs = new Set<string>();
 const folder = await buildFolder(HOST_CACHE_DIR);
-// The lazy sucrase chunk: its transform and parser (packages/views/src/sucrase-chunk.ts).
 const sucraseEntry = path.join(REPO_ROOT, "packages/views/src/sucrase-chunk.ts");
 const zodEntry = Bun.resolveSync("zod", path.join(REPO_ROOT, "packages/desktop-rune"));
 
@@ -221,7 +215,6 @@ const map = JSON.parse(await Bun.file(mapFile).text()) as { sources?: string[]; 
 const transparent = transparentColumnRanges(map);
 await Bun.write(`${file}.transparent.json`, JSON.stringify(transparent));
 renameSync(mapFile, `${mapFile}.offline`);
-// Record exact input fingerprint for lazy-sucrase.js and lazy-zod.js so host swaps only reuse them when unmodified.
 const lazyChunkInputs = [
   path.join(REPO_ROOT, "bun.lock"),
   path.join(REPO_ROOT, "packages/views/src/sucrase-loader.ts"),

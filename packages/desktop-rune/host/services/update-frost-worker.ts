@@ -1,7 +1,3 @@
-// Makes the frosted still a relaunch holds on, as Electron's transition page draws it on a canvas:
-// the frame at half size under `blur(26px) saturate(1.6)` and the tint, as JPEG. Posts whether the
-// frame reads dark as soon as it knows, then the still.
-
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";

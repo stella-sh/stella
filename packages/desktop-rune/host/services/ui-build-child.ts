@@ -9,7 +9,6 @@ import { uiBuildMode } from "./ui-mode";
 import { buildModules, writeModulesFiles } from "./ui-modules-build";
 import type { ModulesBuild, ModulesRequest } from "./ui-modules-format";
 
-/** `modules` asks for the UI as separate modules (ui-registry.ts); a builder that predates them answers with `code`. */
 export type UiBuildRequest = { id: number; entry: string; tsconfig: string; external: string[]; cache?: boolean; writeCache?: string[]; modules?: ModulesRequest };
 export type UiBuildReply =
   | { id: number; ok: true; code: string; modules?: ModulesBuild; inputs?: string[]; rssMb: number }
@@ -18,7 +17,6 @@ export type UiBuildReply =
 const send = (reply: UiBuildReply) => process.send!(reply);
 const rssMb = () => process.memoryUsage().rss / 1048576;
 
-/** The UI as one bundle holds every module it imports, so its `import()`s settle at once (vite-compat.ts). */
 const bundlePlugin = viteCompatPlugin({ readyImports: true });
 
 const bundle = (spec: UiCacheSpec, extra: Record<string, unknown>) => Bun.build({
@@ -65,7 +63,6 @@ process.on("message", async (request: UiBuildRequest) => {
     send({ id: request.id, ok: true, code: await result.outputs[0]!.text(), inputs: request.cache ? inputsOf(result) : undefined, rssMb: rssMb() });
   } catch (error) {
     const all = (error as { errors?: Array<{ message?: string; level?: string; position?: { file?: string; line?: number } }> }).errors ?? [];
-    // Warnings (a deprecated JSX form somewhere else) ride along; the errors are what broke.
     const errors = all.filter((e) => e.level === "error");
     const inner = errors.length ? errors : all;
     const detail = inner.map((e) => `${e.message ?? String(e)}${e.position?.file ? ` (${e.position.file}:${e.position.line})` : ""}`).join("\n");

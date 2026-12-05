@@ -1,7 +1,3 @@
-// `window.desktop` for a window's React tree: the desktop services' API modules (main/api), bound
-// to that window. Calls run the services' own methods in this process; what crosses is a
-// structured clone each way, as it would between processes.
-
 import { ApiMethod, type Caller, type UiFacing } from "../../main/api/define.ts";
 import type { DesktopServices } from "../../main/api/index.ts";
 import { clone } from "../platform/clone";
@@ -18,14 +14,12 @@ export type DesktopApi = UiFacing<DesktopServices> & {
 let services: DesktopServices | null = null;
 const apis = new Map<WebContents, DesktopApi>();
 
-/** The services' API, once main has created them (main/bootstrap/ipc.js). */
 export function installDesktopServices(installed: DesktopServices) {
   if (services) throw new Error("The desktop services are already installed.");
   services = installed;
   desktopApiVault.setProvider((contents) => rawDesktopApiFor(contents) as Record<string, any>, currentHostScope());
 }
 
-/** Releases this generation's desktop services and per-window API map on teardown (avoids ephemeron retention). */
 export function resetDesktopServices() {
   services = null;
   apis.clear();
@@ -130,7 +124,6 @@ const isAppWindow = (w: BrowserWindow, mode: string) => {
   return s.kind === "app" && s.mode === mode;
 };
 
-/** Resolves with the first Stella app window main creates (the "full" shell by default). */
 export function firstAppWindow(mode = "full", timeoutMs = 60_000): Promise<BrowserWindow> {
   return new Promise((resolve, reject) => {
     const find = () => BrowserWindow.getAllWindows().find((w) => isAppWindow(w, mode));

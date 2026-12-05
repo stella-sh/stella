@@ -1,23 +1,3 @@
-// A desktop App's local helper: one script beside the App's file (`<slug>.helper.py`, `.ts`, `.js` or
-// `.mjs`, written by the `view` tool's `helper`) that Stella runs on this computer while the App is
-// open, for what a view can't do itself (the user's folders, ffmpeg, OBS). It gets a free port on
-// 127.0.0.1 (`PORT`), a token the App's requests carry (`STELLA_HELPER_TOKEN`, header
-// `X-Stella-Helper-Token`) and a folder of its own (`STELLA_HELPER_DATA`, also its working folder).
-//
-// Only an App Stella saved here runs its helper: the `view` tool records the App, its helper and the
-// helper's SHA-256 (@stella/views/helper-trust), and every start checks that record against the file
-// on disk. A helper beside a View with no record (an unpacked project, a download), or one changed
-// since it was saved, never runs, and that View gets none of a local App's reach.
-//
-// Lifetime: it starts when the App opens in a full surface (a tab, not the chat's still card), stops a
-// few seconds after the last one closes, restarts when its file changes, and dies with Stella:
-// - each helper runs in its own process group, which a stop signals whole (ffmpeg it started included);
-// - a small reaper process holds a pipe from this host and kills every group it was told of when the
-//   pipe closes (SIGTERM, then SIGKILL to what is left), so a host that quits, crashes or is killed
-//   leaves nothing behind; it stays up until every group it was told of is gone;
-// - every running helper has a record under `<data>/views/helper-pids/`, removed only once its group is
-//   confirmed gone; a host that starts finds the records a dead one left and stops those groups, but
-//   only while the process is still the one recorded (same start time), never a reused PID.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -29,21 +9,14 @@ import { watchDir } from "./dir-watch";
 export const HELPER_EXTENSIONS = ["py", "ts", "js", "mjs"] as const;
 export const HELPER_TOKEN_HEADER = "x-stella-helper-token";
 
-/** How long a helper may take to listen on its port. */
 const START_MS = 20_000;
-/** Stepped poll intervals while waiting for a newly spawned helper to bind its port. */
 const READY_POLL_MS = [10, 15, 25, 40, 60, 100] as const;
-/** How long an idle reaper stays up after its last helper group exits before exiting cleanly. */
 const REAPER_IDLE_MS = 250;
-/** How long a helper outlives the App's last surface (a tab moved or reopened keeps the same one). */
 const GRACE_MS = 5_000;
-/** How long a stopping helper's group has after SIGTERM before SIGKILL. */
 const TERM_MS = 2_000;
 const LOG_LINES = 40;
-/** Crashes a running helper restarts after, within a minute, before it is left stopped. */
 const MAX_RESTARTS = 3;
 
-/** The helper beside a view's file, when it has one. */
 export const helperFileFor = (viewFile: string): string | null => {
   if (!VIEW_FILE_RE.test(viewFile)) return null;
   const base = viewFile.replace(VIEW_FILE_RE, "");
@@ -54,7 +27,6 @@ export const helperFileFor = (viewFile: string): string | null => {
   return null;
 };
 
-/** Which file is at `file` now (path, inode and time), or null when none is. */
 const stampOf = (file: string | null): string | null => {
   if (!file) return null;
   try {
@@ -65,7 +37,6 @@ const stampOf = (file: string | null): string | null => {
   }
 };
 
-/** What runs a helper file: Python 3 for `.py`, Stella's own Bun for the rest. */
 const commandFor = (file: string): { command: string; args: string[]; env: Record<string, string> } => {
   if (extname(file) === ".py") return process.platform === "win32" ? { command: "py", args: ["-3", "-u", file], env: {} } : { command: "python3", args: ["-u", file], env: {} };
   // A compiled (AOT) host is a Bun too, with BUN_BE_BUN.
@@ -95,7 +66,6 @@ const accepts = (port: number): Promise<boolean> =>
     socket.once("error", () => done(false));
   });
 
-/** Linux kernel boot UUID, read once to distinguish PID/start-tick records across reboots. */
 const LINUX_BOOT_ID: string | null = (() => {
   if (process.platform !== "linux") return null;
   try {
@@ -133,7 +103,6 @@ const psStartTimeOf = (pid: number): string | null => {
   return text || null;
 };
 
-/** When a process started, to tell it from a later one with the same PID (boot-scoped on Linux). */
 const startTimeOf = (pid: number): string | null => {
   if (process.platform === "win32") return null;
   if (process.platform === "linux") return linuxStartTimeOf(pid) ?? psStartTimeOf(pid);
@@ -179,8 +148,6 @@ const signalGroup = (pid: number, signal: NodeJS.Signals) => {
   }
 };
 
-/** The reaper: kills every group it was told of when this host's pipe closes (or it is told to stop),
- * and deletes each group's record once the group is confirmed gone. Its timers keep it alive until then. */
 const REAPER = `
 const groups = new Map();
 const win = process.platform === "win32";
@@ -229,20 +196,15 @@ type Helper = {
   file: string;
   port: number;
   token: string;
-  /** Full surfaces of the App holding it. */
   holds: number;
   child: ChildProcess | null;
   state: "idle" | "starting" | "ready" | "failed";
   error: string | null;
   log: string[];
-  /** Resolves with the URL once it listens; settled by each start. */
   ready: { promise: Promise<string>; resolve: (url: string) => void; reject: (error: Error) => void };
   stopTimer: ReturnType<typeof setTimeout> | null;
-  /** Marked by `forget()` while a stop was still in flight, so the entry cleans up once stopped. */
   forgotten: boolean;
-  /** Stops following its file (watchFiles). */
   unwatch: (() => void) | null;
-  /** Its file as the running helper was started from it (path, inode, time), to tell a new one after its folder was made again. */
   stamp: string | null;
   restarts: number[];
   generation: number;
@@ -255,7 +217,6 @@ const deferred = () => {
     resolve = res;
     reject = rej;
   });
-  // A view that never asks doesn't leave an unhandled rejection behind.
   promise.catch(() => undefined);
   return { promise, resolve, reject };
 };
@@ -263,14 +224,11 @@ const deferred = () => {
 export function createViewHelpers(dataDir: () => string) {
   const helpers = new Map<string, Helper>();
   const pidDir = () => join(dataDir(), "views", "helper-pids");
-  /** Per-child recorded start stamps for ownership revalidation before delayed SIGKILL escalation. */
   const childStamps = new Map<number, string | null>();
-  /** Per-retiring-PID escalation timers so stopping/restarting one child never cancels another's SIGKILL timer. */
   const retiringTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let reaper: ChildProcess | null = null;
   const reaperPids = new Set<number>();
   let reaperIdleTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Stopped for good (this host quit or was swapped for a new one): nothing starts again, the reaper finishes the rest. */
   let disposed = false;
 
   const clearRetiringTimer = (pid: number) => {
@@ -322,13 +280,11 @@ export function createViewHelpers(dataDir: () => string) {
       proc.on("exit", () => {
         if (reaper === proc) reaper = null;
       });
-      // Its pipe is not what keeps this host alive.
       (proc.stdin as unknown as { unref?: () => void } | null)?.unref?.();
     }
     reaper.stdin?.write(`${line}\n`);
   };
 
-  /** Stops what a host before this one left running, by its records (only processes that are still the recorded ones). */
   const sweep = () => {
     let names: string[] = [];
     try {
@@ -340,7 +296,6 @@ export function createViewHelpers(dataDir: () => string) {
       const file = join(pidDir(), name);
       try {
         const record = JSON.parse(readFileSync(file, "utf8")) as { pid?: number; started?: string | null; host?: number };
-        // This process's own, from the views host it replaced (a live host swap): that one's reaper stops them and deletes their records.
         if (record.host === process.pid) continue;
         const pid = Number(record.pid);
         const alive = Number.isInteger(pid) && pid > 0 && groupAlive(pid);
@@ -390,7 +345,6 @@ export function createViewHelpers(dataDir: () => string) {
     return `${basename(helper.file)} ${why}${tail ? `:\n${tail}` : ""}`;
   };
 
-  /** Why the helper beside this App may not run (null when it may): always verified live against disk so rollbacks/edits take effect immediately. */
   const refusal = (viewFile: string, file: string | null = helperFileFor(viewFile)): string | null => {
     if (!file) return null;
     const verdict = verifyViewHelper(dataDir(), viewFile, file);
@@ -400,7 +354,6 @@ export function createViewHelpers(dataDir: () => string) {
       : `${basename(file)} changed since Stella saved it, so it doesn't run: save the App again with the view tool (its helper) to approve this version.`;
   };
 
-  /** Stops the helper's process group (its own children too); resolves once the helper has exited. */
   const kill = (helper: Helper): Promise<void> => {
     const child = helper.child;
     helper.child = null;
@@ -409,8 +362,6 @@ export function createViewHelpers(dataDir: () => string) {
     const expectedStamp = childStamps.get(pid) ?? null;
     const exited = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise<void>((resolve) => child.once("exit", () => resolve()));
     signalGroup(pid, "SIGTERM");
-    // Its record (and the reaper's hold on it) goes only once the group is gone; one still there after
-    // SIGKILL is left to the reaper and the next start's sweep. Escalation is tracked per retiring PID.
     const settle = (killed: boolean) => {
       retiringTimers.delete(pid);
       if (!groupAlive(pid)) {
@@ -419,7 +370,6 @@ export function createViewHelpers(dataDir: () => string) {
         return;
       }
       if (killed) return;
-      // Revalidate ownership before delayed SIGKILL when a process leader is still present.
       const stillLeader = expectedStamp ? sameStartTime(pid, expectedStamp) : true;
       const leaderGone = !expectedStamp ? false : (() => {
         try {
@@ -448,7 +398,6 @@ export function createViewHelpers(dataDir: () => string) {
     return exited;
   };
 
-  /** Starts the helper; `fresh` (all but a crash restart) drops an earlier run's output, so a failure shows only this one's. */
   const start = async (helper: Helper, fresh = true) => {
     if (helper.child || disposed) return;
     if (fresh) helper.log = [];
@@ -459,7 +408,6 @@ export function createViewHelpers(dataDir: () => string) {
     if (generation !== helper.generation || helper.holds === 0 || disposed) return;
     const data = join(dataDir(), "views", "helper-data", viewKey(helper.viewFile));
     mkdirSync(data, { recursive: true });
-    // Checked at every start (opening, a crash restart, a reload of its file): only the version Stella saved runs.
     const refused = refusal(helper.viewFile, helper.file);
     if (refused) {
       helper.state = "failed";
@@ -507,7 +455,6 @@ export function createViewHelpers(dataDir: () => string) {
     });
     child.once("exit", (code, signal) => {
       if (pid) {
-        // Its group may outlive it (a child it started): the stop path reaps it.
         if (!groupAlive(pid)) {
           tellReaper(`-${pid}`);
           unrecord(pid);
@@ -528,7 +475,6 @@ export function createViewHelpers(dataDir: () => string) {
         helper.ready.reject(new Error(helper.error));
         return;
       }
-      // It crashed while the App was open: start it again, a few times a minute at most.
       const now = Date.now();
       helper.restarts = helper.restarts.filter((t) => now - t < 60_000);
       if (helper.holds > 0 && helper.restarts.length < MAX_RESTARTS) {
@@ -543,7 +489,6 @@ export function createViewHelpers(dataDir: () => string) {
       helper.ready = deferred();
       helper.ready.reject(new Error(helper.error));
     });
-    // Ready once it accepts a connection on its port (stepped backoff so fast helpers become ready in ~15-35 ms).
     const until = Date.now() + START_MS;
     let pollStep = 0;
     while (helper.child === child && helper.state === "starting") {
@@ -574,10 +519,8 @@ export function createViewHelpers(dataDir: () => string) {
     return exited;
   };
 
-  /** Starts it again with the new file (an agent's edit), keeping its port. */
   const restart = async (helper: Helper) => {
     const generation = helper.generation + 1;
-    // The old one lets go of its port first, so the App's URL stays the same.
     await stop(helper);
     if (helper.generation !== generation) return;
     helper.restarts = [];
@@ -592,8 +535,6 @@ export function createViewHelpers(dataDir: () => string) {
     const stem = basename(helper.viewFile).replace(VIEW_FILE_RE, "");
     const names = new Set(HELPER_EXTENSIONS.map((ext) => `${stem}.helper.${ext}`));
     let pending: ReturnType<typeof setTimeout> | null = null;
-    // Null: the App's folder went, or was made again: a running helper whose file is gone stops, and one held
-    // whose file is (back) there starts, unless it is already running that same file.
     helper.unwatch = watchDir(dirname(helper.viewFile), (_event, name) => {
       if (name !== null && !names.has(name)) return;
       if (name === null) {
@@ -644,7 +585,6 @@ export function createViewHelpers(dataDir: () => string) {
     helpers.delete(helper.viewFile);
   };
 
-  /** Stops every helper for good: at quit, and when a live host swap replaces this views host. */
   const stopAll = () => {
     if (disposed) return;
     disposed = true;
@@ -658,7 +598,6 @@ export function createViewHelpers(dataDir: () => string) {
     for (const helper of helpers.values()) {
       helper.unwatch?.();
       helper.unwatch = null;
-      // Starts and restarts on their way stop where they are.
       helper.generation += 1;
       if (helper.stopTimer) clearTimeout(helper.stopTimer);
       helper.stopTimer = null;
@@ -669,22 +608,17 @@ export function createViewHelpers(dataDir: () => string) {
       if (pid) signalGroup(pid, "SIGTERM");
     }
     reaperPids.clear();
-    // The reaper outlives this host: it sends SIGKILL to what is left and deletes each record once its
-    // group is gone. A record whose group it couldn't confirm gone stays for the next start's sweep.
     reaper?.stdin?.end();
     reaper = null;
   };
   process.once("exit", stopAll);
 
   return {
-    /** Whether the view is a local desktop App: a helper beside it that Stella saved here, unchanged since. */
     has: (viewFile: string): boolean => {
       const file = helperFileFor(viewFile);
       return file !== null && refusal(viewFile, file) === null;
     },
-    /** Why the helper beside the view doesn't run (never saved here, or changed since), or null. */
     refusal: (viewFile: string): string | null => refusal(viewFile),
-    /** A full surface of the App opened: its helper starts (or keeps running). Returns the release. */
     hold(viewFile: string): () => void {
       const helper = helperFor(viewFile);
       if (!helper) return () => undefined;
@@ -693,7 +627,6 @@ export function createViewHelpers(dataDir: () => string) {
       if (helper.stopTimer) clearTimeout(helper.stopTimer);
       helper.stopTimer = null;
       if (!helper.child && helper.state !== "starting") {
-        // Opening the App again after a failure is another try.
         if (helper.state === "failed") {
           helper.restarts = [];
           helper.ready = deferred();
@@ -713,26 +646,22 @@ export function createViewHelpers(dataDir: () => string) {
         helper.stopTimer.unref?.();
       };
     },
-    /** The helper's base URL once it listens (it starts when the App opens); rejects with why it couldn't. */
     url(viewFile: string): Promise<string> {
       const helper = helperFor(viewFile);
       if (!helper) return Promise.reject(new Error("This App has no helper: give the view tool a helper"));
       if (helper.state === "failed" && helper.holds > 0) {
-        // Asked again after a failure: one more try.
         helper.restarts = [];
         helper.ready = deferred();
         void start(helper);
       }
       return helper.ready.promise;
     },
-    /** The App's view closed everywhere: a helper that isn't running or held lets go of its file. */
     forget(viewFile: string) {
       const helper = helpers.get(viewFile);
       if (!helper) return;
       helper.forgotten = true;
       cleanupForgotten(helper);
     },
-    /** The helper's port and token, for the App's own fetches to it. */
     endpoint(viewFile: string): { port: number; token: string } | null {
       const helper = helpers.get(viewFile);
       return helper && helper.port ? { port: helper.port, token: helper.token } : null;

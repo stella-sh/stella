@@ -1,10 +1,3 @@
-// This computer's own owner store (`@stella/owner-store/local`), for when no one is signed in: Apps
-// and Views, views' data and saved values, and what else the account's store would keep, on this
-// computer's SQLite. The UI reaches it in process (`stella.host.localOwner`); the runtime over
-// loopback HTTP with a private token (`@stella/contracts/local-owner`), as it reaches the cloud's
-// backend; paired devices through the device link (services/p2p). One store, so this computer and
-// every device show the same rows.
-
 import { Database } from "bun:sqlite";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
@@ -27,29 +20,17 @@ import { localOwnerServerVault, type LocalOwnerLiveSocket, type LocalOwnerWatche
 import { currentHostScope } from "../kernel/host-scope";
 
 export type LocalOwnerApi = {
-  /** One backend call, as `POST /api/rpc/<name>` answers it. */
   call(name: string, args: unknown): Promise<RpcResponse>;
-  /** A live view: its value now and on every change; returns the release. */
   watch(view: string, args: unknown, send: (frame: LocalLiveFrame) => void): () => void;
-  /** A BackendClient's `fetch` answered here, without the network. */
   fetch(url: string, init: RequestInit): Promise<Response>;
-  /** Which account took each item at a sign-in (`@stella/owner-store/domains/local-imports`); this computer's own, never a device's. */
   imports: {
     list(): Promise<LocalImportClaim[]>;
-    /** False when another account took the item first. */
     claim(item: string, subject: string, mark: string): Promise<boolean>;
-    /** `subject` takes every item no account has yet, at once; every claim. */
     reserve(subject: string): Promise<LocalImportClaim[]>;
-    /** `subject`, signed in at `asOf`, takes every item no account has yet made by then; every claim and the `asOf` kept to. */
     reserveAsOf(subject: string, asOf: number): Promise<{ asOf: number; claims: LocalImportClaim[] }>;
-    /** False unless `subject` took the item. */
     checkpoint(item: string, subject: string, mark: string): Promise<boolean>;
     driveFiles(): Promise<LocalImportFile[]>;
   };
-  /**
-   * A Drive file's content, read from disk as it is sent (never whole in memory); null when it's gone
-   * or, with `version`, when it is no longer that version.
-   */
   driveBlob(path: string, version?: string): Promise<Blob | null>;
 };
 
@@ -58,11 +39,8 @@ const dataDir = () => join(stellaDataDir(), LOCAL_OWNER_DIR);
 
 let store: LocalOwnerStore | null = null;
 let drive: LocalDriveServer | null = null;
-/** Set while Delete data removes the store's folder; calls and requests wait for it. */
 let resetting: { done: Promise<void>; finish: () => void } | null = null;
 
-/** The Drive's bytes, at URLs on the loopback server (started on first use, so they always resolve). */
-/** A Drive page's preview, drawn in the hidden page the chat's page cards are drawn in. */
 const drawPage: PageDrawer = async (page, shape) => {
   const { snapshotPage } = require("../../main/services/page-snapshot.ts") as typeof import("../../main/services/page-snapshot");
   return await snapshotPage({ kind: "html", html: page.html, drivePath: page.path }, shape);
@@ -70,7 +48,6 @@ const drawPage: PageDrawer = async (page, shape) => {
 
 const driveOf = (): LocalDriveServer => (drive ??= localDriveBlobs(join(dataDir(), "drive"), () => localOwnerBaseUrl(), drawPage));
 
-/** What this computer's preferences say reaches whichever store is open. */
 const observePreferences = (preferences: LocalModelPreferencesSnapshot): void => {
   void store?.internal("memory.observe", { memoryEnabled: preferences.memoryEnabled });
   void store?.internal("engines.observe", { selection: selectionOf(preferences) });
@@ -86,7 +63,6 @@ const storeOf = (): LocalOwnerStore => {
   const root = stellaDataDir();
   store = new LocalOwnerStore({ db, domains: localOwnerDomains({ drive: driveOf(), memory: localMemorySource(root), engines: localEngineSource(root) }) });
   if (listening) {
-    // A store opened again after Delete data: the watchers below are already there.
     try {
       observePreferences(getLocalModelPreferences(root));
     } catch (error) {
@@ -104,14 +80,12 @@ const storeOf = (): LocalOwnerStore => {
   return store;
 };
 
-/** How long what this computer can run is trusted before a picker opening looks again (Claude Code's and Gemini's sign-ins live outside Stella). */
 const OFFER_FRESH_MS = 30_000;
 const MODEL_VIEWS = new Set(["engines.get", "providers.get"]);
 let offerAt = 0;
 let offering = false;
 let offerAgain = false;
 
-/** Finds again what this computer can run, for its store's `engines.get` and `providers.get`. */
 const refreshOffer = (force: boolean): void => {
   if (!store) return;
   if (offering) {
@@ -135,14 +109,11 @@ const refreshOffer = (force: boolean): void => {
 };
 
 type Watcher = LocalOwnerWatcher;
-/** Every live view open on the store (the UI's, the runtime's, paired devices'), kept in Kernel so swaps re-attach them cleanly. */
 const watchers = localOwnerServerVault.watchers;
 
-/** A live view of the store; a model picker opening finds again what this computer can run. */
 const watchStore = (view: string, args: unknown, send: (frame: LocalLiveFrame) => void): (() => void) => {
   const watcher: Watcher = { view, args, send, release: () => undefined };
   watchers.add(watcher);
-  // During Delete data it waits for the store opened after it (reopenLocalOwnerAfterReset).
   if (!resetting) watcher.release = storeOf().watch(view, args, send);
   if (MODEL_VIEWS.has(view)) refreshOffer(false);
   return () => {
@@ -151,10 +122,6 @@ const watchStore = (view: string, args: unknown, send: (frame: LocalLiveFrame) =
   };
 };
 
-/**
- * Delete data (Electron main's hard reset, which removes the `local-owner` folder): the store lets
- * go of its database and Drive before the folder goes. Calls wait for `reopenLocalOwnerAfterReset`.
- */
 export const closeLocalOwnerForReset = (): void => {
   if (!resetting) {
     let finish = () => {};
@@ -167,7 +134,6 @@ export const closeLocalOwnerForReset = (): void => {
   drive = null;
 };
 
-/** After the reset: an empty store, the live views moved onto it, and the endpoint file written again. */
 export const reopenLocalOwnerAfterReset = (): void => {
   const pending = resetting;
   resetting = null;
@@ -185,14 +151,12 @@ export const reopenLocalOwnerAfterReset = (): void => {
   }
 };
 
-/** The store, once a Delete data under way has finished. */
 const settledStore = async (): Promise<LocalOwnerStore> => {
   while (resetting) await resetting.done;
   return storeOf();
 };
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
-/** A Drive upload's body; calls stay within MAX_BODY_BYTES. */
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024;
 
 const callNameOf = (pathname: string): string | null => {
@@ -250,7 +214,6 @@ type LiveSocket = LocalOwnerLiveSocket;
 let endpoint: LocalOwnerEndpoint | null = null;
 let startedInGen = false;
 
-/** Other requests the loopback server answers (no bearer token: each carries its own signature). */
 type Route = (request: Request, url: URL) => Promise<Response> | null;
 const routes: Route[] = [];
 
@@ -258,13 +221,11 @@ export const addLocalOwnerRoute = (route: Route): void => {
   routes.push(route);
 };
 
-/** Where the loopback server listens, starting it if it isn't yet. */
 export const localOwnerBaseUrl = (): string => {
   startLocalOwner();
   return endpoint!.baseUrl;
 };
 
-/** Where a file of this computer's own Drive is on disk, by its Drive path; with `preview`, that page's preview. */
 export const localDriveFile = async (
   path: string,
   preview?: PagePreviewShape,
@@ -292,7 +253,6 @@ const writeEndpoint = (value: LocalOwnerEndpoint) => {
   renameSync(`${file}.tmp`, file);
 };
 
-/** Detaches this generation from the persistent Kernel loopback server and closes SQLite cleanly for swap. */
 export function disposeLocalOwnerForSwap(): void {
   localOwnerServerVault.setBackend(null, null);
   for (const watcher of watchers) {
@@ -309,7 +269,6 @@ export function disposeLocalOwnerForSwap(): void {
   listening = false;
 }
 
-/** Serves the store on loopback for this computer's runtime, reusing the Kernel server across host swaps. */
 export function startLocalOwner(): void {
   if (startedInGen && endpoint) return;
   startedInGen = true;
@@ -398,7 +357,6 @@ export function startLocalOwner(): void {
     currentHostScope(),
   );
 
-  // Re-attach any watchers that survived a host swap onto this generation's SQLite store.
   if (watchers.size > 0 && !resetting) {
     const opened = storeOf();
     for (const watcher of watchers) {

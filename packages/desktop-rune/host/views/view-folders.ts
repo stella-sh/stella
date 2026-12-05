@@ -1,16 +1,3 @@
-// Folders for Stella Views on the desktop (`stella.pickFolder()`, `stella.folders()` and a folder's methods). A
-// view reaches the files of a folder only after the user picked it for that view, and only inside it:
-//
-// - Grants: a pick is kept for the view's own file (`<data>/views/folder-grants/<hash>.json`), so the App finds its
-//   folders again after a restart (`folders()`); no other view sees them. A view with no file of its own here (a
-//   preview of an older version) gets none.
-// - The jail: the view names files by paths relative to the folder (@stella/views/folders refuses "..", absolute
-//   paths and device names). Every call resolves the folder's real path again and checks that the real path of
-//   what it touches (the parent of what it creates, or the target a link leads to) is still inside it, so neither
-//   a link nor a folder swapped for one leads out. Files open without following a link at the last step, and
-//   writes land through a new temporary file renamed into place. Stella's own data (keys, sign-ins, memories) is
-//   never reachable, even inside a picked folder; only its outputs are.
-// - Removing moves to the system's Trash (os-trash.ts).
 import { chmodSync, closeSync, constants, copyFileSync, createWriteStream, fstatSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, type Dir, type Stats } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -33,12 +20,9 @@ const WINDOWS = process.platform === "win32";
 const O_NOFOLLOW = (constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
 /** Opening a FIFO or device for reading would wait for a writer: these opens never wait. */
 const O_NONBLOCK = (constants as { O_NONBLOCK?: number }).O_NONBLOCK ?? 0;
-/** Entries one `list` call may look at, whatever it returns. */
 const LIST_VISITS = 200_000;
-/** Entries and bytes one folder `copy` may make. */
 const COPY_ENTRIES = 20_000;
 const COPY_BYTES = 8 * 1024 * 1024 * 1024;
-/** The biggest file `folder.file()` hands a view. */
 const SNAPSHOT_BYTES = 4 * 1024 * 1024 * 1024;
 
 /** A file's identity, the same whatever name or letter case reaches it. */
@@ -54,7 +38,6 @@ const identityOf = (path: string, follow = true): Identity | null => {
 const sameIdentity = (a: Identity | null, b: Identity | null) => a !== null && b !== null && a.dev === b.dev && a.ino === b.ino;
 const samePlace = (a: Stats, b: Identity | null) => b !== null && BigInt(a.dev) === b.dev && BigInt(a.ino) === b.ino;
 
-/** Whether `path` is `root` or inside it (both real paths). */
 export const within = (root: string, path: string): boolean => {
   const rel = relative(root, path);
   return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
@@ -66,14 +49,8 @@ const notFound = (rel: string) => new Error(`Nothing is at "${rel}" in the folde
 const outside = (rel: string) => new Error(`"${rel}" leads outside the folder, so the view can't reach it`);
 
 export type FolderHostOptions = {
-  /** Stella's data folder: never reachable from a view, except its outputs. */
   dataDir: () => string;
-  /** A private folder of Stella's for snapshots of files a view holds (`folder.file()`). */
   scratchDir: () => string;
-  /**
-   * The view's own file, which its folders are kept for; null when the view can't hold folders (it has no file
-   * here, or it is a preview).
-   */
   keyOf: (viewId: string) => string | null;
 };
 
@@ -122,11 +99,9 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     }
     return { data: identityOf(data), outputs: identityOf(join(data, "outputs")), views: identityOf(join(data, "outputs", "views")) };
   };
-  /** Whether `path` (a real path) is, or is inside, a place a view never reaches. */
   const protectedAt = (path: string): boolean => {
     const f = fences();
     if (!f || !f.data) return false;
-    // Walks up from `path`: the nearest fence decides.
     for (let at = path; ; ) {
       const id = identityOf(at);
       if (id) {
@@ -139,12 +114,10 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       at = up;
     }
   };
-  /** Whether a folder entry `st` is itself one of the fenced places (checked for each entry a list walks). */
   const isFence = (st: Stats): boolean => {
     const f = fences();
     return f !== null && (samePlace(st, f.data) || samePlace(st, f.views));
   };
-  /** Whether moving, copying or trashing `path` would carry a fenced place with it. */
   const holdsData = (path: string): boolean => {
     const f = fences();
     const here = identityOf(path, false);
@@ -165,7 +138,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
   const guard = (path: string, rel: string) => {
     if (protectedAt(path)) throw new Error(`"${rel || "."}" is Stella's own data, which views can't reach`);
   };
-  /** The folder's real path now, or why it can't be used. */
   const rootOf = (grant: Grant): string => {
     let root: string;
     try {
@@ -278,7 +250,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     }
   };
 
-  /** Puts a new file in place through a temporary file beside it: `fill` writes the temporary file. */
   const replaceFile = (spot: Spot, overwrite: boolean, fill: (tmp: string) => void): FolderEntry => {
     let st: Stats | null = null;
     try {
@@ -323,7 +294,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       }
       const rows: Array<{ entry: FolderEntry; abs: string; dirLink: boolean }> = [];
       try {
-        // Reads the folder a few entries at a time, up to what this call may still look at.
         for (let dirent = handle.readSync(); dirent && visits < LIST_VISITS; dirent = handle.readSync()) {
           visits++;
           const name = dirent.name;
@@ -353,7 +323,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       for (const row of rows) {
         if (out.length >= opts.max) break;
         out.push(row.entry);
-        // A linked folder is listed but not walked into (no loops).
         if (opts.recursive && row.entry.kind === "folder" && !row.dirLink && depth + 1 < FOLDER_LIMITS.depth) queue.push({ dir: row.abs, rel: row.entry.path, depth: depth + 1 });
       }
     }
@@ -369,10 +338,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     return entryAt(spot);
   };
 
-  /**
-   * Copies a folder's files and folders into a new folder `to`, within budgets. Links aren't carried (a link
-   * means something else in a new place), and nothing fenced is.
-   */
   const copyTree = (from: string, to: string, root: string, budget: { entries: number; bytes: number }) => {
     mkdirSync(to);
     const handle = opendirSync(from);
@@ -395,7 +360,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     }
   };
 
-  /** A private copy of the file at `path` in Stella's scratch folder, read without following a link at the last step. */
   const snapshot = async (path: string, rel: string): Promise<string> => {
     const source = await openFile(path, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     const dest = join(options.scratchDir(), scratchName(basename(path).split(".").pop()?.toLowerCase().replace(/[^0-9a-z]/gu, "").slice(0, 8) || "bin"));
@@ -487,7 +451,6 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       let grant = grants.folders.find((g) => g.path === path && g.dev === dev && g.ino === ino);
       if (grant) grant.at = Date.now();
       else {
-        // A new folder at a path the view had before is a new grant: the old one stays the old folder's.
         grants.folders = grants.folders.filter((g) => g.path !== path);
         grant = { id: randomBytes(9).toString("base64url"), path, name: basename(path) || path, at: Date.now(), dev, ino };
         grants.folders.push(grant);

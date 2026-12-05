@@ -1,8 +1,3 @@
-// A loopback control port for scripted checks of a running host (the Rune counterpart of the
-// verify harness's CDP Runtime.evaluate): POST /eval runs an async function body with `api`
-// (the main window's desktop API), `windows`, `platform` (also as `electron`), `main` and `events`
-// (the service→UI events, main/api/events.ts) in scope and returns its JSON result.
-
 import { readFileSync } from "node:fs";
 import { mainContext } from "./main-context";
 import { hostWindows } from "../platform/browser-window";
@@ -14,7 +9,6 @@ export type ControlContext = { api: DesktopApi; port?: number; extra?: Record<st
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...values: unknown[]) => Promise<unknown>;
 
-/** On-demand Linux PSS/SwapPss/Private attribution from /proc/self/smaps_rollup (never polled). */
 function readLinuxMemoryAttribution(): {
   pss_mb: number;
   swap_pss_mb: number;
@@ -43,7 +37,6 @@ function readLinuxMemoryAttribution(): {
   };
 }
 
-/** Answers the control routes; null for any other path. */
 export async function handleControl(req: Request, context: ControlContext): Promise<Response | null> {
   const url = new URL(req.url);
   if (url.pathname === "/health") return Response.json({ ok: true, pid: process.pid });
@@ -66,8 +59,6 @@ export async function handleControl(req: Request, context: ControlContext): Prom
   if (url.pathname === "/eval" && req.method === "POST") {
     const body = await req.text();
     try {
-      // `electron` names the platform too: scripts that drive builds from before the platform was
-      // renamed (session.ts, perf.ts, CI probes) use that name, and it works on every version.
       const fn = new AsyncFunction("api", "windows", "platform", "extra", "main", "electron", "events", body);
       const value = await fn(context.api, hostWindows, platform, (context.extra ??= {}), mainContext(), platform, events);
       return Response.json({ ok: true, value: value ?? null });

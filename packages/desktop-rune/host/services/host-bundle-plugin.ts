@@ -1,8 +1,3 @@
-// The host bundle's build plugin (host-bundle-build.ts): packages inlined by their real path,
-// native addons and React left external, zod and sucrase split out to load on first use, the
-// browser pages (browser-pages.ts) prebuilt into the bundle, and every path a module names made
-// an expression on the app folder the bundle runs from.
-
 import type { BunPlugin } from "bun";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -14,24 +9,13 @@ import { getWorkspaceMap, resolveWorkspaceIn, WORKSPACE_SPECIFIER } from "./work
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 const BROWSER_PAGES_MODULE = path.resolve(import.meta.dir, "browser-pages.ts");
 
-/**
- * In the host bundle a path is an expression on the app folder the bundle runs from
- * (`globalThis.__stellaAppPath`, set by host/main.tsx), not the folder it was built in: a first
- * install's app bundle carries a host bundle built elsewhere (scripts/build-app-bundle.mjs).
- */
 const AT_APP = atAppRoot(REPO_ROOT);
 
-/** React is one instance for the host's reconciler and the UI bundle, which requires it too. */
 const SHARED_WITH_UI = /^(react|react-dom|react-reconciler|scheduler)(\/|$)/;
-/**
- * zod's locale catalogs (~370 KB), which the host bundle would hold because it keeps all of zod's
- * API for the UI (services/host-modules.ts): each loads from the app's node_modules on first use.
- */
 const ZOD_LOCALES = /[\\/]node_modules[\\/]zod[\\/]v4[\\/]locales[\\/]index\.js$/;
 const ZOD_LOCALE = /^zod\/v4\/locales\/[\w-]+\.cjs$/;
 const SUCRASE_LOADER = /[\\/]packages[\\/]views[\\/]src[\\/]sucrase-loader\.ts$/;
 const LAZY_SUCRASE_SOURCE = `let _m; const _load = () => (_m ??= require(require("node:path").join(globalThis.__stellaHostBundleDir, "lazy-sucrase.js"))); export const loadSucraseTransform = () => _load().transform; export const loadSucraseParse = () => _load().parse;`;
-/** Lazy CJS facade for sibling `lazy-zod.js`: keeps ~300 KB of zod out of app.js + app.js.jsc and unparsed at boot. */
 const LAZY_ZOD_SOURCE = `const _path = require("node:path");
 let _z;
 const _load = () => (_z ??= require(_path.join(globalThis.__stellaHostBundleDir, "lazy-zod.js")));
@@ -127,11 +111,6 @@ const cachedRealpath = (p: string): string => {
   return real;
 };
 
-/**
- * The host as one Bun bundle (host-bundle-build.ts). `pageInputs` collects the browser pages'
- * sources, `externals` the native addons and React. Every inlined file keeps its own
- * `import.meta` and `__dirname`, and no `import.meta` is left, since CJS bytecode refuses it.
- */
 export async function hostBundlePlugin(externals: Set<string>, pageInputs: Set<string>): Promise<BunPlugin> {
   const pages = await loadBrowserPages(pageInputs);
   const workspaceMap = getWorkspaceMap(REPO_ROOT);
@@ -177,7 +156,6 @@ export async function hostBundlePlugin(externals: Set<string>, pageInputs: Set<s
           return out;
         }
         externals.add(real);
-        // By name: it resolves from the bundle's folder to the app's node_modules, wherever that is.
         const out = { path: args.path, external: true };
         pkgCache.set(key, out);
         return out;
@@ -193,13 +171,6 @@ export async function hostBundlePlugin(externals: Set<string>, pageInputs: Set<s
   };
 }
 
-/**
- * Plugin for building the reloadable Host+Main generation (`host/services/host-runtime.ts`).
- * Externalizes all immutable Kernel modules as canonical `@stella-kernel/<rel>` IDs (so both
- * source boots and bytecode `.cache/host/app.js` boots share the exact live Kernel singletons),
- * externalizes React and `.node` native addons, and inlines all reloadable `host/`, `main/`,
- * `@stella/*` workspace packages, and pure-JS npm dependencies.
- */
 export async function hostRuntimeBundlePlugin(options: {
   externals: Set<string>;
   pageInputs: Set<string>;
@@ -219,7 +190,6 @@ export async function hostRuntimeBundlePlugin(options: {
     }
     return undefined;
   };
-  // Stamp-checked workspace manifest cache so subpath edits in packages/*/package.json are always picked up on warm children.
   const workspaceMap = getWorkspaceMap(root);
   const resolveWs = (specifier: string): string | undefined => resolveWorkspaceIn(workspaceMap, specifier);
 
@@ -246,8 +216,6 @@ export async function hostRuntimeBundlePlugin(options: {
       build.onResolve({ filter: ZOD_LOCALE }, (args) => ({ path: args.path, external: true }));
       build.onLoad({ filter: ZOD_LOCALES }, (args) => ({ contents: lazyZodLocales(args.path), loader: "js" }));
 
-      // Externalize any relative import that resolves to an immutable Kernel module!
-      // Only files inside `packages/desktop-rune/` (outside node_modules) can relative-import a Kernel module.
       build.onResolve({ filter: /^\./ }, (args) => {
         if (!args.importer) return undefined;
         if (!args.importer.startsWith(runeRootPrefix) || args.importer.includes(`${path.sep}node_modules${path.sep}`)) return undefined;

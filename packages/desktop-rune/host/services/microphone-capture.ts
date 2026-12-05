@@ -1,21 +1,11 @@
-// The dictation microphone. main/services/microphone-capture.ts streams the mic
-// through the macOS-only `mic_capture` helper; on Linux and Windows the engine captures the
-// default input (engine/src/mic.rs) in the same format, so a dictation opens no WebView. macOS
-// keeps that helper. Besides the audio, the engine reports `signal` once the device delivered
-// sound, which tells a working microphone from one the system mutes (zeros) sooner than the
-// 16-bit audio can: a Windows laptop array's effects chain hands over sound below one 16-bit step
-// for its first ~0.6 s.
-
 import { MacHelperMicrophoneCapture, type CaptureEvent, type CaptureSink } from "../../main/services/microphone-capture";
 import { engine, onEngine } from "../platform/engine";
 import { testMicrophone, type MicEvent, type MicSource } from "./test-microphone";
 
 const MAX_HELD_BYTES = 60 * 32_000;
 
-/** Whether the running engine opens the input ahead of a start (`mic.prepare`); older engines don't know it. */
 const enginePreparesMic = () => (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("mic-prepare");
 
-/** What a capture reports before its end: they replay to a window that claims it late. */
 const progress = (event: CaptureEvent) => event.event === "live" || event.event === "signal";
 
 type Capture = {
@@ -29,22 +19,15 @@ type Capture = {
   unclaimedTimer: ReturnType<typeof setTimeout> | null;
 };
 
-/**
- * Generations are numbered across every capture in this process, and one capture holds the engine's microphone at a
- * time: dictation and a view's recording each have a MicrophoneCapture, and the engine's `mic.start` ends whatever
- * else it captured, so the one that held it hears that it lost it.
- */
 let lastGeneration = 0;
 let holder: MicrophoneCapture | null = null;
 
 export class MicrophoneCapture {
   private current: Capture | null = null;
   private listening = false;
-  /** A test copy's stand-in microphone (test-microphone.ts); it replaces the device on every platform. */
   private readonly test: MicSource | null = testMicrophone();
 
   constructor(private readonly isAllowed: () => boolean) {
-    // A stand-in is always allowed, so dictation never falls back to a page that opens a real device.
     if (this.test) {
       this.isAllowed = () => true;
       return;
@@ -56,9 +39,6 @@ export class MicrophoneCapture {
     return this.isAllowed() && this.mic() !== null;
   }
 
-  /** A dictation is likely soon (the pointer is on the microphone button): the engine opens the
-   * input now, unstarted, so the press doesn't wait for the device (~0.8 s for a Windows laptop's
-   * array after it sat idle). */
   warm(): void {
     if (this.test || this.current || !this.isAllowed() || !enginePreparesMic()) return;
     engine()?.mic.prepare();

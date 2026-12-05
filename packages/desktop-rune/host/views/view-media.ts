@@ -1,7 +1,3 @@
-// The microphone and speech to text for Stella Views on the desktop: `stella.record()` captures through the same
-// native microphone as dictation (engine/src/mic.rs on Linux and Windows, the mic_capture helper on macOS, a test
-// copy's stand-in microphone) into a WAV file of its own, and `stella.transcribe()` turns a recording or an audio
-// file into text through the chat UI's dictation routes (STELLA_VIEW_TRANSCRIBE_EVENT).
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, createReadStream, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -17,25 +13,15 @@ import { decodeWav, toMono16k } from "../../main/services/meetings/meeting-audio
 import { STELLA_VIEW_TRANSCRIBE_EVENT, type StellaViewTranscribeDetail, type StellaViewTranscript } from "../../ui/shared/lib/stella-view-transcribe";
 import type { ViewFileStore } from "./view-files";
 
-/** How long a microphone may take to deliver its first sound. */
 const LIVE_MS = 6_000;
-/** How long a stop may take to hand over the end of the audio. */
 const DRAIN_MS = 3_000;
-/** Recordings left from earlier runs go after this. */
 const KEEP_OLD_MS = 24 * 60 * 60 * 1000;
 const TRANSCRIBE_PER_MINUTE = 20;
-/** Stella's own "microphone on" setting (Settings, Audio). */
 const MIC_ENABLED_KEY = "stella-mic-enabled";
 
-/** The names Stella gives the files it writes in a views scratch folder: only these are ever swept. */
 export const SCRATCH_NAME = /^[0-9a-z]{6,12}-[0-9a-z]{6,12}\.[0-9a-z]{1,8}$/u;
 export const scratchName = (extension: string) => `${Date.now().toString(36)}-${randomBytes(6).toString("hex").slice(0, 10)}.${extension}`;
 
-/**
- * A private folder for files views hold (recordings, snapshots of folder files) inside Stella's own data: made
- * owner-only, and refused when it is a link or not a folder. Files Stella named there that are older than a day
- * (left from earlier runs) go when it is first used.
- */
 export function viewScratchDir(dataDir: () => string, name: string): () => string {
   let swept = false;
   return () => {
@@ -58,7 +44,6 @@ export function viewScratchDir(dataDir: () => string, name: string): () => strin
   };
 }
 
-/** One recording's microphone, through a MicrophoneCapture. */
 function captureMic(capture: MicrophoneCapture): RecordingMic {
   const id = `view-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let ended: (() => void) | null = null;
@@ -116,7 +101,6 @@ function captureMic(capture: MicrophoneCapture): RecordingMic {
   };
 }
 
-/** A recording written straight to a WAV file, the header filled in at the end. */
 function fileSink(store: ViewFileStore, viewId: string, dir: string): RecordingSink {
   const path = join(dir, scratchName("wav"));
   const fd = openSync(path, "wx", 0o600);
@@ -148,11 +132,8 @@ function fileSink(store: ViewFileStore, viewId: string, dir: string): RecordingS
 let ffmpeg: boolean | null = null;
 const hasFfmpeg = () => (ffmpeg ??= spawnSync(process.platform === "win32" ? "where" : "sh", process.platform === "win32" ? ["ffmpeg"] : ["-c", "command -v ffmpeg"], { stdio: "ignore" }).status === 0);
 
-/** The most PCM a transcription takes: the longest recording. */
 const MAX_PCM_BYTES = RECORDING.maxSeconds * RECORDING.rate * 2;
-/** How long one conversion may run. */
 const CONVERT_MS = 10 * 60 * 1000;
-/** One conversion at a time: each is a whole ffmpeg. */
 let converting: Promise<unknown> = Promise.resolve();
 
 /**
@@ -204,7 +185,6 @@ function convertWithFfmpeg(input: { path?: string; bytes?: Uint8Array }): Promis
   return next;
 }
 
-/** 16 kHz mono PCM of a WAV Stella can read itself, when its format is sane and it fits a transcription. */
 function pcmOfWav(bytes: Uint8Array): Int16Array | null {
   const decoded = decodeWav(bytes);
   if (!decoded) return null;
@@ -215,7 +195,6 @@ function pcmOfWav(bytes: Uint8Array): Int16Array | null {
   return toMono16k(decoded);
 }
 
-/** The audio at a kept file's src (the user's Drive) or a public link, up to TRANSCRIBE_DOWNLOAD_BYTES. */
 async function downloadAudio(source: NonNullable<ReturnType<typeof audioSourceOf>>, drive: ViewDriveClient | null): Promise<Uint8Array> {
   if (source.kind === "url") {
     const response = await publicFetchBytes(source.url, {}, { allowPrivate: process.env.STELLA_VIEWS_LOCAL_NETWORK === "1", timeoutMs: 120_000, maxBytes: TRANSCRIBE_DOWNLOAD_BYTES });
@@ -239,7 +218,6 @@ async function downloadAudio(source: NonNullable<ReturnType<typeof audioSourceOf
 const isWavHead = (head: Buffer) => head.toString("ascii", 0, 4) === "RIFF" && head.toString("ascii", 8, 12) === "WAVE";
 const NO_FFMPEG = "transcribe reads WAV audio and recordings here; this computer can't convert other kinds (installing ffmpeg would let it)";
 
-/** 16 kHz mono 16-bit WAV bytes of what a view handed `transcribe`. */
 async function wavFor(raw: unknown, store: ViewFileStore, viewId: string, drive: ViewDriveClient | null): Promise<ArrayBuffer> {
   const source = audioSourceOf(raw);
   let bytes: Uint8Array;
@@ -278,7 +256,6 @@ const wavOf = (pcm: Int16Array): ArrayBuffer => {
   return out.buffer;
 };
 
-/** Hands the WAV to the chat UI's dictation (ViewsAccountBridge), the same routes the composer uses. */
 function transcribeInUi(wav: ArrayBuffer): Promise<StellaViewTranscript> {
   const target = (globalThis as { window?: EventTarget }).window;
   if (!target) return Promise.reject(new Error("transcribe needs Stella's window, which isn't running here"));
@@ -296,7 +273,6 @@ function transcribeInUi(wav: ArrayBuffer): Promise<StellaViewTranscript> {
       },
     };
     target.dispatchEvent(new CustomEvent(STELLA_VIEW_TRANSCRIBE_EVENT, { detail }));
-    // Nobody listening answers at once: the bridge takes it synchronously.
     queueMicrotask(() => {
       if (!answered && !detail.taken) reject(new Error("Stella's dictation isn't ready yet: try again in a moment"));
     });
@@ -305,8 +281,6 @@ function transcribeInUi(wav: ArrayBuffer): Promise<StellaViewTranscript> {
 
 export function viewMediaCapabilities(store: ViewFileStore, options: { dataDir: () => string; drive: () => ViewDriveClient | null }): { capabilities: ViewCapabilities; closeView(viewId: string): void; stopView(viewId: string): void } {
   const recordingsDir = viewScratchDir(options.dataDir, "recordings");
-  // Its own capture: it shares the device with dictation (one capture at a time on the engine's microphone; a
-  // new one ends the other with a message). Turning the microphone off in Stella's settings turns it off here too.
   const capture = new MicrophoneCapture(() => uiState.getItem(MIC_ENABLED_KEY) !== "false");
   const recorders = createViewRecorders({
     mic: () => captureMic(capture),

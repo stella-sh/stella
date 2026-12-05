@@ -1,7 +1,3 @@
-// Runs the host's services without an engine or UI: main's services on the platform, the runtime
-// worker, and the app window's desktop API on a local control port. For scripted checks
-// (sign-in, chat) and memory measurements.
-
 import "./stdio";
 import "./bun-guard";
 

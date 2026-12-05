@@ -1,6 +1,3 @@
-// The app UI the host loads (host/app.tsx), shared with the boot-bundle builder
-// (scripts/build-boot-bundles.ts) so a prebuilt boot bundle has the key boot asks for.
-
 import { dirname, join, resolve } from "node:path";
 import { UI_EXTERNALS } from "./host-modules";
 

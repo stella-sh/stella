@@ -1,6 +1,3 @@
-// Packages the UI bundle leaves external (app-ui-spec.ts) and takes from the host, so host and UI
-// run one copy: React, and zod, whose schemas, classes and `instanceof` checks cross between them.
-
 import { createRequire } from "node:module";
 import * as zod from "zod";
 
@@ -15,7 +12,6 @@ export const UI_EXTERNALS = ["react", "react/jsx-runtime", "react/jsx-dev-runtim
 const HOST_COPIES: Record<string, object> = { zod };
 const sharedOrigins = new Set<string>();
 
-/** Replaces a shared host copy (e.g. `zod` after a pure-JS dependency swap) and updates every origin's require cache. */
 export function updateHostModule(spec: string, namespace: object): boolean {
   if (HOST_COPIES[spec] === namespace) return false;
   HOST_COPIES[spec] = namespace;

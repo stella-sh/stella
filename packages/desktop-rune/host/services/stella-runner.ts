@@ -1,6 +1,3 @@
-// Electron main's runner (the runtime host adapter), for host services that call the runtime:
-// the device link's chats and this computer's own store.
-
 import { mainContext } from "./main-context";
 
 export type StellaRunner = {
@@ -15,7 +12,6 @@ type RunnerBindings = { onRunnerChanged(listener: (runner: StellaRunner | null) 
 
 export const stellaRunner = (): StellaRunner | null => (mainContext()?.state.stellaHostRunner as StellaRunner | null | undefined) ?? null;
 
-/** The runner, waiting for startup to create it: a paired device's request can arrive first. */
 export const runnerWithin = async (timeoutMs: number): Promise<StellaRunner> => {
   const current = stellaRunner();
   if (current) return current;
@@ -35,7 +31,6 @@ export const runnerWithin = async (timeoutMs: number): Promise<StellaRunner> => 
   });
 };
 
-/** The runner once it is connected to its runtime, within `timeoutMs` overall. */
 export const connectedRunner = async (timeoutMs: number): Promise<StellaRunner> => {
   const started = Date.now();
   const current = await runnerWithin(timeoutMs);
@@ -43,7 +38,6 @@ export const connectedRunner = async (timeoutMs: number): Promise<StellaRunner> 
   return current;
 };
 
-/** Calls `listener` with each new runner (and the current one now); returns the release. */
 export const onStellaRunner = (listener: (runner: StellaRunner) => void): (() => void) => {
   const current = stellaRunner();
   if (current) listener(current);

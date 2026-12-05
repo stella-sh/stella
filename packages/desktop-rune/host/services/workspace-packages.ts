@@ -1,18 +1,6 @@
-// `@stella/*` workspace packages of the tree being built, resolved through that tree's own
-// package.json exports. Shared by the host bundle builder (host-bundle-plugin.ts) and the UI
-// builder (vite-compat.ts).
-
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-/**
- * `@stella/*` packages of the tree being built, by name. An update's check builds the new version
- * on a scratch copy whose node_modules are links into the installed version, and the workspace
- * links inside them lead back to the installed (old) packages, so a new export there failed every
- * install's check ("This version of Stella would not start"). Resolving them here, through this
- * tree's own package.json exports, builds the version being checked; in the app itself it's the
- * same files the links lead to.
- */
 export type WorkspacePackage = { dir: string; exports?: Record<string, string | null> };
 type WorkspaceCacheEntry = {
   dirMtimeMs: number;

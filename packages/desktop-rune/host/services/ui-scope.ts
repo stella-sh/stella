@@ -1,10 +1,4 @@
-// What a UI generation registers on the host's long-lived objects (window and document listeners,
-// IPC and store subscriptions, timers, animation frames, sockets). A browser drops all of it with
-// the page; a hot swap keeps the realm, so each registration belongs to the generation whose code
 // made it (the calling frame's sourceURL carries `?swap=<n>`, see ui-loader.ts), whenever it was
-// made, and is undone when the next generation replaces that one. Anything a replaced generation
-// still tries to register (a reconnect timer, a listener from a late promise) is refused. Without
-// this, every replaced UI stays reachable from a native listener or timer.
 
 type Disposer = () => void;
 
@@ -12,22 +6,16 @@ type Generation = {
   id: number;
   retired: boolean;
   disposers: Set<Disposer>;
-  /** Timeouts it had due soon when it was replaced, run once it is (see RETIRED_TIMEOUT_GRACE_MS). */
   due: { at: number; run: () => void }[];
   listeners: Map<string, ListenerRecord[]>;
   listenerCount: number;
   sweepAt: number;
-  /** What its callbacks handed to host methods stand in for (see `handOver`), dropped when it is replaced. */
   handed: { standIns: WeakMap<Function, Function>; targets: WeakMap<Function, Function> } | null;
 };
 
 type ListenerRecord = { target: WeakRef<object>; listener: WeakRef<object>; type: string; capture: boolean; dispose: Disposer };
 
 const generations = new Map<number, Generation>();
-/**
- * Compressed sorted inclusive intervals `[lo, hi]` of retired generation IDs.
- * Contiguous swap IDs coalesce into one interval so retirement tracking stays O(live) / O(1) across arbitrarily many swaps.
- */
 const retiredIntervals: Array<[number, number]> = [];
 const RETIRED_GENERATION: Generation = {
   id: -1,
@@ -55,7 +43,6 @@ function isRetiredGenerationId(id: number): boolean {
 
 function recordRetiredGenerationId(id: number): void {
   const n = retiredIntervals.length;
-  // Fast path: monotonically increasing generation IDs append to / extend the last interval in O(1).
   if (n > 0) {
     const last = retiredIntervals[n - 1]!;
     if (id === last[1] + 1) {
@@ -104,10 +91,8 @@ const INERT_TIMER = (() => {
   return handle;
 })();
 const GENERATION_FRAME = /\?swap=(\d+)/;
-/** A file of many modules (the UI's boot file, ui-registry.ts): which generation a line's code belongs to. */
 const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
 const fileLines = new Map<string, (line: number) => number | undefined>();
-/** Host files the UI reaches a registration through (DOM stand-ins, kernel facades, its desktop API and UI event listeners, this file); the frame past them decides. */
 const TRANSPARENT_FRAME = /[/\\]host[/\\](dom[/\\]|kernel[/\\]|services[/\\](ui-scope|desktop-api)\.|platform[/\\]ui-events\.)|[/\\]main[/\\]api[/\\]define\.|\(native|at native|\[native code\]/;
 const NATIVE_FRAME = /\(native|at native|\[native code\]/;
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
@@ -130,17 +115,11 @@ function isTransparentFrame(line: string): boolean {
   return TRANSPARENT_FRAME.test(line);
 }
 const holder: { stack?: string } = {};
-/**
- * A replaced generation's timeouts due within this run right after it is retired instead of
- * when due (a save or a socket teardown its unmount scheduled), so nothing waits on them;
- * later ones are dropped, as a closed page's are.
- */
 const RETIRED_TIMEOUT_GRACE_MS = 5000;
 
 const lookupGeneration = (id: number): Generation | null =>
   generations.get(id) ?? (isRetiredGenerationId(id) ? RETIRED_GENERATION : null);
 
-/** The live or replaced generation whose code called `fn`, or null when host code did. */
 function callerGeneration(fn: Function): Generation | null {
   if (generations.size === 0 && retiredIntervals.length === 0) return null;
   const limit = Error.stackTraceLimit;
@@ -180,7 +159,6 @@ const own = (generation: Generation, dispose: Disposer): Disposer => {
 const captureOf = (options?: boolean | EventListenerOptions) => (typeof options === "boolean" ? options : !!options?.capture);
 const listenerBucketKey = (type: string, capture: boolean) => (capture ? `1:${type}` : `0:${type}`);
 
-/** Forgets records whose listener is gone (a fired `once`, a removed closure), so a live generation's records stay bounded. */
 function sweepListeners(generation: Generation) {
   let kept = 0;
   for (const [key, list] of generation.listeners) {
@@ -327,7 +305,6 @@ function install() {
   timers.clearInterval = clearScoped(clearIntervalNative);
 }
 
-/** Also scopes `proto[method]`, which must return its own unsubscribe (IPC `on`, store `subscribe`). */
 export function scopeDisposerMethod(proto: object, method: string) {
   const target = proto as Record<string, (...args: unknown[]) => unknown>;
   const original = target[method]!;
@@ -351,14 +328,6 @@ export function scopeDisposerMethod(proto: object, method: string) {
 const SUBSCRIBE = /^on[A-Z]/;
 const scopedSurfaces = new WeakSet<object>();
 
-/**
- * Scopes every subscription on `surface` (an `on…` method returning its unsubscribe, as all of
- * `window.desktop`'s are) and on its nested objects to the generation that calls it. The
- * UI event listeners' own `on` is scoped too, but only when every frame between it and the UI is a
- * transparent one; host code layered over the API (the device link's chat routing, which keeps
- * listener sets of its own) is not, and what the UI subscribed through it would outlive its
- * generation and pin all of that generation's code.
- */
 export function scopeSubscriptions<T extends object>(surface: T): T {
   const visit = (target: object, depth: number) => {
     if (depth > 4 || scopedSurfaces.has(target)) return;
@@ -378,10 +347,6 @@ export function scopeSubscriptions<T extends object>(surface: T): T {
   return surface;
 }
 
-/**
- * Scopes a one-shot callback scheduler such as requestAnimationFrame: a replaced generation's
- * pending callbacks are cancelled and it can't schedule new ones.
- */
 export function scopeCallbackScheduler(host: Record<string, any>, schedule: string, cancel: string) {
   const original = host[schedule] as (callback: (...args: any[]) => unknown, ...rest: unknown[]) => unknown;
   const cancelOriginal = host[cancel] as (handle: unknown) => void;
@@ -411,14 +376,12 @@ export function scopeCallbackScheduler(host: Record<string, any>, schedule: stri
   };
 }
 
-/** What a host call hands the UI that it must give back: an unsubscribe or release function, or a `Symbol.dispose` resource. */
 function disposerOf(value: unknown): Disposer | null {
   if (typeof value === "function") return value as Disposer;
   const dispose = value !== null && typeof value === "object" ? (value as { [Symbol.dispose]?: unknown })[Symbol.dispose] : undefined;
   return typeof dispose === "function" ? () => dispose.call(value) : null;
 }
 
-/** `value` now belongs to `generation`: given back when it is replaced, or at once if it already was. */
 function adopt(generation: Generation, value: unknown): unknown {
   const dispose = disposerOf(value);
   if (!dispose) return value;
@@ -428,18 +391,12 @@ function adopt(generation: Generation, value: unknown): unknown {
   }
   const forget = own(generation, dispose);
   if (typeof value !== "function") return value;
-  // A release can carry methods of its hold (a view's `setShown`): they come along.
   return Object.assign(function (this: unknown, ...args: unknown[]) {
     forget();
     return (value as Function).apply(this, args);
   }, value);
 }
 
-/**
- * A host promise the UI awaits, handed over through a link the generation cuts when it is
- * replaced: a page that never settles (a media page that doesn't start) then holds nothing of
- * the replaced UI, and what it settles with later is given back (a lease is released).
- */
 function relay(generation: Generation, source: PromiseLike<unknown>): Promise<unknown> {
   let link: { resolve(value: unknown): void; reject(error: unknown): void } | null = null;
   const settled = new Promise((resolve, reject) => { link = { resolve, reject }; });
@@ -464,12 +421,6 @@ function relay(generation: Generation, source: PromiseLike<unknown>): Promise<un
 
 const retiredCallback = () => undefined;
 
-/**
- * The callback `fn` as a host method may keep it (a sink, a subscriber, a page's event handler):
- * a stand-in that calls it until `generation` is replaced and does nothing after, so a host that
- * keeps it past then (a call that never settles) holds none of the replaced UI. The same `fn`
- * gets the same stand-in, so a later removal by identity still matches.
- */
 function handOver(generation: Generation, fn: Function): Function {
   const handed = generation.handed;
   if (!handed) return retiredCallback;
@@ -506,14 +457,6 @@ function scopeCall(original: Function): Function {
   return scoped;
 }
 
-/**
- * Hands `surface` (an object the host gives the UI: `globalThis.stella`, its `host`, the chat
- * feed) to hot-swapped generations. Every method on it, on its nested objects and on the classes
- * of its class instances (the media pages) gives the calling generation what it returns: an
- * unsubscribe or release function or a `Symbol.dispose` resource is given back when that
- * generation is replaced, and a promise reaches it only while it is live. Host callers are
- * untouched. `skip` names methods that only read (called on every render).
- */
 export function scopeUiFacing<T extends object>(surface: T, skip: readonly string[] = []): T {
   const visit = (target: object, seen: WeakSet<object>) => {
     if (seen.has(target)) return;
@@ -536,10 +479,6 @@ export function scopeUiFacing<T extends object>(surface: T, skip: readonly strin
   return surface;
 }
 
-/**
- * Ties a resource the caller's generation opened (a WebSocket) to that generation: closed when it
- * is replaced, refused once it is.
- */
 export function ownByCaller(fn: Function, close: Disposer): "live" | "host" | "retired" {
   const generation = callerGeneration(fn);
   if (!generation) return "host";

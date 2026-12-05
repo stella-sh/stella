@@ -1,6 +1,3 @@
-// Main's bootstrap context (its services and state), kept per host generation for the control
-// server's /eval, host-runtime handover, and teardown.
-
 import { createBaseBootstrapContext } from "../../main/bootstrap/context.js";
 import type { HostHandover } from "../kernel/handover";
 
@@ -21,7 +18,6 @@ export const resetBootstrapReady = (handover: HostHandover | null): Promise<void
     resolveBootstrapReady = resolve;
     rejectBootstrapReady = reject;
   });
-  // Avoid unhandled rejection warnings if a caller fails before awaiting.
   bootstrapReadyPromise.catch(() => {});
   return bootstrapReadyPromise;
 };

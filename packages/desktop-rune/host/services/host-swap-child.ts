@@ -1,7 +1,3 @@
-// Isolated Bun child process that builds the reloadable Host+Main generation (`host-runtime.ts`)
-// as a CommonJS factory string. Running `Bun.build` in a short-lived, recycled child keeps native
-// bundler allocations completely out of the long-lived host process.
-
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { hostRuntimeBundlePlugin } from "./host-bundle-plugin";
@@ -49,7 +45,6 @@ const REQUIRED_HOST_RUNTIME_EXPORTS = [
 
 const tsTranspiler = new Bun.Transpiler({ loader: "ts" });
 
-/** Statically checks that the target `host-runtime.ts` exports the required lifecycle contract before Gen N is ever torn down. */
 function missingRequiredExports(entryFile: string): string[] {
   try {
     const src = readFileSync(entryFile, "utf8");
@@ -60,7 +55,6 @@ function missingRequiredExports(entryFile: string): string[] {
   }
 }
 
-/** Reads the target tree's declared `HANDOVER_SCHEMA` / `HOST_HANDOVER_SCHEMA` before touching live Gen N. */
 function detectTargetHandoverSchema(repoRoot: string, entryFile: string): number {
   try {
     const runtimeSrc = readFileSync(entryFile, "utf8");
@@ -79,7 +73,6 @@ function detectTargetHandoverSchema(repoRoot: string, entryFile: string): number
 const BUN_CJS_WRAPPER =
   /^(?:\/\/[^\n]*\n)*\s*\(function\s*\(\s*exports\s*,\s*require\s*,\s*module\s*,\s*__filename\s*,\s*__dirname\s*\)\s*\{/;
 
-/** Rewrites Bun's CJS bundle output into a 10-arg lexical factory scoped to a HostGenerationScope. */
 export function wrapHostRuntimeFactory(cjsBody: string): string {
   if (BUN_CJS_WRAPPER.test(cjsBody)) {
     return cjsBody.replace(
@@ -162,5 +155,4 @@ process.on("message", (req: HostSwapBuildRequest) => {
   });
 });
 
-// Signal readiness to parent `host-swapper.ts`.
 process.send?.({ id: 0, ok: true, code: "", handoverSchema: HOST_HANDOVER_SCHEMA, buildMs: 0, inputsCount: 0, rssMb: rssMb() } satisfies HostSwapBuildReply);

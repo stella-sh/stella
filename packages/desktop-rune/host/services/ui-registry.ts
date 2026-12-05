@@ -1,19 +1,3 @@
-// The UI as live modules (built by ui-modules-build.ts). Each module is its own factory, evaluated
-// in a ui-scope generation of its own, so a hot swap re-evaluates only what changed and every
-// other module keeps its state: stores, caches, loaded conversations, object URLs. What a module
-// imports is another's stable facade, read live, so importers see new exports without being
-// evaluated again.
-//
-// Components swap in place, as Fast Refresh does, without React's development-only hooks: a
-// module's top-level components (exported, or rendered by it as JSX) are handed out as stable
-// stand-ins that render its current implementation, so the tree keeps its fibers, engine nodes,
-// state, scroll offsets and focus. After a swap every stand-in re-renders (they read
-// RefreshContext), and the effects, memos and callbacks of a component whose code changed run
-// again (their deps carry its family's epoch). A module that exports anything but components
-// re-evaluates its importers too, up to modules of components only. When a re-evaluated module's
-// hook calls change, the root remounts (keyed), still over the kept modules. A failed evaluation
-// puts every touched module back.
-
 import type * as ReactNS from "react";
 import path from "node:path";
 import { evaluateInScope, mapFileLines, type UiScope } from "./ui-scope";
@@ -23,7 +7,6 @@ import { Ready } from "./ui-ready";
 type React = typeof ReactNS;
 type Factory = (exports: object, require: Require, module: { exports: any }, filename: string, dirname: string) => void;
 type Require = ((id: string) => unknown) & { dynamic(id: string): PromiseLike<unknown>; component(value: unknown, name: string): unknown };
-/** A module's code: factory source to evaluate, or a factory from a loaded file (the boot file). */
 export type ModuleCode = string | Factory;
 export type RegistryBuild = {
   entry: string;
@@ -47,7 +30,6 @@ type Instance = {
   names: Set<string>;
   keys: string;
   require: Require;
-  /** Its top-level components that it renders as JSX, by local name. */
   locals: Map<string, unknown>;
 };
 
@@ -57,10 +39,8 @@ type Entry = {
   imports: string[];
   code: ModuleCode | null;
   names: string[];
-  /** Its declared export names, from the build (null: read them from its code). */
   exports: string[] | null;
   instance: Instance | null;
-  /** Its instance is out of date: the next require evaluates it again. */
   pending: boolean;
   facade: { [key: string]: unknown };
   families: Map<string, Family>;
@@ -70,7 +50,6 @@ type Entry = {
 type Family = {
   id: string;
   current: any;
-  /** Bumped when its implementation changes: its components' effects and memos run again. */
   epoch: number;
   standIn: any;
   kind: "function" | "memo" | "forwardRef";
@@ -88,13 +67,9 @@ const HOOK_CALL = /\buse[A-Z][\w$]*\s*\(/g;
 const DEPS_HOOKS = ["useEffect", "useLayoutEffect", "useInsertionEffect", "useMemo", "useCallback"] as const;
 
 export type UiRegistryOptions = {
-  /** The host's require: React and Node builtins resolve here. */
   hostRequire: NodeRequire;
-  /** Free identifiers each factory sees in place of the host's globals (a draft preview's). */
   globals?: () => { [name: string]: unknown };
-  /** A fresh ui-scope generation id. */
   nextGeneration: () => number;
-  /** The code of a module the build left out of `code` (a lazy group of the boot file), loaded on its first require. */
   lazy?: (file: string) => { code: { [file: string]: ModuleCode }; names: { [file: string]: string[] } } | null;
 };
 
@@ -105,7 +80,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
   let importers = new Map<string, Set<string>>();
   let entryFile = "";
   let deps: { info: DepsInfo; exports: any; scope: UiScope | null; gen: number } | null = null;
-  /** Bun's runtime helpers the factories share (ui-modules-build.ts `shareHelpers`). */
   let helpers: { hashes: { [name: string]: string }; value: object } | null = null;
   const depValues = new Map<string, unknown>();
   let remountEpoch = 0;
@@ -113,7 +87,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
   const dirtyFamilies = new Set<Family>();
   let needsFullRefresh = false;
   let postRenderFlushQueued = false;
-  /** The family whose component is rendering now (effects and memos read its epoch). */
   let rendering: Family | null = null;
   const replaced: UiScope[] = [];
   const aliveReplaced = new Map<number, number>();
@@ -122,10 +95,8 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (left <= 0) aliveReplaced.delete(gen);
     else aliveReplaced.set(gen, left);
   });
-  /** Generations of modules evaluated from a file of many (`?swapfile`), by the line their factory starts on. */
   const fileOwners = new Map<string, { starts: number[]; files: string[]; gens: Map<string, number> }>();
 
-  // ---------------------------------------------------------------- React as the UI sees it
   const isRendering = () => {
     const H = internals?.H;
     return H != null && H.useState !== H.useEffect;
@@ -139,11 +110,9 @@ export function createUiRegistry(options: UiRegistryOptions) {
   const useImperativeHandle = React.useImperativeHandle as any;
   uiReact.useImperativeHandle = (ref: unknown, create: unknown, list?: unknown) => useImperativeHandle(ref, create, withEpoch(list));
 
-  // ---------------------------------------------------------------- stand-ins
   const standIns = new WeakSet<object>();
   const kinds = new WeakMap<object, Family["kind"] | null>();
   const families = new Map<string, Family>();
-  /** Families whose next implementation gets a new stand-in: their hook calls changed, so they remount. */
   const resets = new Set<string>();
 
   const notifyFamily = (family: Family) => {
@@ -153,9 +122,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
   const markDirty = (family: Family) => {
     family.version++;
     dirtyFamilies.add(family);
-    // An unexported React.memo local updated during render won't re-enter `wrap()`: notify all its
-    // subscribers after render so each instance compares its own snapshot (siblings that already
-    // rendered at `family.version` bail out at zero cost; skipped memo siblings re-render).
     if (isRendering() && !postRenderFlushQueued) {
       postRenderFlushQueued = true;
       queueMicrotask(() => {
@@ -264,7 +230,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return standIn;
   };
 
-  /** The family for component `id` now implemented by `value`; null when `value` isn't a component. */
   function familyFor(id: string, value: any, inner = false): Family | null {
     const kind = inner ? (typeof value === "function" ? "function" : null) : componentKind(value, id.slice(id.lastIndexOf("#") + 1));
     if (!kind) return null;
@@ -273,7 +238,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     let family = identityChanged ? undefined : existing;
     resets.delete(id);
     if (identityChanged) {
-      // Consumers holding the old stand-in (e.g. memo <-> plain function or hook reset) must re-render to pick up the new one.
       needsFullRefresh = true;
     }
     if (!family) {
@@ -337,7 +301,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return family ? family.standIn : value;
   };
 
-  // ---------------------------------------------------------------- modules
   const entryOf = (file: string): Entry => {
     let entry = entries.get(file);
     if (!entry) {
@@ -354,7 +317,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     Object.defineProperty(entry.facade, key, { get: () => exported(entry, key), enumerable: true, configurable: true });
   };
 
-  /** Export names a Bun factory declares up front (`__export(exports_x, { a: () => a, ... })`), so a cycle sees them early. */
   const syncFacade = (entry: Entry) => {
     const exports = entry.instance?.module.exports;
     entry.cjs = exports == null || (typeof exports !== "object" && typeof exports !== "function") || !exports.__esModule;
@@ -367,7 +329,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
   const sourceOf = (code: ModuleCode) => (typeof code === "function" ? `(${Function.prototype.toString.call(code)})` : code);
   const hooksOf = (instance: Instance) => (instance.hooks ??= (sourceOf(instance.code).match(HOOK_CALL) ?? []).join(","));
 
-  /** Hook calls of each top-level declaration of a factory, by name (`""`: those outside any). */
   const hooksByDeclaration = (instance: Instance): Map<string, string> => {
     const source = sourceOf(instance.code);
     const body = source.indexOf("{") + 1;
@@ -384,7 +345,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return out;
   };
 
-  /** Families of `file` to remount because their hook calls changed; null when a change is outside its components. */
   const changedHookFamilies = (file: string, was: Instance, now: Instance): string[] | null => {
     const before = hooksByDeclaration(was);
     const after = hooksByDeclaration(now);
@@ -412,7 +372,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     const url = `//# sourceURL=${file}?swap=${gen}`;
     if (!globals) return (0, eval)(`${source}\n${url}`) as Factory;
     const names = Object.keys(globals).filter((name) => /^[A-Za-z_$][\w$]*$/.test(name));
-    // Shadowed on the factory's first line, so its line numbers stay its own.
     const outer = (0, eval)(`(function (__globals) { var ${names.map((n) => `${n} = __globals.${n}`).join(", ")}; return (${source}\n); })\n${url}`);
     return outer(globals) as Factory;
   };
@@ -433,7 +392,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
       },
     });
 
-  /** Evaluates `entry` as a new instance; the old one, if any, is the caller's to keep or retire. */
   const instantiate = (entry: Entry): Instance => {
     if (entry.code === null) {
       const loaded = options.lazy?.(entry.file);
@@ -449,7 +407,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     const module = { exports: {} as any };
     const code = entry.code;
     let factory: Factory;
-    // A file's factory runs as itself once (its lines map to this generation); again, it is evaluated anew.
     if (typeof code === "function" && !entry.instance && !booted.has(entry.file)) {
       factory = code;
       booted.add(entry.file);
@@ -521,7 +478,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return entry.cjs ? entry.instance!.module.exports : entry.facade;
   }
 
-  /** `import()` of a UI module, loaded now: a settled thenable that `use()` and the UI's `lazy` read on the same render (ui-ready.ts). */
   function dynamic(id: string): PromiseLike<unknown> {
     try {
       return Ready.resolve(resolve(id));
@@ -530,13 +486,11 @@ export function createUiRegistry(options: UiRegistryOptions) {
     }
   }
 
-  // ---------------------------------------------------------------- files of many modules
   const booted = new Set<string>();
   function bootGen(file: string, gen: number) {
     for (const owner of fileOwners.values()) owner.gens.set(file, gen);
   }
 
-  /** Code from `url` (`?swapfile`): `starts` gives each module's first line there. */
   function mapFile(url: string, starts: { [file: string]: number }) {
     const sorted = Object.entries(starts).sort((a, b) => a[1] - b[1]);
     const owner = { starts: sorted.map(([, line]) => line), files: sorted.map(([file]) => file), gens: new Map<string, number>() };
@@ -553,7 +507,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     });
   }
 
-  // ---------------------------------------------------------------- builds
   const updateImportersFor = (file: string, prevImports: readonly string[], nextImports: readonly string[]) => {
     for (const id of prevImports) {
       if (id[0] !== "m" && id[0] !== "i") continue;
@@ -662,27 +615,22 @@ export function createUiRegistry(options: UiRegistryOptions) {
   }
 
   return {
-    /** What the builder is told the registry has: every module's hash, and the deps bundle's. */
     have() {
       const out: { [file: string]: string } = {};
-      // A module whose code is still in an unopened lazy file counts: the builder need not send it.
       for (const [file, entry] of entries) if (entry.hash) out[file] = entry.hash;
       return { have: out, deps: deps?.info.hash ?? null, helpers: helpers?.hashes ?? null };
     },
     depsHash(): string | null {
       return deps?.info.hash ?? null;
     },
-    /** Whether `build` can swap into this registry (its packages are the same). */
     accepts(build: RegistryBuild) {
       return !deps || build.deps.hash === deps.info.hash;
     },
-    /** Lines of a `?swapfile` file of factories (the boot file), for ui-scope. */
     mapFile,
     sharedHelpers: () => helpers,
     adoptHelpers(other: { sharedHelpers(): typeof helpers }) {
       helpers ??= other.sharedHelpers();
     },
-    /** Applies a build: the first one boots, later ones swap what changed. */
     apply(build: RegistryBuild): SwapResult {
       const booting = !deps;
       if (booting) {
@@ -751,7 +699,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
           const was = before.get(entry)!;
           const boundary = isBoundary(entry, was.keys);
           if (hooksOf(was) !== hooksOf(entry.instance!)) {
-            // Its components remount where they are; hooks others call remount the app.
             const ids = boundary ? changedHookFamilies(entry.file, was, entry.instance!) : null;
             if (ids) {
               for (const id of families.keys()) {
@@ -775,7 +722,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
           }
         }
         if (entries.get(entryFile)!.pending || !entries.get(entryFile)!.instance) ensure(entries.get(entryFile)!);
-        // Stand-ins captured at module level (memo(X), maps of components) never read the facade again.
         for (const entry of t.evaluated) for (const key of Object.keys(entry.facade)) exported(entry, key);
       } catch (error) {
         rollback(t);
@@ -807,14 +753,12 @@ export function createUiRegistry(options: UiRegistryOptions) {
       if (remount) remountEpoch++;
       return { kind: remount ? "remount" : "refresh", evaluated: t.evaluated.size, changed: changed.length, reason: remount };
     },
-    /** The entry module's exports (stand-ins for its components). */
     entry(): { [key: string]: any } {
       const entry = entries.get(entryFile);
       if (!entry) throw new Error("no UI entry");
       ensure(entry);
       return entry.cjs ? entry.instance!.module.exports : entry.facade;
     },
-    /** The app's tree under the refresh boundary, keyed by remounts; wakes only components whose implementation changed. */
     wrap(node: ReactNS.ReactNode): ReactNS.ReactElement {
       if (remountEpoch !== lastWrappedRemount) {
         lastWrappedRemount = remountEpoch;
@@ -825,11 +769,9 @@ export function createUiRegistry(options: UiRegistryOptions) {
       }
       return React.createElement(React.Fragment, { key: `r${remountEpoch}` }, node);
     },
-    /** Undoes what replaced instances registered; call once the swap's tree has committed and its effects ran. */
     retireReplaced() {
       for (const scope of replaced.splice(0)) scope.dispose();
     },
-    /** Every module and the packages too: the UI is gone. */
     retireAll() {
       this.retireReplaced();
       for (const entry of entries.values()) entry.instance?.scope?.dispose();
@@ -843,7 +785,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
       needsFullRefresh = false;
       deps = null;
     },
-    /** Generations of replaced instances that are still reachable: a leak once swaps settle. */
     leaked(): number[] {
       return [...aliveReplaced.keys()];
     },

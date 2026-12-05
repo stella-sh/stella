@@ -1,10 +1,3 @@
-// The UI as separate modules (ui-registry.ts runs them): one Bun build over the whole graph finds
-// every module and what each import resolves to, then each source module the host doesn't already
-// have is built on its own as a CommonJS factory whose imports all stay external, as tagged ids
-// the registry resolves (`\0m:` a source module, `\0i:` one imported with `import()`, `\0d:`/`\0r:`
-// a package from the deps bundle by import/require, `\0x:` a host module such as react). Packages
-// are one deps bundle, rebuilt only when the set of package entries changes.
-
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +7,6 @@ import { declaredExports, DEPS_KEY, HELPERS_KEY, type HelpersInfo, MODULES_LINES
 
 export type UiBuildSpec = { entry: string; tsconfig: string; external: string[] };
 
-/** A factory's top-level declarations of what may be a component (`function Foo(`, `var Foo =`). */
 const TOP_LEVEL_COMPONENT = /^(?:function\*? |(?:var|let|const) )([A-Z][\w$]*)\b/gm;
 const JSX_TYPE = /\b(jsxDEV|jsxs|jsx|createElement)(\)?)\(([A-Z][\w$]*)(\s*,)/g;
 
@@ -52,18 +44,14 @@ type Graph = {
   formats: Map<string, string>;
   inputs: string[];
   sources: string[];
-  /** Size and mtime of every source file. */
   fileStamps: Map<string, string>;
-  /** Mtime and sorted entry names of every folder holding a source. */
   dirStamps: Map<string, DirStamp>;
   lockStamp: string;
-  /** Lazily computed per-file import signature (only populated when a file actually changes). */
   imports: Map<string, string>;
   text: Map<string, string>;
   depsHash: string;
   depList: string[];
   depEntries: DepsInfo["entries"];
-  /** Cached per-source ModuleNode so unchanged files are never re-hashed across swaps. */
   nodes: Record<string, ModuleNode>;
 };
 
@@ -82,7 +70,6 @@ type SyncState = {
   hashes: Map<string, string>;
 };
 
-/** The last whole-graph pass, reused while only sources' contents or local imports change. */
 let lastGraph: Graph | null = null;
 let nextGraphId = 0;
 let lastSync: SyncState | null = null;
@@ -110,7 +97,6 @@ const dirStampSync = (dir: string): DirStamp | null => {
   }
 };
 
-// A source that can't be read fails the build (the next save tries again): its text is what the module compiles from.
 const textOf = (file: string) => (JS.test(file) ? Bun.file(file).text() : Promise.resolve(`asset:${fileStampSync(file)}:${file}`));
 
 function loaderFor(file: string): "tsx" | "jsx" | "ts" | "js" {
@@ -134,7 +120,6 @@ function linkTranspilerFor(file: string): Bun.Transpiler {
 
 const UNRESOLVED_EXPORTS = /\bexport\s*\*|\bmodule\.exports\b|\bexports\s*[.[]/;
 
-/** Direct ES export names of a module, or null when star re-exports / CJS require the full linker. */
 function directExportsOf(file: string, text: string): Set<string> | null {
   if (UNRESOLVED_EXPORTS.test(text)) return null;
   try {
@@ -158,10 +143,6 @@ function parseNamedList(list: string): string[] | null {
   return out;
 }
 
-/**
- * Extracts required runtime named/default import symbols per specifier after stripping TS types & comments.
- * Returns null if any import/re-export clause cannot be parsed cleanly (falling back to the full linker).
- */
 function requiredImportsBySpec(file: string, text: string): Map<string, Set<string>> | null {
   let js: string;
   try {
@@ -192,7 +173,6 @@ function requiredImportsBySpec(file: string, text: string): Map<string, Set<stri
       }
       return null;
     }
-    // `import` statement
     if (/^\*\s+as\s+[\w$]+$/.test(clause)) continue;
     if (/^[\w$]+$/.test(clause)) {
       addReq(spec, "default");
@@ -222,12 +202,6 @@ function requiredImportsBySpec(file: string, text: string): Map<string, Set<stri
   return bySpec;
 }
 
-/**
- * Validates that every newly added or changed named/default import binding in `file` exists in its
- * local target module's direct exports. Unchanged bindings (already linked by the prior build) are
- * skipped so files importing `export *` barrels stay on the fast delta path; any newly added binding
- * targeting a missing export, star re-export, or CJS module returns false to fall back to the full linker.
- */
 function validateNewBindings(
   file: string,
   prevText: string | undefined,
@@ -312,11 +286,6 @@ function isLazyProse(file: string): boolean {
   return false;
 }
 
-/**
- * Attempts to update import edges incrementally when a small set of known JS/TS files changed
- * their imports (without touching folders, lockfile, globs, assets, or adding new npm packages).
- * Returns null to fall back cleanly to a full `Bun.build` graph pass on any unusual case.
- */
 async function tryIncrementalEdgeUpdate(
   last: Graph,
   changed: string[],
@@ -339,7 +308,6 @@ async function tryIncrementalEdgeUpdate(
     const text = texts[i]!;
     const prevText = last.text.get(file) ?? "";
     if (text.includes("import.meta.glob") || prevText.includes("import.meta.glob")) return null;
-    // If a changed file dropped any export, fall back to the full linker so stale importers fail cleanly.
     if (removedAnyExport(file, prevText, text)) return null;
     queue.push({ file, text, stamp: stamps[i]! });
     newTexts.set(file, text);
@@ -408,8 +376,6 @@ async function tryIncrementalEdgeUpdate(
     newImports.set(file, JSON.stringify([impSig, []]));
   }
 
-  // Validate every newly added/changed named/default import binding against local target exports BEFORE mutating `last`.
-  // Any missing export, star re-export, or CJS target falls back to the full Bun.build linker.
   const exportCache = new Map<string, Set<string> | null>();
   const getTargetText = (target: string) => newTexts.get(target) ?? last.text.get(target);
   for (const [file, own] of newEdges) {
@@ -419,7 +385,6 @@ async function tryIncrementalEdgeUpdate(
 
   const prevSources = new Set(last.sources);
 
-  // Commit incremental graph updates
   for (const [file, own] of newEdges) last.edges.set(file, own);
   for (const [file, text] of newTexts) last.text.set(file, text);
   for (const [file, stamp] of newStamps) last.fileStamps.set(file, stamp);
@@ -427,8 +392,6 @@ async function tryIncrementalEdgeUpdate(
   for (const [dir, ds] of newDirStamps) last.dirStamps.set(dir, ds);
   for (const file of added) last.formats.set(file, "esm");
 
-  // Recompute reachability from entry and diff against ALL previous + candidate files so no orphan
-  // entry remains indexed in any map (e.g. removing A->B while adding B->C in the same batch).
   const reachable = new Set<string>();
   const stack = [last.entry];
   while (stack.length > 0) {
@@ -456,7 +419,6 @@ async function tryIncrementalEdgeUpdate(
     }
   }
 
-  // Materialize every changed or newly reachable node, and keep dirStamps aligned with live sources.
   const touched: string[] = [];
   const liveDirs = new Set<string>();
   for (const file of reachable) {
@@ -512,7 +474,6 @@ async function wholeGraph(spec: UiBuildSpec): Promise<GraphPass> {
       if (changed.length === 0) {
         return { graph: last, changed: [], edgesChanged: false, removed: [], fullRebuild: false };
       }
-      // Stamped before reading: a write landing during the read shows as a change next time.
       const stamps = changed.map(fileStampSync);
       const texts = await Promise.all(changed.map(textOf));
       let anyImportChanged = false;
@@ -570,10 +531,7 @@ async function wholeGraph(spec: UiBuildSpec): Promise<GraphPass> {
   const abs = (p: string) => path.resolve(cwd, p);
   for (let attempt = 1; ; attempt++) {
     const pass = await readWholeGraph(spec, key, abs);
-    // A source saved while the pass ran may have given Bun its old imports and the cache its new
-    // text: those never agree again (the next pass compares imports with this text). Read it all again.
     if (pass.savedDuring && attempt < 3) continue;
-    // Still moving after three passes: this build uses it, the next one reads the graph afresh.
     lastGraph = pass.savedDuring ? null : pass.graph;
     return { graph: pass.graph, changed: pass.graph.sources, edgesChanged: true, removed: [], fullRebuild: true };
   }
@@ -638,12 +596,10 @@ async function readWholeGraph(spec: UiBuildSpec, key: string, abs: (p: string) =
     const ds = dirStampSync(folder);
     if (ds) graph.dirStamps.set(folder, ds);
   }
-  // Stamped again after the texts: a save anywhere from Bun's read to the text's shows here.
   const savedDuring = sources.some((file) => Number.parseFloat(fileStampSync(file)) >= startedAt);
   return { graph, savedDuring };
 }
 
-/** Builds what the host lacks; throws the build's errors. */
 export async function buildModules(spec: UiBuildSpec, request: ModulesRequest): Promise<ModulesBuild> {
   const pass = await wholeGraph(spec);
   const { graph: g, changed, edgesChanged, removed, fullRebuild } = pass;
@@ -681,9 +637,6 @@ export async function buildModules(spec: UiBuildSpec, request: ModulesRequest): 
       },
     };
     const root = commonRoot(needed);
-    // Each module compiles from the text its hash was made of, never a second read of the file: a
-    // save between the two would leave the host running one version while the next build, hashing
-    // the file again, believes it has another (a revert to the hashed text then changes nothing).
     const texts = new Map(needed.map((file) => [sourceKey(file), g.text.get(file)]));
     const served = new Set<string>();
     const cachedVite = viteCompatPlugin({
@@ -718,7 +671,6 @@ export async function buildModules(spec: UiBuildSpec, request: ModulesRequest): 
   const buildDepsTask = async () => {
     if (request.deps === g.depsHash) return;
     const lines = g.depList.map((file) => `export * as ${g.depEntries[file]!.name} from ${JSON.stringify(file)};`);
-    // Outside the sources: a file written among them would change their folders' stamps (ui-cache.ts).
     const entry = path.join(os.tmpdir(), `stella-ui-packages-${process.pid}.js`);
     await Bun.write(entry, lines.join("\n") + "\n");
     try {
@@ -793,7 +745,6 @@ const helperHash = (text: string) => {
   return h;
 };
 
-/** The helper declarations Bun opens every CJS output with, and what follows them (zero-copy for `rest`). */
 function splitPrelude(source: string): Prelude | null {
   if (!source.startsWith(FACTORY_HEAD)) return null;
   const statements: PreludeStatement[] = [];
@@ -812,7 +763,6 @@ function splitPrelude(source: string): Prelude | null {
       let nextNl = source.indexOf("\n", pos);
       if (nextNl < 0) nextNl = len;
       const ch = source.charCodeAt(pos);
-      // Matches `/^(\s|[}\]);])/` without slicing the line unless needed.
       if (ch === 32 || ch === 9 || ch === 13 || ch === 125 || ch === 93 || ch === 41 || ch === 59) {
         stmtEnd = nextNl;
         pos = nextNl < len ? nextNl + 1 : len;
@@ -826,11 +776,6 @@ function splitPrelude(source: string): Prelude | null {
   return statements.length > 0 ? { statements, rest: source.slice(pos) } : null;
 }
 
-/**
- * Takes the helper preludes out of `code`'s factories where every helper is one the host shares
- * (`known`; null: the ones these factories agree on, sent along as code). A factory then reads
- * them from `require.helpers`.
- */
 function shareHelpers(code: Record<string, string>, known: Record<string, string> | null): HelpersInfo {
   const entries = Object.entries(code);
   if (entries.length === 0) return { hashes: known ?? {} };
@@ -875,16 +820,13 @@ function shareHelpers(code: Record<string, string>, known: Record<string, string
   return { hashes: shared, code: helpersCode };
 }
 
-/** The `(function (exports, require, module, __filename, __dirname) {...})` of a Bun CJS output, its dynamic imports through the registry. */
 function factoryOf(text: string): string {
   const start = text.indexOf("(function(");
   const body = start >= 0 ? text.slice(start) : `(function(exports, require, module, __filename, __dirname) {${text}\n})`;
-  // A tagged id is an ES module's facade (ui-registry.ts), so its default import is its `default`, not Node's whole-module default.
   const dyn = body.includes('import("\\x00') ? body.replaceAll('import("\\x00', 'require.dynamic("\\x00') : body;
   return dyn.includes("__toESM(") ? dyn.replace(/__toESM\((require\("\\x00[mid]:[^"]*"\)), 1\)/g, "__toESM($1)") : dyn;
 }
 
-/** Its JSX of its own top-level components goes through `require.component` (ui-registry.ts), so they swap in place too. */
 function withLocalComponents(source: string): { source: string; names: string[] } {
   const names = new Set([...source.matchAll(TOP_LEVEL_COMPONENT)].map((m) => m[1]!));
   if (names.size === 0) return { source, names: [] };
@@ -898,10 +840,6 @@ function commonRoot(files: string[]): string {
   return root;
 }
 
-/**
- * Writes `build` (every module) as bytecode files in `outdir`: `boot.js` with what the entry
- * reaches by static imports, and one file per `import()` target with what only it reaches.
- */
 export async function writeModulesFiles(build: ModulesBuild, outdir: string): Promise<{ file: string } | null> {
   const reach = (from: string, seen: Set<string>, skip: Set<string>) => {
     const stack = [from];

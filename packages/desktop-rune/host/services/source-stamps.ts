@@ -1,17 +1,3 @@
-// Prebuilt code the host may run instead of its sources (the UI boot bundle, the host bundle),
-// each recorded with the size and mtime of every file it was built from and of the folders
-// holding them, since a new file can change what an import resolves to. A build is used only
-// while every stamp still matches.
-//
-// Stamps are keyed relative to the app folder, so a build made elsewhere (the app bundle a first
-// install opens from, scripts/build-app-bundle.mjs) holds wherever it is unpacked. Installed
-// packages count as the lockfile they were installed from rather than file by file: the app
-// bundle carries no node_modules, and its builds stay current once the launcher installs them
-// behind it. A folder's stamp is the names in it, not its mtime and size: those differ between
-// file systems and change with what is installed or built beside the sources, which is also why
-// the names leave out node_modules, .git, .cache and build output folders (out, dist,
-// and dist-electron, dist's old name: the launcher's install builds some, such as packages/stella-browser/out). For the same reason the app folder itself is not stamped.
-
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -108,7 +94,6 @@ export const stampOf = async (file: string): Promise<string | null> => {
   }
 };
 
-/** The names a folder's stamp is taken from; null when it can't be read. */
 export const stampedNamesSync = (dir: string): string[] | null => {
   try {
     return readdirSync(dir).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
@@ -123,10 +108,8 @@ const keyOf = (file: string) => {
   const relative = path.relative(REPO_ROOT, file);
   return relative.startsWith("..") || path.isAbsolute(relative) ? file : relative.split(path.sep).join("/");
 };
-/** The file or folder a stamp's key names, in this app folder. */
 export const pathOf = (key: string) => (path.isAbsolute(key) ? key : path.join(REPO_ROOT, key));
 
-/** Stamps of the files, every folder holding one (below the repo) and `extra`; null when one is missing. */
 export async function stampAll(files: string[], extra: string[] = []): Promise<Record<string, string> | null> {
   const paths = new Set<string>();
   for (const file of [...files, ...extra]) paths.add(inPackages(file) ? LOCKFILE : file);
@@ -144,7 +127,6 @@ export async function stampAll(files: string[], extra: string[] = []): Promise<R
   return out;
 }
 
-/** The recorded build in `dir` when every stamp matches, else null. */
 export async function currentBuild(dir: string): Promise<BuildManifest | null> {
   let manifest: BuildManifest;
   try {
@@ -183,7 +165,6 @@ export async function currentBuild(dir: string): Promise<BuildManifest | null> {
     if (stampOfSync(pathOf(key)) !== expected) return null;
   }
   if (verifiedHead && readCurrentGitHeadSync() === verifiedHead) {
-    // Record verified sidecar (bound to manifest.file + manifest.key + gitHead) without mutating current.json.
     const sidecar: VerifiedSidecar = { file: manifest.file, key: manifest.key, gitHead: verifiedHead };
     const temp = `${sidecarPath}.${process.pid}.tmp`;
     void writeFile(temp, JSON.stringify(sidecar)).then(() => rename(temp, sidecarPath)).catch(() => {});
@@ -191,7 +172,6 @@ export async function currentBuild(dir: string): Promise<BuildManifest | null> {
   return { ...manifest, file: path.join(dir, manifest.file) };
 }
 
-/** A fresh folder under `dir` for one build's output. */
 export async function buildFolder(dir: string): Promise<{ name: string; path: string }> {
   const name = `b${Date.now().toString(36)}${process.pid.toString(36)}`;
   const out = path.join(dir, name);
@@ -201,7 +181,6 @@ export async function buildFolder(dir: string): Promise<{ name: string; path: st
 
 const HELD = ".held-";
 
-/** Keeps the build folder holding `file` while this process lives: it reads more of it later (lazy UI files). */
 export function holdBuild(file: string) {
   try { writeFileSync(path.join(path.dirname(file), `${HELD}${process.pid}`), ""); } catch {}
 }
@@ -219,7 +198,6 @@ const heldByLiveProcess = async (folder: string) => {
   return false;
 };
 
-/** Records `folder`'s `file` as the current build and removes older ones (an open one stays until it can go; a held one until its process ends). */
 export async function recordBuild(dir: string, folder: string, file: string, key: string, stamps: Record<string, string>) {
   const current = path.join(dir, "current.json");
   const temp = `${current}.${process.pid}.tmp`;

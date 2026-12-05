@@ -1,32 +1,21 @@
-// The desktop's store of compiled views (@stella/views/compile `setViewCompileStore`): one file per view source under
-// `<data>/cache/views/compile-<id>/`, where the id hashes the views compiler's own files and Sucrase's version, so a
-// Stella update that changes how views compile never reads an older build's output (and deletes its folder). Reads
-// are synchronous (a compile is), writes go out in the background; the folder is kept under `CAP` bytes, least
-// recently used first out. The id is taken from the files once, when the store is made, so the compiler this process
-// runs and the id it writes under agree even if an update changes the files later. Each file starts with its record's
-// SHA-256, so a damaged one is never used.
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, utimesSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { ViewCompileStore } from "@stella/views/compile";
 
 const CAP = 32 * 1024 * 1024;
-/** No file bigger is read (a view's record is tens of KB). */
 const ENTRY_MAX = 4 * 1024 * 1024;
 const PREFIX = "compile-";
-/** This file's layout of names and records; bump to leave older stores behind. */
 const LAYOUT = 2;
 
 const digest = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 const hex = (n: number | bigint) => BigInt.asUintN(64, BigInt(n)).toString(16).padStart(16, "0");
 
-/** The views package's folder: beside desktop-rune in the app's sources. */
 function viewsPackage(): string | null {
   const roots = [process.env.STELLA_RUNE_ROOT?.trim() ? join(process.env.STELLA_RUNE_ROOT.trim(), "..", "views") : "", resolve(import.meta.dir, "../../../views")];
   return roots.find((dir) => dir && existsSync(join(dir, "src", "compile.ts"))) ?? null;
 }
 
-/** Hashes everything the compiler's output depends on: the views package's sources and Sucrase's version. */
 function compilerId(): string | null {
   const dir = viewsPackage();
   if (!dir) return null;
@@ -63,7 +52,6 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
     if (!id) return;
     const name = `${PREFIX}${id}`;
     dir = join(base, name);
-    // Other compilers' output is never read again.
     for (const entry of await readdir(base).catch(() => [] as string[])) {
       if (entry.startsWith(PREFIX) && entry !== name) void rm(join(base, entry), { recursive: true, force: true }).catch(() => {});
     }

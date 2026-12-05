@@ -1,7 +1,3 @@
-// Host services for the windowed app: main's services on the platform (host/platform), then the
-// browser globals and `window.desktop` (the desktop services' API) of its main window, kept in step with that window
-// (focus, visibility, size, OS appearance).
-
 import { installDom, type DomHost } from "../dom";
 import { hostWindows, openWindowFrom, type BrowserWindow } from "../platform/browser-window";
 import { engine } from "../platform/engine";
@@ -60,7 +56,6 @@ export async function bootRuneServices(options: MainBootOptions): Promise<RuneSe
   const g = globalThis as Record<string, unknown>;
   (await import("./local-owner")).startLocalOwner();
   if (engine()) (await import("./p2p")).startP2p(api);
-  // What the UI subscribes to belongs to its generation, whatever host code routes the call (ui-scope.ts).
   g.desktop = scopeSubscriptions(api);
   Object.defineProperty(g, "__stellaUiState", { configurable: true, get: () => uiStateSnapshot(contents) });
 

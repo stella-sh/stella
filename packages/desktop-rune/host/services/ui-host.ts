@@ -1,7 +1,3 @@
-// `globalThis.stella.host`: what the UI's root needs to render Electron main's windows. The window
-// registry, each window's desktop API, the message-box queue main raises, and the plumbing of web
-// windows' `<webview>`s (custom schemes, navigation, executeJavaScript).
-
 import { blob, freeBlob } from "../bridge";
 import { BrowserWindow, hostWindows, openWindowFrom, type WindowSnapshot } from "../platform/browser-window";
 import { engine } from "../platform/engine";
@@ -24,28 +20,18 @@ export type HostMessageBox = Omit<HostDialogRequest, "resolve">;
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body?: string | null };
 
 export type UiHost = {
-  /** The WebView running the DOM WebRTC, WebAudio and MediaSource modules (ui/host/MediaWebView.tsx). */
   media: MediaPage;
-  /** The page realtime voice runs in: `media`, or on Linux its own page in the on-demand Chromium. */
   voice: MediaPage;
-  /** Plays bytes through the engine's own player as they arrive (Linux, Windows); null where this engine can't. */
-  /** Whether this engine plays streamed audio (it advertised `audio-stream`). */
   canPlayAudioStream(): boolean;
   playAudioStream(options: { volume: number; deviceId: string | null; format?: string }): AudioStreamPlayback | null;
-  /** An image file decoded off the UI thread and scaled to fit `maxEdge`: a WebP data URL and the full image's size, or null when it isn't an image. */
   imagePreview(file: string, maxEdge: number): Promise<ImagePreview | null>;
   windows: { subscribe(listener: () => void): () => void; snapshot(): WindowSnapshot[] };
   apiFor(windowId: string): DesktopApi | null;
-  /** Pairing with phones and other computers directly, without an account (services/p2p). */
   p2p: P2pApi;
-  /** This computer's own owner store, which the UI reads and writes while no one is signed in (services/local-owner). */
   localOwner: LocalOwnerApi;
-  /** Focus changes of a host window (a DOM window's `focus` / `blur` for an aux window's tree); returns the stop. */
   onFocusChange(windowId: string, listener: (focused: boolean) => void): () => void;
   isFocused(windowId: string): boolean;
-  /** window.open from the page in `openerId` (a viewer window, an auth popup); main's open handler decides. */
   open(openerId: string, url: string, frameName?: string, features?: string): string | null;
-  /** The UI mounted / unmounted the `<window>` with this engine id. */
   mounted(engineId: string): void;
   unmounted(engineId: string): void;
   dialogs: {
@@ -54,28 +40,18 @@ export type UiHost = {
     answer(id: number, response: number, checkboxChecked?: boolean): void;
   };
   web: {
-    /** The `<webview id>` of a web window's contents. */
     elementId(contentsId: number): string;
-    /** Custom schemes the contents' session serves; without a contents (a UI-owned `<webview>`), the default session's. */
     schemes(contentsId?: number): string[];
     request(contentsId: number | undefined, request: WebviewRequest): void;
     /** A navigation the page made; only one the engine marks `mainFrame` counts (WKWebView asks for iframes too and can't say which). */
     navigated(contentsId: number, url: string, mainFrame?: boolean): void;
     titled(contentsId: number, title: string): void;
-    /** The page's main-frame load `started` (at `url`) or `finished`. */
-    /** `kept`: a remount kept the page; it reports its finished load again without loading. */
     loaded(contentsId: number, phase: string, url?: string, kept?: boolean): void;
     message(contentsId: number, data: unknown): void;
   };
   browser: {
-    /**
-     * The frames of a Chromium-backed contents (an in-app browser tab, a popup) as `blob:N` image
-     * sources while the UI shows it; returns the stop.
-     */
     frames(contentsId: number, listener: (src: string) => void, maxSize?: { width: number; height: number }): () => void;
-    /** Electron input events (sendInputEvent shapes) for the page. */
     input(contentsId: number, event: Record<string, unknown>): void;
-    /** A `<surface>`'s pointer, wheel and key events, in the page's CSS px. */
     surface(contentsId: number, event: { pointer: PagePointer } | { wheel: PageWheel } | { key: PageKey }): void;
     insertText(contentsId: number, text: string): void;
     focus(contentsId: number): void;
@@ -84,22 +60,16 @@ export type UiHost = {
 
 const FRAME_INTERVAL_MS = 1000 / 60;
 
-/**
- * How many image previews decode at once. Each holds the whole file plus its decoded pixels (a 12 MP photo is ~48 MB
- * decoded), so a drop of 20–30 photos runs through a short queue instead of all at once.
- */
 const PREVIEW_CONCURRENCY = 2;
 let previewsRunning = 0;
 const previewsWaiting: Array<() => void> = [];
 
-/** Decodes and scales an image off the JS thread using Bun's native Rust `Bun.Image` (no WASM worker or heap retention). */
 async function imagePreview(file: string, maxEdge: number): Promise<ImagePreview | null> {
   if (previewsRunning < PREVIEW_CONCURRENCY) previewsRunning += 1;
   else await new Promise<void>((resolve) => previewsWaiting.push(resolve));
   try {
     return await decodePreview(file, maxEdge);
   } finally {
-    // The slot passes straight to the next waiting preview, or is given back.
     const next = previewsWaiting.shift();
     if (next) next();
     else previewsRunning -= 1;
@@ -130,7 +100,6 @@ const contentsById = (id: number) => {
   return WebContents.fromId(id);
 };
 
-/** The renderer's session (Electron main registers the app's schemes on its partition), for webviews the UI owns. */
 const rendererSession = () => {
   const windows = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && win.webContents.kind === "app");
   return (windows.find((win) => win.webContents.id === hostWindows.snapshot().find((w) => w.engineId === "main")?.contentsId) ?? windows[0])?.webContents.session;

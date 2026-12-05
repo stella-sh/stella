@@ -1,7 +1,3 @@
-// What the full window draws over itself while the app source changes under it, shared by the host's
-// UpdateTransition and the UI's UpdateTransitionLayer. The UI is rebuilt on every interface swap, so
-// the scene lives on globalThis rather than in either module.
-
 export type TransitionScene =
   | { kind: "cover"; before: string }
   | { kind: "reveal"; before: string }
@@ -9,7 +5,6 @@ export type TransitionScene =
   | { kind: "hold"; frosted: string; dark: boolean; label: string; labelDelayMs: number; heldMs: number }
   | { kind: "focusIn"; frosted: string; dark: boolean; label: string };
 
-/** The live app under the scene: blur and scale, moved on a spring of `dur` seconds after `delayMs`, or at once. */
 export type AppLook = { blur: number; scale: number; dur?: number; delayMs?: number };
 
 type Store = {
@@ -49,7 +44,6 @@ export function subscribeTransition(listener: () => void): () => void {
   return () => void s.listeners.delete(listener);
 }
 
-/** The full window's launch splash has left: the app under a held frame is showing. */
 export function setTransitionAppLive(live: boolean): void {
   const s = store();
   if (s.live === live) return;

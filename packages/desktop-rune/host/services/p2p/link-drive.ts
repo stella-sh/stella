@@ -1,18 +1,9 @@
-// Files of a paired computer's own Drive, read on this device: the computer's `drive.fileUrl` names
-// its own loopback, so the device link hands this device a URL on its own loopback instead, and
-// answers it (ranges included) with the computer's file read chunk by chunk over the link. A web
-// page's preview (`drive.pagePreview`) comes the same way, whole. Every chunk of one URL is read at
-// the version `drive.fileUrl` (or `drive.pagePreview`) named and must come back naming it, so a file
-// replaced mid-read fails the response instead of joining two versions; a URL without a version
-// (a computer that doesn't name one) is never served.
-
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { DriveFileUrl, DrivePagePreview } from "@stella/contracts/backend/drive";
 import { P2P_FILE_CHUNK, type P2pFileChunk } from "@stella/contracts/p2p";
 import { PAGE_PREVIEW_CONTENT_TYPE, PAGE_PREVIEW_MAX_BYTES, PAGE_PREVIEW_SHAPES, type PagePreviewShape } from "@stella/contracts/page-preview";
 
 const PATH = "/link/drive";
-/** Bounded concurrent read-ahead chunks per Drive stream (4 × 512 KiB = 2 MiB max buffered). */
 const DRIVE_PIPELINE_DEPTH = 4;
 
 type ReadDrive = (
@@ -24,11 +15,6 @@ type ReadDrive = (
   version: string,
 ) => Promise<P2pFileChunk>;
 
-/**
- * The same bytes raw over `stella/bulk/1` (./bulk.ts), in order: null when this computer or link
- * can't (the chunked reads serve it instead), or, with `warmOnly`, when no ticket for that file is
- * open yet. Its chunks end early (throw) when it broke off.
- */
 type OpenBulk = (
   computerId: string,
   path: string,
@@ -39,7 +25,6 @@ type OpenBulk = (
   warmOnly: boolean,
 ) => Promise<{ chunks: AsyncIterable<Uint8Array>; close: () => void } | null>;
 
-/** A preview can be a PNG where the computer couldn't make a JPEG: four times a JPEG's room. */
 const PREVIEW_MAX_BYTES = PAGE_PREVIEW_MAX_BYTES * 4;
 
 const CORS = {
@@ -76,7 +61,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
       preview.version ?? "",
     ]);
 
-  /** A page's preview, read whole (its size is known only once the computer has drawn it). */
   const previewBytes = async (
     computerId: string,
     path: string,
@@ -120,7 +104,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
           activeRequests = Math.max(0, activeRequests - 1);
           if (!cancelled && !eofDispatched) fillWindow();
         });
-        // Prevent unhandled rejections if the consumer cancels or an earlier chunk fails.
         promise.catch(() => undefined);
         inflight.push({ offset: reqOffset, length: reqLen, promise });
       }
@@ -135,8 +118,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
         try {
           fillWindow();
           let head = inflight.shift();
-          // If a prior short read drained speculative entries while activeRequests were still settling,
-          // dispatch the exact next chunk synchronously rather than closing prematurely.
           if (!head && offset <= end) {
             const reqOffset = offset;
             const reqLen = Math.min(P2P_FILE_CHUNK, end + 1 - reqOffset);
@@ -157,12 +138,9 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
           if (bytes.length === 0) throw new Error("That file stopped coming before its end.");
           const wanted = bytes.subarray(0, end + 1 - offset);
           offset += wanted.length;
-          // Early EOF before the advertised range is complete is a truncated/corrupt transfer, not success.
           if (chunk.done && offset <= end) {
             throw new Error("That file stopped coming before its end.");
           }
-          // If the peer returned a short chunk before EOF, discard speculative reads after it and
-          // resume dispatching from the exact new offset (activeRequests still bounds wire concurrency).
           if (wanted.length < head.length && !chunk.done && offset <= end) {
             inflight.length = 0;
             nextDispatch = offset;
@@ -188,15 +166,8 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
     });
   };
 
-  /**
-   * `[start, end]` raw over the bulk link when it can, else (and from wherever it broke off) the
-   * chunked reads above: one response never needs the two to agree on anything but the offset.
-   */
   const body = (computerId: string, path: string, version: string, size: number, start: number, end: number) => {
     if (!openBulk) return stream(computerId, path, version, size, start, end);
-    // A range one chunk holds is latency-bound: it takes the bulk link only when a ticket is already
-    // open (one stream, no round trip first); otherwise one request on the live link answers it
-    // sooner than a ticket can be granted.
     const warmOnly = end + 1 - start <= P2P_FILE_CHUNK;
     let offset = start;
     let opened = false;
@@ -210,7 +181,6 @@ export function linkDrive(baseUrl: () => string, readDrive: ReadDrive, openBulk?
           if (!opened) {
             opened = true;
             bulk = await openBulk(computerId, path, version, size, start, end, warmOnly).catch(() => null);
-            // Cancelled while it opened: its socket goes now, and nothing more is read.
             if (cancelled) {
               bulk?.close();
               return;

@@ -1,7 +1,3 @@
-// Process-wide settings applied before main loads: protected storage on the OS keystore
-// (platform/safe-storage), the runtime's host executable, and a launcher's isolated root for
-// every path.
-
 import path from "node:path";
 import { setProtectedStorageProviderOverride } from "@stella/node-shared/shared/protected-storage";
 import { safeStorage } from "../platform/safe-storage";

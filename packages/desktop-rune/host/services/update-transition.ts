@@ -1,8 +1,3 @@
-// Rune's `UpdateTransition`. Electron main covers the window with a WebContentsView page that holds a
-// capturePage still; in Rune the full window draws the scene itself (ui/shell/update-transition)
-// from engine frame captures, so the cover, the focus pull onto the new interface, the frosted hold
-// before a relaunch and the focus-in after it keep Electron's timings without a Chromium page.
-
 import { existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,7 +77,6 @@ const timeout = <T>(promise: Promise<T>, ms: number, what: string) =>
 
 type FrostReply = { dark: boolean; jpeg?: Uint8Array } | { error: string };
 
-/** The frosted still a relaunch holds on, made off the UI thread: the frame blurred and saturated under the tint, as JPEG, and whether it reads dark. */
 function frostFrame(file: string, scale: number, onDark: (dark: boolean) => void): Promise<{ jpeg: Uint8Array; dark: boolean }> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(path.join(import.meta.dir, "update-frost-worker.ts"));
@@ -132,7 +126,6 @@ export class UpdateTransition {
 
   async cover(): Promise<CoveredWindow | null> {
     if (!this.visibleWindow()) return null;
-    // The engine transitions only the parts the swap changed (engine/src/swapfx.rs).
     if (process.env.STELLA_RUNE_SWAP_FX !== "0") return { cancel: async () => {}, reveal: (swap) => swap() };
     if (!(await this.capturableWindow())) return null;
     const started = performance.now();
@@ -302,7 +295,6 @@ export class UpdateTransition {
   private async capturableWindow() {
     const win = this.visibleWindow();
     if (!win) return null;
-    // Unanswered counts as not on screen: the capture is only the transition's look.
     const state = await timeout(engine.window.getBounds("main"), 500, "Reading the window").catch(() => null);
     return state && !state.minimized ? win : null;
   }

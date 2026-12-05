@@ -1,7 +1,3 @@
-// Shrinks a picked image off the host thread for Stella Views (`stella.pickFile` previews and
-// `keepFile({ imageSize })`): decode with photon, turn it upright by its EXIF orientation, scale its
-// long edge down and encode JPEG (PNG for images that may be see-through). Small images pass as they are.
-
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -11,24 +7,14 @@ type Photon = typeof import("@silvia-odwyer/photon-node");
 
 declare const self: Worker;
 
-/**
- * `cropHeight`: keep only the top this many pixels first (a view's picture, ui/views/ViewShots.tsx); the result is
- * then always re-encoded. `trim`: before that, cut the plain background off the bottom: keep down to the lowest row
- * that differs from the top-left pixel, plus `pad`, and at least `minHeight` (pixels of the image as it is).
- * `fitWidth`: scale it down to this width instead of by its long edge.
- * `outPath`: write encoded bytes directly to this path (mode 0o600) instead of base64-encoding over postMessage.
- */
 export type ImageJob = { id: number; path?: string; base64?: string; longEdge: number; quality: number; type: string; cropHeight?: number; trim?: { pad: number; minHeight: number }; fitWidth?: number; outPath?: string };
-/** `width`/`height`: what was encoded; `fullWidth`/`fullHeight`: the image itself, upright; `drawnBottom`: with `trim`, the lowest drawn row + 1. */
 export type ImageResult = { id: number; ok: true; width: number; height: number; fullWidth: number; fullHeight: number; type: string; base64: string; drawnBottom?: number } | { id: number; ok: false; error: string };
 
-/** The lowest row (+1) with a pixel that isn't the background (the top-left pixel), or 0 for a blank image. */
 const drawnBottom = (rgba: Uint8Array, width: number, height: number): number => {
   if (width <= 0 || height <= 0 || rgba.length < 4) return 0;
   const r = rgba[0]!;
   const g = rgba[1]!;
   const b = rgba[2]!;
-  // Fast 32-bit skip when the pixel is bit-identical to the top-left RGBA background (99%+ of blank margin pixels).
   if ((rgba.byteOffset & 3) === 0 && (rgba.byteLength & 3) === 0) {
     const u32 = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height);
     const bg32 = u32[0]!;
@@ -63,9 +49,7 @@ const drawnBottom = (rgba: Uint8Array, width: number, height: number): number =>
 let photon: Photon | null = null;
 const load = (): Photon => (photon ??= createRequire(path.join(import.meta.dir, "../../package.json"))("@silvia-odwyer/photon-node") as Photon);
 
-/** Types that can hold transparency, kept as PNG when shrunk. */
 const ALPHA = new Set(["image/png", "image/gif", "image/webp"]);
-/** An image at most this big that needs no shrinking is passed through untouched. */
 const PASS_BYTES = 320 * 1024;
 
 self.onmessage = (e: MessageEvent<ImageJob>) => {

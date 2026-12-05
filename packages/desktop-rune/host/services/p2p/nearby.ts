@@ -1,6 +1,3 @@
-// Pairing without copying anything: computers on this network that a device can ask (watched only
-// while a dialog shows them), and on the computer, the one nearby device asking it right now.
-
 import type { P2pConfirmRequest, P2pNearbyComputer, P2pTransport } from "@stella/contracts/p2p";
 
 const byName = (list: P2pNearbyComputer[]) => [...list].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

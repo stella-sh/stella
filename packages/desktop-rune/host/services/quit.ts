@@ -1,7 +1,3 @@
-// Quitting ends what the app started. A terminate or interrupt runs main's own quit (its before-quit
-// and will-quit cleanups), and quitting asks the runtime worker to quit with the app instead of
-// idling 10 s for a client that isn't coming back; a relaunch keeps it for the next process.
-
 import { constants, openSync } from "node:fs";
 import { app } from "../platform/app";
 import { stopAllChromium } from "../platform/chromium";
@@ -27,8 +23,6 @@ export function installQuitHandling() {
     if (signalled) return;
     signalled = true;
     setTimeout(() => process.exit(0), SIGNAL_QUIT_DEADLINE_MS).unref();
-    // A signal means the engine (or the launcher through it) is already ending: once main's quit
-    // is done the host exits at once instead of waiting for the engine to end it.
     const engineExit = app.hooks.exit;
     app.hooks.exit = (code) => {
       engineExit(code);
@@ -46,12 +40,6 @@ export function installQuitHandling() {
 
 let watchingLifeline = false;
 
-/**
- * A test or draft copy's lifeline (scripts/session.ts): a pipe only the run's warden holds open for writing, for as
- * long as the task or terminal that started the copy lives. It ends when the warden does, however it ends (its owner
- * gone, a stop, a kill), and the copy quits as a terminate would quit it. Opened without waiting: a warden already
- * gone leaves no writer, and the read ends at once.
- */
 async function watchLifeline(file: string, quit: () => void) {
   try {
     const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);

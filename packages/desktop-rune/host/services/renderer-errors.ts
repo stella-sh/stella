@@ -1,7 +1,3 @@
-// The UI and Electron main share one process on Rune. An error thrown by UI code (a React
-// update in a WebSocket handler, say) must stay a renderer console error, as in Chromium, and
-// never reach main's uncaughtException handler, which treats it as a main crash and opens a
-// dialog. Listeners main adds for uncaught errors are wrapped so they skip errors whose
 // throwing frame is in the UI bundle (its sourceURL carries `?swap=<n>`, see ui-loader.ts).
 
 const EVENTS = new Set(["uncaughtException", "unhandledRejection"]);

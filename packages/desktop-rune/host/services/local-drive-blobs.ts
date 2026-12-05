@@ -1,9 +1,3 @@
-// The bytes of this computer's own Drive (`@stella/owner-store/domains/local-drive`): one file per
-// version under `<local-owner>/drive/files`, uploads staged under `drive/uploads` until finalized.
-// A web page's previews sit beside its version (`<version>-card`, `<version>-page`) and leave with it.
-// The local owner server (services/local-owner.ts) takes uploads and serves reads at short-lived
-// URLs it signs here, as the cloud signs its storage URLs.
-
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, promises as fs, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +5,6 @@ import type { PagePreviewShape } from "@stella/contracts/page-preview";
 import { PAGE_PREVIEW_SHAPES } from "@stella/contracts/page-preview";
 import type { LocalDriveBlobs } from "@stella/owner-store/domains/local-drive";
 
-/** Draws a web page's first screen in a preview shape as a JPEG, or null when it can't. */
 export type PageDrawer = (page: { html: string; path: string }, shape: PagePreviewShape) => Promise<Uint8Array | null>;
 
 const ID = /^[\w-]{8,64}$/;
@@ -29,9 +22,7 @@ const CORS = {
 const safeHeaderName = (name: string) => name.replace(/[^\w .()-]/g, "_").slice(0, 200) || "file";
 
 export type LocalDriveServer = LocalDriveBlobs & {
-  /** The file a read URL signed here names, while it is valid. */
   fileOf(url: string): { path: string; contentType: string } | null;
-  /** Answers an upload or a read, or null when the request is neither. */
   handle(request: Request, url: URL): Promise<Response> | null;
 };
 
@@ -59,7 +50,6 @@ export function localDriveBlobs(dir: string, baseUrl: () => string, drawPage?: P
     const staged = join(files, `${preview}.drawing`);
     await fs.writeFile(staged, jpeg, { mode: 0o600 });
     await fs.rename(staged, join(files, preview));
-    // The page was replaced or deleted while it was drawn: its picture goes with it.
     if (!existsSync(join(files, blob))) {
       rmSync(join(files, preview), { force: true });
       return null;

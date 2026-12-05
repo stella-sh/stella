@@ -1,15 +1,3 @@
-// `stella/bulk/1` on this device: a file of a paired computer read as raw bytes over connections of
-// their own (crate stella-p2p, src/bulk.rs), instead of 512 KiB base64 chunks through `request`.
-// The computer still decides what this device may read: `file.open` (the same checks as
-// `file.read`) answers with a ticket for exactly that file, at that version. A copy then lands in a
-// file straight from the engine (`bulk.fetch`); a stream (a Drive URL's response) comes in order
-// over its own loopback socket to the engine, never through JSON or the UI.
-//
-// Anything short of that (a computer or engine from before it, a relayed link, a ticket refused)
-// answers null here, and the caller keeps its chunked reads; a stream that breaks off part way
-// resumes on the chunked reads from the byte it reached. None of that happens quietly: each
-// reason is logged once (`bulkMissed`), and again only after bulk worked in between.
-
 import { connect } from "node:net";
 import { peerTag, type P2pComputer } from "@stella/contracts/p2p";
 import { engineTransport, fastCredentials } from "./link";
@@ -20,20 +8,13 @@ export type BulkTarget = { path: string } | { drive: string; version: string };
 const FRAME_MAX = 64 * 1024;
 
 export type BulkUse = "Drive read" | "copy";
-/** Why a read didn't go over bulk: `code` is the kind (what a log is deduplicated on), `detail` the specifics. */
 export type BulkMiss = { code: string; detail: string };
 
 export const isBulkMiss = (value: unknown): value is BulkMiss =>
   typeof value === "object" && value !== null && "code" in value && "detail" in value;
 
-/** The kinds of reason logged per computer and use, until a read goes whole over bulk again. */
 const missed = new Map<string, Set<string>>();
 
-/**
- * Logs, once per kind of reason, that `use` from `computerId` goes by chunked reads instead of
- * `stella/bulk/1`: called where the chunked reads take over, never for an attempt that bulk then
- * made good some other way.
- */
 export const bulkMissed = (computerId: string, use: BulkUse, miss: BulkMiss) => {
   const key = `${computerId}\0${use}`;
   let codes = missed.get(key);
@@ -47,15 +28,10 @@ export const bulkMissed = (computerId: string, use: BulkUse, miss: BulkMiss) => 
   console.warn(`[p2p] ${use}s from computer ${peerTag(computerId)} fall back to chunked reads, not stella/bulk/1: ${miss.detail}`);
 };
 
-/** A read of `use` from `computerId` went whole over bulk: a later fallback logs its reason again. */
 export const bulkCarried = (computerId: string, use: BulkUse) => {
   if (missed.delete(`${computerId}\0${use}`)) console.warn(`[p2p] ${use}s from computer ${peerTag(computerId)} are back on stella/bulk/1`);
 };
 
-/**
- * Why bulk can't carry reads from `computer` over its link right now; null when it can. Bulk only
- * carries direct links: over a relay the relay is the bottleneck, and chunked reads stay.
- */
 export const bulkLinkReason = (computer: P2pComputer | undefined): BulkMiss | null => {
   if (!computer) return { code: "unpaired", detail: "that computer isn't paired" };
   if (computer.link.state !== "online") return { code: "offline", detail: `the link is ${computer.link.state}` };
@@ -64,11 +40,9 @@ export const bulkLinkReason = (computer: P2pComputer | undefined): BulkMiss | nu
   return null;
 };
 
-/** Computers that refused `file.open` (from before it), and when: asked again only after a while. */
 const refused = new Map<string, number>();
 const REFUSED_FOR_MS = 60_000;
 
-/** A ticket for `target` on `computerId`, or why either side can't read it this way. */
 export const openBulk = async (computerId: string, target: BulkTarget): Promise<BulkTicket | BulkMiss> => {
   const at = refused.get(computerId);
   if (at !== undefined && Date.now() - at < REFUSED_FOR_MS) {
@@ -83,14 +57,12 @@ export const openBulk = async (computerId: string, target: BulkTarget): Promise<
     if (!ticket || typeof ticket.ticket !== "string" || !/^[0-9a-f]{32}$/.test(ticket.ticket) || !Number.isSafeInteger(ticket.size) || ticket.size < 0) {
       return { code: "bad-ticket", detail: "the computer answered file.open without a usable ticket" };
     }
-    // A Drive read is pinned to one version: a ticket for any other is no use.
     if ("drive" in target && ticket.version !== target.version) {
       return { code: "version", detail: "the file changed version on the computer" };
     }
     return ticket;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // A computer from before `file.open` answers the method as unknown; a refused file is just that file.
     if (/unknown|isn't a request|not supported|newer/i.test(message)) {
       refused.set(computerId, Date.now());
       if (refused.size > 64) refused.delete(refused.keys().next().value!);
@@ -100,7 +72,6 @@ export const openBulk = async (computerId: string, target: BulkTarget): Promise<
   }
 };
 
-/** The ticket's whole file into `dest` (created by the engine, owner-only). Throws when it didn't arrive whole. */
 export const bulkToFile = async (computerId: string, ticket: BulkTicket, dest: string): Promise<void> => {
   const done = await engineTransport.command<{ bytes: number; size: number }>("bulk.fetch", {
     id: computerId,
@@ -113,11 +84,6 @@ export const bulkToFile = async (computerId: string, ticket: BulkTicket, dest: s
 
 export type BulkReadStream = { chunks: AsyncIterable<Uint8Array>; received: () => number; close: () => void };
 
-/**
- * `[start, end]` of the ticket's file, in order: chunks as they arrive, or why the engine won't
- * read it this way (before any byte). Throws part way when the read broke off (logged: the chunked
- * reads take over there): `received()` says how many bytes came whole before that.
- */
 export const bulkStream = async (computerId: string, ticket: BulkTicket, start: number, end: number): Promise<BulkReadStream | BulkMiss> => {
   const creds = fastCredentials();
   if ("reason" in creds) return { code: "no-socket", detail: creds.reason };
@@ -129,7 +95,6 @@ export const bulkStream = async (computerId: string, ticket: BulkTicket, start: 
   head.writeUInt32BE(auth.length, 0);
   socket.write(Buffer.concat([head, auth]));
   const iterator = socket[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
-  // The engine's answer: one length-prefixed JSON frame.
   let pending: Buffer = Buffer.alloc(0);
   try {
     while (pending.length < 4 || pending.length < 4 + pending.readUInt32BE(0)) {

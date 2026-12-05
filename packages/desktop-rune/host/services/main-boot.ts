@@ -1,6 +1,3 @@
-// Boots the main services (main/) inside the host. The entry's top level runs before `ready`,
-// as the services expect.
-
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { app } from "../platform/app";
@@ -18,11 +15,8 @@ import type { HostHandover } from "../kernel/handover";
 export const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 
 export type MainBootOptions = {
-  /** The engine bridge module (host/bridge.ts); absent when the host runs headless. */
   bridge?: Parameters<typeof attachEngine>[0];
-  /** Ends the whole app: the host tells the engine to quit, then exits. */
   exit(code: number): void;
-  /** Present when adopting a live process during a zero-restart host+main hot swap. */
   handover?: HostHandover | null;
 };
 
@@ -101,9 +95,6 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
   if (!isSwap) bootMark("main-entry-imported");
 
   if (engineSettled) {
-    // On Windows, screen.ts seeds the primary display synchronously via Win32 FFI and the engine
-    // already sizes/places the main window natively. Don't stall JS/React boot for 135-312 ms
-    // waiting for DX12 GPU initialization to answer displays/appearance; let them settle async.
     if (process.platform === "win32") {
       void engineSettled.then((timedOut) => {
         if (timedOut) console.error("[host] the engine did not answer displays/appearance within 3 s; booting with defaults");

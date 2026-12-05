@@ -1,8 +1,3 @@
-// Reloadable Host+Main generation entry point.
-// Bundles all of `main/**`, reloadable `host/services/**`, `host/views/**`, `host/media/**`,
-// `host/bridge.ts`, `host/platform/native.ts`, workspace packages, and pure-JS dependencies into
-// one hot-swappable CommonJS generation evaluated inside a Kernel HostGenerationScope.
-
 import * as zod from "zod";
 import { disposeAllLeasedBackendClients } from "@stella/contracts/backend/shared-client";
 import * as bridge from "../bridge";
@@ -161,13 +156,11 @@ export async function healthCheck(): Promise<{ ok: boolean; reason?: string }> {
     if (!ctx.state.appSourceService) return { ok: false, reason: "AppSourceService is missing after swap." };
     if (!activeUiHost || !activeViewsHost) return { ok: false, reason: "UiHost or ViewsHost failed to initialize." };
 
-    // Verify synchronous UI state API works end-to-end through the stable proxy.
     const snap = desktopApiFor(win.webContents).uiState.snapshot();
     if (!snap || typeof snap !== "object") {
       return { ok: false, reason: "Desktop API uiState.snapshot() returned an invalid value." };
     }
 
-    // Verify local-owner loopback backend is attached and responsive.
     if (localOwnerServerVault.endpoint && !localOwnerServerVault.getBackend()) {
       return { ok: false, reason: "LocalOwner backend is detached after swap." };
     }
@@ -176,7 +169,6 @@ export async function healthCheck(): Promise<{ ok: boolean; reason?: string }> {
       return { ok: false, reason: "LocalOwner API is malformed." };
     }
 
-    // Optional verification hook for testing failed health-check rollback deterministically.
     const hook = (globalThis as { __stellaHostHealthCheckHook?: (gen: number) => boolean | string | Promise<boolean | string> }).__stellaHostHealthCheckHook;
     if (typeof hook === "function") {
       const verdict = await hook(activeGeneration);
@@ -289,7 +281,6 @@ export async function teardown(options: { keepRuntime?: boolean; settle?: ApplyS
     uiState: services.uiStateService?.snapshot?.(),
   };
 
-  // Detach Kernel facades before releasing generation resources.
   uiHostVault.detachCurrent();
   viewsHostVault.detachCurrent();
   detachLauncherGeneration();
@@ -311,8 +302,6 @@ export async function teardown(options: { keepRuntime?: boolean; settle?: ApplyS
     if (voicePage !== mediaPage) voicePage.dispose();
   });
 
-  // Handed over, not just stopped: the next generation's service owns the checkout, and anything this one still has in
-  // flight or queued refuses to move it (app-source-service `assertLive`).
   safe("app-source", () => {
     const service = state.appSourceService;
     if (typeof service?.handOver === "function") service.handOver();
@@ -335,7 +324,6 @@ export async function teardown(options: { keepRuntime?: boolean; settle?: ApplyS
   safe("office-preview-bridge", () => state.officePreviewBridgeStop?.());
   await safeAsync("browser-bridge", () => state.stellaBrowserBridgeService?.stop?.());
 
-  // Handed over, not signed out: the runtime keeps its account and this computer's presence stays up through the swap.
   safe("auth-refresh", () => services.authService?.stopForExit?.());
   safe("claude-accounts", () => services.claudeLocalAccounts?.dispose?.());
   safe("claude-updater", () => services.claudeCliUpdater?.dispose?.());
@@ -350,7 +338,6 @@ export async function teardown(options: { keepRuntime?: boolean; settle?: ApplyS
   await safeAsync("local-chat-history", () => services.localChatHistoryService?.close?.());
   safe("backend-clients", () => disposeAllLeasedBackendClients());
 
-  // Detach runtime host runner cleanly WITHOUT shutting down the worker process!
   safe("runner-subs", () => {
     state.localChatUpdateUnsubscribe?.();
     state.localChatUpdateUnsubscribe = null;

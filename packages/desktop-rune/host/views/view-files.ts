@@ -1,7 +1,3 @@
-// Files and sounds for Stella Views on the Rune desktop: `stella.pickFile` / `pickFiles` (the
-// system dialog, previews for images off the host thread), `file.read`, `saveFile` of text, bytes
-// or a picked file, `keepFile` / `removeFile` in the user's Drive, and `stella.sound` played from
-// a small WAV through the host's audio player (silent in muted test copies).
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -65,10 +61,6 @@ function terminateSlot(slot: WorkerSlot, abortReason?: string): void {
   } catch {}
 }
 
-/**
- * Shrinks an image in the worker (view-image-worker.ts); resolves to `null` only when the file bytes
- * themselves cannot be decoded, and rejects if the worker crashes or is forcibly aborted.
- */
 export function shrinkImage(job: Omit<ImageJob, "id">): Promise<Extract<ImageResult, { ok: true }> | null> {
   if (!activeSlot) {
     const w = new Worker(join(import.meta.dir, "view-image-worker.ts"));
@@ -83,7 +75,6 @@ export function shrinkImage(job: Omit<ImageJob, "id">): Promise<Extract<ImageRes
         terminateSlot(slot);
         return;
       }
-      // An idle worker goes after a while (photon holds tens of MB).
       slot.idle = setTimeout(() => {
         if (slot.jobs.size || activeSlot !== slot) return;
         terminateSlot(slot);
@@ -107,11 +98,6 @@ export function shrinkImage(job: Omit<ImageJob, "id">): Promise<Extract<ImageRes
   });
 }
 
-/**
- * Releases the active image worker on live host swap or shutdown.
- * If conversions are currently in flight, lets the detached worker drain its already-accepted jobs
- * before terminating so in-flight `keepFile({ imageSize })` calls neither fail nor upload unshrunk bytes.
- */
 export function disposeImageWorker(): void {
   const slot = activeSlot;
   if (!slot) return;
@@ -131,7 +117,6 @@ export function disposeImageWorker(): void {
   slot.drainTimer.unref?.();
 }
 
-/** Reads at most `maxBytes` from `path` without loading multi-hundred-MB files into memory. */
 function readFilePrefix(path: string, maxBytes: number): Buffer {
   const fd = openSync(path, "r");
   try {
@@ -148,7 +133,6 @@ function readFilePrefix(path: string, maxBytes: number): Buffer {
   }
 }
 
-/** A file name with the extension its (possibly re-encoded) type has. */
 const withExtension = (name: string, type: string): string => {
   const ext = extensionForType(type);
   if (!ext) return name;
@@ -158,12 +142,10 @@ const withExtension = (name: string, type: string): string => {
   return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`;
 };
 
-/** The files views hold on this computer (picked, opened from a folder, recorded), by view: what `$file` handles name. */
 export type ViewFileStore = ReturnType<typeof viewFileStore>;
 
 export function viewFileStore() {
   const held = new HeldFiles<Held>();
-  /** `as`: the name and path the view sees, when `path` is Stella's private copy of a file (a folder's `file()`). */
   const describe = async (path: string, viewId: string, imageSize: number, as?: { name: string; path: string; lastModified: number }): Promise<PickedFileReply> => {
     const name = as?.name ?? basename(path);
     const stat = statSync(path);
@@ -172,7 +154,6 @@ export function viewFileStore() {
     const reply: PickedFileReply = { id: held.hold(viewId, { path, name, type, size }), name, type, size, path: as?.path ?? path, lastModified: as?.lastModified ?? Math.round(stat.mtimeMs) };
     if (isTextType(type) || (!type && size <= 1024 * 1024)) {
       const text = readFilePrefix(path, Math.min(size, VIEW_FILE_LIMITS.textBytes)).toString("utf8");
-      // An unknown type reads as text only when it looks like text.
       if (type || !text.includes("\u0000")) reply.text = text;
     }
     if (isImageType(type)) {
@@ -186,7 +167,6 @@ export function viewFileStore() {
     return reply;
   };
 
-  /** What `saveFile` / `keepFile` were given, as bytes and a type. */
   const bytesOf = (raw: unknown, name: string, typeHint: unknown, viewId: string): { body: Uint8Array; type: string; path?: string; name?: string } => {
     const content = fileContentOf(raw, name, typeHint);
     if (content.kind === "text") return { body: new TextEncoder().encode(content.text), type: content.type };
@@ -263,11 +243,9 @@ export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClien
   };
 }
 
-/** `stella.sound.play`: renders the sound to a WAV once (cached by what it is) and plays it. */
 function viewSound(): NonNullable<ViewCapabilities["sound.play"]> {
   const gate = soundGate();
   const dir = join(tmpdir(), `stella-view-sounds-${process.pid}`);
-  /** Rendered files, oldest first; a few dozen at most. */
   const files: string[] = [];
   return async ([sound, options], context) => {
     try {
