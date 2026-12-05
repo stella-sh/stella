@@ -1,63 +1,16 @@
 #!/usr/bin/env bun
-// Summary of a proof series: per arm median [min..max] (n) of every metric, the paired median Δ% (B vs A per
-// ABBA pair) and wins, written as summary.json, summary.md and view-data.json (the `data` object the proof View
-// reads; regenerate the View's DATA from it).
+// Summary of a proof series: per arm median [min..max] (n) of every metric and the paired median Δ% (B vs A per
+// ABBA pair) with wins, written as summary.json and summary.md (view-data.ts fills the proof View).
 //   bun summarize.ts <series dir> [<series dir> …] [--out <dir>]
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { loadRuns, M, med, r1 } from "./metrics";
 import path from "node:path";
 
 const args = process.argv.slice(2);
 const outIdx = args.indexOf("--out");
 const OUT = path.resolve(outIdx >= 0 ? args[outIdx + 1]! : args[0]!);
 const dirs = args.filter((a, i) => !a.startsWith("--") && i !== outIdx + 1 || outIdx < 0 && !a.startsWith("--")).map((d) => path.resolve(d));
-type Run = { file: string; pair: number; side: "A" | "B"; j: any };
-const runs: Run[] = [];
-for (const d of new Set(dirs)) for (const sub of ["memory", "timing", "parity", "."]) {
-  const dir = path.join(d, sub);
-  if (!existsSync(dir)) continue;
-  for (const f of readdirSync(dir)) {
-    const m = /^run-\d+-p(\d+)-([AB])\.json$/.exec(f);
-    if (!m) continue;
-    try { runs.push({ file: path.join(dir, f), pair: Number(m[1]), side: m[2] as "A" | "B", j: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }); } catch {}
-  }
-}
-const r1 = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? null : Math.round(n * 10) / 10);
-const med = (v: number[]) => { const s = v.filter(Number.isFinite).sort((a, b) => a - b); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
-
-type Metric = { group: string; key: string; label: string; unit: string; better: "lower" | "higher"; get: (j: any) => number | null | undefined };
-const M: Metric[] = [];
-const memPhase = (src: "memory" | "memory_signed_in", phase: string, label: string) => {
-  const ph = (j: any) => j?.[src]?.phases?.[phase];
-  M.push({ group: "memory", key: `${src === "memory" ? "" : "si_"}${phase}.total`, label: `${label}: whole app`, unit: "MB", better: "lower", get: (j) => ph(j)?.total });
-  for (const role of ["engine", "host", "runtime"]) M.push({ group: "memory", key: `${src === "memory" ? "" : "si_"}${phase}.${role}`, label: `${label}: ${role}`, unit: "MB", better: "lower", get: (j) => { const p = ph(j); return p ? (p.byRole?.[role]?.total ?? 0) : null; } });
-  M.push({ group: "memory", key: `${src === "memory" ? "" : "si_"}${phase}.other`, label: `${label}: helpers`, unit: "MB", better: "lower", get: (j) => { const p = ph(j); if (!p) return null; return Object.entries(p.byRole ?? {}).filter(([k]) => !["engine", "host", "runtime"].includes(k)).reduce((s, [, v]: any) => s + v.total, 0); } });
-  for (const [k, l] of [["pss", "Pss"], ["swapPss", "SwapPss"], ["privDirty", "private dirty"], ["privClean", "private clean"], ["anon", "Pss anon"], ["file", "Pss file"], ["footprint", "phys_footprint"], ["privWs", "private working set"], ["privBytes", "private bytes"]] as const) {
-    M.push({ group: "memory-detail", key: `${src === "memory" ? "" : "si_"}${phase}.${k}`, label: `${label}: ${l}`, unit: "MB", better: "lower", get: (j) => { const p = ph(j); if (!p) return null; const v = Object.values(p.byRole ?? {}).map((x: any) => x[k]).filter((x) => x != null); return v.length ? v.reduce((a: number, b: number) => a + b, 0) : null; } });
-  }
-};
-memPhase("memory_signed_in", "idle_visible", "Idle, signed in, window visible");
-memPhase("memory_signed_in", "hidden_60s", "Idle, signed in, window closed 60 s");
-memPhase("memory", "idle_visible", "Idle, window visible");
-memPhase("memory", "active", "Active workload (peak)");
-memPhase("memory", "post_burst", "After the workload, settled");
-memPhase("memory", "hidden_60s", "Window closed 60 s");
-memPhase("memory", "hidden_330s", "Window closed 5.5 min");
-const t = (group: string, key: string, label: string, get: (j: any) => any, unit = "ms", better: "lower" | "higher" = "lower") => M.push({ group, key, label, unit, better, get });
-t("launch", "cold.firstContentFrame", "Cold launch: process start → first content frame", (j) => j.launch?.cold?.median?.firstContentFrame);
-t("launch", "cold.uiReady", "Cold launch: → UI ready (composer drawn)", (j) => j.launch?.cold?.median?.uiReady);
-t("launch", "cold.keyAccepted", "Cold launch: → composer echoes a key", (j) => j.launch?.cold?.median?.keyAccepted);
-t("launch", "warm.firstFrame", "Warm launch: closed window → first frame", (j) => j.launch?.warm?.median?.firstFrame);
-t("hotswap", "hotswap.frameMs", "UI self-modification: file write → engine frame", (j) => j.hotswap?.median?.frameMs);
-t("hotswap", "hotswap.elementMs", "UI self-modification: file write → element committed", (j) => j.hotswap?.median?.elementMs);
-t("hotswap", "hotswap.first", "UI self-modification: first swap after launch", (j) => j.hotswap?.first?.frameMs);
-for (const [s, l] of [["scroll10k_1", "10k-message chat scroll"], ["stream", "Reply rendering"], ["models_open", "Models popover open (glass morph)"], ["models_close", "Models popover close"], ["account_open", "Settings popover open"], ["view_tick", "View tick, 500 rows"]] as const) {
-  t("frames", `${s}.interval_p50`, `${l}: frame interval p50`, (j) => j.frames?.[s]?.interval_p50);
-  t("frames", `${s}.interval_p95`, `${l}: frame interval p95`, (j) => j.frames?.[s]?.interval_p95);
-  t("frames", `${s}.interval_max`, `${l}: frame interval max`, (j) => j.frames?.[s]?.interval_max);
-  t("frames", `${s}.missed_vsyncs`, `${l}: missed vsyncs`, (j) => j.frames?.[s]?.missed_vsyncs, "");
-  t("frames", `${s}.frame_cpu_p95`, `${l}: frame CPU p95`, (j) => j.frames?.[s]?.frame_cpu_p95);
-}
-
+const runs = loadRuns(dirs);
 const labels = [...new Set(runs.map((r) => r.j.label))];
 const sideOf = (label: string) => runs.find((r) => r.j.label === label)?.side;
 const summary = M.map((m) => {
@@ -92,6 +45,4 @@ for (const g of [...new Set(summary.map((s) => s.group))]) {
   lines.push("");
 }
 writeFileSync(path.join(OUT, "summary.md"), lines.join("\n"));
-const viewData = { generatedAt: out.generatedAt, machine: machines[0] ?? null, labels, metrics: Object.fromEntries(summary.map((s) => [s.key, { label: s.label, group: s.group, unit: s.unit, byArm: Object.fromEntries(Object.entries(s.byArm).map(([k, v]: any) => [k, v.median])) }])) };
-writeFileSync(path.join(OUT, "view-data.json"), JSON.stringify(viewData, null, 1));
 console.log(lines.join("\n"));
