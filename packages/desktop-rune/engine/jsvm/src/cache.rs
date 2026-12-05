@@ -35,7 +35,7 @@ const PACK_MAGIC: &[u8; 8] = b"STLHPK01";
 const PACK_ALIGN: usize = 16;
 
 /// Every compile option the shim sets (shim.cpp `sth_compile_free`, `sth_run_source`); part of each cache key.
-pub const COMPILE_OPTIONS: &str = "es6-block-scoping,generators,async-generators,bundle,v1";
+pub const COMPILE_OPTIONS: &str = "es6-block-scoping,tdz,generators,async-generators,bundle,v2";
 
 /// One unit to compile ahead of use: (key, url, source).
 pub type Unit = (Option<String>, String, Vec<u8>);

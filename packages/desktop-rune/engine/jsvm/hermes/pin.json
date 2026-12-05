@@ -1,6 +1,8 @@
 {
-  "repo": "https://github.com/facebook/hermes",
-  "rev": "06df7c8c1",
+  "repo": "https://github.com/1missthesun/hermes",
+  "branch": "stella-sub100",
+  "rev": "ad93edd92",
+  "fullRev": "ad93edd928308a89637f8d0b7f849bea7f29b1ff",
   "cmake": {
     "CMAKE_BUILD_TYPE": "Release",
     "HERMES_ENABLE_NAPI": "ON",
@@ -8,14 +10,29 @@
     "HERMES_ENABLE_DEBUGGER": "OFF",
     "HERMESVM_EXCEPTION_ON_OOM": "ON",
     "HERMESVM_GCKIND": "HADES",
-    "HERMES_ENABLE_INTL": "OFF"
+    "HERMES_ENABLE_INTL": "OFF",
+    "HERMESVM_LOG_HEAP_SEGMENT_SIZE": "23"
   },
   "targets": {
     "x86_64-unknown-linux-gnu": { "HERMESVM_ALLOW_JIT": "1" },
     "aarch64-unknown-linux-gnu": { "HERMESVM_ALLOW_JIT": "1" },
-    "aarch64-apple-darwin": { "HERMESVM_ALLOW_JIT": "1", "CMAKE_OSX_ARCHITECTURES": "arm64", "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0" },
-    "x86_64-apple-darwin": { "HERMESVM_ALLOW_JIT": "0", "CMAKE_OSX_ARCHITECTURES": "x86_64", "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0" },
-    "x86_64-pc-windows-msvc": { "HERMESVM_ALLOW_JIT": "0", "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" },
-    "aarch64-pc-windows-msvc": { "HERMESVM_ALLOW_JIT": "0", "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" }
+    "aarch64-apple-darwin": {
+      "HERMESVM_ALLOW_JIT": "1",
+      "CMAKE_OSX_ARCHITECTURES": "arm64",
+      "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"
+    },
+    "x86_64-apple-darwin": {
+      "HERMESVM_ALLOW_JIT": "0",
+      "CMAKE_OSX_ARCHITECTURES": "x86_64",
+      "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"
+    },
+    "x86_64-pc-windows-msvc": {
+      "HERMESVM_ALLOW_JIT": "0",
+      "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+    },
+    "aarch64-pc-windows-msvc": {
+      "HERMESVM_ALLOW_JIT": "0",
+      "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+    }
   }
 }
