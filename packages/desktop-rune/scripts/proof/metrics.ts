@@ -3,16 +3,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-export type Run = { file: string; pair: number; side: "A" | "B"; j: any };
+export type Run = { file: string; pair: number; side: string; j: any };
 export const loadRuns = (dirs: string[]): Run[] => {
   const runs: Run[] = [];
   for (const d of new Set(dirs.map((x) => path.resolve(x)))) for (const sub of ["memory", "timing", "."]) {
     const dir = path.join(d, sub);
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
-      const m = /^run-\d+-p(\d+)-([AB])\.json$/.exec(f);
+      const m = /^run-\d+-p(\d+)-([A-Z])\.json$/.exec(f);
       if (!m) continue;
-      try { runs.push({ file: path.join(dir, f), pair: Number(m[1]), side: m[2] as "A" | "B", j: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }); } catch {}
+      try { runs.push({ file: path.join(dir, f), pair: Number(m[1]), side: m[2]!, j: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }); } catch {}
     }
   }
   return runs;

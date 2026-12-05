@@ -141,22 +141,24 @@ async function memory() {
     if (scroll) { await c.req("scrollTo", { target: scroll, y: "end", spring: 0 }); await sleep(800); }
 
     const previews = async (from: number, n: number) => {
+      const cards = () => countLabel(/^Open Preview/);
+      const had = await cards();
       await append(c, chat, [{ type: "assistant_message", text: ["Previews:", "", ...Array.from({ length: n }, (_, i) => link(nm("preview", from + i)))].join("\n") }]);
       if (scroll) await c.req("scrollTo", { target: scroll, y: "end", spring: 0 });
-      let first: any;
-      for (let i = 0; i < 100 && !first; i++) { await sleep(100); first = (await c.elements()).filter((e) => /^Open Preview/.test(e.label ?? "")).at(-n); }
-      if (!first) return 0;
-      await c.tap(first);
+      for (let i = 0; i < 100 && (await cards()) < had + n; i++) await sleep(100);
+      await sleep(500);
+      const last = (await c.elements()).filter((e) => /^Open Preview/.test(e.label ?? "")).sort((x, y) => x.rect[1] - y.rect[1] || x.rect[0] - y.rect[0]).at(-1);
+      if (!last) return 0;
+      await c.tap(last);
       let opened = 0;
-      for (let k = 0; k < n; k++) {
+      for (let k = n - 1; k >= 0; k--) {
         const file = `${jailed}/${nm("preview", from + k)}`;
-        if (k > 0) { const next = await c.waitFor((e) => e.key === "file-viewer-docked-edge-next", 5000); if (next) await c.tap(next); }
+        if (k < n - 1) { const prev = await c.waitFor((e) => e.key === "file-viewer-docked-edge-previous", 5000); if (prev) await c.tap(prev); }
         if (await c.waitFor((e) => e.key === `media-image-${file}`, 5000)) opened++;
         await sleep(600);
       }
       return opened;
-    };
-    const closeViewer = async () => { for (let i = 0; i < 6; i++) { const x = await c.find((e) => e.key === "file-viewer-docked-close"); if (!x) break; await c.tap(x); await sleep(500); } };
+    };    const closeViewer = async () => { for (let i = 0; i < 6; i++) { const x = await c.find((e) => e.key === "file-viewer-docked-close"); if (!x) break; await c.tap(x); await sleep(500); } };
     marks.preview6 = await previews(1, 6);
     await sleep(1500);
     active.push(await sample(c, "active_preview6"));
