@@ -8,14 +8,12 @@ use tokio::sync::watch;
 
 use crate::pake::{self, Exchange};
 use crate::store::now_ms;
-use crate::pairing::Code;
-use crate::{Inner, client, host, lock, pq};
+use crate::{Inner, client, host, lock};
 
 pub const TTL: Duration = Duration::from_secs(5 * 60);
 const POLL: Duration = Duration::from_millis(1500);
 const ID_COMPUTER: &[u8] = b"stella computer";
 const ID_DEVICE: &[u8] = b"stella device";
-const DROPPED_PQ: &str = "Stella's pairing service dropped the post-quantum key exchange. Pair with the QR code instead.";
 
 pub(crate) struct Slot {
     id: u64,
@@ -26,7 +24,7 @@ fn http() -> Result<&'static Client, String> {
     static CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            let tls = iroh::tls::CaTlsConfig::default().client_config(pq::provider()).map_err(|e| e.to_string())?;
+            let tls = iroh::tls::CaTlsConfig::default().client_config(iroh::tls::default_provider()).map_err(|e| e.to_string())?;
             Client::builder().tls_backend_preconfigured(tls).timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())
         })
         .as_ref()
@@ -84,38 +82,24 @@ pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, Str
     let offer_expires = offer.get("expiresAt").and_then(|e| e.as_u64()).unwrap_or(u64::MAX);
     withdraw(inner);
     let password = pake::random_symbols(pake::PASSWORD_LEN);
-    let xwing = pq::XWing::generate();
     let mut placed = None;
     for _ in 0..8 {
         let slot = pake::random_symbols(pake::SLOT_LEN);
         let short = format!("{slot}{password}");
         let (exchange, a) = Exchange::start(true, &pake::short_password(&short), ID_COMPUTER, ID_DEVICE);
-        let reply = call(&base, Method::PUT, &format!("/v1/slots/{slot}"), None, Some(json!({ "a": b64(&a), "x": b64(xwing.public()) }))).await?;
+        let reply = call(&base, Method::PUT, &format!("/v1/slots/{slot}"), None, Some(json!({ "a": b64(&a) }))).await?;
         match reply.status {
             StatusCode::CONFLICT => continue,
             s if s.is_success() => {
                 let token = reply.body.get("token").and_then(|t| t.as_str()).ok_or("the pairing service sent no token")?.to_owned();
-                placed = Some((slot, short, exchange, token, a, reply.body.get("x").and_then(|x| x.as_bool()) == Some(true)));
+                placed = Some((slot, short, exchange, token));
                 break;
             }
             StatusCode::TOO_MANY_REQUESTS => return Err("Too many codes from this network just now. Wait a minute, or use the offline code.".into()),
             s => return Err(format!("Stella's pairing service refused the code ({s}). Use the offline code.")),
         }
     }
-    let (slot, short, exchange, token, a, carried) = placed.ok_or("Stella's pairing service is busy. Try again, or use the offline code.")?;
-    let pinned = lock(&inner.store).peers.rendezvous_pq.contains(&base);
-    if pinned && !carried {
-        tokio::spawn(async move {
-            let _ = call(&base, Method::DELETE, &format!("/v1/slots/{slot}"), Some(&token), None).await;
-        });
-        return Err(DROPPED_PQ.into());
-    }
-    if carried && !pinned {
-        let mut store = lock(&inner.store);
-        if let Err(e) = store.commit(|peers| peers.rendezvous_pq.push(base.clone())) {
-            eprintln!("stella-p2p: {e}");
-        }
-    }
+    let (slot, short, exchange, token) = placed.ok_or("Stella's pairing service is busy. Try again, or use the offline code.")?;
     let expires_at = offer_expires.min(now_ms() + TTL.as_millis() as u64);
     let (stop, stopped) = watch::channel(false);
     let id = inner.next_rid.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -130,19 +114,12 @@ pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, Str
         }
         *lock(&inner.short) = Some(Slot { id, stop });
     }
-    tokio::spawn(hand_over(inner.clone(), id, base, slot, token, exchange, code.clone(), expires_at, stopped, a, carried.then_some(xwing)));
+    tokio::spawn(hand_over(inner.clone(), id, base, slot, token, exchange, code.clone(), expires_at, stopped));
     Ok(json!({ "short": pake::display_short(&short), "code": code, "url": format!("{}{code}", crate::pairing::URL_PREFIX), "expiresAt": expires_at }))
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn hand_over(inner: Arc<Inner>, id: u64, base: String, slot: String, token: String, exchange: Exchange, code: String, expires_at: u64, mut stopped: watch::Receiver<bool>, a: Vec<u8>, xwing: Option<pq::XWing>) {
-    let sealed_code = match (&xwing, Code::decode(&code)) {
-        (Some(_), Ok(mut offer)) => {
-            offer.short_pq = true;
-            offer.encode()
-        }
-        _ => code.clone(),
-    };
+async fn hand_over(inner: Arc<Inner>, id: u64, base: String, slot: String, token: String, exchange: Exchange, code: String, expires_at: u64, mut stopped: watch::Receiver<bool>) {
     let path = format!("/v1/slots/{slot}");
     let mut exchange = Some(exchange);
     let outcome = loop {
@@ -156,24 +133,14 @@ async fn hand_over(inner: Arc<Inner>, id: u64, base: String, slot: String, token
         match reply {
             Ok(r) if r.status == StatusCode::OK => {
                 let Some(exchange) = exchange.take() else { break "failed" };
-                let b = unb64(&r.body, "b");
-                let shared = match exchange.finish_shared(&b) {
-                    Ok(shared) => shared,
+                let keys = match exchange.finish(&unb64(&r.body, "b")) {
+                    Ok(keys) => keys,
                     Err(_) => break "failed",
-                };
-                let c = unb64(&r.body, "c");
-                let keys = match (&xwing, c.is_empty()) {
-                    (Some(xwing), false) => match xwing.decapsulate(&c) {
-                        Ok(kem) => shared.hybrid_keys(&kem, &[slot.as_bytes(), &a, &b, xwing.public(), &c]),
-                        Err(_) => break "failed",
-                    },
-                    (None, false) => break "failed",
-                    (_, true) => shared.keys(),
                 };
                 if !keys.check("device", &unb64(&r.body, "confirm")) {
                     break "failed";
                 }
-                let sealed = keys.seal(sealed_code.as_bytes());
+                let sealed = keys.seal(code.as_bytes());
                 match call(&base, Method::POST, &format!("{path}/offer"), Some(&token), Some(json!({ "sealed": b64(&sealed) }))).await {
                     Ok(r) if r.status.is_success() => {
                         return;
@@ -217,19 +184,8 @@ pub async fn pair(inner: &Arc<Inner>, typed: &str) -> Result<Value, String> {
         _ => return Err(gone()),
     }
     let (exchange, b) = Exchange::start(false, &pake::short_password(&short), ID_COMPUTER, ID_DEVICE);
-    let a = unb64(&reply.body, "a");
-    let x = unb64(&reply.body, "x");
-    let shared = exchange.finish_shared(&a).map_err(|_| gone())?;
-    let mut claim = json!({ "b": b64(&b) });
-    let keys = if x.is_empty() {
-        shared.keys()
-    } else {
-        let (c, kem) = pq::xwing_encapsulate(&x).map_err(|_| gone())?;
-        claim["c"] = json!(b64(&c));
-        shared.hybrid_keys(&kem, &[slot.as_bytes(), &a, &b, &x, &c])
-    };
-    claim["confirm"] = json!(b64(&keys.confirm("device")));
-    let claim = call(&base, Method::POST, &format!("{path}/b"), None, Some(claim)).await?;
+    let keys = exchange.finish(&unb64(&reply.body, "a")).map_err(|_| gone())?;
+    let claim = call(&base, Method::POST, &format!("{path}/b"), None, Some(json!({ "b": b64(&b), "confirm": b64(&keys.confirm("device")) }))).await?;
     match claim.status {
         s if s.is_success() => {}
         StatusCode::CONFLICT => return Err("That code was already used. Show a new one on the computer.".into()),
@@ -249,9 +205,5 @@ pub async fn pair(inner: &Arc<Inner>, typed: &str) -> Result<Value, String> {
     };
     let _ = call(&base, Method::DELETE, &path, Some(&token), None).await;
     let code = keys.open(&sealed).map_err(|_| "That code doesn't match. Check it and try again.".to_owned())?;
-    let code = String::from_utf8_lossy(&code).into_owned();
-    if x.is_empty() && Code::decode(&code).is_ok_and(|offer| offer.short_pq) {
-        return Err(DROPPED_PQ.into());
-    }
-    client::pair(inner, &code).await
+    client::pair(inner, &String::from_utf8_lossy(&code)).await
 }

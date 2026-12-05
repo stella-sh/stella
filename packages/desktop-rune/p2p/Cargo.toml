@@ -30,13 +30,6 @@ hmac = "0.13"
 sha2 = "0.11"
 hkdf = "0.13"
 chacha20poly1305 = "0.11"
-rustls = { version = "0.23.46", default-features = false, features = ["std", "ring"] }
-noq = { version = "1.5", default-features = false, features = ["rustls"] }
-kem = { version = "0.3", features = ["getrandom"] }
-ml-kem = { version = "0.3.4", default-features = false, features = ["getrandom", "zeroize"] }
-ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "getrandom", "zeroize"] }
-x-wing = { version = "0.1.1", features = ["getrandom", "zeroize"] }
-x25519-dalek = { version = "3", default-features = false, features = ["getrandom", "zeroize"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

@@ -19,10 +19,6 @@ struct Wire {
     r: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     a: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    q: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    k: bool,
 }
 
 pub struct Code {
@@ -30,16 +26,11 @@ pub struct Code {
     pub secret: [u8; 16],
     pub relay: Option<String>,
     pub addrs: Vec<String>,
-    /// The pin of the computer's hybrid identity (crate::pq): a device must see it proven before it sends the secret.
-    pub pq: Option<String>,
-    /// Sealed into a short code's offer when the mailbox carried the computer's X-Wing key, so a
-    /// device that was shown no key knows the mailbox dropped it.
-    pub short_pq: bool,
 }
 
 impl Code {
     pub fn encode(&self) -> String {
-        let wire = Wire { v: 1, h: self.host.to_string(), s: BASE64URL_NOPAD.encode(&self.secret), r: self.relay.clone(), a: self.addrs.clone(), q: self.pq.clone(), k: self.short_pq };
+        let wire = Wire { v: 1, h: self.host.to_string(), s: BASE64URL_NOPAD.encode(&self.secret), r: self.relay.clone(), a: self.addrs.clone() };
         format!("{PREFIX}{}", BASE64URL_NOPAD.encode(&serde_json::to_vec(&wire).unwrap_or_default()))
     }
 
@@ -54,7 +45,7 @@ impl Code {
         }
         let host: EndpointId = wire.h.parse().map_err(|_| "That pairing code names no computer.")?;
         let secret = BASE64URL_NOPAD.decode(wire.s.as_bytes()).ok().and_then(|s| <[u8; 16]>::try_from(s.as_slice()).ok()).ok_or("That pairing code is damaged. Copy it again.")?;
-        Ok(Code { host, secret, relay: wire.r, addrs: wire.a, pq: wire.q, short_pq: wire.k })
+        Ok(Code { host, secret, relay: wire.r, addrs: wire.a })
     }
 }
 

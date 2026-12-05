@@ -9,7 +9,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::pairing::{self, Code, Offer};
 use crate::store::{Device, now_ms};
-use crate::{ALPN, CLOSE_INSECURE, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, DeviceLink, Inner, PAIR_ALPN, lock, pq, wire};
+use crate::{ALPN, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, DeviceLink, Inner, PAIR_ALPN, lock, wire};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -38,7 +38,7 @@ pub async fn create_offer(inner: &Inner, ttl_ms: Option<u64>, owner: Option<u64>
     addrs.truncate(4);
     let secret = pairing::random_secret();
     let expires_at_ms = now_ms() + ttl.as_millis() as u64;
-    let code = Code { host: inner.endpoint.id(), secret, relay, addrs, pq: Some(inner.identity.pin().to_owned()), short_pq: false }.encode();
+    let code = Code { host: inner.endpoint.id(), secret, relay, addrs }.encode();
     {
         let owners = lock(&inner.offer_owner);
         if !owners.holds(owner) {
@@ -76,43 +76,8 @@ pub fn offer_is_live(inner: &Inner, code: &str) -> bool {
     lock(&inner.offers).iter().any(|o| o.code == code && o.expires > Instant::now())
 }
 
-/// The computer proves its hybrid identity first, on a stream of its own, so a device holding a
-/// code with the computer's pin checks it before sending the code's secret. Older devices never read it.
-pub(crate) async fn announce(inner: &Inner, conn: &Connection, role: &str) {
-    let proof = pq::prove(&inner.identity, conn, role);
-    if let Ok(mut send) = conn.open_uni().await
-        && wire::write(&mut send, &json!({ "t": "identity", "pq": proof })).await.is_ok()
-    {
-        let _ = send.finish();
-    }
-}
-
-pub(crate) async fn announced(conn: &Connection, role: &str) -> Option<String> {
-    let read = async {
-        let mut recv = wire::Reader::new(conn.accept_uni().await.map_err(|e| e.to_string())?);
-        wire::read(&mut recv).await?.ok_or_else(|| "closed".to_owned())
-    };
-    match tokio::time::timeout(Duration::from_secs(15), read).await {
-        Ok(Ok(frame)) => proof_of(conn, role, &frame).and_then(Result::ok),
-        _ => None,
-    }
-}
-
-pub(crate) fn proof_of(conn: &Connection, role: &str, frame: &Value) -> Option<Result<String, String>> {
-    frame.get("pq").filter(|p| !p.is_null()).map(|p| pq::check(conn, role, p))
-}
-
-/// A new pairing never lowers what this computer already holds for that device: re-pairing a
-/// device that proved a hybrid identity takes the same proof again.
-pub(crate) fn admit_pairing(inner: &Inner, conn: &Connection, checked: Option<Result<String, String>>) -> Result<pq::Admitted, String> {
-    let known = lock(&inner.store).device(&conn.remote_id().to_string()).map(|d| (d.pq_key.clone(), d.pq_kx));
-    let (pinned, kx) = known.unwrap_or_default();
-    pq::admit(pinned.as_deref(), kx, conn, checked)
-}
-
 async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
     let device_id = conn.remote_id().to_string();
-    announce(&inner, &conn, "computer").await;
     let Ok(Ok((mut send, recv))) = tokio::time::timeout(Duration::from_secs(15), conn.accept_bi()).await else {
         conn.close(400u32.into(), b"no pairing request");
         return;
@@ -127,16 +92,6 @@ async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
         Some("nearby") => return crate::nearby::host_confirm(inner, conn, send, recv, hello).await,
         _ => {}
     }
-    let admitted = match admit_pairing(&inner, &conn, proof_of(&conn, "device", &hello)) {
-        Ok(admitted) => admitted,
-        Err(e) => {
-            let _ = wire::write(&mut send, &json!({ "ok": false, "error": e })).await;
-            let _ = send.finish();
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            conn.close(CLOSE_INSECURE.into(), b"insecure");
-            return;
-        }
-    };
     let secret = hello.get("secret").and_then(|s| s.as_str()).and_then(|s| BASE64URL_NOPAD.decode(s.as_bytes()).ok()).unwrap_or_default();
     let accepted = {
         let mut offers = lock(&inner.offers);
@@ -166,7 +121,7 @@ async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
         conn.close(CLOSE_NOT_PAIRED.into(), b"pairing code expired");
         return;
     }
-    let device = match keep_device(&inner, &device_id, &hello, &admitted) {
+    let device = match keep_device(&inner, &device_id, &hello) {
         Ok(device) => device,
         Err(e) => {
             let _ = wire::write(&mut send, &json!({ "ok": false, "error": e })).await;
@@ -181,16 +136,11 @@ async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
     let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
 }
 
-pub(crate) fn keep_device(inner: &Inner, device_id: &str, hello: &Value, admitted: &pq::Admitted) -> Result<Device, String> {
+pub(crate) fn keep_device(inner: &Inner, device_id: &str, hello: &Value) -> Result<Device, String> {
     let text = |k: &str, fallback: &str| hello.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(80).collect::<String>()).filter(|x| !x.is_empty()).unwrap_or_else(|| fallback.to_owned());
-    let device = Device { id: device_id.to_owned(), name: text("name", "Device"), platform: text("platform", "unknown"), paired_at: now_ms(), last_seen_at: Some(now_ms()), pq_key: admitted.pin.clone(), pq_kx: admitted.hybrid };
+    let device = Device { id: device_id.to_owned(), name: text("name", "Device"), platform: text("platform", "unknown"), paired_at: now_ms(), last_seen_at: Some(now_ms()) };
     let rev = {
         let mut store = lock(&inner.store);
-        if let Some(known) = store.device(device_id)
-            && ((known.pq_key.is_some() && known.pq_key != device.pq_key) || (known.pq_kx && !device.pq_kx))
-        {
-            return Err(pq::INSECURE.to_owned());
-        }
         store.commit(|peers| {
             peers.devices.retain(|d| d.id != device.id);
             peers.devices.push(device.clone());
@@ -219,7 +169,6 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         conn.close(400u32.into(), b"no hello");
         return;
     };
-    let checked = proof_of(&conn, "device", &hello);
     let (events, mut queue) = mpsc::unbounded_channel::<Value>();
     // The pairing is checked again and the link goes live under the store's lock, which `revoke`
     // holds while it closes live links: a device revoked during the handshake is never served.
@@ -231,20 +180,6 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
             conn.close(CLOSE_REVOKED.into(), b"unpaired");
             return;
         };
-        let admitted = match pq::admit(device.pq_key.as_deref(), device.pq_kx, &conn, checked) {
-            Ok(admitted) => admitted,
-            Err(e) => {
-                drop(store);
-                (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "rejected", "reason": e }));
-                conn.close(CLOSE_INSECURE.into(), b"insecure");
-                return;
-            }
-        };
-        let ratcheted = (admitted.pin.is_some() && device.pq_key != admitted.pin) || (admitted.hybrid && !device.pq_kx);
-        if ratcheted {
-            device.pq_key = admitted.pin.or(device.pq_key);
-            device.pq_kx |= admitted.hybrid;
-        }
         let mut changed = false;
         if let Some(name) = hello.get("name").and_then(|n| n.as_str()).filter(|n| !n.is_empty()) {
             let trimmed: String = name.chars().take(80).collect();
@@ -258,19 +193,6 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
             changed = true;
         }
         device.last_seen_at = Some(now);
-        if ratcheted {
-            let kept = device.clone();
-            if let Err(e) = store.commit(|peers| {
-                peers.devices.retain(|d| d.id != kept.id);
-                peers.devices.push(kept);
-            }) {
-                drop(store);
-                eprintln!("stella-p2p: {e}");
-                (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "rejected", "reason": "storage" }));
-                conn.close(500u32.into(), b"can't save");
-                return;
-            }
-        }
         store.put_device(device);
         let mut devices = lock(&inner.devices);
         let previous = devices.insert(device_id.clone(), DeviceLink { conn: conn.clone(), events });
@@ -282,7 +204,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
     }
     let (relay, addrs) = crate::reachable(&inner);
     let name = lock(&inner.name).clone();
-    if wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform, "relay": relay, "addrs": addrs, "pq": pq::prove(&inner.identity, &conn, "computer") })).await.is_err() {
+    if wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform, "relay": relay, "addrs": addrs })).await.is_err() {
         drop_link(&inner, &device_id, conn.stable_id());
         return;
     }
@@ -297,7 +219,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         });
     }
     let stable = conn.stable_id();
-    (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "connected", "path": path_of(&conn), "kx": pq::group_name(&conn), "pq": lock(&inner.store).device(&device_id).is_some_and(|d| d.pq_key.is_some()), "rev": rev }));
+    (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "connected", "path": path_of(&conn), "rev": rev }));
     let enrolled = {
         let mut enrolling = lock(&inner.enrolling);
         let ours = enrolling.get(&device_id).is_some_and(|at| arrived >= *at);
