@@ -1,10 +1,3 @@
-//! Look Up on macOS: the dictionary popover for the selection, as Chromium's
-//! `RenderWidgetHostViewMac::ShowDefinitionForSelection` shows it, from the context menu, a force
-//! click or three-finger tap on the selection (`quickLookWithEvent:`, which ⌃⌘D sends too), or a
-//! ⌃⌘D key press. Off the selection, `quickLookWithEvent:` looks up the word under the pointer in
-//! any text, as Chromium's `LookUpDictionaryOverlayAtPoint` does, and a ⌃⌘D key press the focused
-//! field's selection.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,32 +10,25 @@ pub fn is_shortcut(ev: &KeyEvent) -> bool {
     cfg!(target_os = "macos") && ev.mods.ctrl && ev.mods.cmd && !ev.mods.alt && !ev.mods.shift && ev.is_command('d')
 }
 
-/// A settled selection, in the view's points before UI zoom.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct Target {
     pub text: String,
-    /// The font of the text it starts in, as laid out.
     pub font: rune::ResolvedTextStyle,
-    /// Its first glyph's baseline origin, where Chromium anchors the popover.
     pub origin: [f32; 2],
     pub rects: Vec<[f32; 4]>,
 }
 
 impl Target {
-    /// `baseline`: how far below the first line box's top its baseline sits.
     pub fn new(text: String, font: rune::ResolvedTextStyle, baseline: f32, rects: Vec<[f32; 4]>) -> Option<Self> {
         let r = *rects.first()?;
         Some(Target { text, font, origin: [r[0], r[1] + baseline], rects })
     }
 }
 
-/// Shows the popover for `window`'s selection; false when there is none or off macOS.
 pub fn show(window: u32) -> bool {
     show_at(window, None)
 }
 
-/// `at`, where a force click landed in window points from the top left, must be on the
-/// selection.
 fn show_at(window: u32, at: Option<[f32; 2]>) -> bool {
     let Some(target) = crate::windows::look_up_target(window) else { return false };
     let z = zoom(window);
@@ -55,16 +41,12 @@ fn show_at(window: u32, at: Option<[f32; 2]>) -> bool {
     imp::present(window, &target, z)
 }
 
-/// Shows the popover for the focused field's selection in `s`'s window, once laid out; false when
-/// the field has none or off macOS.
 pub fn show_field(s: &crate::windows::Win, tx: &mut Tx) -> bool {
     let Some(field) = crate::text_services::field(s.node).filter(|f| f.range.0 < f.range.1) else { return false };
     present_field(s.node, field.text, field.range, tx);
     true
 }
 
-/// Shows the popover for the word under `at`, in window points from the top left, in any text
-/// or field, as Chromium's `LookUpDictionaryOverlayAtPoint` does; nothing when no word is there.
 pub fn show_word_at(s: &crate::windows::Win, tx: &mut Tx, at: [f32; 2]) {
     let (window, z) = (s.node, zoom(s.node));
     tx.word_at(at[0] / z, at[1] / z, move |_: &mut crate::windows::Win, word, _| {
@@ -77,7 +59,6 @@ pub fn show_word_at(s: &crate::windows::Win, tx: &mut Tx, at: [f32; 2]) {
     });
 }
 
-/// Shows the popover for bytes `a..b` of the focused field's `text`, drawn in the field's font.
 fn present_field(window: u32, text: String, (a, b): (usize, usize), tx: &mut Tx) {
     let Some(word) = text.get(a..b).map(str::to_owned) else { return };
     let font = Rc::new(RefCell::new(None));
@@ -101,7 +82,6 @@ fn zoom(window: u32) -> f32 {
 #[cfg(target_os = "macos")]
 pub use imp::window_of;
 
-/// Hooks `quickLookWithEvent:` on winit's view class, once.
 pub fn install() {
     imp::install();
 }
@@ -136,7 +116,6 @@ mod imp {
             .flatten()
     }
 
-    // AppKit's NSFontWeight for a CSS weight.
     fn ns_weight(w: f32) -> f64 {
         const STEPS: [(f32, f64); 9] = [(100.0, -0.8), (200.0, -0.6), (300.0, -0.4), (400.0, 0.0), (500.0, 0.23), (600.0, 0.3), (700.0, 0.4), (800.0, 0.56), (900.0, 0.62)];
         STEPS.iter().min_by(|a, b| (a.0 - w).abs().total_cmp(&(b.0 - w).abs())).map_or(0.0, |s| s.1)
@@ -168,7 +147,6 @@ mod imp {
         true
     }
 
-    /// The window whose content view `view` is.
     pub fn window_of(view: *mut AnyObject) -> Option<u32> {
         engine::read(|e| e.windows.keys().copied().collect::<Vec<_>>()).into_iter().find(|w| view_of(*w) == Some(view))
     }

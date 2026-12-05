@@ -1,5 +1,3 @@
-//! Mirror tree → Rune `El`, one window at a time, with the handlers each element listens to.
-
 use std::borrow::Cow;
 
 use rune::{El, GrowthSpec, Tx, col, el, row};
@@ -11,9 +9,6 @@ use crate::tree::Node;
 use crate::windows::Win;
 use crate::{keys, media, style, text};
 
-/// Which webviews an element being built is painted over (CSS paints it over them): none, every
-/// webview of its window in a layer below its own (a lifted layer's), or those that are or sit
-/// inside these nodes (earlier siblings, or siblings of lower paint order, of it or an ancestor).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Above {
     Nothing,
@@ -26,7 +21,6 @@ impl Above {
         !matches!(self, Above::Nothing)
     }
 
-    /// Over what `self` is over and what `more` is over too.
     fn and(&self, more: Above) -> Above {
         match (self, more) {
             (Above::Nothing, m) => m,
@@ -36,7 +30,6 @@ impl Above {
         }
     }
 
-    /// Whether it is over the webview whose node and ancestors are `lineage`.
     pub fn covers(&self, lineage: &std::collections::HashSet<u32>) -> bool {
         match self {
             Above::Nothing => false,
@@ -55,31 +48,19 @@ pub fn rune_key(n: u32, p: &Props) -> String {
 }
 
 thread_local! {
-    /// Building an element painted over webviews, and which: its painting descendants mark where
-    /// they draw, cut out of those webviews.
     static OVER: std::cell::RefCell<Above> = const { std::cell::RefCell::new(Above::Nothing) };
-    /// Building inside a `style::lands_whole` element: what sets no `enter`/`exit` lands whole too.
     static WHOLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Containers built as Rune rows (`rune::rows`, see `children`): their row lists, kept across frames.
     static ROWS: std::cell::RefCell<std::collections::HashMap<u32, rune::rows::Rows>> = std::cell::RefCell::new(std::collections::HashMap::new());
-    /// The size each `size` listener last reported, so a rect that only moved (content scrolling
-    /// under a viewport, a window move) sends nothing to the host.
     static SIZES: std::cell::RefCell<std::collections::HashMap<u32, [f32; 2]>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/** A destroyed node's `size` memory and row list. */
 pub fn forget_size(n: u32) {
     SIZES.with_borrow_mut(|m| m.remove(&n));
     ROWS.with_borrow_mut(|m| m.remove(&n));
 }
 
-/// Children enough that a plain container is built as a list of rows (`rune::rows`): a 2,000-row View
-/// whose one row changed rebuilds that row's element only, and Rune commits only it.
 const ROWS_MIN: usize = 32;
 
-/// The version a container's child `c` is kept under as a row: what `build` memoizes it on, so a row
-/// that `build` would rebuild is built again. A live child (an input, media) builds every time; a child
-/// `build` doesn't memoize (a bare text leaf takes its look from its parent) goes with its parent.
 fn row_version(eng: &Engine, parent: &Node, c: u32) -> u64 {
     thread_local! { static LIVE: std::cell::Cell<u64> = const { std::cell::Cell::new(1 << 62) }; }
     let Some(x) = eng.tree.get(c) else { return 0 };
@@ -93,7 +74,6 @@ fn row_version(eng: &Engine, parent: &Node, c: u32) -> u64 {
     (if WHOLE.get() { ver ^ (1 << 63) } else { ver }) ^ crate::motion::memo_bits()
 }
 
-/// Whether `r`'s size differs from what node `n` last reported; records it.
 fn size_changed(n: u32, r: [f32; 4]) -> bool {
     SIZES.with_borrow_mut(|m| m.insert(n, [r[2], r[3]]) != Some([r[2], r[3]]))
 }
@@ -104,10 +84,6 @@ fn size_event(n: u32, r: [f32; 4]) {
     }
 }
 
-/// Whether `n`'s build is reused while its version holds. An element with an `id`, and any
-/// element holding others: the 200 rows of a chat view rebuilt every frame cost the window more
-/// than everything else in it. Text stays out unless it has an id: it takes its style from its
-/// parent, which can change without it. A bare leaf builds about as fast as it would look up.
 fn memoized(n: &Node) -> bool {
     n.props.id.is_some() || (!n.children.is_empty() && n.kind != Kind::Text)
 }
@@ -116,8 +92,6 @@ pub fn build(s: &Win, eng: &Engine, id: u32) -> El {
     let Some(n) = eng.tree.get(id) else { return el() };
     if !OVER.with_borrow(|o| o.any()) && memoized(n) && !eng.tree.live_above.contains(&id) && !matches!(n.kind, Kind::Input | Kind::Video | Kind::Audio | Kind::Webview) {
         let hash = (if WHOLE.get() { n.ver ^ (1 << 63) } else { n.ver }) ^ crate::motion::memo_bits();
-        // An element without an id is keyed by its node number: a reuse (most of a big view's rows each
-        // commit) hashes the number, and the `n{id}` text is made only when it builds.
         return match &n.props.id {
             Some(key) => rune::memo::memo_with_hash(key.clone(), hash, || build_node(s, eng, id, n)),
             None => rune::memo::memo_hashed(u64::from(id), || format!("n{id}"), hash, || build_node(s, eng, id, n)),
@@ -140,8 +114,6 @@ pub fn children(s: &Win, eng: &Engine, id: u32, n: &Node, mut e: El) -> El {
     let kin_morph = morph.is_some() && crate::fx::is_kin_morph(eng, &n.props);
     let absorbed = eng.tree.morph_absorbed.contains(&id);
     let releasing = !absorbed && eng.tree.morph_releasing.contains_key(&id);
-    // A menu or popover whose glass grows out of its button: its content rides in the blob, moved
-    // every frame by `fx::Comp` on the glass's own clock, inside a box clipped to the blob.
     let rides = morph.is_some() && !kin_morph;
     let mut inner = rides.then(|| {
         let w = match n.kind {
@@ -152,16 +124,12 @@ pub fn children(s: &Win, eng: &Engine, id: u32, n: &Node, mut e: El) -> El {
         let closing = eng.tree.closing.contains_key(&id);
         let clipped = closing || !crate::fx::ride_settled(id);
         let w = crate::fx::ride_clip(style::apply(w, &inner_layout(&n.props)), id, n.props.radius.unwrap_or(0.0), clipped);
-        // A popover that isn't its button's own glass lets its content go at once as it closes,
-        // as `build_node` does for other closing glass.
         if closing && crate::fx::unified_trigger(&eng.tree, id).is_none() {
             w.child_exit(rune::Transition::opacity().springs(rune::SpringPair::new(CONTENT_OUT, CONTENT_OUT)))
         } else {
             w
         }
     });
-    // A plain list (nothing riding, morphing, lit or drawn over a webview; no lifted children): its
-    // children are a row list, which rebuilds only the rows whose version changed.
     let plain = n.children.len() >= ROWS_MIN
         && inner.is_none()
         && morph.is_none()
@@ -195,9 +163,6 @@ pub fn children(s: &Win, eng: &Engine, id: u32, n: &Node, mut e: El) -> El {
         }
         let p = &child.props;
         let positioned = p.absolute.is_some() || p.inset.is_some() || paint_order(p) != 0;
-        // The webview-holding siblings CSS paints it over. One holding a webview of its own is over
-        // the others all the same (a floating viewer showing a spreadsheet page, over a chat's map),
-        // and what it draws is cut out of theirs, never out of its own.
         let under: Vec<u32> = if positioned {
             toward_web.iter().filter(|(j, order, _)| *j != i && (paint_order(p) > *order || (paint_order(p) == *order && i > *j))).map(|(_, _, node)| *node).collect()
         } else {
@@ -209,7 +174,6 @@ pub fn children(s: &Win, eng: &Engine, id: u32, n: &Node, mut e: El) -> El {
         } else if let Some(spring) = morph.filter(|_| kin_morph && p.enter.is_none() && p.exit.is_none()) {
             ce = reveal_kin(ce, spring);
         } else if absorbed {
-            // Gone at once, as UIKit's button icon is when its menu starts out of it.
             ce = ce.opacity(0.0).scale(0.65);
             if p.motion.is_none() {
                 ce = ce.motion(rune::Spring::new(0.02, 0.0));
@@ -231,15 +195,10 @@ pub fn children(s: &Win, eng: &Engine, id: u32, n: &Node, mut e: El) -> El {
     }
 }
 
-/// Whether `id` is a menu or popover growing out of its button, whose content rides in a box of
-/// its own (`children`).
 fn rides(eng: &Engine, p: &Props) -> bool {
     crate::fx::morph_spring(p).is_some() && !crate::fx::is_kin_morph(eng, p)
 }
 
-/// How a riding menu lays out its content: the box the content rides in takes it over, filling the
-/// menu (a popover of fixed height keeps its scrolling list inside it) and hugging its content when
-/// the menu does.
 fn inner_layout(p: &Props) -> Props {
     Props {
         grow: Some(1.0),
@@ -267,13 +226,10 @@ fn inner_layout(p: &Props) -> Props {
     }
 }
 
-/// A riding menu itself, its content's layout left to the box inside (`inner_layout`).
 fn outer_layout(p: &Props) -> Props {
     Props { pad: None, px: None, py: None, pt: None, pr: None, pb: None, pl: None, gap: None, row_gap: None, align: None, justify: None, center: false, wrap: false, columns: None, ..crate::fx::without_chrome(p) }
 }
 
-/// Builds an element CSS would paint over the webviews `above` names (a positioned later sibling
-/// of a webview or of an ancestor, or one with a higher paint order; a fixed layer).
 pub fn build_over(s: &Win, eng: &Engine, id: u32, above: Above) -> El {
     let was = over_now();
     OVER.set(was.and(above));
@@ -289,7 +245,6 @@ pub fn paint_order(p: &Props) -> i16 {
     }
 }
 
-/// Whether the element itself draws something (rather than only holding children).
 fn paints(kind: Kind, p: &Props) -> bool {
     !matches!(kind, Kind::Row | Kind::Col | Kind::Box | Kind::Window | Kind::List)
         || p.fill.is_some()
@@ -300,14 +255,10 @@ fn paints(kind: Kind, p: &Props) -> bool {
         || p.backdrop_blur.is_some()
 }
 
-/// Whether the page under the element shows through it: it blurs what's behind it or its
-/// fill is translucent, as a CSS `backdrop-filter` or a translucent background over a page.
 fn sees_through(p: &Props) -> bool {
     p.backdrop_blur.is_some_and(|b| b > 0.0) || p.fill.as_ref().is_some_and(|c| c.0.a < 1.0)
 }
 
-/// Content inside a `kin` group pinch-off (e.g. scroll-to-bottom button budding out of the
-/// composer): rides upward centered inside the emerging glass droplet while scaling & fading cleanly.
 pub fn reveal_kin(e: El, spring: rune::Spring) -> El {
     let bud = rune::Transition::offset(0.0, 48.0)
         .combined(rune::Transition::scale(0.42).allow_small_scale())
@@ -315,18 +266,13 @@ pub fn reveal_kin(e: El, spring: rune::Spring) -> El {
     e.transition(bud.springs(rune::SpringPair::new(spring, CONTENT_OUT))).enter_delay(0.025)
 }
 
-/// A `morphFrom` glass's border and shadows, which only fit its own shape: they come in as the
-/// glass nears it.
 pub fn reveal_chrome(e: El, spring: rune::Spring) -> El {
     let fade = rune::Spring::new((spring.duration * 0.35).max(0.01), 0.0);
     e.transition(rune::Transition::opacity().springs(rune::SpringPair::new(fade, CONTENT_OUT))).enter_delay(spring.duration * 0.5)
 }
 
-/// How fast a closing `morphFrom` glass's content goes, ahead of the glass shrinking back.
 const CONTENT_OUT: rune::Spring = rune::Spring::new(0.045, 0.0);
 
-/// A closing `morphFrom` element (`Tree::closing`): its glass morphing back, nothing to press,
-/// focus or dismiss.
 fn closing_props(id: u32, p: &crate::props::Props) -> crate::props::Props {
     let mut c = p.clone();
     if let Some([w, h]) = crate::fx::whole_size(id) {
@@ -345,8 +291,6 @@ fn closing_props(id: u32, p: &crate::props::Props) -> crate::props::Props {
     crate::fx::without_chrome(&c)
 }
 
-/// A unified morph trigger while absorbed into its open/morphing menu: keeps layout & fx slot
-/// intact while suppressing any own fill/hover/border/shadow behind the morphing surface.
 fn absorbed_props(p: &crate::props::Props) -> crate::props::Props {
     let mut c = crate::fx::without_chrome(p);
     c.fill = None;
@@ -424,8 +368,6 @@ fn build_node(s: &Win, eng: &Engine, id: u32, n: &Node) -> El {
     }
     #[cfg(feature = "webview")]
     {
-        // A box webviews sit in can itself be over another's (a floating viewer with a page in it,
-        // over the chat's): it clips its own and is cut out of the others.
         let clips = eng.tree.clippers.contains(&id).then(|| if p.scroll_x || p.scroll_y { 0.0 } else { p.clip.unwrap_or(0.0) });
         if marks || hits {
             e = crate::webview::over(e, s.node, id, p.corners.unwrap_or([p.radius.unwrap_or(0.0); 4]), marks, marks && sees_through(p), above, clips);
@@ -437,8 +379,6 @@ fn build_node(s: &Win, eng: &Engine, id: u32, n: &Node) -> El {
         e = e.transition(rune::Transition::none());
     }
     if closing {
-        // A menu going back into its button keeps its rows riding in the shrinking glass
-        // (`fx::move_content`); other closing glass just fades its content.
         e = e.transition(rune::Transition::none());
         if crate::fx::unified_trigger(&eng.tree, id).is_none() {
             e = e.child_exit(rune::Transition::opacity().springs(rune::SpringPair::new(CONTENT_OUT, CONTENT_OUT)));
@@ -535,11 +475,9 @@ fn growth_spec(g: &crate::props::GrowthSpecP) -> GrowthSpec {
     spec
 }
 
-/// Wires every handler the element listens to (`props.on`).
 pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
     for name in &p.on {
         e = match name.as_str() {
-            // Return presses a focused control as Space does, as a DOM button's does.
             "press" => {
                 let e = e.on_press_tx(move |_s: &mut Win, tx: &mut Tx| {
                     let keys = tx.by_keys();
@@ -548,7 +486,6 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
                 if p.press_on_down { e.press_on_down() } else { e }
             }
             "doublePress" => e.on_double_press_tx(move |_s: &mut Win, tx: &mut Tx| {
-                // Where the second press landed, in the element's own points (a double tap zooms there).
                 let at = tx.press_point().map(|p| json!({ "x": p.x, "y": p.y })).unwrap_or_else(|| json!({}));
                 element_event(n, "doublePress", at, Some(tx))
             }),
@@ -562,11 +499,6 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
             "focusWithin" => e.on_focus_within_change(move |_s: &mut Win, within: bool, tx: &mut Tx| {
                 element_event(n, "focusWithin", json!({ "within": within }), Some(tx))
             }),
-            // On a webview this takes the place of its slot's own layout handler (`webview::slot`).
-            // One layout handler per element serves both `layout` (every rect change) and `size`
-            // (size changes only): a second `on_layout` would replace the first. A report only
-            // tells TS, whose answer comes back as ops (`live_only`): inside a scroll viewport
-            // it comes every frame, and the view would otherwise be built again each time.
             "layout" => {
                 let sized = p.on.iter().any(|h| h == "size");
                 e.on_layout_tx(move |s: &mut Win, r: [f32; 4], tx: &mut Tx| {
@@ -603,7 +535,6 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
             "dropText" => e.on_drop_text(move |_s: &mut Win, text: &str, tx: &mut Tx| element_event(n, "dropText", json!({ "text": text }), Some(tx))),
             "dropHover" => e.on_drop_hover(move |_s: &mut Win, over: bool, tx: &mut Tx| element_event(n, "dropHover", json!({ "over": over }), Some(tx))),
             "link" => e.on_link(move |_s: &mut Win, href: &str, tx: &mut Tx| element_event(n, "link", json!({ "href": href }), Some(tx))),
-            // A right-click on a text's link run takes the press from the menus around it (as `<markdown>` does).
             "linkContextMenu" => e.on_link_secondary(move |_s: &mut Win, href: &str, at: rune::PointerPress, tx: &mut Tx| {
                 element_event(n, "linkContextMenu", json!({ "href": href, "x": at.x, "y": at.y }), Some(tx))
             }),
@@ -719,7 +650,6 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
     e
 }
 
-/// Selection of a text field in UTF-16 units: `(start, end)`.
 pub fn selection16(edit: &rune::TextEdit) -> (usize, usize) {
     let (a, b) = (edit.anchor.min(edit.focus), edit.anchor.max(edit.focus));
     (utf16_of(&edit.text, a), utf16_of(&edit.text, b))

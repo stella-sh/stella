@@ -1,11 +1,3 @@
-//! stella-engine: a compiled Rune engine whose whole app is TypeScript in one Bun process.
-//!
-//! The binary knows nothing about Stella's screens. It spawns the Bun host (`host/main.tsx`),
-//! reads length-prefixed binary frames of tree mutations and commands from it, keeps a retained
-//! mirror tree, and turns that tree into Rune `El`s per window on each commit. Layout, text,
-//! scrolling, hover, springs and painting stay native; only state changes cross the bridge.
-//! Events go back to the host as JSON lines. The protocol is in `host/ELEMENTS.md`.
-
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod analyze;
@@ -81,9 +73,6 @@ struct Boot {
     waker: Arc<Mutex<Option<Waker>>>,
 }
 
-/// On Unix the bridge gets its own pipes (host fd 4 → engine frames, engine → host fd 5) so
-/// anything the host or its children print on stdout can't corrupt it; an inherited fd 3 (the
-/// launcher's socket) passes through untouched. Windows uses the host's stdio for now.
 #[cfg(unix)]
 fn spawn_host(cmd: &mut Command) -> std::io::Result<(Child, Box<dyn std::io::Read + Send>, Box<dyn std::io::Write + Send>)> {
     use std::os::fd::{AsFd, AsRawFd};
@@ -135,9 +124,6 @@ fn spawn_host(cmd: &mut Command) -> std::io::Result<(Child, Box<dyn std::io::Rea
     Ok((child, Box::new(out), Box::new(inp)))
 }
 
-/// The host's process group (the host and everything it starts: Bun workers, build children), while its leader is
-/// this process's unreaped child. Only then is the id surely the host's: a reaped leader frees it for reuse. Signals to
-/// the group and the reaping of its leader take this lock in turn, and the reaping clears it.
 #[cfg(unix)]
 static HOST_GROUP: std::sync::Mutex<i32> = std::sync::Mutex::new(0);
 
@@ -161,7 +147,6 @@ pub fn end_host_group() {
     signal_host_group(libc::SIGTERM);
 }
 
-/// Whether the host's leader has ended, without reaping it (a reaped one counts as ended).
 #[cfg(unix)]
 fn host_ended(g: i32) -> bool {
     // SAFETY: a non-blocking, non-reaping wait on this process's own child, into a zeroed siginfo.
@@ -196,7 +181,6 @@ pub fn reap_host(c: &mut std::process::Child) -> std::io::Result<Option<std::pro
     c.try_wait()
 }
 
-/// Kills and reaps the host; its group is no longer signalled after.
 pub fn kill_host(c: &mut std::process::Child) {
     #[cfg(unix)]
     let mut g = host_group();
@@ -208,12 +192,9 @@ pub fn kill_host(c: &mut std::process::Child) {
     }
 }
 
-/// The host's own deadline for main's quit on a signal (`SIGNAL_QUIT_DEADLINE_MS`).
 #[cfg(unix)]
 const HOST_QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(HOST_QUIT_GRACE_S);
 
-/// The host runs main's own quit on SIGTERM (before-quit cleanups, the runtime told to quit);
-/// it is killed only if that outlasts `HOST_QUIT_GRACE`.
 pub fn end_host(mut c: std::process::Child) {
     #[cfg(unix)]
     {
@@ -232,14 +213,9 @@ pub fn end_host(mut c: std::process::Child) {
 #[cfg(unix)]
 const QUIT_SIGNALS: [libc::c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
 
-/// How long an exit that has begun may take before it is cut short (`exit_deadline`): the host's grace, then
-/// a little for the GPU drain and the exit itself.
 pub const EXIT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(HOST_QUIT_GRACE_S + 4);
 const HOST_QUIT_GRACE_S: u64 = 8;
 
-/// Ends the process `after` from now, whatever the exit under way waits on: a GPU drain, a lock a stuck thread
-/// holds, exit handlers run from a side thread while AppKit owns the main one. A terminated Stella (a test copy
-/// whose task was stopped above all) must not stay on screen because its cleanup hung. The host's group goes too.
 pub fn exit_deadline(after: std::time::Duration, code: i32) {
     let armed = std::thread::Builder::new().name("stella-exit-deadline".into()).spawn(move || {
         std::thread::sleep(after);
@@ -251,9 +227,6 @@ pub fn exit_deadline(after: std::time::Duration, code: i32) {
     }
 }
 
-/// Ends this process at once, without exit handlers, and nothing else: no group is signalled here (this runs in the
-/// person's own Stella too, where a group id taken earlier may be anyone's by now). The host ends on its own when the
-/// bridge closes (and on Linux by its parent-death signal).
 fn exit_now(code: i32) -> ! {
     #[cfg(unix)]
     {
@@ -269,8 +242,6 @@ fn exit_now(code: i32) -> ! {
     }
 }
 
-/// Leaves the quit signals to `end_host_on_signals`' thread: called first in `main`, so every
-/// thread the process starts blocks them too (the host unblocks them in `spawn_host`).
 #[cfg(unix)]
 fn block_quit_signals() {
     // SAFETY: plain sigset calls on a local set, then the calling thread's mask.
@@ -284,11 +255,6 @@ fn block_quit_signals() {
     }
 }
 
-/// A launcher's terminate (SIGTERM), Ctrl+C or a closed terminal gives the host's whole group
-/// the same grace as a quit (`HOST_QUIT_GRACE`), then kills what is left and exits. The wait runs
-/// on its own thread, so the windows keep answering the compositor (no "not responding" prompt)
-/// and close as soon as the host has quit. A second signal ends it at once, and nothing it waits
-/// on keeps it past `EXIT_DEADLINE`.
 #[cfg(unix)]
 fn end_host_on_signals() {
     let spawned = std::thread::Builder::new().name("stella-quit-signals".into()).spawn(|| {
@@ -297,7 +263,6 @@ fn end_host_on_signals() {
         let _ = std::thread::Builder::new().name("stella-second-signal".into()).spawn(|| {
             let again = wait_quit_signal();
             eprintln!("stella-engine: a second quit signal ({again}); ending now");
-            // Supervised: the group only while its leader is still ours (a held lock would mean it's being reaped).
             if let Ok(g) = HOST_GROUP.try_lock()
                 && *g > 0
             {
@@ -325,7 +290,6 @@ fn end_host_on_signals() {
     }
 }
 
-/// The next of `QUIT_SIGNALS` sent to the process (every thread blocks them: `block_quit_signals`).
 #[cfg(unix)]
 fn wait_quit_signal() -> libc::c_int {
     // SAFETY: sigwait on a local set of the signals every thread blocks.
@@ -341,14 +305,12 @@ fn wait_quit_signal() -> libc::c_int {
     }
 }
 
-/// Stella's pinned Bun version (`bun.version` in packages/desktop/launcher.json).
 fn pinned_bun_version(root: &str) -> Option<String> {
     let pins = std::fs::read_to_string(std::path::Path::new(root).join("../desktop/launcher.json")).ok()?;
     let pins: serde_json::Value = serde_json::from_str(&pins).ok()?;
     Some(pins.get("bun")?.get("version")?.as_str()?.to_owned())
 }
 
-/// The launchers' folder: `STELLA_LAUNCHER_ROOT`, else where they install Stella.
 fn launcher_root() -> Option<std::path::PathBuf> {
     let home = || std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
     Some(match std::env::var_os("STELLA_LAUNCHER_ROOT").filter(|r| !r.is_empty()) {
@@ -362,29 +324,16 @@ fn launcher_root() -> Option<std::path::PathBuf> {
     })
 }
 
-/// Stella's pinned Bun, where the launchers install it: `<launcher root>/runtimes/bun-<version>/bun[.exe]`.
-/// Only used when STELLA_RUNE_BUN is unset; the host itself refuses any other version
-/// (host/services/stella-bun.ts).
 fn pinned_bun(root: &str) -> Option<String> {
     let version = pinned_bun_version(root)?;
     let bin = launcher_root()?.join("runtimes").join(format!("bun-{version}")).join(if cfg!(windows) { "bun.exe" } else { "bun" });
     bin.is_file().then(|| bin.to_string_lossy().into_owned())
 }
 
-/// Stella's one executable (packages/runtime/kernel/shared/runtime-aot.ts): the runtime worker and
-/// the host as two processes of the same AOT-compiled file, so they share its pages. The host runs
-/// from it when `packages/desktop/dist/runtime-aot/current.json` names a build of this checkout, for
-/// this OS and CPU, that holds a host (`host.bun`) made by the pinned Bun. `STELLA_RUNE_HOST_EXE=0`
-/// keeps the host on Bun, as does `.host-stale-<file>` (the last host to quit found the tree changed
-/// since that build). Each start from a build leaves `.host-try-<file>` until the host has rendered
-/// its UI (host/services/shared-exe.ts); one still there at the next start means that one never got
-/// there, so the build is marked `failed-host-<file>` and the host runs on Bun again.
 fn shared_exe(root: &str) -> Option<std::path::PathBuf> {
     if std::env::var_os("STELLA_RUNE_HOST_EXE").is_some_and(|v| v == "0") {
         return None;
     }
-    // STELLA_AOT_HOST=0 (build-worker-aot.mjs builds the worker alone) keeps the host on Bun even
-    // when the current build still holds a host part from before the opt-out, and only while it is set.
     if std::env::var_os("STELLA_AOT_HOST").is_some_and(|v| v == "0") {
         return None;
     }
@@ -412,13 +361,10 @@ fn shared_exe(root: &str) -> Option<std::path::PathBuf> {
     let exe = dir.join(file);
     let failed = dir.join(format!("failed-host-{plain}"));
     let tried = dir.join(format!(".host-try-{plain}"));
-    // The last host to quit found the tree changed since this build (host/services/shared-exe.ts).
     if !exe.is_file() || failed.exists() || dir.join(format!(".host-stale-{plain}")).exists() {
         return None;
     }
     if let Ok(owner) = std::fs::read_to_string(&tried) {
-        // Another engine is starting its host from this file right now (a second launch): that
-        // start isn't over, so it is no failure. Its host forwards and quits, or renders.
         if owner.trim().parse::<u32>().is_ok_and(|pid| pid != std::process::id() && process_alive(pid)) {
             return Some(exe);
         }
@@ -426,17 +372,13 @@ fn shared_exe(root: &str) -> Option<std::path::PathBuf> {
         eprintln!("[engine] the host did not start from {file} last time: it runs on Bun");
         return None;
     }
-    // Publish the marker with its pid already in it, and never over another engine's: a second
-    // launch reading a half-written marker would take a healthy start for a failed one.
     let staged = dir.join(format!(".host-tmp-{plain}-{}", std::process::id()));
     std::fs::write(&staged, std::process::id().to_string()).ok()?;
     let published = std::fs::hard_link(&staged, &tried);
     let _ = std::fs::remove_file(&staged);
     match published {
         Ok(()) => Some(exe),
-        // Another engine published first: its start is under way.
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Some(exe),
-        // No hard links on this volume: a plain write.
         Err(_) => {
             std::fs::write(&tried, std::process::id().to_string()).ok()?;
             Some(exe)
@@ -444,7 +386,6 @@ fn shared_exe(root: &str) -> Option<std::path::PathBuf> {
     }
 }
 
-/// Whether process `pid` still runs (the engine that wrote a `.host-try-` marker).
 #[cfg(unix)]
 fn process_alive(pid: u32) -> bool {
     // SAFETY: signal 0 only checks that the process exists.
@@ -464,23 +405,11 @@ fn process_alive(pid: u32) -> bool {
         alive
     }
 }
-/// `layer-pages`: a webview in a raised layer (a dialog) shows, over what that layer and the ones
-/// below it draw.
-/// `mic-prepare`: `mic.prepare` opens the dictation microphone ahead of its `mic.start`, and the
-/// capture reports `signal` (mic.rs).
-/// `audio-stream`: `audio.play {stream: true}` plays bytes as `audio.feed` hands them over (audio.rs).
-/// `local-dictation`: `dictation.*` local Phonon-2.5 speech-to-text engine on Windows and Linux (dictation.rs).
-/// `local-dictation-v2`: supports `.sphn` v2 streaming-layer models (<=100 MB RAM, <0.05 s cold load).
-/// `wake-word`: `wake.start`/`wake.stop` listen for "Hey Stella" on the default microphone (wake.rs).
-/// `open-on-content`: the main window opens hidden until the host shows it, on Linux too (`hidden_until_content`).
-/// `warm-gpu-cache`: `stella-engine --warm-gpu-cache` warms the GPU driver's per-executable cache headless on
-/// Windows and Linux (the update preparer runs it on a staged engine). Space-separated.
 #[cfg(not(target_os = "macos"))]
 const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache";
 #[cfg(target_os = "macos")]
 const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content";
 
-/// The Rune app folder (packages/desktop-rune) the host runs from.
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
         let exe = std::env::current_exe().ok();
@@ -500,8 +429,6 @@ fn spawn_ts() -> Boot {
             }
             spawned
         }
-        // The file went (a build replaced it between the choice and the start) or won't run:
-        // this start runs on Bun, and the marker says so to the next.
         Some(Err(e)) => {
             eprintln!("[engine] could not start the host from {}: {e}; it runs on Bun", exe.as_deref().map(|p| p.display().to_string()).unwrap_or_default());
             if let Some(exe) = exe.as_deref() {
@@ -524,11 +451,8 @@ fn spawn_ts() -> Boot {
     Boot { rx, to_host, child, waker }
 }
 
-/// Stella's one executable when the host runs from it (`spawn_ts`).
 static HOST_EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-/// After the engine ended the host: its hold on the executable (`.held-<file>-<pid>`, which the
-/// host removes itself on a clean exit; host/services/shared-exe.ts) goes too, so a kill leaves none.
 pub fn release_shared_exe_hold(pid: u32) {
     if let Some(exe) = HOST_EXE.get() {
         if let (Some(dir), Some(name)) = (exe.parent(), exe.file_name()) {
@@ -537,10 +461,6 @@ pub fn release_shared_exe_hold(pid: u32) {
     }
 }
 
-/// A clean quit before the host rendered (a second launch that handed its request to the running
-/// Stella, whose host quits at once and is ended here before its exit handler runs) is no failed
-/// start: this engine's start marker (`.host-try-<file>`, holding its pid) goes, so the next start
-/// doesn't take the file for one that never starts.
 pub fn release_shared_exe_try() {
     if let Some(exe) = HOST_EXE.get() {
         let plain = exe.file_name().map(|n| n.to_string_lossy().trim_end_matches(".exe").to_owned()).unwrap_or_default();
@@ -553,19 +473,16 @@ pub fn release_shared_exe_try() {
     }
 }
 
-/// The host's command: on Stella's one executable (`exe`) or on Bun.
 fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>) -> Command {
     let mut cmd = match exe {
         Some(exe) => {
             let mut cmd = Command::new(exe);
-            // The executable runs the host for this role; what the host starts runs on Bun.
             cmd.env("STELLA_AOT_ROLE", "host").env("STELLA_BUN_PATH", bun);
             cmd
         }
         None => Command::new(bun),
     };
     cmd.arg(host).args(std::env::args_os().skip(1)).current_dir(&root).stderr(Stdio::inherit());
-    // What the UI may rely on that an older engine lacks, for source run on an older pinned engine.
     cmd.env("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES);
     #[cfg(windows)]
     {
@@ -587,12 +504,6 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
     cmd
 }
 
-/// The main window comes on screen with the host's first content, which shows it
-/// (`apply_window_props`), not with the empty frame before it; or a second after launch when
-/// the host has sent none. On Windows Rune keeps a shown window cloaked until that frame lands,
-/// and a hidden Wayland window has no surface until it shows, so it appears with the host's first
-/// content (the live chat on a warm launch) instead of the engine's empty frame. That first show is
-/// the launch's open, so it takes the focus as a window opened visible would.
 fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> rune::WindowOptions {
     if p.visible.is_some() {
         return options;
@@ -601,9 +512,6 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
     windows::OPENS_ON_CONTENT.store(true, std::sync::atomic::Ordering::Release);
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        // A host that is up (it has spoken) is building its first content, slowly on a busy
-        // machine: give it longer before opening the engine's empty frame, which its own
-        // hidden-until-shown window would then hide again.
         if windows::HOST_SPOKE.load(std::sync::atomic::Ordering::Acquire) {
             let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
             while std::time::Instant::now() < until && !windows::MAIN_BOUND.load(std::sync::atomic::Ordering::Acquire) {
@@ -614,7 +522,6 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
             && windows::OPENS_ON_CONTENT.swap(false, std::sync::atomic::Ordering::AcqRel)
             && let Some(app) = services::APP.get()
         {
-            // An update's relaunch of a minimized or hidden Stella shows nothing until the host does.
             match windows::quiet_relaunch() {
                 Some("minimized" | "hidden") => {}
                 _ if windows::MAIN_OPEN_ASKED.swap(true, std::sync::atomic::Ordering::AcqRel) => {}
@@ -642,8 +549,6 @@ fn main() {
         let ok = rune::warm_gpu_cache_with(fx::Comp::warm_cache).is_ok();
         std::process::exit(if ok { 0 } else { 1 });
     }
-    // The web host: the same binary, run as a child that owns every web frame on Linux, so a page,
-    // WebKit or display fault ends that process and never the app (see webhost/mod.rs).
     #[cfg(all(target_os = "linux", feature = "webview"))]
     if std::env::args().nth(1).as_deref() == Some("--web-host") {
         std::process::exit(webhost::host::run());
@@ -665,25 +570,19 @@ fn main() {
         rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
     }
     metrics::mark_process_start();
-    // The main window's last frame, read while everything else starts: the window opens on it
-    // (`last_frame`). Not for a launch that opens no window, or one the host sizes up itself.
     let last_frame = (cfg!(any(windows, target_os = "linux"))
         && windows::quiet_relaunch().is_none()
         && std::env::var_os("RUNE_UNSEEN").is_none()
         && std::env::var("STELLA_RUNE_WINDOW").map_or(true, |j| !j.contains("\"visible\"")))
     .then(|| std::thread::spawn(last_frame::load));
-    // A measured run counts from the start, before any window's GPU device is made: the device
-    // then asks for the timestamps that time each frame on the GPU.
     std::sync::LazyLock::force(&metrics::METRICS);
     #[cfg(target_os = "linux")]
     let desktop_fonts = desktop_fonts::start();
     #[cfg(target_os = "macos")]
     rune::text::set_fallback_base(Some("Lucida Grande"));
-    // Electron Stella's Wayland app_id is the root package name, so window rules and docks match both.
     #[cfg(target_os = "linux")]
     {
         rune::set_app_id("stella-v2");
-        // Chromium names the AT-SPI application after argv[0], and the launcher runs Electron's own binary.
         rune::set_accessibility_app_name("electron");
         let _ = rune_notify::register(&rune_notify::Identity::new("stella", "Stella"));
     }
@@ -699,12 +598,7 @@ fn main() {
             }
         });
     }
-    // Start the TS host before the window and GPU: Bun boots while Rune prewarms the GPU.
     let boot = spawn_ts();
-    // Prewarm the GPU device (DX12 on Windows, Vulkan on Linux), Rune's WarmRenderer and FxRenderer
-    // (frosted glass) on a background thread during the ~300 ms idle window while Bun boots, so
-    // Host::open() takes them ready instead of compiling pipelines before Frame 1. (macOS prewarms
-    // its Metal device in Rune's event loop; `warm_gpu` is a no-op there.)
     {
         rune::render::warm_gpu(wgpu::Features::empty());
         let root = rune_root();
@@ -741,8 +635,6 @@ fn main() {
     };
     p.w = Some(props::Size::Pt(open.size.0));
     p.h = Some(props::Size::Pt(open.size.1));
-    // Windows can say where the primary work area is before any window exists: the main window
-    // is made at Electron's place and size, never moved or resized there.
     #[cfg(windows)]
     let made_at = p.position.is_none().then(windows::primary_work_area).flatten().map(|(work, k)| {
         let ([x, y], size) = open.bounds(work);
@@ -758,13 +650,7 @@ fn main() {
     windows::main_opened(&p, min);
     let mut spec = windows::app_spec(&p);
     spec.min_size = Some(min);
-    // Electron's globalShortcut takes a bare key (Show Stella's Escape discard).
     let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts();
-    // A window closed (hidden) this long also gives back its GPU device, renderer and surface:
-    // ~80 MB of VRAM on NVIDIA, as much RAM on integrated GPUs and unified-memory Macs. Wayland's
-    // hidden window has no surface already; on macOS, Windows and X11 the native window stays
-    // hidden without one. The next open makes them again before the window shows.
-    // `STELLA_RUNE_RELEASE_GPU_AFTER_S=0` keeps them.
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
         None => app,
@@ -775,7 +661,6 @@ fn main() {
         options.logical_position = None;
     }
     let options = hidden_until_content(options, &p);
-    // An update's relaunch of a minimized or hidden Stella: the window maps when the host shows it.
     #[cfg(target_os = "linux")]
     let options = {
         let mut options = options;
@@ -785,16 +670,12 @@ fn main() {
         options
     };
     let app = windows::decorate_main(app, &p).window_options(options);
-    // Wayland: the main window held for its first content is made at launch anyway, unmapped, once
-    // the GPU warmed above is ready, so the host's first show only draws. A quiet relaunch that
-    // stays hidden waits for its show instead of holding a surface it may not need for hours.
     #[cfg(target_os = "linux")]
     let app = if windows::quiet_relaunch() == Some("hidden") { app } else { app.prepare_hidden_window() };
     #[cfg(target_os = "linux")]
     let app = {
         let desktop = desktop_fonts::wait(&desktop_fonts, std::time::Duration::from_millis(250));
         rune::text::set_fallback_base(desktop.ui_family.as_deref());
-        // At scale 1 until a window knows its output's (`windows::smoothing_at_scale`).
         let (mode, why) = desktop_fonts::smoothing(&desktop, 1.0);
         eprintln!("stella-engine: text {mode:?} ({why}, system-ui {:?})", desktop.ui_family);
         app.font_smoothing(mode)
@@ -804,10 +685,6 @@ fn main() {
     let schemes = std::env::var("STELLA_RUNE_URL_SCHEMES").unwrap_or_else(|_| "stella".into());
     rune::url_schemes(schemes.split(',').map(str::trim).filter(|s| !s.is_empty()));
     let app = app.on_open_url(|_s: &mut Win, url: &str, _tx| engine::send(serde_json::json!({ "t": "open-url", "url": url })));
-    // A reopen (macOS: the Dock icon, or opening Stella again while it runs) goes to the host,
-    // which owns the primary window: after ⌘W main destroyed its window object, so Rune's default
-    // (unhide the native window hidden last) would bring back a window with nothing bound to it,
-    // and a visible viewer would stop it from bringing back anything. Without a host, the default.
     let app = app.on_reopen(|s: &mut Win, visible, _tx| {
         if !s.main || engine::read(|e| e.child.is_none()) {
             return false;
@@ -820,7 +697,6 @@ fn main() {
     let _ = services::APP.set(app.handle());
     if let Some(kept) = last_frame.and_then(|t| t.join().ok()).flatten() {
         if let Some(fonts) = kept.fonts {
-            // Loaded as the host's own fonts command loads them, and kept for the next frame.
             last_frame::note_fonts(&fonts);
             let _ = commands::fonts(&fonts);
         }
@@ -832,8 +708,6 @@ fn main() {
             });
         }
     }
-    // Electron opens the full window centred in the primary work area (full-window.js) when no
-    // place is given; the system's default would cascade it. Windows made it there already.
     let place = std::cell::Cell::new((p.position.is_none() && made_at.is_none()).then_some(open));
     app.on_window(move |h| {
         if let Some(open) = place.take() {
@@ -845,8 +719,6 @@ fn main() {
             if let Some(n) = e.main_node
                 && let Some(slot) = e.windows.get_mut(&n)
             {
-                // A main window whose native window came after its props (a Wayland window held for
-                // its first content) applies them now: visibility, a parked minimize, size limits.
                 if slot.handle.is_none() {
                     slot.dirty = true;
                 }
@@ -864,7 +736,6 @@ fn main() {
     })
     .on_frame_presented(|p| METRICS.lock().unwrap_or_else(|e| e.into_inner()).on_presented(p))
     .on_power(|_s: &mut Win, event, _| {
-        // As Electron's powerMonitor names them; `user` is false for a dark wake.
         let (kind, user) = match event {
             rune::PowerEvent::WillSleep => ("suspend", None),
             rune::PowerEvent::DidWake { user } => ("resume", Some(user)),
@@ -889,13 +760,10 @@ fn main() {
     .run();
 }
 
-/// How long the main window stays closed before its GPU device goes (`App::release_gpu_after`):
-/// five minutes, or `STELLA_RUNE_RELEASE_GPU_AFTER_S` seconds (0: never; an invalid value: the default).
 fn release_gpu_after() -> Option<std::time::Duration> {
     const DEFAULT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
     match std::env::var("STELLA_RUNE_RELEASE_GPU_AFTER_S").ok().and_then(|s| s.trim().parse::<f64>().ok()) {
         Some(secs) if secs == 0.0 => None,
-        // Negative, NaN or too long to represent: the default.
         Some(secs) => Some(std::time::Duration::try_from_secs_f64(secs).unwrap_or(DEFAULT)),
         None => Some(DEFAULT),
     }

@@ -1,37 +1,17 @@
-//! Allocator arena bounds and coalesced memory reclamation for the Rune engine.
-//!
-//! On Linux glibc, a launch without a driver shader cache compiles every pipeline and large
-//! scratch blocks raise glibc's dynamic mmap threshold, while uncapped per-thread arenas spread
-//! freed buffers across many 64 MiB heaps (~30–60 MB fragmented until restart). Fixing the
-//! allocator thresholds at startup and reclaiming arena slack from one persistent background
-//! worker keeps resident memory close to live state across startups, bursts, image/view churn,
-//! idle periods, and system memory pressure.
-
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod imp {
     use std::ffi::CStr;
     use std::sync::{Arc, Condvar, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
-    /// Delay after the first content frame before the startup trim runs.
     const STARTUP_DELAY: Duration = Duration::from_secs(8);
-    /// Trailing-edge debounce after `schedule()` so trims run after a burst, not mid-burst.
     const BURST_DEBOUNCE: Duration = Duration::from_millis(2_500);
-    /// Upper bound on how long continuous `schedule()` calls can defer a trim.
     const BURST_MAX_WAIT: Duration = Duration::from_secs(10);
-    /// Minimum gap between consecutive trims.
     const TRIM_COOLDOWN: Duration = Duration::from_secs(5);
-    /// Low-frequency idle check interval (0.05 wakes/s) to reclaim arena slack from workloads
-    /// that do not explicitly call `schedule()` (chat streams, file-image LRU eviction, hidden idle).
     const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(20);
-    /// Minimum gap before an automatic idle check trims again.
     const IDLE_COOLDOWN: Duration = Duration::from_secs(15);
-    /// Minimum growth in free arena bytes (`mallinfo2().fordblks` above the post-trim floor)
-    /// required to justify an automatic idle trim.
     const IDLE_FORDBLKS_THRESHOLD: usize = 2 << 20;
-    /// Lower free-byte growth threshold when Linux PSI reports active memory pressure.
     const PRESSURE_FORDBLKS_THRESHOLD: usize = 512 << 10;
-    /// PSI `some avg10` percentage above which the host is considered under memory pressure.
     const PRESSURE_SOME_AVG10_THRESHOLD: f64 = 5.0;
 
     #[repr(C)]
@@ -54,9 +34,6 @@ mod imp {
         first_req: Option<Instant>,
         deadline: Option<Instant>,
         last_trim: Option<Instant>,
-        /// Free arena bytes observed right after the previous `malloc_trim(0)`. Tracking growth
-        /// above this floor prevents fragmented arenas (whose discarded pages still count in
-        /// `fordblks`) from triggering a pointless trim every 20 seconds.
         settled_fordblks: usize,
         settled_keepcost: usize,
         has_settled: bool,
@@ -112,7 +89,6 @@ mod imp {
                 *slot = Some(Arc::clone(&shared));
                 Some(shared)
             }
-            // Leave `WORKER` as `None` so a transient spawn error can retry on the next request.
             Err(_) => None,
         }
     }
@@ -132,8 +108,6 @@ mod imp {
                 target = earliest;
             }
         }
-        // Trailing-edge debounce: push deadline out when a burst keeps arriving, unless an earlier
-        // startup deadline is already shorter than a new max_wait ceiling.
         st.deadline = Some(match st.deadline {
             Some(prev) => target.max(prev).min(first + max_wait.max(delay)),
             None => target,
@@ -168,8 +142,6 @@ mod imp {
                 }
             }
 
-            // Probe `/proc/pressure/memory` and `mallinfo2()` completely outside the scheduling
-            // mutex so frame-path callers (`schedule()`) are never blocked by I/O or arena walks.
             if idle_probe {
                 let pressure = under_memory_pressure();
                 let current_info = read_mallinfo2();
@@ -375,19 +347,14 @@ mod imp {
     pub fn schedule() {}
 }
 
-/// Configures platform allocator thresholds at process start.
 pub fn init() {
     imp::init();
 }
 
-/// Returns free pages inside allocator arenas once the startup burst is over.
 pub fn after_startup() {
     imp::after_startup();
 }
 
-/// Schedules a coalesced, trailing-edge debounced allocator trim after a burst (freeing blobs,
-/// closing a window or view, settling a hot-swap transition) without trimming per op or spawning
-/// a new thread per burst.
 pub fn schedule() {
     imp::schedule();
 }

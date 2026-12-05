@@ -1,15 +1,3 @@
-//! macOS: `stella-engine --keychain find|add <service> <account> [keychain-file]`, the Keychain
-//! helper Rune's host uses for safeStorage's key (`packages/node-shared/shared/os-crypt.ts`).
-//!
-//! Electron Stella's "<app> Safe Storage" item trusts only the signed Stella.app (its ACL and its
-//! `teamid:` partition). `/usr/bin/security` is neither, so reading the key through it asks for
-//! the login password. This executable is the signed engine, the same identity Electron Stella had,
-//! so the item opens without a prompt and an item it adds trusts Stella the same way.
-//!
-//! `find` prints the password and exits 0, or exits 44 (what `security` exits with) when there is
-//! no such item; `add` reads the password from stdin, so it never shows in a process list. Any
-//! other failure exits 1. Only "<app> Safe Storage" / "<app> Key" items are served.
-
 use std::ffi::{CString, c_char, c_void};
 use std::io::{Read, Write};
 
@@ -51,7 +39,6 @@ unsafe extern "C" {
     fn CFRelease(cf: *const c_void);
 }
 
-/// Runs the helper when the arguments ask for it and returns its exit code; `None` otherwise.
 pub fn run_from_args() -> Option<i32> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some("--keychain") {

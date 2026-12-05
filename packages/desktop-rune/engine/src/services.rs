@@ -1,5 +1,3 @@
-//! App-wide native services: notifications, tray icons, global shortcuts, the app badge.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -28,7 +26,6 @@ pub fn notify(v: &Value) -> Result<Value, String> {
     });
     let id = s(v, "id").to_owned();
     let silent = v.get("silent").and_then(|b| b.as_bool()).unwrap_or(false);
-    // Electron's `urgency`: only "critical" reaches past Do Not Disturb / Focus.
     let urgent = s(v, "urgency") == "critical";
     let mut n = rune_notify::Notification::new(id.clone(), s(v, "title")).body(s(v, "body")).sound(!silent).urgent(urgent).info("id", id);
     if let Some(actions) = v.get("actions").and_then(|a| a.as_array()) {
@@ -39,7 +36,6 @@ pub fn notify(v: &Value) -> Result<Value, String> {
     Ok(json!(rune_notify::post(&n)))
 }
 
-/// Electron's `app.setAppUserModelId`: the process's identity, which its toasts post under.
 pub fn set_app_user_model_id(v: &Value) -> Result<Value, String> {
     rune_notify::adopt(&rune_notify::Identity::new(s(v, "id"), "Stella"))?;
     Ok(Value::Null)
@@ -162,8 +158,6 @@ const NATIVE_ROLES: &[&str] = &[
 /// (`electron_menu_controller.mm` kRolesMap) that Rune's default menu bar has no item for.
 const SYSTEM_ACTIONS: &[(&str, &str)] = &[("togglefullscreen", "toggleFullScreenMode:")];
 
-/// An Electron template without its native-role items, the submenus they leave empty and the
-/// separators left leading, trailing or doubled.
 fn without_native(items: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     for it in items {
@@ -192,8 +186,6 @@ fn without_native(items: &[Value]) -> Vec<Value> {
     out
 }
 
-/// `menu.setApplicationMenu`: Electron's template, each top-level submenu becoming a menu-bar
-/// menu (`role: "appmenu"` is the app menu). macOS only; elsewhere the app draws its menus.
 pub fn app_menu(v: &Value) -> Result<Value, String> {
     let app = APP.get().ok_or("no app")?;
     let top = v.get("items").and_then(|m| m.as_array()).cloned().unwrap_or_default();
@@ -212,7 +204,6 @@ pub fn app_menu(v: &Value) -> Result<Value, String> {
     }
 }
 
-/// Electron accelerators (`CommandOrControl+Shift+K`) in Rune's chord syntax.
 fn accelerator(a: &str) -> String {
     a.split('+')
         .map(|p| match p.trim().to_ascii_lowercase().as_str() {
@@ -277,7 +268,6 @@ pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
 #[cfg(not(target_os = "macos"))]
 static PENDING_BADGE: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
 
-/// Gives the main window, once it has a native window, the badge asked for before it had one.
 pub fn apply_pending_badge() {
     #[cfg(not(target_os = "macos"))]
     if let Some(v) = PENDING_BADGE.lock().unwrap_or_else(|x| x.into_inner()).take() {
@@ -299,8 +289,6 @@ pub fn badge(v: &Value) -> Result<Value, String> {
     #[cfg(not(target_os = "macos"))]
     {
         let count = v.get("count").and_then(|c| c.as_u64()).or_else(|| label.trim_end_matches('+').parse().ok()).unwrap_or(0);
-        // A Wayland main window held for its first content has no window yet: it takes the badge
-        // when it opens (`apply_pending_badge`).
         let Some(handle) = crate::engine::read(|e| e.main_handle.clone()) else {
             *PENDING_BADGE.lock().unwrap_or_else(|x| x.into_inner()) = Some(v.clone());
             return Ok(json!(cfg!(target_os = "windows")));

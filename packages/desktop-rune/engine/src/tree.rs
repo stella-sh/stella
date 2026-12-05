@@ -1,13 +1,9 @@
-//! The retained mirror of the TS element tree. Root children are `<window>` nodes; every
-//! mutation bumps versions up to the root and marks the owning window dirty.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::props::{Kind, Props};
 use crate::protocol::Op;
 
-/// Fast non-cryptographic hasher for internal monotonic `u32` node IDs.
 #[derive(Default)]
 pub struct FxU32Hasher(u64);
 
@@ -39,7 +35,6 @@ pub struct Node {
     pub props: Box<Props>,
     pub children: Vec<u32>,
     pub parent: u32,
-    /// Bumped whenever this node or anything under it changes; the memo version.
     pub ver: u64,
 }
 
@@ -47,37 +42,19 @@ pub struct Node {
 pub struct Tree {
     pub nodes: IdMap<Node>,
     clock: u64,
-    /// Windows (root children) whose subtree changed since the last take.
     pub dirty: IdSet,
-    /// Nodes removed since the last take (webviews and inputs drop their native state).
     pub removed: Vec<u32>,
-    /// Nodes built at their window's root (fixed layers, anchored overlays), in creation order.
     pub lifted: BTreeSet<u32>,
-    /// Nodes whose element carries state the window keeps (inputs, media, webviews).
     live: IdSet,
-    /// Ancestors of live nodes: never memoized, since a cached subtree would hold stale state.
     pub live_above: IdSet,
-    /// Each webview's scrolling or clipping ancestors, nearest first, which its native view must
-    /// stay inside.
     pub clip_of: IdMap<Vec<u32>>,
     pub clippers: IdSet,
-    /// Ancestors of webviews, up to their window: where siblings drawn over a native view are found.
     pub web_above: IdSet,
-    /// Nodes with effect props (`fx`, `light`, `lit`): their windows draw through `fx::Comp`.
     pub fx: IdSet,
-    /// Removed `morphFrom` glass elements kept (childless, inert) while their glass morphs back
-    /// into its source, since when; `fx::Comp` reports when to let them go.
     pub closing: IdMap<std::time::Instant>,
-    /// Standalone glass triggers currently absorbed by a unified `morphFrom` menu/popover:
-    /// their own glass is hidden by `fx::Comp` and their children fade/scale out in `view`.
     pub morph_absorbed: IdSet,
-    /// Recently released unified triggers whose children are springing back in (`opacity 0 -> 1`).
     pub morph_releasing: IdMap<std::time::Instant>,
-    /// Nodes created since the last `settle`: only a menu that has just mounted is absorbed
-    /// there, ahead of `fx::Comp` seeing it drawn.
     fresh: Vec<u32>,
-    /// Triggers `settle` absorbed for menus mounted in the latest commit, which `fx::Comp` hasn't
-    /// drawn yet: a sync it worked out before they mounted mustn't release them.
     just_absorbed: IdSet,
     live_moved: bool,
 }
@@ -93,7 +70,6 @@ impl Tree {
         self.nodes.get(&id)
     }
 
-    /// The `<window>` node above `id` (itself for a window), if attached.
     pub fn window_of(&self, mut id: u32) -> Option<u32> {
         for _ in 0..4096 {
             let n = self.nodes.get(&id)?;
@@ -105,13 +81,10 @@ impl Tree {
         None
     }
 
-    /// Lifted nodes shown in `window`.
     pub fn lifted_in(&self, window: u32) -> Vec<u32> {
         self.lifted.iter().copied().filter(|n| self.window_of(*n) == Some(window)).collect()
     }
 
-    /// The `dir` a lifted node takes from where it sits in the tree, as CSS direction reaches
-    /// fixed descendants: its own, else its nearest ancestor's.
     pub fn dir_of(&self, mut id: u32) -> Option<&str> {
         for _ in 0..4096 {
             let n = self.nodes.get(&id)?;
@@ -126,8 +99,6 @@ impl Tree {
         None
     }
 
-    /// The node with `id` `key`, one shown in a window over one React holds detached. Elements of
-    /// an `isolated` window are found only by [`Tree::find_key_in`].
     pub fn find_key(&self, key: &str) -> Option<u32> {
         let mut detached = None;
         for (id, n) in &self.nodes {
@@ -142,24 +113,18 @@ impl Tree {
         detached
     }
 
-    /// The node with `id` `key` in `window`.
     pub fn find_key_in(&self, key: &str, window: u32) -> Option<u32> {
         self.nodes.iter().find(|(id, n)| n.props.id.as_deref() == Some(key) && self.window_of(**id) == Some(window)).map(|(id, _)| *id)
     }
 
-    /// The window whose `id` is `key`.
     pub fn find_window(&self, key: &str) -> Option<u32> {
         self.nodes.get(&0)?.children.iter().copied().find(|w| !crate::last_frame::is_ours(*w) && self.nodes.get(w).is_some_and(|n| n.props.id.as_deref() == Some(key)))
     }
 
-    /// Recomputes `live_above` after the tree's shape changed.
     pub fn settle(&mut self) {
         if !std::mem::take(&mut self.live_moved) {
             return;
         }
-        // Immediately absorb the standalone glass triggers of unified `morphFrom` menus mounted in
-        // this commit, so frame 0 starts crossfading with zero delay. Only those: whether a glass
-        // that has been up a while absorbs its source is `fx::Comp`'s to say (`take_trigger_sync`).
         let mut newly_absorbed: Vec<u32> = Vec::new();
         let mut unplaced: Vec<u32> = Vec::new();
         for id in std::mem::take(&mut self.fresh) {
@@ -272,9 +237,6 @@ impl Tree {
         }
     }
 
-    /// Synchronizes unified morph trigger content visibility with `fx::Comp`'s live morph state:
-    /// `want` is, for each window it drew, the triggers its menus absorb there now.
-    /// Returns true if any trigger changed state (caller should wake dirty windows).
     pub fn sync_morph_triggers(&mut self, want: &HashMap<u32, HashSet<u32>>) -> bool {
         let mut changed = false;
         let now = std::time::Instant::now();
@@ -315,8 +277,6 @@ impl Tree {
         }
     }
 
-    /// Lets closing elements go: the ones `fx::Comp` reported back in their source, and any held
-    /// longer than `fx::CLOSE_MAX`.
     pub fn finish_closing(&mut self, done: &[u32]) {
         let now = std::time::Instant::now();
         let gone: Vec<u32> = self.closing.iter().filter(|(id, at)| done.contains(id) || now.duration_since(**at) > crate::fx::CLOSE_MAX).map(|(id, _)| *id).collect();
@@ -342,9 +302,6 @@ impl Tree {
                 self.fresh.push(id);
             }
             Op::Props { id, props } => {
-                // A `<vector>` whose drawing alone changed (an animated mascot's frame, a canvas
-                // redrawn every frame) redraws in place: the window shows it on its next frame
-                // without building its view or committing its tree again.
                 if let Some(n) = self.nodes.get_mut(&id)
                     && n.kind == Kind::Vector
                     && props.drawing_rest != 0
@@ -397,8 +354,6 @@ impl Tree {
             }
             Op::Remove { parent, child } if parent != 0 && !self.closing.contains_key(&child) && self.nodes.get(&child).is_some_and(|n| crate::fx::morphs(&n.props)) => {
                 self.live_moved = true;
-                // A menu going back into its button keeps its rows, which ride inside the shrinking
-                // glass (`fx::move_content`); other closing glass lets its content go at once.
                 if crate::fx::unified_trigger(self, child).is_none() {
                     for c in self.nodes.get_mut(&child).map(|n| std::mem::take(&mut n.children)).unwrap_or_default() {
                         self.destroy(c);

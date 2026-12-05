@@ -1,12 +1,3 @@
-//! `media.analyze {path, hz}`: a song's energy over time, for visuals that move with it.
-//!
-//! Decodes the file with symphonia on its own thread (a 3-minute MP3 takes ~0.3 s) and replies
-//! `{hz, duration, level, low, high}`: `hz` frames a second, each band one number (0–255) per
-//! frame. `level` is the whole mix, `low` the bass (under ~150 Hz: kick, bass line) and
-//! `high` the top (over ~3 kHz: hats, cymbals, air). Each is the frame's RMS relative to the
-//! song's own loudest frames, so quiet and loud masters look alike. Playback time indexes it:
-//! frame `floor(time * hz)`.
-
 use serde_json::{Value, json};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{CODEC_TYPE_NULL, DecoderOptions};
@@ -28,7 +19,6 @@ pub fn command(rid: Option<u64>, v: &Value) {
         .unwrap_or_else(|e| crate::engine::reply(rid, Err(format!("media.analyze: {e}"))));
 }
 
-/// A one-pole filter: `lp` follows the input with time constant set by `a`.
 struct OnePole {
     a: f32,
     y: f32,
@@ -63,7 +53,6 @@ fn analyze(path: &str, hz: f64) -> Result<Value, String> {
         .map_err(|e| format!("unsupported codec: {e}"))?;
 
     let hop = (rate as f64 / hz).max(1.0);
-    // Two chained poles per band give a steeper edge than one.
     let (mut lo1, mut lo2) = (OnePole::new(150.0, rate), OnePole::new(150.0, rate));
     let (mut hi1, mut hi2) = (OnePole::new(3000.0, rate), OnePole::new(3000.0, rate));
     let mut sums = [0f64; 3];
@@ -120,7 +109,6 @@ fn analyze(path: &str, hz: f64) -> Result<Value, String> {
         return Err("no audio decoded".into());
     }
     let encode = |values: &[f32]| -> Vec<u8> {
-        // The song's own loud frames (98th percentile) are full scale.
         let mut sorted: Vec<f32> = values.to_vec();
         sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let top = sorted[((sorted.len() - 1) as f32 * 0.98) as usize].max(1e-6);

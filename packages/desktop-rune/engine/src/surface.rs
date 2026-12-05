@@ -1,7 +1,3 @@
-//! `<surface>`: frames streamed as blobs (a page screencast), decoded off the UI thread into the
-//! node's own pixels and replaced in place, with raw pointer, wheel and key events in its own
-//! points.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -33,7 +29,6 @@ thread_local! {
     static SURFACES: RefCell<HashMap<u32, Surface>> = RefCell::new(HashMap::new());
 }
 
-/// One decode thread for every surface; a frame superseded before its turn is skipped.
 fn decoder() -> &'static Sender<Job> {
     static TX: OnceLock<Sender<Job>> = OnceLock::new();
     TX.get_or_init(|| {
@@ -113,7 +108,6 @@ fn key(n: u32, kind: &str, ev: &KeyEvent, tx: &mut Tx) {
     element_event(n, "keyRaw", payload, Some(tx));
 }
 
-/// Whether the window's own `keys` chords take this key, so it goes on to the window.
 fn window_takes(s: &Win, ev: &KeyEvent) -> bool {
     let keys = crate::engine::read(|e| e.tree.get(s.node).map(|w| w.props.keys.clone()).unwrap_or_default());
     !keys.is_empty() && crate::keys::Chords::new(&keys).matching(ev).is_some()

@@ -1,43 +1,3 @@
-//! Stella Views: view programs (`packages/views`) running in PsychoScript live runs, each on a
-//! thread of its own, with no JavaScript engine and no WebView. The host compiles a view's TSX to
-//! a program and renders the node trees it posts; this module only runs programs and carries
-//! their messages.
-//!
-//! - `views.start {id, program, input, sliceMs?, heapBytes?, preludeBytes?, maxProgramBytes?}` compiles and starts a run (replies
-//!   once it is running; a syntax error is the reply's error). Starting an id that runs replaces it.
-//!   Compiling takes milliseconds of CPU, so it happens on a thread of its own rather than the UI
-//!   thread that hands the command over, and a program started before (a view opened again) reuses
-//!   what it compiled to (`Compiled`). `preludeBytes` (UTF-8) of the program are the Views runtime, which the
-//!   program-size limit (`maxProgramBytes`, else PsychoScript's 256 KiB) leaves out: the runtime is trusted, and
-//!   PsychoScript compiles it once per process, so a view's own budget doesn't shrink as the runtime grows.
-//! - `views.prelude {key, text, probe?, cacheDir?}` registers a runtime once: `views.start {id, prelude: key, program, …}`
-//!   then carries only the view's own program (`program` is what comes after `text`), so the host doesn't send and
-//!   this side doesn't hash and compare the ~200 KB runtime with every start. Registering compiles the runtime in the
-//!   background (or reads it from `cacheDir`), so a view's first start doesn't. With `cacheDir`, compiled programs
-//!   are kept there too (`disk`): the first start of a view after a restart reads what it compiled to last time. A
-//!   start naming a key this engine doesn't have fails (`unknown prelude`); the host registers it again. Hosts
-//!   that never register send whole programs, as before.
-//! - `views.deliver {id, messages}` queues messages (JSON values) for the program's `receive`.
-//! - `views.stop {id}`, `views.pause {id}`, `views.resume {id}`.
-//! - `views.frame {}` asks for the next display frame: the window draws it (or finds nothing
-//!   changed) at the display's pace, and the frame's event is the views' frame clock, so
-//!   `useFrame` and `requestAnimationFrame` step with the refresh rather than a timer.
-//!
-//! Events: `{t:"views", id, kind:"posts", posts}` (one wake-up's posts, in order),
-//! `{kind:"warning", message}`, `{kind:"exit", exit:"finished"|"failed"|"stopped", message?}`,
-//! and once per asked-for frame `{t:"views", id:"", kind:"frame", at, started?, presentsAt?, hz?}`
-//! (epoch milliseconds: when it was encoded, when it began, when it is due on screen).
-//!
-//! A view's traffic doesn't wait for the UI thread. The bridge and the outbox wait for a window's
-//! poll, which runs once a drawn frame, so a frame message and the posts it led to each sat out a
-//! display frame and a `useFrame` view stepped every second or third refresh. Instead the bridge
-//! thread hands `views.deliver`, `views.frame`, `views.pause`, `views.resume` and `views.stop` over
-//! as they arrive (`take_fast`, in their order), and a run's events go to the host from its own
-//! thread, held only until `views.start` has replied so none overtakes that reply.
-//!
-//! A run's posts are JSON the VM wrote. They go into the event line as they are, checked to be one
-//! JSON value each rather than parsed into values and written out again.
-
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::io::Write;
@@ -61,8 +21,6 @@ fn with_runs<R>(f: impl FnOnce(&mut HashMap<String, Run>) -> R) -> R {
     f(guard.get_or_insert_with(HashMap::new))
 }
 
-/// A run's event lines before its `views.start` reply has gone out (`Some`), then `None`: they go
-/// straight to the host.
 type Gate = Arc<Mutex<Option<Vec<Vec<u8>>>>>;
 
 struct Handler {
@@ -87,10 +45,6 @@ impl Handler {
         }
     }
 
-    /// `{"kind":"posts","posts":[...],"t":"views","id":...,"gen":...}`, each post as the VM wrote it.
-    /// `psychoscript_mobile::json::write` emits single-line valid JSON (no raw `\n`/`\r`), so valid
-    /// single-line posts are spliced directly without re-parsing; any unexpected multi-line post falls
-    /// back to compact re-serialization.
     fn posts_line(&self, posts: &[String]) -> Vec<u8> {
         let size = posts.iter().map(|p| p.len() + 1).sum::<usize>();
         let mut line = Vec::with_capacity(size + self.id.len() + 80);
@@ -132,12 +86,10 @@ fn line_of(event: &Value) -> Vec<u8> {
     line
 }
 
-/// Writes one event line to the host from any thread, in the order of the calls.
 fn send_line(line: Vec<u8>) {
     crate::to_host::push(line, None);
 }
 
-/// Writes one event to the host from any thread, in the order of the calls.
 fn send_now(event: &Value) {
     send_line(line_of(event));
 }
@@ -151,7 +103,6 @@ fn reply_now(rid: Option<u64>, result: Result<Value, String>) {
     }
 }
 
-/// Lets a started run's events through: what it emitted before the reply first, in order.
 fn open(gate: &Gate) {
     let mut held = gate.lock().unwrap_or_else(|e| e.into_inner());
     for line in held.take().unwrap_or_default() {
@@ -159,8 +110,6 @@ fn open(gate: &Gate) {
     }
 }
 
-/// From the bridge thread, before the batch goes to the UI thread: runs the views commands that
-/// need nothing of it and takes them out of `ops`.
 pub fn take_fast(ops: &mut Vec<crate::protocol::Op>) {
     ops.retain(|op| {
         let crate::protocol::Op::Cmd(v) = op else { return true };
@@ -270,12 +219,9 @@ fn run_command(cmd: &str, v: &Value) -> Result<Value, String> {
     }
 }
 
-/// A `views.start` on its way: its generation is taken when it comes in, so a later start of the
-/// same id (or a stop) wins over it however long it compiles.
 struct Start {
     rid: Option<u64>,
     id: String,
-    /// The registered runtime `program` comes after (`views.prelude`), or `None` for a whole program.
     prelude: Option<Arc<Prelude>>,
     program: String,
     size: Size,
@@ -284,15 +230,12 @@ struct Start {
     generation: u64,
 }
 
-/// How a program's size is limited: its first `prelude` bytes (the runtime) are left out, and the rest may take
-/// `max` bytes (PsychoScript's default when `None`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 struct Size {
     prelude: u64,
     max: Option<u64>,
 }
 
-/// The newest `views.start` by id that hasn't started yet; `views.stop` takes it out.
 static STARTING: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 
 fn with_starting<R>(f: impl FnOnce(&mut HashMap<String, u64>) -> R) -> R {
@@ -328,8 +271,6 @@ fn start_request(v: &Value) -> Result<Start, String> {
     Ok(Start { rid: None, id, prelude, program, size, input, options, generation })
 }
 
-/// Bounded compile/start worker pool so concurrent view opens compile in parallel while `STARTING`
-/// generation checks keep per-id superseding and cancellation exact.
 struct StartPoolState {
     queue: VecDeque<Start>,
     workers: usize,
@@ -410,22 +351,18 @@ fn starter(start: Start) {
 
 fn finish_start(start: Start) {
     let Start { rid, id, prelude, program, size, input, options, generation } = start;
-    // Skip compilation completely if a newer start or stop already superseded this generation.
     let still_current = with_starting(|starting| starting.get(&id) == Some(&generation));
     if !still_current {
         reply_now(rid, Ok(json!({ "gen": generation })));
         return;
     }
     let result = compiled(prelude, program, size).and_then(|compiled| {
-        // Re-check before spawning a VM thread if superseded while compiling.
         if !with_starting(|starting| starting.get(&id) == Some(&generation)) {
             return Ok((json!({ "gen": generation }), Arc::new(Mutex::new(None))));
         }
         let gate: Gate = Arc::new(Mutex::new(Some(Vec::new())));
         let handler = Handler { id: id.clone(), generation, gate: gate.clone() };
         let live = compiled.start_live(input, Box::new(handler), options, None, None).map_err(|e| message(&e))?;
-        // Still the newest start of this id, and not stopped while it compiled: it runs. Checked
-        // and put in under the runs' lock, so a `views.stop` comes wholly before or after.
         let live_too = live.clone();
         let (current, previous) = with_runs(|runs| {
             let current = with_starting(|starting| {
@@ -441,7 +378,6 @@ fn finish_start(start: Start) {
             previous.live.stop();
         }
         if !current {
-            // Replaced or stopped before it ran: it stops at once, as it would have right after starting.
             live_too.stop();
         }
         Ok((json!({ "gen": generation }), gate))
@@ -462,27 +398,20 @@ fn finish_start(start: Start) {
     }
 }
 
-/// A runtime the host registered with `views.prelude`: every program started by its key begins with `text`.
 struct Prelude {
     key: String,
     text: Arc<str>,
-    /// Whether its compiled form is in PsychoScript's prelude cache yet (read from disk or compiled on a thread of its
-    /// own): a start waits for it rather than compile it a second time alongside.
     ready: (Mutex<bool>, Condvar),
 }
 
-/// The runtimes registered, newest last (a host has two: with and without `Intl`).
 static PRELUDES: Mutex<Vec<Arc<Prelude>>> = Mutex::new(Vec::new());
 const PRELUDES_KEPT: usize = 4;
-/// The longest a start waits for its runtime to be ready before compiling it itself.
 const PRELUDE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn prelude_of(key: &str) -> Option<Arc<Prelude>> {
     PRELUDES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|p| p.key == key).cloned()
 }
 
-/// `views.prelude {key, text, probe?, cacheDir?}`. `probe` completes `text` into a program that compiles (the
-/// runtime ends inside the call a view's own code continues), so the runtime can be compiled before any view starts.
 fn register(v: &Value) -> Result<Value, String> {
     let key = v.get("key").and_then(|x| x.as_str()).filter(|k| !k.is_empty()).ok_or("views.prelude: missing key")?;
     let text = v.get("text").and_then(|x| x.as_str()).ok_or("views.prelude: missing text")?;
@@ -494,7 +423,6 @@ fn register(v: &Value) -> Result<Value, String> {
         let mut kept = PRELUDES.lock().unwrap_or_else(|e| e.into_inner());
         match kept.iter().position(|p| p.key == key) {
             Some(at) if &*kept[at].text == text => None,
-            // Programs compiled after a runtime are found by its key, so a key names one text for the process.
             Some(_) => return Err(format!("views.prelude: {key} is registered with another text")),
             None => {
                 let prelude = Arc::new(Prelude {
@@ -519,8 +447,6 @@ fn register(v: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// Puts a registered runtime's compiled form in PsychoScript's cache: from the disk cache when it has it, else by
-/// compiling it (and keeping that on disk).
 fn warm(prelude: &Prelude, probe: &str) {
     let program = format!("{}{probe}", prelude.text);
     let name = disk::prelude_name(&prelude.text);
@@ -557,8 +483,6 @@ fn wait_ready(prelude: &Prelude) {
     }
 }
 
-/// What a program is kept by: its registered runtime's key (or none for a whole program), its own text (the whole
-/// program without one) and its size limits. Pre-hashed to find it without comparing texts, then compared exactly.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Key {
     hash: u64,
@@ -578,13 +502,10 @@ impl Key {
     }
 }
 
-/// Programs compiled lately, newest last: opening a view again starts from what its program compiled to.
 static COMPILED: Mutex<Vec<(Key, Arc<Program>)>> = Mutex::new(Vec::new());
 const COMPILED_KEPT: usize = 32;
 const COMPILED_KEPT_BYTES: usize = 16 * 1024 * 1024;
 
-/// In-flight compilation deduplication: concurrent starts of the exact same cold source share one
-/// compilation while distinct sources still compile in parallel across the start worker pool.
 struct InFlightCompile {
     result: Mutex<Option<Result<Arc<Program>, String>>>,
     cv: Condvar,
@@ -600,8 +521,6 @@ fn lookup_compiled(kept: &mut Vec<(Key, Arc<Program>)>, key: &Key) -> Option<Arc
     Some(compiled)
 }
 
-/// A program's compiled form: kept from an earlier start, read from the disk cache, or compiled now. `program` is
-/// the view's own program after `prelude`'s text, or the whole program without one.
 fn compiled(prelude: Option<Arc<Prelude>>, program: String, size: Size) -> Result<Arc<Program>, String> {
     let key = Key::new(prelude.as_deref(), program, size);
     {
@@ -616,7 +535,6 @@ fn compiled(prelude: Option<Arc<Prelude>>, program: String, size: Size) -> Resul
     }
     let role = {
         let mut map_guard = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
-        // Re-check `COMPILED` under `IN_FLIGHT` so a just-finished leader cannot be missed.
         {
             let mut kept = COMPILED.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(hit) = lookup_compiled(&mut kept, &key) {
@@ -696,12 +614,8 @@ fn compiled(prelude: Option<Arc<Prelude>>, program: String, size: Size) -> Resul
     }
 }
 
-/// PsychoScript's own limit on a program's size (after a prelude) when the request names none.
 const DEFAULT_MAX_PROGRAM_BYTES: u64 = 256 << 10;
 
-/// Compiles a program not kept in memory. One after a registered runtime starts from the disk cache when it has the
-/// program (else compiles it and keeps it there); the runtime itself is ready first (`warm`), so it isn't compiled
-/// again here.
 fn compile(prelude: Option<&Prelude>, key: &Key) -> Result<Program, String> {
     let Some(prelude) = prelude else {
         let program = key.text.clone();
@@ -716,7 +630,6 @@ fn compile(prelude: Option<&Prelude>, key: &Key) -> Result<Program, String> {
     program.push_str(&prelude.text);
     program.push_str(&key.text);
     let name = disk::program_name(&prelude.key, &key.text, key.size);
-    // Kept bytes skip the compiler's size check, so they're only read for a program within its limit.
     let fits = key.text.len() as u64 <= key.size.max.unwrap_or(DEFAULT_MAX_PROGRAM_BYTES);
     if fits && let Some(bytes) = disk::read(&name) {
         match disk::program_from(&program, &bytes) {
@@ -734,12 +647,6 @@ fn compile(prelude: Option<&Prelude>, key: &Key) -> Result<Program, String> {
     Ok(compiled)
 }
 
-/// The disk cache of compiled runtimes and programs (`views.prelude`'s `cacheDir`): a folder per PsychoScript
-/// bytecode build and layout, so another build's files are never read (and are deleted); file names hash what they
-/// were compiled from (a program's also its runtime key and size limits), and the bytes themselves name their
-/// runtime and program, so a stale or damaged file fails to load and is replaced by compiling. Kept under `CAP`
-/// bytes, least recently used first out. Built with the engine's `views-bytecode-cache` feature (PsychoScript's
-/// program bytes); without it (an engine on an older PsychoScript) nothing is kept and every runtime and view compiles.
 #[cfg(feature = "views-bytecode-cache")]
 mod disk {
     use std::hash::{Hash, Hasher};
@@ -765,16 +672,13 @@ mod disk {
         program.to_bytes()
     }
 
-    /// This file's layout of names and folders; bump to leave older caches behind.
     const LAYOUT: u32 = 1;
     const CAP: u64 = 32 << 20;
-    /// No file bigger is read or kept (a runtime's is about 200 KB, a view's about 12 KB).
     const ENTRY_MAX: u64 = 4 << 20;
     const PREFIX: &str = "bytecode-";
 
     struct Cache {
         dir: PathBuf,
-        /// Bytes in `dir`, counted on the first write.
         total: Option<u64>,
     }
 
@@ -785,15 +689,12 @@ mod disk {
         CACHE.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The cache's base folder; the first one given holds for the process.
     pub(super) fn configure(base: &str) {
         let mut cache = lock();
         if cache.is_some() {
             return;
         }
         let base = PathBuf::from(base);
-        // The bytecode build id changes with PsychoScript's version and instruction set, not with every change to what
-        // its compiler emits; the engine binary's identity covers those, so another binary never reads this one's.
         let exe = std::env::current_exe()
             .and_then(std::fs::metadata)
             .map(|m| {
@@ -805,7 +706,6 @@ mod disk {
         let dir = base.join(&name);
         *cache = Some(Cache { dir, total: None });
         drop(cache);
-        // Other builds' folders are never read again.
         let _ = std::thread::Builder::new().name("views-cache-sweep".into()).spawn(move || {
             let Ok(entries) = std::fs::read_dir(&base) else { return };
             for entry in entries.flatten() {
@@ -870,7 +770,6 @@ mod disk {
         if bytes.len() as u64 > ENTRY_MAX {
             return None;
         }
-        // Used now: eviction takes the least recently modified first.
         if let Ok(file) = std::fs::File::options().write(true).open(&path) {
             let _ = file.set_modified(std::time::SystemTime::now());
         }
@@ -908,7 +807,6 @@ mod disk {
         }
     }
 
-    /// (path, bytes, modified) of the cache's files.
     fn files(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
         let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
         entries
@@ -920,7 +818,6 @@ mod disk {
             .collect()
     }
 
-    /// Deletes the least recently used files until the cache is down to three quarters of its cap.
     fn evict(dir: &Path) {
         let mut all = files(dir);
         all.sort_by_key(|f| f.2);
@@ -989,7 +886,6 @@ fn message_of(error: &PsychoScriptError) -> String {
     message(error)
 }
 
-/// Stops every run (the host went away).
 #[allow(dead_code)]
 pub fn stop_all() {
     with_starting(|starting| starting.clear());
@@ -999,25 +895,20 @@ pub fn stop_all() {
     }
 }
 
-/// A view asked for the next frame and hasn't had it yet.
 static FRAME_WANTED: AtomicBool = AtomicBool::new(false);
 
-/// `views.frame`: the next frame of the main window is the views' next frame.
 pub fn want_frame() {
     if !FRAME_WANTED.swap(true, Ordering::SeqCst) {
         crate::windows::wake_all();
     }
 }
 
-/// From the main window's poll: keeps the window's frame loop going while a view waits on a frame.
 pub fn poll(tx: &mut rune::Tx) {
     if FRAME_WANTED.load(Ordering::SeqCst) {
         tx.wake_after(std::time::Duration::ZERO);
     }
 }
 
-/// From `on_frame_encoded`: a frame that drew, found nothing to draw, or was skipped answers the
-/// views' request with its times.
 pub fn on_frame(f: &rune::FrameEncoded) {
     if f.window().is_some_and(|w| w != "main") || !FRAME_WANTED.swap(false, Ordering::SeqCst) {
         return;

@@ -1,6 +1,3 @@
-//! Element props as sent by the TS host (JSON, parsed on the bridge thread). Every field maps onto
-//! a Rune builder in `style.rs`, `text.rs` or `view.rs`; `host/ELEMENTS.md` documents them.
-
 use rune::Color;
 use serde::Deserialize;
 
@@ -46,7 +43,6 @@ impl Kind {
     }
 }
 
-/// A colour from `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()/rgba()` or `transparent`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct C(pub Color);
 
@@ -133,7 +129,6 @@ pub enum Size {
     Str(String),
 }
 
-/// One inline run of a `<text>`.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Run {
     pub t: String,
@@ -153,8 +148,6 @@ pub struct Run {
     pub bx: Option<RunBox>,
 }
 
-/// A run's `bg` drawn as a CSS inline background: the font's content area, widened by `pad`,
-/// with `margin` of room outside it, both taking room in the line.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RunBox {
@@ -189,7 +182,6 @@ pub struct ShadowP {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct GradientP {
-    /// Degrees, CSS convention (0 = to top, 90 = to right, 180 = to bottom).
     #[serde(default = "deg180")]
     pub angle: f32,
     pub stops: Vec<(f32, C)>,
@@ -233,37 +225,20 @@ pub struct AnchorP {
 #[serde(default, rename_all = "camelCase")]
 pub struct ModalP {
     pub click_outside: bool,
-    /// Background wheel dismisses the modal (menus).
     pub wheel_outside: bool,
-    /// `false`: closing leaves nothing focused instead of returning focus to what had it.
     pub return_focus: Option<bool>,
-    /// Native pages under it stay live and take their own presses, as under a non-modal Radix
-    /// popover, instead of showing their snapshot.
     pub live_pages: bool,
 }
 
-/// Follows the phone's keyboard as it moves, applied by the engine on each display frame (no TS
-/// round trip), so what rides it stays locked to the keyboard. `kb` = the keyboard's overlap with
-/// the window (points, 0 on desktops):
-/// - `lift`: moves the element up by `max(0, kb - lift)` (added to `y`), less what `slack` takes;
-/// - `slack`: with `lift`, up to this much of that move becomes bottom padding instead (the empty
-///   space under a short chat, so its messages stay put while the composer rises);
-/// - `pad`: `[min, add]` makes its bottom padding `max(kb, min) + add`;
-/// - `fade`: fades it out over the keyboard's first `fade` points.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct KeyboardP {
     pub lift: Option<f32>,
-    /// With `lift`: empty space at the bottom of the content the keyboard takes first, by
-    /// padding (the element shrinks from below), before what is left lifts it.
     pub slack: Option<f32>,
     pub pad: Option<[f32; 2]>,
     pub fade: Option<f32>,
 }
 
-/// `edgeDrag`: zones (points in from the window's left and right edges) where a finger that
-/// first moves away from that edge drives the element's `onEdgeDrag`, ahead of the scroll view
-/// under it (a phone's swipe to open a drawer). A row that scrolls sideways keeps its own pan.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct EdgeDragP {
@@ -272,7 +247,6 @@ pub struct EdgeDragP {
 }
 
 impl KeyboardP {
-    /// The props with the keyboard's current overlap applied.
     pub fn apply(&self, p: &Props, kb: f32) -> Props {
         let mut out = p.clone();
         out.keyboard = None;
@@ -298,11 +272,6 @@ impl KeyboardP {
     }
 }
 
-/// Follows the phone's drawer stage (packages/mobile's DrawerStage): its progress `v`, 0 shut to
-/// 1 open (a little past 1 while a finger pulls it open beyond its travel), applied by the engine
-/// on each display frame, so what rides it moves with the finger and the stage's spring with no
-/// TS round trip. Each track is `[v, value]` points, linear between them and carried on past the
-/// ends along the end segments, and its value replaces the prop's. On desktops `v` stays 0.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StageP {
@@ -312,21 +281,13 @@ pub struct StageP {
     pub opacity: Option<Vec<[f32; 2]>>,
     pub rotate: Option<Vec<[f32; 2]>>,
     pub radius: Option<Vec<[f32; 2]>>,
-    /// The backdrop blur's standard deviation in points (`backdropBlur`), so a blur deepens or
-    /// clears with the stage as a system material does over its animator's fraction, rather
-    /// than fading a fixed blur in and out.
     pub blur: Option<Vec<[f32; 2]>>,
-    /// Scales the fill's alpha (a blur's tint, which deepens with it).
     pub tint: Option<Vec<[f32; 2]>>,
-    /// `x` and `rotate` follow the open drawer's side: they are given for the start (left)
-    /// drawer and mirrored for the end one.
     pub signed: bool,
-    /// Hidden at or above this progress.
     pub hide_above: Option<f32>,
 }
 
 impl StageP {
-    /// The props with the stage at progress `v`, its drawer on side `sign` (1 start, -1 end).
     pub fn apply(&self, p: &Props, v: f32, sign: f32) -> Props {
         let mut out = p.clone();
         out.stage = None;
@@ -366,7 +327,6 @@ impl StageP {
     }
 }
 
-/// A piecewise-linear track at `v`, carried on past its ends along the end segments.
 fn track_at(t: &[[f32; 2]], v: f32) -> f32 {
     if t.len() == 1 {
         return t[0][1];
@@ -391,8 +351,6 @@ fn dur_default() -> f32 {
     0.3
 }
 
-/// One curve: a tween when `ease` (a cubic Bézier) is given, a stiffness/damping spring when
-/// `stiffness` is, else a duration/bounce spring; `delay` holds it back that many seconds.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct CurveP {
@@ -405,14 +363,12 @@ pub struct CurveP {
     pub mass: Option<f32>,
 }
 
-/// `pressMotion`: the curves `pressScale` sinks on (`down`) and comes back on (`up`).
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct PressMotionP {
     pub down: CurveP,
     pub up: CurveP,
 }
 
-/// A presence effect: a named preset or explicit values (`opacity`, `scale`, `x`, `y`, `blur`).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(untagged)]
 pub enum PresenceP {
@@ -432,7 +388,6 @@ pub struct EffectP {
     pub bounce: Option<f32>,
 }
 
-/// A slide end: an x offset, or `[x, y]`.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(untagged)]
 pub enum Offset {
@@ -472,11 +427,8 @@ pub struct LoopP {
     pub origin: Option<[f32; 2]>,
     #[serde(default)]
     pub ease: Option<String>,
-    /// A status indicator's loop: plays on under the system's reduced motion (`motion.rs`).
     #[serde(default)]
     pub essential: bool,
-    /// A `sequence` starts on the animation clock's next multiple of this many seconds, so
-    /// sequences on the same beat step on the same frames (`Sequence::on_beat`).
     #[serde(default)]
     pub beat: Option<f32>,
 }
@@ -530,7 +482,6 @@ pub enum RaiseP {
 pub struct GrowthSpecP {
     pub dur: Option<f32>,
     pub bounce: Option<f32>,
-    /// `feather` (default), `fastFeather`, `none`, `wordFade`.
     pub edge: Option<String>,
     pub clip: Option<bool>,
 }
@@ -566,7 +517,6 @@ pub struct VectorPathP {
     pub fill: Option<C>,
     pub stroke: Option<C>,
     pub stroke_width: Option<f32>,
-    /// `round` (default) or `butt`.
     pub cap: Option<String>,
     pub opacity: Option<f32>,
     pub even_odd: bool,
@@ -581,7 +531,6 @@ pub struct LinkPaintP {
     pub ring: Option<(C, f32)>,
 }
 
-/// A look for markdown links whose destination starts with `prefix`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LinkStyleP {
@@ -596,7 +545,6 @@ pub struct LinkStyleP {
     pub help: Option<String>,
 }
 
-/// A highlight over UTF-16 range `start..end` of an input's value.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MarkP {
@@ -626,12 +574,9 @@ pub struct DragOutP {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Props {
-    /// Stable identity: Rune key, memo id, anchor and command target. Survives a React remount.
     pub id: Option<String>,
-    /// Handler names this element listens to (`press`, `hover`, …); the reconciler fills it.
     pub on: Vec<String>,
 
-    // Layout
     pub w: Option<Size>,
     pub h: Option<Size>,
     pub min_w: Option<Size>,
@@ -667,38 +612,29 @@ pub struct Props {
     pub absolute: Option<Insets>,
     pub inset: Option<f32>,
     pub raise: Option<RaiseP>,
-    /// position:fixed: placed against the window and painted in its top layer.
     pub fixed: bool,
     pub dir: Option<String>,
 
-    // Paint
     pub fill: Option<C>,
     pub gradient: Option<GradientP>,
     pub radial: Option<RadialP>,
     pub border: Option<C>,
     pub border_width: Option<f32>,
-    /// Per-side widths `[top, right, bottom, left]`.
     pub border_sides: Option<[f32; 4]>,
     pub border_dash: Option<f32>,
     pub radius: Option<f32>,
-    /// Per-corner radii `[topLeft, topRight, bottomRight, bottomLeft]`.
     pub corners: Option<[f32; 4]>,
     pub clip: Option<f32>,
-    /// Soft clip `[left, top, right, bottom]`: content fades out over each width to the edge.
     pub clip_fade: Option<[f32; 4]>,
     pub shadow: Option<(f32, f32, C)>,
     pub shadows: Option<Vec<ShadowP>>,
     pub opacity: Option<f32>,
     pub blur: Option<f32>,
     pub backdrop_blur: Option<f32>,
-    /// Effect layers (`crate::fx`): Liquid Glass lenses and rune-fx fills, under or over the children.
     pub fx: Option<crate::fx::FxList>,
-    /// Lights over the element's box (`crate::fx`), lighting what is painted inside it.
     pub light: Option<Box<crate::fx::LightSpec>>,
-    /// How the element stands under an enclosing `light`.
     pub lit: Option<crate::fx::LitSpec>,
 
-    // State styles
     pub hover: Option<C>,
     pub press: Option<C>,
     pub hover_fill: Option<C>,
@@ -716,46 +652,31 @@ pub struct Props {
     pub focus_border: Option<C>,
     pub disabled: bool,
 
-    // Transform and motion
     pub x: Option<f32>,
     pub y: Option<f32>,
     pub scale: Option<f32>,
-    /// Set by the stage while it moves `scale` between rests (`StageP::apply`).
     #[serde(skip)]
     pub scale_in_flight: bool,
     pub rotate: Option<f32>,
     pub origin: Option<[f32; 2]>,
     pub motion: Option<MotionP>,
     pub layout: Option<f32>,
-    /// Rides the phone's keyboard frame by frame (`KeyboardP`).
     pub keyboard: Option<KeyboardP>,
-    /// Edge swipe zones for `onEdgeDrag` (`EdgeDragP`).
     pub edge_drag: Option<EdgeDragP>,
-    /// Follows the phone's drawer stage frame by frame (`StageP`).
     pub stage: Option<StageP>,
-    /// `"open"` on an `edgeDrag` element, `"close"` on a `drag` one: the finger drives the
-    /// phone's drawer stage in the engine, and TS hears only where it settles.
     pub stage_drag: Option<String>,
     pub enter: Option<PresenceP>,
     pub exit: Option<PresenceP>,
     #[serde(rename = "loop")]
     pub loop_: Option<LoopP>,
     pub instant: bool,
-    /// Its opacity applies to each paint beneath it rather than as one layer (`El::fade_through`),
-    /// so Liquid Glass inside fades with its glyphs instead of vanishing until the fade lands.
     pub fade_through: bool,
-    /// Shared-element motion (`El::matched`): mounting with the id of an element that leaves in
-    /// the same commit, it starts where that one was drawn and springs (on `motion`) to its place.
     pub matched: Option<String>,
-    /// The `matched` element flies in its destination's paint order and clips (a selection pill
-    /// staying under the labels drawn after it) rather than above the window.
     pub matched_in_place: bool,
 
-    // Interaction
     pub cursor: Option<String>,
     pub inert: bool,
     pub focusable: bool,
-    /// A menu trigger: a mouse's primary button presses it as it goes down (`El::press_on_down`).
     pub press_on_down: bool,
     pub tab_index: Option<i32>,
     pub auto_focus: bool,
@@ -770,7 +691,6 @@ pub struct Props {
     pub drag_out: Option<DragOutP>,
     pub drop_exts: Option<Vec<String>>,
 
-    // Scroll
     pub scroll_y: bool,
     pub scroll_x: bool,
     pub stick_bottom: bool,
@@ -783,21 +703,17 @@ pub struct Props {
     pub sticky_inset: Option<f32>,
     pub scroll_indicator: Option<crate::scroll_indicator::ScrollIndicatorP>,
 
-    // Accessibility
     pub role: Option<String>,
     pub label: Option<String>,
     pub checked: Option<bool>,
     pub expanded: Option<bool>,
     pub selected: Option<bool>,
-    /// Laid out but not drawn, hit-tested or announced (visibility:hidden).
     pub hidden: bool,
     pub a11y_hidden: bool,
 
-    // Overlays
     pub anchor: Option<AnchorP>,
     pub modal: Option<ModalP>,
 
-    // Text
     pub content: Option<String>,
     pub spans: Option<Vec<Run>>,
     pub size: Option<f32>,
@@ -807,7 +723,6 @@ pub struct Props {
     pub color: Option<C>,
     pub mono: bool,
     pub family: Option<String>,
-    /// CSS `font-feature-settings`, e.g. `"'ss01' 1, 'tnum' 1"`.
     pub features: Option<String>,
     pub italic: bool,
     pub underline: bool,
@@ -819,13 +734,10 @@ pub struct Props {
     pub truncate: Option<TruncateP>,
     pub nowrap: bool,
     pub balance: bool,
-    /// `<text>` and `<markdown>`: CSS `overflow-wrap: anywhere`, so a word wider than the line (a
-    /// URL, hash or token) breaks inside itself instead of running past the element's edge.
     pub wrap_anywhere: bool,
     pub text_align: Option<String>,
     pub text_case: Option<String>,
 
-    // Input
     pub placeholder: Option<String>,
     pub placeholder_color: Option<C>,
     pub value: Option<String>,
@@ -839,72 +751,52 @@ pub struct Props {
     pub marks: Option<Vec<MarkP>>,
     pub paste_as_event: Option<PasteAsEventP>,
 
-    // Image, icon, video
     pub src: Option<String>,
     pub fit: Option<String>,
     pub max_raster_pt: Option<f32>,
     pub local_thumbnail_revision: Option<String>,
     pub tint: Option<C>,
     pub svg: Option<String>,
-    /// `<vector>`: names its `svg`, so a drawing sent before comes back as its key alone
-    /// (`media::keep_drawing`).
     pub svg_key: Option<u64>,
-    /// The shared text (`protocol::TEXTS`) `svg` came as, 0 when it came inline: two vectors
-    /// showing the same one show the same drawing.
     #[serde(skip)]
     pub svg_text: u32,
-    /// For a `<vector>`, a hash of every prop but its drawing (`svg`, else `paths`) as the host
-    /// sent them, so a set that changes only the drawing redraws it in place without rebuilding
-    /// the window (`media::redraw_vector`). 0 when it has neither.
     #[serde(skip)]
     pub drawing_rest: u64,
-    /// The props JSON as the host sent it (shared texts by reference), kept for the main
-    /// window's last frame (`last_frame`).
     #[serde(skip)]
     pub raw: Option<std::sync::Arc<[u8]>>,
     pub name: Option<String>,
     pub view: Option<f32>,
     pub view_box: Option<[f32; 2]>,
     pub paths: Option<Vec<VectorPathP>>,
-    /// `<vector>`: its `paths` are drawn once into a texture, which is shown until they change.
     pub cache: bool,
     pub spin: Option<f32>,
     pub autoplay: bool,
     pub muted: bool,
     #[serde(rename = "loopMedia")]
     pub loop_media: bool,
-    /// 0–1; left out is full volume.
     pub volume: Option<f32>,
 
-    // List
     pub estimate: Option<f32>,
     pub overscan: Option<(f32, f32)>,
     pub growth: Option<GrowthP>,
     pub arrives_whole: bool,
 
-    // Markdown
     pub streaming: bool,
     pub md_style: Option<serde_json::Value>,
     pub link_styles: Option<Vec<LinkStyleP>>,
-    /// Markdown image sources as written → what to load (path, `file://`, `blob:N`).
     pub images: Option<std::collections::HashMap<String, String>>,
     pub image_radius: Option<f32>,
-    /// `:name:` shortcodes drawn as pictures (custom emoji): name → what to load (`blob:N`).
     pub emotes: Option<std::collections::HashMap<String, String>>,
 
-    // Webview
     pub url: Option<String>,
     pub html: Option<String>,
     pub transparent: bool,
     pub devtools: bool,
     pub user_agent: Option<String>,
     pub preload: Option<String>,
-    /// Custom URL schemes this webview serves through TS (`request` events).
     pub protocols: Vec<String>,
-    /// The page may capture the microphone without a prompt.
     pub microphone: bool,
 
-    // Window
     pub kind: Option<String>,
     pub min_size: Option<[f32; 2]>,
     pub max_size: Option<[f32; 2]>,
@@ -915,25 +807,19 @@ pub struct Props {
     pub click_through: bool,
     pub forward_mouse: bool,
     pub content_protection: bool,
-    /// Its elements' `id`s are its own: a command reaches them only by naming this window, and one
-    /// that names none never finds them (the draft preview's copy of the interface).
     pub isolated: bool,
     pub visible: Option<bool>,
-    /// Whether the window's show takes the focus; `false` leaves it where it is (`showInactive`).
     pub activate: Option<bool>,
     pub bg: Option<C>,
     pub titlebar: Option<f32>,
     pub titlebar_controls: Option<bool>,
     pub traffic_lights: Option<[f32; 2]>,
     pub dark: Option<bool>,
-    /// The window's page zoom (Electron's `setZoomFactor`), 1 unzoomed.
     pub zoom: Option<f32>,
-    /// CSS `-webkit-font-smoothing` for the window's text on macOS, `antialiased` unset.
     pub font_smoothing: Option<String>,
 }
 
 impl Props {
-    /// Built at the window root rather than in place: fixed layers and anchored overlays.
     pub fn lifted(&self) -> bool {
         self.fixed || self.anchor.is_some()
     }

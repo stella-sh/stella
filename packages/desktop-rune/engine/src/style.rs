@@ -1,12 +1,8 @@
-//! Box props → Rune builders: layout, paint, state styles, motion, interaction, accessibility.
-
 use rune::{Align, Anim, Cursor, El, ResizeEdge, ScrollFade, ScrollSpec, Shadow, Side, Spring, Transition};
 use rune::LoopSpec;
 
 use crate::props::{EffectP, PresenceP, Props, RaiseP, Size};
 
-/// `dur <= 0` (or not a number) means instant: a spring that settles within one frame, since
-/// Rune's springs need a positive duration.
 pub fn spring(dur: f32, bounce: f32) -> Spring {
     let dur = if dur.is_finite() { dur.max(INSTANT) } else { INSTANT };
     let bounce = if bounce.is_finite() { bounce.clamp(-1.0, 1.0) } else { 0.0 };
@@ -26,7 +22,6 @@ fn curve(c: crate::props::CurveP) -> Anim {
     Anim { delay: c.delay.max(0.0), ..Anim::new(shape) }
 }
 
-/// `"N%"` or `"full"` as a fraction of the parent.
 fn frac(s: &Option<Size>) -> Option<f32> {
     match s {
         Some(Size::Str(s)) if s == "full" => Some(1.0),
@@ -352,9 +347,6 @@ fn presence(p: &PresenceP) -> (Transition, Option<Spring>) {
     }
 }
 
-/// Shows whole, with its subtree, the frame it mounts: `enter="none"`, or an anchored overlay with
-/// no presence of its own (Radix popovers and menus have none). Rune's default fade would paint it
-/// in an isolated layer, where its own clip cuts its shadow until the fade settles.
 pub fn lands_whole(p: &Props) -> bool {
     let anchored = p.anchor.is_some() && p.enter.is_none() && p.exit.is_none() && crate::fx::morph_spring(p).is_none();
     anchored || matches!(&p.enter, Some(PresenceP::Preset(name)) if name == "none")
@@ -434,11 +426,6 @@ thread_local! {
     static SEQUENCES: std::cell::RefCell<std::collections::HashMap<u64, &'static [rune::Beat]>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// A keyframed loop. `at` is a fraction of `period` (0..1), or seconds when any exceeds 1.
-/// It repeats unless `times` is 1.
-/// Rune scales uniformly: `scale`, else the mean of `scaleX`/`scaleY`.
-/// A status indicator's loop keeps playing under the system's reduced motion, unless Stella's own
-/// Reduce motion is On (`motion.rs`).
 fn essential(e: El, l: &crate::props::LoopP) -> El {
     if l.essential && crate::motion::essential_loops() { e.loop_essential() } else { e }
 }
@@ -489,9 +476,6 @@ fn sequence(e: El, l: &crate::props::LoopP) -> El {
         s.finish()
     };
     let frames: &'static [rune::Beat] = SEQUENCES.with(|m| *m.borrow_mut().entry(h).or_insert_with(|| Box::leak(beats.into_boxed_slice())));
-    // `times: 1` plays once and holds the last frame (CSS `animation-fill-mode: forwards`), from
-    // whenever the loop first appears on the element, so a one-shot entrance can start on an
-    // element that is already drawn. Anything else repeats.
     let mut seq = rune::Sequence::new(frames);
     if l.times != Some(1) {
         seq = seq.repeating();
@@ -696,7 +680,6 @@ fn role(s: &str) -> Option<&'static str> {
     ROLES.iter().find(|r| **r == s).copied()
 }
 
-/// All box props in their builder order. Keys go last so a key path resolves to this element.
 pub fn apply(e: El, p: &Props) -> El {
     let e = layout(e, p);
     let e = paint(e, p);

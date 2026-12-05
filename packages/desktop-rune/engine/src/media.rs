@@ -1,5 +1,3 @@
-//! `<image>`, `<icon>`, `<video>`/`<audio>` and `<markdown>`.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,43 +10,26 @@ use crate::props::Props;
 
 thread_local! {
     static CACHE: RefCell<Option<ImageCache>> = const { RefCell::new(None) };
-    /// Live image handles by source with an access counter for LRU eviction, so a re-render keeps
-    /// visible decoded pixels while old images and freed blobs release their memory.
     static IMAGES: RefCell<ImageStore> = RefCell::new(ImageStore::default());
     static ICONS: RefCell<HashMap<(String, u64), &'static Icon>> = RefCell::new(HashMap::new());
     static PLAYERS: RefCell<HashMap<u32, (String, Player)>> = RefCell::new(HashMap::new());
-    /// Players of removed nodes, paused, for an element remounted by a hot swap to take back.
     static PARKED: RefCell<Vec<Parked>> = const { RefCell::new(Vec::new()) };
-    /// `<vector svg>` rasters by node, with the hash of what they show.
     static RASTERS: RefCell<HashMap<u32, (u64, rune::Pixels)>> = RefCell::new(HashMap::new());
-    /// `<vector paths>` shapes by node.
     static SHAPES: RefCell<HashMap<u32, rune::LiveShape>> = RefCell::new(HashMap::new());
-    /// Nodes laid out from an image still decoding (an unsized `<image>`, a markdown picture):
-    /// they build again once one lands.
     static SIZING: RefCell<HashMap<u32, Vec<rune::image::Image>>> = RefCell::new(HashMap::new());
-    /// The decoded image each raster `<image>` last drew, by node: given a new `src`, it keeps
-    /// drawing that one until the new one decodes, as `<img>` keeps its picture while the next loads.
     static SHOWN: RefCell<HashMap<u32, rune::image::Image>> = RefCell::new(HashMap::new());
-    /// The size each SVG `<image>` last drew at, by node: its drawing's longest side in points
-    /// and the device pixels to a point.
     static DRAWN: RefCell<HashMap<u32, (f32, f32)>> = RefCell::new(HashMap::new());
-    /// Actual physical-pixel edge of a local square file thumbnail, recorded by layout.
     static THUMB_EDGES: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
-    /// Raster image nodes whose target geometry changed since they were built.
     static RESIZED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
 }
 
 const MAX_IMAGES: usize = 64;
 const EVICT_IMAGES: usize = 16;
-/// Decoded pixels `IMAGES` keeps at most (estimated from each decoded image's size): 64 chat
-/// screenshots at 2880×1800 would otherwise hold well over a gigabyte.
 const MAX_IMAGE_BYTES: u64 = 192 << 20;
-/// How long a removed node's player waits for its remounted element.
 const PARK_FOR: std::time::Duration = std::time::Duration::from_secs(3);
 
 #[derive(Default)]
 struct ImageStore {
-    /// Set by the cache waker when an asynchronous decode changes the byte cost.
     decoded: Arc<AtomicBool>,
     tick: u64,
     map: HashMap<String, (u64, rune::image::Image)>,
@@ -76,8 +57,6 @@ impl ImageStore {
         self.bound_bytes(Some(&key));
     }
 
-    /// Drops the least recently used decoded images, other than a just-inserted `keep`, while the
-    /// cache owns more than `MAX_IMAGE_BYTES`. A live element still drawing one keeps its pixels.
     fn bound_bytes(&mut self, keep: Option<&str>) {
         let mut total: u64 = self.map.values().map(|(_, img)| decoded_bytes(img)).sum();
         if total <= MAX_IMAGE_BYTES {
@@ -85,7 +64,6 @@ impl ImageStore {
         }
         let mut order: Vec<_> = self.map.iter().filter_map(|(key, (tick, img))| {
             let bytes = decoded_bytes(img);
-            // A pending decode costs no decoded bytes. Evicting it would only restart work.
             (bytes > 0 && Some(key.as_str()) != keep).then(|| (*tick, key.clone(), bytes))
         }).collect();
         order.sort_unstable_by_key(|(t, _, _)| *t);
@@ -107,7 +85,6 @@ impl ImageStore {
     }
 }
 
-/// About how many bytes `img`'s decoded pixels take: RGBA8 and its mip chain (a third more).
 fn decoded_bytes(img: &rune::image::Image) -> u64 {
     img.size().map_or(0, |[w, h]| u64::from(w) * u64::from(h) * 16 / 3)
 }
@@ -119,7 +96,6 @@ struct Parked {
     player: Player,
 }
 
-/// The player a hot swap left for an element showing `src`, playing again if it was.
 fn reclaim(src: &str, audio: bool) -> Option<Player> {
     PARKED.with(|p| {
         let mut p = p.borrow_mut();
@@ -133,7 +109,6 @@ fn reclaim(src: &str, audio: bool) -> Option<Player> {
     })
 }
 
-/// Images decode on Rune's workers; when one lands every window redraws.
 pub fn init(waker: rune::Waker) {
     let decoded = IMAGES.with(|images| images.borrow().decoded.clone());
     CACHE.with(|c| *c.borrow_mut() = Some(ImageCache::new(Arc::new(move || {
@@ -149,14 +124,10 @@ fn fit(p: &Props) -> SurfaceFit {
     }
 }
 
-/// Device pixels per point an `<image>` decodes for: phones draw at 3×, the desktop's screens at 2×.
 const DECODE_SCALE: f32 = if cfg!(any(target_os = "ios", target_os = "android")) { 3.0 } else { 2.0 };
 
-/// The decoded image for `src` with its longest side about `size` points; one decode per size
-/// bucket, so a photo first drawn as a small peek isn't reused at that size on a larger tile.
 pub fn load(eng: &Engine, src: &str, size: f32) -> Option<rune::image::Image> {
     let size = size.max(16.0);
-    // Buckets of 32 pt keep a resized element from decoding again for every few points.
     let bucket = (size / 32.0).ceil() * 32.0;
     let key = if src.starts_with("blob:") { src.to_owned() } else { format!("{src}\u{1}{bucket}") };
     if let Some(img) = IMAGES.with(|m| m.borrow_mut().get(&key)) {
@@ -170,7 +141,6 @@ pub fn load(eng: &Engine, src: &str, size: f32) -> Option<rune::image::Image> {
             return Some(cache.load(bytes));
         }
         let path = src.strip_prefix("file://").unwrap_or(src);
-        // At most 2048 px on its longest side, as before, however large it draws.
         Some(cache.file(path, bucket, DECODE_SCALE.min((2048.0 / bucket).max(1.0))))
     })?;
     IMAGES.with(|m| m.borrow_mut().insert(key, img.clone()));
@@ -213,13 +183,10 @@ fn load_photo(eng: &Engine, src: &str, max_pt: f32) -> Option<rune::image::Image
     Some(img)
 }
 
-/// Evicts any decoded image cached for `blob:<id>` (including scaled variants) when the host
-/// frees the blob.
 pub fn forget_blob(id: u32) -> bool {
     IMAGES.with(|m| m.borrow_mut().forget_blob(id))
 }
 
-/// Whether `src` is an SVG: a `.svg`/`.svgz` file, or blob bytes that are SVG markup or gzip.
 fn is_svg(eng: &Engine, src: &str) -> bool {
     if let Some(id) = src.strip_prefix("blob:") {
         let Some(bytes) = id.parse().ok().and_then(|id| eng.blobs.get(&id)) else { return false };
@@ -230,8 +197,6 @@ fn is_svg(eng: &Engine, src: &str) -> bool {
     std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("svg") || e.eq_ignore_ascii_case("svgz"))
 }
 
-/// An SVG rasterized at the size `n` last drew it, as a browser rasterizes an `<img>`'s SVG at
-/// its drawn device pixels; `None` until it has drawn once.
 fn drawn_svg(eng: &Engine, n: u32, src: &str) -> Option<rune::image::Image> {
     let (side, scale) = DRAWN.with(|d| d.borrow().get(&n).copied())?;
     let key = format!("{src}\0{}", (side * scale).ceil());
@@ -251,9 +216,6 @@ fn drawn_svg(eng: &Engine, n: u32, src: &str) -> Option<rune::image::Image> {
     Some(img)
 }
 
-/// Notes where SVG `<image>` `n` drew (`rect` in its view's points) and has it build again when
-/// that takes a raster of another size. `natural` is the drawing's own size, `cover` whether it
-/// fills its box (cropped or stretched) rather than fitting inside it.
 fn note_drawn(n: u32, window: u32, rect: [f32; 4], natural: [f32; 2], cover: bool, scale: f32) {
     let [w, h] = natural;
     if !(w > 0.0 && h > 0.0 && rect[2] > 0.0 && rect[3] > 0.0) {
@@ -261,7 +223,6 @@ fn note_drawn(n: u32, window: u32, rect: [f32; 4], natural: [f32; 2], cover: boo
     }
     let (kw, kh) = (rect[2] / w, rect[3] / h);
     let k = if cover { kw.max(kh) } else { kw.min(kh) };
-    // A zoomed view lays out in its own points: each is `zoom` of the window's.
     let zoom = crate::engine::read(|e| e.tree.get(window).and_then(|node| node.props.zoom)).unwrap_or(1.0);
     let drawn = (k * w.max(h), scale * zoom);
     let changed = DRAWN.with(|d| {
@@ -281,8 +242,6 @@ fn note_drawn(n: u32, window: u32, rect: [f32; 4], natural: [f32; 2], cover: boo
 }
 
 fn square_thumbnail(n: u32, path: &str, revision: &str) -> El {
-    // Wait for layout's real device scale before asking a decoder. Moving between monitors must
-    // not start a guessed 1× request and then repeat the same decode at the actual scale.
     let mut e = el();
     if let Some(edge) = THUMB_EDGES.with_borrow(|edges| edges.get(&n).copied()) {
         let key = format!("{path}\0thumb:{edge}\0{revision}");
@@ -293,8 +252,6 @@ fn square_thumbnail(n: u32, path: &str, revision: &str) -> El {
             Some(img)
         });
         if let Some(img) = img {
-            // Do not keep the prior image while this key decodes: this cell may be recycled
-            // to a different file or to an edited revision of the same path.
             e = e.pixels_fit(img.pixels(), SurfaceFit::Fill);
         }
     }
@@ -303,8 +260,6 @@ fn square_thumbnail(n: u32, path: &str, revision: &str) -> El {
         let zoom = crate::engine::read(|e| e.tree.get(s.node).and_then(|node| node.props.zoom)).unwrap_or(1.0);
         let px = rect[2].max(rect[3]) * tx.scale() * zoom;
         if !px.is_finite() || px <= 0.0 { return; }
-        // A few extra pixels allow fractional scales and rounding without growing the cache
-        // and starting another decode for a one-pixel layout change.
         let edge = (px.ceil() as u32).clamp(1, 4096).next_multiple_of(16);
         if THUMB_EDGES.with_borrow_mut(|edges| edges.insert(n, edge)) != Some(edge) {
             RESIZED.with_borrow_mut(|nodes| nodes.push(n));
@@ -313,9 +268,6 @@ fn square_thumbnail(n: u32, path: &str, revision: &str) -> El {
     })
 }
 
-/// An `<image>` with neither `w` nor `h` takes its image's natural size, fitted to its room and
-/// maximums with the ratio kept, as `<img>` does. An SVG draws from a raster of the size it draws
-/// at once it has laid out, the first raster until that one lands.
 pub fn image(eng: &Engine, n: u32, p: &Props) -> El {
     let Some(src) = p.src.as_deref().filter(|s| !s.is_empty()) else {
         SHOWN.with(|m| m.borrow_mut().remove(&n));
@@ -328,8 +280,6 @@ pub fn image(eng: &Engine, n: u32, p: &Props) -> El {
             return square_thumbnail(n, path, revision);
         }
     }
-    // The longest side it draws at; a cover-fitted image crops its long side, so it decodes half
-    // again as large to keep a wide photo's short side sharp.
     let side = |s: &Option<crate::props::Size>| match s {
         Some(crate::props::Size::Pt(v)) => Some(*v),
         _ => None,
@@ -378,15 +328,11 @@ pub fn image(eng: &Engine, n: u32, p: &Props) -> El {
             None => rebuild_when_decoded(n, &img),
         }
     } else if p.w.is_none() || p.h.is_none() {
-        // One side set (a chat photo's `h` with its width left to the ratio): that side comes from
-        // the decoded image, so it lays out again once the image lands rather than staying empty.
         rebuild_when_decoded(n, &img);
     }
     e
 }
 
-/// What raster `<image>` `n` draws for `img`: `img` once it has decoded (or failed), until then
-/// the image `n` drew before, building again when `img` lands.
 fn retained(n: u32, img: rune::image::Image) -> rune::image::Image {
     SHOWN.with(|m| {
         let mut m = m.borrow_mut();
@@ -408,7 +354,6 @@ fn retained(n: u32, img: rune::image::Image) -> rune::image::Image {
     })
 }
 
-/// Builds node `n` again once `img` has decoded, when it hasn't yet.
 pub fn rebuild_when_decoded(n: u32, img: &rune::image::Image) {
     if !img.is_ready() {
         SIZING.with(|m| {
@@ -421,12 +366,8 @@ pub fn rebuild_when_decoded(n: u32, img: &rune::image::Image) {
     }
 }
 
-/// Nodes with an image that has decoded since they were built, and SVG images that drew at
-/// another size.
 pub fn decoded_since_built() -> Vec<u32> {
     IMAGES.with_borrow_mut(|images| {
-        // Several zero-cost entries can finish after the last insertion, even if their nodes
-        // already closed. Recheck on the existing decoder wake, not a timer or another draw.
         if images.decoded.load(Ordering::Relaxed) && images.decoded.swap(false, Ordering::Acquire) {
             images.bound_bytes(None);
         }
@@ -476,11 +417,8 @@ pub fn icon(p: &Props) -> El {
     e
 }
 
-/// The fewest drawings and rasters a keyed `<vector>` keeps: more than its sender reuses keys for
-/// (StellaCharacter's `KEPT_DRAWINGS`), so a key it sends alone is always still here.
 const KEPT_DRAWINGS: usize = 64;
 
-/// Least recently used entries, dropped beyond a count.
 struct Kept<T> {
     tick: u64,
     items: HashMap<u64, (u64, T)>,
@@ -509,13 +447,8 @@ impl<T: Clone> Kept<T> {
     }
 }
 
-/// Keyed `<vector>` drawings by node (props decode off the frame thread, in send order).
 static DRAWINGS: std::sync::Mutex<Option<HashMap<u32, Kept<Arc<str>>>>> = std::sync::Mutex::new(None);
 
-/// Node `id`'s drawing `key`: `svg` when it came with one, or kept drawing `base` with `edits`
-/// (`[index, text, …]` replacing its `<`-separated tags), kept for the key's next use; else the
-/// one it came with before. An animated drawing cycling through the same poses (Stella's mark
-/// bouncing) then sends each pose once as the few tags it moves, and its key after.
 pub fn keep_drawing(id: u32, key: u64, svg: Option<String>, edits: Option<(u64, &Vec<serde_json::Value>)>) -> Option<String> {
     let mut d = DRAWINGS.lock().unwrap_or_else(|e| e.into_inner());
     let kept = d.get_or_insert_with(HashMap::new).entry(id).or_insert_with(Kept::new);
@@ -551,19 +484,14 @@ pub fn keep_drawing(id: u32, key: u64, svg: Option<String>, edits: Option<(u64, 
     }
 }
 
-/// A drawing rasterized at one size: width, height and RGBA.
 type Raster = (u32, u32, Arc<Vec<u8>>);
 
-/// Rasters of `<vector svg>` drawings by drawing and size (`vector_raster_key`), shared by every
-/// node: a drawing shown before (a remounted mark, a pose it loops back to, the same picture in
-/// two places) shows without rasterizing again. Least recently used ones go past a byte budget.
 struct Rasters {
     tick: u64,
     bytes: usize,
     items: HashMap<u64, (u64, Raster)>,
 }
 
-/// About three dozen of the mark's pose sheets at 3x.
 const RASTER_BYTES: usize = 24 << 20;
 
 static RASTER_CACHE: std::sync::Mutex<Option<Rasters>> = std::sync::Mutex::new(None);
@@ -595,7 +523,6 @@ fn keep_raster(h: u64, r: Raster) {
     }
 }
 
-/// Shows `svg` at `px` in `into`: the raster kept for drawing `h`, else a new one, kept.
 fn raster_kept(n: u32, svg: &str, px: u32, h: u64, into: &rune::Pixels) {
     if let Some((w, ht, rgba)) = cached_raster(h) {
         into.set(w, ht, rgba.as_ref().clone());
@@ -610,9 +537,6 @@ fn raster_kept(n: u32, svg: &str, px: u32, h: u64, into: &rune::Pixels) {
     }
 }
 
-/// `<vector svg>`: a whole SVG document rasterized into the node's own pixels on each change
-/// (gradients, clip paths, transforms), replaced in place. Its key names the drawing at its
-/// size: a shared text by its id, an inline one by a hash of it.
 fn vector_raster_key(svg: &str, p: &Props) -> (u32, u64) {
     let side = |s: &Option<crate::props::Size>| match s {
         Some(crate::props::Size::Pt(v)) => *v,
@@ -633,16 +557,8 @@ fn vector_raster_key(svg: &str, p: &Props) -> (u32, u64) {
     (px, h)
 }
 
-/// Vectors up to this size (an icon or Stella's mark) rasterize their next pose inline: it takes
-/// well under a millisecond, and the frame the change arrives on then shows it, rather than that
-/// frame and another once the raster thread is done.
 const INLINE_RASTER_PX: u32 = 128;
 
-/// Redraws a built `<vector>` with `p`'s drawing, for props that changed only the drawing. A
-/// `<vector svg>` repaints its raster in place (inline when small, else on the raster thread); a
-/// `<vector paths>` sets its `LiveShape`. Either already sits in the element and wakes the
-/// windows showing it, so nothing else rebuilds. False when the vector hasn't been built yet, or
-/// it is a cached `<vector paths>`, whose texture is redrawn by building it again.
 pub fn redraw_vector(n: u32, p: &Props) -> bool {
     if let Some(svg) = p.svg.as_deref() {
         let (px, h) = vector_raster_key(svg, p);
@@ -668,8 +584,6 @@ pub fn redraw_vector(n: u32, p: &Props) -> bool {
     true
 }
 
-/// `<vector svg>`: a whole SVG document rasterized into the node's own pixels (gradients, clip
-/// paths, transforms), replaced in place on each change.
 fn vector_svg(n: u32, svg: &str, p: &Props) -> El {
     let (px, h) = vector_raster_key(svg, p);
     let pixels = RASTERS.with(|m| {
@@ -678,8 +592,6 @@ fn vector_svg(n: u32, svg: &str, p: &Props) -> El {
         let entry = m.entry(n).or_insert_with(|| (0, rune::Pixels::new()));
         if entry.0 != h {
             entry.0 = h;
-            // The first picture draws with the node; a change (an animated drawing's next pose)
-            // rasterizes off the frame thread and lands on a later frame.
             if first || (p.svg_key.is_some() && px <= INLINE_RASTER_PX) {
                 raster_kept(n, svg, px, h, &entry.1);
             } else {
@@ -691,7 +603,6 @@ fn vector_svg(n: u32, svg: &str, p: &Props) -> El {
     el().pixels(&pixels)
 }
 
-/// SVG changes waiting for the raster thread, latest per node.
 struct RasterQueue {
     jobs: std::sync::Mutex<HashMap<u32, (String, u32, u64, rune::Pixels)>>,
     ready: std::sync::Condvar,
@@ -732,10 +643,6 @@ fn raster_later(n: u32, svg: String, px: u32, h: u64, into: rune::Pixels) {
 
 const VECTOR_SCALE: f32 = 2.0;
 
-/// `<vector>`: an SVG document rasterized, or SVG paths drawn as a Rune shape that redraws in
-/// place. With `cache` the paths are drawn into a texture once and that is shown until they
-/// change: a fill is one instance per triangle, each shading its whole bounding box, so a drawing
-/// of a few hundred shapes is otherwise thousands of overlapping instances on every frame.
 pub fn vector(n: u32, p: &Props) -> El {
     if let Some(svg) = p.svg.as_deref() {
         return vector_svg(n, svg, p);
@@ -798,7 +705,6 @@ pub fn video(n: u32, p: &Props) -> El {
     el().video(&player, fit(p))
 }
 
-/// `<audio>`: a player with no picture, loaded at mount so its duration is known before it plays.
 pub fn audio(n: u32, p: &Props) -> El {
     let Some(src) = p.src.clone() else { return el() };
     let player = PLAYERS.with(|m| {
@@ -865,10 +771,6 @@ pub fn markdown(n: u32, p: &Props) -> El {
     crate::markdown::build(n, p)
 }
 
-/// `media.probe {path, poster?: {width, height, out}}`, off the UI thread: a clip's length (and
-/// picture size), as a `<video>` reads its metadata, and with `poster` a frame from 0.6 s in (a
-/// quarter into a shorter clip) cover-cropped to that box and saved as JPEG at `out`, as master's
-/// offscreen probe draws it.
 pub fn probe(rid: Option<u64>, v: &serde_json::Value) {
     let path = v.get("path").and_then(|p| p.as_str()).unwrap_or_default().to_owned();
     let poster = v.get("poster").and_then(|p| {

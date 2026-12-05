@@ -1,20 +1,3 @@
-//! The TS → engine command buffer. One frame = `[u32 LE length][ops…]`; one frame is one React
-//! commit, so the engine never sees half a commit.
-//!
-//! | op | bytes |
-//! | --- | --- |
-//! | 1 CREATE | id u32, type-len u8, type utf8 |
-//! | 2 PROPS | id u32, len u32, JSON |
-//! | 4 APPEND | parent u32, child u32 |
-//! | 5 INSERT | parent u32, child u32, before u32 |
-//! | 6 REMOVE | parent u32, child u32 (frees the child's subtree) |
-//! | 9 COMMIT | generation u32, ack u32, t0 f64 (epoch ms), kind u8 |
-//! | 10 CMD | len u32, JSON |
-//! | 11 BLOB | id u32, len u32, bytes (image bytes, referenced as `blob:<id>`) |
-//! | 12 FREE_BLOB | id u32 |
-//! | 13 TEXT | id u32, len u32, utf8 (a string props refer to as `{"$text": id}`, or JSON as `{"$json": id}`) |
-//! | 14 FREE_TEXT | id u32 |
-
 use std::io::Read;
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -29,8 +12,6 @@ pub enum Op {
     Append { parent: u32, child: u32 },
     Insert { parent: u32, child: u32, before: u32 },
     Remove { parent: u32, child: u32 },
-    /// Ends a commit. `ack` names the input event this commit answers (0: none); `t0` is when
-    /// the TS side started the work (file change seen, event received); `kind` 1 = hot swap.
     Commit { generation: u32, ack: u32, t0: f64, kind: u8 },
     Cmd(serde_json::Value),
     Blob { id: u32, bytes: std::sync::Arc<[u8]> },
@@ -38,7 +19,6 @@ pub enum Op {
 }
 
 pub enum Msg {
-    /// Ops of one frame, and when the bridge thread finished decoding it (epoch ms).
     Batch(Vec<Op>, f64),
 }
 
@@ -72,17 +52,11 @@ impl Cur<'_> {
     }
 }
 
-/// Strings the host sends once and refers to from any number of props as `{"$text": id}` (a
-/// `<vector>`'s drawing, a long markdown source) or, when the text is JSON, as `{"$json": id}`
-/// (a markdown's style), by id. Frames decode in send order on the
-/// bridge thread, so a reference always finds its text here.
 static TEXTS: Mutex<Option<std::collections::HashMap<u32, Arc<str>>>> = Mutex::new(None);
 
 const TEXT_REF: &[u8] = b"{\"$text\":";
 const JSON_REF: &[u8] = b"{\"$json\":";
 
-/// `j` with each `{"$json": id}` replaced by the kept text it names, which is JSON. A JSON string
-/// escapes its quotes, so the pattern only ever matches a value.
 fn splice_json(j: &[u8]) -> Option<Vec<u8>> {
     if !has(j, JSON_REF) {
         return None;
@@ -109,17 +83,14 @@ fn splice_json(j: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `j` with each `{"$json": id}` written in (`last_frame`), or `None` when it has none.
 pub(crate) fn splice_shared_json(j: &[u8]) -> Option<Vec<u8>> {
     splice_json(j)
 }
 
-/// The text a `{"$text": id}` value refers to.
 pub(crate) fn shared_text_of(v: &serde_json::Value) -> Option<Arc<str>> {
     shared_text(v).map(|(_, t)| t)
 }
 
-/// A kept last frame's ops, read strictly (`decode_with`).
 pub(crate) fn decode_kept(frame: &[u8]) -> Option<Vec<Op>> {
     let ops = decode_with(frame, true)?;
     let read: usize = ops.len();
@@ -130,7 +101,6 @@ fn has(j: &[u8], needle: &[u8]) -> bool {
     j.windows(needle.len()).any(|w| w == needle)
 }
 
-/// The id and text a `{"$text": id}` value refers to.
 fn shared_text(v: &serde_json::Value) -> Option<(u32, Arc<str>)> {
     let o = v.as_object().filter(|o| o.len() == 1)?;
     let id = o.get("$text")?.as_u64()? as u32;
@@ -141,11 +111,6 @@ fn shared_text(v: &serde_json::Value) -> Option<(u32, Arc<str>)> {
     Some((id, text?))
 }
 
-/// A props object, with its shared texts (`{"$text": id}`) read back and a keyed `<vector>`
-/// drawing (`svgKey`, and `svgBase`/`svgEdits` for a pose sent as edits of a kept one) resolved
-/// to its SVG through `media::keep_drawing`. A shared or keyed drawing's `drawing_rest` hashes
-/// everything but the drawing, so a new pose with nothing else changed redraws in place; a
-/// shared one is known by its text's id (`svg_text`), so nothing hashes the drawing itself.
 fn decode_props(id: u32, j: &[u8]) -> serde_json::Result<Props> {
     let spliced = splice_json(j);
     let j = spliced.as_deref().unwrap_or(j);
@@ -201,9 +166,6 @@ fn decode_props(id: u32, j: &[u8]) -> serde_json::Result<Props> {
     Ok(props)
 }
 
-/// Hashes a props object's JSON with a `<vector>`'s drawing left out (its `"svg"` string, else its
-/// `"paths"` array), so two sets that differ only in the drawing hash the same. 0 when it has
-/// neither.
 fn drawing_rest_hash(j: &[u8]) -> u64 {
     use std::hash::Hasher;
     let find = |key: &[u8]| j.windows(key.len()).position(|w| w == key).map(|at| at + key.len());
@@ -221,7 +183,6 @@ fn drawing_rest_hash(j: &[u8]) -> u64 {
     h.finish().max(1)
 }
 
-/// The index of the quote closing the JSON string whose contents start at `i`.
 fn string_end(j: &[u8], mut i: usize) -> Option<usize> {
     while i < j.len() {
         match j[i] {
@@ -233,7 +194,6 @@ fn string_end(j: &[u8], mut i: usize) -> Option<usize> {
     None
 }
 
-/// The index of the bracket closing the JSON array whose contents start at `i`.
 fn array_end(j: &[u8], mut i: usize) -> Option<usize> {
     let mut depth = 1u32;
     while i < j.len() {
@@ -255,8 +215,6 @@ fn decode(frame: &[u8]) -> Vec<Op> {
     decode_with(frame, false).unwrap_or_default()
 }
 
-/// `strict`: a kept last frame (`last_frame`), which holds only nodes, their props and links, and
-/// images: anything else, or a frame cut short, reads as nothing.
 fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
     let mut c = Cur { b: frame, i: 0 };
     let mut ops = Vec::new();
@@ -348,17 +306,13 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
     Some(ops)
 }
 
-/// Largest frame the host sends (blobs included); anything bigger is a corrupted stream.
 const MAX_FRAME: usize = 256 << 20;
 
-// The phone's engine (mobile-rune ffi.rs) reads with this; the desktop takes the views' commands on the way.
 #[allow(dead_code)]
 pub fn read_loop(out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Option<Waker>>>) {
     read_loop_with(out, tx, waker, |_| {});
 }
 
-/// `read_loop`, with `take` running on this thread over each batch first: what it removes never
-/// waits for the UI thread (a batch it empties isn't sent on).
 pub fn read_loop_with(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Option<Waker>>>, take: impl Fn(&mut Vec<Op>)) {
     let mut len = [0u8; 4];
     let mut buf = Vec::new();
@@ -390,7 +344,6 @@ pub fn read_loop_with(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mute
         }
         crate::pump::note_waiting();
     }
-    // Disconnect wakes the UI so it can notice.
     drop(tx);
     if let Some(w) = waker.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         w();

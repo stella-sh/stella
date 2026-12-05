@@ -1,6 +1,3 @@
-//! `<markdown>`: rune-kit's native Markdown (streaming, selection, syntax highlighting, tables,
-//! mermaid), styled from a JSON object whose keys name `MarkdownStyle` builders.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -121,8 +118,6 @@ fn syntax_kind(name: &str) -> Option<Syntax> {
 
 fn style(v: &Value) -> MarkdownStyle {
     let dark = v.get("dark").and_then(|d| d.as_bool()).unwrap_or(true);
-    // A wide table's sides cut hard, as the web chat's `overflow-x: auto` wrapper does (Rune
-    // fades them 24 pt by default); `tableFade` sets a fade in points.
     let fade = v.get("tableFade").and_then(Value::as_f64).unwrap_or(0.0) as f32;
     let mut s = MarkdownStyle::neutral(dark).table_fade(fade);
     let body = rune::tok::type_::BODY;
@@ -238,15 +233,11 @@ fn style(v: &Value) -> MarkdownStyle {
     if let Some(o) = v.get("tableOutline") {
         s = s.table_outline(o.as_str().and_then(parse_color));
     }
-    // `[thumb, thumbHover]`: a table too wide for `textWidth` even at its columns' longest words
-    // scrolls sideways with a scroll bar under its rows while the pointer is over it.
     if let Some(b) = v.get("tableScrollBar").and_then(|a| a.as_array())
         && let [Some(thumb), Some(hover)] = [0, 1].map(|i| b.get(i).and_then(Value::as_str).and_then(parse_color))
     {
         s = s.table_scroll_bar(thumb, hover);
     }
-    // How columns narrow when they don't all fit on one line: `"widestFirst"` keeps short columns
-    // whole and wraps the prose ones first; `"proportional"` (the default) narrows every column.
     match v.get("tableShrink").and_then(Value::as_str) {
         Some("widestFirst") => s = s.table_shrink(rune_kit::TableShrink::WidestFirst),
         Some("proportional") => s = s.table_shrink(rune_kit::TableShrink::Proportional),
@@ -339,9 +330,7 @@ fn style_for(v: Option<&Value>) -> MarkdownStyle {
 struct CodeFrameP {
     label: Option<crate::props::C>,
     label_size: Option<f32>,
-    /// The label row's height (22 by default).
     label_height: Option<f32>,
-    /// The label's inset from the row's start.
     label_inset: Option<f32>,
     label_family: Option<String>,
     label_gap: Option<f32>,
@@ -349,19 +338,13 @@ struct CodeFrameP {
     action_color: Option<crate::props::C>,
     action_hover: Option<crate::props::C>,
     actions_on_hover: Option<bool>,
-    /// Draw the block's frame here, the label row inside it (streamdown's layout).
     inside: Option<InsideP>,
-    /// `[top, right]`: the actions float at this inset from the frame's top right corner
-    /// instead of sitting in the label row.
     actions_at: Option<[f32; 2]>,
-    /// Painted behind the action row, which then takes `actionsPad` `[x, y]` and `actionsRadius`.
     actions_fill: Option<crate::props::C>,
     actions_pad: Option<[f32; 2]>,
     actions_radius: Option<f32>,
     gap: Option<f32>,
-    /// Square buttons of the icon's size plus this on each side, instead of 22 high with 4 each side.
     button_pad: Option<f32>,
-    /// One block's action shown with another icon, such as the check after a copy.
     swap: Option<SwapP>,
 }
 
@@ -380,9 +363,7 @@ struct InsideP {
     fill: Option<crate::props::C>,
     border: Option<crate::props::C>,
     radius: Option<f32>,
-    /// `[x, top, bottom]` around the label row and code.
     pad: Option<[f32; 3]>,
-    /// Right padding when it differs from 6.
     pad_right: Option<f32>,
 }
 
@@ -403,9 +384,7 @@ struct TableFrameP {
     action_color: Option<crate::props::C>,
     action_hover: Option<crate::props::C>,
     actions_on_hover: Option<bool>,
-    /// `[top, right]` from the table's top right corner.
     actions_at: Option<[f32; 2]>,
-    /// Painted behind the action row so it covers the header text it floats over.
     actions_fill: Option<crate::props::C>,
     gap: Option<f32>,
     button_pad: Option<f32>,
@@ -415,8 +394,6 @@ fn label(t: &str, size: f32, color: rune::Color, family: Option<&str>) -> El {
     crate::text::build(&Props { content: Some(t.to_owned()), size: Some(size), color: Some(crate::props::C(color)), family: family.map(str::to_owned), ..Default::default() })
 }
 
-/// `mdStyle.codeFrame`: a language label row above each code block and actions at its top
-/// right (shown on hover unless `actionsOnHover: false`); pressing one fires `codeAction`.
 fn code_frame(n: u32, md: Markdown, v: &Value, menu: bool) -> Markdown {
     let h = json_digest(v, false);
     let f = CODE_FRAMES.with(|m| {
@@ -499,7 +476,6 @@ fn code_frame(n: u32, md: Markdown, v: &Value, menu: bool) -> Markdown {
             }
         }
         let mut frame = frame.child(head).child(card);
-        // A right-click on the block (outside a link) opens its own menu (Copy code), not the menus around the Markdown.
         if menu {
             let (index, language, source): (usize, Option<std::rc::Rc<str>>, std::rc::Rc<str>) = (c.index, c.language.map(std::rc::Rc::from), std::rc::Rc::from(c.source));
             frame = frame.on_secondary_press(move |_s: &mut crate::windows::Win, at: rune::PointerPress, tx: &mut rune::Tx| {
@@ -513,9 +489,6 @@ fn code_frame(n: u32, md: Markdown, v: &Value, menu: bool) -> Markdown {
     })
 }
 
-/// `mdStyle.tableFrame`: actions floating at each table's top right (shown on hover unless
-/// `actionsOnHover: false`); pressing one fires `tableAction` with the table's cells and the
-/// button's window rect.
 fn table_frame(n: u32, md: Markdown, v: &Value) -> Markdown {
     let h = json_digest(v, false);
     let f = TABLE_FRAMES.with(|m| {

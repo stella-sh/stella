@@ -1,8 +1,3 @@
-//! Windows are `<window>` root children. The first one (or the one with `kind="main"`) shows in
-//! the window the engine opened at launch; every other one opens with `rune::open_window` and
-//! closes when its element unmounts. All windows share the mirrored tree; whichever window's
-//! poll runs first drains the bridge and wakes the windows whose subtree changed.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -21,14 +16,10 @@ pub struct Win {
     pub node: u32,
     pub main: bool,
     pub inputs: HashMap<u32, InputState>,
-    /// Set by the `bg` command; wins over the `<window>`'s own `bg`.
     pub bg: Option<rune::Color>,
 }
 
-/// Every live window's waker keyed by window node (0 for the launch main window), for work that
-/// lands off the UI thread (images, tray, notifications). Secondary window entries are removed on close.
 pub static WAKERS: Mutex<Vec<(u32, Waker)>> = Mutex::new(Vec::new());
-/// Events produced off the UI thread, written by the next poll.
 pub static OUTBOX: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
 
 pub fn wake_all() {
@@ -45,7 +36,6 @@ fn wake_one() {
     }
 }
 
-/// Queues an event from any thread and wakes a window to write it.
 pub fn send_any_thread(v: serde_json::Value) {
     OUTBOX.lock().unwrap_or_else(|e| e.into_inner()).push(v);
     wake_one();
@@ -127,7 +117,6 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
     };
     note_state(node, dark, reduced, maximized, full, accent, a11y);
     settle_rect(node, cx);
-    // As in CSS, a change lands at once unless its element asks for motion (`motion`, `layout`).
     let root = root.motion(rune::Spring::NONE);
     root.on_window_focus(move |s: &mut Win, focused: bool, _tx: &mut Tx| {
         if s.node != 0 {
@@ -139,7 +128,6 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
         if s.node == 0 {
             return;
         }
-        // The root lays out in the zoomed view's points; the window's size is in its own.
         let (w, h, changed) = engine::with(|e| {
             let k = e.tree.get(s.node).and_then(|n| n.props.zoom).unwrap_or(1.0);
             let (w, h) = (r[2] * k, r[3] * k);
@@ -161,9 +149,7 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
 thread_local! {
     static SEEN: std::cell::RefCell<HashMap<u32, (bool, bool, bool)>> = std::cell::RefCell::new(HashMap::new());
     static MINIMIZED: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
-    /// Minimizes waiting for the window's show (`park_minimize`).
     static MINIMIZE_ON_SHOW: std::cell::RefCell<HashMap<u32, ParkedMinimize>> = std::cell::RefCell::new(HashMap::new());
-    /// When each window's show was last applied (`apply_window_props`).
     static SHOWN_AT: std::cell::RefCell<HashMap<u32, std::time::Instant>> = std::cell::RefCell::new(HashMap::new());
     static CHORD_CACHE: std::cell::RefCell<HashMap<u32, (Vec<String>, crate::keys::Chords)>> = std::cell::RefCell::new(HashMap::new());
     #[cfg(all(feature = "webview", target_os = "windows"))]
@@ -175,7 +161,6 @@ thread_local! {
     static A11Y: std::cell::Cell<A11y> = const { std::cell::Cell::new(A11y { reduce_transparency: false, increase_contrast: false, forced_colors: false }) };
 }
 
-/// The system's display accessibility settings that change how the UI draws its materials.
 #[derive(Clone, Copy, PartialEq)]
 struct A11y {
     reduce_transparency: bool,
@@ -187,7 +172,6 @@ pub fn system_dark() -> Option<bool> {
     SYSTEM_DARK.with(|d| d.get())
 }
 
-/// What `appearance.get` answers and `appearance` events carry.
 pub fn appearance() -> serde_json::Value {
     let accent = ACCENT.with(|a| a.borrow().clone());
     let reduced = SYSTEM_REDUCED_MOTION.with(|r| r.get()).unwrap_or(false);
@@ -202,8 +186,6 @@ pub fn appearance() -> serde_json::Value {
     })
 }
 
-/// `reduced`: the system's own reduced-motion preference (Windows' Animation effects, macOS's
-/// Reduce motion), before Stella's setting applies (`motion.rs`).
 fn note_state(node: u32, dark: bool, reduced: bool, maximized: bool, full: bool, accent: rune::Color, a11y: A11y) {
     let accent_changed = if ACCENT_COLOR.with(|c| c.get()) != Some(accent) {
         ACCENT_COLOR.with(|c| c.set(Some(accent)));
@@ -308,8 +290,6 @@ fn intern_title(s: &str) -> (&'static str, bool) {
         pool.push(leaked);
         return (leaked, true);
     }
-    // Pool full: open with static fallback and let `apply_window_props` apply the owned title
-    // via `tx.set_title` on the first turn without leaking unbounded memory.
     ("Stella", false)
 }
 
@@ -344,49 +324,28 @@ fn size_of(p: &Props) -> (f32, f32) {
     (w, h)
 }
 
-/// Whether the host's tree has a main window yet.
 pub static MAIN_BOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Whether the TS host has sent anything yet (set by the bridge reader): it is up and building its first content.
 pub static HOST_SPOKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// The main window opened hidden and waits for the host's first content to come on screen
-/// (`hidden_until_content`); cleared by the show that opens it.
 pub static OPENS_ON_CONTENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// A macOS run nobody sees (`RUNE_UNSEEN`: a test or draft copy, scripts/session.ts). Rune keeps its windows at
-/// alpha zero on the floating level of every Space so they keep presenting, which is only safe while they ignore
-/// the mouse: every window of it is click-through, whatever its props say (`takes_no_clicks`). Shots, element
-/// reads and input reach it through the control port, never the person's pointer.
 pub fn unseen_run() -> bool {
     static UNSEEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *UNSEEN.get_or_init(|| cfg!(target_os = "macos") && std::env::var_os("RUNE_UNSEEN").is_some_and(|v| !v.is_empty() && v != "0"))
 }
 
-/// Whether the window takes no clicks: asked for, a background window, or any window of an unseen run. An unseen
-/// run's main window once took them: binding the host's main `<window>` found nothing applied and set
-/// `click_through: false`, which put back the hit-testing `RUNE_UNSEEN` had taken away, and an invisible
-/// window floating over the person's own swallowed every click in its frame.
 fn takes_no_clicks(p: &Props) -> bool {
     p.click_through || is_background(p) || unseen_run()
 }
 
-/// A tool's launch (`RUNE_OPEN_INACTIVE`, `RUNE_UNSEEN`), or an update's relaunch of a Stella that
-/// wasn't in front (`quiet_relaunch`), leaves the user's focus where it is.
 pub fn opens_inactive() -> bool {
     std::env::var_os("RUNE_OPEN_INACTIVE").is_some() || std::env::var_os("RUNE_UNSEEN").is_some() || quiet_relaunch().is_some()
 }
 
-/// The main window has had its first show of a quiet relaunch (`apply_window_props`).
 static QUIET_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The update relaunch record's copy in the app folder (main/services/app-source/update-transition.ts).
 const QUIET_RELAUNCH_RECORD: &str = ".cache/update-relaunch-quiet.json";
-/// How old a record may be and still be this start's.
 const QUIET_RELAUNCH_MAX_AGE_MS: u64 = 60_000;
 
-/// How an update relaunching Stella left its window when it wasn't in front ("minimized", "behind"
-/// or "hidden"): the outgoing version records it in the app folder, and this start takes it. The
-/// host presents the window that way, but the engine opens the main window by itself a second in
-/// when the host is slow, which took the focus (and showed a minimized or hidden Stella) first.
 pub fn quiet_relaunch() -> Option<&'static str> {
     static QUIET: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
     *QUIET.get_or_init(|| {
@@ -425,9 +384,6 @@ pub fn options(p: &Props) -> WindowOptions {
     }
 }
 
-/// A window that is on screen for the system (so a webview inside runs as a visible page)
-/// but shows nothing, takes no clicks or focus, and stays out of the Dock, task switchers,
-/// screen captures and the accessibility tree.
 fn is_background(p: &Props) -> bool {
     p.kind.as_deref() == Some("background")
 }
@@ -448,13 +404,10 @@ pub fn unseen(p: &Props) -> bool {
     cfg!(any(target_os = "macos", target_os = "linux")) && is_background(p) && p.isolated
 }
 
-/// Whether the window's views run without its surface: it never opens, or (Linux) its surface
-/// is never on screen, where a view's subsurface would never be shown or paced either.
 pub fn surfaceless(p: &Props) -> bool {
     !opens(p) || (cfg!(target_os = "linux") && unseen(p))
 }
 
-/// Where the window goes: an unseen one ignores its position.
 fn placed(p: &Props) -> Option<[i32; 2]> {
     p.position.filter(|_| !unseen(p))
 }
@@ -501,51 +454,33 @@ pub fn decorate_main(app: rune::App<Win>, p: &Props) -> rune::App<Win> {
     }
 }
 
-/// On Windows Stella's windows are frameless in Electron (`frame: false`) and draw their own
-/// window controls, so the band keeps its drag, snap and resize edges but shows no caption buttons.
-/// Passing `titlebarControls: false` also hides macOS traffic lights when the app draws its own control.
 fn titlebar(height: f32, controls: Option<bool>) -> rune::Titlebar {
     rune::Titlebar::new(height).controls(controls.unwrap_or(!cfg!(windows)))
 }
 
-/// How long a minimize parked before the show it waits for is applied keeps waiting for it.
 const MINIMIZE_BEFORE_SHOW_MAX: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long after the show is applied a parked minimize waits for the window's first frame.
 const MINIMIZE_AFTER_SHOW_MAX: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// A minimize parked for the window's show (`park_minimize`): when it was asked, and when the show
-/// it waits for was applied.
 #[derive(Clone, Copy)]
 struct ParkedMinimize {
     at: std::time::Instant,
     shown_at: Option<std::time::Instant>,
 }
 
-/// Whether a minimize of this window waits for a show on its way: the window isn't shown in the
-/// tree yet, or its show was applied a moment ago and isn't on screen yet. A shown window minimizes
-/// at once, covered or not.
 pub fn show_pending(node: u32, tx: &Tx) -> bool {
     let (shown, drawn) = engine::read(|e| {
         e.windows.get(&node).map(|w| (w.applied.visible == Some(true), w.handle.as_ref().is_some_and(|h| h.is_ready())))
     })
     .unwrap_or((false, false));
     if !shown {
-        // Hidden (a minimized one too: hiding it keeps it minimized, and its show restores it).
         return !tx.window_visible();
     }
     if is_minimized(node) {
         return false;
     }
-    // A show applied a moment ago: until the window has drawn its first frame (it stays cloaked
-    // until then on Windows, and a minimize before it held the window for seconds) or is on screen.
     SHOWN_AT.with(|m| m.borrow().get(&node).is_some_and(|t| t.elapsed() < MINIMIZE_AFTER_SHOW_MAX)) && (!drawn || !tx.window_visible())
 }
 
-/// A minimize asked of a window whose show is still on its way (`window.minimize` right after the
-/// show, as Electron's `showInactive(); minimize()`), carried out once it is on screen. Rune ignores
-/// a hidden window's minimize, and the show reaches the window after it: it came up restored and
-/// in front (an update relaunching a minimized Stella on Windows). The show it waits for takes no
-/// focus, which would restore a minimized window.
 pub fn park_minimize(node: u32) {
     let shown_at = engine::read(|e| e.windows.get(&node).map(|w| w.applied.visible == Some(true)))
         .unwrap_or(false)
@@ -555,12 +490,10 @@ pub fn park_minimize(node: u32) {
     engine::wake(node);
 }
 
-/// The window commands that supersede a parked minimize asked before them.
 pub fn supersedes_minimize(cmd: &str) -> bool {
     matches!(cmd, "window.show" | "window.restore" | "window.focus" | "window.activate" | "window.hide" | "window.close")
 }
 
-/// Parks a minimize for the show being applied now; true.
 fn park_minimize_shown(node: u32) -> bool {
     let now = std::time::Instant::now();
     MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().insert(node, ParkedMinimize { at: now, shown_at: Some(now) }));
@@ -568,18 +501,14 @@ fn park_minimize_shown(node: u32) -> bool {
     true
 }
 
-/// A show, restore, focus, activate, hide or close asked after a parked minimize supersedes it.
 pub fn cancel_minimize(node: u32) {
     MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().remove(&node));
 }
 
-/// Whether the window is minimized, as its last `minimize` / `restore` event said.
 pub fn is_minimized(node: u32) -> bool {
     MINIMIZED.with(|m| m.borrow().get(&node).copied().unwrap_or(false))
 }
 
-/// Whether a minimize is parked for the show being applied now (one parked too long ago is dropped);
-/// marks the show applied.
 fn minimize_on_this_show(node: u32) -> bool {
     MINIMIZE_ON_SHOW.with(|m| {
         let mut m = m.borrow_mut();
@@ -597,10 +526,6 @@ fn minimize_on_this_show(node: u32) -> bool {
     })
 }
 
-/// Carries out a parked minimize once its show is applied and the window has drawn its first frame
-/// (rune keeps a new window cloaked until then on Windows, and a minimize before it held the window
-/// for seconds and left it restored), once, so it minimizes before it comes on screen restored. Carried out anyway once `MINIMIZE_AFTER_SHOW_MAX`
-/// has passed since the show.
 fn minimize_when_shown(node: u32, tx: &mut Tx) {
     let Some(p) = MINIMIZE_ON_SHOW.with(|m| m.borrow().get(&node).copied()) else { return };
     let Some(shown_at) = p.shown_at else {
@@ -626,17 +551,12 @@ fn minimize_when_shown(node: u32, tx: &mut Tx) {
     }
     tx.wake_after(std::time::Duration::from_millis(16));
 }
-/// Electron's `minimize` and `restore` events, for a minimize or restore the window's own
-/// controls, the taskbar, a shortcut or the host made, each sent once per change.
 fn note_minimized(node: u32, minimized: bool) {
     if MINIMIZED.with(|m| m.borrow_mut().insert(node, minimized)).unwrap_or(false) != minimized {
         window_event(node, if minimized { "minimize" } else { "restore" }, json!({}));
     }
 }
 
-/// A window coming on screen is not minimized. One going off screen is when its placement says so
-/// by then; the placement it reports as it changes (`placement`) says it when that comes later,
-/// and on Wayland, which reports none, this is all there is.
 fn visibility(s: &mut Win, shown: bool, _tx: &mut Tx) {
     let minimized = !shown && engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()).and_then(|h| h.placement())).is_some_and(|p| p.minimized);
     if shown || minimized {
@@ -644,15 +564,11 @@ fn visibility(s: &mut Win, shown: bool, _tx: &mut Tx) {
     }
 }
 
-/// The window's placement as it enters or leaves minimized (also moves and resizes): a minimize the
-/// visibility change came before was missed there, and the host went on thinking the window was on
-/// screen, or minimized after it was restored (Windows), which `isUserAway` reads.
 fn placement(s: &mut Win, p: rune::WindowPlacement, _tx: &mut Tx) -> bool {
     note_minimized(s.node, p.minimized);
     false
 }
 
-/// Electron's `move` event, with the bounds `getBounds` answers after it.
 fn moved(node: Option<u32>, h: &rune::WindowHandle) {
     let Some(node) = engine::read(|e| node.map(|n| e.window_now(n)).or(e.main_node)) else { return };
     // A minimized window sits off screen at -32000 on Windows; Electron reports no move there.
@@ -663,27 +579,16 @@ fn moved(node: Option<u32>, h: &rune::WindowHandle) {
     window_event(node, "move", json!({ "bounds": bounds }));
 }
 
-/// Electron's full window size (`full-window.js` `FULL_SHELL_DEFAULT_SIZE`), the main window's
-/// size when nothing overrides it.
 pub const FULL_WINDOW: (f32, f32) = (1400.0, 940.0);
 
-/// How the main window opens when no place is given: where Electron opens Stella's full window,
-/// so the host's first `<window>` props, which full-window.js computed the same way from the
-/// `screen` the engine reports, neither resize nor move it.
 #[derive(Clone, Copy)]
 pub struct MainOpen {
-    /// The content size asked for: Electron's default, or `STELLA_RUNE_W`/`H`.
     pub size: (f32, f32),
-    /// Fit the size into the work area as Electron does its default (not an override).
     pub fit: bool,
     pub min: (f32, f32),
 }
 
 impl MainOpen {
-    /// The frame's outer top-left and the content size in points for the primary display's
-    /// work area `work` (`[x, y, w, h]` points, as `screen.getPrimaryDisplay().workArea` gives
-    /// it): full-window.js's `resolveFullWindowInitialBounds` on Windows and Linux.
-    /// The origin is the outer top-left, as `BrowserWindow`'s `x`/`y` and `setBounds` take it.
     pub fn bounds(&self, work: [f64; 4]) -> ([f64; 2], (f32, f32)) {
         let fit = |want: f32, room: f64, min: f32| if self.fit { f64::from(want).min(room).max(f64::from(min)) } else { f64::from(want) };
         let (w, h) = (fit(self.size.0, work[2], self.min.0), fit(self.size.1, work[3], self.min.1));
@@ -693,8 +598,6 @@ impl MainOpen {
     }
 }
 
-/// The primary display's work area in points as `screen` reports it (commands.rs `displays`),
-/// and its scale, read before any window exists so the main window is made where it belongs.
 #[cfg(windows)]
 pub fn primary_work_area() -> Option<([f64; 4], f64)> {
     use windows::Win32::Foundation::POINT;
@@ -723,21 +626,14 @@ pub fn primary_work_area() -> Option<([f64; 4], f64)> {
     }
 }
 
-/// The main window's minimum content size when its props give none (Electron's full window).
 pub const MAIN_MIN_SIZE: (f32, f32) = (480.0, 600.0);
 
-/// The content size and limits the main window opened with, which the host's first `<window>`
-/// props for it then find already applied.
 static MAIN_OPENED: Mutex<Option<((f32, f32), crate::engine::SizeLimits)>> = Mutex::new(None);
 
-/// Records the size and limits the main window opens with (`p`, its minimum `min`).
 pub fn main_opened(p: &Props, min: (f32, f32)) {
     *MAIN_OPENED.lock().unwrap_or_else(|e| e.into_inner()) = Some((size_of(p), (Some([min.0, min.1]), p.max_size)));
 }
 
-/// Places the main window as Electron opens its full window, now that `rune::displays` can say
-/// where the primary work area is (Linux, which can't ask before a window exists). macOS centres
-/// it as AppKit's `center` does, as Electron does there (full-window.js gives it no place).
 pub fn place_main(h: &rune::WindowHandle, open: MainOpen) {
     if cfg!(target_os = "macos") {
         h.center();
@@ -758,8 +654,6 @@ pub fn place_main(h: &rune::WindowHandle, open: MainOpen) {
     }
 }
 
-/// The default band's height on a main window whose tree asks for no titlebar: its content
-/// stays below the band and moves the window by it, as under a native title bar.
 fn default_band(s: &Win, cx: &Cx<Win>) -> Option<f32> {
     if !s.main || engine::read(|e| e.tree.get(s.node).filter(|_| s.node != 0).and_then(|n| n.props.titlebar)).is_some() {
         return None;
@@ -767,10 +661,8 @@ fn default_band(s: &Win, cx: &Cx<Win>) -> Option<f32> {
     Some(cx.chrome_insets().height).filter(|h| *h > 0.0)
 }
 
-/// `node` is None for the main window, whose node the tree names later.
 pub fn decorate(app: rune::App<Win>, p: &Props, node: Option<u32>) -> rune::App<Win> {
     let mut app = app.on_close_request(close_request).on_visibility(visibility).on_placement(placement).on_moved(move |h| moved(node, h)).compositor(crate::fx::Comp::new(node));
-    // Text fields' own menus (Cut, Copy, Paste, Select all, spelling): the host draws them on Linux, in every window.
     #[cfg(target_os = "linux")]
     {
         app = app.on_field_menu(crate::commands::field_menu);
@@ -805,8 +697,6 @@ fn open(node: u32, p: &Props) {
     });
 }
 
-/// The `<window>` props a native window keeps from its open, with the window's `id`; `None` for
-/// a window without an `id`, which is never taken over.
 fn baked(p: &Props) -> Option<String> {
     let id = p.id.as_deref()?;
     Some(format!("{id}|{:?}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}", p.kind, p.transparent, p.frameless, p.content_protection, p.visible == Some(false), p.titlebar, p.titlebar_controls, p.traffic_lights))
@@ -829,11 +719,6 @@ fn applied_at_open(p: &Props) -> Applied {
     }
 }
 
-/// Root children that appeared or left in this batch: bind the main window, open or close others.
-/// A `<window>` that replaces one with the same `id` and open-time props in the same batch (a
-/// remount, as a hot swap does), or a main window replacing the main window, takes over its native
-/// window and its webviews, so the window is never unmapped and mapped again and its pages keep
-/// running.
 fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
     let mut freed: Vec<(u32, engine::WinSlot)> = Vec::new();
     for node in removed {
@@ -857,8 +742,6 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             let main = e.main_node.is_none() && matches!(p.kind.as_deref(), None | Some("main"));
             (p, main)
         });
-        // The host's main window while the last frame holds the native window: it takes it over
-        // once its interface is live (`last_frame::due`).
         if crate::last_frame::hold_live(node, props.id.as_deref(), matches!(props.kind.as_deref(), None | Some("main"))) {
             continue;
         }
@@ -869,7 +752,6 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             slot.dirty = true;
             slot.committed = false;
             slot.size = None;
-            // The host's commands for its main window ran in the last frame's slot: they stay.
             let dropped_cmds = if crate::last_frame::is_ours(old) { Vec::new() } else { std::mem::take(&mut slot.cmds) };
             let (focused, waker) = (slot.focused, slot.waker.clone());
             engine::with(|e| {
@@ -915,14 +797,10 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
                 slot.waker = waker;
                 slot.is_main = true;
                 slot.dirty = true;
-                // What the window opened with is applied already: props that ask for the same
-                // (full-window.js's, by default) neither resize it nor reset its limits.
                 let opened = *MAIN_OPENED.lock().unwrap_or_else(|x| x.into_inner());
                 slot.applied = Applied { dark: Some(None), size: opened.map(|o| o.0), size_limits: opened.map(|o| o.1), ..Applied::default() };
                 slot.swap_view = swap_view;
             });
-            // The last frame's focused field takes the keyboard as the window opens, so what is
-            // typed before the host's interface takes over goes into it (`last_frame::replay`).
             if crate::last_frame::is_ours(node) {
                 let field = engine::read(|e| {
                     e.tree.nodes.iter().find(|(n, x)| crate::last_frame::is_ours(**n) && x.kind == crate::props::Kind::Input && x.props.auto_focus && e.tree.window_of(**n) == Some(node)).map(|(n, _)| *n)
@@ -959,32 +837,20 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
 }
 
 thread_local! {
-    /// Bridge batches held back until a swap's before is kept (`swapfx::hold_commit`).
     static HELD: std::cell::Cell<Vec<Msg>> = const { std::cell::Cell::new(Vec::new()) };
-    /// The host's end of the bridge has closed (`drain`).
     static BRIDGE_CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// How long after a hot swap lands its follow-up commits (layout-driven reveals) skip motion.
 const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
 
-/// How long after the window's size last changed the host's commits lay out as the resize does
-/// (`Tx::follows_resize`): what the UI sizes from measured layout or the window's width (the
-/// composer, the top bar, breakpoints) answers a step a bridge round trip or two later, and
-/// springing it there would trail the window's edge. Longer than a slow chain of answers, shorter
-/// than a person going from the edge to a control.
 pub const RESIZE_ECHO: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// Drains the bridge: applies ops, runs global commands, queues window commands, and wakes the
-/// windows it dirtied. A host that went away without asking to quit ends the engine with its exit
-/// status, once whatever it sent before going is applied (its last frame may be a quit).
 fn drain(polling: u32) {
     if drain_bridge(polling) {
         crate::commands::host_gone();
     }
 }
 
-/// `drain`'s work; true when this call is the one that found the host's end of the bridge closed.
 fn drain_bridge(polling: u32) -> bool {
     let mut batches = Vec::new();
     let disconnected = engine::with(|e| {
@@ -997,7 +863,6 @@ fn drain_bridge(polling: u32) -> bool {
             }
         }
     });
-    // Once: a failed write to the host (`engine::send`) may have set ts_dead first.
     let host_left = disconnected && !BRIDGE_CLOSED.replace(true);
     if host_left {
         engine::with(|e| e.ts_dead = true);
@@ -1015,7 +880,6 @@ fn drain_bridge(polling: u32) -> bool {
     let mut queue = held.into_iter();
     while let Some(Msg::Batch(ops, received_at)) = queue.next() {
         if crate::swapfx::hold_commit() && ops.iter().any(|op| matches!(op, Op::Commit { kind: 1, .. })) {
-            // The swap's before is kept on the next frame; the swap lands after it.
             HELD.set(std::iter::once(Msg::Batch(ops, received_at)).chain(queue).collect());
             std::thread::spawn(|| {
                 std::thread::sleep(crate::swapfx::WANT_MAX);
@@ -1074,9 +938,6 @@ fn drain_bridge(polling: u32) -> bool {
         }
         crate::trim::schedule();
     }
-    // The host's interface is live and its main window asked to be shown: it takes the native
-    // window over from the last frame as a hot swap's remount does, with what was typed, the
-    // focused field and scroll positions carried across.
     let handed = engine::with(|e| {
         let (shown, live) = crate::last_frame::due(e)?;
         crate::swap_view::remember_in(e, Some(shown));
@@ -1128,8 +989,6 @@ fn drain_bridge(polling: u32) -> bool {
     host_left
 }
 
-/// Marks the windows holding changed nodes dirty and wakes them, except `polling`, which reads
-/// its own dirty flag in the same poll.
 fn wake_dirty(polling: u32) {
     let dirty: Vec<u32> = engine::with(|e| {
         let d: Vec<u32> = e.tree.dirty.drain().collect();
@@ -1148,12 +1007,10 @@ fn wake_dirty(polling: u32) {
     }
 }
 
-/// The main window's last frame (`last_frame::load`), applied as the bridge's first batch.
 pub fn preload(ops: Vec<Op>) {
     HELD.set(vec![Msg::Batch(ops, crate::metrics::epoch_ms())]);
 }
 
-/// Applies what waits on the bridge now, on the UI thread with no window polling.
 pub fn drain_now() {
     flush_outbox();
     drain(0);
@@ -1176,21 +1033,12 @@ fn flush_outbox() {
     }
 }
 
-/// Whether `node` is the main window and has no native window yet: a Wayland main window held
-/// hidden for the host's first content (`hidden_until_content`) until the host shows it.
 pub fn main_unopened(node: u32) -> bool {
     engine::read(|e| e.main_node == Some(node) && e.main_handle.is_none())
 }
 
-/// Whether the held main window's native window was asked for (`open_held_main`, the fallback open).
 pub static MAIN_OPEN_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// A main window held hidden for the host's first content (`hidden_until_content`) has no window
-/// on Wayland until it shows, so no handle to show: the host's show opens it through the app, which
-/// makes the window and its surface and draws the content already there. Asked once, whatever
-/// consumed the launch's first-open claim (a quiet relaunch's fallback): the window still opens
-/// when the host later shows it. The launch's own open takes the focus as a visible window would,
-/// unless the host shows it inactive.
 #[cfg(target_os = "linux")]
 fn open_held_main(node: u32) {
     let Some(inactive) = engine::read(|e| {
@@ -1207,7 +1055,6 @@ fn open_held_main(node: u32) {
     if launch && !inactive && !opens_inactive() { app.open() } else { app.show() }
 }
 
-/// Applies window props that can change after opening.
 fn apply_window_props(node: u32, tx: &mut Tx) {
     #[cfg(target_os = "linux")]
     open_held_main(node);
@@ -1266,21 +1113,16 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
                 && engine::read(|e| e.main_node == Some(node))
                 && OPENS_ON_CONTENT.swap(false, std::sync::atomic::Ordering::AcqRel);
             let minimizing = visible == Some(true) && minimize_on_this_show(node);
-            // The main window's first show in a quiet relaunch (after the open above or the one a
-            // second in) leaves the focus where it is.
             let quiet = visible == Some(true)
                 && quiet_relaunch().is_some()
                 && engine::read(|e| e.main_node == Some(node))
                 && !QUIET_SHOWN.swap(true, std::sync::atomic::Ordering::AcqRel);
-            // A relaunch of a minimized Stella minimizes the main window as it first draws, before
-            // the host presents it (the launch screen came on screen restored until then).
             let minimizing = minimizing || (quiet && quiet_relaunch() == Some("minimized") && park_minimize_shown(node));
             if visible == Some(true) {
                 SHOWN_AT.with(|m| m.borrow_mut().insert(node, std::time::Instant::now()));
             }
             let inactive = p.activate == Some(false);
             if opening && !opens_inactive() && !minimizing && !inactive {
-                // The launch's open, held for the first content: show and take the focus.
                 h.open();
             } else {
                 h.set_visible(visible == Some(true));
@@ -1318,8 +1160,6 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
         }
         let limits = Some((p.min_size, p.max_size));
         if limits != applied.size_limits && !is_background(&p) {
-            // `None` removes Rune's floor: the main window keeps the minimum it opened with
-            // instead, as its app's own minimum did before; other windows open with none.
             let main = engine::read(|e| e.main_node == Some(node));
             let min = p.min_size.map(|[w, ht]| (w, ht)).or_else(|| main.then_some(MAIN_MIN_SIZE));
             h.set_size_limits(min, p.max_size.map(|[w, ht]| (w, ht)));
@@ -1355,8 +1195,6 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
     }
 }
 
-/// macOS text as Electron's page draws it: Stella's CSS asks for `antialiased` (CoreText with
-/// smoothing off) unless the Native font smoothing setting is off.
 #[cfg(target_os = "macos")]
 pub fn font_smoothing(css: Option<&str>) -> rune::FontSmoothing {
     match css {
@@ -1365,8 +1203,6 @@ pub fn font_smoothing(css: Option<&str>) -> rune::FontSmoothing {
     }
 }
 
-/// Linux text as Chromium draws it at the window's scale (`desktop_fonts::smoothing`), chosen
-/// again when the window moves to an output with another scale.
 #[cfg(target_os = "linux")]
 fn smoothing_at_scale(node: u32, tx: &mut Tx) {
     let Some(k) = engine::read(|e| e.windows.get(&node).and_then(|w| w.handle.as_ref()?.scale())) else { return };
@@ -1522,8 +1358,6 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     });
     let mut changed = false;
     if let Some((dirty, cmds, first_commit, settling, resizing)) = taken {
-        // A minimize that came with the show it follows parks before the show is applied, so the
-        // show takes no focus; in order, as the commands run below park and cancel it again.
         for WinCmd::Req(_, v) in &cmds {
             match v.get("cmd").and_then(serde_json::Value::as_str) {
                 Some("window.minimize") if show_pending(node, tx) => park_minimize(node),
@@ -1595,9 +1429,6 @@ fn sync_webviews(node: u32) {
     for (id, p) in &views {
         crate::webview::sync(*id, p);
     }
-    // A hidden window lays nothing out, yet its pages run as in Electron's `show: false` windows
-    // (Turnstile solves there before the window ever shows): its views open at the window's size,
-    // and its first shown frame places them.
     let hidden = engine::read(|e| e.tree.get(node).filter(|n| surfaceless(&n.props)).map(|n| size_of(&n.props)));
     if let Some((w, h)) = hidden {
         for (id, _) in &views {
@@ -1606,7 +1437,6 @@ fn sync_webviews(node: u32) {
     }
 }
 
-/// Queues a command for the window showing `node` and wakes it.
 pub fn queue(window: u32, rid: Option<u64>, v: serde_json::Value) -> bool {
     let window = crate::last_frame::window_for(window);
     let ok = engine::with(|e| match e.windows.get_mut(&window) {
@@ -1623,7 +1453,6 @@ pub fn queue(window: u32, rid: Option<u64>, v: serde_json::Value) -> bool {
 }
 
 thread_local! {
-    /// The text selected in each window, by the selectable element or group holding it.
     static SELECTIONS: std::cell::RefCell<HashMap<u32, HashMap<u32, String>>> = std::cell::RefCell::new(HashMap::new());
 }
 
@@ -1633,8 +1462,6 @@ struct Settle {
     pending: bool,
     rect: Option<[f32; 4]>,
     rects: Vec<[f32; 4]>,
-    /// For Look Up: the font of the text the selection starts in, and how far below its first
-    /// line box's top the line's baseline sits.
     font: Option<rune::ResolvedTextStyle>,
     baseline: Option<f32>,
 }
@@ -1643,8 +1470,6 @@ thread_local! {
     static SETTLES: std::cell::RefCell<HashMap<u32, Settle>> = std::cell::RefCell::new(HashMap::new());
 }
 
-/// Tracks a window's selection between a press making it and its release, and reports the
-/// settled selection with its box from the next view run, or that it cleared.
 pub fn note_selection_change(window: u32, element: u32, change: &rune::SelectionChange, tx: &mut Tx) {
     note_selection(window, element, change.selection().map(|t| t.text().to_owned()));
     let any = selected_text(window).is_some();
@@ -1709,12 +1534,10 @@ fn rect_json(r: [f32; 4]) -> serde_json::Value {
     json!({ "x": r[0], "y": r[1], "w": r[2], "h": r[3] })
 }
 
-/// The union of `window`'s settled selection line boxes, in window points as scrolled.
 pub fn selection_rect(window: u32) -> Option<serde_json::Value> {
     SETTLES.with(|m| m.borrow().get(&window).and_then(|s| s.rect)).map(rect_json)
 }
 
-/// `window`'s settled selection for Look Up.
 pub fn look_up_target(window: u32) -> Option<crate::look_up::Target> {
     let text = selected_text(window)?;
     SETTLES.with(|m| m.borrow().get(&window).and_then(|s| crate::look_up::Target::new(text, s.font.clone()?, s.baseline?, s.rects.clone())))
@@ -1741,7 +1564,6 @@ pub fn forget_selection(element: u32) {
     }));
 }
 
-/// The selected text in `window`, as copying takes it.
 pub fn selected_text(window: u32) -> Option<String> {
     SELECTIONS.with(|m| m.borrow().get(&window).and_then(|w| w.values().max_by_key(|t| t.len()).cloned()))
 }
@@ -1751,42 +1573,30 @@ pub fn first_window() -> Option<u32> {
 }
 
 
-/// The phone keyboard's live overlap (props `keyboard`): desktops have none.
 pub fn keyboard_live() -> f32 {
     0.0
 }
 
-/// Limits an effect slot's backdrop copy to its rect grown by `pt` points: a lens reads only
-/// its neighbourhood, and a whole-window copy per glass element is most of a frame's GPU work.
 pub fn backdrop_reach(e: rune::El, pt: f32) -> rune::El {
     e.effect_backdrop_reach(pt)
 }
 
-/// What the compositor's effect slots read below them this frame (`Renderer::set_backdrop_reads`):
-/// a glass group's lead copies around the whole union it draws and the members it draws none,
-/// so the group's glass shares one split with the bars'.
 pub fn backdrop_reads(ui: &mut rune::render::Renderer, reads: impl IntoIterator<Item = (u32, Option<[f32; 4]>)>) {
     ui.set_backdrop_reads(reads);
 }
 
-/// A finger's long-press time on this element: touch holds keep Rune's own on desktops.
 pub fn touch_hold_after(e: rune::El, _secs: f32) -> rune::El {
     e
 }
 
-/// An element riding the phone's keyboard: nothing to follow on desktops.
 pub fn note_keyboard_rider(_id: u32) {}
 
-/// The phone's drawer stage (props `stage`): desktops have none, so it stays shut.
 pub fn stage_live() -> (f32, f32) {
     (0.0, 1.0)
 }
 
-/// An element riding the phone's drawer stage: nothing to follow on desktops.
 pub fn note_stage_rider(_id: u32) {}
 
-/// A swipe driving the phone's drawer stage open: desktops have no stage.
 pub fn stage_open_drag(_phase: rune::Phase, _dx: f32, _sign: f32, _cancelled: bool) {}
 
-/// A drag driving the phone's drawer stage shut: desktops have no stage.
 pub fn stage_close_drag(_phase: rune::Phase, _dx: f32, _dy: f32, _cancelled: bool) {}

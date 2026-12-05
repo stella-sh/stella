@@ -1,24 +1,4 @@
 #!/bin/bash
-# Builds Stella's Linux engine or launcher inside Ubuntu 22.04 (the Dockerfile beside this), so
-# they link Ubuntu 22.04's glibc (2.35) and libraries and start on 22.04, Debian 12 (most
-# Chromebooks' Linux) and every newer distro. A binary built on the host links the host's glibc
-# instead: built on Ubuntu 24.04 the launcher needed glibc 2.38, so neither Debian 12 nor Ubuntu
-# 22.04 could install or start Stella.
-#
-#   packages/desktop-rune/engine/linux-build/build.sh engine [dist|release] [<target triple>]
-#       -> $ENGINE_TARGET_DIR[/<target triple>]/<profile>/stella-engine
-#   packages/desktop-rune/engine/linux-build/build.sh launcher
-#       -> launcher/linux/build/stella-launcher (reads launcher/linux/build.sh's STELLA_* variables)
-#
-# It lives in the engine folder so the build environment is part of the engine key
-# (scripts/engine-version.mjs): an engine built on another base is a new engine version.
-# Builds for the machine's own architecture (x64 or arm64) with Docker or Podman. Cargo's
-# registry and git checkouts, the toolchain (rustup) and, unless ENGINE_TARGET_DIR says otherwise,
-# the target dir live under STELLA_COMPAT_CACHE (default ~/.cache/stella-linux-compat/<arch>), never
-# a target the host also builds into: build scripts compiled against a newer glibc can't run in the
-# container. Dependencies are fetched on the host first (HOST_CARGO, default cargo; that's where
-# the private Rune repo's credentials are), then the container builds offline.
-# Afterwards it checks the binary needs no glibc newer than ./glibc-floor.
 set -euo pipefail
 
 what="${1:-}"
@@ -38,16 +18,12 @@ if [ -z "$runtime" ]; then
   fi
 fi
 case "$(uname -m)" in x86_64) arch=x64 ;; aarch64 | arm64) arch=arm64 ;; *) echo "unsupported machine: $(uname -m)" >&2; exit 1 ;; esac
-# LINUX_BUILD_ARCH=arm64 on an x64 machine (or x64 on arm64) builds in an emulated container
-# (binfmt/QEMU): far slower, the same result as a native build.
 platform=()
 if [ -n "${LINUX_BUILD_ARCH:-}" ] && [ "$LINUX_BUILD_ARCH" != "$arch" ]; then
   case "$LINUX_BUILD_ARCH" in x64) platform=(--platform linux/amd64) ;; arm64) platform=(--platform linux/arm64) ;; *) echo "bad LINUX_BUILD_ARCH: '$LINUX_BUILD_ARCH' (x64 or arm64)" >&2; exit 64 ;; esac
   arch="$LINUX_BUILD_ARCH"
 fi
 
-# The image is named after its Dockerfile, so a changed Dockerfile builds a new one and an
-# unchanged one is reused.
 image="stella-linux-compat:$(sha256sum "$here/Dockerfile" | cut -c1-12)-$arch"
 if ! "$runtime" image inspect "$image" >/dev/null 2>&1; then
   echo "[linux-build] building $image (Ubuntu 22.04)"
@@ -66,7 +42,6 @@ run() {
     -e HOME=/tmp/home -v "$repo:$repo$mount_opt" -w "$repo" "$@"
 }
 
-# The highest GLIBC_x.y a binary requires, weak references (optional symbols) left out.
 newest_glibc() {
   python3 -I - "$1" <<'PY'
 import re, subprocess, sys

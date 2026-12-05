@@ -1,7 +1,3 @@
-//! `<input>`: a native Rune text field whose `TextEdit` lives in the window state, so typing,
-//! selection, IME, spellcheck and undo never cross the bridge. TS hears the value afterwards and
-//! may control it with `value` (echoes of what the engine sent are recognised and ignored).
-
 use std::collections::VecDeque;
 
 use rune::{El, TextEdit, Tx, text_input};
@@ -16,7 +12,6 @@ use crate::{style, text};
 
 pub struct InputState {
     pub edit: TextEdit,
-    /// Values reported to TS that it may still echo back through `value`.
     pub sent: VecDeque<String>,
     pub last_prop: Option<String>,
 }
@@ -28,8 +23,6 @@ impl InputState {
         InputState { edit, sent: VecDeque::new(), last_prop: Some(value.to_owned()) }
     }
 
-    /// Applies a `value` prop: a TS echo of a value we sent changes nothing; anything else
-    /// replaces the text, caret at the end.
     pub fn control(&mut self, value: Option<&str>) {
         let Some(v) = value else { return };
         if self.last_prop.as_deref() == Some(v) {
@@ -45,7 +38,6 @@ impl InputState {
         }
     }
 
-    /// Replaces the text; `sel` is a UTF-16 range, else the caret goes to the end.
     pub fn set(&mut self, v: &str, sel: Option<(usize, usize)>) {
         self.edit.replace_text(v);
         match sel {
@@ -58,13 +50,11 @@ impl InputState {
         self.sent.clear();
     }
 
-    /// Pastes `text` over the selection as one undo step and returns the value to report.
     pub fn paste(&mut self, text: &str) -> String {
         self.edit.paste(text);
         self.report()
     }
 
-    /// Puts back text a hot swap took, reported as typed so the UI's echo of it changes nothing.
     pub fn restore(&mut self, v: &str) {
         self.set(v, None);
         self.report();
@@ -84,7 +74,6 @@ fn state(s: &mut Win, n: u32) -> &mut InputState {
     s.inputs.entry(n).or_insert_with(|| InputState::new(""))
 }
 
-/// A single-line field of fixed height centres its line, as a browser's does.
 fn centred(p: &Props) -> Option<Props> {
     let Some(crate::props::Size::Pt(h)) = p.h else { return None };
     if p.multiline || p.py.is_some() || p.pt.is_some() || p.pb.is_some() || p.pad.is_some() {
@@ -117,8 +106,6 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
     if p.listens("submit") {
         e = e.on_submit(move |s: &mut Win, tx: &mut Tx| {
             let v = state(s, n).edit.text.clone();
-            // A submit on the last frame's field is the host's to carry out once it takes over
-            // (`last_frame::replay`): the field empties as the host's own would.
             if crate::last_frame::is_ours(n) {
                 state(s, n).restore("");
                 crate::swap_view::typed(s.node, n, "");
@@ -246,7 +233,6 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
     handlers(e, n, p, true)
 }
 
-/// The props that belong on the field itself when its box (size, padding, paint) wraps it.
 fn text_only(p: &Props) -> Props {
     Props { id: p.id.clone(), keys: p.keys.clone(), keys_pass: p.keys_pass.clone(), modal: None, ..Default::default() }
 }

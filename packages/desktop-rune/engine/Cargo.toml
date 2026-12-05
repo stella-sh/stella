@@ -10,7 +10,6 @@ name = "stella-engine"
 path = "src/main.rs"
 
 [dependencies]
-# Decoding: audio playback on Linux and Windows (audio.rs), and media.analyze everywhere.
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
 rune = { git = "https://github.com/1missthesun/rune", rev = "f16b093acc412536b1479130445532ea71851401", features = ["tooling", "native-file-dialog"] }
 rune-kit = { git = "https://github.com/1missthesun/rune", rev = "f16b093acc412536b1479130445532ea71851401", features = ["markdown", "mermaid"] }
@@ -20,16 +19,11 @@ rune-light = { git = "https://github.com/1missthesun/rune", rev = "f16b093acc412
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Direct device link (Iroh): ../p2p, shared with the phone engine.
 stella-p2p = { path = "../p2p" }
-# "Hey Stella" (src/wake.rs): the wake word's two models, no dependencies.
 stella-wake = { path = "wake" }
-# Microphone input: dictation on Linux and Windows (mic.rs), the wake word everywhere (wake.rs).
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-# Stella Views: view programs run in PsychoScript live runs (src/views.rs). No GPU canvases here
-# (the default `widget-gpu` feature): views draw through Rune.
 psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "94c4502427c63fb30278656f9a3cdbba2467063d", default-features = false, features = ["locale"] }
 
 
@@ -93,13 +87,11 @@ zbus = { version = "5.19", default-features = false, features = ["async-io", "bl
 gtk = { version = "0.19", optional = true }
 webkit2gtk = { version = "3", optional = true, features = ["v2_40"] }
 wayland-client = { version = "0.31", optional = true }
-# The web host's display (`nest`): a validating proxy to the real compositor.
 wayland-server = { version = "0.31", optional = true }
 wayland-protocols = { version = "0.32", optional = true, features = ["client", "server", "unstable"] }
 
 [features]
 default = ["webview", "views-bytecode-cache"]
-# Views' disk cache of compiled runtimes and programs (PsychoScript program bytes, fork branch stella-views-bytecode-cache).
 views-bytecode-cache = []
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 

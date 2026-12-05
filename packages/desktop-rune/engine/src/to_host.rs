@@ -9,38 +9,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// An element's state report: only the newest of each one matters to the host.
 pub type Key = (u32, &'static str);
 
-/// The events `Key` names, which report state rather than something that happened.
 pub const SUPERSEDED: &[&str] = &["layout", "scroll", "size", "visibleRows", "lines"];
 
-/// Past this, the host is taken as gone rather than slow.
 const LIMIT: usize = 256 << 20;
 
-/// A host that read nothing for this long is reported on stderr.
 const STALL_LOG: Duration = Duration::from_millis(100);
 
 const STALL_LOG_EVERY: Duration = Duration::from_secs(5);
 
-/// How much one write takes from the queue.
 const BATCH: usize = 256 << 10;
 
-/// What a queued line costs beyond its bytes, so a stalled host's emptied entries count too.
 const ENTRY: usize = std::mem::size_of::<(Option<Key>, Vec<u8>)>();
 
 #[derive(Default)]
 struct Queue {
     lines: VecDeque<(Option<Key>, Vec<u8>)>,
-    /// The id of `lines[0]`; each line's id is its place in everything ever queued.
     front: u64,
     newest: HashMap<Key, u64>,
     bytes: usize,
     most: usize,
     superseded: u64,
     closed: bool,
-    /// The writer took a batch off `lines` and hasn't finished writing it: an empty queue isn't
-    /// delivered yet.
     writing: bool,
 }
 
@@ -127,8 +118,6 @@ pub fn start(mut w: Box<dyn Write + Send>) {
     }
 }
 
-/// Queues one line for the host, never waiting for it; `key` names a state report that a newer
-/// one of the same element replaces while unread. False once the host is gone.
 pub fn push(line: Vec<u8>, key: Option<Key>) -> bool {
     let Some(out) = OUT.get() else { return false };
     if out.dead.load(Ordering::Acquire) {
@@ -161,7 +150,6 @@ pub fn push(line: Vec<u8>, key: Option<Key>) -> bool {
     true
 }
 
-/// Waits up to `limit` for what is queued, and the batch being written, to reach the host.
 pub fn flush(limit: Duration) {
     let Some(out) = OUT.get() else { return };
     let until = Instant::now() + limit;

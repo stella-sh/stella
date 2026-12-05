@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
-/// A request from the host, with the reply id it waits on.
 type Job = (Option<u64>, Op);
 
 enum Op {
@@ -24,7 +23,6 @@ fn id(v: &Value) -> Result<u32, String> {
     v.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| "power: id missing".to_string())
 }
 
-/// `power.block {id, display, reason}` and `power.unblock {id}`.
 pub fn command(rid: Option<u64>, cmd: &str, v: &Value) {
     let op = match id(v) {
         Ok(id) if cmd == "power.block" => Op::Block {
@@ -47,7 +45,6 @@ pub fn command(rid: Option<u64>, cmd: &str, v: &Value) {
                         held.insert(id, h);
                         json!(true)
                     }),
-                    // Dropping the hold releases it.
                     Op::Unblock { id } => Ok(json!(held.remove(&id).is_some())),
                 };
                 crate::engine::reply_any_thread(rid, result);
@@ -70,7 +67,6 @@ mod os {
     use windows::Win32::System::Threading::{POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0};
     use windows::core::PWSTR;
 
-    /// A set power request; cleared and closed on drop.
     pub struct Hold {
         handle: HANDLE,
         types: &'static [POWER_REQUEST_TYPE],

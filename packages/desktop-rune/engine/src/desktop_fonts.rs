@@ -1,9 +1,3 @@
-//! Linux: the desktop's font settings, read once at launch, as Chromium reads them for Electron's
-//! text. GTK's settings come first (`org.gnome.desktop.interface` through the XDG Settings
-//! portal: the UI font `system-ui` names, antialiasing, hinting, subpixel order), then
-//! fontconfig has the final say (its match for the app's font: `antialias`, `hinting`,
-//! `hintstyle`, `rgba`), as `gfx::GetFontRenderParams` does.
-
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::mpsc;
@@ -11,14 +5,12 @@ use std::time::Duration;
 
 #[derive(Clone, Debug, Default)]
 pub struct Desktop {
-    /// The family of GTK's `font-name` ("Adwaita Sans 11" → "Adwaita Sans").
     pub ui_family: Option<String>,
     antialiasing: Option<String>,
     hinting: Option<String>,
     rgba_order: Option<String>,
 }
 
-/// Starts reading the portal on its own thread; `wait` takes the answer.
 pub fn start() -> mpsc::Receiver<Desktop> {
     let (tx, rx) = mpsc::channel();
     let _ = std::thread::Builder::new().name("desktop-fonts".into()).spawn(move || {
@@ -27,8 +19,6 @@ pub fn start() -> mpsc::Receiver<Desktop> {
     rx
 }
 
-/// The portal's answer, or none if it hasn't come in `limit`; windows choose their text mode
-/// from it (`smoothing_at`).
 pub fn wait(rx: &mpsc::Receiver<Desktop>, limit: Duration) -> Desktop {
     let desktop = rx.recv_timeout(limit).unwrap_or_default();
     let _ = CURRENT.set(desktop.clone());
@@ -37,7 +27,6 @@ pub fn wait(rx: &mpsc::Receiver<Desktop>, limit: Duration) -> Desktop {
 
 static CURRENT: std::sync::OnceLock<Desktop> = std::sync::OnceLock::new();
 
-/// The text mode for a window at `scale`, once the desktop's settings are read.
 pub fn smoothing_at(scale: f64) -> Option<rune::FontSmoothing> {
     CURRENT.get().map(|d| smoothing(d, scale).0)
 }
@@ -86,7 +75,6 @@ fn pango_family(desc: &str) -> Option<String> {
     (!family.is_empty()).then_some(family)
 }
 
-/// Chromium's `gfx::FontRenderParams` for the app's text, in the terms Rune draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Params {
     antialias: bool,
@@ -152,7 +140,6 @@ struct FcAnswer {
     rgba: Option<c_int>,
 }
 
-/// fontconfig's match for the app's font at Chromium's body size (dlopened once and cached).
 #[allow(unsafe_code)]
 fn fontconfig_match() -> Option<FcAnswer> {
     static CACHED: std::sync::OnceLock<Option<FcAnswer>> = std::sync::OnceLock::new();

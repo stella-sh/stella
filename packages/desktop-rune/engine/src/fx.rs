@@ -1,12 +1,3 @@
-//! The `fx`, `light` and `lit` props: rune-fx layers (Liquid Glass lenses and fills such as liquid
-//! metal, fluted glass and metaballs) and rune-light lighting. Each becomes a Rune effect slot
-//! inside its element, and a compositor every window carries paints them there. It engages only
-//! while its window holds such an element, so every other window draws as Rune's default frame.
-//!
-//! Slots carry the element's node as their mark and `[index, role]` as their data; the compositor
-//! reads the element's current props from the tree at each frame, so a prop change from TS (a hot
-//! swap, a `ref.set`) reaches the GPU with no engine rebuild.
-
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
@@ -21,33 +12,20 @@ use serde_json::Value as J;
 use crate::props::{C, Props};
 use crate::windows::Win;
 
-/// A drawn glass slot's look: its layer (time zeroed unless it animates), slot, read reach, and
-/// where it reads its blur (`FxRenderer::blur_place`: an atlas that grew or was trimmed under it
-/// draws it a level apart here and there).
 type Look = (FxLayer, FxSlot, Option<[f32; 4]>, Option<rune_fx::BlurPlace>);
-/// A drawn glass slot: its effect node, layer and role (a morphing menu's glass and its content
-/// lens share the node and layer).
 type SlotKey = (u32, u32, u32);
 
 const LAYER: f32 = 1.0;
 const LIGHT: f32 = 2.0;
 const OCCLUDER: f32 = 3.0;
-/// A unified menu's rows seen through its moving glass (`content_lens`): drawn over the rows while
-/// the menu opens, and only then, as each frame of it costs a backdrop copy.
 const CONTENT_LENS: f32 = 4.0;
 
-/// How far a lens's shadow and rim may paint past its shape, in points.
 const GLASS_BLEED: f32 = 24.0;
-/// A lens with no drop shadow paints only its anti-aliased edge (2 pt fringe).
 const GLASS_BLEED_SHADOWLESS: f32 = 2.0;
-/// How far past its shape a lens reads, before its frost: its bleed and rim/local-luminance bend.
 const GLASS_REACH: f32 = GLASS_BLEED + 16.0;
 const GLASS_REACH_SHADOWLESS: f32 = GLASS_BLEED_SHADOWLESS + 16.0;
-/// How far a group's union bulges past its members' shapes where they bridge (rune-fx
-/// prepares a union's bounds 28 pt out).
 const UNION_BRIDGE: f32 = 28.0;
 
-/// Effective blur sigma in points matching `rune-fx`'s surface-size frost scaling (`size_k`).
 fn effective_frost_pt(lens: &LensParams, w: f32, h: f32) -> f32 {
     let size_k = if lens.perceptual && lens.veil >= 0.25 {
         let min_dim = w.min(h);
@@ -59,7 +37,6 @@ fn effective_frost_pt(lens: &LensParams, w: f32, h: f32) -> f32 {
     lens.frost_blur_pt() * size_k
 }
 
-/// Shortest axis-aligned distance between two rects (0 when touching or overlapping).
 fn rect_gap(a: rune_fx::Rect, b: rune_fx::Rect) -> f32 {
     let dx = (a.x - (b.x + b.w)).max(b.x - (a.x + a.w)).max(0.0);
     let dy = (a.y - (b.y + b.h)).max(b.y - (a.y + a.h)).max(0.0);
@@ -73,47 +50,32 @@ fn union_k_of(layer_idx: usize, layers: &[FxLayer]) -> f32 {
     }
 }
 
-/// Built-in brightness multiplier for the Liquid Glass pointer-press specular flash
-/// (40% of Apple's full white bloom; jelly squish/swell stays unchanged).
 const GLASS_PRESS_FLASH: f32 = 0.4;
 
 #[derive(Clone, Debug)]
 pub enum Effect {
-    /// A Liquid Glass lens over what is painted behind the element; `merge` is a second shape
-    /// `[x, y, w, h, radius]` in the element's points that the glass flows into.
     Glass {
         lens: LensParams,
         merge: Option<[f32; 5]>,
         group: Option<String>,
         plane: Option<String>,
         morph: Option<MorphSpec>,
-        /// Interactive pointer-press jelly ripple (Apple `.interactive()`). `None`: enabled
-        /// automatically when the element listens to `press` or `drag`.
         interactive: Option<bool>,
     },
     Fill(rune_fx::FillParams),
 }
 
-/// `morphFrom`: the glass grows out of another element's shape when it mounts and goes back
-/// into it as it leaves, on `spring`. `from` is that element's `id` (`None`: the `anchor`'s).
 #[derive(Clone, Debug)]
 pub struct MorphSpec {
     pub from: Option<String>,
     pub spring: Spring,
-    /// Unified single-view morph (`glassEffectID`-style): absorb the trigger's own glass and
-    /// crossfade its content instead of leaving it parked underneath. `None`: automatic when the
-    /// trigger is a standalone glass element not in the same glass group.
     pub unified: Option<bool>,
 }
 
-/// The spring a morph grows on: 25% faster than UIKit's 315 ms baseline (252 ms) with a softer
-/// 0.17 bounce so large panels bloom briskly without heavy full-size overshoot.
 const MORPH_SPRING: Spring = Spring::new(0.252, 0.17);
 
-/// Open pose timing scale (`252 / 315 = 0.80`) matching `MORPH_SPRING`.
 const OPEN_TIME_SCALE: f32 = 0.80;
 
-/// Baseline close durations (1.00×, decoupled from the faster open spring).
 const UNIFIED_CLOSE_DUR: f32 = 0.2835;
 const CLOSE_DUR: f32 = 0.2457;
 
@@ -122,8 +84,6 @@ const CLOSE_DUR: f32 = 0.2457;
 const CLOSE_HIT_FRAC: f32 = 0.6626;
 const UNIFIED_CLOSE_HIT_T: f32 = CLOSE_HIT_FRAC * UNIFIED_CLOSE_DUR;
 
-/// Close landing jelly overshoot scaled by popover size, capped at 6.0 pt (~2.1 pt on small 80 pt
-/// menus up to 6.0 pt on 520+ pt boards — reactive jelly without the old ~36 pt rebound/split).
 const CLOSE_OVERSHOOT_CAP: f32 = 6.0;
 
 fn close_overshoot(extent: f32) -> f32 {
@@ -131,16 +91,11 @@ fn close_overshoot(extent: f32) -> f32 {
     CLOSE_OVERSHOOT_CAP * (0.35 + 0.65 * size_t)
 }
 
-/// The spring a unified morph (a menu back into its button) goes back on: 283.5 ms momentum-arrival
-/// (`bounce: 0.20`) so `p` reaches `0` crisply at `UNIFIED_CLOSE_HIT_T` and hands off cleanly to
-/// the capped jelly landing wave (never multiplying negative `p` by the popover's size).
 fn unified_close_spring(open: Spring) -> Spring {
     let scale = (open.duration / MORPH_SPRING.duration).clamp(0.4, 2.5);
     Spring::new((UNIFIED_CLOSE_DUR * scale).max(0.04), 0.20)
 }
 
-/// Response of a spring to a kick, normalised to peak at 1: what lifts UIKit's menu blob off its
-/// button as it grows, and drives the bounded landing jelly wave when a unified morph returns.
 fn impulse(t: f32, duration: f32, bounce: f32) -> f32 {
     if t <= 0.0 {
         return 0.0;
@@ -157,7 +112,6 @@ fn centre(s: Shape) -> [f32; 2] {
     [s.rect.x + s.rect.w * 0.5, s.rect.y + s.rect.h * 0.5]
 }
 
-/// A critically damped step from 0 to 1 over about `duration`.
 fn crit(t: f32, duration: f32) -> f32 {
     if t <= 0.0 {
         return 0.0;
@@ -166,19 +120,13 @@ fn crit(t: f32, duration: f32) -> f32 {
     1.0 - (1.0 + w * t) * (-w * t).exp()
 }
 
-/// The spring a non-unified morph goes back on: critically damped into the trigger at 245.7 ms
-/// (1.00× baseline, decoupled from the faster open spring).
 fn close_spring(open: Spring) -> Spring {
     let scale = (open.duration / MORPH_SPRING.duration).clamp(0.4, 2.5);
     Spring::new((CLOSE_DUR * scale).max(0.04), 0.0)
 }
 
-/// How long a closing unified morph keeps its blob after it starts back so the jelly landing
-/// wave finishes cleanly before handing back to the resting trigger.
 const UNIFIED_LANDING: f64 = 0.44;
 
-/// How far through a morph its glass is drawn: none at the source's shape, so the source
-/// (glass, icon and label) shows as itself at both ends, and full by `MORPH_SHOWN`.
 const MORPH_HIDDEN: f32 = 0.03;
 const MORPH_SHOWN: f32 = 0.24;
 
@@ -282,7 +230,6 @@ fn spec(v: &J) -> Result<FxSpec, String> {
 }
 
 fn glass(v: &J) -> Result<Effect, String> {
-    // Stella's glass takes Apple's continuous corner curve unless it says otherwise.
     let mut lens = LensParams { continuous: true, ..LensParams::default() };
     let mut merge = None;
     let mut group = None;
@@ -424,7 +371,6 @@ fn value(kind: ParamKind, v: &J) -> Option<Value> {
     })
 }
 
-/// `light`: lights over the element's box, in its own points.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LightSpec {
@@ -451,7 +397,6 @@ pub enum AmbientP {
 pub struct LightP {
     pub x: f32,
     pub y: f32,
-    /// Height above the UI, points.
     pub z: Option<f32>,
     pub color: Option<C>,
     pub intensity: Option<f32>,
@@ -471,7 +416,6 @@ pub struct SpotP {
     pub angle: f32,
 }
 
-/// `lit`: how an element inside a `light` stands on the UI plane, in points.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LitSpec {
@@ -501,21 +445,15 @@ fn slot(id: u32, index: usize, role: f32, inset: f32, p: &Props) -> El {
     e
 }
 
-/// A `morphFrom` element's border and shadows, drawn by a child that fades in with its content
-/// once the glass has grown, and goes at once when it's removed (see `view::build_node`).
 fn morph_chrome(id: u32, p: &Props) -> El {
     let chrome = Props { border: p.border, border_width: p.border_width, border_sides: p.border_sides, border_dash: p.border_dash, radius: p.radius, corners: p.corners, shadow: p.shadow, shadows: p.shadows.clone(), ..Props::default() };
     crate::style::paint(rune::el(), &chrome).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).key(format!("fx{id}.chrome"))
 }
 
-/// Without its border and shadows, which a `morphFrom` element's chrome child draws.
 pub fn without_chrome(p: &Props) -> Props {
     Props { border: None, border_sides: None, border_dash: None, shadow: None, shadows: None, ..p.clone() }
 }
 
-/// The slots painted under the element's children: its occluder mark (`lit`) and its `fx` layers
-/// placed under (the default). `rides`: a morph whose content rides its glass (`view::rides`),
-/// whose border and shadows come in on the glass's own clock too (`Ride::chrome`).
 pub fn under(mut e: El, id: u32, p: &Props, rides: bool) -> El {
     if let Some(spring) = morph_spring(p)
         && (p.border.is_some() || p.shadow.is_some() || p.shadows.is_some())
@@ -533,8 +471,6 @@ pub fn under(mut e: El, id: u32, p: &Props, rides: bool) -> El {
     e
 }
 
-/// The slots painted over the element's children: `fx` layers with `place: "over"`, then the
-/// element's `light`, which lights everything painted inside it.
 pub fn over(mut e: El, id: u32, p: &Props) -> El {
     if let Some(list) = &p.fx {
         for (i, s) in list.0.iter().enumerate().filter(|(_, s)| s.over) {
@@ -555,36 +491,26 @@ pub fn over(mut e: El, id: u32, p: &Props) -> El {
 fn layer_slot(id: u32, i: usize, s: &FxSpec, p: &Props) -> El {
     let mut e = slot(id, i, LAYER, s.inset, p);
     if s.backdrop() {
-        // The compositor multiplies `i.fill[3]` directly (`render`), so let Rune carry opacity
-        // on the effect slot instead of wrapping it in an isolated layer with no backdrop.
         e = e.effect_backdrop(true).effect_applies_opacity(true);
     }
     if let Effect::Glass { lens, morph, interactive, .. } = &s.effect {
         let bleed = if lens.shadow > 0.0 {
             GLASS_BLEED
         } else if is_interactive_glass(*interactive, p) {
-            // Interactive press jelly swells up to 5.2 pt + 1.4 pt lean; keep slot bleed covering it
-            // so partial frames during press ripples never clip the swollen pill edge.
             8.0
         } else {
             GLASS_BLEED_SHADOWLESS
         };
         let reach = if lens.shadow > 0.0 { GLASS_REACH } else { GLASS_REACH_SHADOWLESS };
         e = e.effect_bleed(bleed);
-        // A lens reads the page only around itself (its rim bend and frost); a morphing one is
-        // drawn between two rects, so it keeps the whole copy.
         if morph.is_none() && lens.magnification >= 1.0 {
             e = crate::windows::backdrop_reach(e, reach + 4.0 * lens.frost_blur_pt());
         }
-        // A fade would draw the lens in a layer of its own, with no backdrop to bend; glass
-        // enters via its morph or parent scale, never an isolated opacity fade.
         e = e.transition(rune::Transition::none());
     }
     e
 }
 
-/// Whether `window` (its node; the main window's is read from the engine) holds an element with
-/// effects. `None` while the engine is busy elsewhere on this thread.
 fn window_has_fx(window: Option<u32>) -> Option<bool> {
     crate::engine::ENGINE.with(|e| {
         let e = e.try_borrow().ok()?;
@@ -597,7 +523,6 @@ fn effect_mark(i: &Instance) -> u32 {
     (i.border[0] as u32 & 0xFFFF) | ((i.border[1] as u32 & 0xFFFF) << 16)
 }
 
-/// Where a lens reads below it, in points: its drawn shapes' bounds and how far past them.
 #[derive(Clone, Copy)]
 struct Reach {
     bounds: [f32; 4],
@@ -617,10 +542,6 @@ impl Reach {
     }
 }
 
-/// Where an effect slot paints this frame, in target pixels `[x0, y0, x1, y1]`: what its frost
-/// reads around its shapes (`Reach`) when it has one, else its shapes grown by the glass's
-/// shadow reach, joined with its own quad and bleed (`Instance::params[2]`), inside its clip. A
-/// morphing glass paints between two shapes its instance doesn't bound.
 fn paint_extent(layer: &FxLayer, reach: Option<&Reach>, i: &Instance) -> [f32; 4] {
     let k = i.params[3].max(1e-3);
     let bleed = i.params[2].max(0.0);
@@ -643,8 +564,6 @@ fn paint_extent(layer: &FxLayer, reach: Option<&Reach>, i: &Instance) -> [f32; 4
     [e[0].max(c[0]).floor(), e[1].max(c[1]).floor(), e[2].min(c[2]).ceil(), e[3].min(c[3]).ceil()]
 }
 
-/// Whether a slot's glass shapes reach past its quad and bleed (`Some`), and then whether any of
-/// that quad shows inside its clip: a partial frame draws a slot only where a rectangle meets that.
 fn past_quad(layer: &FxLayer, i: &Instance) -> Option<bool> {
     let k = i.params[3].max(1e-3);
     let bleed = i.params[2].max(0.0);
@@ -661,7 +580,6 @@ fn past_quad(layer: &FxLayer, i: &Instance) -> Option<bool> {
     Some(q[0].max(c[0]).floor() < q[2].min(c[2]).ceil() && q[1].max(c[1]).floor() < q[3].min(c[3]).ceil())
 }
 
-/// One `fx` layer on screen this frame: its index among the frame's instances and the FxRenderer layer.
 struct OnScreen {
     instance: u32,
     layer: usize,
@@ -692,13 +610,10 @@ struct Gpu {
     format: wgpu::TextureFormat,
     fx: FxRenderer,
     lights: HashMap<u32, Lit>,
-    /// Built with the window's first light: its WGSL compiles at runtime (Metal has no precompiled copy).
     blit: Option<Blit>,
     clear: wgpu::TextureView,
 }
 
-/// Per-node smoothed center position from the previous frame, used for subtle Apple-style
-/// velocity-driven liquid inertia stretch on sliding glass controls (e.g. tab pills).
 struct SlideTrack {
     cx: f32,
     cy: f32,
@@ -708,7 +623,6 @@ struct SlideTrack {
     seen: bool,
 }
 
-/// Per-node pointer-press spring state for Apple `.interactive()` tactile specular jelly ripple.
 struct PressState {
     x: f32,
     y: f32,
@@ -788,42 +702,25 @@ impl PressState {
     }
 }
 
-/// Every window's compositor. `window` is its `<window>` node; `None` is the main window.
 pub struct Comp {
     window: Option<u32>,
     engaged: Cell<bool>,
     gpu: Option<Gpu>,
     animating: bool,
-    /// Glass growing out of (or going back into) its `morphFrom` source, by effect node.
     morphs: HashMap<u32, Morph>,
-    /// The main window's hot swap transition (`swapfx`).
     swap: crate::swapfx::Swap,
-    /// A renderer being built with all its pipelines on another thread (`Comp::prewarmed`,
-    /// `gpu_ahead`).
     warming: Option<std::sync::mpsc::Receiver<(wgpu::Device, wgpu::TextureFormat, FxRenderer)>>,
-    /// The device and target format `gpu_ahead` last started building a renderer for: once each.
     ahead_for: Option<(DeviceKey, wgpu::TextureFormat)>,
-    /// What each drawn glass slot looked like in the last frame, by effect node and layer: a
-    /// partial frame redraws only the slots whose look changed (`Renderer::set_effect_damage`).
     looks: HashMap<SlotKey, Look>,
-    /// Where each drawn slot painted in the last frame (`paint_extent`), with its layer: a slot
-    /// whose look changes redraws there and where it paints now, and nowhere else.
     painted: HashMap<SlotKey, (usize, [f32; 4])>,
-    /// The drawn slots of the last frame in drawing order: a slot whose old place had the same
-    /// slots under it clears its old extent from its own place up, any other from the bottom.
     order: Vec<SlotKey>,
-    /// Sliding glass velocity tracker, by element key/node (for matched pill liquid inertia).
     slides: HashMap<String, SlideTrack>,
-    /// Interactive pointer-press jelly ripple states, by effect node.
     presses: HashMap<u32, PressState>,
-    /// Currently pressed interactive glass node (captured on pointer-down rising edge).
     active_press: Option<u32>,
-    /// Previous frame's primary-button-down state (for rising-edge detection).
     was_down: bool,
 }
 
 impl Drop for Comp {
-    /// A closed window's ride state goes with it (`try_with`: nothing to do once the thread ends).
     fn drop(&mut self) {
         let w = self.window;
         let _ = RIDDEN.try_with(|r| r.borrow_mut().remove(&w));
@@ -865,16 +762,11 @@ impl Comp {
             fx.warm(&effects);
             tx.send((device, format, fx)).ok();
         });
-        // `Comp` has a `Drop` (a closed window's ride state goes with it), so struct update syntax
-        // (`..Comp::new(window)`) would move fields out of it (E0509).
         let mut comp = Comp::new(window);
         comp.warming = built.is_ok().then_some(rx);
         comp
     }
 
-    /// What `--warm-gpu-cache` compiles beside Rune's pipelines, for each format a window draws
-    /// into: the effects renderer with the frosted glass, which a window showing glass from its
-    /// first frame otherwise builds in that frame (`gpu_ahead`).
     #[cfg(any(windows, target_os = "linux"))]
     pub fn warm_cache(device: &wgpu::Device, format: wgpu::TextureFormat) {
         let mut fx = FxRenderer::new(device, format, FxOptions { dither: true });
@@ -882,14 +774,10 @@ impl Comp {
         fx.warm(&[Comp::frosted_glass()]);
     }
 
-    /// Frosted Liquid Glass that reads its backdrop's brightness, as the app's bars and pills
-    /// draw it: the effect to prewarm.
     pub fn frosted_glass() -> (Fx, FxSlot) {
         (Fx::lens(LensParams { frost: 1.0, ..LensParams::default() }), FxSlot::default().measure(true))
     }
 
-    /// The prewarmed renderer when it was built for `device` and `format`, waiting for it when
-    /// `wait`; `Err` while it is still being built otherwise.
     fn take_warmed(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, wait: bool) -> Result<Option<FxRenderer>, ()> {
         let Some(rx) = self.warming.take() else { return Ok(None) };
         let built = if wait {
@@ -904,35 +792,20 @@ impl Comp {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
             }
         };
-        // Taken before any `release_gpu`, so `device` is still the one it was warmed on.
         Ok(built.and_then(|(d, f, fx)| (d == *device && f == format).then_some(fx)))
     }
 }
 
 thread_local! {
-    /// Closing `morphFrom` elements whose glass is back in its source: removed at the next poll.
     static CLOSED: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// Each `morphFrom` element's size as last shown whole, which it keeps while it closes.
     static WHOLE: std::cell::RefCell<HashMap<u32, [f32; 2]>> = std::cell::RefCell::new(HashMap::new());
-    /// Per window drawn since the last poll, the unified morph triggers whose children should be
-    /// hidden there (crossfaded out), when that differs from what the tree hides.
     static TRIGGER_SYNC: std::cell::RefCell<HashMap<u32, HashSet<u32>>> = std::cell::RefCell::new(HashMap::new());
-    /// Menus opening with their rows seen through the glass (`CONTENT_LENS`), and the ones whose
-    /// slot has to come or go at the next build.
-    /// By window (`Comp::window`): each window's compositor keeps its own, as every window shares this thread.
     static LENSED: std::cell::RefCell<HashMap<Option<u32>, HashSet<u32>>> = std::cell::RefCell::new(HashMap::new());
     static LENS_SYNC: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// Live transforms of unified morphs' content, by element node.
     static CONTENT: std::cell::RefCell<HashMap<u32, std::rc::Rc<ContentLive>>> = std::cell::RefCell::new(HashMap::new());
-    /// The blob each unified morph's content is clipped to, by menu node.
     static CLIPS: std::cell::RefCell<HashMap<u32, std::rc::Rc<ClipLive>>> = std::cell::RefCell::new(HashMap::new());
-    /// How much of each riding morph's border and shadows is shown, by menu node (`Ride::chrome`).
     static CHROME: std::cell::RefCell<HashMap<u32, rune::Live<f32>>> = std::cell::RefCell::new(HashMap::new());
-    /// Unified morphs settled open: their content lies as laid out, unclipped. By window.
     static SETTLED: std::cell::RefCell<HashMap<Option<u32>, HashSet<u32>>> = std::cell::RefCell::new(HashMap::new());
-    /// The `CONTENT`, `CLIPS` and `CHROME` bindings each window moved in its last frame. Windows
-    /// draw in turn on this one thread, so each lets go only of bindings it moved itself: a frame
-    /// in one never resets a menu growing in another.
     static RIDDEN: std::cell::RefCell<HashMap<Option<u32>, Ridden>> = std::cell::RefCell::new(HashMap::new());
 }
 
@@ -943,9 +816,6 @@ struct Ridden {
     chrome: HashSet<u32>,
 }
 
-/// The box a unified morph's content rides in (`view::children`), drawn as the blob: its rect
-/// (in the menu's points) and corner radius set every frame by `move_content`, so it clips the
-/// rows to exactly the glass's shape on every frame of the morph, both ways.
 pub struct ClipLive {
     rect: rune::Live<[f32; 4]>,
     radius: rune::Live<f32>,
@@ -955,13 +825,10 @@ fn clip_live(node: u32) -> std::rc::Rc<ClipLive> {
     CLIPS.with(|c| c.borrow_mut().entry(node).or_insert_with(|| std::rc::Rc::new(ClipLive { rect: rune::Live::new([0.0; 4]), radius: rune::Live::new(0.0) })).clone())
 }
 
-/// Whether the unified morph `node` has settled open (its content no longer rides).
 pub fn ride_settled(node: u32) -> bool {
     SETTLED.with(|s| s.borrow().values().any(|w| w.contains(&node)))
 }
 
-/// Makes `w`, the box holding unified morph `node`'s content, follow its blob while `clipped`
-/// (the morph moving), clipped to it with the glass's continuous corners.
 pub fn ride_clip(w: El, node: u32, radius: f32, clipped: bool) -> El {
     let w = w.key(format!("ride-clip-{node}"));
     if !clipped {
@@ -972,23 +839,15 @@ pub fn ride_clip(w: El, node: u32, radius: f32, clipped: bool) -> El {
     w.radius(r).continuous_corners().clip_rounded(r).live_rect(&c.rect).live_radius(&c.radius)
 }
 
-/// How the content of a unified morph (a menu's rows) is drawn while the glass morphs: `Comp` sets it every frame so the content rides inside the blob,
-/// scaled with it, carried by its lift and blurred while it moves, as UIKit's menus do. Bound to
-/// the element in `view::children` (`view::ride`).
 pub struct ContentLive {
     pub scale: rune::Live<f32>,
     pub offset: rune::Live<[f32; 2]>,
     pub blur: rune::Live<f32>,
     pub opacity: rune::Live<f32>,
-    /// The offset set last, to recover the element's laid-out centre from where it was drawn.
     applied: Cell<[f32; 2]>,
-    /// The element's laid-out centre while it rides, found from where it's drawn.
     home: Cell<Option<[f32; 2]>>,
 }
 
-/// No discrete blur layer on riding menu rows: Rune's live_blur switches between full-res and
-/// blurred offscreen passes at ~0.5 pt, causing a 1-frame snap on open and close. Smooth scale +
-/// opacity inside the continuous-corner ride_clip settles cleanly with zero step discontinuity.
 const RIDE_BLUR: f32 = 0.0;
 
 impl ContentLive {
@@ -1012,55 +871,33 @@ impl ContentLive {
     }
 }
 
-/// The live transform of `node`, a riding morph's content: made `hidden` (as a
-/// menu's content is on the frame the menu appears) the first time it's asked for.
 pub fn content_live(node: u32, hidden: bool) -> std::rc::Rc<ContentLive> {
     CONTENT.with(|c| c.borrow_mut().entry(node).or_insert_with(|| std::rc::Rc::new(ContentLive::new(hidden))).clone())
 }
 
-/// The opacity of `node`'s border and shadows (a riding morph's chrome child), hidden until
-/// `fx::Comp` first draws its glass.
 fn chrome_live(node: u32) -> rune::Live<f32> {
     CHROME.with(|c| c.borrow_mut().entry(node).or_insert_with(|| rune::Live::new(0.0)).clone())
 }
 
-/// One morph's content to move for the coming frame. Content rides its glass's own clock
-/// (`Morph::t0`), never a transition of its own: Rune holds motion a late frame starts for that
-/// frame's overrun (`FrameClock::presented`) while the glass keeps real time, so a slow first
-/// frame (shaders compiled on first use) left the glass open at full size around content still
-/// fading in.
 struct Ride {
     node: u32,
     to: Shape,
-    /// The blob as it will be drawn next frame, `None` once settled open (content at rest).
     next: Option<Pose>,
     closing: bool,
-    /// How much of the morph's border and shadows shows next frame: they only fit its own
-    /// shape, so they come in as the glass nears it.
     chrome: f32,
-    /// Its content shrinks whole into the glass rather than riding near full size clipped by it
-    /// (a non-unified popover): a frame where the clip trails the glass shows it smaller, never
-    /// sliced.
     fit: bool,
 }
 
-/// The chrome's opacity `tau` seconds into an opening morph on `spring`.
 fn chrome_shown(spring: Spring, tau: f32) -> f32 {
     smoothstep(spring.duration * 0.5, spring.duration * 0.85, tau)
 }
 
-/// Binds `e`, the content `node` of an opening morph, to its live transform (see
-/// `ContentLive`), starting hidden.
 pub fn ride(e: El, node: u32) -> El {
     let l = content_live(node, true);
     let e = e.live_scale(&l.scale).live_offset(&l.offset).live_opacity(&l.opacity);
     if RIDE_BLUR > 0.0 { e.live_blur(&l.blur) } else { e }
 }
 
-/// Moves each riding morph's content with its blob for the coming frame: anchored to the
-/// morph's origin edge (so leading text stays pinned inside the clip), subtly scaled up to 1.0
-/// with the bubble (never inflated > 1.0 by spring overshoot), and eased cleanly in blur and
-/// opacity on both open and close with zero end-of-animation snap.
 fn move_content(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, window: Option<u32>, rides: &[Ride]) {
     let mut live: HashSet<u32> = HashSet::new();
     let mut clips: HashSet<u32> = HashSet::new();
@@ -1072,7 +909,6 @@ fn move_content(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, window: Op
         let Some(([ex, ey, ew, eh], _)) = rt.presented(&crate::view::rune_key(r.node, &n.props)) else { continue };
         clips.insert(r.node);
         let clip = clip_live(r.node);
-        // Where the box the rows ride in was drawn last frame (it carries them), and where it goes.
         let drawn = rt.presented(&format!("ride-clip-{}", r.node)).map_or([ex, ey], |([x, y, _, _], _)| [x, y]);
         let shift = match &r.next {
             Some(pose) => {
@@ -1114,7 +950,6 @@ fn move_content(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, window: Op
                 l.home.set(None);
                 continue;
             };
-            // Where the row lies as laid out (its box at the menu's own place, nothing applied).
             let home = match l.home.get() {
                 Some(h) => h,
                 None => {
@@ -1142,14 +977,11 @@ fn move_content(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, window: Op
                 let t = pose.tau;
                 (RIDE_BLUR, 1.0 - smoothstep(0.0, 0.13, t))
             } else {
-                // In from the first frames, so the menu is readable as it grows rather than after.
                 (RIDE_BLUR, smoothstep(0.0, 0.16 * OPEN_TIME_SCALE, pose.tau))
             };
             l.set(k, offset, blur, opacity);
         }
     }
-    // A binding goes once this window stops moving it and no other window moves it, or once
-    // its element is gone; one nobody has moved yet (built, not yet drawn) waits for its window.
     let (was, others) = RIDDEN.with(|r| {
         let mut r = r.borrow_mut();
         let was = r.insert(window, Ridden { content: live.clone(), clips: clips.clone(), chrome: chromes.clone() }).unwrap_or_default();
@@ -1177,8 +1009,6 @@ fn move_content(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, window: Op
     CONTENT.with(|m| {
         m.borrow_mut().retain(|n, l| {
             let keep = keeps(n, &live, &was.content, &others.content);
-            // Left at rest for whatever still holds it; rows a closing menu let go keep the pose
-            // they're leaving in.
             if !keep && eng.tree.get(*n).is_some() {
                 l.set(1.0, [0.0; 2], 0.0, 1.0);
             }
@@ -1187,21 +1017,16 @@ fn move_content(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, window: Op
     });
 }
 
-/// Menus whose content lens slot comes or goes: rebuild them.
 pub fn take_lens_sync() -> Vec<u32> {
     LENS_SYNC.with(|l| std::mem::take(&mut *l.borrow_mut()))
 }
 
-/// Optical bulge over opening menu rows is disabled: holding a 1.6x fisheye lens until 185 ms
-/// distorted text aspect ratios on wide panels and snapped visibly back to 1.0x at 230 ms.
 fn content_bulge(_tau: f32) -> f32 {
     0.0
 }
 
-/// A pass-through lens that only magnifies what is under it, by `bulge`.
 fn content_lens(bulge: f32) -> LensParams {
     LensParams {
-        // The rows curl round the drop's rim (refracted by its bevel) while it bulges.
         bevel: 22.0,
         depth: 44.0 * (bulge / 0.38).min(1.0),
         dispersion: 0.0,
@@ -1221,36 +1046,26 @@ fn content_lens(bulge: f32) -> LensParams {
     }
 }
 
-/// The unified morph triggers `fx::Comp` wants hidden, by window, where the tree differs (for
-/// `windows::poll` → `Tree::sync_morph_triggers`).
 pub fn take_trigger_sync() -> HashMap<u32, HashSet<u32>> {
     TRIGGER_SYNC.with(|t| std::mem::take(&mut *t.borrow_mut()))
 }
 
-/// The size `node` (a `morphFrom` element) was last shown at, while open.
 pub fn whole_size(node: u32) -> Option<[f32; 2]> {
     WHOLE.with(|w| w.borrow().get(&node).copied())
 }
 
-/// How long a removed `morphFrom` element may stay to morph back before it goes regardless.
 pub const CLOSE_MAX: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// The closing elements whose morph ended (see `Tree::closing`).
 pub fn take_closed() -> Vec<u32> {
     CLOSED.with(|c| std::mem::take(&mut *c.borrow_mut()))
 }
 
-/// One glass morph: progress 0 (the source's shape) to 1 (the element's own) on a spring.
 struct Morph {
     from: Shape,
-    /// The element's own shape when it was last shown whole: what a closing one shrinks from.
     to: Shape,
     from_lens: Option<LensParams>,
     key: String,
-    /// Trigger node id resolved from `key`, when `unified` is true.
     trigger_node: Option<u32>,
-    /// Unified single-view morph (`glassEffectID`-style): one continuous glass shape absorbs
-    /// the trigger's own glass and crossfades its content.
     unified: bool,
     spring: Spring,
     open: Spring,
@@ -1258,20 +1073,14 @@ struct Morph {
     v0: f32,
     target: f32,
     t0: f64,
-    /// How round a unified morph's blob was when it last turned around (see `roundness`).
     round0: f32,
-    /// When a non-unified morph's content was last posed for (`Ride`): a pose set while one frame
-    /// draws shows on the next, so that's when its glass is drawn there.
     posed: Option<f64>,
-    /// Whether the open has visibly begun (`glass_morph` metric, measured runs only).
     shown: bool,
     seen: bool,
 }
 
-/// Where a unified morph's blob is drawn at one moment, and how its content rides in it.
 struct Pose {
     shape: Shape,
-    /// Seconds since the morph last turned (opened or started back).
     tau: f32,
 }
 
@@ -1294,8 +1103,6 @@ impl Morph {
         };
     }
 
-    /// Whether it's done: a closing unified morph lands on its trigger, overshoots and settles
-    /// before handing back; a non-unified one finishes once its glass fades out.
     fn done(&self, now: f64) -> bool {
         if self.unified {
             return self.settled(now) && (self.target == 1.0 || (now - self.t0) >= UNIFIED_LANDING);
@@ -1303,9 +1110,6 @@ impl Morph {
         self.settled(now) || (self.target == 0.0 && self.at(now).0 <= MORPH_HIDDEN)
     }
 
-    /// How round a unified morph's blob is, 0 (its own corners) to 1 (fully round): stays a round
-    /// droplet early in the open morph (`104 ms` at 1.25×), then relaxes to the menu's corners;
-    /// going back it rounds up again at once.
     fn roundness(&self, tau: f32) -> f32 {
         if self.target == 1.0 {
             1.0 - crit(tau - 0.13 * OPEN_TIME_SCALE, 0.22 * OPEN_TIME_SCALE)
@@ -1314,12 +1118,6 @@ impl Morph {
         }
     }
 
-    /// A unified morph's blob at `now`:
-    /// - Opening (`target == 1.0`): 1.25× brisk spring (`252 ms`, `bounce: 0.17`) with a softer
-    ///   lifted arc and stretch scaled cleanly to `OPEN_TIME_SCALE`.
-    /// - Closing (`target == 0.0`): 1.00× (`283.5 ms`) momentum-arrival return with a capped
-    ///   mid-flight arc (zero at p=1 and p=0) plus a size-scaled jelly landing wave on `from`
-    ///   (`2.1–6.0 pt` cap, volume-preserving squash/spread, zero second-shape splitting).
     fn pose(&self, from: Shape, to: Shape, axis: Option<usize>, now: f64) -> Pose {
         let tau = (now - self.t0).max(0.0) as f32;
         let raw_p = self.at(now).0;
@@ -1332,7 +1130,6 @@ impl Morph {
         let extent = if ax == 0 { to.rect.w } else { to.rect.h };
         let across = tc[1 - ax] - fc[1 - ax];
         if self.target == 1.0 {
-            // Match open_bounce = 0.17 vs baseline 0.23 (`b_ratio = 0.17 / 0.23`).
             let lift = (travel.abs() * 0.527).min(0.221 * extent) * dir * impulse(tau + 0.01 * OPEN_TIME_SCALE, 0.38 * OPEN_TIME_SCALE, 0.222);
             let stretch = 0.22 * smoothstep(-0.01, 0.06 * OPEN_TIME_SCALE, tau) * (1.0 - smoothstep(0.05 * OPEN_TIME_SCALE, 0.19 * OPEN_TIME_SCALE, tau));
             let stretch = (travel.abs() * stretch).min(0.3 * extent);
@@ -1347,15 +1144,10 @@ impl Morph {
                 s.rect.x += lead;
             }
         } else {
-            // Mid-flight arc & stretch: strictly 0 at both p=1 and p=0, capped in points so a
-            // tall panel never flings past its small button.
             let mid = smoothstep(0.0, 0.25, p) * smoothstep(1.0, 0.55, p);
             let lift = (travel.abs() * 0.14).min(24.0) * dir * mid;
             let stretch = (travel.abs() * 0.18).min(28.0) * mid;
             let lead = across * (0.08 * mid);
-            // Reactive jelly landing wave triggered right as the closing drop arrives at `from`:
-            // scaled by popover extent (`2.1 pt` on ~80 pt menus up to `6.0 pt` cap on 520+ pt
-            // boards), with volume-preserving squash & spread and a light elastic rebound.
             let eff = close_overshoot(extent);
             let jelly = impulse(tau - (UNIFIED_CLOSE_HIT_T - 0.010), 0.21, 0.42) * smoothstep(0.10, 0.0, p);
             let (from_along, from_across) = if ax == 0 { (from.rect.w, from.rect.h) } else { (from.rect.h, from.rect.w) };
@@ -1386,9 +1178,6 @@ impl Morph {
     }
 }
 
-/// Resolves the trigger node absorbed by `node` when `node` is a unified single-view `morphFrom`
-/// element (`glassEffectID`-style: standalone glass trigger not in the same glass group, or
-/// explicit `morphUnified: true`).
 pub fn unified_trigger(tree: &crate::tree::Tree, node: u32) -> Option<u32> {
     let p = &tree.get(node)?.props;
     let list = p.fx.as_ref()?;
@@ -1423,7 +1212,6 @@ fn is_interactive_glass(interactive: Option<bool>, p: &Props) -> bool {
     interactive.unwrap_or_else(|| p.on.iter().any(|h| h == "press" || h == "drag"))
 }
 
-/// Where the element keyed `key` (in `node`'s window) was drawn last frame, with its corner radius, and its glass.
 fn source_shape(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, node: u32, key: &str) -> Option<(Shape, Option<LensParams>)> {
     let ([x, y, w, h], _) = rt.presented(key)?;
     let found = eng.tree.window_of(node).and_then(|w| eng.tree.find_key_in(key, w)).or_else(|| eng.tree.find_key(key));
@@ -1438,7 +1226,6 @@ fn source_shape(rt: &rune::Runtime<Win>, eng: &crate::engine::Engine, node: u32,
     Some((Shape::rounded(x, y, w, h, r), lens))
 }
 
-/// The glass group of the element keyed `key`, if its glass is in one.
 fn source_group(eng: &crate::engine::Engine, key: &str) -> Option<String> {
     let p = eng.tree.find_key(key).and_then(|n| eng.tree.get(n)).map(|n| &*n.props)?;
     p.fx.as_ref()?.0.iter().find_map(|s| match &s.effect {
@@ -1447,8 +1234,6 @@ fn source_group(eng: &crate::engine::Engine, key: &str) -> Option<String> {
     })
 }
 
-/// `own` at its own size and radius, moved just inside `source` where it's nearest: where a glass
-/// rises out of a larger member of its group (a button out of the composer) and sinks back.
 fn tucked(source: Shape, own: Shape) -> Shape {
     let (s, o) = (source.rect, own.rect);
     let fit = |at: f32, len: f32, lo: f32, room: f32| if len >= room { lo + (room - len) * 0.5 } else { at.clamp(lo, lo + room - len) };
@@ -1485,14 +1270,10 @@ fn mix_lens(a: &LensParams, b: &LensParams, t: f32) -> LensParams {
     }
 }
 
-/// Whether the element's glass grows out of a `morphFrom` source (and so morphs back into it
-/// when removed, before it goes).
 pub fn morphs(p: &Props) -> bool {
     morph_spring(p).is_some()
 }
 
-/// Whether `p`'s `morphFrom` glass belongs to the same glass group as its source (pinch-off
-/// droplet rather than anchored menu/popover).
 pub fn is_kin_morph(eng: &crate::engine::Engine, p: &Props) -> bool {
     let Some(list) = &p.fx else { return false };
     list.0.iter().any(|s| match &s.effect {
@@ -1504,7 +1285,6 @@ pub fn is_kin_morph(eng: &crate::engine::Engine, p: &Props) -> bool {
     })
 }
 
-/// The spring a `morphFrom` glass grows on.
 pub fn morph_spring(p: &Props) -> Option<Spring> {
     p.fx.as_ref()?.0.iter().find_map(|s| match &s.effect {
         Effect::Glass { morph: Some(m), .. } => Some(m.spring),
@@ -1524,12 +1304,6 @@ impl Compositor<Win> for Comp {
         self.animating || (self.window.is_none() && self.swap.animating())
     }
 
-    /// The main window drawing without glass (first-run setup has none) builds its effects
-    /// renderer, with the frosted glass's pipelines, on a thread meanwhile: the frame that first
-    /// shows glass (the chat, after Start chatting) takes it ready instead of compiling them. On
-    /// a cold driver shader cache (a new install, the first launch after a driver or engine
-    /// update, a test copy's own home) that compile held the frame 0.7–1.2 s, frozen mid fade.
-    /// A window that shows glass from its first frame builds as before, in that frame.
     fn gpu_ahead(&mut self, gpu: &GpuHandle, format: wgpu::TextureFormat) {
         let ahead = (gpu.key(), format);
         if self.window.is_some() || self.engaged.get() || self.gpu.is_some() || self.ahead_for == Some(ahead) {
@@ -1549,26 +1323,16 @@ impl Compositor<Win> for Comp {
         self.ahead_for = built.is_ok().then_some(ahead);
     }
 
-    /// Everything this paints goes through the renderer's `draw_with_backdrop`, and its hooks
-    /// keep inside Rune's scissor (rune-fx only moves the viewport): a steady frame vouches for
-    /// its glass (`set_effect_damage` in `render`) and redraws only what changed.
     fn partial_frames(&self) -> bool {
         true
     }
 
-    /// The blur atlas goes back to what the last frame's glass took: a popover's or a wider
-    /// panel's had grown it, and it only ever grows by itself.
     fn trim(&mut self, device: &wgpu::Device) {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
         }
     }
 
-    /// Out of sight (hidden, minimised, covered whole): what `trim` gives back (a blur atlas a
-    /// closed panel had grown), and every bind group the effects and lights still hold on the
-    /// window's backdrop copies, so the full-window copy Rune drops is freed rather than kept
-    /// alive here. The fitted atlas, pipelines and light targets stay: showing the window again
-    /// binds, it doesn't compile or blur more.
     fn give_back(&mut self, device: &wgpu::Device) {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
@@ -1626,11 +1390,7 @@ impl Compositor<Win> for Comp {
         let frame_dt = f.dt.clamp(1.0 / 120.0, 1.0 / 30.0);
         let window = self.window;
         crate::engine::read(|eng| {
-            // How many isolated layers enclose the record: a glass inside one (a page or sheet mid-fade)
-            // refracts that layer's own half-drawn target, not the scene behind it, so what it sees
-            // then is no reading of its backdrop for the `backdrop` event.
             let mut isolated = 0u32;
-            // Rising-edge hit-test for interactive `.interactive()` glass controls (topmost wins).
             if just_pressed
                 && let Some((px, py)) = ptr
             {
@@ -1707,8 +1467,6 @@ impl Compositor<Win> for Comp {
                                     let m = match (morphs.contains_key(&node), source) {
                                         (true, _) => morphs.get_mut(&node),
                                         (false, Some(key)) if !closing => source_shape(f.rt, eng, node, &key).map(|(from, from_lens)| {
-                                            // Reopened while the last one still goes back into the same source: carry on
-                                            // from where that one is drawn, and let it go.
                                             let (mut x0, mut v0) = (if reduced { 1.0 } else { 0.0 }, 0.0);
                                             let back = morphs.iter().find(|(n, m)| m.key == key && m.target == 0.0 && eng.tree.closing.contains_key(*n)).map(|(n, _)| *n);
                                             if let Some(old) = back.filter(|_| !reduced).and_then(|n| morphs.remove(&n).map(|m| (n, m))) {
@@ -1746,8 +1504,6 @@ impl Compositor<Win> for Comp {
                                             closed.push(node);
                                             continue;
                                         }
-                                        // No source to grow out of: drawn in place, its content at rest
-                                        // (it would otherwise wait hidden for a ride that never comes).
                                         None => {
                                             plane_eligible = isolated == 0;
                                             if !is_kin_morph(eng, p) {
@@ -1775,8 +1531,6 @@ impl Compositor<Win> for Comp {
                                             }
                                             let at = if settled { m.target } else { m.at(now).0 };
                                             if !m.shown && m.target == 1.0 && (settled || at > 0.02) {
-                                                // Click-to-glass timing for measured runs: when an opening glass first
-                                                // shows it has left its source, and how long after it began.
                                                 m.shown = true;
                                                 let ms = crate::metrics::epoch_ms();
                                                 crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).log(serde_json::json!({
@@ -1785,20 +1539,10 @@ impl Compositor<Win> for Comp {
                                             }
                                             let at_c = at.clamp(0.0, 1.0);
                                             let kin = group.is_some() && source_group(eng, &m.key) == *group;
-                                            // A settled morph (e.g. scroll-to-bottom droplet parked above the composer)
-                                            // paints at its resting slot rect, so it safely shares its plane cohort
-                                            // instead of forcing extra full-window pass splits during scroll.
                                             if isolated == 0 && settled {
                                                 plane_eligible = true;
                                             }
-                                            // Unified single-view morph (`glassEffectID`-style): one
-                                            // continuous glass surface from at = 0 through rest and
-                                            // close; absorb the trigger's own glass and crossfade its
-                                            // content cleanly.
                                             if m.unified {
-                                                // UIKit's menu: the button's own glass is the blob from
-                                                // the first frame; its icon is gone at once and comes
-                                                // back once the blob going back is a third of the way.
                                                 alpha = 1.0;
                                                 if let Some(t_id) = m.trigger_node {
                                                     absorbed_glass_nodes.insert(t_id);
@@ -1816,18 +1560,12 @@ impl Compositor<Win> for Comp {
                                                 };
                                                 let from = m.from;
                                                 let pose = (!settled).then(|| m.pose(from, shape, axis, now));
-                                                // The menu's material from the start, as UIKit's.
                                                 lens = mix_lens(&m.from_lens.unwrap_or(lens), &lens, smoothstep(0.0, 0.2, at_c));
                                                 if let Some(pose) = &pose {
                                                     shape = pose.shape;
                                                     if !closing && !reduced && content_bulge(pose.tau) > 1e-3 {
                                                         lensing.insert(node, (pose.shape, content_bulge(pose.tau)));
                                                     }
-                                                    // Landing, the button's glass wells back up under
-                                                    // the blob and they bridge smoothly into one drop;
-                                                    // once the blob reaches `from` (at <= 0.03 or after
-                                                    // UNIFIED_CLOSE_HIT_T) it finishes as a single
-                                                    // unified pill with zero split during jelly settle.
                                                     if closing && at > 0.03 && at <= 0.3 && pose.tau < UNIFIED_CLOSE_HIT_T {
                                                         let g = smoothstep(0.3, 0.12, at);
                                                         let (c, r) = (centre(from), from.rect);
@@ -1850,11 +1588,6 @@ impl Compositor<Win> for Comp {
                                             if !m.unified {
                                             moving |= !settled;
                                             let from = if kin { tucked(m.from, shape) } else { m.from };
-                                            // Its content rides the glass as it grows (`Ride`). A pose set now
-                                            // shows on the next frame, so the glass is drawn where the content
-                                            // posed last frame shows, and the content posed for the next: the
-                                            // two move as one, through a slow frame too (one that shaders
-                                            // compiled on first use hold up), never the glass ahead.
                                             let (at, at_c) = if !kin && !settled {
                                                 let shown = m.posed.filter(|&t| t >= m.t0).unwrap_or(now);
                                                 let at = m.at(shown).0;
@@ -1889,16 +1622,12 @@ impl Compositor<Win> for Comp {
                                                 }
                                             }
                                             lens = mix_lens(&m.from_lens.unwrap_or(lens), &lens, at_c);
-                                            // Living "liquid energy" mid-morph: slightly clearer veil, brighter
-                                            // specular rim, richer edge curvature and organic oval rounding while flowing.
                                             if !settled {
                                                 let energy = (4.0 * at_c * (1.0 - at_c)).clamp(0.0, 1.0);
                                                 lens.veil *= 1.0 - 0.22 * energy;
                                                 lens.rim *= 1.0 + 0.28 * energy;
                                                 lens.depth *= 1.0 + 0.22 * energy;
                                             }
-                                            // Bar-embedded (non-unified) triggers smoothly bridge out
-                                            // of their anchor.
                                             if !kin && !settled && m.from_lens.is_some() && at_c < 0.62 {
                                                 let bridge_t = smoothstep(0.04, 0.62, at_c);
                                                 shape = m.from;
@@ -1912,8 +1641,6 @@ impl Compositor<Win> for Comp {
                                         }
                                     }
                                 } else if !reduced && let Some(mid) = p.matched.as_deref() {
-                                    // Sliding shared-element glass pill (e.g. tab bar): subtle Apple
-                                    // liquid inertia stretch along velocity + momentary glass clarity lift.
                                     let cx = shape.rect.x + shape.rect.w * 0.5;
                                     let cy = shape.rect.y + shape.rect.h * 0.5;
                                     let tr = slides.entry(mid.to_owned()).or_insert(SlideTrack { cx, cy, t: now, stretch_x: 0.0, stretch_y: 0.0, seen: false });
@@ -1943,7 +1670,6 @@ impl Compositor<Win> for Comp {
                                         moving = true;
                                     }
                                 }
-                                // Interactive pointer-press jelly ripple (Apple `.interactive()`).
                                 if is_interactive_glass(*interactive, p) && !closing
                                     && let Some(ps) = presses.get_mut(&node)
                                 {
@@ -2008,7 +1734,6 @@ impl Compositor<Win> for Comp {
                                 if let Some(g) = group {
                                     grouped.push((g.clone(), layers.len(), shape));
                                 }
-                                // A minifying lens reads past its edges, so it keeps its element's copy.
                                 if lens.magnification >= 1.0 {
                                     let base_reach = if lens.shadow > 0.0 { GLASS_REACH } else { GLASS_REACH_SHADOWLESS };
                                     let frost_pt = effective_frost_pt(&lens, shape.rect.w, shape.rect.h);
@@ -2023,8 +1748,6 @@ impl Compositor<Win> for Comp {
                             }
                             Effect::Fill(fill) => Fx::fill(*fill),
                         };
-                        // A backdrop slot under a fading ancestor (`fade_through`) carries that fade in its record's
-                        // `fill[3]` (`Instance::effect_opacity`) rather than a layer, which would hide the scene it reads.
                         let mut l = fx.on(shape).at(t).seed(s.seed).reduced(reduced).opacity(s.opacity * alpha * i.fill[3].clamp(0.0, 1.0));
                         l.place = rune_fx::Place::Over;
                         if is_glass {
@@ -2105,7 +1828,6 @@ impl Compositor<Win> for Comp {
             CLOSED.with(|c| c.borrow_mut().extend(closed));
             moving = true;
         }
-        // Hide absorbed triggers' own glass layers so unified morphs draw one continuous surface.
         if !absorbed_glass_nodes.is_empty() {
             for &(layer_idx, node) in &glass_layer_nodes {
                 if absorbed_glass_nodes.contains(&node) {
@@ -2113,8 +1835,6 @@ impl Compositor<Win> for Comp {
                 }
             }
         }
-        // Landing, the blob is drawn as the button's own glass, under the button's icon coming back
-        // (the menu's glass draws over the button).
         for (menu, trigger) in handed {
             let at = |n: u32| glass_layer_nodes.iter().find(|g| g.1 == n).map(|g| g.0);
             if let (Some(mi), Some(ti)) = (at(menu), at(trigger)) {
@@ -2124,8 +1844,6 @@ impl Compositor<Win> for Comp {
                 layers[mi].opacity = 0.0;
             }
         }
-        // Menus whose content stops riding (settled open) or starts again (closing) lay it out
-        // afresh: unclipped at rest, in the blob while it moves.
         let want_settled: HashSet<u32> = rides.iter().filter(|r| !r.closing && r.next.is_none()).map(|r| r.node).collect();
         SETTLED.with(|l| {
             let mut l = l.borrow_mut();
@@ -2146,9 +1864,6 @@ impl Compositor<Win> for Comp {
                 moving = true;
             }
         });
-        // The tree hides exactly the triggers this window's menus absorb as drawn now. Held
-        // against the tree rather than against the last frame's set, so a trigger the tree hid on
-        // its own (`Tree::settle`, for a menu as it mounts) is let go when no drawn menu absorbs it.
         let differs = crate::engine::read(|eng| {
             let win = window.or(eng.main_node)?;
             let hidden_here = eng.tree.morph_absorbed.iter().filter(|&&t| eng.tree.window_of(t) == Some(win)).count();
@@ -2159,11 +1874,6 @@ impl Compositor<Win> for Comp {
             TRIGGER_SYNC.with(|sync| sync.borrow_mut().insert(win, want_hidden_triggers));
             moving = true;
         }
-        // A glass group draws bridging members as one surface at their first member, so every
-        // member's content stays over it: the others' shapes join its union. Members whose gap
-        // exceeds their smooth-union radius (`smin` is exact `min` everywhere inside both shapes,
-        // so there is no visual bridge) stay separate surfaces so one tight union never inflates
-        // across unrelated parts of the screen.
         grouped.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         let node_at = |l: usize| glass_layer_nodes.iter().find(|g| g.0 == l).map(|g| g.1);
         for run in grouped.chunk_by(|a, b| a.0 == b.0) {
@@ -2171,8 +1881,6 @@ impl Compositor<Win> for Comp {
             if active.len() < 2 {
                 continue;
             }
-            // Partition visible group members into connected components whose rects are within
-            // smooth-union reach (`gap < union_k + 1 pt`).
             let mut visited = vec![false; active.len()];
             for seed in 0..active.len() {
                 if visited[seed] {
@@ -2208,8 +1916,6 @@ impl Compositor<Win> for Comp {
                 };
                 let body = comp.iter().map(|m| m.0).find(|&l| l != lead && grown_from(l));
                 if let Some(body) = body {
-                    // The body's layer moves to the lead's place and the lead's to the body's, which
-                    // joins the union below; what each measures is reported for the node it shows.
                     layers.swap(lead, body);
                     slots.swap(lead, body);
                     reaches.swap(lead, body);
@@ -2236,8 +1942,6 @@ impl Compositor<Win> for Comp {
                 }
                 if !union.is_empty() {
                     slots[lead] = slots[lead].union(union);
-                    // A union lead paints outside its own resting slot rect across all union members,
-                    // so keep it out of shared plane cohorts whose disjointness test uses slot rects.
                     planes[lead] = None;
                 }
             }
@@ -2248,13 +1952,10 @@ impl Compositor<Win> for Comp {
         if self.gpu.as_ref().is_none_or(|g| g.key != key || g.format != f.format) {
             self.gpu = None;
             let draws_fx = !layers.is_empty() || !lights.is_empty() || (self.window.is_none() && (crate::swapfx::active() || crate::swapfx::warm_wanted()));
-            // Built ahead for another device or format: not this frame's.
             if self.ahead_for.is_some_and(|a| a != (key, f.format)) {
                 self.warming = None;
                 self.ahead_for = None;
             }
-            // A phone's prewarmed renderer is waited for. On a desktop the glass waits a frame
-            // or two for the one being built ahead (`gpu_ahead`) rather than hold the window.
             let wait = draws_fx && cfg!(any(target_os = "ios", target_os = "android"));
             let Ok(warmed) = self.take_warmed(device, f.format, wait) else {
                 if draws_fx { f.request_redraw(); }
@@ -2297,8 +1998,6 @@ impl Compositor<Win> for Comp {
         }
         #[cfg(any(target_os = "ios", target_os = "android"))]
         let swap_busy = self.window.is_none() && (self.swap.animating() || crate::swapfx::warm_wanted());
-        // The swap slot (raised over everything, so last in the list) and what this frame tells
-        // Rune about it: what it reads, where it paints, and whether a partial frame may draw it.
         let swap_at = if swapping {
             f.rt.instances.iter().rposition(|i| i.params[1] == KIND_EFFECT && effect_mark(i) == crate::swapfx::MARK).map(|k| k as u32)
         } else {
@@ -2312,12 +2011,6 @@ impl Compositor<Win> for Comp {
         };
         let swap = &mut self.swap;
         let clear = f.rt.clear_color();
-        // A layer that draws nothing (a group member its lead draws) needs no copy, and a lens
-        // reads only around what it draws: the union of its group and the path of its morph.
-        // Its blur and measure read further, all of their lane (`FxRenderer::staging_reads`):
-        // a partial frame redraws that too, or the blur takes in the last frame's finished
-        // picture past what it redrew (a glass over it, its own shadow) where the whole frame
-        // reads what lies below.
         let join = |a: [f32; 4], b: Option<[f32; 4]>| b.map_or(a, |b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
         crate::windows::backdrop_reads(
             f.ui,
@@ -2327,8 +2020,6 @@ impl Compositor<Win> for Comp {
                     (false, _) => Some((o.instance, None)),
                     (true, Some(r)) => Some((o.instance, Some(join(r.px(), gpu.fx.staging_reads(o.layer))))),
                     (true, None) => {
-                        // What its element asked (Rune reads a reach past its rect, or the whole
-                        // frame below 2), widened the same way.
                         let i = f.rt.instances.get(o.instance as usize)?;
                         let fx = gpu.fx.staging_reads(o.layer)?;
                         let reach = i.params[0] - 2.0;
@@ -2341,8 +2032,6 @@ impl Compositor<Win> for Comp {
         f.ui.set_backdrop_cohorts(
             shown.iter().filter(|o| layers[o.layer].opacity > 0.0).filter_map(|o| planes[o.layer].map(|id| (o.instance, id))),
         );
-        // A frosted lens samples its sharp backdrop only along its rim; its blur and measure read
-        // the frame itself at the split (`EffectSite::frame`), so only the rim is copied.
         {
             let mut rim: Vec<[f32; 4]> = Vec::new();
             let mut sharp: Vec<(u32, [f32; 4])> = Vec::new();
@@ -2354,13 +2043,6 @@ impl Compositor<Win> for Comp {
             }
             f.ui.set_backdrop_sharp(sharp);
         }
-        // A frame that changed only some of the scene redraws only that (Rune's kept frame), and
-        // the glass it reaches with what that glass reads: say which slots look different from
-        // the last frame for reasons their instances don't show, and, for those, where they
-        // painted last frame and paint now. A glass that moves, morphs out of its button or swells
-        // under a press then costs its own path (both shapes, their shadow and what the frost
-        // reads), redrawn, copied and presented, instead of the whole window. Swaps and lit
-        // surfaces, whose drawing their slots don't bound, still draw whole frames.
         {
             let mut looks: HashMap<SlotKey, Look> = HashMap::with_capacity(shown.len());
             let mut painted: HashMap<SlotKey, (usize, [f32; 4])> = HashMap::with_capacity(shown.len());
@@ -2368,10 +2050,6 @@ impl Compositor<Win> for Comp {
             let mut reach: Vec<(u32, [f32; 4])> = Vec::new();
             let mut offered: Vec<u32> = Vec::new();
             let mut order: Vec<SlotKey> = Vec::with_capacity(shown.len());
-            // A glass painting where its instance doesn't (its shape outside its quad, as while
-            // it morphs from its button) is drawn by a partial frame only where a rectangle meets
-            // its quad: its whole extent is redrawn whenever any is, and one whose quad its clip
-            // hides entirely draws whole frames.
             let mut unbounded = false;
             for o in &shown {
                 let Some(i) = f.rt.instances.get(o.instance as usize) else { continue };
@@ -2398,38 +2076,25 @@ impl Compositor<Win> for Comp {
                 } else if outside.is_some() {
                     reach.push((o.instance, extent));
                 }
-                // What rune-fx keeps for a layer is by its place among the frame's layers: offered
-                // only when this slot had the same place last frame.
                 if gpu.fx.holds(o.layer) && last.is_some_and(|(at, _)| at == o.layer) {
                     offered.push(o.instance);
                 }
                 looks.insert(key, look);
                 painted.insert(key, (o.layer, extent));
             }
-            // A slot gone since the last frame (a closed menu's glass): its pixels change, from below.
             for (key, (_, was)) in &self.painted {
                 if !painted.contains_key(key) {
                     reach.push((0, *was));
                 }
             }
-            // A glass that came or went, or began or stopped blurring (rune-fx packs the blur
-            // atlas's lanes again), or joined a group (the chat's jump-to-latest button, still
-            // clear, into the composer's): a partial frame, which restages the glass it reaches
-            // rectangle by rectangle and draws the rest from their held lanes, draws some a level
-            // or more apart from the whole frame (the top bar's pills). That one frame draws
-            // whole. A glass whose own place, shape or frost changes redraws by itself, its new
-            // lane in its look (`FxRenderer::blur_place`).
             let frosted = |looks: &HashMap<SlotKey, Look>, k: &SlotKey| looks.get(k).is_some_and(|l| l.3.is_some());
             let repacked = looks.len() != self.looks.len()
                 || looks.keys().chain(self.looks.keys()).any(|k| !looks.contains_key(k) || !self.looks.contains_key(k) || frosted(&looks, k) != frosted(&self.looks, k));
             self.looks = looks;
             self.painted = painted;
             self.order = order;
-            // Phones keep whole frames for moving glass (their engine may pin a Rune without
-            // `set_effect_damage_within`): only a steady frame vouches there, as before.
             #[cfg(any(target_os = "ios", target_os = "android"))]
             let exact = !moving && !layer_animating && !swapping && !swap_busy && lights.is_empty() && !repacked;
-            // A swap's slot says itself whether it may (`swapfx::Swap::word`).
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             let exact = swap_vouch.is_some() && lights.is_empty() && !unbounded && !repacked;
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -2444,13 +2109,10 @@ impl Compositor<Win> for Comp {
                 }
                 #[cfg(not(any(target_os = "ios", target_os = "android")))]
                 f.ui.set_effect_damage_within(changed, reach);
-                // Glass whose blur and statistics are still in rune-fx's atlas may draw from them
-                // where nothing below it changed, so a mark animating over it redraws only itself.
                 f.ui.set_effect_held(offered);
             }
         }
         f.prepare_ui();
-        // What this frame has to draw, for the phone's lag recorder (mobile/trace.rs).
         #[cfg(any(target_os = "ios", target_os = "android"))]
         {
             let ls = f.ui.layer_stats();
@@ -2467,9 +2129,6 @@ impl Compositor<Win> for Comp {
         }
         let Gpu { fx, lights: lits, blit, clear: clear_tex, .. } = gpu;
         f.ui.draw_with_backdrop(f.encoder, f.target, clear, &mut |phase, s: &EffectSite<'_>| {
-            // Each frosted layer only stages its lane at `Backdrop`; the layers that
-            // share one backdrop copy are blurred together here, one pass per pyramid level
-            // rather than one per level per layer (most of a frame's passes with several glasses).
                         let phase = match phase {
                 EffectPhase::BackdropsDone(enc) => {
                     fx.blur_staged(enc);
@@ -2492,7 +2151,6 @@ impl Compositor<Win> for Comp {
                         }
                     }
                     EffectPhase::Draw(pass) => {
-                        // Held: no backdrop phase this frame, so it binds the backdrop its last one copied.
                         if s.held
                             && let Some(bd) = s.backdrop
                         {
@@ -2682,7 +2340,6 @@ fn sd(p: vec2f, half: vec2f, r: f32) -> f32 {
 }
 "#;
 
-/// Draws a light's lit frame into its element's rounded rect.
 struct Blit {
     module: wgpu::ShaderModule,
     layout: wgpu::BindGroupLayout,

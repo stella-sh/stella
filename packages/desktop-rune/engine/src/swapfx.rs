@@ -1,22 +1,3 @@
-//! Hot swap transitions where the interface changed. The host asks for one (`swapfx.begin`)
-//! right before the new UI renders; the main window's compositor keeps the frame on screen then
-//! (the "before") together with every shape Rune painted in it. Once the swap's commit has landed
-//! and the new tree has gone quiet, the shapes painted now are set-diffed against the kept ones by
-//! content (kind, size, corners, colours, glyph or image), not by element ids:
-//!
-//! - a shape in both at the same place is untouched;
-//! - shapes that moved together (a pushed layout) slide from where they were;
-//! - a scroll container's content that moved as one is the user scrolling, not the swap;
-//! - a box replaced in the same spot morphs its shape and crossfades into the new one;
-//! - a shape only in the before dissolves out, one only in the new tree comes into focus, each in
-//!   its own shape;
-//! - a change over most of the window transitions all of it.
-//!
-//! The engine runs every frame of it; TS sends three commands (`swapfx.warm` as it starts
-//! building) and hears when the after is taken (`{"t":"swapfx"}`), so it can hold live updates
-//! back until then. Costs nothing at rest: the slot, the compositor's engagement and the
-//! textures exist only while a swap is in flight (the pipelines, once made, stay).
-
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -27,19 +8,13 @@ use rune::{El, Spring};
 
 use crate::engine::Engine;
 
-/// The swap slot's effect mark: no node id comes near it.
 pub const MARK: u32 = 0xFFFF_FFF8;
-/// Past this share of the window changed, or this much changed or moved, all of it transitions.
 const WHOLE_SHARE: f32 = 0.4;
 const WHOLE_MOVED_SHARE: f32 = 0.7;
-/// Displacements shared by fewer shapes than this are not a move; more groups than this are a
-/// rewritten layout.
 const MIN_VOTES: usize = 3;
 const MAX_SLIDES: usize = 8;
 const MAX_RECS: usize = 24_000;
-/// Device pixels per cell of the grid that measures changed area and groups changes.
 const GRID: f32 = 8.0;
-/// What the old picture and the new one blur by (points), as Electron's focus pull.
 const OUT_BLUR_PT: f32 = 12.0;
 const OUT_END_BLUR_PT: f32 = 14.0;
 const IN_BLUR_PT: f32 = 12.0;
@@ -47,54 +22,35 @@ const OUT_SECONDS: f32 = 0.18;
 const IN_DELAY: f32 = 0.09;
 const IN_SPRING: Spring = Spring::new(0.34, 0.0);
 const MORPH_SPRING: Spring = Spring::new(0.45, 0.12);
-/// A swap whose commit never lands (a build that failed without a cancel) stops waiting.
 const HAVE_MAX: Duration = Duration::from_secs(5);
-/// A swap commit that comes before the before was kept waits at most this long for it.
 pub const WANT_MAX: Duration = Duration::from_millis(120);
-/// The new tree is diffed once no commit has landed for this long (layout-driven re-renders
-/// follow a swap's first frame), or this long after it landed at the latest.
 const QUIET: Duration = Duration::from_millis(24);
 const SETTLE_MAX: Duration = Duration::from_millis(250);
-/// A takeover (`begin_takeover`): quiet for as long as a row's entrance runs, within a bound.
 const TAKEOVER_QUIET: Duration = Duration::from_millis(260);
 const TAKEOVER_SETTLE_MAX: Duration = Duration::from_millis(1_000);
 pub const TAKEOVER_WANT_MAX: Duration = Duration::from_millis(1_000);
-/// How long into the run a late commit can still settle what transitions.
 const FOLLOW_SECONDS: f64 = 0.35;
 const MIPS: u32 = 7;
-/// Bytes per record in the shader's `Rec`.
 const REC_BYTES: usize = 64;
-/// Bytes of the shader's `U`.
 const UNIFORM_BYTES: usize = 48;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
-    /// Waiting for a frame to keep as the before.
     Want,
-    /// The before is kept (and refreshed each frame); waiting for the swap's commit.
     Have,
-    /// The new tree is on screen under the before; waiting for it to go quiet.
     Land,
-    /// The changed shapes are transitioning.
     Run,
 }
 
 thread_local! {
     static STAGE: Cell<Option<(Stage, Instant)>> = const { Cell::new(None) };
-    /// The main window should rebuild (its slot came or went).
     static REBUILD: Cell<bool> = const { Cell::new(false) };
-    /// When the last batch with tree ops was applied.
     static LAST_OPS: Cell<Option<Instant>> = const { Cell::new(None) };
-    /// A swap is coming (`swapfx.warm`): the main window's compositor builds the pipelines.
     static WARM: Cell<bool> = const { Cell::new(false) };
-    /// The swap is a launch's last frame giving way to the live interface (`begin_takeover`).
     static TAKEOVER: Cell<bool> = const { Cell::new(false) };
-    /// `swap_view::USER_INPUT` when the takeover began: a key or press since shows the live
-    /// interface at once, so what is typed is seen as it is typed.
     static TAKEOVER_INPUT: Cell<u64> = const { Cell::new(0) };
 }
 
-/// A batch with tree ops was applied.
 pub fn note_ops() {
     if active() {
         LAST_OPS.set(Some(Instant::now()));
@@ -129,40 +85,30 @@ fn since() -> Duration {
     STAGE.get().map_or(Duration::ZERO, |s| s.1.elapsed())
 }
 
-/// `swapfx.begin`: keep what the main window shows now as the swap's before.
 pub fn begin(e: &mut Engine) {
     if matches!(stage(), Some(Stage::Land | Stage::Run)) {
-        // A swap during a transition keeps the before it started from.
         return;
     }
     set(Some(Stage::Want));
     touch_main(e);
 }
 
-/// A launch's last frame (`last_frame`) giving the window over to the live interface: a swap whose
-/// after lays out a round trip or two late (its lists measure, then their rows mount and enter), so
-/// it holds the before until the new tree has been quiet as long as an entrance takes. The two
-/// are the same interface, so what then differs is only what changed while the app was closed.
 pub fn begin_takeover(e: &mut Engine) {
     TAKEOVER.set(true);
     TAKEOVER_INPUT.set(crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed));
     begin(e);
 }
 
-/// `swapfx.warm`: the host saw a change and is building it. The transition's pipelines start
-/// compiling on a thread now, so the swap that follows does not wait for them (see `Pipes`).
 pub fn warm(e: &mut Engine) {
     WARM.set(true);
     touch_main(e);
     crate::windows::wake_all();
 }
 
-/// Whether the main window's compositor should draw a frame to start `warm`.
 pub fn warm_wanted() -> bool {
     WARM.get()
 }
 
-/// `swapfx.cancel`: the swap failed; nothing transitions.
 pub fn cancel(e: &mut Engine) {
     if matches!(stage(), Some(Stage::Want | Stage::Have)) {
         set(None);
@@ -170,15 +116,10 @@ pub fn cancel(e: &mut Engine) {
     }
 }
 
-/// A swap commit arrived before the before was kept: the bridge holds it back a frame.
 pub fn hold_commit() -> bool {
     stage() == Some(Stage::Want) && since() < WANT_MAX
 }
 
-/// A launch's last frame may give the window over (`last_frame::due`): the before is kept, or the
-/// window drew nothing for `TAKEOVER_WANT_MAX` (a slow first frame after an update), or no swap
-/// holds it. Unlike a hot swap's `WANT_MAX`, a frame or two late here only means the last frame
-/// shows a little longer, where giving up shows the live interface half laid out.
 pub fn takeover_ready() -> bool {
     match stage() {
         Some(Stage::Want) => since() >= TAKEOVER_WANT_MAX,
@@ -186,7 +127,6 @@ pub fn takeover_ready() -> bool {
     }
 }
 
-/// A hot swap's commit is being applied (its ops are in this batch).
 pub fn landed() {
     match stage() {
         Some(Stage::Have) => set(Some(Stage::Land)),
@@ -201,18 +141,14 @@ fn touch_main(e: &mut Engine) {
     }
 }
 
-/// Whether the main window should rebuild because its slot came or went.
 pub fn take_rebuild() -> bool {
     REBUILD.replace(false)
 }
 
-/// Whether the main window's compositor must draw (a swap is in flight).
 pub fn active() -> bool {
     STAGE.get().is_some()
 }
 
-/// The slot over the main window while a swap is in flight: above everything, given what is
-/// painted under it as its backdrop.
 pub fn slot() -> Option<El> {
     active().then(|| {
         rune::effect(MARK)
@@ -230,26 +166,17 @@ fn debug() -> Option<std::ffi::OsString> {
     std::env::var_os("STELLA_RUNE_SWAP_FX_DEBUG")
 }
 
-/// One shape Rune painted, in device pixels.
 #[derive(Clone, Copy, Debug)]
 struct Prim {
-    /// What it looks like, wherever it is.
     key: u64,
-    /// Its shape alone, whatever its colour.
     form: u64,
-    /// Its rect's corner, where it is.
     at: [f32; 2],
-    /// What it covers on screen: x0, y0, x1, y1.
     vis: [f32; 4],
-    /// Its whole rect, clipped or not: x0, y0, x1, y1.
     full: [f32; 4],
-    /// What its clips leave of the window: x0, y0, x1, y1.
     clip: [f32; 4],
     radius: f32,
-    /// Its place in the paint order.
     order: u32,
     glyph: bool,
-    /// A box that can morph into another (a rect, gradient, image, glass).
     boxy: bool,
     kind: u8,
 }
@@ -262,7 +189,6 @@ fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 }
 
-/// Every shape the frame paints, but the swap's own slot and what nothing can see.
 fn painted(list: &[Instance], size: (u32, u32), caret: Option<[f32; 4]>) -> Vec<Prim> {
     let (w, h) = (size.0 as f32, size.1 as f32);
     let mut out = Vec::with_capacity(list.len());
@@ -318,7 +244,6 @@ fn painted(list: &[Instance], size: (u32, u32), caret: Option<[f32; 4]>) -> Vec<
         }
         match kind {
             Kind::Glyph => inst.uv.map(f32::to_bits).hash(&mut hs),
-            // Where an image sits in the atlas changes when its element remounts; its size does not.
             Kind::Image => [inst.uv[2], inst.uv[3]].map(f32::to_bits).hash(&mut hs),
             Kind::Effect => {
                 inst.uv.map(f32::to_bits).hash(&mut hs);
@@ -339,17 +264,12 @@ fn painted(list: &[Instance], size: (u32, u32), caret: Option<[f32; 4]>) -> Vec<
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Fate {
-    /// In both, where it was.
     Same,
-    /// Scrolled within its container (or in or out of view): the user, not the swap.
     Scrolled,
-    /// Moved with its group (`slides[i]`).
     Slide(usize),
-    /// Carried past its clip's edge with its group (`slides[i]`): out of view, or into it.
     Edge(usize),
     Gone,
     New,
-    /// Replaced in place by the other side's shape.
     Morph(usize),
 }
 
@@ -359,24 +279,18 @@ struct Diff {
     slides: Vec<Group>,
 }
 
-/// Shapes that moved by the same displacement.
 struct Group {
     d: [f32; 2],
-    /// A scroll container's content: the user scrolled, nothing to show.
     scroll: bool,
-    /// One shape of its kind that moved on its own (a neighbour pushed aside).
     single: bool,
 }
 
-/// A scroll viewport whose offset changed between the before and the after: where it shows
-/// (device pixels) and how far its content moved.
 struct Scrolled {
     was: [f32; 4],
     vis: [f32; 4],
     moved: [f32; 2],
 }
 
-/// Each scroll viewport's visible rect and offset (device pixels), by its place in the tree.
 fn viewports(rt: &rune::Runtime<crate::windows::Win>, scale: f32) -> HashMap<String, View> {
     let list = rt.elements();
     let mut out = HashMap::new();
@@ -391,8 +305,6 @@ fn viewports(rt: &rune::Runtime<crate::windows::Win>, scale: f32) -> HashMap<Str
     out
 }
 
-/// A scroll viewport in one frame: its visible rect (x, y, w, h) and offset, device pixels, and
-/// whether a wheel, its momentum or a glide is carrying it.
 #[derive(Clone, Copy)]
 struct View {
     vis: [f32; 4],
@@ -400,8 +312,6 @@ struct View {
     riding: bool,
 }
 
-/// The viewports a scroll moved between two snapshots. An offset the swap's own layout moved
-/// (a list held to its bottom as its viewport shrinks) is the swap's, and transitions with it.
 fn scrolled(old: &HashMap<String, View>, new: &HashMap<String, View>) -> Vec<Scrolled> {
     new.iter()
         .filter_map(|(path, n)| {
@@ -413,14 +323,12 @@ fn scrolled(old: &HashMap<String, View>, new: &HashMap<String, View>) -> Vec<Scr
         .collect()
 }
 
-/// A single shape slides this far at most (device pixels); past it, it fades out and in.
 const SINGLE_REACH: f32 = 160.0;
 
 fn same_spot(a: [f32; 4], b: [f32; 4]) -> bool {
     (0..4).all(|i| (a[i] - b[i]).abs() <= 2.0)
 }
 
-/// Matches the shapes painted before and after the swap by what they look like.
 fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -> Diff {
     let mut fo = vec![Fate::Gone; old.len()];
     let mut fnew = vec![Fate::New; new.len()];
@@ -435,7 +343,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         }
     }
 
-    // Moves: displacements voted for by shapes rare enough to pair, then each taken in turn.
     let mut by_key: HashMap<u64, Vec<usize>> = HashMap::new();
     for (i, p) in old.iter().enumerate().filter(|(i, _)| fo[*i] == Fate::Gone) {
         by_key.entry(p.key).or_default().push(i);
@@ -479,8 +386,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         }
     }
 
-    // What moved with a scroll viewport's own offset is the user scrolling; what scrolled in or
-    // out of view with it came and went with the scroll, not the swap.
     for v in scrolls {
         let within = |r: [f32; 4], c: [f32; 4]| {
             let (cx, cy) = ((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5);
@@ -517,7 +422,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         }
     }
 
-    // Inside a clip whose content moved as one, what moved past the clip's edge went with it.
     let ck = |c: [f32; 4]| c.map(|v| q(v, 1.0));
     let mut by_clip: HashMap<[i32; 4], HashMap<usize, usize>> = HashMap::new();
     for (p, f) in old.iter().zip(&fo).chain(new.iter().zip(&fnew)) {
@@ -545,7 +449,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         }
     }
 
-    // One of a kind gone here and come there, nearby: it moved on its own.
     let mut gone_by: HashMap<u64, Vec<usize>> = HashMap::new();
     let mut new_by: HashMap<u64, Vec<usize>> = HashMap::new();
     for (i, p) in old.iter().enumerate().filter(|(i, _)| fo[*i] == Fate::Gone) {
@@ -565,7 +468,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         slides.push(Group { d, scroll: false, single: true });
     }
 
-    // Something animating by itself (a shimmering "Working…") that moved with its group goes with it.
     if !lively.is_empty() {
         let mut came: HashMap<(u64, i32, i32), Vec<usize>> = HashMap::new();
         for (j, p) in new.iter().enumerate().filter(|(j, _)| fnew[*j] == Fate::New) {
@@ -587,7 +489,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         }
     }
 
-    // What changes by itself in place (a blinking mascot, a spinner, the caret) is not the swap.
     for (i, p) in old.iter().enumerate() {
         if fo[i] == Fate::Gone && lively.iter().any(|l| same_spot(*l, p.vis)) {
             fo[i] = Fate::Same;
@@ -599,7 +500,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
         }
     }
 
-    // A box gone where a box came is that box changing: it morphs.
     const CELL: f32 = 64.0;
     let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
     for (j, p) in new.iter().enumerate().filter(|(j, p)| fnew[*j] == Fate::New && p.boxy) {
@@ -638,9 +538,6 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
     Diff { old: fo, new: fnew, slides }
 }
 
-/// One shape's transition (`Rec` in the WGSL): `a` where it starts, `b` where it ends (x, y, w,
-/// h), `p` = radius at a, radius at b, mode, blur share; `c` the clip it never leaves (x0, y0,
-/// x1, y1).
 #[derive(Clone, Copy, Debug)]
 struct Rec {
     a: [f32; 4],
@@ -655,24 +552,18 @@ const HOLE: f32 = 0.0;
 const SLIDE: f32 = 1.0;
 const FADE: f32 = 2.0;
 const MORPH: f32 = 3.0;
-/// A slide of the before (what slid out of view).
 const SLIDE_OLD: f32 = 4.0;
 
 fn xywh(v: [f32; 4], pad: f32) -> [f32; 4] {
     [v[0] - pad, v[1] - pad, v[2] - v[0] + 2.0 * pad, v[3] - v[1] + 2.0 * pad]
 }
 
-/// What the swap does: nothing, the whole window, or these shapes (in drawing order: morphs,
-/// the spots slides are headed for, slides, then what fades).
 enum Outcome {
     Nothing,
     Whole(&'static str),
     Local(Vec<Rec>),
 }
 
-/// Each clip whose content moves, less the bands along its top and bottom edges where something
-/// that stays is painted over it (a top bar over a chat): moving content neither shows there nor
-/// brings those bands' pixels along.
 fn uncovered(list: &[Prim], fates: &[Fate], out: &mut HashMap<[i32; 4], [f32; 4]>) {
     let ck = |c: [f32; 4]| c.map(|v| q(v, 1.0));
     let mut moving: HashMap<[i32; 4], ([f32; 4], u32)> = HashMap::new();
@@ -734,7 +625,6 @@ fn outcome(old: &[Prim], new: &[Prim], d: &Diff, scale: f32, size: (u32, u32)) -
         match d.new[j] {
             Fate::New => fades.push(Rec { a: xywh(p.vis, pad(p)), b: xywh(p.vis, pad(p)), p: [p.radius + pad(p), 0.0, FADE, 1.0], c: p.clip }),
             Fate::Slide(c) if !d.slides[c].scroll => {
-                // A pixel wider: glyphs sit at fractions of a pixel, and their edges must move too.
                 let to = xywh(p.vis, 1.0);
                 let dv = d.slides[c].d;
                 let from = [to[0] - dv[0], to[1] - dv[1], to[2], to[3]];
@@ -749,8 +639,6 @@ fn outcome(old: &[Prim], new: &[Prim], d: &Diff, scale: f32, size: (u32, u32)) -
             _ => {}
         }
     }
-    // A shape moving on or off something that morphs or fades (lying mostly on it) goes with it,
-    // not on its own.
     let rect = |r: [f32; 4]| [r[0], r[1], r[0] + r[2], r[1] + r[3]];
     let mut buckets: HashMap<(i32, i32), Vec<[f32; 4]>> = HashMap::new();
     for r in morphs.iter().flat_map(|m| [m.a, m.b]).chain(fades.iter().map(|f| f.a)) {
@@ -784,7 +672,6 @@ fn outcome(old: &[Prim], new: &[Prim], d: &Diff, scale: f32, size: (u32, u32)) -
         return Outcome::Whole("too many shapes");
     }
 
-    // Changed and moved area on a grid; connected changes share one blur, sized by their extent.
     let (cols, rows) = ((size.0 as f32 / GRID).ceil() as usize, (size.1 as f32 / GRID).ceil() as usize);
     let mut changed = vec![0u32; cols * rows];
     let mut moved = vec![false; cols * rows];
@@ -870,25 +757,16 @@ fn outcome(old: &[Prim], new: &[Prim], d: &Diff, scale: f32, size: (u32, u32)) -
     Outcome::Local(recs)
 }
 
-/// Where a run's records draw (device pixels `[x0, y0, x1, y1]`: every shape where it starts
-/// and ends, a morph's path between, the index's pixel of slack and the edge's antialiasing), and
-/// what drawing them reads of the before and the live frame: that, grown by what a blur samples
-/// around it (its offsets and the mip texels they filter), on the grid of the coarsest mip so each
-/// level made of it holds what the whole window's would. Without a blur, a sample's bilinear
-/// neighbours.
 fn reach_of(recs: &[Rec], blurs: bool, scale: f32, size: (u32, u32)) -> ([f32; 4], [u32; 4]) {
     let (w, h) = (size.0 as f32, size.1 as f32);
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for r in recs {
-        // `MORPH_SPRING` overshoots its end by about 0.3%: each edge may pass b by 1% of its travel.
         let (ea, eb) = ([r.a[0], r.a[1], r.a[0] + r.a[2], r.a[1] + r.a[3]], [r.b[0], r.b[1], r.b[0] + r.b[2], r.b[1] + r.b[3]]);
         let over = |k: usize| 0.01 * (eb[k] - ea[k]).abs();
         b = [b[0].min(ea[0].min(eb[0]) - over(0)), b[1].min(ea[1].min(eb[1]) - over(1)), b[2].max(ea[2].max(eb[2]) + over(2)), b[3].max(ea[3].max(eb[3]) + over(3))];
     }
     let paint = [(b[0] - 2.0).floor().clamp(0.0, w), (b[1] - 2.0).floor().clamp(0.0, h), (b[2] + 2.0).ceil().clamp(0.0, w), (b[3] + 2.0).ceil().clamp(0.0, h)];
     let region = if blurs {
-        // `blur` samples 0.75 r away at a level of at most log2(r) - 0.6, trilinearly: a texel and
-        // its neighbour there, each 2^level pixels wide, stay within 3.5 r of the pixel drawn.
         let r = OUT_END_BLUR_PT.max(IN_BLUR_PT) * scale;
         let m = (3.5 * r).ceil() + 2.0;
         let grid = (1u32 << (MIPS - 1)) as f32;
@@ -899,20 +777,12 @@ fn reach_of(recs: &[Rec], blurs: bool, scale: f32, size: (u32, u32)) -> ([f32; 4
     (paint, region.map(|v| v as u32))
 }
 
-/// What a frame tells Rune about the swap slot (`fx.rs`).
 pub struct Word {
-    /// The slot's backdrop read, when not what its element asks (the whole window): `Some(None)`
-    /// reads nothing.
     pub read: Option<Option<[f32; 4]>>,
-    /// Where it paints, when only part of the window.
     pub paint: Option<[f32; 4]>,
-    /// Whether a partial frame may draw the slot, and if so whether it draws differently: `None`
-    /// draws the window whole.
     pub vouch: Option<bool>,
 }
 
-/// The transition's values at `t` seconds: the old picture's opacity and blur, and the new
-/// one's blur, each 0..1 of its full amount; and the shape morph's progress.
 fn timeline(t: f32) -> (f32, f32, f32, f32, bool) {
     let u = (t / OUT_SECONDS).clamp(0.0, 1.0);
     let (a_out, b_out) = if u < 0.55 {
@@ -931,44 +801,28 @@ fn timeline(t: f32) -> (f32, f32, f32, f32, bool) {
     (a_out, b_out, b_in, morph, done)
 }
 
-/// The compositor's side: GPU copies of the before and of the live frame (with mips for the
-/// blur), the shapes painted in the before, and the transition's records.
 pub struct Swap {
     gpu: Option<Gpu>,
     res: Option<Res>,
     old: Vec<Prim>,
     old_views: HashMap<String, View>,
-    /// The last frame's shapes, when they were taken, and where shapes changed by themselves
-    /// from one frame to the next with no commit between (live, not the swap).
     prev: Vec<Prim>,
     prev_at: Instant,
     lively: Vec<[f32; 4]>,
     land_at: Option<Instant>,
-    /// When the shapes were last judged (late commits during the run judge them again).
     judged_at: Instant,
     whole: bool,
-    /// Records, and their GPU copy with the bind groups reading it.
     recs: usize,
-    /// Whether any record uses `blur(...)` (`FADE` or `MORPH`) or moves (`SLIDE`, `SLIDE_OLD`, `MORPH`).
     has_blur_recs: bool,
     has_moving_recs: bool,
-    /// True until `before`'s mip pyramid has been generated for the current kept snapshot.
     before_mips_dirty: bool,
-    /// True until the bound index has been rasterized for static (`!has_moving_recs`) records.
     index_dirty: bool,
     bound: Option<Bound>,
-    /// A run of some shapes (not the whole window): where its records draw, device pixels
-    /// `[x0, y0, x1, y1]` (`set_effect_paints`), and what it reads of the live frame and the
-    /// before to draw them (their blur's reach, on the mip grid when it blurs). The slot covers
-    /// the window, but a frame redraws, copies and presents only this.
     paint: Option<[f32; 4]>,
     region: Option<[u32; 4]>,
-    /// Frames of the run so far: its first redraws all the window may have changed under the
-    /// cover (a scroll, a caret), the rest only `paint`.
     run_frames: u32,
     t0: f64,
     uniform: [f32; 12],
-    /// What the hook does this frame.
     plan: Plan,
 }
 
@@ -976,11 +830,8 @@ pub struct Swap {
 enum Plan {
     #[default]
     Nothing,
-    /// Keep the backdrop as the before.
     Keep,
-    /// Draw the before over everything.
     Cover,
-    /// Copy the live frame, find each pixel's shape, draw the transition.
     Run,
 }
 
@@ -994,19 +845,13 @@ struct Gpu {
     maker: Maker,
     pipes: std::sync::Arc<Pipes>,
     uniform: wgpu::Buffer,
-    /// Stands in for the records until a swap has some.
     no_recs: wgpu::Buffer,
 }
 
 type PipeKey = (&'static str, wgpu::TextureFormat);
 
-/// The transition's pipelines. Metal has no precompiled copy of this file's WGSL (it is the
-/// engine's own, not Rune's), and compiling all of them on the main thread held the first swap's
-/// frame for ~250 ms on an M4. A thread builds them when a swap is coming (`Gpu::warm`, during
-/// the host's build); a frame that needs one waits only for what is still compiling.
 #[derive(Default)]
 struct Pipes {
-    /// The pipelines made so far, and whether a thread is making more.
     made: std::sync::Mutex<(HashMap<PipeKey, wgpu::RenderPipeline>, bool)>,
     ready: std::sync::Condvar,
 }
@@ -1017,7 +862,6 @@ impl Pipes {
     }
 }
 
-/// Ends a warming thread's claim even if a pipeline panics, so no frame waits forever.
 struct Warmed(std::sync::Arc<Pipes>);
 
 impl Drop for Warmed {
@@ -1027,7 +871,6 @@ impl Drop for Warmed {
     }
 }
 
-/// What a pipeline is made from; cheap to clone onto the warming thread.
 #[derive(Clone)]
 struct Maker {
     device: wgpu::Device,
@@ -1076,7 +919,6 @@ fn pooled<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// Sized resources: the before and live textures (mipped), each pixel's record.
 struct Res {
     size: (u32, u32),
     format: wgpu::TextureFormat,
@@ -1085,12 +927,10 @@ struct Res {
     comp: wgpu::BindGroup,
 }
 
-/// Bind groups over one swap's records, and each pixel's record over where they draw.
 struct Bound {
     index: wgpu::BindGroup,
     comp: wgpu::BindGroup,
     index_view: wgpu::TextureView,
-    /// Where `index_view` sits in the window: x, y, width, height.
     origin: [f32; 4],
 }
 
@@ -1135,16 +975,10 @@ impl Swap {
         active()
     }
 
-    /// True while frames must keep coming (waiting for the new tree to settle, the transition).
     pub fn animating(&self) -> bool {
         matches!(stage(), Some(Stage::Land | Stage::Run))
     }
 
-    /// What this frame tells Rune about the slot, once `prepare` has run: keeping the before
-    /// reads and draws the window whole; the cover draws the before as it was on screen, pixel
-    /// for pixel, reading nothing, so only what changed under it is redrawn; a run of some shapes
-    /// redraws, reads and presents only where they are, but on its first frame, which shows the
-    /// live window again wherever it changed under the cover.
     pub fn word(&self) -> Word {
         let whole = Word { read: None, paint: None, vouch: None };
         if !active() {
@@ -1161,7 +995,6 @@ impl Swap {
         }
     }
 
-    /// After a swap: the pictures and shapes it kept go.
     pub fn settle(&mut self) {
         if self.res.is_some() || !self.old.is_empty() || !self.prev.is_empty() || self.bound.is_some() {
             self.res = None;
@@ -1189,7 +1022,6 @@ impl Swap {
         self.bound = None;
     }
 
-    /// `swapfx::warm` reached the main window's compositor: its pipelines start compiling.
     pub fn warm(&mut self, f: &rune::compose::Frame<'_, crate::windows::Win>) {
         WARM.set(false);
         let key = f.device_key();
@@ -1203,7 +1035,6 @@ impl Swap {
         }
     }
 
-    /// Before the frame draws: moves the swap along and says what the slot's hook does.
     pub fn prepare(&mut self, f: &mut rune::compose::Frame<'_, crate::windows::Win>) {
         let key = f.device_key();
         if self.gpu.as_ref().is_none_or(|g| g.key != key) {
@@ -1231,8 +1062,6 @@ impl Swap {
                     Plan::Keep
                 }
             }
-            // The cover reads nothing below it, so the hook that checks the snapshot against the
-            // window doesn't run: a window resized or reformatted since ends the swap here.
             Some(Stage::Land) if self.res.as_ref().is_none_or(|r| r.size != (size.0.max(1), size.1.max(1)) || r.format != f.format) => {
                 self.res = None;
                 set(None);
@@ -1243,15 +1072,10 @@ impl Swap {
                 let landed = *self.land_at.get_or_insert(now);
                 let snap = painted(&f.rt.instances, size, caret(f.rt.ime_area, scale));
                 self.watch(&snap);
-                // A remount paints its lists a round trip after its first frame: a new tree
-                // with a fraction of the old shapes has not arrived yet.
                 let arriving = snap.len() * 4 < self.old.len();
                 let (quiet, settle_max) = if TAKEOVER.get() { (TAKEOVER_QUIET, TAKEOVER_SETTLE_MAX) } else { (QUIET, SETTLE_MAX) };
-                // Typing reaches the live interface: it shows once it has arrived, not before.
                 let acted = TAKEOVER.get() && !arriving && crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed) != TAKEOVER_INPUT.get();
                 if ((now - last_ops() >= quiet && !arriving) || now - landed >= settle_max || acted) && TAKEOVER.get() {
-                    // The same interface on both sides: the settled live frame replaces the last
-                    // one as it is, with no transition to blur what didn't change.
                     set(None);
                     crate::engine::with(touch_main);
                     Plan::Nothing
@@ -1295,8 +1119,6 @@ impl Swap {
         }
     }
 
-    /// The new tree has settled: its shapes against the before's decide what transitions.
-    /// Notes where shapes changed since the last frame without a commit between.
     fn watch(&mut self, snap: &[Prim]) {
         if !self.prev.is_empty() && last_ops() <= self.prev_at {
             let spots = |list: &[Prim]| {
@@ -1310,8 +1132,6 @@ impl Swap {
                 m
             };
             let (a, b) = (spots(&self.prev), spots(snap));
-            // Only what changed where it is: a shape moving or resizing on a spring is the
-            // swap's own change settling. Many at once is a scroll or a relayout.
             let changed: Vec<[f32; 4]> = a.iter().filter(|(k, v)| b.get(*k).is_some_and(|w| w != *v)).map(|(k, _)| k.map(|v| v as f32)).collect();
             if changed.len() <= 24 {
                 for c in changed {
@@ -1333,7 +1153,6 @@ impl Swap {
         let out = outcome(&self.old, &new, &d, scale, size);
         let cost = t.elapsed();
         let count = |fates: &[Fate], m: fn(&Fate) -> bool| fates.iter().filter(|f| m(f)).count();
-        // What the swap moved, for `STELLA_RUNE_SWAP_FX_DEBUG` runs only.
         let summary = debug().is_some().then(|| format!(
             "{} → {} shapes: same {}, moved {} in {} group(s), past a clip's edge {}, scrolled {}, gone {}, new {}, morphed {} (diff {:.1} ms)",
             self.old.len(),
@@ -1414,10 +1233,6 @@ impl Swap {
         }
     }
 
-    /// A commit landed early in the run (something the new tree loads a moment later, such as a
-    /// title it fetches): the shapes are judged again against the before, on the same timeline,
-    /// and fewer shapes transition if what had gone came back. What arrives new (a reply
-    /// streaming on) is live, not the swap.
     fn follow(&mut self, f: &mut rune::compose::Frame<'_, crate::windows::Win>, scale: f32) -> Plan {
         self.judged_at = Instant::now();
         let new = painted(&f.rt.instances, f.size, caret(f.rt.ime_area, scale));
@@ -1433,7 +1248,6 @@ impl Swap {
                     self.has_blur_recs = recs.iter().any(|r| r.p[2] == FADE || r.p[2] == MORPH);
                     self.has_moving_recs = recs.iter().any(|r| r.p[2] == SLIDE || r.p[2] == SLIDE_OLD || r.p[2] == MORPH);
                     self.index_dirty = true;
-                    // Never less than the run drew so far: what it drew there goes back to the live frame.
                     let (p, r) = reach_of(&recs, self.has_blur_recs, scale, f.size);
                     let paint = self.paint.map_or(p, |a| [a[0].min(p[0]), a[1].min(p[1]), a[2].max(p[2]), a[3].max(p[3])]);
                     let region = self.region.map_or(r, |a| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]);
@@ -1454,7 +1268,6 @@ impl Swap {
         }
     }
 
-    /// The slot's hook: `phase` at the swap slot, `bd` what is painted under it.
     pub fn hook(&mut self, device: &wgpu::Device, phase: EffectPhase<'_, '_>, s: &rune::render::EffectSite<'_>) {
         let Some(gpu) = self.gpu.as_ref() else { return };
         match phase {
@@ -1473,8 +1286,6 @@ impl Swap {
                 };
                 match self.plan {
                     Plan::Keep => {
-                        // Only capture mip 0 while waiting for the swap commit; mip levels are
-                        // generated once when `Plan::Run` actually needs to blur `before`.
                         gpu.copy_base(device, enc, bd, &res.before, s.format, size, None);
                         self.before_mips_dirty = true;
                         if stage() == Some(Stage::Want) {
@@ -1484,12 +1295,10 @@ impl Swap {
                     }
                     Plan::Run => {
                         let need_blur = self.whole || self.has_blur_recs;
-                        // A run of some shapes reads only around them (`reach_of`); the whole window's, all of it.
                         let region = if self.whole { None } else { self.region };
                         if self.before_mips_dirty && need_blur && self.uniform[4] > 0.0 {
                             let before_mips = needed_mips(self.uniform[5], res.before.downs.len());
                             if before_mips > 0 {
-                                // Build up to the peak out-blur mip count once for the whole run.
                                 let peak = needed_mips(OUT_END_BLUR_PT * s.scale.max(0.5), res.before.downs.len()).max(before_mips);
                                 gpu.build_mips(enc, &res.before, s.format, peak, region);
                                 self.before_mips_dirty = false;
@@ -1527,8 +1336,6 @@ impl Swap {
     }
 }
 
-/// Highest mip level `blur()` in WGSL will sample for radius `r` (device px), accounting for
-/// trilinear filtering between `floor(lod)` and `ceil(lod)`.
 fn needed_mips(r: f32, max_downs: usize) -> usize {
     if r < 0.75 || max_downs == 0 {
         return 0;
@@ -1537,7 +1344,6 @@ fn needed_mips(r: f32, max_downs: usize) -> usize {
     (lod.ceil() as usize).min(max_downs)
 }
 
-/// The text caret's neighbourhood (device pixels): its blink is not a change.
 fn caret(ime: Option<[f32; 4]>, scale: f32) -> Option<[f32; 4]> {
     ime.map(|r| [r[0] * scale - 4.0, r[1] * scale - 4.0, (r[0] + r[2]) * scale + 4.0, (r[1] + r[3]) * scale + 4.0])
 }
@@ -1741,7 +1547,6 @@ impl Gpu {
         gpu
     }
 
-    /// Compiles the pipelines a swap at `format` uses on a thread, in the order a swap needs them.
     fn warm(&self, format: wgpu::TextureFormat) {
         let keys: [PipeKey; 4] = [("copy", format), ("down", format), ("index", wgpu::TextureFormat::R32Uint), ("comp", format)];
         {
@@ -1785,8 +1590,6 @@ impl Gpu {
         self.pipes.lock().0.entry(key).or_insert(pipe).clone()
     }
 
-    /// A full-target triangle (or `draw`'s instances) into `target`, only inside `scissor`
-    /// (`[x0, y0, x1, y1]` of the target) when given: the rest keeps nothing worth keeping.
     #[allow(clippy::too_many_arguments)]
     fn pass(&self, enc: &mut wgpu::CommandEncoder, pipe: (&'static str, wgpu::TextureFormat), target: &wgpu::TextureView, bind: &wgpu::BindGroup, draw: (u32, u32), clear: bool, scissor: Option<[u32; 4]>) {
         if scissor.is_some_and(|[x0, y0, x1, y1]| x1 <= x0 || y1 <= y0) {
@@ -1796,7 +1599,6 @@ impl Gpu {
         let load = if clear {
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
         } else if scissor.is_some() {
-            // Only the scissor is drawn: the rest must keep what it holds.
             wgpu::LoadOp::Load
         } else {
             // SAFETY: full-screen triangle overwrites every texel of the mip target.
@@ -1823,9 +1625,6 @@ impl Gpu {
         pass.draw(0..draw.0, 0..draw.1);
     }
 
-    /// Copies the backdrop (all of it, or only `region`, `[x0, y0, x1, y1]`) into `dst`'s mip 0
-    /// using a direct texture copy when formats and dimensions allow, falling back to the copy
-    /// shader otherwise.
     #[allow(clippy::too_many_arguments)]
     fn copy_base(&self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, dst: &Mipped, format: wgpu::TextureFormat, size: (u32, u32), region: Option<[u32; 4]>) {
         let src_tex = src.texture();
@@ -1850,8 +1649,6 @@ impl Gpu {
         self.pass(enc, ("copy", format), &dst.levels[0], &bind, (3, 1), false, Some([x0, y0, x1, y1]));
     }
 
-    /// Downsamples `count` mip levels of `dst` from level 0: all of each, or only what lies
-    /// over `region` (on the coarsest level's grid, so each texel there is the whole window's).
     fn build_mips(&self, enc: &mut wgpu::CommandEncoder, dst: &Mipped, format: wgpu::TextureFormat, count: usize, region: Option<[u32; 4]>) {
         let n = count.min(dst.downs.len());
         let (w, h) = (dst.tex.width(), dst.tex.height());
@@ -1863,7 +1660,6 @@ impl Gpu {
         }
     }
 
-    /// Each pixel's topmost record, where the shapes are this frame.
     fn index(&self, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, bind: &wgpu::BindGroup, recs: u32) {
         self.pass(enc, ("index", wgpu::TextureFormat::R32Uint), target, bind, (6, recs), true, None);
     }
@@ -1883,8 +1679,6 @@ impl Gpu {
         })
     }
 
-    /// One swap's records on the GPU, with the bind groups that read them and the texture of
-    /// each pixel's record over `paint` (`[x0, y0, x1, y1]`), where they draw.
     fn bind(&self, device: &wgpu::Device, res: &Res, recs: &[Rec], paint: [f32; 4]) -> Bound {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx records"), size: (recs.len().max(1) * REC_BYTES) as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: true });
         let mut data = vec![0u8; recs.len().max(1) * REC_BYTES];
@@ -1910,7 +1704,6 @@ impl Gpu {
     }
 }
 
-/// Each pixel's record (+1) over `size` pixels.
 fn index_texture(device: &wgpu::Device, size: (u32, u32)) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
@@ -1956,7 +1749,6 @@ impl Res {
         };
         let before = mipped("swapfx before");
         let live = mipped("swapfx live");
-        // The cover and a whole-window run read no index; a run of shapes binds its own (`Bound`).
         let index = index_texture(device, (1, 1));
         let comp = gpu.comp_group(device, &before, &live, &index, &gpu.no_recs);
         Res { size, format, before, live, comp }

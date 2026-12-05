@@ -1,8 +1,3 @@
-//! Display changes: `{t:"display"}` whenever monitors, their scale or their work areas change, so
-//! the host refreshes `screen` and emits Electron's display events. Windows watches the messages
-//! Chromium's display observer listens for, on a hidden top-level window of its own thread (work
-//! area changes too, which Rune's observer doesn't report); macOS and Linux use Rune's observer.
-
 #[cfg(windows)]
 pub fn start() {
     std::thread::spawn(win::run);
@@ -11,8 +6,6 @@ pub fn start() {
 #[cfg(not(windows))]
 pub fn start() {}
 
-/// macOS and Linux: Rune's own display observer (`App::on_displays`: monitors added or removed,
-/// their geometry, scale, name or primary changed) tells the host, as Windows' watcher does.
 #[cfg(not(windows))]
 pub fn changed(_: &rune::DisplayEvent, _: &[rune::Display]) {
     crate::engine::send(serde_json::json!({ "t": "display" }));

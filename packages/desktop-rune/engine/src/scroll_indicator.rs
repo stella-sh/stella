@@ -1,9 +1,3 @@
-//! `scrollIndicator`: a scroll box's indicator, as UIScrollView's, moved by the engine itself.
-//!
-//! The box that shows it names its scroll box (`of`). That box's `on_scroll_offset`, which Rune
-//! calls after a frame's scrolling and before it draws, places the bar and fades it through live
-//! values, so it rides the scroll in the same frame with no commit, no layout and nothing sent to
-//! TS. The box's own props (its track, sizes, colour) reach it through ordinary commits.
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -17,26 +11,18 @@ use crate::props::{MotionP, C};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScrollIndicatorP {
-    /// The `id` of the scroll box it stands for.
     pub of: String,
-    /// The track runs this far below the box's top and above its bottom.
     pub top: f32,
     pub bottom: f32,
     pub width: f32,
     pub min: f32,
-    /// How short a pull past an end squeezes it.
     pub squeezed: f32,
-    /// Seconds it stays after the scroll that showed it.
     pub hold: f32,
     pub fade: MotionP,
     pub fill: C,
 }
 
-/// How long after its end grew a list that follows it may still be rising to it: the chat's
-/// follow ease (0.3 s) and a few frames, and as long again after each of the list's own moves
-/// while it rises. Those moves don't show the bar.
 const RISE: Duration = Duration::from_millis(400);
-/// A scroll's own movement goes on as it was going for this long; after it, it starts from rest.
 const MOVE_PAUSE: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy)]
@@ -57,28 +43,21 @@ struct At {
 }
 
 struct Indicator {
-    /// The indicator box's node, which owns this.
     node: Cell<u32>,
     rect: Live<[f32; 4]>,
     opacity: Live<f32>,
     track: Cell<Option<Track>>,
     at: Cell<Option<At>>,
-    /// Last rect published to `self.rect`, avoiding atomic 128-bit swaps when geometry is unchanged.
     last_rect: Cell<Option<[f32; 4]>>,
-    /// Whether `opacity` was pulsed since the last explicit zero-hide, avoiding redundant `KIND_SET`
-    /// wakeups on repeated non-scrollable layout updates.
     shown: Cell<bool>,
-    /// The scroll's last move of its own (content shifting it taken out), and when it was.
     moved: Cell<Option<(Instant, f32)>>,
     rising_until: Cell<Option<Instant>>,
 }
 
 thread_local! {
-    /// By the id of the scroll box each stands for.
     static INDICATORS: RefCell<HashMap<String, Rc<Indicator>>> = RefCell::new(HashMap::new());
 }
 
-/// Builds the indicator box `e` (node `node`): it fades as the scroll shows it, and holds the bar.
 pub fn attach(e: El, node: u32, p: &ScrollIndicatorP) -> El {
     let hold_secs = if p.hold.is_finite() { p.hold.clamp(0.0, 3600.0) } else { 0.0 };
     let track = Track {
@@ -119,7 +98,6 @@ pub fn attach(e: El, node: u32, p: &ScrollIndicatorP) -> El {
     e.live_opacity(ind.opacity.smooth(crate::style::spring(p.fade.dur, p.fade.bounce))).child(bar)
 }
 
-/// Node `node` is gone: the indicator it showed goes with it.
 pub fn forget(node: u32) {
     INDICATORS.with_borrow_mut(|m| {
         if !m.is_empty() {
@@ -128,7 +106,6 @@ pub fn forget(node: u32) {
     });
 }
 
-/// The scroll box `key` reports where this frame scrolled it. `follow`: it sticks to its end.
 pub fn scrolled(key: &str, pos: &rune::ScrollPos, follow: bool) {
     let Some(ind) = INDICATORS.with_borrow(|m| if m.is_empty() { None } else { m.get(key).cloned() }) else { return };
     ind.scrolled(At { y: pos.offset[1], max_y: pos.max[1], viewport: pos.viewport[1] }, pos.source, follow);
@@ -153,9 +130,6 @@ impl Indicator {
             self.rising_until.set(Some(now + RISE));
         }
         let rising = self.rising_until.get().is_some_and(|until| now < until);
-        // Content that lands above what shows moves the offset with it, and the list holds its
-        // place through that: of the two readings of a move whose content changed size, the
-        // scroll's own is the one that goes on as it was going.
         let expected = self.moved.get().filter(|(at, _)| now.duration_since(*at) < MOVE_PAUSE).map_or(0.0, |(_, v)| v);
         let moved = if shifted != 0.0 && (raw - shifted - expected).abs() < (raw - expected).abs() { raw - shifted } else { raw };
         self.moved.set(Some((now, moved)));
@@ -167,7 +141,6 @@ impl Indicator {
         self.update(!(by_content || rising));
     }
 
-    /// `show`: this move brings the bar up; one that doesn't only moves a bar already showing.
     fn update(&self, show: bool) {
         let (Some(m), Some(track)) = (self.at.get(), self.track.get()) else { return };
         if m.max_y <= 0.0 || m.viewport <= 0.0 {

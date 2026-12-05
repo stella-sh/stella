@@ -1,7 +1,3 @@
-//! The engine's shared UI-thread state: the mirrored tree, the window registry, the bridge's
-//! receiving end and the event writer. Every window's view, poll and handlers run on the one UI
-//! thread, so this lives in thread-locals; nothing here is touched from the bridge thread.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -13,9 +9,7 @@ use crate::metrics::{METRICS, epoch_ms, epoch_of};
 use crate::protocol::Msg;
 use crate::tree::Tree;
 
-/// A command for one window, run inside that window's poll with its `Tx`.
 pub enum WinCmd {
-    /// A request from TS: `(rid, cmd json)`.
     Req(Option<u64>, serde_json::Value),
 }
 
@@ -27,29 +21,20 @@ pub struct WinSlot {
     pub committed: bool,
     pub cmds: Vec<WinCmd>,
     pub is_main: bool,
-    /// The window props last applied natively: (title, size, visible, on top, position, dark).
     pub applied: Applied,
     pub fonts_applied: usize,
     pub families_applied: u64,
     pub size: Option<(f32, f32)>,
-    /// When the window's size last changed after it first laid out: the host's commits answering
-    /// a resize (layouts it measured, breakpoints) land with it until `windows::RESIZE_ECHO` after.
     pub resized_at: Option<std::time::Instant>,
     pub focused: bool,
-    /// What had focus at the window's last poll.
     pub focus: Option<crate::swap_view::Seen>,
-    /// Fields the user typed into, with the text each last reported.
     pub typed: HashMap<u32, String>,
     pub swap_view: Option<crate::swap_view::View>,
-    /// What a `<window>` replacing this one (same `id`, same options fixed at open) must share
-    /// to take over its native window instead of opening another.
     pub baked: Option<String>,
-    /// The scale the window's text mode was last chosen for (`windows::smoothing_at_scale`).
     #[cfg(target_os = "linux")]
     pub smoothing_scale: Option<f64>,
 }
 
-/// A window's (min, max) inner size, logical points; `None` = no limit on that side.
 pub type SizeLimits = (Option<[f32; 2]>, Option<[f32; 2]>);
 
 #[derive(Default, PartialEq, Clone)]
@@ -71,34 +56,24 @@ pub struct Engine {
     pub tree: Tree,
     pub rx: Option<mpsc::Receiver<Msg>>,
     pub windows: HashMap<u32, WinSlot>,
-    /// The `<window>` node shown in the window the engine opened at launch.
     pub main_node: Option<u32>,
-    /// Windows a replacing `<window>` took over: each earlier node to the one holding the native
-    /// window now (see [`Engine::window_now`]), until that window closes.
     pub rebound: HashMap<u32, u32>,
     pub main_handle: Option<WindowHandle>,
     pub main_waker: Arc<Mutex<Option<Waker>>>,
     pub blobs: HashMap<u32, Arc<[u8]>>,
     pub fonts: Vec<Arc<[u8]>>,
-    /// The font files in `fonts`, by path, with the size and modified time they were read at:
-    /// a UI generation sends its fonts again, and an unchanged file is not added twice.
     pub font_files: HashMap<String, (u64, Option<std::time::SystemTime>)>,
     pub families: Option<(String, String)>,
     pub families_gen: u64,
     pub color_motion: Option<f32>,
     pub ts_dead: bool,
     pub first_commit: bool,
-    /// Until when (and while no user input arrives after `USER_INPUT` reads this count) commits
-    /// finishing a hot swap land without motion, so the new tree appears as it settled.
     pub swap_settle: Option<(std::time::Instant, u64)>,
     pub child: Option<std::process::Child>,
-    /// Each scroll viewport's last reported offset and range (`[x, y, max x, max y]`), by node.
     pub scrolled: HashMap<u32, [f32; 4]>,
 }
 
 impl Engine {
-    /// The `<window>` node holding the native window opened for `node`: `node`, or the one that
-    /// took it over on a remount. A window's state, compositor and move events follow it.
     pub fn window_now(&self, node: u32) -> u32 {
         self.rebound.get(&node).copied().unwrap_or(node)
     }
@@ -143,7 +118,6 @@ pub fn set_out(w: Box<dyn Write + Send>) {
     crate::to_host::start(w);
 }
 
-/// Writes one JSON line to the TS host. A closed pipe means the host is gone.
 pub fn send(v: serde_json::Value) {
     send_keyed(v, None);
 }
@@ -160,9 +134,6 @@ fn send_keyed(v: serde_json::Value, key: Option<crate::to_host::Key>) {
     }
 }
 
-/// An element event: `{t:"ev", n, e, seq, at, input, ...extra}`. `seq` lets the next commit
-/// acknowledge it (input-to-photon metrics).
-/// The events whose commit carries their `seq` back (host/reconciler.ts DISCRETE).
 const ACKED_EVENTS: &[&str] = &[
     "press", "doublePress", "dismiss", "input", "submit", "key", "keyRaw", "paste", "link", "linkContextMenu", "contextMenu", "dropFiles", "dropText", "focus",
     "focusWithin", "selection",
@@ -173,8 +144,6 @@ pub fn element_event(node: u32, name: &str, extra: serde_json::Value, tx: Option
     if input.is_some() {
         crate::swap_view::USER_INPUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-    // The last frame's elements were never the host's: what only the host can carry out (a submit,
-    // a paste) waits for the field that takes their place, the rest goes nowhere.
     let Some(node) = crate::last_frame::host_node(node, name) else {
         crate::last_frame::queue_event(node, name, &extra);
         return;
@@ -184,8 +153,6 @@ pub fn element_event(node: u32, name: &str, extra: serde_json::Value, tx: Option
         let mut m = METRICS.lock().unwrap_or_else(|e| e.into_inner());
         m.event_seq += 1;
         let seq = m.event_seq;
-        // Only events the host answers with an acknowledging commit are kept for input→frame
-        // metrics; layout, scroll and hover reports are never acknowledged and used to pile up.
         if ACKED_EVENTS.contains(&name) {
             m.remember_event(seq, input.unwrap_or(now), now, name);
         }
@@ -199,8 +166,6 @@ pub fn element_event(node: u32, name: &str, extra: serde_json::Value, tx: Option
     send_keyed(v, key);
 }
 
-/// A reply to a request: `{t:"reply", rid, ok, value | error}`.
-/// `reply` from a thread other than the UI thread: the next poll writes it.
 pub fn reply_any_thread(rid: Option<u64>, result: Result<serde_json::Value, String>) {
     match (rid, result) {
         (Some(rid), Ok(value)) => crate::windows::send_any_thread(serde_json::json!({ "t": "reply", "rid": rid, "ok": true, "value": value })),
@@ -223,9 +188,7 @@ pub fn reply(rid: Option<u64>, result: Result<serde_json::Value, String>) {
     });
 }
 
-/// A window lifecycle event keyed by the window's `id` prop (and node).
 pub fn window_event(node: u32, kind: &str, extra: serde_json::Value) {
-    // The last frame's window speaks for the host's main window waiting to take it over.
     let Some(node) = crate::last_frame::host_node(node, kind) else { return };
     let id = read(|e| e.tree.get(node).and_then(|n| n.props.id.clone()));
     let mut v = serde_json::json!({ "t": "window", "id": id, "n": node, "kind": kind });
@@ -242,12 +205,10 @@ pub fn wake(node: u32) {
     }
 }
 
-/// UTF-8 byte offset → UTF-16 code unit offset (what JS strings index by).
 pub fn utf16_of(s: &str, byte: usize) -> usize {
     s[..byte.min(s.len())].encode_utf16().count()
 }
 
-/// UTF-16 code unit offset → UTF-8 byte offset on a char boundary.
 pub fn byte_of(s: &str, u16: usize) -> usize {
     let mut n = 0;
     for (i, c) in s.char_indices() {

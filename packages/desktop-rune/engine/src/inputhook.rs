@@ -1,18 +1,3 @@
-//! Global input listening behind the host's `uiohook-napi` module (Show Stella's input timeline
-//! and ink, the dictation Option-tap).
-//!
-//! - `inputhook.start`: starts listening; fails when the OS refuses (macOS without Input
-//!   Monitoring / Accessibility, or a platform without a hook). macOS listens with a CGEventTap,
-//!   Windows with low-level mouse and keyboard hooks (`WH_MOUSE_LL`, `WH_KEYBOARD_LL`) on their own
-//!   thread; neither consumes an event. Linux has none, as Electron Stella uses none there.
-//! - `inputhook.stop`: stops it.
-//!
-//! Each event is `{t:"inputhook", type, x, y, button, clicks, keycode, rawcode, rotation,
-//! direction, amount, shiftKey, ctrlKey, altKey, metaKey, time}` in uiohook's shape: global
-//! top-left points (physical pixels on Windows, as libuiohook reports them), buttons 1 left /
-//! 2 right / 3 middle / 4-5 extra, libuiohook `VC_*` key codes, wheel direction 3 vertical /
-//! 4 horizontal.
-
 use serde_json::Value;
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
@@ -489,7 +474,6 @@ mod mac {
         Some(flags & bit != 0)
     }
 
-    /// macOS virtual key codes (`kVK_*`) to libuiohook's `VC_*` codes.
     fn vc(raw: i64) -> i64 {
         match raw {
             0x00 => 30, 0x01 => 31, 0x02 => 32, 0x03 => 33, 0x04 => 35, 0x05 => 34, 0x06 => 44, 0x07 => 45,

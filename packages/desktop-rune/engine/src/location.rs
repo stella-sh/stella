@@ -1,8 +1,3 @@
-//! `location.get {timeoutMs?}`: where the device is, from the OS location service. On Linux that
-//! is GeoClue over the system bus (its agent asks the user where the desktop has one); elsewhere,
-//! or when GeoClue isn't running, the reply is an error and the host falls back to IP location.
-//! Replies `{latitude, longitude, accuracy, source}`; accuracy in metres.
-
 use serde_json::{Value, json};
 
 pub fn command(rid: Option<u64>, v: &Value) {

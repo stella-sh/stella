@@ -1,9 +1,3 @@
-//! The Edit menu's Substitutions and Speech items on macOS, answered by the window's view as
-//! Chromium's `RenderWidgetHostViewCocoa` answers them: Show Substitutions and Start Speaking are
-//! always enabled, Stop Speaking while the app speaks, and Smart Quotes, Smart Dashes and Text
-//! Replacement while an editable field takes substitutions, checked from the same user defaults.
-//! Start Speaking speaks the focused field's selection, else the window's selected text.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -24,19 +18,15 @@ const REPLACEMENT: u64 = 1 << 9;
 pub struct Field {
     checking: u64,
     selected: Option<String>,
-    /// The field's key, its text and its selection, UTF-8 bytes `a..b` (`a == b` for a caret);
-    /// none when secure.
     pub key: String,
     pub text: String,
     pub range: (usize, usize),
 }
 
 thread_local! {
-    /// Each window's focused field.
     static FIELDS: RefCell<HashMap<u32, Field>> = RefCell::new(HashMap::new());
 }
 
-/// Each poll: the window's focused field, what substitutions it takes and its selected text.
 pub fn note(s: &Win, tx: &Tx) {
     if !cfg!(target_os = "macos") {
         return;
@@ -110,7 +100,6 @@ fn checking(window: u32) -> u64 {
     FIELDS.with(|f| f.borrow().get(&window).map_or(0, |f| f.checking))
 }
 
-/// The focused field in `window`, for Look Up.
 pub fn field(window: u32) -> Option<Field> {
     FIELDS.with(|f| f.borrow().get(&window).cloned())
 }
@@ -120,7 +109,6 @@ fn speakable(window: u32) -> Option<String> {
     FIELDS.with(|f| f.borrow().get(&window).and_then(|f| f.selected.clone())).or_else(|| crate::windows::selected_text(window))
 }
 
-/// Adds the items' actions to winit's view class, once.
 pub fn install() {
     imp::install();
 }

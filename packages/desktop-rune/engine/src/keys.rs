@@ -1,9 +1,3 @@
-//! Declarative key capture: an element (or window) names the chords it takes, in DOM-style names
-//! (`Enter`, `shift+Enter`, `Escape`, `ArrowUp`, `mod+k`). The engine consumes exactly those and
-//! reports them; every other key keeps its native behaviour. `mod` is ⌘ on macOS, Ctrl elsewhere.
-//! A modifier named alone (`Alt`, `Shift`, `Control`, `Meta`, `Fn`) is a tap of that key: pressed
-//! and released with nothing else, reported on the release (`ModifierTaps`).
-
 use std::cell::Cell;
 
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Tx};
@@ -11,7 +5,6 @@ use serde_json::json;
 
 use crate::engine::element_event;
 
-/// A normalized chord: sorted modifier set plus a lower-cased key name.
 #[derive(Clone, Debug, PartialEq)]
 struct Chord {
     mods: [bool; 4],
@@ -56,7 +49,6 @@ fn normalize(k: &str) -> String {
     .to_owned()
 }
 
-/// The DOM `KeyboardEvent.key` name of a key.
 pub fn name(key: &Key) -> Option<String> {
     Some(match key {
         Key::Text(t) => t.clone(),
@@ -151,7 +143,6 @@ pub fn mods_json(m: Mods) -> serde_json::Value {
     json!({ "mod": m.cmd, "shift": m.shift, "alt": m.alt, "ctrl": m.ctrl, "meta": m.logo })
 }
 
-/// The DOM `KeyboardEvent.key` name of a modifier key, either side.
 fn modifier_name(code: PhysicalKeyCode) -> Option<&'static str> {
     Some(match code {
         PhysicalKeyCode::ShiftLeft | PhysicalKeyCode::ShiftRight => "Shift",
@@ -163,17 +154,12 @@ fn modifier_name(code: PhysicalKeyCode) -> Option<&'static str> {
     })
 }
 
-/// Whether a modifier other than `name` is held. `cmd` only repeats Control or Super.
 fn other_mods(m: Mods, name: &str) -> bool {
     (m.shift && name != "Shift") || (m.alt && name != "Alt") || (m.ctrl && name != "Control") || (m.logo && name != "Meta")
 }
 
-/// The lone-modifier chords an element declares (`Alt`, `Shift`, …): taps of that key, which
-/// Rune's logical keys never carry. Seen on the focused element's physical keys, so only an
-/// element that asks (a shortcut recorder) hears them, and every other key goes on as before.
 pub struct ModifierTaps {
     taps: Vec<(String, &'static str)>,
-    /// The modifier pressed alone and not yet released, with nothing pressed since.
     armed: Cell<Option<&'static str>>,
 }
 
@@ -187,8 +173,6 @@ impl ModifierTaps {
         (!taps.is_empty()).then(|| ModifierTaps { taps, armed: Cell::new(None) })
     }
 
-    /// Watches the focused element's physical keys; reports a tap as `key` on node `n` when the
-    /// modifier comes up, taking that release. Every other event is left alone.
     pub fn input(&self, n: u32, ev: &PhysicalInput, tx: &mut Tx) -> bool {
         let PhysicalInput::Key { key, mods, pressed, repeat, .. } = ev else {
             if matches!(ev, PhysicalInput::FocusLost) { self.armed.set(None); }
@@ -216,7 +200,6 @@ impl Chords {
         Chords(list.iter().filter_map(|s| parse(s).map(|c| (s.clone(), c))).collect())
     }
 
-    /// The chord string `ev` matches, if any.
     pub fn matching(&self, ev: &KeyEvent) -> Option<&str> {
         if self.0.is_empty() {
             return None;
@@ -228,7 +211,6 @@ impl Chords {
             .map(|(s, _)| s.as_str())
     }
 
-    /// Reports a matching key as `key` on node `n` and consumes it.
     pub fn take(&self, n: u32, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let Some(chord) = self.matching(ev) else { return false };
         let key = name(&ev.key).unwrap_or_default();

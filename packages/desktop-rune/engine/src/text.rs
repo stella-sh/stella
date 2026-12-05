@@ -1,5 +1,3 @@
-//! `<text>` and text props: styles, inline runs, links, truncation.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -12,7 +10,6 @@ thread_local! {
     static FAMILIES: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new());
 }
 
-/// Rune keeps family names as `&'static str`; each distinct name is leaked once.
 pub fn family_name(name: &str) -> &'static str {
     FAMILIES.with(|f| *f.borrow_mut().entry(name.to_owned()).or_insert_with(|| Box::leak(name.to_owned().into_boxed_str())))
 }
@@ -47,7 +44,6 @@ pub fn style_of(p: &Props) -> TextStyle {
     s
 }
 
-/// Text props that apply to `<text>` and `<input>` alike.
 pub fn apply(mut e: El, p: &Props, content_len: usize) -> El {
     e = e.font(style_of(p));
     if let Some(c) = p.color {
@@ -59,7 +55,6 @@ pub fn apply(mut e: El, p: &Props, content_len: usize) -> El {
     if let Some(c) = p.selection_color {
         e = e.selection_color(c.0);
     } else if p.selectable {
-        // Selectable text without its own colour selects as Chromium's default `::selection`, as desktop-ui's does.
         e = e.selection_style(rune::SelectionStyle::chromium());
     }
     match (&p.truncate, p.max_lines) {
@@ -73,7 +68,6 @@ pub fn apply(mut e: El, p: &Props, content_len: usize) -> El {
         _ if p.balance => e = e.wrap().wrap_balance(),
         _ => e = e.wrap(),
     }
-    // Only text that wraps: a single-line truncation or `nowrap` stays on its one line.
     if p.wrap_anywhere && e.wraps() {
         e = e.wrap_anywhere();
     }
@@ -93,11 +87,6 @@ pub fn apply(mut e: El, p: &Props, content_len: usize) -> El {
     e
 }
 
-/// The text style a `<text>` takes from its parent element where it sets none itself, as CSS
-/// inherits it: a bare string in `<row color size weight>` is a text node with only `content`,
-/// and without this it drew in the engine's default ink, which follows the system appearance
-/// rather than the app's theme. Only the parent: a text node is rebuilt whenever its parent is,
-/// so the inherited style can't go stale behind a memoized element.
 pub fn inherit(p: &Props, parent: &Props) -> Option<Props> {
     let takes = (p.size.is_none() && parent.size.is_some())
         || (p.weight.is_none() && parent.weight.is_some())
@@ -137,7 +126,6 @@ pub fn inherit(p: &Props, parent: &Props) -> Option<Props> {
     Some(c)
 }
 
-/// The content and spans of a `<text>`, with links (`href` runs) as byte ranges.
 pub struct Rich {
     pub content: String,
     pub spans: Vec<Span>,

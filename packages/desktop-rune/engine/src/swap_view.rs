@@ -1,10 +1,3 @@
-//! Keeps what the user typed, the focused text field and where each viewport is scrolled across
-//! a hot swap, as desktop-ui's swap does with `restoreDomState` (platform/view-state/dom-state.ts):
-//! the swap remounts every node under new ids (and new `useId` values), so each field and viewport
-//! is found again by its place in the tree and its look, a field given its text back through an
-//! `input` event and refocused with its selection, a viewport scrolled back in the swap's first
-//! frame.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -15,11 +8,8 @@ use crate::engine::{self, Engine};
 use crate::props::{Kind, Props};
 use crate::windows::Win;
 
-/// dom-state.ts: a missing field stops being waited for once the page has been still this long,
-/// or this long after the swap at the latest.
 const STILL: Duration = Duration::from_millis(200);
 const GRACE: Duration = Duration::from_millis(1_200);
-/// dom-state.ts: viewports are held in place this long once all are, while late content lands.
 const QUIET: Duration = Duration::from_millis(300);
 const DEADLINE: Duration = Duration::from_secs(3);
 const TICK: Duration = Duration::from_millis(16);
@@ -28,7 +18,6 @@ const MAX_SCROLLED: usize = 512;
 const MAX_FIELD_CHARS: usize = 200_000;
 const SECRET_HINTS: [&str; 8] = ["pass", "secret", "token", "credential", "otp", "card", "cvc", "cvv"];
 
-/// Bumped by every user key or press; a restore still waiting gives up on the next one.
 pub static USER_INPUT: AtomicU64 = AtomicU64::new(0);
 
 pub struct Step {
@@ -71,7 +60,6 @@ struct Armed {
     input: u64,
 }
 
-/// What a window's last poll saw focused: the key, its ring, and a text field's selection.
 pub type Seen = (String, bool, Option<(usize, usize)>);
 
 /// `_r_4a_`, `«r4a»` and `:r4a:` (React's `useId` across versions) differ per mount.
@@ -99,17 +87,14 @@ pub fn stable_id(id: &str) -> String {
     out
 }
 
-/// dom-state.ts `fieldMark`: what a field looks like, to tell it from another at the same place.
 fn mark(p: &Props) -> String {
     format!("{}|{}|{}|{}", p.multiline, p.secure, p.placeholder.as_deref().unwrap_or(""), p.label.as_deref().unwrap_or(""))
 }
 
-/// dom-state.ts `scrollMark`: the axes it scrolls and its id.
 fn scroll_mark(p: &Props) -> String {
     format!("{}{}|{}", u8::from(p.scroll_x), u8::from(p.scroll_y), p.id.as_deref().map(stable_id).unwrap_or_default())
 }
 
-/// A viewport's offset and range as it reports them; a scroll by the user stops a restore.
 pub fn scrolled(n: u32, pos: [f32; 4], by_user: bool) {
     if by_user {
         USER_INPUT.fetch_add(1, Ordering::Relaxed);
@@ -134,7 +119,6 @@ pub(crate) fn recordable(p: &Props) -> bool {
     !p.secure && !p.read_only && !p.disabled && !api_key && !code && !SECRET_HINTS.iter().any(|h| hint.contains(h))
 }
 
-/// Each poll: what has focus, with the selection when it's one of this window's fields.
 pub fn seen(s: &Win, tx: &rune::Tx) -> Option<Seen> {
     let key = tx.focused()?;
     let field = engine::read(|e| s.inputs.keys().copied().find(|n| e.tree.get(*n).is_some_and(|node| crate::view::rune_key(*n, &node.props) == key)));
@@ -178,14 +162,10 @@ fn at_path(e: &Engine, window: u32, steps: &[Step]) -> Option<u32> {
     Some(n)
 }
 
-/// dom-state.ts `find`: the field at the same place with the same look, else the only field in
-/// the window with that look.
 fn find(e: &Engine, window: u32, steps: &[Step], want: &str) -> Option<u32> {
     find_by(e, window, steps, |n| e.tree.get(n).is_some_and(|node| node.kind == Kind::Input && mark(&node.props) == want))
 }
 
-/// The viewport at the same place with the same look, else the only scrollable one in the
-/// window with that look (dom-state.ts `placeScroll`).
 fn find_scroll(e: &Engine, window: u32, steps: &[Step], want: &str) -> Option<u32> {
     let looks = |n: u32| e.tree.get(n).is_some_and(|node| (node.props.scroll_x || node.props.scroll_y) && scroll_mark(&node.props) == want);
     if let Some(n) = at_path(e, window, steps).filter(|n| looks(*n)) {
@@ -213,13 +193,10 @@ fn input_in(e: &Engine, window: u32, n: u32) -> Option<&Props> {
     recordable(&node.props).then_some(&*node.props)
 }
 
-/// Before a hot swap's ops land: each window's typed fields and focused field.
 pub fn remember(e: &mut Engine) {
     remember_in(e, None);
 }
 
-/// `remember`, for `only` that window when given. The main window's last frame (`last_frame`)
-/// has no host to give its fields' text back as their `value`: what was typed there is the text.
 pub fn remember_in(e: &mut Engine, only: Option<u32>) {
     let views: Vec<(u32, View)> = e
         .windows
@@ -233,7 +210,6 @@ pub fn remember_in(e: &mut Engine, only: Option<u32>) {
                 .filter_map(|(n, typed)| {
                     let p = input_in(e, *w, *n)?;
                     let value = if typed_wins { typed.clone() } else { p.value.clone().unwrap_or_else(|| typed.clone()) };
-                    // A field cleared on the last frame is cleared on the live one too.
                     ((typed_wins || !value.is_empty()) && value.len() <= MAX_FIELD_CHARS).then_some(())?;
                     Some(Field { steps: path(e, *w, *n)?, mark: mark(p), value })
                 })
@@ -264,7 +240,6 @@ pub fn remember_in(e: &mut Engine, only: Option<u32>) {
     }
 }
 
-/// After the swap's first render (its mount effects included): starts putting the view back.
 pub fn arm(s: &mut Win, tx: &mut rune::Tx) {
     let now = Instant::now();
     engine::with(|e| {
@@ -275,14 +250,10 @@ pub fn arm(s: &mut Win, tx: &mut rune::Tx) {
     place(s, tx, false);
 }
 
-/// Whether a restore is waiting in `window`.
 pub fn waiting(window: u32) -> bool {
     engine::read(|e| e.windows.get(&window).and_then(|s| s.swap_view.as_ref()).is_some_and(|v| v.armed.is_some()))
 }
 
-/// Each poll while armed: places every field that shows, then focus, and scrolls each viewport
-/// back; gives up on what's still missing as dom-state.ts does, and on all of it once the user
-/// acts. Viewports stay held for `QUIET` once all are in place, as late content lands.
 pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
     let window = s.node;
     let now = Instant::now();
@@ -349,7 +320,6 @@ pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
     if !done {
         tx.wake_after(TICK);
     }
-    // What was submitted or pasted on the last frame, once the text it went with is back.
     if done || left.is_empty() {
         crate::last_frame::replay(s, done);
     }
@@ -369,9 +339,6 @@ enum Placement {
     Missing,
 }
 
-/// dom-state.ts `placeScroll`: near its end a viewport keeps its distance from the end, else
-/// from the start. Before the swap's first layout it asks for the offset it had, so the first
-/// frame already shows it.
 fn place_scroll(window: u32, entry: &Scroll, tx: &mut rune::Tx) -> Placement {
     let Some((key, pos)) = engine::read(|e| {
         let n = find_scroll(e, window, &entry.steps, &entry.mark)?;

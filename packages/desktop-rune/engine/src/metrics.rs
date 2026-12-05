@@ -1,9 +1,3 @@
-//! Timing truth for measured runs: frame intervals, hot-swap latency, input-to-frame latency.
-//! Everything is logged as JSON lines to `$STELLA_RUNE_METRICS` in epoch milliseconds, so TS-side
-//! and engine-side stamps line up. Without it (an installed Stella) nothing per commit, event or
-//! frame is kept or written, the GPU work counts stay off, and stderr gets only the one-off
-//! health lines (first content frame, macOS runtime shader compiles).
-
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
@@ -31,15 +25,10 @@ pub fn epoch_ms() -> f64 {
 
 pub static METRICS: LazyLock<Mutex<Metrics>> = LazyLock::new(|| Mutex::new(Metrics::new()));
 
-/// A drawn frame: epoch ms, update ms, encode ms.
 type FrameRow = (f64, f64, f64);
 
-/// Upper bound on pending commit rows queued while no frame is drawn (e.g. hidden window in a
-/// measured run), so memory stays bounded.
 const MAX_PENDING_COMMITS: usize = 2048;
 
-/// Upper bound on frames retained by a single `recStart`/`recStop` recording (~8 min at 240 Hz,
-/// ~33 min at 60 Hz) so a long or forgotten recording never grows memory unboundedly.
 const MAX_REC_FRAMES: usize = 120_000;
 
 struct Pending {
@@ -55,12 +44,9 @@ pub struct Metrics {
     file: Option<std::fs::File>,
     line_buf: Vec<u8>,
     pub event_seq: u32,
-    /// seq → (input time, sent time, kind)
     pub pending_events: HashMap<u32, (f64, f64, String)>,
     pending: Vec<Pending>,
     pub typing_input: Option<f64>,
-    /// Frame seq → (input, frame start, submit, targeted vsync), for the frames that drew a
-    /// keystroke, until they present.
     typing_frames: HashMap<u64, [f64; 4]>,
     first_content: bool,
     commits_seen: u32,
@@ -69,12 +55,8 @@ pub struct Metrics {
     rec_first_at: Option<f64>,
     rec_last_at: Option<f64>,
     rec_dropped: u64,
-    /// The GPU work totals when the recording began (`wgpu::hal::work`), and whether it keeps
-    /// the list of passes and copies.
     rec_work: Option<(wgpu::hal::work::Work, bool)>,
-    /// How each frame had drawn (part of itself, or why whole) when the recording began.
     rec_drew: Vec<(&'static str, u64)>,
-    /// The engine process's CPU time when the recording began (`process_cpu_ms`).
     rec_cpu: f64,
     frames_total: u64,
     unchanged: u64,
@@ -86,7 +68,6 @@ impl Metrics {
         let file = std::env::var("STELLA_RUNE_METRICS").ok().and_then(|p| {
             std::fs::OpenOptions::new().create(true).append(true).open(p).ok()
         });
-        // A measured run counts the GPU's work from the start, so `gpuMemory` lists every texture.
         if file.is_some() {
             wgpu::hal::work::enable();
         }
@@ -133,9 +114,6 @@ impl Metrics {
         }
     }
 
-    /// Reports shaders compiled at runtime because precompiled code lacked them, whenever the count
-    /// grows: macOS, pipelines Metal compiled (stale `builtin_native.metallib`); Windows, shaders
-    /// DX12 compiled with FXC (stale or missing DXBC, Rune's or `src/dxbc`).
     pub fn runtime_compiles(device: &wgpu::Device) {
         static SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let Some(n) = rune::render::precompiled_misses(device) else { return };
@@ -149,8 +127,6 @@ impl Metrics {
         self.write_line(v);
     }
 
-    /// An event the host may acknowledge; entries a commit never claimed are dropped once
-    /// `PENDING_EVENTS_KEPT` newer ones arrived.
     pub fn remember_event(&mut self, seq: u32, input: f64, sent: f64, name: &str) {
         if !self.measured() {
             return;
@@ -162,7 +138,6 @@ impl Metrics {
         self.pending_events.insert(seq, (input, sent, name.to_owned()));
     }
 
-    /// Whether this run keeps per-commit and per-event timings: only with `$STELLA_RUNE_METRICS`.
     fn measured(&self) -> bool {
         self.file.is_some()
     }
@@ -179,17 +154,11 @@ impl Metrics {
         self.pending.push(Pending { generation, ack, t0, kind, received, applied });
     }
 
-    /// Hosts that never report frames (the phone's embedded layer has no `on_frame_encoded`):
-    /// drops what waits for one, which otherwise grows with every commit and element event.
     pub fn forget_pending(&mut self) {
         self.pending.clear();
         self.pending_events.clear();
     }
 
-    /// For a host's own frame trace (the phone's `trace`): the commits applied since the last
-    /// drawn frame as `(generation, ack, t0, kind, received, applied, acked event)`, the acked
-    /// event being `(kind, input time, sent time)`. Events no commit answers within `keep_ms`
-    /// are dropped.
     #[allow(dead_code)]
     pub fn take_commits(&mut self, now: f64, keep_ms: f64) -> Vec<(u32, u32, f64, u8, f64, f64, Option<(String, f64, f64)>)> {
         let out = std::mem::take(&mut self.pending)
@@ -210,7 +179,6 @@ impl Metrics {
             _ => { self.skipped += 1; return; }
         }
         self.frames_total += 1;
-        // Fast path for normal user runs after the first content frame: no timestamps, no allocations.
         if self.first_content && self.rec.is_none() && !self.measured() {
             self.typing_input = None;
             return;
@@ -273,8 +241,6 @@ impl Metrics {
         }
     }
 
-    /// A keystroke's frame on screen: from the same input time as `typing` to the moment the
-    /// display showed it (macOS Metal's presented time), as Chromium's EventLatency ends.
     pub fn on_presented(&mut self, p: &rune::FramePresented) {
         if self.typing_frames.is_empty() {
             return;
@@ -291,7 +257,6 @@ impl Metrics {
         self.write_line(&v);
     }
 
-    /// `gpu_log` also keeps one line per pass, copy and submission for `rec_stop` to return.
     pub fn rec_start(&mut self, label: &str, gpu_log: bool) {
         self.rec = Some((label.to_owned(), Vec::with_capacity(512)));
         self.rec_total_frames = 0;
@@ -310,11 +275,8 @@ impl Metrics {
         self.skipped = 0;
     }
 
-    /// The recording's summary; `with_frames` adds each drawn frame as `[at, update_ms, encode_ms]`.
     pub fn rec_stop(&mut self, with_frames: bool) -> serde_json::Value {
         let Some((label, frames)) = self.rec.take() else { return serde_json::Value::Null };
-        // Sample CPU, memory, and GPU counters BEFORE sorting/formatting so report generation is
-        // never charged to the recorded workload.
         let elapsed_cpu_ms = (process_cpu_ms() - self.rec_cpu).max(0.0);
         let mem = process_memory_json();
         let rec_work = self.rec_work.take().map(|(before, logged)| {
@@ -365,14 +327,10 @@ impl Metrics {
             v["dropped_frames"] = dropped.into();
         }
         self.say(&v);
-        // The CPU time this process spent over the recording, on every thread: the same reading
-        // on every system, with no sampler beside it.
         v["process_cpu_ms"] = elapsed_cpu_ms.into();
         if let Some(mem) = mem {
             v["memory"] = mem;
         }
-        // What the GPU was asked to do over the recording, in all and per drawn frame: work that
-        // reads the same whatever clock the GPU ran at.
         if let Some((before, now, tallies, tex_mb, buf_mb, gpu_log)) = rec_work {
             let n = total_frames.max(1) as f64;
             let mpx = |a: u64, b: u64| a.saturating_sub(b) as f64 / 1e6;
@@ -396,7 +354,6 @@ impl Metrics {
                 "textures_gone": diff(now.textures_gone, before.textures_gone),
                 "buffers_made": diff(now.buffers_made, before.buffers_made),
                 "present_mpx": mpx(now.present_px, before.present_px),
-                // The GPU's own time over the frames its timestamps measured (`gpu_timed` of them).
                 "gpu_ms": diff(now.gpu_ns, before.gpu_ns) as f64 / 1e6,
                 "gpu_timed": diff(now.gpu_frames, before.gpu_frames),
                 "per_frame": {
@@ -416,8 +373,6 @@ impl Metrics {
                 "texture_mb": tex_mb,
                 "buffer_mb": buf_mb,
             });
-            // How the frames drew: "partial" redrew only what changed, any other name is why a
-            // frame drew whole.
             let before = std::mem::take(&mut self.rec_drew);
             let drew: serde_json::Map<String, serde_json::Value> = tallies
                 .into_iter()
@@ -437,7 +392,6 @@ impl Metrics {
     }
 }
 
-/// Process memory attribution on demand (called only on `rec_stop`, never on hot paths).
 #[cfg(target_os = "linux")]
 fn process_memory_json() -> Option<serde_json::Value> {
     let text = std::fs::read_to_string("/proc/self/smaps_rollup").ok()?;
@@ -488,7 +442,6 @@ fn process_memory_json() -> Option<serde_json::Value> {
     None
 }
 
-/// The CPU time this process has used so far, user and system, over all its threads.
 #[cfg(unix)]
 fn process_cpu_ms() -> f64 {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
@@ -503,7 +456,6 @@ fn process_cpu_ms() -> f64 {
     ms(usage.ru_utime) + ms(usage.ru_stime)
 }
 
-/// The CPU time this process has used so far, user and kernel, over all its threads.
 #[cfg(windows)]
 fn process_cpu_ms() -> f64 {
     use windows::Win32::Foundation::FILETIME;

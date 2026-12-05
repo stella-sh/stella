@@ -1,6 +1,3 @@
-//! Verification hooks: real input injected through Rune's input paths (`control.input`), the
-//! element tree as Rune sees it (`control.elements`), and the PoC's scripted bench motions.
-
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,7 +9,6 @@ use serde_json::{Value, json};
 use crate::engine::{self, reply};
 use crate::windows::Win;
 
-/// A scripted window resize: start, from, to, duration in seconds.
 type ResizeRun = (Instant, (f32, f32), (f32, f32), f32);
 
 const MAX_SCROLL_POS_KEYS: usize = 128;
@@ -35,8 +31,6 @@ pub fn scroll_run(key: String, speed: f32, dur: f32, at: Instant) {
     SCRIPT_ACTIVE.with(|a| a.set(true));
 }
 
-/// The last reported vertical scroll extent of a keyed viewport (for scripted scrolling).
-/// Updates in place when the key is already known so ordinary scrolling allocates nothing.
 pub fn note_scroll_max(key: &str, max: f32) {
     SCROLL_POS.with(|m| {
         let mut m = m.borrow_mut();
@@ -141,8 +135,6 @@ pub fn command(s: &mut Win, tx: &mut Tx, rid: Option<u64>, cmd: &str, v: &Value)
         "control.screenshot" => {
             let path = std::path::PathBuf::from(v.get("path").and_then(|p| p.as_str()).ok_or("control.screenshot: needs a path")?);
             let handle = engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.clone())).ok_or("window not open")?;
-            // A window without a surface (a Wayland window not shown yet, a Linux background one)
-            // draws no frames to capture.
             if handle.with_raw_handle(|_| ()).is_err() {
                 return Err("window not open".into());
             }
@@ -177,8 +169,6 @@ pub fn command(s: &mut Win, tx: &mut Tx, rid: Option<u64>, cmd: &str, v: &Value)
             let fps = v.get("fps").and_then(|x| x.as_f64()).unwrap_or(30.0).clamp(1.0, 120.0);
             let seconds = v.get("seconds").and_then(|x| x.as_f64()).unwrap_or(3.0).clamp(0.05, 120.0);
             let handle = engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.clone())).ok_or("window not open")?;
-            // A window without a surface (a Wayland window not shown yet, a Linux background one)
-            // draws no frames to capture.
             if handle.with_raw_handle(|_| ()).is_err() {
                 return Err("window not open".into());
             }
@@ -224,7 +214,6 @@ static NEXT_RECORDING_ID: AtomicU64 = AtomicU64::new(1);
 static RECORDING_ACTIVE: AtomicUsize = AtomicUsize::new(0);
 static STOP_RECORDING: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
 
-/// Keeps a recording window's webview snapshots fresh, at most once per recorded frame.
 pub fn refresh_recording(window: u32) {
     if RECORDING_ACTIVE.load(Ordering::Acquire) == 0 {
         return;
@@ -273,9 +262,6 @@ fn snapshots(_window: u32, done: Box<dyn FnOnce(Vec<Shot>) + Send>) {
     done(Vec::new());
 }
 
-/// Draws each webview snapshot over the frame at its rect, inside its scroll viewport (rounded
-/// as a rounded clip rounds it), rounded by its corner radii, and outside the elements drawn
-/// over it.
 fn composite(f: &mut rune::CapturedFrame, shots: &[Shot]) {
     let k = f.scale as f32;
     let (fw, fh) = (f.width as i64, f.height as i64);
@@ -332,8 +318,6 @@ fn composite(f: &mut rune::CapturedFrame, shots: &[Shot]) {
     }
 }
 
-/// How much of the pixel centred at (x, y) lies inside a w×h box with corner radii
-/// (top-left, top-right, bottom-right, bottom-left).
 fn corner_cover(x: f32, y: f32, w: f32, h: f32, r: [f32; 4]) -> f32 {
     let (r, cx, cy) = if x < r[0] && y < r[0] {
         (r[0], r[0], r[0])
@@ -350,7 +334,6 @@ fn corner_cover(x: f32, y: f32, w: f32, h: f32, r: [f32; 4]) -> f32 {
     (r - d + 0.5).clamp(0.0, 1.0)
 }
 
-/// The engine's mirrored tree under a window (what TS committed), for debugging.
 fn tree_json(e: &engine::Engine, n: u32) -> Value {
     let Some(node) = e.tree.get(n) else { return Value::Null };
     let children: Vec<Value> = node.children.iter().map(|c| tree_json(e, *c)).collect();
@@ -366,9 +349,6 @@ fn write_png(path: &std::path::Path, f: &rune::CapturedFrame) -> Result<Value, S
     Ok(json!({ "path": path.to_string_lossy(), "width": f.width, "height": f.height, "scale": f.scale }))
 }
 
-/// Frames a recording reads back and encodes at once; a tick that finds this many still going
-/// is dropped, so encodes that fall behind cost frames instead of piling onto the host's and
-/// WebKit's CPU.
 const MAX_IN_FLIGHT: usize = 8;
 
 fn write_png_fast(path: &std::path::Path, f: &rune::CapturedFrame) -> Result<(), String> {
@@ -379,9 +359,6 @@ fn write_png_fast(path: &std::path::Path, f: &rune::CapturedFrame) -> Result<(),
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Captures the window's presented frames at `fps` for `seconds` into `dir/frame-NNNNN.png`
-/// (numbered without gaps; `dropped` counts ticks skipped while encodes were behind), then
-/// replies with how many were written.
 #[allow(clippy::too_many_arguments)]
 fn record(handle: rune::WindowHandle, window: u32, id: u64, dir: std::path::PathBuf, fps: f64, seconds: f64, shots: Arc<Mutex<Arc<Vec<Shot>>>>, rid: Option<u64>) {
     let spawned = std::thread::Builder::new().name("stella-record".into()).spawn(move || {

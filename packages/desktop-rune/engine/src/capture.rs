@@ -1,17 +1,3 @@
-//! Screen capture behind Electron's `desktopCapturer` and the Show Stella recorder:
-//! ScreenCaptureKit on macOS; on Windows, Windows.Graphics.Capture into Media Foundation's H.264
-//! and AAC encoders, with the microphone from WASAPI (cpal). Linux has none: Electron Stella offers
-//! Show Stella only on macOS and Windows and asks desktopCapturer for nothing else there.
-//!
-//! - `capture.sources {types, thumbnailSize}`: Electron `DesktopCapturerSource`s; `thumbnail` is a
-//!   PNG path (null when the size is 0).
-//! - `capture.start {id, sourceId, width, height, fps, file, framesDir, frameIntervalMs, frameEdge,
-//!   jpegQuality, microphone}`: records an H.264 MP4 (with the microphone as AAC where
-//!   ScreenCaptureKit can capture it), writes a JPEG of the latest picture every
-//!   `frameIntervalMs` (`{t:"capture", id, kind:"frame", at, path}`), and keeps the microphone as
-//!   16 kHz mono PCM.
-//! - `capture.stop {id}`: finishes the file; replies `{file, mimeType, frames, pcm, pcmStartAt}`.
-
 use serde_json::Value;
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
@@ -26,13 +12,11 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     }
 }
 
-/// What the platform recorders share: the 16 kHz microphone track, pictures and JPEG frames.
 #[cfg(any(target_os = "macos", windows))]
 mod common {
     use std::path::Path;
 
     pub const PCM_RATE: f64 = 16_000.0;
-    /// The largest frame the platforms' H.264 encoders take.
     pub const MAX_VIDEO: (f64, f64) = (4096.0, 2304.0);
 
     pub fn fit(w: f64, h: f64, max_w: f64, max_h: f64) -> (usize, usize) {
@@ -63,7 +47,6 @@ mod common {
         image::RgbImage::from_raw(p.width as u32, p.height as u32, data)
     }
 
-    /// The microphone as 16 kHz mono, box-filtered down from the device rate.
     #[derive(Default)]
     pub struct Pcm {
         pub samples: Vec<i16>,
@@ -205,7 +188,6 @@ mod mac {
         unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(true, true, &block) };
     }
 
-    /// The engine's display ids (Electron `display.id`) by CGDirectDisplayID.
     fn engine_display_ids() -> HashMap<u32, u32> {
         rune::displays()
             .into_iter()
@@ -327,7 +309,6 @@ mod mac {
         unsafe { stream.startCaptureWithCompletionHandler(Some(&block)) };
     }
 
-    /// Stops `stream`, keeping it and its output alive until ScreenCaptureKit is done with them.
     fn stop_stream(stream: Retained<SCStream>, output: Retained<CaptureOutput>, then: impl FnOnce() + 'static) {
         let keep = Cell::new(Some((stream.clone(), output, then)));
         let block = RcBlock::new(move |_error: *mut NSError| {
@@ -357,7 +338,6 @@ mod mac {
         out
     }
 
-    /// One picture of `filter` at `width`×`height` pixels.
     fn grab(filter: &SCContentFilter, width: usize, height: usize, done: impl FnOnce(Result<image::RgbaImage, String>) + Send + 'static) {
         type Done = Box<dyn FnOnce(Result<image::RgbaImage, String>) + Send>;
         let done: Arc<Mutex<Option<Done>>> = Arc::new(Mutex::new(Some(Box::new(done))));
@@ -482,7 +462,6 @@ mod mac {
         if t.timescale == 0 { 0.0 } else { t.value as f64 / t.timescale as f64 }
     }
 
-    /// The buffer's audio as mono f32 at the device rate.
     fn mono_of(buffer: &CMSampleBuffer) -> Option<(f64, Vec<f32>)> {
         let desc = unsafe { buffer.format_description() }?;
         let asbd = unsafe { CMAudioFormatDescriptionGetStreamBasicDescription(&desc).as_ref() }?;
@@ -795,7 +774,6 @@ mod win {
         list
     }
 
-    /// The engine's display ids (Electron `display.id`) by HMONITOR.
     fn engine_display_ids() -> HashMap<isize, u32> {
         rune::displays()
             .into_iter()
@@ -829,7 +807,6 @@ mod win {
         list
     }
 
-    /// A GDI picture of the screen area `rect`, or of the window `hwnd` (drawn by PrintWindow).
     fn gdi_picture(rect: RECT, hwnd: Option<HWND>) -> Option<Pixels> {
         let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
         if w <= 0 || h <= 0 {
@@ -985,7 +962,6 @@ mod win {
             }
         }
 
-        /// Media Foundation, or why screen recording can't run on this Windows.
         pub fn get() -> std::result::Result<&'static Mf, String> {
             static MF: OnceLock<std::result::Result<Mf, String>> = OnceLock::new();
             MF.get_or_init(load).as_ref().map_err(Clone::clone)
@@ -1022,7 +998,6 @@ mod win {
                 made(unsafe { (self.create_sample)(&mut raw) }, raw)
             }
 
-            /// A sink writer for `file`, with no byte stream (Media Foundation opens the file).
             pub fn sink_writer(&self, file: &str, attrs: &IMFAttributes) -> Result<IMFSinkWriter> {
                 let url = HSTRING::from(file);
                 let mut raw = std::ptr::null_mut();
@@ -1198,7 +1173,6 @@ mod win {
             }
         }
 
-        /// Microphone audio (mono at `rate`), resampled to 48 kHz; `at` is where its first sample falls.
         fn audio(&mut self, rate: f64, mono: &[f32], at: i64) {
             let Some(stream) = self.audio else { return };
             if self.failed || self.last_video.is_none() {
@@ -1234,7 +1208,6 @@ mod win {
         }
     }
 
-    /// `p` at exactly `w`×`h`: cropped or padded with black (a window can change size while recorded).
     fn fit_exact(p: &Pixels, w: usize, h: usize) -> Pixels {
         if p.width == w && p.height == h {
             return Pixels { width: w, height: h, bgra: p.bgra.clone() };
@@ -1247,7 +1220,6 @@ mod win {
         Pixels { width: w, height: h, bgra }
     }
 
-    /// Every `k`th pixel of `p` in each direction, for pictures beyond the encoder's largest frame.
     fn downscale(p: Pixels, max: (f64, f64)) -> Pixels {
         let k = (p.width as f64 / max.0).max(p.height as f64 / max.1).ceil() as usize;
         if k <= 1 {
@@ -1333,7 +1305,6 @@ mod win {
 
     static RECORDINGS: LazyLock<Mutex<HashMap<String, Recording>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-    /// The default microphone on its own thread until `stopped`: 16 kHz PCM, and 48 kHz into the file.
     fn microphone(pcm: Arc<Mutex<Pcm>>, writer: Arc<Mutex<Writer>>, t0: Instant, stopped: Arc<AtomicBool>) -> Option<std::thread::JoinHandle<()>> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<bool>();
@@ -1480,7 +1451,6 @@ mod win {
         })
     }
 
-    /// The part of the pool's texture the item fills.
     fn crop(p: Pixels, content: SizeInt32) -> Pixels {
         let (w, h) = ((content.Width.max(1) as usize).min(p.width), (content.Height.max(1) as usize).min(p.height));
         if w == p.width && h == p.height {
