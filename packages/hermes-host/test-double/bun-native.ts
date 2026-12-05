@@ -1,0 +1,183 @@
+// The native ABI (src/native.ts) implemented on Bun's own Node APIs, so the shims and real host code run under realBun.
+import nfs from "node:fs";
+import ncrypto from "node:crypto";
+import nos from "node:os";
+import ncp from "node:child_process";
+import nnet from "node:net";
+import nzlib from "node:zlib";
+import { Database } from "bun:sqlite";
+import type { StellaNative, StatArray, EventSink } from "../src/native";
+
+const realProcess = globalThis.process, realBuffer = globalThis.Buffer, realPerformance = globalThis.performance, realSetInterval = globalThis.setInterval, realClearInterval = globalThis.clearInterval;
+const realHeaders = globalThis.Headers, realResponse = globalThis.Response, realURL = globalThis.URL, realAbortController = globalThis.AbortController;
+const realBun = (globalThis as unknown as Record<string, typeof Bun>)["Bun"]!;
+const realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout, realSetImmediate = globalThis.setImmediate;
+const realFetch = globalThis.fetch, RealWebSocket = globalThis.WebSocket, RealIntl = Intl;
+const ab = (b: Uint8Array): ArrayBuffer => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+const u8 = (d: Uint8Array | ArrayBuffer | string) => (typeof d === "string" ? realBuffer.from(d) : realBuffer.from(d instanceof ArrayBuffer ? new Uint8Array(d) : d));
+const statArr = (s: nfs.Stats): StatArray => Float64Array.of(s.dev, s.ino, s.mode, s.nlink, s.uid, s.gid, s.rdev, s.size, s.blksize, s.blocks, s.atimeMs, s.mtimeMs, s.ctimeMs, s.birthtimeMs);
+const kinds = (ents: nfs.Dirent[]) => Uint8Array.from(ents, (e) => (e.isFile() ? 1 : e.isDirectory() ? 2 : e.isSymbolicLink() ? 3 : 4));
+let handles = 1;
+const sinks: Record<string, EventSink> = {};
+const emit = (ns: string, h: number, kind: string, ...a: unknown[]) => sinks[ns]?.(h, kind, ...a);
+const t0 = realPerformance.now(), origin = realPerformance.timeOrigin;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let onTimer = () => {}, onTick = () => {};
+const P = fs_promises();
+function fs_promises() { return nfs.promises; }
+
+export const testDouble: StellaNative = {
+  core: {
+    now: () => realPerformance.now() - t0,
+    timeOrigin: origin,
+    info: { pid: realProcess.pid, ppid: realProcess.ppid, platform: realProcess.platform as "linux", arch: realProcess.arch as "x64", execPath: realProcess.execPath, argv: realProcess.argv, execArgv: [], uid: realProcess.getuid?.() ?? 0, gid: realProcess.getgid?.() ?? 0, hostname: nos.hostname(), homedir: nos.homedir(), tmpdir: nos.tmpdir(), username: nos.userInfo().username, shell: nos.userInfo().shell, osRelease: nos.release(), osType: nos.type(), osVersion: nos.version(), totalmem: nos.totalmem(), cpuCount: nos.availableParallelism(), cpuModel: nos.cpus()[0]?.model ?? "", versions: Object.fromEntries(Object.entries(realProcess.versions).map(([k, v]) => [k, String(v)])), timeZone: RealIntl.DateTimeFormat().resolvedOptions().timeZone, locale: RealIntl.DateTimeFormat().resolvedOptions().locale },
+    env: () => Object.entries(realProcess.env).map(([k, v]) => `${k}=${v}`),
+    setEnv: (k, v) => { if (v === null) delete realProcess.env[k]; else realProcess.env[k] = v; },
+    cwd: () => realProcess.cwd(), chdir: (d) => realProcess.chdir(d),
+    setTimer: (ms) => { if (timer) realClearTimeout(timer); timer = ms < 0 ? undefined : realSetTimeout(() => { timer = undefined; onTimer(); }, ms); },
+    requestTick: () => void realSetImmediate(() => onTick()),
+    setLoopSink: (t, k) => { onTimer = t; onTick = k; },
+    writeStd: (fd, d) => void (fd === 1 ? realProcess.stdout : realProcess.stderr).write(typeof d === "string" ? d : u8(d)),
+    memoryUsage: () => realProcess.memoryUsage(), cpuUsage: () => { const c = realProcess.cpuUsage(); return [c.user, c.system]; }, resourceUsage: () => realProcess.resourceUsage() as unknown as Record<string, number>,
+    hrtime: () => realProcess.hrtime() as [number, number], kill: (pid, s) => void realProcess.kill(pid, s), exit: (c) => realProcess.exit(c),
+    watchSignals: (names, sink) => { for (const n of names) realProcess.on(n as NodeJS.Signals, () => sink(n)); },
+    setPriority: (pid, p) => nos.setPriority(pid, p), getPriority: (pid) => nos.getPriority(pid), gc: () => realBun.gc(true), sleepSync: (ms) => realBun.sleepSync(ms),
+  },
+  fs: {
+    stat: (p, follow, thr) => { try { return statArr(follow ? nfs.statSync(p) : nfs.lstatSync(p)); } catch (e) { if (!thr && (e as { code?: string }).code === "ENOENT") return undefined; throw e; } },
+    statAsync: async (p, follow) => statArr(follow ? await P.stat(p) : await P.lstat(p)), fstat: (fd) => statArr(nfs.fstatSync(fd)),
+    access: (p, m) => { try { nfs.accessSync(p, m); return true; } catch { return false; } }, accessAsync: (p, m) => P.access(p, m),
+    readFile: (p) => ab(nfs.readFileSync(p)), readFileUtf8: (p) => nfs.readFileSync(p, "utf8"),
+    readFileAsync: async (p, utf8) => (utf8 ? P.readFile(p, "utf8") : ab(await P.readFile(p))),
+    writeFile: (p, d, flags, mode) => nfs.writeFileSync(p, u8(d), { flag: flags as never, mode }), writeFileAsync: (p, d, flags, mode) => P.writeFile(p, u8(d), { flag: flags as never, mode }),
+    open: (p, f, m) => nfs.openSync(p, f, m), openAsync: (p, f, m) => new Promise((res, rej) => nfs.open(p, f, m, (e, fd) => (e ? rej(e) : res(fd)))), close: (fd) => nfs.closeSync(fd), closeAsync: async (fd) => nfs.closeSync(fd),
+    read: (fd, t, o, l, pos) => nfs.readSync(fd, t, o, l, pos < 0 ? null : pos), readAsync: async (fd, t, o, l, pos) => nfs.readSync(fd, t, o, l, pos < 0 ? null : pos),
+    write: (fd, d, o, l, pos) => (typeof d === "string" ? nfs.writeSync(fd, d, pos < 0 ? null : pos) : nfs.writeSync(fd, u8(d), o, l, pos < 0 ? null : pos)),
+    writeAsync: async (fd, d, o, l, pos) => (typeof d === "string" ? nfs.writeSync(fd, d, pos < 0 ? null : pos) : nfs.writeSync(fd, u8(d), o, l, pos < 0 ? null : pos)),
+    fsync: (fd) => nfs.fsyncSync(fd), ftruncate: (fd, l) => nfs.ftruncateSync(fd, l), fchmod: (fd, m) => nfs.fchmodSync(fd, m),
+    mkdir: (p, r, m) => nfs.mkdirSync(p, { recursive: r, mode: m }), mkdirAsync: (p, r, m) => P.mkdir(p, { recursive: r, mode: m }), mkdtemp: (p) => nfs.mkdtempSync(p), mkdtempAsync: (p) => P.mkdtemp(p),
+    readdir: (p, t) => { if (!t) return [nfs.readdirSync(p), null]; const e = nfs.readdirSync(p, { withFileTypes: true }); return [e.map((x) => x.name), kinds(e)]; },
+    readdirAsync: async (p, t) => { if (!t) return [await P.readdir(p), null]; const e = await P.readdir(p, { withFileTypes: true }); return [e.map((x) => x.name), kinds(e)]; },
+    rm: (p, r, f) => nfs.rmSync(p, { recursive: r, force: f }), rmAsync: (p, r, f) => P.rm(p, { recursive: r, force: f }), rmdir: (p) => nfs.rmdirSync(p),
+    unlink: (p) => nfs.unlinkSync(p), unlinkAsync: (p) => P.unlink(p), rename: (a, b) => nfs.renameSync(a, b), renameAsync: (a, b) => P.rename(a, b),
+    copyFile: (a, b, f) => nfs.copyFileSync(a, b, f), copyFileAsync: (a, b, f) => P.copyFile(a, b, f), cpAsync: (a, b, r, f) => P.cp(a, b, { recursive: r, force: f }),
+    link: (a, b) => nfs.linkSync(a, b), linkAsync: (a, b) => P.link(a, b), symlink: (a, b, t) => nfs.symlinkSync(a, b, t as nfs.symlink.Type), symlinkAsync: (a, b, t) => P.symlink(a, b, t as nfs.symlink.Type),
+    readlink: (p) => nfs.readlinkSync(p), readlinkAsync: (p) => P.readlink(p), realpath: (p) => nfs.realpathSync(p), realpathAsync: (p) => P.realpath(p),
+    chmod: (p, m) => nfs.chmodSync(p, m), chmodAsync: (p, m) => P.chmod(p, m), utimes: (p, a, m) => nfs.utimesSync(p, a / 1000, m / 1000), utimesAsync: (p, a, m) => P.utimes(p, a / 1000, m / 1000),
+    watch: (p, recursive) => { const h = handles++; const w = nfs.watch(p, { recursive }, (ev, name) => emit("fs", h, ev, name)); w.on("error", (e: NodeJS.ErrnoException) => emit("fs", h, "error", e.code, e.message)); watchers.set(h, w); return h; },
+    unwatch: (h) => { watchers.get(h)?.close(); watchers.delete(h); }, setSink: (s) => void (sinks.fs = s),
+  },
+  proc: {
+    spawn: (o) => {
+      const child = ncp.spawn(o.file, o.args, { cwd: o.cwd, env: o.env ? Object.fromEntries(o.env.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) : realProcess.env, stdio: [...o.stdio, ...(o.ipc ? ["ipc" as const] : [])] as never, detached: o.detached, windowsHide: o.windowsHide });
+      const h = handles++;
+      if (child.pid === undefined) { const e = Object.assign(new Error(`spawn ${o.file} ENOENT`), { code: "ENOENT", errno: -2, syscall: `spawn ${o.file}`, path: o.file }); throw e; }
+      children.set(h, child);
+      child.stdout?.on("data", (d: Buffer) => emit("proc", h, "stdout", ab(d)));
+      child.stderr?.on("data", (d: Buffer) => emit("proc", h, "stderr", ab(d)));
+      child.on("message", (m) => emit("proc", h, "message", JSON.stringify(m)));
+      child.on("close", (code, sig) => { children.delete(h); emit("proc", h, "exit", code, sig); });
+      return { handle: h, pid: child.pid };
+    },
+    spawnSync: (o) => {
+      const r = ncp.spawnSync(o.file, o.args, { cwd: o.cwd, env: o.env ? Object.fromEntries(o.env.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) : realProcess.env, stdio: o.stdio as never, input: o.input === undefined ? undefined : u8(o.input), timeout: o.timeoutMs, maxBuffer: o.maxBuffer });
+      const err = r.error as NodeJS.ErrnoException | undefined;
+      return { pid: r.pid ?? 0, status: r.status, signal: r.signal, stdout: r.stdout ? ab(r.stdout as Buffer) : null, stderr: r.stderr ? ab(r.stderr as Buffer) : null, error: err ? { code: err.code ?? "", errno: err.errno ?? -1, syscall: err.syscall ?? "", message: err.message } : undefined };
+    },
+    writeStdin: (h, d) => new Promise((res, rej) => children.get(h)!.stdin!.write(u8(d), (e) => (e ? rej(e) : res()))),
+    closeStdin: (h) => void children.get(h)?.stdin?.end(), sendIpc: (h, j) => void children.get(h)?.send(JSON.parse(j)), kill: (h, s) => children.get(h)?.kill(s as NodeJS.Signals) ?? false, setSink: (s) => void (sinks.proc = s),
+  },
+  net: {
+    connect: (t) => new Promise((res, rej) => { const s = t.path ? nnet.createConnection(t.path) : nnet.createConnection(t.port!, t.host); s.once("connect", () => res(attach(s))); s.once("error", rej); }),
+    listen: (t) => { const h = handles++; const srv = nnet.createServer((s) => emit("net", h, "connection", attach(s), s.remoteAddress, s.remotePort)); servers.set(h, srv); if (t.path) srv.listen(t.path); else srv.listen(t.port ?? 0, t.host); const a = srv.address(); return { handle: h, port: typeof a === "object" && a ? a.port : 0, address: typeof a === "string" ? a : a?.address ?? "" }; },
+    adopt: (fd) => attach(new nnet.Socket({ fd })),
+    write: (h, d) => new Promise((res, rej) => sockets.get(h)!.write(u8(d), (e) => (e ? rej(e) : res()))), end: (h) => void sockets.get(h)?.end(), destroy: (h) => void sockets.get(h)?.destroy(),
+    pause: (h) => void sockets.get(h)?.pause(), resume: (h) => void sockets.get(h)?.resume(), setNoDelay: (h, on) => void sockets.get(h)?.setNoDelay(on),
+    closeServer: (h) => { servers.get(h)?.close(); servers.delete(h); }, setSink: (s) => void (sinks.net = s),
+    lookup: async (host, family) => (await import("node:dns")).promises.lookup(host, { family, all: true }) as Promise<Array<{ address: string; family: 4 | 6 }>>,
+  },
+  http: {
+    serve: (o) => { const h = handles++; const srv = realBun.serve({ hostname: o.host, port: o.port, fetch: (req) => new Promise<Response>(async (resolve) => { const id = handles++; pendingHttp.set(id, resolve); const headers: string[] = []; req.headers.forEach((v, k) => headers.push(k, v)); emit("http", h, "request", { id, method: req.method, url: new realURL(req.url).pathname + new realURL(req.url).search, headers, body: req.body ? await req.arrayBuffer() : null, remoteAddress: "127.0.0.1", upgrade: false }); }) }); httpServers.set(h, srv); return { handle: h, port: srv.port! }; },
+    respond: (id, status, headers, body) => { const hs = new realHeaders(); for (let i = 0; i < headers.length; i += 2) hs.append(headers[i]!, headers[i + 1]!); pendingHttp.get(id)?.(new realResponse(body === null ? null : u8(body as Uint8Array), { status, headers: hs })); pendingHttp.delete(id); },
+    respondHead: () => { throw new Error("test double: streaming responses not implemented"); }, respondChunk: async () => {}, respondEnd: () => {}, upgrade: () => { throw new Error("test double: upgrade not implemented"); },
+    close: (h) => { httpServers.get(h)?.stop(); httpServers.delete(h); }, setSink: (s) => void (sinks.http = s),
+  },
+  fetch: {
+    start: (r) => {
+      const h = handles++; const ctl = new realAbortController(); fetchCtl.set(h, ctl);
+      realFetch(r.url, { method: r.method, headers: Object.fromEntries(Array.from({ length: r.headers.length / 2 }, (_, i) => [r.headers[2 * i]!, r.headers[2 * i + 1]!])), body: r.bodyFile ? realBun.file(r.bodyFile) : r.body == null ? undefined : u8(r.body as Uint8Array), redirect: r.redirect, signal: ctl.signal, decompress: r.decompress } as RequestInit)
+        .then(async (res) => { const hs: string[] = []; res.headers.forEach((v, k) => hs.push(k, v)); emit("fetch", h, "head", res.status, res.statusText, hs, res.redirected ? res.url : null); if (res.body) for await (const c of res.body) emit("fetch", h, "body", ab(c)); emit("fetch", h, "end"); fetchCtl.delete(h); })
+        .catch((e: Error & { code?: string }) => { emit("fetch", h, "error", e.code ?? e.name, e.message); fetchCtl.delete(h); });
+      return h;
+    },
+    sendBody: async () => { throw new Error("test double: streaming request bodies not implemented"); }, endBody: () => {}, pause: () => {}, resume: () => {}, abort: (h) => fetchCtl.get(h)?.abort(), setSink: (s) => void (sinks.fetch = s),
+  },
+  ws: {
+    open: (url, protocols, headers) => { const h = handles++; const ws = new RealWebSocket(url, { protocols, headers: Object.fromEntries(Array.from({ length: headers.length / 2 }, (_, i) => [headers[2 * i]!, headers[2 * i + 1]!])) } as never); ws.binaryType = "arraybuffer"; wss.set(h, ws);
+      ws.onopen = () => emit("ws", h, "open", ws.protocol, ws.extensions); ws.onmessage = (e) => emit("ws", h, "message", e.data); ws.onerror = () => emit("ws", h, "error", "error"); ws.onclose = (e) => { wss.delete(h); emit("ws", h, "close", e.code, e.reason, e.wasClean); }; return h; },
+    send: (h, d) => wss.get(h)?.send(typeof d === "string" ? d : u8(d as Uint8Array)), close: (h, c, r) => wss.get(h)?.close(c, r), bufferedAmount: (h) => wss.get(h)?.bufferedAmount ?? 0,
+    keepalive: (h, ms, text) => { const id = realSetInterval(() => wss.get(h)?.send(text), ms); if (!ms) realClearInterval(id); }, setSink: (s) => void (sinks.ws = s),
+  },
+  crypto: {
+    fillRandom: (t) => void ncrypto.randomFillSync(t), hash: (a, d) => ab(ncrypto.createHash(a === "blake3" ? "sha256" : a).update(u8(d)).digest()),
+    hashCreate: (a) => { const h = handles++; hashes.set(h, ncrypto.createHash(a)); return h; }, hmacCreate: (a, k) => { const h = handles++; hashes.set(h, ncrypto.createHmac(a, u8(k))); return h; },
+    hashUpdate: (h, d) => void hashes.get(h)!.update(u8(d)), hashDigest: (h) => { const x = hashes.get(h)!; hashes.delete(h); return ab(x.digest()); },
+    hashCopy: (h) => { const n = handles++; hashes.set(n, (hashes.get(h) as ncrypto.Hash).copy()); return n; },
+    pbkdf2: (p, s, i, l, d) => ab(ncrypto.pbkdf2Sync(u8(p), u8(s), i, l, d)), pbkdf2Async: async (p, s, i, l, d) => ab(ncrypto.pbkdf2Sync(u8(p), u8(s), i, l, d)),
+    cipher: (alg, enc, key, iv, data, aad, tag, padding) => { const c = (enc ? ncrypto.createCipheriv : ncrypto.createDecipheriv)(alg, u8(key), u8(iv)) as ncrypto.CipherGCM & ncrypto.DecipherGCM; if (aad) c.setAAD(u8(aad)); if (tag) c.setAuthTag(u8(tag)); c.setAutoPadding(padding); const out = realBuffer.concat([c.update(u8(data)), c.final()]); return { data: ab(out), tag: enc && alg.includes("gcm") ? ab(c.getAuthTag()) : null }; },
+    keyImport: (format, kind, data, _alg) => { const h = handles++; const key = typeof data === "string" ? data : u8(data); keys.set(h, kind === "secret" ? ncrypto.createSecretKey(key as Buffer) : kind === "private" ? ncrypto.createPrivateKey(format === "jwk" ? { key: JSON.parse(data as string), format: "jwk" } : { key, format: format === "pem" ? "pem" : "der", type: format === "pkcs8" || format === "der" ? "pkcs8" : undefined } as never) : ncrypto.createPublicKey(format === "jwk" ? { key: JSON.parse(data as string), format: "jwk" } : { key, format: format === "pem" ? "pem" : "der", type: format === "spki" || format === "der" ? "spki" : undefined } as never)); return h; },
+    keyExport: (k, format) => { const key = keys.get(k)!; if (format === "raw") return ab(key.export() as Buffer); if (format === "jwk") return JSON.stringify(key.export({ format: "jwk" })); const r = key.export({ format: format === "pem" ? "pem" : "der", type: key.type === "private" ? "pkcs8" : "spki" } as never); return typeof r === "string" ? r : ab(r as Buffer); },
+    keyInfo: (k) => { const key = keys.get(k)!; return { type: key.type as "public", asymmetricKeyType: key.asymmetricKeyType ?? null, namedCurve: (key.asymmetricKeyDetails?.namedCurve as string) ?? null, modulusLength: key.asymmetricKeyDetails?.modulusLength ?? null, size: key.symmetricKeySize ?? 0 }; },
+    keyPublic: (k) => { const h = handles++; keys.set(h, ncrypto.createPublicKey(keys.get(k)!)); return h; },
+    keyGenerate: (type, o) => { const r = type.startsWith("ec-") ? ncrypto.generateKeyPairSync("ec", { namedCurve: type === "ec-p256" ? "prime256v1" : "secp384r1" }) : ncrypto.generateKeyPairSync(type as "ed25519", o as never); const a = handles++, b = handles++; keys.set(a, r.publicKey); keys.set(b, r.privateKey); return [a, b]; },
+    keyFree: (k) => void keys.delete(k),
+    sign: (d, k, data, enc) => ab(ncrypto.sign(d, u8(data), { key: keys.get(k)!, dsaEncoding: enc })), verify: (d, k, data, sig, enc) => ncrypto.verify(d, u8(data), { key: keys.get(k)!, dsaEncoding: enc }, u8(sig)),
+    ecdh: (a, b) => ab(ncrypto.diffieHellman({ privateKey: keys.get(a)!, publicKey: keys.get(b)! })), hkdf: (d, ikm, salt, info, l) => ncrypto.hkdfSync(d, u8(ikm), u8(salt), u8(info), l) as ArrayBuffer,
+    mldsaKeygen: () => { throw new Error("test double: ML-DSA lives in @noble under Bun"); }, mldsaSign: () => { throw new Error("test double"); }, mldsaVerify: () => { throw new Error("test double"); },
+    mlkemKeygen: () => { throw new Error("test double"); }, mlkemEncapsulate: () => { throw new Error("test double"); }, mlkemDecapsulate: () => { throw new Error("test double"); },
+  },
+  zlib: {
+    process: (k, d, level) => ab(zlibSync[k](u8(d), level < 0 ? {} : { level })), processAsync: async (k, d, level) => ab(zlibSync[k](u8(d), level < 0 ? {} : { level })),
+    create: (k, level) => { const h = handles++; const s = zlibStream[k](level < 0 ? {} : { level }); const out: Buffer[] = []; s.on("data", (c: Buffer) => out.push(c)); zstreams.set(h, { s, out }); return h; },
+    push: (h, d, final) => { const z = zstreams.get(h)!; z.s.write(u8(d)); if (final) { z.s.end(); } z.s.flush?.(); const r = realBuffer.concat(z.out); z.out.length = 0; if (final) zstreams.delete(h); return ab(r); },
+    free: (h) => void zstreams.delete(h), crc32: (d, init) => nzlib.crc32(u8(d), init),
+  },
+  sqlite: {
+    open: (p, ro, create) => { const h = handles++; dbs.set(h, new Database(p, { readonly: ro, create, strict: true })); return h; }, close: (h) => { dbs.get(h)?.close(); dbs.delete(h); },
+    exec: (h, sql) => void dbs.get(h)!.run(sql), prepare: (h, sql) => { const s = handles++; stmts.set(s, dbs.get(h)!.prepare(sql)); return s; }, finalize: (s) => { stmts.get(s)?.finalize(); stmts.delete(s); },
+    columns: (s) => stmts.get(s)!.columnNames, run: (s, p) => { const r = stmts.get(s)!.run(...bind(p)); return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }; },
+    all: (s, p, arrays) => (arrays ? stmts.get(s)!.values(...bind(p)) : stmts.get(s)!.all(...bind(p))), get: (s, p, arrays) => (arrays ? stmts.get(s)!.values(...bind(p))[0] : stmts.get(s)!.get(...bind(p))), inTransaction: (h) => dbs.get(h)!.inTransaction,
+  },
+  image: { probe: () => null, transformAsync: async () => { throw new Error("test double: image not implemented"); }, decodeRgba: () => { throw new Error("test double"); }, encodeRgba: () => { throw new Error("test double"); }, renderGradientAsync: async () => { throw new Error("test double: gradient not implemented"); } },
+  markdown: { inlineText: () => { throw new Error("test double: markdown not implemented"); }, plainText: () => { throw new Error("test double: markdown not implemented"); } },
+  intl: {
+    create: (kind, locales, options) => { const h = handles++; intls.set(h, new (RealIntl as unknown as Record<string, new (l: string[], o: unknown) => unknown>)[kind]!(locales, JSON.parse(options))); return h; },
+    resolved: (h) => JSON.stringify((intls.get(h) as Intl.DateTimeFormat).resolvedOptions()),
+    format: (h, v, unit) => { const f = intls.get(h) as { format(...a: unknown[]): string }; return unit ? f.format(v, unit) : f.format(v); },
+    formatToParts: (h, v, unit) => (intls.get(h) as { formatToParts(...a: unknown[]): Array<{ type: string; value: string }> }).formatToParts(...(unit ? [v, unit] : [v])).flatMap((p) => [p.type, p.value]),
+    formatRange: (h, a, b) => (intls.get(h) as Intl.DateTimeFormat).formatRange(a, b), select: (h, n) => (intls.get(h) as Intl.PluralRules).select(n), compare: (h, a, b) => (intls.get(h) as Intl.Collator).compare(a, b),
+    segment: (h, text) => Int32Array.from([...(intls.get(h) as Intl.Segmenter).segment(text)].map((s) => s.index).concat(text.length)),
+    canonicalize: (l) => RealIntl.getCanonicalLocales(l), supported: (k, l) => (RealIntl as unknown as Record<string, { supportedLocalesOf(l: string[]): string[] }>)[k]!.supportedLocalesOf(l),
+    zoneOffset: () => 0, free: (h) => void intls.delete(h),
+  },
+  worker: { spawn: () => { throw new Error("test double: workers not implemented"); }, post: () => {}, terminate: () => {}, setSink: (s) => void (sinks.worker = s) },
+  platform: { systemFontFamily: () => null, systemIdleSeconds: () => 0, mediaAccess: () => "unknown", requestMediaAccess: async () => false, defaultAudioOutput: () => null, protectData: () => { throw new Error("windows only"); }, unprotectData: () => { throw new Error("windows only"); }, registryString: () => null, workArea: () => ({ x: 0, y: 0, width: 0, height: 0, dpi: 96 }), isProcessorFeaturePresent: () => false, processImagePath: () => null },
+};
+const watchers = new Map<number, nfs.FSWatcher>();
+const children = new Map<number, ncp.ChildProcess>();
+const sockets = new Map<number, nnet.Socket>();
+const servers = new Map<number, nnet.Server>();
+const httpServers = new Map<number, ReturnType<typeof realBun.serve>>();
+const pendingHttp = new Map<number, (r: Response) => void>();
+const fetchCtl = new Map<number, AbortController>();
+const wss = new Map<number, WebSocket>();
+const hashes = new Map<number, ncrypto.Hash | ncrypto.Hmac>();
+const keys = new Map<number, ncrypto.KeyObject>();
+const zstreams = new Map<number, { s: nzlib.Inflate & { flush?: () => void }; out: Buffer[] }>();
+const dbs = new Map<number, Database>();
+const stmts = new Map<number, ReturnType<Database["prepare"]>>();
+const intls = new Map<number, unknown>();
+const bind = (p: unknown): never[] => (p === null ? [] : Array.isArray(p) ? (p as never[]) : [Object.fromEntries(Object.entries(p as object).map(([k, v]) => [/^[$:@]/.test(k) ? k : `$${k}`, v]))] as never[]);
+const zlibSync = { deflate: nzlib.deflateSync, deflateRaw: nzlib.deflateRawSync, gzip: nzlib.gzipSync, inflate: nzlib.inflateSync, inflateRaw: nzlib.inflateRawSync, gunzip: nzlib.gunzipSync, brotliCompress: nzlib.brotliCompressSync, brotliDecompress: nzlib.brotliDecompressSync } as Record<string, (b: Buffer, o: object) => Buffer>;
+const zlibStream = { deflate: nzlib.createDeflate, deflateRaw: nzlib.createDeflateRaw, gzip: nzlib.createGzip, inflate: nzlib.createInflate, inflateRaw: nzlib.createInflateRaw, gunzip: nzlib.createGunzip, brotliCompress: nzlib.createBrotliCompress, brotliDecompress: nzlib.createBrotliDecompress } as unknown as Record<string, (o: object) => nzlib.Inflate>;
+function attach(s: nnet.Socket) { const h = handles++; sockets.set(h, s); s.on("data", (d) => emit("net", h, "data", ab(d as Buffer))); s.on("end", () => emit("net", h, "end")); s.on("error", (e: NodeJS.ErrnoException) => emit("net", h, "error", e.code, e.message)); s.on("close", (had) => { sockets.delete(h); emit("net", h, "close", had); }); return h; }
