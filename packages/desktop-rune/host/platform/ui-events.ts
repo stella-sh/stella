@@ -1,13 +1,7 @@
-// Events the desktop services send to a window's UI. Each event is a typed object: a service sends
-// it to a WebContents (or broadcasts it to windows), and the UI of that window subscribes to it
-// through its desktop API's `on…` methods. Payloads are structured clones, delivered on a
-// microtask in order, so a listener never shares objects with the services.
-
 import { clone } from "./clone";
 
 type Listener = (...payload: unknown[]) => void;
 
-/** The arguments of an event's listener: none for a signal (`UiEvent<void>`), else its payload. */
 export type PayloadArgs<P> = [P] extends [void] ? [] : [payload: P];
 
 type EventTarget = { isDestroyed(): boolean; readonly uiEvents: UiEventListeners };
@@ -35,11 +29,6 @@ export class UiEvent<P = void> {
 
 const internedEvents = new Map<string, UiEvent<any>>();
 
-/**
- * Creates (or returns the Kernel-interned) typed UI event. Passing a stable `name` preserves object
- * identity across hot-swapped host/main generations so already-mounted UI listeners keep receiving
- * events without resubscribing.
- */
 export const uiEvent = <P = void>(name?: string): UiEvent<P> => {
   if (!name) return new UiEvent<P>();
   let existing = internedEvents.get(name);
@@ -50,7 +39,6 @@ export const uiEvent = <P = void>(name?: string): UiEvent<P> => {
   return existing as UiEvent<P>;
 };
 
-/** One WebContents' UI listeners, by event. */
 export class UiEventListeners {
   private readonly listeners = new Map<UiEvent<any>, Set<Listener>>();
 
@@ -115,13 +103,10 @@ export class UiEventListeners {
 
 let held: Array<() => void> | null = null;
 
-/** Holds service → UI deliveries (streaming replies, notifications) while a hot swap's
- *  before and after are taken, so the swap compares the same app state on both sides. */
 export function holdDeliveries() {
   held ??= [];
 }
 
-/** Delivers what was held, in order. */
 export function releaseDeliveries() {
   const queued = held;
   held = null;

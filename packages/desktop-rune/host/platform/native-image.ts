@@ -1,6 +1,3 @@
-// nativeImage over encoded PNG/JPEG bytes; resizing, cropping and re-encoding go through
-// photon (the WASM image library Electron main already depends on), loaded on first use.
-
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -49,7 +46,6 @@ export class NativeImage {
   toPNG(_options?: unknown): Buffer {
     if (this.isEmpty()) return Buffer.alloc(0);
     if (this.bytes && pngSize(this.bytes)) return Buffer.from(this.bytes);
-    // An .ico (the Windows tray icon) becomes PNG without photon, once.
     const fromIco = this.bytes ? icoToPng(this.bytes) : null;
     if (fromIco) {
       this.bytes = fromIco;
@@ -59,7 +55,7 @@ export class NativeImage {
     try {
       img = this.photonImage();
     } catch {
-      return Buffer.alloc(0); // bytes photon can't decode either: an empty image, as Electron gives
+      return Buffer.alloc(0);
     }
     if (!img) return Buffer.alloc(0);
     try { return Buffer.from(img.get_bytes()); } finally { img.free(); }

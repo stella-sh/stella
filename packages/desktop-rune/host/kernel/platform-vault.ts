@@ -1,8 +1,3 @@
-// Process-lifetime OS & service vaults and stable UI-facing facades (Kernel anchor).
-// Reloadable host+main generations plug their implementations into these vaults on start() and
-// detach on teardown(), so windows, sockets, loopback servers, shortcuts, tray icons, and mounted
-// UI subscriptions survive hot swaps cleanly with zero duplicate resources or retained old code.
-
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -15,8 +10,6 @@ import { attachHostScopeToEmitter, HostGenerationScope, runAsKernel, runInHostSc
 import type { ApplySettleSpec, HostSwapOutcome, HostSwapStats, KernelRollbackSpec } from "./handover";
 import { ownByCaller } from "../services/ui-scope";
 
-// ------------------------------------------------------------------ InFlightGate
-
 type Deferred = { promise: Promise<void>; resolve: () => void };
 const deferred = (): Deferred => {
   let resolve!: () => void;
@@ -26,11 +19,6 @@ const deferred = (): Deferred => {
 
 const gateCallStorage = new AsyncLocalStorage<Set<number>>();
 
-/**
- * Coordinates in-flight async calls across host/main swaps without ever self-deadlocking:
- * every call entering through the gate gets a callId propagated via AsyncLocalStorage, so
- * a call chain that triggers `beginSwap()` automatically excludes itself from draining.
- */
 export class InFlightGate {
   private nextId = 1;
   private readonly active = new Map<number, string>();
@@ -49,7 +37,6 @@ export class InFlightGate {
     return [...this.active.values()];
   }
 
-  /** Waits if a swap is in progress (unless the current async context IS the swap coordinator). */
   async waitIfSwapping(): Promise<void> {
     if (!this.swapBarrier) return;
     if (this.swapOwnerIds && this.isInsideOwner()) return;
@@ -64,7 +51,6 @@ export class InFlightGate {
     return false;
   }
 
-  /** Runs an async operation inside the gate, waiting for any active swap first. */
   async run<T>(label: string, fn: () => Promise<T>): Promise<T> {
     while (this.swapBarrier && !this.isInsideOwner()) {
       await this.swapBarrier.promise;
@@ -82,7 +68,6 @@ export class InFlightGate {
     }
   }
 
-  /** Marks the current async context as the swap owner, holds new calls, and waits for other in-flight calls to drain. */
   async beginSwap(drainTimeoutMs = 5_000): Promise<{ drained: boolean; remaining: number; labels: string[] }> {
     if (this.swapBarrier) {
       throw new Error("A host/main swap is already in progress.");
@@ -116,7 +101,6 @@ export class InFlightGate {
     return { drained, remaining: left.length, labels: left.map((id) => this.active.get(id) ?? "?") };
   }
 
-  /** Releases queued calls so they execute against the new active generation. */
   endSwap(): void {
     const barrier = this.swapBarrier;
     this.swapBarrier = null;
@@ -141,8 +125,6 @@ export class InFlightGate {
 }
 
 export const inFlightGate = new InFlightGate();
-
-// ------------------------------------------------------------------ Launcher vault (fd3 / Windows pipe)
 
 export type LauncherMessageHandler = (message: Record<string, unknown>) => void;
 
@@ -177,8 +159,6 @@ export const launcherVault = {
   },
 };
 
-// ------------------------------------------------------------------ Transactional globalShortcut vault
-
 type ShortcutEntry = {
   accelerator: string;
   callback: (() => void) | null;
@@ -203,7 +183,6 @@ export const shortcutVault = {
     const entry = shortcutEntries.get(normalizeAccel(accelerator));
     return Boolean(entry && !entry.pendingRelease);
   },
-  /** Marks active shortcuts for transactional handover and immediately drops Gen N callbacks. */
   beginSwap(): void {
     for (const entry of shortcutEntries.values()) {
       entry.pendingRelease = true;
@@ -219,7 +198,6 @@ export const shortcutVault = {
     const existing = shortcutEntries.get(key);
     if (existing) {
       if (!existing.pendingRelease) return false;
-      // Rebind in place across swap — zero OS/Wayland-portal churn!
       existing.accelerator = accelerator;
       existing.callback = callback;
       existing.pendingRelease = false;
@@ -244,7 +222,6 @@ export const shortcutVault = {
     shortcutEntries.clear();
     unregisterAllInEngine();
   },
-  /** Releases only shortcuts that Gen N+1 did not re-register. */
   commitSwap(): void {
     const toRemove: string[] = [];
     for (const [key, entry] of shortcutEntries) {
@@ -266,8 +243,6 @@ runAsKernel(() => {
     try { entry.callback(); } catch (error) { console.error("[globalShortcut] handler failed:", error); }
   });
 });
-
-// ------------------------------------------------------------------ Transactional Tray vault
 
 type TrayEntry = {
   idPromise: Promise<string | null>;
@@ -291,7 +266,6 @@ export const trayVault = {
       entry.onEvent = null;
     }
   },
-  /** Claims an existing OS tray icon from the previous generation so there is zero tray flicker or duplication. */
   claimPending(onEvent: (kind: string, item?: string) => void): Promise<string | null> | null {
     for (const entry of trayEntries) {
       if (entry.pendingRelease) {
@@ -343,8 +317,6 @@ runAsKernel(() => {
   });
 });
 
-// ------------------------------------------------------------------ powerSaveBlocker vault
-
 export type PowerBlockerEntry = { type: string; child: ChildProcess | null; engine: boolean };
 
 export const powerBlockerVault = {
@@ -365,8 +337,6 @@ runAsKernel(() => {
     for (const id of [...powerBlockerVault.blockers.keys()]) powerBlockerVault.stop(id);
   });
 });
-
-// ------------------------------------------------------------------ Kernel-lifetime native singletons (nativeTheme, powerMonitor, hostDialogs)
 
 export type MessageBoxOptions = {
   type?: string;
@@ -485,8 +455,6 @@ runAsKernel(() => {
   });
 });
 
-// ------------------------------------------------------------------ Audio & DOM action hooks (decouples Kernel dom/ from reloadable platform/)
-
 export type AudioPlaybackHandle = {
   readonly elapsedSeconds: number;
   readonly finished: Promise<"ended" | "stopped" | "failed">;
@@ -520,8 +488,6 @@ export const domActionHooks = {
   writeClipboardImagePng: (async (png: Uint8Array) => { await engine()?.clipboard.writeImage(png).catch(() => {}); }) as (png: Uint8Array) => Promise<void>,
   openExternal: ((url: string) => { void engine()?.shell.openExternal(url).catch(() => {}); }) as (url: string) => void,
 };
-
-// ------------------------------------------------------------------ LocalOwner persistent loopback server vault
 
 export type LocalOwnerWatcher = {
   view: string;
@@ -620,8 +586,6 @@ export const localOwnerServerVault = {
   },
 };
 
-// ------------------------------------------------------------------ Stable DesktopApi proxy vault
-
 const SUBSCRIBE_KEY = /^on[A-Z]/;
 
 type RawDesktopApiProvider = (contents: WebContents) => Record<string, any>;
@@ -630,19 +594,10 @@ let activeDesktopApiProvider: RawDesktopApiProvider | null = null;
 let activeDesktopApiScope: HostGenerationScope | null = null;
 const desktopProxyCache = new WeakMap<WebContents, Record<string, any>>();
 
-/** Stateless lookup kept directly in the Kernel so `window.desktop.files.getPathForFile` is always synchronous, even mid-swap. */
 const KERNEL_FILES_API = Object.freeze({
   getPathForFile: (file: File): string => (file as { path?: string } | null | undefined)?.path ?? "",
 });
 
-/**
- * Resolves a path like `["appSource", "applyDraft"]` on the active generation's DesktopApi
- * for `contents`, creating stable namespace proxies and delegating functions so:
- * - mounted UI keeps identical object/function references across host+main swaps;
- * - newly added namespaces/methods in Gen N+1 are immediately callable;
- * - async methods flow through `inFlightGate` (waiting cleanly during a swap);
- * - `on*` event methods are automatically scoped to the calling UI generation via `ui-scope`.
- */
 function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Record<string, any> {
   const childProxies = new Map<string, unknown>();
   const childFunctions = new Map<string, Function>();
@@ -667,7 +622,6 @@ function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Re
       const target = resolveTarget();
       const fn = target?.[key];
       if (typeof fn !== "function") {
-        // If a swap is mid-flight, preserve the method's sync/send/event/invoke contract!
         if (inFlightGate.swapping) {
           const knownKind = lastKinds.get(key);
           if (knownKind === "event" || (!knownKind && isSub)) {
@@ -724,8 +678,6 @@ function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Re
       const kind = (fn as { __stellaApiKind?: string }).__stellaApiKind;
       if (kind) lastKinds.set(key, kind);
 
-      // Event subscription (`subscribe(...)`): runs synchronously on Kernel WebContents.uiEvents
-      // and scopes the returned unsubscribe function to the calling UI generation immediately.
       if (kind === "event" || (kind === undefined && isSub)) {
         const result = runInHostScope(activeDesktopApiScope, () => fn.apply(target, args));
         if (typeof result === "function") {
@@ -738,7 +690,6 @@ function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Re
         return result;
       }
 
-      // Async invoke: route through InFlightGate.
       if (kind === "invoke") {
         return inFlightGate.run(`desktop.${fullPath}`, async () => {
           const currentTarget = resolveTarget();
@@ -750,7 +701,6 @@ function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Re
         });
       }
 
-      // Synchronous (`sync`), fire-and-forget (`send`), or untagged helper: never silently turn sync into a Promise.
       return runInHostScope(activeDesktopApiScope, () => fn.apply(target, args));
     };
     Object.defineProperty(wrapped, "name", { value: key });
@@ -782,8 +732,6 @@ function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Re
         return nested;
       }
       if (value !== undefined) return value;
-      // Only return cached proxies/functions while mid-swap when target is temporarily null;
-      // once Gen N+1 is live, removed methods cleanly return `undefined`.
       if (!target && inFlightGate.swapping) {
         if (childProxies.has(prop)) return childProxies.get(prop);
         if (childFunctions.has(prop)) return childFunctions.get(prop);
@@ -831,17 +779,11 @@ export const desktopApiVault = {
   },
 };
 
-// ------------------------------------------------------------------ Stable UiHost facade vault (`globalThis.stella.host`)
-
 type SubEntry = {
   attach(host: any): () => void;
   detach: (() => void) | null;
 };
 
-/**
- * Plain stable facade for `globalThis.stella.host` so `scopeUiFacing` wraps concrete functions
- * once at boot while every call and subscription seamlessly delegates to the active host generation.
- */
 export class UiHostVault {
   private current: any = null;
   private scope: HostGenerationScope | null = null;
@@ -898,13 +840,6 @@ export class UiHostVault {
       });
     };
 
-    /**
-     * Kernel-coordinated replay loop for long-waiting paired-computer turn sends & withdrawals.
-     * Deliberately does NOT hold `inFlightGate` while sitting idle waiting for an offline computer;
-     * active wire transfers are protected by `checkCanTeardown()` (`hasActiveWireSends()`), and any
-     * offline wait interrupted by Gen N disposal (`P2P_LINK_SWAPPED`) cleanly replays onto Gen N+1
-     * with the exact same arguments (preserving `clientMsgId`).
-     */
     const runSwapSafeP2pOp = async <R = any>(
       signal: AbortSignal | undefined,
       fn: (host: any) => Promise<R>,
@@ -928,10 +863,6 @@ export class UiHostVault {
       }
     };
 
-    /**
-     * Kernel-owned stable `ConversationChannelOpener` so `ConversationSocket` reconnects cleanly
-     * onto Gen N+1 after Gen N disposes its streams with `CLOSE_AWAY` (1006).
-     */
     const kernelConversationChannel = (conversationId: string) => (opening: any) => {
       if (!inFlightGate.swapping && self.current) {
         return runInHostScope(self.scope, () => self.current.p2p.conversations.channel(conversationId)(opening));
@@ -1145,7 +1076,6 @@ export class UiHostVault {
     };
   }
 
-  /** Detaches all persisted UI subscriptions from the outgoing host generation before teardown. */
   detachCurrent(): void {
     if (this.current) {
       try {
@@ -1160,7 +1090,6 @@ export class UiHostVault {
     this.scope = null;
   }
 
-  /** Attaches a new host generation and replays all live UI subscriptions onto it. */
   attach(next: any, scope: HostGenerationScope | null): void {
     this.detachCurrent();
     this.current = next;
@@ -1177,8 +1106,6 @@ export class UiHostVault {
 }
 
 export const uiHostVault = new UiHostVault();
-
-// ------------------------------------------------------------------ Stable ViewsHost facade vault (`globalThis.stella.views`)
 
 type ViewSubRecord = {
   filePath: string;
@@ -1323,8 +1250,6 @@ export class ViewsHostVault {
 
 export const viewsHostVault = new ViewsHostVault();
 
-// ------------------------------------------------------------------ Host swap & UI swap coordination hooks
-
 export type KernelUiSwapBridge = {
   apply(paths: string[], options?: { reload?: boolean; freshBuilder?: boolean }): Promise<
     | { mode: "none" | "hot" }
@@ -1345,11 +1270,8 @@ export type SwapHostMainRequest = {
   hasUiChanges?: boolean;
   hasDepChanges?: boolean;
   freshBuilder?: boolean;
-  /** Serializable checkout/dependency rollback spec owned and executed by the Kernel (never a Gen N closure). */
   rollbackSpec?: KernelRollbackSpec | null;
-  /** Optional custom drain timeout (ms) before deferring; defaults to 5000 ms. */
   drainTimeoutMs?: number;
-  /** Explicit override for testing a specific host-runtime entry or forcing health check failure. */
   testOptions?: {
     skipRebuild?: boolean;
   };
@@ -1363,8 +1285,6 @@ export const hostSwapHooks = {
     reason: "Host swapper is not initialized.",
   })) as (req: SwapHostMainRequest) => Promise<HostSwapOutcome>,
   getStats: (() => null) as () => HostSwapStats | null,
-  /** Control route delegator registered by the active host generation. */
   handleControl: (async () => null) as (req: Request) => Promise<Response | null>,
-  /** Warn helper re-exported for vault users. */
   warnOnce,
 };

@@ -63,7 +63,6 @@ const rgbaPngSize = (b: Uint8Array): Size | null => {
 /** Whether a decoded image's size is the entry's (image-rs refuses an entry whose sizes disagree). */
 const matchesEntry = (entry: Entry, size: Size): boolean => entry.width === Math.min(size.width, 256) && entry.height === Math.min(size.height, 256) && size.width > 0 && size.height > 0;
 
-/** The size of the entry an .ico shows (the one photon would decode), or null when the bytes aren't an .ico. */
 export const icoSize = (b: Uint8Array): Size | null => {
   const entry = bestEntry(b);
   if (!entry) return null;
@@ -84,7 +83,6 @@ const chunk = (type: string, data: Uint8Array): Buffer => {
   return out;
 };
 
-/** RGBA pixels (row-major, top-down) as an 8-bit RGBA PNG. */
 export const encodePngRgba = (pixels: Uint8Array, width: number, height: number): Buffer => {
   const stride = width * 4;
   const raw = Buffer.alloc((stride + 1) * height);
@@ -102,11 +100,6 @@ export const encodePngRgba = (pixels: Uint8Array, width: number, height: number)
   ]);
 };
 
-/**
- * A 32-bit BI_RGB icon bitmap (BITMAPINFOHEADER, no colour table, bottom-up BGRA, then the AND
- * mask) as RGBA, as image-rs decodes it: the colour bits' alpha, then every pixel the mask sets
- * made transparent. The mask is there whole or not at all; anything else is null.
- */
 const dib32ToRgba = (entry: Entry, d: Uint8Array): { pixels: Uint8Array; width: number; height: number } | null => {
   if (d.length < 40) return null;
   const view = new DataView(d.buffer, d.byteOffset, d.byteLength);
@@ -141,7 +134,6 @@ const dib32ToRgba = (entry: Entry, d: Uint8Array): { pixels: Uint8Array; width: 
       if (alpha !== 0) anyAlpha = true;
     }
   }
-  // All-zero alpha (an old icon that relies on its mask alone): photon decides.
   if (!anyAlpha) return null;
   if (withMask) {
     for (let y = 0; y < height; y++) {
@@ -154,7 +146,6 @@ const dib32ToRgba = (entry: Entry, d: Uint8Array): { pixels: Uint8Array; width: 
   return { pixels, width, height };
 };
 
-/** The .ico's entry (the one photon would pick) as PNG bytes, or null when this can't be sure of it (decode it with photon then). */
 export const icoToPng = (b: Uint8Array): Buffer | null => {
   const entry = bestEntry(b);
   if (!entry) return null;

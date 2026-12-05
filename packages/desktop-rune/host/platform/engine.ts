@@ -1,14 +1,9 @@
-// The platform's view of the engine API (host/bridge.ts `engine` + `onEngineEvent`). The
-// host also runs headless (services only, for tooling), so every call degrades to a fallback
-// when no engine is attached.
-
 export type EngineDisplay = {
   id: number;
   label?: string;
   bounds: { x: number; y: number; width: number; height: number };
   workArea: { x: number; y: number; width: number; height: number };
   size?: { width: number; height: number };
-  /** Rune's own rect: origin in the native global space, size in physical pixels. */
   physical?: { x: number; y: number; width: number; height: number };
   primary?: boolean;
   scaleFactor: number;
@@ -62,7 +57,6 @@ let bridge: BridgeModule | null = null;
 
 const kernelOnEvent = kernelOnEngineEvent as (t: string, handler: (event: any) => void) => () => void;
 
-/** Attaches the engine bridge API; engine events route directly through Kernel `bridge-io`. */
 export function attachEngine(module: object) {
   const next = module as BridgeModule;
   bridge = {
@@ -87,7 +81,6 @@ export function warnOnce(key: string, message: string) {
   console.error(`[platform] ${message}`);
 }
 
-/** Runs an engine call; logs and returns the fallback when there is no engine or it fails. */
 export async function viaEngine<T>(name: string, call: (e: EngineApi) => Promise<T> | undefined, fallback: () => T | Promise<T>): Promise<T> {
   const e = engine();
   if (e) {

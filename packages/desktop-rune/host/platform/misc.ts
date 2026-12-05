@@ -1,6 +1,3 @@
-// utilityProcess (a Bun child with a parentPort), systemPreferences (macOS media and
-// accessibility permissions), and desktopCapturer (the engine's capture sources).
-
 import { EventEmitter } from "node:events";
 import { fork, type ChildProcess } from "node:child_process";
 import path from "node:path";

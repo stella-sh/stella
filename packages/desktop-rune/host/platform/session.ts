@@ -1,7 +1,3 @@
-// session / protocol / net. Custom schemes registered with protocol.handle answer the engine's
-// WebViews (wry custom protocols call `fetchProtocol`) and net.fetch; cookies, permission and
-// webRequest handlers are kept per session for the WebViews and the on-demand browser to apply.
-
 import { EventEmitter } from "node:events";
 import { rm } from "node:fs/promises";
 import os from "node:os";
@@ -57,7 +53,6 @@ class Cookies extends EventEmitter {
 }
 
 
-/** The page a custom-scheme request came from, as Electron's `details.frame` gives it. */
 export type RequestFrame = { origin: string; url: string };
 
 /** An origin as Chromium reports it for a standard scheme (`stella-app://desktop`); WHATWG URL gives "null" for custom schemes. */
@@ -73,12 +68,10 @@ export const frameOrigin = (url: string | null | undefined): string => {
 
 export const frameOf = (url: string | null | undefined): RequestFrame => ({ origin: frameOrigin(url), url: String(url ?? "") });
 
-/** The host's own interface, as the origin `stella-app://desktop`. */
 export const APP_FRAME: RequestFrame = frameOf("stella-app://desktop/");
 
 const urlPattern = (pattern: string) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i");
 
-/** The storages `clearStorageData` can clear, with CDP's names for them. */
 const STORAGE_TYPES = {
   cookies: "cookies",
   filesystem: "file_systems",
@@ -93,7 +86,6 @@ export type StorageType = keyof typeof STORAGE_TYPES;
 
 let requestIds = 0;
 
-/** A custom-scheme request about to reach its protocol handler, and the page it came from. */
 export type BeforeRequestDetails = {
   id: number;
   url: string;
@@ -109,7 +101,6 @@ class WebRequest {
   private listener: BeforeRequestListener | null = null;
   private listenerOwnerId: number | null = null;
   private filter: RegExp[] | null = null;
-  /** Runs the session's `onBeforeRequest` listener for a custom-scheme request, as Chromium does before it reaches the protocol handler. */
   async allows(request: Request, frame: RequestFrame | null): Promise<boolean> {
     const listener = this.listener;
     if (!listener) return true;
@@ -124,13 +115,11 @@ class WebRequest {
     });
     return response?.cancel !== true;
   }
-  /** One listener per session, as in Electron; `filter.urls` limits it to matching URLs. */
   onBeforeRequest(filter: { urls: string[] } | null, listener: BeforeRequestListener | null) {
     this.filter = filter?.urls.length ? filter.urls.map(urlPattern) : null;
     this.listener = listener;
     this.listenerOwnerId = listener ? (currentHostScope()?.id ?? null) : null;
   }
-  /** Clears a listener still owned by a disposed host generation that the new generation didn't replace. */
   releaseGeneration(genId: number) {
     if (this.listenerOwnerId === genId) {
       this.listener = null;
@@ -159,7 +148,6 @@ export class Protocol {
   registerSchemesAsPrivileged(schemes: Array<{ scheme: string; privileges?: Record<string, boolean> }>) {
     for (const s of schemes) privilegedSchemes.set(s.scheme.toLowerCase(), s.privileges ?? {});
   }
-  /** Drops any scheme handlers still owned by a disposed host generation. */
   releaseGeneration(genId: number) {
     for (const [scheme, owner] of [...this.owners]) {
       if (owner === genId) {
@@ -192,7 +180,6 @@ export class Session extends EventEmitter {
   }
 
   get storagePath() { return this.partition.startsWith("persist:") ? path.join(defaultStorageRoot(), "Partitions", this.partition.slice(8)) : null; }
-  /** Where this session's pages keep their Chromium profile; null for an in-memory session. */
   get chromiumProfileDir() {
     if (this.partition.startsWith("path:")) return path.join(this.partition.slice(5), "RuneChromium");
     if (this.partition === "") return path.join(defaultStorageRoot(), "RuneChromium");
@@ -201,11 +188,6 @@ export class Session extends EventEmitter {
 
   setUserAgent(ua: string) { this.userAgent = ua; }
   getUserAgent() { return this.userAgent ?? chromeUserAgent(); }
-  /**
-   * With an origin, clears that origin's storages through the profile's Chromium (starting it if
-   * needed; it stops again when idle). Without one, stops the profile's Chromium and deletes the
-   * profile, cache included. In-memory sessions keep nothing on disk.
-   */
   async clearStorageData(options: { origin?: string; storages?: StorageType[] } = {}) {
     const profileDir = this.chromiumProfileDir;
     if (!profileDir) return;
@@ -254,7 +236,6 @@ export function sessionFor(partition?: string): Session {
 
 export const defaultSession = () => sessionFor("");
 
-/** Drops protocol/webRequest handlers still owned by a disposed host generation across all sessions. */
 export function releaseSessionGeneration(genId: number): void {
   for (const s of sessions.values()) {
     s.protocol.releaseGeneration(genId);
@@ -262,11 +243,6 @@ export function releaseSessionGeneration(genId: number): void {
   }
 }
 
-/**
- * Answers a request to a custom scheme (stella-app, stella-media, canvas, ...) from `frame`, the
- * page that made it: the serving session's `webRequest.onBeforeRequest` judges it first, as in
- * Chromium, so a scheme that only its own pages may read (stella-media) refuses other pages.
- */
 export async function fetchProtocol(partition: string, request: Request, frame: RequestFrame): Promise<Response | null> {
   return await fetchProtocolIn(sessionFor(partition), request, frame);
 }

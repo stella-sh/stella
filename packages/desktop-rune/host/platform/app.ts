@@ -1,6 +1,3 @@
-// `app`: identity, paths, lifecycle (ready / before-quit / will-quit / quit), single instance,
-// relaunch and the command line. Quitting ends the host; the engine exits when the host does.
-
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -32,7 +29,6 @@ const xdgUserDir = (name: string, fallback: string) => {
   return path.join(home, fallback);
 };
 
-/** An event a listener can cancel with `preventDefault()`. */
 export type PreventableEvent = { preventDefault(): void; defaultPrevented: boolean };
 export const preventable = (): PreventableEvent => {
   const e: PreventableEvent = { defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
@@ -40,7 +36,6 @@ export const preventable = (): PreventableEvent => {
 };
 
 export type AppHooks = {
-  /** Ends the process (engine and host); the host wires this to the engine's quit command. */
   exit(code: number): void;
   focus?(): void;
 };
@@ -61,11 +56,6 @@ class App extends EventEmitter {
   private quitting = false;
   private relaunchRequest: { args?: string[]; execPath?: string } | null = null;
   private lockServer: net.Server | null = null;
-  /**
-   * Windows, after requestSingleInstanceLock() returned false: whether the Stella holding the lock
-   * answered ("answered": it took the command line and shows itself) or never did ("silent").
-   * Not an Electron API: bootstrap reads it to tell a second launch from one that can't start.
-   */
   singleInstanceHolder: "answered" | "silent" | null = null;
   private singleton: ProcessSingleton | null = null;
   private appPath = process.cwd();
@@ -133,7 +123,6 @@ class App extends EventEmitter {
     return new Promise((resolve) => this.readyWaiters.push(resolve));
   }
 
-  /** Called by the host once the engine is attached and Electron main has evaluated. */
   markReady() {
     if (this.ready) return;
     this.ready = true;
@@ -193,9 +182,6 @@ class App extends EventEmitter {
       this.singleton = singleton;
       return true;
     }
-    // One pipe per user data folder. The name once took only the path's last 20 bytes
-    // ("pData\\Roaming\\Stella" for every Windows user), so one Stella anywhere on the computer,
-    // another account's or a leftover test copy, made every other one quit at start.
     const lockPath = `\\\\.\\pipe\\stella-rune-${createHash("sha256").update(path.resolve(userData).toLowerCase()).digest("hex").slice(0, 40)}`;
     const message = JSON.stringify({ argv: process.argv, cwd: process.cwd(), data: additionalData ?? null });
     // The holder answers "ACK" once it has taken the message (exit 0). A holder that accepts the
@@ -283,18 +269,15 @@ class App extends EventEmitter {
     return true;
   }
 
-  /** The Dock label on macOS, the main window's taskbar count on Windows (engine `app.setBadge`). */
   showBadge(label: string, count?: number, description?: string) {
     this.badgeLabel = label;
     void engine()?.app.setBadge(label || null, count, description).catch((error: Error) => warnOnce("app.setBadge", `engine app.setBadge failed: ${error.message}`));
   }
 
-  /** The files that say who is signed in: the engine keeps the main window's last frame, shown at the next launch, only while they are unchanged (engine `last_frame`). */
   keepLastFrame(witness: { hash: string[]; exists: string[] }) {
     engine()?.command({ cmd: "lastFrame.config", ...witness });
   }
 
-  /** The signed-in account is about to change: the kept last frame goes before anything else is drawn or stored. */
   forgetLastFrame() {
     engine()?.command({ cmd: "lastFrame.forget" });
   }
@@ -317,10 +300,6 @@ class App extends EventEmitter {
 
 export const app = new App();
 
-// A link the system opened Stella with (engine `open-url`: macOS Launch Services, or on Windows and
-// Linux a `stella://` argument the engine was started with). A cold launch's link arrives before
-// main listens, so links wait until it does. The launch's own link is also in this process's
-// arguments, which main reads itself (captureInitialAuthUrl): that copy is delivered once.
 const pendingOpenUrls: string[] = [];
 let launchUrlSeen = false;
 const deliverOpenUrl = (url: string) => {
@@ -342,8 +321,5 @@ runAsKernel(() => {
     });
   });
   onEngine("open-url", (event) => deliverOpenUrl(event.url));
-  // The app was reopened (macOS: its Dock icon, or opening it again while it runs). Main owns which
-  // window is primary and shows it again (a close only hides it), so the engine hands the reopen
-  // here instead of unhiding a native window itself: Electron's "activate".
   onEngine("reopen", (event) => app.emit("activate", preventable(), event.visible));
 });

@@ -1,6 +1,3 @@
-// Unpacks a zip archive (stored and deflated entries, Unix modes and symlinks) without loading it
-// into memory, for the runtimes Stella downloads (Chrome for Testing is ~200 MB).
-
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, mkdir, open, symlink } from "node:fs/promises";
 import path from "node:path";
@@ -50,7 +47,6 @@ async function readEntries(file: Awaited<ReturnType<typeof open>>, fileSize: num
   return entries;
 }
 
-/** Extracts `archive` into `dest`; an entry naming a path outside `dest` fails the whole extraction. */
 export async function extractZip(archive: string, dest: string): Promise<void> {
   const root = path.resolve(dest);
   const file = await open(archive, "r");

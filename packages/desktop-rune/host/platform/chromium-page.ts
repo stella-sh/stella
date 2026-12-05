@@ -1,7 +1,3 @@
-// A page in the on-demand Chromium, standing behind one WebContents: navigation and load events,
-// script evaluation, screenshots, input, screencast frames, and webContents.debugger as its own
-// flat CDP session (with the child sessions it auto-attaches) so agents get the real protocol.
-
 import { EventEmitter } from "node:events";
 import { chromiumFor, CdpError, userAgentMetadataFor, type CdpMessage, type ChromiumProcess } from "./chromium";
 
@@ -38,7 +34,6 @@ type ElectronInput = {
 
 const TITLE_POLL_MS = 4000;
 
-/** Answers a request to one of the host's custom schemes (`protocol.handle`), or null. */
 export type SchemeServer = { schemes: readonly string[]; fetch(request: Request): Promise<Response | null> };
 
 /**
@@ -319,7 +314,6 @@ export class ChromiumPage extends EventEmitter {
 
   get isClosed() { return this.closed; }
 
-  /** Loads the host's custom schemes in this page from now on. */
   async serveSchemes(server: SchemeServer) {
     const schemes = server.schemes.filter((s) => LABEL.test(s));
     this.schemes = { schemes, fetch: server.fetch };
@@ -426,7 +420,6 @@ export class ChromiumPage extends EventEmitter {
 
   insertText(text: string) { return this.send("Input.insertText", { text }); }
 
-  /** Pointer input from the UI's surface, in CSS px of the page. */
   pointer(e: PagePointer) {
     const type = e.kind === "down" ? "mousePressed" : e.kind === "up" ? "mouseReleased" : "mouseMoved";
     const button = e.button && CDP_BUTTONS.has(e.button) ? e.button : "none";
@@ -436,7 +429,6 @@ export class ChromiumPage extends EventEmitter {
     });
   }
 
-  /** A surface wheel: positive dy scrolls up (towards the top), as the engine reports it. */
   wheel(e: PageWheel) {
     const scale = e.mode === "line" ? LINE_PX : 1;
     return this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: e.x, y: e.y, deltaX: -e.dx * scale, deltaY: -e.dy * scale, modifiers: modsMask(e.mods) });
@@ -469,7 +461,6 @@ export class ChromiumPage extends EventEmitter {
 
   get size() { return { ...this.viewport }; }
 
-  /** Streams frames to `listener` until stopped; one listener at a time. */
   async startScreencast(listener: (frame: ScreencastFrame) => void, maxSize?: { width: number; height: number }) {
     this.screencastListener = listener;
     if (!this.titlePoll) {
@@ -507,7 +498,6 @@ export class ChromiumPage extends EventEmitter {
     this.markClosed();
   }
 
-  /** A debugger session of its own on this page; `onMessage` gets its events and its child sessions'. */
   async attachDebugger(onMessage: (method: string, params: unknown, childSessionId: string | undefined) => void, onDetach: (reason: string) => void) {
     const { sessionId } = await this.proc.send<{ sessionId: string }>("Target.attachToTarget", { targetId: this.targetId, flatten: true });
     const children = new Set<string>();

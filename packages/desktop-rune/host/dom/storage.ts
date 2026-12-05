@@ -1,6 +1,3 @@
-// Web Storage: sessionStorage in memory, localStorage over Stella's ui-state store (the same
-// persisted key/value desktop-ui's platform/ui-state uses), so values survive restarts.
-
 export type UiStateBackend = {
   snapshot(): Record<string, string>;
   apply(changes: Record<string, string | null>): void;

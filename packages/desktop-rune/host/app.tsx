@@ -1,8 +1,3 @@
-// The TS UI host Kernel (started by host/main.tsx): owns the immutable React reconciler, DOM shell,
-// UI hot-swapper, Kernel platform vaults, and the Host+Main generation swapper (`host-swapper.ts`).
-// All reloadable `host/` and `main/` code runs inside isolated CommonJS generations booted and
-// hot-swapped by `host/kernel/host-swapper.ts`.
-
 import { bootMark } from "./services/boot-trace";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
@@ -43,7 +38,6 @@ import {
 
 const SWAP_QUIET_MS = 80;
 const SWAP_HOLD_MAX_MS = Number(process.env.STELLA_RUNE_SWAP_HOLD_MS ?? 1000);
-/** The engine transitions only what a swap changed (engine/src/swapfx.rs); `STELLA_RUNE_SWAP_FX=0` lands swaps at once. */
 const SWAP_FX = process.env.STELLA_RUNE_SWAP_FX !== "0";
 
 const viewportOf = (win: BrowserWindow) => {
@@ -86,8 +80,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   process.on("unhandledRejection", (err) => console.error("[ui] unhandled rejection:", err));
   void listen();
 
-  // Track monotonic OS appearance revisions so bootMain never overwrites a newer appearance event
-  // with an older launchFrame snapshot.
   const APPEARANCE_REV_SYMBOL = Symbol.for("stella.rune.appearanceRev");
   const gSym = globalThis as Record<symbol, unknown>;
   gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0);
@@ -95,11 +87,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
   });
 
-  // When a valid UI boot bundle is ready, skip the intermediate splash screen so the very first
-  // painted frame is the real loaded chat + composer UI: the main window stays hidden until the
-  // host shows it with the live shell (DWM-cloaked on Windows; on Linux an engine with
-  // `open-on-content` maps it only then). If no boot bundle exists (slow source rebuild), keep
-  // launchFrame so the main window still exists while building.
   const opensOnContent =
     process.platform === "win32" ||
     (process.platform === "linux" && (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
@@ -108,7 +95,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     void engine.fonts({ files: [monaSans] }).catch(() => {});
     bootMark("launch-frame-skipped");
   } else {
-    // The launch screen before anything slow, so the window's first frame is never empty.
     render(await launchFrame(engine), { t0: t_boot });
     bootMark("launch-frame");
   }
@@ -150,8 +136,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     });
 
     const g = globalThis as Record<string, unknown>;
-    // Stable Kernel proxy: every `on*` is automatically scoped to the calling UI generation,
-    // and every invoke/sync/send transparently routes to the live Host+Main generation.
     g.desktop = stableApi;
     Object.defineProperty(g, "__stellaUiState", {
       configurable: true,
@@ -211,19 +195,16 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     g.stella.views = scopeUiFacing(createViewsHost(engine, onEngineEvent), ["snapshot", "isViewPath", "isShown", "logs", "syncState", "history", "previewing", "helperStatus"]);
   }
 
-  /** An app exporting `Root` renders its own `<window>`s; `App` is wrapped in the main window. */
   const root = () => ui.wrap(app.Root ? createElement(app.Root) : createElement("window", { id: "main" }, createElement(app.App)));
   const t_loaded = now();
   render(root(), { t0: t_boot });
   bootMark("ui-rendered");
   sharedExeStarted();
-  // The next start runs this boot's bundles compiled when the executable doesn't hold them yet.
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
   console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
-  // ---------------------------------------------------------------- hot swap (UI)
   let watcherPaused = false;
   let heldWhilePaused = 0;
   let pending: ReturnType<typeof setTimeout> | null = null;
@@ -262,7 +243,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     appDirWatcher = watch(APP_DIR, { recursive: true }, (_ev, file) => {
       if (!file || !/\.(tsx?|json)$/.test(file)) return;
       if (watcherPaused) {
-        // An update is moving the checkout: its own swap or relaunch takes these files, never this watcher.
         if (heldWhilePaused++ === 0) console.error(`[ui] hot swap held while an update moves the checkout (${file})`);
         return;
       }
@@ -412,7 +392,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     }
   }
 
-  // ---------------------------------------------------------------- engine events
   const waiters = new Map<string, (v: unknown) => void>();
   let lastInput = now();
   onEngineEvent("rec", (e) => { waiters.get("rec")?.(e.result); waiters.delete("rec"); });
@@ -421,13 +400,10 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     if (e.e === "key" && app.onKey) batched(() => { commitCtx.ack = e.seq; commitCtx.t0 = e.at; app.onKey(e.chord, store); });
   });
 
-  // ---------------------------------------------------------------- services bridge
   if (servicesBooted) {
     const reloadWindow = WebContents.host.onReload;
     WebContents.host.onReload = (contents) => {
       reloadWindow?.(contents);
-      // A Reload asked for (the menu's, Ctrl+R, the UI's own) starts the UI over, as a page reload
-      // would; a swap only re-runs what changed on disk, which leaves a stuck UI stuck.
       if (contents.kind === "app") {
         ui.startOver();
         void applySwap("reload", now());
@@ -455,7 +431,6 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
   }
 
-  // ---------------------------------------------------------------- bench control (opt-in)
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   function rec<T>(label: string, run: () => Promise<T>) {
     return new Promise(async (resolve) => {

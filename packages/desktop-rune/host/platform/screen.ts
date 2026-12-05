@@ -111,10 +111,8 @@ const maybeRefreshDisplays = () => {
   }
 };
 
-/** The system's primary display: the engine flags it, and its list order isn't the primary first. */
 const primary = (): Display => displays.find((d) => d.primary) ?? displays[0]!;
 
-/** Physical rect (Windows desktop pixels) of a display, derived from DIP when the engine sent none. */
 const physicalOf = (d: Display) => {
   if (d.physical) return d.physical;
   const k = d.scaleFactor || 1;
@@ -209,7 +207,6 @@ async function refreshCursor() {
   try { cursor = await e.screen.cursorPoint(); } catch {} finally { cursorPending = false; }
 }
 
-/** Reads the cursor from the engine now (for callers that can wait). */
 export async function cursorPoint(): Promise<Point> {
   await refreshCursor();
   return { ...cursor };

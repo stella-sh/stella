@@ -1,5 +1,3 @@
-// Props of the Rune host elements. Each maps onto a Rune builder in engine/src (style.rs,
-// text.rs, input.rs, media.rs, webview.rs, windows.rs); host/ELEMENTS.md documents them.
 import type {} from "react";
 import type { Mods } from "../bridge";
 
@@ -116,7 +114,6 @@ export type BoxProps = {
   /** Drawn as written under any look: the look's element styler (`ui/looks`) skips it. Not inherited by children. */
   noLook?: boolean;
   children?: React.ReactNode;
-  // Layout
   w?: Size; h?: Size; minW?: Size; maxW?: Size; minH?: Size; maxH?: Size;
   grow?: number;
   /** Flex basis: `"auto"` starts from the content size (CSS `flex: 1 1 auto` with `grow`), a number is points, `"40%"` a fraction. With `grow` and no basis it is 0 (CSS `flex: 1`). */
@@ -138,7 +135,6 @@ export type BoxProps = {
   /** Paint above later siblings (`true`), or an explicit paint order. */
   raise?: boolean | number;
   dir?: "ltr" | "rtl";
-  // Paint
   fill?: Color; gradient?: Gradient; radial?: Radial;
   border?: Color; borderWidth?: number;
   /** Per-side widths in CSS order: top, right, bottom, left. */
@@ -157,7 +153,6 @@ export type BoxProps = {
   light?: Lighting;
   /** This element casts shadows and catches light under an enclosing `light`. */
   lit?: Lit;
-  // States
   hover?: Color; press?: Color; hoverFill?: Color; pressFill?: Color; hoverBorder?: Color; pressBorder?: Color;
   /** This element's colour while its nearest hover group is hovered. */
   hoverColor?: Color; hoverOpacity?: [number, number]; hoverGroup?: boolean;
@@ -173,7 +168,6 @@ export type BoxProps = {
   hidden?: boolean;
   /** Cache this settled subtree as a GPU bitmap tile across scrolls and repaints. */
   cache?: boolean;
-  // Transform and motion
   x?: number; y?: number; scale?: number; origin?: [number, number];
   /** Radians, clockwise; `Frame.rotate` too. */
   rotate?: number;
@@ -213,7 +207,6 @@ export type BoxProps = {
   matched?: string;
   /** The `matched` element moves in its destination's paint order and clips (under the labels drawn after it) rather than above the window. */
   matchedInPlace?: boolean;
-  // Interaction
   cursor?: Cursor;
   /** pointer-events:none for the whole subtree. */
   inert?: boolean;
@@ -224,13 +217,11 @@ export type BoxProps = {
   keys?: string[];
   windowDrag?: boolean; noWindowDrag?: boolean;
   windowResize?: "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-  /** Tooltip. */
   title?: string; titleSide?: Side;
   /** Dragging this element out drags files or text to other apps. */
   dragOut?: { paths?: string[]; text?: string };
   /** Restrict `onDropFiles` to these extensions. */
   dropExts?: string[];
-  // Scroll
   scrollY?: boolean; scrollX?: boolean;
   /** Follow the end as content grows (chat). */
   stickBottom?: boolean;
@@ -256,13 +247,10 @@ export type BoxProps = {
   scrollIndicator?: { of: string; top: number; bottom: number; width: number; min: number; squeezed: number; hold: number; fade: { dur?: number; bounce?: number }; fill: string };
   /** Selectable texts inside select as one (drag across paragraphs, Cmd+A). */
   selectionGroup?: boolean;
-  // Accessibility
   role?: string; label?: string; checked?: boolean; expanded?: boolean; selected?: boolean;
-  // Overlays
   anchor?: { to: string; side?: Side; align?: "start" | "center" | "end"; gap?: number; fit?: boolean };
   /** Escape and (optionally) an outside click call `onDismiss`; traps focus, makes the rest inert. */
   modal?: { clickOutside?: boolean; wheelOutside?: boolean; /** `false`: closing leaves nothing focused (a Radix `onCloseAutoFocus` that prevents the return). */ returnFocus?: boolean; /** Native pages under it stay live and take their own presses, as under a non-modal Radix popover. */ livePages?: boolean };
-  // Events
   onPress?: () => void;
   /** A menu trigger: the mouse's primary button presses it as it goes down, not on release (as native menus and Radix/Kobalte triggers open). Keys, touch and assistive tech still press on the click. Set for you on every element a menu registers as its trigger (`useMenuTriggerPress`). */
   pressOnDown?: boolean;

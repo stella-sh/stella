@@ -1,6 +1,3 @@
-// What the UI build (host/vite-compat.ts, web/build-plugin.ts) gives modules beyond plain
-// TypeScript: `import.meta.env`, `import.meta.glob` and asset imports that resolve to URLs.
-
 interface ImportMetaEnv {
   readonly DEV: boolean;
   readonly PROD: boolean;

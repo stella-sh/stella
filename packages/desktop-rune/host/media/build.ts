@@ -1,6 +1,3 @@
-// Builds the media page (page/main.ts) for the system WebView and writes it to stdout. Run as its own
-// process: Bun.build keeps native memory for the life of the process that calls it.
-
 import type { BunPlugin } from "bun";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";

@@ -1,6 +1,3 @@
-// Builds the UI's modules with the conventions they were written for: the `@/` alias (ui/),
-// `import.meta.glob`, `import.meta.env`, CSS side-effect imports and asset imports.
-
 import type { BunPlugin } from "bun";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -10,9 +7,6 @@ import { getWorkspaceMap, resolveWorkspaceIn, WORKSPACE_SPECIFIER } from "./serv
 
 export const UI_SRC = resolve(import.meta.dir, "../ui");
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
-// Files the UI names by path (assets, lazy JSON, a module's own location) are expressions on the
-// app folder it runs from, not this build's folder: the boot bundle a first install opens from
-// is built elsewhere (scripts/build-app-bundle.mjs, scripts/lib/module-paths.mjs).
 const AT_APP = atAppRoot(REPO_ROOT);
 const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_ROOT, path))};`;
 /**
@@ -24,14 +18,6 @@ const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_RO
 const appFileAtRuntime = (path: string) =>
   `(globalThis.__stellaAppPath ?? ((relative) => ${JSON.stringify(`${REPO_ROOT}/`)} + relative))(${JSON.stringify(fromRoot(REPO_ROOT, path))})`;
 
-/**
- * Large static prose/HTML contract modules the UI reads only once a page opens (Meet Stella, What's
- * New, Legal, Email). On Desktop Rune (`appPaths`, Stage 1 app bundles included: they ship every
- * `packages/contracts` file) the bundle holds a stub instead, which loads the module from the app
- * folder on first use: ~386 KB of source and ~900 KB of bytecode stay out of `App.js` + `App.js.jsc`.
- * The stub serves the module's own exports, read at build time; `eager` names string constants the
- * UI reads at boot, inlined from the source so reading them loads nothing.
- */
 const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly string[] }>> = {
   "packages/contracts/meet-stella-guide.ts": {},
   "packages/contracts/meet-stella-guide-view.ts": { eager: ["MEET_STELLA_GUIDE_VIEW_PATH"] },
@@ -110,18 +96,12 @@ function viteEnv(): Record<string, unknown> {
   return env;
 }
 
-/**
- * What `import.meta.env` becomes: the build's env as a literal, or, when STELLA_RUNE_ENV_GLOBAL
- * names a global, that global once the app has set it (the phone sets it as its bundle starts,
- * from the server the person picked: mobile-rune js/launch-server.ts), else the literal.
- */
 function envExpression(): string {
   const literal = JSON.stringify(viteEnv());
   const global = process.env.STELLA_RUNE_ENV_GLOBAL;
   return global ? `(globalThis.${global} ?? ${literal})` : `(${literal})`;
 }
 
-/** Finds the end of a balanced bracket run starting at `open` (an index of `(` or `<`). */
 function closeOf(src: string, open: number): number {
   const pairs: Record<string, string> = { "(": ")", "<": ">", "[": "]", "{": "}" };
   const stack = [pairs[src[open]]];
@@ -208,7 +188,6 @@ function rewriteGlobs(src: string, file: string, appPaths: boolean): string {
         entries.push(`${JSON.stringify(key)}: ${name}`);
       } else {
         const pick = options.import && options.import !== "*" ? `.then((m) => m[${JSON.stringify(options.import)}])` : "";
-        // The web page bundles lazy JSON (its own chunk); the desktop reads it from the app folder.
         const target = path.endsWith(".json") && !suffix ? (appPaths ? appFileAtRuntime(path) : AT_APP.path(fromRoot(REPO_ROOT, path))) : spec;
         entries.push(`${JSON.stringify(key)}: () => import(${target})${pick}`);
       }
@@ -221,9 +200,7 @@ function rewriteGlobs(src: string, file: string, appPaths: boolean): string {
 }
 
 const READY = slashed(resolve(import.meta.dir, "services/ui-ready.ts"));
-/** `import("./x")` / `import("@/x")` of a UI source module (not JSON, an asset or a query). */
 const DYNAMIC_IMPORT = /(?<![\w$.])import\(\s*(["'])((?:\.{1,2}|@)\/[^"'\n?]+?)\1\s*\)/g;
-/** Bun's loader for a source extension: `.mts` and `.mjs` load as `ts` and `js`. */
 const loaderOf = (ext: string) => ext.replace(/^m/, "") as "ts" | "tsx" | "js" | "jsx";
 const NOT_SOURCE = /\.(json|css)$|\.(png|jpe?g|gif|webp|avif|svg|ico|bmp|woff2?|ttf|otf|mp3|wav|ogg|m4a|mp4|webm|mov|wasm|pdf|txt|md|html)$/i;
 
@@ -246,12 +223,6 @@ function readyImports(src: string): string {
   return n ? `${out}\nimport { readyImport as __stellaReadyImport } from ${JSON.stringify(READY)};\n` : src;
 }
 
-/**
- * The Bun plugin for building the UI's modules as Vite would. `readyImports` (the desktop
- * UI bundle, which holds every module) settles `import()` of the UI's own modules at once.
- * `appPaths: false` (the web page) leaves a module's own location (`import.meta.url`,
- * `__dirname`) to the browser, where it is the chunk's URL, instead of the app folder's files.
- */
 export function viteCompatPlugin(options: { readyImports?: boolean; appPaths?: boolean; getSource?: (file: string) => string | undefined } = {}): BunPlugin {
   const appPaths = options.appPaths ?? true;
   const getSource = options.getSource;
@@ -269,10 +240,6 @@ export function viteCompatPlugin(options: { readyImports?: boolean; appPaths?: b
         return path ? { path } : undefined;
       });
 
-      // `@stella/*` from this tree's own packages, as the host bundle builder does: an update's check
-      // builds the new version in a scratch tree whose node_modules lead to the installed version's
-      // packages, and the boot bundle it keeps for the next start must be built from the new ones.
-      // In the app itself it's the same files the links lead to. Externals stay external.
       const external = (build.config?.external ?? []) as string[];
       const isExternal = (spec: string) =>
         external.some((e) => e === spec || (e.endsWith("/*") && spec.startsWith(e.slice(0, -1))));
@@ -322,8 +289,6 @@ export function viteCompatPlugin(options: { readyImports?: boolean; appPaths?: b
         const glob = src.includes("import.meta.glob");
         const env = src.includes("import.meta.env");
         const ready = !!options.readyImports && src.includes("import(");
-        // Text the build was handed is what it compiles: Bun reading the file again could see a later
-        // save than the one the caller hashed (ui-modules-build.ts), and the two would never agree again.
         if (!glob && !env && !ownPaths && !ready && given === undefined) return undefined;
         let contents = glob ? rewriteGlobs(src, args.path, appPaths) : src;
         if (ready) contents = readyImports(contents);

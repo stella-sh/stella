@@ -78,7 +78,6 @@ function messageFor(argv: string[], cwd: string, data: unknown) {
   return Buffer.concat(parts);
 }
 
-/** Parses a message from either app (Electron's format, or plain Chromium's without argc). */
 export function parseSingletonMessage(raw: Buffer): SecondInstance | null {
   const tokens: Buffer[] = [];
   let start = 0;
@@ -120,7 +119,6 @@ export class ProcessSingleton {
 
   get held() { return this.server !== null; }
 
-  /** Electron's NotifyOtherProcessOrCreate: true when this process now holds the lock. */
   acquire(argv: string[], cwd: string, data: unknown, lockPid: number): boolean {
     const message = messageFor(argv, cwd, data);
     for (let attempt = 0; attempt < 2; attempt++) {

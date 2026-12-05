@@ -63,7 +63,6 @@ function portalProfileId(): string {
   return (profileId = shortcuts.uuid as string);
 }
 
-/** Electron's portal shortcut id and description for `accelerator`. */
 export function portalShortcut(accelerator: string): { id: string; description: string } {
   const command = chromiumCommandString(accelerator);
   const profile = portalProfileId();

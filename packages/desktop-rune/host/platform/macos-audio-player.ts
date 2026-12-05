@@ -167,7 +167,6 @@ export class NativeAudioPlayback {
   }
 }
 
-/** Starts `filePath` on the output with `deviceUid` (null: the system default), or null off macOS. */
 export function playAudioFile(filePath: string, options: { volume: number; deviceUid: string | null }): NativeAudioPlayback | null {
   const o = getObjc();
   if (!o) return null;

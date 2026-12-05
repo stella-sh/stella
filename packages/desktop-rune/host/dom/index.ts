@@ -1,7 +1,3 @@
-// Browser globals for the UI's logic modules running in the Bun host: window, document
-// (documentElement with classList/dataset/style), matchMedia, storage, animation frames,
-// navigator.clipboard, location/history, observers. Nothing here renders; the engine draws.
-
 import { createDomDocument, DomCanvasElement, DomElement, type DomDocument } from "./document";
 import { createMatchMedia, type MediaEnvironment } from "./media";
 import { MemoryStorage, UiStateStorage, type UiStateBackend } from "./storage";
@@ -21,7 +17,6 @@ export type DomHostOptions = {
   uiState?: UiStateBackend;
   clipboard?: DomClipboard;
   openExternal?: (url: string) => void;
-  /** window.open; returns null like a blocked popup when absent or refused. */
   open?: (url: string, target: string, features: string) => unknown;
   reload?: () => void;
 };

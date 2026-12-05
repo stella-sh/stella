@@ -1,8 +1,3 @@
-// The desktop platform the main services run on: windows, web contents, sessions, the tray,
-// shortcuts, dialogs, clipboard and the rest, implemented on the Rune engine. The services
-// import it directly; its names follow the Electron API they were written against, and its
-// types are the implementation's own, so a call it doesn't support is a compile error.
-
 import { app } from "./app";
 
 export { app };

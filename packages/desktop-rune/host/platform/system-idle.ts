@@ -1,19 +1,3 @@
-// How long since anyone touched a keyboard or mouse anywhere on this computer, not just in Stella's windows.
-//
-// An unattended computer keeps keyboard focus where it was (Hyprland, a Mac with Stella in front, a Windows desk
-// left alone), so "a Stella window has focus" says nothing about whether someone is there. The update service asks
-// this before it restarts Stella under a focused window (app-source-service.ts `leftAlone`).
-//
-// - Linux, Wayland: the compositor's idle notifications (ext-idle-notify-v1; Hyprland, sway and other wlroots
-//   compositors, KDE, COSMIC), spoken over the Wayland socket here: no library, no fd passing. Version 2's input
-//   idle ignores idle inhibitors (a playing video, Stella's own sleep block), which would otherwise keep a computer
-//   "busy" for good. GNOME (Mutter has no such protocol): its IdleMonitor over D-Bus.
-// - Linux, X11: the MIT-SCREEN-SAVER extension (libXss).
-// - macOS: CGEventSourceSecondsSinceLastEventType over the HID system state.
-// - Windows: GetLastInputInfo (the session's last input).
-//
-// `read()` answers null when this computer gives no reading; the caller decides what that means.
-
 import { execFile } from "node:child_process";
 import net from "node:net";
 import os from "node:os";
@@ -38,8 +22,6 @@ const WAYLAND_IDLE_STEP_MS = 10_000;
 const WAYLAND_CONNECT_WAIT_MS = 2_000;
 const WAYLAND_RETRY_MS = 60_000;
 const GDBUS_TIMEOUT_MS = 2_000;
-
-// ------------------------------------------------------------------ Wayland (ext-idle-notify-v1)
 
 const DISPLAY_ID = 1;
 const REGISTRY_ID = 2;
@@ -82,14 +64,12 @@ const readStr = (buf: Buffer, at: number): [string, number] => {
   return [text, at + 4 + Math.ceil(len / 4) * 4];
 };
 
-/** One seat's idle notification: `idleSince` is set while the seat has had no input for the step. */
 type Seat = { seat: number; notification: number; idleSince: number | null };
 
 class WaylandIdle {
   private socket: net.Socket | null = null;
   private pending: Buffer = Buffer.alloc(0);
   private notifier: { name: number; version: number } | null = null;
-  /** Every seat, by its global name: a multiseat compositor's user may be on any of them. */
   private seats = new Map<number, Seat>();
   private seatGlobals: number[] = [];
   private nextId = FIRST_FREE_ID;
@@ -97,7 +77,6 @@ class WaylandIdle {
   private ready: Promise<boolean> | null = null;
   private settle: ((ok: boolean) => void) | null = null;
   private failedAt = 0;
-  /** No idle notifier on this compositor: asked once per session. */
   unsupported = false;
 
   constructor(
@@ -119,7 +98,6 @@ class WaylandIdle {
       }),
     ]).finally(() => clearTimeout(timer));
     if (!ok || !this.socket || this.seats.size === 0) return null;
-    // The least idle seat: whoever is at any of them is at the computer.
     let since = -Infinity;
     for (const seat of this.seats.values()) since = Math.max(since, seat.idleSince ?? Date.now());
     const ms = Math.max(0, Date.now() - since);
@@ -281,8 +259,6 @@ class WaylandIdle {
   }
 }
 
-// ------------------------------------------------------------------ GNOME (Mutter IdleMonitor)
-
 const gnomeIdleMs = () =>
   new Promise<number | null>((resolve) => {
     execFile(
@@ -304,8 +280,6 @@ const gnomeIdleMs = () =>
       },
     );
   });
-
-// ------------------------------------------------------------------ native readers (bun:ffi)
 
 type NativeReader = { read: () => number | null; close: () => void };
 
@@ -384,8 +358,6 @@ const windowsReader = async (): Promise<NativeReader | null> => {
     },
   };
 };
-
-// ------------------------------------------------------------------ the reader
 
 export const createSystemIdle = (log: Log): SystemIdle => {
   const wayland =

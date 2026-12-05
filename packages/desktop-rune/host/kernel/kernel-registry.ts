@@ -1,8 +1,3 @@
-// Maps canonical `@stella-kernel/<rel>` module IDs to the process-lifetime Kernel module instances.
-// Every reloadable host+main generation requires Kernel modules through this table so source boots
-// and bytecode `.cache/host/app.js` boots share the exact same live Kernel singletons, with
-// subscription APIs automatically bound to the requiring generation's HostGenerationScope.
-
 import * as bridgeIo from "./bridge-io";
 import * as checkoutMove from "./checkout-move";
 import * as hostScope from "./host-scope";
@@ -119,7 +114,6 @@ export function isKernelModuleId(id: string): boolean {
   return id.startsWith(KERNEL_PREFIX);
 }
 
-/** Creates a generation-scoped resolver for `@stella-kernel/*` modules + `node:fs`/`node:net`/`node:http`. */
 export function createGenerationModuleResolver(scope: HostGenerationScope) {
   const cache = new Map<string, unknown>();
 
@@ -132,7 +126,6 @@ export function createGenerationModuleResolver(scope: HostGenerationScope) {
     return scope.disposed ? null : scope;
   };
 
-  /** Wraps a Kernel EventEmitter singleton so listeners registered from Gen N always enter Gen N's scope. */
   const REG_METHODS = new Set<string | symbol>(["on", "once", "addListener", "prependListener", "prependOnceListener"]);
   const scopeEmitterProxy = <T extends object>(emitter: T): T => {
     const cachedMethods = new Map<PropertyKey, { raw: Function; wrapped: Function }>();

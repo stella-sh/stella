@@ -1,5 +1,3 @@
-// Preloaded into utilityProcess children: Electron's `process.parentPort` over Node IPC.
-
 import { EventEmitter } from "node:events";
 
 const port = new EventEmitter();

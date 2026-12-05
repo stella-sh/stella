@@ -83,7 +83,6 @@ async function openContextOn(
   }
 }
 
-/** The Chromium profile a session's pages open in: its own on-disk profile, or an isolated in-memory browser context. */
 export async function chromiumTargetFor(session: Session): Promise<{ profileDir: string; proc?: ChromiumProcess; browserContextId?: string }> {
   const persistent = session.chromiumProfileDir;
   if (persistent) return { profileDir: persistent };
@@ -104,9 +103,6 @@ export async function chromiumTargetFor(session: Session): Promise<{ profileDir:
     }
     sweepDeadProfiles();
     const created: Promise<EphemeralContext> = (async () => {
-      // Reuse an already-running Chromium process with an isolated off-the-record BrowserContext
-      // (separate storage, cookies, cache and site-isolated renderers) to avoid spawning a second
-      // ~250 MiB Chromium tree just for ephemeral sessions like page previews.
       const existingProc = runningChromium(EPHEMERAL_PROFILE);
       if (existingProc) {
         try {
@@ -129,7 +125,6 @@ export async function chromiumTargetFor(session: Session): Promise<{ profileDir:
   throw new Error("Chromium exited before an ephemeral browser context could be created.");
 }
 
-/** Returns the currently registered incognito BrowserContext ID for an in-memory session, if any. */
 export async function currentEphemeralContextId(session: Session): Promise<string | null> {
   const pending = contexts.get(sessionKey(session));
   if (!pending) return null;
@@ -137,7 +132,6 @@ export async function currentEphemeralContextId(session: Session): Promise<strin
   return resolved?.proc.isActive ? resolved.browserContextId : null;
 }
 
-/** Disposes an in-memory session's off-the-record BrowserContext so its caches and storage release immediately. */
 export async function disposeEphemeralContext(session: Session, expectedContextId?: string): Promise<void> {
   const key = sessionKey(session);
   const pending = contexts.get(key);

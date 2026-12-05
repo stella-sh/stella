@@ -1,7 +1,3 @@
-// shell, dialog, clipboard, nativeTheme, powerMonitor, powerSaveBlocker, globalShortcut, Menu,
-// MenuItem, Tray and Notification over the engine platform API. Message boxes have no native
-// engine path: they are queued in `hostDialogs` for the UI to draw and answer.
-
 import { EventEmitter } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
@@ -145,7 +141,6 @@ export const clipboard = {
   read(format: string) { return format.startsWith("text/") ? clipboardText : ""; },
 };
 
-/** Electron's main-process ClipboardItem: MIME type → Blob (or a promise of one). */
 export class ClipboardItem {
   readonly types: string[];
   constructor(readonly items: Record<string, Blob | string | Promise<Blob | string>>) { this.types = Object.keys(items); }
@@ -168,13 +163,10 @@ const writeClipboardItems = async (items: ClipboardItem[]) => {
   }
 };
 
-/** A child that holds sleep off until it, or this process, exits. */
 const blockerChild = (type: string, reason: string): ChildProcess | null => {
   const cmd = process.platform === "darwin"
     ? ["caffeinate", type === "prevent-display-sleep" ? "-d" : "-i", "-w", String(process.pid)]
     : process.platform === "linux"
-      // Fallback only (no engine, or logind refused it over the bus): the wait loop ends the
-      // inhibitor once this process is gone, which `sleep infinity` never did after a crash.
       ? ["systemd-inhibit", `--what=${type === "prevent-display-sleep" ? "idle:sleep" : "sleep"}`, "--who=Stella", `--why=${reason}`, "--mode=block",
         "sh", "-c", `while kill -0 ${process.pid} 2>/dev/null; do sleep 5; done`]
       : null;
@@ -313,7 +305,6 @@ type Role = {
   accelerator?: string;
   submenu?(): MenuItemOptions[];
   run?(win: BrowserWindow | null): void;
-  /** False where the host has nothing behind the role: its item shows disabled. */
   available?: boolean;
 };
 

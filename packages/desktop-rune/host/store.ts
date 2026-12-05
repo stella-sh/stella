@@ -1,5 +1,3 @@
-// App state lives here, outside the hot-swapped app modules, so a live edit keeps it.
-
 import { useSyncExternalStore } from "react";
 
 export type AppState = {
@@ -11,7 +9,6 @@ export type AppState = {
   swaps: number;
   lastSwapMs: number | null;
   preview: string | null;
-  /** The launch splash has gone: it shows once a run, as desktop-ui's `#stella-launch` does, not again per swap. */
   launched?: boolean;
 };
 
@@ -41,7 +38,6 @@ export function createStore(initial: AppState) {
 
 export type Store = ReturnType<typeof createStore>;
 
-/** Selector hook the app uses (reached through globalThis.stella so the app bundle shares it). */
 export function makeUseStore(store: Store) {
   return function useStore<T>(sel: (s: AppState) => T): T {
     return useSyncExternalStore(store.subscribe, () => sel(store.get()));

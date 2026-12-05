@@ -1,15 +1,3 @@
-// Zero-restart Host+Main generation loader and transactional hot-swapper (Kernel anchor).
-// Loads Gen 1 (from bytecode `.cache/host/host-runtime.js` on bundled boot or from the isolated
-// `host-swap-child.ts` builder on source boot) and swaps to Gen N+1 in place with:
-//   - isolated child bundler (recycled on RSS/count/dep-change, stopped when idle)
-//   - pre-teardown export contract, schema compatibility, live-media & wire-send checks
-//   - AsyncLocalStorage InFlightGate draining (defers cleanly on drain timeout — never tears down mid-call)
-//   - transactional shortcut, tray, and protocol handovers
-//   - Kernel-owned bounded checks (start, teardown, healthCheck, uiBridge.apply)
-//   - Kernel-owned checkout + dependency rollback on native timers (never Gen N closures/timers)
-//   - single-coordinator commit (journal/receipt/draft retired ONCE only after host health + UI accept)
-//   - guaranteed outcome: healthy live generation with gate open, or real Kernel emergency relaunch.
-
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -193,8 +181,6 @@ function hostSwapChildScript(): string {
   return path.join(appRoot(), "packages", "desktop-rune", "host", "services", "host-swap-child.ts");
 }
 
-// ------------------------------------------------------------------ Kernel-owned git & dependency rollback
-
 async function runKernelCmd(
   cmd: string,
   args: string[],
@@ -235,17 +221,11 @@ async function runKernelCmd(
   }
 }
 
-/**
- * Kernel-owned disk & dependency rollback. Runs strictly on native Kernel timers and `Bun.spawn`,
- * never on a disposed generation's closures or timers. Returns `{ ok: false }` if EITHER git restore
- * OR dependency reinstall fails (leaving the journal intact so the next start/launcher can recover).
- */
 async function rollbackCheckoutAndDeps(
   spec: KernelRollbackSpec,
   why: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const { cwd, from, to, installedDeps, installArgs } = spec;
-  // Said before git runs: a checkout moved back with no reason in the log is how #74's revert hid (2026-12-03).
   console.error(
     `[host-swap] kernel rollback: putting the checkout back from ${to.slice(0, 12)} to ${from.slice(0, 12)}` +
       `${installedDeps ? " (and its packages)" : ""} because ${why}`,
@@ -267,8 +247,6 @@ async function rollbackCheckoutAndDeps(
     }
     throw new Error(depErr);
   };
-  // checkout-move.ts owns the order: taken back and packages owed before git moves, the journal only once git and
-  // packages are both back. A failure leaves both for Stella's next settle and the launcher.
   const taken = await takeBackMove({
     git,
     from,
@@ -330,8 +308,6 @@ function triggerKernelEmergencyRelaunch(reason: string): void {
     bootExit(0);
   }
 }
-
-// ------------------------------------------------------------------ Isolated child builder
 
 let nextReqId = 0;
 let child: BuilderChild | null = null;
@@ -409,7 +385,6 @@ export function freshHostBuilder(): void {
   if (child) retireBuilder(child);
 }
 
-/** Set once any dependency/zod swap runs after boot, so boot-time lazy chunks are never reused after a dep change. */
 let depSwappedSinceBoot = false;
 
 const LAZY_CHUNK_SENSITIVE_PATH = /(?:^|\/)(?:bun\.lock|package\.json|sucrase-loader\.ts|sucrase-chunk\.ts|host-bundle-plugin\.ts)$/;
@@ -470,8 +445,6 @@ process.once("exit", () => {
   if (child) retireBuilder(child);
 });
 
-// ------------------------------------------------------------------ Generation factory evaluation
-
 function makeGenRequire(entryFile: string, scope: HostGenerationScope): NodeRequire {
   const baseRequire = createRequire(entryFile);
   const kernelResolver = createGenerationModuleResolver(scope);
@@ -528,8 +501,6 @@ function loadHostFactoryBootFile(file: string, scope: HostGenerationScope): Reco
   }
   return invokeHostFactory(factory, entryFile, scope);
 }
-
-// ------------------------------------------------------------------ Swapper state & lifecycle
 
 let genCounter = 0;
 let swapsCount = 0;
@@ -590,7 +561,6 @@ export function getHostSwapStats(): HostSwapStats {
   };
 }
 
-// Module-level hook functions (never nested inside `bootInitialHostRuntime` so they never capture Gen 1's lexical scope!).
 const swapHostMainHook = (req: SwapHostMainRequest): Promise<HostSwapOutcome> => swapHostMain(req);
 const getHostSwapStatsHook = (): HostSwapStats => getHostSwapStats();
 const handleControlHook = async (req: Request): Promise<Response | null> => {
@@ -652,11 +622,9 @@ export async function bootInitialHostRuntime(options: {
   hostSwapHooks.getStats = getHostSwapStatsHook;
   hostSwapHooks.handleControl = handleControlHook;
 
-  // Return ONLY the Kernel-owned BrowserWindow so `runHost()` never retains Gen 1's `started` object!
   return { window: started.window };
 }
 
-/** Reloads `lastGoodSource` after a failed Gen N+1 start, health check, or UI swap. */
 async function recoverLastGood(
   handover: HostHandover,
 ): Promise<{ ok: true; gen: LiveGeneration } | { ok: false; reason: string }> {
@@ -752,7 +720,6 @@ async function rollbackAndRecover(args: {
     activeGen = null;
   }
 
-  // Step 1: Kernel-owned disk + dependency rollback (native timers, verified git & deps).
   if (req.rollbackSpec) {
     const diskRollback = await rollbackCheckoutAndDeps(req.rollbackSpec, reason);
     if (!diskRollback.ok) {
@@ -762,7 +729,6 @@ async function rollbackAndRecover(args: {
     }
   }
 
-  // Step 2: Recover last-good Host+Main generation & verify its health.
   const recovered = await recoverLastGood(rollbackHandover);
   if (!recovered.ok) {
     const fullReason = `${reason} (rollback recovery failed: ${recovered.reason})`;
@@ -778,10 +744,8 @@ async function rollbackAndRecover(args: {
     } catch {}
   }
 
-  // Release gate so UI restoration & commitRollback can talk to the recovered generation.
   if (inFlightGate.swapping) inFlightGate.endSwap();
 
-  // Step 3: If UI was touched, restore UI from the rolled-back checkout.
   if (uiNeedsRestore && hostSwapHooks.uiBridge) {
     hostSwapHooks.uiBridge.freshBuilder();
     try {
@@ -805,8 +769,6 @@ async function rollbackAndRecover(args: {
     }
   }
 
-  // Step 4: Single-coordinator rollback settlement on recovered generation (records rejection,
-  // notifies draft agent via live runner, signs restored HEAD, starts background watches).
   try {
     await withKernelTimeout(
       runInHostScope(recovered.gen.scope, () => recovered.gen.mod.commitRollback(req.settle ?? null, reason)),
@@ -823,8 +785,6 @@ async function rollbackAndRecover(args: {
 
 export function swapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcome> {
   invalidateBootVerifiedHead();
-  // Only the running generation may swap itself out. A replaced one asking (work it still had queued when it was
-  // swapped out) would tear down the generation that replaced it and move the checkout on what it remembers.
   const caller = currentHostScope();
   if (caller?.disposed) {
     const reason = `Host swap (${req.reason}) asked by generation ${caller.id}, which was already replaced.`;
@@ -851,7 +811,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
   };
 
   try {
-    // Phase 1: Build Gen N+1 in isolated child BEFORE disrupting Gen N.
     if (req.freshBuilder || req.hasDepChanges) {
       freshHostBuilder();
     }
@@ -868,7 +827,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
     const buildMs = built.buildMs;
     lastBuildMs = buildMs;
 
-    // Pre-check handover schema compatibility BEFORE tearing down live Gen N!
     const currentSchema = prev.mod.HANDOVER_SCHEMA ?? HOST_HANDOVER_SCHEMA;
     if (built.handoverSchema !== currentSchema) {
       return {
@@ -878,7 +836,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       };
     }
 
-    // Pre-check live media & active P2P wire sends BEFORE blocking the gate.
     try {
       const preCheck = await withKernelTimeout(
         runInHostScope(prev.scope, () => prev.mod.checkCanTeardown()),
@@ -896,8 +853,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       };
     }
 
-    // Phase 2: Enter InFlightGate, drain external async calls.
-    // NEVER tear down Gen N if calls are still active on the wire or live media became busy!
     const drain = await inFlightGate.beginSwap(req.drainTimeoutMs ?? 5_000);
     if (!drain.drained) {
       inFlightGate.endSwap();
@@ -908,7 +863,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       };
     }
 
-    // Re-check live media & active wire transfers right before tearing down Gen N (closes race window).
     try {
       const gateCheck = await withKernelTimeout(
         runInHostScope(prev.scope, () => prev.mod.checkCanTeardown()),
@@ -973,8 +927,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       });
     }
 
-    // Mark handover as pendingCommit so Gen N+1 suppresses cold-launch reconciliation and never
-    // retires the draft, writes receipts, or clears the apply journal until BOTH host health AND UI accept.
     const pendingHandover: HostHandover = {
       ...validated.handover,
       appSource: {
@@ -983,8 +935,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       },
     };
 
-    // Phase 3 & 4: Evaluate, validate runtime exports, start Gen N+1, AND run bounded healthCheck —
-    // ALL inside one unified recovery boundary so no throw/timeout can ever escape with the gate closed!
     const tStart = performance.now();
     const nextId = ++genCounter;
     const nextScope = new HostGenerationScope(nextId);
@@ -1043,7 +993,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       failureReason = `Generation ${nextId} failed during start/health check: ${error instanceof Error ? error.message : String(error)}`;
     }
 
-    // Automatic transactional rollback on export error, start failure, OR failed/thrown/timed-out health check!
     if (failureReason || !nextMod || !nextStarted) {
       return await rollbackAndRecover({
         failedGen: { id: nextId, scope: nextScope, mod: nextMod },
@@ -1055,8 +1004,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       });
     }
 
-    // Phase 5: Activate Gen N+1 (still with AppSourceService pendingCommit=true!), sync shared zod,
-    // release InFlightGate so UI swap can invoke Gen N+1 APIs, and roll back atomically if UI rejects!
     activeGen = { id: nextId, scope: nextScope, mod: nextMod, started: nextStarted };
 
     let zodUpdated = false;
@@ -1068,8 +1015,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       }
     }
 
-    // Release the gate BEFORE running UI swap so IPC & localOwner flow live while AppSourceService
-    // stays locked in pendingCommit mode until BOTH host health AND UI swap accept.
     inFlightGate.endSwap();
 
     let uiSwapped = false;
@@ -1114,7 +1059,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       }
     }
 
-    // Phase 6: BOTH host healthCheck AND UI apply succeeded! Commit ONCE.
     if (req.hasDepChanges || zodUpdated) depSwappedSinceBoot = true;
     lastGoodSource = { kind: "code", code: built.code };
     swapsCount++;
@@ -1161,9 +1105,7 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
     }
     return { ok: false, fallback: "failed", reason };
   } finally {
-    // Guarantee InFlightGate NEVER stays closed on any exit path.
     if (inFlightGate.swapping) inFlightGate.endSwap();
-    // Guarantee we never leave the process alive with zero active host generation.
     if (toreDownPrev && !activeGen) {
       emergencyRelaunchOnce("Host swap exited with no active generation.");
     }

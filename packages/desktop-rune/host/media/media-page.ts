@@ -1,9 +1,3 @@
-// The media page's host side: runs the page built from host/media/page on demand and carries
-// calls, events, host callbacks, pulled byte streams and analyser frames over its message channel.
-// The page runs in a system WebView (ui/host/MediaWebView.tsx renders it in a background window
-// while `wanted()`), or in the on-demand Chromium (`chromium-media.ts`) where the system WebView
-// has no WebRTC. It stays while anything uses it and goes `lingerMs` after the last user leaves.
-
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { engine } from "../platform/engine";
@@ -41,10 +35,6 @@ const buildPage = () =>
     });
   });
 
-/**
- * Test copies (STELLA_RUNE_MUTE_AUDIO=1) route every AudioContext through a silent gain and mute media
- * elements, so voice, cues and read-aloud still run (and analysers still see the signal) without sound.
- */
 const MUTE_SHIM = `(() => {
   const Base = window.AudioContext;
   if (Base) window.AudioContext = class extends Base {
@@ -83,7 +73,6 @@ class MediaPage {
   private lastSampleWanted = 0;
   private wantTime = false;
   private chromium: ChromiumMediaHost | null = null;
-  /** Restarts the pending page's start window (a second Chromium launch). */
   private armReadyTimer: (() => void) | null = null;
   caps: MediaPageCaps | null = null;
 
@@ -98,12 +87,10 @@ class MediaPage {
     return () => this.listeners.delete(listener);
   }
 
-  /** The UI should render the page's WebView. */
   wanted() {
     return this.host === "webview" && this.mounted;
   }
 
-  /** The page has started and takes messages. */
   get running() {
     return this.mounted && this.caps !== null;
   }
@@ -136,12 +123,10 @@ class MediaPage {
     chromium.start();
   }
 
-  /** The Chromium hosting the page (`host === "chromium"`), while it runs. */
   get chromiumHost() {
     return this.chromium;
   }
 
-  /** Keeps the page alive until the returned release; resolves once the page runs. */
   async use(): Promise<() => void> {
     this.users++;
     if (this.lingerTimer) {
@@ -183,7 +168,6 @@ class MediaPage {
     this.setMounted(false);
   }
 
-  /** Everything the page held is gone: its objects, pending calls, streams and frames. */
   private dropPageState(reason: string) {
     for (const waiter of this.pending.values()) {
       waiter.cleanup?.();
@@ -235,7 +219,6 @@ class MediaPage {
     return promise;
   }
 
-  /** The WebView asked for the page (its custom scheme). */
   request(request: MediaPageRequest) {
     const e = engine();
     if (!e) return;
@@ -250,7 +233,6 @@ class MediaPage {
       });
   }
 
-  /** The WebView failed to start. */
   failed(error: string) {
     this.unmount(error);
   }
@@ -278,7 +260,6 @@ class MediaPage {
     void e.webview.post(ELEMENT_ID, message).catch(handleFailure);
   }
 
-  /** A message from the page. */
   message(data: unknown) {
     let message = data as FromPage | null;
     if (typeof data === "string") {
@@ -360,12 +341,10 @@ class MediaPage {
     });
   }
 
-  /** A module function in the page (voice cues, read-aloud, the shared microphone). */
   invoke<T = unknown>(method: string, args: unknown[] = [], signal?: AbortSignal): Promise<T> {
     return this.call<T>(0, method, args, signal);
   }
 
-  /** Events of page-level functions (read-aloud playing state and ends); returns the stop. */
   onFunctionEvent(sink: EventSink) {
     this.sinks.set(0, sink);
     return () => {
@@ -373,7 +352,6 @@ class MediaPage {
     };
   }
 
-  /** A page object of `cls`; `events` hears its events, `callbacks` answers its calls to the host. */
   async create(cls: string, args: unknown[], events: EventSink, callbacks?: CallbackHandler): Promise<PageObject> {
     const handle = this.nextHandle++;
     this.sinks.set(handle, events);
@@ -416,7 +394,6 @@ class MediaPage {
     if (this.running) this.post({ t: "state", values });
   }
 
-  /** A byte stream the page reads as a `Response` body; returns its id for a call's arguments. */
   openStream(body: ReadableStream<Uint8Array>): number {
     const id = this.nextHandle++;
     this.streams.set(id, body.getReader());
@@ -453,14 +430,12 @@ class MediaPage {
     );
   }
 
-  /** The latest analyser frame of a page object's analyser; asks the page for fresh ones while read. */
   frame(handle: number, name: string): AnalyserFrame | null | undefined {
     this.lastSampleWanted = Date.now();
     this.startSampling();
     return this.frames.get(`${handle}:${name}`);
   }
 
-  /** Requests time-domain data in subsequent analyser samples (omitted by default to cut IPC overhead). */
   requestTimeSamples() {
     if (this.wantTime) return;
     this.wantTime = true;
@@ -486,12 +461,10 @@ class MediaPage {
     this.wantTime = false;
   }
 
-  /** Whether any live media/voice session currently holds this page open. */
   get isBusy(): boolean {
     return this.users > 0;
   }
 
-  /** Tears down timers and Chromium host before a host generation swap. */
   dispose(): void {
     if (this.lingerTimer) {
       clearTimeout(this.lingerTimer);

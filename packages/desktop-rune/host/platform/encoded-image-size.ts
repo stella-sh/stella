@@ -39,7 +39,6 @@ export const jpegSize = (b: Uint8Array): Size | null => {
 
 export const encodedImageSize = (bytes: Uint8Array): Size | null => pngSize(bytes) ?? jpegSize(bytes);
 
-/** Whether a JPEG's EXIF orientation (5–8) turns it on its side, as decoders that apply it draw it. */
 function jpegTurned(b: Uint8Array): boolean {
   let i = 2;
   while (i + 3 < b.length && b[i] === 0xff) {
@@ -109,7 +108,6 @@ function webpSize(b: Uint8Array): Size | null {
   return null;
 }
 
-/** An SVG's own size: its `width` and `height` in px, else its viewBox. */
 function svgSize(b: Uint8Array): Size | null {
   const head = textDecoder.decode(b.subarray(0, 4096));
   const tag = SVG_TAG_RE.exec(head)?.[0];
@@ -123,7 +121,6 @@ function svgSize(b: Uint8Array): Size | null {
   return null;
 }
 
-/** The size an image's bytes draw at, read from their header alone: PNG, JPEG (upright, by its EXIF orientation), GIF, WebP and SVG. */
 export function naturalImageSize(b: Uint8Array): Size | null {
   const jpeg = jpegSize(b);
   if (jpeg) return jpegTurned(b) ? { width: jpeg.height, height: jpeg.width } : jpeg;

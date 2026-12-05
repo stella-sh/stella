@@ -1,7 +1,3 @@
-// Audio file playback for the host's HTMLMediaElement: AVPlayer on macOS
-// (macos-audio-player.ts), the engine's player elsewhere (engine/src/audio.rs). On Linux and
-// Windows the engine also plays a stream as its bytes arrive (`playAudioStream`).
-
 import { audioDevices as macAudioDevices, type AudioDevice } from "./macos-media";
 import { playAudioFile as playOnMac, type PlaybackEnd } from "./macos-audio-player";
 import { engine, onEngine } from "./engine";
@@ -108,9 +104,7 @@ class EnginePlayback implements AudioPlayback {
 }
 
 export type AudioStreamPlayback = AudioPlayback & {
-  /** Hands the next bytes over, in order; false once the playback is gone. */
   write(bytes: Uint8Array): Promise<boolean>;
-  /** No more bytes come: it ends after what it has. */
   end(): void;
 };
 
@@ -118,7 +112,6 @@ class EngineStreamPlayback extends EnginePlayback implements AudioStreamPlayback
   private feeding: Promise<boolean> = Promise.resolve(true);
 
   write(bytes: Uint8Array): Promise<boolean> {
-    // The engine takes commands in order, so each write only waits for the one before to settle its blob.
     const blob = this.api.blob(bytes);
     const fed = this.api.audio.feed({ id: this.id, blob }).then(
       () => true,
@@ -136,12 +129,10 @@ class EngineStreamPlayback extends EnginePlayback implements AudioStreamPlayback
 
 const engineStreams = () => (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("audio-stream");
 
-/** Whether `playAudioStream` can play here: Linux and Windows engines with the `audio-stream` feature. */
 export function canPlayAudioStream(): boolean {
   return process.platform !== "darwin" && engineStreams() && engine() !== null;
 }
 
-/** Plays bytes as they arrive (`format` names the container, e.g. "mp3"); null when this engine can't. */
 export function playAudioStream(options: { volume: number; deviceId: string | null; format?: string }): AudioStreamPlayback | null {
   if (!canPlayAudioStream()) return null;
   const api = engine()!;
@@ -151,10 +142,8 @@ export function playAudioStream(options: { volume: number; deviceId: string | nu
   return playback;
 }
 
-/** Test copies (STELLA_RUNE_MUTE_AUDIO=1, set by scripts/session.ts) play every sound at volume 0. */
 const muted = process.env.STELLA_RUNE_MUTE_AUDIO === "1";
 
-/** Starts `file` on the output `deviceId` (null: the system default); null when nothing can play. */
 export function playAudioFile(file: string, options: { volume: number; deviceId: string | null }): AudioPlayback | null {
   const volume = muted ? 0 : options.volume;
   const playback = process.platform === "darwin" ? playOnMac(file, { volume, deviceUid: options.deviceId }) : startOnEngine(file, { ...options, volume });
@@ -169,13 +158,11 @@ function startOnEngine(file: string, options: { volume: number; deviceId: string
   return new EnginePlayback(api, { path: file }, options);
 }
 
-/** Audio inputs and outputs as `MediaDeviceInfo`s, with `default` entries. */
 export async function audioDevices(): Promise<AudioDevice[]> {
   if (process.platform === "darwin") return macAudioDevices();
   return (await engine()?.audio.devices().catch(() => null)) ?? [];
 }
 
-/** Wires this reloadable generation's audio implementation into Kernel's `host/dom/` hooks. */
 export function registerAudioHooks(): void {
   audioHooks.audioDevices = audioDevices;
   audioHooks.playAudioFile = playAudioFile;
