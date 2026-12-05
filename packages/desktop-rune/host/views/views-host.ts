@@ -64,8 +64,6 @@ const STILL_KEEP_ALIVE_MS = 5_000;
 const CARD_VIEWPORT = { width: 606, height: 460 };
 const FRAME_FALLBACK_MS = 100;
 const ENGINE_START_WARN_MS = 1500;
-const nativeSetTimeout = globalThis.setTimeout;
-const nativeClearTimeout = globalThis.clearTimeout;
 const FEATURES = [...VIEW_HOST_FEATURES];
 const MEMO_CHECK = process.env.STELLA_VIEWS_MEMO_CHECK === "1";
 
@@ -182,7 +180,7 @@ function displayFrameClock(engine: Engine, on: On, now: () => number) {
   let last = -Infinity;
   const run = (time: number) => {
     asked = false;
-    if (fallback) nativeClearTimeout(fallback);
+    if (fallback) clearTimeout(fallback);
     fallback = null;
     const callbacks = queue;
     queue = [];
@@ -210,12 +208,12 @@ function displayFrameClock(engine: Engine, on: On, now: () => number) {
     if (asked) return;
     asked = true;
     engine.views.frame();
-    fallback = nativeSetTimeout(() => run(now()), FRAME_FALLBACK_MS);
+    fallback = setTimeout(() => run(now()), FRAME_FALLBACK_MS);
   };
   return Object.assign(request, {
     dispose() {
       offViewsFrame();
-      if (fallback) nativeClearTimeout(fallback);
+      if (fallback) clearTimeout(fallback);
       fallback = null;
       queue = [];
       asked = false;
@@ -718,7 +716,7 @@ export function createViewsHost(engine: Engine, on: On) {
   };
   setViewCompileStore(createViewCompileStore(join(dataDir(), "cache", "views")));
   const preludes = enginePreludes(engine);
-  const prewarm = nativeSetTimeout(() => {
+  const prewarm = setTimeout(() => {
     for (const head of VIEW_HEADS) void preludes.register(head.key, () => head.text);
   }, PRELUDE_PREWARM_MS);
   (prewarm as { unref?: () => void }).unref?.();
@@ -728,7 +726,7 @@ export function createViewsHost(engine: Engine, on: On) {
       const began = performance.now();
       let late = false;
       const name = () => basename(entry()?.filePath ?? "view");
-      const timer = nativeSetTimeout(() => {
+      const timer = setTimeout(() => {
         late = true;
         console.error(`[views] ${name()}: Stella's engine hasn't started it after ${ENGINE_START_WARN_MS / 1000} s (no answer to views.start)`);
         const current = entry();
@@ -742,7 +740,7 @@ export function createViewsHost(engine: Engine, on: On) {
         console.error(`[views] ${name()}: the engine couldn't start it:`, error instanceof Error ? error.message : error);
         throw error;
       } finally {
-        nativeClearTimeout(timer);
+        clearTimeout(timer);
         const current = entry();
         if (late) console.error(`[views] ${name()}: the engine started it after ${Math.round(performance.now() - began)} ms`);
         if (current?.waiting) {
@@ -1317,7 +1315,7 @@ export function createViewsHost(engine: Engine, on: On) {
       readSource(e);
     }),
     dispose() {
-      nativeClearTimeout(prewarm);
+      clearTimeout(prewarm);
       try { outputsWatcher?.(); } catch {}
       shots.dispose();
       helpers.stopAll();
