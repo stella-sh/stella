@@ -12,14 +12,11 @@ import type {
   SavedValuesRosterPin,
 } from "../saved-values-trust.js";
 
-export const SAVED_VALUES_HYBRID_CAPABILITY = 1 as const;
-
 export type SavedValuesState = {
   devices: SavedValueDevice[];
   records: SavedValueHead[];
   roster: SavedValuesRosterEntry[];
   joins: SavedValuesJoin[];
-  hybrid?: typeof SAVED_VALUES_HYBRID_CAPABILITY;
 };
 
 export type SavedValueCalls = {

@@ -53,8 +53,6 @@ import { SavedValuesSync } from "./saved-values-sync.js";
 import {
   canSealUserAskValue,
   createUserAskRecipientKey,
-  hybridPinKey,
-  hybridPinServer,
   openUserAskSealedValue,
   sealUserAskValue,
 } from "@stella/contracts/user-ask-seal";
@@ -328,7 +326,7 @@ export class UserAskService {
     mirroredNotified = new Map();
     mirrorRefreshing = null;
     preAsks = new Map();
-    hybridPinStore = null;
+    hybridPeerSet = null;
     constructor(options) {
         this.options = options;
         this.saved = new SavedSecureValues(() => this.options.getStellaAppDir() ?? null);
@@ -604,9 +602,7 @@ export class UserAskService {
                         fieldId,
                         value,
                         recipientKey: ask.recipientKey,
-                        ...(ask.originDeviceId === USER_ASK_CLOUD_ORIGIN_DEVICE_ID
-                            ? {}
-                            : { ratchet: { peer: ask.originDeviceId, peers: this.hybridPeers() } }),
+                        ratchet: { peer: ask.originDeviceId, peers: this.hybridPeers() },
                     }),
                 }
                 : { fieldId, kind: "plain", value });
@@ -882,6 +878,7 @@ export class UserAskService {
                 fieldId: field.id,
                 value,
                 recipientKey,
+                ratchet: { peer: USER_ASK_CLOUD_ORIGIN_DEVICE_ID, peers: this.hybridPeers() },
             });
         }
         const { label, account, savedAt, service, askedService } = whole.saved;
@@ -898,61 +895,33 @@ export class UserAskService {
             deviceId: this.options.getDeviceId() ?? "",
         };
     }
-    hybridPins() {
+    hybridPeers() {
         const dir = this.options.getStellaAppDir();
-        if (!dir) {
-            throw new Error("Stella can't read which devices sent post-quantum keys before, so the value was not sent.");
-        }
-        const file = path.join(dir, HYBRID_PEERS_FILE);
-        const server = hybridPinServer(this.options.getBackendUrl?.() ?? "");
-        if (this.hybridPinStore?.file !== file) {
-            let pins = new Set();
-            let strict = false;
-            if (fs.existsSync(file)) {
-                try {
-                    const parsed = /** @type {any} */ (readPrivateJsonValueSync(file));
-                    if (parsed?.v === 2 && Array.isArray(parsed.pins)) {
-                        pins = new Set(parsed.pins.filter((pin) => typeof pin === "string"));
-                        strict = parsed.strict === true;
-                    }
-                    else if (parsed?.v === 1 && Array.isArray(parsed.peers)) {
-                        pins = new Set(parsed.peers
-                            .filter((peer) => typeof peer === "string" && peer)
-                            .map((peer) => hybridPinKey({ server, peer, purpose: "user-ask" })));
-                    }
-                    else {
-                        strict = true;
-                    }
-                }
-                catch {
-                    strict = true;
-                }
-                if (strict) {
-                    try {
-                        writePrivateFileSync(file, JSON.stringify({ v: 2, pins: [...pins].sort(), strict: true }, null, 2));
-                    }
-                    catch { }
+        const file = dir ? path.join(dir, HYBRID_PEERS_FILE) : null;
+        if (!this.hybridPeerSet) {
+            let stored = [];
+            try {
+                const parsed = /** @type {any} */ (file ? readPrivateJsonValueSync(file) : null);
+                if (parsed?.v === 1 && Array.isArray(parsed.peers)) {
+                    stored = parsed.peers.filter((peer) => typeof peer === "string" && peer);
                 }
             }
-            this.hybridPinStore = { file, pins, strict };
+            catch {
+                stored = [];
+            }
+            this.hybridPeerSet = new Set(stored);
         }
-        return { store: this.hybridPinStore, server };
-    }
-    hybridPeers() {
+        const peers = this.hybridPeerSet;
         return {
-            has: (peer) => {
-                const { store, server } = this.hybridPins();
-                return store.strict || store.pins.has(hybridPinKey({ server, peer, purpose: "user-ask" }));
-            },
+            has: (peer) => peers.has(peer),
             add: (peer) => {
-                const { store, server } = this.hybridPins();
-                const pin = hybridPinKey({ server, peer, purpose: "user-ask" });
-                if (!peer || store.strict || store.pins.has(pin)) {
+                if (!peer || peers.has(peer)) {
                     return;
                 }
-                const next = new Set(store.pins).add(pin);
-                writePrivateFileSync(store.file, JSON.stringify({ v: 2, pins: [...next].sort() }, null, 2));
-                store.pins = next;
+                peers.add(peer);
+                if (file) {
+                    writePrivateFileSync(file, JSON.stringify({ v: 1, peers: [...peers].sort() }, null, 2));
+                }
             },
         };
     }
@@ -1120,10 +1089,7 @@ export class UserAskService {
     async open({ request, blocking, timeoutMs, kind, detail, saveContext = null }) {
         const askId = randomUUID();
         const createdAt = serverNow();
-        const made = kind === "secure_input" ? createUserAskRecipientKey() : null;
-        const seal = made && !this.sync.backendSealsHybrid()
-            ? { ...made, recipientKey: { algorithm: made.recipientKey.algorithm, keyId: made.recipientKey.keyId, publicKey: made.recipientKey.publicKey } }
-            : made;
+        const seal = kind === "secure_input" ? createUserAskRecipientKey() : null;
         const ask = /** @type {import("@stella/contracts/user-ask").UserAsk} */ ({
             schemaVersion: USER_ASK_SCHEMA_VERSION,
             askId,
