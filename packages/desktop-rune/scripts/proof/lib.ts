@@ -121,9 +121,9 @@ export const sampleMemory = (rootPid: number, tag: string): MemSample => {
     if (!p.mem) continue;
     const e = (byRole[p.role] ??= { total: 0, n: 0, pids: [] });
     e.n++; e.pids.push(p.pid);
-    for (const k of MEM_KEYS) { const v = p.mem[k]; if (v != null) (e as Record<string, number>)[k] = ((e as Record<string, number>)[k] ?? 0) + v; }
+    for (const k of MEM_KEYS) { const v = p.mem[k]; if (v != null) (e as unknown as Record<string, number>)[k] = ((e as unknown as Record<string, number>)[k] ?? 0) + v; }
   }
-  for (const e of Object.values(byRole)) for (const k of MEM_KEYS) { const v = (e as Record<string, number>)[k]; if (v != null) (e as Record<string, number>)[k] = r1(v)!; }
+  for (const e of Object.values(byRole)) for (const k of MEM_KEYS) { const v = (e as unknown as Record<string, number>)[k]; if (v != null) (e as unknown as Record<string, number>)[k] = r1(v)!; }
   const total = r1(Object.values(byRole).reduce((s, e) => s + e.total, 0))!;
   return { tag, at: Date.now(), total, byRole, procs: procs.map((p) => ({ pid: p.pid, role: p.role, cmd: p.cmd.slice(0, 200), mem: p.mem })) };
 };

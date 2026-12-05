@@ -10,6 +10,7 @@
 //   ui/ .tsx edits → engine commit), frames at STELLA_VERIFY_HZ (10k-message chat scroll, streaming reply, popover
 //   morphs, 500-row View tick). Run timing under swarm-bench (abba.ts does).
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { appProcs, type Arm, control, type Control, cpuByRole, cpuDelta, engineArgs, gitHead, machine, median, pct, r1, r2, readMetrics, readRun, sampleMemory, session, sleep } from "./lib";
 
@@ -51,7 +52,7 @@ const exeKinds = (c: Control) => {
   const procs = appProcs(c.rec.pids.engine!, false).filter((p) => p.role !== "jail");
   const kind = (raw: string) => { const cmd = raw.replaceAll("\\", "/"); return /runtime-aot\/worker-/.test(cmd) ? "aot" : /runtime-bytecode/.test(cmd) ? "bytecode" : /runtime\/worker\/entry/.test(cmd) ? "source" : /host\/main\.tsx/.test(cmd) ? "bun" : "other"; };
   const host = procs.find((p) => p.role === "host"), rt = procs.find((p) => p.role === "runtime");
-  return { host: host ? kind(host.cmd) : "in-engine", runtime: rt ? kind(rt.cmd) : "asleep", engine: procs.find((p) => p.role === "engine")?.cmd.split(" ")[0], procs: procs.map((p) => `${p.role}:${p.cmd.slice(0, 120)}`) };
+  return { host: host ? kind(host.cmd) : "in-engine", runtime: rt ? kind(rt.cmd) : "asleep", engine: ((cmd?: string) => cmd && (cmd.match(/^"([^"]+)"/)?.[1] ?? cmd.split(" ")[0]))(procs.find((p) => p.role === "engine")?.cmd), procs: procs.map((p) => `${p.role}:${p.cmd.slice(0, 120)}`) };
 };
 
 const composer = (c: Control) => c.waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 30_000);
@@ -146,21 +147,37 @@ async function memory() {
       await append(c, chat, [{ type: "assistant_message", text: ["Previews:", "", ...Array.from({ length: n }, (_, i) => link(nm("preview", from + i)))].join("\n") }]);
       if (scroll) await c.req("scrollTo", { target: scroll, y: "end", spring: 0 });
       for (let i = 0; i < 100 && (await cards()) < had + n; i++) await sleep(100);
-      await sleep(500);
+      // Tiles still move while the list settles after the scroll (seen on macOS at 60 Hz): read them from a settled layout.
+      await sleep(1500);
       const last = (await c.elements()).filter((e) => /^Open Preview/.test(e.label ?? "")).sort((x, y) => x.rect[1] - y.rect[1] || x.rect[0] - y.rect[0]).at(-1);
       if (!last) return 0;
       await c.tap(last);
+      const key = (k: number) => `media-image-${jailed}/${nm("preview", from + k)}`.replaceAll("\\", "/");
+      const is = (k: number) => (e: { key: string | null }) => e.key?.replaceAll("\\", "/") === key(k);
+      // If the viewer still opened on another image of the message, step it forward to the last one.
+      await c.waitFor((e) => /^media-image-/.test(e.key ?? ""), 5000);
+      for (let t = 0; t < n + 2 && !(await c.find(is(n - 1))); t++) {
+        const next = await c.find((e) => e.key === "file-viewer-docked-edge-next");
+        if (!next) break;
+        await c.tap(next);
+        await c.waitFor(is(n - 1), 1500);
+      }
       let opened = 0;
       for (let k = n - 1; k >= 0; k--) {
-        const file = `${jailed}/${nm("preview", from + k)}`;
-        if (k < n - 1) { const prev = await c.waitFor((e) => e.key === "file-viewer-docked-edge-previous", 5000); if (prev) await c.tap(prev); }
-        const want = `media-image-${file}`.replaceAll("\\", "/");
-        if (await c.waitFor((e) => e.key?.replaceAll("\\", "/") === want, 5000)) opened++;
+        // A "previous" tap while the slide is still settling can be dropped (seen on macOS at 60 Hz), which left
+        // every later wait one image behind: tap again until this image is on screen.
+        let shown = k === n - 1 ? await c.waitFor(is(k), 5000) : await c.find(is(k));
+        for (let t = 0; k < n - 1 && !shown && t < 3; t++) {
+          const prev = await c.waitFor((e) => e.key === "file-viewer-docked-edge-previous", 5000);
+          if (prev) await c.tap(prev);
+          shown = await c.waitFor(is(k), 2500);
+        }
+        if (shown) opened++;
         await sleep(600);
       }
       return opened;
-    };    const closeViewer = async () => { for (let i = 0; i < 6; i++) { const x = await c.find((e) => e.key === "file-viewer-docked-close"); if (!x) break; await c.tap(x); await sleep(500); } };
-    marks.preview6 = await previews(1, 6);
+    };
+    const closeViewer = async () => { for (let i = 0; i < 6; i++) { const x = await c.find((e) => e.key === "file-viewer-docked-close"); if (!x) break; await c.tap(x); await sleep(500); } };    marks.preview6 = await previews(1, 6);
     await sleep(1500);
     active.push(await sample(c, "active_preview6"));
     await closeViewer();
@@ -211,12 +228,15 @@ let benchDepth = 0;
 const bench = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
   if (!BENCH || benchDepth) return fn();
   const t0 = Date.now();
-  const holder = Bun.spawn(["swarm-bench", "--", "sh", "-c", "echo held; read _", "sh", `proof ${NAME} ${label}`], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  // swarm-bench (macOS) reads its own Python from stdin, so the held command gets no usable stdin: it waits for a
+  // release file instead (and gives the slot back if this process dies).
+  const release = path.join(os.tmpdir(), `proof-bench-${process.pid}-${Date.now()}`);
+  const holder = Bun.spawn(["swarm-bench", "run", "--", "sh", "-c", 'echo held; while [ ! -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 0.1; done; rm -f "$1"', `proof ${NAME} ${label}`, release, String(process.pid)], { stdout: "pipe", stderr: "ignore" });
   const reader = holder.stdout.getReader();
   for (let got = ""; !got.includes("held"); ) { const { value, done } = await reader.read(); if (done) throw new Error("swarm-bench ended before granting the slot"); got += new TextDecoder().decode(value); }
   if (Date.now() - t0 > 2000) log(`${label}: waited ${Math.round((Date.now() - t0) / 1000)} s for swarm-bench`);
   benchDepth++;
-  try { return await fn(); } finally { benchDepth--; holder.stdin.end(); await holder.exited; }
+  try { return await fn(); } finally { benchDepth--; writeFileSync(release, ""); await holder.exited; }
 };
 const recorded = async (c: Control, label: string, during: () => Promise<unknown>) => bench(label, async () => {
   const before = cpuByRole(c.rec.pids.engine!);
