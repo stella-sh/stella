@@ -15,6 +15,7 @@ export class ExecutionPlacementLeases {
   private heartbeatTimer: HostTimerHandle | null = null;
   private heartbeatTask: Promise<void> | null = null;
   private reconnectTimer: HostTimerHandle | null = null;
+  private reconnectAt: number | null = null;
   private reconnectAttempt = 0;
   private readonly renewalFailureSince = new Map<string, number>();
   private readonly claimAckRetry = new Map<
@@ -64,8 +65,10 @@ export class ExecutionPlacementLeases {
       PRESENCE_SOCKET_RECONNECT_MAX_MS,
       500 * 2 ** Math.min(attempt, 6),
     );
+    this.reconnectAt = Date.now() + delay;
     this.reconnectTimer = forkDelayed(delay, () => {
       this.reconnectTimer = null;
+      this.reconnectAt = null;
       open();
     });
   }
@@ -73,6 +76,15 @@ export class ExecutionPlacementLeases {
   cancelReconnect() {
     this.reconnectTimer?.cancel();
     this.reconnectTimer = null;
+    this.reconnectAt = null;
+  }
+
+  get pendingReconnectAt(): number | null {
+    return this.reconnectTimer ? this.reconnectAt : null;
+  }
+
+  get busy(): boolean {
+    return this.heartbeatTask !== null || this.cancellationInFlight.size > 0;
   }
 
   resetReconnectBackoff() {

@@ -111,10 +111,12 @@ const reclaimBunMemory = (): void => {
 
 export const createRuntimeWorkerServer = (
   peer: WorkerPeerLike,
+  options: { onActivity?: () => void } = {},
 ): {
   interruptWork: () => Promise<void>;
   resumeWork: () => void;
   holdsWorkerAlive: () => boolean;
+  hasWork: () => boolean;
   prefetchRunner: () => void;
   shutdown: () => Promise<void>;
 } => {
@@ -172,7 +174,10 @@ export const createRuntimeWorkerServer = (
       ...lazyRunnerOpsHandlers,
       ...lazyPiChatHandlers,
     },
-    () => scheduleIdleTrim(),
+    () => {
+      scheduleIdleTrim();
+      options.onActivity?.();
+    },
   );
 
   const holdsWorkerAlive = (): boolean => sessions.holdsWorkerAlive();
@@ -199,5 +204,7 @@ export const createRuntimeWorkerServer = (
     await sessions.shutdown();
   };
 
-  return { interruptWork, resumeWork, holdsWorkerAlive, prefetchRunner, shutdown };
+  const hasWork = (): boolean => sessions.hasWork();
+
+  return { interruptWork, resumeWork, holdsWorkerAlive, hasWork, prefetchRunner, shutdown };
 };

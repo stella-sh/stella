@@ -40,6 +40,13 @@ import {
   startWorkerTransport,
 } from "./transport.js";
 import { WORKER_EXIT } from "./exit-codes.js";
+import {
+  createRuntimeSleepController,
+  runtimeSleepAfterMs,
+  runtimeSleepEnabled,
+  type RuntimeSleepController,
+} from "./runtime-sleep.js";
+import { hasLiveChildProcesses } from "./child-processes.js";
 
 installLentAiFetch();
 installStandInGuard();
@@ -80,6 +87,7 @@ const parseEntryArgs = (argv: string[]): ParsedArgs => {
 };
 
 const SHUTDOWN_DEADLINE_MS = 5_000;
+const SLEEP_PROPOSE_TIMEOUT_MS = 2_000;
 
 const main = async () => {
   applyStellaNodeCompileCache(process.env);
@@ -112,7 +120,10 @@ const main = async () => {
     } catch {
     }
   });
-  const runtimeServer = createRuntimeWorkerServer(broker);
+  let sleepController: RuntimeSleepController | null = null;
+  const runtimeServer = createRuntimeWorkerServer(broker, {
+    onActivity: () => sleepController?.noteActivity(),
+  });
   finalizers.push(async () => {
     await runtimeServer.shutdown().catch(() => undefined);
   });
@@ -176,7 +187,7 @@ const main = async () => {
           reason,
           elapsedMs: Date.now() - startedAt,
         });
-        if (reason === "idle" || reason === "quit" || reason === "restart") {
+        if (reason === "idle" || reason === "quit" || reason === "restart" || reason === "sleep") {
           setImmediate(() => process.exit(0));
         }
       },
@@ -243,6 +254,9 @@ const main = async () => {
           hostHandlers,
           workerMode: "inproc",
           workerEntryPath: process.argv[1],
+          ...(params.sleep?.config ? { initialConfig: params.sleep.config } : {}),
+          ...(params.sleep?.resume ? { sleepResume: params.sleep.resume } : {}),
+          ...(params.sleep?.capable ? { hostHeldPresence: true } : {}),
           ...(params.disableLocalScheduler
             ? { disableLocalScheduler: true }
             : {}),
@@ -264,9 +278,42 @@ const main = async () => {
       },
       onQuitRequested: () => runtimeLifecycle.requestQuit(),
       onRelaunching: () => runtimeLifecycle.noteRelaunching(),
+      onActivity: () => sleepController?.noteActivity(),
     });
+    if (runtimeSleepEnabled(process.env)) {
+      const sleepLog = detachedLogger;
+      sleepController = createRuntimeSleepController({
+        sleepAfterMs: runtimeSleepAfterMs(process.env),
+        blockers: () => {
+          const blockers = clientServer.sleepBlockers();
+          if (shuttingDown) blockers.push("shutting-down");
+          if (runtimeServer.hasWork()) blockers.push("work");
+          if (runtimeServer.holdsWorkerAlive()) blockers.push("maintenance");
+          if (describeAgentProcesses().length > 0) blockers.push("agent-processes");
+          if (hasLiveChildProcesses()) blockers.push("child-processes");
+          return blockers;
+        },
+        ticket: () => clientServer.sleepTicket(),
+        propose: (ticket) => clientServer.proposeSleep(ticket, SLEEP_PROPOSE_TIMEOUT_MS),
+        cancel: () => clientServer.cancelSleep(),
+        commit: (ticket) => {
+          sleepLog?.process("worker.sleep", {
+            wakeAt: ticket.wakeAt,
+            uptimeMs: Math.round(process.uptime() * 1000),
+          });
+          void runtimeLifecycle.shutdown("sleep");
+        },
+        log: (event, data) => sleepLog?.process(event, data),
+      });
+      finalizers.push(() => sleepController?.stop());
+    }
     noteRestarting = () => clientServer.noteRestarting();
-    finalizers.push(() => clientServer.close({ restarting: shutdownReason === "restart" }));
+    finalizers.push(() =>
+      clientServer.close({
+        restarting: shutdownReason === "restart",
+        sleeping: shutdownReason === "sleep",
+      }),
+    );
     attachPeer = (peer) => {
       runtimeLifecycle.noteClientConnected();
       peer.on("closed", () => runtimeLifecycle.noteClientDisconnected());
