@@ -92,6 +92,7 @@ fn cpu_model() -> String {
     text.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.trim().to_owned())).unwrap_or_default()
 }
 
+#[cfg(not(feature = "intl"))]
 pub fn time_zone() -> String {
     if let Some(tz) = crate::core::get_env("TZ").filter(|t| !t.is_empty()) {
         return tz.trim_start_matches(':').to_owned();
