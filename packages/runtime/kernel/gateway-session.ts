@@ -152,11 +152,6 @@ type CapabilityCacheEntry = {
 const capabilityCache = new Map<string, CapabilityCacheEntry>();
 const inFlightExchanges = new Map<string, Promise<CapabilityCacheEntry>>();
 
-/**
- * Drops every cached grant, so the next managed request gets one for the account as it is now. A
- * grant carries the plan it was minted on and stays valid for up to an hour, so after an upgrade
- * the gateway would keep routing on the old plan.
- */
 export const forgetGatewaySessionCapabilities = (): void => {
   capabilityCache.clear();
 };
@@ -192,13 +187,11 @@ export const ownerIdFromBetterAuthToken = (token: string): string | null => {
   return jwtStringClaim(payload, "sub") || null;
 };
 
-/** Whether a session capability is a signed-out device's trial. */
 export const isTrialSessionCapability = (capability: string): boolean => {
   const payload = decodeJwtPayload(capability);
   return payload ? isAnonTrialSubject(jwtStringClaim(payload, "sub")) : false;
 };
 
-/** What a relay answers once a trial is used up: the chat shows the sign-in prompt for it. */
 export const trialSignInRequiredResponse = (): Response =>
   new Response(
     JSON.stringify({
@@ -279,7 +272,6 @@ const authIdentity = (token: string): string => {
   ].join(":");
 };
 
-/** A signed-in owner's token, or a signed-out device's trial from a Stella backend. */
 type SessionCredential =
   | { kind: "account"; authToken: string }
   | { kind: "trial"; backendUrl: string };
@@ -330,7 +322,6 @@ export class GatewaySessionExchangeError extends Error {
   readonly code?: string;
 
   constructor(status: number, code?: string, message?: string) {
-    // A Stella plan limit refused here is marked as one (the only way it is ever recognised).
     const reason =
       code && STELLA_GATEWAY_LIMIT_CODES.has(code)
         ? code === "tier_paused"
@@ -381,7 +372,6 @@ const exchangeOnce = async (args: {
     gatewayOrigin: new URL(args.gatewayOrigin).origin,
     now: args.now(),
   });
-  // Free's allowance is one per computer; the hashed machine id keeps it so across reinstalls.
   const machine = await trialMachineId();
   const body: GatewaySessionCapabilityRequest = {
     deviceKey,
@@ -431,11 +421,6 @@ const exchangeOnce = async (args: {
   return { capability: payload.capability, expiresAt: payload.expiresAt };
 };
 
-/**
- * A signed-out device asks the Stella backend (not the gateway) for its trial
- * capability. A refusal is HTTP 403 `sign_in_required`, which the chat shows
- * as the sign-in prompt.
- */
 const trialExchangeOnce = async (args: {
   gatewayOrigin: string;
   backendUrl: string;
@@ -484,7 +469,6 @@ export type GatewaySessionClientArgs = {
   refreshAuthToken?: () => Promise<string | undefined> | string | undefined;
   getChallengeToken?: () => Promise<string | undefined>;
   getDeviceSigner: () => Promise<DeviceSigner> | DeviceSigner;
-  /** While signed out: the Stella backend that gives this device a trial capability. */
   trialBackendUrl?: () => string | null | undefined;
   fetch?: typeof fetch;
   now?: () => number;
@@ -492,10 +476,6 @@ export type GatewaySessionClientArgs = {
 
 export type GatewaySessionClient = {
   getCapability(): Promise<string | undefined>;
-  /**
-   * `minimumMicroCents`: a request was refused because it alone needs more
-   * held than the capability had; the next one is minted to fit it.
-   */
   refreshCapability(
     rejected?: string,
     options?: { minimumMicroCents?: number },
@@ -507,7 +487,6 @@ export type GatewaySessionClient = {
 export const createGatewaySessionClient = (
   args: GatewaySessionClientArgs,
 ): GatewaySessionClient => {
-  // A draft copy holds no capability of its own: the Stella that started it adds its own (lent-ai.ts).
   if (isLentAi()) {
     let lentSigner: Promise<DeviceSigner> | null = null;
     return {
@@ -607,7 +586,6 @@ export const createGatewaySessionClient = (
               continue;
             }
           }
-          // Right after Delete data the account is unusable until its old data is gone; wait it out.
           if (
             error instanceof GatewaySessionExchangeError &&
             error.code === "account_resetting" &&

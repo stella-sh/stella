@@ -25,12 +25,6 @@ import { METHOD_NAMES, type HostLlmCredentialsRequest, type HostLlmCredentialsRe
 import type { ServerWebSocket } from "bun";
 import type * as HostBus from "./host-bus.js";
 
-// The lending side of contracts/lent-ai.ts: a loopback endpoint through which draft copies this Stella's tasks start
-// use its AI. Gateway requests go on with this Stella's own capability. Model keys and login tokens are answered with
-// stand-ins; a request carrying one goes on with the real value, only to an address of that provider's own models.
-// No secret is handed out. The endpoint file under the data dir holds its address and a fresh token, so only what
-// can read this Stella's data can use it.
-
 export type LentGateway = { gatewayOrigin: string; fetch: (input: string, init?: RequestInit) => Promise<Response> };
 
 const DROPPED = [LENT_AI_TOKEN_HEADER, LENT_AI_TARGET_HEADER, "authorization", GATEWAY_DPOP_HEADER, GATEWAY_DPOP_KEY_HEADER, GATEWAY_DPOP_TS_HEADER, GATEWAY_DPOP_ALG_HEADER, "host", "content-length", "connection"];
@@ -42,7 +36,6 @@ type Socket = { upstream: WebSocket; early: Array<string | ArrayBuffer>; hold: (
 /** Bun's WebSocket takes headers; the shared lib types only know protocols. */
 type SocketWithHeaders = new (url: string, options: { headers: Record<string, string> }) => WebSocket;
 
-/** ws/wss addresses count as their http/https origin. */
 const httpOrigin = (address: string): string | null => {
   try {
     const url = new URL(address);
@@ -55,7 +48,6 @@ const httpOrigin = (address: string): string | null => {
 };
 
 const providerOrigins = new Map<string, Promise<Set<string>>>();
-/** The addresses of a provider's own models: the only places its real key is sent. */
 const originsOf = (provider: string): Promise<Set<string>> => {
   let found = providerOrigins.get(provider);
   if (!found) {
@@ -99,7 +91,6 @@ const credentialsRequest = (value: unknown): HostLlmCredentialsRequest | null =>
   return null;
 };
 
-/** Written in place, so a copy whose sandbox holds this file by its inode sees a restart's new address. */
 const writeEndpoint = (file: string, text: string) => {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const fd = openSync(file, "a+", 0o600);
@@ -141,7 +132,6 @@ export const startLentAi = (args: {
     return result.ok && "value" in result ? result.value : null;
   };
 
-  /** The request to send on: its stand-ins swapped for the real value, and its address one of that provider's. */
   const unstand = async (request: Request, dropped: readonly string[]): Promise<Response | { target: string; headers: Headers; entry: StandIn }> => {
     const asked = request.headers.get(LENT_AI_TARGET_HEADER)?.trim() ?? "";
     const found = [...lentAiStandIns(asked)];
@@ -215,7 +205,6 @@ export const startLentAi = (args: {
       headers: sent.headers,
       ...(body ? { body } : {}),
       signal: request.signal,
-      // A redirect could lead the real key somewhere else.
       redirect: "manual",
     });
     console.info("[lent-ai] provider", sent.entry.provider, method, new URL(sent.target).pathname, answer.status);
@@ -225,7 +214,6 @@ export const startLentAi = (args: {
     return new Response(answer.body, { status: answer.status, statusText: answer.statusText, headers });
   };
 
-  /** Opens the provider's socket first, so a refusal reaches the copy as a failed connect, as it would directly. */
   const providerSocket = async (request: Request, upgrade: (data: Socket) => boolean): Promise<Response | undefined> => {
     const sent = await unstand(request, SOCKET_DROPPED.filter((name) => name !== "authorization"));
     if (sent instanceof Response) return sent;
@@ -249,7 +237,6 @@ export const startLentAi = (args: {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    // A gateway answer can take minutes before its first byte.
     idleTimeout: 0,
     fetch: async (request, server) => {
       if (!sameToken(expected, request.headers.get(LENT_AI_TOKEN_HEADER))) return new Response("forbidden", { status: 403 });
@@ -267,7 +254,6 @@ export const startLentAi = (args: {
       return new Response("not found", { status: 404 });
     },
     websocket: {
-      // Both directions are passed through as they come; the copy's socket closes when the provider's does.
       idleTimeout: 0,
       open(socket: ServerWebSocket<Socket>) {
         const { upstream, early, hold } = socket.data;
@@ -275,7 +261,6 @@ export const startLentAi = (args: {
         upstream.addEventListener("message", (event) => socket.send(event.data as string | ArrayBuffer));
         upstream.addEventListener("close", (event) => socket.close(event.code === 1005 ? 1000 : event.code, event.reason));
         upstream.addEventListener("error", () => socket.close(1011, "provider socket error"));
-        // What arrived between the provider's open and this one goes first; the listener above takes the rest.
         for (const data of early.splice(0)) socket.send(data);
         if (upstream.readyState !== WebSocket.OPEN) socket.close(1011, "provider socket closed");
       },
@@ -291,7 +276,6 @@ export const startLentAi = (args: {
   args.addFinalizer(() => {
     server.stop(true);
     try {
-      // Emptied, not removed: the next start writes into the same file (see writeEndpoint).
       if (parseLentAiEndpoint(readFileSync(file, "utf8"))?.token === token) writeEndpoint(file, "");
     } catch {}
   });

@@ -9,10 +9,8 @@ import path from "node:path";
 import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs.js";
 import { leftoverTaskProcesses, type LeftoverTaskProcess } from "../shared/task-processes.js";
 
-/** New tasks on this computer between two cleanups, and the least time between them. */
 export const CLEANUP_EVERY_TASKS = 15;
 export const CLEANUP_COOLDOWN_MS = 12 * 60 * 60_000;
-/** A Stella that isn't on the user's own plan is asked again no sooner than this. */
 const REFUSED_RETRY_MS = 60 * 60_000;
 const STALE_MS = 3 * 24 * 60 * 60_000;
 const LISTED_FOLDERS = 150;
@@ -20,10 +18,6 @@ const LISTED_TASKS = 40;
 const LISTED_PIDS = 20;
 const CHILDREN_LOOKED_AT = 400;
 
-/**
- * `heldFor`: the conversation a cleanup waits in for the user's answer to the upkeep question. `asked`: the
- * question's arrival was looked at, so a computer that cleaned up before it (`ranAt` then) counts as turned on once.
- */
 type CleanupState = {
   tasks: number;
   ranAt: number | null;
@@ -53,18 +47,12 @@ export type TaskStatusHere = "running" | "waiting" | "finished";
 
 export type CleanupHost = {
   dataDir: string;
-  /** The conversation the cleanup task starts in. */
   conversationId: string;
   now(): number;
-  /** This computer's upkeep choice (contracts/upkeep.ts). */
   choice(): BackgroundUpkeepChoice | null;
-  /** Writes the choice only while nothing is decided; returns the choice now stored. */
   setChoiceWhenUndecided(choice: BackgroundUpkeepChoice): BackgroundUpkeepChoice | null;
-  /** The choice changed here (a question is waiting, or an earlier computer's answer was carried over): tell the app. */
   changed(): void;
-  /** Why Stella isn't on the user's own plan here (no upkeep then), or undefined. */
   ownPlanProblem(): Promise<string | undefined>;
-  /** What this computer's own records say of its tasks, these among them, by thread id. */
   taskStatuses(threadIds: readonly string[]): Promise<Map<string, TaskStatusHere>>;
   start(brief: { description: string; prompt: string }): Promise<{ threadId: string }>;
   log(event: string, data?: Record<string, unknown>): void;
@@ -72,11 +60,6 @@ export type CleanupHost = {
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/**
- * Counts a new task started on this computer and, every {@link CLEANUP_EVERY_TASKS} of them (no sooner than the
- * cooldown), starts one cleanup task on the user's own plan with what finished tasks left behind. Nothing runs, and
- * nothing is spent, on a computer where no tasks start.
- */
 export const noteTaskStarted = (host: CleanupHost, task: { description: string }): Promise<void> => {
   const next = queue.then(() => countAndMaybeClean(host, task)).catch((error: unknown) =>
     host.log("upkeep.cleanup_failed", { message: error instanceof Error ? error.message : String(error) }),
@@ -85,13 +68,8 @@ export const noteTaskStarted = (host: CleanupHost, task: { description: string }
   return next;
 };
 
-/** The conversation a cleanup waits in for the user's answer, if one does. */
 export const heldCleanupConversation = (dataDir: string): string | null => readState(dataDir).heldFor;
 
-/**
- * The user answered the upkeep question (or changed it in Settings): a cleanup held for it starts now when the
- * answer is on, and is let go when it is off.
- */
 export const resumeHeldCleanup = (host: CleanupHost): Promise<void> => {
   const next = queue.then(async () => {
     const state = readState(host.dataDir);
@@ -112,7 +90,6 @@ const countAndMaybeClean = async (host: CleanupHost, task: { description: string
   const state = readState(host.dataDir);
   state.tasks += 1;
   if (!state.asked) {
-    // Cleanups ran here before Stella asked about them: this computer already had them on.
     if (state.ranAt !== null && host.setChoiceWhenUndecided("on") === "on") host.changed();
     state.asked = true;
   }
@@ -128,7 +105,6 @@ const countAndMaybeClean = async (host: CleanupHost, task: { description: string
 const clean = async (host: CleanupHost, state: CleanupState): Promise<void> => {
   const now = host.now();
   const choice = host.choice();
-  // Off, or already waiting for the answer: nothing to look at until it changes.
   if (choice === "off" || choice === "ask") return;
   const problem = await host.ownPlanProblem();
   if (problem) {
@@ -145,8 +121,6 @@ const clean = async (host: CleanupHost, state: CleanupState): Promise<void> => {
     host.log("upkeep.cleanup_nothing", { tasks: state.tasks });
     return;
   }
-  // The choice may have changed while this looked around: read it again right before starting. The first cleanup
-  // that would start before the user decided waits for their answer instead, asked once.
   let current = host.choice();
   if (current === null) {
     current = host.setChoiceWhenUndecided("ask");
@@ -167,7 +141,6 @@ const clean = async (host: CleanupHost, state: CleanupState): Promise<void> => {
       prompt: cleanupBrief({ dataDir: host.dataDir, tasks: state.tasks, folders, leftovers, statuses }),
     }));
   } catch (error) {
-    // Not started: what was counted (and any held cleanup) stays, so the next task start or answer tries again.
     writeState(host.dataDir, state);
     throw error;
   }

@@ -86,7 +86,6 @@ const readMediaPlan = async (
   client: BackendClient | null,
 ): Promise<MediaAccess["stella"] | null> => {
   if (!client) return null;
-  // A new plan (an upgrade, a downgrade) needs a new gateway grant before the next request.
   const held = holdView(client, "billing.status", {}, (now, before) => {
     if (before && before.plan !== now.plan) forgetGatewaySessionCapabilities();
   });
@@ -188,7 +187,6 @@ const fetchEmoteList = (baseUrl: string, fetchImpl: typeof fetch = fetch): Promi
   return list;
 };
 
-/** The emote names Stella may use, when the signed-in owner turned Emotes on. The list is fetched at most hourly. */
 export const loadEmoteAccess = async (
   client: BackendClient | null,
   baseUrl: string | null,

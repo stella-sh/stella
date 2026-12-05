@@ -31,9 +31,7 @@ export type ClaudeCodeConfigAccess = {
   configDir: string | null;
   email?: string;
   signedIn: boolean;
-  /** Claude Code can't find a login this Mac's login keychain still holds. */
   unreachable?: "keychain";
-  /** The login's plan and seat tier, when known (contracts/claude-plan.ts). */
   plan?: string;
   seatTier?: string;
 };

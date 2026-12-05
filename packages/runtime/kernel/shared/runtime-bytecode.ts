@@ -16,30 +16,6 @@ import { computeRuntimeSourceStamp } from "../../../node-shared/shared/runtime-s
 
 export { computeRuntimeSourceStamp };
 
-/**
- * The runtime worker's bytecode build: the worker entry and everything it
- * imports, compiled by Bun into ONE CommonJS bundle with a `.jsc` bytecode
- * cache beside it, so a spawn skips parsing and compiling ~1,000 modules.
- *
- * One bundle on purpose: Bun only emits bytecode for CommonJS without code
- * splitting, and bundling pieces separately gives every module they share
- * its own copy (two registries, two caches, two `instanceof` classes).
- *
- * The build is a cache of the source tree, never a second source of truth:
- *   - `computeRuntimeSourceStamp` fingerprints every input (the four
- *     packages the worker graph is drawn from, the lockfile, the root
- *     package.json and its dependency patches, and the builder itself).
- *   - A spawn uses the bytecode only when `current.json` names a build of
- *     exactly that stamp, for this OS and CPU; otherwise it runs the source
- *     as before, and the host asks for a rebuild in the background.
- *   - Builds land as `entry-<stamp>.js`, and `current.json` moves to a new
- *     one atomically, so a worker that is running keeps the file it loaded.
- *
- * Workers are always started through the fixed loader `entry.js` in the
- * same folder, which reads `current.json`, so a worker's command line is
- * the same from one build to the next.
- */
-
 export const RUNTIME_BYTECODE_DIR_PARTS = [
   "packages",
   "desktop",
@@ -58,11 +34,6 @@ export const runtimeBytecodeLoaderPath = (stellaRoot: string): string =>
 export const runtimeSourceEntryPath = (stellaRoot: string): string =>
   path.join(stellaRoot, "packages", "runtime", "worker", "entry.ts");
 
-/**
- * Every command line a worker of this Stella root can have: the source, the
- * bytecode loader, or an executable of its AOT build (named by stamp, so
- * matched by the folder and name prefix; see runtime-aot.ts).
- */
 export const runtimeWorkerEntryVariants = (workerEntryPath: string): string[] => {
   const root = stellaRootOfWorkerEntry(workerEntryPath);
   if (!root) return [workerEntryPath];
@@ -75,7 +46,6 @@ export const runtimeWorkerEntryVariants = (workerEntryPath: string): string[] =>
   return variants.filter((entry, index) => variants.indexOf(entry) === index);
 };
 
-/** The checkout a worker entry belongs to, when it is the source or the loader. */
 export const stellaRootOfWorkerEntry = (workerEntryPath: string): string | null => {
   const resolved = path.resolve(workerEntryPath);
   const sourceRoot = path.resolve(resolved, "..", "..", "..", "..");
@@ -97,12 +67,6 @@ export type RuntimeBytecodeBuild = {
   readonly bunSize: number;
   readonly bunMtimeMs: number;
   readonly builtAt: string;
-  /**
-   * Set on a build made ahead for an app bundle (scripts/build-app-bundle.mjs),
-   * on another computer: the build is good for any
-   * Bun binary with this digest, and the first check on this computer
-   * records the local one's path in its place.
-   */
   readonly portable?: { readonly bunSha256: string };
 };
 
@@ -148,7 +112,6 @@ const fileSha256 = (file: string): string => {
   return hash.digest("hex");
 };
 
-/** Takes a portable build for `bunPath` when that Bun is the one it was made with. */
 const adoptPortableBuild = (
   stellaRoot: string,
   build: RuntimeBytecodeBuild,
@@ -250,7 +213,6 @@ export const checkRuntimeBytecode = (
   return { usable: true, loaderPath, stamp: build.stamp };
 };
 
-/** Set by the loader inside a worker that runs a bytecode build. */
 export const runningRuntimeBytecodeStamp = (): string | null => {
   const marker = (globalThis as { __stellaRuntimeBytecode?: { stamp?: unknown } })
     .__stellaRuntimeBytecode;

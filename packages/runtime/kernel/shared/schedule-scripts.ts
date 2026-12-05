@@ -29,7 +29,6 @@ export const readFileIfPresent = (filePath: string): Buffer | null => {
 export const SCRIPT_CAPTURE_BYTES = 16 * 1024
 
 export type ScriptRunResult = {
-  /** It never started (the interpreter could not be spawned). */
   spawnFailed?: true
   exitCode: number
   stdout: string
@@ -38,25 +37,18 @@ export type ScriptRunResult = {
   timedOut: boolean
 }
 
-/** The start of `text` up to `maxChars`, ending on a whole line when one ends in its second half. */
 const headLines = (text: string, maxChars: number): string => {
   const head = text.slice(0, Math.max(0, maxChars))
   const end = head.lastIndexOf('\n')
   return end >= head.length / 2 ? head.slice(0, end) : head
 }
 
-/** The end of `text` up to `maxChars`, starting on a whole line when one starts in its first half. */
 const tailLines = (text: string, maxChars: number): string => {
   const tail = maxChars > 0 ? text.slice(-maxChars) : ''
   const start = tail.indexOf('\n')
   return start >= 0 && start < tail.length / 2 ? tail.slice(start + 1) : tail
 }
 
-/**
- * A failed run's error output, clipped to `maxChars` without losing why it failed: its first lines (where a thrown
- * error and its stack start), the line naming the error when neither end has it, and its last lines (where Bun,
- * Node and Python print a code frame's error or a traceback's exception).
- */
 export const clipRunError = (text: string, maxChars: number): string => {
   if (text.length <= maxChars) return text
   const head = headLines(text, Math.floor(maxChars * 0.35))
@@ -73,11 +65,6 @@ export const clipRunError = (text: string, maxChars: number): string => {
   return clipped.length > maxChars ? clipped.slice(0, maxChars) : clipped
 }
 
-/**
- * Collects a script's stderr while it runs, holding at most about 3 × SCRIPT_CAPTURE_BYTES: its start, a rolling window
- * of its end, and the last line naming an error that scrolled out between them, so a long log never pushes out the error
- * it ended on.
- */
 class ErrorOutputCapture {
   private head: string | null = null
   private rest = ''
@@ -101,7 +88,6 @@ class ErrorOutputCapture {
     this.rest = this.rest.slice(cut)
   }
 
-  /** What was collected, clipped to SCRIPT_CAPTURE_BYTES around its cause. */
   text(): string {
     if (this.head === null) return clipRunError(this.rest, SCRIPT_CAPTURE_BYTES)
     const cause = this.droppedCause && !runErrorCauseLine(this.rest) ? `${this.droppedCause}\n…\n` : ''
@@ -146,11 +132,8 @@ export const runScheduleScript = (
   options?: {
     signal?: AbortSignal
     env?: Record<string, string>
-    /** Defaults to the script's folder. */
     cwd?: string
-    /** Only what a program needs to start (PATH, home, temp, locale), none of Stella's own environment. */
     bareEnv?: boolean
-    /** Called with the script's process id as soon as it has one. A throw stops the script; the run still resolves once it has ended. */
     onSpawn?: (pid: number) => void
   },
 ): Promise<ScriptRunResult> =>
@@ -244,12 +227,6 @@ const BARE_ENV_KEYS = ['PATH', 'Path', 'HOME', 'USERPROFILE', 'TMPDIR', 'TEMP', 
 const bareEnvironment = (): NodeJS.ProcessEnv =>
   Object.fromEntries(BARE_ENV_KEYS.flatMap((key) => (process.env[key] !== undefined ? [[key, process.env[key]]] : [])))
 
-/**
- * A cloud watch's check (an ES module, `export default async function check({ state, event })`) as a script this
- * computer runs the way it runs its own watches: the module goes in as text and loads from a data: URL, its state is
- * the baseline beside the script (`<script>.state.json`), the event comes from STELLA_EVENT_FILE or STELLA_EVENT, and
- * what it found is printed. Used for a signed-out computer's "either" watch and for a check the cloud hands over.
- */
 export const moduleCheckScript = (source: string): string => `// Made by Stella: runs a cloud watch's check on this computer.
 import fs from "node:fs";
 const SOURCE = ${JSON.stringify(source)};
@@ -270,7 +247,6 @@ const found = typeof out.found === "string" ? out.found.trim() : "";
 if (found) process.stdout.write(found);
 `
 
-/** Writes an "either" watch's module as a watch script in the scripts folder, for a computer that keeps it alone. */
 export const writeModuleCheckScript = (scriptsDir: string, name: string, source: string): string => {
   ensurePrivateDirSync(scriptsDir)
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40) || 'watch'
@@ -279,7 +255,6 @@ export const writeModuleCheckScript = (scriptsDir: string, name: string, source:
   return scriptPath
 }
 
-/** As a cloud check: the state it keeps (WATCH_STATE_MAX_BYTES) and the finding it hands over. */
 const MODULE_STATE_MAX_BYTES = 64_000
 const MODULE_FOUND_MAX_CHARS = 4_000
 
@@ -287,10 +262,6 @@ export type ModuleCheckAnswer =
   | { ok: true; found: string; stateJson: string | null }
   | { ok: false; error: string; notRun?: true }
 
-/**
- * One check the cloud handed this computer: run in a folder of its own with its state and event beside it, and
- * none of Stella's environment. `notRun` when it never started (no Bun), so the cloud runs it instead.
- */
 export const runModuleCheck = async (
   input: { script: string; stateJson: string | null; event?: unknown },
   tmpRoot: string,
@@ -329,7 +300,6 @@ export const runModuleCheck = async (
       stateJson: state ? state.toString('utf-8') : null,
     }
   } catch (error) {
-    // It ran: whatever broke after that is its failure, never a reason to run it again elsewhere.
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   } finally {
     try {

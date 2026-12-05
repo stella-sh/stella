@@ -14,7 +14,6 @@ export interface ImageCapTarget {
   modelId?: string;
   imageCount?: number;
   detailOriginal?: boolean;
-  /** False for a model that takes no images: a picture with text of its own (`AuthorizedToolImage.alt`) reaches it as that text. */
   acceptsImages?: boolean;
 }
 

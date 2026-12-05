@@ -974,7 +974,6 @@ export const executeModelToolCall = async (
     opts.executionHost === "sandbox"
       ? []
       : await extractCodeImageBlocks(formatted.details, opts.imageCapTarget);
-  // A model that takes no images reads a picture's own text instead, where it has one.
   const textOnly = opts.imageCapTarget?.acceptsImages === false;
   const pictures = toolResult[TOOL_RESULT_AUTHORIZED_IMAGES];
   const authorizedImages = await prepareAuthorizedToolImageBlocks(

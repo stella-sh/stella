@@ -13,7 +13,6 @@ export type ExecutionPlacementEligibilityInput = {
   canSignDeviceInput: boolean;
 };
 
-/** What keeps this computer's presence from running, named for the log (empty when it is eligible). */
 export const executionPlacementMissing = (
   input: ExecutionPlacementEligibilityInput,
 ): string[] => {

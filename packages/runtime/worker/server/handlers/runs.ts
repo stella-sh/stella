@@ -241,8 +241,6 @@ export const runsHandlers: WorkerRpcHandlers = {
       !payload.ownerGeneration &&
       message.messageId.startsWith("schedule:")
     ) {
-      // Only the cloud's definite answer settles it; no answer throws, so the scheduler retries this same
-      // occurrence instead of waking a second recipient for a message that may already have arrived.
       return { outcome: await scheduleFireThroughCloud(session, message) };
     }
     return { outcome };
@@ -259,9 +257,6 @@ export const runsHandlers: WorkerRpcHandlers = {
     const commandId = typeof payload.commandId === "string" && payload.commandId ? payload.commandId : undefined;
     const stopped = await piStopAgent(session, ctx.hostBus, threadId, commandId ? `device-stop:${commandId}` : undefined);
     if (stopped === "not_found") return { outcome: "not_found" };
-    // Its own root receipt: stopped here, the answer of where it had moved, or refused when that answer never came
-    // (so it is reported as not known to have stopped, never as stopped). The receipt carries the rest exactly: a root
-    // held where it moved, and every agent below it, stopped or not known to have stopped.
     const { root, local, elsewhere, missed } = stopped;
     const rootReceipt = "receipt" in root ? root.receipt : undefined;
     const receipt: AgentStopDeviceReceipt = {
@@ -363,20 +358,13 @@ export const runsHandlers: WorkerRpcHandlers = {
   },
 };
 
-/** Refusals the cloud repeats for this message whatever happens next: the thread is absent or won't take it. */
 const DEFINITE_REFUSALS = new Set(["BAD_REQUEST", "FORBIDDEN", "CONFLICT"]);
 
-/**
- * A schedule's fire for a thread this computer doesn't have, sent on through Stella's cloud under the same
- * message id. Accepted, absent everywhere (`not_found`) and refused are definite; anything else (a timeout, a
- * dropped connection, an outage) leaves it unknown whether the thread got it, so it throws for a retry.
- */
 const scheduleFireThroughCloud = async (
   session: OpenSession,
   message: { threadId: string; text: string; messageId: string },
 ): Promise<"steered" | "resumed" | "queued" | "not_found" | "refused"> => {
   const runner = session.runnerCell.get();
-  // Without a Stella sign-in this computer has no cloud to route through, so the thread is absent from here.
   if (!runner?.getStellaSiteAuth()) return "not_found";
   const scheduleId = /^schedule:(.+):\d+$/u.exec(message.messageId)?.[1];
   const { isFramedAgentMessage } = await import("@stella/contracts/agent-directory");

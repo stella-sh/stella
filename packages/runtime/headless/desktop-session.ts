@@ -1,7 +1,3 @@
-// The installed desktop's own sign-in and saved model keys, for a headless run outside Electron
-// (the launcher's Repair runner): protected values are read with Chromium os_crypt's formats, and
-// the stored session mints the runtime's token the way the desktop's auth service does.
-
 import fs from "node:fs";
 import path from "node:path";
 import { createOsCryptSafeStorage } from "@stella/node-shared/shared/os-crypt.js";
@@ -74,7 +70,6 @@ export const mintDesktopSessionToken = async (options: {
   } catch {
     return { ok: false, backendUrl, reason: "unreachable" };
   }
-  // The server may rotate the session token: keep it, or the desktop would be signed out.
   const rotated = response.headers.get("set-auth-token")?.trim();
   if (rotated && rotated !== bearer) {
     try {

@@ -355,9 +355,6 @@ export const startOrAttachWorkerEffect = (
     const spawned = yield* spawnAdoptedWorker(options, paths);
     const expectedIdentity = expectedIdentityFor(options, paths, undefined);
     let spawnedIdentity = null as LifecycleConnection["identity"];
-    // A worker that ends before it is ready fails the attach at once rather
-    // than when the poll times out (a broken AOT build is marked failed by
-    // then, for the caller to retry without it).
     const socket = yield* Effect.raceFirst(
       pollForWorkerReady(
         paths,

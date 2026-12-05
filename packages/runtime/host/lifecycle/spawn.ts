@@ -16,10 +16,8 @@ import { WORKER_EXIT } from "../../worker/exit-codes.js";
 import { WorkerStartFailedError } from "./errors.js";
 import type { LifecycleStartOptions } from "./options.js";
 
-/** How long after its spawn an AOT worker's failure counts as failing to start. */
 const AOT_START_GRACE_MS = 30_000;
 
-/** Signals a process gets for its own fault (bad instruction or memory access, abort, trap), not to stop it. */
 const CRASH_SIGNALS: ReadonlySet<string> = new Set([
   "SIGSEGV",
   "SIGBUS",
@@ -30,7 +28,6 @@ const CRASH_SIGNALS: ReadonlySet<string> = new Set([
   "SIGSYS",
 ]);
 
-/** Launch errors that say this computer is short of something for now, not that the program can't run. */
 const TRANSIENT_LAUNCH_ERRORS: ReadonlySet<string> = new Set([
   "EAGAIN",
   "EMFILE",
@@ -41,23 +38,11 @@ const TRANSIENT_LAUNCH_ERRORS: ReadonlySet<string> = new Set([
   "EINTR",
 ]);
 
-/**
- * How a spawned worker ended:
- *   - `failed`: by its own fault: a crash signal, a non-zero exit, or a
- *     program that can't be run (missing, not executable, wrong format).
- *   - `unavailable`: it could not be launched for want of resources.
- *   - `contended`: another worker of this root holds its lock or socket and
- *     serves instead (`WORKER_EXIT.contended`).
- *   - `stopped`: it was stopped (by this host, or by a signal such as SIGTERM
- *     or SIGKILL from elsewhere: shutdown, the OOM killer), or exited cleanly.
- * Only `failed` says anything about the build it ran.
- */
 export type WorkerEnding = "failed" | "unavailable" | "contended" | "stopped";
 
 export type WorkerEnd = {
   readonly ending: WorkerEnding;
   readonly detail: string;
-  /** It ran an AOT build, which is now marked failed for this tree. */
   readonly aotQuarantined: boolean;
 };
 
@@ -160,9 +145,7 @@ export const onPath = (command: string): string | null => {
 
 type SpawnedWorker = {
   readonly child: ChildProcess;
-  /** The program started: the AOT executable or Bun. */
   readonly program: string;
-  /** Settles once, when the worker exits or fails to launch. */
   readonly ended: Promise<WorkerEnd>;
 };
 
@@ -196,10 +179,6 @@ const spawnDetachedWorkerProcess = (
   const bunBinaryPath = options.bunBinaryPath ?? resolveBunBinaryPath();
   const program = aot?.path ?? bunBinaryPath;
   const spawnedAt = Date.now();
-  // An AOT build whose worker fails on its own while starting is not tried
-  // again for this tree: the next spawn runs the bytecode build or the
-  // source. A stop, a lack of resources or another worker holding this
-  // root's lock or socket says nothing about the build.
   const conclude = (verdict: Verdict, pid: number | undefined, fields: Record<string, unknown>): WorkerEnd => {
     const aotQuarantined =
       Boolean(aot) && verdict.ending === "failed" && Date.now() - spawnedAt < AOT_START_GRACE_MS;
@@ -291,7 +270,6 @@ const waitForWorkerSpawn = (spawned: SpawnedWorker): Promise<SpawnedWorker> =>
     const onError = (error: NodeJS.ErrnoException) => {
       child.off("spawn", onSpawn);
       const verdict = classifyLaunchError(error.code);
-      // spawnDetachedWorkerProcess's own listener ran first and settled `ended`.
       void ended.then(({ aotQuarantined }) => {
         reject(
           new WorkerStartFailedError({
@@ -330,11 +308,6 @@ export const spawnAdoptedWorker = (
     },
   );
 
-/**
- * Fails when the spawned worker ends before it is ready, except when another
- * worker of this root holds the lock or socket: that one becomes ready, so
- * this never settles and the ready poll carries on.
- */
 export const failWhenWorkerEndsEarly = (
   spawned: SpawnedWorker,
 ): Effect.Effect<never, WorkerStartFailedError> =>

@@ -7,7 +7,6 @@ import {
   localModelId,
 } from "@stella/contracts/local-model";
 
-/** A model on a local OpenAI-compatible server (Ollama, LM Studio, llama.cpp…). */
 export const createLocalOpenAICompatibleModel = (
   modelId: string,
   baseUrl = DEFAULT_LOCAL_MODEL_BASE_URL,
@@ -34,7 +33,6 @@ export const createLocalOpenAICompatibleModel = (
   },
 });
 
-/** A server on this computer answers its model list in well under this; one that is not running refuses at once. */
 const PROBE_TIMEOUT_MS = 1_500;
 
 const listServerModels = async (baseUrl: string): Promise<string[]> => {
@@ -54,10 +52,6 @@ const listServerModels = async (baseUrl: string): Promise<string[]> => {
   }
 };
 
-/**
- * The chat models installed in the model servers running on this computer, each at its app's
- * default address. Ollama's are listed by name alone; another server's name says which app it is.
- */
 export const discoverLocalModels = async (): Promise<Model<Api>[]> => {
   const lists = await Promise.all(
     LOCAL_MODEL_SERVERS.map(async (server) => ({

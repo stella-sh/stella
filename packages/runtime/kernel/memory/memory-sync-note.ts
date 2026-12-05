@@ -14,7 +14,6 @@ import {
 } from "@stella/node-shared/memory/memory-layout.js";
 import { residentMemoryChars } from "@stella/node-shared/memory/resident-doc-shape.js";
 
-/** The synced memory path (relative to ~/.stella) an absolute file path names, or null for any other file. */
 export const memoryPathForFile = (
   absolutePath: string,
   stellaDataDir?: string,
@@ -28,10 +27,6 @@ export const memoryPathForFile = (
   return isSyncedMemoryPath(memoryPath) ? memoryPath : null;
 };
 
-/**
- * A note on a memory file a tool just wrote. `readFile` reads it the way the tool wrote it (a sandboxed task's file is
- * read as the task, never reopened here by path); without it the file is read here.
- */
 export const memorySyncNoteForFile = async (
   absolutePath: string,
   stellaDataDir?: string,

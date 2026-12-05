@@ -32,10 +32,8 @@ type AgentReportInboxOptions = {
   canStart?: () => boolean;
 };
 
-/** The nth try again waits 5s doubling to 10min (`backoff`). */
 const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 10 * 60_000;
-/** Reports given up on are remembered so a watch re-sending them doesn't start over; past this many, the oldest go. */
 const SETTLED_KEPT = 1_000;
 
 const OUTCOMES = new Set<AgentReportOutcome>([
@@ -164,17 +162,11 @@ export const createAgentReportInbox = (options: AgentReportInboxOptions) => {
       ).then(
         () => true,
         (error: unknown) => {
-          // Only the chat's own "gone" answer counts: a bare 404 here can come from elsewhere on the way (the gateway's
-          // capability lookup), and dropping on it would lose a report for a live chat.
           if (!isConversationGone(error)) throw error;
-          // The server says its chat isn't there for this account: no delivery can ever succeed, so it is dropped
-          // (acknowledged, so the backend lets it go too).
           if (!attempts.has(report.reportId)) console.warn("[agent-report-inbox] report's conversation is gone for this account; dropping it", report.reportId);
           return false;
         },
       );
-      // Signed in to another account (or stopped) meanwhile: its acknowledgement would go to that account. The report
-      // is still held for this one and comes again when it is back.
       if (stopped || startEpoch !== epoch) return;
       try {
         await options.acknowledge({
@@ -186,9 +178,6 @@ export const createAgentReportInbox = (options: AgentReportInboxOptions) => {
         if (!delivered) giveUp(report.reportId);
       } catch (error) {
         const verdict = deliveryVerdict(error);
-        // Gone: it is in Stella's transcript, and the backend's row is already settled or purged (a reset or another
-        // device took it). Stale or refused (not this device's or account's, malformed, or an older owner generation):
-        // asking again gets the same answer, and the backend keeps the row until its owner data moves on.
         if (verdict !== "gone" && verdict !== "stale" && verdict !== "refused") throw error;
         console.warn(
           `[agent-report-inbox] report acknowledgement ${verdict === "gone" ? "is no longer held for this device" : "refused"}; not retrying`,
@@ -206,7 +195,6 @@ export const createAgentReportInbox = (options: AgentReportInboxOptions) => {
         report.reportId,
         error instanceof Error ? error.message : error,
       );
-      // Retried only by the watch it came from: one that restarted since (another account, say) sends it again itself.
       if (!stopped && startEpoch === epoch && !retries.has(report.reportId)) {
         retries.set(
           report.reportId,
@@ -221,7 +209,6 @@ export const createAgentReportInbox = (options: AgentReportInboxOptions) => {
     }
   };
 
-  /** A watch that failed, or couldn't begin, starts over after a pause that grows until one works. */
   const restartLater = (startEpoch: number) => {
     restartCancel?.();
     restartAttempts += 1;

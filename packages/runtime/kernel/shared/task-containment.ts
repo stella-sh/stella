@@ -1,56 +1,3 @@
-/**
- * Keeps one task's processes from taking Stella down with them.
- *
- * Linux (systemd): each shell command and each engine CLI (Claude Code,
- * Antigravity) is moved into its own transient user scope, a sibling of
- * Stella's own scope in the same slice. When memory runs out, systemd-oomd
- * and the kernel act on cgroups and pick the biggest one. Without this, a
- * runaway command is counted inside Stella's scope and the whole app dies
- * with it (2026-11-28: a 55 GB Python script got systemd-oomd to kill
- * Stella's `app-stella-v2-<pid>.scope`).
- *
- * The scope's limits only stop a true runaway:
- * - MemoryMax = 80% of RAM: past it the command swaps its own pages instead
- *   of pushing everything else out. No MemoryHigh: it throttles legitimate
- *   heavy builds long before memory is actually short.
- * - MemorySwapMax = 50% of swap: a command that fills its RAM share and half
- *   the swap is OOM-killed inside its scope before system swap reaches
- *   systemd-oomd's 90% line, where oomd would kill a whole cgroup.
- * - OOMPolicy=continue: the kernel kills only the biggest process in the
- *   scope (the runaway), never the shell or Claude Code that started it.
- *   systemd's default for scopes (stop) would end the whole scope.
- * - No ManagedOOM* settings: the slice's own oomd policy already covers the
- *   scope, and a per-scope pressure kill would end a legitimately thrashing
- *   build after 20 s.
- * Plus oom_score_adj 500, inherited by everything the command starts: under
- * a global OOM the kernel takes task processes before Stella itself.
- *
- * Shell commands start inside their scope, so nothing they fork can be
- * left behind in Stella's. Stella keeps two empty "ready" scopes, each held
- * open by a tiny `sh` waiting on a pipe; a command is spawned through a
- * one-line `sh` that writes its own pid into a ready scope's cgroup.procs
- * (Delegate=yes makes that an unprivileged write) and then execs the real
- * command. When no ready scope is free, the `sh` waits on a gate file while
- * Stella creates a new scope for that pid over the user manager's private
- * socket. Either way the exec keeps the same pid, process group, stdio/TTY,
- * environment, cwd, signals and exit status. Measured on omarchy, `bash -c
- * true` from spawn to close: about +0.9 ms with a ready scope, +1.2–1.7 ms
- * through the gate (`bash -lc`, which Stella uses, costs ~3 ms by itself).
- * Engine CLIs are spawned unchanged and moved into a scope right after.
- * When there is no user manager, or it refuses, nothing else changes.
- *
- * Windows: the process is assigned to its own Job Object with
- * KILL_ON_JOB_CLOSE (and BREAKAWAY_OK, so tools that explicitly ask to
- * leave a job keep working). Stopping a command ends the whole job, which
- * also catches children whose parent already exited; if the runtime itself
- * dies, Windows ends every job it held. No job memory limit: Windows limits
- * jobs by commit charge, not RAM, and MSVC, the JVM and .NET commit far more
- * than they touch, so any limit low enough to matter breaks real builds.
- *
- * macOS: nothing changes (no cgroups; an address-space ulimit breaks
- * Mach/Bun/JVM reservations).
- */
-
 import { accessSync, constants as fsConstants, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
 import os from "node:os";
@@ -73,11 +20,8 @@ type LinuxScope = {
   unit: string;
   cgroupDir: string;
   host: LinuxScopeHost;
-  /** Resolves once the move settled (true: the command is in its scope). */
   moved?: Promise<boolean>;
-  /** Gate file a gated launch waits on when the move fails or is slow. */
   gate?: string;
-  /** The idle process holding a ready scope this command claimed. */
   holder?: ChildProcess;
 };
 
@@ -88,8 +32,6 @@ export type TaskContainment =
   | { kind: "windows-job"; job?: WindowsJob };
 
 const DISABLE_ENV = "STELLA_TASK_CONTAINMENT";
-// Byte overrides for the scope limits, read once (e.g. a 128 MB scope to
-// watch a runaway get OOM-killed in it).
 const MEMORY_MAX_ENV = "STELLA_TASK_MEMORY_MAX";
 const SWAP_MAX_ENV = "STELLA_TASK_SWAP_MAX";
 const TASK_OOM_SCORE_ADJ = 500;
@@ -112,10 +54,6 @@ const byteOverride = (name: string): number | null => {
   const value = Number(raw);
   return Number.isSafeInteger(value) ? value : null;
 };
-
-// ---------------------------------------------------------------------------
-// Linux: transient systemd user scopes
-// ---------------------------------------------------------------------------
 
 type LinuxScopeHost = {
   runtimeDir: string;
@@ -268,11 +206,6 @@ const scopeProperties = (
   { name: "Delegate", type: "b", value: true },
 ];
 
-/**
- * Resolves once systemd's job has moved the pid (or failed); a gated launch
- * is released right then. An ungated one (an engine CLI) may have forked
- * already: those children are moved after it.
- */
 const moveIntoScope = async (
   scope: LinuxScope,
   pid: number,
@@ -285,9 +218,6 @@ const moveIntoScope = async (
   onSettled(created);
   if (!created) return false;
   collectIfEmpty(scope.host, scope.unit);
-  // Only children still where the command was spawned (Stella's own
-  // cgroup) are moved: one that entered a scope of its own (systemd-run,
-  // a nested Stella) stays there.
   for (let round = 0; round < CATCH_UP_ROUNDS; round++) {
     if (!originCgroup) break;
     const outside = descendantPids(pid).filter((child) => readCgroup(child) === originCgroup);
@@ -298,16 +228,6 @@ const moveIntoScope = async (
   return true;
 };
 
-/**
- * Ready scopes. Most shell commands enter a scope made ahead of time, so
- * the launch path has no D-Bus round trip at all. A scope can't exist
- * empty, so each is held by an idle `sh` that exits when its stdin (a pipe
- * from Stella) closes, which also happens when Stella dies. The command's
- * own `sh` writes its pid into the scope's cgroup.procs and execs (one
- * write, same pid). The kernel allows it: the scope is delegated to the
- * user, and its common ancestor with Stella's own cgroup (the slice) is
- * user-owned under user@<uid>.service.
- */
 type ReadyScope = { unit: string; cgroupDir: string; holder: ChildProcess };
 
 const READY_SCOPES = 2;
@@ -386,10 +306,6 @@ const takeReadyScope = (): ReadyScope | null => {
   return null;
 };
 
-/**
- * The claimed scope's holder goes once the command is in (or gone). If the
- * command's write didn't land (the scope vanished), it is moved the slow way.
- */
 const settleClaimedScope = async (scope: LinuxScope, pid: number, originCgroup: string | null): Promise<boolean> => {
   const target = `${scope.host.sliceCgroup}/${scope.unit}`;
   for (const delay of CLAIM_CHECK_DELAYS_MS) {
@@ -444,7 +360,6 @@ const isExecutableFile = (file: string) => {
   }
 };
 
-/** Whether `exec` will find `command` the way spawn would (env PATH). */
 const resolvesToExecutable = (command: string, env: NodeJS.ProcessEnv) => {
   if (command.includes("/")) return path.isAbsolute(command) && isExecutableFile(command);
   return (env.PATH ?? "").split(path.delimiter).some((dir) => dir && isExecutableFile(path.join(dir, command)));
@@ -553,10 +468,6 @@ const sweepLinuxScope = async (scope: LinuxScope, reason: string) => {
   } catch {}
 };
 
-// ---------------------------------------------------------------------------
-// Windows: Job Objects through Bun FFI
-// ---------------------------------------------------------------------------
-
 type WindowsJob = { handle: unknown; closed: boolean; stopWatch?: () => void };
 
 type Kernel32 = {
@@ -664,14 +575,6 @@ const windowsJobActiveProcesses = (job: WindowsJob): number | null => {
   return new DataView(info.buffer).getUint32(ACTIVE_PROCESSES_OFFSET, true);
 };
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
-/**
- * Where the task's next process will be contained. Spawn it as usual, then
- * pass its pid to `adoptContainedProcess` right away.
- */
 export const createTaskContainment = (label: TaskContainmentLabel): TaskContainment => {
   if (disabled()) return { kind: "none" };
   if (process.platform === "win32") return windowsFfiLoad ? { kind: "windows-job" } : { kind: "none" };
@@ -682,11 +585,6 @@ export const createTaskContainment = (label: TaskContainmentLabel): TaskContainm
   return { kind: "linux-scope", label, unit, host, cgroupDir: `/sys/fs/cgroup${host.sliceCgroup}/${unit}` };
 };
 
-/**
- * The argv to spawn for a shell command: through the gate when the command
- * gets a scope, unchanged otherwise (and when the command can't be found,
- * so that still fails as a spawn error naming it).
- */
 export const gatedLaunch = (
   containment: TaskContainment,
   command: string,
@@ -707,8 +605,6 @@ export const gatedLaunch = (
       args: ["-c", ENTER_SCOPE_SCRIPT, "stella-task-scope", path.join(ready.cgroupDir, "cgroup.procs"), command, ...args],
     };
   }
-  // No ready scope (a burst of commands): create one for this command and
-  // hold it at the gate until it is in.
   const dir = gateDirectory(containment.host.runtimeDir);
   if (!dir) return { command, args: [...args] };
   containment.gate = path.join(dir, containment.unit);
@@ -723,7 +619,6 @@ export const adoptContainedProcess = (containment: TaskContainment, pid: number 
   if (!pid || pid <= 0) {
     if (containment.kind === "linux-scope" && containment.gate) removeGate(containment.gate);
     if (containment.kind === "linux-scope" && containment.holder) {
-      // The ready scope was never used; hand it back.
       if (holderAlive(containment.holder)) {
         readyScopes.unshift({ unit: containment.unit, cgroupDir: containment.cgroupDir, holder: containment.holder });
       }
@@ -767,10 +662,6 @@ export const adoptContainedProcess = (containment: TaskContainment, pid: number 
   });
 };
 
-/**
- * After the command's tree was stopped: end whatever it left behind outside
- * its process group (Linux scope members, Windows job members).
- */
 export const endContainedProcesses = async (containment: TaskContainment, reason: string): Promise<void> => {
   try {
     if (containment.kind === "linux-scope") {

@@ -201,11 +201,6 @@ const readDesktopUiBackendUrl = (stellaAppDir: string): string | null => {
   return null;
 };
 
-/**
- * Puts this process's turns on `ref` through Stella's own loop: the engine Stella's own models run on, and `ref` as
- * the conversation agents' model ("stella" clears it to Stella's default). It is a preferences overlay in this
- * process's environment, which the worker inherits, so preferences.json is never written.
- */
 const overlayRunModel = async (stellaDataDir: string, ref: string): Promise<void> => {
   const { loadLocalPreferences, PREFERENCES_OVERLAY_ENV } = await import(
     "@stella/node-shared/preferences/local-preferences.js"
@@ -387,8 +382,6 @@ const main = async (): Promise<void> => {
   });
 
   if (options.agentType && options.agentType !== "orchestrator") {
-    // One agent, run to the end here: an orchestrator turn would hand the work to a background
-    // agent and end, and this process stops when its turn ends.
     log(`agent run started (conversation=${conversationId} agent=${options.agentType})`);
     const run = await host.runBlockingLocalAgent({
       conversationId,
@@ -398,8 +391,6 @@ const main = async (): Promise<void> => {
       ...(options.model ? { requestedModel: options.model } : {}),
     });
     clearTimeout(timeout);
-    // An agent that stopped to wait (on a background command or a reply) or went on elsewhere
-    // hasn't finished, and this process ends now: that is not a result anyone can keep.
     const unfinished = run.status === "ok" && (Boolean(run.waitingFor) || run.moved === true);
     const ok = run.status === "ok" && !unfinished;
     emit({

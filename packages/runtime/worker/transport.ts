@@ -143,7 +143,6 @@ const probeSocketAlive = (socketPath: string): Promise<boolean> =>
     socket.once("error", () => finish(false));
   });
 
-/** Another process already serves this worker's socket (or named pipe). */
 export class RuntimeSocketInUseError extends Error {
   constructor(readonly socketPath: string, options?: { cause?: unknown }) {
     super(`Runtime socket is already in use: ${socketPath}`, options);

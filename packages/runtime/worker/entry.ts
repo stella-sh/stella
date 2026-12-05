@@ -41,9 +41,7 @@ import {
 } from "./transport.js";
 import { WORKER_EXIT } from "./exit-codes.js";
 
-// A draft copy: its gateway calls go to the Stella that started it (kernel/lent-ai.ts).
 installLentAiFetch();
-// A stand-in copy: an AI call that reaches for the network fails loudly (kernel/stand-in-guard.ts).
 installStandInGuard();
 
 type ParsedArgs = {
@@ -84,7 +82,6 @@ const parseEntryArgs = (argv: string[]): ParsedArgs => {
 const SHUTDOWN_DEADLINE_MS = 5_000;
 
 const main = async () => {
-  // Every shell, agent and CLI the worker starts inherits this: their Bun and Node keep bytecode on disk, not in /tmp.
   applyStellaNodeCompileCache(process.env);
   const cliArgs = parseEntryArgs(process.argv.slice(2));
   const transportResult = parseWorkerListenUrl(cliArgs.listenUrl);
@@ -120,7 +117,6 @@ const main = async () => {
     await runtimeServer.shutdown().catch(() => undefined);
   });
   let shuttingDown = false;
-  /** Why the lifecycle is shutting this runtime down: "restart" is an update or a runtime reload, back in seconds. */
   let shutdownReason: string | null = null;
   let noteRestarting: () => void = () => {};
 
@@ -139,7 +135,6 @@ const main = async () => {
       process.exit(WORKER_EXIT.usage);
     }
     detachedMode = true;
-    // Start loading client-server and host modules in parallel with lifecycle lock/fs I/O.
     clientServerModulePromise = import("../host/client-server.js");
     hostModulePromise = import("../host/index.js");
     const logger = initFileLogger(cliArgs.stellaAppDir, "worker");
@@ -167,7 +162,6 @@ const main = async () => {
       interruptWork: () => runtimeServer.interruptWork(),
       resumeWork: () => runtimeServer.resumeWork(),
       shouldKeepAlive: () => runtimeServer.holdsWorkerAlive(),
-      // A restart tells the backend at once, before interrupting work takes its seconds.
       onShutdownStarting: (reason) => {
         if (reason === "restart") noteRestarting();
       },
@@ -272,7 +266,6 @@ const main = async () => {
       onRelaunching: () => runtimeLifecycle.noteRelaunching(),
     });
     noteRestarting = () => clientServer.noteRestarting();
-    // A restart tells the backend this computer is coming straight back, so it reads as updating rather than gone.
     finalizers.push(() => clientServer.close({ restarting: shutdownReason === "restart" }));
     attachPeer = (peer) => {
       runtimeLifecycle.noteClientConnected();
@@ -292,8 +285,6 @@ const main = async () => {
       console.error("[runtime-worker] transport error:", error);
     },
   }).catch((error: unknown) => {
-    // Another process serves this root's socket: that one is the runtime,
-    // and the host must not take this exit for a broken build.
     if (!(error instanceof RuntimeSocketInUseError)) throw error;
     console.error(`[runtime-worker] ${error.message}`);
     getFileLogger()?.process("worker.socket-in-use", { socketPath: error.socketPath });
@@ -306,8 +297,6 @@ const main = async () => {
   if (lifecycle) {
     const runtimeLifecycle = lifecycle;
     const log = detachedLogger;
-    // Defer idle-shutdown timer and compile-cache upkeep to the next turn so
-    // the waiting client socket connects and authenticates before Effect loads.
     const deferredArm = forkDelayed(0, () => {
       if (shuttingDown) return;
       runtimeLifecycle.armIdleShutdown();

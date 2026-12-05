@@ -616,14 +616,12 @@ export const createCloudTranscriptWriter = (
     void refreshHistory(conversationId);
   };
 
-  /** An answer to try again later: soon after a passing failure (429, 5xx), at the longest wait after any other. */
   const httpRetry = (entry: { attempts: number }, status: number): Extract<AttemptResult, { kind: "retry" }> => ({
     kind: "retry",
     delayMs: status === 429 || status >= 500 ? backoff(entry.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS) : MAX_RETRY_MS,
     reason: `http_${status}`,
   });
 
-  /** Posts a queued row to its conversation's route: the answer, or a retry while signed out, unconfigured or offline. */
   const post = async (
     entry: { conversationId: string; attempts: number },
     route: string,
@@ -737,7 +735,6 @@ export const createCloudTranscriptWriter = (
         reason: "turn_busy",
       };
     }
-    // Not there for this account (deleted, never made, or another account's): the same answer every time.
     if (deliveryVerdict({ status: response.status }) === "gone") {
       return { kind: "terminal", reason: response.status === 410 ? "conversation_deleted" : "conversation_not_found" };
     }
@@ -1017,8 +1014,6 @@ export const createCloudTranscriptWriter = (
         return;
       }
       if (result.kind !== "ack") {
-        // A "not found" for a turn of another account (signed in here since it began) isn't about that turn: it keeps
-        // its lease until its own account is back.
         if (
           result.reason === "conversation_not_found" &&
           !notFoundIsFinal({ row: active.entry.ownerGeneration, current: await currentOwnerGeneration() })
@@ -1068,22 +1063,15 @@ export const createCloudTranscriptWriter = (
     }
   };
 
-  /**
-   * The signed-in account's owner generation (each account's is its own), or null while it can't be read. A queued row
-   * of another account waits, unsent, until that account signs in here again: the cloud would only refuse it as not
-   * found for this one. While it can't be read, a "not found" isn't taken as final either.
-   */
   const currentOwnerGeneration = async (): Promise<string | null> =>
     (await options.getOwnerGeneration?.().catch(() => null)) ?? null;
   const otherAccountsRow = (row: { ownerGeneration: string | null }, current: string | null): boolean =>
     heldForAccount({ row: row.ownerGeneration, current });
 
-  /** Who queued rows go out as: null while signed out; its owner generation is null while it can't be read. */
   type SendingAccount = { generation: string | null };
   const sendingAccount = async (): Promise<SendingAccount | null> =>
     options.getAuthToken() ? { generation: await currentOwnerGeneration() } : null;
 
-  /** Begins and finishes to send: not a begin whose turn holds its lease or waits to resume, nor another account's. */
   const sendableTurnRows = (generation: string | null): CloudTranscriptOutboxRecord[] =>
     options.store
       .listCloudTranscriptOutbox()

@@ -184,8 +184,6 @@ const startLinuxDbusWatch = (generation: number): void => {
       }
       verified = true;
       if (ownedManagers.size === 0) {
-        // Neither NetworkManager nor systemd-networkd owns a name on this bus:
-        // keep polling active and drop the unused bus socket.
         bus.close();
         startPollFallback(generation);
         return;
@@ -209,7 +207,6 @@ export const watchNetwork = (listener: (change: NetworkChange) => void): (() => 
     watchGeneration += 1;
     const generation = watchGeneration;
     addresses = routableAddresses();
-    // Keep polling armed until Linux D-Bus verifies an active network manager owns its bus name.
     startPollFallback(generation);
     startLinuxDbusWatch(generation);
   }

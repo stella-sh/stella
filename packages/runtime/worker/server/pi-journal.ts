@@ -33,7 +33,6 @@ type SiteAuth = { baseUrl: string; authToken: string };
 
 const relayUploads = new Map<string, Promise<RelayUpload[]>>();
 
-/** A 404/410 from a conversation route is the server's final word for this account: it is thrown as such. */
 const throwIfGone = (response: Response, what: string): void => {
   const gone = conversationGoneStatus(response.status);
   if (gone) throw new ConversationGoneError(`${what} (${gone === 404 ? "not in this account" : "deleted"}).`, gone);
@@ -94,8 +93,6 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
       if (item.bytes.byteLength <= 0 || item.bytes.byteLength > RELAY_ATTACHMENT_MAX_BYTES) {
         throw new Error(`${item.name} is too large to send on to where Stella runs.`);
       }
-      // The path is this message's attachment slot: a retry of the message publishes it again there.
-      // Loaded on the first relayed attachment, not at runtime boot.
       const { uploadDriveFile } = await import("@stella/contracts/backend/drive-upload");
       const record = await uploadDriveFile(
         client,

@@ -31,15 +31,8 @@ const failedStamps = new Set<string>();
 const builderScript = (stellaRoot: string) =>
   path.join(stellaRoot, "packages", "runtime", "scripts", "build-worker-bytecode.mjs");
 
-/** `STELLA_RUNTIME_BYTECODE=0` turns building off (spawns then run source). */
 const enabled = (): boolean => process.env.STELLA_RUNTIME_BYTECODE?.trim() !== "0";
 
-/**
- * Nothing to build: the AOT build is fresh (its worker and the host's boot
- * bundles), or it cannot be had here (turned off, failed for this tree, or no
- * compiler for this computer: neither the runtime's Bun nor a pinned one) and
- * the bytecode build is fresh or turned off.
- */
 const upToDate = (stellaRoot: string, bunBinaryPath: string): boolean => {
   const aot = checkRuntimeAot(stellaRoot);
   if (aot.usable && hostPartCurrent(stellaRoot, readRuntimeAotBuild(stellaRoot))) return true;
@@ -62,8 +55,6 @@ const runBuild = (stellaRoot: string, bunBinaryPath: string): void => {
   running = true;
   let child;
   try {
-    // Through the same fd-closing trampoline as the worker: a child of
-    // Electron otherwise keeps Chromium's profile files and sockets open.
     const found = process.platform !== "win32" && existsSync(BASH) ? onPath(bunBinaryPath) : null;
     const [command, args] = found
       ? [BASH, ["-c", CLOSE_INHERITED_THEN_EXEC, "stella-runtime-bytecode", found, script]]
@@ -101,7 +92,6 @@ const runBuild = (stellaRoot: string, bunBinaryPath: string): void => {
     running = false;
     const aot = checkRuntimeAot(stellaRoot);
     const after = aot.usable ? aot : checkRuntimeBytecode(stellaRoot, bunBinaryPath);
-    // A tree this Bun cannot build is not retried until it changes.
     if (code !== 0) failedStamps.add(sourceStamp);
     getFileLogger()?.process(code === 0 ? "runtime-bytecode.built" : "runtime-bytecode.build-failed", {
       code,
@@ -118,11 +108,6 @@ const runBuild = (stellaRoot: string, bunBinaryPath: string): void => {
   });
 };
 
-/**
- * Ask for a bytecode build of this checkout's worker after a spawn that had
- * to run the source (none yet, or the tree or Bun changed since). Runs once
- * at a time, in the background at low priority; the next spawn uses it.
- */
 export const requestRuntimeBytecodeBuild = (args: {
   stellaRoot: string;
   bunBinaryPath: string;
@@ -136,8 +121,6 @@ export const requestRuntimeBytecodeBuild = (args: {
     const request = pending;
     pending = null;
     if (!request || running) return;
-    // Building needs the packages, which a first install is still
-    // installing behind the app bundle.
     void waitForAppHydration()
       .then(() => {
         if (running || failedStamps.has(computeRuntimeSourceStamp(request.stellaRoot))) return;

@@ -82,7 +82,6 @@ export type ComputerAgentCloudRecords = {
     waitingFor?: string;
     wakers?: string[];
     done?: true;
-    /** The task had already finished, and this attempt added nothing: no report, no wait. */
     finished?: true;
     ownerGeneration: string;
     fallback?: UnrecordedReport;
@@ -268,7 +267,6 @@ export const createComputerAgentCloudRecords = (
   }): CloudAgentStartAdmissionError =>
     new CloudAgentStartAdmissionError(args);
 
-  /** A start's waiters hear it was refused (`retryable`: its acknowledgement may still come); other kinds have none. */
   const rejectStart = (entry: { id: string; kind: string }, code: string, retryable: boolean, message: string): void => {
     if (entry.kind === "start") settleStartAdmission(entry.id, "rejected", admissionError({ code, retryable, message }));
   };
@@ -406,10 +404,8 @@ export const createComputerAgentCloudRecords = (
     );
   };
 
-  /** Sends each thread's oldest row in turn, as the signed-in account (`ownerScope`) only. */
   const pass = async (ownerScope: string): Promise<number | null> => {
     while (!outbox.stopped) {
-      // Signed out, or in to another account, since the pass began: the next pass sends as whoever it is now.
       if (currentOwnerScope() !== ownerScope) return 0;
       const lanes = new Set<string>();
       const due = firstDue(
@@ -511,15 +507,12 @@ export const createComputerAgentCloudRecords = (
           options.store.deleteSentComputerAgentCloudOutbox(entry.id, entry.payloadJson);
           continue;
         }
-        // Only the RPC's own NOT_FOUND (the thread isn't there for this account): a bare 404 status can come from the way
-        // there and is retried.
         if (entry.kind !== "start" && asRecord(error)?.code === "NOT_FOUND") {
           unrecorded(entry);
           options.store.deleteComputerAgentCloudOutbox(entry.id);
           continue;
         }
         if (verdict === "refused") {
-          // Not this account's, or a record the cloud will never take: sending it again gets the same answer.
           console.warn("[computer-agent-cloud-records] dropping a record the cloud refused for good", entry.kind, entry.threadId, errorMessage(error));
           rejectStart(entry, "COMPUTER_AGENT_START_REJECTED", false, errorMessage(error));
           unrecorded(entry);

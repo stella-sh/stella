@@ -542,10 +542,6 @@ export const withStellaModelCatalogMetadata = (args: {
   backendUrl?: string | null;
   stellaDataDir?: string;
   reasoningEffort?: string;
-  /**
-   * False when only warming: a relayed model missing from the bundled and saved catalogs is then
-   * left for the turn that needs it, so nothing asks the model-list service at launch.
-   */
   fetchUnknownModel?: boolean;
 }): Promise<ResolvedLlmRoute> =>
   runCatalogEffect(

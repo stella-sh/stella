@@ -73,28 +73,18 @@ const CLAIM_RESPONSE_TIMEOUT_MS = DISPATCH_OFFER_WINDOW_MS + 1_000;
 const COMPLETE_ACK_TIMEOUT_MS = 10_000;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const MIN_TOKEN_REFRESH_DELAY_MS = 30_000;
-/** How long a sign-in refresh sent on the open presence connection may go unconfirmed before redialing instead. */
 const REAUTH_ACK_TIMEOUT_MS = 15_000;
 const HTTP_TIMEOUT_MS = 15_000;
 const CANCELLATION_RPC_TIMEOUT_MS = 60_000;
 const AGENT_RUN_RETRY_WINDOW_MS = 10 * 60_000;
 const AGENT_RUN_RETRY_MS = 3_000;
 const AGENT_RUN_RETRY_MAX_MS = 60_000;
-/**
- * A chat's storage failing again on the run after it reopened (`desktop-chats` reopens a failed one, and replay heals
- * what it can) is not a runtime that is away and coming back: the same stored state fails the same way on every try.
- */
 const STORAGE_FAILURE = /Session failed after a storage error/;
 const STORAGE_FAILURES_BEFORE_ENDING = 2;
 export const AGENT_RUN_INTERRUPTED_ERROR_CODE = "LOCAL_RUN_INTERRUPTED";
 const DISPATCH_WATCH_POLL_MS = 750;
-// While the gate pushes every change to a dispatch this device placed, a watch
-// only re-reads it this often (in case a frame was lost) and once after each
-// reconnect; without pushes it polls every DISPATCH_WATCH_POLL_MS.
 const DISPATCH_WATCH_PUSHED_POLL_MS = 30_000;
-/** Failed reads back off from DISPATCH_WATCH_POLL_MS up to this. */
 const DISPATCH_WATCH_MAX_BACKOFF_MS = 60_000;
-/** A watch still open this long is given up on: no dispatch runs that long. */
 const DISPATCH_WATCH_MAX_AGE_MS = 24 * 3_600_000;
 const UNWATCHED_DISPATCHES_KEPT = 32;
 const DEVICE_PRESENCE_SILENCE_MS = 3 * DEVICE_PRESENCE_PING_INTERVAL_MS + 2_000;
@@ -135,14 +125,12 @@ const remoteEnded = (
     : fallback;
 
 export type ExecutionPlacementRunResult = {
-  /** `returned`: nothing ran here; the chat goes back to the computer it was sent to (see `returnable`). */
   status: "ok" | "error" | "canceled" | "returned";
   stopped?: boolean;
   interrupted?: boolean;
   finalText?: string;
   error?: string;
   waitingFor?: string;
-  /** A finished task's run that added nothing: it stays finished, with no report. */
   finished?: true;
 };
 
@@ -183,7 +171,6 @@ type PlacementBridgeOptions = {
     dispatch: DispatchSummary;
     payload: Record<string, unknown>;
     ownerGeneration: string;
-    /** The owner gate takes a chat back unstarted (`connected.returns`), so a refused takeover may return `returned`. */
     returnable: boolean;
   }) => Promise<ExecutionPlacementRunResult>;
   cancelExecution: (args: {
@@ -215,11 +202,9 @@ type PlacementBridgeOptions = {
     requestedAt: number;
     requesterLabel?: string;
   }) => void;
-  /** Called each time the owner's store has this device's row. */
   onRegistered?: () => void;
   serveDeviceRequest?: ServeDeviceRequest;
   log?: (level: "warn" | "error", message: string, error?: unknown) => void;
-  /** Lifecycle events of the presence connection, for the process log (dialed, connected, closed and why). */
   event?: (name: string, data: Record<string, unknown>) => void;
   now?: () => number;
   leaseRenewalGraceMs?: number;
@@ -396,9 +381,7 @@ export class ExecutionPlacementBridge {
   private lifecycleEpoch = 0;
   private socket: ExecutionPlacementSocket | null = null;
   private socketProven = false;
-  /** When the current socket was proven with `dispatchUpdates`; null without them. */
   private dispatchUpdatesAt: number | null = null;
-  /** Latest status heard for dispatches nobody watches yet, replayed when a watch starts. */
   private readonly unwatchedDispatches = new Map<string, DispatchSummary>();
   private pendingConsent: boolean | null = null;
   private socketPingTimer: HostTimerHandle | null = null;
@@ -406,11 +389,8 @@ export class ExecutionPlacementBridge {
   private socketHeardAt = 0;
   private socketDialedAt = 0;
   private socketTokenTimer: HostTimerHandle | null = null;
-  /** The gate takes a fresh sign-in on the open connection (`connected.reauth`), so a refresh never hangs up. */
   private socketReauth = false;
-  /** The gate takes a `restarting` frame on this connection (`connected.restartNotice`). */
   private socketRestartNotice = false;
-  /** The owner gate last said it takes chats back (`connected.returns`); kept across reconnects. */
   private gateTakesReturns = false;
   private restartNoticeSent = false;
   private pendingReauth: { socket: ExecutionPlacementSocket; token: string } | null = null;
@@ -640,7 +620,6 @@ export class ExecutionPlacementBridge {
     return dispatch;
   }
 
-  /** `known` is the dispatch as last seen, the base of the failed status sent when the gate no longer has it. */
   watchDispatch(
     dispatchId: string,
     onStatus: (dispatch: DispatchSummary) => void,
@@ -679,7 +658,6 @@ export class ExecutionPlacementBridge {
       if (!active) return;
       const now = this.steady();
       if (now - startedAt > DISPATCH_WATCH_MAX_AGE_MS) {
-        // Polling ends; the watch itself stays, so a pushed status still reaches the caller.
         this.log("warn", `Stopped polling dispatch ${dispatchId}: it has not ended after ${Math.round(DISPATCH_WATCH_MAX_AGE_MS / 3_600_000)} hours.`);
         return;
       }
@@ -701,8 +679,6 @@ export class ExecutionPlacementBridge {
             else schedule();
             return;
           }
-          // The gate has no such dispatch for this account (purged, or never committed): asking again gets the same
-          // answer, so end the watch and hand the caller the failed shape it already handles.
           const base = last ?? known;
           if (base && active) {
             onStatus({
@@ -715,7 +691,6 @@ export class ExecutionPlacementBridge {
           handle.unsubscribe();
         },
         (error: unknown) => {
-          // A refusal (a sign-in being refreshed, say) waits as long as any failure, up to a minute; the watch stays.
           if (error instanceof PlacementRouteError && !error.retryable && failures === 0) {
             this.log("warn", `Dispatch ${dispatchId} status refused (${error.status} ${error.code}); asking again later.`);
           }
@@ -1004,7 +979,6 @@ export class ExecutionPlacementBridge {
     });
   }
 
-  /** The older way to refresh the connection's sign-in: hang up and reconnect with a fresh ticket. */
   private redialForToken(socket: ExecutionPlacementSocket) {
     this.clearPendingReauth();
     if (this.socket !== socket) return;
@@ -1308,7 +1282,6 @@ export class ExecutionPlacementBridge {
     });
   }
 
-  /** A chat handed back is settled once this device no longer runs it: offered again, taken elsewhere, or ended. */
   private handedBack(dispatch: DispatchSummary): boolean {
     return (
       isTerminalState(dispatch.state) ||
@@ -1493,8 +1466,6 @@ export class ExecutionPlacementBridge {
     );
   }
 
-  /** `restarting`: Stella here is restarting (an update) and comes straight back; the backend keeps this computer
-   * as updating instead of counting it gone. */
   async stop(options: { restarting?: boolean } = {}): Promise<void> {
     if (this.stopTask) return await this.stopTask;
     const task = this.stopAndQuiesce(options.restarting === true);
@@ -1507,10 +1478,6 @@ export class ExecutionPlacementBridge {
     }
   }
 
-  /**
-   * Tells the backend at once that Stella here is restarting for an update, before any slow shutdown work, so this
-   * computer reads as updating however the connection then ends (a clean 4010 close or the process exiting mid-stop).
-   */
   noteRestarting(): void {
     if (this.restartNoticeSent || !this.socketProven || !this.socketRestartNotice) return;
     this.restartNoticeSent = this.send({ type: "restarting" });
@@ -2416,7 +2383,6 @@ export class ExecutionPlacementBridge {
             error: `It was interrupted on this computer: Stella's runtime here stopped (an update, restart or crash) and didn't come back within ${Math.round(AGENT_RUN_RETRY_WINDOW_MS / 60_000)} minutes to carry it on (last error: ${error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300)}). It keeps its context: send it a message to carry on where it was.`,
           };
         }
-        // A storage failure retries at once: the chat reopens on the next use, and that reopen is the repair.
         const wait = storageFailures > 0
           ? 0
           : Math.min(backoff(attempt, AGENT_RUN_RETRY_MS, AGENT_RUN_RETRY_MAX_MS), AGENT_RUN_RETRY_WINDOW_MS - elapsed);
@@ -2479,7 +2445,6 @@ export class ExecutionPlacementBridge {
     const returning = outcome === "returned";
     if (returning && !this.gateTakesReturns) {
       if (!this.socketProven) throw new Error("The presence socket is not connected.");
-      // An owner gate that no longer takes chats back: it ends here unstarted, so whoever placed it answers it.
       this.inbox.markTerminalPending(row.dispatchId, {
         outcome: "failed",
         errorCode: "LOCAL_TAKEOVER_REFUSED",

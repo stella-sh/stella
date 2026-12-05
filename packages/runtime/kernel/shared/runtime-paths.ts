@@ -75,15 +75,6 @@ export function resolveBundledRuntimeFile(relativeToRuntimeRoot: string): string
   return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]!;
 }
 
-/**
- * The entry to spawn a runtime worker with. A source checkout runs the AOT
- * build of its worker when one matches the tree exactly (see
- * `runtime-aot.ts`): `executable` is then the program to start, and `path`
- * stays the source entry the worker runs as. Else it runs the bytecode build
- * when one matches (`runtime-bytecode.ts`), else the TypeScript source.
- * `aot` and `bytecode` say which and why, so the caller can ask for a build.
- * Other layouts resolve as `resolveBundledRuntimeFile("worker/entry.js")`.
- */
 export function resolveRuntimeWorkerEntry(options?: {
   bunBinaryPath?: string;
 }): {
@@ -111,9 +102,6 @@ export function resolveRuntimeWorkerEntry(options?: {
       ? checkRuntimeBytecode(root, options?.bunBinaryPath, sourceStamp())
       : checkRuntimeBytecode(root, options?.bunBinaryPath, "");
   if (bytecode.usable) return { path: bytecode.loaderPath, aot, bytecode };
-  // A first install opens from an app bundle, without the packages the
-  // source needs: its build of the worker is complete JavaScript, which any
-  // Bun runs (re-parsing it when the bytecode is not its own).
   if (
     !["disabled", "missing", "files"].includes(bytecode.reason) &&
     !existsSync(path.join(root, "node_modules"))

@@ -226,7 +226,6 @@ export type BackgroundExitTarget = {
 
 export type AgentHistoryQuery = (request: {
   conversationId: string;
-  /** The asking agent; none for the chat's Stella. */
   threadId?: string;
   args: Record<string, unknown>;
 }) => Promise<unknown>;
@@ -236,7 +235,6 @@ export type PiReportDelivery = (report: {
   requestId: string;
   text: string;
   agentReport?: import("@stella/contracts/agent-wake-prompt").AgentReportEnvelope;
-  /** Resolve only once the input is in Stella's transcript, for a sender that keeps it until then. */
   untilPlaced?: true;
 }) => Promise<void>;
 
@@ -304,7 +302,6 @@ export type RunnerPublicApi = {
   stop: () => Promise<void>;
   waitUntilInitialized: () => Promise<void>;
   getStellaSiteAuth: () => { baseUrl: string; authToken: string } | null;
-  /** Signed out: the Stella backend a trial of Stella's model comes from. */
   getStellaTrialSite: () => { baseUrl: string } | null;
   pushedDevices: () => import("@stella/contracts/turn-plane/placement").DeviceDestination[] | undefined;
   loadExecutionContext: () => Promise<
@@ -312,12 +309,10 @@ export type RunnerPublicApi = {
   >;
   killAllShells: () => Promise<void>;
   runningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
-  /** Background commands and code jobs that ended without their task being told yet. */
   untoldTaskExits: () => Promise<import("../tools/shell.js").ShellExitSnapshot[]>;
   onTaskShellsChanged: (listener: (() => void) | undefined) => void;
   piTools: import("./pi-tools.js").RunnerPiTools;
   agentHealthCheck: () => AgentHealth;
-  /** Applies a live edit to built-in tools in place, or says why the worker must restart. */
   hotSwapTools: (
     changedPaths: readonly string[],
   ) => Promise<
@@ -370,11 +365,9 @@ export type RunnerPublicApi = {
       conversationId: string,
       threadIds?: string[],
     ) => Promise<AgentThreadCalls["agentThreads.directory"]["result"]>;
-    /** A thread's log in Stella's cloud, as last synced, answering a history query. */
     history: (
       args: import("@stella/contracts/backend/agent-logs").AgentLogCalls["agentLogs.history"]["args"],
     ) => Promise<import("@stella/contracts/backend/agent-logs").AgentLogCalls["agentLogs.history"]["result"]>;
-    /** A chat's journal in Stella's cloud answering a history query, as the model sees it. */
     sessionHistory: (conversationId: string, query: Record<string, unknown>) => Promise<unknown>;
     message: (
       args: Omit<AgentThreadCalls["agentThreads.message"]["args"], "ownerGeneration">,

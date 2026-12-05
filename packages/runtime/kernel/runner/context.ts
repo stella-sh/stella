@@ -65,7 +65,6 @@ import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
 const AGENT_MESSAGE_TIMEOUT_MS = 15_000;
 const AGENT_SPAWN_TIMEOUT_MS = 30_000;
 
-/** An unanswered request may still have been carried out, which callers must tell from one never sent. */
 const cloudTimeout = (message: string) => new BackendRequestError({ code: "UNAVAILABLE", message, retryable: true, reason: "timeout" });
 
 export const createRunnerContext = ({

@@ -53,7 +53,6 @@ const LIST_TIMEOUT_MS = 4_000;
 const EMPTY_LEDGER_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 const ownerName = (owner: string) => owner.replace(/[^A-Za-z0-9_.-]/g, "_");
-/** The value `STELLA_TASK_PROCESS_OWNER` holds for a task. */
 export const taskProcessOwnerName = ownerName;
 
 export const taskProcessLedgerDir = (stellaDataDir: string, owner: string) =>
@@ -513,10 +512,6 @@ export const endTaskProcesses = async (args: { owner: string; stellaDataDir?: st
  */
 const isConsoleHost = (row: ProcessRow) => row.name === "conhost.exe";
 
-/**
- * Whether `pid` still has a live child process (a command an engine CLI runs in the background, a monitor, a server it
- * started). Null when the process list can't be read.
- */
 export const hasChildProcesses = async (pid: number): Promise<boolean | null> => {
   try {
     const rows = process.platform === "win32" ? await listWindows() : await listPosix();
@@ -595,10 +590,6 @@ const ownerEnvironments = (rows: readonly ProcessRow[]): Map<number, string> => 
   return owners;
 };
 
-/**
- * What is still running for each task that recorded processes in this Stella's data (the same processes stopping that
- * task would end), read in one pass. Empty on Windows, which records no groups.
- */
 export const leftoverTaskProcesses = async (stellaDataDir: string): Promise<Map<string, LeftoverTaskProcess[]>> => {
   const found = new Map<string, LeftoverTaskProcess[]>();
   if (process.platform === "win32") return found;

@@ -128,7 +128,6 @@ export class RemoteRuntimeHost {
   private connectEpoch = 0;
   private pendingAttachSocket: Socket | null = null;
   private stopShutdownMode: { quit: boolean } | null = null;
-  /** The app stopping the runtime is relaunching (an update) and comes straight back: the worker tells the backend. */
   private stopComingBack = false;
 
   private shutdownParams(quit: boolean): Record<string, unknown> {
@@ -167,20 +166,15 @@ export class RemoteRuntimeHost {
       shutdownRuntime?: boolean;
       quit?: boolean;
       relaunching?: boolean;
-      /** With `quit`: Stella is relaunching (an update) and starts a new runtime in moments. */
       comingBack?: boolean;
       exitTimeoutMs?: number;
     } = {},
   ): Promise<void> {
     this.stopComingBack = options.comingBack === true;
-    // Enforce one absolute deadline across pending attach, shutdown RPC, fallback kill and exit wait.
     const totalBudgetMs = Math.max(0, options.exitTimeoutMs ?? RUNTIME_EXIT_TIMEOUT_MS);
     const deadline = performance.now() + totalBudgetMs;
     const remainingMs = () => Math.max(0, deadline - performance.now());
 
-    // Block new outbound calls and reconnects immediately, while keeping `this.started` true until
-    // the worker has received `SHUTDOWN` or `RELAUNCHING` so any host-handler RPC already in flight
-    // on the wire is served instead of failing with `runtime-attachment-stale`.
     this.stopping = true;
     this.stopped = true;
     this.connectEpoch += 1;
@@ -293,10 +287,6 @@ export class RemoteRuntimeHost {
     }
   }
 
-  /**
-   * Restarts the runtime worker as an app quit ends it (its work sealed, resumed by the next worker), whatever its
-   * code, and stays attached: the connection drops and comes back on a new worker. False with no worker connected.
-   */
   async restartRuntimeWorker(): Promise<boolean> {
     if (this.stopped || this.stopping) return false;
     return await this.requestRuntimeShutdown(false, RESTART_SHUTDOWN_RPC_TIMEOUT_MS);
@@ -364,8 +354,6 @@ export class RemoteRuntimeHost {
       try {
         return await this.connectOnce();
       } catch (error) {
-        // The worker's AOT build failed to start and is marked failed: the
-        // entry resolves again without it, so try once more straight away.
         if (!retriedWithoutAot && isQuarantinedAotStart(error)) {
           retriedWithoutAot = true;
           attempt -= 1;
@@ -550,16 +538,10 @@ export class RemoteRuntimeHost {
     );
   }
 
-  /**
-   * AOT build of the worker when it matches the tree, else its bytecode
-   * build, else source; a spawn that could not use the AOT build asks for
-   * one (or for a bytecode build where AOT cannot be built).
-   */
   private resolveWorkerEntry(): { workerEntryPath: string; workerExecutable?: { path: string; stamp: string } } {
     if (this.options.workerEntryPath) return { workerEntryPath: this.options.workerEntryPath };
     const bunBinaryPath = this.bunBinaryPath() ?? resolveBunBinaryPath();
     const entry = resolveRuntimeWorkerEntry({ bunBinaryPath });
-    // An AOT build that is turned off or failed to start leaves the bytecode build to judge.
     const aotReason =
       entry.aot && !entry.aot.usable && !["disabled", "failed"].includes(entry.aot.reason)
         ? entry.aot.reason

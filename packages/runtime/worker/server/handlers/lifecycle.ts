@@ -12,8 +12,6 @@ import type { WorkerInitializationState } from "../types.js";
 export const lifecycleHandlers: WorkerRpcHandlers = {
   [METHOD_NAMES.INTERNAL_WORKER_INITIALIZE]: async (params, ctx) => {
     const timeline = new BootTimeline();
-    // Subscribe to the model catalog off the critical initialize path;
-    // sessions.ts awaits it before the runner loads, and listModels awaits it on demand.
     void ctx.modelCatalog.ensureSubscription().catch(() => undefined);
     return await ctx.sessions.initialize(params as WorkerInitializationState, {
       timeline,

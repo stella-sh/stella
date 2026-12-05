@@ -28,11 +28,6 @@ const isSearchResult = (value: unknown): value is WebSearchResult =>
   typeof (value as WebSearchResult).text === "string" &&
   Array.isArray((value as WebSearchResult).results);
 
-/**
- * Web search on a signed-out computer: the Stella backend runs it on this
- * device's trial allowance, which the device proves with its key. A proof
- * refused for the clock is sent once more on the server's time.
- */
 export const trialWebSearch = async (args: {
   backendUrl: string;
   signer: DeviceSigner;

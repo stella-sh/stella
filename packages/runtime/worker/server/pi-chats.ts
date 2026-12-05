@@ -284,7 +284,6 @@ const deviceAgentThreadsFor = (
 const HANDOFF_COMMAND_MAX_CHARS = 300;
 const handoffAtTokens = parseHandoffTokens(process.env.STELLA_HANDOFF_AT_TOKENS);
 
-/** The cloud record of how a task's attempt ended. */
 const computerAgentEnd = (record: AgentRecord) => {
   switch (record.kind) {
     case "waiting":
@@ -294,8 +293,6 @@ const computerAgentEnd = (record: AgentRecord) => {
         ...(record.wakers ? { wakers: record.wakers.map((waker) => waker.slice(0, 300)) } : {}),
         ...(record.text.trim() ? { result: record.text.slice(0, AGENT_REPORT_MAX_CHARS) } : {}),
       };
-    // The task had already finished, and this attempt adds nothing (no report, no wait). A backend from before this
-    // refuses `finished`, so the end is retried until it is live rather than filed as a report.
     case "finished":
       return { status: "completed" as const, finished: true as const };
     case "ended":
@@ -319,7 +316,6 @@ const computerAgentEnd = (record: AgentRecord) => {
   }
 };
 
-/** This device's cloud owner generation; `patient` looks it up again (backing off) until its cloud sign-in is ready. */
 const ownerGenerationOf = async (runner: RunnerPublicApi, patient: boolean): Promise<string> => {
   for (let tries = 0; ; tries += 1) {
     try {
@@ -349,22 +345,18 @@ export const closePiChats = async (session: OpenSession): Promise<void> => {
 const pausedShellsFile = (session: OpenSession) =>
   path.join(session.config.get().stellaDataDirPath, "agent", "stopped-shells.json");
 
-/** Where a worker from before per-worker ledgers recorded its commands: one file for every worker. */
 const legacyTaskShellsFile = (session: OpenSession) =>
   path.join(session.config.get().stellaDataDirPath, "agent", "task-shells.json");
-/** Each worker's own record of its running task commands, so runtimes sharing a data folder never touch another's. */
 const taskShellsDir = (session: OpenSession) =>
   path.join(session.config.get().stellaDataDirPath, "agent", "task-shells");
 const SHELLS_WORKER = `${process.pid}:${Date.now()}`;
 const ownTaskShellsFile = (session: OpenSession) =>
   path.join(taskShellsDir(session), `${SHELLS_WORKER.replace(":", "-")}.json`);
-/** This worker's process start identity, so another runtime can tell it is still alive (`shellsOwner`). */
 let shellsWorkerIdentity: string | null | undefined;
 const SHELLS_WORKER_IDENTITY = () => (shellsWorkerIdentity ??= readProcessIdentity(process.pid));
 
 type ShellsLedger = { worker?: string; workerIdentity?: string | null; at?: number; shells?: unknown[]; ended?: unknown[] };
 
-/** A background command or code job that ended before its task was told; a restart still reports how it ended. */
 type EndedUntold = { sessionId: string; command: string; cwd: string; exitCode: number | null; startedAt: number; completedAt: number; output: string; agentId: string };
 const ENDED_OUTPUT_CHARS = 1_500;
 const endedUntold = async (runner: Pick<RunnerPublicApi, "untoldTaskExits">): Promise<EndedUntold[]> =>
@@ -381,19 +373,11 @@ const endedUntold = async (runner: Pick<RunnerPublicApi, "untoldTaskExits">): Pr
       agentId: exit.owner!.agentId!,
     }));
 
-/** What a runtime worker's command line looks like: the bundled worker binary or the worker entry run by Bun. */
 const RUNTIME_WORKER_COMMAND = /runtime-aot[\\/]worker-|runtime[\\/]worker[\\/]entry\.ts/;
 
-/**
- * Who a commands ledger belongs to. `dead`: its worker is gone (a crash), so its commands are this worker's to end and
- * tell their tasks of. `live`: another runtime sharing this data folder still runs them. `unknown`: its pid is alive but
- * can't be proven to be that worker or someone else (Windows has no start identity; a ledger from before identities
- * were recorded): nothing is ended, removed or announced, as the commands may still report to a live worker.
- */
 const shellsOwner = (ledger: ShellsLedger): "self" | "live" | "unknown" | "dead" => {
   if (ledger.worker === SHELLS_WORKER) return "self";
   const pid = Number(ledger.worker?.split(":")[0]);
-  // No owner can be running: a ledger with no worker, or one of an earlier worker whose pid this worker now has.
   if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid || !pidIsAlive(pid)) return "dead";
   const identity = ledger.workerIdentity ? readProcessIdentity(pid) : null;
   if (ledger.workerIdentity && identity) return identity === ledger.workerIdentity ? "live" : "dead";
@@ -445,10 +429,6 @@ const endCrashedShells = async (shells: readonly CrashedShell[]): Promise<Set<st
   return left;
 };
 
-/**
- * Add stopped commands to the list their tasks are told of at the next resume, keeping what is listed already (another
- * runtime's, or an earlier stop's not told yet) and its earliest stop time.
- */
 const addPausedShells = (
   session: OpenSession,
   stoppedAt: number,
@@ -523,7 +503,6 @@ export const trackTaskShells = (
     try {
       if (crashed.length > 0) crashEndings.set(session, endCrashedShells(crashed));
       addPausedShells(session, crashedAt ?? Date.now(), crashed, endedBeforeCrash);
-      // Only now, with what they held recorded for the next resume, do the crashed runtimes' ledgers go.
       for (const file of consumed) rmSync(file, { force: true });
     } catch (error) {
       console.warn("[pi-chat] recording the commands a crash stopped failed", error);
@@ -562,7 +541,6 @@ export const trackTaskShells = (
       console.warn("[pi-chat] recording task commands failed", error);
     }
   };
-  // One write at a time, in order, so an older snapshot never lands over a newer one.
   runner.onTaskShellsChanged(() => {
     writing = writing.then(record, record);
   });
@@ -576,7 +554,6 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
     const runner = session.runnerCell.get();
     const shells = runner?.runningTaskShells() ?? [];
     addPausedShells(session, Date.now(), shells, runner ? await endedUntold(runner) : []);
-    // Only this worker's own record: another runtime on this data folder keeps its own.
     rmSync(ownTaskShellsFile(session), { force: true });
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
@@ -590,11 +567,6 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   await closing;
 };
 
-/**
- * The shutdown `quitPiChats` began was abandoned (an app attached again, or work keeps the worker up):
- * the session records its commands again and Claude Code turns retry failures instead of holding for
- * a restart that is no longer coming.
- */
 export const cancelPiChatsQuit = (session: OpenSession): void => {
   quittingSessions.delete(session);
   clearClaudeCodeQuitting();
@@ -651,7 +623,6 @@ const computerCleanupAfter = (
   agent: { conversationId: string; description: string },
 ): Promise<void> => noteTaskStarted(cleanupHost(session, hostBus, agent.conversationId), agent);
 
-/** The upkeep choice changed on this computer: start or let go of a cleanup held for it. */
 export const resumeComputerCleanup = async (session: OpenSession, hostBus: HostBus.Interface): Promise<void> => {
   const conversationId = heldCleanupConversation(session.config.get().stellaDataDirPath);
   if (conversationId) await resumeHeldCleanup(cleanupHost(session, hostBus, conversationId));
@@ -881,7 +852,6 @@ export const piChatsFor = (
         void runner.piTools
           .releaseAgentComputerUse(threadId)
           .catch((error) => console.warn("[pi-chat] stopping the agent's computer-use helper failed", error));
-        // A finished task isn't woken by what it left running (that keeps running); a later turn still hears how it ended.
         if (finished && !interrupted) {
           runner.backgroundExits.disarm({ conversationId, agentId: threadId });
           return;
@@ -931,7 +901,6 @@ export const piChatsFor = (
           await runner.computerAgents.complete({
             agentId: record.threadId,
             attemptGeneration: record.attempt,
-            // A finished end can be settled as a chat opens, before this device's cloud sign-in is ready.
             ownerGeneration: await ownerGenerationOf(runner, record.kind === "finished"),
             ...computerAgentEnd(record),
           });
@@ -1008,7 +977,6 @@ export const resumePiChats = async (
 const RESTART_NOTE_WAIT_MS = 60_000;
 
 const STELLA_UPDATES_CHECK_MS = 15_000;
-/** Asked again this often while an update is news, for conversations whose turns moved elsewhere since. */
 const STELLA_UPDATES_RECHECK_MS = 5 * 60_000;
 const stellaUpdateWatches = new WeakMap<OpenSession, { cancel(): void }>();
 
@@ -1017,11 +985,6 @@ const stopStellaUpdateWatch = (session: OpenSession) => {
   stellaUpdateWatches.delete(session);
 };
 
-/**
- * Stella's updates on this computer (recorded by the host in `<data>/state/stella-updates.json`) reach the account's
- * conversations whose turns run elsewhere as a hidden note: checked at start and whenever the record changes. Those
- * whose turns run here get theirs with their next input, signed in or not.
- */
 export const watchStellaUpdates = (session: OpenSession, hostBus: HostBus.Interface): void => {
   if (stellaUpdateWatches.has(session)) return;
   const file = path.join(session.config.get().stellaDataDirPath, "state", STELLA_UPDATES_FILE);
@@ -1086,7 +1049,6 @@ const tellTasksOfStoppedShells = async (
   const byAgent = new Map<string, NonNullable<typeof saved.shells>>();
   for (const shell of saved.shells ?? []) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
   const endedByAgent = new Map<string, EndedUntold[]>();
-  // A command the quit itself ended is listed as stopped, not as finished.
   const stopped = new Set((saved.shells ?? []).map((shell) => shell.sessionId));
   for (const exit of saved.ended ?? []) {
     if (stopped.has(exit.sessionId)) continue;
@@ -1126,12 +1088,10 @@ const tellTasksOfStoppedShells = async (
         for (const exit of ended) told.add(exit.sessionId);
       },
       (error: unknown) => {
-        // Kept for the next resume (the same delivery id, so a task is told once), whoever runs it.
         console.warn("[pi-chat] telling a task of its stopped commands failed", error);
       },
     );
   }
-  // Drop only what reached its task, re-reading the record so anything added meanwhile stays.
   try {
     const now = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as typeof saved) : {};
     const left = {
@@ -1181,7 +1141,6 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
   return found;
 };
 
-/** Whether the task started something that can wake it (a background command, monitor or schedule) at or after `since`. */
 const taskStartedWakeSince = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, since: number): Promise<boolean> => {
   const runner = session.runnerCell.get();
   if (runner?.runningTaskShells().some((shell) => shell.agentId === threadId && shell.startedAt >= since)) return true;
@@ -1332,7 +1291,6 @@ export const reconcileComputerAgents = (
   return run;
 };
 
-/** A turn sent from elsewhere (placed through the cloud, or from a paired device) as this computer's prompt. */
 const placedContent = async (
   session: OpenSession,
   run: {
@@ -1389,13 +1347,8 @@ const placedContent = async (
   return content;
 };
 
-/**
- * Paired devices' messages being taken now, per session, by chat and message id, and those a device
- * withdrew while this runtime ran: an offer still being taken checks it last, right before submitting.
- */
 type DeviceTurns = { admitting: Map<string, Promise<unknown>>; withdrawn: Set<string> };
 const deviceTurnsBySession = new WeakMap<OpenSession, DeviceTurns>();
-/** How many withdrawn ids are remembered: a withdrawal races an offer within moments, not days. */
 const DEVICE_TURN_MEMORY = 2_000;
 
 const deviceTurnsOf = (session: OpenSession): DeviceTurns => {
@@ -1417,7 +1370,6 @@ const rememberDeviceTurn = (set: Set<string>, key: string): void => {
 
 const WITHDRAWN_TURN = "This message was withdrawn on the device that sent it.";
 
-/** A paired device's message into one of this computer's own chats: it runs here, as a cloud-placed one does. */
 export const piJournalTurn = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
@@ -1427,8 +1379,6 @@ export const piJournalTurn = async (
   if (!CLIENT_MSG_ID_PATTERN.test(turn.clientMsgId)) throw new Error("Bad message id.");
   const turns = deviceTurnsOf(session);
   const key = deviceTurnKey(turn.conversationId, turn.clientMsgId);
-  // One admission of a message at a time: an offer that comes again while the first is still being
-  // taken waits for it, then finds it taken, rather than both checking before either submits.
   const earlier = turns.admitting.get(key);
   const admission = (async () => {
     await earlier?.catch(() => undefined);
@@ -1444,7 +1394,6 @@ export const piJournalTurn = async (
       ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
       ...(turn.context ? { context: turn.context } : {}),
     });
-    // Checked last, right before it's taken: a withdrawal that came in meanwhile wins.
     if (turns.withdrawn.has(key)) throw new Error(WITHDRAWN_TURN);
     const submitted = await chats.submit(turn.conversationId, turn.clientMsgId, content, {
       ...(turn.locale ? { locale: turn.locale } : {}),
@@ -1461,11 +1410,6 @@ export const piJournalTurn = async (
   }
 };
 
-/**
- * A paired device stopped a message it offered without hearing back. Once any offer of it still being
- * taken settles, the chat's own record of that message answers, and acts on exactly it: never taken
- * (and now never will be), withdrawn from the queue, its turn stopped, or that turn had already ended.
- */
 export const piJournalWithdraw = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
@@ -1599,9 +1543,6 @@ export const piChatRequest = async (
     return await localJournalRequest(session, hostBus, chats, request);
   }
   if (request.op !== "submit" || !request.send) return await chats.request(request);
-  // A paired computer's chat (`local_p2p-…`) is only ever that computer's: one its device can no
-  // longer reach (forgotten, say) must not start running here under its id instead.
-  // Loaded here rather than at boot: the device link's contracts stay off the runtime's start path.
   const { isRemoteConversationId } = await loadP2pContracts();
   if (isRemoteConversationId(request.conversationId)) {
     throw new Error("That chat is on another computer; it can't run on this one.");

@@ -116,7 +116,7 @@ export type CliBridgeHandlers = {
     | { ok: true; granted: boolean; alreadyGranted: boolean }
     | { ok: false; reason: string };
   /**
-   * Forwarded to the Electron host so the desktop_automation daemon is
+   * Forwarded to the desktop host so the desktop_automation daemon is
    * spawned by the live app process (single "Stella" TCC identity) instead
    * of the detached worker's process tree.
    */

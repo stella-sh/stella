@@ -251,7 +251,6 @@ const resolveProgramState = (
     };
   }
 
-  // Cold path: check scripts/ first (avoids stating program.ts on skills without scripts/).
   const scriptsStat = statDirSync(location.scriptsDir);
   if (scriptsStat !== null) {
     if (statFileSync(location.programPath) !== null) {
@@ -325,7 +324,6 @@ const refreshHomeCatalog = async (
   const work = (async (): Promise<HomeCatalogCache> => {
     const rootResult = statRootDirSync(cache.skillsRoot);
     if (rootResult.kind === "error") {
-      // Transient stat error: preserve prior cached entries and leave rootStamp uncommitted so next call retries.
       return cache;
     }
     if (rootResult.kind === "missing") {
@@ -361,7 +359,6 @@ const refreshHomeCatalog = async (
         cache.rootStamp = toStamp(rootStat);
         structureChanged = true;
       }
-      // On transient readdir error (listed.kind === "error"), do NOT commit rootStamp or wipe prior entries.
     }
 
     const toReload: Array<{

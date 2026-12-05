@@ -118,7 +118,6 @@ const transportFor = (session: OpenSession, runtime: ReturnType<typeof createAnt
       ...(ref.threadId ? { agentId: ref.threadId } : {}),
     });
   return {
-    // A side run (handoff notes) resumes a copy of the conversation's CLI session in a home of its own.
     forks: true,
     prepareFork: (ref, sessionId) => runtime.fork(ref.sessionKey, sessionId),
     resume: async (ref, { held }) => {

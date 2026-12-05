@@ -27,10 +27,6 @@ export interface ParsedBase64DataUrl {
   base64Length: number;
 }
 
-/**
- * Parses `data:<mime>;base64,<payload>` in O(1) by scanning only the short header
- * before the first comma, avoiding multi-megabyte regex captures/copies.
- */
 export const parseBase64DataUrl = (url: string): ParsedBase64DataUrl | null => {
   if (url.length < 15) return null;
   const c0 = url.charCodeAt(0);
@@ -210,10 +206,6 @@ const fastValidateCleanBase64Image = (
 ): SupportedImageMediaType | null => {
   const len = clean.length;
   if (len < 16 || (len & 3) !== 0) return null;
-  // Confirm every character before trailing '=' padding (at most 2 chars at the
-  // very end) is strictly in the base64 alphabet using the engine's native regex
-  // scan (0 allocation). Any mid-stream '=' padding, whitespace, or non-alphabet
-  // character bails out to exact full decode.
   if (!CLEAN_BASE64_RE.test(clean)) return null;
   const head = Buffer.from(clean.slice(0, 16), "base64");
   const detected = detectImageMediaType(head);

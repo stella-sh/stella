@@ -8,8 +8,6 @@ import path from "node:path";
 const HERE = import.meta.dirname;
 const REPO = path.resolve(HERE, "..", "..", "..", "..");
 const SOURCE_ENTRY = path.join(REPO, "packages", "runtime", "worker", "entry.ts");
-// The bytecode build's fixed loader (build with
-// `bun packages/runtime/scripts/build-worker-bytecode.mjs`).
 const BUNDLE_ENTRY = path.join(
   REPO,
   "packages",
@@ -1376,7 +1374,6 @@ const cmdBundle = async () => {
       "runtime/worker/entry": "packages/runtime/worker/entry.ts",
       "runtime/extensions/stella-runtime/index": "packages/runtime/extensions/stella-runtime/index.ts",
     },
-    // The view prop check (TypeScript) loads from the app's files, as build-worker-bytecode makes it.
     external: ["electron", "bun:*", "undici", "@silvia-odwyer/photon-node", "@stella/views/typecheck"],
     format: "esm",
     splitting: true,

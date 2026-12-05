@@ -1,15 +1,3 @@
-/**
- * Moves an already-running process into a new transient scope of the user's
- * systemd manager, talking to the manager directly over its private socket
- * (`$XDG_RUNTIME_DIR/systemd/private`, the one `systemctl --user` uses): no
- * bus broker, no helper process, one persistent connection.
- *
- * Only the few D-Bus pieces that needs are implemented: EXTERNAL auth,
- * little-endian method calls with string / uint64 / uint32-array values, and
- * reading replies. Nothing here ever blocks a caller: every call resolves to
- * `false` on any failure, timeout or closed connection.
- */
-
 import net from "node:net";
 import path from "node:path";
 import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
@@ -19,10 +7,6 @@ const RECONNECT_BACKOFF_MS = 30_000;
 
 const MANAGER_PATH = "/org/freedesktop/systemd1";
 const MANAGER_INTERFACE = "org.freedesktop.systemd1.Manager";
-
-// ---------------------------------------------------------------------------
-// Marshalling
-// ---------------------------------------------------------------------------
 
 export type ScopeProperty =
   | { name: string; type: "s"; value: string }
@@ -168,7 +152,6 @@ type Message = {
 
 const pad = (offset: number, boundary: number) => (offset + boundary - 1) & ~(boundary - 1);
 
-/** One complete message from the front of `buffer`, or null if incomplete. */
 const decodeMessage = (buffer: Buffer): { message: Message; size: number } | null => {
   if (buffer.length < 16) return null;
   if (buffer[0] !== 0x6c) throw new Error("big-endian D-Bus messages are not supported");
@@ -234,10 +217,6 @@ const decodeJobRemoved = (body: Buffer): { unit: string; result: string } | null
   }
 };
 
-// ---------------------------------------------------------------------------
-// Connection
-// ---------------------------------------------------------------------------
-
 type Pending = { resolve: (ok: boolean) => void; cancelTimer: () => void };
 
 class ManagerConnection {
@@ -267,7 +246,6 @@ class ManagerConnection {
     socket?.destroy();
   }
 
-  /** Open (once) and subscribe to job signals; resolves false on failure. */
   connect(): Promise<boolean> {
     if (this.ready) return this.ready;
     if (this.failedAt && Date.now() - this.failedAt < RECONNECT_BACKOFF_MS) return Promise.resolve(false);
@@ -311,7 +289,6 @@ class ManagerConnection {
         socket.write("BEGIN\r\n");
         const rest = Buffer.from(authText.slice(lineEnd + 2), "latin1");
         if (rest.length > 0) this.receive(rest);
-        // JobRemoved tells when a scope's processes have been moved.
         void this.send("Subscribe", { signature: "", write: () => {} }).then(finish);
       });
     });
@@ -375,11 +352,6 @@ class ManagerConnection {
     return this.send(member, body);
   }
 
-  /**
-   * Start `unit` and wait for its job to finish (the scope's processes are
-   * in it once the job is done). Resolves the job result ("done" on
-   * success), or null when the call failed or nothing came in time.
-   */
   async startUnit(unit: string, body: BodyWriter): Promise<string | null> {
     if (!(await this.connect())) return null;
     return new Promise<string | null>((resolve) => {
@@ -410,15 +382,10 @@ const managerConnection = (runtimeDir: string) => {
   return connection;
 };
 
-/** Open the connection ahead of the first scope (it takes a few ms). */
 export const warmUpScopeConnection = (runtimeDir: string): void => {
   void managerConnection(runtimeDir).connect();
 };
 
-/**
- * Create the scope `unit` holding the properties' PIDs; resolves true once
- * systemd has moved them into it.
- */
 export const startTransientScope = async (
   runtimeDir: string,
   unit: string,
@@ -426,7 +393,6 @@ export const startTransientScope = async (
 ): Promise<boolean> =>
   (await managerConnection(runtimeDir).startUnit(unit, startTransientUnitBody(unit, properties))) === "done";
 
-/** Stop a scope (it kills what is left in it: only call it on an empty one). */
 export const stopScope = (runtimeDir: string, unit: string): Promise<boolean> =>
   managerConnection(runtimeDir).call("StopUnit", {
     signature: "ss",
@@ -436,7 +402,6 @@ export const stopScope = (runtimeDir: string, unit: string): Promise<boolean> =>
     },
   });
 
-/** Move more processes into an existing (delegated) scope. */
 export const attachProcessesToScope = (runtimeDir: string, unit: string, pids: readonly number[]): Promise<boolean> =>
   pids.length === 0
     ? Promise.resolve(true)

@@ -46,7 +46,6 @@ import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope
 
 const REQUEST_TIMEOUT_MS = 60_000;
 const STEP_BATCH_MS = 5_000;
-/** How long checkpoints collect in memory before they are written together. */
 const CHECKPOINT_WRITE_MS = 1_000;
 const SHUTDOWN_FLUSH_MS = 5_000;
 const FINAL_RECHECK_MS = 1_500;
@@ -127,7 +126,6 @@ type FileState = {
   ackedChain: string;
   contentSha256: string | null;
   pendingEnd: number | null;
-  /** Which file on disk the acknowledged bytes came from (device and inode); null when not yet known. */
   fileId: string | null;
 };
 
@@ -167,7 +165,6 @@ const SESSION_COLUMNS = `
   next_attempt_at AS nextAttemptAt`;
 
 class ClaudeSessionSyncRepo {
-  /** Prepared once: `noteCheckpoint` runs on every line a Claude Code task streams. */
   private readonly statements = new Map<string, SqliteStatement>();
 
   constructor(private readonly db: SqliteDatabase) {}
@@ -181,7 +178,6 @@ class ClaudeSessionSyncRepo {
     return statement;
   }
 
-  /** An account other than `ownerScope` that already owns this thread's sessions on this computer, if any. */
   otherThreadOwner(threadId: string, ownerScope: string): string | null {
     const row = this.statement(
         `SELECT owner_scope AS ownerScope FROM claude_session_sync_sessions
@@ -192,10 +188,6 @@ class ClaudeSessionSyncRepo {
     return row?.ownerScope ?? null;
   }
 
-  /**
-   * Records a checkpoint under the account whose turn wrote it. A thread belongs to the account that first
-   * checkpointed it on this computer, for good: another account's checkpoint of it is refused (false), never relabeled.
-   */
   noteCheckpoint(checkpoint: ClaudeSessionCheckpoint, now: number): boolean {
     if (this.otherThreadOwner(checkpoint.threadId, checkpoint.ownerScope) !== null) return false;
     this.statement(
@@ -244,7 +236,6 @@ class ClaudeSessionSyncRepo {
     return true;
   }
 
-  /** Many checkpoints in one transaction: one WAL commit for every task's latest line. Returns the refused ones. */
   noteCheckpoints(batch: ReadonlyArray<ClaudeSessionCheckpoint>, now: number): ClaudeSessionCheckpoint[] {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -342,7 +333,6 @@ class ClaudeSessionSyncRepo {
       .run(row.dirty, row.tagDirty, error.slice(0, 2_000), now, row.threadId, row.sessionId);
   }
 
-  /** Stops retrying until the account's sync resumes (`resumeScope`), as many failures in a row would. */
   markParked(row: SessionRow, error: string, now: number): void {
     this.statement(
         `UPDATE claude_session_sync_sessions
@@ -582,7 +572,6 @@ const readRange = async (
   return buffer.subarray(0, filled);
 };
 
-/** A file's identity on disk (device and inode), or null where the file system gives none. */
 const fileIdOf = (stat: { dev: bigint; ino: bigint }): string | null => (stat.ino === 0n ? null : `${stat.dev}:${stat.ino}`);
 
 const fileIdAt = async (absolute: string): Promise<string | null> =>
@@ -604,10 +593,6 @@ export const createClaudeSessionSync = (options: {
   deviceId: string;
   db: SqliteDatabase;
   getAuthToken: () => string | null;
-  /**
-   * A backend that sends every request as `ownerScope` and nothing else: once another account (or none) is signed in,
-   * its requests fail with `ACCOUNT_FENCE_REASON` before they leave this computer.
-   */
   getBackend: (ownerScope: string) => ClaudeSessionSyncBackend | null;
   leaseSuperseded?: (conversationId: string, epoch: number) => boolean;
 }): ClaudeSessionSync => {
@@ -698,8 +683,6 @@ export const createClaudeSessionSync = (options: {
       };
       const save = () => repo.putFile(row.threadId, row.sessionId, path, state);
       if (claudeSessionFileMode(path) === "append") {
-        // A shorter file, or another file put in its place (a repaired transcript is written anew and renamed over
-        // it), no longer starts with the bytes the cloud holds: it goes up again as a new generation.
         const sent = state.ackedLength > 0 || state.pendingEnd !== null;
         const replaced = sent && state.fileId !== null && fileId !== null && state.fileId !== fileId;
         if (size < state.ackedLength || replaced) {
@@ -789,7 +772,6 @@ export const createClaudeSessionSync = (options: {
       const supersedes = repo.olderSessions(row.threadId, row.sessionId, CLAUDE_SESSION_SUPERSEDES_MAX).filter(isClaudeSessionId);
       if (supersedes.length > 0 && backend.supersede) {
         await withTimeout(backend.supersede({ threadId: row.threadId, sessionId: row.sessionId, supersedes })).catch((error: unknown) => {
-          // Another account signed in: the row stays tag-dirty, so this runs again once its own account is back.
           if (isAccountFenced(error)) throw error;
           logger.warn("claude-session-sync.supersede-failed", { error: String(error) });
         });
@@ -797,12 +779,10 @@ export const createClaudeSessionSync = (options: {
     }
   };
 
-  /** Syncs the signed-in account's (`scope`) dirty sessions that are due, one at a time. */
   const pass = async (scope: string): Promise<number | null> => {
     writeCheckpoints();
     while (!outbox.stopped) {
       const backend = options.getBackend(scope);
-      // Signed out, or in to another account, since the pass began: the next pass syncs as whoever it is now.
       if (!backend || ownerScope() !== scope) return 0;
       const due = firstDue(repo.listPending(scope, 64), MAX_RETRY_MS);
       if (!due || "waitMs" in due) return due?.waitMs ?? null;
@@ -826,7 +806,6 @@ export const createClaudeSessionSync = (options: {
         repo.markSynced(row, Date.now());
       } catch (error) {
         if (outbox.stopped) return null;
-        // The account changed mid-session: the row stays this account's, untouched, until it is signed in here again.
         if (isAccountFenced(error) || ownerScope() !== scope) return 0;
         const message = errorMessage(error);
         if (isStaleLease(error)) {
@@ -849,7 +828,6 @@ export const createClaudeSessionSync = (options: {
           continue;
         }
         if (error instanceof BackendRequestError && deliveryVerdict(error) === "refused") {
-          // The cloud refuses this session for good: asking again gets the same answer until the account changes.
           repo.markParked(row, message, Date.now());
           logger.warn("claude-session-sync.refused", {
             threadId: row.threadId,
@@ -872,9 +850,6 @@ export const createClaudeSessionSync = (options: {
     return null;
   };
 
-  // A Claude Code task checkpoints on every line it streams. Written one by one, that was a
-  // stella.sqlite commit per line per task on the runtime's thread, growing with the number of
-  // tasks; collected here, each session's latest checkpoint lands in one commit a second.
   const unwritten = new Map<string, ClaudeSessionCheckpoint>();
   let cancelWrite: (() => void) | null = null;
   const writeCheckpoints = (): void => {
@@ -1094,7 +1069,6 @@ export const createClaudeSessionSync = (options: {
         },
       });
     }
-    // Checked again with no await before the rows are written: another account may have claimed the thread meanwhile.
     if (repo.otherThreadOwner(manifest.threadId, scope) !== null) {
       throw new Error("This Claude Code session belongs to another Stella account on this computer.");
     }
@@ -1207,7 +1181,6 @@ export const createClaudeSessionSync = (options: {
   const flush: ClaudeSessionSync["flush"] = async (timeoutMs = 60_000) => {
     const deadline = performance.now() + timeoutMs;
     for (;;) {
-      // A failed pass is logged and retried by the drain; flush only reports whether everything went.
       await outbox.drain().catch(() => undefined);
       if (pendingCount() === 0) return true;
       if (performance.now() >= deadline) return false;

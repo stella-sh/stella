@@ -69,7 +69,6 @@ const collectStampLines = (
   }
 };
 
-/** Stamp of the runtime code on disk now, for the worker at this entry. */
 export const computeRuntimeBuildStamp = (workerEntryPath: string): string => {
   const trimmedEntry = workerEntryPath?.trim();
   if (!trimmedEntry) return RUNTIME_BUILD_STAMP_UNAVAILABLE;
@@ -92,11 +91,6 @@ export const computeRuntimeBuildStamp = (workerEntryPath: string): string => {
   }
 };
 
-/**
- * Stamp of the code this worker process loaded: an AOT or bytecode worker
- * reports the build it runs (the tree may have moved on since it was built); a
- * source worker stamps the tree as it boots.
- */
 export const computeLoadedRuntimeBuildStamp = (workerEntryPath: string): string =>
   (runningRuntimeAotStamp() ?? runningRuntimeBytecodeStamp())?.slice(0, 32) ??
   computeRuntimeBuildStamp(workerEntryPath);

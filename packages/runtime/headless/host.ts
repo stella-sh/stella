@@ -24,11 +24,6 @@ import {
 
 export type HeadlessAuthInput = {
   authToken?: string | null;
-  /**
-   * Where the saved logins live when it isn't the run's own data dir (Repair runs on a private
-   * one): reads come from there, and a renewed login is written back there, so a rotated refresh
-   * token is never left only in a copy.
-   */
   credentialsDataDir?: string;
 };
 

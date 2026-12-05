@@ -1,13 +1,6 @@
 import { forkCancelableInterval } from "../integrations/effect-runtime.js";
 import { processTreeWorked, sampleProcessTree, type ProcessTreeSample } from "./process-liveness.js";
 
-/**
- * Watches commands left running in the background and says when one looks stuck: its output stopped AND its whole
- * process tree is idle by the operating system's own account (no CPU, disk, network or GPU use, or blocked reading
- * stdin) for `idleMs`. A quiet training run or compile that is working stays silent however long it takes. After a
- * wake the task may decide to keep waiting (a slow remote server), so the next one for the same command comes only
- * after longer silence (`backoffMs`), until it shows life again.
- */
 export const COMMAND_IDLE_WAKE_MS = 12 * 60_000;
 export const COMMAND_IDLE_BACKOFF_MS = [30 * 60_000, 60 * 60_000, 4 * 60 * 60_000] as const;
 const SAMPLE_INTERVAL_MS = 30_000;
@@ -15,14 +8,8 @@ const REMEMBERED_COMMANDS = 256;
 
 export type CommandIdleTarget = {
   key: string;
-  /** The command's root process, or undefined once it is gone. */
   pid(): number | undefined;
-  /** A number that grows whenever the command prints (bytes written so far). */
   outputMark(): number;
-  /**
-   * Whether a wake can be delivered now (its task is waiting, not mid-turn). While false a due wake is held, not
-   * counted against the backoff, and comes once the task is waiting again.
-   */
   ready?(): boolean;
 };
 
@@ -30,12 +17,7 @@ export type CommandIdleNotice = {
   key: string;
   quietMs: number;
   stdinWait: boolean;
-  /** 1 for the first wake since the command last showed life, then 2, 3… */
   wake: number;
-  /**
-   * When this quiet spell began: with `wake`, it names this wake for good, so a later spell (after the command showed
-   * life) is a new wake, never mistaken for one already delivered.
-   */
   quietSince: number;
   nextWakeAfterMs: number;
 };
@@ -68,8 +50,6 @@ export const createCommandIdleWatch = (options: {
   const sampleMs = options.sampleMs ?? Math.min(SAMPLE_INTERVAL_MS, Math.max(1_000, Math.floor(idleMs / 4)));
   const now = options.now ?? (() => Date.now());
   const watched = new Map<string, Watched>();
-  // A command is watched again each time its task goes back to waiting; what it showed so far (and how often it woke
-  // the task) carries over, so the backoff holds across those turns.
   const remembered = new Map<string, Pick<Watched, "output" | "quietSince" | "wakes" | "lastWakeAt">>();
   const remember = (entry: Watched) => {
     remembered.delete(entry.target.key);
@@ -172,7 +152,6 @@ const formatQuiet = (ms: number): string => {
   return `${hours} h`;
 };
 
-/** The words a task is woken with when a command it left running looks stuck. */
 export const commandIdleWakeLines = (notice: CommandIdleNotice, stopHow: string): string[] => [
   notice.stdinWait
     ? `No output for ${formatQuiet(notice.quietMs)}, and it is waiting for input on its stdin; its processes have used no CPU, disk, network or GPU since.`

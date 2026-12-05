@@ -5,43 +5,6 @@ import path from "node:path";
 import { heldRuntimeAotExecutables, hostSharedExe, type RuntimeAotHostPart } from "../../../node-shared/shared/shared-exe.js";
 import { computeRuntimeSourceStamp } from "./runtime-bytecode.js";
 
-/**
- * The runtime worker as one AOT-compiled executable, built in place.
- *
- * Bun's AOT compiler (`bun build --compile --aot`) turns every module of the
- * worker into machine code ahead of time. Built `--compile-in-place` with
- * every module listed as an entry point, the executable keeps each module at
- * its real path in this checkout, and `--aot-allow-code-from-disk` lets it
- * load other files from disk (user extensions, live tool edits) into the same
- * module registry, linked to the compiled instances. So a worker spawned from
- * it starts faster, uses less memory and less CPU per turn, and still takes
- * self-modification without a restart.
- *
- * Like the bytecode build, it is a cache of the source tree:
- *   - It is only used when `current.json` names a build of exactly this
- *     source stamp, for this OS and CPU, built in this checkout.
- *   - Builds land as `worker-<stamp>[.exe]`; `current.json` moves to a new
- *     one atomically, so a running worker keeps the file it was started from.
- *   - A build whose worker could not start is marked failed and not tried
- *     again; the worker runs the bytecode build or the source instead.
- *
- * The compiler is the runtime's own Bun (launcher.json's `bun` pin has the
- * AOT flags), else a Bun pinned under `bunAot` in packages/desktop/launcher.json
- * when there is one, which the builder downloads beside the runtime Bun.
- *
- * One executable for both processes: the same file also holds the Rune
- * host's boot bundles (packages/desktop-rune/.cache/host and .cache/ui, the
- * files named `host.files` in `current.json`), and the engine starts the
- * host from it as a second process (`STELLA_AOT_ROLE=host`) when `host.bun`
- * is the pinned Bun. Host and worker then map one file: Bun and the compiled
- * code are shared clean pages, and the host's boot bundles run as compiled
- * code from the file instead of source and bytecode read into memory. Boot
- * bundles live in folders of their own, written once, so a newer one is
- * simply not in the executable and loads from disk. The file is named by the
- * worker stamp and the host files together (`worker-<id>`), so a new host
- * part is a new file the host and a new worker pick up at their next start.
- */
-
 export const RUNTIME_AOT_DIR_PARTS = [
   "packages",
   "desktop",
@@ -51,13 +14,11 @@ export const RUNTIME_AOT_DIR_PARTS = [
 
 export const RUNTIME_AOT_FORMAT = 1;
 
-/** Set in the environment of a worker started from an AOT build: the stamp it was built from. */
 export const RUNTIME_AOT_STAMP_ENV = "STELLA_RUNTIME_AOT_STAMP";
 
 export const runtimeAotDir = (stellaRoot: string): string =>
   path.join(stellaRoot, ...RUNTIME_AOT_DIR_PARTS);
 
-/** `id`: the worker stamp, or a hash of it and the host part (`build-worker-aot.mjs`). */
 export const runtimeAotExeName = (id: string): string =>
   `worker-${id.slice(0, 16)}${process.platform === "win32" ? ".exe" : ""}`;
 
@@ -69,13 +30,11 @@ export type RuntimeAotBuild = {
   readonly file: string;
   readonly platform: string;
   readonly arch: string;
-  /** Real path of the checkout it was built in: an in-place build only runs there. */
   readonly appRoot: string;
   readonly compilerVersion: string;
   readonly compilerPath: string;
   readonly modules: number;
   readonly builtAt: string;
-  /** The host part: the Bun version that built it and its boot bundle files (app-relative) with their stamps. */
   readonly host?: RuntimeAotHostPart;
 };
 
@@ -120,7 +79,6 @@ const failedMarker = (stellaRoot: string, stamp: string) =>
 
 export const runtimeAotFailedMarkerPath = failedMarker;
 
-/** This build is not used again (its worker could not start, or it could not be built). */
 export const markRuntimeAotFailed = (stellaRoot: string, stamp: string, why: string): void => {
   try {
     mkdirSync(runtimeAotDir(stellaRoot), { recursive: true });
@@ -142,17 +100,11 @@ export type RuntimeAotVerdict =
   | { readonly usable: true; readonly exePath: string; readonly stamp: string }
   | { readonly usable: false; readonly reason: string; readonly stamp: string | null };
 
-/**
- * Whether a worker spawned now may run the AOT build. `sourceStamp` saves a
- * second walk of the tree when the caller already has it.
- */
 export const checkRuntimeAot = (
   stellaRoot: string,
   sourceStamp?: string,
 ): RuntimeAotVerdict => {
   if (runtimeAotDisabled()) return { usable: false, reason: "disabled", stamp: null };
-  // The worker starts from the file its host runs whenever that holds this tree, so both map
-  // one file even after a newer build (one with newer host bundles) was published.
   const shared = hostSharedExe();
   if (
     shared &&
@@ -182,7 +134,6 @@ export const checkRuntimeAot = (
   return { usable: true, exePath, stamp: build.stamp };
 };
 
-/** Whether this path is a worker executable of this checkout's AOT builds. */
 export const isRuntimeAotExe = (stellaRoot: string, file: string): boolean =>
   path.dirname(path.resolve(file)) === runtimeAotDir(stellaRoot) &&
   EXE_NAME.test(path.basename(file));
@@ -219,14 +170,12 @@ export const pruneRuntimeAotExecutables = (stellaRoot: string, keep: string): vo
   }
 };
 
-/** The stamp of the AOT build this worker runs, when it runs one. */
 export const runningRuntimeAotStamp = (): string | null => {
   const stamp = process.env[RUNTIME_AOT_STAMP_ENV]?.trim();
   if (!stamp || !/^[0-9a-f]{64}$/.test(stamp)) return null;
   return isCompiledExecutable() ? stamp : null;
 };
 
-/** Worker executables of the AOT build, named `worker-<stamp>[.exe]`. */
 const AOT_WORKER_NAME = /^worker-[0-9a-f]{16}(?:\.exe)?$/;
 
 /**
@@ -236,8 +185,6 @@ const AOT_WORKER_NAME = /^worker-[0-9a-f]{16}(?:\.exe)?$/;
  */
 export const isCompiledExecutable = (): boolean =>
   AOT_WORKER_NAME.test(path.basename(process.execPath).toLowerCase());
-
-// --- The compiler ----------------------------------------------------------
 
 export type RuntimeAotPinAsset = {
   readonly url: string;
@@ -265,13 +212,11 @@ export const readRuntimeAotPin = (stellaRoot: string): RuntimeAotPin | null => {
   return null;
 };
 
-/** This computer's key in the launcher manifest (`linux-x64`, `darwin-arm64`, `win-x64`, …). */
 export const launcherPlatformKey = (): string => {
   const os = process.platform === "win32" ? "win" : process.platform;
   return `${os}-${process.arch}`;
 };
 
-/** Where launchers keep runtimes (packages/desktop-rune/host/services/stella-bun.ts). */
 export const launcherRuntimesDir = (bunBinaryPath?: string): string => {
   const bun = bunBinaryPath?.trim();
   if (bun) {
@@ -302,7 +247,6 @@ export const pinnedAotCompilerPath = (version: string, bunBinaryPath?: string): 
 
 const supportCache = new Map<string, boolean>();
 
-/** Whether this Bun can build an in-place AOT executable that loads code from disk. */
 export const bunSupportsInPlaceAot = (bun: string): boolean => {
   let key = bun;
   try {

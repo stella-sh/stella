@@ -2,11 +2,6 @@ import type { PendingWorkerRestartRecord } from "./staleness.js";
 
 export type RestartIntent = {
   readonly requested: boolean;
-  /**
-   * Asked for by an update that was judged to go in now (Update pressed, or an automatic update's moment): the worker
-   * restarts without waiting for its tasks to finish, as it does when Stella relaunches for an update. They are sealed
-   * and resume on the new worker. Without it a restart waits until nothing runs.
-   */
   readonly now: boolean;
   readonly stale: PendingWorkerRestartRecord | null;
 };
@@ -102,7 +97,6 @@ export const transitionWorkerPhase = (
 export const restartReason = (intent: RestartIntent): string =>
   intent.stale?.reason ?? (intent.now ? "update-applied" : "runtime-reload");
 
-/** The restart wanted (or running) was asked for by an update going in now: it doesn't wait for tasks to finish. */
 export const restartsNow = (phase: WorkerPhase): boolean =>
   phase.kind === "wanted" ? phase.intent.now : phase.kind === "restarting" ? phase.intent.now : false;
 

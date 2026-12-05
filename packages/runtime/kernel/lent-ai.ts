@@ -20,9 +20,6 @@ import {
 } from "@stella/contracts/gateway/dpop";
 import type { HostLlmCredentialsRequest, HostLlmCredentialsResult } from "@stella/contracts/protocol";
 
-// A draft copy's side of lent AI (contracts/lent-ai.ts): its gateway requests carry LENT_AI_CAPABILITY, and its model
-// requests carry stand-in keys; both go to the Stella that started it, which sends them on with the real ones.
-
 const lentFile = (): string | null => process.env[LENT_AI_FILE_ENV]?.trim() || null;
 
 export const isLentAi = (): boolean => lentFile() !== null;
@@ -54,7 +51,6 @@ const relay = async (
 ) => {
   const lender = endpoint();
   const headers = new Headers(source);
-  // A gateway request's own auth is the lender's to add; a provider request's stand-ins are the lender's to swap.
   for (const name of path === LENT_AI_GATEWAY_PATH ? DROPPED : ["host", "content-length"]) headers.delete(name);
   headers.set(LENT_AI_TOKEN_HEADER, lender.token);
   headers.set(LENT_AI_TARGET_HEADER, url);
@@ -69,7 +65,6 @@ const relay = async (
 const bodyOf = async (method: string, init: RequestInit | undefined, request: Request | null): Promise<RequestInit["body"] | undefined> => {
   if (method === "GET" || method === "HEAD") return undefined;
   const body = init?.body ?? (request ? await request.arrayBuffer() : undefined);
-  // A stream is read whole: gateway requests are JSON, and a streamed upload would need duplex fetches on both hops.
   return body instanceof ReadableStream ? await new Response(body).arrayBuffer() : (body ?? undefined);
 };
 
@@ -79,8 +74,6 @@ const carriesStandIn = (url: string, headers: Headers): boolean => {
   return false;
 };
 
-/** In a copy: gateway requests made with the lent capability, and model requests made with a stand-in key, go to the
- * lender; everything else is untouched. */
 export const installLentAiFetch = (): void => {
   if (!isLentAi() || unwrapped) return;
   const original = globalThis.fetch;
@@ -101,7 +94,6 @@ export const installLentAiFetch = (): void => {
   };
   globalThis.fetch = Object.assign(lent, original) as typeof fetch;
 
-  // Model sockets (the ChatGPT login's Codex transport) made with a stand-in connect through the lender too.
   const OriginalSocket = globalThis.WebSocket;
   if (typeof OriginalSocket !== "function") return;
   class LentWebSocket extends OriginalSocket {
@@ -124,7 +116,6 @@ export const installLentAiFetch = (): void => {
   globalThis.WebSocket = LentWebSocket as typeof WebSocket;
 };
 
-/** In a copy: the lender's answers about its model keys and logins (session/brokers.ts), with stand-ins for secrets. */
 export const lentLlmCredentials = async (request: HostLlmCredentialsRequest): Promise<HostLlmCredentialsResult> => {
   const lender = endpoint();
   const response = await plainFetch()(`${lender.url}${LENT_AI_CREDENTIALS_PATH}`, {

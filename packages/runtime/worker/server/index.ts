@@ -136,8 +136,6 @@ export const createRuntimeWorkerServer = (
   const runIdleTrim = (): void => {
     idleTrimTimer = null;
     if (shuttingDown) return;
-    // Never during a turn or a request: the full GC holds the worker's one thread. Tried again
-    // once the work settles rather than dropped.
     if (sessions.holdsWorkerAlive() || sessions.hasWork()) {
       scheduleIdleTrim();
       return;
@@ -151,7 +149,6 @@ export const createRuntimeWorkerServer = (
     reclaimBunMemory();
   };
 
-  /** At most one trim per IDLE_TRIM_MIN_INTERVAL_MS: one asked for sooner waits for the interval's end. */
   const scheduleIdleTrim = (delayMs = IDLE_TRIM_DELAY_MS, force = false): void => {
     if (shuttingDown) return;
     const wait =

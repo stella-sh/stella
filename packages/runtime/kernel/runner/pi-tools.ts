@@ -54,7 +54,6 @@ export type PiToolCall = {
   agentId?: string;
   cwd?: string;
   withheld?: readonly string[];
-  /** A code-mode worker's `code` call: the agent tools its cells reach, for `tools.$describe` and `tools.$search`. */
   agentTools?: readonly CodeAgentToolSpec[];
   signal?: AbortSignal;
   onHeld?: (held: boolean) => void;
@@ -67,9 +66,7 @@ export type RunnerPiTools = {
   agentBrowserStarted: (agentId: string) => void;
   agentBrowserEnded: (agentId: string, keepTabs: boolean, report?: string) => void;
   releaseAgentComputerUse: (agentId: string) => Promise<void>;
-  /** The task ended: closes its code runtimes. How many closed. */
   endAgentCodeRuntime: (agentId: string) => Promise<number>;
-  /** Keeps what a task is doing where its chat's devices see it (`activity.trace`). */
   traceTask: (args: { conversationId: string; agentId: string } & TraceUpdate) => void;
   cliBridgeSocketPath?: string;
 };
@@ -103,7 +100,6 @@ const computeOfferedTools = (
 
 const runIdFor = (owner: string) => `pi-${owner.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
-/** A code-mode worker reaches every tool but its two model tools inside `code`. */
 const workerCodeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean =>
   workerCodeMode(agentType) && !WORKER_MODEL_TOOLS.includes(tool.name);
 

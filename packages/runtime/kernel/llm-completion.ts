@@ -22,7 +22,6 @@ export type RouteCompletionOptions = Pick<
   "reasoning" | "maxTokens" | "temperature" | "cacheRetention" | "signal"
 > & {
   apiKey?: string;
-  /** Streams the reply: each text piece as the model writes it. */
   onDelta?: (delta: string) => void;
 };
 
@@ -85,7 +84,6 @@ export async function completeOnRoute(
   const context = { ...requested, messages: [...withProcessableImages(requested.messages)] };
   const { apiKey: givenKey, onDelta, ...request } = options;
   const models = createModels();
-  // Streaming reads the same reply as it is written; the final message is what returns either way.
   const complete = async (model: Model<Api>, streamOptions: Parameters<typeof models.completeSimple>[2]) => {
     if (!onDelta) return await models.completeSimple(model, context, streamOptions);
     const stream = models.streamSimple(model, context, streamOptions);

@@ -132,7 +132,6 @@ const readBounded = async (
     } else if (offset > maxBytes) {
       return null;
     } else {
-      // File grew while reading: finish reading up to maxBytes + 1 in bounded chunks.
       const chunks: Buffer[] = [buffer.subarray(0, offset)];
       let total = offset;
       while (total <= maxBytes) {
@@ -310,7 +309,6 @@ export const createLinkedFilePublisher = (deps: {
     bytes: Uint8Array,
     contentType: string,
   ) => {
-    // The path is this device's copy of one of its files: what it publishes there is its latest.
     return await uploadDriveFile(
       client,
       { path: drivePath, sizeBytes: bytes.byteLength, contentType, source: "agent" },
@@ -381,7 +379,6 @@ export const createLinkedFilePublisher = (deps: {
       fileName: path.basename(sourcePath),
       contentType,
     });
-    // Render the thumbnail concurrently while the main file uploads.
     const needsThumbnail = Boolean(evidenceThumbnailDrivePath(targetDrivePath));
     const thumbnailPromise = needsThumbnail
       ? renderEvidenceThumbnail(bytes).catch(() => null)
@@ -521,7 +518,6 @@ export const createLinkedFilePublisher = (deps: {
             if (published.get(key) === signature) continue;
             if (!stillSameOwner()) return;
             const contentType = contentTypeFor(sourcePath);
-            // Reuse a preloaded small document only when both size and mtime still match.
             const usablePreloaded =
               preloadedEntry && preloadedEntry.signature === signature
                 ? preloadedEntry

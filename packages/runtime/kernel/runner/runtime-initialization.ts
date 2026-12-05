@@ -336,8 +336,6 @@ export const createRuntimeInitialization = (
           return true;
         }),
       ),
-      // The catalog is the bundled one plus the lists saved from earlier fetches: nothing is
-      // fetched at start. A provider's list is fetched when its model picker opens.
       Effect.tap((initialized) =>
         Effect.sync(() => {
           if (!initialized || !isCurrentGeneration()) return;

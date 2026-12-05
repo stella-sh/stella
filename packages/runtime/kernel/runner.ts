@@ -337,8 +337,6 @@ export const createStellaHostRunner = (
     }
     return { ready: false, reason: "No usable model route", engine: "pi" };
   };
-  // Warms the route from what is bundled and saved; a model missing there is fetched by the
-  // turn that needs it, never at launch.
   const warmModelCatalog = async (): Promise<void> => {
     await resolveRunnerLlmRouteWithMetadata(
       context,
@@ -433,15 +431,12 @@ export const createStellaHostRunner = (
     loadExecutionContext: async () => await context.loadExecutionContext?.(),
     killAllShells: () => context.toolHost.killAllShells(),
     runningTaskShells: () => context.toolHost.listRunningTaskShells(),
-    // Written to disk for a restart: secure values are redacted first.
     untoldTaskExits: async () => await redactSecureValues(context.toolHost.listUntoldTaskExits()),
     onTaskShellsChanged: (listener) => context.toolHost.onTaskShellsChanged(listener),
     piTools: createRunnerPiTools(context),
     agentHealthCheck,
     hotSwapTools: async (changedPaths) => {
       const startedAt = performance.now();
-      // Extensions load from disk and reload in place already (their watcher);
-      // an update that changes them reloads them now rather than restarting.
       const extensionFiles = changedPaths.filter((file) => isExtensionSource(file));
       const toolFiles = changedPaths.filter((file) => !isExtensionSource(file));
       const plan = toolFiles.length > 0 ? planToolHotSwap(context.stellaAppDir, toolFiles) : null;
@@ -455,9 +450,6 @@ export const createStellaHostRunner = (
           }
           tools = context.toolHost.replaceBuiltinTools(catalog.buildBuiltinTools).tools;
         }
-        // A restart would load the same files, so an extension that fails to
-        // load (or a reload put off while a turn runs, which the watcher
-        // retries) never restarts the worker; the reload logs what happened.
         if (extensionFiles.length > 0) await runtimeInitialization.reloadUserExtensions();
         return {
           swapped: true,
@@ -658,8 +650,6 @@ export const createStellaHostRunner = (
           args.targetDeviceId === "cloud"
             ? await context.piCloudAgentThreads.execution(computerOnlyProviderOf(args.model) ? undefined : args.model)
             : undefined;
-        // One copy per call: a lost answer is the mover's to settle (agentThreads.settleMove), so a refusal it sees is
-        // the cloud's answer to the only copy it sent, never one that follows a copy lost on the way.
         return await context.backend.require().call(
           "agentThreads.handoff",
           {

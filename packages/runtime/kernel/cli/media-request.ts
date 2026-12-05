@@ -105,7 +105,6 @@ const readBody = async (response: Response): Promise<unknown> => {
   }
 };
 
-/** A stand-in copy (contracts/stand-in.ts) generates nothing: refused before any request (reads stay allowed). */
 export const standInMediaRefusal = (operation: MediaOperation): MediaHttpResult | null =>
   operation.op === "generate" && isStandInActive(process.env)
     ? { status: 403, body: { error: standInRefusedMessage("media generation") } }

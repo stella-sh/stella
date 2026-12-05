@@ -60,7 +60,6 @@ export type StellaSiteConfig = {
   getChallengeToken?: () => Promise<string | undefined>;
   getDeviceSigner?: () => Promise<DeviceSigner> | DeviceSigner;
   hasConnectedAccount?: () => boolean;
-  /** While signed out: the Stella backend whose free trial this device may spend (only callers that opt in). */
   trialBackendUrl?: () => string | null | undefined;
 };
 
@@ -370,16 +369,8 @@ const errorCodeOf = async (response: Response): Promise<unknown> => {
   }
 };
 
-/**
- * A fresh capability can still be short of one request's reservation while
- * sibling requests (helpers, parallel tools) hold the rest of its budget, or
- * while the backend has not yet heard what the last one spent. Those holds
- * settle within seconds, so a short wait and a newer capability usually go
- * through. An owner who really is out gets `usage_limit` instead.
- */
 const BUDGET_RETRY_DELAYS_MS = [750, 2_000, 4_000] as const;
 
-/** What a budget_exhausted request said it needs held, so the re-mint can fit it. */
 const requiredMicroCentsOf = async (response: Response): Promise<number | undefined> => {
   if (response.status !== 402) return undefined;
   try {
@@ -520,8 +511,6 @@ const sessionCapabilityFetch = (
     };
     let current: string = capability;
     let retried = await resend(current);
-    // A small capability can run short mid-turn; the owner's next one may
-    // still have room, so wait briefly and re-mint before giving up.
     for (const delayMs of BUDGET_RETRY_DELAYS_MS) {
       if (!(await capabilityBudgetShort(retried))) break;
       await waitFor(delayMs, callerSignal);
@@ -534,7 +523,6 @@ const sessionCapabilityFetch = (
     }
     return retried;
   };
-  // Stella's own plan refusals carry its mark from here on (see markStellaGatewayRefusal).
   return async (input, init) =>
     markStellaGatewayRefusal(
       await relayFetch(input, init),

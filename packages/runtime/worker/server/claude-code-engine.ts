@@ -43,7 +43,6 @@ import { noteClaudeCodeBackground } from "./claude-code-background.js";
 import { latestPromptSeq } from "./pi-journal.js";
 import type { OpenSession } from "./sessions.js";
 
-/** A task's Claude Code process closes after this long idle (waiting on a helper or a schedule); its next turn resumes it. */
 const TASK_PROCESS_IDLE_CLOSE_MS = 10 * 60_000;
 const SESSION_ENGINE = "claude_code_local" as const;
 const IMAGE_TYPES = new Set<AuthorizedToolImage["mimeType"]>(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -211,7 +210,6 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     return await sink.restoreForResume({ threadId: ref.sessionKey, configDir, cwd, atJournalSeq });
   };
 
-  /** The account signed in when each session's latest turn began (preflight, before resume or hydration write anything). */
   const turnOwners = new Map<string, string | null>();
 
   return {
@@ -245,8 +243,6 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
       const effortLevel = getClaudeCodeRuntimeEffortLevel(dataDir(), effort);
       const cliBridgeSocketPath = runner()?.piTools.cliBridgeSocketPath;
       const compaction = createClaudeCodeCompactionDetector();
-      // The session belongs to the account signed in as the turn began; a sign-in to another account mid-turn
-      // never moves its bytes there.
       const sessionOwner = syncs(ref)
         ? turnOwners.has(ref.sessionKey)
           ? (turnOwners.get(ref.sessionKey) ?? null)

@@ -466,7 +466,6 @@ export const createBackendConnectorActionBroker =
             "content-type": "application/json",
             authorization: `Bearer ${auth.authToken}`,
             "x-stella-request-id": requestId,
-            // An id minted here has never been sent before; a caller's own id may have been.
             ...(suppliedRequestId === null
               ? {
                   [CLIENT_CAPABILITIES_HEADER]: formatClientCapabilities([

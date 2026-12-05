@@ -36,10 +36,6 @@ import {
 } from "@stella/node-shared/shared/private-fs.js";
 
 const DEFAULT_CATALOG_BASE_URL = "https://pi.dev";
-/**
- * How long a provider's fetched model list counts as fresh: opening its picker again within this
- * time reads the saved list instead of asking again (the picker's refresh button asks anyway).
- */
 const PROVIDER_LIST_FRESH_MS = 4 * 60 * 60 * 1_000;
 const REMOTE_CATALOG_TIMEOUT_MS = 15_000;
 
@@ -383,14 +379,12 @@ export class ModelRuntime {
   private livePath?: string;
   private stellaDataDir?: string;
   private readonly liveRefreshes = new Map<string, Promise<void>>();
-  /** Why the last ask for each provider's list failed, cleared when one succeeds. */
   private readonly providerListFailures = new Map<string, string>();
   private readonly providerRefreshes = new Map<
     string,
     { promise: Promise<boolean>; force: boolean }
   >();
   private refreshedAt: number | null = null;
-  /** The chat models installed in the model servers running on this computer, as last asked. */
   private localServerModels: Model<Api>[] = [];
   private localServerProbe?: Promise<void>;
   private compositionErrors: string[] = [];
@@ -413,12 +407,6 @@ export class ModelRuntime {
     this.recompose();
   }
 
-  /**
-   * Loads the bundled catalog, the lists saved from earlier fetches and models.json. Never asks
-   * the network: a provider's list is fetched only when its picker opens (`getSnapshotForListing`
-   * with `providers`), or when a Stella-relayed model a turn needs isn't known yet
-   * (`ensureProviderModel`).
-   */
   async initialize(options: {
     stellaDataDir: string;
     catalogBaseUrl?: string;
@@ -514,7 +502,6 @@ export class ModelRuntime {
     }
   }
 
-  /** The provider's own public model list (or, with the user's key, their account's list). */
   private refreshLiveCatalog(
     providerId: string,
     options: { force?: boolean; signal?: AbortSignal },
@@ -550,13 +537,6 @@ export class ModelRuntime {
     return promise;
   }
 
-  /**
-   * Asks the model servers on this computer which models they have, so Models lists what is
-   * really installed. Asked only when Models opens or refreshes, or when an agent's model or
-   * models.json is a local one, never at start: most people have no local server, and a refused
-   * connection to a closed port is slow on Windows. A local turn doesn't need the answer; its
-   * model is built from its id.
-   */
   private refreshLocalServers(): Promise<void> {
     this.localServerProbe ??= discoverLocalModels()
       .then((models) => {
@@ -930,12 +910,6 @@ export class ModelRuntime {
     return findCandidate();
   }
 
-  /**
-   * Fetches the model lists of these providers, and only these: the published catalog (pi.dev)
-   * and the provider's own public list. Called when the user opens a provider's model picker;
-   * nothing calls it at start or on a timer. A list fetched less than `PROVIDER_LIST_FRESH_MS`
-   * ago is kept unless `force` (the picker's refresh button).
-   */
   async refreshProviderLists(
     providerIds: readonly string[],
     options: { force?: boolean; signal?: AbortSignal } = {},
@@ -950,8 +924,6 @@ export class ModelRuntime {
           (STELLA_RELAY_PROVIDERS as readonly string[]).includes(providerId)),
     );
     if (requested.length === 0) return;
-    // The error shown is the latest ask's: a provider whose section was closed since keeps no
-    // banner its own retry can't clear.
     this.providerListFailures.clear();
     let fetched = false;
     await Promise.all(
@@ -986,16 +958,10 @@ export class ModelRuntime {
     this.recompose();
   }
 
-  /**
-   * The catalog for a model picker. Reads what is saved and bundled; asks the network only for
-   * `providers`, the provider sections the user has open.
-   */
   async getSnapshotForListing(
     options: {
       forceRefresh?: boolean;
-      /** Models is open: look for local model servers even when no agent uses one. */
       discoverLocalModels?: boolean;
-      /** The providers whose model lists the user opened: fetch these (and only these). */
       providers?: readonly string[];
     } = {},
   ): Promise<ModelRuntimeSnapshot> {
@@ -1020,7 +986,6 @@ export class ModelRuntime {
     return this.getSnapshot();
   }
 
-  /** Whether an agent's chosen model is on a local server, or models.json sets one up. */
   private usesLocalModel(): boolean {
     if (this.config.getProvider(LOCAL_MODEL_PROVIDER_ID)) return true;
     if (!this.stellaDataDir) return false;

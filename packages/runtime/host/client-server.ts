@@ -124,7 +124,6 @@ export class RuntimeClientServer {
   private hostReady: Promise<void> | null = null;
   private stalenessTimer: WorkerTimerHandle | null = null;
   private closed = false;
-  /** The app asked this runtime to stop because it is relaunching (an update): its close says it is coming back. */
   private closeComingBack = false;
 
   constructor(private readonly options: RuntimeClientServerOptions) {}
@@ -145,12 +144,8 @@ export class RuntimeClientServer {
       if (!this.attachments.has(peer)) {
         throw invalidParams("Attach before stopping the runtime.");
       }
-      // Stop routing new host-handler RPCs to the quitting host immediately so in-flight worker
-      // tasks park in `waitForClient()` (and pause cleanly when `onQuitRequested` seals harnesses)
-      // instead of receiving `runtime-attachment-stale` errors.
       this.detachClient(peer);
       const quit = (params as { mode?: unknown } | null)?.mode === "quit";
-      // A restart (no quit), or a quit for a relaunch that comes straight back: the backend hears it before the slow parts of shutdown.
       if (!quit || (params as { comingBack?: unknown } | null)?.comingBack === true) {
         this.closeComingBack = true;
         this.noteRestarting();
@@ -166,8 +161,6 @@ export class RuntimeClientServer {
       if (!this.attachments.has(peer)) {
         throw invalidParams("Attach before relaunching.");
       }
-      // Remove the departing host from `clients` right away so worker host-handler RPCs wait for
-      // the next generation / relaunched host to attach rather than racing a closing socket.
       this.detachClient(peer);
       this.options.onRelaunching?.();
       return { ok: true };
@@ -194,8 +187,6 @@ export class RuntimeClientServer {
     return this.clients.length;
   }
 
-  /** `restarting`: this runtime is restarting (an update), not going away; the host says so to the backend. */
-  /** Stella here restarts for an update: the backend keeps this computer as updating, not offline. */
   noteRestarting(): void {
     this.host?.noteRestarting?.();
   }
@@ -410,8 +401,6 @@ export class RuntimeClientServer {
         ) {
           throw error;
         }
-        // The host detached or rejected this route during a relaunch/swap: drop it and wait
-        // for the replacement host attachment to replay the request cleanly.
         if (stale) {
           this.detachClient(client);
           excludedPeer = client;

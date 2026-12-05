@@ -59,8 +59,6 @@ export const createDesktopDatabase = (
   const db = openDatabase(databasePath);
   const openMs = performance.now() - startedAt;
   const init = initializeDesktopDatabase(db);
-  // Tasks write here on every step (Claude Code session checkpoints, schedules, usage); the
-  // COMMIT that crosses the WAL threshold must not fsync on the runtime's only thread.
   checkpointConnectionOffThread(db, databasePath);
   options?.onTiming?.({ ...init, openMs });
   return db;

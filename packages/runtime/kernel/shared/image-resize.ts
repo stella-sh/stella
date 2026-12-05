@@ -102,9 +102,6 @@ export const resizeImage = async (
     return { ...cached };
   }
 
-  // Fast path: when the exact bytes were already verified by Photon (e.g.
-  // decodeAndValidateImage right before resizeImage) and fit the caps, skip
-  // re-decoding pixels through WASM entirely.
   const verified = getVerifiedDecodedImage(inputKey);
   if (verified) {
     const orientation = getExifOrientation(inputBytes);
@@ -175,16 +172,10 @@ export const resizeImage = async (
       return { ...result };
     }
 
-    // Reuse the resized PhotonImage across adjacent passes of the same
-    // dimensions (e.g. PNG target pass immediately followed by JPEG target
-    // pass at identical width/height) and remember already-encoded candidates
-    // so ceiling passes never re-encode the same (w, h, format, quality).
     let currentW = -1;
     let currentH = -1;
     let currentRawPixels: Uint8Array | null = null;
     const triedCandidates = new Map<string, EncodedBytesCandidate>();
-    // Track PNG passes that already aborted at a given byte ceiling so we
-    // don't repeat bounded PNG encodes at <= that same ceiling.
     const failedPngCap = new Map<string, number>();
 
     const ensureTargetImage = (width: number, height: number) => {
@@ -242,7 +233,6 @@ export const resizeImage = async (
       if (prevFailedCap !== undefined && maxBase64Bytes <= prevFailedCap) {
         return null;
       }
-      // Strict upper bound on raw byte length whose base64 length is < maxBase64Bytes.
       const maxRawBytes = Math.floor(((maxBase64Bytes - 1) / 4) * 3);
       const targetImage = ensureTargetImage(width, height);
       currentRawPixels ??= targetImage.get_raw_pixels();
@@ -303,7 +293,6 @@ export const resizeImage = async (
           continue;
         }
 
-        // Collect a contiguous descending-quality JPEG run (e.g. [90, 85, 80]).
         let runEnd = idx + 1;
         while (runEnd < encodings.length) {
           const prev = encodings[runEnd - 1]!;
@@ -319,9 +308,6 @@ export const resizeImage = async (
           }
         }
 
-        // Probe the lowest quality in the run first: if even it exceeds
-        // pass.maxBytes, every higher quality in the run is guaranteed larger
-        // and can be skipped without encoding.
         if (runEnd - idx >= 2) {
           const lowest = encodings[runEnd - 1] as { format: "image/jpeg"; quality: number };
           const lowestCandidate = encodeJpegAt(pass.width, pass.height, lowest.quality);
@@ -329,8 +315,6 @@ export const resizeImage = async (
             idx = runEnd;
             continue;
           }
-          // Lowest fits — evaluate higher qualities in original priority order
-          // so the highest fitting quality is returned (exact same output).
           for (let k = idx; k < runEnd - 1; k += 1) {
             const q = (encodings[k] as { format: "image/jpeg"; quality: number }).quality;
             const candidate = encodeJpegAt(pass.width, pass.height, q);

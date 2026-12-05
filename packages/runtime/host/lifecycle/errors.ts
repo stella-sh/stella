@@ -28,11 +28,6 @@ export class WorkerReadyTimeoutError extends Data.TaggedError(
   }
 }
 
-/**
- * A worker this host spawned ended (or could not be launched) before it was
- * ready. `aotQuarantined` says it ran an AOT build now marked failed, so an
- * attach that resolves its entry again starts the worker without it.
- */
 export class WorkerStartFailedError extends Data.TaggedError(
   "@stella/runtime/host/WorkerStartFailedError",
 )<{

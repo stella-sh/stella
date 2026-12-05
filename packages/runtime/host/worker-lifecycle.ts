@@ -111,7 +111,6 @@ const disconnectWorkerEffect = (
 type StopOptions = {
   stillIdle?: () => Promise<boolean>;
   retire?: boolean;
-  /** A planned restart: it gives way to sends still being admitted when the drain wait ends. */
   deferWhileAdmitting?: boolean;
 };
 
@@ -139,7 +138,6 @@ export class RuntimeWorkerLifecycleController {
   private retired = false;
   private state: WorkerLifecycleState = "idle";
   private inFlightWorkerRequests = 0;
-  /** Requests that produce a turn (a chat submit) and haven't been accepted yet: busy health can't see them. */
   private turnAdmissions = 0;
   private inFlightDrainLatch: Deferred.Deferred<void> | null = null;
 
@@ -320,8 +318,6 @@ export class RuntimeWorkerLifecycleController {
     if (reason !== "idle") {
       await this.waitForInFlightWorkerRequestsToDrain();
     }
-    // A planned restart that would cut off an accepted send waits: the old worker reopens and the
-    // restart is tried again once that send is a turn the busy check can see (or has failed).
     if (options.deferWhileAdmitting && this.turnAdmissions > 0 && this.connection === connection) {
       this.setState(resumeState);
       return false;

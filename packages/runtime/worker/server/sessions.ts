@@ -173,7 +173,6 @@ export interface Interface {
   readonly interruptWork: () => Promise<void>;
   readonly resumeWork: () => void;
   readonly holdsWorkerAlive: () => boolean;
-  /** A turn or a host request is running in the current session. */
   readonly hasWork: () => boolean;
 }
 
@@ -390,8 +389,6 @@ export const make = (deps: {
         const brokerFinalizers: SessionStorage.SessionFinalizer[] = [];
         const cliBridgeFinalizers: SessionStorage.SessionFinalizer[] = [];
         const tokenStoreBrokerBefore = getConnectorTokenStoreBroker();
-        // Wait for both parallel branches to settle while still holding withSessionLock so
-        // neither branch can leak a listener or mutate global broker hooks after lock release.
         const [brokersResult, cliBridgeResult] = await Promise.allSettled([
           timedAsync("layerBrokers", () =>
             CredentialBrokers.make({
@@ -416,8 +413,6 @@ export const make = (deps: {
             }
           });
         }
-        // Always adopt all acquired finalizers in deterministic LIFO order (brokers first,
-        // then cliBridge so cliBridge stops before global broker hooks clear).
         for (const finalizer of brokerFinalizers) addFinalizer(finalizer);
         for (const finalizer of cliBridgeFinalizers) addFinalizer(finalizer);
         if (brokersResult.status === "rejected") {
@@ -481,15 +476,12 @@ export const make = (deps: {
       }
 
       currentSession = session;
-      // The runner publishes the model catalog as it starts. Subscribing before it loads means
-      // that catalog always reaches the app, and always before the runner reports ready.
       forkDelayed(0, () => {
         void catalog
           .ensureSubscription()
           .catch(() => undefined)
           .finally(runnerGate.open);
       });
-      // Draft copies this Stella's tasks start use its AI (lent-ai-server.ts).
       forkDelayed(0, () => {
         void import("./lent-ai-server.js")
           .then(({ startLentAi }) => {
@@ -626,7 +618,6 @@ export const make = (deps: {
     }
   };
 
-  // The shutdown that interrupted work was abandoned: what it stopped resumes as after a restart.
   const resumeWork = (): void => {
     const session = currentSession;
     if (!session || !piChatsLoaded) return;

@@ -1,14 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Build the runtime worker's bytecode bundle (see
- * packages/runtime/kernel/shared/runtime-bytecode.ts for the design).
- *
- *   bun packages/runtime/scripts/build-worker-bytecode.mjs [--force] [--check]
- *
- * Run by the host in the background when a spawn found no build matching
- * the source tree; safe to run by hand. Never touches the build a running
- * worker loaded: a new build is published by moving `current.json`.
- */
 import {
   closeSync,
   copyFileSync,
@@ -40,7 +30,6 @@ const lockPath = path.join(outDir, ".build.lock");
 const LOCK_STALE_MS = 10 * 60_000;
 const KEEP_PREVIOUS = 1;
 
-// Native addons and modules resolved at runtime stay outside the bundle.
 const EXTERNALS = [
   "electron",
   "undici",
@@ -122,7 +111,6 @@ const releaseLock = () => {
   }
 };
 
-/** Remove builds other than the current one and the newest previous one. */
 const prune = (currentFile, currentChunksDir) => {
   let names = [];
   try {
@@ -162,9 +150,6 @@ const prune = (currentFile, currentChunksDir) => {
   }
 };
 
-// The bundle's own paths (a module's import.meta.url, dir, __dirname) are expressions on the app
-// folder it runs from, which the banner finds from the bundle's real location: an app bundle's
-// build was made in another folder (scripts/build-app-bundle.mjs, scripts/lib/module-paths.mjs).
 const AT_APP = atAppRoot(repoRoot);
 const APP_ROOT_BANNER = appRootBanner(outDir, repoRoot);
 const SOURCE_FILE = /\.([cm]?[jt]sx?)$/;
@@ -198,19 +183,7 @@ const CHUNK_LOAD_EXPR = (relPath) => `globalThis.__stellaRuntimeChunk(${JSON.str
 // `import()` of an absolute path as a file URL: an ESM loader reads a bare Windows path's `C:` as a URL scheme.
 const fileUrlOf = (pathExpr) => `require("node:url").pathToFileURL(${pathExpr}).href`;
 
-/**
- * Builds cold sibling lazy chunks beside `entry-<stamp>.js`:
- * - `sucrase.js` (~376 KB): only loaded when compiling a Stella View
- * - `views-compile.js` (~25 KB): view compiler wrapper loaded on demand (loads
- *   `icons.ts` and `runtime.gen.ts` from the app tree so neither is duplicated
- *   in `entry.js`, `entry.js.jsc`, or the chunk)
- * - `ajv.js` (~170 KB): only loaded when validating `models-store.json` or connector actions
- * - `providers/*.js` (~1.33 MB across 44 providers): only loaded when a specific upstream provider runs
- * - `provider-data/*.json`: raw JSON read on demand by `bundled-models.ts` instead of duplicating in `.js` + `.jsc`
- * All sit inside `chunks-<stamp>/` so two-stage first-install app bundles carry them with zero `node_modules`.
- */
 const buildLazyChunks = async (chunksDir) => {
-  // The sucrase chunk: its transform and parser (packages/views/src/sucrase-chunk.ts).
   const sucraseEntry = path.join(repoRoot, "packages", "views", "src", "sucrase-chunk.ts");
   const viewsCompileEntry = path.join(repoRoot, "packages", "views", "src", "compile.ts");
   const ajvEntry = Bun.resolveSync("ajv", path.join(repoRoot, "packages", "runtime"));
@@ -379,12 +352,10 @@ const bundle = async (stagingDir) => {
             build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view\.ts$/ }, (args) => {
               let source = readFileSync(args.path, "utf8")
                 .replace(
-                  // Loaded from the sibling lazy chunk when a view is saved (zero node_modules needed in Stage 1).
                   /import\("@stella\/views\/compile"\)/g,
                   `Promise.resolve(require(${CHUNK_LOAD_EXPR("views-compile.js")}))`,
                 )
                 .replace(
-                  // Loaded from the app's files when a view is saved: icons, and the prop check (TypeScript).
                   /import\("@stella\/views\/(icons|typecheck)"\)/g,
                   (_m, name) => `import(${fileUrlOf(`globalThis.__stellaAppPath("packages/views/src/${name}.ts")`)})`,
                 );
@@ -446,7 +417,6 @@ export const buildRuntimeWorkerBytecode = async ({ force = false, log = () => {}
     const stamp = computeRuntimeSourceStamp(repoRoot);
     rmSync(stagingDir, { recursive: true, force: true });
     await bundle(stagingDir);
-    // Sources that moved while building make this build a mix: drop it.
     if (computeRuntimeSourceStamp(repoRoot) !== stamp) {
       return { built: false, reason: "source-changed-during-build" };
     }
@@ -506,9 +476,6 @@ if (import.meta.main) {
     );
     process.exit(verdict.usable ? 0 : 1);
   }
-  // The AOT executable first, where this computer has an AOT compiler; the
-  // bytecode bundle when it has none or the AOT build fails. A worker runs
-  // whichever is fresh, AOT first (kernel/shared/runtime-paths.ts).
   if (!process.argv.includes("--no-aot")) {
     try {
       const { buildRuntimeWorkerAot } = await import("./build-worker-aot.mjs");

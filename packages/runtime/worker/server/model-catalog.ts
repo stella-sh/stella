@@ -14,7 +14,6 @@ import type { RuntimeRunner } from "./types.js";
 
 const loadRunLevels = () => import("../../kernel/model-run-levels.js");
 
-/** The catalog as the app reads it; `runLevels` gives each model's real levels (`kernel/model-run-levels`). */
 export const toCatalogWire = (
   { models, ...rest }: ModelRuntimeSnapshot,
   runLevels?: (model: Model<Api>) => ReasoningEffortLevel[],
@@ -42,7 +41,6 @@ export const toCatalogWire = (
   };
 };
 
-/** `toCatalogWire` with each model's real levels. */
 export const toCatalogWireWithLevels = async (snapshot: ModelRuntimeSnapshot): Promise<RuntimeModelCatalogSnapshot> =>
   toCatalogWire(snapshot, (await loadRunLevels()).modelRunLevels);
 
@@ -63,9 +61,6 @@ export const make = (hostBus: HostBus.Interface): Interface => {
   let warmTimer: WorkerTimerHandle | null = null;
 
   const ensureSubscription = async () => {
-    // Both modules load before subscribing so each catalog change is sent to the app in the
-    // same tick it is published: the boot catalog then always reaches the app before the
-    // runner reports ready, and successive changes go out in publish order.
     const [loaded, { modelRunLevels }] = await Promise.all([
       (modulePromise ??= import("../../kernel/model-runtime.js")),
       loadRunLevels(),

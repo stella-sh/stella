@@ -62,10 +62,6 @@ const resolveModelName = (
   return undefined;
 };
 
-/**
- * A signed-out runtime never loads the account's model catalog, so the gateway a trial capability is
- * for is learned from the public catalog (as signed-out chat does).
- */
 const learnTrialGatewayOrigin = async (siteBaseUrl: string): Promise<void> => {
   if (getRememberedStellaGatewayOrigin(siteBaseUrl)) return;
   try {
@@ -88,7 +84,6 @@ const learnTrialGatewayOrigin = async (siteBaseUrl: string): Promise<void> => {
 export const runOneShotCompletion = async (args: {
   request: RuntimeOneShotCompletionRequest;
   runtime: OneShotCompletionRuntimeContext;
-  /** Each piece of the reply as the model writes it (when the route streams). */
   onDelta?: (delta: string) => void;
 }): Promise<RuntimeOneShotCompletionResult> => {
   const { request, runtime, onDelta } = args;
@@ -101,7 +96,6 @@ export const runOneShotCompletion = async (args: {
   if (!userText) {
     return { text: "" };
   }
-  // A stand-in copy: no route, key or engine; the script answers (agent/provider/stand-in.ts).
   if (isStandInActive(process.env)) {
     const { standInCompletion } = await import("@stella/agent/provider/stand-in");
     const { readAssistantText } = await import("../llm-completion.js");

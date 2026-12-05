@@ -210,9 +210,7 @@ const parseDisplayUpdateParams = (params: unknown) => {
   }
   throw new Error("Invalid host display update payload.");
 };
-/** How soon an update's restart held by a send being accepted is tried again. */
 const NOW_RESTART_RETRY_MS = 1_000;
-/** A reply being written: even an update's restart (`now`) waits for it, as an update's relaunch does. */
 export const isWorkerReplyingForRestart = (
   health: WorkerHealthSnapshot | null | undefined,
 ) => health != null && health.piReplying === true;
@@ -278,7 +276,6 @@ export class StellaRuntimeHost {
   hostExecutionPlacementSyncQueue: Promise<void> = Promise.resolve();
   hostExecutionPlacementRetryTimer: HostTimerHandle | null = null;
   hostExecutionPlacementRetryAttempt = 0;
-  /** The last reason the placement bridge was off, so the log names each change once. */
   hostExecutionPlacementOffReason: string | null = null;
   placedDispatchByRunId = new Map<string, PlacedDispatch>();
   placements = new ConversationPlacements();
@@ -399,25 +396,13 @@ export class StellaRuntimeHost {
     this.workerPhase = next;
     return true;
   }
-  /**
-   * `now`: an update that was judged to go in now (Update pressed, or an automatic update's moment) changed the
-   * runtime. The worker restarts at once, as it does when Stella relaunches for an update: running tasks are sealed and
-   * resume on the new worker. Without it the restart waits until nothing runs.
-   */
   async requestRuntimeRestart(options?: unknown) {
     const now = Boolean(options && typeof options === "object" && (options as { now?: unknown }).now === true);
     this.transitionWorker({ type: "requested", now });
     getFileLogger()?.process("host.worker-restart-requested", { now });
     void this.flushWorkerRestart();
-    // `now` says this runtime restarts at once (one from before it would only wait for its tasks to finish).
     return { ok: true, now };
   }
-  /**
-   * Applies changed runtime files (paths relative to the app root): edits to
-   * built-in tools swap into the running worker in place, keeping its
-   * database, runtimes, shells, `code` state and running tasks; anything else
-   * restarts the worker as `requestRuntimeRestart` does.
-   */
   async applyRuntimeChanges(paths: unknown, options?: unknown) {
     const changed = Array.isArray(paths)
       ? paths.filter((entry): entry is string => typeof entry === "string")
@@ -436,8 +421,6 @@ export class StellaRuntimeHost {
       result = { swapped: false, reason: error instanceof Error ? error.message : String(error) };
     }
     if (result.swapped) {
-      // The worker now runs the tree on disk: a host that attaches later must
-      // not take it for stale and restart it.
       const entry = resolveDefaultWorkerEntryPath(this.options);
       const { computeRuntimeBuildStamp, RUNTIME_BUILD_STAMP_UNAVAILABLE } = await import(
         "../worker/runtime-build-stamp.js"
@@ -448,7 +431,6 @@ export class StellaRuntimeHost {
           .writeFile(this.getRuntimeControlPaths().buildStampFile, `${stamp}\n`, "utf-8")
           .catch(() => undefined);
       }
-      // A new AOT (or bytecode) build of this tree, for the next start.
       const bunBinaryPath = process.env.STELLA_BUN_PATH?.trim();
       if (bunBinaryPath) {
         const { requestRuntimeBytecodeBuild } = await import("./runtime-bytecode-build.js");
@@ -562,7 +544,6 @@ export class StellaRuntimeHost {
     if (!this.transitionWorker({ type: "check_started" })) return;
     let idle = false;
     try {
-      // An update going in now doesn't wait for running tasks (they resume on the new worker), only for a reply.
       const health = await this.getWorkerHealth({ ensureWorker: false }).catch(() => null);
       idle = restartsNow(this.workerPhase)
         ? !isWorkerReplyingForRestart(health)
@@ -572,7 +553,6 @@ export class StellaRuntimeHost {
     }
     if (!idle) {
       if (restartsNow(this.workerPhase)) {
-        // An update's restart held by a reply: looked at again shortly, not at the 30 s quiescence poll.
         forkDelayed(NOW_RESTART_RETRY_MS, () => {
           void this.flushWorkerRestart();
         });
@@ -608,7 +588,6 @@ export class StellaRuntimeHost {
                 void this.flushWorkerRestart();
               });
             } else if (restartsNow(this.workerPhase)) {
-              // A send being accepted or a reply holds an update's restart: tried again shortly.
               forkDelayed(NOW_RESTART_RETRY_MS, () => {
                 void this.flushWorkerRestart();
               });
@@ -1178,11 +1157,7 @@ export class StellaRuntimeHost {
           return { status: "ok", finalText: result.finalText };
         }
         if (failover && result.status === "error" && result.code === PI_BRAIN_ELSEWHERE_CODE) {
-          // The takeover was refused (its computer is only restarting or came back) before anything ran here: the
-          // whole turn goes back to that computer under the same dispatch.
           if (returnable) return { status: "returned", error: result.error };
-          // An owner gate that can't take it back: Stella there hears the prompt instead of two computers answering
-          // it. Named after the dispatch, so a retry cannot leave two.
           const client = this.getConfiguredHostAuthToken() ? this.ensureHostBackendClient() : null;
           if (client) {
             await client.call("schedules.tellStella", {
@@ -1400,7 +1375,6 @@ export class StellaRuntimeHost {
     this.events.emit("runtime-connected", undefined);
     this.events.emit("runtime-ready", await this.buildHealthSnapshot(null));
   }
-  /** `restarting`: this runtime is restarting (an update) and comes straight back; the backend hears that. */
   async stop(options?: { killWorker?: boolean; restarting?: boolean }) {
     this.started = false;
     this.hostReady = false;
@@ -1459,8 +1433,6 @@ export class StellaRuntimeHost {
     const stopped = await this.workerController.stop("restart", {
       retire: inproc,
       deferWhileAdmitting: true,
-      // An update going in now restarts over running tasks (sealed, resumed on the new worker), as a relaunch does,
-      // but never over a reply being written.
       stillIdle: async () => {
         const health = await this.getWorkerHealth({ ensureWorker: false });
         return options.now ? !isWorkerReplyingForRestart(health) : this.canRestartWorkerNow(health);
@@ -1553,7 +1525,6 @@ export class StellaRuntimeHost {
     for (let index = 0; index < attachments.length; index += 1) {
       const attachment = await this.readPlacedAttachment(attachments[index]!);
       const rawExtension = path.extname(attachment.name).toLowerCase();
-      // A pasted image has no name: its type names it, so Stella's tools there know it is one.
       const extension = /^\.[a-z0-9]{1,10}$/.test(rawExtension)
         ? rawExtension
         : extensionForContentType(
@@ -1563,7 +1534,6 @@ export class StellaRuntimeHost {
             }),
           );
       const drivePath = `execution-attachments/${scope}/${String(index + 1).padStart(2, "0")}${extension}`;
-      // The path is this dispatch's attachment slot: a retry of the dispatch publishes it again there.
       const record = await uploadDriveFile(
         drive,
         {
@@ -1604,7 +1574,6 @@ export class StellaRuntimeHost {
       this.placements.submitted(submitting);
     }
   }
-  /** Whether Stella runs here on the user's own Claude, ChatGPT or Gemini plan, which built-in upkeep tasks need. */
   private stellaOnOwnPlan(signedIn: { claudeCode: boolean; chatGpt: boolean; antigravity: boolean }): boolean {
     const dataDir = this.options.initializeParams.stellaDataDirPath;
     const pick =
@@ -2152,8 +2121,6 @@ export class StellaRuntimeHost {
         request.conversationId,
         request.dispatchIds,
       );
-    // A paired device's message (journal.turn) prepares its attachments before its turn shows as
-    // busy, exactly as a submit does, so both hold off a planned restart until they're taken.
     const admitsTurn = request?.op === "submit" || request?.op === "journal.turn";
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
@@ -2219,16 +2186,13 @@ export class StellaRuntimeHost {
       },
     );
   }
-  /** Runs one agent in this computer's worker until it finishes, with no orchestrator turn around it. */
   async runBlockingLocalAgent(payload: RuntimeLocalAgentRequest) {
     return await this.requestWorker<{
       status: string;
       finalText?: string;
       error?: string;
       threadId?: string;
-      /** It stopped to wait (a background command, a reply) rather than finishing. */
       waitingFor?: string;
-      /** It went on on another computer. */
       moved?: true;
     }>(METHOD_NAMES.INTERNAL_WORKER_RUN_BLOCKING_AGENT, payload, {
       ensureWorker: true,
@@ -2370,7 +2334,6 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: false },
     );
   }
-  /** One check of an "either" watch the cloud hands this computer while it is on; its clock, events and state stay in the cloud. */
   private async runCloudWatchCheck(params: Record<string, unknown>): Promise<ScheduleCheckAnswer> {
     const script = typeof params.script === "string" ? params.script : "";
     if (!script.trim()) return { ok: false, error: "The check came without its script.", notRun: true };
@@ -2385,7 +2348,6 @@ export class StellaRuntimeHost {
         path.join(this.options.initializeParams.stellaDataDirPath, "tmp", "watch-checks"),
       );
     } catch (error) {
-      // Nothing ran: its folder could not be made.
       return { ok: false, error: error instanceof Error ? error.message : String(error), notRun: true };
     }
   }
@@ -2402,7 +2364,6 @@ export class StellaRuntimeHost {
     }
     return this.cloudSchedules;
   }
-  /** `jobId`: one cloud schedule that already ran is listed too, so it can be looked up by id. */
   async listCronJobs(options?: { jobId?: string }) {
     const scheduler = this.options.disableLocalScheduler
       ? null
@@ -2448,7 +2409,6 @@ export class StellaRuntimeHost {
         return await (await this.getCloudSchedulesAsync()).add(input);
       }
       if (input.payload.kind === "watch" && input.payload.runsOn === "either" && !input.payload.on && input.payload.script) {
-        // With no cloud to carry it, "either" is "computer": the module runs here as a watch script.
         const { writeModuleCheckScript, scheduleScriptsDir } = await import("../kernel/shared/schedule-scripts.js");
         const { script, runsOn: _either, ...payload } = input.payload;
         const scriptPath = writeModuleCheckScript(
@@ -2540,7 +2500,6 @@ export class StellaRuntimeHost {
       { ensureWorker: false, recordActivity: true },
     );
   }
-  /** The upkeep choice changed: a cleanup held for the question starts or is let go (kernel/upkeep/computer-cleanup.ts). */
   async resumeUpkeep() {
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_UPKEEP_RESUME,
@@ -2722,7 +2681,6 @@ export class StellaRuntimeHost {
     );
     const hostDatabase = new SqliteConnection(new HostDatabase(hostDatabasePath));
     const dbInit = initializeDesktopDatabase(hostDatabase);
-    // Claims and schedules commit here on the host's only thread; a checkpoint's fsync must not.
     checkpointConnectionOffThread(hostDatabase, hostDatabasePath);
     getFileLogger()?.process("host.services-init.timing", {
       deviceIdentityMs: Math.round(dbStartedAt - identityStartedAt),
@@ -2736,11 +2694,8 @@ export class StellaRuntimeHost {
     if (this.options.disableLocalScheduler) {
       return;
     }
-    // Start the local scheduler just off the cold-boot critical path (or immediately
-    // on demand via ensureSchedulerAsync if any schedule RPC arrives sooner).
     this.scheduleLocalSchedulerStart(this.schedulerGeneration, LOCAL_SCHEDULER_DEFER_MS);
   }
-  /** Stella here is about to restart for an update: tell the backend now, ahead of the slow parts of shutdown. */
   noteRestarting(): void {
     this.hostExecutionPlacementBridge?.noteRestarting();
   }

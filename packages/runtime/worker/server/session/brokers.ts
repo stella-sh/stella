@@ -24,7 +24,6 @@ export const make = async (args: {
   const requestHostLlmCredentials = async (
     request: HostLlmCredentialsRequest,
   ): Promise<HostLlmCredentialsResult> =>
-    // A draft copy uses the model keys and logins of the Stella that started it.
     isLentAi()
       ? await lentLlmCredentials(request)
       : await hostBus.request(METHOD_NAMES.HOST_LLM_CREDENTIALS_REQUEST, request, {

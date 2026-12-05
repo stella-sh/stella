@@ -70,11 +70,6 @@ export const createCloudSchedules = (options: {
   getClient: () => BackendClient | null;
   getDeviceId: () => string | undefined;
 }) => {
-  // Shares one live schedules.list subscription and caches its latest snapshot so list()
-  // does not open and tear down a brand-new backend watch on every read.
-  // Every cached snapshot, pending read, and RYOW update is fenced by a monotonic `generation`
-  // (bumped on every subscribe/detach/account switch) and `snapshotSeq` (bumped on every
-  // authoritative live snapshot), preventing cross-account leakage and late-HTTP overwrites.
   type LiveWatchState = {
     generation: number;
     client: BackendClient;
@@ -198,9 +193,6 @@ export const createCloudSchedules = (options: {
     const readGen = generation;
     if (live && live.client === backend && !live.errored) {
       if (live.rows !== null) {
-        // When BackendClient.read() is available and no local RYOW mutation is pending, delegate to
-        // BackendClient.read(): it resolves immediately from the live subscription when connected,
-        // and automatically waits for a fresh snapshot if BackendClient cleared values on reconnect.
         if (!live.ryowPending && typeof backend.read === "function") {
           const currentLive = live;
           const rows = await backend.read("schedules.list", {}, {
@@ -257,7 +249,6 @@ export const createCloudSchedules = (options: {
     const fence = captureFence(backend);
     const prompt = promptFor(input.payload);
     const deviceId = options.getDeviceId();
-    // The cloud's `description` is the name; `about` is the one-line description.
     const description = input.name || input.description;
     const about = input.name ? input.description?.trim() : undefined;
     const row = await backend.call("schedules.create", {
@@ -274,7 +265,6 @@ export const createCloudSchedules = (options: {
       ...(input.testEvent !== undefined ? { testEvent: input.testEvent } : {}),
     });
     upsertCachedRow(backend, fence, row);
-    // A secret Stella made for the sender, and what the script found in a sample, are on this answer only.
     const made = { ...(row.secret ? { secret: row.secret } : {}), ...sampleFoundOf(row, input.testEvent) };
     if (input.enabled === false) {
       return { ...((await update(row.scheduleId, { enabled: false })) ?? toCronJob(row)), ...made };
@@ -313,7 +303,6 @@ export const createCloudSchedules = (options: {
     return true;
   };
 
-  /** One by id, including one that already ran, which the list leaves out. */
   const get = async (jobId: string): Promise<LocalCronJobRecord | null> => {
     const backend = options.getClient();
     if (!backend) return null;

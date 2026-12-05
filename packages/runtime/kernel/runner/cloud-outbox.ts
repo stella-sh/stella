@@ -2,21 +2,11 @@ import { backoff } from "@stella/contracts/backoff";
 import { savedWaitMs, steadyNow } from "@stella/contracts/server-clock";
 import { forkDelayedCall } from "./cloud-effect-runtime.js";
 
-/**
- * The drain loop the desktop-to-cloud queues share (agent records, Claude session sync, the transcript and journal
- * outboxes). A queue keeps its own stored rows and decides what each answer means (`deliveryVerdict`, `backoff`); this
- * runs its passes: one at a time, the next at the soonest time anyone asked for, none while there is no account to
- * send as (it looks again after `signedOutWaitMs` while anything is queued), and none after `stop`. A pass that throws
- * (storage busy, a bug) is logged through `onError`, tried again after a bounded backoff, and rejects the `drain` call
- * that asked for it.
- */
 const FAILED_PASS_RETRY_MS = 1_000;
 const FAILED_PASS_RETRY_MAX_MS = 60_000;
 
 export type OutboxDrain = {
-  /** A pass now, or right after the one running, so what was saved before the call is part of it; rejects if it threw. */
   drain: () => Promise<void>;
-  /** A pass in `delayMs`, unless one is already due sooner. */
   schedule: (delayMs: number) => void;
   resume: () => void;
   stop: () => void;
@@ -24,12 +14,9 @@ export type OutboxDrain = {
 };
 
 export const createOutboxDrain = <Account>(options: {
-  /** Who rows go out as now, or null while signed out: the pass doesn't run and is looked at again later. */
   account: () => Account | null | Promise<Account | null>;
   signedOutWaitMs: number;
-  /** Whether anything is queued at all, so a signed-out queue only keeps looking while it is. */
   pending: () => boolean;
-  /** Sends what is due; resolves to the ms until the next pass is needed, or null when nothing is left to send. */
   pass: (account: Account) => Promise<number | null>;
   onError: (error: unknown) => void;
 }): OutboxDrain => {
@@ -54,7 +41,6 @@ export const createOutboxDrain = <Account>(options: {
     cancelTimer = forkDelayedCall(wait, () => {
       cancelTimer = null;
       timerAt = Number.POSITIVE_INFINITY;
-      // Nobody waits on a timer's pass: a failure is already logged and retried.
       drain().catch(() => undefined);
     });
   };
@@ -93,7 +79,6 @@ export const createOutboxDrain = <Account>(options: {
       again = null;
       return stopped ? undefined : (running ?? run());
     };
-    // Its own pass, whether the one it waited behind failed or not.
     again ??= running.then(next, next);
     return again;
   };
@@ -117,10 +102,6 @@ export const createOutboxDrain = <Account>(options: {
   };
 };
 
-/**
- * The first row whose saved next-attempt time has come (one further off than `maxWaitMs` was written by a wrong clock
- * and is due now), else the ms until the soonest one's has; null when there are no rows.
- */
 export const firstDue = <Row extends { nextAttemptAt: number }>(
   rows: readonly Row[],
   maxWaitMs: number,

@@ -1,12 +1,6 @@
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 
-/**
- * What the operating system says a command's process tree (the process and every descendant) is doing: CPU time,
- * bytes read and written (disk, pipes and sockets), GPU engine time, whether any of it is running or in I/O wait right
- * now, and whether one is blocked reading its stdin. Linux reads /proc; macOS asks `ps` (CPU and state only); elsewhere
- * nothing is known, so a command there is never judged idle.
- */
 export type ProcessTreeSample = {
   at: number;
   pids: number[];
@@ -162,7 +156,6 @@ const sampleLinux = async (root: number): Promise<ProcessTreeSample | undefined>
   if (alive.length === 0) return undefined;
   if (nvidia) {
     const busyPids = await nvidiaBusyPids();
-    // Without nvidia-smi a process holding the GPU can't be read: count it as working rather than wake on a guess.
     if (busyPids === undefined || alive.some((pid) => busyPids.has(pid))) busy = true;
   }
   return { at, pids: alive, cpuMs: (cpuTicks * 1000) / LINUX_CLOCK_TICKS_PER_SECOND, ioBytes, gpuNs, busy, stdinWait };
@@ -212,7 +205,6 @@ export const sampleProcessTree = async (root: number): Promise<ProcessTreeSample
   return undefined;
 };
 
-/** Below this share of one core, with no I/O, GPU time or new processes, the tree is doing nothing. */
 const IDLE_CPU_SHARE = 0.01;
 const IDLE_IO_BYTES_PER_SECOND = 2_048;
 

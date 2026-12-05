@@ -133,7 +133,6 @@ export const configureRuntimeTelemetry = (
     path.join(resolvedRoot, "telemetry", "runtime-worker-v1.jsonl"),
   ).catch(() => undefined);
   if (previous) {
-    // Another account: what it recorded still goes, under its own sign-in. Signed out: none of it goes.
     if (nextBinding) void previous.close({ timeoutMs: 1_000 });
     else void previous.discardQueued().catch(() => undefined).then(() => previous.close({ send: false }));
   }

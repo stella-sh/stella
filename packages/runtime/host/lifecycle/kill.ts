@@ -48,12 +48,6 @@ const waitForPidExit = (
     onDeadline: () => new ExitConfirmDeadlineError(),
   }).pipe(Effect.catch(() => Effect.succeed(false)));
 
-/**
- * Workers this process signalled to stop, by pid, so the host that spawned one
- * can tell a deliberate stop from a crash: a worker stopped while starting can
- * end with an exit code rather than a signal (always on Windows), and that
- * must not mark its AOT build broken. Kept briefly; pids are reused.
- */
 const DELIBERATE_STOP_TTL_MS = 60_000;
 const deliberateStops = new Map<number, number>();
 
@@ -65,7 +59,6 @@ const noteDeliberateStop = (pid: number): void => {
   deliberateStops.set(pid, now);
 };
 
-/** Whether this process signalled `pid` to stop just now; answers once per stop. */
 export const takeDeliberateStop = (pid: number | undefined): boolean => {
   if (!pid) return false;
   const at = deliberateStops.get(pid);
