@@ -258,12 +258,23 @@ pub(crate) fn forget_device(inner: &Inner, device: &str) {
 
 pub(crate) async fn incoming(inner: Arc<Inner>, conn: Connection) {
     let device = conn.remote_id().to_string();
-    if lock(&inner.store).device(&device).is_none() || !lock(&inner.devices).contains_key(&device) {
+    let Some(known) = lock(&inner.store).device(&device).cloned().filter(|_| lock(&inner.devices).contains_key(&device)) else {
         conn.close(CLOSE_NOT_PAIRED.into(), b"not paired");
+        return;
+    };
+    if (known.pq_key.is_some() || known.pq_kx) && !crate::pq::hybrid(&conn) {
+        conn.close(crate::CLOSE_INSECURE.into(), b"insecure");
         return;
     }
     if crate::host::path_is_relay(&conn) == Some(true) {
         conn.close(400u32.into(), b"bulk is direct only");
+        return;
+    }
+    crate::host::announce(&inner, &conn, "computer").await;
+    if let Some(pin) = &known.pq_key
+        && crate::host::announced(&conn, "device").await.as_ref() != Some(pin)
+    {
+        conn.close(crate::CLOSE_INSECURE.into(), b"insecure");
         return;
     }
     let stable = conn.stable_id();
@@ -518,6 +529,18 @@ async fn connection(inner: &Arc<Inner>, computer: &str, slot: usize, slots: usiz
     if !path_is_direct(&conn) {
         conn.close(0u32.into(), b"relay");
         return Err(StripeError::Fatal(ERR_RELAY.into()));
+    }
+    let (pin, kx) = lock(&inner.store).computer(computer).map(|c| (c.pq_key.clone(), c.pq_kx)).unwrap_or_default();
+    if (pin.is_some() || kx) && !crate::pq::hybrid(&conn) {
+        conn.close(crate::CLOSE_INSECURE.into(), b"insecure");
+        return Err(StripeError::Fatal(crate::pq::INSECURE.into()));
+    }
+    crate::host::announce(inner, &conn, "device").await;
+    if let Some(pin) = &pin
+        && crate::host::announced(&conn, "computer").await.as_ref() != Some(pin)
+    {
+        conn.close(crate::CLOSE_INSECURE.into(), b"insecure");
+        return Err(StripeError::Fatal(crate::pq::INSECURE.into()));
     }
     let mut bulk = lock(&inner.bulk);
     let Some(pool) = bulk.pools.get_mut(computer).filter(|p| p.control == control.stable_id()) else {

@@ -2,7 +2,7 @@ use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -19,6 +19,8 @@ pub struct Keys {
     key: [u8; 32],
 }
 
+pub struct Shared(Vec<u8>);
+
 impl Exchange {
     pub fn start(a: bool, password: &[u8], id_a: &[u8], id_b: &[u8]) -> (Exchange, Vec<u8>) {
         let (password, id_a, id_b) = (Password::new(password), Identity::new(id_a), Identity::new(id_b));
@@ -27,10 +29,34 @@ impl Exchange {
     }
 
     pub fn finish(self, theirs: &[u8]) -> Result<Keys, String> {
-        let shared = self.state.finish(theirs).map_err(|_| "the other side sent a broken key exchange".to_owned())?;
+        Ok(self.finish_shared(theirs)?.keys())
+    }
+
+    pub fn finish_shared(self, theirs: &[u8]) -> Result<Shared, String> {
+        self.state.finish(theirs).map(Shared).map_err(|_| "the other side sent a broken key exchange".to_owned())
+    }
+}
+
+impl Shared {
+    pub fn keys(&self) -> Keys {
         let mut key = [0u8; 32];
-        Hkdf::<Sha256>::new(Some(b"stella-p2p pake v1"), &shared).expand(b"key", &mut key).map_err(|e| e.to_string())?;
-        Ok(Keys { key })
+        Hkdf::<Sha256>::new(Some(b"stella-p2p pake v1"), &self.0).expand(b"key", &mut key).expect("32 bytes fit HKDF-SHA256");
+        Keys { key }
+    }
+
+    /// SPAKE2 then X-Wing: the key needs both the code and the KEM secret, and binds every message
+    /// of the exchange. ikm = SPAKE2 key || X-Wing secret; info = "key" || SHA-256(transcript).
+    pub fn hybrid_keys(&self, kem: &[u8; 32], transcript: &[&[u8]]) -> Keys {
+        let mut hash = Sha256::new();
+        for part in transcript {
+            hash.update((part.len() as u32).to_be_bytes());
+            hash.update(part);
+        }
+        let mut ikm = self.0.clone();
+        ikm.extend_from_slice(kem);
+        let mut info = b"key".to_vec();
+        info.extend_from_slice(&hash.finalize());
+        Keys { key: crate::pq::hkdf(b"stella-p2p pake+xwing v1", &ikm, &info) }
     }
 }
 
@@ -48,6 +74,19 @@ impl Keys {
 
     pub fn check(&self, side: &str, proof: &[u8]) -> bool {
         self.mac(side).verify_slice(proof).is_ok()
+    }
+
+    /// A confirmation that also covers what both sides must agree on (crate::pq::nearby_binding).
+    pub fn confirm_bound(&self, side: &str, bound: &[u8]) -> Vec<u8> {
+        let mut mac = self.mac(&format!("{side} bound"));
+        mac.update(bound);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    pub fn check_bound(&self, side: &str, bound: &[u8], proof: &[u8]) -> bool {
+        let mut mac = self.mac(&format!("{side} bound"));
+        mac.update(bound);
+        mac.verify_slice(proof).is_ok()
     }
 
     pub fn seal(&self, plain: &[u8]) -> Vec<u8> {

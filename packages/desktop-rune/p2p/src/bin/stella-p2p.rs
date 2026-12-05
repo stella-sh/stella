@@ -60,7 +60,7 @@ fn main() {
     if command == "impostor" {
         let code = Code::decode(args.get(1).map(String::as_str).unwrap_or_else(|| die("impostor <code>"))).unwrap_or_else(|e| die(&e));
         let (mut store, _) = Store::open(std::path::Path::new(&data)).unwrap_or_else(|e| die(&e));
-        store.put_computer(Computer { id: code.host.to_string(), name: "target".into(), platform: "unknown".into(), paired_at: now_ms(), relay: code.relay, addrs: code.addrs, last_seen_at: None });
+        store.put_computer(Computer { id: code.host.to_string(), name: "target".into(), platform: "unknown".into(), paired_at: now_ms(), relay: code.relay, addrs: code.addrs, last_seen_at: None, pq_key: None, pq_kx: false });
         store.save().unwrap_or_else(|e| die(&e));
         drop(store);
         let (tx, rx) = std::sync::mpsc::channel::<Value>();

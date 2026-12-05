@@ -16,10 +16,12 @@ const B64 = /^[A-Za-z0-9_-]+$/;
 
 type State = {
   a: string;
+  x?: string;
   computer: string;
   expiresAt: number;
   b?: string;
   confirm?: string;
+  c?: string;
   device?: string;
   sealed?: string;
 };
@@ -37,6 +39,9 @@ const blob = (body: Record<string, unknown>, key: string) => {
   const value = body[key];
   return typeof value === "string" && value.length > 0 && value.length <= MAX_BLOB && B64.test(value) ? value : null;
 };
+
+const optionalBlob = (body: Record<string, unknown>, key: string): string | null | undefined =>
+  body[key] === undefined ? null : (blob(body, key) ?? undefined);
 
 const same = (a: string | undefined, b: string | null) => {
   if (!a || !b || a.length !== b.length) return false;
@@ -64,26 +69,27 @@ export class Slot extends DurableObject<Env> {
     await this.ctx.storage.deleteAll();
   }
 
-  async open(a: string): Promise<Response> {
+  async open(a: string, x: string | null): Promise<Response> {
     if (await this.state()) return empty(409);
-    const state: State = { a, computer: token(), expiresAt: Date.now() + TTL_MS };
+    const state: State = { a, ...(x ? { x } : {}), computer: token(), expiresAt: Date.now() + TTL_MS };
     await this.ctx.storage.put("slot", state);
     await this.ctx.storage.setAlarm(state.expiresAt);
-    return json({ token: state.computer, expiresAt: state.expiresAt }, 201);
+    return json({ token: state.computer, expiresAt: state.expiresAt, x: Boolean(x) }, 201);
   }
 
   async peek(): Promise<Response> {
     const state = await this.state();
-    return state ? json({ a: state.a }) : empty(404);
+    return state ? json({ a: state.a, ...(state.x ? { x: state.x } : {}) }) : empty(404);
   }
 
-  async claim(b: string, confirm: string): Promise<Response> {
+  async claim(b: string, confirm: string, c: string | null): Promise<Response> {
     const state = await this.state();
     if (!state) return empty(404);
     // One claim per slot: whoever guesses at a code gets one try, then the code is spent.
     if (state.device) return empty(409);
     state.b = b;
     state.confirm = confirm;
+    if (c) state.c = c;
     state.device = token();
     await this.ctx.storage.put("slot", state);
     return json({ token: state.device });
@@ -93,7 +99,7 @@ export class Slot extends DurableObject<Env> {
     const state = await this.state();
     if (!state) return empty(404);
     if (!same(state.computer, bearer)) return empty(403);
-    return state.b ? json({ b: state.b, confirm: state.confirm }) : empty(204);
+    return state.b ? json({ b: state.b, confirm: state.confirm, ...(state.c ? { c: state.c } : {}) }) : empty(204);
   }
 
   async leave(bearer: string | null, sealed: string): Promise<Response> {
@@ -151,8 +157,10 @@ export default {
 
     if (!part && method === "PUT") {
       if (!(await env.OPEN_LIMITER.limit({ key: ip })).success) return empty(429);
-      const a = blob((await body(request)) ?? {}, "a");
-      return a ? slot.open(a) : empty(400);
+      const parsed = (await body(request)) ?? {};
+      const a = blob(parsed, "a");
+      const x = optionalBlob(parsed, "x");
+      return a && x !== undefined ? slot.open(a, x) : empty(400);
     }
     // Looking a slot up (and claiming one) answers whether that name is live: both are limited
     // per address, so nobody walks the names to find live codes or spend them with junk claims.
@@ -166,7 +174,8 @@ export default {
       const parsed = (await body(request)) ?? {};
       const b = blob(parsed, "b");
       const confirm = blob(parsed, "confirm");
-      return b && confirm ? slot.claim(b, confirm) : empty(400);
+      const c = optionalBlob(parsed, "c");
+      return b && confirm && c !== undefined ? slot.claim(b, confirm, c) : empty(400);
     }
     if (part === "b" && method === "GET") return slot.answer(bearer);
     if (part === "offer" && method === "POST") {
