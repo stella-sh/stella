@@ -308,6 +308,25 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
 
 const MAX_FRAME: usize = 256 << 20;
 
+/// Hands one frame body (without its length prefix) to the engine loop; false once the loop is gone.
+pub fn deliver(frame: &[u8], tx: &mpsc::Sender<Msg>, waker: &Mutex<Option<Waker>>, take: &impl Fn(&mut Vec<Op>)) -> bool {
+    let mut ops = decode(frame);
+    if !ops.is_empty() {
+        take(&mut ops);
+        if ops.is_empty() {
+            return true;
+        }
+    }
+    if tx.send(Msg::Batch(ops, epoch_ms())).is_err() {
+        return false;
+    }
+    if let Some(w) = waker.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        w();
+    }
+    crate::pump::note_waiting();
+    true
+}
+
 #[allow(dead_code)]
 pub fn read_loop(out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Option<Waker>>>) {
     read_loop_with(out, tx, waker, |_| {});
@@ -329,20 +348,9 @@ pub fn read_loop_with(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mute
         if out.read_exact(&mut buf).is_err() {
             break;
         }
-        let mut ops = decode(&buf);
-        if !ops.is_empty() {
-            take(&mut ops);
-            if ops.is_empty() {
-                continue;
-            }
-        }
-        if tx.send(Msg::Batch(ops, epoch_ms())).is_err() {
+        if !deliver(&buf, &tx, &waker, &take) {
             break;
         }
-        if let Some(w) = waker.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            w();
-        }
-        crate::pump::note_waiting();
     }
     drop(tx);
     if let Some(w) = waker.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
