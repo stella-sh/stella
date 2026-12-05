@@ -49,7 +49,7 @@ const start = (name: string, account: "signed-in" | "signed-out", extra: string[
 
 const exeKinds = (c: Control) => {
   const procs = appProcs(c.rec.pids.engine!, false).filter((p) => p.role !== "jail");
-  const kind = (cmd: string) => /runtime-aot\/worker-/.test(cmd) ? "aot" : /runtime-bytecode/.test(cmd) ? "bytecode" : /runtime\/worker\/entry/.test(cmd) ? "source" : /host\/main\.tsx/.test(cmd) ? "bun" : "other";
+  const kind = (raw: string) => { const cmd = raw.replaceAll("\\", "/"); return /runtime-aot\/worker-/.test(cmd) ? "aot" : /runtime-bytecode/.test(cmd) ? "bytecode" : /runtime\/worker\/entry/.test(cmd) ? "source" : /host\/main\.tsx/.test(cmd) ? "bun" : "other"; };
   const host = procs.find((p) => p.role === "host"), rt = procs.find((p) => p.role === "runtime");
   return { host: host ? kind(host.cmd) : "in-engine", runtime: rt ? kind(rt.cmd) : "asleep", engine: procs.find((p) => p.role === "engine")?.cmd.split(" ")[0], procs: procs.map((p) => `${p.role}:${p.cmd.slice(0, 120)}`) };
 };
@@ -154,7 +154,8 @@ async function memory() {
       for (let k = n - 1; k >= 0; k--) {
         const file = `${jailed}/${nm("preview", from + k)}`;
         if (k < n - 1) { const prev = await c.waitFor((e) => e.key === "file-viewer-docked-edge-previous", 5000); if (prev) await c.tap(prev); }
-        if (await c.waitFor((e) => e.key === `media-image-${file}`, 5000)) opened++;
+        const want = `media-image-${file}`.replaceAll("\\", "/");
+        if (await c.waitFor((e) => e.key?.replaceAll("\\", "/") === want, 5000)) opened++;
         await sleep(600);
       }
       return opened;

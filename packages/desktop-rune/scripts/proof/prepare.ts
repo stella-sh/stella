@@ -8,7 +8,11 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(process.argv[2]!);
-const run = (cmd: string[], env: Record<string, string> = {}) => spawnSync(cmd[0]!, cmd.slice(1), { cwd: root, encoding: "utf8", env: { ...process.env, STELLA_RUNE_UI_MODE: "production", ...env }, maxBuffer: 1 << 26 });
+// VITE_* from the calling shell (an agent inside an installed Stella carries the production backend's) would bake other
+// addresses into the boot bundles than the test copy gets from the checkout's .env, so the copy would rebuild them (and
+// then the shared executable) mid-run. Build with the checkout's own values, as the copy does.
+const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v != null && !k.startsWith("VITE_"))) as Record<string, string>;
+const run = (cmd: string[], env: Record<string, string> = {}) => spawnSync(cmd[0]!, cmd.slice(1), { cwd: root, encoding: "utf8", env: { ...baseEnv, STELLA_RUNE_UI_MODE: "production", ...env }, maxBuffer: 1 << 26 });
 const bun = run(["bun", "packages/desktop-rune/host/services/stella-bun.ts"]).stdout.trim().split("\n").at(-1) || "bun";
 const aotDir = path.join(root, "packages/desktop/dist/runtime-aot");
 const current = run([bun, "-e", `
