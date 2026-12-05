@@ -343,6 +343,7 @@ export type DevicePresenceServerFrame =
       nonce: string;
       pingIntervalMs: number;
       staleAfterMs: number;
+      proofAlgs?: string[];
     }
   | {
       type: "connected";
@@ -414,6 +415,8 @@ export type DevicePresenceDeviceFrame =
   | {
       type: "proof";
       signature: string;
+      alg?: string;
+      publicKey?: string;
     }
   | { type: "auth"; token: string }
   | { type: "restarting" }

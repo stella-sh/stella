@@ -20,7 +20,9 @@ import {
   GATEWAY_DPOP_TS_HEADER,
   base64UrlEncode,
   deviceExchangeSigningInput,
+  devicePqKeyHash,
   dpopSigningInput,
+  serverAcceptsHybridDeviceProofs,
   type GatewayDeviceKeyProof,
 } from "@stella/contracts/gateway/dpop";
 import { normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
@@ -206,23 +208,46 @@ export const sessionCapabilityJti = (capability: string): string | null => {
   return jwtStringClaim(payload, "jti") || null;
 };
 
+const CLASSICAL_PROOF_SERVER_RECHECK_MS = 60 * 60_000;
+const classicalProofServers = new Map<string, number>();
+
+export const hybridDeviceProofsFor = (signer: DeviceSigner, server: string): boolean =>
+  Boolean(signer.hybrid) && (classicalProofServers.get(clockKey(server)) ?? 0) <= steadyNow();
+
+/** Only a server that does not advertise hybrid device proofs ever gets a classical fallback. */
+export const noteHybridProofRefused = (server: string, response: Response): boolean => {
+  if (serverAcceptsHybridDeviceProofs(response.headers)) return false;
+  classicalProofServers.set(clockKey(server), steadyNow() + CLASSICAL_PROOF_SERVER_RECHECK_MS);
+  return true;
+};
+
 export const deviceKeyProofForSigner = async (args: {
   signer: DeviceSigner;
   ownerId: string;
   gatewayOrigin: string;
   now: number;
-}): Promise<GatewayDeviceKeyProof> => ({
-  alg: args.signer.alg,
-  publicKey: base64UrlEncode(args.signer.rawPublicKey),
-  signature: await args.signer.sign(
-    deviceExchangeSigningInput({
-      ownerId: args.ownerId,
-      gatewayOrigin: args.gatewayOrigin,
-      timestamp: args.now,
-    }),
-  ),
-  timestamp: args.now,
-});
+  hybrid: boolean;
+}): Promise<GatewayDeviceKeyProof> => {
+  const input = deviceExchangeSigningInput({
+    ownerId: args.ownerId,
+    gatewayOrigin: args.gatewayOrigin,
+    timestamp: args.now,
+  });
+  const hybrid = args.hybrid ? args.signer.hybrid : undefined;
+  return hybrid
+    ? {
+        alg: hybrid.alg,
+        publicKey: base64UrlEncode(hybrid.publicKey),
+        signature: await hybrid.sign(input),
+        timestamp: args.now,
+      }
+    : {
+        alg: args.signer.alg,
+        publicKey: base64UrlEncode(args.signer.rawPublicKey),
+        signature: await args.signer.sign(input),
+        timestamp: args.now,
+      };
+};
 
 export const dpopHeadersForSessionCapability = async (args: {
   signer: DeviceSigner;
@@ -233,21 +258,34 @@ export const dpopHeadersForSessionCapability = async (args: {
   now: number;
 }): Promise<Record<string, string>> => {
   if (args.capability === LENT_AI_CAPABILITY) return {};
-  const jti = sessionCapabilityJti(args.capability);
-  if (!jti) {
+  const payload = decodeJwtPayload(args.capability);
+  const jti = payload ? jwtStringClaim(payload, "jti") : "";
+  if (!payload || !jti) {
     throw new Error("Stella model gateway returned an invalid session capability.");
   }
   const timestamp = args.now;
+  const input = dpopSigningInput({
+    method: args.method,
+    pathname: args.pathname,
+    jti,
+    requestId: args.requestId,
+    timestamp,
+  });
+  const pqKeyHash = jwtStringClaim(payload, "dpq");
+  if (pqKeyHash) {
+    const hybrid = args.signer.hybrid;
+    if (!hybrid || devicePqKeyHash(hybrid.publicKey) !== pqKeyHash) {
+      throw new Error("Stella model gateway bound the session to a different device key.");
+    }
+    return {
+      [GATEWAY_DPOP_HEADER]: await hybrid.sign(input),
+      [GATEWAY_DPOP_KEY_HEADER]: base64UrlEncode(hybrid.publicKey),
+      [GATEWAY_DPOP_TS_HEADER]: String(timestamp),
+      [GATEWAY_DPOP_ALG_HEADER]: hybrid.alg,
+    };
+  }
   return {
-    [GATEWAY_DPOP_HEADER]: await args.signer.sign(
-      dpopSigningInput({
-        method: args.method,
-        pathname: args.pathname,
-        jti,
-        requestId: args.requestId,
-        timestamp,
-      }),
-    ),
+    [GATEWAY_DPOP_HEADER]: await args.signer.sign(input),
     [GATEWAY_DPOP_KEY_HEADER]: base64UrlEncode(args.signer.rawPublicKey),
     [GATEWAY_DPOP_TS_HEADER]: String(timestamp),
     [GATEWAY_DPOP_ALG_HEADER]: args.signer.alg,
@@ -311,7 +349,10 @@ const ACCOUNT_RESET_RETRY_MS = 2_000;
 const ACCOUNT_RESET_WAIT_MS = 120_000;
 
 class GatewayDeviceProofRefused extends Error {
-  constructor(readonly clockMoved: boolean) {
+  constructor(
+    readonly clockMoved: boolean,
+    readonly hybridUnsupported = false,
+  ) {
     super(STELLA_GATEWAY_DEVICE_VERIFICATION_MESSAGE);
     this.name = "GatewayDeviceProofRefused";
   }
@@ -366,11 +407,13 @@ const exchangeOnce = async (args: {
   if (!ownerId) {
     throw new Error("Stella sign-in token is missing its owner identity.");
   }
+  const hybrid = hybridDeviceProofsFor(args.signer, args.gatewayOrigin);
   const deviceKey = await deviceKeyProofForSigner({
     signer: args.signer,
     ownerId,
     gatewayOrigin: new URL(args.gatewayOrigin).origin,
     now: args.now(),
+    hybrid,
   });
   const machine = await trialMachineId();
   const body: GatewaySessionCapabilityRequest = {
@@ -408,7 +451,10 @@ const exchangeOnce = async (args: {
       (response.status === 400 || response.status === 401) &&
       code === "dpop_invalid"
     ) {
-      throw new GatewayDeviceProofRefused(clockMoved);
+      throw new GatewayDeviceProofRefused(
+        clockMoved,
+        hybrid && noteHybridProofRefused(args.gatewayOrigin, response),
+      );
     }
     throw new GatewaySessionExchangeError(response.status, code, message);
   }
@@ -429,12 +475,14 @@ const trialExchangeOnce = async (args: {
   now: () => number;
 }): Promise<CapabilityCacheEntry> => {
   const machine = await trialMachineId();
+  const hybrid = hybridDeviceProofsFor(args.signer, args.backendUrl);
   const body: AnonTrialCapabilityRequest = {
     deviceKey: await deviceKeyProofForSigner({
       signer: args.signer,
       ownerId: ANON_TRIAL_DEVICE_OWNER,
       gatewayOrigin: new URL(args.gatewayOrigin).origin,
       now: args.now(),
+      hybrid,
     }),
     ...(machine ? { machine } : {}),
   };
@@ -452,7 +500,10 @@ const trialExchangeOnce = async (args: {
   if (!response.ok) {
     const { code, message } = await readGatewayError(response);
     if (response.status === 400 && code === "dpop_invalid") {
-      throw new GatewayDeviceProofRefused(clockMoved);
+      throw new GatewayDeviceProofRefused(
+        clockMoved,
+        hybrid && noteHybridProofRefused(args.backendUrl, response),
+      );
     }
     throw new GatewaySessionExchangeError(response.status, code, message);
   }
@@ -535,6 +586,7 @@ export const createGatewaySessionClient = (
       let refreshedAuth = false;
       let challenged = false;
       let clockRetried = false;
+      let hybridFallenBack = false;
       let turnstileToken: string | undefined;
       const resetWaitUntil = steadyNow() + ACCOUNT_RESET_WAIT_MS;
       while (true) {
@@ -559,6 +611,10 @@ export const createGatewaySessionClient = (
           });
         } catch (error) {
           if (error instanceof GatewayDeviceProofRefused) {
+            if (error.hybridUnsupported && !hybridFallenBack) {
+              hybridFallenBack = true;
+              continue;
+            }
             if (error.clockMoved && !clockRetried) {
               clockRetried = true;
               continue;

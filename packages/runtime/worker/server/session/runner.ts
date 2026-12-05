@@ -76,10 +76,10 @@ export const make = (args: {
   const getDeviceSigner = () => {
     const pending =
       deviceSignerPromise ??
-      createRemoteDeviceSigner((input) =>
+      createRemoteDeviceSigner((params) =>
         hostBus.request(
           HOST_DEVICE_SIGNING_METHOD,
-          { input },
+          params,
           { retryOnDisconnect: true },
         ),
       );

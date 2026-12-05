@@ -1,7 +1,10 @@
-import { generateKeyPairSync, createPrivateKey, sign } from "node:crypto";
+import { generateKeyPairSync, createPrivateKey, randomBytes, sign } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { signHybridDeviceInput } from "@stella/contracts/gateway/dpop";
+import { hybridPublicKey } from "@stella/contracts/pq-hybrid";
+import type { DeviceSigner } from "@stella/node-shared/home/device";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { AssistantEntry, type Conversation, type Harness, type SubmissionRecord } from "@earendil-works/pi-durable";
@@ -67,22 +70,31 @@ async function authToken(): Promise<string> {
   return token;
 }
 
-async function deviceSigner() {
+async function deviceSigner(): Promise<DeviceSigner> {
   const file = path.join(dataDir!, "headless-device.json");
-  let pkcs8: string;
+  let stored: { pkcs8?: string; mldsa44Seed?: string } = {};
   try {
-    pkcs8 = (JSON.parse(await readFile(file, "utf8")) as { pkcs8: string }).pkcs8;
-  } catch {
-    const { privateKey } = generateKeyPairSync("ed25519");
-    pkcs8 = privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
-    await writeFile(file, JSON.stringify({ pkcs8 }), { mode: 0o600 });
+    stored = JSON.parse(await readFile(file, "utf8")) as typeof stored;
+  } catch {}
+  if (!stored.pkcs8 || !stored.mldsa44Seed) {
+    stored = {
+      pkcs8:
+        stored.pkcs8 ??
+        generateKeyPairSync("ed25519").privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"),
+      mldsa44Seed: stored.mldsa44Seed ?? randomBytes(32).toString("base64"),
+    };
+    await writeFile(file, JSON.stringify(stored), { mode: 0o600 });
   }
-  const privateKey = createPrivateKey({ key: Buffer.from(pkcs8, "base64"), format: "der", type: "pkcs8" });
-  const jwk = privateKey.export({ format: "jwk" }) as { x: string };
+  const privateKey = createPrivateKey({ key: Buffer.from(stored.pkcs8!, "base64"), format: "der", type: "pkcs8" });
+  const jwk = privateKey.export({ format: "jwk" }) as { x: string; d: string };
+  const alg = "ed25519+mldsa44" as const;
+  const secretKey = new Uint8Array([...Buffer.from(jwk.d, "base64url"), ...Buffer.from(stored.mldsa44Seed!, "base64")]);
+  const publicKey = hybridPublicKey(alg, secretKey);
   return {
-    alg: "ed25519" as const,
+    alg: "ed25519",
     rawPublicKey: new Uint8Array(Buffer.from(jwk.x, "base64url")),
     sign: async (input: string) => sign(null, Buffer.from(input, "utf8"), privateKey).toString("base64url"),
+    hybrid: { alg, publicKey, sign: async (input: string) => signHybridDeviceInput({ alg, secretKey, publicKey, input }) },
   };
 }
 

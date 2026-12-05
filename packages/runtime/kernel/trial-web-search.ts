@@ -6,7 +6,11 @@ import {
 import type { WebSearchResult } from "@stella/contracts/backend/search";
 import { normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
-import { deviceKeyProofForSigner } from "./gateway-session.js";
+import {
+  deviceKeyProofForSigner,
+  hybridDeviceProofsFor,
+  noteHybridProofRefused,
+} from "./gateway-session.js";
 import { trialMachineId } from "./trial-machine.js";
 
 const SEARCH_TIMEOUT_MS = 100_000;
@@ -38,13 +42,14 @@ export const trialWebSearch = async (args: {
   const fetchImpl = args.fetchImpl ?? fetch;
   const url = `${normalizeStellaSiteUrl(args.backendUrl)}${ANON_TRIAL_SEARCH_PATH}`;
   const machine = await trialMachineId();
-  const send = async (now: number) => {
+  const send = async (now: number, hybrid: boolean) => {
     const body: AnonTrialSearchRequest = {
       deviceKey: await deviceKeyProofForSigner({
         signer: args.signer,
         ownerId: ANON_TRIAL_SEARCH_OWNER,
         gatewayOrigin: new URL(url).origin,
         now,
+        hybrid,
       }),
       ...(machine ? { machine } : {}),
       query: args.query,
@@ -57,14 +62,16 @@ export const trialWebSearch = async (args: {
       signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     });
   };
-  let response = await send(Date.now());
+  let hybrid = hybridDeviceProofsFor(args.signer, url);
+  let response = await send(Date.now(), hybrid);
   if (response.status === 400) {
     const serverNow = Date.parse(response.headers.get("date") ?? "");
     const { code } = await errorOf(response);
     if (code !== "dpop_invalid" || !Number.isFinite(serverNow)) {
       return { text: "WebSearch failed: the request was refused.", results: [] };
     }
-    response = await send(serverNow);
+    if (hybrid && noteHybridProofRefused(url, response)) hybrid = false;
+    response = await send(serverNow, hybrid);
   }
   if (response.ok) {
     const payload = (await response.json()) as unknown;

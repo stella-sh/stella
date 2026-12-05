@@ -11,6 +11,15 @@ import {
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import type { DevicePresenceState } from "../dispatch-policy.js";
 import { isRecord } from "./support.js";
+import {
+  DEVICE_PROOF_MAX_PUBLIC_KEY_CHARS,
+  DEVICE_PROOF_MAX_SIGNATURE_CHARS,
+  deviceKeyHash,
+  devicePqKeyHash,
+  expectedRawPublicKeyLength,
+  verifyDeviceSignature,
+} from "@stella/contracts/gateway/dpop";
+import { admitDeviceKey } from "../devices/device-key-pins.js";
 
 /** `getWebSockets()` and `deserializeAttachment()` are all that survive a hibernation eviction. */
 export type PresenceAttachment = {
@@ -59,12 +68,76 @@ const exactBuffer = (bytes: Uint8Array): ArrayBuffer =>
     bytes.byteOffset + bytes.byteLength,
   ) as ArrayBuffer;
 
-export const verifyDevicePresenceProof = async (args: {
-  publicKey: string;
+const ED25519_SPKI_PREFIX = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+
+const registeredEd25519Key = (spki: string): Uint8Array | null => {
+  const der = decodeBase64(spki);
+  if (!der || der.byteLength !== 44) return null;
+  if (ED25519_SPKI_PREFIX.some((byte, index) => der[index] !== byte)) return null;
+  return der.subarray(12);
+};
+
+/**
+ * Verifies a registered computer's proof (presence, device requests): classical Ed25519 against
+ * the registered SPKI key, or hybrid whose classical half is that key. The device's pin decides:
+ * once it proved with a hybrid key, only hybrid proofs with that key pass.
+ */
+export const verifyRegisteredDeviceProof = async (args: {
+  db: D1Database | undefined;
+  registeredPublicKey: string;
+  message: string;
+  signature: string;
+  alg?: string;
+  publicKey?: string;
+  now: number;
+}): Promise<boolean> => {
+  const registered = registeredEd25519Key(args.registeredPublicKey);
+  if (!registered) return false;
+  const hash = await deviceKeyHash(registered);
+  if (args.alg === undefined && args.publicKey === undefined) {
+    if (!(await verifyDevicePresenceProof(args))) return false;
+    return (await admitDeviceKey(args.db, { deviceKeyHash: hash }, args.now)).ok;
+  }
+  if (
+    args.alg !== "ed25519+mldsa44" ||
+    typeof args.publicKey !== "string" ||
+    args.publicKey.length > DEVICE_PROOF_MAX_PUBLIC_KEY_CHARS ||
+    args.signature.length > DEVICE_PROOF_MAX_SIGNATURE_CHARS
+  ) {
+    return false;
+  }
+  const hybridKey = decodeBase64(args.publicKey);
+  if (
+    !hybridKey ||
+    hybridKey.byteLength !== expectedRawPublicKeyLength(args.alg) ||
+    registered.some((byte, index) => hybridKey[index] !== byte)
+  ) {
+    return false;
+  }
+  const valid = await verifyDeviceSignature({
+    alg: args.alg,
+    rawPublicKey: hybridKey,
+    signature: args.signature,
+    input: args.message,
+  });
+  if (!valid) return false;
+  const admission = await admitDeviceKey(
+    args.db,
+    {
+      deviceKeyHash: hash,
+      hybrid: { alg: args.alg, publicKey: args.publicKey, pqKeyHash: devicePqKeyHash(hybridKey) },
+    },
+    args.now,
+  );
+  return admission.ok;
+};
+
+const verifyDevicePresenceProof = async (args: {
+  registeredPublicKey: string;
   message: string;
   signature: string;
 }): Promise<boolean> => {
-  const publicKeyBytes = decodeBase64(args.publicKey);
+  const publicKeyBytes = decodeBase64(args.registeredPublicKey);
   const signatureBytes = decodeBase64(args.signature);
   if (
     !publicKeyBytes ||

@@ -21,14 +21,18 @@ import {
 import { GATEWAY_CAPABILITY_ISSUERS } from "@stella/contracts/gateway/capability";
 import {
   base64UrlEncode,
+  classicalDevicePublicKey,
   deviceKeyHash,
+  devicePqKeyHash,
   dpopSigningInput,
+  signHybridDeviceInput,
   GATEWAY_DPOP_ALG_HEADER,
   GATEWAY_DPOP_HEADER,
   GATEWAY_DPOP_KEY_HEADER,
   GATEWAY_DPOP_TS_HEADER,
 } from "@stella/contracts/gateway/dpop";
 import { signCapability } from "@stella/contracts/gateway/jwt";
+import { generateHybridSigningKey } from "@stella/contracts/pq-hybrid";
 import type { GatewayUsageBatchResult, GatewayUsageEvent } from "@stella/contracts/gateway/usage";
 import { dollarsToMicroCents, STATIC_MANAGED_MODEL_PRICE_OVERRIDES } from "@stella/model-catalog/pricing";
 import { BoundedBodyError, readBoundedRequestText } from "../bounded-body.js";
@@ -167,32 +171,36 @@ const sanitizeMessages = (raw: unknown): ChatMessage[] | null => {
   return messages;
 };
 
-let serverKey: Promise<{ key: CryptoKeyPair; raw: Uint8Array; hash: string }> | null = null;
+const SITE_GUIDE_KEY_ALG = "ed25519+mldsa44" as const;
+
+let serverKey: Promise<{ secretKey: Uint8Array; publicKey: Uint8Array; hash: string; pqHash: string }> | null = null;
 const signingKey = () =>
   (serverKey ??= (async () => {
-    const key = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
-    const raw = new Uint8Array((await crypto.subtle.exportKey("raw", key.publicKey)) as ArrayBuffer);
-    return { key, raw, hash: await deviceKeyHash(raw) };
+    const { secretKey, publicKey } = generateHybridSigningKey(SITE_GUIDE_KEY_ALG);
+    return {
+      secretKey,
+      publicKey,
+      hash: await deviceKeyHash(classicalDevicePublicKey(SITE_GUIDE_KEY_ALG, publicKey)),
+      pqHash: devicePqKeyHash(publicKey),
+    };
   })().catch((error: unknown) => {
     serverKey = null;
     throw error;
   }));
 
 const proofHeaders = async (args: { jti: string; pathname: string; requestId: string }): Promise<Record<string, string>> => {
-  const { key, raw } = await signingKey();
+  const { secretKey, publicKey } = await signingKey();
   const timestamp = Date.now();
-  const signature = await crypto.subtle.sign(
-    { name: "Ed25519" },
-    key.privateKey,
-    new TextEncoder().encode(
-      dpopSigningInput({ method: "POST", pathname: args.pathname, jti: args.jti, requestId: args.requestId, timestamp }),
-    ),
-  );
   return {
-    [GATEWAY_DPOP_HEADER]: base64UrlEncode(new Uint8Array(signature)),
-    [GATEWAY_DPOP_KEY_HEADER]: base64UrlEncode(raw),
+    [GATEWAY_DPOP_HEADER]: signHybridDeviceInput({
+      alg: SITE_GUIDE_KEY_ALG,
+      secretKey,
+      publicKey,
+      input: dpopSigningInput({ method: "POST", pathname: args.pathname, jti: args.jti, requestId: args.requestId, timestamp }),
+    }),
+    [GATEWAY_DPOP_KEY_HEADER]: base64UrlEncode(publicKey),
     [GATEWAY_DPOP_TS_HEADER]: String(timestamp),
-    [GATEWAY_DPOP_ALG_HEADER]: "ed25519",
+    [GATEWAY_DPOP_ALG_HEADER]: SITE_GUIDE_KEY_ALG,
   };
 };
 
@@ -232,7 +240,7 @@ const gatewayFetch = async (
 ): Promise<Response> => {
   const relay = `${gatewayRelayBaseUrl(env.MODEL_GATEWAY_URL)}/chat/completions`;
   const pathname = new URL(relay).pathname;
-  const { hash } = await signingKey();
+  const { hash, pqHash } = await signingKey();
   const jti = `site-${args.requestId}`;
   const capability = await signCapability(
     {
@@ -241,6 +249,7 @@ const gatewayFetch = async (
       jti,
       gen: "site",
       dpk: hash,
+      dpq: pqHash,
       kind: "session",
       ledgerScope: "owner-relay-v2",
       audience: "plus",

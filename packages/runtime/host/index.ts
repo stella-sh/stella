@@ -841,17 +841,24 @@ export class StellaRuntimeHost {
       client,
       database: this.hostDatabase,
       deviceIdentity: this.deviceIdentity!,
-      signPresenceProof: async (message) => {
-        const signed =
-          await this.options.hostHandlers.signDeviceInput!(message);
+      signPresenceProof: async (message, hybrid) => {
+        const signed = await this.options.hostHandlers.signDeviceInput!(
+          message,
+          hybrid ? { hybrid: true } : undefined,
+        );
         if (
           !signed ||
           typeof signed.signature !== "string" ||
-          !signed.signature
+          !signed.signature ||
+          typeof signed.alg !== "string"
         ) {
           throw new Error("Stella device signing returned no signature.");
         }
-        return signed.signature;
+        return {
+          alg: signed.alg,
+          signature: signed.signature,
+          ...(typeof signed.publicKey === "string" ? { publicKey: signed.publicKey } : {}),
+        };
       },
       appVersion: "stella-desktop-v2",
       deviceName: hostname().trim().slice(0, 96) || undefined,
@@ -2898,7 +2905,10 @@ export class StellaRuntimeHost {
       if (!this.options.hostHandlers.signDeviceInput) {
         throw new Error("Stella device signing is not available.");
       }
-      return await this.options.hostHandlers.signDeviceInput(input);
+      return await this.options.hostHandlers.signDeviceInput(
+        input,
+        params?.hybrid === true ? { hybrid: true } : undefined,
+      );
     });
     peer.registerRequestHandler(
       METHOD_NAMES.HOST_ASK_USER_REQUEST,

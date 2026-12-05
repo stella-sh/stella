@@ -60,6 +60,7 @@ import { scheduleGlobalInputHooksAfterAppReady } from "./global-input-hooks.js";
 import { randomUUID } from "crypto";
 import { startOfficePreviewBridge } from "./office-preview-bridge.js";
 import { loadStellaDeviceId, loadStellaDeviceSigner } from "./host-runner.js";
+import { signDeviceInputWith } from "@stella/node-shared/home/device";
 import path from "path";
 import { BROWSER_BRIDGE_MISSING_ERROR } from "../utils/register-stella-native-messaging-host.js";
 import { createAppSourceApi } from "../api/app-source.js";
@@ -403,7 +404,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         getBackendUrl: () => services.authService.getBackendUrl(),
         getAuthToken: () => services.authService.getAuthToken(),
         getDeviceId: () => state.deviceId,
-        sign: async (message) => await (await loadStellaDeviceSigner(context)).sign(message),
+        sign: async (message, hybrid) => await signDeviceInputWith(await loadStellaDeviceSigner(context), message, { hybrid }),
     });
     setPeerMediaSource(peerDeviceFiles, () => services.uiStateService.state.conversationId?.trim() || null);
     setDeviceMediaSource(deviceFiles);

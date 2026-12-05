@@ -18,13 +18,20 @@ import {
 } from "@stella/contracts/anon-trial";
 import type { GatewaySessionCapabilityResponse } from "@stella/contracts/gateway/api";
 import { GATEWAY_CAPABILITY_ISSUERS } from "@stella/contracts/gateway/capability";
-import { isDpopAlgorithm, verifyDeviceKeyProof, type GatewayDeviceKeyProof } from "@stella/contracts/gateway/dpop";
+import {
+  DEVICE_PROOF_ALGS_HEADER,
+  DEVICE_PROOF_ALGS_VALUE,
+  parseDeviceKeyProof,
+  verifyDeviceKeyProof,
+  type DpopVerificationResult,
+} from "@stella/contracts/gateway/dpop";
 import { signCapability } from "@stella/contracts/gateway/jwt";
 import type { GatewayUsageBatchResult, GatewayUsageEvent } from "@stella/contracts/gateway/usage";
 import { dollarsToMicroCents } from "@stella/model-catalog/pricing";
 import { classifyNetwork } from "../../../shared/network-class.js";
 import { sendEmail } from "../auth/config.js";
 import { capabilitySigningKey } from "../capability-signer.js";
+import { admitDeviceKey } from "../devices/device-key-pins.js";
 import { clientIp, rateKeyForIp } from "../http/client-ip.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
 import { searchWeb, webSearchMaxCostMicroCents } from "../web-search.js";
@@ -73,7 +80,11 @@ export const alertInbox = (env: Cloudflare.Env): string | null => {
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      [DEVICE_PROOF_ALGS_HEADER]: DEVICE_PROOF_ALGS_VALUE,
+    },
   });
 
 const refuse = (reason: AnonTrialRefusal): Response => {
@@ -196,22 +207,17 @@ const readBody = async (request: Request): Promise<Record<string, unknown> | nul
   }
 };
 
-const parseProof = (value: unknown): GatewayDeviceKeyProof | null => {
-  const proof = value as Record<string, unknown> | undefined;
-  if (
-    !proof ||
-    typeof proof !== "object" ||
-    typeof proof.alg !== "string" ||
-    !isDpopAlgorithm(proof.alg) ||
-    typeof proof.publicKey !== "string" ||
-    proof.publicKey.length > 128 ||
-    typeof proof.signature !== "string" ||
-    proof.signature.length > 256 ||
-    typeof proof.timestamp !== "number"
-  ) {
-    return null;
-  }
-  return { alg: proof.alg, publicKey: proof.publicKey, signature: proof.signature, timestamp: proof.timestamp };
+const admittedDeviceKey = async (
+  db: D1Database,
+  verified: Extract<DpopVerificationResult, { ok: true }>,
+  now: number,
+): Promise<{ deviceKeyHash: string; pqKeyHash?: string } | null> => {
+  const admission = await admitDeviceKey(db, verified, now);
+  if (!admission.ok) return null;
+  return {
+    deviceKeyHash: verified.deviceKeyHash,
+    ...(admission.pqKeyHash ? { pqKeyHash: admission.pqKeyHash } : {}),
+  };
 };
 
 export async function handleAnonTrialCapabilityRoute(
@@ -224,7 +230,7 @@ export async function handleAnonTrialCapabilityRoute(
 
   const body = await readBody(request);
   if (!body) return badRequest("bad_request");
-  const proof = parseProof(body.deviceKey);
+  const proof = parseDeviceKeyProof(body.deviceKey);
   if (!proof) return badRequest("dpop_invalid");
   const now = Date.now();
   const verified = await verifyDeviceKeyProof({
@@ -237,7 +243,9 @@ export async function handleAnonTrialCapabilityRoute(
 
   const db = env.DB;
   try {
-    const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
+    const device = await admittedDeviceKey(db, verified, now);
+    if (!device) return badRequest("dpop_invalid");
+    const trial = await trialFor(env, db, { deviceKeyHash: device.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
     if (finished(trial, now)) return refuse("finished");
 
@@ -248,7 +256,8 @@ export async function handleAnonTrialCapabilityRoute(
         sub: `${ANON_TRIAL_SUBJECT_PREFIX}${trial.device_key_hash}`,
         jti: anonTrialJti(trial.device_key_hash, trial.started_at),
         gen: "trial",
-        dpk: verified.deviceKeyHash,
+        dpk: device.deviceKeyHash,
+        ...(device.pqKeyHash ? { dpq: device.pqKeyHash } : {}),
         kind: "session",
         ledgerScope: "owner-relay-v2",
         audience: "free",
@@ -288,7 +297,7 @@ export async function handleAnonTrialSearchRoute(
   const query = typeof body?.query === "string" ? body.query.trim() : "";
   const category = typeof body?.category === "string" ? body.category.trim() : "";
   if (!body || !query || query.length > 2_000 || category.length > 200) return badRequest("bad_request");
-  const proof = parseProof(body.deviceKey);
+  const proof = parseDeviceKeyProof(body.deviceKey);
   if (!proof) return badRequest("dpop_invalid");
   const now = Date.now();
   const verified = await verifyDeviceKeyProof({
@@ -301,7 +310,9 @@ export async function handleAnonTrialSearchRoute(
 
   const db = env.DB;
   try {
-    const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
+    const device = await admittedDeviceKey(db, verified, now);
+    if (!device) return badRequest("dpop_invalid");
+    const trial = await trialFor(env, db, { deviceKeyHash: device.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
     const maxCost = webSearchMaxCostMicroCents(env);
     if (finished(trial, now) || BUDGET_MICRO_CENTS - trial.spent_micro_cents < maxCost) {

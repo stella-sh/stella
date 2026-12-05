@@ -3,6 +3,7 @@ import path from "node:path";
 import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount } from "@stella/node-shared/integrations/claude-login-store.js";
 import {
   deviceSignerForIdentity,
+  signDeviceInputWith,
   type DeviceIdentity,
 } from "@stella/node-shared/home/device.js";
 import {
@@ -58,6 +59,7 @@ const createEphemeralDeviceIdentity = (): DeviceIdentity => {
     privateKey: privateKey
       .export({ format: "der", type: "pkcs8" })
       .toString("base64"),
+    pqSeed: crypto.randomBytes(32).toString("base64"),
   };
 };
 
@@ -73,11 +75,8 @@ export const createHeadlessHostHandlers = (
   });
   return {
     getDeviceIdentity: async () => publicIdentity(),
-    signDeviceInput: async (input: string) => ({
-      alg: signer.alg,
-      rawPublicKey: Array.from(signer.rawPublicKey),
-      signature: await signer.sign(input),
-    }),
+    signDeviceInput: async (input: string, options?: { hybrid?: boolean }) =>
+      await signDeviceInputWith(signer, input, options),
     requestRuntimeAuthRefresh: async () => {
       const token = auth.authToken?.trim() || null;
       return token

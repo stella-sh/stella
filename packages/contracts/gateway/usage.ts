@@ -10,6 +10,7 @@ import type {
   IdentityLevel,
   NetworkClass,
 } from "./api.js";
+import type { VerifiedDeviceKey } from "./dpop.js";
 
 export const GATEWAY_USAGE_EVENT_VERSION = 1 as const;
 
@@ -123,6 +124,7 @@ export type SessionCapabilityRequest = {
   networkClass?: NetworkClass;
   turnstileToken?: string;
   deviceKeyHash: string;
+  devicePqKey?: NonNullable<VerifiedDeviceKey["hybrid"]>;
   machine?: string;
   minimumMicroCents?: number;
 };

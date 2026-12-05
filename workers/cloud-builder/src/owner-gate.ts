@@ -2,6 +2,8 @@ import type { CostPlatform } from "@stella/contracts/billing-tariffs";
 import { Effect } from "effect";
 import { CloudHomeStore, isHomeControlOp, type HomeControlOp } from "./cloud-home-store.js";
 import { builtinSkillsVersion } from "./builtin-skills.js";
+import { admitDeviceKey, type DeviceKeyAdmission } from "./devices/device-key-pins.js";
+import { DPOP_ALGORITHMS } from "@stella/contracts/gateway/dpop";
 import type { OwnerHomeContext } from "./owner-home-context.js";
 import {
   type CloudChatHandoff,
@@ -813,6 +815,23 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     request: SessionCapabilityRequest,
   ): Promise<BillingControlResult<GatewaySessionCapabilityResponse>> {
     const now = Date.now();
+    let deviceAdmission: DeviceKeyAdmission;
+    try {
+      deviceAdmission = await admitDeviceKey(
+        this.env.DB,
+        {
+          deviceKeyHash: request.deviceKeyHash,
+          ...(request.devicePqKey ? { hybrid: request.devicePqKey } : {}),
+        },
+        now,
+      );
+    } catch {
+      return { ok: false, status: null, code: null, retryable: true };
+    }
+    if (!deviceAdmission.ok) {
+      log("error", "device_key_refused", { ownerId: this.ownerId(), reason: deviceAdmission.reason });
+      return { ok: false, status: 400, code: "dpop_invalid", retryable: false };
+    }
     if (
       typeof request.sessionId === "string" &&
       callerSessionRevoked(this.ownerStore().context(null, now).db, {
@@ -881,6 +900,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         jti,
         gen: ownerGeneration,
         dpk: request.deviceKeyHash,
+        ...(deviceAdmission.pqKeyHash ? { dpq: deviceAdmission.pqKeyHash } : {}),
         kind: "session",
         ledgerScope: "owner-relay-v2",
         audience: grant.audience,
@@ -2396,6 +2416,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       nonce: attachment.nonce,
       pingIntervalMs: DEVICE_PRESENCE_PING_INTERVAL_MS,
       staleAfterMs: DEVICE_PRESENCE_STALE_AFTER_MS,
+      proofAlgs: [...DPOP_ALGORITHMS],
     });
     await this.scheduleAlarm(now);
     return new Response(null, {

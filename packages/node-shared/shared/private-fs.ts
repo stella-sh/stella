@@ -195,6 +195,46 @@ export const writePrivateFile = async (
   syncDirSync(dir);
 };
 
+export const createPrivateFileExclusive = async (
+  filePath: string,
+  content: string,
+): Promise<boolean> => {
+  await ensurePrivateDir(path.dirname(filePath));
+  const tempPath = tempPathFor(filePath);
+  try {
+    const handle = await fsPromises.open(tempPath, "wx", PRIVATE_FILE_MODE);
+    try {
+      await handle.writeFile(content, "utf-8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await restrictMode(tempPath, PRIVATE_FILE_MODE);
+    try {
+      await fsPromises.link(tempPath, filePath);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code === "EEXIST") return false;
+      if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EXDEV" && code !== "ENOSYS") throw error;
+    }
+    try {
+      const target = await fsPromises.open(filePath, "wx", PRIVATE_FILE_MODE);
+      try {
+        await target.writeFile(content, "utf-8");
+        await target.sync();
+      } finally {
+        await target.close();
+      }
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === "EEXIST") return false;
+      throw error;
+    }
+  } finally {
+    await fsPromises.rm(tempPath, { force: true }).catch(() => undefined);
+  }
+};
 export const writePrivateFileSync = (
   filePath: string,
   content: string | Uint8Array,
