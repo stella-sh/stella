@@ -2884,7 +2884,8 @@
         "wouldNotStart": "Stella bu değişiklikle açılmayacaktı, bu yüzden uygulanmadı.",
         "takenBack": "Bu değişiklik Stella'nın görünmesini engelledi, bu yüzden geri alındı.",
         "takeBackIncomplete": "Bu değişiklik Stella’nın görünmesini engelledi ve geri alınması tamamlanamadı. Kurtarmak için Stella’dan çıkıp yeniden açın.",
-        "unexpected": "Bu bilgisayarda uygulanırken bir sorun oluştu. Tekrar dene ya da Stella'dan buna bakmasını iste."
+        "unexpected": "Bu bilgisayarda uygulanırken bir sorun oluştu. Tekrar dene ya da Stella'dan buna bakmasını iste.",
+        "unsigned": "Stella'nın bu sürümü Stella tarafından imzalanmamış, bu yüzden yüklenmedi."
       },
       "files": {
         "one": "{count} dosya",
@@ -2922,7 +2923,9 @@
         "upToDateBody": "Stella'nın yeni sürümleri burada görünür.",
         "notSharedConflict": "Burada yapılan değişiklikler henüz diğer bilgisayarlarına ulaşmadı: başka bir bilgisayarda yapılan bir değişiklikle çakışıyorlar. Stella ikisini birleştirdiğinde gönderilecekler.",
         "notSharedBuild": "Burada yapılan değişiklikler henüz diğer bilgisayarlarına ulaşmadı: başka bir bilgisayardaki bir değişiklikle birlikte Stella derlenmiyor. Stella ikisini birleştirdiğinde gönderilecekler.",
-        "developerCheckout": "Stella burada bir geliştirici kopyasından çalışıyor: güncellemeler onu değiştirmez ve diğer bilgisayarlarınızla hiçbir şey paylaşılmaz."
+        "developerCheckout": "Stella burada bir geliştirici kopyasından çalışıyor: güncellemeler onu değiştirmez ve diğer bilgisayarlarınızla hiçbir şey paylaşılmaz.",
+        "releaseRefused": "Stella'nın yeni bir sürümü Stella'dan geçerli bir imza olmadan geldi, bu yüzden yüklenmedi.",
+        "releaseRefusedTitle": "Güncelleme yüklenmedi"
       },
       "updating": "Güncelleniyor…",
       "afterRecording": "Kaydınızdan sonra",

@@ -161,6 +161,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
         <col grow={1} minH={0}>
           {empty}
         </col>
+        {state.releaseRefused ? <Note id="updates-release-refused">{t("shell.appSource.updates.releaseRefused")}</Note> : null}
         <AutoUpdateRow />
       </col>
     );
@@ -200,6 +201,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
           </col>
         </>
       ) : null}
+      {state.releaseRefused ? <Note id="updates-release-refused">{t("shell.appSource.updates.releaseRefused")}</Note> : null}
       {state.notShared ? <Note id="updates-not-shared">{state.notShared === "conflict" ? t("shell.appSource.updates.notSharedConflict") : t("shell.appSource.updates.notSharedBuild")}</Note> : null}
       {state.recent.length > 0 ? (
         <>

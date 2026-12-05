@@ -2894,7 +2894,8 @@
         "wouldNotStart": "Con questa modifica Stella non si avvierebbe, quindi non è stata applicata.",
         "takenBack": "Questa modifica impediva a Stella di comparire, quindi è stata annullata.",
         "takeBackIncomplete": "Questa modifica ha impedito a Stella di essere mostrata e l’annullamento non è stato completato. Chiudi e riapri Stella per ripristinarla.",
-        "unexpected": "Qualcosa è andato storto applicandola su questo computer. Riprova, oppure chiedi a Stella di dare un'occhiata."
+        "unexpected": "Qualcosa è andato storto applicandola su questo computer. Riprova, oppure chiedi a Stella di dare un'occhiata.",
+        "unsigned": "Questa versione di Stella non è firmata da Stella, quindi non è stata installata."
       },
       "files": {
         "many": "{count} file",
@@ -2933,7 +2934,9 @@
         "upToDateBody": "Le nuove versioni di Stella compaiono qui.",
         "notSharedConflict": "Le modifiche fatte qui non hanno ancora raggiunto gli altri tuoi computer: sono in conflitto con una modifica fatta su un altro. Partiranno appena Stella avrà unito le due.",
         "notSharedBuild": "Le modifiche fatte qui non hanno ancora raggiunto gli altri tuoi computer: insieme a una modifica fatta su un altro, Stella non si compilerebbe. Partiranno appena Stella avrà unito le due.",
-        "developerCheckout": "Stella qui è avviata da una copia di sviluppo: gli aggiornamenti non la modificano e nulla viene condiviso con gli altri tuoi computer."
+        "developerCheckout": "Stella qui è avviata da una copia di sviluppo: gli aggiornamenti non la modificano e nulla viene condiviso con gli altri tuoi computer.",
+        "releaseRefused": "È arrivata una nuova versione di Stella senza una firma valida di Stella, quindi non è stata installata.",
+        "releaseRefusedTitle": "Aggiornamento non installato"
       },
       "updating": "Aggiornamento…",
       "afterRecording": "Dopo la registrazione",

@@ -2884,7 +2884,8 @@
         "wouldNotStart": "Mit dieser Änderung würde Stella nicht starten, deshalb wurde sie nicht übernommen.",
         "takenBack": "Durch diese Änderung wurde Stella nicht mehr angezeigt, deshalb wurde sie zurückgenommen.",
         "takeBackIncomplete": "Durch diese Änderung wurde Stella nicht mehr angezeigt, und das Zurücknehmen wurde nicht abgeschlossen. Beende Stella und öffne es erneut, um es wiederherzustellen.",
-        "unexpected": "Beim Übernehmen auf diesem Computer ist etwas schiefgelaufen. Versuch es noch einmal oder bitte Stella, sich das anzusehen."
+        "unexpected": "Beim Übernehmen auf diesem Computer ist etwas schiefgelaufen. Versuch es noch einmal oder bitte Stella, sich das anzusehen.",
+        "unsigned": "Diese Version von Stella ist nicht von Stella signiert und wurde daher nicht installiert."
       },
       "files": {
         "one": "{count} Datei",
@@ -2922,7 +2923,9 @@
         "upToDateBody": "Neue Versionen von Stella erscheinen hier.",
         "notSharedConflict": "Hier vorgenommene Änderungen haben deine anderen Computer noch nicht erreicht: Sie kollidieren mit einer Änderung von einem anderen Computer. Sie werden verteilt, sobald Stella beides zusammengeführt hat.",
         "notSharedBuild": "Hier vorgenommene Änderungen haben deine anderen Computer noch nicht erreicht: Zusammen mit einer Änderung von einem anderen Computer ließe sich Stella nicht bauen. Sie werden verteilt, sobald Stella beides zusammengeführt hat.",
-        "developerCheckout": "Stella läuft hier aus einer Entwickler-Arbeitskopie: Updates ändern sie nicht, und nichts wird mit deinen anderen Computern geteilt."
+        "developerCheckout": "Stella läuft hier aus einer Entwickler-Arbeitskopie: Updates ändern sie nicht, und nichts wird mit deinen anderen Computern geteilt.",
+        "releaseRefused": "Eine neue Version von Stella kam ohne gültige Signatur von Stella an und wurde daher nicht installiert.",
+        "releaseRefusedTitle": "Update nicht installiert"
       },
       "updating": "Wird aktualisiert…",
       "afterRecording": "Nach deiner Aufnahme",

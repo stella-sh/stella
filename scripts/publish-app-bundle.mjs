@@ -6,7 +6,7 @@
 //
 //   node scripts/publish-app-bundle.mjs build --namespace <ns> [--commit <sha> | --staged] [--out <dir>] [--upload] [--force]
 //   node scripts/publish-app-bundle.mjs upload --namespace <ns> --dir <dir>
-//   node scripts/publish-app-bundle.mjs assemble --namespace <ns> [--commit <sha>] [--promote] [--out <dir>] [--force] [--force-history] [--withdraw <platform,…>]
+//   node scripts/publish-app-bundle.mjs assemble --namespace <ns> [--commit <sha>] [--promote] [--out <dir>] [--force] [--force-history] [--withdraw <platform,…>] [--release-key <file>]
 //
 // --branch names the upstream branch (packages/contracts/app-source-channel.ts; default main, but
 // production must name it). A branch other than main has its own moving manifest,
@@ -45,6 +45,12 @@
 // on that branch (its Stella-Source trailer; scripts/approve-release.mjs) and whose bundles carry the
 // approved stella-engine build.
 //
+// Every manifest assemble writes carries the publisher's signature as "release" (packages/contracts/
+// app-release.ts: the commit, its tree and each archive's and the history's sha256), and --promote
+// makes sure the promoted commit carries its app-source release note before the branch moves. The key
+// is STELLA_APP_RELEASE_SIGNING_KEY or --release-key <file>; production refuses to assemble without it,
+// other namespaces assemble unsigned with a notice.
+//
 // R2 keys: app-bundles/<ns>/<commit>/… (archives and app-bundle-<sha256>.json immutable; entries,
 // history.json and app-bundle.json revalidated) and app-bundles/<ns>/app-bundle.json (moves).
 // Uploads use `aws s3` when R2_ENDPOINT and R2_BUCKET are set (CI), else `wrangler r2`.
@@ -59,6 +65,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ELECTRON_ENTRY, PRODUCTION_NAMESPACES, engineKeyOf, requireApproval } from "./lib/release-approval.mjs";
+import { ensureReleaseNote, releaseSigner } from "./lib/app-release.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [mode, ...args] = process.argv.slice(2);
@@ -217,6 +224,26 @@ const promoteBranch = (commit, from) => {
   }
 };
 
+const ensurePromotedNote = (commit, signer) => {
+  const { remote, env } = upstreamWriteAccess();
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-note-"));
+  try {
+    const gitDir = path.join(work, "repo.git");
+    const noteEnv = { ...env, GIT_COMMITTER_NAME: "Stella", GIT_COMMITTER_EMAIL: "release@stella.sh", GIT_AUTHOR_NAME: "Stella", GIT_AUTHOR_EMAIL: "release@stella.sh" };
+    const git = (gitArgs, input) => {
+      const result = spawnSync("git", ["--git-dir", gitDir, ...gitArgs], { encoding: "utf8", env: noteEnv, input, maxBuffer: 1 << 26 });
+      return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+    };
+    run("git", ["init", "-q", "--bare", gitDir]);
+    if (git(["fetch", "-q", "--no-tags", "--filter=blob:none", remote, commit]).status !== 0) {
+      run("git", ["--git-dir", gitDir, "fetch", "-q", "--no-tags", remote, commit], { env });
+    }
+    return ensureReleaseNote({ git, remote, commit, branch, namespace, signer, log });
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+};
+
 const announce = async (expected) => {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
@@ -318,7 +345,8 @@ const inspectUpstream = async (commit, tip, stagedTip) => {
         const inBranch = !!branchNow && git(["merge-base", "--is-ancestor", commit, branchNow]).status === 0;
         const electron = git(["ls-tree", "--name-only", commit, "--", ELECTRON_ENTRY]).stdout.trim() === ELECTRON_ENTRY;
         const source = git(["log", "-1", "--format=%B", commit]).stdout.match(/^Stella-Source: ([0-9a-f]{40})$/m)?.[1] ?? null;
-        return { inBranch, staged: !inBranch && onTip, behind: !inBranch && !onTip, electron, source };
+        const tree = git(["rev-parse", `${commit}^{tree}`]).stdout.trim();
+        return { inBranch, staged: !inBranch && onTip, behind: !inBranch && !onTip, electron, source, tree };
       }
     }
     if (!tipOnly) {
@@ -335,7 +363,8 @@ const inspectUpstream = async (commit, tip, stagedTip) => {
     const electron = git(["ls-tree", "--name-only", commit, "--", ELECTRON_ENTRY]).stdout.trim() === ELECTRON_ENTRY;
     const message = git(["log", "-1", "--format=%B", commit]).stdout;
     const source = message.match(/^Stella-Source: ([0-9a-f]{40})$/m)?.[1] ?? null;
-    return { inBranch: true, electron, source };
+    const tree = git(["rev-parse", `${commit}^{tree}`]).stdout.trim();
+    return { inBranch: true, electron, source, tree };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -442,6 +471,12 @@ if (mode === "upload") {
 
 if (mode === "assemble") {
   const promote = has("promote");
+  let signer;
+  try {
+    signer = releaseSigner({ keyFile: option("release-key"), required: production, namespace, log });
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
   const [tip, stagedTip] = [await upstreamRef(`refs/heads/${branch}`), await upstreamRef(STAGED_REF)];
   const commit = option("commit") || (promote ? stagedTip : tip);
   if (!commit) fail(promote ? `${namespace} has nothing staged for ${branch} (${STAGED_REF}).` : `The upstream of ${namespace} has no ${branch} branch.`);
@@ -533,7 +568,18 @@ if (mode === "assemble") {
     fail(`${commit.slice(0, 12)} has ${found.join(", ")} but not yet ${waitingOn.join(", ")}, which the live manifest offers; nothing went live. Promote again once they're uploaded (or --withdraw them on purpose).`);
   }
   const holds = waitingOn.length > 0 || (upstream.staged && !promote);
-  const manifest = { format: 1, commit, history, platforms };
+  if (!/^[0-9a-f]{40}$/.test(upstream.tree ?? "")) fail(`Could not read the tree of ${commit.slice(0, 12)}.`);
+  const release = signer
+    ? signer.sign("stella-app-bundle", {
+        namespace,
+        branch,
+        commit,
+        tree: upstream.tree,
+        platforms: Object.fromEntries(Object.entries(platforms).map(([key, entry]) => [key, { sha256: entry.sha256 }])),
+        history: history ? { sha256: history.sha256 } : null,
+      })
+    : null;
+  const manifest = { format: 1, commit, history, platforms, ...(release ? { release } : {}) };
   const text = `${JSON.stringify(manifest, null, 2)}\n`;
   const catalog = `app-bundle-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.json`;
   fs.writeFileSync(path.join(target, commit, catalog), text);
@@ -541,6 +587,13 @@ if (mode === "assemble") {
   if (!local) {
     r2Put(`${prefix}/${commit}/${catalog}`, path.join(target, commit, catalog), "application/json", IMMUTABLE);
     r2Put(`${prefix}/${commit}/app-bundle.json`, path.join(target, commit, "app-bundle.json"), "application/json", "no-cache");
+  }
+  if (promote) {
+    try {
+      ensurePromotedNote(commit, signer);
+    } catch (error) {
+      fail(`${error instanceof Error ? error.message : String(error)}; nothing went live.`);
+    }
   }
   if (promote && upstream.staged) promoteBranch(commit, tip);
   if (!holds) {

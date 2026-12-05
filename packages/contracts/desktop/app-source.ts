@@ -76,6 +76,7 @@ export type AppSourceState = {
   recent: AppSourceCommit[];
   developerCheckout: boolean;
   notShared?: "conflict" | "build";
+  releaseRefused?: { version: string };
   waiting: AppSourceWaiting[];
   skipped: AppSourceWaiting[];
   busy: boolean;
@@ -98,6 +99,7 @@ export type AppSourceFailure =
   | "not-ready"
   | "in-progress"
   | "gone"
+  | "unsigned"
   | "would-not-start"
   | "taken-back"
   | "take-back-incomplete"

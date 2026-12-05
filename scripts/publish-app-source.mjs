@@ -15,6 +15,7 @@ import {
   requireApproval,
   treeAt,
 } from "./lib/release-approval.mjs";
+import { ensureReleaseNote, releaseSigner } from "./lib/app-release.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UPSTREAM_REPO = "upstream";
@@ -54,7 +55,7 @@ const option = (name, fallback) => {
 };
 const namespace = option("namespace", "");
 if (!namespace) {
-  console.error("usage: publish-app-source.mjs --namespace <stella-app-dev|stella-app-prod|...> [--ref <sha>] [--release <n>] [--stage] [--out <dir>] [--backend <url>]");
+  console.error("usage: publish-app-source.mjs --namespace <stella-app-dev|stella-app-prod|...> [--ref <sha>] [--release <n>] [--stage] [--out <dir>] [--backend <url>] [--release-key <file>] [--remote <git url>]");
   process.exit(1);
 }
 const ref = option("ref", "HEAD");
@@ -67,6 +68,15 @@ const production = PRODUCTION_NAMESPACES.has(namespace) && !outDir;
 const depsSeedBaseUrl = option("deps-seed-base-url", "");
 let branch = option("branch", "");
 const stage = args.includes("--stage");
+let signer = null;
+if (!outDir) {
+  try {
+    signer = releaseSigner({ keyFile: option("release-key", ""), required: production, namespace, log: (line) => console.log(line) });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
 
 const NAMESPACE_BACKENDS = {
   "stella-app-dev": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev",
@@ -74,6 +84,7 @@ const NAMESPACE_BACKENDS = {
   "stella-app-acceptance": "https://stella-v2-cloud-builder-basic-nightingale-118.fromyou.workers.dev",
 };
 const backend = option("backend", NAMESPACE_BACKENDS[namespace]);
+const remoteOverride = production ? "" : option("remote", "");
 
 const MIRROR_BASE = "https://dl.stella.sh/runtimes/github/";
 const ensureBunMirrored = async (dir) => {
@@ -280,17 +291,20 @@ try {
     rmSync(workDir, { recursive: true, force: true });
     process.exit(0);
   }
-  await ensureBunMirrored(workDir);
-
-  let upstream = wrangler(["repos", "get", UPSTREAM_REPO, "--namespace", namespace]);
-  if (!upstream.ok) {
-    upstream = wrangler(["repos", "create", UPSTREAM_REPO, "--namespace", namespace, "--default-branch", "main"]);
-    if (!upstream.ok) throw new Error(`Could not create the upstream repo:\n${upstream.output}`);
+  let remote = remoteOverride;
+  let token = "";
+  if (!remote) {
+    await ensureBunMirrored(workDir);
+    let upstream = wrangler(["repos", "get", UPSTREAM_REPO, "--namespace", namespace]);
+    if (!upstream.ok) {
+      upstream = wrangler(["repos", "create", UPSTREAM_REPO, "--namespace", namespace, "--default-branch", "main"]);
+      if (!upstream.ok) throw new Error(`Could not create the upstream repo:\n${upstream.output}`);
+    }
+    remote = upstream.value.remote;
+    const issued = wrangler(["repos", "issue-token", UPSTREAM_REPO, "--namespace", namespace, "--scope", "write", "--ttl", "900"]);
+    if (!issued.ok) throw new Error(`Could not issue a token:\n${issued.output}`);
+    token = issued.value.plaintext ?? issued.value.token;
   }
-  const remote = upstream.value.remote;
-  const issued = wrangler(["repos", "issue-token", UPSTREAM_REPO, "--namespace", namespace, "--scope", "write", "--ttl", "900"]);
-  if (!issued.ok) throw new Error(`Could not issue a token:\n${issued.output}`);
-  const token = issued.value.plaintext ?? issued.value.token;
   const git = (gitArgs) =>
     run("git", ["-c", `http.extraHeader=Authorization: Bearer ${token}`, ...gitArgs], {
       cwd: workDir,
@@ -302,6 +316,24 @@ try {
         GIT_COMMITTER_EMAIL: "release@stella.sh",
       },
     });
+
+  const gitTry = (gitArgs, input) => {
+    const result = spawnSync("git", ["-c", `http.extraHeader=Authorization: Bearer ${token}`, ...gitArgs], {
+      cwd: workDir,
+      input,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_COMMITTER_NAME: "Stella",
+        GIT_COMMITTER_EMAIL: "release@stella.sh",
+        GIT_AUTHOR_NAME: "Stella",
+        GIT_AUTHOR_EMAIL: "release@stella.sh",
+      },
+    });
+    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  };
+  const signTip = (commit) =>
+    ensureReleaseNote({ git: gitTry, remote, commit, branch, namespace, signer, log: (line) => console.log(line) });
 
   const hasElectron = existsSync(path.join(workDir, "packages", "desktop", "electron", "start.mjs"));
   branch ||= hasElectron ? "main" : "rune";
@@ -342,6 +374,7 @@ try {
   const stagedRef = `refs/stella/staged/${branch}`;
   if (fetched && spawnSync("git", ["diff", "--cached", "--quiet", "FETCH_HEAD"], { cwd: workDir }).status === 0) {
     publishedTip = git(["rev-parse", "HEAD"]);
+    signTip(publishedTip);
     if (stage) {
       git(["push", "-q", remote, `+HEAD:${stagedRef}`]);
       console.log(`${branch}${branchExists ? "" : " (main's tip)"} already matches ${sourceSha.slice(0, 12)}; staged ${publishedTip} as it is.`);
@@ -360,8 +393,9 @@ try {
       "-m",
       [`Stella-Source: ${sourceSha}`, ...(releaseNumber ? [`Stella-Release: ${releaseNumber}`] : [])].join("\n"),
     ]);
-    git(["push", "-q", remote, stage ? `+HEAD:${stagedRef}` : `HEAD:refs/heads/${branch}`]);
     publishedTip = git(["rev-parse", "HEAD"]);
+    signTip(publishedTip);
+    git(["push", "-q", remote, stage ? `+HEAD:${stagedRef}` : `HEAD:refs/heads/${branch}`]);
     console.log(stage
       ? `Staged ${sourceSha.slice(0, 12)} in ${namespace}/${UPSTREAM_REPO} as ${publishedTip} (${stagedRef}, on ${branch}'s tip); no desktop sees it yet.`
       : `Published ${sourceSha.slice(0, 12)} to ${namespace}/${UPSTREAM_REPO} ${branch} as ${publishedTip}.`);

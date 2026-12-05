@@ -2884,7 +2884,8 @@
         "wouldNotStart": "Stella ville ikke starte med denne ændring, så den blev ikke anvendt.",
         "takenBack": "Denne ændring forhindrede Stella i at blive vist, så den blev trukket tilbage.",
         "takeBackIncomplete": "Denne ændring fik Stella til at holde op med at blive vist, og den kunne ikke fortrydes helt. Luk Stella, og åbn den igen for at gendanne.",
-        "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det."
+        "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det.",
+        "unsigned": "Denne version af Stella er ikke signeret af Stella, så den blev ikke installeret."
       },
       "files": {
         "one": "{count} fil",
@@ -2922,7 +2923,9 @@
         "upToDateBody": "Nye versioner af Stella vises her.",
         "notSharedConflict": "Ændringer foretaget her er endnu ikke nået frem til dine andre computere: De støder sammen med en ændring foretaget på en anden. De sendes ud, når Stella har flettet de to.",
         "notSharedBuild": "Ændringer foretaget her er endnu ikke nået frem til dine andre computere: Sammen med en ændring fra en anden computer ville Stella ikke kunne bygges. De sendes ud, når Stella har flettet de to.",
-        "developerCheckout": "Stella kører her fra en udviklerkopi: opdateringer ændrer den ikke, og intet deles med dine andre computere."
+        "developerCheckout": "Stella kører her fra en udviklerkopi: opdateringer ændrer den ikke, og intet deles med dine andre computere.",
+        "releaseRefused": "En ny version af Stella kom uden en gyldig signatur fra Stella, så den blev ikke installeret.",
+        "releaseRefusedTitle": "Opdateringen blev ikke installeret"
       },
       "updating": "Opdaterer…",
       "afterRecording": "Efter din optagelse",

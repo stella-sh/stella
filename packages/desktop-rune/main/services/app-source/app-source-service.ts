@@ -63,6 +63,14 @@ import {
 import { removeWorktree } from "@stella/node-shared/app-source/dir-links.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
+import {
+  judgeAppSourceRelease,
+  pinnedReleaseKeys,
+  releasesBrought,
+  RELEASE_NOTES_FETCH,
+  type ReleaseRefusal,
+  type ReleaseVerdict,
+} from "./release-signature.js";
 import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
 import { markStellaUpdateRuntime, noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
@@ -467,6 +475,7 @@ const updateFailureCause = (reason: AppSourceFailure | undefined): UpdateFailure
     case "nothing":
     case "unavailable":
     case "gone":
+    case "unsigned":
       return "refused";
     case "would-not-start":
       return "would_not_start";
@@ -553,6 +562,9 @@ export class AppSourceService {
   private syncedFor: string | null = null;
   private readonly upstreamBranch: UpstreamBranch = upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   private followedBranch: UpstreamBranch = this.upstreamBranch;
+  private readonly releaseKeys = pinnedReleaseKeys();
+  private readonly releaseVerdicts = new Map<string, boolean>();
+  private releaseRefused: { version: string; why: ReleaseRefusal } | null = null;
   private readonly releases: ReleaseChannel;
   private forkWatch: { baseUrl: string; stop: () => void } | null = null;
   private forkPushSeen: number | null = null;
@@ -689,6 +701,9 @@ export class AppSourceService {
 
   start(options: { skipLaunchSettle?: boolean } = {}) {
     if (this.disposed || this.handoverPending || this.timers.length > 0) return;
+    if (this.releaseKeys.problem) {
+      this.options.log("app-source.release-signature-key-ignored", { message: this.releaseKeys.problem });
+    }
     app.on("browser-window-focus", this.onFocus);
     const poll = setInterval(() => {
       if (this.options.isAnyWindowVisible()) void this.refresh();
@@ -1418,6 +1433,7 @@ export class AppSourceService {
     if (exists.code !== 0) {
       throw new PlainFailure("not-ready", "That change isn't here yet.");
     }
+    await this.assertReleasesVerified(cwd, head, tip);
     const prepared = await this.preparer.recordFor(head, tip);
     const plan = prepared?.plan ?? (await classifyUpdate(cwd, head, tip));
     this.mark("plan");
@@ -2854,6 +2870,7 @@ export class AppSourceService {
   ) {
     this.refuseInCheckout();
     this.assertLive(`move the checkout to ${to.slice(0, 12)}`);
+    await this.assertReleasesVerified(cwd, from, to);
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
     await this.options.beforeMove?.(cwd, to);
     await this.beginApply(cwd, {
@@ -3371,7 +3388,10 @@ export class AppSourceService {
         }),
       ),
       this.readRecentCached(cwd, head, upstreamTip),
-      this.upstreamTracked ? this.offerFrom(cwd, head, UPSTREAM_REF, null, knownRefs) : Promise.resolve(null),
+      (async () =>
+        this.upstreamTracked && (await this.upstreamReleaseOk(cwd, upstreamTip, false))
+          ? await this.offerFrom(cwd, head, UPSTREAM_REF, null, knownRefs)
+          : null)(),
     ]);
     const drafts = draftCandidates.filter((draft): draft is FoundDraft => draft !== null);
     await this.pruneRejections(cwd, tips);
@@ -3598,6 +3618,7 @@ export class AppSourceService {
       developerCheckout: false,
       autoUpdate: this.autoUpdateOn(),
       ...(this.notShared ? { notShared: this.notShared } : {}),
+      ...(this.releaseRefused ? { releaseRefused: { version: this.releaseRefused.version } } : {}),
       waiting: offered.filter((offer) => offer.adding || !skipped.has(offer.key)),
       skipped: offered.filter((offer) => !offer.adding && skipped.has(offer.key)),
       ...(pending ? { merging: { from: pending.from, draft: pending.draft } } : {}),
@@ -5844,6 +5865,67 @@ export class AppSourceService {
     if (push) await this.pushIfAhead(cwd, fork);
   }
 
+  private async judgeRelease(cwd: string, commit: string, asTip: boolean): Promise<ReleaseVerdict> {
+    const branch = this.followedBranch;
+    const verdict = await judgeAppSourceRelease({
+      cwd,
+      commonDir: await this.commonDir(cwd),
+      commit,
+      branch,
+      keys: this.releaseKeys.keys,
+      asTip,
+    });
+    const facts = { version: commit.slice(0, 12), branch, tip: asTip };
+    if (!verdict.ok) {
+      this.options.log("app-source.release-signature-refused", { ...facts, why: verdict.why, detail: verdict.detail });
+    } else if (verdict.signed) {
+      this.options.log("app-source.release-signature-verified", {
+        ...facts,
+        keyId: verdict.keyId,
+        issuedAt: verdict.issuedAt,
+        ...(verdict.engaged ? { ratchet: "engaged" } : {}),
+      });
+    } else if (verdict.why === "before-ratchet") {
+      this.options.log("app-source.release-signature-absent", facts);
+    }
+    return verdict;
+  }
+
+  private async upstreamReleaseOk(cwd: string, tip: string, fetched: boolean): Promise<boolean> {
+    if (this.releaseKeys.keys.length === 0 || !tip) return true;
+    const key = `${this.followedBranch}:${tip}`;
+    const known = this.releaseVerdicts.get(key);
+    if (known === true || (known === false && !fetched)) {
+      if (known && fetched) this.releaseRefused = null;
+      return known;
+    }
+    const verdict = await this.judgeRelease(cwd, tip, true);
+    if (this.releaseVerdicts.size >= 16) this.releaseVerdicts.clear();
+    this.releaseVerdicts.set(key, verdict.ok);
+    if (!verdict.ok) {
+      this.releaseRefused = { version: tip, why: verdict.why };
+    } else if (fetched || this.releaseRefused?.version === tip) {
+      this.releaseRefused = null;
+    }
+    return verdict.ok;
+  }
+
+  private async assertReleasesVerified(cwd: string, from: string, to: string) {
+    if (this.releaseKeys.keys.length === 0) return;
+    const upstreamTip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`])).stdout.trim();
+    const verifiedTip = upstreamTip && (await this.upstreamReleaseOk(cwd, upstreamTip, false)) ? upstreamTip : null;
+    for (const commit of await releasesBrought(cwd, from, to, verifiedTip)) {
+      const verdict = await this.judgeRelease(cwd, commit, false);
+      if (verdict.ok) continue;
+      this.options.log("app-source.release-signature-take-refused", {
+        to: to.slice(0, 12),
+        version: commit.slice(0, 12),
+        why: verdict.why,
+      });
+      throw new PlainFailure("unsigned", "This version of Stella doesn't carry a valid signature from Stella, so it wasn't installed.");
+    }
+  }
+
   private async fetchUpstream(cwd: string, upstream: AppSourceRemote) {
     const fetchBranch = (branch: UpstreamBranch) =>
       git(
@@ -5855,6 +5937,7 @@ export class AppSourceService {
           "--no-write-fetch-head",
           upstream.remote,
           `+refs/heads/${branch}:${INCOMING_REF}`,
+          ...(this.releaseKeys.keys.length > 0 ? [RELEASE_NOTES_FETCH] : []),
         ],
         { env: fetchEnv(upstream.token), timeoutMs: 5 * 60_000 },
       );
@@ -5871,6 +5954,13 @@ export class AppSourceService {
     if (branch !== this.followedBranch) {
       this.options.log("app-source.upstream-branch", { wanted: this.upstreamBranch, following: branch });
       this.followedBranch = branch;
+    }
+    if (this.releaseKeys.keys.length > 0) {
+      const incoming = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${INCOMING_REF}^{commit}`])).stdout.trim();
+      if (incoming && !(await this.upstreamReleaseOk(cwd, incoming, true))) {
+        await gitRaw(cwd, ["update-ref", "-d", INCOMING_REF]).catch(() => undefined);
+        return;
+      }
     }
     if (!(await this.adoptFetched(cwd, UPSTREAM_REF))) {
       this.upstreamTracked = false;

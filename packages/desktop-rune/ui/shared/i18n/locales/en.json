@@ -2884,7 +2884,8 @@
         "wouldNotStart": "Stella wouldn't start with this change, so it wasn't applied.",
         "takenBack": "This change stopped Stella from showing, so it was taken back.",
         "takeBackIncomplete": "This change stopped Stella from showing, and taking it back didn't finish. Quit and reopen Stella to recover.",
-        "unexpected": "Something went wrong while applying it on this computer. Try again, or ask Stella to look into it."
+        "unexpected": "Something went wrong while applying it on this computer. Try again, or ask Stella to look into it.",
+        "unsigned": "This version of Stella isn't signed by Stella, so it wasn't installed."
       },
       "files": {
         "one": "{count} file",
@@ -2922,7 +2923,9 @@
         "upToDateBody": "New versions of Stella show up here.",
         "notSharedConflict": "Changes made here haven't reached your other computers yet: they clash with a change made on another one. They go out once Stella has merged the two.",
         "notSharedBuild": "Changes made here haven't reached your other computers yet: together with a change made on another one, Stella wouldn't build. They go out once Stella has merged the two.",
-        "developerCheckout": "Stella runs from a developer checkout here: updates don't change it, and nothing is shared with your other computers."
+        "developerCheckout": "Stella runs from a developer checkout here: updates don't change it, and nothing is shared with your other computers.",
+        "releaseRefused": "A new version of Stella arrived without a valid signature from Stella, so it wasn't installed.",
+        "releaseRefusedTitle": "Update not installed"
       },
       "updating": "Updating…",
       "afterRecording": "After your recording",

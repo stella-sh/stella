@@ -2874,7 +2874,8 @@
         "wouldNotStart": "套用這項變更後 Stella 將無法啟動，所以沒有套用。",
         "takenBack": "這項變更導致 Stella 無法顯示，所以已撤回。",
         "takeBackIncomplete": "此變更導致 Stella 無法顯示，且復原未能完成。請結束並重新開啟 Stella 以恢復。",
-        "unexpected": "在這台電腦上套用時出了問題。請重試，或請 Stella 查看一下。"
+        "unexpected": "在這台電腦上套用時出了問題。請重試，或請 Stella 查看一下。",
+        "unsigned": "此版本的 Stella 沒有 Stella 的簽章，因此未安裝。"
       },
       "files": {
         "other": "{count} 個檔案"
@@ -2911,7 +2912,9 @@
         "upToDateBody": "Stella 的新版本會顯示在這裡。",
         "notSharedConflict": "在這裡做的變更還沒有同步到你的其他電腦：它們與另一台電腦上的變更衝突。Stella 合併兩者後就會送出。",
         "notSharedBuild": "在這裡做的變更還沒有同步到你的其他電腦：與另一台電腦上的變更合在一起時，Stella 無法建置。Stella 合併兩者後就會送出。",
-        "developerCheckout": "此處的 Stella 從開發者簽出副本執行：更新不會變更它，也不會與你的其他電腦分享任何內容。"
+        "developerCheckout": "此處的 Stella 從開發者簽出副本執行：更新不會變更它，也不會與你的其他電腦分享任何內容。",
+        "releaseRefused": "收到的新版 Stella 沒有 Stella 的有效簽章，因此未安裝。",
+        "releaseRefusedTitle": "未安裝更新"
       },
       "updating": "正在更新…",
       "afterRecording": "錄製結束後",

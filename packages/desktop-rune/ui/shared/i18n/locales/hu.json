@@ -2884,7 +2884,8 @@
         "wouldNotStart": "A Stella nem indulna el ezzel a módosítással, ezért nem lett alkalmazva.",
         "takenBack": "Ez a módosítás miatt a Stella nem jelent meg, ezért visszavonásra került.",
         "takeBackIncomplete": "Ez a módosítás miatt a Stella nem jelent meg, és a visszavonása nem fejeződött be. A helyreállításhoz lépj ki a Stellából, majd nyisd meg újra.",
-        "unexpected": "Hiba történt az alkalmazásakor ezen a számítógépen. Próbáld újra, vagy kérd meg a Stellát, hogy nézzen utána."
+        "unexpected": "Hiba történt az alkalmazásakor ezen a számítógépen. Próbáld újra, vagy kérd meg a Stellát, hogy nézzen utána.",
+        "unsigned": "A Stella ezen verzióját nem a Stella írta alá, ezért nem lett telepítve."
       },
       "files": {
         "one": "{count} fájl",
@@ -2922,7 +2923,9 @@
         "upToDateBody": "A Stella új verziói itt jelennek meg.",
         "notSharedConflict": "Az itt végzett módosítások még nem jutottak el a többi számítógépedre: ütköznek egy másik gépen végzett módosítással. Amint a Stella egyesítette a kettőt, továbbmennek.",
         "notSharedBuild": "Az itt végzett módosítások még nem jutottak el a többi számítógépedre: egy másik gépen végzett módosítással együtt a Stella nem fordulna le. Amint a Stella egyesítette a kettőt, továbbmennek.",
-        "developerCheckout": "A Stella itt egy fejlesztői példányból fut: a frissítések nem módosítják, és semmi sem kerül megosztásra a többi számítógépeddel."
+        "developerCheckout": "A Stella itt egy fejlesztői példányból fut: a frissítések nem módosítják, és semmi sem kerül megosztásra a többi számítógépeddel.",
+        "releaseRefused": "A Stella új verziója a Stella érvényes aláírása nélkül érkezett, ezért nem lett telepítve.",
+        "releaseRefusedTitle": "A frissítés nem lett telepítve"
       },
       "updating": "Frissítés…",
       "afterRecording": "A felvétel után",

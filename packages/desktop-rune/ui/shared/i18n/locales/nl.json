@@ -2884,7 +2884,8 @@
         "wouldNotStart": "Stella zou met deze wijziging niet starten, dus die is niet toegepast.",
         "takenBack": "Door deze wijziging werd Stella niet meer getoond, dus die is teruggedraaid.",
         "takeBackIncomplete": "Door deze wijziging werd Stella niet meer getoond, en het terugdraaien is niet voltooid. Sluit Stella af en open het opnieuw om te herstellen.",
-        "unexpected": "Er ging iets mis bij het toepassen op deze computer. Probeer het opnieuw of vraag Stella om ernaar te kijken."
+        "unexpected": "Er ging iets mis bij het toepassen op deze computer. Probeer het opnieuw of vraag Stella om ernaar te kijken.",
+        "unsigned": "Deze versie van Stella is niet door Stella ondertekend en is daarom niet geïnstalleerd."
       },
       "files": {
         "one": "{count} bestand",
@@ -2922,7 +2923,9 @@
         "upToDateBody": "Nieuwe versies van Stella verschijnen hier.",
         "notSharedConflict": "Wijzigingen die hier zijn gemaakt, hebben je andere computers nog niet bereikt: ze botsen met een wijziging van een andere computer. Ze gaan mee zodra Stella de twee heeft samengevoegd.",
         "notSharedBuild": "Wijzigingen die hier zijn gemaakt, hebben je andere computers nog niet bereikt: samen met een wijziging van een andere computer zou Stella niet bouwen. Ze gaan mee zodra Stella de twee heeft samengevoegd.",
-        "developerCheckout": "Stella draait hier vanuit een ontwikkelaarskopie: updates wijzigen die niet en er wordt niets gedeeld met je andere computers."
+        "developerCheckout": "Stella draait hier vanuit een ontwikkelaarskopie: updates wijzigen die niet en er wordt niets gedeeld met je andere computers.",
+        "releaseRefused": "Er kwam een nieuwe versie van Stella binnen zonder geldige handtekening van Stella, dus die is niet geïnstalleerd.",
+        "releaseRefusedTitle": "Update niet geïnstalleerd"
       },
       "updating": "Bijwerken…",
       "afterRecording": "Na je opname",

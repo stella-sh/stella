@@ -65,6 +65,7 @@ const FAILURE_KEYS = {
   "not-ready": "shell.appSource.failure.notReady",
   "in-progress": "shell.appSource.failure.inProgress",
   gone: "shell.appSource.failure.gone",
+  unsigned: "shell.appSource.failure.unsigned",
   "would-not-start": "shell.appSource.failure.wouldNotStart",
   "taken-back": "shell.appSource.failure.takenBack",
   "take-back-incomplete": "shell.appSource.failure.takeBackIncomplete",

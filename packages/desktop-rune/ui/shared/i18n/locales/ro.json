@@ -2894,7 +2894,8 @@
         "wouldNotStart": "Stella nu ar porni cu această modificare, așa că nu a fost aplicată.",
         "takenBack": "Această modificare împiedica afișarea Stellei, așa că a fost anulată.",
         "takeBackIncomplete": "Această modificare a împiedicat afișarea Stella, iar anularea ei nu s-a încheiat. Închide Stella și deschide-o din nou pentru a o recupera.",
-        "unexpected": "Ceva n-a mers la aplicarea ei pe acest computer. Încearcă din nou sau roagă-o pe Stella să verifice."
+        "unexpected": "Ceva n-a mers la aplicarea ei pe acest computer. Încearcă din nou sau roagă-o pe Stella să verifice.",
+        "unsigned": "Această versiune Stella nu este semnată de Stella, așa că nu a fost instalată."
       },
       "files": {
         "few": "{count} fișiere",
@@ -2933,7 +2934,9 @@
         "upToDateBody": "Versiunile noi ale Stella apar aici.",
         "notSharedConflict": "Modificările făcute aici nu au ajuns încă pe celelalte computere ale tale: intră în conflict cu o modificare făcută pe alt computer. Vor pleca după ce Stella le îmbină pe cele două.",
         "notSharedBuild": "Modificările făcute aici nu au ajuns încă pe celelalte computere ale tale: împreună cu o modificare de pe alt computer, Stella nu s-ar compila. Vor pleca după ce Stella le îmbină pe cele două.",
-        "developerCheckout": "Stella rulează aici dintr-o copie de dezvoltator: actualizările nu o modifică și nimic nu este partajat cu celelalte computere ale tale."
+        "developerCheckout": "Stella rulează aici dintr-o copie de dezvoltator: actualizările nu o modifică și nimic nu este partajat cu celelalte computere ale tale.",
+        "releaseRefused": "A sosit o versiune nouă Stella fără o semnătură validă de la Stella, așa că nu a fost instalată.",
+        "releaseRefusedTitle": "Actualizarea nu a fost instalată"
       },
       "updating": "Se actualizează…",
       "afterRecording": "După înregistrare",

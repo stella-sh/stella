@@ -2874,7 +2874,8 @@
         "wouldNotStart": "Stella sẽ không khởi động được với thay đổi này, nên nó không được áp dụng.",
         "takenBack": "Thay đổi này khiến Stella không hiển thị, nên đã được hoàn tác.",
         "takeBackIncomplete": "Thay đổi này khiến Stella không hiển thị được, và việc hoàn tác chưa xong. Hãy thoát rồi mở lại Stella để khôi phục.",
-        "unexpected": "Đã xảy ra lỗi khi áp dụng trên máy tính này. Hãy thử lại hoặc nhờ Stella kiểm tra."
+        "unexpected": "Đã xảy ra lỗi khi áp dụng trên máy tính này. Hãy thử lại hoặc nhờ Stella kiểm tra.",
+        "unsigned": "Phiên bản Stella này không được Stella ký, nên đã không được cài đặt."
       },
       "files": {
         "other": "{count} tệp"
@@ -2911,7 +2912,9 @@
         "upToDateBody": "Các phiên bản mới của Stella sẽ hiện ở đây.",
         "notSharedConflict": "Các thay đổi thực hiện ở đây chưa đến được các máy tính khác của bạn: chúng xung đột với một thay đổi thực hiện trên máy khác. Chúng sẽ được gửi đi khi Stella đã hợp nhất cả hai.",
         "notSharedBuild": "Các thay đổi thực hiện ở đây chưa đến được các máy tính khác của bạn: cùng với một thay đổi trên máy khác, Stella sẽ không build được. Chúng sẽ được gửi đi khi Stella đã hợp nhất cả hai.",
-        "developerCheckout": "Stella đang chạy từ bản checkout của nhà phát triển tại đây: các bản cập nhật không thay đổi nó và không có gì được chia sẻ với các máy tính khác của bạn."
+        "developerCheckout": "Stella đang chạy từ bản checkout của nhà phát triển tại đây: các bản cập nhật không thay đổi nó và không có gì được chia sẻ với các máy tính khác của bạn.",
+        "releaseRefused": "Một phiên bản Stella mới đến mà không có chữ ký hợp lệ từ Stella, nên đã không được cài đặt.",
+        "releaseRefusedTitle": "Bản cập nhật chưa được cài đặt"
       },
       "updating": "Đang cập nhật…",
       "afterRecording": "Sau khi ghi xong",

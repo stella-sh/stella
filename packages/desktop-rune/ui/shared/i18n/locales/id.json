@@ -2874,7 +2874,8 @@
         "wouldNotStart": "Stella tidak akan bisa dimulai dengan perubahan ini, jadi perubahan ini tidak diterapkan.",
         "takenBack": "Perubahan ini membuat Stella tidak tampil, jadi perubahan ini dibatalkan.",
         "takeBackIncomplete": "Perubahan ini membuat Stella berhenti tampil, dan pembatalannya belum selesai. Tutup lalu buka kembali Stella untuk memulihkannya.",
-        "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya."
+        "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya.",
+        "unsigned": "Versi Stella ini tidak ditandatangani oleh Stella, jadi tidak dipasang."
       },
       "files": {
         "other": "{count} file"
@@ -2911,7 +2912,9 @@
         "upToDateBody": "Versi baru Stella muncul di sini.",
         "notSharedConflict": "Perubahan yang dibuat di sini belum sampai ke komputer lainmu: perubahan itu bentrok dengan perubahan dari komputer lain. Perubahan dikirim setelah Stella menggabungkan keduanya.",
         "notSharedBuild": "Perubahan yang dibuat di sini belum sampai ke komputer lainmu: bersama perubahan dari komputer lain, Stella tidak bisa di-build. Perubahan dikirim setelah Stella menggabungkan keduanya.",
-        "developerCheckout": "Stella berjalan dari checkout developer di sini: pembaruan tidak mengubahnya, dan tidak ada yang dibagikan ke komputer Anda yang lain."
+        "developerCheckout": "Stella berjalan dari checkout developer di sini: pembaruan tidak mengubahnya, dan tidak ada yang dibagikan ke komputer Anda yang lain.",
+        "releaseRefused": "Versi baru Stella datang tanpa tanda tangan yang sah dari Stella, jadi tidak dipasang.",
+        "releaseRefusedTitle": "Pembaruan tidak dipasang"
       },
       "updating": "Memperbarui…",
       "afterRecording": "Setelah rekaman Anda",

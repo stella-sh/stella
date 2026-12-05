@@ -110,6 +110,15 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       });
     }
 
+    if (state.releaseRefused) {
+      items.push({
+        id: `app-source:release-refused:${state.releaseRefused.version}`,
+        kind: "update",
+        title: t("shell.appSource.updates.releaseRefusedTitle"),
+        detail: t("shell.appSource.updates.releaseRefused"),
+      });
+    }
+
     const version = state.waiting.find(
       (offer): offer is Extract<AppSourceWaiting, { kind: "version" }> => offer.kind === "version",
     );

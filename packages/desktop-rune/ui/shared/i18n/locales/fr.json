@@ -2894,7 +2894,8 @@
         "wouldNotStart": "Stella ne démarrerait pas avec cette modification, elle n'a donc pas été appliquée.",
         "takenBack": "Cette modification empêchait Stella de s'afficher, elle a donc été annulée.",
         "takeBackIncomplete": "Cette modification a empêché Stella de s’afficher, et son annulation n’a pas abouti. Quittez Stella puis rouvrez-le pour le rétablir.",
-        "unexpected": "Un problème est survenu en l'appliquant sur cet ordinateur. Réessaie, ou demande à Stella de s'en occuper."
+        "unexpected": "Un problème est survenu en l'appliquant sur cet ordinateur. Réessaie, ou demande à Stella de s'en occuper.",
+        "unsigned": "Cette version de Stella n'est pas signée par Stella, elle n'a donc pas été installée."
       },
       "files": {
         "many": "{count} fichiers",
@@ -2933,7 +2934,9 @@
         "upToDateBody": "Les nouvelles versions de Stella apparaissent ici.",
         "notSharedConflict": "Les modifications faites ici n'ont pas encore atteint vos autres ordinateurs : elles entrent en conflit avec une modification faite sur un autre. Elles partiront dès que Stella aura fusionné les deux.",
         "notSharedBuild": "Les modifications faites ici n'ont pas encore atteint vos autres ordinateurs : avec une modification faite sur un autre, Stella ne se compilerait pas. Elles partiront dès que Stella aura fusionné les deux.",
-        "developerCheckout": "Stella fonctionne ici depuis une copie de développement : les mises à jour ne la modifient pas et rien n'est partagé avec vos autres ordinateurs."
+        "developerCheckout": "Stella fonctionne ici depuis une copie de développement : les mises à jour ne la modifient pas et rien n'est partagé avec vos autres ordinateurs.",
+        "releaseRefused": "Une nouvelle version de Stella est arrivée sans signature valide de Stella, elle n'a donc pas été installée.",
+        "releaseRefusedTitle": "Mise à jour non installée"
       },
       "updating": "Mise à jour…",
       "afterRecording": "Après votre enregistrement",

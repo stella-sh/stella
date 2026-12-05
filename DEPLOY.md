@@ -691,6 +691,49 @@ Rollout, per environment (dev first, prod after a day of dev turns):
    then unset the hybrid kids.
 7. The classical `CAPABILITY_SIGNING_KEY` stays set: it also salts the watch
    workers' names. Its ES256 public entry can leave `CAPABILITY_JWKS` after step 6.
+### App release signing (post-quantum)
+
+Every published app version carries the publisher's `ed25519+mldsa65`
+signature (`packages/contracts/app-release.ts`): an app-source commit gets a
+git note on `refs/notes/stella-release` (pushed before its branch moves), and
+every app-bundle manifest carries a `release` field. Desktops verify notes
+before taking an upstream version; launchers verify manifests and notes. Both
+pin keys: desktops through `packages/contracts/app-release-keys.ts`
+(`STELLA_APP_RELEASE_PUBLIC_KEY=<keyId>:<base64>` adds one for test copies),
+launchers through the build-time `STELLA_APP_RELEASE_PUBLIC_KEY`. Without a
+pinned key nothing is checked. With one, an install accepts unsigned versions
+until it verifies its first signed one; after that it records
+`<git common dir>/app-release-hybrid` and refuses any version without a valid
+signature, and also any statement older than the last one it took
+(`app-release-last`).
+
+The secret is `STELLA_APP_RELEASE_SIGNING_KEY` (`<keyId>:<base64 64-byte secret>`),
+or a file passed with `--release-key <file>`. `publish-app-source.mjs` and
+`publish-app-bundle.mjs assemble` refuse to publish to `stella-app-prod`
+without it. Other namespaces sign when a key is given and print a one-line
+notice when it isn't. Never sign a dev or test namespace with a key that
+desktops don't pin: a signature they can't verify is refused, even before
+the ratchet.
+
+Make the key once with
+`bun scripts/app-release.ts keygen --key-id app-prod-<yyyy-mm> --out <file>`.
+It writes the secret mode 0600 and prints the public key line. Rollout:
+
+1. Add the public key to `app-release-keys.ts` and set the GitHub variable
+   `STELLA_APP_RELEASE_PUBLIC_KEY`. Set the GitHub secret
+   `STELLA_APP_RELEASE_SIGNING_KEY` so the bundle workflow's assemble can
+   sign. Keep the secret in the keychain beside the other signing keys.
+2. Ship the next release from a checkout that has that key in
+   `app-release-keys.ts`, signed. Desktops on older code take it as before;
+   once they run it, they verify it and engage the ratchet.
+3. Publish launchers built with the key.
+4. From then on, every prod publish and assemble is signed (they refuse
+   otherwise). Hotfixes too: publish them with scripts from this change on,
+   never from an older release branch, because desktops that have engaged
+   the ratchet refuse an unsigned version.
+
+Check a note: `git notes --ref refs/notes/stella-release show <commit> | bun scripts/app-release.ts verify stella-app-source --key <keyId:base64>`.
+Check a manifest: `jq -c .release app-bundle-rune.json | bun scripts/app-release.ts verify stella-app-bundle --key …`.
 ### Prompts
 
 Edit `packages/runtime/extensions/stella-runtime/{agent-metadata,prompts}/*.md`,
