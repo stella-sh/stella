@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import * as zod from "zod";
+import { inEngineVm, sharePackages } from "./hermes-modules";
 
 export const UI_EXTERNALS = ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "zod"];
 
@@ -15,6 +16,7 @@ const sharedOrigins = new Set<string>();
 export function updateHostModule(spec: string, namespace: object): boolean {
   if (HOST_COPIES[spec] === namespace) return false;
   HOST_COPIES[spec] = namespace;
+  if (inEngineVm()) shareHostModules("");
   for (const from of sharedOrigins) shareHostModules(from);
   return true;
 }
@@ -24,11 +26,15 @@ const asCommonJs = (namespace: object) => {
   if (lazy) return lazy;
   const exports: Record<string, unknown> = {};
   Object.defineProperty(exports, "__esModule", { value: true });
-  for (const name of Object.keys(namespace)) Object.defineProperty(exports, name, { get: () => (namespace as Record<string, unknown>)[name], enumerable: true });
+  for (const name of Object.keys(namespace)) if (name !== "__esModule") Object.defineProperty(exports, name, { get: () => (namespace as Record<string, unknown>)[name], enumerable: true });
   return exports;
 };
 
 export function shareHostModules(from: string): void {
+  if (inEngineVm()) {
+    sharePackages(Object.fromEntries(Object.entries(HOST_COPIES).map(([spec, namespace]) => [spec, asCommonJs(namespace)])));
+    return;
+  }
   sharedOrigins.add(from);
   const require = createRequire(from);
   const Module = require("node:module") as new (id: string) => NodeJS.Module;

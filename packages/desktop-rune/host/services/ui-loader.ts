@@ -15,6 +15,7 @@ import { installReadyLazy } from "./ui-ready";
 import { shareHostModules } from "./host-modules";
 import { DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
 import { createOxcBuilder, uiTranspiler } from "./ui-modules-oxc";
+import { inEngineVm } from "./hermes-modules";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
@@ -42,7 +43,8 @@ export type UiLoadKind = "fresh" | SwapResult["kind"];
 
 type Child = { proc: Subprocess; ready: Promise<void>; builds: number; pending: Map<number, (reply: UiBuildReply) => void> };
 
-export function createUiLoader(options: UiLoaderOptions) {
+export function createUiLoader(loaderOptions: UiLoaderOptions) {
+  const options = inEngineVm() ? { ...loaderOptions, bootCache: false } : loaderOptions;
   const recycleAfter = options.recycleAfter ?? 100;
   const recycleAboveMb = options.recycleAboveMb ?? 400;
   const envModules = process.env.STELLA_RUNE_UI_MODULES;
@@ -307,7 +309,7 @@ export function createUiLoader(options: UiLoaderOptions) {
     warm() {
       if (loads > 0 || bootBundle) return;
       bootBundle = options.bootCache ? validUiCache().catch(() => null) : Promise.resolve(null);
-      void bootBundle.then((found) => { if (!found && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
+      void bootBundle.then((found) => { if (!found && !oxc && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
     },
     async hasBootBundle(): Promise<boolean> {
       if (loads > 0) return false;

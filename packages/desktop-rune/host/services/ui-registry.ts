@@ -73,6 +73,9 @@ export type UiRegistryOptions = {
   lazy?: (file: string) => { code: { [file: string]: ModuleCode }; names: { [file: string]: string[] } } | null;
 };
 
+/** The engine's bytecode cache when the UI runs inside the engine's VM (INTERFACES.md "T2a hermes-core"). */
+const loadUnit = (globalThis as { __stellaNative?: { core?: { loadUnit?: (key: string | null, url: string, code: string) => unknown } } }).__stellaNative?.core?.loadUnit;
+
 export function createUiRegistry(options: UiRegistryOptions) {
   const React = options.hostRequire("react") as React;
   const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as { H: any } | undefined;
@@ -367,9 +370,10 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return ids;
   };
 
-  const compile = (source: string, file: string, gen: number): Factory => {
+  const compile = (source: string, file: string, gen: number, key: string | null): Factory => {
     const globals = options.globals?.();
     const url = `//# sourceURL=${file}?swap=${gen}`;
+    if (!globals && loadUnit) return loadUnit(key, `${file}?swap=${gen}`, source) as Factory;
     if (!globals) return (0, eval)(`${source}\n${url}`) as Factory;
     const names = Object.keys(globals).filter((name) => /^[A-Za-z_$][\w$]*$/.test(name));
     const outer = (0, eval)(`(function (__globals) { var ${names.map((n) => `${n} = __globals.${n}`).join(", ")}; return (${source}\n); })\n${url}`);
@@ -412,7 +416,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       booted.add(entry.file);
       bootGen(entry.file, gen);
     } else {
-      factory = compile(sourceOf(code), entry.file, gen);
+      factory = compile(sourceOf(code), entry.file, gen, entry.hash || null);
     }
     const instance: Instance = { gen, module, scope: null, code, names: new Set(entry.names), keys: "", require: null!, locals: new Map() };
     instance.require = requireFor(entry, () => instance);
@@ -557,7 +561,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     const file = path.join(path.dirname(entryFile), "ui-packages.js");
     const realRequire = ((spec: string) => options.hostRequire(spec)) as Require;
     if (typeof code === "function") bootGen(DEPS_KEY, gen);
-    const factory = typeof code === "function" ? code : compile(code, file, gen);
+    const factory = typeof code === "function" ? code : compile(code, file, gen, `deps~${info.hash}`);
     const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, realRequire, module, file, path.dirname(file)));
     deps = { info, exports: module.exports, scope, gen };
     depValues.clear();

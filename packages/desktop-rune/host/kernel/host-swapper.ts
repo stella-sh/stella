@@ -24,6 +24,8 @@ import {
   type KernelRollbackSpec,
 } from "./handover";
 import { createGenerationModuleResolver } from "./kernel-registry";
+import { buildHostRuntimeGraph, inEngineVm, linkHostRuntime } from "../services/hermes-modules";
+import type { ModulesBuild } from "../services/ui-modules-format";
 import { nativeClearTimeout, nativeSetTimeout } from "./native-timers";
 import {
   desktopApiVault,
@@ -88,8 +90,11 @@ type LiveGeneration = {
   started: HostRuntimeStarted;
 };
 
+type HostRuntimeCode = string | ModulesBuild;
+type BuiltHostRuntime = { code: HostRuntimeCode; handoverSchema: number; buildMs: number; inputsCount: number };
+
 type SavedGoodSource =
-  | { kind: "code"; code: string }
+  | { kind: "code"; code: HostRuntimeCode }
   | { kind: "bootFile"; file: string };
 
 type BuilderChild = {
@@ -439,6 +444,12 @@ async function buildHostRuntimeInChild(options: { lazyHostChunks?: boolean; path
   return reply;
 }
 
+async function buildHostRuntime(options: { lazyHostChunks?: boolean; paths?: readonly string[] } = {}): Promise<BuiltHostRuntime> {
+  if (!inEngineVm()) return buildHostRuntimeInChild(options);
+  const graph = await withKernelTimeout(buildHostRuntimeGraph(hostRuntimeEntry()), BUILD_TIMEOUT_MS, "buildHostRuntimeGraph");
+  return { code: graph.build, handoverSchema: graph.handoverSchema, buildMs: graph.buildMs, inputsCount: graph.inputsCount };
+}
+
 process.once("exit", () => {
   if (child) retireBuilder(child);
 });
@@ -479,7 +490,11 @@ function invokeHostFactory(factory: HostFactoryFn, entryFile: string, scope: Hos
   return mod.exports;
 }
 
-function evalHostFactoryCode(code: string, generation: number, scope: HostGenerationScope): Record<string, unknown> {
+function evalHostFactoryCode(code: HostRuntimeCode, generation: number, scope: HostGenerationScope): Record<string, unknown> {
+  if (typeof code !== "string") {
+    const kernelResolver = createGenerationModuleResolver(scope);
+    return runInHostScope(scope, () => linkHostRuntime(code, generation, scope, kernelResolver));
+  }
   const entryFile = hostRuntimeEntry();
   const factory = (0, eval)(`${code}\n//# sourceURL=${entryFile}?hostgen=${generation}`) as HostFactoryFn;
   return invokeHostFactory(factory, entryFile, scope);
@@ -597,7 +612,7 @@ export async function bootInitialHostRuntime(options: {
   }
 
   if (!mod) {
-    const built = await buildHostRuntimeInChild();
+    const built = await buildHostRuntime();
     lastBuildMs = built.buildMs;
     const raw = evalHostFactoryCode(built.code, genId, scope);
     const checked = validateRuntimeExports(raw);
@@ -812,9 +827,9 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
     if (req.freshBuilder || req.hasDepChanges) {
       freshHostBuilder();
     }
-    let built: Extract<HostSwapBuildReply, { ok: true }>;
+    let built: BuiltHostRuntime;
     try {
-      built = await buildHostRuntimeInChild({ lazyHostChunks: !req.hasDepChanges, paths: req.paths });
+      built = await buildHostRuntime({ lazyHostChunks: !req.hasDepChanges, paths: req.paths });
     } catch (error) {
       return {
         ok: false,

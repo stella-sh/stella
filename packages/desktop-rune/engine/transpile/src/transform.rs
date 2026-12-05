@@ -725,7 +725,11 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
     }
 
     fn visit_if_statement(&mut self, it: &IfStatement<'a>) {
-        match self.static_truth(&it.test) {
+        let truth = self.static_truth(&it.test);
+        if truth.is_some() {
+            self.visit_expression(&it.test);
+        }
+        match truth {
             Some(true) => self.visit_statement(&it.consequent),
             Some(false) => {
                 if let Some(alt) = &it.alternate {
@@ -737,7 +741,11 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
     }
 
     fn visit_conditional_expression(&mut self, it: &ConditionalExpression<'a>) {
-        match self.static_truth(&it.test) {
+        let truth = self.static_truth(&it.test);
+        if truth.is_some() {
+            self.visit_expression(&it.test);
+        }
+        match truth {
             Some(true) => self.visit_expression(&it.consequent),
             Some(false) => self.visit_expression(&it.alternate),
             None => walk::walk_conditional_expression(self, it),

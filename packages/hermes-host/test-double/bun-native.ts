@@ -26,7 +26,66 @@ let onTimer = () => {}, onTick = () => {};
 const P = fs_promises();
 function fs_promises() { return nfs.promises; }
 
+const RUNE_ROOT = new URL("../../desktop-rune", import.meta.url).pathname;
+const TRANSPILE_BIN = realProcess.env.STELLA_UI_TRANSPILER_BIN || `${RUNE_ROOT}/engine/transpile/target/release/stella-transpile`;
+const transpilers = new Map<string, { child: ReturnType<typeof realBun.spawn>; next: number; pending: Map<number, (reply: { ok: boolean; modules?: unknown; error?: string }) => void> }>();
+function transpilerFor(name: string) {
+  let t = transpilers.get(name);
+  if (t) return t;
+  const child = realBun.spawn([TRANSPILE_BIN], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+  const made = { child, next: 0, pending: new Map<number, (reply: { ok: boolean; modules?: unknown; error?: string }) => void>() };
+  transpilers.set(name, made);
+  void (async () => {
+    const decoder = new TextDecoder();
+    let rest = "";
+    for await (const chunk of child.stdout as ReadableStream<Uint8Array>) {
+      rest += decoder.decode(chunk, { stream: true });
+      for (let nl = rest.indexOf("\n"); nl >= 0; nl = rest.indexOf("\n")) {
+        const line = rest.slice(0, nl);
+        rest = rest.slice(nl + 1);
+        if (!line) continue;
+        const reply = JSON.parse(line) as { id: number; ok: boolean; modules?: unknown; error?: string };
+        made.pending.get(reply.id)?.(reply);
+        made.pending.delete(reply.id);
+      }
+    }
+  })();
+  return made;
+}
+const kernelConfig = () => {
+  const repo = nfs.realpathSync(`${RUNE_ROOT}/../..`), rune = nfs.realpathSync(RUNE_ROOT);
+  const forced = realProcess.env.STELLA_RUNE_UI_MODE;
+  const mode = forced === "production" || forced === "development" ? forced : realProcess.env.STELLA_LAUNCHER === "1" ? "production" : "development";
+  return { root: repo, entry: `${rune}/host/hermes-main.ts`, uiSrc: `${rune}/ui`, external: [], mode, envExpr: "(globalThis.__stellaViteEnv ?? {})", lazyProse: {}, target: "hermes" };
+};
+const IN_FD = Number(realProcess.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0), OUT_FD = Number(realProcess.env.STELLA_RUNE_BRIDGE_OUT_FD ?? 1);
+
 export const testDouble: StellaNative = {
+  rune: {
+    send: (frame) => { const b = u8(frame); let off = 0; while (off < b.length) off += nfs.writeSync(OUT_FD, b, off, b.length - off); },
+    listen: (fn) => {
+      void (async () => {
+        for await (const chunk of (IN_FD === 0 ? realBun.stdin.stream() : realBun.file(IN_FD).stream()) as ReadableStream<Uint8Array>) fn(chunk);
+        realProcess.exit(0);
+      })();
+    },
+  },
+  transpile: {
+    buildAsync: (name, config, request) => new Promise<string>((resolve, reject) => {
+      const t = transpilerFor(name);
+      const id = ++t.next;
+      t.pending.set(id, (reply) => (reply.ok ? resolve(JSON.stringify(reply.modules)) : reject(new Error(reply.error))));
+      (t.child.stdin as { write(s: string): void; flush(): void }).write(`{"id":${id},"config":${config},"modules":${request}}\n`);
+      (t.child.stdin as { write(s: string): void; flush(): void }).flush();
+    }),
+    dispose: (name) => { transpilers.get(name)?.child.kill(); transpilers.delete(name); },
+    kernel: () => {
+      const out = realBun.spawnSync([TRANSPILE_BIN], { stdin: Buffer.from(`${JSON.stringify({ id: 1, config: kernelConfig(), modules: {} })}\n`), stdout: "pipe", stderr: "inherit" });
+      const reply = out.stdout.toString().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { id: number; ok: boolean; modules?: unknown; error?: string }).find((r) => r.id === 1);
+      if (!reply?.ok) throw new Error(reply?.error ?? "stella-transpile gave no kernel build");
+      return JSON.stringify(reply.modules);
+    },
+  },
   core: {
     now: () => realPerformance.now() - t0,
     timeOrigin: origin,
@@ -36,11 +95,12 @@ export const testDouble: StellaNative = {
     cwd: () => realProcess.cwd(), chdir: (d) => realProcess.chdir(d),
     setTimer: (ms) => { if (timer) realClearTimeout(timer); timer = ms < 0 ? undefined : realSetTimeout(() => { timer = undefined; onTimer(); }, ms); },
     requestTick: () => void realSetImmediate(() => onTick()),
-    setLoopSink: (t, k) => { onTimer = t; onTick = k; },
+    setLoopSink: (sink) => { onTimer = () => sink(1); onTick = () => sink(2); },
     writeStd: (fd, d) => void (fd === 1 ? realProcess.stdout : realProcess.stderr).write(typeof d === "string" ? d : u8(d)),
     memoryUsage: () => realProcess.memoryUsage(), cpuUsage: () => { const c = realProcess.cpuUsage(); return [c.user, c.system]; }, resourceUsage: () => realProcess.resourceUsage() as unknown as Record<string, number>,
     hrtime: () => realProcess.hrtime() as [number, number], kill: (pid, s) => void realProcess.kill(pid, s), exit: (c) => realProcess.exit(c),
     watchSignals: (names, sink) => { for (const n of names) realProcess.on(n as NodeJS.Signals, () => sink(n)); },
+    loadUnit: (_key, url, code) => (0, eval)(`${typeof code === "string" ? code : new TextDecoder().decode(code)}\n//# sourceURL=${url}`),
     setPriority: (pid, p) => nos.setPriority(pid, p), getPriority: (pid) => nos.getPriority(pid), gc: () => realBun.gc(true), sleepSync: (ms) => realBun.sleepSync(ms),
   },
   fs: {

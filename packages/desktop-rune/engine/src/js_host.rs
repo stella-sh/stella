@@ -100,17 +100,30 @@ mod imp {
         Vec::new()
     }
 
+    /// Evaluates the host: a prebuilt entry when `STELLA_JS_HOST_ENTRY` names one, else the kernel graph from source.
+    fn start(h: &stella_jsvm::HostHandle, entry: &Option<String>, root: &str) {
+        match entry {
+            Some(file) => {
+                h.eval_file(file);
+            }
+            None => {
+                h.eval_source("stella-host-boot.js", crate::js_modules::kernel_boot(std::path::Path::new(root)));
+            }
+        }
+    }
+
     pub type Booted = (mpsc::Receiver<protocol::Msg>, Box<dyn Write + Send>, Arc<Mutex<Option<Waker>>>);
 
     pub fn boot(root: &str) -> Booted {
-        let entry = super::entry_override().unwrap_or_else(|| format!("{root}/.cache/hermes-host/host.js"));
+        let entry = super::entry_override();
         let (tx, rx) = mpsc::channel();
         let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
         let entry_for_boot = entry.clone();
+        let root_for_boot = root.to_string();
         let config = Config {
             name: "host".into(),
             cache_dir: Some(std::path::Path::new(root).join(".cache/js-bytecode")),
-            modules: [rune_module(tx, waker.clone()), run_module()].into_iter().chain(native_modules()).map(Arc::new).collect(),
+            modules: [rune_module(tx, waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),
             on_event: Arc::new(move |h, e| match e {
                 Event::Error { error, kind } => eprintln!("[js-host] {kind}: {error}"),
                 Event::Dead { reason } => eprintln!("[js-host] the VM died ({reason}); reloading the UI"),
@@ -118,7 +131,7 @@ mod imp {
                 Event::Fresh { generation } => {
                     LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
                     if generation > 1 {
-                        h.eval_file(&entry_for_boot);
+                        start(h, &entry_for_boot, &root_for_boot);
                     }
                 }
             }),
@@ -126,8 +139,8 @@ mod imp {
         };
         let started = std::time::Instant::now();
         let host = Host::start(config).unwrap_or_else(|e| panic!("could not start the JS host VM: {e}"));
-        eprintln!("[js-host] Hermes VM up in {:.1} ms (JIT {}), entry {entry}", started.elapsed().as_secs_f64() * 1000.0, Config::default().jit);
-        host.handle().eval_file(&entry);
+        eprintln!("[js-host] Hermes VM up in {:.1} ms (JIT {}), entry {}", started.elapsed().as_secs_f64() * 1000.0, Config::default().jit, entry.as_deref().unwrap_or("host/hermes-main.ts"));
+        start(&host.handle(), &entry, root);
         let _ = HOST.set(host);
         super::ACTIVE.store(true, std::sync::atomic::Ordering::Release);
         (rx, Box::new(ToJs { pending: Vec::new() }), waker)
