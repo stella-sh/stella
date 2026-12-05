@@ -9,36 +9,23 @@ import { TextShimmer } from "../../chat/TextShimmer";
 import { STATUS_GLYPHS } from "./status-glyphs";
 
 
-/**
- * The activity menu's sizes. Desktop's menu (`desktop`) and the phone's (`phone`, the React Native
- * app's activity sheet sizes) each provide theirs around the list; anything else showing these rows
- * (the Files section's helper cells) keeps `compact`, the original desk-sized set.
- */
 export type ActivityScale = {
-  /** The menu's widest, its gap to the window's sides (both together), its tallest and its share of the window's height. */
   menu: { w: number; margin: number; maxH: number; vh: number };
-  /** Text sizes: a row's title, its one line under it, section and fold labels. */
   title: number;
   meta: number;
   label: number;
-  /** A row's status glyph and the column it sits in; the unread dot. */
   icon: number;
   iconBox: number;
   dot: number;
-  /** A row's padding, the gap between its glyph and its text, its corner radius. */
   rowPy: number;
   rowPx: number;
   rowGap: number;
   radius: number;
-  /** The unfold control's square and glyph (a row's other controls take the same square). */
   chevron: number;
   chevronIcon: number;
-  /** Space above a section label after the first, and under it. */
   sectionMt: number;
   sectionMb: number;
-  /** The list's own padding inside the menu. */
   pad: { top: number; x: number; bottom: number };
-  /** Letter-spacing of row text: the app's under the shell, none in a popover menu. */
   tracking: number;
 };
 
@@ -62,7 +49,6 @@ export const ACTIVITY_SCALE = {
     pad: { top: 12, x: 14, bottom: 14 },
     tracking: APP_TRACKING,
   },
-  // 20% wider and 10% taller than `compact`, each size a step up.
   desktop: {
     menu: { w: 424, margin: 32, maxH: 564, vh: 0.66 },
     title: 14,
@@ -82,10 +68,6 @@ export const ACTIVITY_SCALE = {
     pad: { top: 12, x: 14, bottom: 14 },
     tracking: 0,
   },
-  // The phone's menu (mobile-rune StatusPill), still a floating glass menu: the screen's width less
-  // 8 pt a side, 10% taller than before at most, with the React Native activity sheet's row and text
-  // sizes (its StellaActivityMenu), a little more room per row and a bigger target for the
-  // unfold chevron, for a finger.
   phone: {
     menu: { w: Number.POSITIVE_INFINITY, margin: 16, maxH: 564, vh: 0.66 },
     title: 15.5,
@@ -109,20 +91,17 @@ export const ACTIVITY_SCALE = {
 
 const ScaleContext = createContext<ActivityScale>(ACTIVITY_SCALE.compact);
 
-/** Sizes the activity rows under it take (`ACTIVITY_SCALE.desktop` or `.phone`). */
 export function ActivityScaleScope({ scale, children }: { scale: ActivityScale; children?: ReactNode }) {
   return <ScaleContext.Provider value={scale}>{children}</ScaleContext.Provider>;
 }
 
 export const useActivityScale = (): ActivityScale => useContext(ScaleContext);
 
-/** The menu's width and tallest height in a window of this size. */
 export const activityMenuSize = (scale: ActivityScale, windowW: number, windowH: number) => ({
   w: Math.min(scale.menu.w, windowW - scale.menu.margin),
   maxH: Math.min(windowH * scale.menu.vh, scale.menu.maxH),
 });
 
-/** The activity rows' text looks at the scale in effect: `row` takes the letter-spacing the menu inherits (`.app`'s under the shell, `body`'s in a portal), `meta` and `label` their own. */
 export function useActivityText() {
   const s = useActivityScale();
   const tracking = s.tracking;
@@ -136,7 +115,6 @@ export function useActivityText() {
   );
 }
 
-/** `.chat-workspace-strip__*` colours shared by the activity rows. */
 export const stripLook = (t: Tokens) =>
   derive(t, "workspace-strip", (t) => ({
     hover: mixOklch(t.c.foreground, t.dark ? 7 : 5, "transparent"),
@@ -153,12 +131,10 @@ const LIFECYCLE_ICON: Record<TaskLifecycleStatus, IconData> = {
   canceled: STATUS_GLYPHS.skipped,
 };
 
-/** desktop-ui's `AgentLifecycleStatusIcon`. */
 export const AgentLifecycleStatusIcon = memo(function AgentLifecycleStatusIcon({ status, size, strokeWidth, color, opacity }: { status: TaskLifecycleStatus; size: number; strokeWidth?: number; color: string; opacity?: number }) {
   return <Icon icon={LIFECYCLE_ICON[status]} size={size} strokeWidth={strokeWidth} color={color} opacity={opacity} spin={status === "running" ? 1.4 : undefined} />;
 });
 
-/** `.chat-workspace-strip__task-icon` in its row: paused, waiting, or the task's lifecycle. */
 export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["status"]; waiting?: boolean; paused?: boolean }) {
   const t = useTokens();
   const s = useActivityScale();
@@ -173,10 +149,8 @@ export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, pa
   return box(<AgentLifecycleStatusIcon status={status} size={s.icon} color={color} opacity={status === "canceled" ? 0.5 : status === "completed" ? 0.8 : undefined} />);
 });
 
-/** desktop-ui's `ActivityTaskShimmer`: a top-level task still working shimmers its label. */
 export const ActivityTaskLabel = memo(function ActivityTaskLabel({ task, text, isTopLevel, color }: { task: TaskItem; text: string; isTopLevel: boolean; color: string }) {
   const rowText = useActivityText().row;
-  // The shimmer is as wide as its parent at most: a box of its own in the row keeps it from running past the menu's edge.
   if (isTopLevel && isActivityTaskWorking(task))
     return (
       <box grow={1} shrink minW={0}>
@@ -243,7 +217,6 @@ const compactTaskTooltip = (task: TaskItem) => {
 
 const PULSE = { kind: "opacity", essential: true, period: 1.8, low: 0.55, high: 1 } as const;
 
-/** desktop-ui's `CompactChildState`: the helpers as cells (or a bar when many), then their tally. */
 export const CompactChildState = memo(function CompactChildState({
   summary,
   prioritizeFailure,
@@ -310,7 +283,6 @@ export const CompactChildState = memo(function CompactChildState({
   );
 });
 
-/** desktop-ui's `AgentAssistantUpdates`: the newest progress line a running agent reported. */
 export const AgentAssistantUpdates = memo(function AgentAssistantUpdates({ messages, max }: { messages: readonly string[]; max?: number }) {
   const t = useT();
   const tk = useTokens();

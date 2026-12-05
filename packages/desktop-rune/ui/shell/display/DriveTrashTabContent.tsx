@@ -51,7 +51,6 @@ const folderOf = (path: string): string => {
   return slash > 0 ? path.slice(0, slash) : "";
 };
 
-/** One deleted file or folder: where it was, its size, and Restore or Delete forever (after a confirmation). */
 const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTrashEntry; now: number; last: boolean }) {
   const tk = useTokens();
   const t = useT();
@@ -101,7 +100,6 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
   );
 });
 
-/** Recently deleted in Stella Drive: what was deleted, restorable until it goes for good. */
 export const DriveTrashTabContent = () => {
   const tk = useTokens();
   const t = useT();
@@ -116,7 +114,6 @@ export const DriveTrashTabContent = () => {
     const tick = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(tick);
   }, []);
-  // Runs only from the confirmation's "Empty permanently".
   const emptyAll = useCallback(async () => {
     setEmptying(true);
     try {

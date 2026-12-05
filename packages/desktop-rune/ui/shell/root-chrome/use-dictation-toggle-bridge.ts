@@ -7,7 +7,6 @@ import {
 
 type DictationApi = NonNullable<Window["desktop"]>["dictation"];
 
-/** Hands the host's dictation shortcut toggles for a window to that window's composers. */
 export function useDictationToggleBridge({
   api,
   scope = DEFAULT_DICTATION_SCOPE,

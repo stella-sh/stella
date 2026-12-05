@@ -18,7 +18,6 @@ const PDFJS_WORKER = Bun.resolveSync("pdfjs-dist/legacy/build/pdf.worker.min.mjs
 
 const cssShadow = (shadows: Shadow[]) => shadows.map((s) => `${s.inset ? "inset " : ""}${s.x}px ${s.y}px ${s.blur}px ${s.spread ?? 0}px ${s.color}`).join(", ");
 
-/** The page's custom properties: desktop-ui's for this theme. */
 export function pdfPageTheme(tokens: Tokens): string {
   const vars: Record<string, string> = {
     ...tokens.vars,
@@ -29,7 +28,6 @@ export function pdfPageTheme(tokens: Tokens): string {
   return `:root{color-scheme:${tokens.dark ? "dark" : "light"};${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(";")}}`;
 }
 
-/** desktop-ui's pdf-viewer-card.css for the pages pane and page rail, with react-pdf's page markup. */
 const PAGE_CSS = `
 html,body{margin:0;height:100%;overflow:hidden;background:var(--background);-webkit-user-select:none;user-select:none;cursor:default}
 .layout{display:flex;height:100%;min-height:0}
@@ -372,7 +370,6 @@ try {
 }
 `;
 
-/** The viewer document: the pages pane (and its page rail when asked), drawn by the pdf.js react-pdf uses. */
 export const pdfPageHtml = (themeCss: string, rail: boolean, streamSizeBytes = 0, initialPage = 1) => `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style id="theme">${themeCss}</style><style>${PAGE_CSS}</style></head>
@@ -383,7 +380,6 @@ export const pdfjsAsset = (name: string) => (name === "pdf.min.mjs" ? Bun.file(P
 
 const assetBytesCache = new Map<string, Promise<Uint8Array>>();
 
-/** Cached static pdf.js asset bytes so reopening PDFs never re-reads ~1.5 MB from disk. */
 export const pdfjsAssetBytes = (name: string): Promise<Uint8Array> | null => {
   const file = pdfjsAsset(name);
   if (!file) return null;
@@ -411,11 +407,6 @@ export type PdfRangeReadResult =
 const revisionMatches = (fileSize: number, mtimeMs: number, expected: PdfRangeRevision): boolean =>
   fileSize === expected.sizeBytes && (expected.modifiedAt === null || mtimeMs === expected.modifiedAt);
 
-/**
- * Reads an exact byte slice of a stat-authorized local PDF file for pdf.js range transport,
- * looping until the full requested slice is read and verifying file revision coherence
- * (size, mtimeMs, and inode across atomic renames) before and after reading.
- */
 export const readLocalPdfRange = async (
   filePath: string,
   offset: number,

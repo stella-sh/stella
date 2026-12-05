@@ -90,7 +90,6 @@ function ArcButton({ index, edgeH, edgeV, visible, icon, label, pressed, live, d
   );
 }
 
-/** desktop-ui's `CompanionPanelRoot`: the arc of quick actions around the mark, the reply bubbles and the composer. */
 export function CompanionPanelRoot() {
   const t = useT();
   const tokens = useTokens();
@@ -134,8 +133,6 @@ export function CompanionPanelRoot() {
     }
   }, [api, messageStore, setMessage]);
 
-  // The panel is its own window: its shortcut toggles and recording state are its own, not the
-  // full window's.
   useDictationToggleBridge({ api: api?.dictation, scope: snapshot.id });
   const dictation = useDictation({ setMessage, commitOnShortcutStop: true, onCommit: sendCurrent, scope: snapshot.id, api: api?.dictation });
   const dictationActive = dictation.isRecording || dictation.isTranscribing;

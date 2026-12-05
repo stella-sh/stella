@@ -94,7 +94,6 @@ export const parseDelimitedRows = (
       continue;
     }
 
-    // Fast path: scan maximal unquoted run without delimiter, CR, LF, or quote
     const start = index;
     index += 1;
     while (index < len) {

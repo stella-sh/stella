@@ -285,12 +285,6 @@ const CompanionStatePublisher = memo(function CompanionStatePublisher({
   return null;
 });
 
-/**
- * Keeps the companion send listener continuously mounted (and registered before the first
- * ready publish) so sends during show transitions or across hides never drop, while gating
- * message preview / markdown stripping / state publishing on `companionVisible` (plus one
- * initial boot publish so main marks this window ready and flushes any queued sends).
- */
 export const CompanionBridge = memo(function CompanionBridge({
   conversationId,
 }: {

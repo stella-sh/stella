@@ -1,8 +1,3 @@
-// index.html's launch screen (`#stella-launch`): the mark, the name and three dots. The host draws
-// it as the window's first frame, before the UI has loaded (host/services/launch-frame.ts), and
-// LaunchSplash draws it over the shell until the shell is live, so the two meet without a jump.
-// Plain modules only: the host loads this before React's app, the theme and the kit.
-
 import { createElement as h, type ReactNode } from "react";
 import { mark } from "../kit/icons/catalog.gen";
 import { font, fontSize, look, radius } from "../theme/scale";
@@ -25,7 +20,6 @@ const DOT_LOOP = (delay: number) => ({
 
 const NAME = look(fontSize["3xl"], 600, { em: -0.03, lh: 1, family: font.display });
 
-/** The mark, the name and the dots in `fg`, with `below` (LaunchSplash's restart) under them. */
 export function launchMark(fg: string, below?: ReactNode): ReactNode {
   const logo = mark.stella;
   return h(

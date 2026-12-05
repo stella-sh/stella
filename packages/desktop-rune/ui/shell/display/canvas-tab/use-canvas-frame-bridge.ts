@@ -13,7 +13,6 @@ const activationLapsed = (viewerWindow: Window): boolean => {
   return activation ? !activation.isActive : false;
 };
 
-/** desktop-ui's `useCanvasActions` over the frame's port: declared actions go to chat, the outcome back to the page. */
 export function useCanvasActions(args: {
   actions: readonly CanvasAction[] | undefined;
   identity: CanvasIdentity;
@@ -74,7 +73,6 @@ export function useCanvasActions(args: {
   return { onFrameLoad };
 }
 
-/** desktop-ui's `useCanvasLinks`: a link the user clicks in the canvas opens in Stella, or scrolls within it. */
 export function useCanvasLinks(location: CanvasDocumentLocation | null): (data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => void {
   const viewerWindow = useViewerWindow();
   const locationRef = useRef(location);

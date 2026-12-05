@@ -84,11 +84,6 @@ const FolderRow = memo(function FolderRow({ entry, onOpen, onDelete }: { entry: 
   );
 });
 
-/**
- * desktop-ui's `.folder-tab`: a folder's listing, opening subfolders in place and files in their
- * viewer. With `drive`, `folderPath` is a folder in Stella Drive (a reply's folder link), read from
- * there: from the paired computer's own Drive when `owner` names its chat.
- */
 export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; drive?: { owner: string | null } }) => {
   const t = useT();
   const tk = useTokens();
@@ -104,7 +99,6 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   }, [folderPath]);
   const inDrive = drive !== undefined;
   const owner = drive?.owner ?? null;
-  // The account's own Drive (or this computer's, signed out) can delete; a paired computer's Drive is read here.
   const canDelete = inDrive && owner === null;
 
   useEffect(() => (inDrive ? onDriveTrashChange(() => setAttempt((value) => value + 1)) : undefined), [inDrive]);

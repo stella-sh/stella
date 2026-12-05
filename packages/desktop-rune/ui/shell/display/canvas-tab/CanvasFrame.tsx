@@ -10,7 +10,6 @@ import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
 
 export type CanvasFrameSource = { src: string } | { html: string };
 
-/** What the canvas page posts to its host; everything else a page posts to itself stays in the page. */
 const OUTGOING = ["stella:canvas-link", "stella:canvas-open-external", "stella:canvas-compose", "stella:canvas-selection", "stella:canvas-scrolled", "stella:rune-canvas-port-out"];
 
 /**
@@ -90,11 +89,6 @@ const CANVAS_PRELOAD = `(() => {
   window.addEventListener("load", reportScheme);
 })();`;
 
-/**
- * Chromium's backdrop for an iframe: transparent when the page's used color scheme is the
- * embedder's, otherwise opaque in the page's canvas colour (white for a page that sets none).
- * Transparent until the page reports its scheme, as an iframe is before its document paints.
- */
 const pageBackdrop = (scheme: string | null, appDark: boolean): string | undefined => {
   if (scheme === null) return undefined;
   const offered = scheme.split(/\s+/).filter((s) => s === "light" || s === "dark");
@@ -129,7 +123,6 @@ const canvasSelection = (data: { [key: string]: unknown }, frame: Layout | null,
   };
 };
 
-/** The page side of a canvas frame: post to it, or hand it the action port. */
 export type CanvasFrameHost = {
   post: (data: unknown) => void;
   openPort: (onMessage: (data: unknown) => void) => { post: (data: unknown) => void; close: () => void };
@@ -149,7 +142,6 @@ const frameHost = (id: string, portListener: { current: ((data: unknown) => void
   },
 });
 
-/** desktop-ui's `CanvasFrame` as a lazy OS WebView: the canvas URL (served by main's canvas protocol) or bridged HTML. */
 export function CanvasFrame({
   id,
   source,
@@ -264,7 +256,6 @@ export function CanvasFrame({
   );
 }
 
-/** desktop-ui's `useHtmlCanvasSource`: HTML registered with main's canvas protocol, or bridged inline when there is none. */
 export function useHtmlCanvasSource(html: string): { source: CanvasFrameSource | null; error: string | null } {
   const display = window.desktop?.display;
   const register = typeof display?.canvasHtmlUrl === "function" ? display.canvasHtmlUrl : null;

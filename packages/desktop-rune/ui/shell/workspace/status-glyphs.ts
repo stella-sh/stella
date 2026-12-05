@@ -1,9 +1,5 @@
 import type { IconData } from "../../kit";
 
-/**
- * Lightweight, 1.5px-stroke status glyphs for Activity's task rows, tuned to match
- * Stella's top chrome and composer rather than heavy 2px catalog circles.
- */
 export const STATUS_GLYPHS = {
   working: {
     name: "activity/working",
@@ -42,9 +38,7 @@ export const STATUS_GLYPHS = {
   },
 } as const satisfies Record<string, IconData>;
 
-/** A task row's own controls, drawn like the status glyphs. */
 export const ROW_GLYPHS = {
-  /** Opens the row's task or message in focus. */
   open: {
     name: "activity/open",
     view: 24,

@@ -40,10 +40,8 @@ const labelKeyForKind = (kind: ArtifactKind) => {
 
 const titleForPreview = (previewRef: OfficePreviewRef, snapshot?: OfficePreviewSnapshot) => snapshot?.title ?? previewRef.title;
 
-/** `@container file-viewer (min-width: 621px)`: the viewer is the panel plus the rich body's 12px padding. */
 const OUTLINE_MIN_VIEWER_WIDTH = 621;
 const RICH_PADDING = 12;
-/** `@media (max-width: 720px)` hides the header's centre count. */
 const NARROW_WINDOW = 720;
 
 const officeLook = (t: Tokens) =>
@@ -154,7 +152,6 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
   const sheet = chosenSheet !== null && meta.sheets.some((tab) => tab.index === chosenSheet) ? chosenSheet : meta.activeSheet;
   const viewStateRef = useRef({ zoomPercent, sheet });
   viewStateRef.current = { zoomPercent, sheet };
-  // Inject initial zoom/sheet into HTML once per snapshot; subsequent zoom/sheet changes update in-place via postMessage without reloading the WebView.
   const html = useMemo(
     () => (snapshot?.html ? injectOfficePreviewChrome(snapshot.html, viewStateRef.current.zoomPercent, viewStateRef.current.sheet) : undefined),
     [snapshot?.html],

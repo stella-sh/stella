@@ -18,7 +18,6 @@ export const openCanvasLink = (link: CanvasLink): void => {
       }
       return;
     case "drive": {
-      // A page's Drive link opens as the file or folder the Drive has there.
       const entry = driveLinkEntry(driveLinkTarget(link.path), Date.now());
       if (entry) void openConversationFile(entry);
       return;

@@ -10,7 +10,6 @@ const BUTTON = {
 
 const systemDark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 
-/** index.html's `#stella-launch`: the mark, the name and three dots, a restart after 8 s, faded out when the shell is live. */
 export function LaunchSplash() {
   const t = useTokens();
   const phase = useLaunchSplashPhase();

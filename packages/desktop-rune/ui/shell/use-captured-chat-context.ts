@@ -68,9 +68,7 @@ export function useCapturedChatContext(options?: UseCapturedChatContextOptions) 
   const [selectedTextState, setSelectedTextState] = useState<string | null>(null)
   const chatContextRef = useRef<ChatContext | null>(null)
   const selectedTextRef = useRef<string | null>(null)
-  /** True once the capture service's state is known (initial read, live event, or local commit). */
   const serviceSyncedRef = useRef(false)
-  /** Monotonic counter bumped on every local commit so an older in-flight `getContext()` cannot overwrite a clear. */
   const localVersionRef = useRef(0)
 
   const commitContext = useCallback((nextContext: ChatContext | null) => {

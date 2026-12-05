@@ -27,7 +27,6 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 const keyOf = (kind: StripThumbKind, filePath: string) => `${kind}\0${filePath}`;
 const driveKeyOf = (kind: StripThumbKind, drivePath: string, version: string) => `drive\0${kind}\0${drivePath}\0${version}`;
 
-/** A video's poster frame, rasterized by main's evidence cards (ffmpeg / Quick Look) off the UI thread. */
 const videoThumb = async (filePath: string): Promise<string | null> => {
   const set = await window.desktop?.chatEvidence?.cards([filePath]);
   return set?.cards[0]?.thumbnail ?? null;
@@ -39,7 +38,6 @@ const pageRasterCommand = (filePath: string, dir: string): string[] | null => {
   return null;
 };
 
-/** A PDF's first page, rasterized by the system's own renderer in its own process. */
 const pdfThumb = async (filePath: string): Promise<string | null> => {
   const dir = await mkdtemp(join(tmpdir(), "stella-strip-"));
   try {
@@ -163,8 +161,6 @@ const useThumb = (key: string | null, run: () => Promise<string | null>): string
   return shown.key === key ? shown.url : null;
 };
 
-/** Read a revision off the paint thread when a local photo enters the strip, not on every draw.
- * A close/reopen or recycling to another path cannot reuse the raster for the previous file. */
 export function useLocalThumbnailRevision(path: string): string | null | undefined {
   const [measured, setMeasured] = useState<{ path: string; revision: string | null } | null>(null);
   useEffect(() => {
@@ -178,7 +174,6 @@ export function useLocalThumbnailRevision(path: string): string | null | undefin
   return measured?.path === path ? measured.revision : undefined;
 }
 
-/** desktop-ui's `useStripThumbnail`; a local image needs none (the engine draws the file itself, cover-cropped). */
 export const useStripThumbnail = (kind: StripThumbKind, filePath: string, wanted: boolean): string | null => {
   const local = useThumb(wanted && kind !== "image" ? keyOf(kind, filePath) : null, () => (kind === "pdf" ? pdfThumb(filePath) : videoThumb(filePath)));
   return wanted && kind === "image" ? filePath : local;
@@ -189,7 +184,6 @@ export const useDriveStripThumbnail = (kind: StripThumbKind, drivePath: string, 
   return useThumb(wanted && version !== null ? driveKeyOf(kind, drivePath, version ?? "") : null, () => driveThumb(drivePath));
 };
 
-/** Height over width of a `data:image/png` thumbnail, from its IHDR. */
 export const pngAspect = (url: string): number | null => {
   const head = url.startsWith("data:image/png;base64,") ? base64ToBytes(url.slice(22, 22 + 44)) : null;
   if (!head || head.length < 24) return null;

@@ -1,6 +1,5 @@
 import { useTokens, radius, fontSize, fixed } from "../../theme";
 
-/** `.companion-badge`: the running-agent count on the mark's top-right. */
 export function CompanionBadge({ count, label }: { count: number; label: string }) {
   const tokens = useTokens();
   return (

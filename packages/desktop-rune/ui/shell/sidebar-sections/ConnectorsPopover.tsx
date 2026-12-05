@@ -22,7 +22,6 @@ const MAX_H = 420;
 const HEAD_H = 2 + 26 + 8;
 const LIST_MAX_H = MAX_H - 2 - 12 * 2 - HEAD_H;
 
-/** desktop-ui's `ConnectorsPopover`, opened from the settings menu at `anchor`. */
 export function ConnectorsPopover({
   open,
   onOpenChange,

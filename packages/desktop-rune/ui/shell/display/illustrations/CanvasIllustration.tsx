@@ -72,7 +72,6 @@ const Layer = ({ name, body, loop }: { name: string; body: string; loop?: Loop }
   <vector id={`canvas-illustration-${name}`} absolute={{ left: 0, top: 0 }} w={W} h={H} svg={body} loop={loop} inert />
 );
 
-/** desktop-ui's `CanvasIllustration`: a canvas window with a block being placed, each group on its own loop. */
 export function CanvasIllustration() {
   return (
     <box w={W} h={H} shrink={false} opacity={0.9} x={-6} y={-8} inert>

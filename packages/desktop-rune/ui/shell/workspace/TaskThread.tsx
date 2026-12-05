@@ -2,38 +2,24 @@ import { memo, useEffect, useState } from "react";
 import { TRACE_SLOT_MS, type TaskTrace } from "@stella/contracts/backend/activity";
 import { useTokens } from "../../theme";
 
-// A task's last minutes as a thread (the activity panel's pick of the trace designs): pinned at every
-// action, tight while it works; between pins it hangs lower the longer the gap, and its loose end is
-// the silence so far. A wait it said it was in (on you, a helper, a command) runs on as dots; a
-// paused task's thread stops where it stopped and sits back. It moves once per slot (20 s), never
-// in between, and a covered or closed menu draws nothing.
-
-/** A place on the strip is one trace slot, this wide. */
 const PITCH = 4;
-/** Places kept out of sight to the left, so the thread at the strip's edge knows what came before. */
 const LEAD = 7;
 
 export type ThreadState = "work" | "wait" | "paused";
 
 const f1 = (v: number) => v.toFixed(1);
 
-/** A circle as two arcs' worth of curves, which every path reader draws. */
 const dotPath = (x: number, y: number, r: number): string => {
   const k = r * 0.5523;
   return `M${f1(x - r)} ${f1(y)}C${f1(x - r)} ${f1(y - k)} ${f1(x - k)} ${f1(y - r)} ${f1(x)} ${f1(y - r)}C${f1(x + k)} ${f1(y - r)} ${f1(x + r)} ${f1(y - k)} ${f1(x + r)} ${f1(y)}C${f1(x + r)} ${f1(y + k)} ${f1(x + k)} ${f1(y + r)} ${f1(x)} ${f1(y + r)}C${f1(x - k)} ${f1(y + r)} ${f1(x - r)} ${f1(y + k)} ${f1(x - r)} ${f1(y)}Z`;
 };
 
-/**
- * The thread's shapes for a strip `w` × `h`: its line, its pins (one per busy place, bigger the
- * busier) and the dots of a wait. `nowSlot` is the slot holding now.
- */
 export const threadPaths = (trace: TaskTrace, state: ThreadState, nowSlot: number, w: number, h: number): { line: string; pins: string; dots: string } => {
   const n = Math.round(w / PITCH);
   const m = n + LEAD;
   const traceLast = Math.floor(trace.at / TRACE_SLOT_MS);
   const traceFirst = traceLast - trace.acts.length + 1;
   const lastBusy = traceFirst + trace.acts.reduce((last, count, index) => (count > 0 ? index : last), -1);
-  // A paused task's strip ends where it stopped, with room for its end.
   const ended = state === "paused";
   const tail = ended ? 3 : 0;
   const end = ended ? Math.min(nowSlot, lastBusy + 1) : nowSlot;
@@ -58,7 +44,6 @@ export const threadPaths = (trace: TaskTrace, state: ThreadState, nowSlot: numbe
   let ax = NaN;
   let sx = NaN;
   let q = 0;
-  /** The thread from its last pin to `x`, hanging by the quiet so far: a loose end. */
   const close = (x: number) => {
     if (!isNaN(ax) && q > 0) {
       const len = 2 * (x - ax);
@@ -67,7 +52,6 @@ export const threadPaths = (trace: TaskTrace, state: ThreadState, nowSlot: numbe
     } else if (!isNaN(ax) && x > ax) line += `M${f1(ax)} ${f1(y0)}L${f1(x)} ${f1(y0)}`;
     else if (isNaN(ax) && !isNaN(sx) && q > 0) line += `M${f1(sx)} ${f1(y0 + depth(q))}L${f1(x)} ${f1(y0 + depth(q))}`;
   };
-  /** The thread from its last pin to the next at `x`, sagging by the gap between them. */
   const reach = (x: number) => {
     if (!isNaN(ax)) {
       const len = x - ax;
@@ -107,7 +91,6 @@ export const threadPaths = (trace: TaskTrace, state: ThreadState, nowSlot: numbe
   return { line, pins, dots };
 };
 
-/** The slot holding now, moving on at each slot's edge while `live`. */
 const useNowSlot = (live: boolean): number => {
   const [slot, setSlot] = useState(() => Math.floor(Date.now() / TRACE_SLOT_MS));
   useEffect(() => {

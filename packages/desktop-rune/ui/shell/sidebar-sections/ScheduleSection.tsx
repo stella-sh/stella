@@ -68,17 +68,14 @@ const nextScheduleTickDelayMs = (jobs: readonly LocalCronJobRecord[], nowMs: num
     const delta = nextRun - nowMs;
     if (delta <= -MINUTE_MS) continue;
     if (delta < MINUTE_MS) {
-      // Transitions from "now" to "due" at nextRun + 60_000
       minDelay = Math.min(minDelay, Math.max(1_000, delta + MINUTE_MS + 250));
       continue;
     }
     if (delta < 6 * HOUR_MS) {
-      // formatNextRun uses Math.round(delta / MINUTE_MS): changes at (k - 0.5) * MINUTE_MS
       const rem = ((delta - 30_000) % MINUTE_MS + MINUTE_MS) % MINUTE_MS;
       minDelay = Math.min(minDelay, Math.max(1_000, (rem === 0 ? MINUTE_MS : rem) + 250));
       continue;
     }
-    // >= 6h: changes when entering the <6h window or at local midnight ("tomorrow" / calendar day)
     const until6h = delta - 6 * HOUR_MS + 500;
     const untilMidnight = nextLocalMidnightMs(nowMs) - nowMs + 1_000;
     minDelay = Math.min(minDelay, Math.max(1_000, Math.min(until6h, untilMidnight)));
@@ -87,9 +84,6 @@ const nextScheduleTickDelayMs = (jobs: readonly LocalCronJobRecord[], nowMs: num
   return Math.min(minDelay, MAX_CLOCK_DELAY_MS);
 };
 
-// Bounded TZ/DST-safe cache for a schedule's timing in words (avoids constructing Intl formatters per row per render).
-// Scoped to the translator too: while a language's catalog loads, words come out in the fallback language, and the
-// loaded catalog brings a new translator, so those words are never kept under the new language.
 let cachedSummaryKey = "";
 let cachedTranslator: TimingI18n["t"] | null = null;
 const summaryCache = new Map<string, string>();
@@ -225,7 +219,6 @@ const withText = (payload: LocalCronPayload, text: string): LocalCronPayload | n
 
 const textLabel = (payload: LocalCronPayload, t: Translate): string => (payload.kind === "notify" ? t("schedule.edit.message") : payload.kind === "watch" ? t("schedule.edit.onFound") : t("schedule.edit.task"));
 
-/** A field of the schedule editor: the kit field, Enter saves (single line). */
 function EditInput({ id, value, label, onChange, onSubmit, short = false, multiline = false, rows }: { id: string; value: string; label?: string; onChange: (value: string) => void; onSubmit?: () => void; short?: boolean; multiline?: boolean; rows?: number }) {
   return <TextField id={id} value={value} label={label} hideLabel multiline={multiline} rows={rows} width={short ? 72 : undefined} onValueChange={onChange} onSubmit={multiline || !onSubmit ? undefined : () => onSubmit()} />;
 }
@@ -431,15 +424,10 @@ function ScheduleEditor({
   );
 }
 
-/** A schedule's row action: a kit icon button. */
 function ItemIconButton({ id, label, icon, disabled, expanded, onPress }: { id: string; label: string; icon: IconData; disabled: boolean; expanded?: boolean; onPress: () => void }) {
   return <IconButton id={id} icon={icon} label={label} size="sm" disabled={disabled} expanded={expanded} onPress={onPress} />;
 }
 
-/**
- * A failed run reads as one line under the schedule's name. The raw error (exit status, stderr, a code
- * frame or stack trace) is for a terminal, so it waits behind a press, in a bounded box that scrolls.
- */
 function FailedRun({ id, error, open, onToggle }: { id: string; error: string; open: boolean; onToggle: () => void }) {
   const t = useT();
   const tk = useTokens();
@@ -546,7 +534,6 @@ const ScheduleItem = memo(function ScheduleItem({
   const kind = getCronTriggerKind(job.payload);
   const on = job.payload.kind === "watch" ? job.payload.on : undefined;
   const cadence = on ? describeEventSource(on) : cachedScheduleTiming(job, tzKey, nowMs, { t, tPlural, locale });
-  // A one-time schedule's timing already says when it runs.
   const nextRun = job.enabled && job.waitingSinceMs === undefined && job.schedule.kind !== "at" ? formatNextRun(job.nextRunAtMs, nowMs) : "";
   const local = job.id.startsWith("cron:");
   const where =
@@ -661,10 +648,6 @@ type VirtualEntry =
   | { kind: "agents"; key: string; first: boolean }
   | { kind: "job"; key: string; job: LocalCronJobRecord };
 
-/**
- * The heading of the agents' own follow-ups (a task's timer to retry or check back on its work), which are kept
- * apart from the user's schedules and folded away until opened.
- */
 function AgentFollowUpsHeading({ count, open, first, onToggle }: { count: number; open: boolean; first: boolean; onToggle: () => void }) {
   const t = useT();
   const tk = useTokens();
@@ -704,7 +687,6 @@ const findOffsetIndex = (offsets: readonly number[], target: number): number => 
   return lo;
 };
 
-/** desktop-ui's `ScheduleSection`: upcoming and paused schedules, each with pause, edit and delete. */
 export function ScheduleSection({ active, compact = false }: { active: boolean; compact?: boolean }) {
   const t = useT();
   const { hasConnectedAccount } = useAuthSessionState();
@@ -733,7 +715,6 @@ export function ScheduleSection({ active, compact = false }: { active: boolean; 
     return {
       running: own.filter((job) => job.enabled).sort((a, b) => a.nextRunAtMs - b.nextRunAtMs),
       paused: own.filter((job) => !job.enabled).sort((a, b) => b.updatedAt - a.updatedAt),
-      // An agent's own follow-ups: next due first, paused ones after.
       agentJobs: list
         .filter(isAgentFollowUp)
         .sort((a, b) => (a.enabled === b.enabled ? (a.enabled ? a.nextRunAtMs - b.nextRunAtMs : b.updatedAt - a.updatedAt) : a.enabled ? -1 : 1)),
@@ -765,7 +746,6 @@ export function ScheduleSection({ active, compact = false }: { active: boolean; 
 
   const { offsets, totalHeight } = useMemo(() => {
     if (!windowed || virtualEntries.length === 0) return { offsets: [] as number[], totalHeight: 0 };
-    // measureVersion forces recompute when measured heights change meaningfully
     void measureVersion;
     const heights = heightsRef.current;
     const pos = new Array<number>(virtualEntries.length);
@@ -809,12 +789,10 @@ export function ScheduleSection({ active, compact = false }: { active: boolean; 
     if (windowed) syncWindow(true);
   }, [windowed, offsets, syncWindow]);
 
-  // Consume each deep-link focus (scheduleId, at) exactly once so scrolling away never snaps back.
   useEffect(() => {
     if (!active || !focus?.scheduleId) return;
     const token = `${focus.scheduleId}:${focus.at}`;
     if (handledFocusRef.current === token) return;
-    // A deep link to an agent's follow-up opens their group first; this runs again once it is open.
     if (!agentsOpen && agentJobs.some((job) => job.id === focus.scheduleId)) {
       setAgentsOpen(true);
       return;
@@ -858,8 +836,6 @@ export function ScheduleSection({ active, compact = false }: { active: boolean; 
     return out;
   }, [windowed, running, range, virtualEntries]);
 
-  // Single deadline-driven clock for visible schedules, paused when inactive or window hidden,
-  // and immediately refreshed on visibilitychange / focus (timezone & DST safe).
   useEffect(() => {
     if (!active) return;
     let timer: ReturnType<typeof setTimeout> | null = null;

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { KeyEvent } from "../../host/rune-jsx/props";
 
-/** Returns `false` to let the next binding (or nothing) take the chord. */
 type Run = (e: KeyEvent) => boolean | void;
 type Binding = { keys: readonly string[]; run: { current: Run }; scope: string };
 
@@ -27,10 +26,6 @@ const dispatch = (scope: string, e: KeyEvent) => {
 const onKey = (e: KeyEvent) => dispatch(FULL, e);
 const noKeys: string[] = [];
 
-/**
- * Window-level chords (desktop-ui's `document` keydown listeners); the latest registered binding
- * goes first. `scope` is the host window id for a window other than the full one.
- */
 export function useWindowKeys(chords: readonly string[], run: Run, enabled = true, scope = FULL): void {
   const ref = useRef(run);
   ref.current = run;
@@ -54,7 +49,6 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** `keys` + `onKey` for the full window's `<window>`. */
 export function useWindowKeyProps(): { keys: string[]; onKey: (e: KeyEvent) => void } {
   const current = useSyncExternalStore(subscribe, () => keysByScope.get(FULL) ?? noKeys);
   return { keys: current, onKey };
@@ -70,7 +64,6 @@ const handlerFor = (scope: string) => {
   return handler;
 };
 
-/** `keys` + `onKey` for another app window's `<window>`, by its host window id. */
 export function useScopedWindowKeyProps(): (scope: string) => { keys: string[]; onKey: (e: KeyEvent) => void } {
   const byScope = useSyncExternalStore(subscribe, () => keysByScope);
   return (scope) => ({ keys: byScope.get(scope) ?? noKeys, onKey: handlerFor(scope) });

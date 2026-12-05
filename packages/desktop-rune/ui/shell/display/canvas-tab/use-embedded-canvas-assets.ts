@@ -45,7 +45,6 @@ const assetTypeFor = (
   return (kind === "image" ? IMAGE_TYPES : MEDIA_TYPES)[extension] ?? null;
 };
 
-// Not FileReader: the desktop's UI runs where there is none.
 const dataUrlOf = async (bytes: Uint8Array, type: string) => `data:${type};base64,${bytesToBase64(bytes)}`;
 
 const embedFromDeviceCopies = (
@@ -109,10 +108,6 @@ const embedFromReader = (
     signal,
   );
 
-/**
- * A page's HTML with the files it uses beside it written in, for a public link, which has no folder
- * to load them from. `unread` lists the ones that couldn't be included.
- */
 export const embedCanvasAssetsForShare = async (
   html: string,
   documentPath: string,
@@ -133,7 +128,6 @@ export const embedCanvasAssetsForShare = async (
   return { html: embedded, unread: wanted.filter((path) => !included.has(path)) };
 };
 
-/** Where a page's relative files come from: this device's files, the account's Drive, or the page's own source. */
 export type EmbeddedCanvasAssetSource = "device" | "drive" | Pick<DisplayFileSource, "read">;
 
 export const useEmbeddedCanvasAssets = (

@@ -30,21 +30,18 @@ const tagOffset = (f: Frame) => 4 + (f.mpeg1 ? (f.mono ? 17 : 32) : f.mono ? 9 :
 
 const ascii = (b: Uint8Array, i: number, s: string) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0));
 
-/** Past an ID3v2 tag at the start, if there is one. */
 function audioStart(b: Uint8Array): number {
   if (b.length < 10 || !ascii(b, 0, "ID3")) return 0;
   const size = ((b[6]! & 0x7f) << 21) | ((b[7]! & 0x7f) << 14) | ((b[8]! & 0x7f) << 7) | (b[9]! & 0x7f);
   return 10 + size + (b[5]! & 0x10 ? 10 : 0);
 }
 
-/** Whether these bytes start like an MP3 (an ID3v2 tag or two MPEG Layer III frames in a row). */
 export function looksLikeMp3(b: Uint8Array): boolean {
   if (b.length >= 3 && ascii(b, 0, "ID3")) return true;
   const f = frameAt(b, 0);
   return f !== null && frameAt(b, f.length) !== null;
 }
 
-/** The MP3 with an Info frame giving its length, or null when it has one already or can't be read through. */
 export function withMp3Length(b: Uint8Array): Uint8Array | null {
   let start = audioStart(b);
   // A little junk between the tag and the first frame happens; two frames in a row is where the audio starts.
@@ -85,7 +82,7 @@ export function withMp3Length(b: Uint8Array): Uint8Array | null {
   view.setUint32(0, header);
   const t = tagOffset(first);
   tag.set([...(varies ? "Xing" : "Info")].map((c) => c.charCodeAt(0)), t);
-  view.setUint32(t + 4, 0x3); // frames and bytes
+  view.setUint32(t + 4, 0x3);
   view.setUint32(t + 8, frames);
   view.setUint32(t + 12, i - start + length);
   const out = new Uint8Array(b.length + length);

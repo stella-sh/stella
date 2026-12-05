@@ -4,7 +4,6 @@ import { discardViewState } from "@/platform/view-state/view-state";
 import { font, fontSize, look, mix, useTokens, fixed } from "../theme";
 import { removeLaunchSplash } from "./launch-splash";
 
-/** `inApp`: drawn inside the app root (route errors), where text inherits `.app`'s 15px, -0.15px tracking and 1.45 line height. */
 type Props = { error: Error | null; componentStack: string | null; inApp?: boolean };
 
 const APP_TRACKING = -0.15;
@@ -17,7 +16,6 @@ const reload = () => {
   window.location.reload();
 };
 
-/** desktop-ui's `CrashSurface` (error-boundary.css). */
 export function CrashSurface({ error, componentStack, inApp = false }: Props) {
   const t = useTokens();
   useLayoutEffect(() => removeLaunchSplash(), []);

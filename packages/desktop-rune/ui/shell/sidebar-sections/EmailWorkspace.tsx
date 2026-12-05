@@ -40,7 +40,6 @@ const TNUM = "'tnum' 1";
 const LH = 1.45;
 const SPIN = 0.9;
 
-/** Manrope's ascent (1.066 em) and descent (0.3 em): where a line's baseline sits, for CSS `align-items: baseline`. */
 const baseline = (size: number, lh = LH) => size * (lh / 2 + 0.383);
 const toBaseline = (size: number, of: number, lh = LH, ofLh = LH) => baseline(of, ofLh) - baseline(size, lh);
 
@@ -143,7 +142,6 @@ const inlineRuns = (text: string, strong: { c: string; w: number }): Run[] =>
     .filter((part) => part.length > 0)
     .map((part) => (/^\*\*[^*]+\*\*$/.test(part) ? { t: part.slice(2, -2), w: strong.w, c: strong.c } : { t: part }));
 
-/** `.email-richtext`: paragraphs, `-`/`•` lists and `**bold**`. */
 function EmailRichText({ text }: { text: string }) {
   const t = useTokens();
   const body = look(fontSize.base, 400, { lh: 1.6 });
@@ -500,7 +498,6 @@ function EmailSettingsView({ state, locale, showBack, removingRuleId, turningOff
   const { t } = useI18n();
   const tk = useTokens();
   const [confirmOff, setConfirmOff] = useState(false);
-  // The rule waiting on its Remove confirmation; kept (closed) after Cancel so the dialog's words don't blank while it fades.
   const [pendingRule, setPendingRule] = useState<{ ruleId: string; text: string; open: boolean } | null>(null);
   const rules = state.rules ?? [];
 
@@ -787,7 +784,6 @@ type EmailVirtualEntry =
   | { kind: "empty"; key: string }
   | { kind: "item"; key: string; item: EmailPageItem; lastInGroup: boolean };
 
-/** desktop-ui's `EmailWorkspace`: the summary bar, then the rail and stage (or, under 820pt, the compact list). */
 export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const { locale, t, tPlural } = useI18n();
   const tk = useTokens();
@@ -807,7 +803,6 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
   const lastItemAtRef = useRef<Map<string, number>>(new Map());
   const checkTimerRef = useRef<number | null>(null);
 
-  // Keep date/time formatting fresh across timezone, DST, and local-calendar midnight boundaries.
   useEffect(() => {
     let midnightTimer: number | null = null;
     const isVisible = () => typeof document === "undefined" || document.visibilityState === "visible";

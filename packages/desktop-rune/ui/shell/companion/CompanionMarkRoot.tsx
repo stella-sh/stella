@@ -11,7 +11,6 @@ import { CompanionBadge } from "./CompanionBadge";
 
 const MARK_SPRING = { dur: 0.18, bounce: 0.35 };
 
-/** desktop-ui's `CompanionMarkRoot`: the mark alone, standing on its anchor. */
 export function CompanionMarkRoot() {
   const t = useT();
   const tPlural = useTPlural();

@@ -22,12 +22,10 @@ let pointerOnChip = false;
 type CanvasSelection = { text: string; rect: Rect; clear: () => void } | null;
 const canvasListeners = new Set<(s: CanvasSelection) => void>();
 
-/** A main-window canvas page's `stella:canvas-selection`, its rect already in window points. */
 export function publishCanvasSelection(selection: CanvasSelection): void {
   for (const listener of canvasListeners) listener(selection);
 }
 
-/** Centred over the selection (below it when there's no room above), kept inside the window by the group's own measured size. */
 const placeGroup = (r: Rect, size: Size) => {
   const maxLeft = window.innerWidth - size.w - VIEWPORT_MARGIN;
   const left = Math.max(VIEWPORT_MARGIN, Math.min(r.x + r.w / 2 - size.w / 2, maxLeft));
@@ -60,13 +58,11 @@ const chipLook = (tk: Tokens) =>
     };
   });
 
-/** desktop-ui's `AskStellaSelectionChip`: Ask Stella and Copy over the main window's settled text selection, or a canvas page's. */
 export function AskStellaSelectionChip() {
   const tk = useTokens();
   const l = chipLook(tk);
   const [chip, setChip] = useState<ChipState | null>(null);
   const [copied, setCopied] = useState(false);
-  // The group's laid-out size; until its first layout it is drawn unseen, then placed.
   const [size, setSize] = useState<Size | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chipRef = useRef(chip);

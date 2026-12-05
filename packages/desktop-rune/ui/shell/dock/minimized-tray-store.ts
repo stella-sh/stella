@@ -27,11 +27,8 @@ export type TrayItem =
 export type MinimizedItem = TrayItem;
 
 export type MinimizedTraySnapshot = {
-  /** All open and minimized workspace items in stable OS-taskbar order. */
   items: readonly TrayItem[];
-  /** Currently open/active item id in `items`, or null when all items are minimized. */
   activeId: string | null;
-  /** Most recently active item, for right-click empty-canvas recall. */
   lastActive: TrayItem | null;
 };
 
@@ -39,7 +36,6 @@ type Listener = () => void;
 
 const MAX_TRAY_ITEMS = 4;
 
-/** Permanent bottom-dock sections stay on the left dock icons and never duplicate as right-side tabs. */
 const PERMANENT_DOCK_SECTIONS = new Set<SidebarSection>(["files", "apps", "browser", "takeover", "email"]);
 
 export const isPermanentDockSection = (section: SidebarSection): boolean => PERMANENT_DOCK_SECTIONS.has(section);
@@ -100,7 +96,6 @@ const activeSectionTab = (): { section: SidebarSection; title: string } | null =
   return { section: active.kind, title: SIDEBAR_SECTION_META[active.kind]?.label ?? active.kind };
 };
 
-/** Keeps existing order stable for transient items (max 4, evicting oldest). Permanent dock sections never enter the right tray. */
 const ensureInTray = (items: readonly TrayItem[], entry: TrayItem): TrayItem[] => {
   if (!belongsInTray(entry)) return items as TrayItem[];
   const index = items.findIndex((item) => item.id === entry.id);
@@ -167,7 +162,6 @@ const syncFromStores = () => {
     }
   }
 
-  // Prune permanent dock sections and viewer entries whose underlying displayTab no longer exists.
   const pruned = nextItems.filter(
     (item) => belongsInTray(item) && (item.kind !== "viewer" || findDisplayTab(item.id) !== null),
   );
@@ -198,7 +192,6 @@ const activateTarget = (target: TrayItem) => {
   try {
     let nextItems = state.items;
 
-    // Ensure whatever was open before stays in the tray (in place) as minimized.
     const openViewerId = fileViewer.getSnapshot().fileId;
     if (openViewerId && openViewerId !== target.id) {
       const openTab = findDisplayTab(openViewerId);
@@ -237,7 +230,6 @@ export const minimizedTray = {
     return state;
   },
 
-  /** Minimizes the open viewer while keeping it in the tray at its current slot. */
   minimizeViewer(fileId?: string): void {
     ensureSubscribed();
     const id = fileId ?? fileViewer.getSnapshot().fileId;
@@ -261,9 +253,6 @@ export const minimizedTray = {
     }
   },
 
-  /** The docked viewer steps from the item it shows to a sibling (its strip, arrows or keys). The sibling
-   * takes that item's slot rather than leaving it behind as minimized: a Stella View stepped away from
-   * lets go like a closed one, and a local App's helper stops with it. */
   stepViewer(fromId: string, toId: string): void {
     ensureSubscribed();
     const tab = findDisplayTab(toId);
@@ -286,7 +275,6 @@ export const minimizedTray = {
     }
   },
 
-  /** Minimizes the open stage section while keeping it in the tray at its current slot. */
   minimizeSection(section: SidebarSection, title?: string): void {
     ensureSubscribed();
     const entry = sectionToItem(section, title);
@@ -318,13 +306,11 @@ export const minimizedTray = {
     return false;
   },
 
-  /** Opens a stage section (Files, Apps, Browser, Email, Schedule), tucking any open viewer as minimized in the tray. */
   openSection(section: SidebarSection): void {
     ensureSubscribed();
     activateTarget(sectionToItem(section));
   },
 
-  /** Opens a viewer item by DisplayTab id, keeping it in the tray as the active item. */
   openViewer(fileId: string): void {
     ensureSubscribed();
     const tab = findDisplayTab(fileId);
@@ -332,7 +318,6 @@ export const minimizedTray = {
     activateTarget(displayTabToItem(tab));
   },
 
-  /** OS-taskbar click on a tray chip: active chip minimizes; inactive chip restores/focuses. */
   toggleItem(id: string): void {
     ensureSubscribed();
     const found = state.items.find((entry) => entry.id === id);
@@ -349,7 +334,6 @@ export const minimizedTray = {
     activateTarget(found);
   },
 
-  /** Restores a tray item by id (focuses it if minimized). */
   restore(id: string): void {
     ensureSubscribed();
     const found = state.items.find((entry) => entry.id === id);
@@ -361,11 +345,8 @@ export const minimizedTray = {
     activateTarget(found);
   },
 
-  /** Closes an item completely (closes its viewer/stage if open AND removes it from the tray). */
   closeItem(id: string): void {
     ensureSubscribed();
-    // What is on screen decides, not `activeId`: a stage stays open under a viewer and shows again when the
-    // viewer closes, while `activeId` still names the viewer or nothing.
     const openSection = activeSectionTab();
     const showingViewer = fileViewer.getSnapshot().fileId === id;
     const showingSection = openSection !== null && sectionItemId(openSection.section) === id;
@@ -386,16 +367,13 @@ export const minimizedTray = {
     } finally {
       suppressingAutoSync = false;
     }
-    // What shows now (the stage a closed viewer sat over) is the active item.
     syncFromStores();
   },
 
-  /** Alias for closeItem. */
   dismiss(id: string): void {
     this.closeItem(id);
   },
 
-  /** Right-click on empty chat canvas: minimizes the active item, or restores the last active item. */
   toggleLast(): boolean {
     ensureSubscribed();
     if (this.minimizeActive()) return true;

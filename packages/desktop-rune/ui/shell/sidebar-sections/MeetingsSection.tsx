@@ -33,10 +33,6 @@ const SMALL_STRONG = look(fontSize.sm, 500);
 const XS = look(fontSize.xs, 400);
 const NOTES_TEXT = { size: fontSize.lg, weight: 400, strongWeight: 600, lineHeight: 1.55 };
 
-/**
- * Return starts a new line in a notes field. A plain multi-line field hands Return to `onSubmit` (the
- * composer sends with it), so the line break goes in where the caret is.
- */
 function useLineBreaks(inputId: string, value: string, onChange: (next: string) => void) {
   const selection = useRef<{ start: number; end: number } | null>(null);
   return {
@@ -56,7 +52,6 @@ function useLineBreaks(inputId: string, value: string, onChange: (next: string) 
 
 const isOpenId = (value: unknown): boolean => value === null || typeof value === "string";
 
-/** The Meetings app: record a meeting, jot notes while it runs, and read Stella's notes after. */
 export const MeetingsSection = memo(function MeetingsSection() {
   const meetings = useMeetings();
   const [openId, setOpenId] = useViewState<string | null>("meetings.open", null, isOpenId);

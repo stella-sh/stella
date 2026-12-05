@@ -10,10 +10,6 @@ import { useTokens } from "../../theme";
 import { stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import { ROW_GLYPHS } from "./status-glyphs";
 
-// The parts the Activity menu draws a task with (the Open line, the row's unfold control), and what
-// Activity knows of the conversation's tasks: what each is doing (`activity.get`, its line and
-// trace) and the running tasks the activity pill counts.
-
 const EMPTY_TRACE: Readonly<Record<string, TaskTrace>> = {};
 const EMPTY_WORKING_ENTRIES: readonly ActivityIndicatorEntry[] = [];
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -27,16 +23,12 @@ const sameWorkingEntries = (a: readonly ActivityIndicatorEntry[], b: readonly Ac
   return true;
 };
 export type ActivityModel = {
-  /** What each task is doing: its line and its trace of the last minutes, by task id. */
   trace: Readonly<Record<string, TaskTrace>>;
-  /** The running tasks, as the activity pill counts and names them. */
   workingEntries: readonly ActivityIndicatorEntry[];
 };
 
 type CachedModel = { snapshot: ActivitySnapshot | undefined; tasks: readonly TaskItem[]; model: ActivityModel };
 
-// Shared by every `useActivity` caller (top bar pill, Stella bubble, open popover, looks) so one
-// commit builds the model once, and unchanged entries keep their identity.
 const modelCache = new Map<string, CachedModel>();
 const MAX_CACHED_CONVERSATIONS = 6;
 
@@ -44,7 +36,6 @@ const computeActivity = (snapshot: ActivitySnapshot | undefined, tasks: readonly
   const cacheKey = conversationId ?? "__none__";
   const prev = modelCache.get(cacheKey);
   if (prev && prev.snapshot === snapshot && prev.tasks === tasks) return prev.model;
-  // An app from before the trace talks to a store that has none: the field is missing there.
   const trace = snapshot?.trace ?? EMPTY_TRACE;
   const rawEntries = deriveRunningActivityIndicatorEntries(tasks);
   const workingEntries =
@@ -60,7 +51,6 @@ const computeActivity = (snapshot: ActivitySnapshot | undefined, tasks: readonly
   return model;
 };
 
-/** A chat kept on this computer: its tasks' traces stay in this computer's own store, signed in or not. */
 const useKeptActivity = (conversationId: string | null): ActivitySnapshot | undefined => {
   const [held, setHeld] = useState<{ conversationId: string; snapshot: ActivitySnapshot } | undefined>();
   useEffect(() => {
@@ -73,7 +63,6 @@ const useKeptActivity = (conversationId: string | null): ActivitySnapshot | unde
   return held && held.conversationId === conversationId ? held.snapshot : undefined;
 };
 
-/** The conversation's running tasks and what each is doing (`activity.get`), overlaid with this device's own view of its tasks. */
 export function useActivity(conversationId: string | null | undefined, tasks: readonly TaskItem[]): ActivityModel {
   const localOwnerMode = useLocalOwnerMode();
   const kept = conversationId && isPrivateConversationId(conversationId) && !localOwnerMode && localOwnerHost() ? conversationId : null;
@@ -81,11 +70,6 @@ export function useActivity(conversationId: string | null | undefined, tasks: re
   const keptSnapshot = useKeptActivity(kept);
   return computeActivity(kept ? keptSnapshot : view.value, tasks, conversationId);
 }
-/**
- * Sleeps until wall-clock `deadlineMs` (`Date.now() >= deadlineMs`), rearming if a long delay was
- * clamped to `MAX_TIMEOUT_MS` or if a backward clock jump woke the timer early, and revalidating
- * immediately on window focus or visibility resume.
- */
 export const scheduleWallDeadline = (deadlineMs: number, onDue: () => void): (() => void) => {
   let disposed = false;
   let timerId: number | null = null;
@@ -131,10 +115,6 @@ export const scheduleWallDeadline = (deadlineMs: number, onDue: () => void): (()
 
 const REVEAL_S = 0.24;
 
-/**
- * Content that slides open and shut under its row: its height rides `layout` from 0 to its own,
- * and it stays mounted once opened so closing animates too.
- */
 export const Reveal = memo(function Reveal({ open, children }: { open: boolean; children?: ReactNode }) {
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
@@ -150,7 +130,6 @@ export const Reveal = memo(function Reveal({ open, children }: { open: boolean; 
     </col>
   );
 });
-/** The Open line under an unfolded row: where its work and report are, in focus. */
 export const OpenAction = memo(function OpenAction({ label, onPress }: { label: string; onPress: () => void }) {
   const t = useTokens();
   const l = stripLook(t);
@@ -166,7 +145,6 @@ export const OpenAction = memo(function OpenAction({ label, onPress }: { label: 
   );
 });
 
-/** One of a row's square controls at its end. */
 const RowControl = memo(function RowControl({
   label,
   icon,
@@ -213,12 +191,6 @@ const RowControl = memo(function RowControl({
   );
 });
 
-/**
- * A row's controls at its end, centred on its title's line, each in a slot of its own that the row
- * always keeps: the unfold chevron. Nothing moves on hover: `room` is the padding the row keeps for
- * the slot, so its title truncates at the same place either way, and the slot sits inside the
- * row's highlight.
- */
 export function useRowControls({
   title,
   lit,

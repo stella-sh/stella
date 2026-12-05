@@ -51,7 +51,6 @@ function useOverlayIPC(dispatch: Dispatch<OverlayAction>) {
   }, [api, dispatch]);
 }
 
-/** `.capture-window-ring`: a primary border with outer and inner glows. */
 const WindowRing = memo(function WindowRing({ bounds, tone }: { bounds: WindowBounds; tone: WindowHighlightTone }) {
   const tokens = useTokens();
   const primary = tokens.c.primary;
@@ -92,7 +91,6 @@ const WindowRing = memo(function WindowRing({ bounds, tone }: { bounds: WindowBo
   );
 });
 
-/** desktop-ui's `OverlayRoot`: the window highlight, Show Stella's marks and bar, and region capture. */
 export function OverlayRoot() {
   const { api } = useAuxWindow();
   const [state, dispatch] = useReducer(overlayReducer, initialState);

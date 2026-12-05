@@ -56,12 +56,8 @@ export interface WorkspaceStageHandle {
 
 const STAGE_INSET = 20;
 const STAGE_RADIUS = 14;
-/** A stage-mode viewer is a card hanging below the glass top bar, 12px under the floating capsules (y=44 -> y=56). */
-/** `@container file-viewer (min-width: 760px)`: the strip moves to the left edge and stands up. */
-/** `@container file-viewer (min-width: 760px)`, against the viewer's content box (inside its 1px border). */
 const WIDE_VIEWER = 760;
 const NARROW_VIEWER = 460;
-/** Which of the viewer's layouts a width gets: all a viewer's content reads of its width. */
 const widthBand = (width: number): "narrow" | "mid" | "wide" => (width <= NARROW_VIEWER ? "narrow" : width >= WIDE_VIEWER ? "wide" : "mid");
 
 const glyph = (name: string, d: string[]): IconData => ({
@@ -81,10 +77,8 @@ const stageLook = (t: Tokens) =>
     divider: t.c.borderWeak,
   }));
 
-/** The rect the stage (and a stage-mode viewer) fills, in the window. */
 const stageInsets = (geo: Geometry) => ({ left: geo.left + STAGE_INSET, top: geo.topbar, right: geo.right + STAGE_INSET, bottom: stageBottom(geo) });
 
-/** The same rect as a viewer rect. */
 const stageRect = (geo: Geometry): FileViewerRect => ({
   x: geo.left + STAGE_INSET,
   y: geo.topbar,
@@ -104,7 +98,6 @@ const STAGE_SECTION_ICONS: Record<string, IconData> = {
   takeover: Icons.stella.Lock,
 };
 
-/** The window behind a shown stage, up to its top, so the chat running under the glass top bar doesn't show around it. */
 function StageBackdrop({ visible, geo }: { visible: boolean; geo: Geometry }) {
   const t = useTokens();
   return <box absolute={{ left: geo.left, top: geo.cover, right: geo.right, bottom: stageBottom(geo) }} fill={t.c.background} opacity={visible ? 1 : 0} motion={{ dur: visible ? 0.16 : 0.12 }} inert />;
@@ -407,7 +400,6 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     return () => clearTimeout(timer);
   }, [status]);
 
-  // A Drive file is downloaded from the Drive to where the user picks; a computer file is copied there.
   const canSave = drivePath ? canSaveDriveFile() : Boolean(filePath && window.desktop?.system?.saveFileAs);
 
   const download = useCallback(async () => {
@@ -431,7 +423,6 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   const canShare = Boolean(drivePath || filePath) && item.kind !== "canvas";
   const share = useCallback(() => {
     if (sharing) return;
-    // A paired computer's Drive file is shared from its own bytes: the same path in this account's Drive is another file.
     const link = drivePath
       ? driveOwner
         ? publicPeerDriveLink(drivePath, driveOwner)
@@ -473,7 +464,6 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     else setManualLink(path);
   }, [item.payload?.kind, path]);
 
-  // A file in the account's own Drive deletes to Recently deleted (with Undo); a paired computer's Drive is only read here.
   const driveDelete = useCallback(() => (drivePath ? deleteFromDrive([drivePath]) : undefined), [drivePath]);
   const remove = actions?.remove ?? (drivePath && !driveOwner ? driveDelete : undefined);
 
@@ -491,7 +481,6 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
         })()),
       );
       sections.push([{ label: translateNow("contextMenu.copyPublicLink"), run: share }]);
-      // Same deletion as the ⋯ menu's Delete: it asks first.
       if (drivePath && !driveOwner && remove) sections.push([{ label: translateNow("shell.display.viewer.delete"), run: () => setConfirmDelete(true) }]);
     }
     sections.push([
@@ -714,7 +703,6 @@ const itemMenu = (id: string, at: { x: number; y: number }, windowId?: string) =
 const ViewerBody = memo(function ViewerBody({ item, surface, active }: { item: DisplayTab; surface: ViewerSurface; active: boolean }) {
   useLayoutEffect(() => () => viewerItems.setMenu(item.id, null), [item.id]);
   return (
-    // The header already names the new file: never fade the previous file over its body.
     <RetainedSurface id={`file-viewer-item-${surface === DOCKED ? "docked" : "window"}-${item.id}`} active={active} layered instant>
       <ViewerSurfaceContext value={surface}>
         <ViewerItemContext value={item.id}>
@@ -729,8 +717,6 @@ const ViewerMain = memo(function ViewerMain({ item, bodies, wide, idBase, visibl
   const { nav: bodyNav } = useViewerItem(item?.id ?? null);
   const siblings = useViewerSiblings(item?.id ?? "", item?.kind ?? "text");
   const siblingNav = useSiblingNavFrom(item, siblings);
-  // Both layouts keep the body at the same place in the tree: crossing the wide breakpoint while
-  // resizing must not remount the bodies and their native webviews.
   return (
     <row grow={1} minW={0} minH={0}>
       {item && wide ? <ViewerStrip item={item} vertical visible={visible} siblings={siblings} /> : null}
@@ -748,7 +734,6 @@ const ViewerMain = memo(function ViewerMain({ item, bodies, wide, idBase, visibl
 });
 
 type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-/** How far a resize must move before an expanded viewer floats. */
 const RESIZE_SLOP = 3;
 const RESIZE_EDGES: ResizeEdge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 type DragEvent = { phase: string; dx: number; dy: number; x: number; y: number };
@@ -791,8 +776,6 @@ const resized = (edge: ResizeEdge, start: FileViewerRect, dx: number, dy: number
 
 function DockedViewer({ item: docked, carried, bodies, hiddenForExclusiveTab }: { item: DisplayTab | null; carried: DisplayTab | null; bodies: readonly PlacedBody[]; hiddenForExclusiveTab: boolean }) {
   const item = docked ?? carried;
-  // A closed viewer keeps its last item's header and strip laid out, so its warm webview reopens
-  // at the rect it closed at instead of jumping when they come back.
   const last = useRef(item);
   if (item) last.current = item;
   const framed = item ?? last.current;
@@ -835,7 +818,6 @@ function DockedViewer({ item: docked, carried, bodies, hiddenForExclusiveTab }: 
 
   const onResize = (edge: ResizeEdge) => (d: DragEvent) => {
     if (d.phase === "start") {
-      // An expanded viewer resizes from the size it fills, floating once the drag moves.
       const start = stage ? clampFloatRect(stageRect(geo), geo) : floatRect;
       gesture.current = { start, stage };
       setLive(start);
@@ -845,7 +827,6 @@ function DockedViewer({ item: docked, carried, bodies, hiddenForExclusiveTab }: 
     if (!g) return;
     const ended = d.phase === "end" || d.phase === "cancel";
     if (g.stage && !ended) {
-      // A click or a twitch on the edge leaves an expanded viewer as it is.
       if (Math.hypot(d.dx, d.dy) < RESIZE_SLOP) return;
       g.stage = false;
       fileViewer.floatAt(g.start);
@@ -924,8 +905,6 @@ function DetachedViewerFrame({ name, item, bodies }: { name: string; item: Displ
   );
 }
 
-/** The detached viewer's content. Its window's snapshot changes on every step of a live resize; the
- *  content reads its width from its own layout, so it renders only when the item or bodies change. */
 const DetachedViewerBody = memo(function DetachedViewerBody({ name, item, bodies, engineId }: { name: string; item: DisplayTab; bodies: readonly PlacedBody[]; engineId: string }) {
   const t = useTokens();
   const [band, setBand] = useState(() => widthBand(stella.host?.windows.snapshot().find((w) => w.frameName === name)?.bounds.width ?? 800));
@@ -963,7 +942,6 @@ const MAX_WARM_IMAGES = 2;
 const PREVIEW_CLOSE_GRACE_MS = 1_500;
 const MAX_WARM_MEDIA = 2;
 
-/** A Stella View is a running program, not a page to keep warm: a closed one lets go (its host keeps the run a minute, so reopening is still instant) instead of running hidden for good, and a local App's helper stops with it. A minimized one keeps running. */
 const isStellaView = (tab: DisplayTab): boolean => tab.payload?.kind === "canvas-html" && isViewPath(tab.payload.filePath);
 
 const warmBucketOf = (tab: DisplayTab): "skip" | "frame" | "pdf" | "image" | "media" | "light" => {
@@ -1009,15 +987,11 @@ const trimWarmPool = (recent: readonly string[], keepPreviewsWarm: boolean, tray
     const id = recent[i]!;
     const tab = tabOf(id);
     if (!tab) continue;
-    // Minimized items stay mounted while parked in the tray so restoring is instant.
     if (trayIds.has(id)) {
       kept.push(id);
       continue;
     }
-    // A Stella View runs while it is open or minimized, not while it is only listed in a section.
     if (isStellaView(tab)) continue;
-    // Once the viewer has been closed past the grace period, release all non-minimized previews
-    // so closed PDFs, Office WebViews, CSV tables, diffs and images free memory cleanly.
     if (!keepPreviewsWarm) continue;
     const bucket = warmBucketOf(tab);
     if (bucket === "skip" || warmCount >= MAX_WARM_VIEWERS) continue;
@@ -1036,7 +1010,6 @@ const trimWarmPool = (recent: readonly string[], keepPreviewsWarm: boolean, tray
   return kept;
 };
 
-/** Minimized items plus a bounded pool of recently viewed items (while browsing or within close grace) stay mounted, suspended in DOCKED, so sibling switches and quick reopens are instant while closed previews release memory. */
 const useKeptIds = (fileId: string | null, detached: readonly { name: string; fileId: string }[], tabById: ReadonlyMap<string, DisplayTab>): readonly string[] => {
   const [recent, setRecent] = useState(NO_IDS);
   const browsing = fileId !== null;

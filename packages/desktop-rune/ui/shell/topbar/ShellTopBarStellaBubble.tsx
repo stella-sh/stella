@@ -15,7 +15,6 @@ import { ACTIVITY_SCALE, ActivityScaleScope, activityMenuSize } from "../workspa
 import { Panel } from "./chrome";
 import { stellaBubbleMenu } from "./stella-bubble-menu";
 
-/** Slightly larger-than-normal Liquid Glass bubble at top-center (38pt vs 32pt normal pills). */
 const BUBBLE_SIZE = 38;
 const MARK_SIZE = 22;
 const COMPACT_MAX_W = 480;
@@ -38,7 +37,6 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
   const markState = voiceActive ? "speaking" : runningCount > 0 ? "working" : "idle";
   const running = runningCount > 0;
   const countLabel = running ? tPlural("app.chat.activityPill.tasksInProgress", runningCount) : undefined;
-  // A phone-width bar has no room for "2 tasks in progress" beside both side groups: the count alone.
   const compact = useViewport((w) => w <= COMPACT_MAX_W);
   const radius = BUBBLE_SIZE / 2;
 
@@ -113,11 +111,6 @@ const StellaBubblePopover = memo(function StellaBubblePopover() {
   );
 });
 
-/**
- * The Stella bubble counts the running rows of its Progress popover.
- * Trigger and popover are memoized separately so chat/task updates that keep `runningCount`
- * unchanged never cascade through the bubble surface or popover chrome.
- */
 export const ShellTopBarStellaBubble = memo(function ShellTopBarStellaBubble() {
   const { state: uiState } = useUiState();
   const chat = useChatRuntime();

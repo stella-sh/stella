@@ -12,7 +12,6 @@ import { lazyScreen, useLazyReady } from "../../kit/lazy";
 
 const EmailWorkspace = lazyScreen(() => import("./EmailWorkspace"), (module) => module.EmailWorkspace);
 
-/** desktop-ui's `EmailSection`: the sign-in, connect, reconnect and turn-on gates, then the workspace. */
 export function EmailSection({ active: selected }: { active: boolean }) {
   const panelOpen = useDisplayPanelOpen();
   const active = selected && panelOpen;
@@ -24,7 +23,6 @@ export function EmailSection({ active: selected }: { active: boolean }) {
   const [turningOn, setTurningOn] = useState(false);
   const { hasConnectedAccount } = useAuthSessionState();
   const feed = useBackendView("email.page", seen && hasConnectedAccount ? {} : "skip");
-  // Loads alongside the feed, so the workspace draws as soon as its data is in.
   const workspaceReady = useLazyReady(seen && hasConnectedAccount, EmailWorkspace);
 
   useEffect(() => {

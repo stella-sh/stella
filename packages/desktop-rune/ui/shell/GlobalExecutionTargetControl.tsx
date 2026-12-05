@@ -30,7 +30,6 @@ const BLOCKER_LABELS: Record<DeviceExecutionBlocker, string> = {
 
 const TRIGGER_LABEL = "Where Stella works";
 
-/** The cloud mark for the Cloud row of the Engine popover. */
 export const CLOUD_ICON: IconData = {
   name: "topbar-models/cloud",
   view: 24,
@@ -43,25 +42,18 @@ const moveErrorMessage = (error: unknown): string =>
 const FOOTER_LABEL = look(fontSize.sm, 400, { lh: 1.4 });
 const NOTE_TEXT = look(fontSize.xs, 400);
 
-/** Lucide's `chevron-up`: the device trigger opens upward. */
 const CHEVRON_UP: IconData = {
   name: "execution-target/chevron-up",
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 14.75 5.5-5.5 5.5 5.5"/></g>`,
 };
 
-/** A menu row's trailing mark: the chosen place's check, or a small note (Offline, Sign in…). */
 function Trailing({ mark }: { mark?: { check: true } | { note: string } }) {
   const t = useTokens();
   if (!mark) return null;
   return "check" in mark ? <Icon icon={Icons.stella.Check} size={14} color={t.c.textBase} /> : <text {...NOTE_TEXT} color={t.c.textWeak} shrink={false} pl={8}>{mark.note}</text>;
 }
 
-/**
- * The Models popover's sticky footer: "Where Stella works" and, to its right, a drop-up of places
- * (this computer, Cloud, other computers). Choosing a place closes only the drop-up, so the model can
- * be switched right after; sign-in and "Enable a computer…" close the popover too via `onClose`.
- */
 export function ExecutionTargetFooter({ active, onClose }: { active: boolean; onClose: () => void }) {
   const isPrivate = useChatStorageMode() === "local";
   const palette = useTokens();
@@ -76,8 +68,6 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
   const { brain, moving, move } = useConversationBrain(brainConversationId);
   const brainTarget: DesktopExecutionTarget = !brain || brain.here ? AUTOMATIC_EXECUTION_TARGET : brain.target;
   const httpOrigin = isCloudConversationReady && hasConnectedAccount && backendUrl ? backendUrl : null;
-  // Without the desktop runtime (phone, web) the chat's place is read and moved in the cloud and kept
-  // in the execution target store, which is what this app's sends use, so the picker shows the store.
   const cloudBrain = useCloudConversationBrain(uiState.conversationId, movesBrain ? null : httpOrigin);
   const running = !hasConnectedAccount ? AUTOMATIC_EXECUTION_TARGET : movesBrain ? brainTarget : storedTarget;
   const [destinations, setDestinations] = useState<DeviceDestination[] | undefined>(undefined);
@@ -129,7 +119,6 @@ export function ExecutionTargetFooter({ active, onClose }: { active: boolean; on
 
   if (isPrivate) return null;
 
-  // The device list may still be loading (or failed): the chat's own record of the place still names it.
   const knownDeviceLabel = (deviceId: string): string | undefined =>
     destinations?.find((device) => device.deviceId === deviceId)?.label ??
     (brain?.away?.deviceId === deviceId ? brain.away.label : undefined) ??

@@ -35,17 +35,12 @@ type Clock = { playing: boolean; current: number; duration: number; buffered: [n
 const sameRanges = (a: [number, number][], b: [number, number][]) => a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]);
 
 type MediaClockOptions = {
-  /** False when this media tab lives in a hidden retained surface: pause polling completely. */
   active: boolean;
-  /** True when the component renders interactive playback controls (timeline/time). */
   hasControls: boolean;
-  /** True when controls are currently visible during playback (hover/awake/scrubbing, or always for AudioPlayer). */
   controlsVisibleWhenPlaying: boolean;
-  /** True when the caller needs error notifications even without controls. */
   needsErrors: boolean;
 };
 
-/** The engine player's position: fast while visible controls play, quiet when controls are faded out, silent when hidden. */
 function useMediaClock(
   id: string,
   options: MediaClockOptions,
@@ -111,8 +106,6 @@ function useMediaClock(
             const duration = state.duration ?? prev.duration;
             const nextError = state.error ?? null;
             if (!showTimeline) {
-              // Controls are faded out (or controls=false): avoid React commits on time/buffer ticks,
-              // updating only if play state, error, or initial duration changed.
               if (prev.playing === state.playing && prev.error === nextError && prev.duration === duration) {
                 return prev;
               }
@@ -141,7 +134,6 @@ function useMediaClock(
     };
   }, [id, pollEnabled]);
 
-  // Snap playhead/time immediately when faded controls wake up.
   useEffect(() => {
     if (options.active && options.hasControls && options.controlsVisibleWhenPlaying) {
       triggerReadRef.current?.();
@@ -159,7 +151,6 @@ function useMediaClock(
     setClock((prev) => ({ ...prev, ...next }));
   }, []);
 
-  /** Authoritative playback position from the engine (handles looping wraps, pauses and faded controls). */
   const readCurrentTime = useCallback(async (): Promise<number> => {
     try {
       const state = await stella.engine.media.state(id);
@@ -180,7 +171,6 @@ function useMediaClock(
   return [clock, patch, readCurrentTime, bumpEpoch, getLastKnownTime] as const;
 }
 
-/** The engine player's transport; `onError` hears once why a clip can't play. */
 function useTransport(
   id: string,
   options: MediaClockOptions,
@@ -247,7 +237,6 @@ function useTransport(
   return { clock, readCurrentTime, getLastKnownTime, toggle, seekTo, seekBy, seekRatio };
 }
 
-/** Mute and volume, as the player's own state: the engine takes them as props. */
 function useVolume(startMuted: boolean) {
   const [muted, setMuted] = useState(startMuted);
   const [volume, setVolumeState] = useState(1);
@@ -266,7 +255,6 @@ function useVolume(startMuted: boolean) {
 }
 type Volume = ReturnType<typeof useVolume>;
 
-/** The keys every media player takes, as in a browser's and YouTube's players. */
 const PLAYER_KEYS = ["Space", "k", "ArrowLeft", "ArrowRight", "j", "l", "ArrowUp", "ArrowDown", "m", "f", "Home", "End", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 function playerKey(
@@ -288,10 +276,6 @@ function playerKey(
   else if (/^[0-9]$/u.test(key)) seekTo((Number(key) / 10) * clock.duration);
 }
 
-/**
- * The hit area of a timeline or volume bar: a press lands the playhead where it is and a drag
- * follows the pointer, also past the bar's ends (the surface keeps the pointer while held).
- */
 function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, phase: "start" | "move" | "end") => void }) {
   const held = useRef(false);
   return (
@@ -318,7 +302,6 @@ function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, pha
   );
 }
 
-/** A mute button that grows a volume slider while the pointer is over it, as Chromium's does. */
 const VolumeControl = memo(function VolumeControl({ id, volume, color, track, size = 40, iconSize = 21 }: { id: string; volume: Volume; color: string; track: string; size?: number; iconSize?: number }) {
   const t = useT();
   const [hover, setHover] = useState(false);
@@ -359,16 +342,13 @@ export type AudioPlayerProps = {
   id: string;
   src: string;
   onError?: (message: string) => void;
-  /** Shown above the timeline. */
   title?: string;
   autoplay?: boolean;
   loop?: boolean;
   muted?: boolean;
-  /** `"none"`: loaded with no Referer (a View's media; see the element's `referrer`). */
   referrer?: "none";
 };
 
-/** desktop-ui's `AudioPlayer`: round play button, scrubber with a knob on hover, elapsed and remaining time, and mute with a volume slider. Keys: Space/K play and pause, arrows and J/L seek, ↑/↓ volume, M mute. */
 export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: startMuted = false, referrer }: AudioPlayerProps) {
   const t = useT();
   const tk = useTokens();
@@ -382,7 +362,6 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
   const [hover, setHover] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const trackW = useRef(0);
-  // Null while the copy Linux plays is being made (playable-audio.ts): play pressed meanwhile starts it once it is here.
   const playable = usePlayableAudio(src);
   const [playWhenReady, setPlayWhenReady] = useState(false);
   const press = playable === null ? () => setPlayWhenReady((was) => !was) : toggle;
@@ -480,7 +459,6 @@ const CHROME_LABEL = look(fontSize.base, 400, { family: systemFontFamily() });
 const CHROME_THUMB_RADIUS = 6;
 const CENTER_PLAY = 56;
 
-/** Chromium's timeline segments (`MediaControlTimelineElement::RenderBarSegments`): what has played, and after it the loaded range that holds the playhead. */
 function timelineSegments({ current, duration, playing, buffered }: Clock, width: number) {
   if (!(duration > 0) || !Number.isFinite(duration)) return { played: 0, loadedLeft: 0, loadedWidth: 0 };
   let played = current / duration;
@@ -498,7 +476,6 @@ function timelineSegments({ current, duration, playing, buffered }: Clock, width
   return { played, loadedLeft, loadedWidth };
 }
 
-/** A video-chrome control: the kit icon button, white over the video's dark scrim. */
 const chromeIcon = (name: string, body: string): IconData => ({ name: `media-chrome/${name}`, view: 24, body });
 const ICON_PLAY = chromeIcon("play", CHROME_PLAY);
 const ICON_PAUSE = chromeIcon("pause", CHROME_PAUSE);
@@ -510,32 +487,19 @@ const CHROME_INK = fixed.white;
 export type VideoPlayerProps = {
   id: string;
   src: string;
-  /** The full-screen button, double-press and F; left out, there is no full-screen button. */
   onFullSize?: () => void;
-  /** Whether it is full screen now: the button then reads "Exit full screen". */
   fullSized?: boolean;
   onMore?: () => void;
   onError?: (message: string) => void;
   autoplay?: boolean;
-  /** Default true. */
   loop?: boolean;
-  /** Starts muted (the volume button unmutes). */
   muted?: boolean;
   fit?: "cover" | "contain";
-  /** false: no controls, no keys, presses pass through (a decorative clip). Default true. */
   controls?: boolean;
-  /** The player box's own props (size, corners, a full-screen layer); by default it fills its parent with 8 pt corners. */
   frame?: Record<string, unknown>;
-  /** `"none"`: loaded with no Referer (a View's media; see the element's `referrer`). */
   referrer?: "none";
 };
 
-/**
- * A `<video controls>` element: the engine player under Chromium's bottom bar (play, time, seek,
- * volume, full size, more), shown while paused, hovered or just touched, with a centred play
- * button while paused. Press the picture to play or pause, double-press for full size. Keys:
- * Space/K play and pause, ←/→ 5 s, J/L 10 s, ↑/↓ volume, M mute, F full size, 0–9 jump.
- */
 export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, autoplay, loop = true, muted: startMuted = false, fit = "contain", controls = true, frame, referrer }: VideoPlayerProps) {
   const t = useT();
   const surfaceActive = useRetainedSurfaceActive();
@@ -570,8 +534,6 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
     wake();
     toggle();
   }, [toggle, wake]);
-  // Moving the player into or out of a full-screen layer can make a new picture element (the web
-  // portals a top layer): carry the position and play state over, so it goes on where it was.
   const layered = Boolean(frame?.fixed);
   const lastPlaying = useRef(clock.playing);
   lastPlaying.current = clock.playing;
@@ -602,7 +564,6 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
     };
   }, [layered, id, getLastKnownTime, readCurrentTime]);
   const shown = controls && (!clock.playing || hover || awake || scrubbing);
-  // An autoplaying clip shows no big play button while it starts; once it has played or been touched, it does whenever it rests.
   const centrePlay = controls && !clock.playing && !scrubbing && !clock.error && (!autoplay || touched) && box.w >= 120 && box.h >= 90;
   const [barWidth, setBarWidth] = useState(0);
   const { played, loadedLeft, loadedWidth } = timelineSegments(clock, barWidth);

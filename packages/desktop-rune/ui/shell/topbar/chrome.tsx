@@ -21,17 +21,13 @@ export type PanelProps = {
   label?: string;
   onHover?: (inside: boolean) => void;
   modal?: boolean;
-  /** Focus the panel itself on open rather than its first control (desktop-ui's `onOpenAutoFocus` focusing the content). */
   focusSelf?: boolean;
-  /** Unified replace-morph (`morphUnified: true`): standalone single button transforms in place into the panel. */
   replace?: boolean;
   radius?: number;
-  /** Laid first in the panel, outside its clip and under its switch targets and content: stand-ins (`absolute` from the panel's origin) for parts of the window its modal makes inert. */
   behind?: ReactNode;
   children: ReactNode;
 };
 
-/** desktop-ui's `PopoverContent` as Liquid Glass (`menuGlass`), in the app's own mode even when its trigger's capsule took the other; grows out of its anchor and back into it. */
 export const Panel = memo(
   function Panel(props: PanelProps) {
     useMenuAnchor(props.anchor);
@@ -43,7 +39,6 @@ export const Panel = memo(
     );
   },
   (prev, next) => {
-    // A closed panel only registers its anchor and renders null: skip re-renders while closed.
     if (!prev.open && !next.open) return prev.anchor === next.anchor;
     if (prev.open !== next.open) return false;
     return (
@@ -108,7 +103,6 @@ function PanelGlass({ id, anchor, onClose, side = "bottom", align = "end", gap =
   );
 }
 
-/** A catalog icon whose colour follows its hover group (`:hover svg { color }`). */
 export const GroupIcon = memo(function GroupIcon({ icon, size, strokeWidth, color, hoverColor, opacity }: { icon: IconData; size: number; strokeWidth?: number; color: string; hoverColor?: string; opacity?: number }) {
   const data = strokeWidth === undefined ? icon : withStroke(icon, strokeWidth);
   return <icon svg={data.body} name={data.name} view={data.view} size={size} color={color} hoverColor={hoverColor} opacity={opacity} motion={{ dur: 0.12 }} />;

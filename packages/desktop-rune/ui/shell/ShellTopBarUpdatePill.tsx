@@ -5,7 +5,6 @@ import { addOffer, useAppSourceAction } from "@/features/app-source/AppSourceCar
 import { contextMenu } from "../chat/context-menu";
 import { IconButton, Icons } from "../kit";
 
-/** Top-bar Update control: standalone circular Liquid Glass button matching WindowControls; right-click toggles automatic updates. */
 export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
   const t = useT();
   const state = useAppSourceState();
@@ -13,7 +12,6 @@ export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
   const canAutoUpdate = useAutoUpdateAvailable();
   const { pending, run } = useAppSourceAction();
   const offer = state ? versionOffer(state) : null;
-  // An update is got ready (and a clashing one merged) out of sight: the button shows only once it can go in.
   if (offer?.byItself) return null;
   if (!state || !offer) return null;
   const updating = offer.adding || pending === offer.key || state.merging !== undefined;

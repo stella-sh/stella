@@ -36,7 +36,6 @@ const hintsShown = viewAtom("showStella.hintsShown", 0);
 
 const formatClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** Self-contained 1 Hz clock aligned to second boundaries so ticking never re-renders strokes, pins, or the bar. */
 const RecordingClock = memo(function RecordingClock({ startedAtMs }: { startedAtMs: number }) {
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
   useEffect(() => {
@@ -60,7 +59,6 @@ const RecordingClock = memo(function RecordingClock({ startedAtMs }: { startedAt
   );
 });
 
-/** desktop-ui's canvas stroke: quadratic segments through each point's midpoints, optionally shifted by (-ox, -oy). */
 const strokePath = (points: Array<[number, number]>, ox = 0, oy = 0): string => {
   const len = points.length;
   if (len === 0) return "";
@@ -117,10 +115,6 @@ const Stroke = memo(function Stroke({
     };
   }, [stroke.done, stroke.id, onGone]);
 
-  // While actively drawing, keep stable full-screen geometry without `cache` so the engine's
-  // `redraw_vector` fast path updates the live shape in place without rebuilding the tree.
-  // Once finished, switch to a tight padded bounding box with `cache` so Rune rasterizes the
-  // stroke once into a small GPU tile and fades a single quad instead of full-screen triangles.
   const geometry = useMemo(() => {
     if (!stroke.done || stroke.points.length === 0) {
       const paths: VectorPath[] = [{ d: strokePath(stroke.points), stroke: INK_COLOR, strokeWidth: INK_WIDTH, cap: "round" }];
@@ -178,7 +172,6 @@ const Pin = memo(function Pin({ pin, onGone }: { pin: DrawnPin; onGone: (id: num
   );
 });
 
-/** Isolated ink layer: subscribes directly to ink updates and coalesces live stroke frames so drawing never re-renders the recording bar. */
 const InkLayer = memo(function InkLayer({
   width,
   height,

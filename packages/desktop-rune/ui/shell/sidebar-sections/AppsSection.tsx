@@ -21,17 +21,12 @@ const LOADING_REVEAL_MS = 400;
 
 type Shelf = "apps" | "views";
 
-/**
- * The Apps section: Apps lists the views that are apps (tools the user comes back to); Views keeps every other view (reports, comparisons and other one-offs) to find again.
- * With nothing in either, it says why.
- */
 export function AppsSection() {
   const s = useAppsSection();
   const { hasConnectedAccount, isLoading } = useAuthSessionState();
   const { authBootstrapStatus, retryAuthBootstrap, refreshMainConversation } = useCloudConversationSession();
   const views = useIndexedViews();
   const local = useLocalOwnerMode();
-  // Signed out, this computer's own store keeps the views it made.
   const owned = hasConnectedAccount || isLoading || local;
   const retry = authBootstrapStatus === "failed" ? retryAuthBootstrap : refreshMainConversation;
   const [shelf, setShelf] = useState<Shelf>("apps");

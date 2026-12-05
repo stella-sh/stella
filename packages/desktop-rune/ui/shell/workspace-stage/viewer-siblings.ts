@@ -171,7 +171,6 @@ export const showSibling = (fromId: string, entry: FileEntry): void => {
   prefetchDisplayPayload(entry.payload);
   openDisplayPayloadTab(entry.payload, { activate: false });
   const surface = fileViewer.surfaceOf(fromId);
-  // Stepping in the docked viewer swaps its tray slot, so the item left behind doesn't stay minimized.
   if (surface === DOCKED) minimizedTray.stepViewer(fromId, entry.id);
   else if (surface) fileViewer.show(surface, entry.id);
 };

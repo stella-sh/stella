@@ -13,7 +13,6 @@ import { useEffect, useState } from "react";
 import { platformCapabilities } from "@/platform/capabilities";
 import { looksLikeMp3, withMp3Length } from "./mp3-length";
 
-/** A clip larger than this streams from its URL rather than filling the disk. */
 const FILE_MAX_BYTES = 256 * 1024 * 1024;
 const CACHE_MAX_BYTES = 1024 * 1024 * 1024;
 const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -21,7 +20,6 @@ const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const remote = (src: string) => /^https?:\/\//i.test(src);
 const localPath = (src: string) => (src.startsWith("file://") ? decodeURIComponent(new URL(src).pathname) : src);
 
-/** Whether this desktop opens a copy of `src` rather than `src` itself (when it needs one). */
 export const needsPlayableCopy = (src: string): boolean =>
   platformCapabilities.localFiles && process.platform === "linux" && (remote(src) || /\.mp3$/i.test(src));
 
@@ -33,7 +31,6 @@ function cacheDir(): string {
   return join(process.env.XDG_CACHE_HOME?.trim() || join(homedir(), ".cache"), "stella-rune", "audio");
 }
 
-/** A file name for a key: 64-bit FNV-1a twice over, seeded apart (no node:crypto in the web build). */
 function hash(s: string): string {
   const fnv = (seed: bigint) => {
     let h = seed;
@@ -43,7 +40,6 @@ function hash(s: string): string {
   return fnv(0xcbf29ce484222325n) + fnv(0x84222325cbf29ce4n);
 }
 
-/** A presigned URL (Drive's, S3's, R2's) names the same bytes under a new signature each time it is made, so it is kept by its path. */
 function remoteKey(src: string): string {
   try {
     const url = new URL(src);
@@ -64,10 +60,8 @@ function extensionOf(src: string): string {
 }
 
 const pending = new Map<string, Promise<string>>();
-/** Remote sources copied this session, so a player mounted again opens at once. */
 const resolved = new Map<string, string>();
 
-/** The file to open for `src`: its local copy, the source itself when it needs none, or the URL when a copy can't be made. */
 export function playableAudio(src: string): Promise<string> {
   const known = resolved.get(src);
   if (known) return Promise.resolve(known);
@@ -75,7 +69,6 @@ export function playableAudio(src: string): Promise<string> {
   if (!job) {
     job = (remote(src) ? remoteCopy(src) : localCopy(localPath(src)))
       .then((file) => {
-        // A failed download is tried again next time; a local file is checked again, as it may have changed.
         if (remote(src) && file !== src) resolved.set(src, file);
         return file;
       })
@@ -94,7 +87,6 @@ async function kept(path: string): Promise<boolean> {
   return true;
 }
 
-/** An MP3 on disk with no length frame plays from a copy that has one; anything else as it is. */
 async function localCopy(path: string): Promise<string> {
   const st = await fsp.stat(path);
   if (!st.isFile() || st.size > FILE_MAX_BYTES) return path;
@@ -163,7 +155,6 @@ async function remoteCopy(src: string): Promise<string> {
   }
 }
 
-/** Keeps the folder under its size and age: the copies played longest ago go first. */
 async function evict(dir: string, keepPath: string): Promise<void> {
   try {
     const files = await Promise.all(
@@ -186,7 +177,6 @@ async function evict(dir: string, keepPath: string): Promise<void> {
   } catch {}
 }
 
-/** What an `<audio>` opens for `src` on this desktop; null while its copy is being made. */
 export function usePlayableAudio(src: string): string | null {
   const copies = needsPlayableCopy(src);
   const [state, setState] = useState<{ src: string; file: string } | null>(() => {

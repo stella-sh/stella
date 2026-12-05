@@ -32,7 +32,6 @@ export type PreviewResult = {
   rows: string[][];
   lines: (DiffLine | { kind: "header"; text: string })[];
   text?: string;
-  /** A Markdown file's chunks and anchors, as the viewer draws it. */
   document?: MarkdownDocument;
   limited: boolean;
 };
@@ -107,7 +106,6 @@ export function parsePreview(request: PreviewRequest): PreviewResult {
     endPos = lastNl > 0 ? lastNl : 0;
   }
 
-  // Single-pass line scan with inline line-count & line-length capping (avoids split -> map -> join -> replace -> split).
   if (!isPatch) {
     const lines: PreviewResult["lines"] = [{ kind: "header", text: request.filePath }];
     let pos = 0;
@@ -132,7 +130,6 @@ export function parsePreview(request: PreviewRequest): PreviewResult {
     return { rows: [], lines, limited };
   }
 
-  // Patch mode: single-pass line scan feeding apply-patch section structure directly.
   const sections: { title: string; lines: DiffLine[] }[] = [];
   let current: { title: string; lines: DiffLine[] } | null = null;
   const ensure = (title: string) => {

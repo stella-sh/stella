@@ -8,13 +8,11 @@ const FLOAT_MARGIN = 8;
 export const FLOAT_MIN_WIDTH = 320;
 export const FLOAT_MIN_HEIGHT = 220;
 const FLOAT_TOP_GAP = 10;
-/** The size a floating viewer first opens at, before the user sizes it themselves (1.2× wider and 1.3× taller than the earlier 760×500). */
 const DEFAULT_FLOAT_WIDTH = 912;
 const DEFAULT_FLOAT_HEIGHT = 650;
 
 export type Geometry = {
   topbar: number;
-  /** The stage's own frame, when a look gives one: its backdrop's top and how far it stands in from the window's left and right edges. */
   cover: number;
   left: number;
   right: number;
@@ -22,11 +20,9 @@ export type Geometry = {
   viewportHeight: number;
   floor: number;
   composer: { left: number; width: number } | null;
-  /** A look's frame is a bay of its own: a floating viewer opens filling it, edge to edge. */
   bay: boolean;
 };
 
-/** The shown composer's window rect, with `top` raised to whatever sits above it in the composer area. */
 export type ComposerArea = { top: number; left: number; width: number };
 
 let composerArea: ComposerArea | null = null;
@@ -35,7 +31,6 @@ export type StageFrame = { top?: number; start?: number; end?: number; bottom?: 
 export type StageFrameSource = StageFrame | ((viewportWidth: number, viewportHeight: number) => StageFrame);
 let stageFrame: { source: StageFrameSource; rtl: boolean } | null = null;
 
-/** The band of the window the stage's region takes, when a look's top and bottom docks leave it less than all of it. */
 let stageBand: { top: number; height: number } | null = null;
 
 const measureGeometry = (): Geometry => {
@@ -92,7 +87,6 @@ export const getGeometry = (): Geometry => {
   return geometry!;
 };
 
-/** The chat column reports where its composer area is, or `null` when no composer shows. */
 export const reportComposerArea = (area: ComposerArea | null): void => {
   const same =
     area === composerArea ||
@@ -102,13 +96,11 @@ export const reportComposerArea = (area: ComposerArea | null): void => {
   refreshGeometry();
 };
 
-/** The frame a look gives the stage and the viewers (`layout.viewerFrame`); `undefined` puts them back under the top bar, window wide. */
 export const reportStageFrame = (source: StageFrameSource | undefined, rtl: boolean): void => {
   stageFrame = source ? { source, rtl } : null;
   refreshGeometry();
 };
 
-/** The shell reports where the stage's region stands in the window: its top edge and height (the whole window unless a look docks bands above or below it). */
 export const reportStageBand = (top: number, height: number): void => {
   if (stageBand && Math.round(stageBand.top) === Math.round(top) && Math.round(stageBand.height) === Math.round(height)) return;
   stageBand = { top, height };
@@ -126,7 +118,6 @@ export const useGeometryTracking = (active: boolean) => {
 
 export const useGeometry = (): Geometry => useSyncExternalStore(subscribeGeometry, getGeometry, getGeometry);
 
-/** `--workspace-stage-bottom`: the gap under the stage, down to the window's bottom edge. */
 export const stageBottom = (geo: Geometry): number => Math.max(0, Math.round(geo.viewportHeight - geo.floor));
 
 export const defaultFloatRect = (geo: Geometry): FileViewerRect => {

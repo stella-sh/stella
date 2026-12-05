@@ -1,6 +1,5 @@
 import { derive, font, fontSize, look, mix, radius, useTokens, fixed } from "../theme";
 
-/** __root's `CloudStartupFailure`, on the crash surface's look (error-boundary.css). */
 export function CloudStartupFailure({ message, onRetry }: { message: string; onRetry: () => void }) {
   const t = useTokens();
   const c = t.c;

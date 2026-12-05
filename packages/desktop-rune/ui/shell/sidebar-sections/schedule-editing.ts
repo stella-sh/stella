@@ -38,7 +38,6 @@ const simpleCron = (expr: string): { h: number; m: number; days: number[] } | nu
   return { h, m, days: [...days].sort((a, b) => a - b) };
 };
 
-/** The clock a job's editor can change; an event watch's `schedule` is a placeholder, so it has none. */
 export const editableScheduleOf = (job: Pick<LocalCronJobRecord, "payload" | "schedule">): LocalCronSchedule | null =>
   job.payload.kind === "watch" && job.payload.on ? null : job.schedule;
 

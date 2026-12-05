@@ -6,11 +6,6 @@ export const PREVIEW_WORKER_IDLE_MS = 30_000;
 
 type PreviewResponse = { result?: PreviewResult; error?: string };
 
-/**
- * WeakMap cache keyed by the immutable `Uint8Array` buffer returned from `useDisplayFileBytes`.
- * Automatically collected when the file-data cache evicts the buffer, so reopening or detaching
- * a viewer skips re-parsing while closed files retain zero parsed preview memory.
- */
 const parsedByBytes = new WeakMap<Uint8Array, Map<string, PreviewResponse>>();
 
 const bytesRequestKey = (request: PreviewRequest): { bytes: Uint8Array; key: string } | null => {
@@ -44,7 +39,6 @@ const storeCached = (request: PreviewRequest, response: PreviewResponse): void =
   bucket.set(info.key, response);
 };
 
-/** desktop-ui's preview parse, off the commit that asked for it (inputs are capped by the callers). */
 export function usePreviewParser(request: PreviewRequest | null) {
   const cached = peekCached(request);
   const [state, setState] = useState<{ request: PreviewRequest; response: PreviewResponse } | null>(null);

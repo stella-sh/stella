@@ -19,7 +19,6 @@ const openPhoneDialog = () => {
 
 export type SettingsDestination = { id: string; label: string; icon: IconData; onSelect: () => void; hint?: boolean };
 
-/** desktop-ui's `useSettingsMenu`: the settings destinations and the Theme / Connectors popovers they open at `anchor`. */
 export function useSettingsMenu(anchor: string) {
   const t = useT();
   const connectHint = usePostOnboardingHint("connect");
@@ -44,7 +43,6 @@ export function useSettingsMenu(anchor: string) {
         pendingPopoverRef.current = "theme";
         void ThemePicker.preload();
       } },
-    // The looks that ship with Stella change this computer's app, so the website leaves them out.
     ...(platformCapabilities.localFiles ? [{ id: "looks", label: t("app.looks.title"), icon: Icons.stella.Wand2, onSelect: () => void startTryOn() }] : []),
     ...(platformCapabilities.phoneAccess
       ? [

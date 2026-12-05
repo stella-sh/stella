@@ -91,7 +91,6 @@ const RECENCY_LABELS: Record<string, string> = { today: "Today", yesterday: "Yes
 const ROW_TEXT = look(fontSize.base, 400);
 const META_TEXT = look(fontSize.xs, 400);
 
-/** `.files-list__item`: a hover-filled row whose meta and trailing button show on hover or focus. */
 const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, leading, text, meta, metaTitle, trailing, compact, children, nested = false }: { title: string; label: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void; leading: ReactNode; text: string; meta: string; metaTitle?: string; trailing?: ReactNode; compact?: boolean; children?: ReactNode; nested?: boolean }) {
   const t = useTokens();
   const l = filesLook(t);
@@ -116,7 +115,6 @@ const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, le
   );
 });
 
-/** `.files-list__remove` / `.files-list__group-open`: a 20 px button shown while its row is hovered. */
 const RowAction = memo(function RowAction({ label, icon, iconSize, strokeWidth, onPress }: { label: string; icon: (typeof Icons.stella)[keyof typeof Icons.stella]; iconSize: number; strokeWidth: number; onPress: () => void }) {
   const t = useTokens();
   const l = filesLook(t);
@@ -205,7 +203,6 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
   const drive = entry.source === "drive";
   const folder = drive ? entry.folder : "";
   const onRemove = useCallback(() => forgetEntry(entry), [entry]);
-  // A Drive file is deleted from the Drive (to Recently deleted, with Undo); other rows are only taken off the list.
   const onDelete = useCallback(() => {
     if (entry.filePath) void deleteFromDrive([entry.filePath]);
   }, [entry.filePath]);
@@ -232,7 +229,6 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
   );
 });
 
-/** desktop-ui's `DropOverlay` (`--sidebar`): the dashed drop target over the list. */
 const DropOverlay = memo(function DropOverlay({ visible }: { visible: boolean }) {
   const t = useT();
   const tk = useTokens();
@@ -397,7 +393,6 @@ function WorkListBody({
           <Icon icon={Icons.stella.Search} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
           <input
             id={SEARCH_INPUT_ID}
-            // A field doesn't take `enter="none"` from the menu around it: without its own it fades in after the rest.
             enter="none"
             grow={1}
             minW={0}
@@ -546,7 +541,6 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
 
   const searchingOlderActivity = Boolean(query && (activity.hasOlder || activity.isLoadingOlder));
   const { indexed: indexedFiles } = usePreindexedFiles(entries);
-  // Before a search, the files a person opens; a search looks through code, logs and the rest too.
   const { allItems } = usePreindexedFiles(splitWorkFiles(entries).everyday);
 
   const hasQuery = query.length > 0;
@@ -602,7 +596,6 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   );
 }
 
-/** desktop-ui's `WorkList`: the conversation's files (and, while searching, its agents) by recency, with search on Home. */
 export function WorkList({ section = "files", idleContent = null, embedded = false, onPick }: WorkListProps) {
   if (section === "home") {
     return <WorkListSearchable section={section} idleContent={idleContent} embedded={embedded} onPick={onPick} />;
@@ -612,7 +605,6 @@ export function WorkList({ section = "files", idleContent = null, embedded = fal
 
 const TRASH_PEEK_ARGS = { limit: 1 };
 
-/** The way into Drive's Recently deleted, under the Files list while it holds anything. */
 const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   const tk = useTokens();
   const l = filesLook(tk);
@@ -633,7 +625,6 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   );
 });
 
-/** The way to the files kept off the list you land on (code, data, logs, archives, programs). */
 const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count: number; onPress: () => void }) {
   const tk = useTokens();
   const l = filesLook(tk);
@@ -650,7 +641,6 @@ const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count:
   );
 });
 
-/** Over the other files' list: its name, and back to the files you land on. */
 const OtherFilesHeader = memo(function OtherFilesHeader({ onBack }: { onBack: () => void }) {
   const tk = useTokens();
   const l = filesLook(tk);
@@ -664,7 +654,6 @@ const OtherFilesHeader = memo(function OtherFilesHeader({ onBack }: { onBack: ()
   );
 });
 
-/** desktop-ui's `.work-section`: the Files section body. */
 export function FilesSection() {
   const entries = useWorkFileEntries();
   const split = splitWorkFiles(entries);
@@ -677,7 +666,6 @@ export function FilesSection() {
         <WorkListFilesOnly
           key={showingOther ? "other" : "everyday"}
           section={showingOther ? "files-other" : "files"}
-          // Only code, logs and the like so far: say so, with Other files right below.
           idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title="No files to open yet" body="Code, logs and archives are under Other files." /> : null}
           embedded={false}
           entries={showingOther ? split.other : split.everyday}

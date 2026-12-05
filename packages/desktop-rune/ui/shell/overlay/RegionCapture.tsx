@@ -48,10 +48,6 @@ const SelectionMask = memo(function SelectionMask({ selection }: { selection: Bo
   );
 });
 
-/**
- * desktop-ui's WebGL vortex as Rune motion: the capture shrinks into the point that was clicked
- * (or the selection's centre) and fades, over the same 650 ms.
- */
 function Vacuum({ vacuum, onDone }: { vacuum: VacuumState; onDone: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const done = useRef(onDone);

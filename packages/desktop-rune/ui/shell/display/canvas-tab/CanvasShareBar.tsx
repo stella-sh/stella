@@ -24,7 +24,6 @@ const readCanvasHtml = async (filePath: string, source: DisplayFileSource | null
   return decoder.decode(result.bytes);
 };
 
-/** Why a page can't go out as a public link, in words for the user. */
 class CanvasNotShareableError extends Error {}
 
 const megabytes = (bytes: number): string => {
@@ -40,7 +39,6 @@ const readCanvasFile = async (filePath: string, source: DisplayFileSource | null
 
 const fileName = (path: string) => path.split(/[\\/]/u).pop() ?? path;
 
-/** The page with the files beside it that it uses written in: a public link has only this one file. */
 const readShareableHtml = async (filePath: string, source: DisplayFileSource | null): Promise<string> => {
   const page = await readCanvasHtml(filePath, source);
   const documentPath = source?.driveOwner && source.drivePath ? `/${source.drivePath.replace(/^\/+/u, "")}` : filePath;
@@ -60,7 +58,6 @@ const publishFailureReason = (error: unknown): string | null => {
   return (code === "BAD_REQUEST" || code === "NOT_FOUND") && error instanceof Error ? error.message : null;
 };
 
-/** The account Drive page to publish by path (with the files beside it); any other page is shared by its HTML. */
 const drivePathOf = (item: CanvasHtmlItem, source: DisplayFileSource | null): string | null => {
   if (source?.driveOwner || item.driveOwner) return null;
   const path = item.cloudDrivePath ?? source?.drivePath ?? (item.driveBacked ? item.filePath.replace(/^\/+/u, "") : null);
@@ -90,7 +87,6 @@ const shareLook = (t: Tokens) =>
   }));
 
 const TEXT = look(fontSize.sm, 400);
-// `.canvas-share__popover` inherits the body's 1.5 line height; only hints set 1.45.
 const TEXT_POPOVER = look(fontSize.sm, 400, { lh: 1.5 });
 const TEXT_MEDIUM = look(fontSize.sm, 500, { lh: 1.5 });
 const META = look(fontSize.xs, 400, { lh: 1.5 });
@@ -133,7 +129,6 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
   const tk = useTokens();
   const share = useCanvasShare();
   const fileSource = useContext(DisplayFileSourceContext);
-  // The link is this page's own (whose it is and its full path), never one found by its file's name.
   const document = useCanvasShareDocument(item, fileSource);
   const linkView = useDocumentLink(share ? document : null);
   const link = linkView.value;
@@ -179,7 +174,6 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
   }, [share, link, t]);
 
   if (document === undefined || (document && link === undefined && linkView.status !== "error")) return <State>{t("common.loading")}</State>;
-  // A paired computer's page whose computer isn't known here can't be named, so it isn't shared.
   if (document === null) return <State error>{t("shell.display.canvasShare.publishFailed")}</State>;
 
   if (!link) {
@@ -201,7 +195,6 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
   return <LinkDetails link={link} pending={pending} copied={copied} copy={copy} setVisibility={setVisibility} onOpen={onOpen} liveLabel={t("shell.display.canvasShare.live")} publicLinkLabel={t("shell.display.canvasShare.publicLink")} />;
 }
 
-/** A link's state, URL and actions: the same for a canvas and a view. */
 function LinkDetails({
   link,
   pending,
@@ -307,7 +300,6 @@ function SharedLinksPanel() {
       ) : (
         <col role="list" gap={4} maxH={320} scrollY>
           {links.map((link) => {
-            // A page's or view's link is made private and kept; one saved before links carried their page is taken down.
             const keeps = Boolean(link.view || link.document);
             const takeDown = t(keeps ? "shell.display.canvasShare.makePrivate" : "shell.display.canvasShare.revoke");
             return (
@@ -349,7 +341,6 @@ function SharedLinksPanel() {
   );
 }
 
-/** desktop-ui's `CanvasShareBar`: Share (or Public) and the shared-links list, top right over a canvas shown outside the viewer (whose header has both). */
 export const CanvasShareBar = ({ item }: { item: CanvasHtmlItem }) => {
   const t = useT();
   const share = useCanvasShare();
@@ -395,16 +386,12 @@ export const CanvasShareBar = ({ item }: { item: CanvasHtmlItem }) => {
   );
 };
 
-// ------------------------------------------------------------------ Stella Views
-
-/** The synced identity (`<conversationId>/<slug>`) of the view running from `filePath`, once its host knows it. */
 export function useViewId(filePath: string): string | null {
   const read = useCallback(() => globalThis.stella.views?.syncState(filePath)?.viewId ?? null, [filePath]);
   const [viewId, setViewId] = useState<string | null>(read);
   useEffect(() => {
     setViewId(read());
     if (read()) return;
-    // The host binds a view to its conversation when the conversation's messages reach it.
     const timer = setInterval(() => {
       const next = read();
       if (!next) return;
@@ -482,7 +469,6 @@ function ViewLinkPanel({ viewId }: { viewId: string | null }) {
   return <LinkDetails link={link} pending={pending} copied={copied} copy={copy} setVisibility={setVisibility} onOpen={onOpen} liveLabel={t("shell.display.viewShare.live")} publicLinkLabel={t("shell.display.viewShare.publicLink")} />;
 }
 
-/** Share and the shared-links list for a view's tab outside the viewer, in its actions row beside History. */
 export const ViewShareBar = ({ filePath }: { filePath: string }) => {
   const t = useT();
   const share = useCanvasShare();
@@ -527,13 +513,10 @@ export const ViewShareBar = ({ filePath }: { filePath: string }) => {
   );
 };
 
-// ------------------------------------------------------------------ The viewer header
-
 export type ShareTriggerProps = { id: string; open: boolean; toggle: () => void; label: string };
 
 type SharePopoverProps = { id: string; open: boolean; onOpenChange: (open: boolean) => void; renderTrigger: (p: ShareTriggerProps) => ReactNode };
 
-/** A canvas's or a view's link panel, opened from the viewer header's Share. */
 export function ShareTargetPopover({ target, ...props }: SharePopoverProps & { target: ViewerShareTarget }) {
   return target.kind === "canvas" ? <CanvasSharePopover {...props} item={target.item} source={target.source} /> : <ViewSharePopover {...props} filePath={target.filePath} />;
 }
@@ -574,7 +557,6 @@ function ViewSharePopover({ filePath, ...props }: SharePopoverProps & { filePath
   );
 }
 
-/** The shared-links list, opened from the viewer header's More menu; `renderTrigger` draws what it hangs from. */
 export function SharedLinksPopover({ id, open, onOpenChange, renderTrigger }: { id: string; open: boolean; onOpenChange: (open: boolean) => void; renderTrigger: (p: { id: string }) => ReactNode }) {
   return (
     <Popover id={id} open={open} onOpenChange={onOpenChange} side="bottom" align="end" sideOffset={6} width={360} trigger={({ id }) => renderTrigger({ id })}>

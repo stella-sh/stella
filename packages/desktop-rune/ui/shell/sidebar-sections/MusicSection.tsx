@@ -16,10 +16,8 @@ import { derive, mixOklch, useTokens, fontSize, radius } from "../../theme";
 const TNUM = "'tnum' 1";
 const FIELD_H = 200;
 const POLL_MS = 250;
-/** Below this width the library leaves the side and sits under the player. */
 const SIDEBAR_MIN_W = 700;
 const SIDEBAR_W = 264;
-/** How often a drag along the timeline moves the player (the line itself follows every move). */
 const SCRUB_SEEK_MS = 80;
 
 const SKIP_ICON: IconData = {
@@ -46,19 +44,10 @@ const clockTime = (seconds: number): string => {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 };
 
-/**
- * The built-in Music app: pick a genre and press Start, and songs keep coming (each made by
- * Stella's music model while the one before plays); steer them with one hint, watch them move in the
- * field above, and play any earlier one again from the library. On a wide window the library is a
- * sidebar on the left; narrower, it sits under the player; on the phone (`onOpenLibrary`) it's a
- * page of its own, opened from a row here. Signed out it shows the whole player and asks for a
- * sign-in only on Start.
- */
 export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpenLibrary?: () => void }) {
   const t = useT();
   const look = useMusicLook();
   const state = useMusic();
-  // Each hook runs on every render; only then are they combined.
   const retained = useRetainedSurfaceActive();
   const covered = useSurfaceCovered();
   const documentVisible = useDocumentVisible();
@@ -72,12 +61,10 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   const current = state.current;
   const audioId = current ? `music-player-${current.id}` : null;
 
-  // Each time Music comes on screen, and on a sign-in while it shows: songs made elsewhere join the library.
   useEffect(() => {
     if (active && hasConnectedAccount) syncMusicLibrary();
   }, [active, hasConnectedAccount]);
 
-  // Follow the engine's player: the field's clock, the time label, and the end of the song.
   useEffect(() => {
     if (!audioId || !current) return;
     clock.current = { time: 0, at: performance.now(), playing: false };
@@ -92,7 +79,6 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
         clock.current = { time: s.time, at: performance.now(), playing: s.playing };
         setTime(s.time);
         if (s.duration && s.duration > 0) setPlayerDuration(s.duration);
-        // The end comes from the media session (pushed on the phone, even locked); this only catches errors.
         if (!endedOnce && s.error) {
           endedOnce = true;
           music.playbackFailed();
@@ -109,14 +95,12 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
     };
   }, [audioId, current]);
 
-  // Play and pause follow the store.
   useEffect(() => {
     if (!audioId) return;
     const media = stella.engine.media;
     void (state.playing ? media.play(audioId) : media.pause(audioId)).catch(() => undefined);
   }, [audioId, state.playing]);
 
-  // The system's media controls (lock screen, headphones) and the end of each song.
   const ended = useCallback(() => music.ended(), []);
   const next = useCallback(() => music.skip(), []);
   const paused = useCallback(() => music.followPlayer(false), []);
@@ -131,7 +115,6 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   const seek = useCallback(
     (seconds: number) => {
       if (!audioId) return;
-      // Short of the very end, which the media session would take for the song ending (and play on).
       const to = Math.max(0, duration > 0 ? Math.min(duration - 1, seconds) : seconds);
       clock.current = { time: to, at: performance.now(), playing: clock.current.playing };
       setTime(to);
@@ -141,7 +124,6 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   );
 
   const toggle = useCallback(() => {
-    // Play after the song ran out starts it again.
     if (!state.playing && duration > 0 && time >= duration - 0.5) seek(0);
     music.toggle();
   }, [duration, seek, state.playing, time]);
@@ -231,7 +213,6 @@ const NowPlaying = memo(function NowPlaying({ song, genre, making, waiting, prob
         ? t("music.makingNext")
         : song.steer || null;
   return (
-    // The line's room is kept, so the page doesn't jump as it comes and goes.
     <col grow={1} minW={0} minH={56} gap={4}>
       <text id="music-now-title" size={fontSize["3xl"]} weight={650} lineHeight={32} tracking={-0.3} color={look.strong} truncate>
         {title}
@@ -245,10 +226,6 @@ const NowPlaying = memo(function NowPlaying({ song, genre, making, waiting, prob
   );
 });
 
-/**
- * The song's timeline: a press puts the playhead there and a drag moves it along (past the ends
- * too, clamped), with a mouse or a finger.
- */
 const Timeline = memo(function Timeline({ time, duration, onSeek }: { time: number; duration: number; onSeek: (seconds: number) => void }) {
   const t = useT();
   const look = useMusicLook();
@@ -316,9 +293,6 @@ const Timeline = memo(function Timeline({ time, duration, onSeek }: { time: numb
           ) : null}
         </box>
         {seekable ? (
-          // A press puts the playhead there and a drag moves it (past the ends too, as the surface
-          // keeps the pointer while held). On a touch screen, sideways drags stay here and vertical
-          // ones scroll the page (`touch="pan-y"`). `x` is in the area's own points.
           <surface
             id="music-timeline-scrub"
             absolute={{ left: -6, right: -6, top: -14, bottom: -14 }}
@@ -429,7 +403,6 @@ const SteerField = memo(function SteerField({ steer }: { steer: string }) {
   );
 });
 
-/** Starts the chosen genre's station (or switches a running one to it). */
 const StartButton = memo(function StartButton({ genre }: { genre: MusicGenre }) {
   const t = useT();
   return (
@@ -439,7 +412,6 @@ const StartButton = memo(function StartButton({ genre }: { genre: MusicGenre }) 
         variant="primary"
         size="lg"
         onPress={() => {
-          // The button goes once the station starts: let go of focus, so it doesn't land on the field below.
           void stella.engine.blur?.().catch(() => undefined);
           music.start();
         }}
@@ -450,7 +422,6 @@ const StartButton = memo(function StartButton({ genre }: { genre: MusicGenre }) 
   );
 });
 
-/** The phone's way into the library: a row that opens it as a page of its own. */
 function LibraryEntry({ count, onPress }: { count: number; onPress: () => void }) {
   const t = useT();
   const look = useMusicLook();
@@ -478,10 +449,6 @@ const madeAt = (at: number): string => {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 };
 
-/**
- * Every song made for the account, newest first: a press plays it (the current one is marked).
- * The desktop's sidebar and the phone's library page both show this list.
- */
 export const MusicLibraryList = memo(function MusicLibraryList({ onPicked }: { onPicked?: () => void }) {
   const t = useT();
   const look = useMusicLook();

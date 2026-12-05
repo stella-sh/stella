@@ -21,7 +21,6 @@ import { anchorChunk, type MarkdownDocument } from "./markdown-document";
 import { lazyScreen } from "../../kit/lazy";
 import { useViewport } from "../../kit/viewport";
 
-// The viewers below load when a tab of their kind first opens; their loading states cover the wait.
 export const MediaTabContent = lazyScreen(() => import("./media-tab/MediaTabContent"), (module) => module.MediaTabContent);
 export { PreviewEmpty, PreviewProblem } from "./preview-states";
 import { PreviewEmpty, PreviewProblem } from "./preview-states";
@@ -44,7 +43,6 @@ const previewLook = (t: Tokens) =>
     buttonBorder: mixOklch(t.c.borderBase, 60, "transparent"),
   }));
 
-/** `.display-file-preview__header`: an eyebrow, the title, and Save / Copy. */
 function PreviewHeader({ id, eyebrow, title, tooltip, actions, status }: { id: string; eyebrow: string; title: string; tooltip?: string; actions?: { label: string; run: () => void }[]; status?: string | null }) {
   const t = useTokens();
   return (
@@ -75,7 +73,6 @@ function PreviewHeader({ id, eyebrow, title, tooltip, actions, status }: { id: s
   );
 }
 
-/** `.display-rich` without a variant: `clamp(1rem, 2vw, 1.5rem)` around, 12 on top. */
 const richPad = (w: number) => Math.round(Math.min(24, Math.max(16, w * 0.02)));
 
 function Rich({ id, pad = 12, children, fill }: { id: string; pad?: number | "rich"; children: ReactNode; fill?: string }) {
@@ -390,7 +387,6 @@ function DelimitedTableView({ filePath, title, onRetry }: { filePath: string; ti
 const PdfViewerCard = lazyScreen(() => import("./PdfViewerCard"), (module) => module.PdfViewerCard);
 
 export const preloadPdfViewer = () => void PdfViewerCard.preload();
-/** The Markdown viewer is the chat's own, already loaded. */
 export const preloadMarkdownViewer = () => {};
 
 export const PdfTabContent = ({ filePath, title }: { filePath: string; title?: string }) => {
@@ -404,24 +400,14 @@ export const PdfTabContent = ({ filePath, title }: { filePath: string; title?: s
 };
 
 const DOCUMENT_TEXT = { ...CHAT_TEXT, lineHeight: 1.7 };
-/**
- * A document's chunk is drawn formatted up to this length; past it (one block too long to split, such as a
- * huge code block or table), as plain text.
- */
 const DOCUMENT_PLAIN_TEXT_FROM = 200_000;
 
-/** A short, stable key for a file path, for element ids (a path's slashes would read as key paths). */
 const pathKey = (filePath: string): string => {
   let h = 0x811c9dc5;
   for (let i = 0; i < filePath.length; i++) h = Math.imul(h ^ filePath.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36);
 };
 
-/**
- * A Markdown document as a column of chunks (`markdown-document.ts`): the engine builds only the chunks
- * near the viewport, so a document of any length draws formatted, and its in-page links jump to their
- * anchors.
- */
 const MarkdownDocumentBody = memo(function MarkdownDocumentBody({ filePath, document, scrollId }: { filePath: string; document: MarkdownDocument; scrollId: string }) {
   const tk = useTokens();
   const [textW, setTextW] = useState(0);

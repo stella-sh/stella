@@ -232,7 +232,6 @@ function BrowserTabShell({ tab, active, frozenWidth, others, onLayout, onClose }
 
 const LOADING_BAR = 0.38;
 
-/** desktop-ui's `BrowserSection`: Stella's browser tabs for this chat, with the page drawn by the host's browser view. */
 export function BrowserSection() {
   const tk = useTokens();
   const chat = useChatRuntime();
@@ -247,8 +246,6 @@ export function BrowserSection() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [address, setAddress] = useState("");
   const [addressFocused, setAddressFocused] = useState(false);
-  // Where the native page goes: read from layout, never rendered, so a live resize (or this section
-  // laid out while hidden) places the page without rendering the section again.
   const surfaceRect = useRef<Rect | null>(null);
   const pageRect = useRef<Rect | null>(null);
   const showPage = useRef(false);

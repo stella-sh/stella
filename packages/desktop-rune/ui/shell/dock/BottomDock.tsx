@@ -35,7 +35,6 @@ const APPS_GRID_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.75"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.75"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.75"/></g>`,
 };
 
-/** Rail place slots: dock categories plus the Stella options menu (pet, live voice, read aloud). */
 type DockSlot = DockCategory | "stella";
 type DockMenu = Exclude<DockSlot, "email">;
 
@@ -72,7 +71,6 @@ function formatAge(ts: number): string {
   return `${days}d ago`;
 }
 
-/** A dock popover's header: the kit header, with "Browse all" (or the place's own word) as its one action. */
 function DockPopoverHeader({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
   return (
     <box w="full" pl={10} pr={4} pt={4} pb={4}>
@@ -145,7 +143,6 @@ function PopoverItem({
 }
 
 function FilesPopoverBody({ onClose }: { onClose: () => void }) {
-  // The recent files a person opens; code, logs and the rest are a press away in Files and in search.
   const entries = splitWorkFiles(useWorkFileEntries()).everyday;
   const viewer = useFileViewer();
   const { tabs: displayItems } = useDisplayTabList();
@@ -158,7 +155,6 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
 
   const rows = useMemo(() => {
     const out: { id: string; title: string; kind: DisplayTabKind; payload?: DisplayTabPayload; tabId?: string; meta: string; ts: number }[] = [];
-    // A file is listed once: by its path on this computer and by its Drive path, whichever it is known by.
     const seenPaths = new Set<string>();
     const pathsOf = (payload: DisplayTabPayload | undefined, filePath?: string): string[] =>
       [payload?.cloudDrivePath, filePath, payload && "filePath" in payload ? String(payload.filePath) : undefined].filter((p): p is string => !!p);
@@ -287,7 +283,6 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
   const appsList = useMemo(() => views.filter((v) => viewKindOf(v) === "app"), [views]);
   const viewsList = useMemo(() => views.filter((v) => viewKindOf(v) !== "app"), [views]);
 
-  // Only show live window state ("Open" / "Minimized"); omit redundant "View" / "App" tags.
   const statusOf = (filePath: string): string | undefined =>
     openPath === filePath ? "Open" : minimizedPaths.has(filePath) ? "Minimized" : undefined;
 
@@ -386,7 +381,6 @@ function BrowserPopoverBody({ browserState, onClose }: { browserState: BrowserVi
 }
 
 const RAIL_LEFT = 16;
-/** Invisible proximity hitbox around the pill: entering it expands the rail. */
 const RAIL_PROXIMITY = 22;
 const RAIL_PAD = 6;
 const RAIL_ITEM = 32;
@@ -396,7 +390,6 @@ const RAIL_EXPANDED_W = 124;
 const RAIL_RADIUS = RAIL_W / 2;
 const RAIL_LABEL_TEXT = look(fontSize.base, 500, { lh: 1.3, em: -0.008 });
 
-/** Left rail slots: the dock categories plus the Stella options menu (the Inbox lives beside the composer). */
 type RailSlot = DockSlot;
 type RailMenu = DockMenu;
 
@@ -404,11 +397,6 @@ const RAIL_ITEMS = DOCK_ITEMS;
 const RAIL_H = RAIL_ITEMS.length * RAIL_ITEM + (RAIL_ITEMS.length - 1) * RAIL_GAP + RAIL_PAD * 2;
 const RAIL_MENU_LABELS: Record<RailMenu, string> = { files: "Files", apps: "Apps", browser: "Browser", stella: "Stella", search: "Search" };
 
-/**
- * The rail's proximity zone, laid under its open menu. The menu's modal makes the rail inert, so the rail hears
- * no hover while a menu is open; this stand-in tells it where the pointer is, and a press on it (the open
- * menu's own button again, or the rail around the buttons) closes the menu from the rail.
- */
 const RailZoneUnderMenu = memo(function RailZoneUnderMenu({ onHover, onPress }: { onHover: (inside: boolean) => void; onPress: () => void }) {
   const top = useViewport((_, h) => Math.max(8, Math.round((h - RAIL_H) / 2)));
   const zone = {
@@ -420,7 +408,6 @@ const RailZoneUnderMenu = memo(function RailZoneUnderMenu({ onHover, onPress }: 
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const hover = useRef(onHover);
   hover.current = onHover;
-  // An element going away says nothing about the pointer: the zone is no longer under it.
   useEffect(() => () => hover.current(false), []);
   return (
     <>
@@ -447,14 +434,12 @@ const RailZoneUnderMenu = memo(function RailZoneUnderMenu({ onHover, onPress }: 
   );
 });
 
-/** Keeps what the rail's menus list live while the rail is on screen, so a menu opened or switched to has its rows on its first frame rather than after a round trip. */
 const RailMenusLive = memo(function RailMenusLive() {
   useWorkFileEntries();
   useIndexedViews();
   return null;
 });
 
-/** Isolates vertical viewport resize updates to the rail's outer position wrapper so resizing the window never re-renders the rail buttons, icons, or closed popovers. */
 const LeftRailPosition = memo(function LeftRailPosition({
   hoverHeld,
   onHover,
@@ -470,7 +455,6 @@ const LeftRailPosition = memo(function LeftRailPosition({
       id="left-rail-proximity"
       absolute={{ left: RAIL_LEFT - RAIL_PROXIMITY, top: top - RAIL_PROXIMITY }}
       pad={RAIL_PROXIMITY}
-      // Held slim, the zone keeps its wide reach, so the pointer leaving it is a real leave wherever it was.
       w={hoverHeld ? RAIL_EXPANDED_W + RAIL_PROXIMITY * 2 : undefined}
       raise={3}
       noWindowDrag
@@ -481,11 +465,6 @@ const LeftRailPosition = memo(function LeftRailPosition({
   );
 });
 
-/**
- * One floating vertical Liquid Glass rail on the window's left edge, vertically centred: `Files`, `Apps`, Stella
- * options and `Search`. The pointer entering a slim proximity zone around it widens the pill
- * in place (same height and position) to show each label; each item opens its popover to the rail's right.
- */
 export const LeftGlassRail = memo(function LeftGlassRail() {
   const t = useTokens();
   const l = dockLook(t);
@@ -495,13 +474,10 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const activeSection = useActiveSidebarSection();
   const tray = useMinimizedTray();
   const [openMenu, setOpenMenu] = useState<RailMenu | null>(null);
-  /** The menu last open: the shared panel keeps its anchor while it closes. */
   const lastMenu = useRef<RailMenu>("files");
   if (openMenu) lastMenu.current = openMenu;
   const [near, setNear] = useState(false);
-  /** Whether the pointer is over the zone while a menu is open (from `RailZoneUnderMenu`: the rail itself is inert then). */
   const nearUnderMenu = useRef(false);
-  /** A press on the rail closed its menu: hover doesn't widen the rail again until the pointer leaves the zone. */
   const [hoverHeld, setHoverHeld] = useState(false);
   const [browserState, setBrowserState] = useState<BrowserViewState | null>(null);
   const latestBrowserStateRef = useRef<BrowserViewState | null>(null);
@@ -511,7 +487,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const searchMaxH = useViewport((_, h) => Math.min(440, h - 140), openMenu === "search");
   const expanded = openMenu !== null || (near && !hoverHeld);
 
-  /** Whether the zone has said the pointer is on it since the rail closed its menu (see `closeMenuFromRail`). */
   const heldSeen = useRef(false);
   const onZoneHover = useCallback((inside: boolean) => {
     setNear(inside);
@@ -528,7 +503,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
       const prevHadTabs = (latestBrowserStateRef.current?.tabs?.length ?? 0) > 0;
       const nextHasTabs = (next.tabs?.length ?? 0) > 0;
       latestBrowserStateRef.current = next;
-      // Only trigger React state updates when the browser popover is open or tab presence flips.
       if (openMenuRef.current === "browser" || prevHadTabs !== nextHasTabs) {
         setBrowserState(next);
       }
@@ -553,8 +527,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const closeMenu = useCallback(() => {
     setOpenMenu(null);
     displaySearchStore.close();
-    // Under the menu the rail heard no hover: it is wherever the stand-in last saw the pointer, so it
-    // neither collapses under a pointer that is still on it nor waits for the engine to say so a frame later.
     setNear(nearUnderMenu.current);
   }, []);
 
@@ -564,8 +536,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
     heldSeen.current = false;
   }, [closeMenu]);
 
-  // The zone was inert under the menu, so it only says the pointer is on it once the menu is gone. If it never
-  // does, the pointer had already left: no leave will come to end the hold, so end it here.
   useEffect(() => {
     if (!hoverHeld) return;
     const check = setTimeout(() => {
@@ -586,7 +556,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
     });
   }, []);
 
-  // Every rail button drops the one shared panel, so each is a menu anchor the open panel can switch to.
   useEffect(() => {
     const offs = RAIL_ITEMS.map((item) => addMenuAnchor(`left-rail-btn-${item.id}`));
     return () => offs.forEach((off) => off());
@@ -622,12 +591,10 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
     [closeMenu, hasBrowserTabs, toggleMenu, tray.activeId],
   );
 
-  // Rail buttons as menu triggers: pressing one while another menu is open switches in one press.
   const railPress = useRef(handlePress);
   railPress.current = handlePress;
   useEffect(() => {
     const offs = RAIL_ITEMS.map((item) => addMenuTriggerPress(`left-rail-btn-${item.id}`, { current: () => railPress.current(item.id) }));
-    // Their menus open as the mouse goes down, as native menus do, not a click's hold later.
     for (const item of RAIL_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, true);
     return () => {
       offs.forEach((off) => off());
@@ -644,7 +611,6 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
     nearUnderMenu.current = inside;
   }, []);
 
-  // A look that draws the places itself gets each one with its button's props; the panels stay the app's.
   const ownPlaces = drawPlaces
     ? drawPlaces(
         RAIL_ITEMS.map((item) => ({

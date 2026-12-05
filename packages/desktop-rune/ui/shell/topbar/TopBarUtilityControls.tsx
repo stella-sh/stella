@@ -10,7 +10,6 @@ import { UpdatesSection } from "../sidebar-sections/UpdatesSection";
 import { ScheduleSection } from "../sidebar-sections/ScheduleSection";
 import { minimizedTray } from "../dock/minimized-tray-store";
 
-/** A popover's header row: the kit header, inset like the panel's rows. */
 const PanelHead = ({ id, title, trailing }: { id: string; title: string; trailing?: ReactNode }) => (
   <box w="full" pt={10} px={14} pb={8} shrink={false}>
     <PopoverHeader id={id} title={title} trailing={trailing} />

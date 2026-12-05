@@ -54,14 +54,11 @@ function Thumb({ source, visible }: { source: ThumbSource; visible: boolean }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
   const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath));
   if (!source.drivePath && source.kind === "image" && /\.(?:jpe?g|png)$/i.test(source.filePath)) {
-    // The docked viewer keeps its hidden strip laid out for a fast return. Drop only this
-    // live binding while hidden so reopening checks the current revision even during the grace.
     return visible ? <LocalPhotoThumb key={source.filePath} path={source.filePath} /> : <ThumbImage url={null} />;
   }
   return <ThumbImage url={source.drivePath ? drive : local} />;
 }
 
-/** desktop-ui crops a page thumbnail to its top square. */
 function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   const local = useStripThumbnail(source.kind, source.filePath, !source.drivePath);
   const drive = useDriveStripThumbnail(source.kind, source.drivePath ?? "", Boolean(source.drivePath));
@@ -75,9 +72,7 @@ function PageThumb({ source, size }: { source: ThumbSource; size: number }) {
   );
 }
 
-/** desktop-ui's `useNearView` keeps off-screen items from making thumbnails; here, the items near the current one or scroll viewport. */
 const NEAR_ITEMS = 16;
-/** Virtualize the strip over its full logical extent with exact spacers when a workspace holds many items. */
 const STRIP_WINDOW_THRESHOLD = 96;
 const STRIP_OVERSCAN_TILES = 14;
 const STRIP_HYSTERESIS_TILES = 3;
@@ -138,7 +133,6 @@ const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, siz
   );
 });
 
-/** ⇧← / ⇧→: the first item of the current set (going back) or of the neighbouring set. */
 const setJumpTarget = (items: readonly StripEntry[], sets: readonly StripSet[], set: StripSet | null, index: number, backwards: boolean): StripEntry | null => {
   if (!set) return null;
   if (backwards && index !== set.start) return items[set.start] ?? null;
@@ -241,9 +235,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     [size, vertical, virtualized],
   );
 
-  // Reveal the open item once: when it opens, when another takes its place, and when the strip turns.
-  // Keyed by the tile, not the entry: every chat event and file-index change rebuilds the entries, and
-  // revealing again on each would halt the user's scrolling and pull the strip back to the open item.
   const currentTile = show ? itemId(items[index]!) : null;
   const revealKey = currentTile ? `${currentTile}:${vertical ? "v" : "h"}` : null;
   const revealedKeyRef = useRef<string | null>(null);
@@ -278,7 +269,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     const viewMin = Math.max(0, clampedOffset - overscan);
     const viewMax = clampedOffset + scrollWindow.viewport + overscan;
 
-    // Binary search first set whose end > viewMin
     let lo = 0;
     let hi = sets.length - 1;
     let firstSet = sets.length - 1;
@@ -291,7 +281,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
         lo = mid + 1;
       }
     }
-    // Binary search last set whose start < viewMax
     lo = firstSet;
     hi = sets.length - 1;
     let lastSet = firstSet;
@@ -308,7 +297,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     const leadPx = firstSet > 0 ? Math.max(0, setLayout.starts[firstSet]! - FLUSH_SET_GAP) : 0;
     const trailPx = lastSet < sets.length - 1 ? Math.max(0, setLayout.totalPx - setLayout.ends[lastSet]! - FLUSH_SET_GAP) : 0;
 
-    // Approximate item index at viewport center for thumbnail preloading while scrolling
     const centerPx = clampedOffset + scrollWindow.viewport * 0.5;
     let cLo = firstSet;
     let cHi = lastSet;
@@ -390,9 +378,6 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
         scrollX={!vertical}
         scrollY={vertical}
         onScroll={virtualized ? onListScroll : undefined}
-        // Items joining or leaving (older history loading, a view opened from far back) land at once.
-        // On the viewer frame's spring, scroll anchoring would move the offset at once while the tiles
-        // slid from their old places: the whole strip lurched a tile's height and crept back each time.
         instant
       >
         {windowSlice.leadPx > 0 ? (
@@ -464,7 +449,6 @@ function ViewerStripStandalone({ item, vertical, visible }: { item: DisplayTab; 
   return <ViewerStripInner item={item} vertical={vertical} visible={visible} siblings={siblings} />;
 }
 
-/** desktop-ui's `ViewerStrip`: everything of this kind in the chat, grouped by when it arrived; along the bottom, or up the left side when wide. */
 export const ViewerStrip = memo(function ViewerStrip({ item, vertical, visible, siblings }: { item: DisplayTab; vertical: boolean; visible: boolean; siblings?: ViewerSiblingsState }) {
   if (siblings) {
     return <ViewerStripInner item={item} vertical={vertical} visible={visible} siblings={siblings} />;

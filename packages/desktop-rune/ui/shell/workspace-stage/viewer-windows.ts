@@ -20,7 +20,6 @@ export const canDetachViewer = (): boolean => viewerWindowApi() !== null && Bool
 
 let viewerBackground: string = fixed.viewerWindow;
 
-/** The colour a new viewer window paints before its first frame (the viewer's own background). */
 export const setViewerWindowBackground = (color: string): void => {
   viewerBackground = color.slice(0, 7);
 };
@@ -87,7 +86,6 @@ export const focusViewerWindow = (name: string): void => {
   viewerWindowApi()?.act({ name, action: "focus" });
 };
 
-/** After a relaunch, puts detached viewers back. */
 export const reopenViewerWindows = async (): Promise<void> => {
   if (!canDetachViewer() || detachedWindows.size > 0) return;
   for (const { fileId, bounds } of rememberedViewers.get()) {
@@ -98,20 +96,17 @@ export const reopenViewerWindows = async (): Promise<void> => {
   }
 };
 
-/** The main window's top-left on screen. */
 export const mainWindowOrigin = (): { x: number; y: number } => {
   const full = stella.host?.windows.snapshot().find((w) => w.mode === "full");
   return { x: full?.bounds.x ?? 0, y: full?.bounds.y ?? 0 };
 };
 
-/** Detaches without a drag: beside where the viewer is now. */
 export const popOutViewer = async (fileId: string, rect: FileViewerRect): Promise<void> => {
   const ticket = await prepareViewerWindow();
   if (!ticket || fileViewer.surfaceOf(fileId) !== "docked") return;
   const origin = mainWindowOrigin();
   let x = origin.x + rect.x + POP_OUT_OFFSET;
   let y = origin.y + rect.y + POP_OUT_OFFSET;
-  // Viewers popped out from the same spot cascade instead of hiding one another.
   const others = (stella.host?.windows.snapshot() ?? []).filter((w) => w.frameName && detachedWindows.has(w.frameName));
   while (others.some((w) => Math.abs(w.bounds.x - x) < POP_OUT_OFFSET && Math.abs(w.bounds.y - y) < POP_OUT_OFFSET)) {
     x += POP_OUT_OFFSET;

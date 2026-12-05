@@ -36,19 +36,10 @@ type LocalCanvasCacheEntry = { promise: Promise<LocalCanvasResolved>; resolved: 
 type DriveCanvasResolved = { src: string | null; error: string | null; actions?: CanvasAction[]; version: string | null };
 type DriveCanvasCacheEntry = { promise: Promise<DriveCanvasResolved>; resolved: DriveCanvasResolved | null; requestedVersion: string | null };
 
-// @reloadable cached canvas URLs; a newer copy resolves them again
 const localCanvasCache = new Map<string, LocalCanvasCacheEntry>();
-// @reloadable see above
 const driveCanvasCache = new Map<string, DriveCanvasCacheEntry>();
 
-/**
- * Drive pages this window has shown whose deletion the Drive has since confirmed: their pages are
- * dropped here, and the next open asks the Drive afresh rather than taking any page kept for them,
- * until the path holds a file again.
- */
-// @reloadable see above
 const deletedDrivePages = new Set<string>();
-// @reloadable see above
 const shownDrivePages = new Set<string>();
 
 const forgetDeletedDrivePages = () => {
@@ -191,7 +182,6 @@ export const prefetchDriveCanvasUrl = (drivePath: string): void => {
 
 const DOT = (delay: number) => ({ kind: "sequence" as const, essential: true, period: 1.2, delay, frames: [{ at: 0, opacity: 0.15 }, { at: 0.3, opacity: 1 }, { at: 0.6, opacity: 0.15 }, { at: 1, opacity: 0.15 }] });
 
-/** `.canvas-tab__loading-label` with its three pulsing dots. */
 function LoadingLabel() {
   const t = useT();
   const tk = useTokens();
@@ -350,11 +340,6 @@ const BytesCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
   return <HtmlCanvasHeroFrameContent item={item} html={embedded.html} error={error} loading={loading || embedded.loading} limited={truncated} actions={actions} {...(fileSource?.drivePath ? { drivePath: fileSource.drivePath } : {})} />;
 };
 
-/**
- * A page in a paired computer's own Drive: its HTML and the files beside it all come through that
- * computer's file source, never by path from this device's account Drive, which may hold another
- * file at the same path.
- */
 const PeerDriveCanvasHeroFrameContent = ({ item, source, drivePath }: { item: CanvasHtmlItem; source: DisplayFileSource; drivePath: string }) => {
   const { bytes, error, loading, truncated } = useDisplayFileBytes(item.filePath, "Canvas preview requires the Stella desktop app.", undefined, undefined, DRIVE_CANVAS_HTML_MAX_BYTES);
   const html = useMemo(() => (bytes ? decoder.decode(bytes) : ""), [bytes]);
@@ -376,8 +361,6 @@ const CanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
   const fileSource = useContext(DisplayFileSourceContext);
   const owner = fileSource?.driveOwner ?? item.driveOwner;
   if (owner) {
-    // A paired computer's page renders only from that computer's own file source, never by path
-    // from this device's account Drive or disk, which may hold a different page at the same path.
     if (fileSource?.driveOwner === owner && fileSource.drivePath) {
       return <PeerDriveCanvasHeroFrameContent item={item} source={fileSource} drivePath={fileSource.drivePath} />;
     }
@@ -429,7 +412,6 @@ function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, 
   );
 }
 
-/** desktop-ui's `CanvasTabContent`: the canvas page in its own WebView, with its Share in the viewer's header (or over the page outside the viewer); a Stella View (`*.view.tsx`) draws natively instead. */
 export const CanvasTabContent = ({ item }: { item: CanvasHtmlItem }) =>
   isViewFile(item.filePath) && !item.driveBacked ? (
     <col id="canvas-tab" grow={1} minH={0}>

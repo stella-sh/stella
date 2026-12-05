@@ -35,7 +35,6 @@ const subscribeResize = (listener: () => void) => {
 };
 const isNarrowWindow = () => window.innerWidth <= 520;
 
-/** The frame host's size, settled after a resize so the live view isn't minted again mid-drag. */
 function useSettledViewport(): [CloudBrowserLiveViewViewport | null, (size: { w: number; h: number }) => void] {
   const [viewport, setViewport] = useState<CloudBrowserLiveViewViewport | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -54,7 +53,6 @@ function useSettledViewport(): [CloudBrowserLiveViewViewport | null, (size: { w:
   return [viewport, onSize];
 }
 
-/** `.cloud-browser-takeover__status`: an alert or a wait, centred. */
 function Status({ role, alert = false, children }: { role: "alert" | "status"; alert?: boolean; children: string }) {
   const t = useTokens();
   return (
@@ -149,7 +147,6 @@ function DeviceCodeSurface({ detail }: { detail: CloudBrowserDeviceCodeDetail })
   );
 }
 
-/** desktop-ui's `CloudBrowserTakeoverSection`: a cloud browser sign-in the user finishes here, live or by device code. */
 export function CloudBrowserTakeoverSection({ location, active }: { location: string | null; active: boolean }) {
   const t = useT();
   const tk = useTokens();

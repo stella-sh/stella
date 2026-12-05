@@ -17,7 +17,6 @@ import { layer, useTokens } from "../theme";
 import type { BoxProps } from "../../host/rune-jsx/props";
 
 const CAPSULE_H = 32;
-// A browser tab has no window to close, expand or minimize.
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
 const CAPSULE_PAD = 3;
 
@@ -31,7 +30,6 @@ function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNo
   );
 }
 
-/** Top-left Liquid Glass controls: macOS window button (left on macOS) + paired Notifications & Schedule pill + standalone Update button when available. */
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
   return (
     <row gap={8} align="center" h="full">
@@ -45,7 +43,6 @@ const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: 
   );
 });
 
-/** Top-right merged Liquid Glass pill (Engine · Account), plus Window controls on Windows & Linux. */
 const TopBarRightControls = memo(function TopBarRightControls({
   isMac,
   onSignIn,
@@ -99,18 +96,11 @@ const ArrangedTopBar = memo(function ArrangedTopBar({
   );
 });
 
-/**
- * Full-window floating Liquid Glass top bar (`feat/liquid-glass-v66`):
- * - Left: Window controls (macOS only) + paired Notifications & Schedule pill
- * - Center: slightly larger circular Liquid Glass Stella bubble (icon only)
- * - Right: merged Engine · Account pill + Window controls (Windows & Linux)
- */
 export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onSignIn?: () => void }) {
   const platform = getPlatform();
   const isMac = platform === "darwin";
   const arrange = useLook()?.layout?.topBar;
 
-  // A look may arrange the bar its own way, by its three groups or control by control, and say where its container sits; the controls themselves are the same.
   if (arrange) {
     return <ArrangedTopBar isMac={isMac} onSignIn={onSignIn} />;
   }

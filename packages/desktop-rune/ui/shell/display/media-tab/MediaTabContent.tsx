@@ -55,18 +55,12 @@ function HeroPrompt({ text }: { text: string }) {
 
 const IMAGE_ZOOM = 2;
 const RASTER_BUCKET_PT = 128;
-// Covers the default floating frame before its first layout; resizing/expanding asks for more.
 const INITIAL_RASTER_PT = 768;
-/** Pointer travel (points) past which a press on the image is a drag, not a click: the engine's click slop. */
 const PRESS_SLOP = 4;
 
 type Point = { x: number; y: number };
 const ORIGIN: Point = { x: 0, y: 0 };
 
-/**
- * Click to zoom the image to `IMAGE_ZOOM` around the point pressed, click again to fit; drag to pan while zoomed.
- * The pan is the image's offset from centre, kept to what keeps its edges outside the frame.
- */
 function useImageZoom(resetKey: string) {
   const [zoomed, setZoomed] = useState(false);
   const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
@@ -108,7 +102,6 @@ function useImageZoom(resetKey: string) {
     setZoomed(true);
   };
 
-  /** Returns whether the gesture travelled far enough to be a drag. */
   const drag = (d: { phase: "start" | "move" | "end"; dx: number; dy: number; x: number; y: number }): boolean => {
     const moved = Math.abs(d.dx) > PRESS_SLOP || Math.abs(d.dy) > PRESS_SLOP;
     if (d.phase === "start") {
@@ -146,7 +139,6 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const t = useT();
   const tk = useTokens();
   const { files, error, missing, missingMessages } = useDisplayFileBlobs(filePaths, "Media preview requires the Electron host runtime.");
-  // The viewer shows one image per item; a set's images are separate items it steps through.
   const active = files[0];
   const path = filePaths[0] ?? "";
   const zoom = useImageZoom(path);
@@ -202,7 +194,6 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   );
 }
 
-/** A video or audio whose surface is hidden stops playing, as the viewer pauses its media when it isn't shown. */
 function usePauseWhenHidden(id: string) {
   const active = useRetainedSurfaceActive();
   useEffect(() => {
@@ -210,7 +201,6 @@ function usePauseWhenHidden(id: string) {
   }, [active, id]);
 }
 
-/** Why the engine couldn't play `url`, kept until the clip changes. */
 function usePlaybackFailure(url: string | null) {
   const [failed, setFailed] = useState<{ url: string | null; message: string } | null>(null);
   const onError = useCallback((message: string) => setFailed({ url, message }), [url]);
@@ -225,7 +215,6 @@ function VideoView({ filePath }: { filePath: string }) {
   const id = `media-video-${filePath}`;
   usePauseWhenHidden(id);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
-  // A Drive video (opened through CloudFileSource) is saved from the Drive; a computer's is copied.
   const source = useContext(DisplayFileSourceContext);
   const drivePath = source?.drivePath ?? null;
   const copyAs = window.desktop?.system?.saveFileAs;
@@ -272,10 +261,6 @@ function AudioView({ filePath }: { filePath: string }) {
   );
 }
 
-/**
- * A file with no preview. The header names it and holds Download, Copy path and the rest; the body says what
- * it is, and a file on this computer can be shown in its folder. A Drive file's path isn't on this computer.
- */
 function DownloadView({ filePath, label, variant }: { filePath: string; label: string; variant: "model3d" | "download" }) {
   const tk = useTokens();
   const onComputer = !useContext(DisplayFileSourceContext)?.drivePath;
@@ -352,12 +337,7 @@ const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null
   });
 };
 
-/**
- * One generated or opened image, video, sound, model or text, drawn in the file viewer. The viewer's header names
- * the file and holds its actions (share, download, copy, delete in More, expand), so the body is only the media.
- */
 export const MediaTabContent = ({ item }: { item: MediaTabItem }) => {
-  // The viewer's own id steps through the strip: a Drive file's is `drive:<id>` (or `drive:<owner>:<id>`).
   const viewerItemId = useContext(ViewerItemContext);
   const navId = viewerItemId ?? item.id;
   const { items, index } = useViewerSiblings(navId, mediaKindOf(item));
@@ -374,7 +354,6 @@ export const MediaTabContent = ({ item }: { item: MediaTabItem }) => {
     displayTabs.closeTab(item.id);
     fileViewer.closeItem(item.id);
   }, [item.id]);
-  // A Drive file opens as `drive:<id>` and isn't one of this computer's generated items: Delete would do nothing there.
   const local = viewerItemId === item.id;
   useViewerMediaActions(item, local ? remove : null);
 

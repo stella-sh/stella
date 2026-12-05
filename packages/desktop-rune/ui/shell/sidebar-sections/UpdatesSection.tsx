@@ -21,7 +21,6 @@ function Status({ children }: { children: string }) {
   );
 }
 
-/** `.updates-section__item`: a title and detail, then its actions. */
 function Item({ id, title, titleTooltip, detail, detailTooltip, bordered = false, quietTitle = false, actions }: { id: string; title: string; titleTooltip?: string; detail?: string; detailTooltip?: string; bordered?: boolean; quietTitle?: boolean; actions?: ReactNode }) {
   const t = useTokens();
   return (
@@ -98,7 +97,6 @@ export function UpdatesHeading({ children, first = false }: { children: string; 
   );
 }
 
-/** `.updates-section__auto`: whether updates are added without asking. */
 function AutoUpdateRow() {
   const t = useT();
   const tk = useTokens();
@@ -118,7 +116,6 @@ function AutoUpdateRow() {
   );
 }
 
-/** `.updates-section__whats-new`: opens What's new from the history heading. */
 function WhatsNewLink() {
   const t = useT();
   const dismiss = useDismissLayer();
@@ -148,7 +145,6 @@ function Note({ id, children }: { id: string; children: string }) {
   );
 }
 
-/** desktop-ui's `UpdatesSection`: offers waiting to be added, skipped ones, and the history with Undo. */
 export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) {
   const t = useT();
   const tk = useTokens();

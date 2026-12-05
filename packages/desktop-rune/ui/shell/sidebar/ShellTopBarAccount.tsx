@@ -14,13 +14,11 @@ import { useTokens } from "../../theme";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
 
-/** `.shell-topbar-nav-hint-dot` on an icon. */
 export function HintDot({ top = -3, right = -3, left, size = 6, ring }: { top?: number; right?: number; left?: number; size?: number; ring: string }) {
   const t = useTokens();
   return <box absolute={left === undefined ? { top, right } : { top, left }} w={size} h={size} radius={size / 2} fill={t.c.destructive} shadows={[{ spread: 1.5, color: ring }]} inert />;
 }
 
-/** The settings menu's items (desktop-ui's `.shell-settings-menu`), with Plan & usage after Settings. */
 export function SettingsMenuItems({ destinations, withPlan }: { destinations: SettingsDestination[]; withPlan: boolean }) {
   const t = useTokens();
   return (
@@ -41,7 +39,6 @@ export function SettingsMenuItems({ destinations, withPlan }: { destinations: Se
   );
 }
 
-/** desktop-ui's `ShellTopBarAccount`: Sign in, or the account's name with the settings menu. */
 export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   const t = useT();
   const tk = useTokens();
@@ -56,7 +53,6 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   const { destinations, connectHint, applyPendingPopover, popovers } = useSettingsMenu("shell-topbar-account");
   const user = { email: accountUser?.email ?? sessionUser?.email ?? undefined, name: accountUser?.name ?? sessionUser?.name ?? undefined };
 
-  // Until the stored session is read back, neither: a signed-in reload would flash "Sign in".
   if (!hasConnectedAccount && sessionIsLoading) return null;
 
   if (!hasConnectedAccount) {

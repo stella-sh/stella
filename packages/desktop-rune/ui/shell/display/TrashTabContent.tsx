@@ -50,7 +50,6 @@ function TrashErrors({ errors }: { errors: string[] }) {
   );
 }
 
-/** desktop-ui's `.trash-tab`: what Stella moved to its trash, with delete now and empty trash. */
 export const TrashTabContent = () => {
   const t = useT();
   const tPlural = useTPlural();

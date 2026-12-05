@@ -27,7 +27,6 @@ const useTransition = () => {
   return { scene: transitionScene(), app: transitionApp() };
 };
 
-/** The blur and scale the live app takes under the scene, each change landing after its `delayMs`. */
 export function useUpdateTransitionAppLook(): { blur?: number; scale?: number; motion?: { dur: number; bounce: number } } {
   const { scene, app } = useTransition();
   const [applied, setApplied] = useState<AppLook>(app);
@@ -43,7 +42,6 @@ export function useUpdateTransitionAppLook(): { blur?: number; scale?: number; m
   return { blur: applied.blur, scale: applied.scale, motion: applied.dur ? { dur: applied.dur, bounce: 0 } : undefined };
 }
 
-/** The update transition, drawn by the full window over itself: the still of the old interface, the frost and the held mark. */
 export function UpdateTransitionLayer() {
   const { scene } = useTransition();
   const phase = useLaunchSplashPhase();
@@ -122,11 +120,6 @@ function Hold({ scene, leaving }: { scene: Extract<TransitionScene, { kind: "hol
   );
 }
 
-/**
- * Electron's `.hold-label`: dim text with a band of full colour from a 260%-wide gradient clipped to
- * the glyphs. Its centre runs from -0.3 to 1.3 label widths every 1.8 s, linearly, and fades to dim
- * over 0.312 widths each side. The sweep keeps the phase the hold has reached (`animation-delay`).
- */
 function HoldLabel({ text, fg, dim, sweepAtMs }: { text: string; fg: string; dim: string; sweepAtMs: number }) {
   const [width, setWidth] = useState(0);
   const [phase] = useState(() => (sweepAtMs % SWEEP_MS) / SWEEP_MS);

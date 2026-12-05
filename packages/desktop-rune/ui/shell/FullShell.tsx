@@ -14,7 +14,6 @@ import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash";
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
 
-// First run only: every later launch skips it.
 const OnboardingChatView = lazyScreen(() => import("../global/onboarding/chat/OnboardingChat"), (module) => module.OnboardingChat);
 
 function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
@@ -23,7 +22,6 @@ function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
 
   useEffect(() => dismissLaunchSplash(), []);
 
-  // A `stella://ask` request that comes before setup is done waits for the first chat's composer.
   useEffect(() => {
     const api = window.desktop?.website;
     if (!api?.takeAsk) return;
@@ -55,7 +53,6 @@ function OnboardingExperience({ onEnteredApp }: { onEnteredApp: () => void }) {
   return <OnboardingChatView isAuthenticated={hasConnectedAccount} onComplete={handleComplete} />;
 }
 
-/** `.window-shell.full`: the shifting gradient behind `.full-body`. */
 function ShellChrome({ windowMode, children }: { windowMode: "app" | "onboarding"; children: ReactNode }) {
   return (
     <col id="window-shell" w="full" h="full" grow={1} minH={0} clip={0} label={windowMode === "onboarding" ? "Onboarding" : undefined}>
@@ -94,7 +91,6 @@ const DesktopFullShell = () => {
   const needsOnboarding = onboardingHydrated && !onboardingDone;
   const onboardingReady = useLazyReady(needsOnboarding, OnboardingChatView);
 
-  // A new install gets Stella's welcome in its chat once setup is done.
   useEffect(() => {
     if (needsOnboarding) beginFirstRun();
   }, [needsOnboarding]);

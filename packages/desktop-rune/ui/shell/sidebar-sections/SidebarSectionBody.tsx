@@ -18,7 +18,6 @@ type Located = ComponentType<{ location: string | null; active: boolean }>;
 
 const PER_ITEM_BODIES: Record<string, Located> = { files: FilesSection, takeover: CloudBrowserTakeoverSection };
 
-/** A section that doesn't scroll under the glass top bar starts below it. */
 function BelowGlass({ children }: { children: ReactNode }) {
   const inset = useTopInset();
   return (
@@ -37,7 +36,6 @@ const renderBrowserSection = () => (
 const renderUpdatesSection = () => <UpdatesSection />;
 const renderMeetingsSection = () => <MeetingsSection />;
 
-/** Each sidebar section defers mounting until first opened, then stays retained on the stage. */
 export const SidebarSectionBody = memo(function SidebarSectionBody() {
   const tabs = useSidebarOpenTabs();
   const activeTabId = useSidebarActiveTabId();

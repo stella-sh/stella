@@ -6,7 +6,6 @@ import { useTokens } from "../theme";
 import { useSettingsMenu } from "./topbar/use-settings-menu";
 import { SettingsMenuItems } from "./sidebar/ShellTopBarAccount";
 
-/** desktop-ui's `SettingsMenuButton`: the gear with the settings menu (signed out). */
 export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false }: { id?: string; showActiveState?: boolean }) {
   const t = useTokens();
   const settingsOpen = useSettingsDialogOpen();

@@ -39,7 +39,6 @@ import {
   readCachedModelPreferences,
 } from "../settings/model-preferences";
 
-/** After launch, once the first frames are out, before anyone reaches for the AI button. */
 const PICKER_WARM_DELAY_MS = 1500;
 
 const AgentModelPicker = lazyScreen(
@@ -64,7 +63,6 @@ const BRAND_KEY_ALIASES: Record<string, string> = {
   "github-copilot": "githubcopilot",
 };
 
-/** The provider key BrandIcon knows, so the corner badge draws the provider's own logo in its brand colours. */
 function providerBrandKey(brand: string): string {
   return BRAND_KEY_ALIASES[brand] ?? brand;
 }
@@ -80,7 +78,6 @@ function getModelBrandKey(modelId: string, providersById: Map<string, string>): 
 function shortenModelName(raw: string): string {
   const s = raw.trim();
   if (!s) return "Spark";
-  // Compact well-known prefixes so the merged top-right pill reads cleanly like "Ember · omarchy".
   return s
     .replace(/^Muse\s+/i, "")
     .replace(/^Claude\s+/i, "")
@@ -91,13 +88,11 @@ function cleanDeviceName(raw: string | undefined): string {
   return (raw ?? "").trim().replace(/\.local$/iu, "");
 }
 
-/** Lucide's `monitor`: the AI button's mark while Stella works on a computer, at the Account gear's size and stroke. */
 const DEVICE_ICON: IconData = {
   name: "topbar/ai-device-monitor",
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g>`,
 };
-/** Lucide's `cloud`: the AI button's mark while Stella works in the Cloud. */
 const CLOUD_ICON: IconData = {
   name: "topbar/ai-device-cloud",
   view: 24,
@@ -106,12 +101,6 @@ const CLOUD_ICON: IconData = {
 const ENGINE_LABEL = "AI";
 const BADGE_SIZE = 9;
 
-/**
- * The top-right pill's single AI segment: the active device mark (monitor or cloud) + "AI" with the active provider's
- * logo in its brand colours as a tiny corner badge, and "model · place" in its tooltip. It opens one glass
- * popover: a "Models" header with the "Show in composer" switch, the Models picker, and a sticky
- * "Where Stella works" footer whose device menu opens upward.
- */
 export function GlobalModelsControl({ visible = true }: { visible?: boolean; placement?: "footer" | "topbar" }) {
   const t = useTokens();
   const tr = useT();
@@ -175,9 +164,6 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
     if (visible && open) preloadModelsPicker();
   }, [open, visible]);
 
-  // The panel opens only once its picker can draw (`useLazyReady`), so a first open that has to
-  // load the module waits for it, a press that visibly does nothing. Load it once the window has
-  // settled instead, so every open, the first included, starts on the press.
   useEffect(() => {
     if (!visible) return;
     const warm = () => { preloadModelsPicker(); void AgentModelPicker.preload(); };
