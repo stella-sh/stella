@@ -1205,10 +1205,8 @@ final class Launcher {
         }
         if let signer { env["STELLA_LAUNCHER_PUBKEY"] = signer.publicKeySPKIBase64 }
         env.removeValue(forKey: "STELLA_LAUNCHER_TREE_KEY")
-        env.removeValue(forKey: "STELLA_LAUNCHER_TREE_RATCHET")
         if let signer, let git {
             if let treeKey = signer.treePublicKey(git: git) { env["STELLA_LAUNCHER_TREE_KEY"] = treeKey }
-            if signer.treeRatcheted(git: git) { env["STELLA_LAUNCHER_TREE_RATCHET"] = "1" }
         }
         if bundleStage {
             env["STELLA_APP_HYDRATION"] = paths.hydrationFile.path

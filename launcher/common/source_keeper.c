@@ -414,96 +414,168 @@ static int sk_add_note(const SkHost *h, const char *commit, const char *note) {
     return added ? 0 : -1;
 }
 
-static char *sk_tree_ratchet_path(const SkHost *h) { return sk_fmt("%s%c%s", h->root, h->sep, SPQ_TREE_RATCHET_FILE); }
+enum { SK_TREE_OPEN, SK_TREE_RATCHETED, SK_TREE_UNKNOWN };
 
-int sk_tree_ratcheted(const SkHost *h) {
-    char *path;
-    int kind;
-    if (!h->root || !h->file_kind) return 0;
-    path = sk_tree_ratchet_path(h);
-    kind = h->file_kind(h, path);
-    free(path);
-    return kind != SK_FILE_NONE;
+static char *sk_tree_marker_path(const SkHost *h) {
+    char *dir = SK_GIT(h, "rev-parse", "--path-format=absolute", "--git-common-dir"), *path;
+    if (!dir || !*dir) {
+        free(dir);
+        return NULL;
+    }
+    path = sk_fmt("%s%c%s", dir, h->sep, SPQ_TREE_RATCHET_FILE);
+    free(dir);
+    return path;
 }
 
-static int sk_tree_key(const SkHost *h, unsigned char p256_public[65], unsigned char seed[32]) {
-    return h->tree_key && h->p256_sign && h->p256_verify && h->random && h->tree_key(h, p256_public, seed) == 1;
+/* The checkout's record (SPQ_TREE_RATCHET_FILE in its git directory): "p256+mldsa44\n<base64 hybrid
+ * public key>\n". Ratcheted, only hybrid notes under that key count; a record that can't be read
+ * counts as ratcheted with no key, so nothing verifies until it can. */
+static int sk_tree_state(const SkHost *h, unsigned char key[SPQ_TREE_PUBLIC_BYTES]) {
+    char *path = sk_tree_marker_path(h), *text, *line, *end;
+    size_t len = 0, key_len = 0;
+    unsigned char *decoded;
+    int state = SK_TREE_UNKNOWN;
+    if (!path) return SK_TREE_UNKNOWN;
+    if (h->file_kind(h, path) == SK_FILE_NONE) {
+        free(path);
+        return SK_TREE_OPEN;
+    }
+    text = h->read_file(h, path, &len);
+    free(path);
+    if (!text) return SK_TREE_UNKNOWN;
+    line = strchr(text, '\n');
+    if (line && (size_t)(line - text) == strlen(SPQ_TREE_ALG) && !strncmp(text, SPQ_TREE_ALG, strlen(SPQ_TREE_ALG))) {
+        if ((end = strchr(line + 1, '\n'))) *end = 0;
+        decoded = spq_unbase64(line + 1, &key_len);
+        if (decoded && key_len == SPQ_TREE_PUBLIC_BYTES) {
+            memcpy(key, decoded, key_len);
+            state = SK_TREE_RATCHETED;
+        }
+        free(decoded);
+    }
+    free(text);
+    return state;
+}
+
+int sk_tree_ratcheted(const SkHost *h) {
+    unsigned char key[SPQ_TREE_PUBLIC_BYTES];
+    return sk_tree_state(h, key) != SK_TREE_OPEN;
+}
+
+static int sk_tree_write_marker(const SkHost *h, const unsigned char key[SPQ_TREE_PUBLIC_BYTES]) {
+    char *path = sk_tree_marker_path(h), *encoded = spq_base64(key, SPQ_TREE_PUBLIC_BYTES), *text;
+    int rc = -1;
+    if (path && encoded) {
+        text = sk_fmt("%s\n%s\n", SPQ_TREE_ALG, encoded);
+        rc = h->write_file(h, path, text, strlen(text));
+        free(text);
+    }
+    free(encoded);
+    free(path);
+    return rc;
+}
+
+/* 2 with the P-256 public point and the ML-DSA-44 seed, 1 with the point only (the seed is unavailable
+ * here), 0 without a tree key. */
+static int sk_tree_key(const SkHost *h, unsigned char p256_public[SPQ_P256_PUBLIC_BYTES], unsigned char seed[SPQ_SEED_BYTES]) {
+    if (!h->tree_key || !h->p256_sign || !h->p256_verify || !h->random) return 0;
+    return h->tree_key(h, p256_public, seed);
+}
+
+static int sk_tree_signing_key(const SkHost *h, unsigned char key[SPQ_TREE_PUBLIC_BYTES], unsigned char seed[SPQ_SEED_BYTES]) {
+    if (sk_tree_key(h, key, seed) == 2 && spq_tree_mldsa_public(seed, key + SPQ_P256_PUBLIC_BYTES)) return 1;
+    spq_wipe(seed, SPQ_SEED_BYTES);
+    return 0;
 }
 
 char *sk_tree_public_key(const SkHost *h) {
-    unsigned char public_key[SPQ_TREE_PUBLIC_BYTES], seed[SPQ_SEED_BYTES];
+    unsigned char key[SPQ_TREE_PUBLIC_BYTES], seed[SPQ_SEED_BYTES];
     char *out = NULL;
-    if (sk_tree_key(h, public_key, seed) && spq_tree_mldsa_public(seed, public_key + SPQ_P256_PUBLIC_BYTES))
-        out = spq_base64(public_key, sizeof public_key);
-    memset(seed, 0, sizeof seed);
+    if (sk_tree_signing_key(h, key, seed)) out = spq_base64(key, sizeof key);
+    spq_wipe(seed, sizeof seed);
     return out;
 }
 
-static char *sk_tree_hybrid_sign(const SkHost *h, const char *tree) {
-    unsigned char p256_public[SPQ_P256_PUBLIC_BYTES], seed[SPQ_SEED_BYTES], rnd[32], signature[SPQ_TREE_SIGNATURE_BYTES];
+static char *sk_tree_hybrid_sign(const SkHost *h, const unsigned char seed[SPQ_SEED_BYTES], const char *tree) {
+    unsigned char rnd[32], signature[SPQ_TREE_SIGNATURE_BYTES];
     size_t len;
-    unsigned char *message;
+    unsigned char *message = spq_tree_signed_bytes(tree, &len);
     char *out = NULL;
-    if (!sk_tree_key(h, p256_public, seed)) return NULL;
-    message = spq_tree_signed_bytes(tree, &len);
     if (h->p256_sign(h, message, len, signature) == 1 && h->random(h, rnd, sizeof rnd) == 1) {
         spq_p256_make_low_s(signature);
         if (spq_tree_mldsa_sign(seed, rnd, message, len, signature + SPQ_P256_SIGNATURE_BYTES))
             out = spq_base64(signature, sizeof signature);
     }
-    memset(seed, 0, sizeof seed);
+    spq_wipe(rnd, sizeof rnd);
     free(message);
     return out;
 }
 
-static int sk_tree_hybrid_valid(const SkHost *h, const char *tree, const char *note) {
-    unsigned char p256_public[SPQ_P256_PUBLIC_BYTES], seed[SPQ_SEED_BYTES], mldsa_public[SPQ_MLDSA44_PUBLIC_BYTES];
+/* The P-256 half is checked with this install's key, so a key whose P-256 half isn't this install's
+ * verifies nothing. */
+static int sk_tree_hybrid_valid(const SkHost *h, const unsigned char key[SPQ_TREE_PUBLIC_BYTES], const char *tree,
+                                const char *note) {
+    unsigned char own[SPQ_P256_PUBLIC_BYTES], seed[SPQ_SEED_BYTES];
     size_t sig_len = 0, len;
     unsigned char *signature = spq_unbase64(note, &sig_len), *message = NULL;
-    int ok = 0;
-    if (signature && sig_len == SPQ_TREE_SIGNATURE_BYTES && spq_p256_low_s(signature) && sk_tree_key(h, p256_public, seed) &&
-        spq_tree_mldsa_public(seed, mldsa_public)) {
+    int have = sk_tree_key(h, own, seed), ok = 0;
+    spq_wipe(seed, sizeof seed);
+    if (signature && sig_len == SPQ_TREE_SIGNATURE_BYTES && spq_p256_low_s(signature) && have >= 1 &&
+        !memcmp(own, key, SPQ_P256_PUBLIC_BYTES)) {
         message = spq_tree_signed_bytes(tree, &len);
         ok = h->p256_verify(h, message, len, signature) == 1 &&
-             spq_tree_mldsa_verify(mldsa_public, message, len, signature + SPQ_P256_SIGNATURE_BYTES);
+             spq_tree_mldsa_verify(key + SPQ_P256_PUBLIC_BYTES, message, len, signature + SPQ_P256_SIGNATURE_BYTES);
     }
-    memset(seed, 0, sizeof seed);
     free(message);
     free(signature);
     return ok;
 }
 
-static int sk_commit_hybrid_signed(const SkHost *h, const char *commit, const char *tree) {
+static int sk_commit_hybrid_signed(const SkHost *h, const unsigned char key[SPQ_TREE_PUBLIC_BYTES], const char *commit,
+                                   const char *tree) {
     SkRun note;
     int ok;
-    if (!h->tree_key) return 0;
     if (sk_git_raw(h, SK_ARGS("notes", "--ref", SPQ_TREE_NOTES_REF, "show", commit), NULL, &note) != 0)
         return sk_raw_failed(h);
-    ok = note.code == 0 && sk_tree_hybrid_valid(h, tree, note.out);
+    ok = note.code == 0 && sk_tree_hybrid_valid(h, key, tree, note.out);
     sk_run_free(&note);
     return ok;
 }
 
-/* The hybrid note beside a classical one: required once ratcheted, otherwise written when this
- * install has a tree key (0), with its absence or failure only logged. */
+static int sk_write_hybrid_note(const SkHost *h, const unsigned char seed[SPQ_SEED_BYTES], const char *commit, const char *tree) {
+    char *note = sk_tree_hybrid_sign(h, seed, tree), *added;
+    if (!note) return -1;
+    added = sk_git(h, SK_ARGS("notes", "--ref", SPQ_TREE_NOTES_REF, "add", "-f", "-m", note, commit), SK_IDENTITY_ENV);
+    free(note);
+    if (!added) return -1;
+    free(added);
+    return 0;
+}
+
+/* The hybrid note beside a classical one. Ratcheted, it is required, and signing with a key other than
+ * the recorded one (a new install key) moves the record to it. Before that, its absence is only logged. */
 static int sk_add_hybrid_note(const SkHost *h, const char *commit, const char *tree) {
-    char *note = sk_tree_hybrid_sign(h, tree), *added;
-    if (!note) {
-        if (sk_tree_ratcheted(h)) {
-            sk_failf(h, "Stella's post-quantum signing key couldn't be read or made.");
+    unsigned char recorded[SPQ_TREE_PUBLIC_BYTES], key[SPQ_TREE_PUBLIC_BYTES], seed[SPQ_SEED_BYTES];
+    int state = sk_tree_state(h, recorded), rc;
+    if (!sk_tree_signing_key(h, key, seed)) {
+        if (state != SK_TREE_OPEN) {
+            sk_failf(h, "Stella's post-quantum signing key isn't available on this computer, so it can't sign this version.");
             return -1;
         }
         if (h->tree_key) sk_logf(h, "signing: no hybrid key here; %.12s keeps its classical note only", commit);
         return 0;
     }
-    added = sk_git(h, SK_ARGS("notes", "--ref", SPQ_TREE_NOTES_REF, "add", "-f", "-m", note, commit), SK_IDENTITY_ENV);
-    free(note);
-    if (added) {
-        free(added);
+    rc = sk_write_hybrid_note(h, seed, commit, tree);
+    spq_wipe(seed, sizeof seed);
+    if (rc != 0) {
+        if (state != SK_TREE_OPEN) return -1;
+        sk_logf(h, "signing: the hybrid note for %.12s wasn't written: %s", commit, h->error ? h->error(h) : "?");
         return 0;
     }
-    if (sk_tree_ratcheted(h)) return -1;
-    sk_logf(h, "signing: the hybrid note for %.12s wasn't written: %s", commit, h->error ? h->error(h) : "?");
+    if (state == SK_TREE_UNKNOWN || (state == SK_TREE_RATCHETED && memcmp(recorded, key, sizeof key) != 0)) {
+        if (sk_tree_write_marker(h, key) != 0) return -1;
+        sk_logf(h, "signing: this checkout's post-quantum record now names this install's key");
+    }
     return 0;
 }
 
@@ -517,20 +589,16 @@ static void sk_split_lines(char *text, SkList *out) {
 }
 
 int sk_tree_ratchet(const SkHost *h) {
-    unsigned char p256_public[SPQ_P256_PUBLIC_BYTES], seed[SPQ_SEED_BYTES];
-    char *listed = NULL, *reachable_text = NULL, *hybrid_text = NULL, *path = NULL;
-    SkList notes = {0}, reachable = {0}, hybrid = {0}, todo = {0};
+    unsigned char key[SPQ_TREE_PUBLIC_BYTES], seed[SPQ_SEED_BYTES], recorded[SPQ_TREE_PUBLIC_BYTES];
+    char *listed = NULL, *hybrid_text = NULL;
+    SkList notes = {0}, hybrid = {0}, todo = {0};
     size_t i, added = 0;
     int ok = 0;
-    if (sk_tree_ratcheted(h)) return 1;
-    if (!sk_tree_key(h, p256_public, seed)) return 0;
-    memset(seed, 0, sizeof seed);
+    if (sk_tree_state(h, recorded) == SK_TREE_RATCHETED) return 1;
+    if (!sk_tree_signing_key(h, key, seed)) return 0;
     if (!(listed = SK_GIT(h, "notes", "--ref", SK_NOTES_REF, "list")) ||
-        !(hybrid_text = SK_GIT(h, "notes", "--ref", SPQ_TREE_NOTES_REF, "list")) ||
-        !(reachable_text = SK_GIT(h, "rev-list", "--max-count=5000", "HEAD", "--branches", "--glob=refs/stella/*")))
+        !(hybrid_text = SK_GIT(h, "notes", "--ref", SPQ_TREE_NOTES_REF, "list")))
         goto out;
-    sk_split_lines(reachable_text, &reachable);
-    qsort(reachable.items, reachable.count, sizeof(char *), sk_str_cmp);
     {
         SkList pairs = {0};
         sk_split_lines(hybrid_text, &pairs);
@@ -544,21 +612,22 @@ int sk_tree_ratchet(const SkHost *h) {
         sk_split_lines(listed, &pairs);
         for (i = 0; i < pairs.count; i++) {
             const char *space = strchr(pairs.items[i], ' ');
-            if (space && sk_object_name(space + 1) && sl_sorted_has(&reachable, space + 1)) sl_add(&notes, space + 1);
+            if (space && sk_object_name(space + 1)) sl_add(&notes, space + 1);
         }
         sl_clear(&pairs);
     }
     for (i = 0; i < notes.count; i += 100) {
         size_t n = notes.count - i < 100 ? notes.count - i : 100, k;
-        const char **args = (const char **)calloc(n + 6, sizeof(char *));
+        const char **args = (const char **)calloc(n + 7, sizeof(char *));
         char *shown, *record, *next;
         if (!args) abort();
         args[0] = "log";
         args[1] = "--no-walk=unsorted";
-        args[2] = "--no-notes";
-        args[3] = "--notes=" SK_NOTES_REF;
-        args[4] = "--format=%H%x01%T%x01%N%x02";
-        for (k = 0; k < n; k++) args[5 + k] = notes.items[i + k];
+        args[2] = "--ignore-missing";
+        args[3] = "--no-notes";
+        args[4] = "--notes=" SK_NOTES_REF;
+        args[5] = "--format=%H%x01%T%x01%N%x02";
+        for (k = 0; k < n; k++) args[6 + k] = notes.items[i + k];
         shown = sk_git(h, args, NULL);
         free(args);
         if (!shown) goto out;
@@ -571,37 +640,33 @@ int sk_tree_ratchet(const SkHost *h) {
             *tree++ = 0;
             *note++ = 0;
             if (!sk_object_name(record) || !h->verify(h, tree, note)) continue;
-            if (sl_sorted_has(&hybrid, record) && sk_commit_hybrid_signed(h, record, tree) == 1) continue;
+            if (sl_sorted_has(&hybrid, record) && sk_commit_hybrid_signed(h, key, record, tree) == 1) continue;
             sl_add(&todo, record);
             sl_add(&todo, tree);
         }
         free(shown);
     }
     for (i = 0; i + 1 < todo.count; i += 2) {
-        if (sk_add_hybrid_note(h, todo.items[i], todo.items[i + 1]) != 0 ||
-            sk_commit_hybrid_signed(h, todo.items[i], todo.items[i + 1]) != 1) {
+        if (sk_write_hybrid_note(h, seed, todo.items[i], todo.items[i + 1]) != 0 ||
+            sk_commit_hybrid_signed(h, key, todo.items[i], todo.items[i + 1]) != 1) {
             sk_logf(h, "signing: %.12s has no hybrid note yet; classical notes still count here", todo.items[i]);
             goto out;
         }
         added++;
     }
-    path = sk_tree_ratchet_path(h);
-    if (h->write_file(h, path, SPQ_TREE_ALG "\n", strlen(SPQ_TREE_ALG "\n")) != 0) goto out;
+    if (sk_tree_write_marker(h, key) != 0) goto out;
     sk_logf(h, "signing: every signed version here has a hybrid note (%lu added); classical-only notes no longer count",
             (unsigned long)added);
     ok = 1;
 out:
+    spq_wipe(seed, sizeof seed);
     sl_clear(&notes);
-    sl_clear(&reachable);
     sl_clear(&hybrid);
     sl_clear(&todo);
     free(listed);
     free(hybrid_text);
-    free(reachable_text);
-    free(path);
     return ok;
-}
-char *sk_sign_head(const SkHost *h, const char *expected) {
+}char *sk_sign_head(const SkHost *h, const char *expected) {
     char *head = SK_GIT(h, "rev-parse", "HEAD"), *tree = NULL, *note = NULL, **dirty;
     int n;
     if (!head) return NULL;
@@ -643,16 +708,24 @@ failed:
 }
 
 int sk_commit_signed(const SkHost *h, const char *commit, const char *tree) {
+    unsigned char key[SPQ_TREE_PUBLIC_BYTES], seed[SPQ_SEED_BYTES];
     SkRun note;
-    int ok = sk_commit_hybrid_signed(h, commit, tree);
-    if (ok != 0) return ok;
-    if (sk_tree_ratcheted(h)) return 0;
+    int ok, state = sk_tree_state(h, key);
+    if (state == SK_TREE_UNKNOWN) {
+        sk_logf(h, "signing: this checkout's post-quantum record (%s) can't be read; nothing counts as signed until it can",
+                SPQ_TREE_RATCHET_FILE);
+        return 0;
+    }
+    if (state == SK_TREE_RATCHETED) return sk_commit_hybrid_signed(h, key, commit, tree);
+    if (sk_tree_signing_key(h, key, seed)) {
+        spq_wipe(seed, sizeof seed);
+        if ((ok = sk_commit_hybrid_signed(h, key, commit, tree)) != 0) return ok;
+    }
     if (sk_git_raw(h, SK_ARGS("notes", "--ref", SK_NOTES_REF, "show", commit), NULL, &note) != 0) return sk_raw_failed(h);
     ok = note.code == 0 && h->verify(h, tree, note.out);
     sk_run_free(&note);
     return ok;
 }
-
 int sk_commit_is_signed(const SkHost *h, const char *commit) {
     char *spec = sk_fmt("%s^{tree}", commit), *tree;
     SkRun r;
@@ -696,7 +769,7 @@ char *sk_sign_commit(const SkHost *h, const char *commit) {
     if (!tree) goto failed;
     switch (sk_commit_signed(h, resolved, tree)) {
     case 1:
-        if (sk_commit_hybrid_signed(h, resolved, tree) != 1 && sk_add_hybrid_note(h, resolved, tree) != 0) goto failed;
+        if (!sk_tree_ratcheted(h) && sk_add_hybrid_note(h, resolved, tree) != 0) goto failed;
         free(tree);
         return resolved;
     case -1:
@@ -1614,6 +1687,19 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
          *stamp, *message, **dirty;
     known = SK_GIT(h, "rev-parse", SK_KNOWN_GOOD_REF "^{commit}");
     if (!known && !on_linux) goto out;
+    if (known) {
+        char *spec = sk_fmt("%s^{tree}", known), *tree = SK_GIT(h, "rev-parse", spec);
+        int trusted = tree ? sk_commit_signed(h, known, tree) : -1;
+        free(spec);
+        free(tree);
+        if (trusted != 1) {
+            if (trusted == 0) {
+                sk_logf(h, "recovery: the last working version %.12s isn't signed here; not going back to it", known);
+                rc = 1;
+            }
+            goto out;
+        }
+    }
     at = SK_GIT(h, "rev-parse", "HEAD");
     if (!at && !on_linux) goto out;
     if (known && at && strcmp(known, at) != 0) {

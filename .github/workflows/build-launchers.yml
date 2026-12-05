@@ -514,17 +514,8 @@ jobs:
           LAUNCHER_RELEASE_MLDSA65_SEED: ${{ secrets.LAUNCHER_RELEASE_MLDSA65_SEED }}
         run: |
           set -euo pipefail
-          published="${STELLA_RELEASES_URL:-https://dl.stella.sh}/launcher/stable/SHA256SUMS.hybrid.sig"
-          if [ -z "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" ] && [ -z "$LAUNCHER_RELEASE_MLDSA65_SEED" ]; then
-            if curl -fsSI "$published" > /dev/null 2>&1; then
-              echo "The published release carries SHA256SUMS.hybrid.sig; launchers that saw it refuse a release without one." >&2
-              exit 1
-            fi
-            echo "::warning::No launcher release key is configured; this release is signed with Ed25519 only."
-            exit 0
-          fi
           if [ -z "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" ] || [ -z "$LAUNCHER_RELEASE_MLDSA65_SEED" ]; then
-            echo "STELLA_LAUNCHER_RELEASE_PUBLIC_KEY and LAUNCHER_RELEASE_MLDSA65_SEED must be set together." >&2
+            echo "STELLA_LAUNCHER_RELEASE_PUBLIC_KEY and LAUNCHER_RELEASE_MLDSA65_SEED must both be set to publish launchers." >&2
             exit 1
           fi
           for binary in stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella.exe; do
@@ -542,7 +533,9 @@ jobs:
           cp signer-source/packages/contracts/pq-hybrid.ts "$signer/packages/contracts/"
           cp signer-source/scripts/sign-launcher-release.ts "$signer/scripts/"
           (cd "$signer" && echo '{"private":true}' > package.json && bun add --exact @noble/curves@2.4.0 @noble/hashes@2.4.0 @noble/ciphers@2.4.0 @noble/post-quantum@0.7.1)
-          bun "$signer/scripts/sign-launcher-release.ts" --dir launchers --expect-public "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY"
+          bun "$signer/scripts/sign-launcher-release.ts" --dir launchers --expect-public "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" \
+            --live "${STELLA_RELEASES_URL:-https://dl.stella.sh}/launcher/stable"
+          test -s launchers/SHA256SUMS.hybrid.sig
       - uses: actions/checkout@v4
         if: env.R2_ACCESS_KEY_ID != '' && env.R2_SECRET_ACCESS_KEY != '' && env.R2_BUCKET != '' && env.R2_ENDPOINT != ''
         with:
@@ -566,7 +559,7 @@ jobs:
           export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="auto"
           files="Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella-linux-x64.deb Stella-linux-arm64.deb SHA256SUMS SHA256SUMS.sig VERSION"
-          [ -f launchers/SHA256SUMS.hybrid.sig ] && files="${files/SHA256SUMS.sig/SHA256SUMS.sig SHA256SUMS.hybrid.sig}"
+          files="${files/SHA256SUMS.sig/SHA256SUMS.sig SHA256SUMS.hybrid.sig}"
           # AUR stella-desktop-bin and winget FROMYOU.Stella pin these URLs and checksums.
           for file in $files; do
             aws s3 cp "launchers/$file" "s3://${R2_BUCKET}/launcher/releases/${{ github.run_number }}/$file" \

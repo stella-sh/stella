@@ -58,15 +58,32 @@ unsigned char *spq_signed_bytes(const char *alg, const char *label, const void *
     return out;
 }
 
-int spq_release_verify(const unsigned char *public_key, size_t public_len, long version, const void *sums,
+void spq_wipe(void *data, size_t len) { crypto_wipe(data, len); }
+
+/* RFC 8032 decoding, as the strict TypeScript verifier does it: y below 2^255 - 19, and no sign bit
+ * on a point whose x is 0 (y = 1 or y = p - 1). */
+static int spq_ed25519_canonical(const unsigned char a[SPQ_ED25519_PUBLIC]) {
+    int i, high = 1, low = a[0] == 1 && (a[31] & 0x7f) == 0;
+    for (i = 1; i < 31; i++) {
+        if (a[i] != 0xff) high = 0;
+        if (a[i] != 0) low = 0;
+    }
+    high = high && (a[31] & 0x7f) == 0x7f;
+    if (high && a[0] >= 0xed) return 0;
+    if ((a[31] & 0x80) && (low || (high && a[0] == 0xec))) return 0;
+    return 1;
+}
+
+int spq_release_verify(const unsigned char *public_key, size_t public_len, unsigned long long version, const void *sums,
                        size_t sums_len, const unsigned char *signature, size_t signature_len) {
     char head[64];
-    int head_len = snprintf(head, sizeof head, "stella-launcher-update\n%ld\n", version);
+    int head_len = snprintf(head, sizeof head, "stella-launcher-update\n%llu\n", version);
     unsigned char *message, *signed_bytes;
     size_t signed_len;
     int classical, pq;
     if (!public_key || !signature || public_len != SPQ_RELEASE_PUBLIC_BYTES ||
-        signature_len != SPQ_RELEASE_SIGNATURE_BYTES || head_len <= 0 || (size_t)head_len >= sizeof head)
+        signature_len != SPQ_RELEASE_SIGNATURE_BYTES || head_len <= 0 || (size_t)head_len >= sizeof head ||
+        !spq_ed25519_canonical(public_key))
         return 0;
     message = (unsigned char *)malloc((size_t)head_len + sums_len + 1);
     if (!message) abort();

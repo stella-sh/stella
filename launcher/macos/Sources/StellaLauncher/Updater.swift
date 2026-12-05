@@ -118,6 +118,7 @@ final class LauncherUpdater {
         lock.lock()
         defer { lock.unlock() }
         let onDisk = Self.bundleVersion(installed)
+        if trialSocket < 0 { _ = candidateTrustedLocked() }
         let candidate = Self.bundleVersion(candidateBundle)
         if candidate > 0, trialSocket < 0,
            candidate <= max(Self.ownVersion, onDisk) || candidate == TrialRecord.read(paths.root).refused {
@@ -312,14 +313,25 @@ final class LauncherUpdater {
     }
 
     private var releaseRatchet: URL { paths.root.appendingPathComponent(SPQ_RELEASE_RATCHET_FILE) }
-    private var releaseRatcheted: Bool { FileManager.default.fileExists(atPath: releaseRatchet.path) }
+    /// A record that can't be read counts as ratcheted.
+    private var releaseRatcheted: Bool {
+        var info = stat()
+        if stat(releaseRatchet.path, &info) == 0 { return true }
+        return errno != ENOENT
+    }
+    private var candidateProvenance: URL { paths.root.appendingPathComponent("launcher-candidate-hybrid") }
+    private var stagingHybrid = false
 
     /// The release's hybrid signature (pq/stella_pq.h) on top of the Apple signature check. Once one
     /// verifies here this install records it; from then on (enforcing) a release without a valid one is
     /// refused, and before that a release that doesn't publish one is left to the Apple check alone.
     private func checkReleaseSignature(_ base: String, version: Int, sums: Data, enforcing: Bool) throws {
-        guard let key = Data(base64Encoded: Deployment.releasePublicKey) else {
+        stagingHybrid = false
+        guard let key = Data(base64Encoded: Deployment.releasePublicKey), !Deployment.releasePublicKey.isEmpty else {
             if !Deployment.releasePublicKey.isEmpty { throw LauncherError("the pinned release key is malformed") }
+            if enforcing && releaseRatcheted {
+                throw LauncherError("this launcher pins no post-quantum release key, which every release must be checked with here now")
+            }
             return
         }
         let (status, body) = try fetchRaw("\(base)/\(SPQ_RELEASE_SIGNATURE_FILE)")
@@ -338,7 +350,7 @@ final class LauncherUpdater {
         let valid = key.withUnsafeBytes { k in
             sums.withUnsafeBytes { s in
                 signature.withUnsafeBytes { g in
-                    spq_release_verify(k.bindMemory(to: UInt8.self).baseAddress, k.count, version, s.baseAddress, s.count,
+                    spq_release_verify(k.bindMemory(to: UInt8.self).baseAddress, k.count, UInt64(version), s.baseAddress, s.count,
                                        g.bindMemory(to: UInt8.self).baseAddress, g.count) == 1
                 }
             }
@@ -349,9 +361,17 @@ final class LauncherUpdater {
             return
         }
         if !releaseRatcheted {
-            try? Data("\(SPQ_RELEASE_ALG)\n".utf8).write(to: releaseRatchet, options: .atomic)
+            do {
+                try Data("\(SPQ_RELEASE_ALG)\n".utf8).write(to: releaseRatchet, options: .atomic)
+            } catch {
+                if enforcing { throw LauncherError("could not record that releases need a post-quantum signature here: \(error.localizedDescription)") }
+                log("update: could not record that releases need a post-quantum signature here: \(error.localizedDescription)")
+                return
+            }
             log("update: \(version) carries a valid post-quantum signature; releases without one are refused from now on")
+            _ = pendingTrusted()
         }
+        stagingHybrid = true
     }
 
     private func fetchRaw(_ address: String) throws -> (Int, Data) {
@@ -413,6 +433,15 @@ final class LauncherUpdater {
         guard trialSocket < 0 else { throw LauncherError("a launcher is on trial") }
         let candidate = candidateBundle
         try? fm.removeItem(at: candidate)
+        if stagingHybrid {
+            do {
+                try Data("\(version)\n".utf8).write(to: candidateProvenance, options: .atomic)
+            } catch {
+                throw StageRefused(description: "could not record how the update was verified: \(error.localizedDescription)")
+            }
+        } else {
+            try? fm.removeItem(at: candidateProvenance)
+        }
         do {
             try fm.moveItem(at: app, to: candidate)
         } catch {
@@ -420,6 +449,26 @@ final class LauncherUpdater {
         }
         syncFolder(candidate.deletingLastPathComponent())
         staged = version
+    }
+
+    private func pendingTrusted() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return candidateTrustedLocked()
+    }
+
+    /// Once ratcheted, a launcher waiting beside the installed one runs only when it was staged from a
+    /// release whose hybrid signature verified (its version is in launcher-candidate-hybrid).
+    private func candidateTrustedLocked() -> Bool {
+        let fm = FileManager.default
+        guard releaseRatcheted, fm.fileExists(atPath: candidateBundle.path) else { return true }
+        let recorded = (try? String(contentsOf: candidateProvenance, encoding: .utf8))
+            .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if let recorded, recorded == Self.bundleVersion(candidateBundle) { return true }
+        try? fm.removeItem(at: candidateBundle)
+        try? fm.removeItem(at: candidateProvenance)
+        log("update: removed the launcher waiting beside \(installed.lastPathComponent): it wasn't staged from a release with a valid post-quantum signature")
+        return false
     }
 
     func handOver(to version: Int, hold: [String: Any]?, showWindow: Bool = false) -> Bool {

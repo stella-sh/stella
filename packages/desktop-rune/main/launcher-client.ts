@@ -4,6 +4,8 @@ import { runAsKernel } from "../host/kernel/host-scope.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { fstatSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import net from "node:net";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import { hybridVerify } from "@stella/contracts/pq-hybrid";
@@ -251,37 +253,50 @@ export const signCommit = async (_cwd: string, commit: string): Promise<void> =>
 
 let cachedSigningKey: { encoded: string; key: ReturnType<typeof createPublicKey> } | null = null;
 
+const TREE_RECORD_FILE = "tree-signing-hybrid";
+const TREE_ALG = "p256+mldsa44";
+const TREE_PUBLIC_KEY_BYTES = 65 + 1312;
+
+const readTreeRecord = async (cwd: string, unsigned: Error): Promise<Buffer | null> => {
+  const dir = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  let text: string;
+  try {
+    text = await readFile(path.join(dir, TREE_RECORD_FILE), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw unsigned;
+  }
+  const [alg, encoded] = text.split("\n");
+  const key = Buffer.from(encoded ?? "", "base64");
+  if (alg !== TREE_ALG || key.length !== TREE_PUBLIC_KEY_BYTES) throw unsigned;
+  return key;
+};
+
 export const assertHeadSigned = async (cwd: string): Promise<void> => {
   if (!isLauncherPresent()) return;
   const encodedKey = process.env.STELLA_LAUNCHER_PUBKEY?.trim();
   if (!encodedKey) {
     throw new Error("The launcher did not provide its signing key.");
   }
-  const treeKey = process.env.STELLA_LAUNCHER_TREE_KEY?.trim();
-  const ratcheted = process.env.STELLA_LAUNCHER_TREE_RATCHET === "1";
+  const unsigned = new Error(
+    "This version of Stella was changed outside of Stella's updates, so Stella won't build on it.",
+  );
+  const recordedKey = await readTreeRecord(cwd, unsigned);
+  const treeKey = recordedKey ?? (process.env.STELLA_LAUNCHER_TREE_KEY?.trim() ? Buffer.from(process.env.STELLA_LAUNCHER_TREE_KEY.trim(), "base64") : null);
   const [tree, note, hybridNote] = await Promise.all([
     git(cwd, ["rev-parse", "HEAD^{tree}"]),
     gitRaw(cwd, ["notes", "--ref", SIGNED_NOTES_REF, "show", "HEAD"]),
     treeKey ? gitRaw(cwd, ["notes", "--ref", HYBRID_NOTES_REF, "show", "HEAD"]) : null,
   ]);
-  const unsigned = new Error(
-    "This version of Stella was changed outside of Stella's updates, so Stella won't build on it.",
-  );
   const message = Buffer.from(`stella-tree-v1\n${tree}\n`);
   if (
     treeKey &&
     hybridNote?.code === 0 &&
-    hybridVerify(
-      "p256+mldsa44",
-      Buffer.from(treeKey, "base64"),
-      HYBRID_TREE_LABEL,
-      message,
-      Buffer.from(hybridNote.stdout.trim(), "base64"),
-    )
+    hybridVerify(TREE_ALG, treeKey, HYBRID_TREE_LABEL, message, Buffer.from(hybridNote.stdout.trim(), "base64"))
   ) {
     return;
   }
-  if (ratcheted || note.code !== 0) throw unsigned;
+  if (recordedKey || note.code !== 0) throw unsigned;
   let key: ReturnType<typeof createPublicKey>;
   if (cachedSigningKey && cachedSigningKey.encoded === encodedKey) {
     key = cachedSigningKey.key;

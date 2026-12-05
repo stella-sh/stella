@@ -1249,6 +1249,7 @@ static int secret_store(const char *pem) { return secret_store_account(SECRET_AC
 typedef struct {
     EVP_PKEY *key;
     char *spki_base64;
+    int has_point;
     int has_seed;
     unsigned char seed[SPQ_SEED_BYTES];
     unsigned char p256_public[SPQ_P256_PUBLIC_BYTES];
@@ -1473,9 +1474,10 @@ static Signer *signer_create(void) {
     OPENSSL_free(der);
     {
         size_t point_len = 0;
-        s->has_seed = EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_ENCODED_PUBLIC_KEY, s->p256_public,
-                                                      sizeof s->p256_public, &point_len) == 1 &&
-                      point_len == SPQ_P256_PUBLIC_BYTES && load_or_create_seed(s->seed);
+        s->has_point = EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_ENCODED_PUBLIC_KEY, s->p256_public,
+                                                       sizeof s->p256_public, &point_len) == 1 &&
+                       point_len == SPQ_P256_PUBLIC_BYTES;
+        s->has_seed = s->has_point && load_or_create_seed(s->seed);
     }
     pem = public_pem(key);
     existing = read_file(P.signing_pub, NULL);
@@ -1799,10 +1801,11 @@ static char *host_sign(const SkHost *h, const char *tree) { return signer_sign(s
 static int host_verify(const SkHost *h, const char *tree, const char *note) { return signer_verify(signer(), tree, note); }
 static int host_tree_key(const SkHost *h, unsigned char p256_public[65], unsigned char seed[32]) {
     Signer *s = signer();
-    if (!s || !s->has_seed) return 0;
+    if (!s || !s->has_point) return 0;
     memcpy(p256_public, s->p256_public, SPQ_P256_PUBLIC_BYTES);
+    if (!s->has_seed) return 1;
     memcpy(seed, s->seed, SPQ_SEED_BYTES);
-    return 1;
+    return 2;
 }
 static int host_p256_sign(const SkHost *h, const unsigned char *msg, size_t len, unsigned char sig[64]) {
     return signer_p256_sign(signer(), msg, len, sig);
@@ -3102,12 +3105,10 @@ static StrList electron_environment(void) {
     if (g_git) env_set(&env, "STELLA_GIT_BIN", g_git->bin);
     if (g_signer) env_set(&env, "STELLA_LAUNCHER_PUBKEY", g_signer->spki_base64);
     env_unset(&env, "STELLA_LAUNCHER_TREE_KEY");
-    env_unset(&env, "STELLA_LAUNCHER_TREE_RATCHET");
     if (g_signer) {
         char *tree_key = sk_tree_public_key(host());
         if (tree_key) env_set(&env, "STELLA_LAUNCHER_TREE_KEY", tree_key);
         free(tree_key);
-        if (sk_tree_ratcheted(host())) env_set(&env, "STELLA_LAUNCHER_TREE_RATCHET", "1");
     }
     env_unset(&env, "STELLA_APP_HYDRATION");
     if (g_bundle_stage) {
@@ -5803,7 +5804,7 @@ static int probe_version(const char *binary) {
     return version;
 }
 
-static char *fetch(const char *url, int trim_text) {
+static char *fetch_sized(const char *url, int trim_text, size_t *len) {
     char *argv[] = {"curl", "-fsSL", "--retry", "2", "--connect-timeout", "30", "--max-time", "60", (char *)url, NULL};
     StrList env = base_environment();
     CmdResult r;
@@ -5811,6 +5812,7 @@ static char *fetch(const char *url, int trim_text) {
     if (run_cmd(argv, NULL, env.items, NULL, 90, &r) == 0) {
         if (!r.timed_out && r.code == 0) {
             text = trim_text ? trimmed(r.out) : xstrdup(r.out);
+            if (len) *len = r.out_len;
         } else {
             const char *said = r.err ? strstr(r.err, "returned error: ") : NULL;
             long status = said ? strtol(said + strlen("returned error: "), NULL, 10) : 0;
@@ -5827,7 +5829,23 @@ static char *fetch(const char *url, int trim_text) {
     return text;
 }
 
+static char *fetch(const char *url, int trim_text) { return fetch_sized(url, trim_text, NULL); }
+
 static char *fetch_text(const char *url) { return fetch(url, 1); }
+
+/* SHA256SUMS as signed: refused when it holds a NUL, which the C string would cut short. */
+static char *fetch_sums(const char *base) {
+    char *url = xasprintf("%s/SHA256SUMS", base), *sums;
+    size_t len = 0;
+    sums = fetch_sized(url, 0, &len);
+    free(url);
+    if (sums && strlen(sums) != len) {
+        LOG("update: SHA256SUMS holds a NUL byte; refused");
+        free(sums);
+        return NULL;
+    }
+    return sums;
+}
 
 /* The publisher signs "stella-launcher-update\n<VERSION>\n" followed by the exact
  * SHA256SUMS bytes, so a signature binds the version to the binaries' hashes. */
@@ -5861,11 +5879,40 @@ out:
     return ok;
 }
 
-static int release_ratcheted(void) {
+/* 0 while releases without a hybrid signature still count here, 1 once they don't, -1 when that can't
+ * be read (counted as 1). */
+static int release_state(void) {
     char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE);
-    int there = file_exists(path);
+    struct stat st;
+    int state = stat(path, &st) == 0 ? 1 : errno == ENOENT ? 0 : -1;
     free(path);
-    return there;
+    return state;
+}
+
+static int release_ratcheted(void) { return release_state() != 0; }
+
+static char *candidate_provenance(const char *slot) { return xasprintf("%s.hybrid", slot); }
+
+/* Once ratcheted, a staged launcher runs (even for --version) only when it was staged from a release
+ * whose hybrid signature verified: its <slot>.hybrid holds the sha256 that release listed for it. */
+static int candidate_trusted(const char *slot) {
+    char *mark, *recorded, *actual;
+    int ok;
+    if (release_state() == 0 || !file_exists(slot)) return 1;
+    mark = candidate_provenance(slot);
+    recorded = read_file(mark, NULL);
+    actual = sha256_file(slot);
+    ok = recorded && actual && !strcmp(g_strstrip(recorded), actual);
+    if (!ok) {
+        LOG("update: removing the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
+            slot);
+        unlink(slot);
+        unlink(mark);
+    }
+    free(mark);
+    free(recorded);
+    free(actual);
+    return ok;
 }
 
 /* The release's hybrid signature (pq/stella_pq.h) against the pinned RELEASE_PUBLIC_KEY: 1 valid, 0
@@ -5876,7 +5923,11 @@ static int release_hybrid_check(const char *base, long version, const char *sums
     unsigned char *key = NULL, *sig = NULL;
     char *url, *text;
     int result = -1;
-    if (!*RELEASE_PUBLIC_KEY) return 0;
+    if (!*RELEASE_PUBLIC_KEY) {
+        if (!release_ratcheted()) return 0;
+        LOG("update: this launcher pins no post-quantum release key, which every release must be checked with here now");
+        return -1;
+    }
     url = xasprintf("%s/%s", base, SPQ_RELEASE_SIGNATURE_FILE);
     text = fetch_text(url);
     free(url);
@@ -5887,15 +5938,21 @@ static int release_hybrid_check(const char *base, long version, const char *sums
     }
     key = spq_unbase64(RELEASE_PUBLIC_KEY, &key_len);
     sig = spq_unbase64(text, &sig_len);
-    if (spq_release_verify(key, key_len, version, sums, strlen(sums), sig, sig_len)) {
+    if (spq_release_verify(key, key_len, (unsigned long long)version, sums, strlen(sums), sig, sig_len)) {
         result = 1;
-        if (!release_ratcheted()) {
-            char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE);
+        if (release_state() == 0) {
+            char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE), *slot = candidate_launcher();
             if (write_file_atomic(path, SPQ_RELEASE_ALG "\n", strlen(SPQ_RELEASE_ALG "\n"), 0644) == 0) {
                 fsync_dir(P.root);
+                candidate_trusted(slot);
                 LOG("update: %ld carries a valid post-quantum signature; releases without one are refused from now on",
                     version);
+            } else {
+                LOG("update: could not record that releases need a post-quantum signature here (%s); not updating",
+                    strerror(errno));
+                result = -1;
             }
+            free(slot);
             free(path);
         }
     } else {
@@ -5907,9 +5964,11 @@ static int release_hybrid_check(const char *base, long version, const char *sums
     return result;
 }
 
-static int release_signature_valid(const char *base, long version, const char *sums, const char *classical) {
+static int release_signature_valid(const char *base, long version, const char *sums, const char *classical, int *hybrid) {
+    *hybrid = 0;
     switch (release_hybrid_check(base, version, sums)) {
     case 1:
+        *hybrid = 1;
         return 1;
     case -1:
         return 0;
@@ -5946,8 +6005,8 @@ static int staged_launcher_version(void);
 static CheckResult update_check(const char *base) {
     char *url = xasprintf("%s/VERSION", base), *text = fetch_text(url), *end;
     long published = text ? strtol(text, &end, 10) : -1;
-    char *sums = NULL, *signature = NULL, *sum = NULL, *staged = NULL, *installed = NULL;
-    int probed;
+    char *sums = NULL, *signature = NULL, *sum = NULL, *staged = NULL, *installed = NULL, *provenance = NULL;
+    int probed, hybrid = 0;
     CheckResult result = CHECK_FAILED;
     free(url);
     if (!text || end == text || published <= 0) {
@@ -5957,12 +6016,8 @@ static CheckResult update_check(const char *base) {
     if (published <= LAUNCHER_VERSION || published <= g_staged_version || published <= staged_launcher_version()) {
         LOG("update: %ld is current", published);
         result = CHECK_CURRENT;
-        if (*RELEASE_PUBLIC_KEY && !release_ratcheted()) {
-            url = xasprintf("%s/SHA256SUMS", base);
-            sums = fetch(url, 0);
-            free(url);
-            if (sums) release_hybrid_check(base, published, sums);
-        }
+        if (*RELEASE_PUBLIC_KEY && !release_ratcheted() && (sums = fetch_sums(base)))
+            release_hybrid_check(base, published, sums);
         goto out;
     }
     if (published == trial_refused_version()) {
@@ -5976,13 +6031,11 @@ static CheckResult update_check(const char *base) {
     }
     LOG("update: %ld available (running %d)", published, LAUNCHER_VERSION);
     update_report("Downloading update…", 0.05, 0.7);
-    url = xasprintf("%s/SHA256SUMS", base);
-    sums = fetch(url, 0);
-    free(url);
+    sums = fetch_sums(base);
     url = xasprintf("%s/SHA256SUMS.sig", base);
     signature = fetch_text(url);
     free(url);
-    if (!sums || !release_signature_valid(base, published, sums, signature)) goto out;
+    if (!sums || !release_signature_valid(base, published, sums, signature, &hybrid)) goto out;
     if (!(sum = sum_for(sums, update_asset()))) {
         LOG("update: %s isn't in SHA256SUMS", update_asset());
         goto out;
@@ -6019,6 +6072,12 @@ static CheckResult update_check(const char *base) {
         unlink(staged);
         goto out;
     }
+    provenance = candidate_provenance(installed);
+    if (hybrid ? write_file_atomic(provenance, sum, strlen(sum), 0644) != 0 : unlink(provenance) != 0 && errno != ENOENT) {
+        LOG("update: could not record how %s was verified: %s", installed, strerror(errno));
+        unlink(staged);
+        goto out;
+    }
     if (rename(staged, installed) != 0) {
         LOG("update: could not stage %s: %s", installed, strerror(errno));
         unlink(staged);
@@ -6035,6 +6094,7 @@ out:
     free(sum);
     free(staged);
     free(installed);
+    free(provenance);
     return result;
 }
 
@@ -6174,6 +6234,7 @@ static int newest_launcher(int *candidate, struct stat *st_out) {
     slot = candidate_launcher();
     refused = trial_refused_version();
     g_mutex_lock(&lock);
+    candidate_trusted(slot);
     at_installed = probe_launcher_at(installed, &installed_probe, &ist);
     at_candidate = probe_launcher_at(slot, &candidate_probe, &cst);
     if (at_candidate > 0 && (at_candidate == refused || at_candidate <= LAUNCHER_VERSION)) {

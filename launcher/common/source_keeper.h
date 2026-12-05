@@ -140,10 +140,11 @@ struct SkHost {
 char *sk_sign_head(const SkHost *h, const char *expected);
 /* Signing writes the classical note (refs/notes/stella-signed, read by every launcher and app) and,
  * with a tree key, the hybrid note (refs/notes/stella-signed-hybrid). A commit counts as signed by a
- * valid hybrid note, or by a valid classical note until this install is ratcheted: sk_tree_ratchet
- * gives every reachable classically signed commit its hybrid note, then records the ratchet in
- * <root>/tree-signing-hybrid, after which classical-only notes never count here again. It answers 1
- * once ratcheted, 0 while it can't be yet (no tree key, or a step failed; it is tried again). */
+ * valid hybrid note, or by a valid classical note until the checkout is ratcheted: sk_tree_ratchet
+ * gives every classically signed commit its hybrid note, then records the ratchet and the hybrid public
+ * key in tree-signing-hybrid in the checkout's git directory, after which only hybrid notes under that
+ * key count there. It answers 1 once ratcheted, 0 while it can't be yet (no tree key, or a step failed;
+ * it is tried again). */
 int sk_tree_ratchet(const SkHost *h);
 int sk_tree_ratcheted(const SkHost *h);
 /* base64 of the hybrid public key (P-256 point || ML-DSA-44 public), or NULL without a tree key. */

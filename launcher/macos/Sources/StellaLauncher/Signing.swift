@@ -37,9 +37,8 @@ final class TreeSigner {
     static func message(tree: String) -> Data { Data("stella-tree-v1\n\(tree)\n".utf8) }
 
     /// The install's hybrid tree key (p256+mldsa44): this P-256 key and its ML-DSA-44 seed.
-    func treeKey() -> (p256Public: Data, seed: Data)? {
-        guard let seed else { return nil }
-        return (key.publicKey.x963Representation, seed)
+    func treeKey() -> (p256Public: Data, seed: Data?) {
+        (key.publicKey.x963Representation, seed)
     }
 
     func p256Sign(_ message: Data) -> Data? { try? key.signature(for: message).rawRepresentation }
@@ -53,10 +52,6 @@ final class TreeSigner {
         guard let made = SharedHost(git: git, signer: self, app: root).call({ sk_tree_public_key($0) }) else { return nil }
         defer { free(made) }
         return String(cString: made)
-    }
-
-    func treeRatcheted(git: GitTool) -> Bool {
-        SharedHost(git: git, signer: self, app: root).call { sk_tree_ratcheted($0) } == 1
     }
 
     /// Classical-only notes stop counting here once every signed version has a hybrid note too.

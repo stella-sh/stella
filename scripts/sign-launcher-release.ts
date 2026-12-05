@@ -11,12 +11,12 @@ import { hybridPublicKey, hybridSign, hybridVerify } from "../packages/contracts
  * The Ed25519 half is the existing Linux launcher update key (PKCS#8 PEM in LAUNCHER_RELEASE_ED25519_KEY),
  * the ML-DSA-65 half the 32-byte seed in LAUNCHER_RELEASE_MLDSA65_SEED (base64).
  */
-const { values } = parseArgs({ options: { dir: { type: "string" }, "expect-public": { type: "string" } } });
+const { values } = parseArgs({ options: { dir: { type: "string" }, "expect-public": { type: "string" }, live: { type: "string" } } });
 const dir = values.dir;
 const pem = process.env.LAUNCHER_RELEASE_ED25519_KEY;
 const seed = Buffer.from(process.env.LAUNCHER_RELEASE_MLDSA65_SEED?.trim() ?? "", "base64");
 if (!dir || !pem || seed.length !== 32) {
-  console.error("usage: LAUNCHER_RELEASE_ED25519_KEY=<pem> LAUNCHER_RELEASE_MLDSA65_SEED=<base64> sign-launcher-release.ts --dir <launchers> [--expect-public <base64>]");
+  console.error("usage: LAUNCHER_RELEASE_ED25519_KEY=<pem> LAUNCHER_RELEASE_MLDSA65_SEED=<base64> sign-launcher-release.ts --dir <launchers> [--expect-public <base64>] [--live <launcher/stable URL>]");
   process.exit(64);
 }
 const der = createPrivateKey(pem).export({ format: "der", type: "pkcs8" });
@@ -27,7 +27,26 @@ const encodedPublic = Buffer.from(publicKey).toString("base64");
 if (values["expect-public"] && values["expect-public"].trim() !== encodedPublic) {
   throw new Error(`The release key's public half is ${encodedPublic.slice(0, 24)}…, not the pinned STELLA_LAUNCHER_RELEASE_PUBLIC_KEY.`);
 }
-const version = readFileSync(path.join(dir, "VERSION"), "utf8").trim();
+if (values.live) {
+  const live = values.live.replace(/\/+$/, "");
+  const response = await fetch(`${live}/SHA256SUMS.hybrid.sig`, { cache: "no-store" });
+  if (response.status === 200) {
+    const [liveVersion, liveSums] = await Promise.all(
+      ["VERSION", "SHA256SUMS"].map(async (name) => {
+        const r = await fetch(`${live}/${name}`, { cache: "no-store" });
+        if (!r.ok) throw new Error(`${live}/${name} returned HTTP ${r.status}.`);
+        return Buffer.from(await r.arrayBuffer());
+      }),
+    );
+    const liveMessage = Buffer.concat([Buffer.from(`stella-launcher-update\n${liveVersion.toString("utf8").trim()}\n`), liveSums]);
+    const liveSignature = Buffer.from((await response.text()).trim(), "base64");
+    if (!hybridVerify("ed25519+mldsa65", publicKey, "stella-launcher-release", liveMessage, liveSignature)) {
+      throw new Error("The live release's hybrid signature doesn't verify under this key; launchers pinned to the live key would refuse this release.");
+    }
+  } else if (response.status !== 404 && response.status !== 410) {
+    throw new Error(`${live}/SHA256SUMS.hybrid.sig returned HTTP ${response.status}.`);
+  }
+}const version = readFileSync(path.join(dir, "VERSION"), "utf8").trim();
 if (!/^[1-9][0-9]*$/.test(version)) throw new Error(`VERSION is ${JSON.stringify(version)}`);
 const sums = readFileSync(path.join(dir, "SHA256SUMS"));
 const message = Buffer.concat([Buffer.from(`stella-launcher-update\n${version}\n`), sums]);

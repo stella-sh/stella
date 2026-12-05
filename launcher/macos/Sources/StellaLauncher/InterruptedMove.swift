@@ -80,10 +80,12 @@ final class SharedHost {
             SharedHost.of(h).signer.verify(tree: SharedHost.text(tree), note: SharedHost.text(note)) ? 1 : 0
         }
         raw.pointee.tree_key = { h, p256Public, seed in
-            guard let p256Public, let seed, let key = SharedHost.of(h).signer.treeKey() else { return 0 }
+            guard let p256Public, let seed else { return 0 }
+            let key = SharedHost.of(h).signer.treeKey()
             key.p256Public.copyBytes(to: p256Public, count: 65)
-            key.seed.copyBytes(to: seed, count: 32)
-            return 1
+            guard let secret = key.seed else { return 1 }
+            secret.copyBytes(to: seed, count: 32)
+            return 2
         }
         raw.pointee.p256_sign = { h, message, len, signature in
             guard let message, let signature,

@@ -43,8 +43,10 @@ extern "C" {
 unsigned char *spq_signed_bytes(const char *alg, const char *label, const void *message, size_t len, size_t *out_len);
 
 /* 1 when signature is a valid release signature of (version, sums) under public_key. */
-int spq_release_verify(const unsigned char *public_key, size_t public_len, long version, const void *sums,
+int spq_release_verify(const unsigned char *public_key, size_t public_len, unsigned long long version, const void *sums,
                        size_t sums_len, const unsigned char *signature, size_t signature_len);
+
+void spq_wipe(void *data, size_t len);
 
 /* What both halves of a tree signature sign. */
 unsigned char *spq_tree_signed_bytes(const char *tree, size_t *out_len);

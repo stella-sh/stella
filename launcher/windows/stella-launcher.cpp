@@ -104,7 +104,6 @@ static const unsigned long long kLauncherVersion = STELLA_LAUNCHER_VERSION;
 #endif
 static const char *kReleasePublicKey = STELLA_RELEASE_PUBLIC_KEY;
 static std::string treePublicKey();
-static bool treeRatcheted();
 static const wchar_t *kDefaultUpdateURL = STELLA_WIDEN(STELLA_RELEASES_URL "/launcher/stable");
 static const wchar_t *kUpdateSigner = STELLA_WIDEN(STELLA_UPDATE_SIGNER);
 static const DWORD kUpdateIntervalMs = 6 * 60 * 60 * 1000;
@@ -1114,17 +1113,20 @@ struct Sha256 {
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     Sha256() {
-        BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
-        BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0);
+        if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0)) ||
+            !BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0)))
+            fail("SHA-256 isn't available");
     }
     ~Sha256() {
         if (hash) BCryptDestroyHash(hash);
         if (alg) BCryptCloseAlgorithmProvider(alg, 0);
     }
-    void update(const void *data, size_t len) { BCryptHashData(hash, (PUCHAR)data, (ULONG)len, 0); }
+    void update(const void *data, size_t len) {
+        if (!BCRYPT_SUCCESS(BCryptHashData(hash, (PUCHAR)data, (ULONG)len, 0))) fail("SHA-256 failed");
+    }
     vector<unsigned char> finish() {
         vector<unsigned char> out(32);
-        BCryptFinishHash(hash, out.data(), 32, 0);
+        if (!BCRYPT_SUCCESS(BCryptFinishHash(hash, out.data(), 32, 0))) fail("SHA-256 failed");
         return out;
     }
 };
@@ -1234,13 +1236,14 @@ public:
 
     string publicKeySPKIBase64() const { return base64(spki()); }
 
-    bool treeKey(unsigned char p256Public[65], unsigned char seed[32]) const {
-        if (!hasSeed_ || x_.size() != 32 || y_.size() != 32) return false;
+    int treeKey(unsigned char p256Public[65], unsigned char seed[32]) const {
+        if (x_.size() != 32 || y_.size() != 32) return 0;
         p256Public[0] = 0x04;
         memcpy(p256Public + 1, x_.data(), 32);
         memcpy(p256Public + 33, y_.data(), 32);
+        if (!hasSeed_) return 1;
         memcpy(seed, seed_, 32);
-        return true;
+        return 2;
     }
 
     bool p256Sign(const unsigned char *message, size_t len, unsigned char out[64]) const {
@@ -1759,64 +1762,8 @@ static const vector<std::pair<wstring, wstring>> kIdentityEnv = {
     {L"GIT_COMMITTER_EMAIL", L"stella@localhost"},
 };
 
-static string gitConfigPath(const wstring &path) {
-    string text = utf8(path), out = "\"";
-    for (char c : text) {
-        if (c == '\\') out += '/';
-        else if (c == '"') out += "\\\"";
-        else out += c;
-    }
-    return out + "\"";
-}
-
-// Stella's git talks TLS through OpenSSL, which offers the hybrid post-quantum key exchange
-// (X25519MLKEM768) that Schannel on Windows 10/11 doesn't. OpenSSL trusts only the CA file it is
-// given, so that file is PortableGit's bundle plus every root this Windows account trusts (TLS
-// inspection roots a company deploys included). Without both files git keeps its Schannel default.
-static wstring gitTlsConfig(const wstring &gitRoot) {
-    string bundle;
-    if (!readFile(gitRoot + L"\\mingw64\\etc\\ssl\\certs\\ca-bundle.crt", bundle) ||
-        bundle.find("-----BEGIN CERTIFICATE-----") == string::npos) {
-        LOG("install: PortableGit has no CA bundle; git keeps Schannel");
-        return L"";
-    }
-    if (bundle.back() != '\n') bundle += "\n";
-    size_t added = 0;
-    const DWORD locations[] = {CERT_SYSTEM_STORE_CURRENT_USER, CERT_SYSTEM_STORE_LOCAL_MACHINE,
-                               CERT_SYSTEM_STORE_LOCAL_MACHINE_GROUP_POLICY, CERT_SYSTEM_STORE_LOCAL_MACHINE_ENTERPRISE};
-    for (DWORD location : locations) {
-        HCERTSTORE store = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0,
-                                         location | CERT_STORE_READONLY_FLAG | CERT_STORE_OPEN_EXISTING_FLAG, L"ROOT");
-        if (!store) continue;
-        PCCERT_CONTEXT cert = nullptr;
-        while ((cert = CertEnumCertificatesInStore(store, cert))) {
-            string b64 = base64(vector<unsigned char>(cert->pbCertEncoded, cert->pbCertEncoded + cert->cbCertEncoded));
-            bundle += "-----BEGIN CERTIFICATE-----\n";
-            for (size_t i = 0; i < b64.size(); i += 64) bundle += b64.substr(i, 64) + "\n";
-            bundle += "-----END CERTIFICATE-----\n";
-            added++;
-        }
-        CertCloseStore(store, 0);
-    }
-    wstring caPath = P.root + L"\\git-ca-bundle.pem", configPath = P.root + L"\\git-system.gitconfig";
-    string config = "[include]\n\tpath = " + gitConfigPath(gitRoot + L"\\etc\\gitconfig") + "\n[http]\n\tsslBackend = openssl\n\tsslCAInfo = " +
-                    gitConfigPath(caPath) + "\n";
-    string existing;
-    if ((!readFile(caPath, existing) || existing != bundle) && !writeFileAtomic(caPath, bundle)) {
-        LOG("install: could not write %s; git keeps Schannel", utf8(caPath).c_str());
-        return L"";
-    }
-    if ((!readFile(configPath, existing) || existing != config) && !writeFileAtomic(configPath, config)) {
-        LOG("install: could not write %s; git keeps Schannel", utf8(configPath).c_str());
-        return L"";
-    }
-    LOG("install: git uses OpenSSL TLS (hybrid post-quantum key exchange), trusting its CA bundle and %zu Windows roots", added);
-    return configPath;
-}
-
 struct GitTool {
     wstring root;
-    wstring systemConfig;
     wstring bin() const {
         wstring direct = root + L"\\mingw64\\bin\\git.exe";
         return exists(direct) ? direct : root + L"\\cmd\\git.exe";
@@ -1830,7 +1777,6 @@ struct GitTool {
             {L"GIT_TEMPLATE_DIR", root + L"\\mingw64\\share\\git-core\\templates"},
             {L"STELLA_GIT_BASH", root + L"\\usr\\bin\\bash.exe"},
         };
-        if (!systemConfig.empty()) env.push_back({L"GIT_CONFIG_SYSTEM", systemConfig});
         return env;
     }
 
@@ -2048,11 +1994,9 @@ static Env electronEnvironment(const wstring &pipeName) {
         for (auto &kv : gGit->runtimeEnv()) env[kv.first] = kv.second;
     if (gSigner) env[L"STELLA_LAUNCHER_PUBKEY"] = wide(gSigner->publicKeySPKIBase64());
     env.erase(L"STELLA_LAUNCHER_TREE_KEY");
-    env.erase(L"STELLA_LAUNCHER_TREE_RATCHET");
     if (gSigner) {
         string treeKey = treePublicKey();
         if (!treeKey.empty()) env[L"STELLA_LAUNCHER_TREE_KEY"] = wide(treeKey);
-        if (treeRatcheted()) env[L"STELLA_LAUNCHER_TREE_RATCHET"] = L"1";
     }
     if (P.isolated) {
         env[L"STELLA_LAUNCHER_USER_DATA_DIR"] = P.isolatedUserData();
@@ -3680,7 +3624,7 @@ static bool showRunningLauncher(bool focus, const vector<wstring> &urls) {
 static wstring gitRoot() { return P.runtimes() + L"\\git-" + wide(kGitVersion); }
 
 static void useGitAt(const wstring &root) {
-    if (!gGit || gGit->root != root) gGit.reset(new GitTool{root, gitTlsConfig(root)});
+    if (!gGit || gGit->root != root) gGit.reset(new GitTool{root});
 }
 
 static bool adoptGit() {
@@ -4597,35 +4541,55 @@ static wstring publisherKey(const wstring &name) {
 
 static wstring releaseRatchetPath() { return P.root + L"\\" + wide(SPQ_RELEASE_RATCHET_FILE); }
 
-static bool releaseRatcheted() { return GetFileAttributesW(releaseRatchetPath().c_str()) != INVALID_FILE_ATTRIBUTES; }
+// A record that can't be looked at counts as there.
+static bool releaseRatcheted() {
+    if (GetFileAttributesW(releaseRatchetPath().c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    DWORD error = GetLastError();
+    return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+}
+
+static wstring stagedProvenancePath();
+static bool stagedTrusted();
 
 // The release's hybrid signature (pq/stella_pq.h) against the pinned key, on top of the Authenticode
 // check. Once one verifies here this install records it, and from then on (enforcing) a release
 // without a valid hybrid signature is refused; before that, an unpublished one is let through.
-static void releaseSignatureCheck(const wstring &base, unsigned long long version, const string &sums, bool enforcing) {
-    if (!*kReleasePublicKey) return;
+static bool releaseSignatureCheck(const wstring &base, unsigned long long version, const string &sums, bool enforcing) {
+    if (!*kReleasePublicKey) {
+        if (enforcing && releaseRatcheted())
+            fail("this launcher pins no post-quantum release key, which every release must be checked with here now");
+        return false;
+    }
     HttpResponse r = http(base + L"/" + wide(SPQ_RELEASE_SIGNATURE_FILE), L"GET", string(), L"");
     if (r.status == 404 || r.status == 410) {
         if (enforcing && releaseRatcheted())
             fail(format("%llu has no post-quantum signature, which every release must have here now", version));
-        return;
+        return false;
     }
     if (r.status != 200) {
         if (enforcing) fail(format("%s returned HTTP %lu", SPQ_RELEASE_SIGNATURE_FILE, r.status));
-        return;
+        return false;
     }
     size_t keyLen = 0, sigLen = 0;
     unsigned char *key = spq_unbase64(kReleasePublicKey, &keyLen), *sig = spq_unbase64(r.body.c_str(), &sigLen);
-    bool ok = spq_release_verify(key, keyLen, (long)version, sums.data(), sums.size(), sig, sigLen) == 1;
+    bool ok = spq_release_verify(key, keyLen, version, sums.data(), sums.size(), sig, sigLen) == 1;
     free(key);
     free(sig);
     if (!ok) {
         if (enforcing) fail(string(SPQ_RELEASE_SIGNATURE_FILE) + " does not verify against the pinned key");
         LOG("update: %s does not verify against the pinned key", SPQ_RELEASE_SIGNATURE_FILE);
-        return;
+        return false;
     }
-    if (!releaseRatcheted() && writeFileAtomic(releaseRatchetPath(), SPQ_RELEASE_ALG "\n"))
+    if (!releaseRatcheted()) {
+        if (!writeFileAtomic(releaseRatchetPath(), SPQ_RELEASE_ALG "\n")) {
+            if (enforcing) fail("could not record that releases need a post-quantum signature here");
+            LOG("update: could not record that releases need a post-quantum signature here");
+            return false;
+        }
         LOG("update: %llu carries a valid post-quantum signature; releases without one are refused from now on", version);
+        stagedTrusted();
+    }
+    return true;
 }
 
 static void verifySigner(const wstring &path) {
@@ -4704,9 +4668,33 @@ static unsigned long long trialRefusedVersion() {
     return trialRead().refused;
 }
 
-static void stageUpdate(const wstring &download, unsigned long long version) {
+static wstring stagedProvenancePath() { return stagedUpdatePath() + L".hybrid"; }
+
+// Once ratcheted, a staged launcher runs (even for --version) only when it was staged from a release
+// whose hybrid signature verified: <staged>.hybrid holds the sha256 that release listed for it.
+static bool stagedTrusted() {
+    wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
+    if (!releaseRatcheted() || !exists(staged)) return true;
+    string recorded, actual;
+    try {
+        if (readFile(mark, recorded)) actual = sha256File(staged);
+    } catch (const LauncherError &) {
+        actual.clear();
+    }
+    if (!actual.empty() && _stricmp(trim(recorded).c_str(), actual.c_str()) == 0) return true;
+    DeleteFileW(staged.c_str());
+    DeleteFileW(mark.c_str());
+    LOG("update: removed the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
+        utf8(staged).c_str());
+    return false;
+}
+
+static void stageUpdate(const wstring &download, unsigned long long version, const string &hybridSha256) {
     std::lock_guard<std::mutex> lock(gUpdateLock);
-    wstring staged = stagedUpdatePath();
+    wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
+    if (hybridSha256.empty() ? !DeleteFileW(mark.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND
+                             : !writeFileAtomic(mark, hybridSha256 + "\n"))
+        fail("could not record how the update was verified");
     if (!MoveFileExW(download.c_str(), staged.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         fail(format("could not stage the update at %s (error %lu)", utf8(staged).c_str(), GetLastError()));
     gStagedVersion = version;
@@ -4760,7 +4748,8 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
     reportUpdate("Downloading update…", 0.05, 0.7);
     r = http(base + L"/SHA256SUMS", L"GET", string(), L"");
     if (r.status != 200) fail(format("SHA256SUMS returned HTTP %lu", r.status));
-    releaseSignatureCheck(base, available, r.body, true);
+    if (r.body.find('\0') != string::npos) fail("SHA256SUMS holds a NUL byte");
+    bool hybrid = releaseSignatureCheck(base, available, r.body, true);
     string expected = checksumFor(r.body, "Stella.exe");
     if (expected.empty()) fail("SHA256SUMS has no Stella.exe");
 
@@ -4785,7 +4774,7 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
         LOG("update: verified %llu (sha256 %s%s, --version %s)", available, short12(actual).c_str(),
             skipSignature ? "" : ", signed by " STELLA_UPDATE_SIGNER, said.c_str());
         if (gTrialRunning) fail("a launcher went on trial meanwhile; staging later");
-        stageUpdate(update, available);
+        stageUpdate(update, available, hybrid ? actual : string());
     } catch (...) {
         DeleteFileW(update.c_str());
         throw;
@@ -4944,6 +4933,7 @@ static unsigned long long stagedLauncherVersion(wstring *where) {
     static LauncherProbe installedProbe, stagedProbe;
     if (kLauncherVersion == 0 || O.selfTest) return 0;
     wstring installed = installedLauncher(), staged = stagedUpdatePath();
+    stagedTrusted();
     unsigned long long atInstalled = newerLauncherAt(installed, installedProbe);
     unsigned long long atStaged = newerLauncherAt(staged, stagedProbe);
     if (atStaged && atStaged == trialRefusedVersion()) {
@@ -5470,7 +5460,7 @@ static int hostVerify(const SkHost *h, const char *tree, const char *note) {
 }
 
 static int hostTreeKey(const SkHost *h, unsigned char p256Public[65], unsigned char seed[32]) {
-    return guarded(h, 0, [&] { return gSigner && gSigner->treeKey(p256Public, seed) ? 1 : 0; });
+    return guarded(h, 0, [&] { return gSigner ? gSigner->treeKey(p256Public, seed) : 0; });
 }
 
 static int hostP256Sign(const SkHost *h, const unsigned char *message, size_t len, unsigned char signature[64]) {
@@ -5621,11 +5611,6 @@ static string treePublicKey() {
     return out;
 }
 
-static bool treeRatcheted() {
-    SharedHost host;
-    return sk_tree_ratcheted(&host.h) == 1;
-}
-
 static string takeShared(const SharedHost &host, char *made) {
     if (!made) failShared(host);
     string out = made;
@@ -5685,8 +5670,7 @@ static bool outsideChanges(OutsideChanges &out) {
         string first = trim(nl == string::npos ? show.out : show.out.substr(0, nl));
         if (isHexSha(first)) {
             headTree = first;
-            string note = nl == string::npos ? string() : show.out.substr(nl + 1);
-            headSigned = !note.empty() && commitSigned(head, headTree);
+            headSigned = commitSigned(head, headTree);
         }
     }
     if (headTree.empty()) {
@@ -6803,6 +6787,9 @@ static void reinstall() {
         if (!MoveFileExW(P.signingKey().c_str(), keyAside.c_str(), 0))
             fail(format("could not move the signing key aside (error %lu)", GetLastError()));
         LOG("recovery: moved the signing key this account can't unlock to %s", utf8(keyAside).c_str());
+        wstring seed = P.signingKey() + L".mldsa44";
+        if (exists(seed) && !MoveFileExW(seed.c_str(), (seed + L".previous-" + stamp).c_str(), 0))
+            fail(format("could not move the post-quantum signing key aside (error %lu)", GetLastError()));
     }
     resetInstallState();
     hydrationRetire();
