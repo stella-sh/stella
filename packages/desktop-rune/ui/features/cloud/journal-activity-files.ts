@@ -9,6 +9,7 @@ import {
   sameJournalWindow,
   type JournalWindowStamp,
 } from "@stella/contracts/journal-index";
+import { compareIds } from "@/features/chat/lib/compare-ids";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -251,6 +252,6 @@ export const mergeCanonicalCloudEventsWithLocalOverlay = (
     .concat(canonical);
   return merged.sort(
     (left, right) =>
-      left.timestamp - right.timestamp || left._id.localeCompare(right._id),
+      left.timestamp - right.timestamp || compareIds(left._id, right._id),
   );
 };

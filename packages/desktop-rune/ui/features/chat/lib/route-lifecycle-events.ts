@@ -3,6 +3,7 @@ import type {
   MessageRecord,
 } from "@stella/contracts/local-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
+import { compareIds } from "@/features/chat/lib/compare-ids";
 
 const LIFECYCLE_EVENT_TYPES = new Set([
   "agent-started",
@@ -61,7 +62,7 @@ type Anchor = {
 const compareEvents = (a: EventRecord, b: EventRecord): number =>
   a.timestamp !== b.timestamp
     ? a.timestamp - b.timestamp
-    : a._id.localeCompare(b._id);
+    : compareIds(a._id, b._id);
 
 const sameToolEventIds = (
   a: readonly EventRecord[],

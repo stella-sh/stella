@@ -5,6 +5,7 @@ import {
   piChatAgents,
   piChatAvailable,
 } from "@/features/chat/pi/pi-chat-store";
+import { compareIds } from "@/features/chat/lib/compare-ids";
 
 const EMPTY_RECORDS: ThreadActivityRecord[] = [];
 
@@ -27,7 +28,7 @@ export const listThreadActivity = async (
     piAgentsRunning.delete(conversationId);
   }
   return records.sort(
-    (a, b) => a.startedAt - b.startedAt || a.threadId.localeCompare(b.threadId),
+    (a, b) => a.startedAt - b.startedAt || compareIds(a.threadId, b.threadId),
   );
 };
 
@@ -230,7 +231,7 @@ const setSnapshot = (
 const materializeAggregateSnapshot = (entry: ThreadActivityEntry) => {
   const records = Array.from(entry.recordsByThreadId.values()).sort(
     (a, b) =>
-      a.startedAt - b.startedAt || a.threadId.localeCompare(b.threadId),
+      a.startedAt - b.startedAt || compareIds(a.threadId, b.threadId),
   );
   entry.snapshot = { ...entry.snapshot, records };
   return entry.snapshot;

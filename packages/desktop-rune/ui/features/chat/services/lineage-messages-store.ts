@@ -12,6 +12,7 @@ import {
   getSpawnedDescriptions,
   getSpawnedThreadIds,
 } from "../hooks/use-event-rows";
+import { compareIds } from "@/features/chat/lib/compare-ids";
 
 export const LINEAGE_PAGE_SIZE = 80;
 const REFRESH_DEBOUNCE_MS = 250;
@@ -277,7 +278,7 @@ const sortMessages = (messages: MessageRecord[]) =>
       (a, b) =>
         (a.sequence ?? 0) - (b.sequence ?? 0) ||
         a.timestamp - b.timestamp ||
-        a._id.localeCompare(b._id),
+        compareIds(a._id, b._id),
     );
 
 const readAll = (entry: Entry): Promise<void> => {
