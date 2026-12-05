@@ -558,17 +558,30 @@ export const EMAIL_SWEEP_INDEXES_MIGRATION = {
   ],
 };
 
+const LEGACY_RULE_ASK = { wake: "tell me at once", act: "do it at once", ignore: "leave it off the page" } as const;
+const LEGACY_RULE_LINE = new RegExp(`\\((?:${Object.values(LEGACY_RULE_ASK).join("|")}): .*\\)$`, "u");
+
+const legacyRuleLine = (words: string, kind: string, when: string): string =>
+  `- ${words} (${LEGACY_RULE_ASK[kind as keyof typeof LEGACY_RULE_ASK] ?? LEGACY_RULE_ASK.wake}: ${when || words})`;
+
 export const EMAIL_NOTE_MIGRATION = {
   id: "email.15-rules-into-note",
   statements: [
     `UPDATE email_state SET note = TRIM(note || CASE WHEN TRIM(note) = '' THEN '' ELSE char(10) END || (
        SELECT group_concat(line, char(10)) FROM (
-         SELECT '- ' || text || ' (' || CASE action WHEN 'ignore' THEN 'leave it off the page' WHEN 'act' THEN 'do it at once'
-           ELSE 'tell me at once' END || ': ' || match_text || ')' AS line
+         SELECT '- ' || text || ' (' || CASE action WHEN 'ignore' THEN '${LEGACY_RULE_ASK.ignore}' WHEN 'act' THEN '${LEGACY_RULE_ASK.act}'
+           ELSE '${LEGACY_RULE_ASK.wake}' END || ': ' || match_text || ')' AS line
            FROM email_rules ORDER BY created_at)))
      WHERE id = 1 AND EXISTS (SELECT 1 FROM email_rules)`,
     "DELETE FROM email_rules",
   ],
+};
+
+/** A Worker from before the note can still be serving during a rolling deploy or rollback and write rules rows. */
+const foldLegacyRules = (ctx: OwnerContext): void => {
+  if (!ctx.db.one<{ found: number }>("SELECT 1 AS found FROM email_rules LIMIT 1")) return;
+  ensureState(ctx);
+  for (const statement of EMAIL_NOTE_MIGRATION.statements) ctx.db.run(statement);
 };
 
 type StateRow = {
@@ -913,9 +926,14 @@ const noteText = (db: OwnerDbReader): string => {
   return note ? `The user's email note, in their words:\n${note}` : "The user's email note is empty.";
 };
 
-const setNote = (ctx: OwnerContext, raw: unknown): void => {
+const setNote = (ctx: OwnerContext, raw: unknown): string | null => {
+  if (raw !== null && typeof raw !== "string") return "The note must be text; nothing was saved.";
+  const note = cleanEmailText(raw ?? "", Number.MAX_SAFE_INTEGER);
+  const max = Math.max(EMAIL_PAGE_LIMITS.note, noteOf(ctx.db).length);
+  if (note.length > max) return `The note is ${note.length} characters; it holds ${max}. Nothing was saved: shorten it and write it again.`;
   ensureState(ctx);
-  ctx.db.run("UPDATE email_state SET note = ?, updated_at = ? WHERE id = 1", cleanEmailText(raw, EMAIL_PAGE_LIMITS.note), ctx.now);
+  ctx.db.run("UPDATE email_state SET note = ?, updated_at = ? WHERE id = 1", note, ctx.now);
+  return null;
 };
 
 const wroteTo = (db: OwnerDbReader, address: string): number =>
@@ -949,6 +967,7 @@ const gateOne = async (
   mail: GmailMail,
 ): Promise<GateOutcome> => {
   if (gateSwitchedOff(ctx)) return { state: "off" };
+  foldLegacyRules(ctx);
   const claimedAt = Date.now();
   ctx.db.run("DELETE FROM email_gate_holds WHERE lease_until <= ?", claimedAt - GATE_HOLD_KEEP_MS);
   if (
@@ -2215,18 +2234,19 @@ const legacyRules = (note: string) =>
 
 const legacyRulesAction = (ctx: OwnerContext, args: ToolArgs): string => {
   const op = text(args, "op", 16);
-  const lines = emailNoteLines(noteOf(ctx.db));
+  const lines = noteOf(ctx.db).split("\n").filter((line) => emailNoteLines(line).length > 0);
+  let problem: string | null = null;
   if (op === "add") {
     const words = text(args, "text", 500);
-    const when = text(args, "when", 400);
-    if (words) setNote(ctx, [...lines, when ? `${words} (${when})` : words].join("\n"));
+    if (words) problem = setNote(ctx, [...lines, legacyRuleLine(words, text(args, "kind", 16), text(args, "when", 400))].join("\n"));
   } else if (op === "remove") {
     const index = /^n(\d+)$/u.exec(text(args, "rule", 64))?.[1];
-    if (index !== undefined) setNote(ctx, lines.filter((_line, at) => at !== Number(index)).join("\n"));
+    if (index !== undefined) problem = setNote(ctx, lines.filter((_line, at) => at !== Number(index)).join("\n"));
   } else if (op === "note") {
-    setNote(ctx, args.note);
+    const given = typeof args.note === "string" ? args.note : "";
+    problem = setNote(ctx, [given, ...lines.filter((line) => LEGACY_RULE_LINE.test(line.trim()))].join("\n"));
   }
-  return noteText(ctx.db);
+  return problem ? `${problem}\n${noteText(ctx.db)}` : noteText(ctx.db);
 };
 
 type ToolArgs = Record<string, unknown>;
@@ -3117,10 +3137,14 @@ const updatePage = async (ctx: OwnerContext, fence: Fence, args: ToolArgs): Prom
   const items = Array.isArray(args.items) ? args.items.map((item) => (item && typeof item === "object" ? { ...item } : item)) : null;
   const remove = Array.isArray(args.remove) ? args.remove : null;
   const noted = "note" in args;
-  if (noted) setNote(ctx, args.note);
-  if (!items && !remove) return noted ? `Saved. ${noteText(ctx.db)}` : `${noteText(ctx.db)}\n\n${describeEmailPage(readPage(ctx.db, ctx.now), true)}`;
+  if (!items && !remove) {
+    if (!noted) return `${noteText(ctx.db)}\n\n${describeEmailPage(readPage(ctx.db, ctx.now), true)}`;
+    const problem = setNote(ctx, args.note);
+    return problem ? `${problem}\n${noteText(ctx.db)}` : `Saved. ${noteText(ctx.db)}`;
+  }
   const live = (await liveAccounts(ctx).catch(() => [] as LiveAccount[])).map((account) => account.email);
   hold(ctx, fence);
+  const noteProblem = noted ? setNote(ctx, args.note) : null;
   const current = readPage(ctx.db, ctx.now);
   const draftProblems = items ? reattachDrafts(ctx, current, items) : [];
   const { page, problems, newlyUrgent } = writeEmailPage(current, { ...(items ? { items } : {}), ...(remove ? { remove } : {}) }, ctx.now);
@@ -3155,6 +3179,7 @@ const updatePage = async (ctx: OwnerContext, fence: Fence, args: ToolArgs): Prom
     `Updated the Email page: ${needs} need${needs === 1 ? "s" : ""} the user.${pushLine(states)}`,
     ...draftProblems,
     ...problems,
+    ...(noteProblem ? [noteProblem] : []),
     ...(noted ? [noteText(ctx.db)] : []),
   ].join("\n");
 };
@@ -3162,6 +3187,7 @@ const updatePage = async (ctx: OwnerContext, fence: Fence, args: ToolArgs): Prom
 const emailTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: string }> => {
   const args = (raw && typeof raw === "object" ? raw : {}) as ToolArgs;
   const action = text(args, "action", 32);
+  foldLegacyRules(ctx);
   const snapshot = await ctx.host.snapshot();
   const zone = zoneOf(ctx, snapshot);
   if (action === "rules") return { text: legacyRulesAction(ctx, args) };

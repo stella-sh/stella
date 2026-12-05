@@ -449,7 +449,7 @@ function RowValue({ children }: { children: string }) {
   );
 }
 
-function EmailSettingsView({ state, locale, showBack, removingRule, turningOff, onBack, onRemoveRule, onTurnOff }: { state: EmailPageState; locale: string; showBack: boolean; removingRule: number | null; turningOff: boolean; onBack: () => void; onRemoveRule: (index: number) => Promise<unknown>; onTurnOff: () => Promise<unknown> }) {
+function EmailSettingsView({ state, locale, showBack, removingRule, turningOff, onBack, onRemoveRule, onTurnOff }: { state: EmailPageState; locale: string; showBack: boolean; removingRule: number | null; turningOff: boolean; onBack: () => void; onRemoveRule: (index: number, rule: string) => Promise<unknown>; onTurnOff: () => Promise<unknown> }) {
   const { t } = useI18n();
   const tk = useTokens();
   const [confirmOff, setConfirmOff] = useState(false);
@@ -485,7 +485,7 @@ function EmailSettingsView({ state, locale, showBack, removingRule, turningOff, 
         ) : null}
         <Footnote>{t("email.workspace.rules.hint")}</Footnote>
         {pendingRule ? (
-          <ConfirmDialog id="email-rule-remove-confirm" open={pendingRule.open} onOpenChange={(open) => setPendingRule((current) => (current ? { ...current, open } : null))} title={t("email.workspace.rules.removeConfirmTitle")} body={t("email.workspace.rules.removeConfirmBody", { rule: pendingRule.text })} confirmLabel={t("email.section.remove")} onConfirm={() => onRemoveRule(pendingRule.index)} />
+          <ConfirmDialog id="email-rule-remove-confirm" open={pendingRule.open} onOpenChange={(open) => setPendingRule((current) => (current ? { ...current, open } : null))} title={t("email.workspace.rules.removeConfirmTitle")} body={t("email.workspace.rules.removeConfirmBody", { rule: pendingRule.text })} confirmLabel={t("email.section.remove")} onConfirm={() => onRemoveRule(pendingRule.index, pendingRule.text)} />
         ) : null}
       </SettingsGroup>
 
@@ -906,11 +906,13 @@ export function EmailWorkspace({ state }: { state: EmailPageState }) {
 
   const noteRef = useRef(state.note);
   noteRef.current = state.note;
-  const handleRemoveRule = useCallback(async (index: number) => {
+  const handleRemoveRule = useCallback(async (index: number, rule: string) => {
+    const lines = emailNoteLines(noteRef.current ?? "");
+    const at = lines.indexOf(rule);
+    if (at < 0) return;
     setRemovingRule(index);
     try {
-      const note = emailNoteLines(noteRef.current ?? "").filter((_line, at) => at !== index).join("\n");
-      await backendClient.call("email.tool", { action: "page", note });
+      await backendClient.call("email.tool", { action: "page", note: lines.filter((_line, line) => line !== at).join("\n") });
     } finally {
       setRemovingRule(null);
     }

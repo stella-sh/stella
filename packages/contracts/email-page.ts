@@ -124,6 +124,7 @@ export const writeEmailPage = (
       problems.push(`Item ${id} needs a section (needs_you, handled or waiting), a title and a gist.`);
       continue;
     }
+    if (typeof item.action === "string" && /^(?:none|n\/a|no action(?: needed)?|nothing)\.?$/iu.test(item.action)) delete item.action;
     if (typeof item.action === "string" && item.action.length > EMAIL_PAGE_LIMITS.action) {
       problems.push(`Item ${id}'s action "${item.action}" is too long for its button: 2 to 4 words ("Send reply", "Pay it", "Confirm 7:30").`);
       delete item.action;
