@@ -77,7 +77,8 @@ export class DatabaseSync extends Database {
 type Store = unknown;
 type Frames = { storage: AsyncLocalStorage<Store>; value: Store }[];
 const jsSlot = (): { get(): Frames; set(frames: Frames): void } => { let frames: Frames = []; return { get: () => frames, set: (next) => { frames = next; } }; };
-const slot = (N.core.asyncContext as { get(): Frames; set(frames: Frames): void } | undefined) ?? jsSlot();
+const nativeSlot = N.core.asyncContext as { get(): Frames | undefined; set(frames: Frames): void } | undefined;
+const slot = nativeSlot ? { get: (): Frames => nativeSlot.get() ?? [], set: (frames: Frames) => nativeSlot.set(frames) } : jsSlot();
 export class AsyncLocalStorage<T> {
   getStore(): T | undefined { const frames = slot.get(); for (let i = frames.length - 1; i >= 0; i--) if (frames[i]!.storage === this) return frames[i]!.value as T; return undefined; }
   run<R>(store: T, fn: (...args: any[]) => R, ...args: unknown[]): R {
