@@ -1,8 +1,3 @@
-// Where the user last used Stella across their devices (`@stella/contracts/backend/presence`): one
-// row, moved by any device the user opens, foregrounds or uses Stella on. Coming back after being
-// away, to background work Stella held silently while they were gone, wakes Stella once with what
-// arrived; nothing here starts a turn while the user is away, and coming back to nothing held wakes
-// nothing.
 import {
   PRESENCE_AWAY_MS,
   PRESENCE_LABEL_MAX,
@@ -34,7 +29,6 @@ export const PRESENCE_MIGRATION = {
 
 export const PRESENCE_RETURN_JOB = "presence.returned";
 
-/** Every device of the account together: opening and using Stella says so at most every 2 minutes each. */
 const ACTIVE_RATE = { count: 240, windowMs: 60 * 60_000 };
 
 type ReturnPayload = { since: number; returnedAt: number; label: string };
@@ -46,11 +40,6 @@ export const readPresence = (db: OwnerDbReader): UserPresence | null => {
   return row ? { activeAt: row.active_at, surface: row.surface as UserPresence["surface"], label: row.label } : null;
 };
 
-/**
- * The user is here at `at` on this device. Back after being away, the first word of it (a device
- * opening, or a message sent from an app that doesn't say so itself) checks once for what was held
- * meanwhile; the row then says they're here, so a second device opening right after isn't a return.
- */
 const markActive = (ctx: Pick<OwnerContext, "db" | "jobs">, at: number, surface: UserPresence["surface"], label: string): void => {
   const before = readPresence(ctx.db);
   ctx.db.run(
@@ -84,11 +73,6 @@ const SURFACE_OF_SOURCE: Readonly<Record<string, UserPresence["surface"]>> = {
   placement: "desktop",
 };
 
-/**
- * A message the user sent is them using Stella, even from an app that doesn't say so itself (one from
- * before presence, or one whose ping hasn't landed yet): it moves the time like a ping, and keeps the
- * device's name when the surface is the one already on record.
- */
 export const noteUserTurn = (
   ctx: Pick<OwnerContext, "db" | "jobs">,
   event: { turnKind: string; lane: string; source?: string; hidden?: boolean; createdAt: number },
@@ -102,7 +86,6 @@ export const noteUserTurn = (
   markActive(ctx, event.createdAt, surface, label);
 };
 
-/** What reached Stella's conversation between `since` and `until` without the user there. */
 const arrivalsBetween = (db: OwnerDbReader, conversationId: string, since: number, until: number): Omit<AwayArrivals, "background" | "posted"> => {
   const byKind = db.all<{ kind: string; count: number }>(
     `SELECT kind, COUNT(*) AS count FROM agent_report_outbox
@@ -138,7 +121,6 @@ const returned = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const counts = arrivalsBetween(ctx.db, conversationId, payload.since, payload.returnedAt);
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable) return;
-  // Asked of the conversation itself: work kept on a computer reaches Stella without passing here.
   const turns = await ctx.host.conversationBackgroundTurns({
     conversationId,
     ownerGeneration: snapshot.ownerGeneration,

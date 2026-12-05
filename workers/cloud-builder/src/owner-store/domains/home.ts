@@ -612,7 +612,6 @@ const memorySync = (ctx: OwnerContext, expectedEpoch?: string) =>
     async () => assertSyncOpen(ctx.db, expectedEpoch).memory_epoch,
   );
 
-/** The account's memory files, or null while memory is off, being erased or unreadable (no upkeep then). */
 const upkeepMemoryFiles = async (ctx: OwnerContext): Promise<MemoryFileInfo[] | null> => {
   const state = readState(ctx.db);
   if (state.memory_state !== "open" || state.memory_enabled !== 1) return null;

@@ -69,7 +69,6 @@ const CREDIT_TAX_CODE = "txcd_10103000";
 const CREDIT_PRESET_CENTS = [500, 1_000, 2_500, 5_000];
 const STRIPE_RATE_LIMIT = { count: 10, windowMs: 60_000 };
 const COST_LEDGER_RETENTION_MS = 120 * 24 * 60 * 60 * 1000;
-/** Less than one small model request left counts as used up. */
 const MIN_MODEL_REQUEST_MICRO_CENTS = 2_000_000;
 
 export const BILLING_MIGRATION = {
@@ -183,7 +182,6 @@ export const BILLING_COST_CREDIT_MIGRATION = {
   ],
 };
 
-/** The device signing key a session grant was minted for, so the device's next mint replaces it. */
 export const BILLING_GRANT_HOLDER_MIGRATION = {
   id: "billing.5-grant-holder",
   statements: [
@@ -194,10 +192,6 @@ export const BILLING_GRANT_HOLDER_MIGRATION = {
 
 const SUBSCRIPTION_REFRESH_JOB = "billing.subscription-refresh";
 
-/**
- * Before every Stripe import took turns, an older read could land after a newer one and put a
- * subscription back on its previous plan; each account with a subscription reads it once more.
- */
 export const BILLING_SUBSCRIPTION_REFRESH_MIGRATION = {
   id: "billing.6-subscription-refresh",
   statements: [
@@ -211,12 +205,6 @@ export const BILLING_SUBSCRIPTION_REFRESH_MIGRATION = {
 
 const CHECKOUT_REPAIR_JOB = "billing.checkout-repair";
 
-/**
- * Every Checkout Session this Stella opens is recorded before the buyer sees it, so a missed or
- * unowned webhook can't strand a payment: the repair job reads each open one back from Stripe and
- * fulfills, syncs or closes it. A credit purchase also keeps its PaymentIntent and how much of it
- * refunds and disputes have taken back, so a reversal applies once.
- */
 export const BILLING_CHECKOUT_MIGRATION = {
   id: "billing.7-checkouts",
   statements: [
@@ -411,17 +399,9 @@ type UsageSnapshot = {
   >;
 };
 
-/**
- * Spend the included allowance has paid for, ever. Prepaid credit pays for the
- * rest of `total_used`, so it never counts against an included limit.
- */
 const includedLifetimeUsed = (row: AccountRow): number =>
   Math.max(0, row.total_used - Math.max(0, row.credit_consumed));
 
-/**
- * `withheld`: this computer's free allowance went to another account
- * (free-computer.ts), so Free's one-time window starts used up.
- */
 const usageSnapshot = (config: BillingConfig, row: AccountRow, now: number, withheld = false): UsageSnapshot => {
   const current = plan(row);
   const planConfig = config.plans[current];
@@ -483,11 +463,6 @@ const includedHeadroom = (snapshot: UsageSnapshot): number =>
     ),
   );
 
-/**
- * Paid plans past LIGHTER_MODEL_AT_USED_SHARE of a limit: new conversations use
- * the lighter model until every limit past it resets. Credit and unlimited
- * accounts never switch.
- */
 const lighterModelUntil = (
   current: BillingPlan,
   snapshot: UsageSnapshot,
@@ -590,15 +565,6 @@ const reservedGrants = (db: OwnerDbReader, now: number): number =>
     now,
   )?.reserved ?? 0;
 
-/**
- * A session gets a quarter of what's left (at least the plan's floor), capped
- * by the plan's chunk. `minimum` is what one of the device's requests needs
- * held at once (the gateway's `requiredMicroCents`): a long conversation's
- * input can exceed a quarter of a small remaining allowance, and the gateway
- * then refused it as "too many requests in flight" while the allowance could
- * cover it. The grant grows to fit that request, never past what is
- * available or the chunk.
- */
 const capabilityBudget = (access: BillingAccess, reserved: number, minimum = 0): number => {
   if (access.remainingMicroCents === null) return GATEWAY_BUDGET_UNLIMITED;
   const plan = limitsAudienceFor(access.audience);
@@ -622,7 +588,6 @@ export const recordBillingIdentity = (
 export const billingPaying = (ctx: { db: OwnerDbReader; now: number }): boolean =>
   isPaying(readAccount(ctx.db, ctx.now));
 
-/** What free-computer.ts needs to settle this account's free allowance with its computer. */
 export const freeComputerStanding = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): FreeComputerStanding => {
   const row = readAccount(ctx.db, ctx.now);
   return { eligible: !billingOff(ctx.env) && plan(row) === "free" && !isPaying(row) && row.usage_mode !== "unlimited" };
@@ -656,12 +621,6 @@ export const billingAccess = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now
     freeAllowanceWithheld(ctx.db),
   );
 
-/**
- * Access to Stella's models. What can't pay for one smallest model request
- * counts as used up: a session capability sized from it is refused by the
- * gateway's first reservation (budget_exhausted), so the desktop re-minted in
- * a loop and showed an unexplained error instead of the usage-limit notice.
- */
 const modelAccess = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): BillingAccess =>
   accessFor(
     billingConfig(ctx.env),
@@ -706,7 +665,6 @@ export const turnAllowance = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now
   };
 };
 
-/** A device's session grants that still reserve allowance they haven't spent. */
 export const openHolderGrants = (
   ctx: { db: OwnerDbReader; now: number },
   holder: string,
@@ -720,17 +678,8 @@ export const openHolderGrants = (
     )
     .map((row) => ({ jti: row.jti, budget: row.budget, expiresAt: row.expires_at }));
 
-/** A grant whose capability the gateway has closed: it keeps only what it spent and still holds. */
 export type ReplacedGrant = { jti: string; keepMicroCents: number };
 
-/**
- * Grants a session capability. A device's earlier capabilities that the
- * gateway has closed (`replaced`) stop reserving allowance they will never
- * spend. Without that, every re-mint by a device whose parallel requests had
- * outgrown its capability reserved a quarter of what was left on top of the
- * old grants, the capabilities shrank below one request, and accounts were
- * refused (budget_exhausted) with most of their allowance unspent.
- */
 export const reserveSessionGrant = (
   ctx: OwnerContext,
   input: {
@@ -838,20 +787,11 @@ const cancelledSpendReceipt = (id: string): string => `cancelled:${id}`;
 const spendCancelled = (ctx: OwnerContext, id: string): boolean =>
   Boolean(ctx.db.one("SELECT 1 AS seen FROM billing_receipts WHERE id = ?", cancelledSpendReceipt(id)));
 
-/** Releases a reservation for good: a reserve under its id that arrives later (a delayed or retried hold) is refused. */
 export const cancelSpend = (ctx: OwnerContext, id: string): void => {
   releaseSpend(ctx, id);
   claimReceipt(ctx, cancelledSpendReceipt(id), 0);
 };
 
-/**
- * Charges the account and returns the part of it paid from prepaid credit.
- * The included allowance pays first; what it can't cover comes from credit.
- * Only the included part advances the 5-hour, weekly and monthly meters:
- * credit-funded use must not eat into later included use (on Plus, $3 of
- * included use plus $4 of credit used to leave the weekly meter at $7).
- * `total_used` keeps the full charge for reporting.
- */
 const charge = (ctx: OwnerContext, costMicroCents: number): number => {
   const cost = Math.max(0, Math.floor(costMicroCents));
   const row = ensureAccount(ctx.db, ctx.now);
@@ -1024,7 +964,6 @@ export const settleSpend = (
   const amount = Math.max(0, Math.floor(input.chargeMicroCents));
   const fresh = claimReceipt(ctx, input.receiptId, amount);
   if (!fresh) {
-    // A retry resends what it sent first; a different amount under the same receipt is a meter fault, never billed.
     const first = ctx.db.one<{ charged: number }>("SELECT charged FROM billing_receipts WHERE id = ?", input.receiptId);
     if (first && first.charged !== amount) {
       console.error(
@@ -1049,7 +988,6 @@ export const settleSpend = (
   return { charged: fresh };
 };
 
-/** What a settled receipt charged, or null when nothing has settled under it yet. */
 export const receiptCharged = (ctx: OwnerContext, id: string): number | null =>
   ctx.db.one<{ charged: number }>("SELECT charged FROM billing_receipts WHERE id = ?", id)?.charged ?? null;
 
@@ -1136,7 +1074,6 @@ export const setAdminPlan = (
     usageMode?: "default" | "unlimited";
     resetUsage?: boolean;
     spendAllowance?: boolean;
-    /** Dev test accounts: 90% of the 5-hour limit used, past the lighter-model share. */
     nearLimit?: boolean;
     complimentary?: boolean;
   },
@@ -1178,8 +1115,6 @@ export const setAdminPlan = (
       : {}),
     updated_at: ctx.now,
   });
-  // A test account jumped to 90% would otherwise keep its earlier sessions'
-  // reservations and get a zero budget; release them as real use would have.
   if (input.nearLimit) ctx.db.run("UPDATE billing_grants SET settled = budget");
 };
 
@@ -1209,24 +1144,11 @@ export const grantAdminCredit = (
   return { granted: true };
 };
 
-/**
- * Live voice from 2026-10-07 until the hang-up fix never managed to hang up a
- * provider call (the attach used a wss:// URL, which a Worker's fetch()
- * refuses), so the reaper gave up after the reservation window and billed every
- * delivered call up to its five-minute cap as a separate `voice:<lease>:hangup`
- * receipt. Each such receipt's charge is exactly what was overcharged. This puts
- * it back the way it was taken, once per account: included use inside the
- * current month goes back to the meters it advanced, included use from a month
- * that has already reset comes back as credit (the only way left to return it),
- * and credit-funded use goes back to the credit balance. The ledger and daily
- * rollups stop counting those receipts as charges or attempts.
- */
 export const VOICE_HANGUP_REFUND_JOB = "billing.voiceHangupRefund";
 const VOICE_HANGUP_REFUND_RECEIPT = "refund:voice-hangup-overcharge";
 const VOICE_HANGUP_CREDIT_ID = "admin:voice-hangup-overcharge";
 const VOICE_HANGUP_ROWS = "category = 'voice' AND id LIKE 'voice:%:hangup' AND charged > 0";
 
-/** Who ended each attempt and why, and where it came from, plus a daily rollup of attempts by that. */
 export const BILLING_COST_OUTCOME_MIGRATION = {
   id: "billing.10-cost-outcome",
   statements: [
@@ -1251,7 +1173,6 @@ export const BILLING_COST_OUTCOME_MIGRATION = {
   ],
 };
 
-/** Categories whose attempts the outcome rollup counts: what a person starts and waits on. */
 const OUTCOME_CATEGORIES = new Set(["media", "tts", "dictation", "voice"]);
 
 const rollUpOutcome = (ctx: OwnerContext, entry: CostEntry, charged: number): void => {
@@ -1459,13 +1380,8 @@ const requireBilling = (env: Cloudflare.Env): void => {
 };
 
 const EMAIL_SHAPE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
-/** Filling in the email must never cost checkout its deadline: a slow Stripe call is given up quickly. */
 const CUSTOMER_EMAIL_TIMEOUT_MS = 4_000;
 
-/**
- * The owner's sign-in email from the account database; null for guests, for the self-hosted owner's
- * placeholder address, or when it isn't a usable address.
- */
 const accountEmail = async (ctx: OwnerContext): Promise<string | null> => {
   const row = await ctx.env.DB?.prepare('SELECT "email", "isAnonymous" FROM "user" WHERE "id" = ?')
     .bind(ctx.ownerId)
@@ -1475,11 +1391,6 @@ const accountEmail = async (ctx: OwnerContext): Promise<string | null> => {
   return email.toLowerCase().endsWith(SELFHOST_OWNER_EMAIL_DOMAIN) ? null : email;
 };
 
-/**
- * Gives the Stripe customer the account's email when it has none, so Checkout opens with it filled
- * in and receipts reach the right inbox. An email already on the customer is never replaced: the
- * person may have changed it in Stripe. Best effort: checkout goes on without it.
- */
 const fillCustomerEmail = async (ctx: OwnerContext, customer: string, known: "empty" | "unknown"): Promise<void> => {
   try {
     const { stripeRequest } = await loadStripe();
@@ -1548,8 +1459,6 @@ const liveStripeSubscription = async (
     (subscription) => subscription.status !== "complimentary" && ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status),
   );
   if (active.length > 1) {
-    // More than one live subscription can't be represented by one account; flag it for a person
-    // to resolve (refund or cancel the extra one) rather than silently tracking one of them.
     console.error(
       JSON.stringify({
         level: "error",
@@ -1590,7 +1499,6 @@ type StripeCheckoutSession = {
 
 /** Stripe allows 30 minutes to 24 hours; two hours bounds how long an open checkout can linger. */
 const CHECKOUT_LIFETIME_MS = 2 * 60 * 60 * 1000;
-/** A completed checkout the webhook hasn't posted by then is read back from Stripe. */
 const CHECKOUT_REPAIR_DELAY_MS = 15 * 60 * 1000;
 /**
  * Delayed payment methods can settle days after the session completes. A checkout still open
@@ -1647,7 +1555,6 @@ const fetchCheckoutSession = async (ctx: OwnerContext, id: string): Promise<Stri
   return await stripeRequest<StripeCheckoutSession>(ctx.env, "GET", `/checkout/sessions/${encodeURIComponent(id)}`);
 };
 
-/** Posts a paid credit checkout once, keyed by its Checkout Session. */
 const fulfillCredit = (ctx: OwnerContext, session: StripeCheckoutSession): void => {
   const metadata = session.metadata ?? {};
   const chosen = Number(metadata.amountCents);
@@ -1686,16 +1593,10 @@ const fulfillCredit = (ctx: OwnerContext, session: StripeCheckoutSession): void 
     updated_at: ctx.now,
   });
   resolveCheckout(ctx, session.id, "fulfilled");
-  // A refund or dispute Stripe reported before this purchase was posted applies now.
   reconcilePaymentAdjustments(ctx, session.id);
   scheduleCostExport(ctx);
 };
 
-/**
- * Applies what Stripe says about one of this owner's checkouts: a paid credit
- * purchase is posted, a completed subscription checkout imports the
- * subscription, an expired one is closed. Anything else stays open.
- */
 const settleCheckoutSession = async (ctx: OwnerContext, session: StripeCheckoutSession): Promise<void> => {
   const metadata = session.metadata ?? {};
   if (session.mode === "payment" && metadata.purpose === "usage_credit") {
@@ -1714,10 +1615,6 @@ const settleCheckoutSession = async (ctx: OwnerContext, session: StripeCheckoutS
   }
 };
 
-/**
- * A credit checkout Stripe calls complete but unpaid is waiting on a delayed payment; its
- * PaymentIntent says whether that payment failed for good. Paid ones are posted by the session.
- */
 const closeFailedCreditPayment = async (ctx: OwnerContext, session: StripeCheckoutSession): Promise<void> => {
   const metadata = session.metadata ?? {};
   if (session.mode !== "payment" || metadata.purpose !== "usage_credit") return;
@@ -1735,11 +1632,6 @@ const closeFailedCreditPayment = async (ctx: OwnerContext, session: StripeChecko
   }
 };
 
-/**
- * Reads every open checkout back from Stripe and settles it from Stripe's answer; a checkout is
- * never closed from its age alone. Reschedules itself while any is still open, less often once
- * all of them are past the horizon.
- */
 const repairCheckouts = (ctx: OwnerContext): Promise<void> =>
   inStripeOrder(ctx, async () => {
     const open = ctx.db.all<CheckoutRow>(
@@ -1770,12 +1662,6 @@ const repairCheckouts = (ctx: OwnerContext): Promise<void> =>
     }
   });
 
-/**
- * At most one subscription checkout is open per account. A second request for
- * the same plan gets the same checkout back; one for another plan expires the
- * open one first. Two devices could otherwise each open a checkout and both be
- * paid, leaving two subscriptions that one local subscription id can't track.
- */
 const reuseOpenSubscriptionCheckout = async (
   ctx: OwnerContext,
   wanted: string,
@@ -1804,7 +1690,6 @@ const reuseOpenSubscriptionCheckout = async (
     try {
       await stripeRequest(ctx.env, "POST", `/checkout/sessions/${encodeURIComponent(session.id)}/expire`);
     } catch (error) {
-      // It may have completed in the meantime: read it again and settle that instead.
       const again = await fetchCheckoutSession(ctx, session.id);
       if (again.status === "open") throw error;
       await settleCheckoutSession(ctx, again);
@@ -1839,7 +1724,6 @@ const checkout = async (
   refuseSecondSubscription(ensureAccount(ctx.db, ctx.now));
   try {
     const customer = await ensureCustomer(ctx);
-    // One checkout decision at a time per account, in the same order as Stripe imports.
     return await inStripeOrder(ctx, async () => {
       const live = await liveStripeSubscription(ctx, customer);
       if (live) {
@@ -1977,10 +1861,6 @@ const syncSubscription = (ctx: OwnerContext, subscription: StripeSubscription): 
   }
   const paid = mismatch ? null : mapped;
   const live = subscription.status !== "complimentary" && ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status);
-  // A live subscription on a price this Stella can't map (a legacy, archived or
-  // misconfigured price) is quarantined, not demoted: an account already on a
-  // paid plan from this same subscription keeps it until someone resolves the
-  // price. Only a subscription that never mapped stays on Free, and it is logged.
   const quarantined = live && !paid;
   const keepsPlan =
     quarantined && row.stripe_subscription_id === subscription.id && plan(row) !== "free" ? plan(row) : null;
@@ -2013,10 +1893,6 @@ const syncSubscription = (ctx: OwnerContext, subscription: StripeSubscription): 
     typeof subscription.default_payment_method === "object" && subscription.default_payment_method
       ? subscription.default_payment_method.card
       : undefined;
-  // Meters start over only when a Free account starts paying. A change between
-  // tiers (or back to Free) keeps the use already incurred in the current
-  // windows, measured against the new plan's limits; the monthly window still
-  // restarts on its own when Stripe starts a new billing period.
   const startsPaying = plan(row) === "free" && nextPlan !== "free";
   updateAccount(ctx.db, {
     plan: nextPlan,
@@ -2052,11 +1928,6 @@ const subscriptionIdOf = (object: Record<string, unknown>): string | null => {
 
 const stripeOrder = new Map<string, Promise<unknown>>();
 
-/**
- * Every import of a Stripe subscription into the account runs here, one at a time per account,
- * from before its read of Stripe until its write. A Stripe read dates only the moment it was
- * sampled, so two imports that overlap could otherwise write an older plan over a newer one.
- */
 const inStripeOrder = <T>(ctx: OwnerContext, work: () => Promise<T>): Promise<T> => {
   const previous = stripeOrder.get(ctx.ownerId) ?? Promise.resolve();
   const run = previous.catch(() => undefined).then(work);
@@ -2102,23 +1973,15 @@ type DisputeState = "open" | "won" | "lost";
 type PaymentAdjustmentRow = {
   payment_intent: string;
   checkout_session_id: string;
-  /** The charge in cents; refunds and disputes take back that share of the purchase. */
   charge_amount: number | null;
   /** Stripe's cumulative `amount_refunded`, in cents; only ever grows. */
   refunded: number;
   dispute_id: string | null;
   dispute_amount: number | null;
-  /** What Stripe last said about the dispute; once won or lost it never changes back. */
   dispute_state: DisputeState | null;
-  /** How much of the dispute the purchase reflects: nothing yet, held, or closed as won or lost. */
   dispute_applied: "held" | DisputeState | null;
 };
 
-/**
- * The credit checkout a payment paid for, and its posted purchase if there is one yet: by its
- * PaymentIntent, else via the Checkout Session Stripe has for it. A payment that isn't one of
- * this owner's credit checkouts (a subscription invoice) is null.
- */
 const creditPaymentFor = async (
   ctx: OwnerContext,
   paymentIntent: string | null,
@@ -2164,7 +2027,6 @@ const creditPaymentFor = async (
   return { sessionId, purchase: purchase ? { ...purchase, payment_intent: paymentIntent } : null };
 };
 
-/** The payment's adjustment row, created on first sight; a hold placed before it existed is carried over. */
 const ensurePaymentAdjustment = (
   ctx: OwnerContext,
   paymentIntent: string,
@@ -2185,11 +2047,6 @@ const ensurePaymentAdjustment = (
   )!;
 };
 
-/**
- * Takes credit back from the balance, never below zero. What was already spent
- * can't be taken back here; it is recorded on the purchase and logged for a
- * person to settle, never turned into a debt that blocks the account.
- */
 const takeBackCredit = (
   ctx: OwnerContext,
   purchase: CreditPurchaseRow,
@@ -2229,18 +2086,11 @@ const reduceCreditPurchased = (ctx: OwnerContext, amount: number): void => {
 const readPurchase = (ctx: OwnerContext, sessionId: string): CreditPurchaseRow | null =>
   ctx.db.one<CreditPurchaseRow>("SELECT * FROM billing_credit_purchases WHERE checkout_session_id = ?", sessionId);
 
-/** The part of a purchase that `cents` of its charge paid for; all of it when the charge is unknown. */
 const shareOf = (purchase: CreditPurchaseRow, cents: number | null, chargeAmount: number | null): number =>
   chargeAmount && chargeAmount > 0 && cents !== null && cents > 0
     ? Math.min(purchase.amount, Math.floor((purchase.amount * Math.min(cents, chargeAmount)) / chargeAmount))
     : purchase.amount;
 
-/**
- * Brings a posted purchase in line with everything Stripe has said about its payment. Each
- * step applies once however often this runs, in whatever order the events came: a refund
- * reverses its share once, an open dispute holds its share once, and a closed dispute
- * returns or reverses the hold (or, closed before it was ever held, reverses a lost share).
- */
 const reconcilePaymentAdjustments = (ctx: OwnerContext, sessionId: string): void => {
   const adjustment = ctx.db.one<PaymentAdjustmentRow>(
     "SELECT * FROM billing_payment_adjustments WHERE checkout_session_id = ?",
@@ -2298,7 +2148,6 @@ const reconcilePaymentAdjustments = (ctx: OwnerContext, sessionId: string): void
     }
     scheduleCostExport(ctx);
   } else if (state === "lost") {
-    // Closed as lost before any hold was placed: reverse the disputed share directly.
     const lost = Math.max(0, Math.min(share, purchase.amount - purchase.reversed));
     if (lost > 0) {
       ctx.db.run(
@@ -2318,7 +2167,6 @@ const reconcilePaymentAdjustments = (ctx: OwnerContext, sessionId: string): void
   );
 };
 
-/** Records a charge's cumulative refund on its credit payment and applies it if the purchase is posted. */
 const recordRefund = async (ctx: OwnerContext, charge: Record<string, unknown>): Promise<void> => {
   const paymentIntent = idOf(charge.payment_intent);
   const paid = Number(charge.amount);
@@ -2368,7 +2216,6 @@ const recordDispute = async (
   const adjustment = ensurePaymentAdjustment(ctx, paymentIntent, payment);
   const disputeId = typeof dispute.id === "string" ? dispute.id : null;
   if (adjustment.dispute_id && disputeId && adjustment.dispute_id !== disputeId) {
-    // A charge has at most one dispute; another id is logged rather than mixed into this one.
     console.error(
       JSON.stringify({
         level: "error",
@@ -2425,7 +2272,6 @@ const applyStripeEventInOrder = async (ctx: OwnerContext, event: StripeEvent): P
       break;
     }
     case "checkout.session.async_payment_failed":
-      // Stripe's final word on a delayed payment: the checkout took no money.
       resolveCheckout(ctx, String(object.id), "expired");
       break;
     case "charge.refunded":

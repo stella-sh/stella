@@ -61,8 +61,6 @@ const LOOKUP_URL_SECONDS = 60 * 60;
 const MAX_REQUEST_BYTES = 24 * 1024 * 1024;
 const MAX_WEBHOOK_RESULT_CHARS = 256 * 1024;
 const DEFAULT_LIST_LIMIT = 50;
-// Saving a finished job's output to R2 gets this many tries (each poll-job
-// retry is one) before the job fails as Stella's own fault: nothing charged.
 const OUTPUT_STORE_ATTEMPTS = 6;
 const OUTPUT_STORE_FAILED = "output_store_failed";
 const ARTIFACT_MISSING = "artifact_missing";
@@ -333,7 +331,6 @@ const withoutInlineSources = (value: unknown, depth = 0): unknown => {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutInlineSources(entry, depth + 1)]));
 };
 
-/** A failure to save an output; `definitive` ones won't succeed on a retry. */
 class OutputStoreError extends Error {
   constructor(
     message: string,
@@ -343,7 +340,6 @@ class OutputStoreError extends Error {
   }
 }
 
-/** A provider result copied into Stella's storage: the output to keep and the files saved for it. */
 type StoredOutputs = { output: unknown; saved: SavedMediaFile[] };
 
 const storeOutputs = async (
@@ -411,11 +407,9 @@ const storeOutputs = async (
   };
   const copyable = (url: unknown): url is string =>
     typeof url === "string" && (/^https?:\/\//i.test(url) || isDataUri(url));
-  // The model's primary outputs are copied first, so extras can't crowd them out of the file cap.
   for (const file of primaryOutputFiles(kind, payload)) {
     if (copyable(file.url) && !copies.has(file.url) && copies.size < MAX_OUTPUT_FILES) {
       const copied = copy(file.url, file.content_type);
-      // Awaited by the walk below; this only keeps an early failure from going unhandled.
       copied.catch(() => undefined);
       copies.set(file.url, copied);
     }
@@ -456,7 +450,6 @@ const clearJobs = (ctx: OwnerContext, jobId: string): void => {
   ctx.jobs.cancel(expireJobId(jobId));
 };
 
-/** Terminalizes a live job; false when it was already terminal (nothing changed). */
 const failJob = (ctx: OwnerContext, jobId: string, error: MediaJobError): boolean => {
   const current = getRow(ctx.db, jobId);
   if (!current || TERMINAL.has(current.status)) return false;
@@ -494,7 +487,6 @@ const jobCost = (row: JobRow, payload: unknown): number | null => {
 const estimatedCost = (row: JobRow): number =>
   jobCost(row, undefined) ?? Math.round(row.reserved_micro_cents / RESERVE_MARGIN);
 
-/** Stella failed to save a result the provider delivered: the provider cost is ours, not the customer's. */
 const outputStoreFailed = (row: Pick<JobRow, "error_json">): boolean =>
   parseJson<MediaJobError>(row.error_json)?.code === OUTPUT_STORE_FAILED;
 
@@ -505,7 +497,6 @@ const lateOutcome = (row: JobRow): CostOutcome =>
       ? "expired"
       : "failed";
 
-/** Who ended a media job and why, from its outcome and the error it recorded. */
 const mediaEnding = (row: Pick<JobRow, "error_json">, outcome: CostOutcome, reachedProvider: boolean): CostEnding => {
   if (outcome === "succeeded") return { endedBy: "provider", reason: "completed" };
   if (outcome === "cancelled") return { endedBy: "user", reason: "cancelled" };
@@ -526,7 +517,6 @@ const settleJob = (
     chargeMicroCents: number;
     outcome: CostOutcome;
     reachedProvider: boolean;
-    /** What the provider billed Stella, when it differs from the customer charge. */
     providerCostMicroCents?: number;
   },
 ): void => {
@@ -542,8 +532,6 @@ const settleJob = (
       chargeMicroCents: charge,
       reservationId: spendId(jobId),
       release: true,
-      // Every job leaves a usage record, including one refused or lost before it reached the provider (at zero
-      // cost), so failure counts have both their numerator and their denominator.
       cost: {
         id: spendId(jobId),
         category: "media",
@@ -586,14 +574,6 @@ const KIND_NOUN: Record<MediaModelKind, string> = {
   "3d": "a 3D model",
 };
 
-/**
- * A provider finished: save its outputs, then commit the saved outputs, the
- * succeeded state and the customer's settlement in one synchronous step. The
- * customer pays only when what was saved is what the model makes (a non-empty
- * file of its kind, or a transcript). A result without one fails the job, and a
- * save that keeps failing ends it failed too; neither is charged to the
- * customer (the provider's cost is still recorded).
- */
 const completeJob = async (ctx: OwnerContext, row: JobRow, payload: unknown): Promise<unknown> => {
   const before = getRow(ctx.db, row.job_id);
   if (!before) return undefined;
@@ -614,16 +594,12 @@ const completeJob = async (ctx: OwnerContext, row: JobRow, payload: unknown): Pr
     return undefined;
   }
   const delivered = deliveredArtifact(kind, stored.saved, payload);
-  // No await from here to the settlement: the saved output, the terminal row
-  // and the charge are one durable step.
   const current = getRow(ctx.db, row.job_id);
   if (!current) {
     await deleteJobObjects(ctx, row.job_id).catch(() => undefined);
     return undefined;
   }
   if (TERMINAL.has(current.status)) {
-    // Canceled or expired while saving: settle as a late result and drop the
-    // outputs nobody will reference.
     settleJob(ctx, row.job_id, lateSettlement(current, cost ?? 0, delivered));
     await deleteJobObjects(ctx, row.job_id).catch((error) =>
       log("media_output_cleanup_failed", { jobId: row.job_id, message: String(error) }),
@@ -660,10 +636,6 @@ const completeJob = async (ctx: OwnerContext, row: JobRow, payload: unknown): Pr
   return stored.output;
 };
 
-/**
- * Settlement for a provider result that arrived after the job was already
- * terminal. A result without an output of the model's kind is never charged.
- */
 const lateSettlement = (
   row: JobRow,
   providerCost: number,
@@ -675,11 +647,6 @@ const lateSettlement = (
   providerCostMicroCents: providerCost,
 });
 
-/**
- * Keeps the failure on the live row (so expiry knows Stella, not the provider,
- * failed) and lets the job runner retry; a definitive failure, or the last
- * try, fails the job with no customer charge and removes partial outputs.
- */
 const recordStoreFailure = async (
   ctx: OwnerContext,
   jobId: string,
@@ -955,8 +922,6 @@ const runPoll = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     if (inFlight.has(row.job_id)) {
       later();
     } else if ((row.status === "running" || row.status === "submitting") && provider.idempotentSubmit) {
-      // The submit's answer was lost, or the worker stopped mid-submit: sending it again under the
-      // job's id returns the same request (or makes it now), never a second one.
       await recoverSubmit(ctx, provider, row);
       later();
     } else if (row.status === "submitting") {
@@ -971,8 +936,6 @@ const runPoll = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const apiKey = providerKey(ctx.env, provider);
   if (!apiKey) return;
   const outcome = await provider.poll(apiKey, row.model, row.provider_request_id);
-  // The row read before the provider call may be stale: a cancel, an error
-  // webhook or expiry can have ended the job meanwhile. Decide from the row now.
   const current = getRow(ctx.db, row.job_id);
   if (!current || TERMINAL.has(current.status)) {
     if (current && outcome.state === "succeeded") await completeJob(ctx, current, outcome.payload);
@@ -1001,8 +964,6 @@ const runExpire = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const row = getRow(ctx.db, jobId);
   if (!row || TERMINAL.has(row.status)) return;
   if (outputStoreFailed(row)) {
-    // The provider finished; Stella could not save its output in time. That
-    // failure, not a timeout, is what ends the job, and it is not charged.
     failJob(ctx, jobId, parseJson<MediaJobError>(row.error_json)!);
     settleJob(ctx, jobId, {
       chargeMicroCents: 0,
@@ -1071,7 +1032,6 @@ const runSettle = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   } else if (polled?.state === "failed") {
     settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome, reachedProvider: true });
   } else if (check + 1 >= SETTLE_MAX_CHECKS) {
-    // Never learned whether it produced anything: the customer owes nothing, Stella keeps the provider's likely cost.
     settleJob(ctx, row.job_id, {
       chargeMicroCents: 0,
       outcome,
@@ -1173,7 +1133,6 @@ const falWebhook = (ctx: OwnerContext, raw: unknown): { received: true; discarde
   return { received: true };
 };
 
-/** BlueMetal's signed event for a finished song: `{type, data: generation}`. */
 const bluemetalWebhook = (ctx: OwnerContext, raw: unknown): { received: true; discarded?: string } => {
   const { jobId, token, body } = webhookArgs(raw);
   const row = getRow(ctx.db, jobId);
@@ -1240,7 +1199,6 @@ const deleteJob = async (
   if (!row) return { deleted: false, kind: "media_job", id: jobId };
   await cancelJob(ctx, { jobId });
   clearJobs(ctx, jobId);
-  // A job deleted before it finished delivers nothing, so the customer owes nothing for it.
   settleJob(ctx, jobId, {
     chargeMicroCents: 0,
     outcome: "cancelled",
@@ -1289,8 +1247,6 @@ export const mediaDomain = {
       parse: lookupArgs,
       handler: cancelJob,
     },
-    // A finished job with links signed now: `media.job` keeps the week-long links made when it
-    // finished, so playing an older song (the Music app's library) asks for fresh ones.
     "media.links": {
       scope: "owner",
       parse: object({ jobId: string({ min: 1, max: 100 }) }),

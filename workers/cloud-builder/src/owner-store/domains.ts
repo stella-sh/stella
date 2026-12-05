@@ -93,11 +93,6 @@ export const ownerDomains: OwnerDomain[] = [
 
 type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
 
-/**
- * Row keys (for keyed live-view deltas) and cold-wake table dependencies for views whose domains
- * live outside this package's exclusive files. `trackingReader` still records actual tables read
- * at runtime and replaces these static sets once a view evaluates in this isolate.
- */
 const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
   "account.resetStatus": { tables: ["owner_state"] },
   "appSource.fork": { tables: ["app_source_fork", "app_source_fork_push", "web_renderer"] },

@@ -294,7 +294,6 @@ const readFile = (db: OwnerDb, args: Omit<ClaudeSessionAppendArgs, "data">): Fil
     args.path,
   );
   if (!file) return null;
-  // One indexed PK tail read replaces three identical correlated subqueries per file.
   const tail = db.one<{ offset: number; length: number; chain: string; chunk_index: number }>(
     `SELECT offset, length, chain, chunk_index FROM claude_session_chunks
       WHERE thread_id = ? AND session_id = ? AND path = ? AND generation = ?
@@ -622,7 +621,6 @@ const latestSession = (
     session.thread_id,
     session.session_id,
   );
-  // Fetch all chunks for this session in one PK-prefix scan instead of 3 correlated subqueries + N per-file queries.
   const chunksByFileGen = new Map<string, Array<{ index: number; offset: number; length: number; sha256: string; chain: string }>>();
   if (files.length > 0) {
     for (const chunk of ctx.db.all<{

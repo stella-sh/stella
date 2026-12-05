@@ -18,20 +18,16 @@ import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 const UPSTREAM_REPO = "upstream";
 const TOKEN_TTL_SECONDS = 60 * 60;
 const TOKEN_MIN_REMAINING_MS = 10 * 60_000;
-// Cap cached fork token reuse to 5 minutes so revoked tokens or out-of-band deleted forks recover quickly,
-// while single-flight coalescing still absorbs bursts from multiple devices on the same account.
 const FORK_TOKEN_CACHE_TTL_MS = 5 * 60_000;
 const FORK_RETRY_MS = 2_000;
 // Artifacts takes minutes to make a fork (2-4 seen in prod), so asking again every couple of seconds only adds load.
 const FORK_PREPARING_RETRY_MS = 15_000;
 const PREP_KEEP = 16;
 const PREP_KEEP_MS = 14 * 24 * 60 * 60_000;
-// Far more than one account's live requests in a day; the cap only bounds what a misbehaving device can add.
 const REQUESTS_KEEP = 32;
 const PRUNE_INTERVAL_MS = 60 * 60_000;
 const RENDERER_UPLOAD_PIN_MS = 5 * 60_000;
 
-// Per-OwnerGate DO in-memory cache keys (never shared across owners; cleared on purge except MEM_PURGE_GEN).
 const MEM_PURGE_GEN = "appSource:purgeGen";
 const MEM_FORK = "appSource:fork";
 const MEM_FORK_TOKEN = "appSource:forkToken";
@@ -103,8 +99,6 @@ export const APP_SOURCE_UPDATE_MIGRATION = {
   ],
 };
 
-// One account is one Stella on every computer: an Update applies to all of them (no per-computer targets), and
-// whether new versions go in by themselves is the account's choice, not each computer's.
 export const APP_SOURCE_ACCOUNT_WIDE_MIGRATION = {
   id: "app-source.5-account-wide",
   statements: [
@@ -117,9 +111,6 @@ export const APP_SOURCE_ACCOUNT_WIDE_MIGRATION = {
   ],
 };
 
-// Preparing a version (merge claim and result) and delivering an Update are separate: one row per version for each,
-// so a claim or result for one release, or a later request for another, can't wipe a request an offline computer has
-// yet to see.
 export const APP_SOURCE_UPDATE_DELIVERY_MIGRATION = {
   id: "app-source.6-update-delivery",
   statements: [
@@ -249,8 +240,6 @@ const activeRendererUploads = (db: OwnerDbReader, now: number): Map<string, numb
   return uploads;
 };
 
-// The owner's fork row, making the fork first when there is none (`fresh`: made by this call).
-// Fenced against concurrent owner reset/purge via `MEM_PURGE_GEN`.
 const ensureFork = async (ctx: OwnerContext, gen: number): Promise<{ row: ForkRow; fresh: boolean }> => {
   assertNotPurged(ctx.db, gen);
   const existing = readFork(ctx.db);
@@ -292,8 +281,6 @@ const ensureFork = async (ctx: OwnerContext, gen: number): Promise<{ row: ForkRo
       fork = { name: info.name, remote: info.remote, default_branch: info.defaultBranch };
     }
     if (purgeGen(ctx.db) !== gen) {
-      // A purge started while the fork was being created; clean up any newly created fork and abort
-      // without touching SQLite or cache.
       if (createdNewFork) {
         await artifacts.delete(name).catch(() => {});
       }
@@ -368,9 +355,6 @@ const upstreamRemote = async (ctx: OwnerContext, forceRefresh = false): Promise<
   }
 };
 
-// A write token for the owner's fork, or null when its repo is gone (deleted by a cleanup, or out of band). With
-// `dropMissing` the row goes too, so the next device that needs a fork makes a fresh one instead of every call
-// failing NOT_FOUND. Cached per owner DO for at most FORK_TOKEN_CACHE_TTL_MS, single-flighted, and fenced by `gen`.
 const forkToken = async (
   ctx: OwnerContext,
   fork: ForkRow,
@@ -484,8 +468,6 @@ const forkRemote = async (
 const limitAccess = (ctx: OwnerContext) =>
   enforceOwnerRateLimit(ctx.db, ctx.now, "appSource.access", { count: 60, windowMs: 60_000 }, "Too many source requests. Please wait a moment.");
 
-// Makes the owner's fork when there is none: a device calls this only when it has changes of its own to push (and
-// desktops from before appSource.remotes call it on every update check, so they keep getting the fork they expect).
 const access = async (ctx: OwnerContext): Promise<AppSourceCalls["appSource.access"]["result"]> => {
   limitAccess(ctx);
   const gen = purgeGen(ctx.db);
@@ -495,8 +477,6 @@ const access = async (ctx: OwnerContext): Promise<AppSourceCalls["appSource.acce
   return { fork, upstream };
 };
 
-// What a device reads: published Stella, and the owner's fork only if one exists. Most owners never change Stella,
-// and every fork is billed as a full copy of the source, so reading never makes one.
 const remotes = async (ctx: OwnerContext): Promise<AppSourceCalls["appSource.remotes"]["result"]> => {
   limitAccess(ctx);
   const gen = purgeGen(ctx.db);
@@ -551,8 +531,6 @@ const recordWebRenderer = (
     throw new RpcError("CONFLICT", "You have no copy of Stella's source yet.");
   }
   const row = readWebRendererRow(ctx.db);
-  // If the caller skipped uploading assets because an earlier snapshot showed `treeSha` as current
-  // or previous, verify inside the DO that it is still referenced before activating it.
   if (requireReferenced && row?.tree_sha !== treeSha && row?.previous_tree_sha !== treeSha) {
     return { retired: null, retiredAt: ctx.now, reuploadRequired: true };
   }
@@ -686,7 +664,6 @@ const updateView = (db: OwnerDbReader, now: number) => {
   for (const request of requests) {
     if (!preparedVersions.has(request.version)) updates.push(updateOf(request.version, null, request));
   }
-  // Desktops from before per-version preparation read one row: the most recently touched version, as it was.
   const latest = updates.reduce<AppSourceUpdate | null>(
     (best, update) => (!best || update.updatedAt >= best.updatedAt ? update : best),
     null,
@@ -727,10 +704,6 @@ const claimUpdate = (ctx: OwnerContext, args: AppSourceCalls["appSource.claimUpd
   const existing = readPrepRow(ctx.db, args.version);
   const stale = existing ? ctx.now - (existing.preparer_at ?? 0) >= UPDATE_PREPARER_STALE_MS : true;
   const held = existing !== null && existing.preparer_device_id !== null && existing.preparer_device_id !== args.deviceId && !stale;
-  // A claim whose computer went quiet passes on, even after its model merge
-  // gave up (its merge task never came back), so the next computer's task is
-  // still the only one. What the model left unresolved is kept only for the
-  // same starting point.
   let row = existing;
   if (!existing || (existing.result_sha === null && !held && (existing.unresolved === null || stale))) {
     const nextUnresolved = existing && existing.preparer_base === args.base ? existing.unresolved : null;
@@ -771,8 +744,6 @@ const updatePrepared = (ctx: OwnerContext, args: AppSourceCalls["appSource.updat
   const existing = readPrepRow(ctx.db, args.version);
   let row = existing;
   if (args.result) {
-    // The one result is the claim holder's (or anyone's while no claim is live), so a computer whose claim passed on
-    // can't record over, or publish against, the merge of the computer that took it. Recording it again is harmless.
     const open =
       !existing ||
       existing.preparer_device_id === null ||
@@ -815,12 +786,8 @@ const updatePrepared = (ctx: OwnerContext, args: AppSourceCalls["appSource.updat
       };
     }
   } else if (existing !== null && existing.result_sha === null && existing.preparer_device_id === args.deviceId) {
-    // Its model merge gave up, so nobody is merging any more: the claim passes on at once, as a quiet computer's does,
-    // and the next computer to start a merge task takes it (keeping what was unresolved, at the same starting point)
-    // instead of waiting on this one, which may itself be waiting on that computer's update.
     const unresolvedJson = JSON.stringify(args.unresolved ?? []);
     ctx.db.run(
-      // preparer_at 0: no live claim (as a missing one reads), however the computers' clocks differ.
       "UPDATE app_source_update_prep SET unresolved = ?, preparer_at = 0, updated_at = ? WHERE version = ?",
       unresolvedJson,
       ctx.now,
@@ -839,7 +806,6 @@ const updatePrepared = (ctx: OwnerContext, args: AppSourceCalls["appSource.updat
 
 const applyUpdate = (ctx: OwnerContext, args: AppSourceCalls["appSource.applyUpdate"]["args"]) => {
   limitUpdates(ctx, "appSource.applyUpdate");
-  // Strictly increasing per version, so pressing it again is a new delivery every computer acts on once.
   const last = ctx.db.one<{ requested_at: number }>(
     "SELECT requested_at FROM app_source_update_request WHERE version = ?",
     args.version,
@@ -864,7 +830,6 @@ const applyUpdate = (ctx: OwnerContext, args: AppSourceCalls["appSource.applyUpd
   return { update: updateOf(args.version, readPrepRow(ctx.db, args.version), request) };
 };
 
-// Direct SQLite read for `appSource.update` live view so trackingReader always records table deps.
 const readAutoUpdate = (db: OwnerDbReader): boolean | null => {
   const row = db.one<{ auto_update: number }>("SELECT auto_update FROM app_source_settings WHERE id = 1");
   return row ? row.auto_update !== 0 : null;
@@ -931,11 +896,8 @@ export const appSourceDomain = {
     "appSource.recordWebRenderer": recordWebRenderer,
   },
   purge: async (ctx: OwnerContext) => {
-    // Fence any in-flight async app-source operations immediately before any await so they cannot
-    // re-insert fork rows, repopulate cached credentials, or return pre-purge tokens after reset.
     const nextGen = purgeGen(ctx.db) + 1;
     ctx.db.memory?.set(MEM_PURGE_GEN, nextGen);
-    // The fork's name follows from the owner, so a fork whose row never landed is found (and deleted) too.
     const existingFork = forkNameOf(ctx.db);
     clearOwnerMemory(ctx.db);
     const fork = existingFork ?? (await forkName(ctx.ownerId));
@@ -999,7 +961,6 @@ export const appSourceDomain = {
     },
     "appSource.applyUpdate": {
       scope: "owner",
-      // Desktops from before one-account-one-Stella still send the computers they chose: every computer takes it.
       parse: (args: unknown): AppSourceCalls["appSource.applyUpdate"]["args"] => {
         const { targets: _anyComputers, ...rest } = applyUpdateArgs(args);
         return rest;

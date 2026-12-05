@@ -1,5 +1,3 @@
-// Built-in memory upkeep: after enough memory changed (wherever it was written: a computer's sync or the cloud),
-// and no sooner than once a day, Stella tidies the account's memory in one quiet task on the user's own plan.
 import {
   BACKGROUND_UPKEEP_PREFERENCE_KEY,
   backgroundUpkeepChoiceOf,
@@ -22,16 +20,11 @@ import { accountBackgroundUpkeep, backgroundUpkeepTurnedOnHooks } from "./prefer
 
 export const MEMORY_UPKEEP_JOB = "home.memoryUpkeep";
 const JOB_ID = "home.memoryUpkeep";
-/** Activity is looked at this long after it starts, so a burst of writes is one look. */
 const CHECK_DELAY_MS = 10 * 60_000;
-/** Bytes of memory that changed since the last tidy before the next one: roughly 40 lines. */
 export const MEMORY_UPKEEP_CHANGED_BYTES = 6_000;
 export const MEMORY_UPKEEP_COOLDOWN_MS = 24 * 60 * 60_000;
-/** A tidy on a computer is presumed finished this long after its agent started there. */
 const REBASELINE_AFTER_MS = 2 * 60 * 60_000;
-/** How long a started tidy may run before it is presumed lost and its trigger counts again. */
 const PENDING_TIMEOUT_MS = 6 * 60 * 60_000;
-/** A tidy that could not start is tried again this much later, even with no new memory activity. */
 const START_RETRY_MS = 60 * 60_000;
 const UPKEEP_JOB_PREFIX = "upkeep-memory-";
 
@@ -48,10 +41,6 @@ export const MEMORY_UPKEEP_MIGRATION: Migration = {
   ],
 };
 
-/**
- * The tidy in flight: its idempotency key, the agent thread it runs in (cloud), and when it is presumed lost.
- * The baseline moves only when that exact tidy reports success.
- */
 export const MEMORY_UPKEEP_PENDING_MIGRATION: Migration = {
   id: "home.4-memory-upkeep-pending",
   statements: [
@@ -110,7 +99,6 @@ const writeRow = (ctx: { db: OwnerDb }, row: UpkeepRow): void => {
 
 const NOT_PENDING = { pending_job: null, pending_thread_id: null, pending_until: null } as const;
 
-/** Queues the check from inside a transaction that has only the database (an agent change hook). */
 const queueCheck = (db: OwnerDb, at: number): void => {
   db.run(
     `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts) VALUES (?, ?, ?, '{}', 0)
@@ -121,12 +109,6 @@ const queueCheck = (db: OwnerDb, at: number): void => {
   );
 };
 
-/**
- * The outcome of a tidy, reported by its own key. `tidied`: its agent finished, so the baseline is retaken from the
- * tidied files at once. `started`: a computer took the run and started its agent, whose end the account doesn't see,
- * so the baseline is retaken once the tidy has had time to finish. `failed`: the baseline stays, so the changes that
- * triggered it still count.
- */
 const settleUpkeep = (db: OwnerDb, now: number, outcome: "tidied" | "started" | "failed"): void => {
   const row = readRow({ db });
   const rebaselineAt =
@@ -146,7 +128,6 @@ const settleUpkeep = (db: OwnerDb, now: number, outcome: "tidied" | "started" | 
 export const isMemoryUpkeepJob = (clientMsgId: string): boolean =>
   clientMsgId.startsWith(UPKEEP_JOB_PREFIX);
 
-/** A tidy dispatched to a computer settled; `state` is its dispatch's terminal state. */
 export const memoryUpkeepSettled = (
   ctx: Pick<OwnerContext, "db" | "now">,
   clientMsgId: string,
@@ -172,7 +153,6 @@ agentChangeHooks.push((db, threadId, now) => {
 const log = (event: string, data: Record<string, unknown>): void =>
   console.log(JSON.stringify({ event, ...data }));
 
-/** Memory changed or work started: look at memory once, a little later. Nothing is looked at for an idle account. */
 export const noteMemoryActivity = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">): void => {
   const row = readRow(ctx);
   if (row.check_at !== null && row.check_at > ctx.now) return;
@@ -181,7 +161,6 @@ export const noteMemoryActivity = (ctx: Pick<OwnerContext, "db" | "jobs" | "now"
   ctx.jobs.schedule(MEMORY_UPKEEP_JOB, at, {}, { id: JOB_ID });
 };
 
-/** Turned on: look at memory in a minute, so a tidy held for the question runs without waiting for new memory activity. */
 export const wakeMemoryUpkeep = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">): void => {
   const row = readRow(ctx);
   if (row.pending_job !== null) return;
@@ -191,17 +170,12 @@ export const wakeMemoryUpkeep = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">)
   ctx.jobs.schedule(MEMORY_UPKEEP_JOB, at, {}, { id: JOB_ID });
 };
 
-/**
- * The account's choice (contracts/upkeep.ts). The first tidy that would start for an account that hasn't decided waits
- * as "ask" for the user's answer; an account whose memory was tidied before the question existed counts as on.
- */
 const upkeepChoice = (ctx: Pick<OwnerContext, "db" | "now">): BackgroundUpkeepChoice => {
   const known = accountBackgroundUpkeep(
     ctx.db,
     ctx.db.one<{ value: string }>("SELECT value FROM preferences WHERE key = ?", BACKGROUND_UPKEEP_PREFERENCE_KEY)?.value,
   );
   if (known === "ask") return known;
-  // Undecided asks; an account that had upkeep before the question keeps it on, written down now.
   const choice = known ?? "ask";
   ctx.db.run(
     `INSERT INTO preferences (key, value, updated_at) VALUES (?, ?, ?)
@@ -230,7 +204,6 @@ const parseBaseline = (json: string | null): Baseline | null => {
   }
 };
 
-/** How much memory changed: a changed file counts its growth or shrinkage (at least a line), a new or gone file all of it. */
 export const memoryChangedBytes = (baseline: Baseline, files: readonly MemoryFileInfo[]): number => {
   let changed = 0;
   const seen = new Set<string>();
@@ -246,11 +219,6 @@ export const memoryChangedBytes = (baseline: Baseline, files: readonly MemoryFil
 
 type Place = { kind: "device"; deviceId: string } | { kind: "cloud" };
 
-/**
- * Where the tidy can run on the user's own plan: the computer Stella runs on when it is online and runs Stella on its
- * own Claude, ChatGPT or Gemini plan (capability `upkeep`), else the cloud when the account's model there is the
- * user's Claude or ChatGPT plan. Never a Stella model.
- */
 const placeUpkeep = async (
   ctx: OwnerContext,
   snapshot: Awaited<ReturnType<OwnerContext["host"]["snapshot"]>>,
@@ -268,10 +236,6 @@ const placeUpkeep = async (
   return { skipped: target?.kind === "device" ? "stella_computer_not_on_own_plan" : "not_on_own_plan" };
 };
 
-/**
- * The model a tidy runs on in the cloud, as spawn_agent names one: the upkeep model of the account's plan there, fitted
- * to what a ChatGPT plan offers (as a pick of that plan is when it is connected).
- */
 const cloudUpkeepModel = async (ctx: OwnerContext, execution: CloudExecutionSelection): Promise<string | undefined> => {
   if (execution.engine === "anthropic") return `claude-code/${UPKEEP_MODELS["claude-code"]}:${UPKEEP_REASONING}`;
   if (execution.engine !== "chatgpt") return undefined;
@@ -319,7 +283,6 @@ export const runMemoryUpkeepCheck = async (
     log("memory_upkeep_skipped", { owner, changed, reason: "skipped" in place ? place.skipped : "no_chat" });
     return;
   }
-  // Held, not dropped: the baseline stays, so turning it on (preferences.set wakes this check) tidies these changes.
   const choice = upkeepChoice(ctx);
   if (choice !== "on") {
     writeRow(ctx, row);

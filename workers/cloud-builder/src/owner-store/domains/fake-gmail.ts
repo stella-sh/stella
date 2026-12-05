@@ -273,7 +273,6 @@ const matches = (row: Row, query: string, now: number): boolean => {
         }
         case "after":
         case "before": {
-          // Epoch seconds, or a date (2026/12/01).
           const at = /^\d{9,}$/u.test(value) ? Number(value) * 1000 : Date.parse(value.replace(/\//gu, "-"));
           result = Number.isFinite(at) && (key === "after" ? row.internal_date >= at : row.internal_date < at);
           break;
@@ -344,7 +343,6 @@ export const fakeGmailFetcher = (db: OwnerDb, inbox: string, clock: () => number
     }
     if (path === "/messages" && method === "GET") {
       const q = parsed.searchParams.get("q") ?? "";
-      // Test hook: a search naming `stellatest:unavailable-until-<epoch ms>` fails like a Gmail outage until then.
       const outage = /stellatest:unavailable-until-(\d+)/u.exec(q);
       if (outage && now < Number(outage[1])) throw new GoogleApiError(503, "The fake Gmail search is unavailable (test hook).");
       const max = Math.min(Number(parsed.searchParams.get("maxResults") ?? 100) || 100, 500);

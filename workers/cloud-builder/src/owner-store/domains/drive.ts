@@ -87,15 +87,6 @@ const UNLIMITED_QUOTA: DriveQuota = {
   maxFileBytes: 2_048 * MB,
 };
 
-/**
- * A full Drive must not stop someone asking about a photo. A chat image the
- * Drive can't take goes to the model without being saved: it never enters
- * drive_files (not in Files, not in the quota), it is prepared for the model
- * at once, and its upload row deletes the object after UNSAVED_TTL_MS, by
- * when the turn has copied the image into the conversation. Only images
- * qualify: the model takes images and text, and every other file is read
- * from the Drive. The live count is an abuse bound, not a quota.
- */
 const UNSAVED_TTL_MS = 7 * 24 * 60 * 60_000;
 const UNSAVED_MAX_LIVE = 200;
 
@@ -111,7 +102,6 @@ const DEFAULT_LIST_LIMIT = 100;
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 
 const DOWNLOAD_URL_EXPIRES_SECONDS = 900;
-/** Quantize download/preview URL timestamps so repeated calls for an unchanged version share one cacheable URL (10–15 min remaining validity, never exceeding DOWNLOAD_URL_EXPIRES_SECONDS). */
 const URL_SIGN_WINDOW_MS = 5 * 60_000;
 const UPLOAD_URL_EXPIRES_SECONDS = 60 * 60;
 const PENDING_UPLOAD_TTL_MS = 6 * 60 * 60_000;
@@ -137,7 +127,6 @@ const DELETE_MAX_FILES = 100;
 const READ_MAX_BYTES = 8 * MB;
 const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60_000;
 const TOMBSTONE_PRUNE_EVERY_MS = 24 * 60 * 60_000;
-/** Outlives any agent turn, so every retry of one of its batches finds its receipt. */
 const WRITE_RECEIPT_TTL_MS = 7 * 24 * 60 * 60_000;
 
 const ATTACHMENT_MAX_COUNT = 4;
@@ -255,11 +244,6 @@ export const DRIVE_SPACES_MIGRATION = {
   ],
 };
 
-/**
- * Running totals per space, so quota checks read a few rows instead of
- * summing every file on each write. Triggers keep them exact on every path
- * that writes drive_files, including Workers that predate this migration.
- */
 export const DRIVE_USAGE_MIGRATION = {
   id: "drive.4-usage",
   statements: [
@@ -306,7 +290,6 @@ const usageUpsert = (table: string, row: "NEW", kind: "drive" | "attachment") =>
 const usageRemove = (table: string, kind: "drive" | "attachment") =>
   `UPDATE ${table} SET files = files - 1, bytes = bytes - OLD.size_bytes WHERE space = OLD.space AND OLD.kind = '${kind}';`;
 
-/** Superseded by drive.6 (see above). */
 export const DRIVE_ATTACHMENTS_MIGRATION = {
   id: "drive.5-attachment-kind",
   statements: [
@@ -345,12 +328,6 @@ export const DRIVE_ATTACHMENTS_MIGRATION = {
   ],
 };
 
-/**
- * One Drive again: chat attachments are ordinary Drive files that count
- * against the plan and show in Files. Folds drive.5's attachment totals back
- * into drive_usage and drops its kind column and table, restoring drive.4's
- * triggers.
- */
 export const DRIVE_SINGLE_POOL_MIGRATION = {
   id: "drive.6-single-pool",
   statements: [
@@ -367,11 +344,6 @@ export const DRIVE_SINGLE_POOL_MIGRATION = {
   ],
 };
 
-/**
- * What one produced-files batch committed for each path it reported, kept
- * apart from drive_files so a retried batch replays its result instead of
- * writing again over a file that was deleted, replaced or moved since.
- */
 export const DRIVE_WRITE_RECEIPTS_MIGRATION = {
   id: "drive.7-write-receipts",
   statements: [
@@ -399,22 +371,6 @@ const raiseVersionFloor = (row: "NEW" | "OLD") =>
   `INSERT INTO drive_version_floor (space, path, stamp) VALUES (${row}.space, ${row}.path, ${row}.updated_at)
        ON CONFLICT (space, path) DO UPDATE SET stamp = MAX(stamp, excluded.stamp);`;
 
-/**
- * Every version stamp (`updated_at`) a path ever showed, kept past the file's deletion and its move
- * into a Crew space: `drive_version_floor` holds the highest per (space, path), and a new version of
- * that path must stamp above it. A turn's `knownUpdatedAt` therefore names one content revision
- * forever; a same-millisecond delete and recreate, or the clock going back, can't make another row
- * look like the one it read. Triggers keep the floor and refuse a reused stamp, so the rule holds
- * for every writer, including code that predates it.
- *
- * Uploads record whether they create (`create_only`): one prepared while its path was empty, or
- * asked to (`ifAbsent` at prepare), never replaces a file that appeared there since, whatever the
- * finalize says, so a signing-in import (of any client version) keeps the account's file.
- *
- * The write keys old workers committed with (stamped on their rows, with no receipt) are kept as of
- * this cutover (`drive_legacy_write_keys`), so a retry of a batch an old worker committed is told
- * apart from a new batch even after its file was since deleted or replaced.
- */
 export const DRIVE_REVISION_FLOOR_MIGRATION = {
   id: "drive.8-revision-floor",
   writerFloor: 1,
@@ -475,7 +431,6 @@ export const DRIVE_REVISION_FLOOR_MIGRATION = {
   ],
 };
 
-/** A staged upload's report finds the file it installed by upload id, or learns at once that none did. */
 export const DRIVE_UPLOAD_ID_MIGRATION = {
   id: "drive.9-upload-id",
   statements: [
@@ -522,14 +477,12 @@ type UploadRow = {
   space: string;
   path: string;
   r2_key: string;
-  /** "unsaved": an image sent to the model without saving (UNSAVED_TTL_MS). */
   status: "pending" | "cleanup" | "unsaved";
   claimed_bytes: number;
   created_at: number;
   expires_at: number;
   lease_id: string | null;
   lease_expires_at: number | null;
-  /** 1: finalize keeps a file that appeared at the path after prepare (see drive.8). */
   create_only: number;
 };
 
@@ -754,7 +707,6 @@ export const getFile = (db: OwnerDbReader, space: string, path: string): FileRow
 
 const NOT_THUMBNAIL = `path NOT LIKE '${EVIDENCE_THUMBNAIL_DRIVE_ROOT}/%'`;
 
-/** Kept by triggers on drive_files (DRIVE_USAGE_MIGRATION): one row per space. */
 const usage = (db: OwnerDbReader): { fileCount: number; totalBytes: number } => {
   const row = db.one<{ files: number | null; bytes: number | null }>(
     "SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM drive_usage",
@@ -799,12 +751,6 @@ const queueCleanup = (
   return id;
 };
 
-/**
- * A copied object is ours to install only while its cleanup debt still exists
- * and no cleanup run has leased it: a missing row means cleanup already took
- * (and may be deleting) the object, so committing it would publish a file
- * whose bytes are gone.
- */
 const ownsWriteDebt = (db: OwnerDbReader, debtId: string): boolean => {
   const debt = db.one<{ status: string; lease_id: string | null }>(
     "SELECT status, lease_id FROM drive_uploads WHERE upload_id = ?",
@@ -836,13 +782,6 @@ const recordTombstone = (ctx: OwnerContext, space: string, path: string, deleted
   armJob(ctx, DRIVE_PRUNE_JOB, deletedAt + TOMBSTONE_TTL_MS);
 };
 
-/**
- * The updated_at a write installs at path: later than every version the
- * path ever had (its floor, kept through deletion and adoption) and than its
- * last deletion, so a version a client read never compares equal to one it
- * didn't, even after a same-millisecond delete and recreate or a clock that
- * went back.
- */
 const nextVersionStamp = (
   db: OwnerDbReader,
   space: string,
@@ -872,7 +811,6 @@ const nextVersionStamp = (
   );
 };
 
-/** Runs `fn` as one SQLite transaction: a failure part-way leaves none of its writes. */
 const atomically = <T>(ctx: Pick<OwnerContext, "db">, fn: () => T): T => {
   if (!ctx.db.transaction) throw new RpcError("UNAVAILABLE", "Drive writes need a transactional store.", { retryAfterMs: 5_000 });
   return ctx.db.transaction(fn);
@@ -896,18 +834,8 @@ const deleteFileRow = (
   return true;
 };
 
-/**
- * Recently deleted. A delete moves a file's row, or every row under a folder, out of drive_files
- * into drive_trash under one entry, so it leaves Files and the storage count at once (the usage
- * triggers fire on the row's delete) while its bytes stay in R2 for DRIVE_TRASH_RETENTION_DAYS. A
- * restore puts the rows back (renamed beside any file that has since taken a path); a purge, by the
- * owner or when the entry is due, hands its keys to the cleanup queue, which deletes an object only
- * once neither drive_files nor drive_trash names it. Recently deleted holds at most the plan's
- * storage again: past that, the oldest entries go for good first.
- */
 export const DRIVE_TRASH_MIGRATION = {
   id: "drive.10-trash",
-  // An older Worker would hard-delete what this one keeps restorable and drop the purge job.
   writerFloor: 3,
   statements: [
     `CREATE TABLE drive_trash_entries (
@@ -964,7 +892,6 @@ type TrashEntryRow = {
   content_type: string | null;
   deleted_at: number;
   purge_at: number;
-  /** Everything the entry keeps, thumbnails included: what the trash cap counts. */
   held_files: number;
   held_bytes: number;
 };
@@ -983,7 +910,6 @@ const trashEntryOf = (row: TrashEntryRow): DriveTrashEntry => ({
   purgeAt: row.purge_at,
 });
 
-/** The SQL condition for the rows one delete takes: the file and its evidence thumbnail, or everything under the folder and its thumbnails. */
 const trashRowsSql = (path: string, folder: boolean): { sql: string; values: string[] } => {
   if (!folder) {
     const thumbnail = evidenceThumbnailDrivePath(path);
@@ -996,10 +922,6 @@ const trashRowsSql = (path: string, folder: boolean): { sql: string; values: str
 
 const isThumbnailRow = (path: string): boolean => path.startsWith(`${EVIDENCE_THUMBNAIL_DRIVE_ROOT}/`);
 
-/**
- * Moves what `path` names (a file, else a folder: every file under `path/`) into a new Recently
- * deleted entry, in one write. Null when it names nothing.
- */
 const trashPath = (
   ctx: OwnerContext,
   space: string,
@@ -1008,7 +930,6 @@ const trashPath = (
   kind: "file" | "folder" | "any",
   expectedUpdatedAt?: number,
 ): DriveTrashEntry | null => {
-  // A path can name a file and a folder at once (`a` and `a/b`): a delete that says which never takes the other.
   const file = kind === "folder" ? null : getFile(ctx.db, space, path);
   if (kind === "file" && !file) return null;
   if (file && expectedUpdatedAt !== undefined && file.updated_at !== expectedUpdatedAt) {
@@ -1034,8 +955,6 @@ const trashPath = (
       space,
       ...rows.values,
     );
-    // One stamp per path (now, now + 1, …): the sync manifest pages deletions by stamp, so a folder's
-    // many tombstones must not share one.
     ctx.db.run(
       `INSERT INTO drive_deletions (space, path, deleted_at)
        SELECT space, path, ? + ROW_NUMBER() OVER (ORDER BY path) - 1 FROM drive_trash WHERE entry = ? AND true
@@ -1085,7 +1004,6 @@ const trashPath = (
   });
 };
 
-/** An entry's files go for good: their keys join the cleanup queue, which keeps any key a file still names. */
 const purgeTrashEntry = (ctx: OwnerContext, id: string, now: number): boolean =>
   atomically(ctx, () => {
     if (!ctx.db.one<{ found: number }>("SELECT 1 AS found FROM drive_trash_entries WHERE id = ?", id)) return false;
@@ -1114,11 +1032,6 @@ const armTrashPurge = (ctx: OwnerContext, replace = false): void => {
   else armJob(ctx, DRIVE_TRASH_JOB, next);
 };
 
-/**
- * Recently deleted holds up to the plan's storage again, across the whole account (every Crew space
- * too, as the plan's storage is the account's), thumbnails included; past it, the oldest entries go
- * for good, never the newest.
- */
 const capTrash = (ctx: OwnerContext, now: number): void => {
   const { plan, unlimited } = billingPlan(ctx);
   const quota = unlimited ? UNLIMITED_QUOTA : planQuota(plan);
@@ -1149,12 +1062,6 @@ const runTrashPurge = (ctx: OwnerContext): void => {
   }
 };
 
-/**
- * Transfers (`.transfers/…`, contracts drive-hidden-paths.ts) go for good DRIVE_TRANSFER_RETENTION_DAYS
- * after their last write, in every space, without passing through Recently deleted (they were never
- * the user's files). Each write of one arms this job for when it falls due; a run deletes what is
- * due and arms it again for the next one.
- */
 export const DRIVE_TRANSFERS_JOB = "drive.expireTransfers";
 const TRANSFER_EXPIRE_PER_RUN = 200;
 const TRANSFERS_RANGE = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT}/`));
@@ -1162,15 +1069,9 @@ const TRANSFERS_RANGE = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT
 const armTransferExpiry = (ctx: OwnerContext, writtenAt: number): void =>
   armJob(ctx, DRIVE_TRANSFERS_JOB, writtenAt + DRIVE_TRANSFER_RETENTION_MS);
 
-/** Every space that has ever held a file (drive_usage keeps one row per space). */
 const driveSpaces = (db: OwnerDbReader): string[] =>
   db.all<{ space: string }>("SELECT space FROM drive_usage").map((row) => row.space);
 
-/**
- * Removes one row of Stella's own (never Recently deleted): a tombstone for sync, its bytes to the
- * cleanup queue, its evidence thumbnail too. Each tombstone takes its own stamp (`stamp`, then one
- * more per row; the next free one comes back), since the sync manifest pages deletions by stamp.
- */
 const dropHiddenRow = (ctx: OwnerContext, space: string, path: string, r2Key: string, now: number, stamp: number): number => {
   ctx.db.run("DELETE FROM drive_files WHERE space = ? AND path = ?", space, path);
   recordTombstone(ctx, space, path, stamp);
@@ -1180,7 +1081,6 @@ const dropHiddenRow = (ctx: OwnerContext, space: string, path: string, r2Key: st
   return thumbnail && thumbnailRow ? dropHiddenRow(ctx, space, thumbnail, thumbnailRow.r2_key, now, stamp + 1) : stamp + 1;
 };
 
-/** True for a transfer past its time, which reads refuse even before the expiry job has run. */
 const isExpiredTransfer = (row: Pick<FileRow, "path" | "updated_at">, now: number): boolean =>
   isDriveTransferPath(row.path) && row.updated_at + DRIVE_TRANSFER_RETENTION_MS <= now;
 
@@ -1219,22 +1119,11 @@ const runTransferExpiry = (ctx: OwnerContext): void => {
   }
 };
 
-/**
- * Copies of reply-linked files a person wouldn't open (logs, code, data, archives, folder
- * manifests) that a computer saved under `Devices/…` (before such copies went to the hidden
- * `.devices/…`, or since, on an older version) keep their path, so the phone's lookup, links and
- * share links to them keep working; they are only left out of listings, through drive_unlisted.
- * A path goes there only when a device-file record proves it is that computer's copy (its digest
- * folder is the one the publisher derives from the record's device and source path), never by
- * path shape alone, so a file the user keeps under a `Devices` folder of their own stays listed.
- * A row leaves drive_unlisted with its file. The migration queues one pass over existing records.
- */
 export const DRIVE_MARK_DEVICE_COPIES_JOB = "drive.markDeviceCopies";
 const MARK_DEVICE_COPIES_PER_RUN = 500;
 
 export const DRIVE_UNLISTED_COPIES_MIGRATION = {
   id: "drive.11-unlisted-copies",
-  // An older Worker lists these copies again and drops this job and the transfers' expiry job as unknown kinds.
   writerFloor: 4,
   statements: [
     `CREATE TABLE drive_unlisted (
@@ -1252,11 +1141,9 @@ export const DRIVE_UNLISTED_COPIES_MIGRATION = {
   ],
 };
 
-/** SQL for "this row is not an unlisted device copy", over drive_files. */
 const NOT_UNLISTED_SQL =
   "NOT EXISTS (SELECT 1 FROM drive_unlisted u WHERE u.space = drive_files.space AND u.path = drive_files.path)";
 
-/** True when \`drivePath\` is the \`Devices/<computer>/<digest>/<name>\` copy the publisher makes for this device's file. */
 const isDeviceCopyOf = (drivePath: string, deviceId: string, sourcePath: string): boolean => {
   const segments = drivePath.split("/");
   if (segments.length !== 4 || segments[0] !== DEVICE_FILES_DRIVE_FOLDER) return false;
@@ -1264,7 +1151,6 @@ const isDeviceCopyOf = (drivePath: string, deviceId: string, sourcePath: string)
   return segments[2] === deviceFileCopyDigestFolder(digest);
 };
 
-/** Leaves a proven device copy of a file a person wouldn't open out of listings. */
 const unlistDeviceCopy = (ctx: Pick<OwnerContext, "db">, drivePath: string | null, deviceId: string, sourcePath: string): void => {
   if (!drivePath || !isDeviceCopyOf(drivePath, deviceId, sourcePath)) return;
   const row = getFile(ctx.db, PERSONAL_DRIVE_SPACE, drivePath);
@@ -1288,15 +1174,7 @@ const runMarkDeviceCopies = (ctx: OwnerContext, payload: unknown): void => {
       id: DRIVE_MARK_DEVICE_COPIES_JOB,
     });
   }
-};/**
- * Deletes each path into Recently deleted, then ends the share links of what went (personal Drive
- * only: Crew spaces have no links). Returns the entries made and the paths that held nothing.
- */
-/**
- * `exact`: each path is a file, or a folder when it ends in `/` (what Files sends, so a row never
- * deletes the other of a file and folder that share a name). Without it, a path ending in `/` is
- * still a folder, and any other is its file, else its folder.
- */
+};
 const moveToTrash = async (
   ctx: OwnerContext,
   rawPaths: readonly string[],
@@ -1338,11 +1216,6 @@ const moveToTrash = async (
   return { entries, missing };
 };
 
-/**
- * `expectedUpdatedAt` (with one file path): compare-and-delete. The file goes only while it is still
- * the version the caller saw (its `updatedAt`, stamped anew by every write to the path); otherwise
- * CONFLICT and nothing moves. Checked in the same write as the move.
- */
 const checkCompareAndDelete = (paths: readonly string[]): void => {
   if (paths.length !== 1 || /[\\/]\s*$/.test(paths[0]!)) {
     throw new RpcError("BAD_REQUEST", "expectedUpdatedAt needs exactly one file path.");
@@ -1354,7 +1227,6 @@ const driveVersionMismatch = (): RpcError =>
 
 class RestoreBlocked extends Error {}
 
-/** A free path beside `path` for a restored file whose place was taken: `name (1).ext`, `name (2).ext`, … */
 const freeSiblingPath = (db: OwnerDbReader, space: string, path: string): string | null => {
   const slash = path.lastIndexOf("/");
   const folder = slash >= 0 ? path.slice(0, slash + 1) : "";
@@ -1370,7 +1242,6 @@ const freeSiblingPath = (db: OwnerDbReader, space: string, path: string): string
   return null;
 };
 
-/** A restored folder whose place now holds a file can't come back as that folder: it comes back as `name (n)`. */
 const restoreRoot = (db: OwnerDbReader, space: string, entry: TrashEntryRow): string => {
   if (entry.kind === "file" || !getFile(db, space, entry.path)) return entry.path;
   return freeSiblingPath(db, space, entry.path) ?? entry.path;
@@ -1419,7 +1290,6 @@ const restoreEntries = (ctx: OwnerContext, ids: readonly string[]): DriveRestore
         let path = moved(row.path);
         let name = row.name;
         if (getFile(ctx.db, space, path)) {
-          // A thumbnail whose place is taken is another file's: this one goes.
           if (isThumbnailRow(path)) {
             leftover.push(row);
             continue;
@@ -1452,7 +1322,6 @@ const restoreEntries = (ctx: OwnerContext, ids: readonly string[]): DriveRestore
       return { id, path: root, files: entry.files, renamed };
       });
     } catch (error) {
-      // The whole entry stays in Recently deleted: nothing of it is put back, nothing is lost.
       if (!(error instanceof RestoreBlocked)) throw error;
       result.failed.push({ id, reason: `${entry.name} couldn't be restored: ${error.message}` });
       continue;
@@ -1477,7 +1346,6 @@ const deleteForever = (ctx: OwnerContext, args: { ids?: string[]; all?: boolean 
   return { deleted };
 };
 
-/** Read without the clock, so the view doesn't refresh with it: the purge job removes entries when due. */
 const listTrash = (db: OwnerDbReader, space: string, args: { limit?: number }): DriveTrashListing => {
   const limit = Math.min(TRASH_LIST_MAX, Math.max(1, Math.floor(args.limit ?? TRASH_LIST_DEFAULT)));
   const rows = db.all<TrashEntryRow>(
@@ -1497,7 +1365,6 @@ const listTrash = (db: OwnerDbReader, space: string, args: { limit?: number }): 
   };
 };
 
-/** A path a user would call theirs goes to Recently deleted; Stella's own hidden state is deleted outright. */
 const deleteOrTrash = async (ctx: OwnerContext, path: string, now: number, expectedR2Key?: string): Promise<boolean> => {
   if (isHiddenDrivePath(path)) return deleteFileRow(ctx, path, now, expectedR2Key);
   const row = getFile(ctx.db, spaceOf(ctx), path);
@@ -1509,7 +1376,6 @@ type WriteCandidate = { path: string; sizeBytes: number };
 
 type WriteVerdict = {
   accepted: WriteCandidate[];
-  /** full: refused only because the Drive has no room left for it. */
   skipped: Array<{ path: string; reason: string; full?: true }>;
 };
 
@@ -1603,7 +1469,6 @@ const partitionWrite = (
 const quotaExceeded = (message: string) =>
   new RpcError("FORBIDDEN", message, { reason: "quota_exceeded" });
 
-/** Images the model can take straight from a chat message when the Drive can't keep them. */
 const sendableWithoutSaving = (contentType: string, sizeBytes: number): boolean =>
   contentType.toLowerCase().startsWith("image/") && sizeBytes <= ATTACHMENT_MAX_BYTES;
 
@@ -1638,12 +1503,6 @@ const prepareUpload = async (
     expiresInSeconds: UPLOAD_URL_EXPIRES_SECONDS,
   });
   const now = Date.now();
-  // An upload creates when asked to, or when its path is empty as it's prepared: either way the
-  // finalize keeps a file that appeared there meanwhile, whatever that finalize asks. A signing-in
-  // import only uploads to paths the account lacks, so even an import from a version that never
-  // says `ifAbsent` can't replace a file another device saved there mid-import.
-  // Read path existence synchronously after async signing (no intervening await) so a concurrent
-  // delete cannot leave a reservation on an empty path marked overwrite-capable.
   const createOnly = args.ifAbsent === true || getFile(ctx.db, spaceOf(ctx), path) === null;
   ctx.db.run(
     `INSERT INTO drive_uploads (upload_id, space, path, r2_key, status, claimed_bytes, created_at, expires_at, create_only)
@@ -1661,11 +1520,6 @@ const prepareUpload = async (
   return { path, uploadId, uploadUrl, contentType };
 };
 
-/**
- * Stages an image that goes to the model without entering the Drive. Its
- * path names the upload, so fileUrl and turnAttachments find it by path
- * like a Drive file; cleanup deletes it with its row.
- */
 const prepareUnsavedUpload = async (
   ctx: OwnerContext,
   input: { name: string; sizeBytes: number; contentType: string },
@@ -1834,7 +1688,6 @@ const finalizeUnsavedUpload = async (
         latest.upload_id,
       );
       ctx.db.run("DELETE FROM drive_uploads WHERE upload_id = ?", debtId);
-      // Retire the mutable staging key after its presigned PUT expires so cleanup removes it.
       queueCleanup(ctx, { path: latest.path, r2Key: latest.r2_key, notBefore: Math.max(latest.expires_at, finishedAt) });
       armJob(ctx, DRIVE_CLEANUP_JOB, finishedAt + UNSAVED_TTL_MS);
       return {
@@ -1866,7 +1719,6 @@ const unsavedUploadIdFromPath = (path: string): string | null => {
   return slash > prefix.length ? path.slice(prefix.length, slash) : null;
 };
 
-/** An image sent without saving, found by its path while its row lives (O(1) PK seek on upload_id). */
 const getUnsaved = (ctx: OwnerContext, path: string): UploadRow | null => {
   const uploadId = unsavedUploadIdFromPath(path);
   if (!uploadId) return null;
@@ -1878,7 +1730,6 @@ const getUnsaved = (ctx: OwnerContext, path: string): UploadRow | null => {
   );
 };
 
-/** A Drive file, or an image sent without saving, resolved for reading. */
 const readableFile = async (
   ctx: OwnerContext,
   path: string,
@@ -1925,7 +1776,6 @@ const finalizeUpload = async (
   const pendingRow = (): UploadRow | null =>
     ctx.db.one<UploadRow>("SELECT * FROM drive_uploads WHERE upload_id = ?", uploadId);
   const space = spaceOf(ctx);
-  /** Create-only by the finalize's word or by what prepare recorded (drive.8). */
   const createOnly = (row: UploadRow | null): boolean => args.ifAbsent === true || row?.create_only === 1;
   const replayOrMissing = (): DriveFinalizeResult => {
     const installed = getFile(ctx.db, space, path);
@@ -1938,7 +1788,6 @@ const finalizeUpload = async (
       reason: "upload_not_found",
     });
   };
-  /** A create-only finalize whose path is taken keeps that file and lets this upload go. */
   const keepExisting = (current: UploadRow, now: number): DriveFinalizeResult | null => {
     if (!createOnly(current)) return null;
     const existing = getFile(ctx.db, space, path);
@@ -2006,8 +1855,6 @@ const finalizeUpload = async (
     copiedContentType = copied.httpMetadata?.contentType;
   }
 
-  // From here to the answer no await: the decision (pending, create-only, quota) and every write
-  // (the file, the copy's cleanup debt, the upload's retirement) commit together or not at all.
   const contentType = normalizeContentType(args.contentType ?? copiedContentType);
   const source = args.source === "agent" ? "agent" : "upload";
   const name = fileNameFromPath(path);
@@ -2023,7 +1870,6 @@ const finalizeUpload = async (
       return { result: replayOrMissing(), installed: false };
     }
     if (!ownsWriteDebt(ctx.db, debtId)) {
-      // Cleanup outran the copy; the caller retries with a fresh copy.
       return { refused: new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.") };
     }
     const existing = getFile(ctx.db, space, path);
@@ -2209,11 +2055,6 @@ const pagePreview = async (
   };
 };
 
-/**
- * A page of the Drive's files: under `prefix` in path order, past `after` when given (the last path
- * of the page before, or a folder path ending in `/` to skip what is under it); without a prefix, the
- * newest first.
- */
 const listFiles = (
   db: OwnerDbReader,
   space: string,
@@ -2227,14 +2068,10 @@ const listPage = (
   extra: 0 | 1,
 ): { files: DriveFile[]; more: boolean } => {
   const prefix = normalizeDrivePrefix(args.prefix);
-  // A folder, a page past an earlier one, or the whole drive asked for in path order reads a path
-  // range, so it pages; the whole drive otherwise lists newest first.
   const byPath = Boolean(prefix) || args.after !== undefined || args.order === "path";
   const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? DEFAULT_LIST_LIMIT)));
   const limit = pageLimit + extra;
   const range = driveListRangeSql(driveListRange(prefix, args.after?.slice(0, MAX_PATH_LENGTH * 4)));
-  // Stella's own files (dot folders: shared-login sync, evidence thumbnails) are filtered here,
-  // before the limit, so they never show as the user's files nor push the user's out of the page.
   const hidden = listingHidesInternalFiles(prefix) ? ` AND ${NOT_HIDDEN_DRIVE_PATH_SQL} AND ${NOT_UNLISTED_SQL}` : "";
   const rows = byPath
     ? db.all<Pick<FileRow, "path" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
@@ -2304,7 +2141,6 @@ const recordDeviceFiles = (
       throw invalid("A device file's drive copy must already be in the drive.");
     }
     const name = sourcePath.slice(Math.max(sourcePath.lastIndexOf("/"), sourcePath.lastIndexOf("\\")) + 1);
-    // A copy an older computer saved under Devices/ (or the one this record replaces) leaves listings when it isn't for a person.
     const previous = ctx.db.one<{ drive_path: string | null }>(
       "SELECT drive_path FROM drive_device_files WHERE device_id = ? AND source_path = ?",
       deviceId,
@@ -2411,7 +2247,6 @@ const finiteNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 type NormalizedReport = {
-  /** Where the turn asked to save it; a write may land at its agent-copy path instead. */
   reportedPath: string;
   path: string;
   reportedName: string;
@@ -2421,11 +2256,6 @@ type NormalizedReport = {
   bytes: Uint8Array | null;
   uploadId: string | null;
   knownUpdatedAt: number | null;
-  /**
-   * The bytes' identity: their digest inline; staged, the digest the writer
-   * declared (so a retry that re-stages the same bytes replays its receipt),
-   * else the upload id.
-   */
   payload: string;
 };
 
@@ -2501,7 +2331,6 @@ const normalizeReport = async (files: unknown): Promise<NormalizedReport[]> => {
       bytes,
       uploadId,
       knownUpdatedAt: finiteNumber(file.knownUpdatedAt) ?? null,
-      // A wrong declared digest only hurts its own writer (its retries).
       payload: uploadId ? (declaredSha256 ? `sha256:${declaredSha256}:${sizeBytes}` : `upload:${uploadId}`) : "",
     };
   });
@@ -2525,11 +2354,6 @@ type WriteDestination =
   | { path: string; renamed?: DriveRename }
   | { skipped: DriveSkip };
 
-/**
- * Where a turn's file may be saved given the Drive as it stands now: its own
- * path, unless that holds an upload the turn didn't read, then its agent-copy
- * path, unless that is an unread upload too or another file of this write.
- */
 const writeDestination = (
   db: OwnerDbReader,
   space: string,
@@ -2587,16 +2411,6 @@ type ReceiptVerdict =
   | { kind: "replay"; file: DriveFileRecord & { stored: boolean }; renamed?: DriveRename }
   | { kind: "conflict"; skipped: DriveSkip };
 
-/**
- * A batch with no receipt that an old worker (before receipts) committed: its rows carry its write
- * key, and the keys old workers left were kept at cutover (drive.8). The file still holding the key
- * at the reported path or its agent-copy path is that commit, replayed as it stands. A key from
- * before cutover with no such row is a batch whose file was deleted or replaced since: writing it
- * again would bring back or clobber what came after, so it isn't saved. A key whose file was deleted
- * before cutover left nothing to keep, so a batch keyed outside the receipt namespace
- * (`driveBatchKey`) that neither set knows is refused too: only writers from before receipts send
- * one. Every receipt-namespace key with no receipt is a new batch.
- */
 const legacyVerdict = (
   db: OwnerDbReader,
   space: string,
@@ -2629,7 +2443,6 @@ const legacyVerdict = (
   };
 };
 
-/** What an earlier delivery of this same batch already committed for the file, if anything. */
 const receiptVerdict = (
   db: OwnerDbReader,
   space: string,
@@ -2756,18 +2569,6 @@ const resolveStagedWrites = async (
 
 type StoredEntry = NormalizedReport & { r2Key: string; debtId: string };
 
-/**
- * The commit of a turn's stored bytes, as one SQLite transaction with no await
- * in it: from the rows as they are after the last storage write, it settles
- * replays from this batch's receipts, decides each file's destination again,
- * checks the quota for those destinations, then publishes them with their
- * receipts and settles the copies' cleanup debt. A failure part-way (a SQL
- * error the caller catches) leaves none of it, so no file is ever published
- * without its receipt or with its bytes still queued for deletion.
- *
- * Receipts outlive every retry of a batch: a batch is sent while its turn runs
- * (TURN_TIMEOUT_MS, with one immediate resend), far inside WRITE_RECEIPT_TTL_MS.
- */
 const commitTurnWrites = (
   ctx: OwnerContext,
   entries: StoredEntry[],
@@ -2788,8 +2589,6 @@ const commitTurnWritesIn = (
 } => {
   const space = spaceOf(ctx);
   const { writeKey, source } = options;
-  // Every copy must still own its cleanup debt; otherwise cleanup may be
-  // deleting its bytes. Refuse the whole batch so the caller copies afresh.
   if (entries.some((entry) => !ownsWriteDebt(ctx.db, entry.debtId))) throw unavailable();
   const finishedAt = Date.now();
   const replayed: Array<DriveFileRecord & { stored: boolean }> = [];
@@ -3025,8 +2824,6 @@ const turnFiles = async (ctx: OwnerContext, raw: unknown): Promise<DriveTurnFile
   const commit = commitTurnWrites(ctx, entries, { writeKey, source, hydratesDrive, batchPaths });
   skipped.push(...commit.skipped);
   const retiredAt = Date.now();
-  // A retry whose receipt replayed staged its bytes again for nothing: retire
-  // that upload now rather than at its TTL.
   for (const uploadId of [...staged.keys(), ...unusedUploads]) {
     const current = ctx.db.one<UploadRow>("SELECT * FROM drive_uploads WHERE upload_id = ?", uploadId);
     if (current?.status === "pending" && current.space === space) retirePendingUpload(ctx, current, retiredAt);
@@ -3107,7 +2904,6 @@ const turnStage = async (
   return { uploads, skipped: verdict.skipped };
 };
 
-/** A turn's deletes: the user's files go to Recently deleted, Stella's own hidden state outright. */
 const turnDelete = async (
   ctx: OwnerContext,
   raw: unknown,
@@ -3143,7 +2939,6 @@ const turnDelete = async (
     else toTrash.push(path);
     deleted.push(path);
   }
-  // Checked and moved with no await between, so no other write lands in between.
   if (toTrash.length > 0) await moveToTrash(ctx, toTrash, true);
   return { deleted, kept };
 };
@@ -3242,13 +3037,11 @@ const turnRead = async (
   return { ...turnEntry(row), bytes: new Uint8Array(await object.arrayBuffer()) };
 };
 
-/** One entry of a folder in a task's Drive view: a file, or a folder that holds at least one file. */
 export type DriveTreeEntry = {
   name: string;
   kind: "file" | "dir";
   sizeBytes?: number;
   updatedAt?: number;
-  /** Left out of a folder listing (dot names, unlisted device copies) yet still there when named. */
   hidden?: true;
 };
 
@@ -3256,11 +3049,6 @@ const TREE_PAGE_ROWS = 128;
 const TREE_MAX_ENTRIES = 1_000;
 const TREE_MAX_QUERIES = 64;
 
-/**
- * The folder `path` of a task's Drive view, one level deep, in path order: its files and the folders under it (a
- * folder is a path prefix, so each one is one entry however many files it holds; the next read starts past it). Pages
- * by `after`, the `next` an earlier page returned.
- */
 const turnTree = (
   db: OwnerDbReader,
   space: string,
@@ -3324,11 +3112,6 @@ const LOCATE_MAX_PATHS = 200;
 const SUBTREE_PAGE_ROWS = 500;
 const SUBTREE_MAX_FILES = 2_500;
 
-/**
- * Every file under the folder `path` of a task's Drive view, flat and in path order (paths relative to the folder), so
- * the view can fill many folders from one read. Leaves out the root's `.stella` and evidence thumbnails, as the view
- * does. Pages by `after`, the `next` an earlier page returned.
- */
 const turnSubtree = (
   db: OwnerDbReader,
   space: string,
@@ -3375,7 +3158,6 @@ const turnSubtree = (
   }
   return after ? { files, next: after } : { files };
 };
-/** Signed links (good for SYNC_URL_EXPIRES_SECONDS) to read these Drive files, for a task's Drive view. */
 const turnLocate = async (
   ctx: OwnerContext,
   raw: unknown,
@@ -3615,11 +3397,6 @@ export const adoptCrewSpace = (
   return atomically(ctx, () => adoptRows(ctx, crew.space, home));
 };
 
-/**
- * Moves the personal files under `home` into the Crew space. A moved file keeps its version stamp
- * unless that stamp isn't above every version the Crew path already had, when it takes a new one,
- * so a turn in the Crew space that read an earlier file at that path never mistakes it for this.
- */
 const adoptRows = (ctx: OwnerContext, space: string, home: string): { moved: number; adopted: boolean } => {
   const crew = { space };
   const now = Date.now();
@@ -3851,8 +3628,6 @@ const pruneTombstones = (ctx: OwnerContext): void => {
   ctx.db.run("DELETE FROM drive_deletions WHERE deleted_at < ?", now - TOMBSTONE_TTL_MS);
   ctx.db.run("DELETE FROM drive_write_receipts WHERE created_at < ?", now - WRITE_RECEIPT_TTL_MS);
   ctx.db.run("DELETE FROM drive_legacy_write_keys WHERE created_at < ?", now - WRITE_RECEIPT_TTL_MS);
-  // A path's floor goes once nothing holds it and it is older than any version a turn could still
-  // hold: a later file there stamps from the clock, far above it.
   ctx.db.run(
     `DELETE FROM drive_version_floor WHERE stamp < ? AND NOT EXISTS (
        SELECT 1 FROM drive_files f WHERE f.space = drive_version_floor.space AND f.path = drive_version_floor.path
@@ -3953,7 +3728,6 @@ export const driveDomain = {
       parse: object({ path: pathArg }),
       handler: fileUrl,
     },
-    // One file the owner deletes (a view's `stella.removeFile`), into Recently deleted; false when it wasn't there.
     "drive.delete": {
       scope: "owner",
       parse: object({ path: pathArg }),
@@ -4075,12 +3849,10 @@ export const driveDomain = {
       if (typeof input.path !== "string") throw invalid("A drive path is required.");
       return fileUrl(ctx, { path: input.path });
     },
-    // The cloud drive tool's delete, deleted and restore (cloud-drive-tool.ts).
     "drive.moveToTrash": async (ctx: OwnerContext, raw: unknown) => {
       const input = record(raw);
       const paths = stringList(input.paths).slice(0, DRIVE_TRASH_MAX_ITEMS);
       if (paths.length === 0) throw invalid("A delete names at least one drive path.");
-      // The same compare-and-delete as the public call, so a guarded delete is never run unguarded.
       if (input.expectedUpdatedAt !== undefined) {
         const expected = finiteNumber(input.expectedUpdatedAt);
         if (expected === undefined) throw invalid("expectedUpdatedAt must be a number.");

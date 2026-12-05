@@ -302,7 +302,6 @@ export const deriveAgentReport = (
   if (!thread || !REPORTABLE.has(thread.status)) return;
   if (thread.origin_delivery_ack_at !== null) return;
   if (endedWaiting(thread)) return;
-  // A finished task's later turn that added nothing: its report went out with the attempt that finished it.
   if (thread.status === "completed" && resultFinishedAgain(thread.result_json)) return;
   if (thread.status === "canceled" && isAgentStopReason(thread.error_message)) return;
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
@@ -326,10 +325,6 @@ export const fileEarlierAttemptReport = (
   fileReport(db, { ...thread, attempt_generation: attemptGeneration, status: "completed" }, reportId, "completed", boundReportText(text.trim(), thread.thread_id), now);
 };
 
-/**
- * The real outcome of an attempt its computer had settled as interrupted (it couldn't find the task, yet the task ran
- * on): the requester already has that attempt's canceled report under its id, so this one goes to it as a note.
- */
 export const fileLateOutcome = (ctx: Pick<OwnerContext, "db" | "now">, threadId: string): void => {
   const thread = readThread(ctx.db, threadId);
   if (!thread?.owner_generation) return;
@@ -344,8 +339,6 @@ export const fileLateOutcome = (ctx: Pick<OwnerContext, "db" | "now">, threadId:
   } else {
     return;
   }
-  // A note wakes its requester like a message, so its id and text stay within a message's limits; a longer report
-  // points to the thread, where the whole result is.
   if (text.length > AGENT_MESSAGE_MAX_CHARS) {
     const shortened = `\n\n[Report shortened: the whole result is on thread_id ${thread.thread_id}.]`;
     text = `${text.slice(0, AGENT_MESSAGE_MAX_CHARS - shortened.length)}${shortened}`;
@@ -387,7 +380,6 @@ const slugsOf = (rows: readonly { detail: string | null }[], key: "slug" | "slug
   return [...slugs];
 };
 
-/** The Views a task wrote since its last message to Stella go with this one (`itemId`, its outbox row). */
 const tellViews = (db: OwnerDb, threadId: string, conversationId: string, itemId: string, now: number): void => {
   const told = db.one<{ seq: number | null }>(
     "SELECT MAX(seq) AS seq FROM agent_events WHERE thread_id = ? AND kind = ?",
@@ -415,7 +407,6 @@ const tellViews = (db: OwnerDb, threadId: string, conversationId: string, itemId
   });
 };
 
-/** The Views that go with an outbox row to Stella. */
 const viewsOf = (db: OwnerDbReader, row: OutboxRow): string[] =>
   row.requester_kind !== "conversation"
     ? []
@@ -483,21 +474,12 @@ const fileReport = (
 
 agentChangeHooks.push(deriveAgentReport);
 
-/**
- * Which runtime runs a task's turns: a computer's own (its local tasks, and tasks placed on it), or
- * the cloud orchestrator's pi runtime. Containers (cloud Claude Code) never run anyone else's.
- */
 const runtimeOf = (db: OwnerDbReader, row: ThreadRow): string | null => {
   const device = row.executor_device_id ?? (row.placement === "computer" ? row.origin_device_id : null);
   if (device) return `device:${resolveCurrentDeviceId(db, device)}`;
   return row.harness === "pi" ? "cloud-pi" : null;
 };
 
-/**
- * A runtime keeps its own helpers' waits on its tasks (it reminds the lead at the lead's turn end,
- * or wakes it when the wait starts after the lead went idle). Only a helper it spawned there itself
- * is its own: one on a computer by that computer's runtime, one in the cloud orchestrator by it.
- */
 const sameRuntime = (db: OwnerDbReader, lead: ThreadRow, helper: ThreadRow): boolean => {
   if (helper.executor_device_id !== null) return false;
   if (helper.placement !== "computer" && helper.harness !== "pi") return false;
@@ -507,10 +489,6 @@ const sameRuntime = (db: OwnerDbReader, lead: ThreadRow, helper: ThreadRow): boo
 
 type RecordedWait = { waitingFor?: string; wakers?: string[]; key: string };
 
-/**
- * What a task waits on now: its last turn ended waiting, or (a cloud task whose one attempt stays
- * open across its waits) its last turn ended idle within the current attempt. `key` names this wait.
- */
 export const waitOf = (row: ThreadRow): RecordedWait | undefined => {
   if (endedWaiting(row)) {
     const waitingFor = resultWaitingFor(row.result_json);
@@ -537,7 +515,6 @@ export const waitOnStarter = (row: ThreadRow): RecordedWait | undefined => {
   return wait && helperWait(wait).onStarter ? wait : undefined;
 };
 
-/** The lead's turn ended and nothing is queued for it, so no run of its own follows. */
 const leadIdle = (db: OwnerDbReader, lead: ThreadRow): boolean => {
   const wait = waitOf(lead);
   if (!wait || !lead.owner_generation) return false;
@@ -569,12 +546,6 @@ const remindLead = (db: OwnerDb, lead: ThreadRow, helper: ThreadRow, wait: Recor
   );
 };
 
-/**
- * A helper on another runtime that messaged its lead and ended waiting on the reply can only be
- * woken by that lead. Its own runtime can't see the lead, and the lead's runtime only looks at its
- * helpers when one of its own turns ends; so whichever of the two ends lands second here, with the
- * lead idle, wakes the lead with the reminder. Once per wait of the helper (one attempt).
- */
 const remindLeadsOfWaitingHelpers = (db: OwnerDb, threadId: string, now: number): void => {
   const thread = readThread(db, threadId);
   if (!thread || !waitOf(thread)) return;
@@ -600,10 +571,8 @@ const remindLeadsOfWaitingHelpers = (db: OwnerDb, threadId: string, now: number)
 
 agentChangeHooks.push(remindLeadsOfWaitingHelpers);
 
-/** A teammate that can still answer: a live attempt that isn't itself waiting. */
 const atWork = (row: ThreadRow): boolean => LIVE_STATUSES.has(row.status) && !waitOf(row);
 
-/** A task's wait when every one of its wakers is a teammate's possible reply: those teammates' threads. */
 const teammateWait = (row: ThreadRow): { key: string; teammates: string[] } | undefined => {
   const wait = waitOf(row);
   if (!wait?.wakers?.length) return undefined;
@@ -615,7 +584,6 @@ const teammateWait = (row: ThreadRow): { key: string; teammates: string[] } | un
 const TEAMMATE_WAITERS_PAGE = 50;
 const TEAMMATE_WAITS_INDEX_PAGE = 200;
 
-/** Records the teammates a task's wait depends on, so the last one leaving work finds every task waiting on it. */
 const indexTeammateWait = (db: OwnerDb, threadId: string, thread: ThreadRow | null): void => {
   db.run("DELETE FROM agent_teammate_waits WHERE waiter_thread_id = ?", threadId);
   const wait = thread ? teammateWait(thread) : undefined;
@@ -642,7 +610,6 @@ const scheduleOnce = (db: OwnerDb, id: string, kind: string, payload: unknown, r
   );
 };
 
-/** One page of the tasks whose wait names this teammate, after `after`; a full page queues the next. */
 const wakeTeammateWaiters = (db: OwnerDb, teammateThreadId: string, after: string, now: number): void => {
   const page = db.all<{ waiter_thread_id: string }>(
     `SELECT waiter_thread_id FROM agent_teammate_waits
@@ -674,10 +641,6 @@ const runTeammateWaiters = (ctx: OwnerContext, payload: unknown): void => {
   wakeTeammateWaiters(ctx.db, teammateThreadId, after, ctx.now);
 };
 
-/**
- * Indexes the waits recorded before the index existed, a page at a time. A wait whose teammates have all left work
- * already is woken here, as it would have been had the index existed when the last of them left.
- */
 const runTeammateWaitsIndex = (ctx: OwnerContext, payload: unknown): void => {
   const after = typeof (payload as { after?: unknown } | null)?.after === "string" ? (payload as { after: string }).after : "";
   const rows = ctx.db.all<ThreadRow>(
@@ -732,12 +695,6 @@ const wakeIfNoTeammateAtWork = (db: OwnerDb, waiter: ThreadRow, now: number): vo
   );
 };
 
-/**
- * A task that ended waiting only for teammates' replies (a teammate owes no answer to a note) is woken once none of
- * them is at work any more, so the wait always resolves: whichever lands second here, the task's wait or the last
- * teammate leaving work, wakes it with a note saying no reply is coming. Once per wait. Wherever either runs: a
- * computer's tasks and their waits are recorded here too.
- */
 const wakeTasksPastTheirTeammates = (db: OwnerDb, threadId: string, now: number, applied: AgentChangeApplied): void => {
   const thread = readThread(db, threadId);
   indexTeammateWait(db, threadId, thread);
@@ -756,7 +713,6 @@ const settle = (
   state: "delivered" | "dropped",
   via: string,
   detail?: Record<string, unknown>,
-  /** Why it was dropped, as a fixed token: `detail.reason` may carry an error's text. */
   reasonCode?: "conversation_gone" | "requester_not_delivered" | "delivery_attempts_exhausted",
 ): void => {
   log("info", "agent_report_settled", {
@@ -930,11 +886,6 @@ const deliverToConversation = async (
   settle(ctx, row, "delivered", "cloud");
 };
 
-/**
- * The message command carrying a report or note to an agent moved: the report follows it. Delivered when the agent has
- * it, dropped (and so audited, and surfaced to Stella) when the command was dropped, and otherwise offered: the
- * command outbox owns delivery from there, through any absence, and this outbox no longer retries on its own.
- */
 export const reportCommandSettled = (
   ctx: OwnerContext,
   reportId: string,
@@ -972,7 +923,6 @@ export const reportCommandSettled = (
       ctx.jobs.cancel(deliveryJobId(row.report_id));
       return;
     default:
-      // failed: routing threw, and deliver() retries it.
       return;
   }
 };
@@ -997,8 +947,6 @@ const route = async (ctx: OwnerContext, row: OutboxRow): Promise<void> => {
           : `${reportHeading(row.outcome)} ${row.description.trim() || row.thread_id} (thread ${row.thread_id})\n\n${row.text}`,
       fromThreadId: row.thread_id,
     });
-    // Delivered only once the agent has it: a command held for an offline computer or offered to a cloud attempt
-    // keeps the report offered, and settles it when it lands or is dropped (reportCommandSettled).
     const command = reportCommandState(ctx.db, row.report_id);
     if (!command) throw new Error(`The message carrying ${row.report_id} to ${parent.thread_id} was not recorded.`);
     reportCommandSettled(ctx, row.report_id, command);
@@ -1066,7 +1014,6 @@ const missingReportNote = (
     detail: { reason },
     createdAt: ctx.now,
   });
-  // A report for an agent that could not take it goes to the chat's Stella instead, so it is never lost unseen.
   const conversationId = requester.kind === "conversation" ? requester.conversationId : conversationOf(thread);
   if (!conversationExists(ctx.db, conversationId)) return;
   queueStellaNote(ctx, {
@@ -1223,7 +1170,6 @@ const deviceReports = (
       description: row.description,
       agentType: row.agent_type,
       outcome: row.outcome,
-      // After the result: the computer puts a report's whole text under `result:`, and `presentation:` ends its body.
       text: withAgentViews(row.text, viewsOf(db, row)),
       createdAt: row.created_at,
     }));

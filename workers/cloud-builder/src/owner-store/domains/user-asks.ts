@@ -94,14 +94,10 @@ const PUSH_RETENTION_MS = 25 * 60 * 60_000;
 const SWEEP_INTERVAL_MS = 6 * 60 * 60_000;
 const MINUTES_PER_DAY = 24 * 60;
 const ANDROID_CHANNEL = "user-ask";
-/** The phone's high-importance channel that may pass Do Not Disturb (named for the old top level). */
 const ANDROID_URGENT_CHANNEL = "user-ask-breakthrough";
 const COALESCE_WINDOW_MS = 60_000;
-/** Pushes to the phone per hour across every ask, so many open asks can't flood it. */
 const PUSH_BUDGET_PER_HOUR = 20;
-/** The asking computer's window had focus: the card is in front of the user, so the phone waits this long (or until the window loses focus). */
 const PRESENT_GRACE_MS = 2 * 60_000;
-/** An urgent ask is pushed again after each of these, until it is answered or closed. */
 const URGENT_REPEAT_DELAYS_MS = [2, 3, 5, 10, 20, 30].map((minutes) => minutes * 60_000);
 const REPLY_SECRET_BYTES = 32;
 
@@ -112,13 +108,10 @@ const isCloudOrigin = (originDeviceId: string): boolean =>
 
 export const USER_ASKS_DEFAULT_JOB = "userAsks.default";
 export const USER_ASKS_EXPIRE_JOB = "userAsks.expire";
-/** Pushes an urgent ask again. */
 export const USER_ASKS_REPEAT_JOB = "userAsks.repeat";
 export const USER_ASKS_SWEEP_JOB = "userAsks.sweep";
-/** Retired with the four-level ladder; kept so a job queued before the change runs as a no-op. */
 export const USER_ASKS_CLOUD_ESCALATE_JOB = "userAsks.cloudEscalate";
 export const USER_ASKS_DELIVER_LATE_JOB = "userAsks.deliverLate";
-/** Pushes an ask to the phone the first time. */
 export const USER_ASKS_ANNOUNCE_JOB = "userAsks.announce";
 
 const CLOUD_ORCHESTRATOR_ASK_THREAD_ID = AGENT_IDS.ORCHESTRATOR;
@@ -166,8 +159,6 @@ export const USER_ASKS_MIGRATION = {
        late INTEGER NOT NULL,
        answered_at INTEGER NOT NULL
      )`,
-    // Whether questions may notify outside the chat: {"notifications": boolean}. Rows from the
-    // four-level settings hold {"ceiling": 1..4, ...}; a ceiling of 1 ("Chat only") reads as off.
     `CREATE TABLE user_ask_policy (
        id INTEGER PRIMARY KEY CHECK (id = 1),
        policy TEXT NOT NULL,
@@ -339,7 +330,6 @@ const rowToAsk = (row: AskRow): UserAsk => ({
 
 const summaryOf = (row: AskRow): UserAskSummary => toUserAskSummary(rowToAsk(row));
 
-/** What clients get: the ask, plus the four-step level older apps still read in place of the tier. */
 const wireAsk = (row: AskRow) => {
   const level = USER_ASK_LEGACY_LEVEL[userAskTierOf(row.urgency)];
   return { ...rowToAsk(row), urgency: level, escalationLevel: level };
@@ -496,13 +486,10 @@ const registerParser = object({
   toolCallId: string({ min: 1, max: 160 }),
   agentLabel: optional(string({ max: 96 })),
   originDeviceId: string({ min: 1, max: 256 }),
-  /** Sent by older apps; the tier comes from the ask itself now. */
   urgency: optional(number({ int: true, min: 1, max: 4 })),
   blocking: optional(boolean()),
   timeoutMs: optional(number({ int: true, min: 0, max: USER_ASK_BLOCKING_TTL_MS })),
-  /** Sent by older apps for quiet hours, which the phone's own Focus replaced. */
   localMinuteOfDay: optional(number({ int: true, min: 0, max: MINUTES_PER_DAY - 1 })),
-  /** The asking computer's window had focus when it asked. */
   present: optional(boolean()),
   detail: json({ maxBytes: 32 * 1024 }),
   recipientKey: optional(recipientKeyParser),
@@ -568,7 +555,6 @@ const answerParser: Parser<UserAskAnswer> = (value, path = "") => {
   })(value, path);
 };
 
-/** "The user is away from the card": an older app sent its next level here; a current one sends `{ away: true }`. */
 const escalateParser = object({
   level: optional(number({ int: true, min: 1, max: 4 })),
   away: optional(boolean()),
@@ -771,7 +757,6 @@ const parseStoredNotifications = (
   }
 };
 
-/** Off only when the user turned it off, or chose "Chat only" under the old four-level settings. */
 export const readAskNotifications = (db: OwnerDbReader): boolean => {
   const row = db.one<{ policy: string }>("SELECT policy FROM user_ask_policy WHERE id = 1");
   if (!row) return true;
@@ -810,7 +795,6 @@ const recordPush = (ctx: OwnerContext, row: AskRow, tier: UserAskTier): void => 
 
 type PushOutcome = "sent" | "no_push_target" | "send_failed" | "held_cap" | "notifications_off";
 
-/** Why the phone is being reached: the ask just opened, the user left the card, or an urgent ask is still waiting. */
 type PushReason = "open" | "away" | "repeat";
 
 /**
@@ -914,19 +898,12 @@ const sendAskPush = async (
     reply: await replyAccess(ctx, row),
     coalesce: otherAskPushedRecently(ctx, row.ask_id),
   });
-  // The shared sender classifies tickets the same way for every push: only a
-  // device's own terminal rejection forgets its token; a provider credential
-  // incident (InvalidCredentials) says nothing about the device and keeps it.
   const { delivered } = await sendPushTickets(ctx, tokens, messages);
   if (!delivered) return "send_failed";
   recordPush(ctx, row, tier);
   return "sent";
 };
 
-/**
- * Every push goes through here and is logged once with its tier, so prod counts read straight
- * off `user_ask_push`. An urgent push is followed by the next repeat until the ask closes.
- */
 const pushAsk = async (
   ctx: OwnerContext,
   row: AskRow,
@@ -1079,8 +1056,6 @@ const registerAsk = (
     ctx.now,
     ctx.now,
   );
-  // The card is in front of the user when the asking window has focus: the phone waits until
-  // that window loses focus (it calls escalate) or the grace runs out.
   const present = args.present === true && !isCloudOrigin(args.originDeviceId);
   ctx.jobs.schedule(
     USER_ASKS_ANNOUNCE_JOB,
@@ -1100,7 +1075,6 @@ const registerAsk = (
   return { ask: askView(readRow(ctx.db, args.askId)!), created: true };
 };
 
-/** The owner's deadline is the only one: past it, a default-able ask has defaulted whether or not its job ran yet. */
 const defaultIsDue = (ctx: OwnerContext, row: AskRow): boolean =>
   row.state === "pending" &&
   row.blocking === 0 &&
@@ -1275,7 +1249,6 @@ const turnRegisterParser = object({
   threadId: string({ min: 1, max: 128 }),
   toolCallId: string({ min: 1, max: 160 }),
   agentLabel: optional(string({ max: 96 })),
-  /** Sent by older cloud runners; the tier comes from the ask itself now. */
   urgency: optional(number({ int: true, min: 1, max: 4 })),
   blocking: optional(boolean()),
   timeoutMs: optional(number({ int: true, min: 0, max: USER_ASK_BLOCKING_TTL_MS })),
@@ -1339,7 +1312,6 @@ const readTurnAskAnswer = (ctx: OwnerContext, args: unknown) => {
   return turnAskRead(ctx.db, row);
 };
 
-/** Settles an ask whose deadline has passed: an answer recorded before it wins, otherwise the default does, once. */
 const resolveTurnAsk = (ctx: OwnerContext, args: unknown) => {
   const { askId } = turnAskParser(args, "args");
   const row = readRow(ctx.db, askId);
@@ -1351,7 +1323,6 @@ const resolveTurnAsk = (ctx: OwnerContext, args: unknown) => {
   return turnAskRead(ctx.db, readRow(ctx.db, askId)!);
 };
 
-/** A finished turn attempt can no longer take answers: close what it left waiting and refuse its late registrations. */
 const retireTurnAsks = (ctx: OwnerContext, args: unknown) => {
   const { turnAttempt } = turnRetireParser(args, "args");
   ctx.db.run(
@@ -1385,13 +1356,11 @@ type EscalateArgs = ReturnType<typeof escalateParser>;
 
 type EscalateResult = {
   ask: UserAskSummary;
-  /** For older apps, which read the level they asked for back. */
   level: number;
   pushed: boolean;
   reason?: "closed" | "already_notified" | Exclude<PushOutcome, "sent">;
 };
 
-/** The asking computer says the user isn't at the card (its window lost focus): reach the phone now. */
 const escalateAsk = async (
   ctx: OwnerContext,
   askId: string,
@@ -1440,7 +1409,6 @@ const repeatUrgentAsk = async (ctx: OwnerContext, payload: unknown): Promise<voi
   await pushAsk(ctx, row, "repeat", typeof step === "number" && step > 0 ? step : 1);
 };
 
-/** Retired with the four-level ladder; a job queued before the change does nothing. */
 const retiredCloudEscalation = async (): Promise<void> => {};
 
 const announceAsk = async (ctx: OwnerContext, payload: unknown): Promise<void> => {

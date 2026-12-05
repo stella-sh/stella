@@ -90,16 +90,6 @@ export const SHARES_VIEWS_MIGRATION = {
   ],
 };
 
-/**
- * A canvas link is kept for the page it shares (`shareDocumentId`), not a file's name: two pages
- * with one name (two folders', the account's and a paired computer's) each have their own link.
- * Rows from before have no `document` and are never bound to a page later: a name, or the same HTML,
- * can be another page's, so a page saved without a bound row gets its own new link and an older
- * link keeps its audience until its owner revokes it.
- * `canvas` stays only as older clients' lookup key: on a page's row it is the html tool canvas's
- * slug, and null on every other page's. An older worker would look links up and change them by name
- * again, so it must refuse the owner once this is applied (writer floor 1).
- */
 export const SHARES_DOCUMENT_MIGRATION = {
   id: "shares.6-document-identity",
   writerFloor: 1,
@@ -190,12 +180,6 @@ const deleteShareObjects = async (
 const visibilityOf = (row: Pick<ShareRow, "visibility">): ShareVisibility =>
   row.visibility === "private" ? "private" : "public";
 
-/**
- * A link has two copies of the truth: its row, which is what the owner sees and changes, and its
- * public copy, whose body and `visibility` metadata are what the link serves. Every write of a
- * copy (with its row) runs one at a time per account and reads its row inside, so a slower writer
- * never puts back a body or a visibility a newer write already replaced, nor a copy a revoke removed.
- */
 const shareWrites = new Map<string, Promise<unknown>>();
 
 const exclusive = async <T>(ctx: OwnerContext, run: () => Promise<T>): Promise<T> => {
@@ -228,7 +212,6 @@ const putAtVisibility = async (
   try {
     await put();
   } catch (error) {
-    // A failed put may still have landed: the row goes back only once the copy is seen not public.
     if (opening) {
       const head = await bucketOf(ctx.env).head(key).catch(() => undefined);
       if (head !== undefined && head?.customMetadata?.visibility !== "public") {
@@ -242,10 +225,6 @@ const putAtVisibility = async (
   }
 };
 
-/**
- * A link whose time is up (or that a Drive deletion ended) is never brought back: its copy and row
- * go, and a save makes a new link. Called inside `exclusive`, with the row a writer found.
- */
 const liveOrDropped = async (ctx: OwnerContext, row: ShareRow | null): Promise<ShareRow | null> => {
   if (!row || row.expires_at > ctx.now) return row;
   try {
@@ -320,7 +299,6 @@ const toLink = (base: string, row: ShareRow): ShareLink => ({
 
 type ShareIdentity = { id: string; document: ShareDocument };
 
-/** A page's identity as links are kept by: an account Drive path in its one normal form. */
 const identityOf = (raw: string): ShareIdentity => {
   const parsed = parseShareDocument(raw);
   if (!parsed) throw new RpcError("BAD_REQUEST", "This page can't be shared by link.");
@@ -329,17 +307,14 @@ const identityOf = (raw: string): ShareIdentity => {
   return { id: shareDocumentId(document), document };
 };
 
-/** An older Stella changing a page's link without naming the page: it can't show the link is that page's. */
 const documentRequired = () =>
   new RpcError("BAD_REQUEST", "Update Stella to change this page's link.", {
     reason: "share_document_required",
   });
 
-/** The link saved for this page; a link from before links carried their page is never one. */
 const rowForPage = (db: OwnerDbReader, identity: ShareIdentity): ShareRow | null =>
   db.one<ShareRow>("SELECT * FROM shares WHERE document = ?", identity.id);
 
-/** Older clients look links up by `canvas`: only the html tool canvas's own row carries it. */
 const canvasAliasFor = (db: OwnerDbReader, identity: ShareIdentity): string | null =>
   identity.document.kind === "canvas" &&
   !db.one<{ slug: string }>("SELECT slug FROM shares WHERE canvas = ?", identity.document.slug)
@@ -356,16 +331,11 @@ const generateSlug = (): string => {
 
 const expireJobId = (slug: string): string => `${EXPIRE_JOB}:${slug}`;
 
-/**
- * A publish reads its Drive file across awaits; the file can be deleted meanwhile (and its links
- * ended). Checked after the read and after the copy, so a deleted file never gets, or keeps, a link.
- */
 const stillInDrive = (ctx: OwnerContext, path: string): boolean =>
   Boolean(getFile(ctx.db, PERSONAL_DRIVE_SPACE, path));
 
 const fileGone = () => new RpcError("NOT_FOUND", "That file is not in your drive.");
 
-/** The file went while its copy was being made: the copy and its link go too. */
 const withdrawPublish = async (ctx: OwnerContext, slug: string, key: string): Promise<never> => {
   const bucket = bucketOf(ctx.env);
   await bucket.delete(key).catch(() => {});
@@ -482,11 +452,6 @@ type SaveArgs = {
   visibility?: ShareVisibility;
 };
 
-/**
- * Without a `document`, a save names only a canvas slug: the html tool saving the canvas it made.
- * Older share buttons call it the same way for any page by its file's name, so a nameless save
- * never makes a link public or private.
- */
 const save = async (ctx: OwnerContext, args: SaveArgs): Promise<SavedCanvasShare> => {
   bucketOf(ctx.env);
   const base = baseUrlOf(ctx.env);
@@ -583,8 +548,6 @@ const setVisibility = async (
     if (row.file_path) {
       throw new RpcError("BAD_REQUEST", "A shared file's link is always public. Revoke it to stop sharing.");
     }
-    // A page's link (or one kept by a file's name before links carried their page) changes only for
-    // the page it was saved for; a view's link and an unnamed published one are their slug's alone.
     if (row.document !== null || row.canvas !== null) {
       if (args.document === undefined) throw documentRequired();
       if (row.document === null || row.document !== identityOf(args.document).id) {
@@ -597,7 +560,6 @@ const setVisibility = async (
       visibility,
       expiresAt: row.expires_at,
     });
-    // Asked again for what the row already says: the copy is checked too, and put right if it differs.
     if (visibilityOf(row) === args.visibility) {
       const head = await bucket.head(row.r2_key);
       if (head && head.customMetadata?.visibility === args.visibility) return result(args.visibility);
@@ -608,7 +570,6 @@ const setVisibility = async (
       dropRow(ctx, row.slug);
       throw new RpcError("NOT_FOUND", "Share not found.");
     }
-    // A view's link is written from the account's newest version of it, like every refresh.
     const view = row.view_id !== null ? readIndexedViewRow(ctx.db, row.view_id) : null;
     const body = view ? viewPayloadBytes(view) : await object.arrayBuffer();
     try {
@@ -748,7 +709,6 @@ const shareFile = async (
       throw unavailable();
     }
     if (!stillInDrive(ctx, path)) return withdrawPublish(ctx, slug, key);
-    // Edited meanwhile: the copy is of the old bytes, so the next share copies again.
     if (getFile(ctx.db, PERSONAL_DRIVE_SPACE, path)?.r2_key === file.r2_key) {
       ctx.db.run("UPDATE shares SET file_source_key = ? WHERE slug = ?", file.r2_key, slug);
     }
@@ -820,7 +780,6 @@ const saveDriveDocument = async (
   if (!/\.html?$/iu.test(path)) {
     throw new RpcError("BAD_REQUEST", "Only HTML pages can be published this way.");
   }
-  // The page is the account Drive file at `path`; older clients' `canvas` names only a former lookup key.
   const identity = identityOf(shareDocumentId({ kind: "drive", path }));
   if (args.document !== undefined && identityOf(args.document).id !== identity.id) {
     throw new RpcError("BAD_REQUEST", "This link is for another page.");
@@ -923,7 +882,6 @@ const saveDriveDocument = async (
           kept.add(assetKey);
         }
       };
-      // Every copier settles before the turn ends, so none writes on after a failure.
     const copied = await Promise.allSettled(Array.from({ length: ASSET_COPY_CONCURRENCY }, copy));
     const failed = copied.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
@@ -992,14 +950,12 @@ const viewPayloadBytes = (view: ShareableView): Uint8Array => {
     title: view.title,
     source: view.source,
     ...(view.data !== undefined ? { data: view.data } : {}),
-    // Its link preview says whether it's an app or a view (sharedViewMetaTags).
     ...(view.kind ? { kind: view.kind } : {}),
     createdAt: view.updatedAt,
   };
   return new TextEncoder().encode(JSON.stringify(payload));
 };
 
-/** Shares a view from the account's view index at a `/c/` link; private unless asked, like a canvas. */
 const saveView = async (
   ctx: OwnerContext,
   args: { viewId: string; visibility?: ShareVisibility },
@@ -1063,12 +1019,9 @@ const saveView = async (
   });
 };
 
-/** A shared view's link follows its newest version (and, like a canvas saved again, lives 90 days from it). */
 export const refreshViewShare = async (ctx: OwnerContext, changed: ShareableView): Promise<void> => {
   if (!ctx.env.CANVAS_SHARES) return;
   await exclusive(ctx, async () => {
-    // Read inside the turn: the link's visibility and the view's newest version as they are now, not
-    // as they were when this change began (a Make private or a newer version may have come since).
     const row = ctx.db.one<ShareRow>(
       "SELECT * FROM shares WHERE view_id = ? AND expires_at > ?",
       changed.id,
@@ -1141,19 +1094,12 @@ const expire = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   if (typeof slug !== "string") return;
   await exclusive(ctx, async () => {
     const row = ctx.db.one<ShareRow>("SELECT * FROM shares WHERE slug = ?", slug);
-    // Saved again while this job waited its turn: the new expiry has its own job.
     if (!row || row.expires_at > ctx.now) return;
     await deleteShareObjects(bucketOf(ctx.env), row);
     ctx.db.run("DELETE FROM shares WHERE slug = ?", slug);
   });
 };
 
-/**
- * The account Drive files at `targets` were deleted (a file's own path, or a folder's, meaning every
- * file under it): every link to one of them (a shared file's, or a published page's) stops working.
- * Their rows end now, in the caller's write, so no listing offers them again; their public copies
- * are removed right after, and an expiry job due now retries any copy that fails to go.
- */
 export const endDriveFileShares = (
   ctx: OwnerContext,
   targets: ReadonlyArray<{ path: string; folder: boolean }>,
@@ -1179,15 +1125,12 @@ export const endDriveFileShares = (
   return [...rows.values()];
 };
 
-/** Removes the public copies of links `endDriveFileShares` ended; what fails stays for its expiry job. */
 export const removeEndedShareCopies = async (ctx: OwnerContext, rows: readonly ShareRow[]): Promise<void> => {
   if (rows.length === 0) return;
   const bucket = bucketOf(ctx.env);
   await exclusive(ctx, () =>
     Promise.all(
       rows.map(async (ended) => {
-        // A write that was already running when these ended may have changed the row (never renewed
-        // it: an ended link stays ended); remove what's there now.
         const row = ctx.db.one<ShareRow>("SELECT * FROM shares WHERE slug = ?", ended.slug);
         if (!row) return;
         try {

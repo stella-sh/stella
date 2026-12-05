@@ -35,13 +35,8 @@ const emotesAvailableFor = (env: Cloudflare.Env, ownerId: string): boolean => {
   return ids.includes("*") || ids.includes(ownerId);
 };
 
-/** Run when the account's upkeep choice turns on (memory-upkeep.ts registers its wake here, keeping imports one way). */
 export const backgroundUpkeepTurnedOnHooks: ((ctx: OwnerContext) => void)[] = [];
 
-/**
- * The account's upkeep choice: the one stored, else "on" for an account whose memory was tidied before the question
- * existed (it already had upkeep on), else undecided.
- */
 export const accountBackgroundUpkeep = (db: OwnerDbReader, stored: string | null | undefined) => {
   const choice = backgroundUpkeepChoiceOf(stored);
   if (choice) return choice;
@@ -215,7 +210,6 @@ const setPreferences = (
     write(BACKGROUND_UPKEEP_PREFERENCE_KEY, args.backgroundUpkeep);
     backgroundUpkeep = args.backgroundUpkeep;
     changed = true;
-    // A memory tidy held for the question (or turned off) runs now rather than after the next memory change.
     if (args.backgroundUpkeep === "on") for (const hook of backgroundUpkeepTurnedOnHooks) hook(ctx);
   }
   if (!changed) return current;

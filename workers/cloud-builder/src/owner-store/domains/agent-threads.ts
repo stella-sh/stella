@@ -163,7 +163,6 @@ type ThreadRow = {
   error_message: string | null;
   hold_reason: HoldReason | null;
   hold_until: number | null;
-  /** The container size the agent was started with (`AgentWorkspaceSize`), sent with every cloud run. */
   workspace: string | null;
   created_at: number;
   updated_at: number;
@@ -268,9 +267,7 @@ const COMMAND_WAIT_MS: Record<AgentControlCommand["kind"], number> = {
   stop: DEVICE_AVAILABILITY_WAIT_MS,
 };
 const COMMAND_TTL_MS = 8 * 24 * 60 * 60_000;
-/** The source of a command that carries a report or note to an agent (agent-reports' outbox). */
 const REPORT_OUTBOX_SOURCE = "owner:report-outbox";
-/** A report still waiting past the usual week: its computer's reconnect delivers it at once; this only backs that up. */
 const OVERDUE_REPORT_RETRY_MS = 60 * 60_000;
 const TERMINAL_STATUSES = new Set(["completed", "failed", "canceled"]);
 type TerminalStatus = "completed" | "failed" | "canceled";
@@ -547,7 +544,6 @@ const failAttempt = (db: OwnerDb, job: DispatchJob, message: string, now: number
   );
 };
 
-// A thread keeps the size it was started with; a dispatch row's size covers threads from before it was kept.
 const threadWorkspace = (
   thread: ThreadRow,
   dispatched: string | null | undefined,
@@ -681,11 +677,6 @@ const offlineRefusal = (device: DeviceDestination, outcome: string): RpcError =>
 
 const RECONNECT_SETTLE_POLL_MS = 500;
 
-/**
- * The connected devices, once the one asked for is no longer reconnecting: a computer whose connection just dropped
- * is waited for until it is back or its grace ends (then offline), so work for it is neither refused over a blip
- * nor sent to a dead connection. The grace stays under the client's call budget.
- */
 const settledDestinations = async (ctx: OwnerContext, deviceId: string): Promise<DeviceDestination[]> => {
   const deadline = Date.now() + DEVICE_PRESENCE_RECONNECT_GRACE_MS + 1_000;
   for (;;) {
@@ -1516,10 +1507,6 @@ const assertMoveUnfenced = (db: OwnerDbReader, moveId: string): void => {
 
 type SettleMoveArgs = AgentThreadCalls["agentThreads.settleMove"]["args"];
 
-/**
- * The authoritative answer for a move whose sender lost the answer: carried out (an attempt holds its id), or not, in
- * which case its id is fenced in the same synchronous step, so the answer can't change after it is given.
- */
 const settleMove = async (ctx: OwnerContext, args: SettleMoveArgs): Promise<AgentMoveSettlement> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.moveId)) {
     throw new RpcError("BAD_REQUEST", "That move id is not valid.");
@@ -1639,7 +1626,6 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
       throw offlineRefusal(device, "The agent can't move there now, and nothing moved.");
     }
     if (device.updating) {
-      // Still restarting after the call's own wait: a plain retry soon succeeds, so say so rather than "not ready".
       throw new RpcError(
         "CONFLICT",
         `${name} is restarting for an update and is back in moments; nothing moved. Try the move again shortly (it has up to ${DEVICE_PRESENCE_RESTART_GRACE_MS / 1000} s to come back).`,
@@ -1669,8 +1655,6 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
   }
   const raced = replayAttempt(ctx.db, args.handoffId, fingerprint, args.ownerGeneration);
   if (raced) return { ...raced, where: target.where };
-  // From here to the attempt's commit nothing awaits: a settleMove that fenced this id meanwhile is seen here, so a
-  // copy of the request still on its way when its sender settled it as never carried out can't carry it out now.
   assertMoveUnfenced(ctx.db, args.handoffId);
   const current = readThread(ctx.db, thread.thread_id);
   if (!current || current.attempt_generation !== thread.attempt_generation || current.status !== thread.status) {
@@ -1718,10 +1702,8 @@ const MOVED_TURN_CANCEL_JOB = "agentThreads.cancelMovedTurn";
 const LATE_STOP_JOB = "agentThreads.stopLateChild";
 const MAX_STOP_PASSES = 8;
 const LATE_STOP_RECHECK_MS = 2_000;
-// A fence whose stop never closed it (its worker went away mid-stop) stops refusing after this.
 const STOP_FENCE_MAX_MS = 15 * 60_000;
 
-/** What an outside move asked for: a retry under its id must ask the same, or it is not the move that was carried out. */
 const outsideMoveRequest = async (args: MoveArgs): Promise<string> =>
   await sha256Hex(
     JSON.stringify(["agent-move/v1", args.threadId.trim(), args.targetDeviceId.trim(), args.prompt, args.model?.trim() || null]),
@@ -1739,8 +1721,6 @@ const moveReplay = (ctx: OwnerContext, args: MoveArgs, request: string): MoveRes
   if (!detail?.outside || !thread || thread.owner_generation !== args.ownerGeneration || thread.thread_id !== turn.thread_id) {
     throw new RpcError("CONFLICT", "That request id was already used for a different agent request.");
   }
-  // The receipt is this request's only when it asked the same: messages added since went with no move, so its sender
-  // must keep them (moves recorded before the request was kept carry no `request` and replay as they did).
   if (typeof detail.request === "string" && detail.request !== request) {
     throw new RpcError("CONFLICT", "That move id was already used for a move with other messages; these messages did not go with it.", {
       reason: AGENT_REQUEST_ID_MISMATCH,
@@ -1853,7 +1833,6 @@ const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveR
     "SELECT COUNT(*) AS entries, MAX(created_at) AS synced_at FROM agent_log_records WHERE thread_id = ?",
     thread.thread_id,
   );
-  // Only a folder the departing computer reported itself: an older one it took over may not be where it worked.
   const cwd = ctx.db.one<{ cwd: string | null }>(
     "SELECT cwd FROM agent_log_holders WHERE thread_id = ? AND holder = ? AND cwd_holder = holder",
     thread.thread_id,
@@ -1884,7 +1863,6 @@ const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveR
       reason: "device_not_found",
     });
   }
-  // Both ends as the moved agent and its starter read them: same-named computers carry their device ids.
   const ends = moveEnds(
     { name, deviceId: fromDeviceId },
     target ? { name: target.label?.trim() || target.deviceId, deviceId: target.deviceId } : { name: "Stella's cloud", deviceId: CLOUD_DESTINATION },
@@ -1895,7 +1873,6 @@ const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveR
     to: target ? { kind: "device", deviceId: target.deviceId } : { kind: "cloud" },
   };
   const execution = toCloud ? await executionForCloudMove(ctx, thread, args.execution) : undefined;
-  // Who asked for it: an agent that started this one, or Stella when no agent did.
   const mover = args.requesterThreadId ? readThread(ctx.db, args.requesterThreadId) : null;
   const moved = await moveThread(ctx, {
     ownerGeneration: args.ownerGeneration,
@@ -1965,7 +1942,6 @@ const cancelMovedTurn = async (ctx: OwnerContext, payload: unknown): Promise<voi
   if (typeof turnId !== "string" || typeof cancelRequestId !== "string") return;
   const dispatchId = readTurn(ctx.db, turnId)?.dispatch_id;
   if (!dispatchId) return;
-  // A moved turn stops there for good; a model switch ends only that run, as its next attempt follows.
   await ctx.host.cancelDeviceAgentTurn({
     dispatchId,
     cancelRequestId,
@@ -2004,10 +1980,6 @@ const threadDeviceId = (row: ThreadRow): string | null => {
 
 type DirectoryResult = AgentThreadCalls["agentThreads.directory"]["result"];
 
-/**
- * A running thread's call that has had no result for longer than any time limit allows, read from its synced log: its
- * newest record is a tool-calling step with no result after it. Wherever the thread runs, the log is its transcript.
- */
 const openCallOf = (db: OwnerDbReader, threadId: string, now: number): { longCall?: CurrentToolCall } => {
   const newest = db.one<{ role: string; payload_json: string; created_at: number; segment: string | null }>(
     `SELECT role, payload_json, created_at, segment FROM agent_log_records
@@ -2078,7 +2050,6 @@ const agentDirectory = async (
   const agents = [...rows.values()].map((row): AgentDirectoryAgentRow => {
     const deviceId = threadDeviceId(row);
     const device = deviceId ? devices.get(resolveDevice(deviceId)) : undefined;
-    // A running thread between turns, waiting on something that will wake it, is waiting too.
     const between = row.status === "running" ? threadIdleWaitOf(row) : undefined;
     const waitingFor = endedWaiting(row) ? resultWaitingFor(row.result_json) : between?.waitingFor;
     const wakers = endedWaiting(row) ? (waitingFor !== undefined ? resultWakers(row.result_json) : undefined) : between?.wakers;
@@ -2210,11 +2181,6 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs): Promise<Messa
 
 const messageDelivery = (result: AgentControlResult): MessageDelivery => agentMessageDelivery(result);
 
-/**
- * A cloud chat's Stella messaging an agent it started in a container. The message goes through the command outbox like
- * any other, so it stays owed until that agent's attempt admits it into its model, or is offered again to the next
- * attempt. Its text is delivered as given: framed by Stella already, or the user's own words typed to that agent.
- */
 const chatMessage = async (ctx: OwnerContext, raw: unknown): Promise<AgentControlResult> => {
   const args = object({
     ownerGeneration: generation,
@@ -2375,14 +2341,6 @@ const taskMessage = async (ctx: OwnerContext, args: TaskMessageArgs): Promise<Ag
 
 type TaskWakersArgs = { ownerGeneration: string; threadId: string; teammates?: string[] | undefined; turnId?: string | undefined };
 
-/**
- * What can still wake a task whose turn is ending with no report, found and worded as its computer does
- * (contracts/agent-waiting): a helper of its own at work or itself waiting on something live, a teammate it
- * messaged that hasn't answered and is still at work, and an enabled task or watch schedule aimed at it.
- * `startedWork`: this turn (`turnId`) started one of those helpers or schedules, a follow-up it promised, so a
- * task whose report was already in waits for it rather than ending finished again. `owedHelpers`: a helper of its own
- * waits on its reply. Read-only.
- */
 const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersResult => {
   const thread = readThread(ctx.db, args.threadId);
   if (!thread || (thread.owner_generation !== null && thread.owner_generation !== args.ownerGeneration)) return { wakers: [] };
@@ -2423,7 +2381,6 @@ const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersRes
     wakers.push(scheduleWaker(schedule.description, schedule.next_run_at));
     if (since !== undefined && schedule.created_at >= since) startedWork = true;
   }
-  // A helper of its own that ended waiting on its reply keeps it open, as on a computer: it is neither done nor silent.
   const owedHelpers = children.some(
     (helper) => helper.parent_thread_id === thread.thread_id && (helper.status === "completed" || helper.status === "running") && waitOnStarter(helper) !== undefined,
   );
@@ -2437,10 +2394,6 @@ const notSwitchable = (what: string): RpcError =>
 
 const MODEL_SWITCH_CANCEL_REASON = "Switched to another model.";
 
-/**
- * The starter's message with a new model for a task on another computer: that computer runs its
- * next attempt on the model, from the task's history. A run under way is replaced by that attempt.
- */
 const switchAgentModel = async (
   ctx: OwnerContext,
   args: { ownerGeneration: string; commandId: string; model: string; thread: ThreadRow; text: string; source: string; from: AgentMessageSender },
@@ -2560,7 +2513,6 @@ const deliverAgentMessage = async (
     text: string;
     from: AgentMessageSender;
     framed?: boolean;
-    /** From the agent's starter: the model it runs on from this message on. */
     model?: string;
     kind: "message" | "resume";
     source: string;
@@ -2646,11 +2598,6 @@ export const deliverScheduledMessage = async (
     source: `schedule:${args.scheduleId}`,
   });
 
-/**
- * A cloud task's own background work (a code job or background command in its container) ended, or its container
- * stopped under it: told to that task like any other message, once per event (`background-exit:` / `restart-shells:`
- * ids are held while the task is stopped, as on a computer).
- */
 export const deliverBackgroundWake = async (
   ctx: OwnerContext,
   args: { ownerGeneration: string; threadId: string; eventId: string; text: string },
@@ -2666,11 +2613,6 @@ export const deliverBackgroundWake = async (
     source: `background-exit:${args.threadId}`,
   });
 
-/**
- * A cloud task's end-of-turn save failed and its container was kept for a retry: once the retry saved the changes, or
- * they were kept in a saved copy of its workspace (or lost with the container), the conversation that was told the
- * save failed hears it (as a note, without waking the task); with none known, the task itself is told.
- */
 export const deliverWorkspaceSaveNotice = async (
   ctx: OwnerContext,
   args: { ownerGeneration: string; threadId: string; conversationId?: string; eventId: string; text: string },
@@ -2693,7 +2635,6 @@ export const deliverWorkspaceSaveNotice = async (
   });
 };
 
-/** A user's answer to a question a task already continued past, owed to that task like any other message. */
 export const deliverLateAskAnswer = async (
   ctx: OwnerContext,
   args: { askId: string; ownerGeneration: string; threadId: string; text: string },
@@ -2721,10 +2662,6 @@ type CommandRow = {
   text: string;
   next_json: string | null;
   source: string;
-  /**
-   * offered: handed to a running cloud attempt that has not yet admitted it into its model's input. The obligation stays
-   * here until that attempt's receipt (agentThreads.admitted) or, failing that, its end, which offers it again.
-   */
   state: "pending" | "offered" | "delivered" | "failed" | "dropped" | "superseded";
   outcome: string | null;
   offered_attempt: number | null;
@@ -2758,7 +2695,6 @@ type Routed =
       note?: string;
       waitingForDevice?: true;
       offeredAttempt?: number;
-      /** The attempt the offer was recorded for before the steer left (offerBeforeSteer). */
       offeredBefore?: number;
       below?: StopBelow;
     }
@@ -2766,7 +2702,6 @@ type Routed =
 
 type StopBelow = Pick<AgentControlResult, "descendants" | "missed">;
 
-/** The agents below a stop a computer carried out, from its receipt, each with where it ran. */
 const receiptBelow = (receipt: AgentStopDeviceReceipt | undefined, here: string): StopBelow | undefined => {
   if (!receipt) return undefined;
   const descendants = receipt.descendants.map((below) => ({ threadId: below.threadId, outcome: below.outcome, where: below.where ?? here }));
@@ -2785,7 +2720,6 @@ const controlAgent = async (
     return { result: JSON.parse(prior.result_json) as AgentControlResult, waitingForDevice: false };
   }
   if (prior?.state === "delivered") {
-    // Taken in after the call that sent it reported a failure: sending it again would repeat it.
     return {
       result: { threadId: prior.thread_id, command: prior.kind, outcome: (prior.outcome as AgentControlOutcome | null) ?? "steered" },
       waitingForDevice: false,
@@ -2812,7 +2746,6 @@ const controlAgent = async (
       ...(deviceId ? { deviceId } : {}),
     });
   } else if (inputSender(input) !== "other") {
-    // Only the user or the agent's starter overrides a held stop; automatic and teammate input waits behind it.
     supersedeHeldStops(ctx, input.thread.thread_id, input.commandId);
   }
   let routed: Routed;
@@ -2821,7 +2754,6 @@ const controlAgent = async (
   } catch (error) {
     const standing = readCommand(ctx.db, input.commandId);
     if (standing?.state === "delivered") {
-      // Its attempt took it in while the call that failed was on its way.
       routed = { outcome: (standing.outcome as AgentControlOutcome | null) ?? "steered" };
     } else if (
       standing?.state === "pending" &&
@@ -2829,7 +2761,6 @@ const controlAgent = async (
         (executor.kind === "cloud" &&
           (RETRY_REASONS.has(errorReason(error)) || (error instanceof RpcError && error.code === "UNAVAILABLE"))))
     ) {
-      // The outbox owns it (an attempt's end put it back, or the failure is one that passes): it retries, never fails.
       routed = { hold: "between_runs" };
     } else {
       failRouting(ctx, input, executor.kind, deviceId, prior, error);
@@ -2869,8 +2800,6 @@ const finishRouting = async (
   prior: CommandRow | null,
   routed: Routed,
 ): Promise<{ result: AgentControlResult; waitingForDevice: boolean }> => {
-  // A stop that an input superseded while it was on its way (that input runs now) holds nothing after it, and stays
-  // recorded as superseded.
   if (input.kind === "stop" && !stopSuperseded(ctx.db, input.commandId)) holdInputsForStop(ctx, input.thread.thread_id, input.commandId);
   const result = await commandResult(ctx, input, executor, deviceId, routed);
   if ("hold" in routed) {
@@ -2915,11 +2844,6 @@ const finishRouting = async (
   };
 };
 
-/**
- * Hands a report (or note) to the agent it is for, as a message command. The command, not this call, owns delivery from
- * here: held while the agent's computer is offline or the agent is between runs, offered to a cloud attempt until it
- * takes it in. The report is settled with the command (agent-reports' reportCommandSettled), never on this return.
- */
 export const deliverReportToAgent = async (
   ctx: OwnerContext,
   args: { reportId: string; parentThreadId: string; ownerGeneration: string; text: string; fromThreadId: string },
@@ -2941,7 +2865,6 @@ export const deliverReportToAgent = async (
 const readCommand = (db: OwnerDbReader, commandId: string): CommandRow | null =>
   db.one<CommandRow>("SELECT * FROM agent_commands WHERE command_id = ?", commandId);
 
-/** Where a report's message command stands: what agent-reports settles the report from. */
 export const reportCommandState = (
   db: OwnerDbReader,
   commandId: string,
@@ -2950,7 +2873,6 @@ export const reportCommandState = (
   return row && row.source === REPORT_OUTBOX_SOURCE ? { state: row.state, outcome: row.outcome } : null;
 };
 
-/** A report's command reached an end (or an offer): its report follows, in the same write. */
 const commandSettled = (ctx: OwnerContext, commandId: string): void => {
   const command = reportCommandState(ctx.db, commandId);
   if (command) reportCommandSettled(ctx, commandId, command);
@@ -2971,7 +2893,6 @@ const offerBeforeSteer = (ctx: OwnerContext, commandId: string, attemptGeneratio
   );
 };
 
-/** The steer didn't reach the attempt: the message is pending again, unless that attempt's end already put it back. */
 const withdrawOffer = (ctx: OwnerContext, commandId: string, attemptGeneration: number): void => {
   ctx.db.run(
     `UPDATE agent_commands SET state = 'pending', offered_attempt = NULL, updated_at = ?
@@ -2982,11 +2903,6 @@ const withdrawOffer = (ctx: OwnerContext, commandId: string, attemptGeneration: 
   );
 };
 
-/**
- * The steer's reply: the message is in that attempt's inbox. It settles only the offer recorded before the steer left,
- * and only while it stands. One the attempt already admitted stays delivered, and one its end already put back in the
- * outbox stays there (with its retry), so a late reply never leaves a message offered to an attempt that is gone.
- */
 const settleOffer = (
   ctx: OwnerContext,
   commandId: string,
@@ -3005,7 +2921,6 @@ const settleOffer = (
   );
   const row = readCommand(ctx.db, commandId);
   if (row?.state === "offered" && row.offered_attempt !== null && row.offered_attempt !== (offeredBefore ?? attemptGeneration)) {
-    // The container's attempt was newer than the one recorded: if that attempt has already ended, offer it again now.
     const thread = readThread(ctx.db, row.thread_id);
     if (!thread || !ACTIVE_STATUSES.has(thread.status) || thread.attempt_generation > row.offered_attempt) {
       ctx.db.run(
@@ -3019,10 +2934,6 @@ const settleOffer = (
   }
 };
 
-/**
- * A cloud attempt took these messages into its model's input (its receipt, sent as each one is admitted and again with
- * its result). Each is delivered now; one this attempt never admitted is offered again when the attempt ends.
- */
 const admitCommands = (ctx: OwnerContext, raw: unknown): { admitted: number } => {
   const args = object({
     threadId: id(),
@@ -3031,8 +2942,6 @@ const admitCommands = (ctx: OwnerContext, raw: unknown): { admitted: number } =>
   })(raw);
   let admitted = 0;
   for (const messageId of new Set(args.messageIds)) {
-    // Taken in by any attempt of this thread is delivered: also one a retry left pending (its steer had no clear
-    // answer) or offered to a later attempt, since the inbox takes each message id in only once.
     const row = ctx.db.one<CommandRow>(
       "SELECT * FROM agent_commands WHERE command_id = ? AND thread_id = ? AND state IN ('pending', 'offered', 'failed')",
       messageId,
@@ -3052,11 +2961,6 @@ const admitCommands = (ctx: OwnerContext, raw: unknown): { admitted: number } =>
   return { admitted };
 };
 
-/**
- * An attempt that ended (or gave way to a newer one) without admitting a message offered to it never gave it to its
- * model: its container may have stopped between taking it from the inbox and writing it to the model. The message is
- * owed again, so it goes back to the outbox, which steers it into the next attempt or starts one with it.
- */
 const reofferUnadmitted = (db: OwnerDb, threadId: string, now: number, applied: AgentChangeApplied): void => {
   const before = applied.threadBefore as Pick<ThreadRow, "status" | "attempt_generation"> | null;
   const thread = applied.thread as Pick<ThreadRow, "status" | "attempt_generation"> | null;
@@ -3148,7 +3052,6 @@ const settleCommand = (
   state: Exclude<CommandRow["state"], "pending">,
   outcome: string,
 ): void => {
-  // A message its recipient took in stays delivered: a failure or drop that arrives after that never overwrites it.
   ctx.db.run(
     `UPDATE agent_commands SET state = ?, outcome = ?, updated_at = ?,
        delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END
@@ -3222,13 +3125,8 @@ const supersedeHeldStops = (ctx: OwnerContext, threadId: string, commandId: stri
 
 const MAX_STOP_FOLLOWS = 3;
 
-/** A message (or a model switch) came after this stop and runs on: the stop is over, whatever it was still doing. */
 const stopSuperseded = (db: OwnerDbReader, commandId: string): boolean => readCommand(db, commandId)?.state === "superseded";
 
-/**
- * A stop went on to an attempt that began while its cancel was in flight and never dispatched: the input that began
- * it was acknowledged but never ran, so it is held again (as one sent while stopped) for the agent's resume.
- */
 const holdUndispatchedInput = (ctx: OwnerContext, thread: ThreadRow, turn: TurnRow | null, stopCommandId: string): void => {
   if (!turn?.client_msg_id) return;
   const undispatched =
@@ -3264,7 +3162,6 @@ const stopPending = (db: OwnerDbReader, threadId: string, except: string): boole
     except,
   ) !== null;
 
-// An input decided on a snapshot taken before its awaits: a stop that started or finished meanwhile is newer than it.
 const stopOvertook = (ctx: OwnerContext, input: ControlInput): boolean => {
   if (readCommand(ctx.db, input.commandId)?.outcome === HELD_WHILE_STOPPED) return true;
   if (stopPending(ctx.db, input.thread.thread_id, input.commandId)) return true;
@@ -3458,8 +3355,6 @@ const routeInput = async (
     }
     case "cloud": {
       if (ACTIVE_STATUSES.has(thread.status)) {
-        // The offer to this attempt is recorded before the message can reach its inbox (the write lands before the
-        // steer leaves), so an attempt that ends while the steer is on its way finds it and offers it again.
         const turn = runningTurn(ctx.db, thread);
         const offeredAttempt = thread.attempt_generation;
         offerBeforeSteer(ctx, input.commandId, offeredAttempt);
@@ -3471,13 +3366,9 @@ const routeInput = async (
             ownerGeneration: input.ownerGeneration,
             messageId: input.commandId,
             text: input.text,
-            // Only into the attempt it was offered to: a container that moved on refuses it.
             ...(turn ? { expected: { turnId: turn.turn_id, attemptGeneration: offeredAttempt } } : {}),
           });
         } catch (error) {
-          // No clear answer (the container was busy, timed out, or the call failed on its way): the message may or may
-          // not be in that attempt's inbox. It stays owed and is steered again shortly under the same id, which the
-          // attempt's inbox takes in only once; a receipt for it settles it whatever state the retry left it in.
           withdrawOffer(ctx, input.commandId, offeredAttempt);
           console.log(
             JSON.stringify({ event: "agent_steer_unconfirmed", threadId: thread.thread_id, commandId: input.commandId, reason: errorReason(error) }),
@@ -3490,8 +3381,6 @@ const routeInput = async (
             executor: "cloud",
             ...input.detail,
           });
-          // A container agent took it into its attempt's inbox, not yet into its model's input: it stays owed until
-          // that attempt's receipt, and is offered again if the attempt ends without one.
           return steered.awaitsAdmission
             ? { outcome: "steered", offeredAttempt: steered.attemptGeneration, offeredBefore: offeredAttempt }
             : { outcome: "steered" };
@@ -3583,10 +3472,7 @@ const routeStop = async (
       const follows = input.stopFollows ?? 0;
       const cancelRequestId = follows === 0 ? input.commandId : `${input.commandId}:g${thread.attempt_generation}`.slice(0, 128);
       const stopped = await stopCloudAttempt(ctx, thread, input.ownerGeneration, cancelRequestId, input.source);
-      // Superseded while the cancel was in flight: the input after it began the attempt running now, which is not this
-      // stop's to end. It stopped what it was sent to stop.
       if (stopSuperseded(ctx.db, input.commandId)) return { outcome: "stopped" };
-      // An attempt that began while the cancel was in flight is the one running now: the stop goes on to it.
       const after = readThread(ctx.db, thread.thread_id);
       if (after && after.attempt_generation !== thread.attempt_generation && ACTIVE_STATUSES.has(after.status) && follows < MAX_STOP_FOLLOWS) {
         const next = threadExecutor(after);
@@ -3596,7 +3482,6 @@ const routeStop = async (
         return routed;
       }
       if (stopped === "changed") throw threadChanged(thread.thread_id);
-      // Asked, but not known to have stopped yet: the stop stays owed and is asked again.
       if (stopped === "pending") return { hold: "timeout" };
       return { outcome: "stopped" };
     }
@@ -3639,7 +3524,6 @@ const routeStop = async (
         case "stopped":
         case "paused":
           if (sent.receipt?.root === "held") {
-            // It had moved on from there, and where it runs now holds its stop until it can apply it.
             return {
               outcome: "held",
               note: sent.receipt.note ?? `It had moved ${sent.receipt.where ?? "elsewhere"}; its stop is held there and applied once it can be.`,
@@ -3784,8 +3668,6 @@ const coveredScheduleFire = async (
 ): Promise<Routed | null> => {
   if (input.kind !== "message" || !input.source.startsWith("schedule:")) return null;
   const thread = input.thread;
-  // Only a fire carrying the same message is covered by an earlier one (a task's repeated tick); a watch's new
-  // finding or a different failure is its own obligation and is held on its own, never marked delivered here.
   const heldEarlier = ctx.db.one<{ command_id: string }>(
     `SELECT command_id FROM agent_commands
       WHERE thread_id = ? AND source = ? AND command_id <> ? AND state = 'pending' AND text = ? LIMIT 1`,
@@ -3822,7 +3704,6 @@ const coveredScheduleFire = async (
 
 const RETRY_REASONS = new Set(["thread_changed", "thread_starting", "thread_busy", "device_unreachable"]);
 
-/** A schedule's fire for a thread, from Stella's cloud (`schedule:<fireId>`) or a computer's scheduler (`schedule:<id>:<n>`). */
 const isScheduledFireCommand = (row: Pick<CommandRow, "kind" | "command_id" | "source">): boolean =>
   row.kind === "message" && (row.source.startsWith("schedule:") || row.command_id.startsWith("schedule:"));
 
@@ -3833,9 +3714,6 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
     payload.messageId,
   );
   if (!row) return;
-  // A report or note for an agent never expires: it reaches the agent whenever its computer is back, however long
-  // that takes, or is dropped with its report only when the agent itself is gone. A schedule's fire is the same:
-  // its schedule counted it as handed over (a one-shot is already done), so it stays owed while the thread exists.
   const neverExpires = row.source === REPORT_OUTBOX_SOURCE || isScheduledFireCommand(row);
   if (!neverExpires && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
     dropCommand(ctx, row, "expired");
@@ -4464,12 +4342,6 @@ const sendMemberStop = async (
   }
 };
 
-/**
- * Stops an agent and every agent below it. Its fence goes up before the tree is read, in the same synchronous step: from
- * then on no request starts a new agent under it (see `assertNoStopAbove`), and an agent recorded below it while it is
- * up (one a cloud harness started) is enrolled as a member as it is recorded (`enrollLateChild`), so the answer names
- * every agent below, each a member before its stop is sent.
- */
 const stopTree = async (
   ctx: OwnerContext,
   input: Omit<ControlInput, "kind">,
@@ -4496,8 +4368,6 @@ const stopTree = async (
         )
         .filter((child) => !sent.has(child.thread_id) && !fresh.some((row) => row.thread_id === child.thread_id));
       if (fresh.length === 0 && enrolled.length === 0) break;
-      // A member before its stop is sent: whatever becomes of the stop, the subtree's answer (and every replay of it)
-      // names this child, read from its member row and its own command, never found by its command id's prefix.
       for (const child of [...fresh, ...enrolled]) {
         sent.add(child.thread_id);
         await sendMemberStop(ctx, input, child, enrollStopMember(ctx.db, input.commandId, child, ctx.now));
@@ -4515,11 +4385,6 @@ const stopTree = async (
   }
 };
 
-/**
- * The subtree stop a new agent under `parentThreadId` would fall under: one whose fence is up on its parent or any
- * agent above it, or the stop that stopped its parent. A stop is newer than any request still on its way to start a
- * helper, so such a request is refused, and a helper only recorded after it started is enrolled in that stop.
- */
 const stopAbove = (ctx: Pick<OwnerContext, "db" | "now">, parentThreadId: string | null | undefined): { stopId: string | null } | null => {
   if (!parentThreadId) return null;
   const seen = new Set<string>();
@@ -4554,11 +4419,6 @@ const assertNoStopAbove = (ctx: OwnerContext, parentThreadId: string | null | un
   }
 };
 
-/**
- * An agent a cloud harness reports it started under an agent being stopped (or already stopped) is already running:
- * it becomes a member of that stop as it is recorded, and its stop is sent from a job, so the stop's answer and every
- * replay of it name it.
- */
 const enrollLateChild = (db: OwnerDb, jobs: OwnerJobs, child: ThreadRow, now: number): void => {
   const above = stopAbove({ db, now }, child.parent_thread_id);
   if (!above) return;
@@ -4584,7 +4444,6 @@ const stopLateChild = async (ctx: OwnerContext, payload: unknown): Promise<void>
     ctx.now - STOP_FENCE_MAX_MS,
   );
   if (sending) {
-    // The stop is still being sent: it sends this member's stop itself, or this job does once it is answered.
     ctx.jobs.schedule(LATE_STOP_JOB, ctx.now + LATE_STOP_RECHECK_MS, { stopId, threadId }, { id: `late-stop:${threadId}` });
     return;
   }
@@ -4676,7 +4535,6 @@ const stopResult = (result: AgentControlResult): StopResult => ({
   ...(result.missed?.length ? { missed: result.missed } : {}),
 });
 
-/** A stop's own answer with the agents below it that its members' answers name. */
 const withBelow = (head: StopResult, below: Pick<StopResult, "descendants" | "missed">): StopResult => {
   const descendants = [...(head.descendants ?? []), ...(below.descendants ?? [])];
   const missed = [...(head.missed ?? []), ...(below.missed ?? [])];
@@ -4684,13 +4542,6 @@ const withBelow = (head: StopResult, below: Pick<StopResult, "descendants" | "mi
   return { ...rest, ...(descendants.length ? { descendants } : {}), ...(missed.length ? { missed } : {}) };
 };
 
-/**
- * What became of the stops a subtree stop sent its descendants, read from its member rows (agent_stop_members) joined
- * to each member's own stop command, so a first answer and every replay report the same agents, each as it stands
- * now: one whose stop a newer message or move took over, or whose stop has no outcome, is reported as such, never left
- * out. Stops older than the member table that have no backfilled member read their dropped children from the log,
- * by command kind.
- */
 const stopsBelow = (db: OwnerDbReader, commandId: string): Pick<StopResult, "descendants" | "missed"> => {
   const members = db.all<{
     thread_id: string;
@@ -4748,7 +4599,6 @@ const stopsBelow = (db: OwnerDbReader, commandId: string): Pick<StopResult, "des
   for (const row of droppedBefore) {
     if (known.has(row.thread_id)) continue;
     const detail = row.detail ? (JSON.parse(row.detail) as { command?: unknown; commandId?: unknown }) : {};
-    // Only a child's own stop: a wake or message sent under the stop's id (`<stop>>wake`) is not a member.
     if (detail.command !== "stop" || detail.commandId !== `${commandId}>${row.thread_id}`) continue;
     known.add(row.thread_id);
     missed.push({ threadId: row.thread_id, sent: "refused" });
@@ -4893,10 +4743,6 @@ const beginHostedAttempt = (
   );
 };
 
-/**
- * A computer settling an attempt that ended waiting as finished: the task had sent its finished report
- * before that turn, so the wait was never real (older builds recorded a finished task's quiet turn as one).
- */
 const finishesWait = (
   row: ThreadRow,
   args: { status: string; finished?: true | undefined; waitingFor?: string | undefined },
@@ -5914,7 +5760,6 @@ const resolveSafeguard = async (
   return { card };
 };
 
-/** Cloud Stella's switch_to with a model, or a brain move landing in the cloud: the account's pick changes, and a brief runs next on it. */
 const switchOwnModel = async (ctx: OwnerContext, raw: unknown): Promise<{ label: string; execution: CloudExecutionSelection }> => {
   const args = object({
     ownerGeneration: generation,
@@ -5978,7 +5823,6 @@ const threadIdleOf = (thread: Pick<ThreadRow, "idle_json">): { idle: boolean; at
   }
 };
 
-/** What a running thread idle between turns of this attempt waits for, from its idle marker. */
 const threadIdleWaitOf = (
   thread: Pick<ThreadRow, "idle_json" | "attempt_generation">,
 ): { waitingFor: string; wakers?: string[] } | undefined => {
@@ -6603,9 +6447,7 @@ export const agentThreadsDomain = {
       ],
     },
     {
-      // A move id settled as never carried out (agentThreads.settleMove): no request under it moves anything after.
       id: "agent-threads.21-move-fences",
-      // A worker older than the fence would carry out a move its id was settled against, so it refuses this owner.
       writerFloor: 1,
       statements: [
         `CREATE TABLE agent_move_fences (
@@ -6617,9 +6459,6 @@ export const agentThreadsDomain = {
       ],
     },
     {
-      // Who a subtree stop sent a stop to, by (stop, child), with the child's parent and its own command: a replay
-      // reads members from here, never by command-id prefix. Stops sent before this keep their command rows, which
-      // the backfill turns into members (only rows of kind 'stop': a wake or message under the stop's id is no member).
       id: "agent-threads.22-stop-members",
       statements: [
         `CREATE TABLE agent_stop_members (
@@ -6639,7 +6478,6 @@ export const agentThreadsDomain = {
       ],
     },
     {
-      // A subtree stop's fence on the agent it was asked of, up from before its tree is read until it is answered.
       id: "agent-threads.23-stop-fences",
       statements: [
         `CREATE TABLE agent_stop_fences (
@@ -6652,15 +6490,12 @@ export const agentThreadsDomain = {
       ],
     },
     {
-      // Input still on its way to an agent (`state IN ('pending', 'offered')`, as the subtree and idle checks ask).
       id: "agent-threads.24-live-input",
       statements: [
         "CREATE INDEX IF NOT EXISTS agent_commands_live_input ON agent_commands (thread_id, kind) WHERE state IN ('pending', 'offered')",
       ],
     },
     {
-      // The container size a cloud agent was started with, so every later run (a resume, a retry after a refused
-      // first one, a move back to the cloud) asks for it again.
       id: "agent-threads.25-workspace",
       statements: ["ALTER TABLE agent_threads ADD COLUMN workspace TEXT"],
     },

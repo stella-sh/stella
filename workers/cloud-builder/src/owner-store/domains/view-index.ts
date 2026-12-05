@@ -1,5 +1,3 @@
-// The account's view index (`@stella/owner-store/domains/view-index`, shared with a computer's own
-// store): in the cloud, a shared view's link follows each new version and each new data.
 import {
   viewIndexId,
   type ViewIndexRecordArgs,

@@ -40,7 +40,6 @@ export const GOOGLE_ACCOUNTS_MIGRATION = {
   ],
 };
 
-/** Each completed connection gets its own grant id, so a refresh started under an older grant can't touch a newer one. */
 export const GOOGLE_GRANT_ID_MIGRATION = {
   id: "integrations.7-google-grant-id",
   statements: [
@@ -49,12 +48,6 @@ export const GOOGLE_GRANT_ID_MIGRATION = {
   ],
 };
 
-/**
- * Only a grant-aware writer may change a grant's tokens: it bumps `grant_writes` with every such write.
- * An older writer (a rolled-back worker) relinks by address without a new grant and refreshes without
- * checking which grant it started under, so its token writes are refused rather than letting a stale
- * refresh overwrite a relinked account. An address it inserts still gets a grant of its own.
- */
 export const GOOGLE_GRANT_GUARD_MIGRATION = {
   id: "integrations.9-google-grant-guard",
   writerFloor: 1,
@@ -288,7 +281,6 @@ const markNeedsReconnect = (ctx: OwnerContext, row: GoogleAccountRow) => {
 const currentRow = (db: OwnerDbReader, email: string): GoogleAccountRow | null =>
   db.one<GoogleAccountRow>("SELECT * FROM google_accounts WHERE email = ?", email);
 
-/** The address was relinked while this refresh ran: the outcome belongs to the old grant, so serve the new one. */
 const relinked = (ctx: OwnerContext, row: GoogleAccountRow): GoogleAccountRow | null => {
   const current = currentRow(ctx.db, row.email);
   return current && current.grant_id !== row.grant_id && current.needs_reconnect === 0 ? current : null;
@@ -337,10 +329,6 @@ const refreshAccess = async (ctx: OwnerContext, row: GoogleAccountRow): Promise<
   throw new RpcError("CONFLICT", NOT_CONNECTED, { reason: "not_connected" });
 };
 
-/**
- * Reads the address's current grant rather than trusting the caller's row, which may predate a relink.
- * `rejected` is a token Google just refused; it is refreshed only while it is still the stored one.
- */
 const accessTokenOf = async (ctx: OwnerContext, row: GoogleAccountRow, rejected?: string): Promise<string> => {
   const current = currentRow(ctx.db, row.email);
   if (!current) throw new RpcError("CONFLICT", NOT_CONNECTED, { reason: "not_connected" });
@@ -375,14 +363,9 @@ const resolveRow = (ctx: OwnerContext, integrationId: string, account?: string):
   return found;
 };
 
-/** The address a request for `account` (or the primary, when none is named) runs as right now. */
 export const resolveStellaGoogleEmail = (ctx: OwnerContext, integrationId: string, account?: string): string =>
   resolveRow(ctx, integrationId, account).email;
 
-/**
- * Runs `use` with a Google fetcher signed as the account, refreshing once when Google rejects the token.
- * `use` may run twice (after a 401), so whatever it changes must be safe to repeat or checkpointed.
- */
 export const withStellaGoogleFetcher = async <T>(
   ctx: OwnerContext,
   integrationId: string,
@@ -412,7 +395,6 @@ export const withStellaGoogleFetcher = async <T>(
   }
 };
 
-/** An RpcError for a Google answer that keeps Google's status, so a caller can tell a refusal from an unknown outcome. */
 export class GoogleRpcError extends RpcError {
   readonly googleStatus: number;
   constructor(error: GoogleApiError) {

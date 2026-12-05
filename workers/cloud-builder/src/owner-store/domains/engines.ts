@@ -286,7 +286,6 @@ export const ENGINE_PLAN_PICKS_MIGRATION = {
   ],
 };
 
-/** Moves saved ChatGPT picks to their GPT-6.2 successors once; a later pick of the older model sticks. */
 export const ENGINE_CHATGPT_GPT_6_2_MIGRATION = {
   id: "engines.11-chatgpt-gpt-6.2",
   statements: Object.entries(CHATGPT_REPLACED_MODELS).flatMap(([from, to]) =>
@@ -886,7 +885,6 @@ const loginEndOf = (row: { login_ends_at: number | null; login_ended: number }) 
   ...(row.login_ended === 1 ? { loginEnded: true } : {}),
 });
 
-/** The cloud place's login end, from the copies the owner's store keeps. */
 const noteClaudeCloudLogins = async (ctx: OwnerContext): Promise<void> => {
   const health = claudeCloudLoginHealth(ctx.db);
   if (health.size === 0) return;
@@ -1984,7 +1982,6 @@ const sharedAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => {
   return await run;
 };
 
-/** The models the account's ChatGPT plan offers, or none when they can't be read (then a pick is taken as it is). */
 export const chatGptPlanModels = async (ctx: OwnerContext): Promise<readonly { id: string }[]> => {
   try {
     const access = await sharedAccess(ctx);
@@ -2208,8 +2205,6 @@ export const enginesDomain = {
         return { accounts, turnAccount: await claudeCloudAccount(ctx) };
       }
       if (args.action !== "plant") return await claudeCloudLoginsDebug(ctx, raw);
-      // A second cloud account with a stand-in login (no real token), so a
-      // test can sign it out and show the other logins untouched.
       const email = typeof args.email === "string" ? args.email.trim().toLowerCase() : "";
       if (!email.endsWith("@test.stella.local") || email === TEST_CLAUDE_EMAIL) {
         throw badRequest("Only a @test.stella.local stand-in can be planted.");

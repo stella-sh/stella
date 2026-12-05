@@ -48,13 +48,7 @@ const MIN_BILLED_SECONDS = REALTIME_VOICE_TARIFF.minimumBilledSeconds;
 /** The least a session may be admitted with: the provider's up-front 15 seconds. */
 const SESSION_MIN_CHARGE = MIN_BILLED_SECONDS * ENVELOPE_MICRO_CENTS_PER_SECOND;
 const VOICE_RESERVATION_MS = SESSION_MAX_MS + 2 * IDLE_REAP_MS + 30 * 60_000;
-/** How long a confirming client has, from call creation, to report the call connected (its own setup gives up after 25 s). */
 const CONNECT_CONFIRM_WINDOW_MS = 30_000;
-/**
- * Calls that never confirmed a connection and are Stella's cost, per owner per
- * hour. Past that, an unconfirmed call bills from creation like an older
- * client's, so withholding the confirmation can't make talking free.
- */
 const FREE_UNCONFIRMED_PER_HOUR = 3;
 const CALL_ATTEMPT_ID = /^[A-Za-z0-9-]{16,64}$/u;
 const voiceSpendId = (leaseId: string) => `voice:${leaseId}`;
@@ -130,25 +124,11 @@ export const VOICE_CALL_ATTEMPT_MIGRATION = {
   statements: ["ALTER TABLE voice_leases ADD COLUMN call_attempt TEXT"],
 };
 
-/**
- * `max_ms`: how long this session may run, set when it opens from what the
- * owner's allowance could hold (at most SESSION_MAX_MS). A paid account near
- * its limit gets a shorter session instead of a refusal. Null (leases
- * from before this column) means SESSION_MAX_MS.
- */
 export const VOICE_LEASE_LIMIT_MIGRATION = {
   id: "voice.4-lease-limit",
   statements: ["ALTER TABLE voice_leases ADD COLUMN max_ms INTEGER"],
 };
 
-/**
- * `call_created_at`: when the provider call was bound to the lease.
- * `call_confirm`: null for a client that never confirms its connection (older
- * apps, and leases from before this column), whose call bills from creation;
- * otherwise `pending` until the client confirms the attempt connected, then
- * `confirmed`, or how an unconfirmed call was settled (`unconfirmed`, Stella's
- * cost; `unconfirmed_billed`, past the free allowance of failed connections).
- */
 export const VOICE_CALL_CONFIRM_MIGRATION = {
   id: "voice.5-call-confirm",
   statements: [
@@ -157,19 +137,11 @@ export const VOICE_CALL_CONFIRM_MIGRATION = {
   ],
 };
 
-/** `platform`: which kind of app opened the call (desktop, phone, web), for its usage record. */
 export const VOICE_LEASE_PLATFORM_MIGRATION = {
   id: "voice.6-lease-platform",
   statements: ["ALTER TABLE voice_leases ADD COLUMN platform TEXT"],
 };
 
-/**
- * One dictated recording can reach Stella twice: as the live stream and as the app's backup transcription of the
- * same audio (sent when the stream is slow to finish or ends without a final). The app names the recording with
- * an id it makes when the mic opens and sends with both. `transport` is `stream:<session>` or `backup:<session>`,
- * at most one of each per recording; each adds what it would charge, and the person pays once, at the larger
- * total. Rows are kept a day.
- */
 export const DICTATION_RECORDINGS_MIGRATION = {
   id: "voice.7-dictation-recordings",
   statements: [
@@ -198,7 +170,6 @@ type LeaseRow = {
   closed_at: number | null;
   close_reason: string | null;
   hangup_pending: number;
-  /** The one create-call attempt allowed to bind a provider call to this lease. */
   call_attempt: string | null;
   max_ms: number | null;
   call_created_at: number | null;
@@ -209,8 +180,6 @@ type LeaseRow = {
 const leaseMaxMs = (lease: Pick<LeaseRow, "max_ms">): number =>
   Math.min(SESSION_MAX_MS, lease.max_ms ?? SESSION_MAX_MS);
 const leaseDeadline = (lease: Pick<LeaseRow, "created_at" | "max_ms">): number => lease.created_at + leaseMaxMs(lease);
-/** Why a session ended at its deadline: its own allowance-bounded length, or the usual cap. */
-/** Who closed a live voice lease, from its close reason. */
 const voiceEnding = (reason: string): CostEnding => {
   const code = reason.replace(/[^a-z0-9_]/g, "_").slice(0, 48) || "unknown";
   if (reason.startsWith("openai_")) return { endedBy: "provider", reason: code };
@@ -225,7 +194,6 @@ const voiceEnding = (reason: string): CostEnding => {
     case "session_expired":
       return { endedBy: "stella", reason: code };
     default:
-      // lost, expired, lease_expired, connect_unconfirmed: the app's connection went away or never came up.
       return { endedBy: "client", reason: code };
   }
 };
@@ -247,7 +215,6 @@ const buildSessionInput = (history: VoiceHistoryMessage[]): unknown[] => {
   let chars = 0;
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const entry = history[index]!;
-    // A reply's inline views go in as their names: their source would crowd out the history and could be read aloud.
     const text = (entry.role === "assistant" ? inlineViewsAsText(entry.text) : entry.text).trim();
     if (!text) continue;
     if (kept.length >= VOICE_HISTORY_MAX_MESSAGES || chars + text.length > VOICE_HISTORY_MAX_CHARS) break;
@@ -273,7 +240,6 @@ const closeLiveSession = async (env: Cloudflare.Env, sessionId: string): Promise
     socket = response.webSocket;
     if (!socket) {
       await response.body?.cancel().catch(() => undefined);
-      // A session that already ended can't be attached to: it is gone.
       const gone = response.status === 404 || response.status === 410;
       if (!gone) log("error", "voice_hangup_refused", { status: response.status });
       return gone;
@@ -314,13 +280,11 @@ const scheduleReap = (ctx: OwnerContext, at: number): void => {
   ctx.jobs.schedule(VOICE_REAP_JOB, at, null, { id: VOICE_REAP_JOB });
 };
 
-/** A provider call is billable from the moment it was delivered to the customer, never before. */
 const deliveredCall = (lease: LeaseRow): boolean => lease.call_started_at !== null && lease.call_id !== null;
 
 const voiceEnvelope = (lease: LeaseRow, until: number): number => {
   if (!deliveredCall(lease)) return 0;
   const seconds = Math.max(MIN_BILLED_SECONDS, Math.ceil(Math.max(0, until - lease.call_started_at!) / 1_000));
-  // Never past what the session was admitted with (its max_ms was sized to the hold).
   const cap = Math.min(SESSION_CHARGE_CAP, Math.floor(leaseMaxMs(lease) / 1_000) * ENVELOPE_MICRO_CENTS_PER_SECOND);
   return Math.min(cap, seconds * ENVELOPE_MICRO_CENTS_PER_SECOND);
 };
@@ -364,7 +328,6 @@ const chargeLease = (
   return charged ? residual : 0;
 };
 
-/** A provider call created for a lease that never received it: its up-front minimum is Stella's cost, not the customer's. */
 const settleUndeliveredCall = (ctx: OwnerContext, lease: LeaseRow): void => {
   const id = `${voiceSpendId(lease.lease_id)}:undelivered`;
   settleSpend(
@@ -390,11 +353,6 @@ const settleUndeliveredCall = (ctx: OwnerContext, lease: LeaseRow): void => {
   );
 };
 
-/**
- * A confirming client's call that closes before it confirmed a connection is
- * Stella's cost, up to FREE_UNCONFIRMED_PER_HOUR; past that it bills from the
- * call's creation. Returns the lease as it now bills.
- */
 const settleUnconfirmedCall = (ctx: OwnerContext, lease: LeaseRow): LeaseRow => {
   if (lease.call_id === null || lease.call_confirm !== "pending") return lease;
   const now = Date.now();
@@ -416,11 +374,6 @@ const settleUnconfirmedCall = (ctx: OwnerContext, lease: LeaseRow): LeaseRow => 
   return { ...lease, call_confirm: callConfirm, call_started_at: callStartedAt };
 };
 
-/**
- * Closes an open lease and settles what its delivered call owes. Its hold stays
- * until the provider call is gone unless `releaseHold`. Returns the provider
- * call still to hang up.
- */
 const closeLeaseNow = (
   ctx: OwnerContext,
   leaseRow: LeaseRow,
@@ -454,11 +407,6 @@ const closeLeaseNow = (
   return lease.call_id;
 };
 
-/**
- * Settles a closed lease once its provider call is confirmed gone (or given up
- * on). The customer's call was billed when the lease closed; any time the
- * provider call outlived that close is Stella's to absorb, never the customer's.
- */
 const settleHangup = (ctx: OwnerContext, lease: LeaseRow, confirmedAt: number | null): void => {
   if (!deliveredCall(lease)) {
     settleUndeliveredCall(ctx, lease);
@@ -473,7 +421,6 @@ const settleHangup = (ctx: OwnerContext, lease: LeaseRow, confirmedAt: number | 
   }
 };
 
-/** Hangs up a closed lease's provider call. One that isn't confirmed stays owed and the reaper retries it. */
 const hangUp = async (ctx: OwnerContext, leaseId: string, callId: string): Promise<void> => {
   if (!(await closeLiveSession(ctx.env, callId))) {
     scheduleReap(ctx, Date.now() + 30_000);
@@ -505,8 +452,6 @@ const openSession = async (
   },
 ): Promise<VoiceSession> => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "voice.session", VOICE_SESSION_RATE, "Too many voice sessions. Try again in a minute.");
-  // Live voice is a paid-plan feature (Free doesn't include it). A paid
-  // session is sized to the allowance it can hold, below.
   const access = billingAccess(ctx);
   if (!isPaidBillingPlan(access.plan)) {
     throw new RpcError("FORBIDDEN", "Realtime voice needs a paid plan.", { reason: "capability_required" });
@@ -533,23 +478,15 @@ const openSession = async (
     store: false,
   });
 
-  // One synchronous step supersedes every open lease, stages this lease's hold
-  // and inserts it: at most one lease is open, the newest start wins, and a
-  // start that can't be afforded rolls back and leaves the running session be.
-  // Superseded provider calls are hung up after the step.
   const now = Date.now();
   const leaseId = `voice_${crypto.randomUUID()}`;
   let maxMs = SESSION_MAX_MS;
   const start = (): Array<{ leaseId: string; callId: string }> => {
     const owed: Array<{ leaseId: string; callId: string }> = [];
     for (const open of ctx.db.all<LeaseRow>("SELECT * FROM voice_leases WHERE status = 'open'")) {
-      // The superseded lease's hold makes room for this one's.
       const callId = closeLeaseNow(ctx, open, "superseded", now, true);
       if (callId) owed.push({ leaseId: open.lease_id, callId });
     }
-    // Hold up to the full five minutes; with less allowance left, hold what
-    // is there (at least the provider's 15 billed seconds) and end the session
-    // when that is spent, rather than refusing a call the owner can afford.
     const hold = reserveSpend(
       { ...ctx, now },
       {
@@ -586,7 +523,6 @@ const openSession = async (
   return { leaseId, model, voice, leaseExpiresAt: now + Math.min(LEASE_TTL_MS, maxMs) };
 };
 
-/** A confirming client's call that has had its whole window to connect and never confirmed it. */
 const confirmOverdue = (lease: LeaseRow, now: number): boolean =>
   lease.call_confirm === "pending" && (lease.call_created_at ?? now) + CONNECT_CONFIRM_WINDOW_MS <= now;
 
@@ -616,8 +552,6 @@ const leaseEvent = async (
     args.attempt === lease.call_attempt &&
     !confirmOverdue(lease, ctx.now)
   ) {
-    // The attempt that created this call reports it connected: the call bills
-    // from now, not from its creation.
     ctx.db.run(
       "UPDATE voice_leases SET call_confirm = 'confirmed', call_started_at = ? WHERE lease_id = ? AND call_confirm = 'pending' AND call_attempt = ?",
       ctx.now,
@@ -654,9 +588,6 @@ const createCall = async (ctx: OwnerContext, raw: unknown): Promise<{ sdp: strin
   }
   const apiKey = secret(ctx.env, "OPENAI_API_KEY");
   if (!apiKey) throw new RpcError("UNAVAILABLE", "Voice sessions are not configured yet.", { retryable: false });
-  // Only this attempt may bind a provider call to the lease. A client that
-  // names its attempt confirms the connection with it, and billing starts at
-  // that confirmation; an older client's call bills from its creation.
   const confirms = args.attempt !== undefined;
   const attempt = args.attempt ?? crypto.randomUUID();
   ctx.db.run(
@@ -709,10 +640,6 @@ const createCall = async (ctx: OwnerContext, raw: unknown): Promise<{ sdp: strin
     log("info", "voice_session_created", { leaseId: lease.lease_id, confirms });
     return { sdp: created.sdp };
   }
-  // No usable call reached the customer: the lease closed (superseded) while
-  // the provider was creating it, or the provider's answer was unusable. A
-  // created session is owed a hang-up, recorded before trying one so a failed
-  // hang-up is retried by the reaper, and never a customer charge.
   if (current?.status === "open") closeLeaseNow(ctx, current, "openai_session_unbound", Date.now());
   if (created) {
     ctx.db.run(
@@ -753,9 +680,6 @@ const reap = async (ctx: OwnerContext): Promise<void> => {
       ctx.db.run("UPDATE voice_leases SET hangup_pending = 0 WHERE lease_id = ?", lease.lease_id);
       settleHangup(ctx, lease, Date.now());
     } else if (now - (lease.closed_at ?? now) > VOICE_RESERVATION_MS) {
-      // Past the reservation window the provider session (at most
-      // SESSION_MAX_MS long) is long over: settle once and stop retrying, or
-      // the reaper would re-settle and re-dial the provider every minute forever.
       ctx.db.run("UPDATE voice_leases SET hangup_pending = 0 WHERE lease_id = ?", lease.lease_id);
       settleHangup(ctx, lease, Date.now());
       log("info", "voice_hangup_abandoned", { leaseId: lease.lease_id });
@@ -840,8 +764,6 @@ const settleTts = (
   } & CostEnding,
 ): number => {
   const providerCost = input.chars > 0 ? ttsCostMicroCents(input.vendor, input.chars) : 0;
-  // A read-aloud that failed on the provider's or Stella's side costs the listener nothing; one they (or their
-  // app) stopped is charged for the text already sent.
   const failedOnUs = input.outcome === "failed" || input.endedBy === "provider" || input.endedBy === "stella";
   const charge = input.outcome === "succeeded" || !failedOnUs ? providerCost : 0;
   settleSpend(
@@ -851,7 +773,6 @@ const settleTts = (
       chargeMicroCents: charge,
       reservationId: ttsSpendId(input.id),
       release: true,
-      // A read-aloud that failed or was stopped before any audio still counts as an attempt (at zero cost).
       ...(input.chars > 0 || input.outcome !== "succeeded"
         ? {
             cost: {
@@ -962,7 +883,6 @@ const synthesize = async (ctx: OwnerContext, payload: unknown): Promise<void> =>
         : status === "canceled"
           ? { endedBy: "user", reason: "listener_stopped" }
           : { endedBy: "provider", reason: "provider_error" }),
-      // Only the phone reads aloud through HLS.
       platform: "phone",
     });
   }
@@ -987,13 +907,6 @@ const largestTransport = (ctx: OwnerContext, recordingId: string): number =>
 
 type RecordingTransport = "stream" | "backup";
 
-/**
- * What a transport that transcribed a recording still owes for it, settling under `receiptId`: its charge less what
- * the recording's other transport already paid. A recording (the app's id for one press of the mic) has at most
- * one live stream and one backup transcription; over the two the person pays the larger once. A second stream or a
- * second backup under the same id is a different recording's work and pays in full. A retried settle gets what its
- * receipt was first charged, leaving the recording as it was.
- */
 const chargeForRecording = (
   ctx: OwnerContext,
   recordingId: string | undefined,
@@ -1104,10 +1017,7 @@ const settleDictation = (ctx: OwnerContext, raw: unknown) => {
   })(raw);
   const costMicroCents = museCost(audioBytes);
   const finalOutcome = outcome ?? (success === false ? "failed" : "succeeded");
-  // A transcript the person cancelled is theirs to pay for; one that failed on the provider's or Stella's side, or
-  // that the app dropped because its own batch transcription won, costs them nothing.
   const owed = finalOutcome === "succeeded" || ending.endedBy === "user" || !ending.endedBy ? costMicroCents : 0;
-  // A transcript the app also got from its backup transcription is paid for once.
   const id = dictationSpendId(sessionId);
   const charged =
     finalOutcome === "succeeded" ? chargeForRecording(ctx, recordingId, "stream", sessionId, id, owed) : owed;
@@ -1116,8 +1026,6 @@ const settleDictation = (ctx: OwnerContext, raw: unknown) => {
     chargeMicroCents: charged,
     reservationId: id,
     release: true,
-    // Sessions with no audio are mostly prewarmed sockets nobody used; one that failed on the provider's or
-    // Stella's side before any audio is still a failed attempt, recorded at zero cost.
     ...(audioBytes > 0 || (finalOutcome === "failed" && (ending.endedBy === "provider" || ending.endedBy === "stella"))
       ? {
           cost: {
@@ -1194,9 +1102,6 @@ const chargeClipSegment = (
   const costMicroCents =
     input.costUsd !== undefined ? usdToMicroCents(input.costUsd) : clipFallbackCost(input.audioBytes);
   const id = `${dictationSpendId(sessionId)}:${input.segment}`;
-  // A segment that failed, or that the app abandoned because the live transcript won, gave the person nothing:
-  // its provider cost is recorded, but they pay only for a transcript they got, and once for a recording the live
-  // stream also transcribed.
   const outcome = input.outcome ?? "succeeded";
   const owed = outcome === "succeeded" ? costMicroCents : 0;
   const charged = chargeForRecording(ctx, recordingId, "backup", sessionId, id, owed);
@@ -1387,7 +1292,6 @@ export const voiceDomain = {
       handler: (ctx) => {
         const relayOrigin = ctx.env.CLOUD_BUILDER_PUBLIC_URL?.trim().replace(/\/+$/u, "");
         if (!relayOrigin) throw new RpcError("UNAVAILABLE", "Muse dictation is not configured.", { retryable: false });
-        // recordingIds: the relay's start frame takes the app's recording id (older relays refuse it).
         return { relayOrigin, modelId: MUSE_DICTATION_MODEL, recordingIds: true };
       },
     },

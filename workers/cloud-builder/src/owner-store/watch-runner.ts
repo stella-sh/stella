@@ -6,15 +6,9 @@ const CPU_MS = 10_000;
 const SUBREQUESTS = 50;
 const FOUND_MAX_CHARS = 4_000;
 const ERROR_MAX_CHARS = 1_000;
-/** Scripts beyond this many UTF-8 bytes go into more than one shared worker. */
 const BUNDLE_MAX_BYTES = 4_000_000;
 const COMPATIBILITY_DATE = "2026-07-22";
 
-/**
- * Runs one check, its own request with its own CPU and subrequest limits, whichever worker it is in. A script's
- * failure comes back as `{ ok: false }`; only the worker itself breaking (the CPU limit, memory, a load failure)
- * fails the request.
- */
 const runCheck = `const text = (value) => (typeof value === "string" ? value.trim() : "");
 const answer = (body) => new Answer(stringify(body), { headers: { "content-type": "application/json" } });
 const run = async (input, load) => {
@@ -37,7 +31,6 @@ const run = async (input, load) => {
 };
 `;
 
-/** One watch alone in its worker: a script being tried before it is saved, or one that broke a shared worker. */
 const SOLO_HARNESS = `const Answer = Response;
 const stringify = JSON.stringify;
 const HARDENED = false;
@@ -134,7 +127,6 @@ const HARDEN = String.raw`(() => {
   }
 })();`;
 
-/** What a script that changed something shared gets thrown at it. */
 const HARDENED_ERROR = String.raw`/read[- ]only|not extensible|Cannot redefine|Cannot delete|Cannot add property|Cannot define property|shared by every watch/i`;
 
 /**
@@ -164,7 +156,6 @@ export default {
 };
 `;
 
-/** Stands in for a shared worker whose scripts changed while it loaded: it runs nothing, so the check can go alone. */
 const NOT_RUN_HARNESS = `export default {
   fetch() {
     return new Response(JSON.stringify({ ok: false, notRun: true, error: "A watch script changed while its worker was loading." }), {
@@ -184,13 +175,11 @@ const hexPrefix = (bytes: Uint8Array, byteCount: number): string => {
   return out;
 };
 
-/** Bounded exact-string memo for script revisions: an unchanged script skips UTF-8 encoding and SHA-256. */
 const SCRIPT_REV_CACHE_MAX_ENTRIES = 64;
 const SCRIPT_REV_CACHE_MAX_CHARS = 1_000_000;
 const scriptRevCache = new Map<string, string>();
 let scriptRevCacheChars = 0;
 
-/** The workers' own code and settings: a change to them names new workers, so none is loaded with an old copy. */
 let harnessRevisionMemo: Promise<string> | null = null;
 let harnessRevisionValue: string | null = null;
 const harnessRevision = (): Promise<string> | string =>
@@ -204,31 +193,18 @@ const harnessRevision = (): Promise<string> | string =>
 
 export type WatchRun =
   | { ok: true; found: string; stateJson: string | null; durationMs: number }
-  /** `notRun`: the script never started, so the check can safely be tried again. */
   | { ok: false; error: string; durationMs: number; notRun?: true };
 
-/** The account's saved watch scripts, which share one worker. */
 export type WatchBundleSource = {
-  /**
-   * Every saved watch script with its revision (`watchScriptRevision`), and whether that revision runs in a worker
-   * of its own (`isolate`).
-   */
   members: () => Promise<Array<{ scheduleId: string; rev: string; alone: boolean }>>;
-  /** Saved scripts by watch, to load the worker from. */
   scripts: (scheduleIds: readonly string[]) => Map<string, string>;
-  /** A watch's stored revision doesn't match its script (an older writer changed it): work it out again. */
   stale: (scheduleId: string) => void;
-  /** This revision of a watch's script broke a shared worker or changed something shared: it runs alone from now. */
   isolate: (scheduleId: string, rev: string) => void;
 };
 
 const clip = (value: string, max: number): string =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value;
 
-/**
- * A script's revision, its hash and its size in UTF-8 bytes: what the shared worker is told apart by, and packed by.
- * Stored beside each saved script.
- */
 export const watchScriptRevision = async (script: string): Promise<string> => {
   const cached = scriptRevCache.get(script);
   if (cached !== undefined) return cached;
@@ -255,7 +231,6 @@ const revisionSize = (rev: string): number => Number(rev.slice(rev.lastIndexOf("
 
 type Member = { scheduleId: string; rev: string; alone: boolean };
 type Layout = {
-  /** Each shared worker's watches, by id, together under `BUNDLE_MAX_BYTES`. */
   bins: Member[][];
   binOf: Map<string, number>;
   memberOf: Map<string, Member>;
@@ -263,10 +238,6 @@ type Layout = {
   tokens: Map<string, Promise<string>>;
 };
 
-/**
- * How an account's watches split into shared workers: in id order, each worker filled up to `BUNDLE_MAX_BYTES`. Worked
- * out once for each list of members (`WatchBundleSource.members` hands out the same list until one changes).
- */
 const layouts = new WeakMap<readonly Member[], Layout>();
 const layoutOf = (all: readonly Member[]): Layout => {
   const known = layouts.get(all);
@@ -330,14 +301,12 @@ const sharedWorker = async (
   scheduleId: string,
   rev: string,
   source: WatchBundleSource,
-  /** The script is being tried before it is saved, so it differs from the saved one on purpose. */
   saving: boolean,
 ): Promise<{ worker: WorkerStub; token: string } | null> => {
   const all = await source.members();
   const layout = layoutOf(all);
   const self = layout.memberOf.get(scheduleId);
   if (!self || self.rev !== rev) {
-    // Its saved script has another revision than the one stored for it (an older writer saved it): store it again.
     if (self && !saving) source.stale(scheduleId);
     return null;
   }
@@ -363,8 +332,6 @@ const sharedWorker = async (
     const scripts = source.scripts(mine.map((member) => member.scheduleId));
     const names: Array<[string, string]> = [];
     const modules: Record<string, string> = {};
-    // The worker's id names these exact scripts: one changed since can't be loaded under it. Every such
-    // revision is worked out again, so the next check names the worker right.
     let changed = false;
     for (const member of mine) {
       const script = scripts.get(member.scheduleId);
@@ -377,7 +344,6 @@ const sharedWorker = async (
       names.push([member.scheduleId, name]);
       modules[`w/${name}.js`] = script;
     }
-    // Throwing here would look like a check that broke its worker: this one answers that nothing ran.
     if (changed) {
       return {
         compatibilityDate: COMPATIBILITY_DATE,
@@ -399,18 +365,14 @@ const sharedWorker = async (
 
 export const runWatchCheck = async (
   env: Cloudflare.Env,
-  /** `event`: what set an event watch off; the script decides whether it is a finding. */
   input: {
     ownerId: string;
     scheduleId: string;
     script: string;
     stateJson: string | null;
     event?: unknown;
-    /** Loads the script and checks its shape without calling it. */
     loadOnly?: boolean;
-    /** The account's saved watches. Without it, or for a script not saved yet, the check runs alone. */
     bundle?: WatchBundleSource;
-    /** A first check of a script about to be saved. */
     saving?: boolean;
   },
 ): Promise<WatchRun> => {
@@ -460,11 +422,8 @@ export const runWatchCheck = async (
       : null;
     if (shared && input.bundle) {
       const invoked = await invoke(shared.worker, body, shared.token);
-      // Nothing ran (its worker was loading other scripts than the ones saved): it can safely run alone now.
       const notRun = !invoked.lost && !("timedOut" in invoked) && invoked.body.notRun === true;
       if (!notRun) {
-        // The script may have run before its worker broke (and made requests, or taken an event), so the check
-        // isn't run again: it fails, and the script runs alone from its next check, away from the others.
         if (invoked.lost || (!("timedOut" in invoked) && invoked.body.hardened === true)) {
           input.bundle.isolate(input.scheduleId, rev);
           console.log(JSON.stringify({
@@ -491,7 +450,6 @@ export const runWatchCheck = async (
     }));
     return finish(await invoke(alone, body));
   } catch (error) {
-    // Everything that can throw here comes before a script is called.
     return { ok: false, error: clip(error instanceof Error ? error.message : String(error), ERROR_MAX_CHARS), durationMs: Date.now() - started, notRun: true };
   }
 };

@@ -1,12 +1,9 @@
-// The account's activity (`@stella/owner-store/domains/activity`, shared with a computer's own
-// store), with the cloud store's write scopes.
 import type { ActivitySnapshot } from "@stella/contracts/backend/activity";
 import { applyTrace, createActivityDomain, readActivity as readStoredActivity } from "@stella/owner-store/domains/activity";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { withWriteScope } from "../store.js";
 import { RpcError } from "../errors.js";
 
-/** A chat kept on one computer (`local_`) keeps its tasks' traces there: the account never takes them. */
 const refusePrivate = (conversationId: string | null | undefined): void => {
   if (conversationId?.startsWith("local_")) {
     throw new RpcError("BAD_REQUEST", "A chat kept on one computer keeps its activity there.", { reason: "conversation_local_to_device" });
@@ -29,7 +26,6 @@ const baseActivityView = baseActivityDomain.views["activity.get"];
 type TraceCallArgs = { conversationId: string; agentId: string; line?: string; lineAt?: number; times: number[] };
 const baseTraceHandler = baseTraceCall.handler as (ctx: OwnerContext, args: TraceCallArgs) => ReturnType<typeof applyTrace>;
 
-/** Traces of chats kept on one computer that reached the account before it refused them: gone. */
 const ACTIVITY_PRIVATE_TRACE_PURGE_MIGRATION = {
   id: "activity.6-private-trace-purge",
   statements: ["DELETE FROM activity_trace WHERE substr(conversation_id, 1, 6) = 'local_'"],

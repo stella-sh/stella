@@ -176,7 +176,6 @@ export const DEVICES_BRAIN_HOME_MIGRATION = {
   statements: [`ALTER TABLE devices ADD COLUMN brain_home INTEGER NOT NULL DEFAULT 0`],
 };
 
-/** When the user last picked each computer for Stella: the most recent first is where a chat goes while its own computer is away. */
 export const DEVICES_SELECTED_AT_MIGRATION = {
   id: "devices.10-selected-at",
   statements: [`ALTER TABLE devices ADD COLUMN selected_at INTEGER`],
@@ -267,13 +266,6 @@ const identity = async (
   };
 };
 
-/**
- * A desktop signing in to a Free account finds out at once (in the cloud too,
- * before its first message) when its computer's free allowance went to
- * another account. Only an unproven device key is known here, so this never
- * claims or gives anything; the session mint does. Runs after the
- * registration itself is accepted.
- */
 const settleRegisteredComputer = async (ctx: OwnerContext, devicePublicKey: string): Promise<void> => {
   try {
     const hash = await deviceKeyHashOfRegisteredKey(devicePublicKey);
@@ -416,8 +408,6 @@ const setBrainHome = (
 ): DeviceCalls["devices.setBrainHome"]["result"] => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "devices.setBrainHome", { count: 60, windowMs: 60_000 }, "Too many changes to where Stella runs. Please wait a minute and try again.");
   const deviceId = args.deviceId === null ? null : requireDevice(ctx, args.deviceId).device_id;
-  // The picked computer is stamped now; the home it replaces keeps its stamp, or, picked before stamps existed,
-  // gets 1, so it still ranks above computers never picked.
   ctx.db.run(
     "UPDATE devices SET brain_home = CASE WHEN device_id = ? THEN 1 ELSE 0 END, selected_at = CASE WHEN device_id = ? THEN ? ELSE COALESCE(selected_at, 1) END, updated_at = ? WHERE brain_home = 1 OR device_id = ?",
     deviceId,
@@ -442,15 +432,6 @@ const requestRemoteExecution = (
   return { deviceId: row.device_id, remoteExecution: "asking" };
 };
 
-/**
- * Moves what a regenerated identity's predecessor had (paired phones, remote
- * work consent, being where Stella works) to its successor, and records the
- * succession only with that done: the successor must be registered first, so
- * a claim that arrives before it is answered as retryable rather than taken
- * with nothing moved. Every step is idempotent, so a repeated claim also
- * completes a succession an older store recorded before its successor
- * registered.
- */
 const adoptSuccession = (
   ctx: OwnerContext,
   args: DeviceCalls["devices.adoptSuccession"]["args"],
@@ -1074,7 +1055,6 @@ export const handleMobileRoute = async (ctx: OwnerContext, input: MobileRouteInp
       if (!desktopDeviceId || !mobileDeviceId) {
         return error(400, "desktopDeviceId and mobileDeviceId are required");
       }
-      // Ids a computer reads as Stella's cloud or another computer are never a phone's.
       if (mobileDeviceId === DEVICE_REQUEST_CLOUD_ASKER || mobileDeviceId.startsWith(deviceRequesterLabel(""))) {
         return error(400, "That phone id is reserved.");
       }

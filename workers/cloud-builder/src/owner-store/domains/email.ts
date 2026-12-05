@@ -86,7 +86,6 @@ const WAKE_JOB = "email.wake";
 const GATE_JOB = "email.gate";
 const PUSH_JOB = "email.push";
 const DRAFTS_JOB = "email.drafts";
-/** Not cancelled by turning Email off: it is what stops the watches then. */
 const WATCH_JOB = "email.watch";
 const RETIRED_JOBS = ["email.summary", "email.summary:now", "email.note", "email.lead", "email.later"];
 
@@ -117,7 +116,6 @@ const PUSH_RETRY_MS = [30_000, 2 * MIN, 8 * MIN, 30 * MIN] as const;
 const DRAFT_DELETE_ATTEMPTS = 3;
 const DRAFT_TOMBSTONE_MS = 14 * DAY;
 const SEND_LEASE_MS = 2 * MIN;
-/** A try handed to Gmail that Gmail still doesn't show after this long is unknown; it is never sent again. */
 const SEND_SETTLE_MS = 10 * MIN;
 const SEND_KEEP_MS = 30 * DAY;
 const QUEUE_PARK_MS = [30 * MIN, 2 * HOUR, 6 * HOUR] as const;
@@ -391,7 +389,6 @@ export const EMAIL_TOLD_MIGRATION = {
   statements: ["ALTER TABLE email_state ADD COLUMN told_digest TEXT"],
 };
 
-// The first email digest's tables; its read-only stand-in domain is gone.
 export const EMAIL_DROP_OLD_DIGEST_MIGRATION = {
   id: "email.9-drop-old-digest",
   statements: [
@@ -483,12 +480,6 @@ export const EMAIL_RELIABILITY_MIGRATION = {
   ],
 };
 
-/**
- * Round 4 follow-up. Replaces the full gate index with one over retry rows only; keeps send envelopes and their own
- * identity, durable gate holds, wake destinations and watch serialization. Upgrade reconciliation: a send left
- * mid-flight before this has no identity to check, so it becomes "unknown" (never retried blindly); a wake retried
- * before this kept no destination, so its mail waits for the next read; every account re-lists its recent mail once.
- */
 export const EMAIL_SEND_ENVELOPE_MIGRATION = {
   id: "email.11-send-envelope",
   writerFloor: 1,
@@ -536,12 +527,6 @@ export const EMAIL_SEND_ENVELOPE_MIGRATION = {
   ],
 };
 
-/**
- * Stella #64 final review. A send is keyed by what was approved (a saved draft by its id, a direct reply by its
- * envelope), not by the call's wording; older intents of the same draft are found by draft id. Settled intents keep
- * only their identity and thread, and the draft they sent can't be approved again. Older writers key sends by the
- * call's wording, would miss these intents and could send a draft twice, so the writer floor goes up.
- */
 export const EMAIL_SEND_APPROVAL_MIGRATION = {
   id: "email.12-send-approval",
   writerFloor: 2,
@@ -557,12 +542,6 @@ export const EMAIL_SEND_APPROVAL_MIGRATION = {
   ],
 };
 
-/**
- * Round 4 write fences. Bootstrap is a durable per-generation marker instead of "no page and no mail yet", which
- * deleted a committed queue and reset cursors; owners whose page or mail exists are bootstrapped already. Own-key
- * decisions count against their own daily cap apart from Stella's. A wake marks a try in flight before it dispatches,
- * so a crash after dispatch is reconciled under the same key. A push records which attempt owns it.
- */
 export const EMAIL_WRITE_FENCES_MIGRATION = {
   id: "email.13-write-fences",
   writerFloor: 1,
@@ -577,7 +556,6 @@ export const EMAIL_WRITE_FENCES_MIGRATION = {
   ],
 };
 
-/** The tick's retention delete finds only expired mail, and closing a wake finds only its own mail. */
 export const EMAIL_SWEEP_INDEXES_MIGRATION = {
   id: "email.14-sweep-indexes",
   statements: [
@@ -672,7 +650,6 @@ const ensureState = (ctx: OwnerContext): void => {
 
 const enabled = (db: OwnerDbReader): boolean => stateOf(db)?.enabled === 1;
 
-/** Turning Email off or on bumps the generation; work admitted under an older one commits nothing. */
 class StaleEmailRun extends Error {
   constructor() {
     super("Email was turned off or on again while this ran.");
@@ -680,7 +657,6 @@ class StaleEmailRun extends Error {
   }
 }
 
-/** A watch that may want this message couldn't be offered it yet; the message stays queued and is offered again. */
 class MailOfferUnsettled extends Error {
   constructor() {
     super("A Gmail watch could not be offered this message yet.");
@@ -827,14 +803,8 @@ const payerOf = (ctx: Reader): "stella" | "own_key" | "server" => {
 
 type Payer = "stella" | "own_key" | "server";
 
-/** Which budget a decision is charged to: Stella's caps, or the owner's own key's daily count. */
 const payerClass = (payer: Payer): "stella" | "own" => (payer === "stella" ? "stella" : "own");
 
-/**
- * Decisions already under way hold their share of the caps, in their own payer's budget and periods (today's count,
- * this month's tokens), until they settle or their lease lapses; the decision being admitted counts too, so the cap
- * is never crossed by its own cost. Each payer's settled count is its own.
- */
 const gateCapped = (ctx: Reader, plan: "free" | "paid", zone: string, at: number, prospectiveTokens: number): boolean => {
   const state = stateOf(ctx.db);
   const { month, day } = localParts(ctx.now, zone);
@@ -873,7 +843,6 @@ const ownKeyRefused = (ctx: OwnerContext, message: string): void => {
 
 type GateHold = { claim_id: string; payer: Payer; day: string; month: string };
 
-/** Charges one settled decision to the payer and period it was admitted under. */
 const recordGate = (ctx: OwnerContext, hold: GateHold, inputTokens: number): void => {
   const { month, day } = hold;
   const own = payerClass(hold.payer) === "own";
@@ -922,7 +891,6 @@ const recordGate = (ctx: OwnerContext, hold: GateHold, inputTokens: number): voi
   );
 };
 
-/** Settles a hold by its own id, once: an older run can't settle, or charge for, a newer claim on the same message. */
 const settleGateHold = (ctx: OwnerContext, hold: GateHold, inputTokens: number | null): void => {
   if (!ctx.db.one("SELECT 1 AS held FROM email_gate_holds WHERE claim_id = ?", hold.claim_id)) return;
   ctx.db.run("DELETE FROM email_gate_holds WHERE claim_id = ?", hold.claim_id);
@@ -997,11 +965,6 @@ const estimatedTokens = (input: WakeInput): number =>
       input.rules.reduce((sum, rule) => sum + rule.when.length / 4 + 8, 0),
   ) + 400;
 
-/**
- * Claims the decision for this message and its share of the caps before calling out; one decision per message at a
- * time. The hold keeps its id, payer and budget period across Email off/on, and only that hold's own settlement
- * charges for it.
- */
 const gateOne = async (
   ctx: OwnerContext,
   snapshot: OwnerSnapshot,
@@ -1075,7 +1038,6 @@ type TurnOutcome =
   | { kind: "retry"; admission: ScheduledTurnAdmission }
   | { kind: "refused"; admission: ScheduledTurnAdmission };
 
-/** Where a Stella turn starts: the main conversation, on the computer that reports to it when it can show Email. */
 type TurnDestination = { conversationId: string; targetDeviceId: string | null };
 
 const resolveDestination = async (ctx: OwnerContext): Promise<TurnDestination | null> => {
@@ -1092,7 +1054,6 @@ const resolveDestination = async (ctx: OwnerContext): Promise<TurnDestination | 
   return { conversationId, targetDeviceId };
 };
 
-/** With a destination, every try of one clientMsgId goes to the same place, so its admission receipt can answer a replay. */
 const startStellaTurn = async (
   ctx: OwnerContext,
   input: { clientMsgId: string; prompt: string; title: string; destination?: TurnDestination },
@@ -1209,7 +1170,6 @@ const eachIdBatch = (ids: readonly string[], run: (batch: string) => void): void
   for (let index = 0; index < ids.length; index += ID_LIST_BATCH) run(JSON.stringify(ids.slice(index, index + ID_LIST_BATCH)));
 };
 
-/** Quiet hours and the daily cap hold the mail for the next read; otherwise one wake slot is reserved for the batch. */
 const openWake = (ctx: OwnerContext, plan: "free" | "paid", zone: string): WakeRow | null => {
   const rows = ctx.db.all<MailRow>(
     "SELECT * FROM email_mail WHERE woke = 1 AND read_at IS NULL AND wake_id IS NULL ORDER BY received_at ASC",
@@ -1298,7 +1258,6 @@ const runWake = async (ctx: OwnerContext): Promise<void> => {
   const rules = new Map(rulesOf(ctx.db).map((rule) => [rule.rule_id, rule] as const));
   const matched = idList(batch.rule_ids).flatMap((id) => (rules.get(id) ? [rules.get(id)!] : []));
   if (batch.prompt === null || batch.conversation_id === null) {
-    // The first try under a key fixes its prompt and destination; every replay of that key repeats them exactly.
     const about = rows
       .slice(0, 5)
       .map((row) => `${row.from_name || row.from_address}, "${row.subject}" (${row.account})`)
@@ -1336,8 +1295,6 @@ const runWake = async (ctx: OwnerContext): Promise<void> => {
     batch = ctx.db.one<WakeRow>("SELECT * FROM email_wakes WHERE wake_id = ?", batch.wake_id);
     if (!batch?.prompt || !batch.conversation_id) return;
   }
-  // A try is marked in flight before it dispatches: one interrupted before its answer was saved counts as unanswered,
-  // so the next try reconciles under the same key instead of proving nothing ran and rotating it.
   const unanswered = batch.uncertain === 1 || batch.dispatching === 1;
   ctx.db.run(
     "UPDATE email_wakes SET dispatching = 1, uncertain = ? WHERE wake_id = ? AND client_msg_id = ?",
@@ -1364,8 +1321,6 @@ const runWake = async (ctx: OwnerContext): Promise<void> => {
     log("woke", { owner: ctx.ownerId.slice(0, 12), count: rows.length, attempts: current.attempts + 1 });
     return;
   }
-  // A key is replaced only once it is proven not to have started anything; an unanswered try keeps the key and its
-  // destination, so the cloud's admission receipt (or the dispatch for that key) settles it on the next try.
   const uncertain = current.uncertain === 1 || outcome.admission === "unknown";
   const rotate = outcome.admission === "never" || (current.uncertain === 0 && (outcome.admission === "refused" || outcome.admission === "ended"));
   const delay = WAKE_RETRY_MS[current.attempts];
@@ -1456,10 +1411,6 @@ type QueueSource = "history" | "resync" | "backfill";
 const mailKnown = (db: OwnerDbReader, account: string, messageId: string): boolean =>
   Boolean(db.one("SELECT 1 AS present FROM email_mail WHERE account = ? AND message_id = ?", account, messageId));
 
-/**
- * `later`: another run holds this message's decision; the queue keeps it. Throws `MailOfferUnsettled` while a
- * watch couldn't be offered the message, except on `lastTry`, when the message goes on to the inbox regardless.
- */
 const processMessage = async (
   ctx: OwnerContext,
   fence: Fence,
@@ -1483,7 +1434,6 @@ const processMessage = async (
   if (!isIncoming(mail.labelIds) || mail.fromAddress === account) return "done";
   const gated = source === "history" || (source === "resync" && Date.now() - mail.receivedAt < GATE_FRESH_MS);
   if (gated && hasMailWatches(ctx.db)) {
-    // Watches set off by new mail get it here, before any model reads it. A message offered twice is one event.
     const at = Math.floor(mail.receivedAt / 1000);
     const settled = await offerMailEvent(
       ctx,
@@ -1548,11 +1498,6 @@ const enqueue = (ctx: OwnerContext, account: string, ids: readonly string[], sou
   });
 };
 
-/**
- * Every queued message leaves the queue once it is stored or deliberately skipped, so each continuation moves forward.
- * A message that keeps failing is never dropped while it can still matter: it backs off, then is parked and retried
- * on a slow schedule until it is older than anything sync would keep.
- */
 const drainQueue = async (
   ctx: OwnerContext,
   fence: Fence,
@@ -1597,7 +1542,6 @@ const drainQueue = async (
       hold(ctx, fence);
       const attempts = next.attempts + 1;
       if (error instanceof MailOfferUnsettled) {
-        // Not a sync failure: this message waits its backoff while the rest of the queue moves on.
         ctx.db.run(
           "UPDATE email_sync_queue SET attempts = ?, lease_until = NULL, next_at = ? WHERE account = ? AND message_id = ?",
           attempts,
@@ -1644,7 +1588,6 @@ const dueQueued = (db: OwnerDbReader, account: string, now: number): boolean =>
     ),
   );
 
-/** Arms the account's sync for its earliest waiting message, so parked work keeps a durable job. */
 const scheduleQueueRetry = (ctx: OwnerContext, account: string): void => {
   const at = ctx.db.one<{ at: number | null }>(
     "SELECT MIN(COALESCE(next_at, 0)) AS at FROM email_sync_queue WHERE account = ?",
@@ -1658,10 +1601,6 @@ const setCursor = (ctx: OwnerContext, email: string, historyId: string, pageToke
   ctx.db.run("UPDATE email_accounts SET history_id = ?, history_page_token = ? WHERE email = ?", historyId, pageToken, email);
 };
 
-/**
- * Reads history a page at a time: each page's messages are queued before the cursor moves past its last record,
- * and the mailbox head is adopted only from the last page.
- */
 const historyStep = async (ctx: OwnerContext, fence: Fence, email: string, get: Fetcher): Promise<boolean> => {
   for (let page = 0; page < HISTORY_PAGES_PER_RUN; page += 1) {
     const row = accountRow(ctx.db, email);
@@ -1709,10 +1648,6 @@ const historyStep = async (ctx: OwnerContext, fence: Fence, email: string, get: 
   return true;
 };
 
-/**
- * Gmail no longer has history from the cursor: take a new baseline first, list everything in scope since the
- * window, then read history from the baseline so nothing that arrived meanwhile is missed.
- */
 const resyncStep = async (ctx: OwnerContext, fence: Fence, email: string, get: Fetcher): Promise<boolean> => {
   if (!accountRow(ctx.db, email)?.resync_baseline) {
     const profile = await gmailProfile(get);
@@ -1815,7 +1750,6 @@ const gateRetryRows = (db: OwnerDbReader, now: number): MailRow[] =>
     now,
   );
 
-/** Retries decisions that failed for a passing reason, while the message is still fresh enough to matter. */
 const runGateRetry = async (ctx: OwnerContext): Promise<void> => {
   const fence = admit(ctx.db);
   if (!fence) return;
@@ -1904,11 +1838,6 @@ const watchWanted = (ctx: OwnerContext, account: string): boolean =>
 
 type WatchOutcome = "done" | "busy" | "stale" | { failed: unknown };
 
-/**
- * One provider watch or stop per account at a time, under a lease and stamped with the Email generation it serves.
- * An operation that ends after Email was turned off or on again, or after its lease was taken over, commits nothing
- * and re-arms reconciliation, so an old stop can't silently cancel a newer watch, nor an old watch outlive a stop.
- */
 const syncWatch = async (ctx: OwnerContext, account: LiveAccount): Promise<WatchOutcome> => {
   const get = await account.get();
   const now = Date.now();
@@ -1935,7 +1864,6 @@ const syncWatch = async (ctx: OwnerContext, account: LiveAccount): Promise<Watch
     now + WATCH_LEASE_MS,
     now,
   );
-  // If this run dies mid-operation, the job finds the lapsed lease and reconciles.
   ctx.jobs.schedule(WATCH_JOB, now + WATCH_LEASE_MS, {}, { id: WATCH_JOB });
   const current = (): boolean => {
     const latest = watchRow(ctx.db, account.email);
@@ -1985,7 +1913,6 @@ const syncWatch = async (ctx: OwnerContext, account: LiveAccount): Promise<Watch
   return "done";
 };
 
-/** Brings every account's Gmail watch to what Email's current state wants; runs whether Email is on or off. */
 const runWatches = async (ctx: OwnerContext): Promise<void> => {
   const accounts = await liveAccounts(ctx).catch(() => [] as LiveAccount[]);
   for (const account of accounts) {
@@ -2012,7 +1939,6 @@ const reconcileAccounts = async (ctx: OwnerContext, fence: Fence, options: { bac
   hold(ctx, fence);
   for (const account of live) {
     const row = known.find((entry) => entry.email === account.email);
-    // A join that didn't finish (no sent-people pass yet) runs again; every step of it is idempotent.
     if (!row || row.people_at === null) {
       hold(ctx, fence);
       ctx.db.run("INSERT INTO email_accounts (email, created_at) VALUES (?, ?) ON CONFLICT (email) DO NOTHING", account.email, ctx.now);
@@ -2065,16 +1991,10 @@ const scheduleTick = (ctx: OwnerContext, delay?: number): void => {
 
 const pageNeverWritten = (db: OwnerDbReader): boolean => !db.one("SELECT 1 AS present FROM email_page WHERE id = 1");
 
-/** Whether this generation's first tick has finished: written with the first page, never inferred from empty tables. */
 const bootstrapped = (db: OwnerDbReader, fence: Fence): boolean =>
   db.one<{ generation: number | null }>("SELECT bootstrapped_generation AS generation FROM email_state WHERE id = 1")
     ?.generation === fence.generation;
 
-/**
- * Every tick re-arms the durable work whose own job may have been lost to an interruption or an exhausted job budget:
- * parked or waiting sync messages, gate retries, pending pushes and draft deletions. Parked messages too old for
- * sync to keep are let go here, logged.
- */
 const sweepDurableWork = (ctx: OwnerContext): void => {
   const expired = ctx.db.one<{ count: number }>(
     "SELECT COUNT(*) AS count FROM email_sync_queue WHERE parked = 1 AND discovered_at < ?",
@@ -2141,7 +2061,6 @@ const writePage = (ctx: OwnerContext, page: EmailPage): void => {
   );
 };
 
-/** Only ever moves forward, stamped when the read commits, apart from the page's items. */
 const markPageRead = (ctx: OwnerContext, at: number): void => {
   ctx.db.run(
     "UPDATE email_state SET page_read_at = MAX(COALESCE(page_read_at, 0), ?), updated_at = ? WHERE id = 1",
@@ -2162,16 +2081,8 @@ type PushRow = {
   next_at: number;
 };
 
-/**
- * `accepted`: the push service holds a ticket for at least one phone (not proof the phone showed it); `unknown`: a
- * send got no answer, so it may have reached a phone, and none holds a ticket.
- */
 type PushState = "pending" | "accepted" | "unknown" | "no_phone" | "failed" | "canceled" | "disabled";
 
-/**
- * Recorded with the page change that made the item urgent, and armed in the same synchronous step, so an
- * interruption before the first send still leaves a job that delivers it.
- */
 const queueUrgentPush = (ctx: OwnerContext, item: EmailPageItem): string => {
   const pushId = `${item.id}:${ctx.now}`;
   ctx.jobs.schedule(PUSH_JOB, ctx.now + PUSH_RETRY_MS[0], {}, { id: PUSH_JOB });
@@ -2191,11 +2102,6 @@ const queueUrgentPush = (ctx: OwnerContext, item: EmailPageItem): string => {
 
 const mergeIds = (...lists: readonly (readonly string[])[]): string[] => [...new Set(lists.flat())];
 
-/**
- * Settles what attempt `attempt` learned. Tokens a ticket was issued for are merged into the row whatever happened
- * meanwhile; the state, schedule and the tokens left unanswered change only while this attempt still owns the row,
- * so a late answer can't overwrite a newer attempt's.
- */
 const settlePush = (
   ctx: OwnerContext,
   pushId: string,
@@ -2276,7 +2182,6 @@ const deliverPush = async (ctx: OwnerContext, pushId: string): Promise<PushState
     : [];
   const unknown = mergeIds(unanswered.filter((token) => !ticketed.includes(token)), lost);
   if (outcomes.includes("misconfigured")) log("push_misconfigured", { owner: ctx.ownerId.slice(0, 12) });
-  // A batch the service answered without readable tickets was taken: sending it again would only repeat it.
   const taken = sent.replyLost === true && sent.delivered;
   const retrying = !taken && outcomes.some((outcome) => outcome === "failed" || outcome === "misconfigured");
   const delay = PUSH_RETRY_MS[row.attempts];
@@ -2411,7 +2316,6 @@ const inbox = (ctx: OwnerContext, zone: string, full = false): string => {
       for (const row of bulk) folded.add(row.mail_id);
     }
   }
-  // Threads are built from the mail in arrival order, across senders, so each thread's last row is its newest.
   const threadRows = new Map<string, MailRow[]>();
   for (const row of incoming) {
     if (folded.has(row.mail_id)) continue;
@@ -2457,7 +2361,6 @@ const inbox = (ctx: OwnerContext, zone: string, full = false): string => {
     lines.push("", `The Email page and the user's email rules are as at your last read (${pageCounts(page)}); email \`page\` with nothing to change shows them.`);
   }
   const readAt = Date.now();
-  // Only what this answer showed is acknowledged; anything left out stays unread for the next inbox.
   const ids = [...shown.flatMap((block) => block.ids), ...sentShown.map((row) => row.mail_id)];
   eachIdBatch(ids, (batch) => ctx.db.run(`UPDATE email_mail SET read_at = ? WHERE read_at IS NULL AND mail_id IN ${ID_LIST_SQL}`, readAt, batch));
   if (pageNeverWritten(ctx.db)) writePage(ctx, page);
@@ -2565,7 +2468,6 @@ type ReplyTarget = {
   others: string[];
   subject: string;
   threadId: string;
-  /** The answered message's own RFC Message-ID and References, for threading. */
   rfcId: string;
   references: string;
 };
@@ -2615,7 +2517,6 @@ const replyArgs = (args: ToolArgs, mode: "send" | "draft"): { messageId: string;
   return { messageId, body };
 };
 
-/** The draft's envelope is recorded with its revision (Gmail's message id), which changes whenever it is edited. */
 const draftReply = async (ctx: OwnerContext, args: ToolArgs): Promise<string> => {
   const { messageId, body } = replyArgs(args, "draft");
   enforceOwnerRateLimit(ctx.db, ctx.now, "email.mail.reply", { count: 30, windowMs: HOUR }, "Too many emails sent. Try again later.");
@@ -2658,16 +2559,12 @@ type SendRow = {
   dispatched_at: number | null;
 };
 
-/** The stored plan of one send intent: the approved envelope and the identity every try of it carries. */
 type SendPlan = { envelope: ReplyEnvelope; identity: SendIdentity };
 
-/** What a settled intent keeps: enough to find its send in Gmail later, none of its text or addresses. */
 type SendTrace = { threadId: string; identity: SendIdentity };
 
-/** `email_drafts.body_hash` of a draft whose send settled: it is never approved again. */
 const SPENT_DRAFT = "spent";
 
-/** Rewrites a stored plan (or an older trace) as its trace. */
 const TRACE_SQL = `CASE WHEN json_valid(envelope) THEN json_object(
     'threadId', COALESCE(json_extract(envelope, '$.envelope.threadId'), json_extract(envelope, '$.threadId'), ''),
     'identity', json_extract(envelope, '$.identity')) END`;
@@ -2712,7 +2609,6 @@ const busySend = (): never => {
 const alreadySent = (row: SendRow, account: string): string =>
   `Already sent from ${account} (${new Date(row.finished_at ?? row.started_at).toISOString()}); not sent again.`;
 
-/** A settled send keeps only its trace, and the draft it sent can't be approved again. */
 const trimSettled = (ctx: OwnerContext, intentId: string): void => {
   ctx.db.run(`UPDATE email_sends SET envelope = ${TRACE_SQL} WHERE intent_id = ? AND state IN ('sent', 'unknown')`, intentId);
   ctx.db.run(
@@ -2736,7 +2632,6 @@ const settleSend = (ctx: OwnerContext, intentId: string, claim: string, state: "
   trimSettled(ctx, intentId);
 };
 
-/** Gives the lease back while keeping the intent and its identity, so the next try reconciles at once. */
 const pauseSend = (ctx: OwnerContext, intentId: string, claim: string): void => {
   ctx.db.run("UPDATE email_sends SET started_at = 0, claim = NULL WHERE intent_id = ? AND claim = ? AND state = 'sending'", intentId, claim);
 };
@@ -2745,7 +2640,6 @@ const releaseSend = (ctx: OwnerContext, intentId: string, claim: string): void =
   ctx.db.run("DELETE FROM email_sends WHERE intent_id = ? AND claim = ? AND state = 'sending'", intentId, claim);
 };
 
-/** Gmail refused the request itself, so it wasn't accepted for delivery. A timeout, a 5xx or a lost answer may have been. */
 const definitelyRejected = (error: unknown): boolean =>
   error instanceof GoogleApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 
@@ -2753,11 +2647,6 @@ const leased = (row: SendRow, now: number): boolean => row.state === "sending" &
 
 type Prior = { answer: string } | { resume: SendRow } | null;
 
-/**
- * What earlier intents of the same approval settle. Sent is final; a try that may have reached Gmail is looked for
- * again and otherwise stays unknown; a lone intent that is not running is resumed; several open intents of one
- * approval (left by servers that keyed sends by the call's wording) can't be told apart and become unknown.
- */
 const priorSend = async (ctx: OwnerContext, get: Fetcher, account: string, rows: SendRow[]): Promise<Prior> => {
   if (rows.length === 0) return null;
   const sent = rows.find((row) => row.state === "sent");
@@ -2807,11 +2696,6 @@ const priorSend = async (ctx: OwnerContext, get: Fetcher, account: string, rows:
 
 type Approval = { envelope: ReplyEnvelope } | { refusal: string };
 
-/**
- * A named draft counts only when it is still the exact revision Stella saved with its envelope. A draft saved before
- * envelopes were recorded counts only when its revision, text and Stella's own record of it all still agree and Gmail
- * shows it answering the named message in that message's thread; otherwise it needs approving again.
- */
 const approvedDraft = async (
   ctx: OwnerContext,
   get: Fetcher,
@@ -2876,13 +2760,6 @@ const approvedDraft = async (
   };
 };
 
-/**
- * One send per approval. A saved draft is approved once, by its id, whatever else the call says; a reply sent
- * directly is approved by its exact envelope. The intent stores the envelope and the send's own Message-ID before
- * Gmail is called, and the claim is checked right before dispatch. A try handed to Gmail is never repeated: it is
- * settled by finding that identity in Gmail and otherwise stays unknown, unless Gmail refused the request itself.
- * Editable drafts are left as they are.
- */
 const sendReply = async (ctx: OwnerContext, args: ToolArgs): Promise<string> => {
   const { messageId, body } = replyArgs(args, "send");
   enforceOwnerRateLimit(ctx.db, ctx.now, "email.mail.reply", { count: 30, windowMs: HOUR }, "Too many emails sent. Try again later.");
@@ -2993,7 +2870,6 @@ const sendReply = async (ctx: OwnerContext, args: ToolArgs): Promise<string> => 
     return UNKNOWN_SEND;
   }
 
-  // The fence: nothing awaits between this check, the dispatch stamp and the call to Gmail.
   const current = sendRow(ctx.db, intentId);
   if (current?.state !== "sending" || current.claim !== claim || current.dispatched_at !== null) busySend();
   ctx.db.run("UPDATE email_sends SET dispatched_at = ? WHERE intent_id = ? AND claim = ?", Date.now(), intentId, claim);
@@ -3017,11 +2893,6 @@ const sendReply = async (ctx: OwnerContext, args: ToolArgs): Promise<string> => 
   return `Sent from ${account.email} to ${recipients}, in the thread.${keptDraft}`;
 };
 
-/**
- * A draft send ages out with Stella's record of the draft, so neither can approve it again. A direct reply has no
- * such record: its settled intent, already only an identity and thread, stays as the tombstone that refuses the same
- * reply later. A try handed to Gmail that nobody came back for becomes unknown. Unsent drafts' envelopes age out.
- */
 const pruneSends = (ctx: OwnerContext): void => {
   const now = Date.now();
   const stale = ctx.db.all<{ intent_id: string }>(
@@ -3099,11 +2970,6 @@ const sharesAccount = (a: string[] | null, b: string[] | null): boolean =>
 const referenced = (page: EmailPage, account: string, draftId: string): boolean =>
   draftRefs(page).some((ref) => ref.draftId === draftId && sharesAccount(ref.accounts, [account]));
 
-/**
- * A draft that is being deleted, was deleted, or was kept because it changed in Gmail can't come back onto the page;
- * one still only queued for deletion is kept instead. Deletion records survive Email off/on, so a reattached draft
- * is always checked against any deletion still outstanding.
- */
 const reattachDrafts = (ctx: OwnerContext, before: EmailPage, update: EmailPageUpdate): string[] => {
   const problems: string[] = [];
   for (const raw of update.items ?? []) {
@@ -3146,7 +3012,6 @@ const reattachDrafts = (ctx: OwnerContext, before: EmailPage, update: EmailPageU
   return problems;
 };
 
-/** Drafts the page stopped pointing to, by account and draft id; a draft still referenced by any item stays. */
 const queueDraftCleanup = (ctx: OwnerContext, before: EmailPage, after: EmailPage, live: readonly string[]): void => {
   for (const ref of draftRefs(before)) {
     for (const account of ref.accounts ?? live) {
@@ -3164,16 +3029,9 @@ const queueDraftCleanup = (ctx: OwnerContext, before: EmailPage, after: EmailPag
 
 type CleanupRow = { account: string; draft_id: string; state: string; attempts: number; claim: string | null; updated_at: number };
 
-/**
- * Removes only a draft Stella saved, and only the exact revision Stella recorded: it is moved to Trash by that
- * revision's message id, so a draft edited in Gmail at any point, even after it was checked, is kept, as is one Stella
- * has no record of. Each removal is claimed, and only its own claim settles.
- */
 const runDraftCleanup = async (ctx: OwnerContext): Promise<void> => {
   const fence = admit(ctx.db);
   if (!fence) return;
-  // A deletion whose run died is still owned by its record: it stays "deleting" (so nothing reattaches the draft)
-  // until a later run has checked Gmail and settled it.
   const abandoned = Date.now() - DRAFT_DELETE_LEASE_MS;
   const pending = ctx.db.all<CleanupRow>(
     `SELECT account, draft_id, state, attempts, claim, updated_at FROM email_draft_cleanup
@@ -3413,7 +3271,6 @@ const emailTool = async (ctx: OwnerContext, raw: unknown): Promise<{ text: strin
 
 const OWN_JOBS = [TICK_JOB, READ_JOB, WAKE_JOB, GATE_JOB, PUSH_JOB, DRAFTS_JOB, ...RETIRED_JOBS];
 
-/** Tables that hold only what Email reads and keeps while it is on. */
 const PROJECTION_TABLES = [
   "email_mail",
   "email_page",
@@ -3498,7 +3355,6 @@ export const emailDomain = {
     },
   },
   views: {
-    // Desktops from before Nov 12 still ask before showing Email; it is on for everyone.
     "email.available": {
       parse: empty(),
       read: () => ({ available: true }),

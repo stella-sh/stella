@@ -84,9 +84,6 @@ export const AGENT_LOGS_ORPHAN_SWEEP_MIGRATION = {
   ],
 };
 
-// Move cold-archival lookup from a per-record index on agent_log_records (which
-// cost +1 DO SQLite row write on every inserted record and +1 on every archive
-// update) onto a per-thread column on agent_log_holders.
 export const AGENT_LOGS_HOLDER_ARCHIVE_MIGRATION = {
   id: "agent-logs.5-holder-archive-index",
   statements: [
@@ -122,7 +119,6 @@ const gzip = async (text: string): Promise<ArrayBuffer> =>
 const gunzip = async (body: ReadableStream): Promise<string> =>
   await new Response(body.pipeThrough(new DecompressionStream("gzip"))).text();
 
-/** Named so the orphan sweep can find its rows: `<thread hash>/<first seq>-<last seq>-<nonce>.json.gz`. */
 const segmentKey = async (prefix: string, threadId: string, first: number, last: number): Promise<string> =>
   `${prefix}${await sha256Hex(threadId)}/${first}-${last}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
 
@@ -357,14 +353,12 @@ const normalizedCheckpoint = (
         : payload.firstKeptKey
           ? seqOfKey(db, threadId, payload.firstKeptKey)
           : undefined;
-  // Checkpoints are read from their row, so one from an older computer over the inline cap is cut to fit.
   return agentLogCheckpointJson({ summary: payload.summary, ...(firstKeptSeq !== undefined ? { firstKeptSeq } : {}) });
 };
 
 type AppendArgs = AgentLogCalls["agentLogs.append"]["args"];
 type AppendResult = AgentLogCalls["agentLogs.append"]["result"];
 
-/** Kept as a private object beside the log rather than in its row. */
 const isLarge = (record: AppendArgs["records"][number]): boolean =>
   record.role !== "checkpoint" && record.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES;
 
@@ -376,7 +370,6 @@ const refuseMoved = (): never => {
   });
 };
 
-/** The seq each record would get if appended now, or undefined for one already in the log (same key). */
 const plannedSeqs = (db: OwnerDbReader, threadId: string, records: AppendArgs["records"]): Array<number | undefined> => {
   let seq = lastSeq(db, threadId);
   const fresh = new Set<string>();
@@ -388,11 +381,6 @@ const plannedSeqs = (db: OwnerDbReader, threadId: string, records: AppendArgs["r
   });
 };
 
-/**
- * Appends in one transaction. `staged` maps a large record's index to the one-record
- * segment already written for it at its planned seq; if the log moved on since it was
- * planned, nothing is written and the result is undefined, so the caller stages again.
- */
 const commitAppend = (
   ctx: OwnerContext,
   args: AppendArgs,
@@ -468,7 +456,6 @@ const commitAppend = (
         args.threadId,
       );
     }
-    // Where the agent works on that computer now: what a move by someone else says stayed behind.
     if (args.cwd) {
       ctx.db.run(
         `UPDATE agent_log_holders SET cwd = ?, cwd_holder = holder
@@ -484,13 +471,6 @@ const commitAppend = (
   return ctx.db.transaction ? ctx.db.transaction(write) : write();
 };
 
-/**
- * A record over the inline cap is written first, durably, as a one-record cold segment at
- * the seq it will get (the same shape and name the archive job writes, so every reader,
- * the orphan sweep, deletion and purge already handle it), and only then is its row
- * committed, pointing at it. A segment left behind by a failed or raced append is swept
- * as an orphan.
- */
 const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendResult> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "Agent sync can't store a large record right now. It will retry shortly.");
@@ -531,7 +511,6 @@ const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendR
   throw new RpcError("UNAVAILABLE", "Agent sync is busy. It will retry shortly.");
 };
 
-/** A record over the large cap (only older computers send one) re-encoded within it; checkpoints are cut to fit when written. */
 const storable = (record: AppendArgs["records"][number]): AppendArgs["records"][number] =>
   record.role === "checkpoint" || agentLogRecordFits(record.payloadJson, AGENT_LOG_LARGE_LIMIT)
     ? record
@@ -564,7 +543,6 @@ type ReadArgs = AgentLogCalls["agentLogs.read"]["args"];
 const read = async (
   ctx: OwnerContext,
   args: ReadArgs,
-  /** Read from `afterSeq` as given, even before the thread's newest checkpoint (history reads the whole log). */
   exact = false,
 ): Promise<AgentLogCalls["agentLogs.read"]["result"]> => {
   const held = readHolder(ctx.db, args.threadId);
@@ -590,8 +568,6 @@ const read = async (
     limit + 1,
   );
   const page = rows.slice(0, limit);
-  // Fetch cold segments in order and only as far as the page budget, so a page of large
-  // records doesn't hold all of them in memory at once.
   const segments = new Map<string, Map<number, string>>();
   const records: AgentLogRecord[] = [];
   let bytes = 0;
@@ -619,7 +595,6 @@ const read = async (
   };
 };
 
-/** Records a search reads at most (the newest), so one search of a very long thread stays bounded. */
 const HISTORY_RECORDS_MAX = 5_000;
 
 const historyRow = (record: AgentLogRecord): OwnHistoryRow | undefined => {
@@ -642,7 +617,6 @@ const historyRow = (record: AgentLogRecord): OwnHistoryRow | undefined => {
   };
 };
 
-/** A history query over one thread's log as last synced, whichever computer or cloud host writes it. */
 const threadHistory = async (
   ctx: OwnerContext,
   args: AgentLogCalls["agentLogs.history"]["args"],
@@ -665,10 +639,8 @@ const threadHistory = async (
         .map((row) => row.seq)
     : [];
   const query = historyReadRange(args.query, newest);
-  // A read loads only its range; a search loads the thread, newest records first when it is very long.
   const reading = query.op === "read" && typeof query.fromSeq === "number" && typeof query.toSeq === "number";
   const total = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM agent_log_records WHERE thread_id = ?", args.threadId)?.n ?? 0;
-  // Log seqs start at 0, and `read` answers seqs after `after`.
   let after = reading
     ? Math.max(-1, (query.fromSeq as number) - 1)
     : total > HISTORY_RECORDS_MAX
@@ -683,13 +655,11 @@ const threadHistory = async (
     const page = await read(ctx, { threadId: args.threadId, afterSeq: after }, true);
     for (const record of page.records) {
       if (reading && record.seq > (query.toSeq as number)) break;
-      // A search matches what was said, never tool results, so they aren't parsed or kept.
       if (!reading && record.role === "toolResult") continue;
       const row = historyRow(record);
       if (row) rows.push(row);
     }
     const last = page.records.at(-1)?.seq;
-    // A read answers at most OWN_READ_RECORDS_MAX records, so one more is enough to say it isn't complete.
     if (page.complete || last === undefined || (reading && (last >= (query.toSeq as number) || rows.length > OWN_READ_RECORDS_MAX))) break;
     after = last;
   }
@@ -732,9 +702,6 @@ const recordsArg = array(
   object({
     key: string({ min: 1, max: 512 }),
     role: literal("user", "assistant", "toolResult", "checkpoint"),
-    // Anything that got through the body cap: a record over the large cap from an older
-    // computer is re-encoded to fit (see `storable`) rather than refused, which would stop
-    // that task's log for good.
     payloadJson: string({ min: 2, max: AGENT_LOG_APPEND_MAX_BODY_BYTES }),
   }),
   { max: AGENT_LOG_APPEND_MAX_RECORDS },
@@ -757,8 +724,6 @@ const cloudAppend = (ctx: OwnerContext, raw: unknown) => {
   return append(ctx, { ...args, holder: AGENT_LOG_CLOUD_HOLDER });
 };
 
-// Whose folder `cwd` is: the holder that reported it with its own log, so a move by someone else names a folder only
-// as the departing computer's own (a self-move stores its source's folder as a hint for the destination, not as fact).
 export const AGENT_LOGS_CWD_HOLDER_MIGRATION = {
   id: "agent-logs.6-cwd-holder",
   statements: ["ALTER TABLE agent_log_holders ADD COLUMN cwd_holder TEXT"],

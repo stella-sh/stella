@@ -9,7 +9,6 @@ const NOTED_MARKER_MS = 30 * 24 * 60 * 60_000;
 
 const jobId = (deviceId: string) => `device-offline:${deviceId}`;
 
-/** The computer a task runs on: its executor, or the computer it was placed on until one takes it. */
 const RUNS_ON_SQL = "COALESCE(executor_device_id, CASE WHEN placement = 'computer' THEN origin_device_id END)";
 
 type WaitingThread = {

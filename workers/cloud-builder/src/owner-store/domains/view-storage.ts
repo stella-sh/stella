@@ -1,4 +1,3 @@
-// Views' saved storage runs the same in the account's cloud store and a computer's own store.
 import type { ViewStorageWrite } from "@stella/contracts/backend/view-storage";
 import {
   viewStorageDomain as baseViewStorageDomain,

@@ -121,13 +121,10 @@ const ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/u;
 const UNLIMITED_DAILY_FIRES = 800;
 
 const HOUR_MS = 60 * 60_000;
-/** A handled event's id is kept this long, so a sender's late retry of it is still recognised. */
 const EVENT_KEEP_MS = 7 * DAY_MS;
-/** Events one watch may hold unhandled; a sender past it is told to come back. */
 const EVENT_PENDING_MAX = 100;
 const EVENTS_PER_FIRE = 20;
 const EVENT_ATTEMPTS_MAX = 3;
-/** A watch wakes someone at most this often; events past it wait and arrive together in the next wake. */
 const EVENT_WAKES_PER_HOUR = 12;
 const EVENT_INGEST_PER_HOUR = 600;
 const EVENT_BACKOFF_MS = 15 * 60_000;
@@ -303,18 +300,8 @@ export const SCHEDULES_REVISION_MIGRATION = {
   ],
 };
 
-/**
- * Each fire owns the revision and the deadline it was claimed for (`claim_fire_id`, `fire_revision`,
- * `claim_due_at`), and a same-fire or run-level retry owns the deadline it was armed for. Rows from before
- * this pass carry claims no fire was bound to. A firing row stamped with the revision it was claimed at is bound
- * to that revision; one claimed before rows carried revisions stays unbound, so it drains on its deadline alone
- * and never arms a same-fire retry. An armed retry whose deadline is not the one its failure set, or that was
- * armed with no revision, was edited or cannot be shown not to have been (it is dropped and the schedule fires
- * fresh on its own timeline). Active or firing schedules with no fire job get one.
- */
 export const SCHEDULES_FIRE_CLAIMS_MIGRATION = {
   id: "schedules.14-fire-claims",
-  // A writer without fire claims would carry a retry's old fire into an edited timeline again.
   writerFloor: 1,
   statements: [
     `ALTER TABLE schedules ADD COLUMN claim_fire_id TEXT`,
@@ -346,12 +333,6 @@ export const SCHEDULES_FIRE_CLAIMS_MIGRATION = {
   ],
 };
 
-/**
- * Done and Snooze carry a request id and the time they were tapped, so a retried or queued action replays its
- * first result instead of moving a snooze later, and an older tap never overrides a newer one (`action_at` is the
- * tap time of the action that last changed the row). Return pushes are tracked per phone, so a retry re-sends
- * only to the phones that have not taken it yet.
- */
 export const SCHEDULES_REMINDER_ACTIONS_MIGRATION = {
   id: "schedules.15-reminder-actions",
   statements: [
@@ -378,12 +359,6 @@ export const SCHEDULES_REMINDER_ACTIONS_MIGRATION = {
   ],
 };
 
-/**
- * A watch can run on events instead of a clock. Its source is `trigger_json`; `schedule_json` then holds a
- * placeholder older apps can read, and `next_run_at` rests at `EVENT_IDLE_AT_MS` until an event pulls it to now.
- * Each event is kept in `schedule_events` until a fire has handled it: `event_id` is the sender's own id when it
- * gave one, so its retry of the same event is dropped; a handled event keeps only its id.
- */
 export const SCHEDULES_EVENTS_MIGRATION = {
   id: "schedules.16-events",
   statements: [
@@ -401,25 +376,15 @@ export const SCHEDULES_EVENTS_MIGRATION = {
   ],
 };
 
-/** A schedule's one-line description; `description` has always held its name. */
 export const SCHEDULES_ABOUT_MIGRATION = {
   id: "schedules.17-about",
   statements: [`ALTER TABLE schedules ADD COLUMN about TEXT`],
 };
-/**
- * A watch script's revision (`watchScriptRevision`: its hash and length), so a check can name the account's
- * shared watch worker without reading every script. Scripts saved before it get theirs on the next check.
- */
 export const SCHEDULES_SCRIPT_REV_MIGRATION = {
   id: "schedules.18-script-rev",
   statements: [`ALTER TABLE schedules ADD COLUMN script_rev TEXT`],
 };
 
-/**
- * `script_alone_rev`: a script revision that broke its shared watch worker or changed something every watch there
- * shares; while the script is unchanged it runs in a worker of its own. `schedule_watch_generation` goes up whenever
- * the account's watch scripts or which of them run do, so a check names its shared worker without reading them all.
- */
 export const SCHEDULES_WATCH_WORKERS_MIGRATION = {
   id: "schedules.19-watch-workers",
   statements: [
@@ -428,7 +393,6 @@ export const SCHEDULES_WATCH_WORKERS_MIGRATION = {
        id INTEGER PRIMARY KEY CHECK (id = 1),
        generation INTEGER NOT NULL
      )`,
-    // Starts anywhere, so a store made again under the same account never repeats an old one's numbers.
     `INSERT INTO schedule_watch_generation (id, generation) VALUES (1, abs(random() % 1000000000000))`,
     `CREATE TRIGGER schedule_watch_insert AFTER INSERT ON schedules WHEN NEW.kind = 'watch'
      BEGIN
@@ -448,11 +412,6 @@ export const SCHEDULES_WATCH_WORKERS_MIGRATION = {
   ],
 };
 
-/**
- * Purely additive indexes eliminating full-table scans on event pruning, open-run tracking,
- * active event/Gmail watch lookups, offline-computer waiting wakeups, orphan reconciliation,
- * snoozed reminder queries, and cold watch-bundle loads.
- */
 export const SCHEDULES_PERF_INDEXES_MIGRATION = {
   id: "schedules.20-perf-indexes",
   statements: [
@@ -471,7 +430,6 @@ export const SCHEDULES_PERF_INDEXES_MIGRATION = {
   ],
 };
 
-/** A watch whose check runs on its computer while that is connected, and in the cloud while it is not. */
 export const SCHEDULES_RUNS_ON_MIGRATION = {
   id: "schedules.21-runs-on",
   statements: [`ALTER TABLE schedules ADD COLUMN runs_on TEXT`],
@@ -534,10 +492,6 @@ const maybePrune = (
   db.run(deleteSql, ...deleteParams);
 };
 
-/**
- * An event a watch script was given, before its answer is stored: an event found `running` later was cut off
- * mid-check (the store restarted), so it is never given to the script again.
- */
 const EVENT_RUNNING = "running";
 
 type Row = {
@@ -580,7 +534,6 @@ type Row = {
   claim_fire_id: string | null;
   claim_due_at: number | null;
   trigger_json: string | null;
-  /** "either": its check runs on its computer while that is connected, else in the cloud. NULL: in the cloud. */
   runs_on: string | null;
   created_at: number;
   updated_at: number;
@@ -597,7 +550,6 @@ const triggerOf = (row: Pick<Row, "trigger_json">): StoredTrigger | null => {
 
 const isEventRow = (row: Pick<Row, "trigger_json">): boolean => row.trigger_json !== null;
 
-/** The source as apps and tools see it: a webhook's URL, never its secret. */
 const shownTrigger = (trigger: StoredTrigger, publicUrl: string | undefined, withUrl = true): ScheduleEventSource =>
   trigger.source === "webhook"
     ? publicEventSource({
@@ -610,7 +562,6 @@ const shownTrigger = (trigger: StoredTrigger, publicUrl: string | undefined, wit
 const pendingEventCount = (db: OwnerDbReader, scheduleId: string): number =>
   db.one<{ n: number }>("SELECT COUNT(*) AS n FROM schedule_events WHERE schedule_id = ? AND state = 'pending'", scheduleId)?.n ?? 0;
 
-/** When an event watch should run next: now while it holds something unhandled, otherwise not until an event. */
 const eventDue = (ctx: { db: OwnerDbReader; now: number }, row: Pick<Row, "schedule_id" | "pending_finding">): number =>
   row.pending_finding || pendingEventCount(ctx.db, row.schedule_id) > 0 ? ctx.now : EVENT_IDLE_AT_MS;
 
@@ -628,12 +579,6 @@ const sameRun = (a: RunState, b: RunState): boolean =>
     ? b.kind === "firing" && a.fireId === b.fireId && a.startedAt === b.startedAt
     : b.kind === "armed" && a.retryFireId === b.retryFireId;
 
-/**
- * Whether the fire `fireId` still owns the schedule's timeline: it was claimed for the current revision and
- * deadline, and nothing (an edit, a pause, an older worker's write) has moved either since. A claim made by a
- * worker that predates fire claims is judged by its deadline alone: one still at or before its start was not
- * moved.
- */
 const claimHolds = (
   row: Pick<Row, "status" | "revision" | "fire_revision" | "claim_fire_id" | "claim_due_at" | "next_run_at" | "fire_started_at">,
   fireId: string,
@@ -643,7 +588,6 @@ const claimHolds = (
   return (row.fire_revision === null || row.fire_revision === row.revision) && row.next_run_at <= (row.fire_started_at ?? 0);
 };
 
-/** A same-fire retry is honoured only while it still owns the deadline its failure armed. */
 const retryHolds = (row: Row, retryFireId: string): boolean =>
   row.claim_fire_id === retryFireId && claimHolds(row, retryFireId);
 
@@ -671,12 +615,6 @@ type TransitionFields = Partial<
 
 const DEADLINE_FIELDS = new Set<keyof TransitionFields>(["status", "next_run_at", "waiting_since"]);
 
-/**
- * The one writer of a schedule's run state. A fire that no longer owns the timeline (see `claimHolds`) can
- * settle, but none of its deadline writes (status, next run, waiting) land. Claims bind here: a fresh fire takes
- * the current revision and deadline, a same-fire retry keeps the revision its fire was claimed for, and an armed
- * retry owns exactly the deadline it was armed for.
- */
 const transitionRun = (
   ctx: OwnerContext,
   scheduleId: string,
@@ -780,10 +718,6 @@ const toScheduleRow = (row: ListedRow, ownerZone?: string, computerOnly = false,
   };
 };
 
-/**
- * The zone a cron schedule runs in: its own, else the owner's, else UTC, which the worker's clock is in when
- * `buildCron` names no zone. Every cron row and card names one, so no viewer has to guess.
- */
 const zoneField = (scheduleJson: string, ownerZone?: string): { zone?: string } => {
   if (!scheduleJson.includes('"cron"')) return {};
   try {
@@ -824,11 +758,9 @@ const postCheckAsRow = (row: PostCheckRow, script: string | null, stateJson: str
 });
 
 type WatchMember = { scheduleId: string; rev: string; alone: boolean };
-/** Each account's watch list as of a generation: a check reads one row, not every watch, while nothing changed. */
 const watchMembers = new Map<string, { generation: number; members: WatchMember[] }>();
 const WATCH_MEMBERS_OWNERS_MAX = 64;
 
-/** The account's saved watch scripts, which share watch workers. */
 const watchBundle = (ctx: OwnerContext): WatchBundleSource => ({
   members: async () => {
     const generation = ctx.db.one<{ generation: number }>(
@@ -861,7 +793,6 @@ const watchBundle = (ctx: OwnerContext): WatchBundleSource => ({
       }
       members.push({ scheduleId: row.schedule_id, rev, alone: row.script_alone_rev === rev });
     }
-    // A backfill moved the generation on; the next check reads it again and keeps that.
     if (!backfilled && generation !== -1) {
       watchMembers.delete(ctx.ownerId);
       if (watchMembers.size >= WATCH_MEMBERS_OWNERS_MAX) {
@@ -912,7 +843,6 @@ const noticeCardOf = (row: Row, action: ScheduleNoticeAction, zone?: string): Sc
     kind,
     name: row.description,
     ...(schedule ? { schedule } : {}),
-    // A card stays in the chat, so it names the source and leaves the private URL to the schedule list.
     ...(trigger ? { on: shownTrigger(trigger, undefined, false) } : {}),
     ...(scheduleZone ? { zone: scheduleZone } : {}),
     ...(action !== "removed" && action !== "waiting" && row.status === "active" && !isEventIdle(row.next_run_at)
@@ -930,7 +860,6 @@ const noticeCardOf = (row: Row, action: ScheduleNoticeAction, zone?: string): Sc
   };
 };
 
-/** An agent's own follow-up: made by an agent and waking an agent thread, so it is that agent's business, not the user's. */
 const agentFollowUp = (row: Pick<Row, "kind" | "target_thread_id" | "created_by_thread_id">): boolean =>
   isAgentFollowUpRow({
     kind: toScheduleKind(row.kind),
@@ -938,14 +867,12 @@ const agentFollowUp = (row: Pick<Row, "kind" | "target_thread_id" | "created_by_
     ...(row.created_by_thread_id ? { createdByThreadId: row.created_by_thread_id } : {}),
   });
 
-/** Why an agent's own follow-up could not reach its agent thread, as its run error. */
 const undeliveredFollowUp = (row: Pick<Row, "target_thread_id">, reason: string): string =>
   `It was set to wake agent ${row.target_thread_id}, which ${reason}`;
 
 const queueNotice = (ctx: OwnerContext, row: Row, action: ScheduleNoticeAction): void => {
   const conversationId = row.conversation_id;
   if (!conversationId || conversationId.startsWith("local_")) return;
-  // The user's chat shows the schedules made for them; an agent's own follow-ups stay with that agent.
   if (agentFollowUp(row)) return;
   const stamp = ctx.now.toString(36);
   ctx.jobs.schedule(
@@ -1000,9 +927,6 @@ const listRows = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }):
   const { db } = ctx;
   const { zone } = readZone(db);
   const onComputer = computerOnly(ctx);
-  // Every column the row shows and none it doesn't: a watch's script and state are up to 64 KB each, and this view
-  // is read again after every write to the table (each watch check), so reading them would scale with the scripts.
-  // 'active' sorts before 'paused' in SQLite, so ORDER BY status, next_run_at streams straight from schedules_status_next.
   return db
     .all<ListedRow>(
       `SELECT ${LISTED_COLUMNS} FROM schedules WHERE status IN ('active', 'paused')
@@ -1013,7 +937,6 @@ const listRows = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }):
     .map((row) => toScheduleRow(row, zone, onComputer, ctx.env.CLOUD_BUILDER_PUBLIC_URL));
 };
 
-/** One schedule by id, live or already ran: what a lookup by id shows. */
 const listedRow = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }, scheduleId: string): ScheduleRow | null => {
   const row = ctx.db.one<ListedRow>(`SELECT ${LISTED_COLUMNS} FROM schedules WHERE schedule_id = ?`, scheduleId);
   return row ? toScheduleRow(row, readZone(ctx.db).zone, computerOnly(ctx), ctx.env.CLOUD_BUILDER_PUBLIC_URL) : null;
@@ -1200,7 +1123,6 @@ const buildCron = (schedule: { expr: string; tz?: string }, zone?: string): Cron
   }
 };
 
-/** A one-time run keeps its time; a repeating one gets its first run strictly after `afterMs`. */
 export const computeNextRunAt = (schedule: LocalCronSchedule, afterMs: number, zone?: string): number => {
   if (schedule.kind === "at") return Math.max(schedule.atMs, afterMs);
   if (schedule.kind === "every") {
@@ -1247,7 +1169,6 @@ const firstCheck = async (
   ctx: OwnerContext,
   scheduleId: string,
   script: string,
-  /** An event watch's script has no event yet: it is loaded, not run, unless a sample event is given to try it on. */
   events: false | { sample?: WatchEvent } = false,
 ): Promise<{ check: WatchCheckResult; stateJson: string | null; sample: boolean }> => {
   const sample = events ? events.sample : undefined;
@@ -1268,7 +1189,6 @@ const firstCheck = async (
     );
   }
   const ran = run as Extract<typeof run, { ok: true }>;
-  // What a script remembers from a sample is not kept: its state starts with the first real event.
   return {
     check: { ok: true, found: ran.found, durationMs: ran.durationMs },
     stateJson: sample ? null : ran.stateJson,
@@ -1276,7 +1196,6 @@ const firstCheck = async (
   };
 };
 
-/** The sample a caller gave to try an event watch's script on. */
 const sampleFor = (
   source: { source: "webhook"; verify?: unknown } | { source: "gmail" } | null | undefined,
   testEvent: unknown,
@@ -1337,7 +1256,6 @@ const arm = (ctx: OwnerContext, scheduleId: string, knownRow?: ArmRow | null): v
     return;
   }
   if (run.kind === "armed" && isEventRow(row) && isEventIdle(row.next_run_at)) {
-    // Waiting for an event: nothing is due, so no fire job is kept.
     cancelJobIfPresent(ctx, scheduleJobId(scheduleId));
     return;
   }
@@ -1414,7 +1332,6 @@ type CreateInput = {
   createdByThreadId?: string;
 };
 
-/** A Gmail watch rides the mail Stella already reads, so Email has to be on with the account connected. */
 const assertMailReady = (db: OwnerDbReader, account: string | undefined): void => {
   let on = false;
   let accounts: string[] = [];
@@ -1432,7 +1349,6 @@ const assertMailReady = (db: OwnerDbReader, account: string | undefined): void =
   }
 };
 
-/** A sender nobody verified may bring something to Stella's attention; it never starts work by itself. */
 const assertActsOnVerified = (
   on: { source: string; verify?: unknown },
   route: ScheduleRoute,
@@ -1451,7 +1367,6 @@ const sourceShape = (source: CloudEventSource | StoredTrigger): string => {
   return JSON.stringify({ ...sorted(rest), verify: sorted(shown) });
 };
 
-/** Whether `given` asks for what the watch already has: the same settings, and no new secret. */
 const sameSource = (given: CloudEventSource, held: StoredTrigger): boolean =>
   !(given.source === "webhook" && given.verify?.secret) && sourceShape(given) === sourceShape(held);
 
@@ -1463,7 +1378,6 @@ const withVerifySecret = (
   if (on.verify.secret) return { verify: { ...on.verify, secret: on.verify.secret } };
   if (kept && kept.type === on.verify.type) return { verify: { ...on.verify, secret: kept.secret } };
   const made = mintVerifySecret(on.verify.type);
-  // A sender that makes its own secret can't be given this one: every POST is refused until the real one is set.
   return { verify: { ...on.verify, secret: made }, ...(senderMakesSecret(on.verify.type) ? {} : { made }) };
 };
 
@@ -1494,7 +1408,6 @@ const createSchedule = async (
   if (on && kind !== "watch") bad('Only a watch runs on events: use kind "watch" with on.');
   if (on && input.schedule) bad("A watch has one trigger: a schedule or an event source (on), not both.");
   if (!on && !input.schedule) bad("schedule is required.");
-  // An event watch keeps a placeholder older apps can read; its trigger is `on`.
   const schedule: LocalCronSchedule = on
     ? { kind: "at", atMs: ctx.now }
     : followingOwner(ctx.db, normalizeSchedule(input.schedule));
@@ -1503,7 +1416,6 @@ const createSchedule = async (
   const conversationId = input.conversationId?.trim() || null;
   const targetDeviceId = kind === "reminder" ? null : input.targetDeviceId?.trim() || null;
   const route: ScheduleRoute = kind === "reminder" ? "orchestrator" : (input.route ?? "orchestrator");
-  // A clock watch is its script; an event watch may hand every event on without one.
   const script = kind !== "watch" || (on && !input.script?.trim()) ? null : cleanScript(input.script);
   const once = kind === "watch" && input.once === true;
   if (input.runsOn === "either" && kind !== "watch") {
@@ -1642,7 +1554,6 @@ const createSchedule = async (
   try {
     return save();
   } catch (error) {
-    // The watch was not saved, so its URL must not stay registered.
     if (trigger?.source === "webhook") queueHookGone(ctx, trigger.tokenHash);
     throw error;
   }
@@ -1652,7 +1563,6 @@ const queueHookGone = (ctx: OwnerContext, tokenHash: string): void => {
   ctx.jobs.schedule(SCHEDULE_HOOK_GONE_JOB, ctx.now, { tokenHash }, { id: `schedule-hook-gone:${tokenHash.slice(0, 32)}` });
 };
 
-/** Revokes a webhook URL: without its row in the index, a post to it finds nobody. */
 const hookGone = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const { tokenHash } = object({ tokenHash: string({ max: 128 }) })(payload);
   await hookIndex(ctx).prepare("DELETE FROM event_hooks WHERE token_hash = ? AND owner_id = ?").bind(tokenHash, ctx.ownerId).run();
@@ -1683,7 +1593,6 @@ const updateSchedule = async (
   const requestId = input.requestId.trim();
   const existing = readRow(ctx.db, input.scheduleId);
   const onEvents = existing ? isEventRow(existing) : false;
-  // An event watch may drop its script (an empty one) and hand every event on.
   const dropScript = onEvents && input.script !== undefined && !input.script.trim();
   const script = input.script === undefined || dropScript ? undefined : cleanScript(input.script);
   const scriptRev = script ? await watchScriptRevision(script) : undefined;
@@ -1691,7 +1600,6 @@ const updateSchedule = async (
     bad("Only a watch has a check script.");
   }
   const held = existing ? triggerOf(existing) : null;
-  // An app saving a name or a prompt sends the source back as it was shown; only a different one is a change.
   const given = input.on === undefined ? undefined : normalizeEventSource(input.on);
   const on = given && held && sameSource(given, held) ? undefined : given;
   if (existing && schedule && onEvents) bad("This watch runs on events and has no clock. Change what it listens to with on.");
@@ -1730,7 +1638,6 @@ const updateSchedule = async (
     script !== undefined && existing && !replay
       ? await firstCheck(ctx, existing.schedule_id, script, onEvents ? { ...(sample ? { sample } : {}) } : false)
       : null;
-  // A sample given without a new script tries the one the watch has, and changes nothing.
   const tried =
     !first && sample && existing?.script ? await firstCheck(ctx, existing.schedule_id, existing.script, { sample }) : null;
   return withReceipt(
@@ -1770,7 +1677,6 @@ const updateSchedule = async (
       }
       const status = input.status ?? (ran && schedule ? "active" : row.status);
       if (ran && status !== "done") {
-        // Running again puts it back among the live ones, which the limit counts.
         const live =
           ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM schedules WHERE status IN ('active', 'paused')")?.n ?? 0;
         if (live >= SCHEDULES_MAX) {
@@ -1778,7 +1684,6 @@ const updateSchedule = async (
         }
       }
       if (event) {
-        // What a paused watch held is not delivered late: it starts listening afresh.
         if (status !== "active") ctx.db.run("DELETE FROM schedule_events WHERE schedule_id = ? AND state = 'pending'", row.schedule_id);
         if (status !== row.status || first || dropScript) {
           nextRunAt =
@@ -1830,7 +1735,6 @@ const updateSchedule = async (
       const retimed =
         next.schedule_json !== row.schedule_json || next.next_run_at !== row.next_run_at || next.status !== row.status;
       if (retimed) {
-        // A new timeline: retries of runs from the old one (same-fire or run-level) no longer apply.
         next.revision = row.revision + 1;
         next.retry_of = null;
         next.retry_attempt = null;
@@ -1961,7 +1865,6 @@ const runNow = (ctx: OwnerContext, scheduleId: string): null => {
 const eventWakeScope = (scheduleId: string): string => `schedules.event:${scheduleId}`;
 const eventIngestScope = (scheduleId: string): string => `schedules.hook:${scheduleId}`;
 
-/** How long until the hourly limit lets `scope` through again; 0 takes one of its turns now. */
 const rateWait = (ctx: OwnerContext, scope: string, count: number): number => {
   try {
     enforceOwnerRateLimit(ctx.db, ctx.now, scope, { count, windowMs: HOUR_MS }, "Too many events this hour.");
@@ -1991,11 +1894,6 @@ const isRestingEventRow = (row: WakeRow): boolean =>
   row.waiting_since === null &&
   row.next_run_at >= EVENT_IDLE_AT_MS;
 
-/**
- * Keeps an event for its watch and, when the watch is resting, pulls its run to now. A run in progress, a
- * retry or a wait keeps its own deadline: the event is picked up when that run ends (see `eventDue`).
- * Returns `{ accepted: false, woke: false }` for an event already held (a sender's retry).
- */
 const takeEvent = (
   ctx: OwnerContext,
   scheduleId: string,
@@ -2040,7 +1938,6 @@ const takeEvent = (
   return { accepted: true, woke };
 };
 
-/** Pulls a resting event watch's run to now. One that is running, retrying or waiting keeps its deadline. */
 const wakeResting = (ctx: OwnerContext, scheduleId: string, knownRow?: WakeRow): boolean => {
   const row = knownRow ?? readWakeRow(ctx.db, scheduleId);
   if (!row || !isRestingEventRow(row)) return false;
@@ -2066,7 +1963,6 @@ const hookArgs = object({
 });
 
 export type HookOutcome =
-  /** `revoke`: nothing holds this URL any more, so its index row can go. */
   | { outcome: "gone"; revoke: boolean }
   | { outcome: "unauthorized" }
   | { outcome: "challenge"; challenge: string }
@@ -2078,10 +1974,6 @@ const stringMap = (value: unknown): Record<string, string> =>
     ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
     : {};
 
-/**
- * One post to a watch's private URL. A sender that fails the watch's verification learns nothing and changes
- * nothing. A verified event is only kept here; the fire that follows runs the script and decides who is woken.
- */
 const hookEvent = async (ctx: OwnerContext, raw: unknown): Promise<HookOutcome> => {
   const args = hookArgs(raw);
   const row = readWakeRow(ctx.db, args.scheduleId);
@@ -2104,7 +1996,6 @@ const hookEvent = async (ctx: OwnerContext, raw: unknown): Promise<HookOutcome> 
   });
   const challenge = hookChallenge(event.data);
   if (challenge !== null) return { outcome: "challenge", challenge };
-  // Re-read lightweight row only if verifyHook awaited async WebCrypto; avoids stale resting state.
   const current = trigger.verify ? readWakeRow(ctx.db, args.scheduleId) : row;
   if (!current || current.status !== "active") return { outcome: "dropped" };
   const wait = rateWait(ctx, eventIngestScope(current.schedule_id), EVENT_INGEST_PER_HOUR);
@@ -2133,15 +2024,8 @@ const activeMailWatches = (db: OwnerDbReader): readonly CachedMailWatch[] => {
   return watches;
 };
 
-/** Whether any watch is waiting on new mail, so the mail sync only does the matching work when one is. */
 export const hasMailWatches = (db: OwnerDbReader): boolean => activeMailWatches(db).length > 0;
 
-/**
- * A new incoming message, offered to every Gmail watch. Sender and subject are matched here; a watch's Gmail
- * search is answered by Gmail itself through `matchesQuery`. No model is involved before a watch's own script.
- * Returns false when a watch that may want the message could not be settled (its search failed, or its queue of
- * events is full): the caller offers the message again later, and watches that already took it drop the repeat.
- */
 export const offerMailEvent = async (
   ctx: OwnerContext,
   mail: GmailEventData,
@@ -2149,7 +2033,6 @@ export const offerMailEvent = async (
 ): Promise<boolean> => {
   const watches = activeMailWatches(ctx.db);
   if (watches.length === 0) return true;
-  // Watches with the same Gmail search share one answer per mail, so many of them cost one search, not one each.
   const answers = new Map<string, Promise<boolean | null>>();
   let settled = true;
   let mailEvent: WatchEvent | undefined;
@@ -2175,7 +2058,6 @@ export const offerMailEvent = async (
     const current = readWakeRow(ctx.db, watch.schedule_id);
     if (!current || current.status !== "active" || current.trigger_json !== watch.trigger_json) continue;
     if (pendingEventCount(ctx.db, watch.schedule_id) >= EVENT_PENDING_MAX) {
-      // A watch that already holds this message (from an earlier offer) is settled, however full it is now.
       const held = ctx.db.one<{ received_at: number }>(
         "SELECT received_at FROM schedule_events WHERE schedule_id = ? AND event_id = ?",
         watch.schedule_id,
@@ -2426,11 +2308,10 @@ const fireClosed = (ctx: OwnerContext, fireId: string): boolean => {
 
 type ReminderPushDelivery = { token: string; outcome: string; unknown_sends: number };
 
-/** A phone that took the push, or never will, is done; `failed` and `misconfigured` may work on a later try. */
 const REMINDER_PUSH_FINAL = new Set<string>(["accepted", "rejected", "unregistered", "disabled"]);
 /** A batch whose reply was lost may have reached Expo: send it once more, since a duplicate collapses but a miss is silent. */
 const REMINDER_PUSH_UNKNOWN_SENDS = 2;
-const REMINDER_PUSH_BATCH_ROWS = 15; // 15 * 6 params = 90 < 100 DO SQLite bind cap
+const REMINDER_PUSH_BATCH_ROWS = 15;
 
 const reminderPushSettled = (row: ReminderPushDelivery | undefined): boolean =>
   !!row &&
@@ -2446,10 +2327,6 @@ const reminderPushDeliveries = (ctx: OwnerContext, fireId: string): Map<string, 
       .map((row) => [row.token, row]),
   );
 
-/**
- * Sends the reminder to each phone that has not settled yet and records each phone's outcome, so a retry never
- * re-sends to a phone that already took it. `pushed_at` is set once every live phone has settled.
- */
 const pushReminder = async (ctx: OwnerContext, fire: FireRow): Promise<{ settled: boolean; awaited: boolean }> => {
   const tokens = livePushTokens(ctx);
   if (tokens.length === 0) {
@@ -2578,12 +2455,6 @@ const setReminderState = (
   return toReminderFire(readFire(ctx.db, fireId)!);
 };
 
-/**
- * Done or Snooze sent with a request id may arrive late (queued on a phone that was offline) or more than once
- * (a retry after a lost reply). Each request applies at most once and its first result replays; it acts on the
- * fire as of the tap: a snooze counts from the tap, a tap older than the action that last changed the fire is
- * stale, and a tap made before a snoozed fire came back never lands on the returned fire.
- */
 const applyReminderRequest = (
   ctx: OwnerContext,
   fireId: string,
@@ -2658,7 +2529,6 @@ const reminderRequestOf = (args: { requestId?: string; tappedAt?: number }): Rem
 
 const REMINDER_RETURN_RETRY_BASE_MS = 5_000;
 const REMINDER_RETURN_RETRY_MAX_MS = 60 * 60_000;
-/** A returned reminder keeps trying to reach the user this long past its snooze time before it is left in the list. */
 const REMINDER_RETURN_DEADLINE_MS = DAY_MS;
 
 const reminderReturnPayload = object({
@@ -2676,7 +2546,6 @@ const reminderReturn = async (ctx: OwnerContext, payload: unknown): Promise<void
   }
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable) return;
-  // A Done or a new Snooze that landed while this waited wins; a new Snooze already armed its own return.
   const current = readFire(ctx.db, fireId);
   if (!current || current.state !== "snoozed" || current.snoozed_until !== old.snoozed_until) return;
   const fresh = recordFire(ctx, {
@@ -2695,7 +2564,6 @@ const reminderReturn = async (ctx: OwnerContext, payload: unknown): Promise<void
     });
   }
   if (delivered || fireClosed(ctx, fresh.fire_id)) return;
-  // Keep trying on a deadline rather than a fixed count, so a push outage of minutes can't drop the return.
   const retryAt = ctx.now + Math.min(REMINDER_RETURN_RETRY_MAX_MS, REMINDER_RETURN_RETRY_BASE_MS * 2 ** Math.min(attempt, 20));
   if (retryAt > old.snoozed_until + REMINDER_RETURN_DEADLINE_MS) {
     log("error", "reminder_return_undelivered", { fireId, returnedFireId: fresh.fire_id, attempts: attempt + 1 });
@@ -2726,9 +2594,7 @@ type FireOutcome = {
   last?: boolean;
   quiet?: boolean;
   tracked?: boolean;
-  /** An event watch only: when it runs again, for what it still holds (its hourly wakes are used up). */
   nextAt?: number;
-  /** Extra watch fields merged into the settle UPDATE, avoiding a second write to `schedules`. */
   watchFields?: Pick<
     TransitionFields,
     "state_json" | "last_check_at" | "failing_since" | "repair_sent_at" | "pending_finding" | "last_finding"
@@ -2749,7 +2615,6 @@ const finishFire = (
   const armed = (retryFireId: string | null): RunState => ({ kind: "armed", retryFireId });
   const watchFields = outcome.watchFields ?? {};
   if (!claimHolds(row, fireId)) {
-    // The user gave it a new time or state while this run was out: the run settles, and the edit stands.
     const moved = transitionRun(
       ctx,
       scheduleId,
@@ -2766,7 +2631,6 @@ const finishFire = (
     if (moved && outcome.error && !outcome.quiet) {
       tellRunFailed(ctx, scheduleId, { fireId, error: outcome.error, attempts: row.failure_count + 1, after: "continues" });
     }
-    // An event that came in while this run was out is not left waiting for the next one.
     if (moved && isEventRow(moved) && !isEventIdle(eventDue(ctx, moved))) wakeResting(ctx, scheduleId, moved);
     return;
   }
@@ -2776,10 +2640,7 @@ const finishFire = (
   let pause = Boolean(outcome.pause);
   try {
     if (isEventRow(row)) {
-      // No clock: it runs again at once for what it still holds, and otherwise rests until its next event. After a
-      // failure it backs off instead, so something it cannot deliver is not tried in a loop.
       if (error && row.pending_finding && row.failure_count + 1 > MAX_FIRE_RETRIES) {
-        // A finding that could not be delivered this many times running is let go, so it stops spending runs.
         log("error", "schedule_event_finding_dropped", { scheduleId, fireId });
         ctx.db.run("UPDATE schedules SET pending_finding = NULL WHERE schedule_id = ?", scheduleId);
         row.pending_finding = null;
@@ -3023,7 +2884,6 @@ export const followScheduledRuns = (
       const clientMsgId = event.clientMsgId ?? "";
       if (!clientMsgId) continue;
       const fireId = SCHEDULE_TURN_KEY.exec(clientMsgId)?.[1] ?? "";
-      // Probe read-only before UPDATE so ordinary chat turns never dirty OwnerStore's view tracker.
       const matched =
         (fireId
           ? ctx.db.one<{ fire_id: string }>(
@@ -3192,8 +3052,6 @@ const retryRun = (ctx: OwnerContext, row: Row, run: RunRecord): boolean => {
   if (delay === undefined) return false;
   const state = runStateOf(row);
   if (state.kind !== "armed" || state.retryFireId !== null) return false;
-  // A run retries only on the timeline it was claimed for: after an edit, or for a run claimed before runs
-  // carried their revision, it is reported instead of rerun.
   if (run.revision === null || run.revision !== row.revision) return false;
   let oneTime: boolean;
   try {
@@ -3215,9 +3073,6 @@ const retryRun = (ctx: OwnerContext, row: Row, run: RunRecord): boolean => {
     row.schedule_id,
     run.revision,
   );
-  // A clock watch's finding that never started is carried again, so whichever fire comes next (this retry, or one
-  // after waiting for its computer) delivers it instead of checking past the change. A run that carried a failure
-  // notice leaves failing_since set, and one a newer run followed has a newer last_finding: both check again.
   if (
     toScheduleKind(row.kind) === "watch" &&
     !isEventRow(row) &&
@@ -3325,7 +3180,6 @@ const tellFailed = async (ctx: OwnerContext, payload: unknown): Promise<void> =>
   const instructions = `${what}:\n${row.prompt}`;
   const from = `schedule:${row.schedule_id}`;
   const conversationId = row.conversation_id;
-  // An agent's own follow-up that failed is that agent's to handle; Stella hears of it only when the agent can't.
   const stellaToo = !(reachable && agentFollowUp(row));
   if (stellaToo && conversationId && !conversationId.startsWith("local_")) {
     const live = ctx.db.one<{ conversation_id: string }>(
@@ -3382,7 +3236,6 @@ const claimRun = (
       return null;
     }
     log("error", "schedule_fire_interrupted", { scheduleId: row.schedule_id, fireId: run.fireId });
-    // A cut-off fire whose timeline was edited meanwhile is settled, not resumed: the edit stands.
     if (!claimHolds(row, run.fireId) || row.failure_count + 1 > MAX_FIRE_RETRIES) {
       finishFire(ctx, row.schedule_id, run.fireId, { error: INTERRUPTED_RUN }, row);
       return null;
@@ -3401,7 +3254,6 @@ const claimRun = (
     payloadFireId !== undefined && payloadFireId === run.retryFireId && retryHolds(row, payloadFireId);
   const fireId = retrying ? payloadFireId : crypto.randomUUID();
   const firing: RunState = { kind: "firing", fireId, startedAt: ctx.now };
-  // A run-level retry marker counts only for the deadline its retry armed; anything else is a fresh run.
   const staleRetry = !retrying && row.retry_of !== null && row.claim_due_at !== row.next_run_at;
   const updated = transitionRun(
     ctx,
@@ -3423,7 +3275,6 @@ const fire = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const snapshot = await ctx.host.snapshot();
   const row = readRow(ctx.db, scheduleId);
   if (!row) return;
-  // Already waiting for an offline computer: verify availability before churning firing/armed state and owner_jobs.
   if (
     row.waiting_since !== null &&
     row.status === "active" &&
@@ -3514,7 +3365,6 @@ const runFire = async (
       finishFire(ctx, scheduleId, fireId, sent.kind === "retry" ? { error: sent.error, retry: { sameFire: true } } : {});
       return;
     }
-    // An agent's own follow-up never becomes a turn in the user's chat: it fails, and its maker (else Stella) is told.
     if (agentFollowUp(row)) {
       finishFire(ctx, scheduleId, fireId, { error: undeliveredFollowUp(row, sent.reason), pause: true });
       return;
@@ -3556,11 +3406,6 @@ type Placement =
   | { computerOnly: false; away: false; device?: undefined }
   | { computerOnly: true; away: boolean; device?: DeviceDestination; ownDevice: boolean };
 
-/**
- * Safety-net recheck while waiting for an offline computer (`schedules.computerBack` wakes immediately on
- * reconnect). Exponentially backs off from 30m to 6h and aligns onto a coarse clock grid so multiple waiting
- * schedules coalesce into one Durable Object alarm instead of waking separately every 15-30m.
- */
 const WAIT_RECHECK_BASE_MS = 30 * 60_000;
 const WAIT_RECHECK_MAX_MS = 6 * HOUR_MS;
 
@@ -3599,7 +3444,6 @@ const waitForComputer = async (
   const run = runStateOf(current);
   if (run.kind !== "firing" || run.fireId !== fireId) return;
   if (!claimHolds(current, fireId)) {
-    // Edited while this fire looked for a computer: the run ends here and the edited deadline stands.
     transitionRun(ctx, row.schedule_id, run, { kind: "armed", retryFireId: null }, {}, current);
     return;
   }
@@ -3645,7 +3489,6 @@ const waitForComputer = async (
 
 const SCHEDULE_WAITING_PUSH_KIND = "schedule-waiting";
 
-/** Arms any active or firing schedule that has lost its fire job (a dropped job, an older worker's write). */
 const reconcileFireJobs = (ctx: OwnerContext, force = false): void => {
   if (!force) {
     const last = ctx.db.memory?.get(MEM_RECONCILED_AT);
@@ -3767,8 +3610,6 @@ const startRun = async (
     } catch (error) {
       if (!(error instanceof ScheduledTurnError) || !error.conversationGone || !row.conversation_id) throw error;
       conversationId = crypto.randomUUID();
-      // Kept before the start: a retry of this fire after an unknown answer goes to the same conversation, whose
-      // receipt for this fire's key is what dedupes it.
       const current = readRow(ctx.db, scheduleId);
       if (current && current.active_fire_id === fireId) {
         ctx.db.run("UPDATE schedules SET conversation_id = ? WHERE schedule_id = ?", conversationId, scheduleId);
@@ -3776,9 +3617,6 @@ const startRun = async (
       started = await start(conversationId);
     }
   } catch (error) {
-    // An `unknown` admission (a 5xx) may already have a run under this fire's key: the retry keeps the same fire, so
-    // the receiver's dedupe on that key answers instead of a second run starting, and the run's record stays so
-    // that run's start and end still find it.
     const unknown = error instanceof ScheduledTurnError && error.admission === "unknown";
     if (!unknown) runNotHandedOver(ctx, fireId);
     const message = error instanceof Error ? error.message : String(error);
@@ -3898,13 +3736,10 @@ const watchRepairNote = (row: Row, jobId: string): string =>
     ? `Its script broke on an event, which it tries again later. Repair it: find out what the event looked like, rewrite the script (it gets { event, state }) and replace it with schedule_update({ jobId: ${jobId}, script }). Tell the user only if it can't be fixed.`
     : `It keeps trying on its schedule. Repair it: find out what changed, rewrite the check script and replace it with schedule_update({ jobId: ${jobId}, script }), which checks it once before saving. Tell the user only if it can't be fixed.`;
 
-/** The computer an "either" watch's check runs on: its own, else the main one, when it is connected. */
 const eitherComputer = async (ctx: OwnerContext, row: Row): Promise<DeviceDestination | null> => {
   const computers = await ctx.host.deviceDestinations().catch(() => []);
   const ownId = row.target_device_id ? resolveCurrentDeviceId(ctx.db, row.target_device_id) : null;
   const own = computers.find((candidate) => candidate.deviceId === ownId);
-  // Its own computer runs it like the rest of its scheduled work, unless that computer said no to work from
-  // elsewhere; any other computer only once it allows that work.
   if (own) return own.online && own.remoteExecution !== "declined" ? own : null;
   const main = [...computers].sort(
     (a, b) =>
@@ -3915,16 +3750,8 @@ const eitherComputer = async (ctx: OwnerContext, row: Row): Promise<DeviceDestin
   return main?.online && main.remoteExecutionEnabled ? main : null;
 };
 
-/**
- * The computer's own refusals that come before a check starts there: an older Stella that doesn't know the request
- * (bad_request), or one that won't take it (forbidden). Anything else after it was sent may have run.
- */
 const NEVER_RAN_ON_COMPUTER = new Set(["bad_request", "forbidden"]);
 
-/**
- * What the computer's answer to a check means: a run, or null when the script never started there (an older
- * Stella, a full request queue, no Bun), so the cloud runs it instead.
- */
 const computerCheckRun = (
   answer: Awaited<ReturnType<OwnerContext["host"]["relayDeviceRequest"]>>,
   label: string,
@@ -3933,7 +3760,6 @@ const computerCheckRun = (
   const durationMs = Date.now() - started;
   if (!answer.ok) {
     if (answer.notSent || NEVER_RAN_ON_COMPUTER.has(answer.code)) return null;
-    // It may have run there: like a cloud check cut off, it is not run again.
     return { ok: false, error: `The check on ${label} went unanswered (${answer.message}).`, durationMs };
   }
   const body = (answer.value ?? {}) as Partial<ScheduleCheckAnswer> & { found?: unknown; stateJson?: unknown; error?: unknown };
@@ -3952,12 +3778,6 @@ const computerCheckRun = (
   };
 };
 
-/**
- * One check of a watch's script. An "either" watch's check runs on its computer while that is connected and in the
- * cloud while it is not. The cloud keeps its clock, its events and its state either way, so each run is placed
- * once and its state follows it. Only a check that never started on the computer moves to the cloud; one that may
- * have run there and went unanswered fails like a cloud check cut off, and is never run twice.
- */
 const checkWatch = async (
   ctx: OwnerContext,
   row: Row,
@@ -4006,14 +3826,9 @@ type Drained = { stop: true } | { stop: false; found: string; failure: string };
 const clipFinding = (value: string, max = FINDING_MAX_CHARS): string =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value;
 
-/** What a fallback to Stella can put before a thread's wake (scheduledThreadFallbackNote and its reason). */
 const FALLBACK_NOTE_ROOM = 1_000;
 const FINDING_ROOM_MIN = 500;
 
-/**
- * Room for a watch's finding in the prompt it wakes: the receiver's limit less its instructions and every heading
- * around the finding. A finding past it would be refused, so events beyond it wait for the next delivery.
- */
 const findingRoom = (row: Row): number => {
   const trigger = triggerOf(row);
   const framed = trigger ? outsideData(EVENT_SOURCE_WORDS[trigger.source], "") : "";
@@ -4031,12 +3846,6 @@ const findingRoom = (row: Row): number => {
   return Math.max(FINDING_ROOM_MIN, room);
 };
 
-/**
- * An event watch's check: every event it holds goes through its script (or, without one, straight on), oldest
- * first, and what they found is one finding. An event is done once its script has answered; one whose script
- * broke stays for a later run, a few times, then is dropped. The finding is saved as it grows, so a run cut off
- * here delivers what it already had.
- */
 const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise<Drained> => {
   const scheduleId = row.schedule_id;
   const room = findingRoom(row);
@@ -4044,8 +3853,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
   const joinedLength = (): number => parts.reduce((sum, part, index) => sum + part.length + (index ? 2 : 0), 0);
   let stateJson = row.state_json;
   let failure = "";
-  // Given to the script by a check the store never heard back from: it may have acted on them, so they aren't
-  // given again.
   const cut = ctx.db.all<{ event_id: string }>(
     "SELECT event_id FROM schedule_events WHERE schedule_id = ? AND state = ?",
     scheduleId,
@@ -4073,7 +3880,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
     );
   };
   if (!row.script) {
-    // Scriptless event watch: process the entire batch synchronously and persist in one batched UPDATE each.
     const doneIds: string[] = [];
     let renderedAny = false;
     for (const entry of events) {
@@ -4084,7 +3890,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
         event = null;
       }
       const part = event ? renderEvent(event) : "";
-      // An event whose text doesn't fit what this delivery has room for stays pending for the next one.
       if (part && parts.length > 0 && joinedLength() + 2 + part.length > room) break;
       doneIds.push(entry.event_id);
       if (!event) continue;
@@ -4117,8 +3922,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
     return { stop: false, found, failure };
   }
   for (const entry of events) {
-    // A script's finding can be up to FINDING_MAX_CHARS: once this delivery has no room for one more, the events
-    // left stay pending for the next delivery rather than run now and be cut out of it.
     if (parts.length > 0 && joinedLength() + 2 + FINDING_MAX_CHARS > room) break;
     let event: (WatchEvent & { truncated?: true }) | null = null;
     try {
@@ -4130,8 +3933,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
       done(entry.event_id);
       continue;
     }
-    // Stored before the script sees the event: whatever happens next, it is given to the script at most once.
-    // A fire taken over after its lease may still be checking: an event it already took is left to it.
     const claimed = ctx.db.one<{ state: string }>(
       "SELECT state FROM schedule_events WHERE schedule_id = ? AND event_id = ?",
       scheduleId,
@@ -4148,8 +3949,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
     const current = readPostCheckRow(ctx.db, scheduleId, row.script);
     if (!current) return { stop: true };
     if (current.script_same !== 1) {
-      // Its script was replaced meanwhile: this event was handled by the old one, and the events it still holds
-      // go through the new one.
       if (run.ok || !run.notRun) done(entry.event_id);
       else ctx.db.run("UPDATE schedule_events SET state = 'pending' WHERE schedule_id = ? AND event_id = ?", scheduleId, entry.event_id);
       if (run.ok && run.found) {
@@ -4160,7 +3959,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
       return { stop: true };
     }
     if (!run.ok) {
-      // Only a check that never reached the script is tried again; one that did may have acted on the event.
       if (run.notRun && entry.attempts + 1 < EVENT_ATTEMPTS_MAX) {
         ctx.db.run("UPDATE schedule_events SET state = 'pending' WHERE schedule_id = ? AND event_id = ?", scheduleId, entry.event_id);
       } else {
@@ -4218,7 +4016,6 @@ const drainEvents = async (ctx: OwnerContext, row: Row, fireId: string): Promise
   return { stop: false, found: clipFinding(parts.join("\n\n"), room), failure };
 };
 
-/** Whether a run of this schedule began after the one `firstFireId` retries (its last_finding may be that run's). */
 const laterRun = (db: OwnerDbReader, scheduleId: string, firstFireId: string): boolean =>
   db.one<{ found: number }>(
     `SELECT 1 AS found FROM schedule_runs r, schedule_runs first
@@ -4241,15 +4038,11 @@ const fireWatch = async (
   let found = row.pending_finding ?? "";
   let failure = "";
   if (trigger) {
-    // The same fire tried again carries exactly what it had (its key may already have run with it); events that
-    // came since go to the next fire.
     const drained: Drained =
       retrying && row.pending_finding ? { stop: false, found: row.pending_finding, failure: "" } : await drainEvents(ctx, row, fireId);
     if (drained.stop) return;
     found = drained.found;
-    // A finding goes out now; the event that broke the script is reported by the run that follows it.
     failure = found ? "" : drained.failure;
-    // A run tried again after it never started has nothing new to check: it carries the finding it had.
     if (!found && !failure && row.retry_of && row.last_finding) found = row.last_finding;
     if (!found && !failure) {
       finishFire(ctx, scheduleId, fireId, {});
@@ -4262,7 +4055,6 @@ const fireWatch = async (
     if (found && !retrying && !row.retry_of) {
       const wait = rateWait(ctx, eventWakeScope(scheduleId), EVENT_WAKES_PER_HOUR);
       if (wait > 0) {
-        // Its wakes for this hour are used up. The finding is kept, and events that arrive meanwhile join it.
         finishFire(ctx, scheduleId, fireId, { nextAt: ctx.now + wait });
         return;
       }
@@ -4282,7 +4074,6 @@ const fireWatch = async (
     if (run.ok) {
       const stateChanged = run.stateJson !== row.state_json;
       if (!run.found) {
-        // Quiet check (the common case): merge watch metadata into finishFire's single settle UPDATE.
         finishFire(
           ctx,
           scheduleId,
@@ -4348,7 +4139,6 @@ const fireWatch = async (
       failure = run.error;
     }
   }
-  // A clock check's finding (up to FINDING_MAX_CHARS) is fitted to what its wake can carry beside long instructions.
   if (found) found = clipFinding(found, findingRoom(row));
   // What an event carries was written by its sender: a model gets it marked as data.
   const shown = trigger && found ? outsideData(EVENT_SOURCE_WORDS[trigger.source], found) : found;
@@ -4529,7 +4319,6 @@ export const schedulesDomain = {
   views: {
     "schedules.list": {
       parse: empty(),
-      // Each watch check moves its row: open screens get that row, not all of them again.
       key: "scheduleId",
       read: (ctx) => listRows(ctx),
     },
@@ -4640,7 +4429,6 @@ export const schedulesDomain = {
     },
   },
   purge: async (ctx) => {
-    // Every webhook URL of this owner stops finding anybody.
     await ctx.env.DB?.prepare("DELETE FROM event_hooks WHERE owner_id = ?").bind(ctx.ownerId).run();
     ctx.db.run("DELETE FROM schedule_events");
     for (const { schedule_id } of ctx.db.all<{ schedule_id: string }>("SELECT schedule_id FROM schedules")) {

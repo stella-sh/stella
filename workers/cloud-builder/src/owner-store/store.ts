@@ -52,7 +52,6 @@ const FLUSH_LOG_ROWS = 1_000;
 const QUERY_TABLES_CACHE_MAX = 4_096;
 /** Durable Object SQLite refuses a statement with more than 100 bound values ("too many SQL variables"). */
 const SQL_BIND_LIMIT = 100;
-/** A statement this close to the limit is logged once (sql_binds_near_limit), before a bigger backlog breaks it. */
 const SQL_BINDS_NEAR_LIMIT = 80;
 const sqlHead = (query: string): string => query.replace(/\s+/gu, " ").trim().slice(0, 160);
 const JOB_DEFAULT_MAX_ATTEMPTS = 20;
@@ -66,9 +65,6 @@ const LIVE_ATTACHMENT_MAX_JSON_CHARS = 1_350;
 const LIVE_SNAPSHOTS_MAX = 256;
 const LIVE_SNAPSHOTS_PRUNE_INTERVAL = 64;
 
-// Write-only / operational tables not read by any live view. Writing solely to
-// these tables skips cold-wake view flushes; trackingReader removes any table
-// that a view ever reads, keeping this safe if future views add dependencies.
 const INITIAL_NON_VIEW_TABLES = [
   "owner_rate_limits",
   "agent_log_records",
@@ -115,7 +111,6 @@ const PLATFORM_DDL = [
      hash TEXT,
      PRIMARY KEY (conn_id, sub_id)
    )`,
-  // The rows a keyed list view last went out with, per view, args and caller, so the next change can go as a patch.
   `CREATE TABLE IF NOT EXISTS owner_live_snapshots (
      eval_key TEXT PRIMARY KEY,
      view TEXT NOT NULL,
@@ -167,14 +162,6 @@ const schemaInfoFor = (registry: OwnerRegistry): RegistrySchemaInfo => {
   return info;
 };
 
-/**
- * A job's stamp names one scheduling of it: the runner settles a job only while its stamp is the one it
- * read. Every write that reschedules a job must rotate it, including raw `INSERT INTO owner_jobs` writers in
- * domains and workers that predate stamps (which run against the same database after a rollback), so the
- * database rotates it itself: a row written without a stamp gets one, and any change to what or when a job runs
- * that kept the old stamp gets a fresh one. Unstamped rows left by older writers are stamped here too, so
- * `stamp IS ?` never matches across two schedulings.
- */
 const OWNER_JOB_STAMP_DDL = [
   `UPDATE owner_jobs SET stamp = lower(hex(randomblob(16))) WHERE stamp IS NULL`,
   `CREATE TRIGGER IF NOT EXISTS owner_jobs_stamp_insert AFTER INSERT ON owner_jobs
@@ -195,11 +182,8 @@ type LiveAttachment = {
   caller: OwnerCaller;
   auth?: LiveAuth;
   closed?: true;
-  /** Compact JSON map `{ [subId]: hash }` kept in Hibernation attachment to avoid SQLite hash writes. */
   hashes?: string;
-  /** When true, `owner_live_subs.hash` is the sole authoritative hash store for this socket. */
   hashesSpilled?: true;
-  /** The client takes keyed list views as patches. */
   patch?: true;
 };
 
@@ -325,12 +309,6 @@ export type WriteScopeHint = { table: string; keys: readonly string[] };
 
 const storeByMemory = new WeakMap<Map<string, unknown>, OwnerStore>();
 
-/**
- * Runs a synchronous write block while attributing writes to the named tables to specific scope
- * keys, so live-view flushes can skip subscriptions scoped to other keys. Writes to any table not
- * named in `scopes` remain table-wide wildcards. Never span an `await` inside `fn`; use
- * `withScopedDb` for async handlers.
- */
 export const addWriteScope = (db: OwnerDb, table: string, keys: readonly string[]): void => {
   const store = db.memory ? storeByMemory.get(db.memory) : undefined;
   if (!store || keys.length === 0) return;
@@ -347,10 +325,6 @@ export const withWriteScope = <T>(
   return store.runWithWriteScopes(scopes, fn);
 };
 
-/**
- * Returns a view of `db` whose `run()` calls carry `scopes`, safe across `await` boundaries
- * because scopes are only active during each synchronous `db.run()` call.
- */
 export const withScopedDb = (db: OwnerDb, scopes: readonly WriteScopeHint[]): OwnerDb => {
   if (scopes.length === 0) return db;
   return {
@@ -377,7 +351,6 @@ export class OwnerStore {
   private schemaReady = false;
   private dirty = false;
   private dirtyTables: Set<string> | null = new Set();
-  /** Per-table dirty scope keys since the last flush; `null` means table-wide wildcard. */
   private dirtyTableScopes = new Map<string, Set<string> | null>();
   private readonly activeWriteScopes: Array<readonly WriteScopeHint[]> = [];
   private deadlinesDirty = false;
@@ -393,7 +366,6 @@ export class OwnerStore {
   private readonly viewDeps = new Map<string, ViewDeps>();
   private readonly staticTableSets = new Map<string, ReadonlySet<string>>();
   private readonly subScopes = new Map<string, Map<string, Set<string>> | null>();
-  /** Bounded LRU of `owner_live_snapshots` rows read so far, by eval key (null: none kept). */
   private readonly viewSnapshots = new Map<string, ViewSnapshot | null>();
   private snapshotWrites = 0;
   private readonly memory = new Map<string, unknown>();
@@ -440,10 +412,6 @@ export class OwnerStore {
   ensureSchema(): void {
     if (this.schemaReady) return;
     const schemaInfo = schemaInfoFor(this.registry);
-    // O(1) cold-wake fast path (2 row reads vs 11 DDL/pragma statements + full ledger scan):
-    // `_owner_migrations` is strictly append-only, so any new migration or raised writer floor
-    // strictly increases `MAX(rowid)`. If `owner_schema_stamp` matches both `MAX(rowid)` and
-    // this build's registry signature, the schema and floor are already verified.
     try {
       const stamp = this.sql
         .exec<{ max_rowid: number; sig: string }>("SELECT max_rowid, sig FROM owner_schema_stamp WHERE id = 1")
@@ -487,7 +455,6 @@ export class OwnerStore {
         throw new Error(`Owner migration ${migration.id} needs writer ${needs}; this code is writer ${OWNER_WRITER_GENERATION}.`);
       }
       this.transaction(() => {
-        // The floor goes up in the same commit as the first data that needs it, never after.
         for (let generation = floor + 1; generation <= needs; generation++) {
           this.sql.exec(
             "INSERT OR IGNORE INTO _owner_migrations (id, applied_at, contracts) VALUES (?, ?, 1)",
@@ -505,7 +472,6 @@ export class OwnerStore {
         );
       });
       if (needs > floor) floor = needs;
-      // A migration may queue a job (raw INSERT INTO owner_jobs, unseen by noteWrite): re-arm the alarm for it.
       this.deadlinesDirty = true;
     }
     this.raiseWriterFloor(floor);
@@ -555,10 +521,6 @@ export class OwnerStore {
     return this.registry.migrations.reduce((max, migration) => Math.max(max, migrationWriterFloor(migration)), 0);
   }
 
-  /**
-   * Migrations applied before they declared a floor (and owners created before the floor existed)
-   * still need it: raise it to the highest floor any applied migration needs.
-   */
   private raiseWriterFloor(current: number): void {
     const needs = this.maxMigrationWriterFloor();
     if (needs <= current) return;
@@ -584,7 +546,6 @@ export class OwnerStore {
 
   private readonly nearLimitLogged = new Set<string>();
 
-  /** Names the statement instead of SQLite's bare "too many SQL variables", and warns while there is still room. */
   private checkBinds(query: string, count: number): void {
     if (count < SQL_BINDS_NEAR_LIMIT) return;
     const statement = sqlHead(query);
@@ -660,8 +621,6 @@ export class OwnerStore {
 
   private noteTableScope(table: string): void {
     if (this.dirtyTableScopes.get(table) === null) return;
-    // Collect keys from the innermost active write scope matching `table`; if none covers `table`,
-    // mark it table-wide wildcard (`null`) so no view on `table` is ever missed.
     let matched: readonly string[] | null = null;
     for (let i = this.activeWriteScopes.length - 1; i >= 0; i--) {
       for (const hint of this.activeWriteScopes[i]!) {
@@ -683,7 +642,6 @@ export class OwnerStore {
     for (const key of matched) set.add(key);
   }
 
-  /** Whether a call asked for its due jobs to run at once (`jobs.soon()`); asking resets it. */
   consumeJobsWantedSoon(): boolean {
     const wanted = this.jobsWantedSoon;
     this.jobsWantedSoon = false;
@@ -1182,7 +1140,6 @@ export class OwnerStore {
         const key = patchable ? this.registry.views.get(frame.view)?.key : undefined;
         if (key && evaluated.ok) {
           const evalKey = evalKeyOf(frame.view, argsJson, attachment.caller.subject);
-          // Skip row-level hashing when the kept snapshot already matches this hash.
           if (this.viewSnapshot(evalKey)?.hash !== evaluated.hash) {
             const rows = rowsSnapshot(evaluated.rawValue, key);
             if (rows) {
@@ -1268,12 +1225,6 @@ export class OwnerStore {
     }
   }
 
-  /**
-   * Transitions a socket out of attachment-hash mode into SQL-authoritative mode: persists the
-   * latest hash for every subscription of `connId` in one transaction, then strips `hashes` from
-   * the WebSocket attachment and marks `hashesSpilled: true` so stale attachment hashes can never
-   * mask subsequent updates or reversals.
-   */
   private spillSocketHashesToSql(
     socket: WebSocket,
     nextBase: Omit<LiveAttachment, "hashes" | "hashesSpilled">,
@@ -1333,7 +1284,6 @@ export class OwnerStore {
     }
   }
 
-  /** What a keyed list view last went out with to patch-taking clients, or null when nothing is kept. */
   private viewSnapshot(evalKey: string): ViewSnapshot | null {
     const cached = this.viewSnapshots.get(evalKey);
     if (cached !== undefined) {
@@ -1586,7 +1536,6 @@ export class OwnerStore {
     const orphaned: string[] = [];
     const stats = { rowsRead: 0 };
     const evaluatedCache = new Map<string, EvaluatedView>();
-    // Per eval key: the change from what patch-taking clients last got, worked out once and kept once sent.
     const keyedChanges = new Map<
       string,
       { view: string; hash: string; before: string | null; rows: LiveRowsSnapshot; patch: LivePatch | null; sent: boolean } | null
@@ -1796,8 +1745,6 @@ export class OwnerStore {
   nextDeadline(): number {
     this.ensureSchema();
     let next = Number.POSITIVE_INFINITY;
-    // A job running right now (started outside the alarm, by `jobs.soon()`) is not due again: the alarm would find
-    // nothing to do and re-arm at once. It is looked at again after a while, in case its run never ends.
     const first = this.sql
       .exec<{ id: string; run_at: number }>("SELECT id, run_at FROM owner_jobs ORDER BY run_at LIMIT ?", this.runningJobs.size + 1)
       .toArray()

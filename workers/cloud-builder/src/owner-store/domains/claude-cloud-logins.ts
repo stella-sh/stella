@@ -15,12 +15,6 @@ import { ownerKekFor, ownerKeks, plaintextStorageAllowed } from "../../secret-ro
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDbReader } from "../registry.js";
 
-// Each cloud Claude login has exactly one authoritative copy of Claude Code's
-// own `.credentials.json`: a row here, sealed with the owner key. Only the
-// Claude Code a container runs under the account's lease ever renews it, and
-// what it wrote comes back here before the lease ends. Turn containers get the
-// same file without its refresh token.
-
 export const CLAUDE_CLOUD_LOGIN_FILES_MIGRATION = {
   id: "engines.13-claude-cloud-login-files",
   statements: [
@@ -153,9 +147,6 @@ const unseal = async (ctx: OwnerContext, key: string, sealed: string): Promise<s
   );
 };
 
-// The archive the previous design kept: every login's account folder in one
-// tgz per owner. Read once, when the owner's store first needs a login.
-
 const archiveKey = async (ownerId: string): Promise<string> =>
   `${CLOUD_CLAUDE_LOGIN_BACKUP_PREFIX}/${await claudeCloudAccountKey(`owner:${ownerId}`)}.tgz`;
 
@@ -226,7 +217,6 @@ const cloudAccountKeys = async (ctx: OwnerContext): Promise<Set<string>> => {
   return new Set(keys);
 };
 
-/** Takes the owner's logins over from the old archive, once. No login needs signing in again. */
 const takeArchive = async (ctx: OwnerContext): Promise<void> => {
   if (ctx.db.one("SELECT etag FROM engine_claude_cloud_archive WHERE id = 1")) return;
   const archive = await readArchive(ctx.env, ctx.ownerId);
@@ -272,7 +262,6 @@ const takeArchive = async (ctx: OwnerContext): Promise<void> => {
 const renewedLater = (theirs: string, ours: string): boolean =>
   renewable(theirs) && (claudeAccessExpiry(theirs) ?? 0) > (claudeAccessExpiry(ours) ?? 0);
 
-/** Takes `theirs` in place of the stored copy if Claude Code renewed it later; returns whether it did. */
 const adoptIfRenewedLater = async (
   ctx: OwnerContext,
   key: string,
@@ -306,11 +295,6 @@ const adoptIfRenewedLater = async (
   return true;
 };
 
-/**
- * A login taken from the archive and not renewed here since may have been
- * renewed by a container still running the previous version (its turn ends
- * after the deploy and writes the archive). Checked before renewing it here.
- */
 const adoptFromChangedArchive = async (ctx: OwnerContext, key: string): Promise<void> => {
   const row = fileOf(ctx.db, key);
   const taken = ctx.db.one<{ etag: string }>("SELECT etag FROM engine_claude_cloud_archive WHERE id = 1");
@@ -324,7 +308,6 @@ const adoptFromChangedArchive = async (ctx: OwnerContext, key: string): Promise<
   if (theirs) await adoptIfRenewedLater(ctx, key, theirs, "archive");
 };
 
-/** Once every login taken from the archive has been renewed here, the archive only holds spent tokens. */
 const dropArchiveWhenDone = async (ctx: OwnerContext): Promise<void> => {
   const taken = ctx.db.one<{ etag: string }>("SELECT etag FROM engine_claude_cloud_archive WHERE id = 1");
   if (!taken || taken.etag === ARCHIVE_GONE) return;
@@ -507,7 +490,6 @@ export const claudeCloudAccessToken = async (ctx: OwnerContext, key: string): Pr
   return typeof token === "string" && token ? token : null;
 };
 
-/** A new sign-in replaces only its own account's copy. */
 export const storeClaudeCloudSignIn = async (ctx: OwnerContext, key: string, credentials: string): Promise<void> => {
   parseCredentials(credentials);
   await takeArchive(ctx);
@@ -533,7 +515,6 @@ export const storeClaudeCloudSignIn = async (ctx: OwnerContext, key: string, cre
   await dropArchiveWhenDone(ctx).catch(() => undefined);
 };
 
-/** Removes only this account's copy and hands it back once, for Claude Code's own sign-out. */
 export const takeClaudeCloudSignOut = async (ctx: OwnerContext, key: string): Promise<string | null> => {
   await takeArchive(ctx);
   const row = fileOf(ctx.db, key);
@@ -563,10 +544,6 @@ const FAIL_NEXT_KEY = "claude-cloud-login-fail-next";
 
 type FailNext = { count: number; as: "outdated" | "error"; only?: string };
 
-/**
- * Dev fixture (set through `claudeCloudLoginsDebug`): the next requests (or
- * only the next requests of one action) fail the way a store mid-deploy does.
- */
 const failIfAsked = async (ctx: OwnerContext, action: unknown): Promise<void> => {
   const pending = await ctx.storage.get<FailNext>(FAIL_NEXT_KEY);
   if (!pending || (pending.only !== undefined && pending.only !== action)) return;
@@ -577,7 +554,6 @@ const failIfAsked = async (ctx: OwnerContext, action: unknown): Promise<void> =>
   throw new Error("Fixture: the owner's store couldn't answer.");
 };
 
-/** The turn broker's requests, from the one container that holds the turn. */
 export const serveClaudeCloudLogin = async (ctx: OwnerContext, raw: unknown): Promise<CloudClaudeLoginAnswer> => {
   const args = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const key = args.key;
@@ -626,12 +602,6 @@ const tarEntry = (name: string, text: string, mtime: number): Uint8Array => {
   return entry;
 };
 
-/**
- * Puts the owner back where a deploy of this design finds them: every stored
- * login moved into an old-style archive (the `key` one with its access token
- * ending `expiresInMs` from now) and no row or archive marker left, so the
- * next request imports the archive again.
- */
 const resetToArchive = async (ctx: OwnerContext, key: string, expiresInMs: number) => {
   const bucket = bucketOf(ctx.env);
   if (!bucket) throw new RpcError("UNAVAILABLE", "No backup bucket.");
@@ -667,15 +637,6 @@ const resetToArchive = async (ctx: OwnerContext, key: string, expiresInMs: numbe
   return { ok: true, archived: rows.length, expiresAt: now + expiresInMs };
 };
 
-/**
- * Dev test accounts only (the admin route checks): what the store holds, with
- * no token (only short fingerprints, to tell renewals apart), and fixtures to
- * prove renewal: `age` moves the stored access token's end, `snapshot` keeps
- * the current copy aside and `offerSnapshot` offers it back as a rival copy;
- * `failNext` (optionally `only` one action) and `resetToArchive` recreate what
- * a deploy puts a turn through; `takeLease` takes the lease over the way a
- * turn in another container does once a vanished holder's lease runs out.
- */
 export const claudeCloudLoginsDebug = async (ctx: OwnerContext, raw: unknown): Promise<unknown> => {
   const args = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (args.action === "failNext") {
@@ -738,8 +699,6 @@ export const claudeCloudLoginsDebug = async (ctx: OwnerContext, raw: unknown): P
     return { adopted: await adoptIfRenewedLater(ctx, key, await unseal(ctx, key, sealed), "snapshot") };
   }
   if (args.action === "takeLease") {
-    // What a turn in another container does once a vanished holder's lease
-    // runs out: it takes the lease over (and would renew from the stored copy).
     const lease = crypto.randomUUID().replaceAll("-", "");
     ctx.db.run(
       `UPDATE engine_claude_cloud_files SET lease_id = ?, lease_until = ?, lease_holder = ? WHERE key = ?`,
