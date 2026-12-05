@@ -77,12 +77,11 @@ const parseJwks = (raw) => {
   try {
     parsed = JSON.parse(raw ?? "");
   } catch {
-    return { kids: [], hybridKids: [], enforced: [], problems: ["CAPABILITY_JWKS is not valid JSON."] };
+    return { kids: [], hybridKids: [], problems: ["CAPABILITY_JWKS is not valid JSON."] };
   }
   const keys = Array.isArray(parsed?.keys) ? parsed.keys : [];
   if (keys.length === 0) problems.push("CAPABILITY_JWKS has no keys, so every capability would be refused.");
   const hybridKids = [];
-  const enforced = [];
   for (const key of keys) {
     const jwk = key?.jwk ?? {};
     const name = JSON.stringify(key?.kid);
@@ -101,7 +100,6 @@ const parseJwks = (raw) => {
         problems.push(`CAPABILITY_JWKS key ${name} has a non-boolean "staged".`);
       }
       hybridKids.push(key.kid);
-      if (key.staged !== true) enforced.push(key.kid);
     } else if (jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") {
       problems.push(`CAPABILITY_JWKS key ${name} is neither a P-256 nor an ES256+ML-DSA-44 public key.`);
     }
@@ -109,7 +107,7 @@ const parseJwks = (raw) => {
   }
   const kids = keys.map((key) => key?.kid);
   if (new Set(kids).size !== kids.length) problems.push("CAPABILITY_JWKS lists a kid twice.");
-  return { kids, hybridKids, enforced, problems };
+  return { kids, hybridKids, problems };
 };
 
 const check = (worker, env) => {
@@ -144,34 +142,18 @@ const check = (worker, env) => {
   if (worker === "model-gateway") {
     const jwks = parseJwks(vars.CAPABILITY_JWKS);
     problems.push(...jwks.problems);
-    if (jwks.enforced.length > 0) {
-      const builder = readConfig("cloud-builder");
-      const signers = [
-        ["dev", builder.vars ?? {}],
-        ["previews", builder.previews?.vars ?? {}],
-        ...Object.entries(builder.env ?? {}).map(([name, section]) => [name, section.vars ?? {}]),
-      ];
-      for (const [name, signerVars] of signers) {
-        const kid = signerVars.CAPABILITY_SIGNING_KID;
-        if (jwks.kids.includes(kid) && !jwks.hybridKids.includes(kid) && !signerVars.CAPABILITY_HYBRID_SIGNING_KID) {
-          problems.push(
-            `CAPABILITY_JWKS retires ES256 for stella-cloud-builder (unstaged ${jwks.enforced.join(", ")}), but cloud-builder ${name} still signs ES256 with "${kid}".`,
-          );
-        }
-      }
-    }
     if (production) {
       if (jwks.kids.some((kid) => /preview|bn118/u.test(kid))) {
         problems.push("Production CAPABILITY_JWKS trusts a preview or acceptance signing key.");
       }
       const builderVars = envConfig(readConfig("cloud-builder"), "production").vars ?? {};
       const builderKid = builderVars.CAPABILITY_SIGNING_KID;
+      if (!jwks.kids.includes(builderKid)) {
+        problems.push(`Production CAPABILITY_JWKS lacks cloud-builder's production signing key "${builderKid}".`);
+      }
       const hybridKid = builderVars.CAPABILITY_HYBRID_SIGNING_KID;
       if (hybridKid !== undefined && !jwks.hybridKids.includes(hybridKid)) {
         problems.push(`Production CAPABILITY_JWKS lacks cloud-builder's hybrid signing key "${hybridKid}".`);
-      }
-      if (!jwks.kids.includes(builderKid) && !(hybridKid !== undefined && jwks.enforced.includes(hybridKid))) {
-        problems.push(`Production CAPABILITY_JWKS lacks cloud-builder's production signing key "${builderKid}".`);
       }
     }
   }

@@ -150,9 +150,9 @@ const loadPublicJwksDirect = async (env: Cloudflare.Env): Promise<{ keys: unknow
 };
 
 const loadClassicalJwks = async (env: Cloudflare.Env): Promise<{ keys: unknown[] }> => {
-  if (hybridSessionSigner(env)) return (await loadPublicJwksDirect(env)) ?? { keys: [] };
   const direct = await loadPublicJwksDirect(env).catch(() => null);
   if (direct) return direct;
+  if (hybridSessionSigner(env)) return { keys: [] };
   const { createAuth } = await import("./auth/auth.js");
   return (await createAuth(env).api.getJwks()) as { keys: unknown[] };
 };
@@ -198,12 +198,7 @@ export const verifySignedUserToken = async (token: string, env: Cloudflare.Env):
   if (header.alg !== "RS256" && header.alg !== HYBRID_JWS_ALGORITHM) return fail("unsupported_alg");
   const kid = typeof header.kid === "string" ? header.kid : "";
   if (!kid) return fail("no_kid");
-  let hybrid: ReturnType<typeof hybridSessionJwt>;
-  try {
-    hybrid = hybridSessionJwt(env);
-  } catch {
-    return fail("session_key_misconfigured", true);
-  }
+  const hybrid = hybridSessionJwt(env);
   if (header.alg === "RS256" && hybrid?.rollout === "enforce") return fail("classical_refused");
   const nowSeconds = Math.floor(Date.now() / 1000);
   const exp = typeof payload.exp === "number" ? payload.exp : null;

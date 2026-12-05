@@ -76,10 +76,9 @@ How it is isolated:
   dev's, so existing tooling works unchanged. `CAPABILITY_SIGNING_KEY` is the
   `builder-preview-1` key, which the dev model gateway trusts (its
   `CAPABILITY_JWKS`) for the Preview's cloud turns and desktop sessions; once
-  the hybrid rollout reaches dev, `CAPABILITY_HYBRID_SIGNING_KEY` (kid
-  `builder-preview-pq-1`) joins it. A Preview that needs hybrid session JWTs gets
-  its own `SESSION_JWT_HYBRID_KEY` (`wrangler preview secret put … --name <name>`),
-  never the base config's: each Preview is its own issuer. To give one Preview a third-party key (fal,
+  the hybrid rollout reaches dev, `CAPABILITY_HYBRID_SIGNING_KEY` and
+  `SESSION_JWT_HYBRID_KEY` (kids `builder-preview-pq-1`, `session-preview-pq-1`)
+  join them. To give one Preview a third-party key (fal,
   Stripe test, …):
   `... | bunx wrangler preview secret put NAME --worker-name stella-v2-cloud-builder-preview --name <name>`.
 - **Web search** needs no secret anywhere: every environment and Preview
@@ -651,9 +650,8 @@ gateway, and in `Sec-WebSocket-Protocol` for older clients' sockets).
 Keys come from `bun scripts/generate-capability-keys.mjs capability <kid>` and
 `bun scripts/generate-capability-keys.mjs session <kid>`. Kids: `builder-pq-1` /
 `session-pq-1` (dev), `builder-prod-pq-1` / `session-prod-pq-1` (prod),
-`builder-bn118-pq-1` (bn118), `builder-preview-pq-1` (Previews' base config;
-session keys only per Preview). Keep each secret's value in the keychain like the
-other signing keys.
+`builder-preview-pq-1` / `session-preview-pq-1` (Previews' base config). Keep each
+secret's value in the keychain like the other signing keys.
 
 The ratchet is configuration, per issuer. A capability `AKP` entry without
 `"staged": true` makes the gateway refuse every ES256 capability from that issuer
@@ -667,14 +665,10 @@ even if a later JWKS lacks it.
 Rollout, per environment (dev first, prod after a day of dev turns):
 
 1. Deploy model-gateway and telemetry with this code (they accept both formats;
-   nothing changes yet).
+   nothing changes yet). For dev, also add the `builder-preview-pq-1` entry.
 2. Put the two secrets on cloud-builder. They stay unused until their kids are set.
 3. Add the capability key's public entry with `"staged": true` to the gateway's
-   `CAPABILITY_JWKS`; deploy the gateway. Dev's gateway trusts three signers under
-   the one issuer (dev, bn118, the Preview base config): each gets its own
-   hybrid key and staged entry, and dev's step 6 waits until all three sign
-   hybrid (`check-deploy-config` refuses an unstaged entry while one of them
-   still signs ES256).
+   `CAPABILITY_JWKS`; deploy the gateway.
 4. Deploy cloud-builder with `SESSION_JWT_HYBRID_KID` and
    `SESSION_JWT_HYBRID_ROLLOUT: "publish"` (the key is served; JWTs stay RS256).
    Wait 10 minutes (verifiers' JWKS cache).
@@ -685,10 +679,7 @@ Rollout, per environment (dev first, prod after a day of dev turns):
 6. After at least 2 hours (the longest classical token, the session capability, lives 1 hour),
    remove `"staged"` from the gateway entry and deploy the gateway; remove
    `SESSION_JWT_HYBRID_ROLLOUT` and deploy cloud-builder. That is the ratchet.
-   Backing out of it keeps the signers on hybrid: re-stage the gateway entry and
-   set `SESSION_JWT_HYBRID_ROLLOUT: "sign"`, then redeploy model-gateway and
-   telemetry so no warm isolate still remembers the enforced issuer, and only
-   then unset the hybrid kids.
+   Undoing it is the reverse config change, never a key change.
 7. The classical `CAPABILITY_SIGNING_KEY` stays set: it also salts the watch
    workers' names. Its ES256 public entry can leave `CAPABILITY_JWKS` after step 6.
 ### Prompts

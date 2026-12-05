@@ -439,12 +439,12 @@ const commonWorker = (cfg, name) => {
 };
 
 /**
- * An upgraded deployment moves one phase per completed deploy, so the backend never signs with a key the gateway
+ * An upgraded deployment moves one phase per deploy, so the backend never signs with a key the gateway
  * (deployed after it) doesn't know yet: publish (hybrid keys trusted, staged; tokens stay classical),
  * sign (tokens hybrid; classical still accepted), enforce (classical refused; after HYBRID_ENFORCE_AFTER_MS of sign).
- * A new deployment starts at enforce. `state.pq` is the phase last deployed everywhere; `state.pqNext` the one in flight.
+ * A new deployment starts at enforce.
  */
-const hybridPhase = (state) => (state.pqNext ?? state.pq)?.phase ?? "publish";
+const hybridPhase = (state) => state.pq?.phase ?? "publish";
 
 const hybridBuilderVars = (state) => {
   const phase = hybridPhase(state);
@@ -464,22 +464,16 @@ const capabilityJwks = (state) => {
   return JSON.stringify({ keys: [...classical, ...hybrid] });
 };
 
-const planHybridPhase = (state, { fresh, rotated }) => {
-  const done = state.pq;
-  if (done?.phase === "enforce") state.pqNext = done;
-  else if (fresh || !state.capabilityJwks) state.pqNext = { phase: "enforce" };
-  else if (!done || rotated) state.pqNext = { phase: "publish" };
-  else if (done.phase === "publish") state.pqNext = { phase: "sign" };
-  else if (Date.now() - Date.parse(done.signSince ?? "") >= HYBRID_ENFORCE_AFTER_MS) state.pqNext = { phase: "enforce" };
-  else state.pqNext = done;
-};
-
-const commitHybridPhase = (state) => {
-  const next = state.pqNext;
-  if (!next) return;
-  const signing = next.phase === "sign" && state.pq?.phase !== "sign";
-  state.pq = signing ? { phase: "sign", signSince: new Date().toISOString() } : next;
-  delete state.pqNext;
+const advanceHybridPhase = (state, { fresh, rotated }) => {
+  const now = Date.now();
+  const phase = state.pq?.phase;
+  if (phase === "enforce") return;
+  if (fresh || (rotated && !state.capabilityJwks)) state.pq = { phase: "enforce" };
+  else if (!phase || rotated) state.pq = { phase: "publish" };
+  else if (phase === "publish") state.pq = { phase: "sign", signSince: new Date(now).toISOString() };
+  else if (phase === "sign" && now - Date.parse(state.pq.signSince ?? "") >= HYBRID_ENFORCE_AFTER_MS) {
+    state.pq = { phase: "enforce" };
+  }
 };
 
 const buildConfigs = (state, { billing }) => {
@@ -498,9 +492,6 @@ const buildConfigs = (state, { billing }) => {
     "STELLA_EMAIL_FROM",
     "ENABLE_DEV_ACCEPTANCE_PROBES",
     "STELLA_DEPLOYMENT_IDENTITY",
-    "CAPABILITY_HYBRID_SIGNING_KID",
-    "SESSION_JWT_HYBRID_KID",
-    "SESSION_JWT_HYBRID_ROLLOUT",
   ]) delete vars[key];
   Object.assign(vars, {
     TELEMETRY_ENVIRONMENT: "production",
@@ -1000,14 +991,14 @@ const planSecrets = async (state, files) => {
   const rotated = !existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY") || !state.capabilityHybridJwk;
   if (rotated) {
     if (existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY")) notes.push("capability key rotated (its public half was lost)");
-    const key = await generateHybridTokenKey();
+    const key = generateHybridTokenKey();
     set["cloud-builder"].CAPABILITY_HYBRID_SIGNING_KEY = key.secret;
     state.capabilityHybridJwk = key.publicJwk;
   }
   if (!existing["cloud-builder"].has("SESSION_JWT_HYBRID_KEY")) {
-    set["cloud-builder"].SESSION_JWT_HYBRID_KEY = (await generateHybridTokenKey()).secret;
+    set["cloud-builder"].SESSION_JWT_HYBRID_KEY = generateHybridTokenKey().secret;
   }
-  planHybridPhase(state, { fresh, rotated });
+  advanceHybridPhase(state, { fresh, rotated });
   if (!existing["browser-gateway"].has("BROWSER_PROFILE_KEK_V1")) set["browser-gateway"].BROWSER_PROFILE_KEK_V1 = base64url();
   const viewOnBuilder = existing["cloud-builder"].has("CANVAS_SHARE_VIEW_SECRET");
   const viewOnShare = existing["canvas-share"].has("CANVAS_SHARE_VIEW_SECRET");
@@ -1315,7 +1306,6 @@ const deployEverything = async (state, { first, waitForPrices }) => {
   await deployWorker(state, "canvas-share", files["canvas-share"], { secrets: secrets["canvas-share"], label: "share (canvas share links)" });
   await deployWorker(state, "sites-host", files["sites-host"], { label: "sites (Stella sites)" });
   state.deployed = { commit: release.commit, at: new Date().toISOString() };
-  commitHybridPhase(state);
   writeState(state);
   await publishAppSource(state);
   return release;
