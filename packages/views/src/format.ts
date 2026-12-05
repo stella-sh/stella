@@ -204,12 +204,21 @@ for (let c = 0; c < 128; c++) {
   ASCII_EM[c] = /[0-9]/u.test(ch) ? 0.6 : /[\s.,:;'|!il()[\]]/u.test(ch) ? 0.3 : /[A-Z@%&#$mwMW]/u.test(ch) ? 0.7 : 0.55;
 }
 
+const EURO_SIGN = "€".charCodeAt(0);
+const POUND_SIGN = "£".charCodeAt(0);
+const YEN_SIGN = "¥".charCodeAt(0);
+const RUPEE_SIGN = "₹".charCodeAt(0);
+const NO_BREAK_SPACE = 0x00a0;
+const NARROW_NO_BREAK_SPACE = 0x202f;
+const HYPHEN = "-".charCodeAt(0);
+const SLASH = "/".charCodeAt(0);
+const EN_DASH = "–".charCodeAt(0);
+const EM_DASH = "—".charCodeAt(0);
+
 const charCodeEm = (code: number): number => {
   if (code < 128) return ASCII_EM[code]!;
-  // € £ ¥ ₹
-  if (code === 0x20ac || code === 0x00a3 || code === 0x00a5 || code === 0x20b9) return 0.7;
-  // Non-breaking space / whitespace
-  if (code === 0x00a0 || code === 0x202f) return 0.3;
+  if (code === EURO_SIGN || code === POUND_SIGN || code === YEN_SIGN || code === RUPEE_SIGN) return 0.7;
+  if (code === NO_BREAK_SPACE || code === NARROW_NO_BREAK_SPACE) return 0.3;
   return 0.55;
 };
 
@@ -283,8 +292,7 @@ function maxPieceEm(text: string): number {
     }
     const em = code >= 0xd800 && code <= 0xdbff && i + 1 < len ? (i++, 0.55) : charCodeEm(code);
     curEm += em;
-    // '-', '–' (0x2013), '—' (0x2014), '/'
-    if (code === 45 || code === 47 || code === 0x2013 || code === 0x2014) {
+    if (code === HYPHEN || code === SLASH || code === EN_DASH || code === EM_DASH) {
       if (curEm > maxEm) maxEm = curEm;
       curEm = 0;
     }
@@ -299,7 +307,7 @@ function twoLineEm(text: string): number {
   let hasBreak = false;
   for (let i = 0; i < len; i++) {
     const code = text.charCodeAt(i);
-    if (code === 32 || code === 45 || code === 47 || code === 0x2013 || code === 0x2014) hasBreak = true;
+    if (code === 32 || code === HYPHEN || code === SLASH || code === EN_DASH || code === EM_DASH) hasBreak = true;
     at[i + 1] = at[i]! + (code >= 0xd800 && code <= 0xdbff && i + 1 < len ? 0.55 : charCodeEm(code));
   }
   let trimStart = 0;
@@ -315,8 +323,8 @@ function twoLineEm(text: string): number {
   };
   for (let i = 1; i < len; i++) {
     const before = text.charCodeAt(i - 1);
-    let breaks = before === 32 || before === 0x2013 || before === 0x2014;
-    if (!breaks && (before === 45 || before === 47) && i >= 2) {
+    let breaks = before === 32 || before === EN_DASH || before === EM_DASH;
+    if (!breaks && (before === HYPHEN || before === SLASH) && i >= 2) {
       const prev = text.charCodeAt(i - 2);
       const next = text.charCodeAt(i);
       if (!isDigitCode(next) && (isAsciiAlnum(prev) || (prev >= 128 && /[\p{L}\d]/u.test(text[i - 2]!)))) breaks = true;
