@@ -57,6 +57,9 @@ pub struct Config {
     pub ui_src: PathBuf,
     #[serde(default)]
     pub external: Vec<String>,
+    /// App files that another program already loaded, by absolute path: imports of them become `x:<specifier>`.
+    #[serde(default)]
+    pub host_files: BTreeMap<String, String>,
     #[serde(default)]
     pub mode: Mode,
     pub env_expr: String,

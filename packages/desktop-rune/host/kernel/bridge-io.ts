@@ -91,7 +91,14 @@ function fdOut(): number {
   return outFd;
 }
 
+/** The engine's in-process link when the host runs inside the engine's VM (INTERFACES.md "T2a hermes-core"). */
+const inProcessEngine = (globalThis as { __stellaNative?: { rune?: { send(frame: Uint8Array): void; listen(fn: (chunk: Uint8Array | ArrayBuffer) => void): void } } }).__stellaNative?.rune ?? null;
+
 function writeAll(frame: Uint8Array) {
+  if (inProcessEngine) {
+    inProcessEngine.send(frame);
+    return;
+  }
   const fd = fdOut();
   let off = 0;
   while (off < frame.length) off += writeSync(fd, frame, off, frame.length - off);
@@ -401,10 +408,8 @@ let listening = false;
 export async function listen(extra?: (e: EngineEvent) => void) {
   if (listening) return;
   listening = true;
-  const inFd = Number(process.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0);
-  const stream = inFd === 0 ? Bun.stdin.stream() : Bun.file(inFd).stream();
   const dec = new TextDecoder();
-  const parseChunk = (Bun as { JSONL?: { parseChunk?: (input: Uint8Array) => { values: EngineEvent[]; read: number; error: Error | null } } }).JSONL?.parseChunk;
+  const parseChunk = (globalThis as { Bun?: { JSONL?: { parseChunk?: (input: Uint8Array) => { values: EngineEvent[]; read: number; error: Error | null } } } }).Bun?.JSONL?.parseChunk;
   const emit = (e: EngineEvent) => {
     stats.events++;
     dispatchEngineEvent(e);
@@ -452,55 +457,53 @@ export async function listen(extra?: (e: EngineEvent) => void) {
     emit(ev);
   };
 
-  if (typeof parseChunk === "function") {
-    let pending: Uint8Array[] = [];
-    let pendingLength = 0;
-    for await (const chunk of stream) {
-      const nl = chunk.lastIndexOf(10);
-      if (nl < 0) {
-        pending.push(chunk.slice());
-        pendingLength += chunk.length;
-        continue;
-      }
-      let data = chunk.subarray(0, nl + 1);
-      if (pendingLength > 0) {
-        const joined = new Uint8Array(pendingLength + data.length);
-        let at = 0;
-        for (const part of pending) {
-          joined.set(part, at);
-          at += part.length;
-        }
-        joined.set(data, at);
-        data = joined;
-      }
-      pending = nl + 1 < chunk.length ? [chunk.slice(nl + 1)] : [];
-      pendingLength = pending[0]?.length ?? 0;
-      const res = parseChunk(data);
-      for (let i = 0; i < res.values.length; i++) emitOrdered(res.values[i]!);
-      if (!res.error) continue;
-      for (const line of dec.decode(data.subarray(res.read)).split("\n")) {
-        if (!line) continue;
-        let e: EngineEvent;
-        try { e = JSON.parse(line); } catch (err) { console.error("[bridge] bad event", line, err); continue; }
-        emitOrdered(e);
-      }
-    }
-    flushGeoQueue();
-    process.exit(0);
-  }
-  let rest = "";
-  for await (const chunk of stream) {
-    rest += dec.decode(chunk, { stream: true });
-    let nl: number;
-    while ((nl = rest.indexOf("\n")) >= 0) {
-      const line = rest.slice(0, nl);
-      rest = rest.slice(nl + 1);
+  const emitLines = (text: string) => {
+    for (const line of text.split("\n")) {
       if (!line) continue;
       let e: EngineEvent;
       try { e = JSON.parse(line); } catch (err) { console.error("[bridge] bad event", line, err); continue; }
       emitOrdered(e);
     }
+  };
+
+  let pending: Uint8Array[] = [];
+  let pendingLength = 0;
+  const onChunk = (chunk: Uint8Array) => {
+    const nl = chunk.lastIndexOf(10);
+    if (nl < 0) {
+      pending.push(chunk.slice());
+      pendingLength += chunk.length;
+      return;
+    }
+    let data = chunk.subarray(0, nl + 1);
+    if (pendingLength > 0) {
+      const joined = new Uint8Array(pendingLength + data.length);
+      let at = 0;
+      for (const part of pending) {
+        joined.set(part, at);
+        at += part.length;
+      }
+      joined.set(data, at);
+      data = joined;
+    }
+    pending = nl + 1 < chunk.length ? [chunk.slice(nl + 1)] : [];
+    pendingLength = pending[0]?.length ?? 0;
+    if (typeof parseChunk !== "function") {
+      emitLines(dec.decode(data));
+      return;
+    }
+    const res = parseChunk(data);
+    for (let i = 0; i < res.values.length; i++) emitOrdered(res.values[i]!);
+    if (res.error) emitLines(dec.decode(data.subarray(res.read)));
+  };
+
+  if (inProcessEngine) {
+    inProcessEngine.listen((chunk) => onChunk(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk)));
+    return;
   }
+  const inFd = Number(process.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0);
+  const stream = inFd === 0 ? Bun.stdin.stream() : Bun.file(inFd).stream();
+  for await (const chunk of stream) onChunk(chunk);
   flushGeoQueue();
   process.exit(0);
 }
