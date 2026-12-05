@@ -47,7 +47,9 @@ const tapKey = async (c: Control, re: RegExp, ms = 8000) => { const e = await c.
 const tick60 = readFileSync(path.join(FIX, "tick60.view.tsx"), "utf8");
 const standIn = { rules: [
   { when: "parity hello", steps: [{ text: "Parity reply: the stand-in answered." }] },
-  { when: "parity view", steps: [{ tools: [{ name: "view", args: { slug: "parity-live", title: "Parity live", source: tick60 } }] }, { text: "Shown above." }] },
+  // view is a code-catalog tool (callable as tools.view inside the code tool), not a direct one: a direct call answers
+  // "Tool view is not available".
+  { when: "parity view", steps: [{ tools: [{ name: "code", args: { code: `await tools.view({ slug: "parity-live", title: "Parity live", source: ${JSON.stringify(tick60)} }); "shown"` } }] }, { text: "Shown above." }] },
 ], fallback: "Parity fallback reply." };
 
 async function standInCopy() {
@@ -95,7 +97,7 @@ async function standInCopy() {
     return dlg ? `open (${dlg.key})` : false;
   });
   await escape(c); await sleep(400); await escape(c); await sleep(600);
-  await step("files", name, async () => { await tapKey(c, /^left-rail-btn-files$/); const f = await c.waitFor((e) => /^files-/.test(e.key ?? ""), 8000); return f ? `open (${f.key})` : false; });
+  await step("files", name, async () => { await tapKey(c, /^left-rail-btn-files$/); const f = await c.waitFor((e) => /^(files-|dock-files-)/.test(e.key ?? ""), 8000); return f ? `open (${f.key})` : false; });
   await escape(c); await sleep(600);
   await step("music", name, async () => {
     await tapKey(c, /^left-rail-btn-apps$/);
@@ -116,15 +118,21 @@ async function standInCopy() {
 }
 
 async function realTurn(id: string, account: string[], prompt: string, expect: RegExp, login: boolean) {
-  const name = `${NAME}-${id.slice(0, 5)}`;
+  const name = `${NAME}-${id.split("_").at(-1)}`;
   live = name;
   session(arm, name, ["start", ...account, ...(login ? ["--claude-login", "host"] : []), ...engineArgs(arm)], { env: GPU_ENV });
   const c = control(name);
   await composer(c);
   await step(id, name, async () => {
     const model = (await c.find((e) => e.key === "work-models-button"))?.label ?? "";
-    await send(c, prompt);
-    const r = await has(c, expect, 150_000);
+    // A signed-in copy draws its greeting just after the composer appears and can swallow an early paste: send again
+    // until the message row is there.
+    for (let i = 0; i < 3; i++) {
+      await send(c, prompt);
+      if (await c.waitFor((e) => e.role !== "textbox" && (e.text ?? "").includes(prompt), 8000, 100)) break;
+    }
+    // The prompt itself names the word: only a row other than the sent message counts as the reply.
+    const r = await c.waitFor((e) => { const t = `${e.text ?? ""} ${e.label ?? ""}`; return expect.test(t) && !t.includes(prompt); }, 150_000, 80);
     return r ? `reply drawn (${model.slice(0, 60)})` : false;
   });
   stopLive();

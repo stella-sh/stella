@@ -10,7 +10,7 @@
 // timing runs hold swarm-bench (the machine-wide 1-slot timing lock) for their whole run; memory runs don't.
 // Before every run the arm's checkout gets the boot bundles and shared AOT executable users would have (prepare.ts).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Arm } from "./lib";
 
@@ -33,6 +33,37 @@ const rows = k % 2 ? [...square, ...square.map((r) => [...r].reverse())] : squar
 const order = (block: number) => (k === 2 ? (block % 2 ? [0, 1] : [1, 0]) : rows[(block - 1) % rows.length]!);
 
 mkdirSync(path.join(OUT, suite), { recursive: true });
+// Machines without swarm-bench (Windows) shared by several agents: PROOF_LOCK_DIR names a lock folder (mkdir = take,
+// rmdir = give back) held for each run only, so other agents' test copies fit between runs; and without swarm-bench a
+// run first waits until no compiler is running (another agent's cargo/rustc/clang/link/MSBuild), since a build beside
+// a run bends its timing and, on Windows, trims the copy's private working set.
+const LOCK = process.env.PROOF_LOCK_DIR?.trim();
+const BUILD_RE = /^(cargo|rustc|clang|clang-cl|lld-link|link|cl|msbuild|cc1plus|cc1|ld|mold|swift-frontend|xcodebuild)(\.exe)?$/i;
+const compilers = () => {
+  const r = process.platform === "win32"
+    ? spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "Get-Process | ForEach-Object { $_.ProcessName }"], { encoding: "utf8" })
+    : spawnSync("ps", ["-axo", "comm="], { encoding: "utf8" });
+  return [...new Set((r.stdout ?? "").split(/\r?\n/).map((s) => path.basename(s.trim())).filter((s) => BUILD_RE.test(s)))];
+};
+const sleepS = (s: number) => Bun.sleepSync(s * 1000);
+const takeLock = () => {
+  if (!LOCK) return;
+  for (let waited = 0; ; waited += 15) {
+    try { mkdirSync(LOCK); writeFileSync(path.join(LOCK, "owner"), `abba ${process.pid} ${new Date().toISOString()}\n`); return; } catch {}
+    if (waited % 300 === 0) console.error(`waiting for ${LOCK}`);
+    sleepS(15);
+  }
+};
+const giveLock = () => { if (LOCK) rmSync(LOCK, { recursive: true, force: true }); };
+const waitQuiet = () => {
+  if (lock || process.env.PROOF_NO_QUIET_GATE) return;
+  for (let waited = 0; ; waited += 30) {
+    const busy = compilers();
+    if (!busy.length) return;
+    if (waited % 600 === 0) console.error(`waiting for other builds to end: ${busy.join(", ")}`);
+    sleepS(30);
+  }
+};
 let n = 0;
 for (let p = 1; p <= N; p++) {
   for (const idx of order(p)) {
@@ -41,6 +72,7 @@ for (let p = 1; p <= N; p++) {
     const letter = String.fromCharCode(65 + idx);
     const file = path.join(OUT, suite, `run-${String(n).padStart(2, "0")}-p${p}-${letter}.json`);
     if (existsSync(file)) { console.error(`keep ${path.basename(file)}`); continue; }
+    waitQuiet();
     if (arm.prepare !== false && !args.includes("--no-prepare")) {
       const prep = spawnSync("bun", [path.join(H, "prepare.ts"), arm.checkout], { stdio: "inherit", env: { ...process.env, ...arm.env } });
       if (prep.status !== 0) console.error(`prepare ${arm.label} exit ${prep.status}`);
@@ -48,8 +80,13 @@ for (let p = 1; p <= N; p++) {
     const run = ["bun", path.join(H, "run.ts"), "--arm", JSON.stringify(arm), "--suites", suite, "--out", file, "--name", `p${letter.toLowerCase()}${n}`, "--hidden-long", hiddenLong];
     const cmd = suite.includes("timing") && lock ? ["swarm-bench", "--", ...run] : run;
     console.error(`run ${n} block ${p} ${letter} (${arm.label}) ${new Date().toISOString()}${cmd[0] === "swarm-bench" ? " [swarm-bench]" : ""}`);
-    const r = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", env: process.env, timeout: 3_600_000 });
+    waitQuiet();
+    takeLock();
+    let r;
+    try { r = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", env: process.env, timeout: 3_600_000 }); } finally { giveLock(); }
     if (r.status !== 0) console.error(`run ${n} exit ${r.status}`);
+    const after = lock || process.env.PROOF_NO_QUIET_GATE ? [] : compilers();
+    if (after.length) console.error(`run ${n}: a build (${after.join(", ")}) was running when it ended; check its numbers`);
   }
 }
 console.error("series done");
