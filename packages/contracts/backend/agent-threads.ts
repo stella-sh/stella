@@ -373,11 +373,12 @@ export type AgentThreadCalls = {
       threadId?: string;
       until?: number;
       monthly?: boolean;
+      offer?: import("../claude-usage-limit.js").UsageLimitOffer;
     };
     result: { posted: boolean };
   };
   "usageLimits.resume": {
-    args: { conversationId: string; requestId: string };
+    args: { conversationId: string; requestId: string; switch?: true };
     result: { cloud: number };
   };
   "safeguards.resolve": {

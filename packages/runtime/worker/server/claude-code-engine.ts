@@ -278,6 +278,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
         ...(ref.role === "worker" ? { idleCloseMs: TASK_PROCESS_IDLE_CLOSE_MS, contextGauge: true } : {}),
         abortSignal: spec.signal,
         holdOnUsageLimit: true,
+        ...(ref.role === "orchestrator" && !ref.ephemeral ? { offerModelSwitch: true } : {}),
         holdOnLoginRequired: true,
         executeTool: async (toolCallId, toolName, toolArgs, signal) =>
           toToolResult(await spec.executeTool(toolCallId, toolName, toolArgs, signal)),
@@ -353,7 +354,7 @@ const desktopTransport = (session: OpenSession): ClaudeCodeTransport => {
     },
     close: (ref) => closeClaudeCodeSessionWhenIdle(ref.sessionKey),
     release: (ref) => releaseClaudeCodeSession(ref.sessionKey),
-    wakeUsageLimitHolds: (sessionKeys) => wakeClaudeCodeUsageLimitHolds((sessionKey) => sessionKeys.has(sessionKey)),
+    wakeUsageLimitHolds: (sessionKeys, choice) => wakeClaudeCodeUsageLimitHolds((sessionKey) => sessionKeys.has(sessionKey), choice),
   };
 };
 

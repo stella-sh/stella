@@ -3,6 +3,7 @@ import {
   usageLimitNoticeId,
   USAGE_LIMIT_RESUMED_TITLE,
   USAGE_LIMIT_RESUMED_VISIBLE_MS,
+  type UsageLimitChoice,
   type UsageLimitSummary,
 } from "@stella/contracts/claude-usage-limit";
 import {
@@ -24,7 +25,7 @@ const clearResumedTimer = (conversationId: string) => {
 export const presentUsageLimitPaused = (
   conversationId: string,
   summary: UsageLimitSummary,
-  resume: () => Promise<unknown>,
+  resume: (choice?: UsageLimitChoice) => Promise<unknown>,
 ) => {
   clearResumedTimer(conversationId);
   showUsageLimitPaused<ComposerNoticeAction>({

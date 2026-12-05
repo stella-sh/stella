@@ -43,6 +43,7 @@ import {
 import { ANTIGRAVITY_MODEL_IDS } from "@stella/contracts/engine-model-catalog";
 import { isPiAgentInput, type PiUserMessage } from "@stella/contracts/pi-chat";
 import { isSafeguardBlockText, markSafeguardBlock } from "@stella/contracts/safeguard-block";
+import type { UsageLimitChoice, UsageLimitOffer } from "@stella/contracts/claude-usage-limit";
 import {
   claudeCodeAutoCompactWindow,
   CONTEXT_SIZE_DIAGNOSTIC,
@@ -178,7 +179,7 @@ export type ClaudeCodeToolSpec = { name: string; description: string; parameters
 export type ClaudeCodeToolOutcome = { content: (TextContent | ImageContent)[]; isError?: boolean };
 export type ClaudeCodeStatus =
   | { state: "running" | "compacting" | "model-fallback"; text: string }
-  | { state: "usage-limit"; text: string; until?: number; monthly?: true }
+  | { state: "usage-limit"; text: string; until?: number; monthly?: true; offer?: UsageLimitOffer }
   | { state: "usage-limit-end"; text: string; resumed: boolean }
   | { state: "login-required"; text: string; email?: string; cause?: "keychain" }
   | { state: "login-required-end"; text: string; resumed: boolean };
@@ -232,7 +233,7 @@ export type ClaudeCodeTransport = {
   inlineImages?<T extends { type: string }>(content: readonly T[]): Promise<readonly T[]>;
   close?(session: ClaudeCodeSessionRef): void;
   release?(session: ClaudeCodeSessionRef): void;
-  wakeUsageLimitHolds?(sessionKeys: ReadonlySet<string>): number;
+  wakeUsageLimitHolds?(sessionKeys: ReadonlySet<string>, choice?: UsageLimitChoice): number;
 };
 
 export type ClaudeCodeSessionRecord = {
@@ -2117,13 +2118,13 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         sessions.delete(id);
       }
     },
-    wakeUsageLimitHolds(conversationId: string): number {
+    wakeUsageLimitHolds(conversationId: string, choice?: UsageLimitChoice): number {
       const keys = new Set<string>();
       for (const session of sessions.values()) {
         const ref = session.binding.session;
         if (ref.conversationId === conversationId) keys.add(ref.sessionKey);
       }
-      return keys.size > 0 ? (options.transport.wakeUsageLimitHolds?.(keys) ?? 0) : 0;
+      return keys.size > 0 ? (options.transport.wakeUsageLimitHolds?.(keys, choice) ?? 0) : 0;
     },
     compacting: (piSessionId: string): boolean => sessions.get(piSessionId)?.hold === "compacting",
     holding: (piSessionId: string): boolean => sessions.get(piSessionId)?.hold === "user",

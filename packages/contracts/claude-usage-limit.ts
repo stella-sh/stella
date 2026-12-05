@@ -127,6 +127,20 @@ export const formatClaudeUsageLimitReset = (resetsAt: number, now = serverNow())
   return `${day} ${time}`;
 };
 
+export type UsageLimitOffer = { plan: string; limited: string; switchTo: string };
+
+const offerLabel = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() ? value.trim().slice(0, 80) : undefined;
+
+export const parseUsageLimitOffer = (value: unknown): UsageLimitOffer | undefined => {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const [plan, limited, switchTo] = [offerLabel(raw.plan), offerLabel(raw.limited), offerLabel(raw.switchTo)];
+  return plan && limited && switchTo ? { plan, limited, switchTo } : undefined;
+};
+
+export type UsageLimitChoice = "switch";
+
 export type ClaudeUsageLimitCard = {
   type: "usage-limit";
   state: "held" | "resumed";
@@ -134,7 +148,9 @@ export type ClaudeUsageLimitCard = {
   threadId?: string;
   deviceId?: string;
   monthly?: true;
+  offer?: UsageLimitOffer;
   resume?: true;
+  switch?: true;
   requestId?: string;
 };
 
@@ -149,7 +165,9 @@ export const parseClaudeUsageLimitCard = (value: unknown): ClaudeUsageLimitCard 
     ...(typeof raw.threadId === "string" && raw.threadId ? { threadId: raw.threadId } : {}),
     ...(typeof raw.deviceId === "string" && raw.deviceId ? { deviceId: raw.deviceId } : {}),
     ...(raw.monthly === true ? { monthly: true as const } : {}),
+    ...(parseUsageLimitOffer(raw.offer) ? { offer: parseUsageLimitOffer(raw.offer)! } : {}),
     ...(raw.resume === true ? { resume: true as const } : {}),
+    ...(raw.switch === true ? { switch: true as const } : {}),
     ...(typeof raw.requestId === "string" && raw.requestId ? { requestId: raw.requestId } : {}),
   };
 };
@@ -162,7 +180,7 @@ export const USAGE_LIMIT_STILL_LIMITED_MS = 90_000;
 export const usageLimitPauseKey = (card: Pick<ClaudeUsageLimitCard, "threadId">): string => card.threadId ?? "";
 
 export type UsageLimitPauses = {
-  held: Map<string, { until?: number; monthly?: true; at: number; deviceId?: string }>;
+  held: Map<string, { until?: number; monthly?: true; offer?: UsageLimitOffer; at: number; deviceId?: string }>;
   resumedAt?: number;
   resumed: boolean;
 };
@@ -182,6 +200,7 @@ export const applyUsageLimitCard = (pauses: UsageLimitPauses, card: ClaudeUsageL
       at,
       ...(card.until !== undefined ? { until: card.until } : {}),
       ...(card.monthly ? { monthly: true as const } : {}),
+      ...(card.offer ? { offer: card.offer } : {}),
       ...(card.deviceId ? { deviceId: card.deviceId } : {}),
     });
     pauses.resumed = false;
@@ -222,6 +241,7 @@ export type UsageLimitSummary = {
   tasks: number;
   until?: number;
   monthly?: true;
+  offer?: UsageLimitOffer;
   stillLimited?: true;
 };
 
@@ -236,6 +256,7 @@ export const summarizeUsageLimitPauses = (pauses: UsageLimitPauses): UsageLimitS
   const reply = pauses.held.has("");
   const times = values.flatMap((pause) => (pause.until !== undefined ? [pause.until] : []));
   const resumedAt = pauses.resumedAt;
+  const offer = pauses.held.get("")?.offer ?? values.find((pause) => pause.offer)?.offer;
   const stillLimited =
     resumedAt !== undefined &&
     values.every((pause) => pause.at >= resumedAt && pause.at - resumedAt <= USAGE_LIMIT_STILL_LIMITED_MS);
@@ -244,6 +265,7 @@ export const summarizeUsageLimitPauses = (pauses: UsageLimitPauses): UsageLimitS
     tasks: pauses.held.size - (reply ? 1 : 0),
     ...(times.length > 0 ? { until: Math.max(...times) } : {}),
     ...(values.some((pause) => pause.monthly) ? { monthly: true as const } : {}),
+    ...(offer ? { offer } : {}),
     ...(stillLimited ? { stillLimited: true as const } : {}),
   };
 };
@@ -252,6 +274,7 @@ export type UsageLimitNotice = {
   title: string;
   description?: string;
   canResume: boolean;
+  switchTo?: string;
 };
 
 export const USAGE_LIMIT_RESUMED_TITLE = "Resumed";
@@ -261,6 +284,17 @@ export const usageLimitNotice = (
   formatTime: (at: number) => string,
 ): UsageLimitNotice => {
   if (summary === "resumed") return { title: USAGE_LIMIT_RESUMED_TITLE, canResume: false };
+  if (summary.offer) {
+    const { plan, limited, switchTo } = summary.offer;
+    const what = usageLimitPausedWhat(summary);
+    const paused = `${what.charAt(0).toUpperCase()}${what.slice(1)} ${summary.tasks + (summary.reply ? 1 : 0) === 1 ? "is" : "are"} paused until ${summary.until !== undefined ? "then" : "it resets"}.`;
+    return {
+      title: `Your ${plan} plan's ${limited} limit is reached${summary.until !== undefined ? ` until ${formatTime(summary.until)}` : ""}`,
+      description: summary.stillLimited ? `Still limited. ${paused}` : paused,
+      canResume: true,
+      switchTo,
+    };
+  }
   const base = summary.monthly
     ? "Claude's monthly spend limit is reached for this account. Switch accounts, then press Resume."
     : summary.until !== undefined
@@ -319,28 +353,33 @@ export type UsageLimitComposerNotice<Action> = {
   title: string;
   description?: string;
   action?: Action;
+  secondaryAction?: Action;
 };
 
 export const showUsageLimitPaused = <Action>(args: {
   conversationId: string;
   summary: UsageLimitSummary;
-  resume: () => Promise<unknown>;
+  resume: (choice?: UsageLimitChoice) => Promise<unknown>;
   show: (notice: UsageLimitComposerNotice<Action>) => void;
   action: (label: string, run: () => void) => Action;
 }): void => {
   const { conversationId, show, action } = args;
   const notice = usageLimitNotice(args.summary, usageLimitResetTime);
   const id = usageLimitNoticeId(conversationId);
-  const press = () => {
-    show({ id, conversationId, kind: "limit", title: "Resuming…" });
-    void args.resume().catch((error: unknown) => {
+  const actions = (): Pick<UsageLimitComposerNotice<Action>, "action" | "secondaryAction"> =>
+    notice.switchTo
+      ? { action: action(`Continue with ${notice.switchTo}`, () => press("switch")), secondaryAction: action("Resume", () => press()) }
+      : { action: action("Resume", () => press()) };
+  const press = (choice?: UsageLimitChoice) => {
+    show({ id, conversationId, kind: "limit", title: choice === "switch" ? `Continuing with ${notice.switchTo}…` : "Resuming…" });
+    void args.resume(choice).catch((error: unknown) => {
       show({
         id,
         conversationId,
         kind: "limit",
         title: notice.title,
-        description: `Resume didn't go through: ${error instanceof Error ? error.message : String(error)}`,
-        action: action("Resume", press),
+        description: `${choice === "switch" ? "Switching" : "Resume"} didn't go through: ${error instanceof Error ? error.message : String(error)}`,
+        ...actions(),
       });
     });
   };
@@ -350,7 +389,7 @@ export const showUsageLimitPaused = <Action>(args: {
     kind: "limit",
     title: notice.title,
     ...(notice.description ? { description: notice.description } : {}),
-    action: action("Resume", press),
+    ...actions(),
   });
 };
 export const USAGE_LIMIT_PAUSED_STATUS = "paused: usage limit";
@@ -360,6 +399,20 @@ export const USAGE_LIMIT_BACKGROUND_NOTE =
   "Background shell commands you had started were stopped while the work was paused; check what they were doing and rerun any you still need.";
 
 export const CLAUDE_USAGE_LIMIT_RESUME_PROMPT = `A Claude usage limit paused this work, and it is continuing now. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
+
+export const CLAUDE_MODEL_LIMIT_SWITCH_RESUME_PROMPT = `A Claude model's own usage limit paused this work, and the user chose to continue it on another model of their plan until that limit resets. Continue the work it interrupted, picking up where you left off. ${USAGE_LIMIT_BACKGROUND_NOTE}`;
+
+export const USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX = "uls-";
+
+const MODEL_LIMIT_OFFER_TEXT = /\bthe (Fable|Opus|Sonnet) limit, while (Opus|Sonnet|Haiku) has room\b/;
+
+export const claudeModelLimitOfferText = (offer: UsageLimitOffer): string =>
+  `the ${offer.limited} limit, while ${offer.switchTo} has room`;
+
+export const claudeModelLimitOfferOf = (text: string | null | undefined): UsageLimitOffer | undefined => {
+  const match = MODEL_LIMIT_OFFER_TEXT.exec(text ?? "");
+  return match ? { plan: "Claude", limited: match[1]!, switchTo: match[2]! } : undefined;
+};
 
 export type ClaudeModelFamily = "fable" | "opus" | "sonnet" | "haiku";
 
@@ -420,9 +473,11 @@ export const claudeModelLimitExpiry = (resetsAt: number, now = serverNow()) =>
 
 export class ClaudeModelLimits {
   private readonly byLogin = new Map<string, Map<ClaudeModelFamily, number>>();
+  private readonly chosenByLogin = new Map<string, Set<ClaudeModelFamily>>();
 
   note(login: string, family: ClaudeModelFamily, resetsAt: number, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
     const limits = this.byLogin.get(login) ?? new Map<ClaudeModelFamily, number>();
+    if ((limits.get(family) ?? 0) <= now) this.chosenByLogin.get(login)?.delete(family);
     limits.set(family, claudeModelLimitExpiry(resetsAt, now));
     this.byLogin.set(login, limits);
     return this.standIn(login, family, now);
@@ -434,6 +489,7 @@ export class ClaudeModelLimits {
     if (!limits || until === undefined) return undefined;
     if (until <= now) {
       limits.delete(family);
+      this.chosenByLogin.get(login)?.delete(family);
       return undefined;
     }
     for (const standIn of CLAUDE_MODEL_LIMIT_STAND_INS[family] ?? []) {
@@ -443,11 +499,30 @@ export class ClaudeModelLimits {
     }
     return undefined;
   }
+
+  choose(login: string, family: ClaudeModelFamily, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
+    const found = this.standIn(login, family, now);
+    if (!found) return undefined;
+    const chosen = this.chosenByLogin.get(login) ?? new Set<ClaudeModelFamily>();
+    chosen.add(family);
+    this.chosenByLogin.set(login, chosen);
+    return found;
+  }
+
+  chosen(login: string, family: ClaudeModelFamily, now = serverNow()): { standIn: string; resetsAt: number } | undefined {
+    if (!this.chosenByLogin.get(login)?.has(family)) return undefined;
+    return this.standIn(login, family, now);
+  }
 }
 
 const FAMILY_NAMES: Readonly<Record<ClaudeModelFamily, string>> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 
 export const claudeModelFamilyName = (family: ClaudeModelFamily): string => FAMILY_NAMES[family];
+
+export const claudeModelLimitOffer = (limited: ClaudeModelFamily, standIn: string): UsageLimitOffer => {
+  const standInFamily = claudeModelFamilyOf(standIn);
+  return { plan: "Claude", limited: FAMILY_NAMES[limited], switchTo: standInFamily ? FAMILY_NAMES[standInFamily] : standIn };
+};
 
 export const CLAUDE_MODEL_LIMIT_CONTINUE = "Continue the interrupted request from where you left off on the previous model. Use work already completed; do not repeat it.";
 

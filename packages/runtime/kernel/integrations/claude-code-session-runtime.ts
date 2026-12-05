@@ -16,6 +16,9 @@ import {
   formatClaudeUsageLimitReset,
   USAGE_LIMIT_BACKGROUND_NOTE,
   type ClaudeUsageLimit,
+  claudeModelLimitOffer,
+  type UsageLimitChoice,
+  type UsageLimitOffer,
 } from "@stella/contracts/claude-usage-limit";
 import type { ChildProcess, ChildProcessByStdio } from "child_process";
 import type { Readable, Writable } from "stream";
@@ -114,7 +117,7 @@ type ClaudeToolUseTruncation = {
 };
 type ClaudeCodeStatusChange =
   | { state: "running" | "compacting" | "model-fallback"; text: string }
-  | { state: "usage-limit"; text: string; until?: number; monthly?: true }
+  | { state: "usage-limit"; text: string; until?: number; monthly?: true; offer?: UsageLimitOffer }
   | { state: "usage-limit-end"; text: string; resumed: boolean }
   | { state: "login-required"; text: string; email?: string; cause?: "keychain" }
   | { state: "login-required-end"; text: string; resumed: boolean };
@@ -172,6 +175,7 @@ export type ClaudeCodeTurnRequest = {
   contextGauge?: boolean;
   abortSignal?: AbortSignal;
   holdOnUsageLimit?: boolean;
+  offerModelSwitch?: boolean;
   holdOnLoginRequired?: boolean;
   executeTool: (
     toolCallId: string,
@@ -2213,16 +2217,16 @@ class ClaudeCodeSessionRuntime {
   closeWhenIdle = new Set<string>();
   idleCloseTimers = new Map<string, ReturnType<typeof setTimeout>>();
   idleTimers = new Map<string, () => void>();
-  usageLimitWakers = new Map<string, () => void>();
+  usageLimitWakers = new Map<string, (choice?: UsageLimitChoice) => void>();
   modelLimits = new ClaudeModelLimits();
   resolvedFamilies = new Map<string, ClaudeModelFamily>();
   fableCreditsNoticed = new Set<string>();
-  wakeUsageLimitHolds(select: (sessionKey: string) => boolean = () => true): number {
+  wakeUsageLimitHolds(select: (sessionKey: string) => boolean = () => true, choice?: UsageLimitChoice): number {
     let woken = 0;
     for (const [sessionKey, wake] of [...this.usageLimitWakers]) {
       if (!select(sessionKey)) continue;
       this.usageLimitWakers.delete(sessionKey);
-      wake();
+      wake(choice);
       woken += 1;
     }
     return woken;
@@ -2630,7 +2634,9 @@ class ClaudeCodeSessionRuntime {
           recoverable && recoverable.mcpCalls.length > 0,
         );
         const limit = claudeCodeSubscriptionLimitOf(error);
-        if (limit && this.moveOffLimitedModel(session, request, error, limit)) {
+        const modelLimit = limit ? this.noteModelLimit(session, request, error, limit) : undefined;
+        const loginKey = session.claudeLoginEmail ?? session.claudeLoginConfigDir ?? "";
+        if (modelLimit && (!request.offerModelSwitch || this.modelLimits.chosen(loginKey, modelLimit.family))) {
           const backgroundStopped = session.backgroundShellStarted === true;
           this.resetStreamingProcess(request.sessionKey, session, backgroundStopped ? { told: true } : {});
           if (recoverable) mergeMcpCalls(failedAttemptMcpCalls, recoverable.mcpCalls);
@@ -2652,11 +2658,25 @@ class ClaudeCodeSessionRuntime {
           const backgroundStopped = session.backgroundShellStarted === true;
           this.resetStreamingProcess(request.sessionKey, session, backgroundStopped ? { told: true } : {});
           usageLimitHolds += 1;
-          await this.holdForUsageLimit(request, limit, usageLimitHolds);
+          const offer = modelLimit ? claudeModelLimitOffer(modelLimit.family, modelLimit.standIn) : undefined;
+          const outcome = await this.holdForUsageLimit(request, limit, usageLimitHolds, offer);
+          const switched = outcome === "switch" && modelLimit ? this.modelLimits.choose(loginKey, modelLimit.family) : undefined;
+          if (switched && modelLimit) {
+            session.modelLimitNotice = `${modelLimit.family}:${switched.standIn}:${switched.resetsAt}`;
+            console.info("[claude-code] Continuing on another model until a model's own weekly limit resets, as chosen", {
+              limited: modelLimit.family,
+              standIn: switched.standIn,
+              resetsAt: new Date(switched.resetsAt).toISOString(),
+            });
+          }
           if (recoverable) mergeMcpCalls(failedAttemptMcpCalls, recoverable.mcpCalls);
           if (failedAttemptMcpCalls.length > 0) {
             currentPrompt = buildSideEffectReconciliationPrompt(failedAttemptMcpCalls);
             currentPromptImages = [];
+          } else if (outcome && session.resumeReady && !request.forkSession && error instanceof ClaudeCodeMalformedResultError && error.promptReplayed) {
+            currentPrompt = CLAUDE_MODEL_LIMIT_CONTINUE;
+            currentPromptImages = [];
+            request = { ...request, resumeFallbackPrompt: request.resumeFallbackPrompt ?? prompt };
           }
           if (backgroundStopped) currentPrompt = `${USAGE_LIMIT_BACKGROUND_NOTE}\n\n${currentPrompt}`;
           continue;
@@ -2852,7 +2872,8 @@ class ClaudeCodeSessionRuntime {
     request: ClaudeCodeTurnRequest,
     limit: ClaudeUsageLimit,
     holds = 1,
-  ) {
+    offer?: UsageLimitOffer,
+  ): Promise<"woken" | "reset" | "switch" | undefined> {
     const named =
       typeof limit.resetsAt === "number" && Number.isFinite(limit.resetsAt)
         ? limit.resetsAt
@@ -2874,30 +2895,46 @@ class ClaudeCodeSessionRuntime {
       state: "usage-limit",
       text: limit.monthly
         ? "Claude's monthly spend limit is reached for this account. Paused until Resume."
-        : named !== undefined
-          ? `${describeClaudeUsageLimit(limit)} Paused until then or until Resume.`
-          : `${describeClaudeUsageLimit(limit)} Paused until it resets or until Resume.`,
+        : offer
+          ? `Your ${offer.plan} plan's ${offer.limited} limit is reached. Paused until it resets, or continue with ${offer.switchTo}.`
+          : named !== undefined
+            ? `${describeClaudeUsageLimit(limit)} Paused until then or until Resume.`
+            : `${describeClaudeUsageLimit(limit)} Paused until it resets or until Resume.`,
       ...(named !== undefined && !limit.monthly ? { until: named } : {}),
       ...(limit.monthly ? { monthly: true as const } : {}),
+      ...(offer && !limit.monthly ? { offer } : {}),
     });
-    let wake!: () => void;
+    let wake!: (choice?: UsageLimitChoice) => void;
+    let choice: UsageLimitChoice | undefined;
     const woken = new Promise<void>((resolve) => {
-      wake = resolve;
+      wake = (chosen) => {
+        choice = chosen;
+        resolve();
+      };
     });
     this.usageLimitWakers.set(request.sessionKey, wake);
-    let outcome: "woken" | "reset" | undefined;
+    let outcome: "woken" | "reset" | "switch" | undefined;
     try {
       outcome = await waitUntil(until, request.abortSignal, woken, serverNow);
+      if (outcome === "woken" && choice === "switch" && offer) outcome = "switch";
     } finally {
       if (this.usageLimitWakers.get(request.sessionKey) === wake) {
         this.usageLimitWakers.delete(request.sessionKey);
       }
       request.onStatusChange?.({
         state: "usage-limit-end",
-        text: outcome === "woken" ? "Resumed." : outcome === "reset" ? "Claude usage limit reset. Continuing." : "",
+        text:
+          outcome === "switch"
+            ? `Continuing with ${offer!.switchTo}.`
+            : outcome === "woken"
+              ? "Resumed."
+              : outcome === "reset"
+                ? "Claude usage limit reset. Continuing."
+                : "",
         resumed: outcome !== undefined,
       });
     }
+    return outcome;
   }
   requestedModelFamily(login: string, request: ClaudeCodeTurnRequest): ClaudeModelFamily | undefined {
     const alias = parseClaudeCodeModel(request.modelId) ?? "default";
@@ -2955,30 +2992,35 @@ class ClaudeCodeSessionRuntime {
       session.modelLimitOverride = false;
     }
     const family = claudeModelFamilyOf(session.modelOverride) ?? this.requestedModelFamily(loginKey, request);
-    const found = family ? this.modelLimits.standIn(loginKey, family) : undefined;
+    const found = !family
+      ? undefined
+      : request.offerModelSwitch
+        ? this.modelLimits.chosen(loginKey, family)
+        : this.modelLimits.standIn(loginKey, family);
     if (!family || !found) return;
     session.modelBeforeLimit = session.modelOverride;
     session.modelLimitOverride = true;
     session.modelOverride = found.standIn;
-    this.noteModelLimitStandIn(session, request, family, found);
+    if (request.offerModelSwitch) this.noteModelLimitStandIn(session, request, family, found);
   }
-  moveOffLimitedModel(
+  noteModelLimit(
     session: ClaudeCodeSession,
     request: ClaudeCodeTurnRequest,
     error: unknown,
     limit: ClaudeUsageLimit,
-  ): boolean {
+  ): { family: ClaudeModelFamily; standIn: string; resetsAt: number } | undefined {
     const rejected = session.rejectedRateLimit;
     session.rejectedRateLimit = undefined;
-    if (limit.monthly) return false;
+    if (limit.monthly) return undefined;
     const family = claudeModelLimitFamilyOf(rejected?.type, error);
-    if (!family) return false;
+    if (!family) return undefined;
     const login = session.claudeLoginEmail ?? session.claudeLoginConfigDir ?? "";
     const ran = claudeModelFamilyOf(session.modelOverride) ?? this.requestedModelFamily(login, request);
-    if (ran !== undefined && ran !== family) return false;
+    if (ran !== undefined && ran !== family) return undefined;
     const resetsAt = rejected?.resetsAt ?? limit.resetsAt ?? serverNow() + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS;
     if (!ran) this.resolvedFamilies.set(JSON.stringify([login, parseClaudeCodeModel(request.modelId) ?? "default"]), family);
-    return this.modelLimits.note(login, family, resetsAt) !== undefined;
+    const found = this.modelLimits.note(login, family, resetsAt);
+    return found ? { family, ...found } : undefined;
   }
   applyFableOverloadPolicy(
     session: ClaudeCodeSession,
@@ -4526,8 +4568,8 @@ export const claudeCodeResumableSessionId = (
   sessionKey: string,
   cwd: string | undefined,
 ) => runtime.resumableSessionId(sessionKey, cwd);
-export const wakeClaudeCodeUsageLimitHolds = (select?: (sessionKey: string) => boolean): number =>
-  runtime.wakeUsageLimitHolds(select);
+export const wakeClaudeCodeUsageLimitHolds = (select?: (sessionKey: string) => boolean, choice?: UsageLimitChoice): number =>
+  runtime.wakeUsageLimitHolds(select, choice);
 export const closeClaudeCodeSessionWhenIdle = (sessionKey: string) => {
   runtime.closeSessionWhenIdle(sessionKey);
 };

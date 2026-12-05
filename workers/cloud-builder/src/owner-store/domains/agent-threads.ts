@@ -1,7 +1,9 @@
 import { Effect } from "effect";
 import {
+  CLAUDE_MODEL_LIMIT_SWITCH_RESUME_PROMPT,
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
   claudeUsageLimitOf,
+  USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX,
   type ClaudeUsageLimit,
   type ClaudeUsageLimitCard,
 } from "@stella/contracts/claude-usage-limit";
@@ -5570,7 +5572,7 @@ const releaseConversationHold = (ctx: OwnerContext, raw: unknown): { released: b
 };
 
 const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
-  const payload = raw as { conversationId?: unknown; ownerGeneration?: unknown; resumeAt?: unknown } | null;
+  const payload = raw as { conversationId?: unknown; ownerGeneration?: unknown; resumeAt?: unknown; switchModel?: unknown } | null;
   if (typeof payload?.conversationId !== "string" || typeof payload.ownerGeneration !== "string") return;
   const exists = ctx.db.one<{ conversation_id: string }>(
     "SELECT conversation_id FROM conversations WHERE conversation_id = ? AND deleted_at IS NULL",
@@ -5582,11 +5584,12 @@ const resumeConversationAfterUsageLimit = async (ctx: OwnerContext, raw: unknown
   );
   if (!exists) return;
   const key = `${typeof payload.resumeAt === "number" ? payload.resumeAt : ctx.now}`;
+  const switchModel = payload.switchModel === true;
   await ctx.host.startAgentMessageTurn({
     ownerGeneration: payload.ownerGeneration,
     conversationId: payload.conversationId,
-    clientMsgId: `ulr-${key}`,
-    prompt: CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
+    clientMsgId: switchModel ? `${USAGE_LIMIT_SWITCH_CLIENT_MSG_PREFIX}${key}` : `ulr-${key}`,
+    prompt: switchModel ? CLAUDE_MODEL_LIMIT_SWITCH_RESUME_PROMPT : CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
   });
   await postUsageLimitResumed(ctx, {
     conversationId: payload.conversationId,
@@ -5681,6 +5684,7 @@ const noteUsageLimit = async (
       ...(args.threadId ? { threadId: args.threadId } : {}),
       ...(args.state === "held" && args.until !== undefined ? { until: args.until } : {}),
       ...(args.state === "held" && args.monthly ? { monthly: true as const } : {}),
+      ...(args.state === "held" && args.offer ? { offer: args.offer } : {}),
     } satisfies ClaudeUsageLimitCard,
   });
   return { posted };
@@ -5717,6 +5721,7 @@ const resumeUsageLimit = async (
       conversationId: args.conversationId,
       ownerGeneration: reply.owner_generation,
       resumeAt: ctx.now,
+      ...(args.switch ? { switchModel: true } : {}),
     });
     cloud += 1;
   }
@@ -5731,7 +5736,13 @@ const resumeUsageLimit = async (
     conversationId: args.conversationId,
     ownerGeneration,
     sourceTurnId: `usage-limit-resume:${args.requestId}`,
-    card: { type: "usage-limit", state: "resumed", resume: true, requestId: args.requestId } satisfies ClaudeUsageLimitCard,
+    card: {
+      type: "usage-limit",
+      state: "resumed",
+      resume: true,
+      ...(args.switch ? { switch: true as const } : {}),
+      requestId: args.requestId,
+    } satisfies ClaudeUsageLimitCard,
   });
   return { cloud };
 };
@@ -6629,12 +6640,13 @@ export const agentThreadsDomain = {
         threadId: optional(id()),
         until: optional(number({ int: true, min: 0 })),
         monthly: optional(boolean()),
+        offer: optional(object({ plan: string({ min: 1, max: 80 }), limited: string({ min: 1, max: 80 }), switchTo: string({ min: 1, max: 80 }) })),
       }),
       handler: noteUsageLimit,
     },
     "usageLimits.resume": {
       scope: "owner",
-      parse: object({ conversationId: id(256), requestId: id() }),
+      parse: object({ conversationId: id(256), requestId: id(), switch: optional(literal(true)) }),
       handler: resumeUsageLimit,
     },
     "safeguards.resolve": {

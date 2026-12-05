@@ -46,6 +46,7 @@ import {
 import { antigravityForkConfig, forkAntigravitySession, removeAntigravityFork } from "./antigravity-session-fork.js";
 import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
 import { STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
+import { formatClaudeUsageLimitReset, type UsageLimitChoice, type UsageLimitOffer } from "@stella/contracts/claude-usage-limit";
 
 const MCP_TOOL_PREFIX = `mcp_${ANTIGRAVITY_MCP_SERVER_NAME}_`;
 const NATIVE_PREFIX = "agy_";
@@ -107,7 +108,13 @@ export type AntigravityTurnRequest = {
   onSessionId(sessionId: string): void;
   onControl(control: { inject(message: AntigravityMessage): boolean }): void;
   onModelFallback(text: string): void;
+  offerModelSwitch?: boolean;
+  onUsageLimit?(status: AntigravityUsageLimitStatus): void;
 };
+
+export type AntigravityUsageLimitStatus =
+  | { state: "usage-limit"; text: string; until?: number; offer: UsageLimitOffer }
+  | { state: "usage-limit-end"; text: string; resumed: boolean };
 
 export type AntigravityMessage = {
   text: string;
@@ -262,12 +269,14 @@ export const antigravityQuotaResetMs = (error: unknown, now = Date.now()): numbe
 const createQuotaLimits = () => {
   const until = new Map<string, number>();
   const told = new Map<string, Set<string>>();
+  const chosen = new Set<string>();
   const limited = (base: string): boolean => {
     const at = until.get(base);
     if (at === undefined) return false;
     if (Date.now() < at) return true;
     until.delete(base);
     told.delete(base);
+    chosen.delete(base);
     return false;
   };
   return {
@@ -277,9 +286,22 @@ const createQuotaLimits = () => {
       limited(base);
       until.set(base, Math.max(until.get(base) ?? 0, Date.now() + wait));
     },
-    otherThan(available: readonly string[], wire: string, level: ModelThinkingLevel, attempted?: ReadonlySet<string>): string | undefined {
+    choose(request: AntigravityTurnRequest, wire: string) {
+      const base = antigravityModelBase(wire);
+      if (!limited(base)) return;
+      chosen.add(base);
+      const sessions = told.get(base) ?? new Set<string>();
+      sessions.add(request.ref.sessionKey);
+      told.set(base, sessions);
+    },
+    chosen(wire: string): boolean {
+      const base = antigravityModelBase(wire);
+      return limited(base) && chosen.has(base);
+    },
+    otherThan(available: readonly string[], wire: string, level: ModelThinkingLevel, attempted?: ReadonlySet<string>, onlyChosen?: boolean): string | undefined {
       const base = antigravityModelBase(wire);
       if (!attempted && !limited(base)) return undefined;
+      if (!attempted && onlyChosen && !chosen.has(base)) return undefined;
       for (const model of antigravityModelsOf(available)) {
         if (model === base || attempted?.has(model) || limited(model)) continue;
         const other = antigravityWireModel(available, model, level);
@@ -351,6 +373,52 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
   const forks = new Map<string, { sessionId: string; home: string }>();
   const profile = createAntigravityProfile(config.home);
   let account: { home: string; epoch: number; limits: ReturnType<typeof createQuotaLimits> } | undefined;
+  const usageLimitWakers = new Map<string, (choice?: UsageLimitChoice) => void>();
+
+  const holdForQuota = async (
+    request: AntigravityTurnRequest,
+    offer: UsageLimitOffer,
+    resetMs: number | undefined,
+  ): Promise<"switch" | "woken" | "reset"> => {
+    const key = request.ref.sessionKey;
+    const until = resetMs !== undefined ? Date.now() + resetMs : undefined;
+    let outcome: "switch" | "woken" | "reset" | undefined;
+    try {
+      outcome = await new Promise<"switch" | "woken" | "reset">((resolve, reject) => {
+        const stopTimer = forkTimeoutFiber(resetMs ?? QUOTA_RETRY_AFTER_MS, () => settle(() => resolve("reset")));
+        const onAbort = () => settle(() => reject(new Error("Stopped.")));
+        const wake = (choice?: UsageLimitChoice) => settle(() => resolve(choice === "switch" ? "switch" : "woken"));
+        const settle = (then: () => void) => {
+          stopTimer();
+          request.signal.removeEventListener("abort", onAbort);
+          if (usageLimitWakers.get(key) === wake) usageLimitWakers.delete(key);
+          then();
+        };
+        usageLimitWakers.set(key, wake);
+        request.signal.addEventListener("abort", onAbort, { once: true });
+        request.onUsageLimit?.({
+          state: "usage-limit",
+          text: `Your ${offer.plan} plan's ${offer.limited} limit is reached${until !== undefined ? ` until ${formatClaudeUsageLimitReset(until)}` : ""}. Paused until it resets, or continue with ${offer.switchTo}.`,
+          ...(until !== undefined ? { until } : {}),
+          offer,
+        });
+      });
+      return outcome;
+    } finally {
+      request.onUsageLimit?.({
+        state: "usage-limit-end",
+        text:
+          outcome === "switch"
+            ? `Continuing with ${offer.switchTo}.`
+            : outcome === "woken"
+              ? "Resumed."
+              : outcome === "reset"
+                ? `${offer.limited} usage limit reset. Continuing.`
+                : "",
+        resumed: outcome !== undefined,
+      });
+    }
+  };
 
   let stopNetworkWatch: (() => void) | undefined;
 
@@ -983,7 +1051,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       live.currentModel = model;
       stopIfStopped(live);
     };
-    const limited = wire ? quotaLimits.otherThan(proc.models, wire, request.thinkingLevel) : undefined;
+    const limited = wire ? quotaLimits.otherThan(proc.models, wire, request.thinkingLevel, undefined, request.offerModelSwitch) : undefined;
     if (limited) {
       try {
         await useModel(limited);
@@ -1091,7 +1159,22 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           attempted.add(antigravityModelBase(wire));
           const other = quotaLimits.otherThan(live.models, wire, request.thinkingLevel, attempted);
           if (!other) throw error;
-          console.warn("[antigravity-cli] model quota used up; running the turn on another model", { from: wire, to: other });
+          let next = other;
+          if (request.offerModelSwitch && !quotaLimits.chosen(wire)) {
+            const offer = {
+              plan: "Google",
+              limited: antigravityModelName(antigravityModelBase(wire)),
+              switchTo: antigravityModelName(antigravityModelBase(other)),
+            };
+            const outcome = await holdForQuota(request, offer, antigravityQuotaResetMs(error));
+            if (unsafe()) throw error;
+            if (outcome === "switch") quotaLimits.choose(request, wire);
+            else {
+              attempted.delete(antigravityModelBase(wire));
+              next = wire;
+            }
+          }
+          console.warn("[antigravity-cli] model quota used up; running the turn again", { from: wire, to: next });
           // Even an unanswered prompt can be committed in agy's history. Submit it once to a fresh session,
           // using the transcript Stella would send if the old CLI session couldn't be resumed.
           replacing = true;
@@ -1103,7 +1186,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           delete turn.context;
           if (unsafe()) throw error;
           if (opened !== "new") prompts = promptsOf(request.resumeFallbackPrompt || (fallbackImages.length ? "" : "Continue."), fallbackImages);
-          wire = other;
+          wire = next;
           await useModel(wire);
           if (unsafe()) throw error;
         }
@@ -1193,6 +1276,15 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       for (const proc of [...stopping]) {
         if (proc.child.exitCode === null && proc.child.signalCode === null) proc.child.kill("SIGTERM");
       }
+    },
+    wakeUsageLimitHolds(select: (sessionKey: string) => boolean, choice?: UsageLimitChoice): number {
+      let woken = 0;
+      for (const [sessionKey, wake] of [...usageLimitWakers]) {
+        if (!select(sessionKey)) continue;
+        wake(choice);
+        woken += 1;
+      }
+      return woken;
     },
     liveSessionId(sessionKey: string): string | undefined {
       const proc = procs.get(sessionKey);

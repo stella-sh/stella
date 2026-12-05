@@ -213,7 +213,7 @@ export type PiChatRequest =
   | { op: "files"; conversationId: string }
   | { op: "journal"; conversationId: string }
   | { op: "safeguard"; conversationId: string; action: SafeguardAction }
-  | { op: "resumeUsageLimit"; conversationId: string }
+  | { op: "resumeUsageLimit"; conversationId: string; choice?: import("./claude-usage-limit.js").UsageLimitChoice }
   | {
       op: "brain";
       conversationId: string;

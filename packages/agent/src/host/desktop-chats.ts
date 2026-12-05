@@ -10,6 +10,8 @@ import {
   USAGE_LIMIT_PAUSE_STALE_MS,
   USAGE_LIMIT_RESUMED_TITLE,
   type ClaudeUsageLimitCard,
+  type UsageLimitChoice,
+  type UsageLimitOffer,
   type UsageLimitPauses,
 } from "@stella/contracts/claude-usage-limit";
 import { execFile } from "node:child_process";
@@ -379,8 +381,9 @@ export type DesktopChatsOptions = {
       threadId?: string;
       until?: number;
       monthly?: boolean;
+      offer?: UsageLimitOffer;
     }): Promise<void>;
-    resume(args: { conversationId: string; requestId: string }): Promise<{ cloud: number }>;
+    resume(args: { conversationId: string; requestId: string; switch?: true }): Promise<{ cloud: number }>;
   };
   signInAlert?(args: {
     provider: "claude";
@@ -905,7 +908,7 @@ export function desktopChats(options: DesktopChatsOptions) {
   const ownResumes = new Set<string>();
   const recordUsageLimit = (
     conversationId: string,
-    note: { key: string; state: "held" | "resumed"; until?: number; monthly?: true },
+    note: { key: string; state: "held" | "resumed"; until?: number; monthly?: true; offer?: UsageLimitOffer },
   ) => {
     if (conversationId.startsWith("local_") || !options.usageLimits) return;
     const serialKey = `${conversationId}\0${note.key}`;
@@ -923,6 +926,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         ...(note.key ? { threadId: note.key } : {}),
         ...(note.until !== undefined ? { until: note.until } : {}),
         ...(note.monthly ? { monthly: true } : {}),
+        ...(note.offer ? { offer: note.offer } : {}),
       })
       .catch((error: unknown) => options.report(error));
   };
@@ -958,6 +962,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           ...(threadId ? { threadId } : {}),
           ...(status.until !== undefined ? { until: status.until } : {}),
           ...(status.monthly ? { monthly: true as const } : {}),
+          ...(status.offer ? { offer: status.offer } : {}),
           ...(options.deviceId ? { deviceId: options.deviceId } : {}),
         },
         serverNow(),
@@ -967,6 +972,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         state: "held",
         ...(status.until !== undefined ? { until: status.until } : {}),
         ...(status.monthly ? { monthly: true as const } : {}),
+        ...(status.offer ? { offer: status.offer } : {}),
       });
       emitUsageLimit(conversationId, undefined, fresh ? true : undefined);
       return;
@@ -986,15 +992,17 @@ export function desktopChats(options: DesktopChatsOptions) {
     const before = pauses.held.size;
     if (card.resume) {
       if (card.requestId && ownResumes.has(card.requestId)) return;
-      if (serverNow() - at < USAGE_LIMIT_PAUSE_STALE_MS) for (const engine of cliEngines) engine.wakeUsageLimitHolds(conversationId);
+      if (serverNow() - at < USAGE_LIMIT_PAUSE_STALE_MS) {
+        for (const engine of cliEngines) engine.wakeUsageLimitHolds(conversationId, card.switch ? "switch" : undefined);
+      }
     }
     applyUsageLimitCard(pauses, card, at);
     if (pauses.held.size > 0 || before > 0 || card.resume) {
       emitUsageLimit(conversationId, { text: USAGE_LIMIT_RESUMED_TITLE, resumed: serverNow() - at < USAGE_LIMIT_PAUSE_STALE_MS });
     }
   };
-  const resumeUsageLimit = async (conversationId: string): Promise<{ woken: number; cloud: number }> => {
-    const woken = cliEngines.reduce((sum, engine) => sum + engine.wakeUsageLimitHolds(conversationId), 0);
+  const resumeUsageLimit = async (conversationId: string, choice?: UsageLimitChoice): Promise<{ woken: number; cloud: number }> => {
+    const woken = cliEngines.reduce((sum, engine) => sum + engine.wakeUsageLimitHolds(conversationId, choice), 0);
     const pauses = pausesOf(conversationId);
     const now = serverNow();
     applyUsageLimitCard(pauses, { type: "usage-limit", state: "resumed", resume: true }, now);
@@ -1003,7 +1011,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (!conversationId.startsWith("local_") && options.usageLimits) {
       const requestId = randomUUID();
       ownResumes.add(requestId);
-      cloud = (await options.usageLimits.resume({ conversationId, requestId })).cloud;
+      cloud = (await options.usageLimits.resume({ conversationId, requestId, ...(choice === "switch" ? { switch: true as const } : {}) })).cloud;
     }
     return { woken, cloud };
   };
@@ -4153,7 +4161,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           });
           return { ok: true };
         case "resumeUsageLimit":
-          return await resumeUsageLimit(request.conversationId);
+          return await resumeUsageLimit(request.conversationId, request.choice);
         case "safeguard":
           return await resolveSafeguard(request.conversationId, request.action);
         case "journaled": {

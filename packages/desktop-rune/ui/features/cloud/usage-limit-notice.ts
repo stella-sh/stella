@@ -62,8 +62,12 @@ export const presentUsageLimitPauses = (
   if (shownPauses.get(conversationId) === key) return;
   shownPauses.set(conversationId, key);
   if (summary) {
-    presentUsageLimitPaused(conversationId, summary, () =>
-      backendClient.call("usageLimits.resume", { conversationId, requestId: crypto.randomUUID() }),
+    presentUsageLimitPaused(conversationId, summary, (choice) =>
+      backendClient.call("usageLimits.resume", {
+        conversationId,
+        requestId: crypto.randomUUID(),
+        ...(choice === "switch" ? { switch: true as const } : {}),
+      }),
     );
     return;
   }

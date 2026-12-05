@@ -12,7 +12,7 @@ import {
   presentUsageLimitPaused,
   presentUsageLimitResumed,
 } from "@/features/chat/usage-limit-card";
-import { usageLimitNoticeId } from "@stella/contracts/claude-usage-limit";
+import { usageLimitNoticeId, type UsageLimitChoice } from "@stella/contracts/claude-usage-limit";
 import { presentSafeguardBlock } from "@/features/chat/safeguard-card";
 import {
   classifyStellaProviderError,
@@ -110,10 +110,10 @@ const clearStaleNotices = (
   );
 };
 
-const resumeUsageLimit = async (conversationId: string) => {
+const resumeUsageLimit = async (conversationId: string, choice?: UsageLimitChoice) => {
   const chat = api();
   if (!chat) throw new Error("Stella's runtime isn't available.");
-  await chat.request({ op: "resumeUsageLimit", conversationId });
+  await chat.request({ op: "resumeUsageLimit", conversationId, ...(choice ? { choice } : {}) });
 };
 
 const presentUsageLimit = (conversationId: string, event: PiChatEvent & { type: "engine_status" }) => {
@@ -121,7 +121,7 @@ const presentUsageLimit = (conversationId: string, event: PiChatEvent & { type: 
     presentUsageLimitPaused(
       conversationId,
       event.paused ?? { reply: true, tasks: 0, ...(event.until !== undefined ? { until: event.until } : {}) },
-      () => resumeUsageLimit(conversationId),
+      (choice) => resumeUsageLimit(conversationId, choice),
     );
     return;
   }
