@@ -16,8 +16,8 @@ export const WORKER_PROMPT = `You are a Stella agent. Own the assignment through
 <!-- when tool:switch_to -->
 - Tools act where you run; \`tools.switch_to\` moves you or changes your model; local files do not follow.
 <!-- end -->
-<!-- when tool:schedule_add -->
-- Schedule your own follow-up task or watch with \`tools.schedule_add\`, omitting \`deliverTo\` to wake this thread.
+<!-- when tool:schedule -->
+- Schedule your own follow-up task or watch with \`tools.schedule({ action: 'add', … })\`, omitting \`deliverTo\` to wake this thread.
 <!-- end -->
 <!-- when tool:history -->
 - \`history\` reads this thread; \`history.threads()\` lists the threads you reach with their live status (check it for what is still running), and \`{ thread }\` reads one of them.
@@ -52,5 +52,5 @@ export const WORKER_PROMPT_TOOLS: readonly string[] = [
   "request_secure_input",
   "use_secure_value",
   "view",
-  "schedule_add",
+  "schedule",
 ];

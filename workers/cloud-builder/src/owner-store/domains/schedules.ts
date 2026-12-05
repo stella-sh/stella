@@ -3728,13 +3728,13 @@ const watchFailedPrompt = (row: Row, error: string): string =>
     error,
     "",
     `It was set up for: ${row.prompt}`,
-    watchRepairNote(row, "jobId"),
+    watchRepairNote(row, row.schedule_id),
   ].join("\n");
 
 const watchRepairNote = (row: Row, jobId: string): string =>
   isEventRow(row)
-    ? `Its script broke on an event, which it tries again later. Repair it: find out what the event looked like, rewrite the script (it gets { event, state }) and replace it with schedule_update({ jobId: ${jobId}, script }). Tell the user only if it can't be fixed.`
-    : `It keeps trying on its schedule. Repair it: find out what changed, rewrite the check script and replace it with schedule_update({ jobId: ${jobId}, script }), which checks it once before saving. Tell the user only if it can't be fixed.`;
+    ? `Its script broke on an event, which it tries again later. Repair it: find out what the event looked like, rewrite the script (it gets { event, state }) and replace it by updating watch ${jobId} with the new script. Tell the user only if it can't be fixed.`
+    : `It keeps trying on its schedule. Repair it: find out what changed, rewrite the check script and replace it by updating watch ${jobId} with the new script, which checks it once before saving. Tell the user only if it can't be fixed.`;
 
 const eitherComputer = async (ctx: OwnerContext, row: Row): Promise<DeviceDestination | null> => {
   const computers = await ctx.host.deviceDestinations().catch(() => []);

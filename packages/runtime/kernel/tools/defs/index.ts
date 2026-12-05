@@ -25,9 +25,8 @@ import {
   createRequestSecureInputTool,
   createUseSecureValueTool,
 } from "./secure-input.js";
-import { createScheduleManageTools } from "./schedule-manage.js";
+import { createScheduleTool } from "./schedule-manage.js";
 import { createEmailTool } from "./email-tool.js";
-import { createScriptDraftTool } from "./script-draft.js";
 import { createConnectorStatusTool } from "./connector-status.js";
 import { connectPlanTool } from "./connect-plan.js";
 import { createWebTool } from "./web.js";
@@ -170,21 +169,19 @@ export const buildBuiltinTools = (
   );
 
   tools.push(
-    ...createScheduleManageTools({ scheduleApi: options.scheduleApi }),
-  );
-  tools.push(
-    createEmailTool({
+    createScheduleTool({
+      ...(options.scheduleApi ? { scheduleApi: options.scheduleApi } : {}),
+      stellaDataDir: options.stellaDataDir,
+      ...(options.getStellaSiteAuth
+        ? { getStellaSiteAuth: options.getStellaSiteAuth }
+        : {}),
       ...(options.getCloudBackendAuth
         ? { getCloudBackendAuth: options.getCloudBackendAuth }
         : {}),
     }),
   );
   tools.push(
-    createScriptDraftTool({
-      stellaDataDir: options.stellaDataDir,
-      ...(options.getStellaSiteAuth
-        ? { getStellaSiteAuth: options.getStellaSiteAuth }
-        : {}),
+    createEmailTool({
       ...(options.getCloudBackendAuth
         ? { getCloudBackendAuth: options.getCloudBackendAuth }
         : {}),

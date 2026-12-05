@@ -2436,7 +2436,7 @@ export class StellaRuntimeHost {
         throw new Error(
           input.payload.on
             ? `${signedIn ? "Chats are kept only on this computer" : "Stella is signed out"}, and a watch on a ${input.payload.on.source === "gmail" ? "Gmail inbox" : "webhook"} runs in Stella's cloud. On this computer a watch can run on a command, a file, a stream or an MCP server (runsOn "computer").`
-            : `${signedIn ? "Chats are kept only on this computer" : "Stella is signed out"}, so schedules live only on this computer: write the check with ScriptDraft and add the watch with runsOn "computer".`,
+            : `${signedIn ? "Chats are kept only on this computer" : "Stella is signed out"}, so schedules live only on this computer: add the watch with runsOn "computer".`,
         );
       }
     }

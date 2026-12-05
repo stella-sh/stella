@@ -227,7 +227,7 @@ const BARE_ENV_KEYS = ['PATH', 'Path', 'HOME', 'USERPROFILE', 'TMPDIR', 'TEMP', 
 const bareEnvironment = (): NodeJS.ProcessEnv =>
   Object.fromEntries(BARE_ENV_KEYS.flatMap((key) => (process.env[key] !== undefined ? [[key, process.env[key]]] : [])))
 
-export const moduleCheckScript = (source: string): string => `// Made by Stella: runs a cloud watch's check on this computer.
+export const moduleCheckScript = (source: string): string => `// Made by Stella: runs a watch's check on this computer.
 import fs from "node:fs";
 const SOURCE = ${JSON.stringify(source)};
 // What the check logs is not what it found: only its returned finding goes to stdout.
@@ -236,6 +236,7 @@ const self = process.env.STELLA_SCHEDULE_SCRIPT_PATH || import.meta.path;
 const statePath = \`\${self}.state.json\`;
 const check = (await import("data:text/javascript;base64," + Buffer.from(SOURCE, "utf8").toString("base64"))).default;
 if (typeof check !== "function") throw new Error("The watch script must export a default function.");
+if (process.env.STELLA_CHECK_LOAD_ONLY) process.exit(0);
 let state = null;
 try { state = JSON.parse(fs.readFileSync(statePath, "utf8")); } catch {}
 const eventFile = process.env.STELLA_EVENT_FILE;
@@ -250,7 +251,7 @@ if (found) process.stdout.write(found);
 export const writeModuleCheckScript = (scriptsDir: string, name: string, source: string): string => {
   ensurePrivateDirSync(scriptsDir)
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 40) || 'watch'
-  const scriptPath = path.join(scriptsDir, `either-${slug}-${crypto.randomBytes(4).toString('hex')}.ts`)
+  const scriptPath = path.join(scriptsDir, `watch-${slug}-${crypto.randomBytes(4).toString('hex')}.ts`)
   writePrivateFileSync(scriptPath, moduleCheckScript(source))
   return scriptPath
 }

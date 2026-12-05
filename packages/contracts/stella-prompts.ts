@@ -33,7 +33,7 @@ export const STELLA_PROMPT_FENCE_TOOLS = [
   "history",
   "memory",
   "request_secure_input",
-  "schedule_add",
+  "schedule",
   "send_message",
   "spawn_agent",
   "switch_destination",

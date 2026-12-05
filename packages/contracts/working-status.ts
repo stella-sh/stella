@@ -280,32 +280,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Making it happen",
   ],
 
-  schedule_add: [
-    "Scheduling it",
-    "Setting it up",
-    "Adding it",
-    "Penciling it in",
-    "Booking it",
-  ],
-  schedule_list: [
-    "Checking the schedule",
-    "Looking at what's planned",
-    "Reviewing the schedule",
-    "Pulling up the schedule",
-  ],
-  schedule_update: [
-    "Updating the schedule",
-    "Adjusting it",
-    "Rescheduling",
-    "Tweaking the timing",
-  ],
-  schedule_remove: [
-    "Clearing it",
-    "Removing it",
-    "Canceling it",
-    "Taking it off the schedule",
-  ],
-
   cron_add: [
     "Scheduling it",
     "Setting it up",
@@ -641,7 +615,6 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   context: "Still looking back",
   remember: "Still making a note",
   schedule: "Still scheduling",
-  schedule_add: "Still scheduling",
   ask_user: "Still waiting on you",
   request_secure_input: "Still waiting on you",
   request_credential: "Still asking for access",

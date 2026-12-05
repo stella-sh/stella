@@ -1,11 +1,8 @@
 import type { TSchema } from "@sinclair/typebox";
 import type { AgentToolResult } from "@stella/runtime/kernel/agent-core/types.js";
 import {
-  SCHEDULE_ADD_TOOL_DESCRIPTOR,
-  SCHEDULE_LIST_TOOL_DESCRIPTOR,
-  SCHEDULE_REMOVE_TOOL_DESCRIPTOR,
   SCHEDULE_SEARCH_TERMS,
-  SCHEDULE_UPDATE_TOOL_DESCRIPTOR,
+  SCHEDULE_TOOL_DESCRIPTOR,
   eventSourceArg,
   eventSourceNote,
   sampleCheckNote,
@@ -17,8 +14,8 @@ import {
   REMINDER_TO_SELF_NOTE,
   scheduleTargetLabel,
   shownNextRun,
+  scheduleActionOf,
   type ScheduleListRow,
-  type ScheduleToolDescriptor,
   EITHER_IS_FOR_WATCHES,
   EITHER_NOTE,
 } from "@stella/runtime/kernel/tools/defs/schedule-manage-def.js";
@@ -293,238 +290,237 @@ export const createCloudScheduleTools = (
     return isRecord(payload) ? payload : {};
   };
 
-  const tool = (
-    descriptor: ScheduleToolDescriptor,
-    execute: CloudCodeSourceAgentTool["execute"],
-  ): CloudCodeSourceAgentTool => ({
-    name: descriptor.name,
-    label: descriptor.label,
-    workingText: descriptor.workingText,
-    description: descriptor.description,
-    parameters: descriptor.parameters as unknown as TSchema,
-    demoted: { searchTerms: SCHEDULE_SEARCH_TERMS },
-    replay:
-      descriptor.name === SCHEDULE_LIST_TOOL_DESCRIPTOR.name ? "safe" : "keyed",
-    execute,
-  });
+  const add = async (
+    toolCallId: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<AgentToolResult<unknown>> => {
+    const name = asTrimmedString(args.name);
+    const kind = asTrimmedString(args.kind);
+    let prompt: string;
+    let watch: Record<string, unknown> = {};
+    let on: ScheduleEventSource | undefined;
+    if (kind !== "watch" && args.on !== undefined) throw new Error('Only kind="watch" takes on.');
+    if (kind !== "watch" && args.runsOn === "either") throw new Error(EITHER_IS_FOR_WATCHES);
+    const self = context.threadId ? { threadId: context.threadId } : {};
+    const target =
+      kind === "task" || kind === "watch" ? resolveScheduleTarget(args, self, "add") : undefined;
+    const targetFields = target?.kind === "thread" ? { targetThreadId: target.threadId } : {};
+    let storedKind = kind;
+    let reminderToSelf = false;
+    if (kind === "reminder") {
+      prompt = asTrimmedString(args.message);
+      if (!prompt) throw new Error('kind="reminder" requires message.');
+      const to = resolveReminderTarget(args, self);
+      if (to.kind === "thread") {
+        storedKind = "task";
+        reminderToSelf = to.implicit;
+        watch = { route: "agent", targetThreadId: to.threadId };
+      }
+    } else if (kind === "task") {
+      prompt = asTrimmedString(args.prompt);
+      if (!prompt) throw new Error('kind="task" requires prompt.');
+      watch = { route: target?.kind === "orchestrator" ? "orchestrator" : "agent", ...targetFields };
+    } else if (kind === "watch") {
+      if (args.runsOn === "computer") {
+        throw new Error(
+          'A watch that needs a computer is set up from Stella on that computer. Here, give it a cloud script (runsOn "cloud").',
+        );
+      }
+      const script = typeof args.script === "string" ? args.script.trim() : "";
+      on = eventSourceFromArgs(args.on);
+      if (on && args.schedule !== undefined) {
+        throw new Error("A watch has one trigger: schedule or on, not both.");
+      }
+      if (!script && !on) {
+        throw new Error(
+          'kind="watch" requires script: an ES module whose default export checks and returns { found, state }.',
+        );
+      }
+      prompt = asTrimmedString(args.prompt) || "Tell the user what it found.";
+      if (target?.kind === "agent" && !asTrimmedString(args.prompt)) {
+        throw new Error('deliverTo="agent" needs prompt: the action the user approved.');
+      }
+      watch = {
+        ...(script ? { script } : {}),
+        ...(on ? { on } : {}),
+        ...(args.runsOn === "either" ? { runsOn: "either" } : {}),
+        ...(args.testEvent !== undefined ? { testEvent: args.testEvent } : {}),
+        ...(target?.kind === "agent" ? { route: "agent" } : {}),
+        ...targetFields,
+        ...(args.once === true ? { once: true } : {}),
+      };
+    } else {
+      throw new Error('kind must be "reminder", "task", or "watch".');
+    }
+    const schedule = on ? undefined : scheduleFromArgs(args.schedule, kind);
+    const description = name || asTrimmedString(args.description);
+    const about = name ? asTrimmedString(args.description) : "";
+    const payload = await post(
+      "create",
+      {
+        kind: storedKind,
+        prompt,
+        description,
+        ...(about ? { about } : {}),
+        conversationId: context.conversationId,
+        ...(schedule ? { schedule } : {}),
+        ...watch,
+        ...(storedKind !== "reminder" && context.threadId ? { createdByThreadId: context.threadId } : {}),
+      },
+      toolCallId,
+      signal,
+    );
+    const receiptRow = isRecord(payload.schedule) ? payload.schedule : null;
+    const jobId =
+      typeof receiptRow?.scheduleId === "string" ? receiptRow.scheduleId : "";
+    const record =
+      rowsOf(payload).find((row) => row.scheduleId === jobId) ??
+      (receiptRow && typeof receiptRow.prompt === "string"
+        ? (receiptRow as unknown as ScheduleRow)
+        : undefined);
+    return result(
+      `Added ${storedKind} "${name}" (${jobId}), ${schedule ? describeSchedule(schedule) : record?.on ? eventSourceWhen(record.on) : "on events"}${nextFireNote(record)}.${eventSourceNote(record?.on, typeof payload.secret === "string" ? payload.secret : undefined, on?.source === "webhook" && Boolean(on.verify?.secret))}${scheduleTargetLabel(record?.targetThreadId, context.threadId)}${schedule ? firstCheckNote(payload) : sampleNote(payload, args.testEvent)}${record?.runsOn === "either" ? EITHER_NOTE : ""}${computerOnlyNote(record)}${reminderToSelf ? REMINDER_TO_SELF_NOTE : ""}`,
+      {
+        action: "added",
+        jobId,
+        ...(record ? summarizeRow(record) : {}),
+        ...(payload.replayed === true ? { replayed: true } : {}),
+      },
+    );
+  };
+
+  const list = async (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<AgentToolResult<unknown>> => {
+    const args = scheduleListArgsOf(params);
+    const payload = await post("list", args.jobId ? { scheduleId: args.jobId } : {}, toolCallId, signal);
+    const rows = rowsOf(payload).map(listRow);
+    return result(formatScheduleList(rows, [], args), {
+      action: "list",
+      count: rows.length,
+    });
+  };
+
+  const update = async (
+    toolCallId: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<AgentToolResult<unknown>> => {
+    const jobId = asTrimmedString(args.jobId);
+    if (!jobId) throw new Error("jobId is required.");
+    if (jobId.startsWith("heartbeat:")) {
+      throw new Error(
+        "Conversation heartbeat check-ins run on the desktop app; there is none to edit in the cloud.",
+      );
+    }
+    const message = asTrimmedString(args.message);
+    const prompt = asTrimmedString(args.prompt);
+    const nextPrompt = message || prompt || undefined;
+    const script = typeof args.script === "string" ? args.script.trim() : "";
+    const target = resolveScheduleTarget(args, context.threadId ? { threadId: context.threadId } : {}, "update");
+    const on = eventSourceFromArgs(args.on);
+    const watch = {
+      ...(script || args.script === "" ? { script } : {}),
+      ...(on ? { on } : {}),
+      ...(args.testEvent !== undefined ? { testEvent: args.testEvent } : {}),
+      ...(target?.kind === "agent" || target?.kind === "orchestrator" ? { route: target.kind } : {}),
+      ...(target?.kind === "thread" ? { targetThreadId: target.threadId } : {}),
+      ...(typeof args.once === "boolean" ? { once: args.once } : {}),
+    };
+    const description = asTrimmedString(args.name);
+    const about = typeof args.description === "string" ? args.description.trim() : undefined;
+    const status =
+      typeof args.enabled === "boolean"
+        ? args.enabled
+          ? "active"
+          : "paused"
+        : undefined;
+    const schedule =
+      args.schedule === undefined ? undefined : scheduleFromArgs(args.schedule);
+    if (!nextPrompt && !description && about === undefined && !status && !schedule && Object.keys(watch).length === 0) {
+      throw new Error(
+        "Pass at least one field to change: name, schedule, on, message/prompt, script, deliverTo, threadId, once, description, or enabled.",
+      );
+    }
+    const payload = await post(
+      "update",
+      {
+        scheduleId: jobId,
+        ...(nextPrompt ? { prompt: nextPrompt } : {}),
+        ...(description ? { description } : {}),
+        ...(about !== undefined ? { about } : {}),
+        ...(status ? { status } : {}),
+        ...(schedule ? { schedule } : {}),
+        ...watch,
+      },
+      toolCallId,
+      signal,
+    );
+    const receiptRow = isRecord(payload.schedule) ? payload.schedule : null;
+    const record =
+      (receiptRow && receiptRow.scheduleId === jobId && typeof receiptRow.prompt === "string"
+        ? (receiptRow as unknown as ScheduleRow)
+        : undefined) ?? rowsOf(payload).find((row) => row.scheduleId === jobId);
+    if (!record) {
+      return failure(`No schedule entry found with jobId ${jobId}.`);
+    }
+    return result(
+      `Updated "${record.description || jobId}" (${jobId})${nextFireNote(record)}.${on ? eventSourceNote(record.on, typeof payload.secret === "string" ? payload.secret : undefined) : ""}${target ? scheduleTargetLabel(record.targetThreadId, context.threadId) : ""}${record.on ? sampleNote(payload, args.testEvent) : firstCheckNote(payload)}`,
+      { action: "updated", jobId, ...summarizeRow(record) },
+    );
+  };
+
+  const remove = async (
+    toolCallId: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<AgentToolResult<unknown>> => {
+    const jobId = asTrimmedString(args.jobId);
+    if (!jobId) throw new Error("jobId is required.");
+    if (jobId.startsWith("heartbeat:")) {
+      throw new Error(
+        "Conversation heartbeat check-ins run on the desktop app; there is none to turn off in the cloud.",
+      );
+    }
+    const payload = await post(
+      "remove",
+      { scheduleId: jobId },
+      toolCallId,
+      signal,
+    );
+    const remaining = rowsOf(payload);
+    if (remaining.some((row) => row.scheduleId === jobId)) {
+      return failure(`Schedule ${jobId} could not be removed.`);
+    }
+    return result(`Removed schedule ${jobId}.`, {
+      action: "removed",
+      jobId,
+      remaining: remaining.length,
+    });
+  };
+
+  const actions = { add, list, update, remove } as const;
 
   return [
-    tool(SCHEDULE_ADD_TOOL_DESCRIPTOR, async (toolCallId, params, signal) => {
-      const args = (params ?? {}) as Record<string, unknown>;
-      try {
-        const name = asTrimmedString(args.name);
-        const kind = asTrimmedString(args.kind);
-        let prompt: string;
-        let watch: Record<string, unknown> = {};
-        let on: ScheduleEventSource | undefined;
-        if (kind !== "watch" && args.on !== undefined) throw new Error('Only kind="watch" takes on.');
-        if (kind !== "watch" && args.runsOn === "either") throw new Error(EITHER_IS_FOR_WATCHES);
-        const self = context.threadId ? { threadId: context.threadId } : {};
-        const target =
-          kind === "task" || kind === "watch" ? resolveScheduleTarget(args, self, "add") : undefined;
-        const targetFields = target?.kind === "thread" ? { targetThreadId: target.threadId } : {};
-        let storedKind = kind;
-        let reminderToSelf = false;
-        if (kind === "reminder") {
-          prompt = asTrimmedString(args.message);
-          if (!prompt) throw new Error('kind="reminder" requires message.');
-          const to = resolveReminderTarget(args, self);
-          if (to.kind === "thread") {
-            storedKind = "task";
-            reminderToSelf = to.implicit;
-            watch = { route: "agent", targetThreadId: to.threadId };
-          }
-        } else if (kind === "task") {
-          prompt = asTrimmedString(args.prompt);
-          if (!prompt) throw new Error('kind="task" requires prompt.');
-          watch = { route: target?.kind === "orchestrator" ? "orchestrator" : "agent", ...targetFields };
-        } else if (kind === "watch") {
-          if (args.runsOn === "computer" || asTrimmedString(args.scriptPath)) {
-            throw new Error(
-              'A watch that needs a computer is set up from Stella on that computer. Here, give it a cloud script (runsOn "cloud").',
-            );
-          }
-          const script = typeof args.script === "string" ? args.script.trim() : "";
-          on = eventSourceFromArgs(args.on);
-          if (on && args.schedule !== undefined) {
-            throw new Error("A watch has one trigger: schedule or on, not both.");
-          }
-          if (!script && !on) {
-            throw new Error(
-              'kind="watch" requires script: an ES module whose default export checks and returns { found, state }.',
-            );
-          }
-          prompt = asTrimmedString(args.prompt) || "Tell the user what it found.";
-          if (target?.kind === "agent" && !asTrimmedString(args.prompt)) {
-            throw new Error('deliverTo="agent" needs prompt: the action the user approved.');
-          }
-          watch = {
-            ...(script ? { script } : {}),
-            ...(on ? { on } : {}),
-            ...(args.runsOn === "either" ? { runsOn: "either" } : {}),
-            ...(args.testEvent !== undefined ? { testEvent: args.testEvent } : {}),
-            ...(target?.kind === "agent" ? { route: "agent" } : {}),
-            ...targetFields,
-            ...(args.once === true ? { once: true } : {}),
-          };
-        } else {
-          throw new Error('kind must be "reminder", "task", or "watch".');
+    {
+      name: SCHEDULE_TOOL_DESCRIPTOR.name,
+      label: SCHEDULE_TOOL_DESCRIPTOR.label,
+      workingText: SCHEDULE_TOOL_DESCRIPTOR.workingText,
+      description: SCHEDULE_TOOL_DESCRIPTOR.description,
+      parameters: SCHEDULE_TOOL_DESCRIPTOR.parameters as unknown as TSchema,
+      demoted: { searchTerms: SCHEDULE_SEARCH_TERMS },
+      replay: "keyed",
+      execute: async (toolCallId, params, signal) => {
+        const args = isRecord(params) ? params : {};
+        try {
+          return await actions[scheduleActionOf(args)](toolCallId, args, signal);
+        } catch (error) {
+          return failure((error as Error).message);
         }
-        const schedule = on ? undefined : scheduleFromArgs(args.schedule, kind);
-        const description = name || asTrimmedString(args.description);
-        const about = name ? asTrimmedString(args.description) : "";
-        const payload = await post(
-          "create",
-          {
-            kind: storedKind,
-            prompt,
-            description,
-            ...(about ? { about } : {}),
-            conversationId:
-              asTrimmedString(args.conversationId) || context.conversationId,
-            ...(schedule ? { schedule } : {}),
-            ...watch,
-            ...(storedKind !== "reminder" && context.threadId ? { createdByThreadId: context.threadId } : {}),
-          },
-          toolCallId,
-          signal,
-        );
-        const receiptRow = isRecord(payload.schedule) ? payload.schedule : null;
-        const jobId =
-          typeof receiptRow?.scheduleId === "string" ? receiptRow.scheduleId : "";
-        const record =
-          rowsOf(payload).find((row) => row.scheduleId === jobId) ??
-          (receiptRow && typeof receiptRow.prompt === "string"
-            ? (receiptRow as unknown as ScheduleRow)
-            : undefined);
-        return result(
-          `Added ${storedKind} "${name}" (${jobId}), ${schedule ? describeSchedule(schedule) : record?.on ? eventSourceWhen(record.on) : "on events"}${nextFireNote(record)}.${eventSourceNote(record?.on, typeof payload.secret === "string" ? payload.secret : undefined, on?.source === "webhook" && Boolean(on.verify?.secret))}${scheduleTargetLabel(record?.targetThreadId, context.threadId)}${schedule ? firstCheckNote(payload) : sampleNote(payload, args.testEvent)}${record?.runsOn === "either" ? EITHER_NOTE : ""}${computerOnlyNote(record)}${reminderToSelf ? REMINDER_TO_SELF_NOTE : ""}`,
-          {
-            action: "added",
-            jobId,
-            ...(record ? summarizeRow(record) : {}),
-            ...(payload.replayed === true ? { replayed: true } : {}),
-          },
-        );
-      } catch (error) {
-        return failure((error as Error).message);
-      }
-    }),
-    tool(SCHEDULE_LIST_TOOL_DESCRIPTOR, async (toolCallId, params, signal) => {
-      try {
-        const args = scheduleListArgsOf(isRecord(params) ? params : undefined);
-        const payload = await post("list", args.jobId ? { scheduleId: args.jobId } : {}, toolCallId, signal);
-        const rows = rowsOf(payload).map(listRow);
-        return result(formatScheduleList(rows, [], args), {
-          action: "list",
-          count: rows.length,
-        });
-      } catch (error) {
-        return failure((error as Error).message);
-      }
-    }),
-    tool(SCHEDULE_UPDATE_TOOL_DESCRIPTOR, async (toolCallId, params, signal) => {
-      const args = (params ?? {}) as Record<string, unknown>;
-      try {
-        const jobId = asTrimmedString(args.jobId);
-        if (!jobId) throw new Error("jobId is required.");
-        if (jobId.startsWith("heartbeat:")) {
-          throw new Error(
-            "Conversation heartbeat check-ins run on the desktop app; there is none to edit in the cloud.",
-          );
-        }
-        if (asTrimmedString(args.scriptPath)) {
-          throw new Error(
-            "scriptPath only applies to watches on a computer, which are edited from that computer.",
-          );
-        }
-        const message = asTrimmedString(args.message);
-        const prompt = asTrimmedString(args.prompt);
-        const nextPrompt = message || prompt || undefined;
-        const script = typeof args.script === "string" ? args.script.trim() : "";
-        const target = resolveScheduleTarget(args, context.threadId ? { threadId: context.threadId } : {}, "update");
-        const on = eventSourceFromArgs(args.on);
-        const watch = {
-          ...(script || args.script === "" ? { script } : {}),
-          ...(on ? { on } : {}),
-          ...(args.testEvent !== undefined ? { testEvent: args.testEvent } : {}),
-          ...(target?.kind === "agent" || target?.kind === "orchestrator" ? { route: target.kind } : {}),
-          ...(target?.kind === "thread" ? { targetThreadId: target.threadId } : {}),
-          ...(typeof args.once === "boolean" ? { once: args.once } : {}),
-        };
-        const description = asTrimmedString(args.name);
-        const about = typeof args.description === "string" ? args.description.trim() : undefined;
-        const status =
-          typeof args.enabled === "boolean"
-            ? args.enabled
-              ? "active"
-              : "paused"
-            : undefined;
-        const schedule =
-          args.schedule === undefined ? undefined : scheduleFromArgs(args.schedule);
-        if (!nextPrompt && !description && about === undefined && !status && !schedule && Object.keys(watch).length === 0) {
-          throw new Error(
-            "Pass at least one field to change: name, schedule, on, message/prompt, script, deliverTo, threadId, once, description, or enabled.",
-          );
-        }
-        const payload = await post(
-          "update",
-          {
-            scheduleId: jobId,
-            ...(nextPrompt ? { prompt: nextPrompt } : {}),
-            ...(description ? { description } : {}),
-            ...(about !== undefined ? { about } : {}),
-            ...(status ? { status } : {}),
-            ...(schedule ? { schedule } : {}),
-            ...watch,
-          },
-          toolCallId,
-          signal,
-        );
-        const receiptRow = isRecord(payload.schedule) ? payload.schedule : null;
-        const record =
-          (receiptRow && receiptRow.scheduleId === jobId && typeof receiptRow.prompt === "string"
-            ? (receiptRow as unknown as ScheduleRow)
-            : undefined) ?? rowsOf(payload).find((row) => row.scheduleId === jobId);
-        if (!record) {
-          return failure(`No schedule entry found with jobId ${jobId}.`);
-        }
-        return result(
-          `Updated "${record.description || jobId}" (${jobId})${nextFireNote(record)}.${on ? eventSourceNote(record.on, typeof payload.secret === "string" ? payload.secret : undefined) : ""}${target ? scheduleTargetLabel(record.targetThreadId, context.threadId) : ""}${record.on ? sampleNote(payload, args.testEvent) : firstCheckNote(payload)}`,
-          { action: "updated", jobId, ...summarizeRow(record) },
-        );
-      } catch (error) {
-        return failure((error as Error).message);
-      }
-    }),
-    tool(SCHEDULE_REMOVE_TOOL_DESCRIPTOR, async (toolCallId, params, signal) => {
-      const args = (params ?? {}) as Record<string, unknown>;
-      try {
-        const jobId = asTrimmedString(args.jobId);
-        if (!jobId) throw new Error("jobId is required.");
-        if (jobId.startsWith("heartbeat:")) {
-          throw new Error(
-            "Conversation heartbeat check-ins run on the desktop app; there is none to turn off in the cloud.",
-          );
-        }
-        const payload = await post(
-          "remove",
-          { scheduleId: jobId },
-          toolCallId,
-          signal,
-        );
-        const remaining = rowsOf(payload);
-        if (remaining.some((row) => row.scheduleId === jobId)) {
-          return failure(`Schedule ${jobId} could not be removed.`);
-        }
-        return result(`Removed schedule ${jobId}.`, {
-          action: "removed",
-          jobId,
-          remaining: remaining.length,
-        });
-      } catch (error) {
-        return failure((error as Error).message);
-      }
-    }),
+      },
+    },
   ];
 };

@@ -220,14 +220,9 @@ const namespaceOf = (tool: DemotedToolCatalogEntry): string => {
 export const CODE_CATALOG_SIGNATURE_TOOLS: ReadonlySet<string> = new Set([
   "drive_download",
   "drive_upload",
-  "schedule_add",
-  "schedule_list",
+  "schedule",
   "view",
 ]);
-
-const GROUP_LINES: Readonly<Record<string, string>> = {
-  schedule: "change or delete a reminder, task or watch by its jobId",
-};
 
 const DEFERRED_LINE_CHARS = 100;
 const GROUP_NAMES_SHOWN = 12;
@@ -239,8 +234,6 @@ const renderToolBlock = (tool: DemotedToolCatalogEntry): string => {
 
 const deferredLines = (namespace: string, tools: readonly DemotedToolCatalogEntry[]): string[] => {
   const names = tools.map((tool) => tool.name);
-  const group = GROUP_LINES[namespace];
-  if (tools.length > 1 && group) return [`- ${names.join(", ")}: ${group}`];
   if (tools.length > 1 && tools.some((tool) => tool.demoted?.requiredConnectorProvider)) {
     const shown = names.slice(0, GROUP_NAMES_SHOWN).join(", ");
     const more = names.length > GROUP_NAMES_SHOWN ? `, +${names.length - GROUP_NAMES_SHOWN} more (tools.$search)` : "";

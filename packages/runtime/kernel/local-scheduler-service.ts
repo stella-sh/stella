@@ -685,14 +685,15 @@ The user approved this when they set the watch up, so go ahead now, then report 
 
 const buildWatchFailurePrompt = (
   name: string,
+  jobId: string,
   scriptPath: string,
   details: string,
 ) =>
-  `Watch "${name}" FAILED to run its check (sensor error — NOT a detected change):
+  `Watch "${name}" (${jobId}) FAILED to run its check (sensor error — NOT a detected change):
 
 ${details}
 
-The deterministic check script lives at ${scriptPath} (baseline state sidecar: ${scriptPath}.state.json). Repair the sensor: investigate the target source, fix the script, dry-run it, and update the schedule entry if needed. If the watch is no longer viable, say so and remove it. Your final reply is delivered as an assistant message and a native notification — keep it concise and user-facing.`
+The deterministic check script lives at ${scriptPath} (baseline state sidecar: ${scriptPath}.state.json). Repair the sensor: investigate the target source, then replace its check by updating this watch with a new script, which runs once before it is saved. If the watch is no longer viable, say so and remove it. Your final reply is delivered as an assistant message and a native notification — keep it concise and user-facing.`
 
 const isHeartbeatContentEffectivelyEmpty = (
   content: string | undefined,
@@ -1488,8 +1489,8 @@ export class LocalSchedulerService {
           names.length
         } schedule(s) came back from ${
           damage.from === 'file' ? 'the file itself' : 'the copy kept at the last start, so changes made since then are missing'
-        }${names.length ? `: ${names.join(', ')}` : ''}. Check with schedule_list that nothing is missing and recreate anything that is.${kept}`
-      : `[Schedules lost] This computer's schedules file (local-scheduler.json) was damaged and none of its schedules could be recovered. Recreate them with schedule_add; the user may need to say which they had.${kept}`
+        }${names.length ? `: ${names.join(', ')}` : ''}. Check the schedule list that nothing is missing and recreate anything that is.${kept}`
+      : `[Schedules lost] This computer's schedules file (local-scheduler.json) was damaged and none of its schedules could be recovered. Recreate them; the user may need to say which they had.${kept}`
     for (const conversationId of damage.conversationIds) {
       this.appendGeneratedAssistantMessage(conversationId, { text, source: 'cron' })
     }
@@ -3221,7 +3222,7 @@ export class LocalSchedulerService {
                     watch.once === true,
                     on !== null,
                   )
-                : buildWatchFailurePrompt(active.name, scriptRef, escalation.summary)
+                : buildWatchFailurePrompt(active.name, active.id, scriptRef, escalation.summary)
             }`,
             occurrence,
           )

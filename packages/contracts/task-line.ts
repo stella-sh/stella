@@ -215,7 +215,6 @@ const FIXED: Record<string, string> = {
   write_stdin: "Answering a command",
   task_stop: "Stopping a command",
   monitor: "Watching a command",
-  schedule_list: "Checking schedules",
   computer_use: "Using the computer",
   image_gen: "Making an image",
   video_gen: "Making a video",
@@ -281,10 +280,8 @@ export const callLine = (name: string, rawArgs?: unknown): string | undefined =>
     }
     case "view":
       return str(args.title) ? `Building ${quoted(str(args.title)!)}` : "Building a view";
-    case "schedule_add":
-    case "schedule_update":
-    case "schedule_remove":
-      return "Scheduling";
+    case "schedule":
+      return args.action === "list" ? "Checking schedules" : "Scheduling";
     case "drive_upload":
       return file ? `Uploading ${baseName(file)}` : "Uploading to Drive";
     case "drive_download":
