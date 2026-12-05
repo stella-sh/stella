@@ -17,6 +17,14 @@ mod decode;
 pub mod fetch;
 pub mod ws;
 pub mod http;
+pub mod crypto;
+pub mod pq;
+pub mod zlib;
+pub mod sqlite;
+pub mod markdown;
+pub mod image;
+#[cfg(feature = "intl")]
+pub mod intl;
 pub mod glue;
 
 pub use glue::modules;
