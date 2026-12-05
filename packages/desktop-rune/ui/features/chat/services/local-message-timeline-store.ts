@@ -9,6 +9,7 @@ import {
   stabilizeMessageList,
   type StableMessageListState,
 } from "../lib/stable-rows";
+import { compareIds } from "@/features/chat/lib/compare-ids";
 
 export const MESSAGE_TIMELINE_PAGE_SIZE = 80;
 export const MAX_RETAINED_TIMELINE_MESSAGES = 320;
@@ -82,7 +83,7 @@ function compareMessageOrder(a: MessageRecord, b: MessageRecord): number {
   ) {
     return a.sequence - b.sequence;
   }
-  return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+  return a.timestamp - b.timestamp || compareIds(a._id, b._id);
 }
 
 function visibleMessages(messages: MessageRecord[]): MessageRecord[] {
@@ -167,7 +168,7 @@ function compareEventOrder(a: EventRecord, b: EventRecord): number {
   ) {
     return a.sequence - b.sequence;
   }
-  return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+  return a.timestamp - b.timestamp || compareIds(a._id, b._id);
 }
 
 function retainBoundedToolEvents(events: EventRecord[]): EventRecord[] {
@@ -200,7 +201,7 @@ function compareCursors(
   ) {
     return a.sequence - b.sequence;
   }
-  return a.timestamp - b.timestamp || a.id.localeCompare(b.id);
+  return a.timestamp - b.timestamp || compareIds(a.id, b.id);
 }
 
 function advanceTailCursor(
@@ -708,7 +709,7 @@ function compareEventToCursor(
     return event.sequence - cursor.sequence;
   }
   return (
-    event.timestamp - cursor.timestamp || event._id.localeCompare(cursor.id)
+    event.timestamp - cursor.timestamp || compareIds(event._id, cursor.id)
   );
 }
 
@@ -723,7 +724,7 @@ function compareToolEventToCursor(
     return event.sequence - cursor.sequence;
   }
   return (
-    event.timestamp - cursor.timestamp || event._id.localeCompare(cursor.id)
+    event.timestamp - cursor.timestamp || compareIds(event._id, cursor.id)
   );
 }
 
@@ -857,7 +858,7 @@ function patchNotifiedEvent(
         typeof message.sequence === "number"
           ? event.sequence - message.sequence
           : event.timestamp - message.timestamp ||
-            event._id.localeCompare(message._id);
+            compareIds(event._id, message._id);
       if (comparison > 0) previousIndex = index;
       else {
         nextIndex = index;
@@ -880,7 +881,7 @@ function patchNotifiedEvent(
         if (typeof a.sequence === "number" && typeof b.sequence === "number") {
           return a.sequence - b.sequence;
         }
-        return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+        return a.timestamp - b.timestamp || compareIds(a._id, b._id);
       });
       const detailLoaded = target.toolEventSummary?.detailLoaded === true;
       const exceededEagerLimit = toolEvents.length > EAGER_TOOL_EVENT_LIMIT;
@@ -899,7 +900,7 @@ function patchNotifiedEvent(
           ) {
             return a.sequence - b.sequence;
           }
-          return a.timestamp - b.timestamp || a._id.localeCompare(b._id);
+          return a.timestamp - b.timestamp || compareIds(a._id, b._id);
         });
       }
       const detailCursor = target.toolEventSummary?.detailCursor;
