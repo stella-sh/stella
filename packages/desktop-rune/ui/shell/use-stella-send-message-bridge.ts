@@ -5,6 +5,7 @@ import {
   toStellaMessageMetadata,
 } from '@/shared/lib/stella-send-message'
 import type { MessageMetadata } from '@/features/chat/lib/event-transforms'
+import { revealChatOverCatalogApp } from './catalog/catalog-launch'
 
 type UseStellaSendMessageBridgeOptions = {
   sendContextlessMessage: (
@@ -30,6 +31,7 @@ export function useStellaSendMessageBridge({
         sendAgentInputMessage(detail, metadata)
         return
       }
+      revealChatOverCatalogApp()
       void sendContextlessMessage(detail.text, metadata).then(
         (accepted) => detail.onResult?.(accepted),
         () => detail.onResult?.(false),

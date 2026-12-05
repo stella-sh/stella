@@ -1,5 +1,6 @@
 import { app } from "../../host/platform/index.ts";
-import { DESKTOP_DIR } from "../app-paths.js";
+import path from "node:path";
+import { DESKTOP_DIR, STELLA_APP_DIR } from "../app-paths.js";
 import { AuthService, launcherServerId } from "../services/auth-service.js";
 import { SelfHostService } from "../services/self-host-service.js";
 import { redeemConnectClaim } from "../services/connect-claim-service.js";
@@ -30,8 +31,9 @@ import { noteTelemetryOptIn } from "../observability/telemetry-opt-in.js";
 import { AnonymousCounts } from "../observability/anonymous-counts.js";
 import { InstallSource } from "../services/install-source.js";
 import { getMainLogger } from "../observability/main-logger.js";
-import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, } from "../api/events.js";
+import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, } from "../api/events.js";
 import { AskLinkInbox } from "../services/ask-link.js";
+import { CatalogLaunch } from "../services/catalog-launch.js";
 export const createBootstrapServices = (options) => {
     const { config, lifecycle, state } = options;
     const uiStateService = new UiStateService();
@@ -59,6 +61,23 @@ export const createBootstrapServices = (options) => {
     let connectorCredentialService = null;
     let selfHostService = null;
     const askLinkInbox = new AskLinkInbox();
+    // The catalog App this computer opens with (stella.sh/apps): decided before the window first draws.
+    const catalogLaunch = new CatalogLaunch({
+        stellaDataDirPath: config.stellaDataDirPath,
+        catalogDir: path.join(STELLA_APP_DIR, "packages", "desktop-rune", "catalog"),
+        isNewInstall: !getOnboardingCompleted(config.stellaDataDirPath),
+        onChange: () => catalogAppChanged.broadcast(options.getAllWindows()),
+        log: (message) => console.log(`[catalog] ${message}`),
+    });
+    const focusFullWindow = () => {
+        const full = state.windowManager?.getFullWindow();
+        if (full && !full.isDestroyed()) {
+            if (full.isMinimized())
+                full.restore();
+            full.show();
+            full.focus();
+        }
+    };
     const authService = new AuthService({
         authProtocol: config.authProtocol,
         projectDir: DESKTOP_DIR,
@@ -81,6 +100,10 @@ export const createBootstrapServices = (options) => {
                 full.focus();
             }
             askLinkInbox.receive(text, () => websiteAsk.broadcast(options.getAllWindows()));
+        },
+        onAppLink: (catalogApp) => {
+            focusFullWindow();
+            catalogLaunch.openLink(catalogApp);
         },
         onConnectClaim: (code) => {
             void redeemConnectClaim({
@@ -177,6 +200,7 @@ export const createBootstrapServices = (options) => {
             }
         },
         onGuideFound: (guideId) => void anonymousCounts.recordInstallSource(guideId),
+        catalogApp: () => catalogLaunch.current(),
     });
     void installSource.guide();
     const userAskService = new UserAskService({
@@ -281,6 +305,7 @@ export const createBootstrapServices = (options) => {
     return {
         authService,
         askLinkInbox,
+        catalogLaunch,
         selfHostService,
         captureService,
         globalInputHook,

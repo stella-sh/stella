@@ -18,6 +18,7 @@ import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { parsePairingLink } from "@stella/contracts/self-host";
 import { parseConnectClaimLink } from "@stella/contracts/backend/integrations";
 import { askLinkText } from "@stella/contracts/install-source";
+import { catalogAppFromLink, type CatalogApp } from "@stella/contracts/catalog-apps";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 import { BrowserSignIn } from "./browser-sign-in.js";
 import {
@@ -292,6 +293,8 @@ type AuthServiceOptions = {
   onPairingLink?: (url: string) => void;
   onConnectClaim?: (code: string) => void;
   onAskLink?: (text: string) => void;
+  /** A `stella://app?id=<id>` link to one of Stella's own catalog Apps (contracts/catalog-apps.ts). */
+  onAppLink?: (app: CatalogApp) => void;
   onSecondInstanceFocus: (activation: SecondInstanceActivation) => void;
   onSessionInvalidated?: () => void;
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
@@ -1390,6 +1393,12 @@ export class AuthService {
     const askText = this.options.onAskLink ? askLinkText(url, this.options.authProtocol) : null;
     if (askText) {
       this.options.onAskLink?.(askText);
+      return "auth";
+    }
+    // Opens an App that comes with Stella, on this computer only: no account, so a draft copy takes it too.
+    const catalogApp = this.options.onAppLink ? catalogAppFromLink(url, this.options.authProtocol) : null;
+    if (catalogApp) {
+      this.options.onAppLink?.(catalogApp);
       return "auth";
     }
     const connectCode = this.options.onConnectClaim ? parseConnectClaimLink(url) : null;

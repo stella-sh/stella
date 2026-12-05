@@ -8,6 +8,7 @@
 //       [--email <test account>] [--engine pinned|build|<path>]
 //       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
 //       [--open-url <stella://…>]   start it the way the system does for a link
+//       [--launcher-root <dir>]     hand it that launcher root's download-source, as a launcher does a new install
 //   bun scripts/session.ts restart          stop, then start again on the same data, home and account (a real app restart)
 //   bun scripts/session.ts info             the run record, health and open windows
 //   bun scripts/session.ts stand-in <script.json>   a stand-in copy's script: checked, then copied over its stand-in.json (read on every model call)
@@ -1069,6 +1070,17 @@ async function startRun() {
   // the next start (its home jail, its seeding) at the real home. Links there go before anything uses them.
   if (keepData) unlinkPlanted(RUN_DIR, ["data", "user-data", "home", "tmp", "machine-id", "home-jail", "xdg", "wl", "b", "home/.config", "home/.config/user-dirs.dirs", "home/.cache", "home/.stella", "home/.gitconfig", ...(WIN ? ["home/AppData", "home/AppData/Local", "home/AppData/Roaming", "home/AppData/Local/Stella", "home/.bun"] : []), ...PERSONAL_FOLDERS.map((name) => `home/${name}`)]);
   for (const dir of [dataDir, userDataDir, homeDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // --launcher-root <dir>: start it as a launcher with that install root does, for what a download hands a new install:
+  // the root's download-source (the stella.sh addresses the launchers and install.sh leave there) is copied into the
+  // run's own root, which the copy is told of (STELLA_LAUNCHER_DATA_DIR). Nothing else of the root is used.
+  const launcherRootFrom = flag("--launcher-root");
+  const launcherRootDir = path.join(RUN_DIR, "launcher-root");
+  if (launcherRootFrom !== undefined) {
+    if (!launcherRootFrom) fail("--launcher-root takes a folder.");
+    mkdirSync(launcherRootDir, { recursive: true, mode: 0o700 });
+    const handoff = path.join(launcherRootFrom, "download-source");
+    if (existsSync(handoff)) writeFileSync(path.join(launcherRootDir, "download-source"), readFileSync(handoff));
+  }
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-");
   // The kept evidence folder comes from the run's record, which the copy could rewrite: only one inside the evidence root.
   const keptEvidence = keepData && previous?.evidenceDir && isUnder(canonicalPath(evidenceRoot()))(canonicalPath(previous.evidenceDir)) && !lstatSync(previous.evidenceDir, { throwIfNoEntry: false })?.isSymbolicLink() ? previous.evidenceDir : undefined;
@@ -1163,6 +1175,7 @@ async function startRun() {
     STELLA_RUNE_ACCOUNT_HOME: realHome,
     NODE_ENV: "development",
     STELLA_DATA_DIR: dataDir,
+    ...(launcherRootFrom ? { STELLA_LAUNCHER_DATA_DIR: launcherRootDir } : {}),
     STELLA_RUNE_RUN_MARK: runMark,
     STELLA_V2_DEV_DATA_DIR: dataDir,
     STELLA_DEV_HARNESS: "1",

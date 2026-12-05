@@ -12,6 +12,7 @@ import {
   parseInstallGuide,
   type InstallGuide,
 } from "@stella/contracts/install-source";
+import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 
 const STATE_FILE = "install-source.json";
 const LAUNCHER_HANDOFF_FILE = "download-source";
@@ -225,6 +226,21 @@ type InstallSourceOptions = {
   isNewInstall: () => boolean;
   downloadsFolder: () => string | null;
   onGuideFound?: (guideId: string) => void;
+  /** The catalog App this new install was downloaded for (main's catalog launch), which its welcome is about. */
+  catalogApp?: () => CatalogLaunchState | null;
+};
+
+/** A catalog App's welcome: no guide to fetch, the App is already open beside the chat. */
+const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => {
+  const app = catalogApp(state.id);
+  if (!app) return null;
+  return {
+    id: `${CATALOG_GUIDE_PREFIX}${app.id}`,
+    title: app.title,
+    prompt: app.starters[0]?.prompt ?? app.title,
+    needsTopModel: false,
+    app: { id: app.id, file: state.filePath },
+  };
 };
 
 export class InstallSource {
@@ -243,7 +259,8 @@ export class InstallSource {
   private async resolve(): Promise<InstallGuide | null> {
     const saved = await this.load();
     if (saved) {
-      if (saved.guide || !saved.guideId) return saved.guide;
+      // A catalog App's download (`apps/<id>`) is no /how guide: main's catalog launch opens the App.
+      if (saved.guide || !saved.guideId || isCatalogGuideId(saved.guideId)) return saved.guide;
       const guide = await fetchInstallGuide(saved.guideId);
       if (guide) await this.save({ ...saved, guide });
       return guide;
@@ -255,14 +272,17 @@ export class InstallSource {
     const found = await findInstallSource(this.options.downloadsFolder()).catch(
       (): FoundSource => ({ guideId: null, ask: null }),
     );
-    if (found.ask) {
+    if (found.ask && this.options.catalogApp?.()?.mode !== "first") {
       const guide = askInstallGuide(found.ask);
       await this.save({ checkedAtMs: Date.now(), guideId: null, guide });
       this.options.onGuideFound?.(ASK_GUIDE_ID);
       return guide;
     }
-    const guideId = found.guideId;
-    const guide = guideId ? await fetchInstallGuide(guideId) : null;
+    const launched = this.options.catalogApp?.();
+    const appGuide = launched?.mode === "first" ? catalogInstallGuide(launched) : null;
+    // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
+    const guideId = found.guideId ?? appGuide?.id ?? null;
+    const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
     await this.save({ checkedAtMs: Date.now(), guideId, guide });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;

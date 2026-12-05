@@ -8,6 +8,8 @@ import { Icon, Icons, type IconData } from "../../kit";
 import { preloadFirstLook, startTryOn } from "../../looks/store";
 import { TRY_ON_MATCH } from "../../looks/TryOnPill";
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
+import { catalogApp } from "@stella/contracts/catalog-apps";
+import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
 
 const DIRECT_STARTERS: readonly { id: "downloads" | "computer"; icon: IconData }[] = [
   { id: "downloads", icon: Icons.stella.FolderOpen },
@@ -36,16 +38,22 @@ export const StarterChips = memo(function StarterChips({ conversationId }: { con
   const tokens = useTokens();
   const look = useStarterLook();
   const notice = useComposerNotice(conversationId);
+  const catalog = useCatalogLaunch();
   const [narrow, setNarrow] = useState(false);
   if (notice) return null;
 
   const lookLabel = t("app.chat.starters.look.label");
+  // Beside a catalog App this install came with, the first starters are ways to make that App the person's own.
+  const appStarters = catalogApp(catalog?.id)?.starters ?? [];
+  const starters = appStarters.length
+    ? appStarters.map((starter, index) => ({ id: `app-${index}`, icon: Icons.stella.AppWindowMac, label: starter.label, prompt: starter.prompt }))
+    : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`) }));
 
   return (
     <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>
       <row role="group" label={t("app.chat.starters.label")} w="full" maxW={800} minW={0} justify="center" wrap gap={8} enter={{ opacity: 0, y: 6, dur: 0.24, bounce: 0 }} exit="fade">
-        {DIRECT_STARTERS.map((starter) => {
-          const label = t(`app.chat.starters.${starter.id}.label`);
+        {starters.map((starter) => {
+          const label = starter.label;
           return (
             <Surface slot="chip" as="row"
               key={starter.id}
@@ -67,7 +75,7 @@ export const StarterChips = memo(function StarterChips({ conversationId }: { con
               hoverBorder={tokens.c.borderStrong}
               focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
               pressScale={0.97}
-              onPress={() => sendStarter(t(`app.chat.starters.${starter.id}.prompt`))}
+              onPress={() => sendStarter(starter.prompt)}
             >
               <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
               <text size={fontSize.base} lineHeight={17} weight={500} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>

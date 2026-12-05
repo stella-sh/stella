@@ -107,6 +107,8 @@ import type { SpokenEstimate } from "@stella/contracts/dictation-estimate";
 import { isSilentAssistantChatEvent } from "@stella/contracts/chat-event-visibility";
 import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
+import { markChatScopeSettled } from "./chat-scope-settled";
+import { revealChatOverCatalogApp } from "./catalog/catalog-launch";
 
 const composerOwner = viewAtom("composer.owner", "");
 const isSignedOutScope = (scope: string | undefined) =>
@@ -221,6 +223,10 @@ export function useFullShellChat({
     setMessage,
     setSelectedText,
   ]);
+  // After the layout effect above has had its first settled run (and closed what it closes).
+  useEffect(() => {
+    if (!sessionIsLoading) markChatScopeSettled();
+  }, [sessionIsLoading]);
   useEffect(() => {
     const previousConversationId = previousComposerConversationIdRef.current;
     if (!activeConversationId || previousConversationId === activeConversationId) return;
@@ -826,6 +832,7 @@ export function useFullShellChat({
     const submittedMessage = composerMessageStore.getSnapshot();
     const submittedSelectedText = selectedText;
     const submittedChatContext = chatContext;
+    if (submittedMessage.trim()) revealChatOverCatalogApp();
     await sendMessage({
       text: submittedMessage,
       selectedText: submittedSelectedText,

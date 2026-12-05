@@ -35,6 +35,8 @@ export const executionTargetSet = uiEvent<{ target: ExecutionTarget }>("executio
 export const appSourceState = uiEvent<AppSourceState>("appSourceState");
 export const selfHostPairLink = uiEvent<{ link: string }>("selfHostPairLink");
 export const websiteAsk = uiEvent<void>("websiteAsk");
+/** The catalog App to open changed (a `stella://app` link): the window reads `catalog.current` and `catalog.takeOpen`. */
+export const catalogAppChanged = uiEvent<void>("catalogAppChanged");
 export const chatContextUpdated = uiEvent<ChatContextUpdate | null>("chatContextUpdated");
 export const captureRegionFailed = uiEvent<void>("captureRegionFailed");
 export const overlayStartRegionCapture = uiEvent<{ mode?: "capture" | "window-attach" }>("overlayStartRegionCapture");

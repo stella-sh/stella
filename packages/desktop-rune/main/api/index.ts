@@ -6,6 +6,7 @@ import type { createAuxWindowsApi } from "./aux-windows.js";
 import type { createBackendLiveApi } from "./backend-live.js";
 import type { createBrowserApi } from "./browser.js";
 import type { createCaptureApi } from "./capture.js";
+import type { createCatalogApi } from "./catalog.js";
 import type { createChatAlertApi } from "./chat-alert.js";
 import type { createChatEvidenceApi } from "./chat-evidence.js";
 import type { createCloudHomeSyncApi } from "./cloud-home-sync.js";
@@ -44,6 +45,7 @@ export type DesktopModules = {
   backendLive: ApiOf<typeof createBackendLiveApi>;
   browser: ApiOf<typeof createBrowserApi>;
   capture: ApiOf<typeof createCaptureApi>;
+  catalog: ApiOf<typeof createCatalogApi>;
   chatAlert: ApiOf<typeof createChatAlertApi>;
   chatEvidence: ApiOf<typeof createChatEvidenceApi>;
   cloudHomeSync: ApiOf<typeof createCloudHomeSyncApi>;

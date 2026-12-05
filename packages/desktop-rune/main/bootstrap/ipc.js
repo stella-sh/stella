@@ -35,6 +35,7 @@ import { createScheduleApi } from "../api/schedule.js";
 import { createMusicApi } from "../api/music.js";
 import { createThemeApi } from "../api/theme.js";
 import { createWebsiteApi } from "../api/website.js";
+import { createCatalogApi } from "../api/catalog.js";
 import { createSystemApi, setPreventComputerSleep, } from "../api/system.js";
 import { createExternalOpenerApi } from "../api/external-opener.js";
 import { createUiApi } from "../api/ui.js";
@@ -810,6 +811,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         backendLive: backendLive.api,
         browser: browserApi,
         capture: captureApi,
+        catalog: createCatalogApi({ catalogLaunch: services.catalogLaunch }),
         chatAlert: chatAlertApi,
         chatEvidence: chatEvidenceApi,
         cloudHomeSync: cloudHomeSyncApi,

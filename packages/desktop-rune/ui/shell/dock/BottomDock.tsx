@@ -14,6 +14,7 @@ import type { DisplayTabKind } from "@/features/workspace-display/types";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { LibraryRows } from "../../apps/LibraryRows";
 import { BUILT_IN_APPS } from "../../apps/built-in-apps";
+import { useCatalogLaunch } from "../catalog/catalog-launch";
 import { useT } from "@/shared/i18n";
 import { openIndexedView } from "../../apps/open-indexed-view";
 import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
@@ -264,6 +265,7 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
   const tray = useMinimizedTray();
   const tr = useT();
   const activeSection = useActiveSidebarSection();
+  const catalog = useCatalogLaunch();
 
   const openPath = useMemo(() => {
     const active = displayItems.find((d) => d.id === viewer.fileId);
@@ -329,6 +331,19 @@ function AppsPopoverBody({ onClose }: { onClose: () => void }) {
             }}
           />
         ))}
+        {catalog ? (
+          <PopoverItem
+            id={`dock-catalog-${catalog.id}`}
+            icon={Icons.stella.AppWindowMac}
+            title={catalog.title}
+            meta={statusOf(catalog.filePath)}
+            active={openPath === catalog.filePath}
+            onPress={() => {
+              onClose();
+              openDisplayPayloadTab({ kind: "canvas-html", filePath: catalog.filePath, title: catalog.title, slug: catalog.id, createdAt: Date.now() });
+            }}
+          />
+        ) : null}
         {hasAny ? <box w="full" h={1} my={4} fill={l.sep} /> : null}
         {viewRows(appsList)}
         {appsList.length > 0 && viewsList.length > 0 ? (

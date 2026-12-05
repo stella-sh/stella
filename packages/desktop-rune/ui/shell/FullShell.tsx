@@ -13,6 +13,7 @@ import { RouterProvider } from "../app/route-store";
 import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash";
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
+import { openPendingCatalogApp, useCatalogLaunch } from "./catalog/catalog-launch";
 
 const OnboardingChatView = lazyScreen(() => import("../global/onboarding/chat/OnboardingChat"), (module) => module.OnboardingChat);
 
@@ -69,10 +70,20 @@ function ShellChrome({ windowMode, children }: { windowMode: "app" | "onboarding
   );
 }
 
+/** A catalog App waiting for the panel (a new install's first launch, a `stella://app` link) opens once the app is up. */
+function CatalogAppOpener() {
+  useEffect(() => {
+    void openPendingCatalogApp();
+    return window.desktop?.catalog?.onChanged?.(() => void openPendingCatalogApp());
+  }, []);
+  return null;
+}
+
 const HostedChatSurface = () => (
   <>
     <RouterProvider router={appRouter()} />
     <AskStellaSelectionChip />
+    {platformCapabilities.onboarding ? <CatalogAppOpener /> : null}
   </>
 );
 
@@ -83,8 +94,13 @@ const WebsiteShell = () => (
 );
 
 const DesktopFullShell = () => {
-  const { completed: onboardingDone, hydrated: onboardingHydrated } = useOnboardingState();
+  const { completed: onboardingDone, hydrated: onboardingHydrated, complete: completeOnboarding } = useOnboardingState();
   const [hasEnteredApp, setHasEnteredApp] = useState(() => readLocalOnboardingCompleted());
+
+  // A new install downloaded for a catalog App (stella.sh/apps, or a guide's App) has no setup at all:
+  // known at the first frame, so no frame of onboarding comes before the chat with the App beside it.
+  const catalog = useCatalogLaunch();
+  const skipSetup = catalog?.mode === "first" && !onboardingDone;
 
   const onboardingResolved = onboardingHydrated || onboardingDone;
   const appReady = onboardingResolved && onboardingDone && hasEnteredApp;
@@ -92,8 +108,11 @@ const DesktopFullShell = () => {
   const onboardingReady = useLazyReady(needsOnboarding, OnboardingChatView);
 
   useEffect(() => {
-    if (needsOnboarding) beginFirstRun();
-  }, [needsOnboarding]);
+    if (!needsOnboarding) return;
+    beginFirstRun();
+    // Setup counts as skipped; signing in or connecting a plan stays in Settings and the chat for later.
+    if (skipSetup) completeOnboarding();
+  }, [needsOnboarding, skipSetup, completeOnboarding]);
 
   useEffect(() => {
     if (!onboardingResolved || !onboardingDone) return;
@@ -112,8 +131,12 @@ const DesktopFullShell = () => {
   }, [appReady]);
 
   return (
-    <ShellChrome windowMode={needsOnboarding ? "onboarding" : "app"}>
-      {appReady ? <HostedChatSurface /> : needsOnboarding && onboardingReady ? <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} /> : null}
+    <ShellChrome windowMode={needsOnboarding && !skipSetup ? "onboarding" : "app"}>
+      {appReady ? (
+        <HostedChatSurface />
+      ) : needsOnboarding && !skipSetup && onboardingReady ? (
+        <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} />
+      ) : null}
     </ShellChrome>
   );
 };

@@ -30,6 +30,9 @@ export const PLAN_NAMES: Record<InstallSourcePlan, string> = {
 export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface = "computer"): string => {
   const guide = mark?.guide;
   if (!guide) return surface === "web" ? WELCOME_TEXT_WEB : WELCOME_TEXT;
+  if (guide.app) {
+    return `Hey, I'm Stella. **${guide.title}** is open and ready to use, right here on your computer. No account needed.\n\nWant it to work differently, or run by itself? Tell me and I'll change it for you.`;
+  }
   if (guide.ask) {
     return "Hey, I'm Stella. Here's what you asked me on stella.sh. Tap it and I'll get started, or tell me more first.";
   }
@@ -76,9 +79,24 @@ export const welcomeMarkOf = (card: WelcomeCard): WelcomeMark => ({
   ...(card.guide ? { guide: card.guide } : {}),
 });
 
+/**
+ * What the model reads for the welcome: the words the person sees (the window draws them from the mark),
+ * and for a catalog App, where that App's source is, so a request to change it starts from that source.
+ */
+const welcomeModelText = (mark: WelcomeMark): string => {
+  const app = mark.guide?.app;
+  if (!app) return welcomeText(mark);
+  return [
+    welcomeText(mark),
+    `[Not shown to the user: "${mark.guide!.title}" is an App that comes with Stella, open in the panel beside this chat. Its source is ${app.file}` +
+      ` (and a .helper.ts beside it when it has one). That copy is part of Stella and must not be edited. To change the App, read that source,` +
+      ` save the user's own copy with the view tool (kind "app", slug "${app.id}", the helper too when there is one) with the change made, and open that copy.]`,
+  ].join("\n\n");
+};
+
 export const welcomeAssistantMessage = (createdAtMs: number, mark: WelcomeMark = { version: WELCOME_VERSION }) => ({
   role: "assistant" as const,
-  content: [{ type: "text" as const, text: welcomeText(mark) }],
+  content: [{ type: "text" as const, text: welcomeModelText(mark) }],
   api: "stella-welcome",
   provider: "stella",
   model: "welcome",

@@ -71,6 +71,8 @@ export type InstallGuide = {
   needsTopModel: boolean;
   recommended?: InstallSourcePlan;
   ask?: true;
+  /** A catalog App this install was downloaded for (contracts/catalog-apps.ts), open beside the chat; `file` is its source here. */
+  app?: { id: string; file: string };
 };
 
 export const askInstallGuide = (text: string): InstallGuide => ({
@@ -85,6 +87,14 @@ const TEXT_MAX = 600;
 
 const cleanText = (value: unknown, max = TEXT_MAX): string | null =>
   typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null;
+
+const appOf = (value: unknown): InstallGuide["app"] | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const id = typeof raw.id === "string" && /^[a-z0-9-]{1,100}$/.test(raw.id) ? raw.id : null;
+  const file = cleanText(raw.file, 1024);
+  return id && file ? { id, file } : null;
+};
 
 export const parseInstallGuide = (value: unknown): InstallGuide | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -103,6 +113,7 @@ export const parseInstallGuide = (value: unknown): InstallGuide | null => {
     needsTopModel: raw.needsTopModel === true,
     ...(recommended ? { recommended } : {}),
     ...(raw.ask === true ? { ask: true as const } : {}),
+    ...(appOf(raw.app) ? { app: appOf(raw.app)! } : {}),
   };
 };
 
