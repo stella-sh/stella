@@ -14,7 +14,6 @@ const formatTime = (ms: number): string => {
     : date.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 };
 
-/** desktop-ui's `ReminderFireCard`: a reminder that fired, with Snooze and Done until it's settled. */
 export const ReminderFireCard = memo(function ReminderFireCard({ mark, text, firedAtMs }: { mark: ReminderMark; text: string; firedAtMs: number | undefined }) {
   const { t } = useI18n();
   const tokens = useTokens();

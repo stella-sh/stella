@@ -10,7 +10,6 @@ type Phase = "offer" | "connecting" | "connected" | "error";
 
 const NARROW_W = 600;
 
-/** `.connector-connect-card`: centred over the composer at min(50rem, 100% − 96px), or the full width when compact. */
 export function ConnectorCardFrame({
   compact,
   phase,

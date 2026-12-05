@@ -72,7 +72,6 @@ const versionsMatch = (
 ): boolean =>
   known.every((version, index) => version === undefined || version === shown[index]);
 
-/** Cards from a paired computer's chat read that computer's own Drive (its key leads with the chat). */
 const OWNER_MARK = "\u0001";
 
 const requestCards = (key: string): Promise<Resolved | null> => {
@@ -81,8 +80,6 @@ const requestCards = (key: string): Promise<Resolved | null> => {
   const owned = key.startsWith(OWNER_MARK) ? key.slice(1).split(OWNER_MARK) : null;
   const owner = owned ? owned[0]! : null;
   const drivePaths = (owned ? owned[1]! : key).split("\n");
-  // A paired computer's file comes only from that computer: while it can't be reached there are no
-  // cards, never the account Drive's file at the same path.
   const drive = owner ? (remoteConversations()?.drive?.(owner) ?? null) : backendClient;
   if (!drive) return Promise.resolve(null);
   const bridge = window.desktop?.chatEvidence;
@@ -141,12 +138,10 @@ const loadCards = async (
 export const evidenceCardDrivePath = (card: EvidenceCard): string | null =>
   card.sourcePaths[0] ? driveLinkPath(card.sourcePaths[0]) : null;
 
-/** A reply's Drive cards, and the files whose cards are still being read (each shown as its card's place). */
 export type DriveEvidenceCards = { cards: readonly EvidenceCard[]; pending: readonly string[] };
 
 export const useDriveEvidenceCards = (
   requestedPaths: readonly string[],
-  /** The paired computer's chat these links are in: its own Drive has them. */
   owner?: string | null,
 ): DriveEvidenceCards => {
   const drivePaths =
@@ -157,10 +152,7 @@ export const useDriveEvidenceCards = (
         : requestedPaths.filter((path) => isHtmlPagePath(path));
   const joined = drivePaths.length === 0 ? "" : drivePaths.join("\n");
   const key = owner && joined ? `${OWNER_MARK}${owner}${OWNER_MARK}${joined}` : joined;
-  // Another computer's Drive versions aren't watched here.
   const versions = useDriveFileVersions(owner || drivePaths.length === 0 ? NO_PATHS : drivePaths);
-  // `key`: the paths these cards answer. Until they answer this reply's, its files wait in their
-  // cards' places rather than as pills that turn into cards a moment later.
   const [shown, setShown] = useState<{ key: string; cards: readonly EvidenceCard[] }>(() => {
     if (!key) return EMPTY_SHOWN;
     const cached = resolved.get(key);
@@ -179,7 +171,6 @@ export const useDriveEvidenceCards = (
     if (cached && isFresh(cached) && versionsMatch(versions, cached.versions)) return;
     let live = true;
     void loadCards(key, versions).then((next) => {
-      // A file that can't be read (gone, or its computer away) is left to its pill.
       if (live) setShown((current) => (next ? { key, cards: next.cards } : current.key === key ? current : { key, cards: EMPTY }));
     });
     return () => {

@@ -6,7 +6,6 @@ export type TurnConnectPlan = { recommended?: ConnectPlanOptionId };
 
 const PLANS: readonly string[] = ["claude", "chatgpt", "gemini"];
 
-/** The connect buttons a reply asked for with `connect_plan` (its result's `connectPlan`). */
 export const deriveTurnConnectPlan = (events: readonly EventRecord[]): TurnConnectPlan | null => {
   let found: TurnConnectPlan | null = null;
   for (const event of events) {

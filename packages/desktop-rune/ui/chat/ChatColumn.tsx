@@ -49,11 +49,7 @@ export type { ChatColumnProps };
 const CONTENT_PAD_BOTTOM = 28;
 const CHAT_COLUMN_MAX_W = 16 * 50;
 
-// Declared before the content style that reads it: read earlier, it is undefined and the column
-// loses its right padding (bubbles touch the window's right edge).
 const CHAT_PAD_X = 24;
-// The floating left glass rail (16 pt margin + 44 pt collapsed) plus a breathing gap: on narrow
-// windows the column's left padding grows so its content never slides under the rail.
 const LEFT_RAIL_CLEARANCE = 16 + 44 + 16;
 
 const FULL_CHAT_CONTENT_STYLE: LegendContentStyle = {
@@ -72,8 +68,6 @@ const reportColumn = (r: Layout) => {
   reportChatColumnEdges({ left, right: left + w });
 };
 
-/** Left padding that keeps the column's content clear of the left rail; the plain 24 pt once
- *  the centered column's own margin already clears it. */
 const railSafePadLeft = (r: Layout) => {
   const w = Math.min(CHAT_COLUMN_MAX_W, r.w);
   const left = r.x + (r.w - w) / 2;
@@ -95,10 +89,8 @@ const StoreBackedComposer = memo(function StoreBackedComposer({ messageStore, su
 
 const AboveComposerCards = memo(function AboveComposerCards({ conversationId, starters }: { conversationId: string | null; starters: boolean }) {
   const { tryOn, keptAt } = useLookState();
-  // Trying looks on takes the starters' place: the pill is what the "Change how Stella looks" chip became.
   const tryingOn = tryOn !== null || keptAt !== null;
   const [lookMenuOpen, setLookMenuOpen] = useState(false);
-  // A try-on that ends elsewhere (another window) unmounts the menu without closing it: the next one starts closed.
   useEffect(() => {
     if (!tryOn) setLookMenuOpen(false);
   }, [tryOn]);
@@ -141,17 +133,11 @@ function useComposerAreaReport() {
   }, [report]);
 }
 
-/** The jump button while the list is away from its end: only this renders as that flips during a scroll. */
 const ScrollToBottomSlot = memo(function ScrollToBottomSlot({ flags, hidden, bottom, measure, onPress }: { flags: ChatScrollFlagStore; hidden: boolean; bottom: number; measure?: number; onPress: () => void }) {
   const show = useChatScrollFlag(flags, "showScrollButton");
   return <ScrollToBottomButton shown={show && !hidden} bottom={bottom} measure={measure} onPress={onPress} />;
 });
 
-/**
- * The glass button that scrolls to the latest message. It rises out of the composer's glass, pinching
- * off it, and sinks back into it (one glass group, `composerGroupGlass`); under Reduce Transparency
- * it's a solid button that fades. Its holder stays mounted so the button can morph back as it goes.
- */
 function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: boolean; onPress: () => void; bottom: number; measure?: number }) {
   const t = useT();
   const tokens = useTokens();
@@ -194,9 +180,6 @@ const COMPOSER_STACK_ABS_START = { left: 0, right: undefined, bottom: COMPOSER_B
 const SCROLLBAR_TRACK_ABS = { top: 0, right: 0, bottom: 0 } as const;
 const SCROLLBAR_MOTION = { dur: 0.2, bounce: 0 } as const;
 
-/** `.chat-scrollbar`: the overlay thumb the scroll hook drives, draggable, at the layer's right edge.
- *  The thumb follows the scroll through direct updates (`ref.set`), so scrolling costs no commits;
- *  React renders only when it first appears and when hover or drag changes its look. */
 const ChatScrollbar = memo(function ChatScrollbar({ bind, onDrag }: { bind: (handle: ChatScrollThumbHandle | null) => void; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
   const tokens = useTokens();
   const [shown, setShown] = useState(false);
@@ -257,7 +240,6 @@ const ChatScrollbar = memo(function ChatScrollbar({ bind, onDrag }: { bind: (han
 export const ChatColumn = memo(function ChatColumn({ conversation, composer, scroll, composerEntering, conversationId }: ChatColumnProps) {
   useStaticHomeLook(useTokens());
   const focus = useConversationFocus(conversationId);
-  // The scroll flags (`scroll.flags`) are read only where they draw something, so scrolling doesn't render this column.
   const { noteManualScroll, scrollToBottom, list, flags } = scroll;
   const bindThumb = scroll.thumbRef as unknown as (handle: ChatScrollThumbHandle | null) => void;
 
@@ -281,12 +263,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     [list.ref, noteManualScroll],
   );
 
-  // Back at the latest message, the chat lets go of what it read back past its usual window (the
-  // store keeps what an open focus view still holds). Read imperatively, so scrolling doesn't render
-  // this column.
-  // A release the store refused while an older page was loading is asked again whenever that can
-  // have changed with the reader still at the end: when this column opens there, when the load ends
-  // (its page landing, or timing out), and when new messages arrive; not only on a scroll flag's edge.
   const releaseOlder = conversation.history.releaseOlder;
   useEffect(() => {
     if (!releaseOlder) return;
@@ -302,8 +278,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     if (!releaseOlder || loadingOlder) return;
     if (flags.get().isAtBottom) releaseOlder();
   }, [flags, releaseOlder, loadingOlder, liveMessages]);
-  // The conversation names its views (their storage syncs as `<conversationId>/<slug>`), and where a
-  // view's file isn't on this device (the web, a view made in the cloud or elsewhere) it carries its source.
   useEffect(() => {
     globalThis.stella.views?.offerMessages?.(liveMessages, conversationId);
   }, [liveMessages, conversationId]);
@@ -356,7 +330,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     },
     [railCleared],
   );
-  // The rail's clearance is for the floating rail: a look that hides it or draws the places itself has none to clear.
   const startPad = lookLayout?.places || lookLayout?.rail === "hidden" ? CHAT_PAD_X : padLeft;
   const contentStyle = useMemo<LegendContentStyle>(
     () =>
@@ -370,8 +343,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   const onComposerStackLayout = useCallback((r: Layout) => {
     setComposerStackH((h) => (Math.abs(h - r.h) < 0.5 ? h : r.h));
   }, []);
-  // The composer stack's room at the list's end glides with it (see TimelineEndClearanceContext);
-  // only the fixed part stays as viewport padding.
   const endClearance = composerStackH + COMPOSER_BOTTOM + (composerGround ? COMPOSER_GROUND_RISE : -COMPOSER_OVERLAP);
   const composerDropTextRef = useRef<((text: string) => void) | null>(null);
   const onDropText = useCallback((text: string) => composerDropTextRef.current?.(text), []);
@@ -411,7 +382,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   };
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
-  // A look that docks the places beside the chat takes the floating rail away.
   const railHidden = useLook()?.layout?.rail === "hidden";
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
   const chatReplyPeek = useMemo(
@@ -421,7 +391,6 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
-  // The starters stay until the user has said something: history fully read, nothing of theirs in it, nothing on its way.
   const userHasWritten = useMemo(() => liveMessages.some((message) => message.type === "user_message"), [liveMessages]);
   const showStarters =
     STARTER_CHIPS_AVAILABLE &&

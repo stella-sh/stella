@@ -4,7 +4,6 @@ import { attachPathsToContext } from "./attach-paths";
 
 type UseFileDropOptions = {
   setChatContext: Dispatch<SetStateAction<ChatContext | null>>;
-  /** Plain text dropped from another app (the composer takes it as a paste). */
   onDropText?: (text: string) => void;
   disabled?: boolean;
 };

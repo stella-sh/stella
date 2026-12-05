@@ -17,7 +17,6 @@ const formatDuration = (durationMs: number): string => {
 
 const TEXT = { size: fontSize.base, lineHeight: Math.round(fontSize.base * 1.2 * 100) / 100, tracking: fontSize.base * -0.01 };
 
-/** desktop-ui's `VoiceSessionCard`: the "Voice" pill with the session length, or the reason it failed. */
 export function VoiceSessionCard({ durationMs }: { durationMs: number }) {
   const t = useT();
   const tokens = useTokens();

@@ -9,31 +9,18 @@ export type QueuedSend = {
   order?: number;
   sentAfterSequence?: number;
   failed?: string;
-  /** Offered to the runtime at least once without a definite answer (its reply was lost, say): before
-   *  offering it again, the runtime is asked whether it already has it. */
   offered?: boolean;
-  /** Set when the runtime took it and later reported it couldn't run (`send_failed`): its request id is
-   *  spent on a dispatch that has ended, which answers the same id again with that same ending. An
-   *  explicit Retry sends it under a fresh id instead; a send turned down outright keeps its id. */
   lateFailure?: boolean;
-  /** Earlier request ids this message went out under, oldest first: before it goes again, and when the
-   *  transcript is read, any of them showing up means the message already arrived. */
   predecessors?: string[];
 };
 
 type Deliver = (entry: QueuedSend) => Promise<unknown>;
-/** Whether the runtime already took this send (by its request id). */
 type Recheck = (entry: QueuedSend) => Promise<boolean>;
 
 const PREFIX = "stella:desktop-send-outbox:v1:";
 const MAX_ENTRY_CHARS = 1_000_000;
 const MAX_QUEUED = 64;
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000];
-// A send the runtime hasn't taken this long after it was first offered to it (unreachable, restarting
-// or not answering) shows as not sent. The clock starts at the first attempt, never before: a send
-// still waiting its turn hasn't failed. A send whose offer is still in flight is never called not sent:
-// the runtime can still take it (it waits for a stopping turn first, say), and dismissing it wouldn't
-// withdraw it. It waits for the answer, and only a send with no offer outstanding can fail on time.
 const GIVE_UP_MS = 30_000;
 const NOT_TAKEN = "Stella's runtime on this computer isn't responding.";
 
@@ -77,23 +64,13 @@ let attempt = 0;
 let active: string | null = null;
 const removed = new Set<string>();
 const deadlines = new Map<string, ReturnType<typeof setTimeout>>();
-/** In flight past its deadline: settles as not sent if the runtime's answer isn't a yes. */
 const overdue = new Set<string>();
-/** Chats with a drain running: each chat has one, which sends its queue in order. */
 const draining = new Set<string>();
-/** Chats whose queue changed while their drain was busy: it looks again before it stops. */
 const rerun = new Set<string>();
-/**
- * Sends the runtime took lately, kept in memory for a while: one it later reports it couldn't run
- * (`send_failed`, a placement that wasn't taken) comes back as not sent, with Retry, instead of vanishing.
- */
 const recentlyTaken = new Map<string, QueuedSend>();
 const RECENTLY_TAKEN = 32;
-/** A request id a Retry replaced, and the id that replaced it (in memory: what shows the old id, an
- *  optimistic row, lives only as long as this window does). */
 const successor = new Map<string, string>();
 
-/** The id this send goes by now, following every Retry that gave it a fresh one. */
 const currentId = (requestId: string): string => {
   let id = requestId;
   for (let hops = 0; hops < 64; hops += 1) {
@@ -104,7 +81,6 @@ const currentId = (requestId: string): string => {
   return id;
 };
 
-/** Every id one message went out under: this one, the ones it replaced and the ones that replaced it. */
 const idsOf = (requestId: string): string[] => {
   const latest = currentId(requestId);
   const entry =
@@ -182,7 +158,6 @@ const armDeadline = (requestId: string) => {
   );
 };
 
-/** A send is being offered to the runtime: its deadline starts now, unless an earlier attempt started it. */
 const attempting = (requestId: string) => {
   if (!deadlines.has(requestId) && isWaiting(requestId)) armDeadline(requestId);
 };
@@ -225,7 +200,6 @@ const update = (requestId: string, change: (entry: QueuedSend) => QueuedSend) =>
   emit(entries.map((queued) => (queued.requestId === requestId ? next : queued)));
 };
 
-/** An offer is leaving for the runtime: from here its outcome is unknown until the runtime answers. */
 const offering = (requestId: string) => {
   delivering.add(requestId);
   attempting(requestId);
@@ -234,15 +208,12 @@ const offering = (requestId: string) => {
   }
 };
 
-/** An offer came back. One that passed its deadline on the way and isn't taken is not sent now. */
 const settled = (requestId: string) => {
   delivering.delete(requestId);
   if (!overdue.delete(requestId)) return;
   if (isWaiting(requestId)) markFailed(requestId, NOT_TAKEN);
 };
 
-/** The runtime answered yes to this offer. A send it already reported as failed while that answer was on
- *  its way (its dispatch ended before the reply came back) stays shown as not sent, with Retry. */
 const acknowledged = (requestId: string) => {
   const entry = entries.find((queued) => queued.requestId === requestId);
   if (!entry || entry.lateFailure) return;
@@ -260,7 +231,6 @@ const scheduleRetry = () => {
   }, delay);
 };
 
-/** Every chat's waiting sends, each chat's in order: a send queued in a chat that isn't open goes too (after a restart, say). */
 const flushAll = () => {
   const chats = new Set(entries.filter((entry) => !entry.failed).map((entry) => entry.conversationId));
   for (const conversationId of chats) void desktopSendOutbox.flush(conversationId);
@@ -287,7 +257,6 @@ export const desktopSendOutbox = {
   setRecheck(next: Recheck): void {
     recheck = next;
   },
-  /** The runtime is back: whatever waits for it goes now, from a fresh backoff. */
   wake(): void {
     load();
     attempt = 0;
@@ -295,7 +264,6 @@ export const desktopSendOutbox = {
     retryTimer = undefined;
     flushAll();
   },
-  /** The caller is offering this send to the runtime itself. */
   claim(requestId: string): void {
     offering(requestId);
   },
@@ -316,21 +284,14 @@ export const desktopSendOutbox = {
   taken(requestId: string): void {
     acknowledged(requestId);
   },
-  /** The runtime turned this send down for good: it stays in the chat as not sent, with Retry. */
   fail(requestId: string, reason: string): void {
     markFailed(requestId, reason);
   },
-  /**
-   * The runtime says a send it took earlier couldn't run. It comes back as not sent if it is still
-   * queued or was taken lately; false when there is nothing of it left to show.
-   */
   failedLater(requestId: string, reason: string): boolean {
     load();
-    // An id a Retry already replaced: the message goes on under its new id, so there is nothing to revive.
     if (successor.has(requestId)) return true;
     const queued = entries.find((entry) => entry.requestId === requestId);
     if (queued) {
-      // Marked even while its offer is still on its way: the answer that follows doesn't erase it.
       if (!queued.failed || !queued.lateFailure) markFailed(requestId, reason, true);
       return true;
     }
@@ -347,7 +308,6 @@ export const desktopSendOutbox = {
     emit([...entries, failed].sort(inSendOrder));
     return true;
   },
-  /** Forgets this send without marking it removed: its sender has taken it back to send another way. */
   discard(requestId: string): void {
     if (entries.some((entry) => entry.requestId === requestId)) erase(requestId);
   },
@@ -358,15 +318,12 @@ export const desktopSendOutbox = {
     return index > 0 || (index === -1 && queue.length > 0);
   },
   shownNotSent(requestId: string): boolean {
-    // Replaced by a Retry under a fresh id: the outbox has it, so its old offer's outcome is handled.
     if (successor.has(requestId)) return entries.some((entry) => entry.requestId === currentId(requestId));
     return entries.some((entry) => entry.requestId === requestId && entry.failed !== undefined);
   },
-  /** The id this send goes by now (a Retry may have given it a fresh one). */
   currentId(requestId: string): string {
     return currentId(requestId);
   },
-  /** Every id this message went out under, so an answer to any of them counts as it arriving. */
   idsOf(requestId: string): string[] {
     load();
     return idsOf(requestId);
@@ -384,16 +341,11 @@ export const desktopSendOutbox = {
     const entry = entries.find((queued) => queued.requestId === id);
     if (!entry) return;
     const { failed: _failed, lateFailure, ...rest } = entry;
-    // A fresh deadline once it is offered again.
     disarmDeadline(id);
     if (!lateFailure) {
       write(rest);
       emit(entries.map((queued) => (queued.requestId === id ? rest : queued)));
     } else {
-      // Its id belongs to a dispatch that has ended: offered again under it, the runtime would only be
-      // told that ending once more. It goes under a fresh id, kept from here on (automatic retries
-      // included), and the ids before it are asked about first so a message that arrived after all
-      // isn't sent twice. Its place in the chat and its content stay as they were.
       const fresh: QueuedSend = {
         ...rest,
         requestId: crypto.randomUUID(),
@@ -411,11 +363,6 @@ export const desktopSendOutbox = {
     attempt = 0;
     void this.flush(entry.conversationId);
   },
-  /**
-   * Sends this chat's waiting messages in order. One drain per chat: a flush that finds one running
-   * leaves it a note to look again, and the drain re-reads the queue after every send, so a message
-   * queued while an earlier one was on its way always goes next.
-   */
   async flush(conversationId: string): Promise<void> {
     load();
     const send = deliver;
@@ -430,7 +377,6 @@ export const desktopSendOutbox = {
       for (;;) {
         rerun.delete(conversationId);
         const entry = waiting(conversationId)[0];
-        // The oldest waiting send is the caller's own offer (submitPiChat): it drains again when that settles.
         if (!entry || delivering.has(entry.requestId)) break;
         offering(entry.requestId);
         try {
@@ -444,7 +390,6 @@ export const desktopSendOutbox = {
           acknowledged(entry.requestId);
         } catch (error) {
           if (runtimeUnavailable(error)) {
-            // The retry owns this chat's queue now; it comes back through flush.
             parked = true;
             scheduleRetry();
             return;

@@ -19,7 +19,6 @@ export const MEDIA_TILE_HEIGHT = 132;
 
 const VISUAL_KINDS: ReadonlySet<EvidenceCard["kind"]> = new Set(["image", "stack", "video"]);
 
-/** `driveOwner`: the paired computer's chat the source is in, whose own Drive has its Drive files. */
 export const openEvidenceSource = (filePath: string, driveOwner?: string | null) => {
   const drivePath = driveLinkPath(filePath);
   if (drivePath) {
@@ -92,10 +91,6 @@ export const MediaTile = memo(function MediaTile({ card, driveOwner }: { card: E
   );
 });
 
-/**
- * The place a Drive file's card takes while it is read (its link, size and still): the same size
- * as the card, so a reply lands with its row already laid out and each card fills its own place.
- */
 export const PendingMediaTile = memo(function PendingMediaTile({ drivePath }: { drivePath: string }) {
   const tokens = useTokens();
   const kind = pendingCardKind(drivePath);

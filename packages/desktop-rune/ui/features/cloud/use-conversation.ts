@@ -135,7 +135,6 @@ const IDLE_STATE: ConversationState = {
 };
 
 const noopSubscribe = (): (() => void) => () => {};
-/** The last send to each paired computer's chat: the next one waits for it, so they arrive in order. */
 const remoteSendChains = new Map<string, Promise<void>>();
 const idleSnapshot = (): ConversationState => IDLE_STATE;
 const noLocalExecution = (): null => null;
@@ -144,27 +143,20 @@ export type CloudConversationView = {
   state: ConversationState;
   status: SocketStatus;
   pending: readonly PendingPrompt[];
-  /** `files` are this device's own files, for a chat on another computer (they go there first). */
   send: (
     prompt: string,
     context?: CloudTurnContext,
     files?: readonly RemoteTurnFile[],
-    /** The message's id when its bubble already shows under it (a sent dictation, `voiceSends`). */
     clientMsgId?: string,
-    /** When Send was pressed, if that was before now (a sent dictation, once its transcript is in). */
     sentAt?: number,
-    /** The tray's files bound to it at Send; left out, the tray's unsent files when it goes. */
     uploadIds?: readonly string[],
   ) => Promise<void>;
   retrySend: (clientMsgId: string) => Promise<void>;
   dismissSend: (clientMsgId: string) => void;
   cancelTurn: (turnId: string) => Promise<boolean>;
   cancelPending: (clientMsgId: string) => Promise<boolean>;
-  /** False when no older page was asked for. */
   loadOlder: () => boolean;
-  /** Keeps what a focus view reads back until the returned release runs. */
   holdReadBack: () => () => void;
-  /** Drops records read back past the usual window (the chat is back at its latest message). */
   releaseReadBack: () => void;
   retryConnection: () => void;
 };
@@ -338,7 +330,6 @@ const admissionOrder = (authorityKey: string) => {
 const WITHDRAW_RETRY_MS = 5_000;
 const WITHDRAW_RETRY_MAX_MS = 5 * 60_000;
 
-/** The nth try again of a stop waits 5s doubling to 5min, jittered, and never less than the server asked. */
 const withdrawRetryMs = (attempt: number, error?: unknown): number => {
   const ceiling = Math.min(WITHDRAW_RETRY_MAX_MS, WITHDRAW_RETRY_MS * 2 ** Math.max(0, attempt - 1));
   const jittered = ceiling / 2 + Math.random() * (ceiling / 2);
@@ -346,24 +337,15 @@ const withdrawRetryMs = (attempt: number, error?: unknown): number => {
   return Math.round(Math.max(jittered, asked));
 };
 
-/**
- * The server's final word on a stop: the dispatch isn't there (nothing left to stop), isn't this account's, or the
- * request is malformed. Asking again gets the same answer, so the stop is let go.
- */
 const stopRefusedForGood = (error: unknown): boolean =>
   error instanceof PlacementClientError &&
   !error.retryable &&
   (error.code === "not_found" || error.code === "forbidden" || error.code === "bad_request");
 
-/** Back-to-back failed withdrawals of a stopped send, by clientMsgId, so each pause is longer than the last. */
 const withdrawAttempts = new Map<string, number>();
 
 const stopsUnderWay = new Set<string>();
 
-/**
- * Carries out each Stop the server hasn't confirmed for this account, until the server reports its
- * dispatch canceled or ended, or refuses it for good; a failed attempt is tried again after a growing pause.
- */
 const settlePendingStops = (
   authority: CloudConversationOutboxAuthority,
   httpOrigin: string,
@@ -508,8 +490,6 @@ export const useConversation = (
     store?.getSnapshot ?? idleSnapshot,
     idleSnapshot,
   );
-  // Once per launch: the commit that first carries the chat's rows (its generation goes with the
-  // report, read here in the commit itself), so the window can be shown on the frame that has them.
   const hasRecords = !remote && state.records.length > 0;
   const recordsCached = state.recordsSource === "cached-stale";
   useLayoutEffect(() => {
@@ -518,7 +498,6 @@ export const useConversation = (
         outcome: recordsCached ? "hit" : "success",
       });
     }
-    // Only the first commit with rows counts; their source then is what it was in that commit.
   }, [hasRecords]);
   const allPending = useSyncExternalStore(
     queue.subscribe,
@@ -565,7 +544,6 @@ export const useConversation = (
       };
       const sendAuthorityKey = `${entry.accountScope}\u0000${entry.ownerGeneration}`;
       const clientMsgId = entry.clientMsgId;
-      // What Stella knows it by: a Retry after its dispatch ended gives it a fresh one (`prepareRetry`).
       const sendKey = sendKeyOf(entry);
       if (!pendingPrompts.claimDispatch(sendAuthority, clientMsgId)) return;
       const isCurrentAuthority = () =>
@@ -584,8 +562,6 @@ export const useConversation = (
           pendingPrompts.drop(sendAuthority, clientMsgId);
           return;
         }
-        // A stopped send is settled by its key alone: its files aren't needed, and after a reload
-        // they may no longer be known here.
         if (!stoppedBefore && submission.uploadIds?.length) {
           for (const id of submission.uploadIds) browserAttachmentUploads.retry(id);
           const uploaded = await waitForAttachmentUploads(submission.uploadIds);
@@ -623,9 +599,6 @@ export const useConversation = (
         }
         let result: BrowserExecutionDispatch;
         if (stopping) {
-          // Its submit may have reached Stella before the page lost the answer: settle that send there instead of
-          // forgetting the stop, and keep the stop until Stella answers.
-          // A failure goes through the catch below, which puts it back to withdrawing after a pause.
           result = await withdrawDispatchKey({
             httpOrigin: placementOrigin,
             idempotencyKey: sendKey,
@@ -694,9 +667,6 @@ export const useConversation = (
             } catch {}
           }
           if (!mutationOutcome.accepted) {
-            // Stella already holds a dispatch under this key with other bytes (its files uploaded again
-            // after an answer was lost): that dispatch is this send, so it follows that one's outcome,
-            // and only one that ended without running is sent again (under a fresh key, on Retry).
             if (!(mutationOutcome.error instanceof PlacementClientError && mutationOutcome.error.code === "conflict")) {
               throw mutationOutcome.error;
             }
@@ -745,8 +715,6 @@ export const useConversation = (
           isCurrentAccount: isCurrentAuthority,
         });
         if (settled.status === "stale") return;
-        // Turned away (failed, or blocked: the computer it has to run on is away or starting up) is not
-        // sent, and says why. It goes straight there: settling first would drop its saved copy.
         const turnedAway =
           settled.status === "terminal" &&
           (settled.dispatch.state === "blocked" ||
@@ -773,7 +741,6 @@ export const useConversation = (
           }
         }
         if (settled.status !== "terminal" && stoppingNow()) {
-          // Its Stop couldn't be saved apart from it, so the send stays and withdraws again itself.
           throw new SendFailure("network", "Stella couldn't confirm the stop yet.");
         }
         if (settled.status === "terminal") {
@@ -785,7 +752,6 @@ export const useConversation = (
           ) {
             pendingPrompts.drop(sendAuthority, clientMsgId);
           } else if (turnedAway) {
-            // Stella's own plan refusal is known by its code alone, never by its words.
             const failure = stellaRefusalText(
               settled.dispatch.errorCode,
               settled.dispatch.errorMessage,
@@ -810,8 +776,6 @@ export const useConversation = (
           return;
         }
         if (stopped) {
-          // It goes back to withdrawing (see transitionSend's failed): after a growing pause, so a server that
-          // keeps failing isn't asked in a loop, and out of the way of later sends meanwhile.
           turnOrder.release();
           const attempt = (withdrawAttempts.get(clientMsgId) ?? 0) + 1;
           withdrawAttempts.set(clientMsgId, attempt);
@@ -882,7 +846,6 @@ export const useConversation = (
       files?: readonly RemoteTurnFile[],
       requestedClientMsgId?: string,
       sentAt?: number,
-      /** The tray's files bound to this message at Send; left out, the tray's unsent files now. */
       boundUploadIds?: readonly string[],
     ): Promise<void> => {
       if (cloudSelectionUnconfirmed) return;
@@ -977,9 +940,6 @@ export const useConversation = (
       const retry = queue.prepareRetry(authority, clientMsgId);
       if (!retry) return;
       await dispatch(retry);
-      // Offered again under its old id, Stella answered with how that dispatch ended (it failed, or
-      // was turned away while the computer restarted, say): that id is spent, so the Retry goes on
-      // under a fresh one now rather than needing a second tap to get past the old ending.
       const after = queue.find(authority, clientMsgId);
       const sameKey = sendKeyOf(retry) === sendKeyOf(entry);
       if (
@@ -1000,8 +960,6 @@ export const useConversation = (
   const dismissSend = useCallback(
     (clientMsgId: string) => {
       if (remote) {
-        // A "Not sent" the computer may hold after all (its answer was lost) isn't just forgotten
-        // here: the computer is asked to withdraw it, and it goes once it answers.
         const entry = authority ? queue.find(authority, clientMsgId) : null;
         if (authority && entry?.send.kind === "not_sent" && entry.send.offered) {
           queue.transition(authority, clientMsgId, { type: "retry" });
@@ -1025,7 +983,6 @@ export const useConversation = (
         return true;
       }
       if (remote) return withdrawRemoteSend(clientMsgId);
-      // Recorded first, so a cancel whose answer is lost is still asked for after a reload.
       queue.transition(authority, clientMsgId, {
         type: "cancel_requested",
       });
@@ -1045,7 +1002,6 @@ export const useConversation = (
         });
         if (canceled.state === "canceled") pendingPrompts.drop(authority, clientMsgId);
       };
-      // Refused for good (no such dispatch, or not this account's): nothing is left to stop, so the send goes.
       const refusedForGood = (error: unknown) => {
         if (!stopRefusedForGood(error)) return false;
         pendingPrompts.drop(authority, clientMsgId);
@@ -1131,12 +1087,6 @@ export const useConversation = (
   };
 };
 
-/**
- * A model that runs only on a computer (Antigravity) can't be a cloud turn's execution override:
- * the outbox refuses to store one (its provider isn't an account provider), which left every send
- * "Not sent" before it reached the network. The turn goes without it, as the React Native phone
- * app's `parseCloudModelSelection` did, and runs on the account's cloud selection.
- */
 export const isComputerOnlyExecution = (execution: { engine: string; provider: string }): boolean =>
   execution.engine === "provider" && isComputerOnlyProviderId(execution.provider);
 
@@ -1171,16 +1121,9 @@ const classifySendFailure = (
   return { reason: "rejected", message };
 };
 
-/**
- * Sends one saved message to the paired computer whose chat it was written in, after every earlier
- * message to that chat. Nothing here depends on which chat is on screen.
- */
 const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
   const sendAuthority = REMOTE_OUTBOX_AUTHORITY;
   const clientMsgId = entry.clientMsgId;
-  // Only a send still waiting to go, as it is now (not as the caller last saw it): one the computer
-  // took (dispatched) waits for its record, and a stopped one that may have reached it is withdrawn
-  // (withdrawFromComputer), never offered again.
   const current = remotePendingPrompts.find(sendAuthority, clientMsgId)?.send;
   if (current?.kind !== "queued" || current.cancelRequested) return;
   if (!remotePendingPrompts.claimDispatch(sendAuthority, clientMsgId)) return;
@@ -1203,7 +1146,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       remotePendingPrompts.drop(sendAuthority, clientMsgId);
       return;
     }
-    // An earlier message to this chat goes first; Stop doesn't wait for it.
     await Promise.race([
       before,
       new Promise<void>((resolve) => stop.signal.addEventListener("abort", () => resolve(), { once: true })),
@@ -1225,7 +1167,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       ...(entry.submission.locale ? { locale: entry.submission.locale } : {}),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }, stop.signal, () => {
-      // Saved before the request leaves: whatever happens to its answer, it may be on the computer now.
       remotePendingPrompts.transition(sendAuthority, clientMsgId, { type: "offered" });
     });
     notePairedSendAccepted(clientMsgId);
@@ -1236,9 +1177,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
       { dispatchId: clientMsgId },
     );
   } catch (error) {
-    // Stopped before it left (while the computer was away, say): it never reached it, so it goes.
-    // One that left may be on the computer whatever the error: failing keeps its Stop (stopPendingIn),
-    // and withdrawFromComputer asks the computer for its real outcome.
     const now = remotePendingPrompts.find(sendAuthority, clientMsgId)?.send;
     if (stopped() && !(now && offeredIn(now))) {
       remotePendingPrompts.drop(sendAuthority, clientMsgId);
@@ -1251,8 +1189,6 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
   } finally {
     if (remoteSendStops.get(clientMsgId) === stop) remoteSendStops.delete(clientMsgId);
     done();
-    // The chain's tail goes only once everything before it settled too: a stopped send finishing
-    // ahead of the one it waited on mustn't let a newer message start before that one.
     void chained.then(() => {
       if (remoteSendChains.get(chainKey) === chained) remoteSendChains.delete(chainKey);
     });
@@ -1260,21 +1196,14 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
   }
 };
 
-/** Stopped sends being withdrawn from their computer now, by clientMsgId. */
 const remoteWithdrawals = new Set<string>();
 
-/**
- * A stopped send that may have reached its computer (offered, or taken with its Stop pressed since)
- * is withdrawn there: the computer refuses it from now on if it never took it, or stops the turn
- * holding it. The send stays until the computer answers, waiting while it is away.
- */
 const withdrawFromComputer = async (entry: PendingPrompt): Promise<void> => {
   const clientMsgId = entry.clientMsgId;
   const target = entry.submission.requestedConversationId;
   const link = remoteConversations();
   if (!link || remoteWithdrawals.has(clientMsgId)) return;
   const drop = () => remotePendingPrompts.drop(REMOTE_OUTBOX_AUTHORITY, clientMsgId);
-  // Nothing can be asked (no chat, or a link from before withdrawing): it goes, as it did before.
   if (!target || !link.withdrawTurn) {
     drop();
     return;
@@ -1286,7 +1215,6 @@ const withdrawFromComputer = async (entry: PendingPrompt): Promise<void> => {
     drop();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // A computer from before it could be asked, or one no longer paired: nothing there can settle it.
     if (/Unknown request|isn't paired/i.test(message)) drop();
     else again = true;
   } finally {
@@ -1295,20 +1223,12 @@ const withdrawFromComputer = async (entry: PendingPrompt): Promise<void> => {
   if (again) setTimeout(schedulePump, WITHDRAW_RETRY_MS);
 };
 
-/**
- * Every message saved for a paired computer goes once that computer can take it, whichever chat
- * is on screen: at launch (a restored outbox), when a computer comes or goes, and when the outbox
- * changes. Each goes to the chat it was written in, after the earlier ones to that chat; a
- * computer that is away holds up only its own chats. Never through the account.
- */
 const pumpRemoteOutbox = (): void => {
   if (!remoteConversations()) return;
   if (!remotePendingPrompts.isAuthorityReady(REMOTE_OUTBOX_AUTHORITY)) {
     remotePendingPrompts.activateAuthority(REMOTE_OUTBOX_AUTHORITY);
     if (!remotePendingPrompts.isAuthorityReady(REMOTE_OUTBOX_AUTHORITY)) return;
   }
-  // In send order, so each chat's chain is laid down oldest first. A dispatched one the computer
-  // already holds; a queued one (new, or restored at launch) is waiting to be sent.
   for (const entry of remotePendingPrompts.getSnapshot()) {
     if (
       entry.accountScope !== REMOTE_OUTBOX_AUTHORITY.accountScope ||

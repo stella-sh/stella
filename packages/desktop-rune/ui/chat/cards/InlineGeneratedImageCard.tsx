@@ -189,7 +189,6 @@ export const InlineGeneratedImageCardFrame = ({
 }: InlineGeneratedImageCardProps & {
   job: MediaJobLookup | undefined;
   materializedPayload: DisplayPayload | null;
-  /** Offered on a failed generation that running again could fix. */
   onRetry?: () => void;
   retrying?: boolean;
 }) => {

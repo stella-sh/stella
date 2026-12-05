@@ -26,7 +26,6 @@ const INDICATOR_MARK_SIZE_PX = 24;
 
 interface WorkingIndicatorProps {
   status?: string;
-  /** What the turn waits on, shown in place of the thinking text. */
   waitingOn?: string;
   toolName?: string;
   toolCallId?: string;
@@ -55,7 +54,6 @@ function useStretchElapsedMs(stretch: string | null): number {
   return steadyNow() - started.at;
 }
 
-/** desktop-ui's `WorkingIndicator`: Stella in the assistant bubble, with the current activity in shimmering text. */
 export function WorkingIndicator({
   status,
   waitingOn,
@@ -68,7 +66,6 @@ export function WorkingIndicator({
   minimumVisibleMs = INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS,
 }: WorkingIndicatorProps) {
   const t = useTokens();
-  // Not focus: a window left beside the one in use still shows Stella working, as its shimmer does.
   const windowVisible = useDocumentVisible();
   const animationPaused = !animationActive || !windowVisible;
   const [poseEpoch, setPoseEpoch] = useState(0);

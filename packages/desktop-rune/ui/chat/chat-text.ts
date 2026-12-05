@@ -2,7 +2,6 @@ import { createContext, useContext } from "react";
 import { CHAT_TEXT, CHAT_TEXT_COMPACT, type ChatText } from "../kit";
 import { radius } from "@/theme";
 
-/** `.chat-viewport-region`'s `--chat-text-*` metrics as an engine text look. */
 export const CHAT_TEXT_LOOK = {
   size: CHAT_TEXT.size,
   weight: CHAT_TEXT.weight,
@@ -10,17 +9,13 @@ export const CHAT_TEXT_LOOK = {
   tracking: 0,
 };
 
-/** One chat line: `--chat-text-size × --chat-text-line-height`. */
 export const CHAT_LINE = CHAT_TEXT_LOOK.lineHeight;
 
-/** `.chat-bubble-text`: `font-kerning: none` and `font-variant-ligatures: none`, which also turns off contextual alternates. */
 export const BUBBLE_FEATURES = "'kern' 0, 'liga' 0, 'clig' 0, 'dlig' 0, 'hlig' 0, 'calt' 0";
 
-/** `--chat-text-color`: textStrong in the timeline, the bubble's text colour inside a bubble. */
 export const ChatTextColor = createContext<string | null>(null);
 export const useChatTextColor = (fallback: string) => useContext(ChatTextColor) ?? fallback;
 
-/** `.chat-conversation-surface--sidebar` (compact-conversation.css) vs the full chat timeline. */
 export type ChatVariant = "full" | "sidebar";
 export const ChatVariantContext = createContext<ChatVariant>("full");
 
@@ -32,10 +27,8 @@ export type ChatSurfaceLook = {
   assistant: { radius: number; maxW: `${number}%`; py: number; px: number };
 };
 
-/** Streamdown draws bold and table headers as `font-semibold`, over `.markdown strong`'s medium. */
 const STREAMDOWN_BOLD = 600;
 
-/** Assistant table headers take `--chat-text-strong-weight` (medium), over Streamdown's semibold. */
 export const CHAT_TABLE_HEADER_WEIGHT = 500;
 
 const textLook = (text: ChatText) => ({ size: text.size, weight: text.weight, lineHeight: Math.round(text.size * text.lineHeight * 100) / 100, tracking: 0 });

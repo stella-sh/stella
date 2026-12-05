@@ -32,8 +32,6 @@ const mediaPayloadFromJob = async (
   job: Exclude<MediaJobLookup, null>,
 ): Promise<InlineGeneratedImagePayload | null> => {
   if (job.output === undefined) return null;
-  // `media.job` keeps the week-long links signed when the job finished: sign them
-  // now, so an older image still downloads on a computer that never saved it.
   const fresh = await backendClient
     .call("media.links", { jobId: job.jobId })
     .catch(() => null);
@@ -79,8 +77,6 @@ export function InlineGeneratedImageCardWithJob({
   layout = "single",
   sharedStripPending = false,
 }: InlineGeneratedImageCardProps) {
-  // A failed generation can be run again from the card: the same model and request as a new job, which the card
-  // then follows (and which, like any job, is charged only if it succeeds).
   const [retryJobId, setRetryJobId] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const jobId = retryJobId ?? payload.jobId;

@@ -22,18 +22,10 @@ export type ChatTimelineItem =
 const askRecordSignature = (record: UserAskRecord): string =>
   record.answers.map((answer) => answer.question).join("\u0000");
 
-/**
- * A question Stella asked and the answer given, when no reply in the chat carries it (it was answered
- * here, or an agent asked it), sits where it was asked: before the first message newer than the
- * question. Placed by time, it stays there however the chat is drawn: a first draw of only the newest
- * messages, a page of history loading above, the app reopened. One asked before every message shown,
- * while older history isn't, belongs in that history and isn't shown until it loads.
- */
 export const buildChatTimelineItems = (args: {
   rows: EventRowViewModel[];
   includeWorkingIndicator: boolean;
   askRecords?: readonly UserAskRecord[];
-  /** Older messages exist that aren't among `rows`. */
   olderHidden?: boolean;
 }): ChatTimelineItem[] => {
   const shown = args.rows.filter(eventRowRendersContent);

@@ -13,7 +13,6 @@ type ButtonBase = {
   onFocus?: (focused: boolean, keyboard: boolean) => void;
 };
 
-/** The composer's + (kit IconButton subtle, through the looks' `composer.control` seam). */
 export function ComposerAddButton({ id, title, label, disabled, onPress, onHover, onFocus }: ButtonBase) {
   const t = useT();
   return (
@@ -46,7 +45,6 @@ export function ComposerRealtimeVoiceButton({ active = false, title, label, ...p
   return <IconButton {...props} slot="composer.control" slotVariant="tool" size="lg" icon={Icons.stella.AudioLines} label={name} title={title ?? name} active={active} />;
 }
 
-/** Send: the composer's one primary control. */
 export function ComposerSubmitButton({ disabled, id, title, label, onPress }: ButtonBase & { animated?: boolean }) {
   const t = useT();
   return <IconButton id={id} slot="composer.control" slotVariant="send" variant="primary" size="lg" icon={Icons.stella.ArrowUp} label={label ?? title ?? t("app.chat.composer.send")} title={title} disabled={disabled} onPress={onPress} />;
@@ -60,7 +58,6 @@ export type ComposerTextareaProps = {
   tone?: "default" | "orb";
   grow?: number;
   minH?: number;
-  /** Lines the field keeps open even when its text takes fewer. */
   minLines?: number;
   pt?: number;
   pb?: number;
@@ -80,7 +77,6 @@ export type ComposerTextareaProps = {
   onLayout?: (r: { x: number; y: number; w: number; h: number }) => void;
 };
 
-/** `.chat-composer-field.chat-composer-textarea`: 14/1.5, strong text, weaker placeholder, wraps. */
 export function ComposerTextarea({ tone = "default", disabled, color, ...props }: ComposerTextareaProps) {
   const tokens = useTokens();
   return (

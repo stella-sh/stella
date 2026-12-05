@@ -22,12 +22,6 @@ type FocusRoot = NonNullable<ReturnType<typeof useConversationFocus>>["root"];
 
 const rootKey = (root: FocusRoot) => `${root.kind}:${root.kind === "message" ? root.id : root.threadId}`;
 
-/**
- * desktop-ui's `ConversationFocusOverlay`: one message's or agent's lineage over the chat, closed by the round
- * button, Escape, or a press anywhere on the backdrop outside the message bubbles. `bottomClearance` is the
- * height of the floating dock and composer over the column's bottom edge: the lineage and its close button
- * stay above it.
- */
 export const ConversationFocusOverlay = memo(function ConversationFocusOverlay({ conversationId, bottomClearance = 0 }: { conversationId: string | null | undefined; bottomClearance?: number }) {
   const focus = useConversationFocus(conversationId);
   if (!focus || !conversationId) return null;

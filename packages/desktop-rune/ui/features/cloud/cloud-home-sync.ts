@@ -416,16 +416,9 @@ const scanIsComplete = (scan: LocalCloudHomeScan): boolean =>
   scan.observedSlugs !== undefined &&
   !scan.warnings.some((warning) => SKILL_SCAN_INCOMPLETE_CODES.has(warning.code));
 
-/** Skills still on this computer, packaged or not: none of them was deleted here. */
 const presentSlugs = (scan: LocalCloudHomeScan): Set<string> =>
   new Set([...scan.skills.map((local) => local.slug), ...(scan.observedSlugs ?? [])]);
 
-/**
- * Only a skill this computer verifiably mirrored (its local tree equal to the cloud's at that
- * exact revision), and that is gone from the same skills folder now, was deleted here. A skill
- * another computer brought, one whose copies differed (a conflict this computer lost), or one
- * changed since, isn't this computer's to remove.
- */
 const mayDeleteMirror = (
   cursor: CloudHomeSyncCursor,
   cloud: CloudSkillHead,
@@ -440,10 +433,6 @@ const mayDeleteMirror = (
   );
 };
 
-/**
- * The cloud still holds the very version this computer last had in common with it (the same tree at
- * that version and revision), so a local change since is an edit made here on top of it.
- */
 const cloudAtSyncedBase = (
   cursor: CloudHomeSyncCursor,
   cloud: CloudSkillHead,
@@ -600,10 +589,6 @@ export const runCloudHomeSync = async (
     scan.skillsGeneration === undefined ||
     cursor.skillsGeneration !== scan.skillsGeneration
   ) {
-    // Observations made in another skills folder (or before folders were identified) grant
-    // nothing in this one, not even to an entry that only shares a name: an entry keeps its
-    // deletion grant only when this folder holds the very tree it recorded, and every other
-    // skill is granted again only after its contents are verified against the cloud copy.
     const packaged = new Map(scan.skills.map((local) => [local.slug, local.treeSha256]));
     for (const [slug, known] of Object.entries(cursor.skills)) {
       if (packaged.get(slug) !== known.localTreeSha256) delete cursor.skills[slug];
@@ -717,7 +702,6 @@ export const runCloudHomeSync = async (
         verified?.revision === base.revision &&
         verified.versionId === base.versionId
       ) {
-        // The upload didn't land and the cloud still holds the base: the next sync tries it again.
         status = {
           ...status,
           issues: [
@@ -780,8 +764,6 @@ export const runCloudHomeSync = async (
       )
     : [];
   if (deletable.length > 0) {
-    // Deleting acts on a scan taken before the uploads: the folder is read again so a skill
-    // that came back, or a folder moved or replaced meanwhile, never turns into a deletion.
     let recheck: LocalCloudHomeScan | null = null;
     try {
       recheck = await awaitBounded({

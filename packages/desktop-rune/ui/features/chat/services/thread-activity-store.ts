@@ -13,8 +13,6 @@ const LOAD_RETRY_BASE_MS = 1_000;
 const LOAD_RETRY_MAX_ATTEMPTS = 5;
 const RETAINED_CONVERSATION_LIMIT = 10;
 
-// The worker sends `agents_changed` when anything about the chat's agents changes; this slower
-// read only catches what changes with time alone (a tool call turning "long").
 const PI_AGENT_POLL_MS = 30_000;
 const piAgentsRunning = new Set<string>();
 
@@ -48,8 +46,6 @@ const subscribeToThreadActivityUpdates = (
           event.type === "tool_execution_end",
       )
     ) {
-      // What the worker says changed the agents, and reports, come in now rather than at the
-      // fallback read's time.
       const reported = events.some((event) => {
         if (event.type === "agents_changed" || event.type === "engine_status") return true;
         if (event.type !== "entry_appended" && event.type !== "message_end") return false;
@@ -65,7 +61,6 @@ export type ThreadActivitySnapshot = {
   records: ThreadActivityRecord[];
   hasLoaded: boolean;
   error: Error | null;
-  /** With an error: whether another attempt is scheduled. */
   retrying?: boolean;
 };
 
@@ -154,7 +149,6 @@ const deepEqualValue = (a: unknown, b: unknown): boolean => {
   return aDefined === bDefined;
 };
 
-/** Lossless record equality: fast-paths hot primitive fields, then checks every own key. */
 const sameActivityRecord = (
   a: ThreadActivityRecord,
   b: ThreadActivityRecord,
@@ -183,10 +177,6 @@ const sameActivityRecord = (
   return deepEqualValue(a, b);
 };
 
-/**
- * Reconciles fresh IPC records against the previous map, preserving exact object references for
- * unchanged records without mutating any cached record.
- */
 const reconcileRecords = (
   prevRecords: readonly ThreadActivityRecord[],
   prevById: ReadonlyMap<string, ThreadActivityRecord>,
@@ -334,8 +324,6 @@ const refreshEntry = (entry: ThreadActivityEntry): Promise<void> => {
   return entry.loading;
 };
 
-// Agent changes and reports advance the fallback read; ordinary chat traffic keeps its existing cadence. Keep
-// the earliest due read so a burst of reports coalesces without ever pushing that read back.
 function scheduleRefresh(entry: ThreadActivityEntry, delay: number, advance = false) {
   const due = performance.now() + delay;
   if (entry.refreshTimer) {
@@ -356,9 +344,6 @@ const handleThreadActivityUpdated = (conversationId: string, reported: boolean) 
     scheduleRefresh(entry, PUSH_REFRESH_DEBOUNCE_MS, false);
     return;
   }
-  // Leading-edge + trailing-edge coalescing for explicit agent changes and reports:
-  // when idle past the coalesce window, fetch immediately so start/finish/progress
-  // lands without a 120 ms artificial wait; bursts within the window still coalesce.
   if (entry.loading) {
     entry.pendingRefetch = true;
     return;

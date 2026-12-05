@@ -33,7 +33,6 @@ type Capture = { at: Point; contributions: Contribution[] };
 const BUILD_TIMEOUT_MS = 260;
 const isMac = process.platform === "darwin";
 
-/** Rune has no DOM under the press: shared builders that look for an element (link, code, image, tab) find none, and elements contribute their own items. */
 const NO_DOM_TARGET = { closest: () => null } as unknown as Element;
 
 const globals = new Map<string, GlobalBuilder>();
@@ -77,7 +76,6 @@ const selectionText = async (): Promise<string> => {
   }
 };
 
-/** Copies the text that was selected when the menu opened: picking an item can clear the engine's selection first. */
 const copySelection = async (text: string) => {
   if (await copyTextToClipboard(text)) return;
   await rune().request("selection.copy").catch(() => undefined);
@@ -140,7 +138,6 @@ async function flush() {
 
 export const hasPendingContextMenu = (): boolean => capture !== null;
 
-/** Adds this element's items to the menu its right-click opens; elements under it may add theirs in the same press. */
 export const addContextMenu = (at: Point, build: MenuBuilder, options?: { claims?: readonly string[] }): void => {
   if (!capture) {
     capture = { at, contributions: [] };
@@ -149,7 +146,6 @@ export const addContextMenu = (at: Point, build: MenuBuilder, options?: { claims
   capture.contributions.push({ build, claims: options?.claims ?? [] });
 };
 
-/** An `onContextMenu` handler: the engine reports the press point, and the native menu opens there. */
 export const contextMenu =
   (build: MenuBuilder, options?: { claims?: readonly string[] }) =>
   (at: Point): void =>

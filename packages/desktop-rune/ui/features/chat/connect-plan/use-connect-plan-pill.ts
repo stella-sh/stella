@@ -60,8 +60,6 @@ const handlePreferencesChanged = () => {
 const ensurePreferencesListener = () => {
   if (localPrefsListenerAttached || typeof window === "undefined") return;
   localPrefsListenerAttached = true;
-  // Keep invalidation live for the window lifetime so preference changes across
-  // onboarding, chat, and other windows never leave the shared cache stale.
   window.addEventListener(PREFERENCES_CHANGED_EVENT, handlePreferencesChanged);
 };
 
@@ -88,7 +86,6 @@ export const seedLocalModelPreferences = (
   preferencesGeneration += 1;
   inflightPreferences = null;
   if (preferences === null && hasLocalPreferences()) {
-    // Keep unknown/null local results retryable rather than freezing stale null.
     applyPreferencesSnapshot(false, null);
     return;
   }
@@ -115,12 +112,10 @@ export const fetchLocalModelPreferences = (
   const readGeneration = force ? ++preferencesGeneration : preferencesGeneration;
   const request = read()
     .then((preferences) => {
-      // Drop stale reads if a newer write or force-refresh superseded this call.
       if (preferencesGeneration !== readGeneration) {
         return preferencesSnapshot.value;
       }
       if (!preferences) {
-        // Leave unknown local results retryable instead of locking in null.
         applyPreferencesSnapshot(false, null);
         return null;
       }
@@ -170,13 +165,10 @@ const getServerPreferencesSnapshot = () => SERVER_PREFERENCES_SNAPSHOT;
 const getLocalOnStellaSnapshot = () => cachedOnStella;
 const getServerOnStellaSnapshot = () => null;
 
-// Prefetch local model preferences once at boot so Onboarding SignInCard and
-// ConnectPlanPill render with the active model immediately without an extra IPC commit.
 if (hasLocalPreferences()) {
   void fetchLocalModelPreferences(false);
 }
 
-/** Shared authoritative local model preferences snapshot across onboarding and chat. */
 export function useLocalModelPreferences(enabled = true): LocalModelPreferencesSnapshot {
   const snapshot = useSyncExternalStore(
     enabled ? subscribePreferences : noopSubscribe,
@@ -192,7 +184,6 @@ export function useLocalModelPreferences(enabled = true): LocalModelPreferencesS
   return snapshot;
 }
 
-/** Whether this computer's assistant runs on Stella's own models (null until known). */
 function useLocalOnStella(enabled: boolean): boolean | null {
   const value = useSyncExternalStore(
     enabled ? subscribeLocalOnStella : noopSubscribe,
@@ -210,13 +201,6 @@ function useLocalOnStella(enabled: boolean): boolean | null {
 
 const noopSubscribe = () => () => undefined;
 
-/**
- * The quiet "You're on Starter AI. Have Claude, ChatGPT, or Gemini? Connect for $0 extra"
- * line over the composer while the chat runs on Stella's own AI (paid Stella plans get the
- * plain "Have Claude, ChatGPT, or Gemini? Connect your plan"). Dismissing it is permanent;
- * connecting a plan hides it on its own.
- */
-/** Whether the assistant runs on Stella's own AI: this computer's choice, or the account's in a browser. */
 export function useOnStellaModel(enabled: boolean): boolean {
   const local = hasLocalPreferences();
   const localOnStella = useLocalOnStella(enabled && local);
@@ -231,7 +215,6 @@ export function useConnectPlanPill(conversationId: string | null) {
   const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !isSelfHostedServer();
   const onStella = useOnStellaModel(offered);
   const choicesShown = useConnectChoicesShown(conversationId);
-  // Signed out (the trial) or on Free, Stella's AI is the starter one; a paid Stella plan keeps the plain line.
   const { isAuthenticated } = useAuthState();
   const billing = useBackendValue("billing.status", offered && onStella && isAuthenticated ? {} : "skip");
   const starter = !isAuthenticated || (billing != null && !isPaidBillingPlan(billing.plan));

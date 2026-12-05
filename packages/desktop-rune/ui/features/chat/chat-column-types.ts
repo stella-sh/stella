@@ -31,7 +31,6 @@ export type ChatColumnConversation = {
   streaming: {
     isStreaming: boolean;
     runtimeStatusText?: string | null;
-    /** What a turn on another computer waits on that only the person can give; it replaces the thinking text. */
     heldStatusText?: string | null;
     activeToolCallId?: string | null;
     activeToolName?: string | null;
@@ -43,7 +42,6 @@ export type ChatColumnConversation = {
     hasToolActivity?: boolean;
     isToolActive?: boolean;
     answerLanded?: boolean;
-    /** The running turn started after the newest reply landed (`TurnRun.afterReply`): that reply doesn't stand in for it. */
     turnAfterReply?: boolean;
     isCompacting?: boolean;
     pendingUserMessageId: string | null;
@@ -55,9 +53,7 @@ export type ChatColumnConversation = {
     isLoadingNewer: boolean;
     isInitialLoading: boolean;
     loadOlder?: () => boolean | void | Promise<boolean>;
-    /** Why the history stops where it does, shown at its top. */
     notice?: string | null;
-    /** The chat is back at its latest message: drop what was read back past the usual window. */
     releaseOlder?: () => void;
   };
 };
@@ -74,21 +70,16 @@ export type ChatColumnComposer = {
   setChatContext: Dispatch<SetStateAction<ChatContext | null>>;
   selectedText: string | null;
   setSelectedText: Dispatch<SetStateAction<string | null>>;
-  /** Whether a send goes through with text in the draft, and with none (an attachment or context
-   * alone). The composer, which follows the draft, picks one, so typing doesn't re-render the
-   * column's owner. */
   submittable: ComposerSubmittable;
   focusRequestId?: number;
   requestFocus?: () => void;
   onSend: () => void;
-  /** Send pressed on a dictation: takes the draft as a sent voice bubble (null: send once transcribed). */
   onSendVoice?: (spoken: SpokenEstimate) => VoiceSendTarget | null;
   onStop: () => void;
 };
 
 export type ChatColumnScroll = {
   list: ChatListBinding;
-  /** Where the list stands; read one flag with `useChatScrollFlag`. */
   flags: ChatScrollFlagStore;
   noteManualScroll: () => void;
   getIsFollowing: () => boolean;

@@ -39,7 +39,6 @@ export const createPrivateConversation = async () => {
   });
   return id;
 };
-/** Another computer's chat, by its id alone: the device link may not have listed its computers yet. */
 const isRemoteConversation = (id: string | null | undefined): boolean => parseRemoteConversationId(id) !== null;
 
 export const selectPrivateConversation = async (requested: string | null) => {
@@ -51,7 +50,6 @@ export const selectPrivateConversation = async (requested: string | null) => {
       ? cached
       : null;
   if (!id) return createPrivateConversation();
-  // Another computer's chat stays its own: opening one leaves this device's chat as it is.
   if (isRemoteConversation(id)) return id;
   await window.desktop!.localChat.setActiveConversationId({
     conversationId: id,
@@ -99,22 +97,15 @@ export const clearLocalChatSync = () => {
   window.dispatchEvent(new Event(EVENT));
 };
 
-/**
- * Where signing in took the signed-out chat (`SignedOutLocalSync`): its `local_` id, then the one
- * account chat it moved into once that move is done. A message held in the signed-out chat goes
- * only there (`retryHeld` in `useFullShellChat`); with no finished move it stays the draft.
- */
 let signedOutMove: { from: string; to: string | null } | null = null;
 export const noteSignedOutMoveFrom = (from: string) => {
   signedOutMove = { from, to: null };
 };
-/** The move from the signed-out chat finished into `to`: the first account chat it settles in, kept after. */
 export const noteSignedOutMoveTo = (to: string) => {
   if (signedOutMove && signedOutMove.to === null && !isPrivateConversationId(to)) signedOutMove = { ...signedOutMove, to };
 };
 export const signedOutMoveTarget = (from: string): string | null =>
   signedOutMove?.from === from ? signedOutMove.to : null;
 const localChatSyncPending = () => pendingLocalChatSync() !== null;
-/** Whether the chat kept here while signed out is still being copied into the account's chat. */
 export const useLocalChatSyncPending = () =>
   useSyncExternalStore(subscribe, localChatSyncPending, () => false);

@@ -17,10 +17,6 @@ export const connectPlanOfferEnabled = (): boolean => CONNECT_PLAN_OFFER_ENABLED
 
 export const connectPlanChatGptOnly = (): boolean => isWebsiteHost();
 
-/**
- * `onOtherAccount`: the free usage ran out because another account already
- * used this computer's (Free's allowance is one per computer), which the copy says.
- */
 export const connectPlanCopy = (
   reason: ConnectPlanReason,
   options?: { onOtherAccount?: boolean },
@@ -44,7 +40,6 @@ export const connectPlanCopy = (
       description: translateNow(`${K}.chooseBodyNoResend`),
     };
   }
-  // The plans and the "connect a plan you already have" row below say the rest.
   return {
     title: translateNow(`${K}.outTitle`),
     description: chatGptOnly ? translateNow(`${K}.outBodyChatGpt`) : "",

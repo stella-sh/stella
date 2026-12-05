@@ -8,7 +8,6 @@ export const STELLA_FILE_SCHEME = "stella-file:";
 const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*<?((?:https?|data):[^)\s>]+)/gi;
 const EMPTY_IMAGE_SOURCES: Record<string, string> = {};
 
-/** Each `![alt](src)` whose src the host fetches for the engine (http(s) and data URLs), mapped to itself. */
 export const fetchedImageSources = (markdown: string): Record<string, string> => {
   if (!markdown.includes("![")) return EMPTY_IMAGE_SOURCES;
   let out: Record<string, string> | null = null;
@@ -46,21 +45,15 @@ const retiredAppLabel = (rawLabel: string, url: string): string => {
   }
 };
 
-/** A Stella file link's path, from the href `prepareChatMarkdown` wrote. */
 export const stellaFilePath = (href: string): string | null => (href.startsWith(STELLA_FILE_SCHEME) ? decodeURIComponent(href.slice(STELLA_FILE_SCHEME.length)) : null);
 
 
 const cache = new Map<string, string>();
 const CACHE_LIMIT = 400;
 
-/**
- * Fast-path gates: a message without any link syntax, thematic break, or hidden-image syntax
- * skips scanning entirely.
- */
 const MAY_LINK = /\]\s*[([]|\[[^\]\n]+\]:|<[A-Za-z][A-Za-z0-9+.-]{1,31}:/;
 const MAY_HR = /^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/m;
 const FENCE_OPEN = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/;
-/** A fence inside a list item sits at the item's content indent, which can be any depth. */
 const FENCE_OPEN_IN_LIST = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 const LIST_ITEM = /^[ ]{0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
 const NESTED_LIST_ITEM = /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
@@ -70,7 +63,6 @@ const LINK_DEF = /^[ ]{0,3}\[([^\]]+)\]:[ \t]*(?:<([^>\n]+)>|([^\s]+))/;
 
 const normalizeRef = (ref: string) => ref.trim().replace(/\s+/g, " ").toLowerCase();
 
-/** Parses `(...)` starting at `open` (`(`). Returns `{ url, end }` (end is exclusive of `)`) or null. */
 function parseInlineDest(text: string, open: number): { url: string; end: number } | null {
   let i = open + 1;
   while (i < text.length && (text[i] === " " || text[i] === "\t" || text[i] === "\n" || text[i] === "\r")) i++;
@@ -105,7 +97,6 @@ function parseInlineDest(text: string, open: number): { url: string; end: number
     }
     url = text.slice(start, i);
   }
-  // Skip optional whitespace and optional title ("...", '...', (...)) before closing `)`.
   while (i < text.length && (text[i] === " " || text[i] === "\t" || text[i] === "\n" || text[i] === "\r")) i++;
   if (i < text.length && (text[i] === '"' || text[i] === "'" || text[i] === "(")) {
     const closeChar = text[i] === "(" ? ")" : text[i]!;
@@ -122,7 +113,6 @@ function parseInlineDest(text: string, open: number): { url: string; end: number
   return { url, end: i + 1 };
 }
 
-/** Finds the matching `]` for `[` at `open`, respecting inline code spans and backslash escapes. */
 function findCloseBracket(text: string, open: number, limit: number): number {
   let depth = 1;
   let i = open + 1;
@@ -153,16 +143,6 @@ function findCloseBracket(text: string, open: number, limit: number): number {
   return -1;
 }
 
-/**
- * The chat's Markdown pass (file links, hidden files, hidden rules) applied to the source itself,
- * so the engine's Markdown draws the result: file links become `stella-file:` links with their
- * display labels, links to retired cloud apps keep only their words, hidden file images and
- * (optionally) horizontal rules drop out.
- *
- * Uses a single linear CommonMark-aware scanner (respecting fenced code blocks, indented code
- * blocks, inline code spans, reference definitions, and setext headings) instead of JS micromark:
- * ~100x faster on chat launch and keeps micromark/mdast out of the desktop UI boot bundle.
- */
 export function prepareChatMarkdown(text: string, options: { hideHorizontalRules?: boolean; hiddenFilePaths?: readonly string[] } = {}): string {
   const hidden = options.hiddenFilePaths ?? [];
   const checkHr = Boolean(options.hideHorizontalRules) && MAY_HR.test(text);
@@ -177,16 +157,12 @@ export function prepareChatMarkdown(text: string, options: { hideHorizontalRules
   const hiddenSet = checkImages ? new Set(hidden) : null;
   const edits: Edit[] = [];
 
-  // Pass 1: split into lines with offsets, identify fenced/indented code blocks, thematic breaks,
-  // and reference link definitions `[ref]: url`.
   const defs = new Map<string, string>();
   const scanRanges: Array<[number, number]> = [];
   let fenceChar = "";
   let fenceLen = 0;
   let fenceInList = false;
   let prevNonBlankParagraph = false;
-  // Inside a list, indented lines are the items' content (nested items, continuation paragraphs),
-  // not indented code. A list runs until an unindented line that isn't an item follows a blank.
   let inList = false;
   let prevBlank = false;
   let prevListItem = false;
@@ -235,7 +211,6 @@ export function prepareChatMarkdown(text: string, options: { hideHorizontalRules
     if (listItem) inList = true;
     else if (afterBlank && !/^[ \t]/.test(line)) inList = false;
 
-    // 4-space / tab indented code block (only when not continuing a paragraph or inside a list).
     if (!inList && !prevNonBlankParagraph && (/^ {4}/.test(line) || /^\t/.test(line))) {
       flushRange(pos);
       pos = nextPos;
@@ -253,8 +228,6 @@ export function prepareChatMarkdown(text: string, options: { hideHorizontalRules
       continue;
     }
 
-    // Thematic break (not a setext heading underline right after a paragraph line; an unindented
-    // one right after a list item's first line ends the list instead).
     const setext = prevNonBlankParagraph && SETEXT_DASH.test(line) && !(afterListItem && !/^[ \t]/.test(line));
     if (rule && !setext) {
       if (checkHr) {
@@ -278,16 +251,13 @@ export function prepareChatMarkdown(text: string, options: { hideHorizontalRules
     }
 
     if (blockStart < 0) blockStart = pos;
-    // Headings and blockquotes don't take setext underlines, paragraphs do.
     prevNonBlankParagraph = !/^[ ]{0,3}(?:#{1,6}(?:[ \t]|$)|>)/.test(line);
     pos = nextPos;
   }
   flushRange(len);
 
-  // Pass 2: scan non-code ranges for inline links, reference links, images, and autolinks.
   if (checkLinks || checkImages) {
     const rewriteLink = (start: number, end: number, rawLabel: string, url: string) => {
-      // Cloud apps are retired: an old reply's link to one keeps its words, without the link.
       if (/^stella:\/\/app\//iu.test(url)) {
         edits.push({ start, end, text: plainText(retiredAppLabel(rawLabel, url)) });
         return;
@@ -324,7 +294,6 @@ export function prepareChatMarkdown(text: string, options: { hideHorizontalRules
           i += ticks;
           continue;
         }
-        // Autolink `<scheme:target>`
         if (ch === "<" && checkLinks) {
           const close = text.indexOf(">", i + 1);
           if (close > i + 1 && close < rEnd) {
@@ -336,7 +305,6 @@ export function prepareChatMarkdown(text: string, options: { hideHorizontalRules
             }
           }
         }
-        // Image `![alt](url)` or Link `[label](url)` / `[label][ref]`
         const isImg = ch === "!" && i + 1 < rEnd && text[i + 1] === "[";
         if (isImg || ch === "[") {
           const openBracket = isImg ? i + 1 : i;

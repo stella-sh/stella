@@ -1,4 +1,3 @@
-// The @-mention engine menu's options, matching and ranking. The menu itself is ui/chat/ComposerModelMentionMenu.tsx.
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 export type ComposerModelMentionTrigger = {

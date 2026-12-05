@@ -40,7 +40,6 @@ type DictationRecordingBarProps = {
 
 const SEND_ARROW_ICON = withStroke(Icons.stella.ArrowUp, 2.5);
 
-/** desktop-ui's `DictationRecordingBar`: the live waveform, the timer, and cancel / transcribe / send. */
 export const DictationRecordingBar = memo(function DictationRecordingBar({ readLevel, elapsedMs, onCancel, onConfirm, showControls = true, onSend }: DictationRecordingBarProps) {
   const t = useT();
   const look = useDictationLook();
@@ -70,8 +69,6 @@ export const DictationCancelButton = memo(function DictationCancelButton({ onCli
   return <IconButton variant="subtle" size="lg" icon={Icons.stella.X} title={t("features.dictation.cancel")} label={t("features.dictation.cancel")} onPress={onClick} />;
 });
 
-// All bars are three points wide and at least that tall. Two semicircles and
-// two straight sides describe the same capsule (a circle on silent samples).
 const barPath = (x: number, height: number): string => {
   const w = DICTATION_WAVEFORM_BAR_WIDTH;
   const r = w / 2;
@@ -103,8 +100,6 @@ const DictationWaveform = memo(function DictationWaveform({ readLevel, color }: 
         const bar = dictationWaveformBarLook(dictationWaveformLevel(wave, age) ?? 0, offset, width, maxHeight);
         if (bar.height <= 0 || bar.opacity <= 0) continue;
         const d = barPath(x, bar.height);
-        // Unfaded bars share a fill and never overlap; one compound path draws
-        // them without a separate shape for each bar on every display frame.
         if (bar.opacity === 1) solid += d;
         else next.push({ d, fill: color, opacity: bar.opacity });
       }

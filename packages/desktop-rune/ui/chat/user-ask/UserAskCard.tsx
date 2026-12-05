@@ -22,7 +22,6 @@ export const useUserAskLook = () => {
   }));
 };
 
-/** `.user-ask`: the card centred over the composer at min(50rem, 100% − 96px), in legible glass so the chat behind never reads through. */
 export function UserAskFrame({ label, gap = 12, onLayoutNarrow, keys, onKey, children }: { label?: string; gap?: number; onLayoutNarrow?: (narrow: boolean) => void; keys?: string[]; onKey?: (k: { key: string; chord: string }) => void; children: ReactNode }) {
   const t = useTokens();
   const surface = floatingCard(t);
@@ -230,7 +229,6 @@ function UserAskFieldRow({ field, value, busy, relayed, onValueChange, onSubmit 
   );
 }
 
-/** `.user-ask__other-input` in its `.user-ask__note` row, or as the deck's "something else" field. */
 export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
   const tokens = useTokens();
   return (

@@ -1,11 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * Where a chat list stands, as its scroll management tracks it. These flip while the user scrolls
- * (every gesture starts and settles `isUserScrolling`), so they live in a store of their own rather
- * than in React state: the chat runtime that owns the list stays put, and only the parts that read
- * a flag (the jump button, the reply peek, the list's follow) render when it changes.
- */
 export type ChatScrollFlags = {
   isAtBottom: boolean;
   isNearBottom: boolean;
@@ -20,7 +14,6 @@ export type ChatScrollFlagStore = {
 };
 
 export type WritableChatScrollFlagStore = ChatScrollFlagStore & {
-  /** Merges `patch`; listeners hear only a real change. */
   set: (patch: Partial<ChatScrollFlags>) => void;
 };
 
@@ -56,7 +49,6 @@ export function createChatScrollFlags(): WritableChatScrollFlagStore {
   };
 }
 
-/** One flag of a chat list; the caller renders only when that flag changes. Without a store, `fallback`. */
 export function useChatScrollFlag<K extends keyof ChatScrollFlags>(
   store: ChatScrollFlagStore | null | undefined,
   key: K,

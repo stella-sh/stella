@@ -20,7 +20,6 @@ export const requestDictationKey = (): boolean => {
   return true;
 };
 
-/** desktop-ui's `DictationKeyDialog`: asks for an OpenRouter key when dictation has no route, or points at the system's dictation setting. */
 export function DictationKeyDialog() {
   const t = useT();
   const tokens = useTokens();

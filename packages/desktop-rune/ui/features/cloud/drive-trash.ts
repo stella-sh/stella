@@ -6,19 +6,11 @@ import { showInViewer } from "@/features/workspace-display/open-payload";
 import { showToast } from "@/kit";
 import { forgetDrivePathKinds } from "./drive-folder";
 
-/**
- * Deleting from the account's Drive (or this computer's own, signed out): everything goes to Recently
- * deleted, where it stays restorable for 30 days and no longer counts toward storage. Each delete
- * says what went, with Undo.
- */
-
 export const DRIVE_TRASH_TAB_ID = "drive-trash";
-/** Long enough to read the toast and reach Undo. */
 const UNDO_TOAST_MS = 8_000;
 
 const listeners = new Set<() => void>();
 
-/** Runs `listener` after this window deleted or restored Drive files (a folder listing rereads). */
 export const onDriveTrashChange = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => {
@@ -34,13 +26,11 @@ const changed = (): void => {
 const errorText = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
-/** A Drive path as the store takes it; a folder keeps one trailing `/`, so it's never taken for a file of its name. */
 const drivePathOf = (path: string): string => {
   const clean = path.trim().replace(/^\/+/, "");
   return clean.endsWith("/") ? `${clean.replace(/\/+$/, "")}/` : clean;
 };
 
-/** Open viewer tabs of what went (a file, or anything under a deleted folder) close: their file is gone. */
 const closeTabsOf = (entries: readonly DriveTrashEntry[]): void => {
   for (const tab of displayTabs.getSnapshot().tabs) {
     const path = tab.payload?.cloudDriveOwner ? null : tab.payload?.cloudDrivePath;
@@ -53,7 +43,6 @@ const closeTabsOf = (entries: readonly DriveTrashEntry[]): void => {
 const whatWent = (entries: readonly DriveTrashEntry[]): string =>
   entries.length === 1 ? `“${entries[0]!.name}”` : `${entries.length} items`;
 
-/** Moves files or folders (their Drive paths) to Recently deleted, with an Undo toast. True when something went. */
 export const deleteFromDrive = async (paths: readonly string[]): Promise<boolean> => {
   try {
     const { entries } = await backendClient.call("drive.moveToTrash", { paths: paths.map(drivePathOf), exact: true });
@@ -75,7 +64,6 @@ export const deleteFromDrive = async (paths: readonly string[]): Promise<boolean
   }
 };
 
-/** Puts Recently deleted entries back, saying where they went. */
 export const restoreToDrive = async (ids: readonly string[]): Promise<boolean> => {
   try {
     const { restored, failed } = await backendClient.call("drive.restore", { ids: [...ids] });
@@ -95,7 +83,6 @@ export const restoreToDrive = async (ids: readonly string[]): Promise<boolean> =
   }
 };
 
-/** Removes Recently deleted entries for good (all of them with `"all"`). */
 export const deleteFromDriveForever = async (which: readonly string[] | "all"): Promise<boolean> => {
   try {
     await backendClient.call("drive.deleteForever", which === "all" ? { all: true } : { ids: [...which] });
@@ -107,7 +94,6 @@ export const deleteFromDriveForever = async (which: readonly string[] | "all"): 
   }
 };
 
-/** Opens Recently deleted in the viewer. */
 export const openDriveTrashTab = async (): Promise<void> => {
   const { DriveTrashTabContent } = await import("@/shell/display/DriveTrashTabContent");
   displayTabs.openTab(

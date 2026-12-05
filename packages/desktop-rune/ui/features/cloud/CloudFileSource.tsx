@@ -40,9 +40,7 @@ type CachedLink = {
   resolved: DriveFileUrl | null;
 };
 
-// @reloadable signed links and downloads; a newer copy asks again
 const links = new Map<string, CachedLink>();
-// @reloadable see above
 const reads = new Map<string, { value: Promise<DriveRead>; bytes: number }>();
 
 subscribeBackendAccount(() => {
@@ -50,10 +48,6 @@ subscribeBackendAccount(() => {
   reads.clear();
 });
 
-/**
- * Whose Drive a file is in: this device's backend's, or, for a file a paired computer's chat links
- * to (`owner`: that chat), that computer's own.
- */
 export type DriveOwner = string | null | undefined;
 
 export class PeerDriveUnavailableError extends Error {
@@ -63,22 +57,15 @@ export class PeerDriveUnavailableError extends Error {
   }
 }
 
-/**
- * The store a Drive file is read from: the account's, or for a paired computer's file only that
- * computer's own. While that computer can't be reached the read fails, never falling back to the
- * account Drive, which may hold a different file at the same path.
- */
 const driveBackend = (owner: DriveOwner) => {
   if (!owner) return backendClient;
   const peer = remoteConversations()?.drive?.(owner);
   if (!peer) throw new PeerDriveUnavailableError();
   return peer;
 };
-// Every cached link and read is keyed by whose Drive it is and the file's full path.
 const linkKey = (path: string, owner: DriveOwner) => (owner ? `peer\0${owner}\0${path}` : `account\0${path}`);
 
 const isLinkFresh = (path: string, entry: CachedLink, link: DriveFileUrl, owner?: DriveOwner): boolean => {
-  // Another computer's Drive versions aren't watched here: its links hold until they expire.
   if (owner) return link.expiresAt - LINK_MARGIN_MS > serverNow();
   const known = driveFileVersions.version(path);
   return (
@@ -197,7 +184,6 @@ export const prefetchDriveFile = (
 const initialDriveTag = (path: string, owner: DriveOwner): string | null =>
   (owner ? undefined : driveFileVersions.version(path)) ?? peekDriveFileLink(path, owner)?.version ?? null;
 
-/** Counts paired computers coming and going, so a paired computer's file is asked for again once it's back. */
 const usePeerDriveGeneration = (owner: DriveOwner): number => {
   const [generation, setGeneration] = useState(0);
   useEffect(() => {
@@ -242,7 +228,6 @@ export function CloudFileSource({ path, owner, children }: { path: string; owner
       live = false;
     };
   }, [current.tag, id, owner, path]);
-  // A paired computer's file that couldn't be reached is asked for again when computers change.
   useEffect(() => {
     if (owner && peerGeneration > 0) setBase((value) => (value.tag?.startsWith("mount:") ? { path: value.path, tag: null } : value));
   }, [owner, peerGeneration]);

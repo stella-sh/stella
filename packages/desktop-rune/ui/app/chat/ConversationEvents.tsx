@@ -30,7 +30,6 @@ type Props = {
   contentContainerStyle?: LegendContentStyle;
   estimatedItemSize?: number;
   extraTail?: React.ReactNode;
-  /** Why the history stops where it does, shown at its top. */
   historyNotice?: string | null;
   alignItemsAtEnd?: boolean;
 };
@@ -63,10 +62,6 @@ function useMessageArrivals(
       seededConversationRef.current = conversationId;
       if (tailAssistantId) recordPresentMessage(tailAssistantId);
     } else if (tailAssistantId) {
-      // Scrolling up past the retained window trims newer rows off the bottom (hasNewerMessages
-      // becomes true and/or the newly exposed tail was already present earlier in the window),
-      // and jumping back from an older window (prevHasNewer) lands on existing history rather than
-      // a live arrival. Never gate on wall-clock timestamps.
       const isHistoricalExposure =
         hasNewerMessages ||
         prevHasNewer ||

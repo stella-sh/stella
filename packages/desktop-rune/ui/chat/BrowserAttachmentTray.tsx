@@ -10,7 +10,6 @@ import { radius, fixed } from "@/theme";
 
 const PLAY_FILL = fixed.shade(0.45);
 
-/** Round play mark over a video's poster frame. */
 function PlayBadge() {
   return (
     <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center inert>
@@ -41,11 +40,6 @@ function UploadTile({ upload }: { upload: BrowserAttachmentUpload }) {
   );
 }
 
-/**
- * Files picked on the web and phone builds, uploading to the Drive before the message is sent: the
- * same tiles as the desktop composer's attachments, so a photo is just its rounded thumbnail with
- * the × in its corner (no name, no size) and any other file a tile with its icon and name.
- */
 export const BrowserAttachmentTray = memo(function BrowserAttachmentTray() {
   const uploads = useBrowserAttachmentUploads().filter((upload) => upload.sentWith === null);
   if (!platformCapabilities.browserUploads || uploads.length === 0) return null;

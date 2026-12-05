@@ -10,16 +10,10 @@ const HELD_SEND_NOTICE_ID = "held-send";
 type HeldSend = {
   conversationId: string | null;
   retry: () => Promise<boolean>;
-  /**
-   * What the composer held when it was sent. The hold lasts only while the composer still holds it:
-   * changing or emptying the draft lets it go (`heldSendDraftChanged`), as closing its notice does.
-   */
   draft?: string;
-  /** What it sends, as plain data: staged for a sign-in that leaves the page (`stageHeldSendForRedirect`). */
   message?: StagedSend["message"];
 };
 
-/** A held send that waits through a sign-in which leaves the page (Google on the web): one use, in this tab only, briefly. */
 type StagedSend = {
   v: 1;
   at: number;
@@ -29,7 +23,6 @@ const STAGED_KEY = "stella.heldSend.staged";
 const STAGED_TTL_MS = 15 * 60_000;
 
 let held: HeldSend | null = null;
-/** Bumped when the person lets a held message go, so a retry already under way doesn't bring it back. */
 let generation = 0;
 let retrying = false;
 let quietMisses = false;
@@ -69,7 +62,6 @@ const dropStagedSend = (): void => {
   }
 };
 
-/** The person let the held message go (closed its notice, changed or cleared the draft): it never sends. */
 export const cancelHeldSend = (): void => {
   held = null;
   generation += 1;
@@ -77,19 +69,12 @@ export const cancelHeldSend = (): void => {
   dismissComposerNotice(HELD_SEND_NOTICE_ID);
 };
 
-/** Whether `text` (the composer now) is no longer the held message's draft, in `conversationId`. */
 export const heldSendDraftChanged = (conversationId: string | null, text: string): boolean => {
-  // While a retry is out, `held` is empty: the composer clearing for it (or getting it back) is not an edit.
   if (!held || held.draft === undefined) return false;
   if (held.conversationId !== null && held.conversationId !== conversationId) return false;
   return text.trim() !== held.draft.trim();
 };
 
-/**
- * Keeps the held message for a sign-in that leaves the page and comes back (Google on the web), in
- * this tab's session storage: one use, for a short while, and only what it sends (no draft, no
- * attachments). The page that comes back takes it with `takeStagedSend`.
- */
 export const stageHeldSendForRedirect = (): void => {
   if (!held?.message) return;
   const staged: StagedSend = { v: 1, at: Date.now(), message: held.message };
@@ -100,7 +85,6 @@ export const stageHeldSendForRedirect = (): void => {
   }
 };
 
-/** The message staged before a sign-in left the page, taken (it is gone after this), or null when none or too old. */
 export const takeStagedSend = (): StagedSend["message"] | null => {
   const store = sessionStore();
   let raw: string | null = null;
@@ -134,7 +118,6 @@ export const takeStagedSend = (): StagedSend["message"] | null => {
 
 export const isRetryingHeldSend = (): boolean => quietMisses;
 
-/** Whether a message is held (or out on a retry that may hand it back). */
 export const hasHeldSend = (): boolean => held !== null || retrying;
 
 export const retryHeldSend = async ({ attempts = 1, spacingMs = 1500 } = {}): Promise<void> => {
@@ -176,13 +159,10 @@ export const presentHeldSendNotice = (conversationId: string | null, { signedOut
     id: HELD_SEND_NOTICE_ID,
     conversationId,
     kind: "sign-in",
-    // Closing it is the person saying not to send it.
     onClose: cancelHeldSend,
-    // The desktop's trial ran out ("keep going"); the web chat's first message is where it starts.
     title: translateNow(signedOutWebsite ? "chat.signedOutWeb.lead" : "chat.heldSend.title"),
     description: translateNow("chat.heldSend.description"),
     action: { label: translateNow("chat.heldSend.signIn"), onClick: openSignInDialog },
-    // Signed out on the web, signing in is the one way on: a plan connects to an account.
     ...(signedOutWebsite
       ? {}
       : {

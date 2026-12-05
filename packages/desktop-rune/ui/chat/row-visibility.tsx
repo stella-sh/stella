@@ -1,6 +1,3 @@
-// Tracks which `<list>` row indices are currently inside the chat scroll viewport (from Rune's
-// `onVisibleRows`). Only rows that opt in via `useChatRowVisible()` (e.g. live animated Stella
-// View cards) subscribe, so scrolling never re-renders ordinary message rows.
 import { createContext, useContext, useSyncExternalStore } from "react";
 
 export type RowVisibilityStore = {
@@ -72,15 +69,12 @@ const DEFAULT_COLUMN_WIDTH_STORE: ColumnWidthStore = {
 
 export const ChatRowVisibilityContext = createContext<RowVisibilityStore | null>(null);
 export const ChatRowIndexContext = createContext<number | null>(null);
-/** Whether a row is the conversation's newest message, for a look that frames that one its own way. */
 export const ChatRowLastContext = createContext(false);
-/** Shared store holding the timeline's latest measured content column width (pt), reactive on resize. */
 export const ChatColumnWidthContext = createContext<ColumnWidthStore>(DEFAULT_COLUMN_WIDTH_STORE);
 
 const NOOP_SUBSCRIBE = () => () => {};
 const ALWAYS_TRUE = () => true;
 
-/** Whether the enclosing chat timeline row is inside (or within 1 row of) the scroll viewport. */
 export function useChatRowVisible(): boolean {
   const store = useContext(ChatRowVisibilityContext);
   const index = useContext(ChatRowIndexContext);

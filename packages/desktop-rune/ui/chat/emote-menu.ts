@@ -20,7 +20,6 @@ export const reportEmote = async (emote: Emote): Promise<void> => {
   }
 };
 
-/** "Report emote" for the emotes a message draws: one item, or a submenu naming each when there are several. */
 export const emoteReportSection = (emotes: readonly Emote[]): MenuSection | null => {
   if (emotes.length === 0) return null;
   const label = t("app.chat.emotes.report");
@@ -28,7 +27,6 @@ export const emoteReportSection = (emotes: readonly Emote[]): MenuSection | null
   return [{ label, items: emotes.map((emote) => ({ label: emote.name, run: () => reportEmote(emote) })) }];
 };
 
-/** `build`'s menu with "Report emote" after it, for the emotes `text` draws. */
 export const withEmoteReports = (build: () => MenuSection[], text: string, lookup: EmoteLookup): (() => MenuSection[]) => {
   const section = emoteReportSection(emotesInText(text, lookup));
   return section ? () => [...build(), section] : build;

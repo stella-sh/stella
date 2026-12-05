@@ -9,7 +9,6 @@ import { useState } from "react";
 import { ComputerMemoryDialog } from "./ComputerMemoryDialog";
 import { floatingCard } from "./surfaces";
 
-/** Above the composer of another computer's chat: whose chat this is, and that it waits while that computer is away. */
 export function ComputerLinkNotice({ conversationId }: { conversationId: string | null }) {
   const t = useT();
   const tokens = useTokens();
@@ -34,7 +33,6 @@ export function ComputerLinkNotice({ conversationId }: { conversationId: string 
           ? t("devices.chat.offline", { name: computer.name })
           : t("devices.chat.connecting", { name: computer.name })
       : t("devices.computerChat", { name: computer.name });
-  // Legible glass, so the chat scrolling behind never reads through.
   const glass = floatingCard(tokens);
   const actions: NoticeAction[] = [];
   if (!away && conversationId) actions.push({ id: "computer-link-memory", label: t("settings.memory.title"), onPress: () => setMemoryOpen(true) });

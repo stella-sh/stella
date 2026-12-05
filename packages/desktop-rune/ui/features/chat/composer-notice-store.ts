@@ -23,7 +23,6 @@ export type ComposerNotice = ComposerNoticeBase & {
   secondaryAction?: ComposerNoticeAction;
   claudeSignIn?: { email?: string; place?: "cloud"; continues?: boolean; dismissKey?: string };
   connectPlan?: ConnectPlanNoticeState;
-  /** The person closed it (its close button): what it was holding for them is let go. Not called when an action or the app dismisses it. */
   onClose?: () => void;
 };
 

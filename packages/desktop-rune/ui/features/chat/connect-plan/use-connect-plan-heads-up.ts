@@ -50,7 +50,6 @@ export function useConnectPlanHeadsUp(conversationId: string | null): void {
         },
       ],
     });
-    // A heads-up stays in the bell's history once raised (nothing there is dismissed), so it is raised once.
     uiState.setItem(key, "1");
   }, [conversationId, near, userId]);
 }

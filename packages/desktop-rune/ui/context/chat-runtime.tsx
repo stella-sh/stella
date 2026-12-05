@@ -23,11 +23,6 @@ export function ChatRuntimeProvider({
     isOnChatRoute,
   });
 
-  // A `stella://ask` request from stella.sh's Ask Stella chat, whether it started Stella or came while
-  // it runs: taken only once the open chat is confirmed and its own draft restored, so the request
-  // lands in the right draft and isn't overwritten. It goes through the compose-text path, which
-  // opens the chat and focuses the composer. It is never sent by itself, and a draft already there
-  // stays below it rather than being replaced.
   const composer = runtime.composer;
   const askReady = Boolean(activeConversationId) && !cloudSelectionUnconfirmed;
   const askReadyRef = useRef(askReady);

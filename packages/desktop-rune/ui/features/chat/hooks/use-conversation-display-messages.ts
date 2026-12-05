@@ -146,7 +146,6 @@ export const useConversationDisplayMessages = ({
         ? placeInConversation(persistedMessages, overlays)
         : persistedMessages,
     );
-    // Read with the rows: a place is kept as its message's bubble first shows (`sentPlaces`).
     const places = sentPlaces.of(conversationId);
     return keepRepliesBelowQueuedMessages(
       places ? placed.map((message) => withSentPlace(message, places)) : placed,

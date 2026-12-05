@@ -138,7 +138,6 @@ const completions = new WeakMap<
   { state: BackgroundTaskCardState; section: AgentCompletionSection | undefined }
 >();
 
-/** The completion section of a terminal event, the same object while its card's identity and title stay the same. */
 const completionFor = (
   event: EventRecord,
   state: BackgroundTaskCardState,

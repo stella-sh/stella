@@ -6,7 +6,6 @@ import {
 import { sendStateInFlight } from "@stella/contracts/send-state";
 import { remotePendingPrompts } from "./conversation-outbox";
 
-/** The computer holding this chat can't be reached right now; false for any chat kept elsewhere. */
 export const useRemoteAway = (conversationId: string | null | undefined): boolean =>
   useSyncExternalStore(
     subscribeRemoteConversations,
@@ -14,7 +13,6 @@ export const useRemoteAway = (conversationId: string | null | undefined): boolea
     () => false,
   );
 
-/** A message to this chat is waiting for its computer to come back. */
 export const useHeldRemoteSend = (conversationId: string | null | undefined): boolean => {
   const away = useRemoteAway(conversationId);
   const pending = useSyncExternalStore(

@@ -8,10 +8,6 @@ import { useOnStellaModel } from "./use-connect-plan-pill";
 
 const MAX_TIMER_MS = 60 * 60 * 1000;
 
-/**
- * Plain line shown near the composer while a paid plan is past the near-limit
- * threshold and new chats start on the lighter model until the limit resets.
- */
 export function useLighterModelNotice(): string | null {
   const t = useT();
   const locale = useLocale();

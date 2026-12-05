@@ -5,17 +5,10 @@ import { APP_TRACKING, derive, fontSize, mixOklch, useTokens } from "../theme";
 
 export type AssistantReplyPeekProps = { text: string; onJumpToBottom: () => void; onDismiss: () => void };
 
-/** Height of the peek pill; its ends are fully round, like the composer pill under it. */
 const PEEK_H = 40;
 const DISMISS_SIZE = 28;
 const DISMISS_ICON = withStroke(Icons.stella.X, 2);
 
-/**
- * The reply that arrived while the chat is scrolled up, floating just above the composer: a Liquid
- * Glass pill in the composer's own material (dark glass stays dark-tinted over bright content; an
- * opaque pill of the same tint under Reduce Transparency). Pressing the text jumps to the reply;
- * the round × at the end dismisses it.
- */
 export function AssistantReplyPeek({ text, onJumpToBottom, onDismiss }: AssistantReplyPeekProps) {
   const t = useT();
   const tokens = useTokens();

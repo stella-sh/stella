@@ -25,7 +25,6 @@ const unitText = (locale: string, value: number, unit: "meter" | "kilometer" | "
   }
 };
 
-/** Units from the computer's region; numbers and unit names in the app's language. */
 const formatDistance = (meters: number, locale: string) => {
   if (!Number.isFinite(meters) || meters <= 0) return "";
   if (regionUsesMiles()) {

@@ -15,13 +15,11 @@ const storageKey = (accountScope: string): string =>
 export const isAccountScope = (scope: string | null | undefined): scope is string =>
   Boolean(scope?.startsWith("account:"));
 
-/** The account this computer was last signed in to, as its cache scope. */
 export const lastAccountScope = (): string | null => {
   const value = uiState.getItem(LAST_ACCOUNT_SCOPE_KEY);
   return isAccountScope(value) ? value : null;
 };
 
-/** The owner generation the account's cache was last confirmed under. */
 export const readOwnerGeneration = (accountScope: string): string | null =>
   isAccountScope(accountScope)
     ? uiState.getItem(accountScopedKey(OWNER_GENERATION_PREFIX, accountScope))

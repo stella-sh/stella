@@ -58,18 +58,6 @@ const signInRequiredMatchers = [
 
 const signInRequiredCodePattern = /(?<!engine_)sign_in_required/
 
-/*
- * The one rule for Stella's own plan offers ('billing', 'free-allowance-exhausted'
- * and 'capability-required', the only kinds whose toast offers a Stella plan):
- * each comes only from a mark Stella's own hosted path adds, `[stella/…]` when
- * Stella's own model gateway or backend refused a turn on Stella's own model
- * for Stella's own plan (packages/contracts/stella-usage-limit.ts), and
- * `[capability/…]` for a paid Stella feature (packages/contracts/capabilities.ts).
- * No wording ("usage limit", "quota", "credits"), status (402, 429) or code of a
- * Claude, ChatGPT or Gemini plan, an own API key or a local model can reach them:
- * those name that provider's limit and offer "Choose model".
- */
-
 const capabilityMarkerPattern = /\[capability\/([a-z0-9_]+)\]/
 
 const extractCapability = (normalized: string): Capability | null => {
@@ -96,7 +84,6 @@ const chatGptUsageLimitCodes = [
   'subscription_sharing_workplace_individual_usage_limit_exceeded',
 ] as const
 
-// The account or workspace may not use its ChatGPT plan here.
 const chatGptPlanUnavailableCodes = [
   'subscription_sharing_user_not_eligible',
   'subscription_sharing_route_not_supported',
@@ -116,15 +103,11 @@ export const isChatGptPlanError = (reason: string | null | undefined): boolean =
 export const stripChatGptPlanMark = (message: string): string =>
   message.split(CHATGPT_PLAN_ERROR_MARK).join('').trim()
 
-// Claude's own plan limit when its `[claude-code/usage-limit]` mark was lost on
-// the way (the runtime's words, see claude-code-session-runtime.ts).
 const claudeUsageLimitMatchers = [
   'claude usage limit reached',
   'claude ai usage limit reached',
 ] as const
 
-// Another provider's own limit (an own key's quota or credits, a plan's usage
-// limit): named as the model's limit, with "Choose model".
 const providerUsageLimitMatchers = [
   'usage limit reached',
   'usage_limit_reached',
@@ -157,8 +140,6 @@ const rateLimitMatchers = [
   'too many requests',
 ] as const
 
-// Stella's own gateway ceilings (per account, per network, per plan), as
-// opposed to a model provider's: the copy names Stella, not the model.
 const stellaRateLimitMatchers = [
   'rate_limited',
   'concurrency_limit',
@@ -193,7 +174,6 @@ const claudeCodeUsageLimitMatcher = '[claude-code/usage-limit]'
 const claudeCodeNotInstalledMatcher = '[claude-code/not-installed]'
 const claudeCodeUnusableMatcher = '[claude-code/cli-unusable]'
 export const claudeCodeKeychainUnreachableMatcher = '[claude-code/keychain-unreachable]'
-// The Gemini plan (Google Antigravity), marked where the engine runs.
 const antigravityLoginRequiredMatcher = '[antigravity/login-required]'
 const antigravityUsageLimitMatcher = '[antigravity/usage-limit]'
 
@@ -216,8 +196,6 @@ const serviceUnavailableMatchers = [
   'server_error',
   'server_is_overloaded',
   'service_unavailable_error',
-  // A session capability briefly short of one request's reservation; the
-  // runtime already retried with newer ones.
   'model_unavailable',
   'budget_exhausted',
   'spending budget is exhausted',
@@ -262,7 +240,6 @@ const networkMatchers = [
   'enetunreach',
   'enetdown',
   'ehostunreach',
-  // A failed DNS lookup, in Node's and Bun's codes and the operating systems' words.
   'enotfound',
   'eai_again',
   'eai_fail',
@@ -315,7 +292,6 @@ const includesAny = (
   matchers: readonly string[],
 ): boolean => matchers.some((matcher) => normalized.includes(matcher))
 
-// Stella's own engine mark in front of its error text, e.g. "[claude-code/process-ended] ".
 const ENGINE_MARK = /^\s*\[([a-z-]+)\/([a-z-]+)\]\s*/
 
 const withoutEngineMark = (text: string): string =>
@@ -413,8 +389,6 @@ const friendlyUnknownErrorDetail = (marked: string): string => {
   return `${cleaned.slice(0, 277).trimEnd()}…`
 }
 
-// The plain sentences a failed reply's notice already carries: a model the user chose (and its
-// older wording), or Stella's own model, which never names it.
 const UNAVAILABLE_SENTENCES = [
   'is unavailable right now. try again in a few minutes, or choose another model.',
   'is unavailable right now. try again in a few minutes, or pick another model.',
@@ -426,7 +400,6 @@ export const classifyStellaProviderError = (
 ): StellaProviderErrorClassification => {
   const message = (reason ?? '').trim()
   const normalized = message.toLowerCase()
-  // Read before anything else: only Stella's own hosted path marks a limit.
   const usageLimit = stellaUsageLimitOf(normalized)
   if (usageLimit === 'free_allowance') {
     return { kind: 'free-allowance-exhausted', message }
@@ -434,7 +407,6 @@ export const classifyStellaProviderError = (
   if (usageLimit === 'plan_limit') {
     return { kind: 'billing', message }
   }
-  // Stella's gateway found no provider that would serve its model right now.
   const unavailable =
     modelUnavailableText(message) ??
     (normalized.includes(COULDNT_ANSWER_SENTENCE)
@@ -533,10 +505,6 @@ export const classifyStellaProviderError = (
   if (includesAny(normalized, rateLimitMatchers) || statusCode === 429) {
     return { kind: 'rate-limit', message }
   }
-  // A request that got no answer (a failed DNS lookup, a refused or dropped
-  // connection, a timeout) is named by that, ahead of the loose words below
-  // ("api key", "forbidden", "unknown model", …) its text can also carry. A
-  // 4xx status means a server did answer, so those keep the order below.
   const answeredWithRefusal =
     statusCode !== null && statusCode >= 400 && statusCode < 500 && statusCode !== 408
   if (!answeredWithRefusal) {
@@ -619,10 +587,7 @@ export const isStellaLimitOrAuthClassification = (
   classification: StellaProviderErrorClassification,
 ): boolean => LIMIT_OR_AUTH_KINDS.has(classification.kind)
 
-// Codes worth telling apart in counts, matched as plain text in an error
-// message. Only these tokens ever leave the device, never the message itself.
 const TURN_ERROR_CAUSE_CODES = [
-  // A ChatGPT plan's own codes first: some contain generic ones ('usage_limit').
   'subscription_sharing_workplace_individual_usage_limit_exceeded',
   'subscription_sharing_usage_limit_exceeded',
   'subscription_sharing_user_not_eligible',
@@ -633,8 +598,6 @@ const TURN_ERROR_CAUSE_CODES = [
   'subscription_sharing_user_unavailable',
   'chatpass_v2_scope_not_authorized',
   'chatpass_v2_invalid_authorization_context',
-  // A request that got no answer, ahead of the codes and words its text can
-  // also carry ('api key', 'not configured', …): no answer is the cause.
   'econnreset',
   'econnrefused',
   'econnaborted',
@@ -720,8 +683,6 @@ const TURN_ERROR_CAUSE_CODES = [
 const causeToken = (value: string): string =>
   value.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'none'
 
-// Fixed sentences Stella's providers, pi's model SDK paths and Stella's own
-// start path use for failures that carry no status or error code.
 const TURN_ERROR_SHAPES: readonly (readonly [string, string])[] = [
   ['no api key for provider', 'no_api_key'],
   ['chatgpt sign-in on this computer has ended', 'sign_in_ended'],
@@ -740,7 +701,6 @@ const TURN_ERROR_SHAPES: readonly (readonly [string, string])[] = [
   ["isn't a model stella can run", 'model_not_runnable'],
   ['it was not opened on the', 'wrong_engine'],
   ['no other model to continue with', 'no_fallback_model'],
-  // Stella's own start path (attachments, placement, the runtime).
   ['unable to prepare attachment', 'attachment_prepare_failed'],
   ["stella's runtime is restarting", 'runtime_restarting'],
   ['that chat is on another computer', 'chat_elsewhere'],
@@ -766,7 +726,6 @@ const TURN_ERROR_SHAPES: readonly (readonly [string, string])[] = [
   ['is not an object (evaluating', 'typeerror'],
   ['is not a function', 'typeerror'],
   ['maximum call stack size exceeded', 'rangeerror'],
-  // SQLite's fixed messages, for the chat's own database.
   ['database is locked', 'sqlite_busy'],
   ['database or disk is full', 'sqlite_full'],
   ['database disk image is malformed', 'sqlite_corrupt'],
@@ -775,22 +734,14 @@ const TURN_ERROR_SHAPES: readonly (readonly [string, string])[] = [
   ['attempt to write a readonly database', 'sqlite_readonly'],
 ]
 
-// The operating system's fixed error codes ("EBUSY: resource busy or locked, …"),
-// and SQLite's primary result codes ("SQLITE_BUSY: …"), from these exact lists
-// only: only the code is read, never the text after it. Anything else that
-// merely looks like a code reads as no code.
 const SYSTEM_ERROR_CODE =
   /\b(eacces|eperm|ebusy|enospc|emfile|enfile|eexist|enoent|enotdir|eisdir|erofs|eio|eagain|enotempty|enametoolong|edquot|exdev|eloop|etxtbsy|sqlite_(?:error|internal|perm|abort|busy|locked|nomem|readonly|interrupt|ioerr|corrupt|notfound|full|cantopen|protocol|empty|schema|toobig|constraint|mismatch|misuse|nolfs|auth|format|range|notadb))(?=[:_])/
 
-// Generic stream failures (a Responses stream's error event, an incomplete
-// response): read after the classifier's phrases, which name them better.
 const LATE_SHAPES: readonly (readonly [string, string])[] = [
   ['response incomplete', 'response_incomplete'],
   ['error code', 'stream_error_event'],
 ]
 
-// Every fixed phrase the classifier reads a kind from: the one a message
-// matched names its cause when nothing more specific does.
 const CLASSIFIER_PHRASES: readonly string[] = [
   ...signInRequiredMatchers,
   ...chatGptUsageLimitCodes,
@@ -816,23 +767,10 @@ const CLASSIFIER_PHRASES: readonly string[] = [
 // before the ChatGPT mark ("… (token_expired) [chatgpt/plan]").
 const CHATGPT_STREAM_ERROR_CODE = /\(([a-z][a-z0-9_]{2,60})\)\s*\[chatgpt\/plan\]/
 
-// A JavaScript error's own class name ("TypeError: …").
 const JS_ERROR_CLASS = /\b(type|reference|syntax|range|abort|dom|uri)error\b/
 
-/** Where a failure happened, when the message alone can't say. */
 export type TurnErrorOrigin = 'start'
 
-/**
- * A coarse, text-free cause for a turn error's count: where the message came
- * from, its HTTP status and what it says went wrong, e.g.
- * "mint:429:rate_limited", "relay:402:budget_exhausted",
- * "claude_code:none:process_ended", "chatgpt:none:stream_unterminated".
- * Every failure names one: a known code, the engine's own reason, a fixed
- * sentence, an operating-system or SQLite error code, the classifier's
- * phrase, a JavaScript error class, or else "unknown". The message's own
- * words never leave the computer, not even hashed: they can hold a file or
- * project name.
- */
 export const turnErrorCause = (
   reason: string | null | undefined,
   origin?: TurnErrorOrigin,
@@ -856,10 +794,8 @@ export const turnErrorCause = (
             ? 'gateway'
             : origin ?? (normalized ? 'other' : 'empty')
   const status = statusCodeFromError(normalized)
-  // Only Stella's own marks and fixed phrases name a cause.
   const mark = engineFailureMarkOf(normalized)?.reason
   const known = TURN_ERROR_CAUSE_CODES.find((candidate) => normalized.includes(candidate))
-  // A code outside the allowlist may be arbitrary provider text. Count its shape, not its contents.
   const chatGptCode =
     source === 'chatgpt' && CHATGPT_STREAM_ERROR_CODE.test(normalized) ? 'stream_error_code' : undefined
   const code = !normalized
@@ -876,11 +812,6 @@ export const turnErrorCause = (
   return `${source}:${status ?? 'none'}:${causeToken(code)}`
 }
 
-/**
- * The cause of a turn a Claude plan held instead of answering, counted from the
- * engine's own status rather than a failure's text: paused by the plan's usage
- * limit, or waiting for Claude Code to be signed in (or for its keychain).
- */
 export const heldTurnCause = (
   state: 'usage-limit' | 'login-required',
   detail?: 'keychain',

@@ -3,24 +3,17 @@ import type { DisplayFolderListing } from "@stella/contracts/desktop/desktop-typ
 import { remoteConversations } from "@stella/contracts/remote-conversations";
 import { backendClient } from "@/platform/backend/backend-client";
 
-/** What a Drive path names: a stored file, a folder (files under it), or nothing. */
 export type DrivePathKind = "file" | "folder" | "missing";
 
 type DriveCaller = Pick<typeof backendClient, "call">;
 
-/** The Drive a path is in: the signed-in account's, or a paired computer's chat's (`owner`) own. */
 export const driveFor = (owner: string | null | undefined): DriveCaller | null =>
   owner ? (remoteConversations()?.drive?.(owner) ?? null) : backendClient;
 
 const known = new Map<string, Promise<DrivePathKind>>();
 
-/** Drops every looked-up kind, after a delete or restore changed what paths name. */
 export const forgetDrivePathKinds = (): void => known.clear();
 
-/**
- * Looks a Drive path up: a file stored at exactly that path (it sorts first under itself as a prefix),
- * else a folder when any file is under `path/`. A failed lookup is not kept, so a later one retries.
- */
 export const resolveDrivePathKind = (path: string, owner?: string | null): Promise<DrivePathKind> => {
   const key = `${owner ?? ""}\0${path}`;
   const cached = known.get(key);
@@ -38,7 +31,6 @@ export const resolveDrivePathKind = (path: string, owner?: string | null): Promi
   return lookup;
 };
 
-/** The looked-up kinds of `paths` (each once), filled in as they answer. */
 export const useDrivePathKinds = (paths: readonly string[], owner: string | null): ReadonlyMap<string, DrivePathKind> => {
   const joined = paths.join("\n");
   const [kinds, setKinds] = useState<ReadonlyMap<string, DrivePathKind>>(() => new Map());
@@ -61,24 +53,12 @@ export const useDrivePathKinds = (paths: readonly string[], owner: string | null
   return useMemo(() => kinds, [kinds]);
 };
 
-/** The most rows one `drive.list` page answers (workers/cloud-builder drive.ts `MAX_LIST_LIMIT`). */
 export const DRIVE_LIST_MAX = 500;
-/** How many pages one folder listing reads before it says it shows only part of the folder. */
 const DRIVE_MAX_PAGES = 40;
-/**
- * What a listing asked for before `drive.list` could page: a paired computer from then answers up to
- * this many in one read (the hosted Drive stops at 500).
- */
 const LEGACY_LIST_LIMIT = 2_000;
 
 type ListedFile = { path: string; name: string; sizeBytes: number; updatedAt: number };
 
-/**
- * A Drive folder's listing: its own files, and a folder for each first part of a deeper path. It
- * reads page after page in path order, skipping each subfolder's files once it is seen (`after` a
- * folder path ending in `/`), so a folder holding many files deep in one subfolder still lists all
- * its other entries. A paired computer's chat (`owner`) reads that computer's own Drive.
- */
 export const listDriveFolder = async (folder: string, owner: string | null): Promise<DisplayFolderListing> => {
   const drive = driveFor(owner);
   if (!drive) throw new Error("That computer isn't connected right now.");
@@ -105,13 +85,10 @@ export const listDriveFolder = async (folder: string, owner: string | null): Pro
     try {
       read = await drive.call("drive.list", { prefix, limit: DRIVE_LIST_MAX, ...(after ? { after } : {}) });
     } catch (error) {
-      // Refused mid-listing: what was read shows, said to be partial.
       if (after) break;
       throw error;
     }
     if (read.more === undefined) {
-      // A Drive from before paging (no `more`, and it refuses `after`): one read as large as listings
-      // asked for then, partial when it comes back full (500 is the hosted Drive's own stop).
       if (page === 0 && read.files.length >= DRIVE_LIST_MAX) {
         read = await drive.call("drive.list", { prefix, limit: LEGACY_LIST_LIMIT });
       }

@@ -5,7 +5,6 @@ import type { ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
 
 type UseAssistantReplyPeekOptions = {
   messages: MessageRecord[];
-  /** The list's scroll flags: the peek shows a reply that landed while the user was away from the end. */
   flags: ChatScrollFlagStore;
 };
 
@@ -19,8 +18,6 @@ export function useAssistantReplyPeek({
   const [baselineId, setBaselineId] = useState<string | null>(latestId);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
 
-  // Where the list stands matters only while a reply is unseen, so scrolling over a chat with
-  // nothing new doesn't render the caller.
   const unseen = latestId !== baselineId;
   const atLatest = useSyncExternalStore(flags.subscribe, () => {
     if (!unseen) return false;

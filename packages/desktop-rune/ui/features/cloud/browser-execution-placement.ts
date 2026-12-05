@@ -146,8 +146,6 @@ export const waitForBrowserExecutionTurn = async (args: {
     if (dispatch.placement === "computer" && COMPUTER_STATES.has(dispatch.state)) {
       return await waitForComputerExecution(args, dispatch, delay);
     }
-    // Still offered to a computer that is online but slow to take it: Stella keeps offering it for
-    // DISPATCH_BUSY_COMPUTER_GRACE_MS, so keep watching, more slowly, instead of calling it stuck.
     if (dispatch.state === "offering" && attempt >= OFFERING_FAST_POLLS && offeringPolls < OFFERING_SLOW_POLLS) {
       offeringPolls += 1;
       await delay(OFFERING_SLOW_POLL_MS);
@@ -159,8 +157,6 @@ export const waitForBrowserExecutionTurn = async (args: {
   throw new BrowserExecutionStillStartingError();
 };
 
-// A computer runs the turn and journals it itself, so there is no cloud turn to wait for:
-// watch only for it ending badly, and hand back once it is plainly under way.
 const waitForComputerExecution = async (
   args: {
     dispatchId: string;

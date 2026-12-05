@@ -8,11 +8,9 @@ import {
 import { ASSISTANT_AGENT_KEYS } from "@/global/settings/lib/provider-default-models";
 import { fetchLocalModelPreferences, seedLocalModelPreferences } from "./use-connect-plan-pill";
 
-/** The model a Gemini plan runs the assistant on: the newest Antigravity model this computer has. */
 export const geminiAssistantModel = (status: AntigravityStatus | null | undefined): string =>
   `antigravity/${antigravityModelInUse(ANTIGRAVITY_MODEL_IDS[0]!, status?.models)}`;
 
-/** Routes the assistant to `model`, or back to Stella's own models when `model` is null. */
 export const routeAssistantToModel = async (model: string | null): Promise<boolean> => {
   const system = window.desktop?.system;
   const preferences = await system?.getLocalModelPreferences?.();

@@ -21,7 +21,6 @@ const LEAVE_MS = 220;
 const INDICATOR_IN = { opacity: 0, y: 4, scale: 0.96, dur: ENTER_ANIMATION_MS / 1000 } as const;
 const MIN_VISIBLE_MS = INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS;
 const SHOW_DELAY_MS = INLINE_WORKING_INDICATOR_SHOW_DELAY_MS;
-// The late Stop beside the indicator: the stop square in a round 28px target.
 const STOP_TARGET = 28;
 const STOP_ICON_SIZE = 10;
 
@@ -31,11 +30,6 @@ function newReasoningSeed(): string {
 
 export type InlineIndicatorPhase = "shown" | "entering" | "leaving" | "handoff" | "reserved" | "vacated";
 
-/**
- * desktop-ui's `InlineWorkingIndicator`: the delayed, minimum-visible working bubble at the end
- * of the timeline, which hands its place to the reply that lands. `onPhase` reports what the row
- * around it needs (its top padding collapses while leaving, and it vanishes when vacated).
- */
 export function InlineWorkingIndicator({
   active,
   exitImmediately,
@@ -84,7 +78,6 @@ export function InlineWorkingIndicator({
     return handoffController.attachIndicator({
       shown: () => renderShellRef.current,
       vacate: () => {
-        // The reply ended a turn before the one running now: the indicator stays, for this turn.
         if (turnAfterReplyRef.current) return;
         if (exitTimerRef.current !== null) {
           clearTimeout(exitTimerRef.current);
@@ -218,7 +211,6 @@ export function InlineWorkingIndicator({
       role="status"
     >
       {showInner ? (
-        // The row stays mounted through the reserved phase, so `inline-indicator-in` plays on this inner element.
         <row align="center" origin={[0, 0]} enter={entering ? INDICATOR_IN : undefined} exit="none">
           <WorkingIndicator
             status={displayProps.status ?? undefined}

@@ -34,7 +34,6 @@ const BROWSER_IMAGE_SOURCE_MAX_BYTES = 100 * 1024 * 1024;
 
 export type BrowserAttachmentUpload = {
   id: string;
-  /** The account it was picked under (`readBackendAccountOwner`): only that account's Drive gets it. */
   owner: string | null;
   file: File;
   name: string;
@@ -50,7 +49,6 @@ export type BrowserAttachmentUpload = {
 };
 
 let uploads: readonly BrowserAttachmentUpload[] = [];
-/** What the composer works with: the uploads of the account signed in now; another's wait for it. */
 let here: readonly BrowserAttachmentUpload[] = [];
 const listeners = new Set<() => void>();
 const activeRequests = new Map<string, XMLHttpRequest>();
@@ -68,7 +66,6 @@ const replace = (id: string, patch: Partial<BrowserAttachmentUpload>) => {
   notify();
 };
 
-/** A sent message still showing the preview keeps it (`rememberSentAttachmentPreviews`) and revokes it itself. */
 const revokePreview = (entry: BrowserAttachmentUpload): void => {
   if (entry.previewUrl && !sentPreviewHolds(entry.previewUrl)) URL.revokeObjectURL(entry.previewUrl);
 };
@@ -308,10 +305,6 @@ export const fitBrowserChatImage = async (file: File): Promise<File> => {
   }
 };
 
-/**
- * The Drive an upload may talk to: its own account's, only while that account is the one signed in
- * here, through a client whose every call carries that account's own token. Null while it isn't.
- */
 const driveFor = (owner: string | null) => {
   if (owner === null || owner !== readBackendAccountOwner()) return null;
   if (owner === LOCAL_OWNER) {
@@ -321,7 +314,6 @@ const driveFor = (owner: string | null) => {
   return bound ? { current: bound.current, client: bound.newClient() } : null;
 };
 
-/** Puts an upload back to waiting for its own account, as if it hadn't started. */
 const park = (id: string): void => {
   if (!uploads.some((entry) => entry.id === id)) return;
   replace(id, { status: "pending", progress: 0, error: null, path: null });
@@ -336,7 +328,6 @@ const uploadOne = async (upload: BrowserAttachmentUpload): Promise<void> => {
   } finally {
     running.delete(upload.id);
   }
-  // The account came back while this one was still stopping: it goes again now.
   if (epoch !== readBackendAccountEpoch()) resumeWaiting();
 };
 
@@ -350,10 +341,6 @@ const resumeWaiting = (): void => {
   }
 };
 
-/**
- * Who a file picked now belongs to: the backend's account, else (while that account is still being
- * confirmed) the signed-in session's, so it never goes to whichever account settles next.
- */
 const pickOwner = (): string | null => {
   const owner = readBackendAccountOwner();
   if (owner !== null) return owner;
@@ -367,7 +354,6 @@ const uploadAttempt = async (
 ): Promise<void> => {
   const picked = uploads.find((entry) => entry.id === upload.id);
   if (!picked) return;
-  // Picked while no one was signed in: it belongs to the first account it uploads under.
   const owner = picked.owner ?? readBackendAccountOwner();
   if (picked.owner === null && owner !== null) replace(upload.id, { owner });
   const drive = driveFor(owner);
@@ -396,7 +382,6 @@ const uploadAttempt = async (
       error: null,
       path,
     });
-    // The attachment is a new file: a path taken meanwhile means the next name, never that file.
     const finalized = await uploadDriveFile(
       drive.client,
       { path, sizeBytes: file.size, contentType, finalizeContentType: contentType, sendWithoutSavingIfFull: true, source: "web-chat" },
@@ -457,8 +442,6 @@ export const untilOnline = (): Promise<void> =>
         window.addEventListener("online", () => resolve(), { once: true }),
       );
 
-// Another account's uploads stop and wait (what's on its way to that Drive is cancelled); this
-// account's waiting ones start.
 subscribeBackendAccount(() => {
   for (const [id, request] of activeRequests) {
     const entry = uploads.find((upload) => upload.id === id);

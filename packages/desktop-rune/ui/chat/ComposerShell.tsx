@@ -18,20 +18,13 @@ export type ComposerShellProps = {
   inputId?: string;
   leading?: ReactNode;
   trailing?: ReactNode;
-  /** The shell alone, without `.composer`'s padded column (the companion's composer). */
   bare?: boolean;
-  /** Above the field, inside the shell (attachment tiles). */
   header?: ReactNode;
-  /** In place of the field and its buttons (the dictation recording bar). */
   replace?: ReactNode;
   keys?: string[];
   onKey?: ComposerTextareaProps["onKey"];
 };
 
-/**
- * desktop-ui's bare `.composer > .composer-shell > form.composer-form`: the pill that springs to a
- * two-row card once the text wraps, with an add button (`leading`) and the animated submit button.
- */
 export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;

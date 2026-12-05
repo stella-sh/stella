@@ -5,7 +5,6 @@ import { Nothing } from "./mount";
 import { RootLayout } from "./routes/root";
 import { router, type RouteStore, type RouteTree, type Search } from "./route-store";
 
-// Both routes bounce to /chat (root.tsx): Settings and Billing open as dialogs.
 const BillingScreen = lazyScreen(() => import("../global/billing/BillingScreen"), (module) => module.BillingScreen);
 const SettingsApp = lazyScreen(() => import("./settings/App"), (module) => module.SettingsApp);
 
@@ -15,7 +14,6 @@ type SettingsSearch = { tab?: SettingsTab };
 
 const isSettingsTab = (value: unknown): value is SettingsTab => (SETTINGS_TAB_KEYS as readonly unknown[]).includes(value);
 
-/** desktop-ui's route ids (routes/*.tsx), drawn on Rune. */
 const routeTree: RouteTree = {
   root: {
     component: RootLayout,
@@ -30,7 +28,6 @@ const routeTree: RouteTree = {
       validateSearch: (search: Search): ChatSearch => (typeof search.c === "string" ? { c: search.c } : {}),
     },
     { path: "/apps" },
-    // Cloud apps are retired; a route saved by an older build lands in chat.
     { path: "/apps/$slug", redirect: () => ({ to: "/chat" }) },
     { path: "/billing", component: BillingScreen as unknown as () => null },
     {
@@ -45,5 +42,4 @@ const routeTree: RouteTree = {
 
 router.setRoutes(routeTree);
 
-/** The app's router, over this UI generation's routes. */
 export const appRouter = (): RouteStore => router;

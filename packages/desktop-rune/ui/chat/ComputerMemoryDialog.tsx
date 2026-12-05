@@ -4,14 +4,12 @@ import { useT } from "@/shared/i18n";
 import { CHAT_TEXT_COMPACT, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, EmptyState, Icon, Icons, Markdown, Switch } from "../kit";
 import { APP_TRACKING, font, fontSize, look, radius, useTokens } from "../theme";
 
-/** Another computer's store, reached through one of its chats. */
 const ownerOf = (conversationId: string) => globalThis.stella?.host?.p2p?.conversations.owner(conversationId)?.client ?? null;
 
 const fileLabel = (path: string) => (path.startsWith("memories/") ? path.slice("memories/".length) : path);
 
 type Files = { status: "loading" } | { status: "ready"; files: MemorySyncFile[] } | { status: "error" };
 
-/** What another computer's Stella remembers, and its memory switch, from one of its chats. */
 export function ComputerMemoryDialog({ conversationId, name, onClose }: { conversationId: string; name: string; onClose: () => void }) {
   const t = useT();
   const tokens = useTokens();

@@ -27,19 +27,13 @@ interface MarkdownProps {
   hiddenFilePaths?: readonly string[];
   chat?: ChatText;
   onContextMenu?: (at: { x: number; y: number }) => void;
-  /** Inside the timeline's selection group: a selection runs on across messages, as the page's does. */
   joinSelection?: boolean;
-  /** Text this long or longer is drawn as plain text, unparsed (a chat reply's bound by default). */
   plainTextFrom?: number;
-  /** The most width the Markdown may take, when its tables need it: they wrap their prose to it, and scroll sideways only when their longest words don't fit (`tableWidthStyle`). */
   textWidth?: number;
-  /** In a paired computer's chat (that chat): its Drive links open from that computer's own Drive. */
   driveOwner?: string | null;
-  /** An in-page link (`#id`), as written. Without it such a link does nothing. */
   onAnchor?: (fragment: string) => void;
 }
 
-/** Opens a chat web link as a reply's links open: in Stella's browser, or the system browser without one. */
 export const openChatWebLink = (url: string) => {
   if (maybeHandleCanvasShareUrl(url)) return;
   const api = window.desktop?.browserView;
@@ -94,13 +88,11 @@ const blockMargins = (style: ReturnType<typeof chatMarkdownStyle>, kind: Markdow
   }
 };
 
-/** The space one Markdown draws between a block ending `above` and one starting `below` (CSS-collapsed margins), for Markdown split over several elements. */
 export const markdownBlockGap = (t: Tokens, chat: ChatText, above: MarkdownBlockKind, below: MarkdownBlockKind): number => {
   const style = chatMarkdownStyle(t, chat);
   return Math.max(blockMargins(style, above)[1] ?? 0, blockMargins(style, below)[0] ?? 0);
 };
 
-/** desktop-ui's chat `Markdown` (Streamdown, static) on the engine's Markdown, with Stella's file and app links. */
 export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner, onAnchor }: MarkdownProps) {
   const t = useTokens();
   const surface = useChatSurfaceLook();
@@ -142,7 +134,6 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
     },
     [driveOwner, openFile, onAnchor],
   );
-  // A right-click on a link opens the link's own menu, never the message's (the engine gives the press to the link).
   const onLinkContextMenu = useCallback(
     ({ href, x, y }: { href: string; x: number; y: number }) => {
       addContextMenu({ x, y }, async (): Promise<MenuSection[]> => {

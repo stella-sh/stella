@@ -15,14 +15,6 @@ const CLAMP_LINES = 4;
 const SHADOW_ABSOLUTE = { left: 0, top: 0, right: -1 } as const;
 const NOOP_SUBSCRIBE = () => () => {};
 
-/**
- * Width-aware, strictly conservative three-way clamp classification for `CLAMP_LINES` (4 lines):
- * - `"always"`: contains >= 4 explicit line breaks (5+ lines) -> guaranteed to overflow 4 lines at any width.
- * - `"never"`: provably cannot wrap past 4 lines at the actual current column width even under worst-case
- *   glyph widths (1.1× fontSize for ASCII, 1.5× for non-ASCII) with a 0.85 width safety margin and no
- *   `@model` mention badges -> skip hidden shadow `<text>` and `onSize`. Re-evaluated automatically on resize.
- * - `"maybe"`: measure via shadow `<text>` + `onSize` into refs and update state only when overflow changes.
- */
 const classifyClampLines = (
   rawText: string,
   columnW: number,
@@ -40,7 +32,6 @@ const classifyClampLines = (
     }
   }
   if (columnW <= 0 || text.includes("@")) return "maybe";
-  // Reserve 28 pt for the adjacent MessageActions rail (24 pt + 4 pt gap) and bubble horizontal padding.
   const bubbleTextW = Math.min(columnW * maxFraction, columnW - 28) - padX * 2;
   const safeLineW = bubbleTextW * 0.85;
   if (safeLineW <= fontSizePx * 4) return "maybe";
@@ -102,23 +93,13 @@ const bodyLook = (tokens: ReturnType<typeof useTokens>) =>
     link: bubbleLinkLook(k.c.textInteractive, k.c.chatUserBubbleFill, k.c.chatUserBubbleText),
   }));
 
-/** A web address pressed in a user's message opens as a reply's links do. */
 const openUserMessageLink = (href: string | undefined) => {
   const url = href ? normalizedHttpUrl(href) : null;
   if (url) openChatWebLink(url);
 };
 
-/** The Show more row's height under a clamped message: its `mt`, `py` and line. */
 export const USER_MESSAGE_TOGGLE_H = 6 + 2 * 2 + fontSize.sm;
 
-/**
- * desktop-ui's `UserMessageBody`: the user's text clamped to four lines, with Show more / Show less when it overflows.
- * `ghost` lays it out without drawing it (its clamp and Show more included): a sent dictation's
- * bubble takes the size its message will have before the transcript is in. `standIn` draws it but
- * as a picture: nothing in it selects or presses (a sent dictation's blurred stand-in words). `overflows`, when
- * already known (`UserMessageMeasure`), shows Show more from the first frame rather than once the
- * text has been measured.
- */
 export const UserMessageBody = memo(function UserMessageBody({ text, ghost = false, standIn = false, overflows }: { text: string; ghost?: boolean; standIn?: boolean; overflows?: boolean }) {
   const t = useT();
   const tokens = useTokens();
@@ -138,9 +119,6 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
   );
   const [expanded, setExpanded] = useState(false);
   const [measuredOverflow, setMeasuredOverflow] = useState<boolean | null>(null);
-  // `clampedHRef` mirrors the engine's cached last-reported size for the primary `<text>` node
-  // (which never unmounts), while `fullHRef` tracks the conditionally mounted shadow `<text>`.
-  // Retaining both across same-size edits ensures Rune's deduplicated `onSize` never drops overflow state.
   const clampedHRef = useRef(0);
   const fullHRef = useRef(0);
   const prevTextRef = useRef(text);
@@ -189,7 +167,6 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
   const showToggle = shouldShowUserMessageToggle({ overflowing: expanded ? wasOverflowing : overflowing, expanded });
   const runs = useMemo(() => withLinkRuns(modelMentionRuns(text, c.mention, USER_MENTION_BOX), c.link), [c.mention, c.link, text]);
   const onLink = useCallback((link: string) => openUserMessageLink(linkHref(runs, link)), [runs]);
-  // A right-click on a web address opens its own menu, not the message's.
   const onLinkContextMenu = useCallback(
     ({ href, x, y }: { href: string; x: number; y: number }) => {
       const link = linkHref(runs, href);
@@ -238,11 +215,6 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
 
 export type UserMessageSize = { w: number; h: number; overflows: boolean };
 
-/**
- * `text` laid out as a user bubble shows it, reported (`onMeasure`) without being drawn: the
- * clamped text's width and height and whether it runs past the clamp, all from one layout pass, as
- * the Show more row under it would take another.
- */
 export function UserMessageMeasure({ text, onMeasure }: { text: string; onMeasure: (size: UserMessageSize) => void }) {
   const tokens = useTokens();
   const c = bodyLook(tokens);

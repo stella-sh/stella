@@ -81,7 +81,6 @@ const NO_TABLE_WIDTH: { onSize?: (s: { w: number }) => void; textWidth?: number 
 type Translate = ReturnType<typeof useT>;
 
 export const PART_GAP = 8;
-/** Between consecutive assistant bubbles, and between answered question cards and the bubble beside them. */
 export const ASSISTANT_RUN_GAP = 6;
 const BUBBLE_MAX_FRACTION = 0.85;
 const CHIP_GAP = 6;
@@ -140,7 +139,6 @@ const summarizeReactions = (envelope: ChannelEnvelope, t: Translate): string | n
   return t("app.chat.messageRow.reactionsSummary", { reactions: `${labels.join(" ")}${suffix}` });
 };
 
-/** `.event-channel-badge`: the chip look with text only (provider, kind, reactions). */
 function ChannelBadge({ label, weight = 500, upper }: { label: string; weight?: number; upper?: boolean }) {
   const t = useTokens();
   const c = pillColors(t);
@@ -281,24 +279,13 @@ function AttachmentImage({ attachment, index, safeUrl }: { attachment: Attachmen
   return <ImageAttachmentChip thumbnailUrl={safeUrl} fullImageUrl={safeUrl} alt={attachment.name ?? t("app.chat.messageRow.attachmentAlt")} title={t("app.chat.messageRow.clickToEnlarge", { label })} />;
 }
 
-/** desktop-ui pops a sent bubble from its bottom right (`transform-origin: right bottom`) and a reply from its bottom left. */
 const USER_POP_ORIGIN: [number, number] = [1, 1];
-/** A sent dictation's bubble settling from its expected size to its text's (`useVoiceMorph`). */
 const VOICE_RESIZE_MS = 320;
-/** How long a dictated bubble rests at its text's size before it stops being one (its measure may still land late). */
 const SETTLE_GRACE_MS = 200;
-/** How far from its size a growing bubble still is when its text starts to come in (px). */
 const TEXT_WAITS_PX = 24;
-/**
- * How close to its text's size the bubble is when the text comes sharp (px across, half that
- * down): just before it settles, so the text never shows while the bubble is still visibly moving.
- */
 const REVEAL_PX = 8;
-/** The text comes sharp by this long after the transcript at the latest, whatever its measure. */
 const REVEAL_BY_MS = 900;
-/** The stand-in goes within a frame: its text takes its place at the same blur and ink, where a fade would double them. */
 const STAND_IN_GONE = { opacity: 0, dur: 0.01 } as const;
-/** Its frame follows the size it is given each frame rather than springing to it again. */
 const FRAME_AS_SET = { dur: 0, bounce: 0 } as const;
 const ASSISTANT_POP_ORIGIN: [number, number] = [0, 1];
 
@@ -309,30 +296,14 @@ export const UserMessageRow = memo(
     const t = useT();
     const tokens = useTokens();
     const surface = useChatSurfaceLook();
-    // Opaque from its first frame, so it rises out from behind the composer's glass as a solid
-    // bubble rather than a ghost of one (see `TimelineRow`). It only grows in.
     const last = useContext(ChatRowLastContext);
     const pop = useBubblePop(row.arrivedAt, USER_POP_ORIGIN, false);
-    // A dictation sent before its transcript (`voiceSends`): its bubble is laid out at the size
-    // its message is expected to have, holding that many words blurred past reading; when the
-    // transcript lands its text takes their place at the same blur and sharpens. It stays one bubble throughout: when the guess
-    // was off, it eases to the text's size frame by frame (a chat row snaps the heights inside it,
-    // and a layout spring restarted every frame by the height would stall), sized from a copy of
-    // its contents laid out beside it but not drawn, while the text keeps its final width.
     const voice = row.voice;
     const voiceShape = useLastDefined(row.voiceShape) ?? "";
     const { wasVoice, showsVoice } = useVoiceMorph(voice);
-    // Its size comes from a copy of its contents measured beside it (`UserMessageMeasure`), of the
-    // text from when the transcript lands: the bubble starts settling as the text sharpens, and
-    // its size is known before the text shows. The text holds blurred until the bubble has (nearly)
-    // settled, then sharpens (`useHeldDictationText`).
     const [measure, setMeasure] = useState<(UserMessageSize & { of: string }) | null>(null);
-    // Keyed by its text, so a transcript laid out exactly as its stand-in still reports (the engine sends no size that didn't change).
     const measured = voice ? voiceShape || "message" : row.text;
-    // A failed one is never smaller than its Retry.
     const [retrySize, setRetrySize] = useState<{ w: number; h: number } | null>(null);
-    // Once the text's bubble has settled at its size, the row is an ordinary message: no copy
-    // measured beside it, its size its own (a later resize or Show more isn't eased or clamped).
     const [settled, setSettled] = useState(false);
     const morphing = wasVoice && !settled;
     const reducedMotion = useReducedMotion();
@@ -340,8 +311,6 @@ export const UserMessageRow = memo(
     const fit = measure ? { w: measure.w + surface.user.px * 2, h: measure.h + (measure.overflows ? USER_MESSAGE_TOGGLE_H : 0) + surface.user.py * 2 } : null;
     const natural = fit && failed && retrySize ? { w: Math.max(fit.w, retrySize.w + surface.user.px * 2), h: Math.max(fit.h, retrySize.h + surface.user.py * 2) } : fit;
     const eased = useEasedSize(morphing && natural ? natural : undefined, reducedMotion ? 0 : VOICE_RESIZE_MS);
-    // Until the text is measured (a frame or so after it lands), the bubble keeps the size it had,
-    // rather than taking the text's own size for a frame and then easing to it from where it was.
     const textSized = measure?.of === row.text;
     const sized = eased !== undefined && (showsVoice || eased.moving || (wasVoice && !settled && !textSized));
     const atRest = morphing && !showsVoice && eased !== undefined && !eased.moving;
@@ -350,11 +319,7 @@ export const UserMessageRow = memo(
       const timer = setTimeout(() => setSettled(true), SETTLE_GRACE_MS);
       return () => clearTimeout(timer);
     }, [atRest]);
-    // Growing to its text, the bubble would cut the text off at its edge: the text waits until the
-    // bubble is nearly its size, then fades in as it gets there.
     const growing = !showsVoice && sized && natural !== null && (natural.w - eased.w > TEXT_WAITS_PX || natural.h - eased.h > TEXT_WAITS_PX / 4);
-    // Its text holds blurred, as the stand-in was, until the bubble is (nearly) at the text's own
-    // size: text coming sharp while the bubble still resizes around it reads as stretching.
     const nearRest = !sized || (natural !== null && Math.abs(natural.w - eased.w) <= REVEAL_PX && Math.abs(natural.h - eased.h) <= REVEAL_PX / 2);
     const [revealed, setRevealed] = useState(!wasVoice);
     if (wasVoice && !revealed && !showsVoice && textSized && nearRest) setRevealed(true);
@@ -525,17 +490,12 @@ export const UserMessageRow = memo(
   (prev, next) => eventRowEqual(prev.row, next.row),
 );
 
-/** The latest value that wasn't undefined. */
 function useLastDefined<T>(value: T | undefined): T | undefined {
   const [kept, setKept] = useState(value);
   if (value !== undefined && value !== kept) setKept(value);
   return value ?? kept;
 }
 
-/**
- * `target`, eased there over `durMs` one frame at a time (an ease-out cubic), and whether it is
- * still on its way. It jumps when it had no size before.
- */
 function useEasedSize(target: { w: number; h: number } | undefined, durMs: number): { w: number; h: number; moving: boolean } | undefined {
   const [shown, setShown] = useState(target);
   const shownRef = useRef(target);
@@ -569,8 +529,6 @@ function useEasedSize(target: { w: number; h: number } | undefined, durMs: numbe
   return { w: now.w, h: now.h, moving: now.w !== target.w || now.h !== target.h };
 }
 
-/** desktop-ui's `useReplyHandoffArrival`: a final reply that just landed takes the working indicator's place. */
-
 function useReplyArrival(justArrived: boolean, finalAnswer: boolean) {
   const controller = useReplyHandoffController();
   const [announced, setAnnounced] = useState(false);
@@ -580,18 +538,9 @@ function useReplyArrival(justArrived: boolean, finalAnswer: boolean) {
   }
 }
 
-/** The Stella Views a reply made or changed, one per file, in the order it first touched them. */
 export const rowViewPayloads = (row: AssistantRowViewModel): DisplayPayload[] =>
   row.viewPayloads ?? (row.resourcePayload?.kind === "canvas-html" && isViewFile(row.resourcePayload.filePath) ? [row.resourcePayload] : EMPTY_DISPLAY_PAYLOADS);
 
-/**
- * The most a reply bubble's text may take, for a reply with a table: the row's width at the
- * bubble's `maxW`, less its padding. The bubble fits its content, so it can't be measured itself
- * (a table sized to it would hold it at that width); the row is always the column's full width.
- * Only a reply with a table listens, so resizing the window doesn't re-render every reply.
- * Initializes from the timeline's latest known column width so newly mounted table rows render
- * at their final width on the first pass without a follow-up `onSize` re-render.
- */
 function useBubbleTableWidth(text: string, bubble: { maxW: `${number}%`; px: number }): { onSize?: (s: { w: number }) => void; textWidth?: number } {
   const hasTable = useMemo(() => markdownHasTable(text), [text]);
   const columnWidthStore = useContext(ChatColumnWidthContext);
@@ -609,7 +558,7 @@ function useBubbleTableWidth(text: string, bubble: { maxW: `${number}%`; px: num
 }
 
 export const AssistantMessageRow = memo(
-  function AssistantMessageRow({ row, conversationId, latestMedia = false, liveViews = "" }: { row: AssistantRowViewModel; conversationId?: string | null; latestMedia?: boolean; /** The files of the views this reply shows live (newline-separated): those it was the newest to touch. */ liveViews?: string }) {
+  function AssistantMessageRow({ row, conversationId, latestMedia = false, liveViews = "" }: { row: AssistantRowViewModel; conversationId?: string | null; latestMedia?: boolean; liveViews?: string }) {
     const tokens = useTokens();
     const surface = useChatSurfaceLook();
     const reply = useMessageReply();
@@ -649,7 +598,6 @@ export const AssistantMessageRow = memo(
     const linkTargets = useMemo(() => (hasText && text.includes("](") ? extractFileLinkTargets(text) : EMPTY_STRINGS), [hasText, text]);
     const resourcePayload = row.resourcePayload;
     const canvasPage = resourcePayload?.kind === "canvas-html" && isHtmlPagePath(resourcePayload.filePath) ? resourcePayload : null;
-    // Each view the reply made: a card with a still of it, like a file's, where this is the newest reply to touch it; a chip otherwise.
     const views = useMemo(() => {
       const all = rowViewPayloads(row);
       if (all.length === 0) return EMPTY_DISPLAY_PAYLOADS as Extract<DisplayPayload, { kind: "canvas-html" }>[];
@@ -689,8 +637,6 @@ export const AssistantMessageRow = memo(
         mediaDrivePaths: mediaDrv.length > 0 ? mediaDrv : EMPTY_STRINGS,
       };
     }, [canvasDrivePath, canvasLocalPath, linkTargets]);
-    // A picture, video, recording or page linked from the Drive is a card under the reply. While its
-    // card is read, its place in the row is already there: never a pill that turns into a card.
     const { cards: driveCards, pending: pendingDrivePaths } = useDriveEvidenceCards(mediaDrivePaths, driveOwner);
     const previewedDrivePaths =
       driveCards.length > 0 || pendingDrivePaths.length > 0
@@ -702,7 +648,6 @@ export const AssistantMessageRow = memo(
             ...pendingDrivePaths,
           ])
         : null;
-    // The reply's views open its media row, each the size of the images and pages beside it.
     const viewTiles: LeadTile[] =
       viewCards.length > 0
         ? viewCards.map((payload) => ({
@@ -769,10 +714,6 @@ export const AssistantMessageRow = memo(
         return hiddenFileKeySet.has(`local:${filePath}`) || (drivePath !== null && hiddenFileKeySet.has(`cloud:${drivePath}`));
       });
     }, [hasText, hiddenFileKeys, text]);
-    // A Drive link written into a sentence stays where it was written, a link in the text; only one on
-    // a line of nothing but links leaves the text, for its pill (or card) under it. Only a link the
-    // bubble draws as one counts: not a picture (`![…]`, hidden when its card shows it), and not one
-    // in text long enough to be drawn plain, where the pill is its only way to open.
     const hasCloudReplyFile = replyFiles.some((file) => Boolean(file.cloudDriveFile));
     const unsettledPills = useMemo(() => {
       if (!hasCloudReplyFile) return replyFiles;
@@ -785,8 +726,6 @@ export const AssistantMessageRow = memo(
       );
       return replyFiles.filter((file) => !(file.cloudDriveFile && inlineDrivePaths.has(file.cloudDriveFile.path)));
     }, [bodyText, hasCloudReplyFile, hasText, replyFiles]);
-    // A link to a name without an extension (`proof`, `Dockerfile`) reads as a folder until the Drive
-    // says which it is.
     const pendingKindPaths = useMemo(
       () =>
         unsettledPills.length === 0
@@ -804,9 +743,7 @@ export const AssistantMessageRow = memo(
           });
     const tableWidth = useBubbleTableWidth(bodyText, surface.assistant);
     const hasBody = !row.reminder && bodyText.trim().length > 0;
-    // A reply with widgets in it takes the bubble's full width, which they size to.
     const widgets = hasBody && hasInlineViews(bodyText);
-    // What copying, replying to or reading the reply aloud takes: its prose, without its widgets' source.
     const prose = widgets ? stripInlineViews(bodyText) : bodyText;
     const copyText = widgets ? stripInlineViews(text) : text;
     const inlineImages =

@@ -10,7 +10,6 @@ const PLOT_HEIGHT = 44;
 const BAR_GAP = 1;
 const CURSOR_POLL_MS = 33;
 
-/** Builds a single SVG path string for all waveform bars so Rune draws and caches them in one GPU texture. */
 const buildWaveformPath = (peaks: readonly number[], plotW: number): string => {
   if (plotW <= 0 || peaks.length === 0) return "";
   const step = plotW / peaks.length;
@@ -36,7 +35,6 @@ export const WaveformTile = memo(function WaveformTile({
   peaks: number[];
   filePath: string;
   durationLabel?: string;
-  /** For a Drive link: whose Drive it is in (a paired computer's chat), as the viewer reads it. */
   driveOwner?: DriveOwner;
 }) {
   const tokens = useTokens();
@@ -49,8 +47,6 @@ export const WaveformTile = memo(function WaveformTile({
   const { failure, onError } = useLocalMediaFailure(filePath, "audio file");
   const playingRef = useRef(false);
   const startedPlaybackRef = useRef(false);
-  // A Drive link (`stella://drive/…`) isn't something a player can open: it plays from the file's
-  // signed link, asked for when Play is first pressed, exactly as the viewer does.
   const drivePath = driveLinkPath(filePath);
   const [playable, setPlayable] = useState<{ filePath: string; url: string } | null>(null);
   const src = drivePath ? (playable?.filePath === filePath ? playable.url : null) : filePath;
@@ -73,8 +69,6 @@ export const WaveformTile = memo(function WaveformTile({
     };
   }, [armed, drivePath, driveOwner, filePath, onError]);
 
-  // Poll playback cursor ONLY while playing (or waiting for autoplay right after Play is pressed).
-  // Stops immediately when paused, ended, or errored so idle/paused audio tiles do 0 bridge IPC.
   useEffect(() => {
     if (!armed || !polling || !src) return;
     let live = true;

@@ -19,7 +19,6 @@ const STATUS_ICONS: Record<TaskLifecycleStatus, IconData> = {
   canceled: Icons.stella.Circle,
 };
 
-/** desktop-ui's `AgentLifecycleStatusIcon`. */
 export function AgentLifecycleStatusIcon({ status, size = 14, color }: { status: TaskLifecycleStatus; size?: number; color?: string }) {
   return <Icon icon={STATUS_ICONS[status]} size={size} color={color} />;
 }
@@ -29,7 +28,6 @@ type PreviewEntry = { kind: "ref"; ref: ReplyRef } | { kind: "completion"; secti
 const bubbleLook = (t: ReturnType<typeof useTokens>) =>
   derive(t, "reply-preview", (k) => ({ fill: k.c.surfaceInset, border: k.c.border, hoverBorder: k.c.borderStrong, underline: mix(k.c.foreground, 40, "transparent") }));
 
-/** desktop-ui's `ReplyPreview`: the quoted message or agent cards a reply answers, hooked to it by a curved connector. */
 export const ReplyPreview = memo(function ReplyPreview({ refs, completions = [], conversationId }: { refs: readonly ReplyRef[]; completions?: readonly AgentCompletionSection[]; conversationId: string }) {
   const t = useT();
   const tokens = useTokens();

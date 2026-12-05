@@ -32,11 +32,6 @@ export type InlineWorkingIndicatorProps = {
 
 export type InlineWorkingIndicatorMountProps = InlineWorkingIndicatorProps & {
   active: boolean;
-  /**
-   * The running turn started after the newest reply landed. A landed reply takes the indicator's place for
-   * the rest of its own turn only: when the next turn starts without the chat going idle in between (a
-   * message sent while that reply was being written), the indicator stays for it.
-   */
   turnAfterReply?: boolean;
   exitImmediately?: boolean;
   handoff?: boolean;

@@ -332,7 +332,6 @@ const assistantTexts = new WeakMap<
   { text: string; linkedFiles: ConversationFileEntry[] }
 >();
 
-/** An assistant message's shown text and the files it links, read once per message. */
 const assistantTextOf = (
   message: MessageRecord,
 ): { text: string; linkedFiles: ConversationFileEntry[] } => {
@@ -366,7 +365,6 @@ const isOwnTurnToolEvent = (event: EventRecord): boolean => {
   return !agentType || agentType === "orchestrator";
 };
 
-/** A hidden prompt holding views its turn made with no reply after them: they still get their cards. */
 const isHiddenPromptWithViews = (message: MessageRecord): boolean =>
   message.type === "user_message" &&
   message.toolEvents.length > 0 &&
@@ -447,10 +445,6 @@ const coalesceInlineImageRows = (
   return out ?? rows;
 };
 
-/**
- * Connect buttons (`connect_plan`) follow the turn's last reply: the reply
- * that called it often goes on in another bubble ("tap Claude below").
- */
 const moveConnectPlanToTurnEnd = (rows: EventRowViewModel[]): EventRowViewModel[] => {
   const lastOfTurn = new Map<string, number>();
   rows.forEach((row, index) => {
@@ -476,10 +470,6 @@ const NO_RUNS: ReadonlyMap<string, string> = new Map();
 
 type ViewPayload = NonNullable<AssistantRowViewModel["viewPayloads"]>[number];
 
-/**
- * Each prompt taken into a run an earlier prompt started (`continuesRun`: a message sent while Stella
- * worked), by the first prompt of that run; hidden prompts included, since replies name them too.
- */
 const promptRuns = (messages: readonly MessageRecord[]): ReadonlyMap<string, string> => {
   let runs: Map<string, string> | undefined;
   let previous: string | undefined;
@@ -493,14 +483,6 @@ const promptRuns = (messages: readonly MessageRecord[]): ReadonlyMap<string, str
   return runs ?? NO_RUNS;
 };
 
-/**
- * What a turn made (views, images, the file or document it produced) sits under the turn's last
- * reply, as when the reply comes after the tools. A message sent while Stella worked doesn't end the
- * turn: the run goes on with it, so what the run made goes under the reply after it. A turn that says something first ("On it…")
- * and makes it after would otherwise show it under that line, above the reply that presents it.
- * Rows left with nothing to show are dropped. The same rule holds live and when the chat is
- * reopened, since both build their rows here.
- */
 const moveTurnCardsToReply = (
   rows: EventRowViewModel[],
   runOf: ReadonlyMap<string, string> = NO_RUNS,
@@ -515,7 +497,6 @@ const moveTurnCardsToReply = (
   if (lastOfTurn.size === 0) return rows;
   let out: EventRowViewModel[] | null = null;
   const emptied = new Set<number>();
-  // What each reply gets, in the order it was made: earlier rows' first.
   const movedViews = new Map<number, ViewPayload[]>();
   const movedImages = new Map<number, NonNullable<AssistantRowViewModel["inlineImagePayloads"]>>();
   rows.forEach((row, index) => {
@@ -543,8 +524,6 @@ const moveTurnCardsToReply = (
   });
   if (!out) return rows;
   const moved: EventRowViewModel[] = out;
-  // Made earlier in the turn than the reply's own, so they come first; a file shown again keeps its first place
-  // with its newest version, as one row's own views do (`deriveTurnViewPayloads`).
   for (const [target, views] of movedViews) {
     const end = moved[target] as AssistantRowViewModel;
     const byFile = new Map<string, ViewPayload>();
@@ -786,7 +765,6 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
       const produced: EventRowViewModel[] = [];
 
       if (isHiddenPromptWithViews(message)) {
-        // A hidden prompt (an agent's report, a schedule) whose turn showed a view with no reply to put it under.
         const viewsKey = `assistant-views-${message._id}`;
         produced.push({
           kind: "assistant",
@@ -883,7 +861,6 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
             : {}),
         };
         produced.push(row);
-        // A turn whose replies have no text keeps its tool events here: its views still get their cards.
         const orphanViews = deriveTurnViewPayloads(message.toolEvents.filter(isOwnTurnToolEvent));
         if (orphanViews.length > 0) {
           const viewsKey = `assistant-views-${message._id}`;

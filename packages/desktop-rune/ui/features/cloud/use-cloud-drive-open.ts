@@ -38,7 +38,6 @@ export const openConversationFile = async (
     return false;
   }
   try {
-    // A link that may name a file or a folder opens as whichever the Drive has at that path.
     const file = entry.cloudDriveFile!;
     const opened = file.kind === "link"
       ? confirmedDriveEntry(entry, await resolveDrivePathKind(file.path, entry.payload.cloudDriveOwner).catch(() => "missing" as const))

@@ -119,7 +119,6 @@ const replyRefOf = (ref: JournalRowRef): ReplyRef =>
     ? ref
     : { kind: "message", sequence: ref.sequence, id: messageEventId(ref.record), role: ref.role, preview: ref.preview };
 
-/** A turn's rows as this window's chat messages. */
 const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
   const events: EventRecord[] = [];
   let userMessageId: string | undefined;
@@ -157,9 +156,6 @@ const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
         });
         break;
       case "view": {
-        // A view card carries each version as the `view` call and result Stella's own views make, so every surface
-        // reads it the same way. A task's versions sit in a hidden message (views and their history still read it):
-        // the chat shows the view only where Stella shows it in a reply. A restore is a row of its own.
         const { record, card } = row;
         if (!viewRowOpened) {
           viewRowOpened = true;
@@ -171,7 +167,6 @@ const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
             payload: {
               text: "",
               source: "view-card",
-              // Of the turn, so its views move under the turn's reply (`moveTurnCardsToReply`).
               ...(userMessageId ? { userMessageId } : {}),
               ...(viewCardQuiet(card) ? { metadata: { ui: { visibility: "hidden" } } } : {}),
             },
@@ -318,13 +313,11 @@ const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
   return groupEventsIntoMessages(events, continuesRun);
 };
 
-/** A user message taken into the run its turn's (or the turn before's) earlier prompt started. */
 const continuesRun = (message: { type: string; payload?: Record<string, unknown> }): boolean =>
   message.type === "user_message" && message.payload?.continuesRun === true;
 
 const continuedRows = new WeakMap<MessageRecord, MessageRecord>();
 
-/** The prompt marked as taken into the run before it (`continuesRun`), the same object each time. */
 const asContinuing = (message: MessageRecord): MessageRecord => {
   if (continuesRun(message)) return message;
   let marked = continuedRows.get(message);
@@ -338,10 +331,6 @@ const asContinuing = (message: MessageRecord): MessageRecord => {
 const isVisibleReply = (message: MessageRecord): boolean =>
   message.type === "assistant_message" && !isUiHiddenChatMessagePayload(message.payload ?? null);
 
-/**
- * Where a turn's tools went that no reply of the turn shows them under: its last prompt, when no reply follows it
- * (`groupChatTurns` leaves them there).
- */
 const unshownToolsAt = (messages: readonly MessageRecord[]): number => {
   const at = messages.findLastIndex((message) => message.type === "user_message");
   if (at < 0 || messages[at]!.toolEvents.length === 0) return -1;
@@ -350,7 +339,6 @@ const unshownToolsAt = (messages: readonly MessageRecord[]): number => {
 
 const withToolEvents = new WeakMap<MessageRecord, { tools: readonly EventRecord[]; message: MessageRecord }>();
 
-/** The message with `tools` before its own tool events (or with none, for `tools` empty), the same object for the same tools. */
 const withTools = (message: MessageRecord, tools: readonly EventRecord[], before: boolean): MessageRecord => {
   const kept = withToolEvents.get(message);
   if (kept?.tools === tools) return kept.message;
@@ -364,14 +352,6 @@ const withTools = (message: MessageRecord, tools: readonly EventRecord[], before
 
 const NO_TOOLS: readonly EventRecord[] = [];
 
-/**
- * A turn that stopped mid-run for the next turn's prompt (`runsOn`: a message sent while Stella worked opens a turn
- * of its own): that prompt is marked as continuing the run, so the run's cards go under its last reply
- * (`moveTurnCardsToReply`), and the tools the turn used with no reply of its own to show them under (a view say)
- * go where they would have gone had it stayed one turn: under the next turn's first reply, or with its prompt until
- * that reply comes. Before, they stayed with the earlier prompt, so a view an agent's hidden report woke Stella to
- * show was never drawn.
- */
 const linkContinuedRuns = (turns: readonly JournalTurnRows[], messages: MessageRecord[][]): void => {
   const laterPrompt = new Array<boolean>(turns.length);
   for (let index = turns.length - 1, later = false; index >= 0; index -= 1) {
@@ -403,7 +383,6 @@ const linkContinuedRuns = (turns: readonly JournalTurnRows[], messages: MessageR
   }
 };
 
-/** What a turn's messages read beyond its rows: the ids this window sent messages under, and the notice wording. */
 const mappingKey = (): string => `${sentMessageIdsVersion()}\n${freeAllowanceNoticeText("[stella/free_allowance]")}`;
 
 const mapped = new WeakMap<JournalTurnRows, { key: string; messages: MessageRecord[] }>();
@@ -416,10 +395,6 @@ const messagesOf = (turn: JournalTurnRows, key: string): MessageRecord[] => {
   return messages;
 };
 
-/**
- * Journal records to chat messages (`projectJournal`). A projection keeps its window's index, so a new record costs
- * the turns it changes rather than the whole conversation.
- */
 export const createJournalMessageProjection = (): ((
   journaled: readonly JournalRecord[],
   hasOlder?: boolean,
@@ -465,7 +440,6 @@ const activeUsers = new WeakMap<
   { version: number; stamp: JournalWindowStamp; ids: Set<string> }
 >();
 
-/** The user messages whose turn is still running. */
 export const activeCloudUserMessageIds = (
   records: readonly JournalRecord[],
 ): Set<string> => {

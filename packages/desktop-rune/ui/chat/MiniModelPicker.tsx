@@ -30,7 +30,6 @@ type RecentRow = ReturnType<typeof buildRecentModelRows>[number];
 
 const ASSISTANT_AGENT_KEYS = ["orchestrator", "general"];
 const NO_EXCLUDED_IDS = new Set<string>();
-/** Popover text: the system face at line-height 1.5, no tracking. */
 const XS_MEDIUM = look(fontSize.xs, 500, { em: 0, lh: 1.5, family: systemFontFamily() });
 const TRIGGER_LABEL = { ...look(fontSize.xs, 400), tracking: APP_TRACKING };
 const TRIGGER_MAX_W = 180;
@@ -50,7 +49,6 @@ const useMiniPickerLook = () =>
     focus: mixOklch(k.c.primary, 38, "transparent"),
   }));
 
-/** desktop-ui's `MiniModelPicker`: the composer's model pill, opening reasoning effort, recent models and the full picker. */
 export const MiniModelPicker = memo(function MiniModelPicker() {
   const t = useT();
   const tokens = useTokens();
@@ -287,7 +285,6 @@ function MiniModelPickerPopoverBody({
   const fableOnCredits = useClaudeFableUsesCredits(destination);
   const isKnownModelId = useMemo(() => {
     const known = createKnownModelIdPredicate(new Set(allModels.map((model) => model.id)));
-    // A recent Fable pick isn't offered where the Claude login would pay for it in usage credits.
     return fableOnCredits ? (id: string) => known(id) && (id === currentId || !(id.startsWith("claude-code/") && isClaudeFableModel(id))) : known;
   }, [allModels, currentId, fableOnCredits]);
   const recentRows = useMemo(() => buildRecentModelRows({ currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, isKnownModelId, recentIds]);

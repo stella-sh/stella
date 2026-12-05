@@ -22,10 +22,6 @@ export const ComposerLeadRow = memo(function ComposerLeadRow({
   );
 });
 
-/**
- * The reply peek for the main chat, floating above everything stacked on the composer (notices and
- * the activity/places pill row), as wide as the composer. Takes no height: put it first in the stack.
- */
 export const ComposerStackPeek = memo(function ComposerStackPeek({ replyPeek }: { replyPeek: AssistantReplyPeekProps | null }) {
   const narrow = useViewport((w) => w < COMPOSER_NARROW_W);
   const chat = useLook()?.layout?.chat;

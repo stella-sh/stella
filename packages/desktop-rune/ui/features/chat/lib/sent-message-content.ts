@@ -53,11 +53,6 @@ export const buildContextMessageMetadata = (
   };
 };
 
-/**
- * What a sent message shows besides its text: its attached images and files, and the context
- * chips. A typed send and a dictation's bubble (`voiceSends`) both build it here, so a dictation
- * shows its attachments from the frame it appears, as a typed send does.
- */
 export const sentMessageContent = (
   chatContext: ChatContext | null,
   selectedText: string | null | undefined,
@@ -71,27 +66,20 @@ export const sentMessageContent = (
   metadata: buildContextMessageMetadata(chatContext, selectedText, base),
 });
 
-/**
- * The context a message goes out with, prepared once at Send: a ready Show Stella capture becomes
- * its contact sheet and summary. Preparing it again changes nothing, so every route can.
- */
 export const prepareSentContext = (chatContext: ChatContext | null | undefined): ChatContext | null =>
   expandShowCaptures(chatContext);
 
-/** What a sent message's bubble shows besides its text, as the route it goes by draws it. */
 export type SentMessageShown = {
   attachments: ReturnType<typeof toDisplayAttachments>;
   metadata?: MessageMetadata;
 };
 
-/** What a send route's own bubble will show for a message: a dictation's bubble shows the same. */
 export type SendPreview = (sent: {
   text: string;
   selectedText: string | null;
   chatContext: ChatContext | null;
 }) => SentMessageShown;
 
-/** The bubble of a message sent by this computer's chat (`useStreamingChatCore`). */
 export const localSentMessageShown = (
   chatContext: ChatContext | null,
   selectedText: string | null | undefined,

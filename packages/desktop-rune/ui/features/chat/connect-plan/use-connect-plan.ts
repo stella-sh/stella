@@ -83,10 +83,6 @@ const lastOwnMessage = (messages: readonly MessageRecord[] | null): KeptMessage 
 
 const OPTION_LABELS: Record<ConnectPlanOptionId, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
 
-/**
- * Sends on the message the limit stopped. One that never went out goes again as it was. One that is
- * already in the chat isn't sent a second time (it would show twice): Stella is told to go ahead.
- */
 const sendKept = (kept: KeptMessage, goAhead: string | null): void => {
   if (kept.kind === "unsent") cloudSendRecovery()?.dismiss(kept.clientMsgId);
   const text = kept.kind === "text" && goAhead ? goAhead : kept.text;
@@ -293,7 +289,6 @@ export function useConnectPlan({
     ],
   );
 
-  // A plan picked from a button under a message starts signing in at once.
   const autoRan = useRef(false);
   const autoRun = state.autoRun;
   const autoReady =

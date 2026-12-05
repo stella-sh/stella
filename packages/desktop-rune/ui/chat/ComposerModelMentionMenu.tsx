@@ -45,20 +45,17 @@ const ensureMentionPreferencesSubscription = () => {
 
 const MENU_W = 300;
 const MENU_MAX_H = 360;
-/** The menu's inset, so its rows are pills concentric with its corner, as every dropdown menu. */
 const MENU_PAD = 6 + 1;
 const ITEM_RADIUS = MENU_GLASS_RADIUS - 7;
 const ITEM_TEXT = look(fontSize.base, 500, { lh: 1.3 });
 
 type ComposerModelMentionMenuProps = {
   trigger: ComposerModelMentionTrigger;
-  /** The id of the composer input the menu opens above. */
   anchorTo: string;
   onSelect: (option: ComposerModelMentionOption) => void;
   onDismiss: () => void;
 };
 
-/** desktop-ui's `ComposerModelMentionMenu`: the engines an `@` mention can pick, above the composer input; the composer forwards its arrow, Enter, Tab and Escape keys. */
 export const ComposerModelMentionMenu = memo(forwardRef<ComposerModelMentionMenuHandle, ComposerModelMentionMenuProps>(function ComposerModelMentionMenu(props, ref) {
   return (
     <AppModeScope>
@@ -67,7 +64,6 @@ export const ComposerModelMentionMenu = memo(forwardRef<ComposerModelMentionMenu
   );
 }));
 
-/** The menu in Stella's dropdown material (`menuGlass`, legible Liquid Glass, opaque under Reduce Transparency), so chat text behind it never reads through. */
 function MentionMenuGlass({ trigger, anchorTo, onSelect, onDismiss, handle: ref }: ComposerModelMentionMenuProps & { handle: ForwardedRef<ComposerModelMentionMenuHandle> }) {
   const t = useT();
   const tokens = useTokens();
@@ -75,7 +71,6 @@ function MentionMenuGlass({ trigger, anchorTo, onSelect, onDismiss, handle: ref 
   const glass = menuGlass(tokens);
   const [preferences, setPreferences] = useState<EngineMentionPreferences | null>(cachedEngineMentionPreferences);
   const [recentValues, setRecentValues] = useState(() => readRecentModels());
-  // Keyed by the query + option list so activeIndex resets synchronously during render without a post-commit effect cascade.
   const [selectionState, setSelectionState] = useState<{ key: string; index: number }>({ key: "", index: 0 });
 
   useEffect(() => {
@@ -100,8 +95,6 @@ function MentionMenuGlass({ trigger, anchorTo, onSelect, onDismiss, handle: ref 
     [onSelect],
   );
   const selectionKey = `${trigger.query}\u0000${filteredOptions.map((option) => option.value).join("\u0000")}`;
-  // Reset any non-zero highlight synchronously when the query/list changes so Backspace back to a
-  // previous query never resurrects an earlier ArrowDown index (zero post-commit effect cascade).
   if (selectionState.key !== selectionKey && selectionState.index !== 0) {
     setSelectionState({ key: selectionKey, index: 0 });
   }

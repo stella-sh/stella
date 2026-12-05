@@ -26,7 +26,6 @@ const expandStacks = (cards: readonly EvidenceCard[]): EvidenceCard[] =>
       : [card],
   );
 
-/** A tile the row shows before its files' (a View the reply made), at a media tile's height. */
 export type LeadTile = { key: string; width: number; node: ReactNode };
 type RowTile = { key: string; width: number; node: ReactNode };
 
@@ -107,13 +106,10 @@ export const MessageAttachments = memo(function MessageAttachments({
   filePaths: string[];
   part: "media" | "documents";
   driveCards?: readonly EvidenceCard[];
-  /** Tiles that open the media row, ahead of its files: the reply's Views. */
   lead?: readonly LeadTile[];
-  /** Drive files whose cards are still being read: each holds its card's place until it comes. */
   pending?: readonly string[];
   expansionKey?: string;
   expandedByDefault?: boolean;
-  /** The chat showing these files, which may read them from another computer. */
   conversationId?: string | null;
 }) {
   const t = useT();

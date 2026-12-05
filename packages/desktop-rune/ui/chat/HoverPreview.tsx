@@ -3,7 +3,6 @@ import { layer } from "../theme";
 
 const CLOSE_DELAY_MS = 160;
 
-/** desktop-ui's `useHoverPreview`: open on hover or focus, close 160ms after leaving (so the pointer can cross into an interactive card). */
 export function useHoverPreview() {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -28,7 +27,6 @@ export function useHoverPreview() {
   return { open, setOpen, onHover, onFocus, triggerProps: { onHover, onFocus } };
 }
 
-/** desktop-ui's `ChipPreviewPortal`: a card anchored over (or under) its trigger in the window's top layer, fading in. */
 export function ChipPreview({
   anchor,
   open,

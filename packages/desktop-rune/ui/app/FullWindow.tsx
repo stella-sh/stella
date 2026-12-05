@@ -37,7 +37,6 @@ import { DeviceWorkOfferLayer } from "../global/execution/DeviceWorkOfferLayer";
 import { PresenceBridge } from "../features/presence/PresenceBridge";
 import { SavedValuesDeviceLayer } from "@/global/saved-values/SavedValuesDeviceLayer";
 
-/** The window's toasts, starting below the notification toast. */
 function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <>
@@ -62,7 +61,6 @@ function bootOnce() {
   prefetchAuthSessionBeforeRender();
 }
 
-/** desktop-ui's `AppProviders` in the same order. */
 function AppProviders({ children }: { children: ReactNode }) {
   return (
     <I18nProvider>
@@ -85,7 +83,6 @@ function AppProviders({ children }: { children: ReactNode }) {
   );
 }
 
-/** desktop-ui's `App`: the chat store, bootstrap, the cloud bridges and the execution layers around the full shell. */
 function App() {
   const t = useTokens();
   useEffect(() => {
@@ -125,7 +122,6 @@ function App() {
   );
 }
 
-/** desktop-ui's `AppRoot` for the full window. */
 export const FullWindow = memo(function FullWindow() {
   bootOnce();
   return (

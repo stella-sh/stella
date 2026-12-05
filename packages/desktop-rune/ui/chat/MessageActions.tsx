@@ -40,7 +40,6 @@ type MessageActionsProps = {
   onReply?: (text: string) => void;
 };
 
-/** A message action (kit IconButton, ghost sm), shown while the row is hovered unless pinned. */
 const RevealAction = memo(function RevealAction({ id, label, title, pinned, onPress, icon, color }: { id?: string; label: string; title?: string; pinned?: boolean; onPress?: () => void; icon: IconData; color?: string }) {
   return (
     <box hoverOpacity={pinned ? undefined : HOVER_OPACITY} opacity={pinned ? 1 : undefined} motion={ACTION_MOTION}>
@@ -55,7 +54,6 @@ const likelySingleLineActionRail = (text: string, copyAttachment: CopyAttachment
   return text.length <= maxChars;
 };
 
-/** desktop-ui's `MessageActions`: reply and copy (user), or a ⋮ menu with the time, copy and read aloud (assistant), shown on row hover. */
 export const MessageActions = memo(function MessageActions({ text, messageKey, showReadAloud = false, align = "start", timestampMs, copyAttachment, onReply }: MessageActionsProps) {
   const t = useT();
   const tokens = useTokens();

@@ -126,11 +126,6 @@ const orchestratorHtmlPayload = (
   return null;
 };
 
-/**
- * Every Stella View a reply made or changed (its orchestrator `view` calls, a task's view cards),
- * one per file in the order the reply first touched each, carrying the newest version's title.
- * A reply can make several views, and each shows its own card.
- */
 export const deriveTurnViewPayloads = (
   toolEvents: readonly EventRecord[],
 ): CanvasHtmlPayload[] => {
@@ -168,7 +163,6 @@ export const deriveTurnViewPayloads = (
 const HTML_OUTPUT_PATH_RE =
   /(?:^|\/)(?:\.stella|state)\/outputs\/(?:.+\/)?([^/]+)\.html$/;
 
-/** A Stella View (`name.view.tsx`), drawn natively where canvases open when the host runs views (Rune). */
 const VIEW_PATH_RE = /(?:^|[\\/])([^\\/]+)\.view\.(?:tsx|ts|jsx|js)$/i;
 const hostRendersViews = (): boolean =>
   Boolean((globalThis as { stella?: { views?: unknown } }).stella?.views);

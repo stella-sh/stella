@@ -34,12 +34,9 @@ function AccountTelemetryBridge() {
     const apply = async () => {
       try {
         if (accountSet === false) {
-          // The account never chose, so its "on" is only the default: this computer keeps its own
-          // choice, and a computer that was turned off makes the account off too.
           const local = await system?.getTelemetryEnabled?.();
           if (cancelled || !local || local.enabled) return;
           await backendClient.call("preferences.set", { telemetryEnabled: false });
-          // Off only to wait for the opt-in answer: a yes turns the account back on.
           if (local.held) await system?.noteTelemetryAccountHeld?.();
           return;
         }
@@ -53,7 +50,6 @@ function AccountTelemetryBridge() {
         });
       } catch {
         if (cancelled) return;
-        // Each try again waits twice as long as the last (jittered), up to RETRY_MAX_MS.
         const ceiling = Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** failures);
         failures += 1;
         timer = setTimeout(() => void apply(), ceiling / 2 + Math.random() * (ceiling / 2));

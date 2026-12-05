@@ -1,10 +1,5 @@
-// Plain text for chat Markdown, from Bun's native Markdown parser (no micromark/mdast in the
-// desktop UI). The web build swaps in an mdast walk (web/replace/ui/chat/markdown-plain-text.ts).
-
 type Render = (source: string, callbacks: Record<string, (children: string) => string>, options?: Record<string, boolean>) => string;
 
-// Each block comes back wrapped in break marks (one line or a blank line), so nested blocks keep
-// their order in the returned string; runs of marks collapse to the widest when it is joined.
 const LINE = "\uE001";
 const PARA = "\uE002";
 const MARK_RUN = /[\uE001\uE002]+/g;
@@ -40,10 +35,6 @@ const CALLBACKS: Record<string, (children: string) => string> = {
 };
 const OPTIONS = { tables: true, strikethrough: true, tasklists: true };
 
-/**
- * The text a browser's `innerText` gives for chat Markdown as Streamdown draws it: paragraphs
- * apart by a blank line, other blocks by a line break, table cells by tabs, no Markdown syntax.
- */
 export function markdownPlainText(source: string): string {
   const render = (Bun as unknown as { markdown: { render: Render } }).markdown.render;
   const marked = render(source, CALLBACKS, OPTIONS);

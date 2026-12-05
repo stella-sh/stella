@@ -23,7 +23,6 @@ export const reportCloudReadiness = (
   const api = window.desktop?.system;
   if (typeof api?.reportTiming !== "function") return;
   reported.add(phase);
-  // The last commit sent to the engine: from a layout effect, the one that carries what was drawn.
   const generation = globalThis.stella?.commitGeneration?.();
   api.reportTiming({
     phase,

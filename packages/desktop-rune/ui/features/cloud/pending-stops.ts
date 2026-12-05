@@ -1,10 +1,5 @@
 import type { CloudConversationOutboxAuthority } from "./conversation-outbox";
 
-/**
- * A Stop on a cloud send that the server hasn't confirmed yet. It is kept apart from the send: the send
- * is done once its turn starts or its message shows up, but the Stop only once the server reports the
- * dispatch canceled or ended.
- */
 export type PendingStop = {
   accountScope: string;
   ownerGeneration: string;
@@ -45,7 +40,6 @@ const storage = (): Storage | null => {
   }
 };
 
-// One key per Stop, so tabs never write over each other's and none is ever pushed out to make room.
 const keyOf = (stop: Pick<PendingStop, "accountScope" | "ownerGeneration" | "clientMsgId">): string =>
   KEY_PREFIX + [stop.accountScope, stop.ownerGeneration, stop.clientMsgId].map(encodeURIComponent).join(":");
 
@@ -55,7 +49,6 @@ const notify = () => {
 };
 
 export const pendingStops = {
-  /** Whether the Stop is now saved: only then may the send carrying it be let go. */
   add(stop: PendingStop): boolean {
     const store = storage();
     if (!store || !parse(stop)) return false;

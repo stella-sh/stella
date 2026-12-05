@@ -15,9 +15,7 @@ import {
 
 export const LINEAGE_PAGE_SIZE = 80;
 const REFRESH_DEBOUNCE_MS = 250;
-/** How long a read-back waits for the history budget before asking again. */
 const OLDER_RETRY_MS = 1_000;
-/** A view opening with fewer of its messages than this reads back on its own, so it isn't left blank or unscrollable. */
 const OPENING_FILL_MESSAGES = 6;
 
 export type LineageSnapshot = {
@@ -25,7 +23,6 @@ export type LineageSnapshot = {
   hasLoaded: boolean;
   hasOlder: boolean;
   isLoadingOlder: boolean;
-  /** Why the history stops where it does, shown at its top (the conversation's own notice). */
   notice: string | null;
   error: Error | null;
 };
@@ -48,11 +45,9 @@ type Entry = {
   inFlight: Promise<void> | null;
   refreshTimer: number | null;
   refreshQueued: boolean;
-  /** Reading back through a provided source: the lineage's size when it began; null when not. */
   readingBackFrom: number | null;
   olderRetryTimer: number | null;
   releaseReadBack: (() => void) | null;
-  /** The opening fill (see `OPENING_FILL_MESSAGES`) has been started. */
   filledOnOpen: boolean;
 };
 
@@ -63,9 +58,7 @@ export type LineageSource = {
   messages: readonly MessageRecord[];
   hasOlder: boolean;
   isLoadingOlder?: boolean;
-  /** False when no older page was asked for (the source may be out of budget for now). */
   loadOlder: () => void | boolean | Promise<unknown>;
-  /** Keeps what this view reads back in the source until the returned release runs. */
   holdReadBack?: () => () => void;
   notice?: string | null;
   tasks?: ReadonlyArray<{ id: string; description: string }>;
@@ -186,11 +179,6 @@ const clearOlderRetry = (entry: Entry) => {
   entry.olderRetryTimer = null;
 };
 
-/**
- * Asks the source for its next older page. A page can hold nothing of this lineage (a task's
- * messages are a few among many), so reading back goes on, page after page, until something of
- * it arrives or its start is reached; a source out of budget is asked again shortly.
- */
 const continueReadBack = (entry: Entry) => {
   clearOlderRetry(entry);
   if (entry.readingBackFrom === null || entry.listeners.size === 0) return;

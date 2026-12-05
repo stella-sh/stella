@@ -7,7 +7,6 @@ type Props = { children: ReactNode; fallback?: (error: Error | null, componentSt
 
 type State = { hasError: boolean; caughtError: Error | null; componentStack: string | null };
 
-/** A render error shows the crash surface. */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false, caughtError: null, componentStack: null };
 

@@ -319,7 +319,6 @@ export const cancelDispatch = async (
   return await readDispatch(response);
 };
 
-/** The dispatch a send's key already made, or a canceled record that keeps it from ever running. */
 export const withdrawDispatchKey = async (
   args: PlacementRequestBase & { idempotencyKey: string; conversationId: string },
 ): Promise<DispatchSummary> => {

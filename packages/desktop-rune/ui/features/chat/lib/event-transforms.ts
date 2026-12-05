@@ -531,7 +531,6 @@ export const countActiveTopLevelActivityWorkUnits = (
 
 export const deriveRunningActivityIndicatorEntries = (
   tasks: readonly TaskItem[],
-  /** Tasks whose rows don't show (a board topic stands for them, or the user cleared them). */
   exclude?: ReadonlySet<string>,
 ): ActivityIndicatorEntry[] =>
   latestTopLevelActivityRows(tasks)

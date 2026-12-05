@@ -59,7 +59,6 @@ export type StellaProviderErrorToastOptions = {
 const stripClaudeCodeMark = (message: string) =>
   message.replace(/^\s*\[claude-code\/[a-z-]+\]\s*/i, '').trim()
 
-// A toast shows plain text, so a command in the message loses its code marks.
 const stripEngineMark = (message: string) =>
   message.replace(/^\s*\[[a-z-]+\/[a-z-]+\]\s*/i, '').replace(/`/g, '').trim()
 
@@ -70,7 +69,6 @@ const claudeLoginEmailOf = (message: string): string | undefined =>
 
 const openBilling = () => planUsageDialog.openPlans()
 const openSignInDialog = () => openSignInDialogFrom('error_toast')
-// The held send's own notice: the signed-out trial ran out.
 const openHeldSendSignIn = () => openSignInDialogFrom('trial_used')
 
 const openModelPicker = () => {
@@ -93,7 +91,6 @@ const chooseModelAction = {
 
 const STELLA_COULDNT_ANSWER_TITLE = "Stella couldn't answer just now"
 
-// Asks again in the open conversation, as the cut-off notice's Continue does.
 const tryAgainAction = {
   label: 'Try again',
   onClick: () => {
@@ -108,9 +105,6 @@ const chooseLocalModelAction = {
   onClick: () => openModelPickerAt('local'),
 }
 
-// Only for the kinds a Stella mark alone produces ('billing',
-// 'free-allowance-exhausted', 'capability-required'): see the rule in
-// stella-provider-error-classifier.ts.
 const upgradeAction = {
   label: 'Upgrade',
   onClick: openBilling,
@@ -409,7 +403,6 @@ export const resolveStellaProviderErrorToast = (
           action: chooseModelAction,
         }
       }
-      // Any provider's "model not found": never a Stella plan's doing.
       return {
         title: 'Model unavailable',
         description:
@@ -467,7 +460,6 @@ export const resolveStellaProviderErrorToast = (
         duration: 8000,
       }
     case 'model-unavailable':
-      // A model the user chose is named, with another to choose; Stella's own model never is.
       if (modelUnavailableNamesModel(classification.detail)) {
         return {
           title: 'This model is unavailable right now',
@@ -564,7 +556,6 @@ export const presentStellaProviderError = (
   reason: string | null | undefined,
   options: StellaProviderErrorToastOptions & {
     conversationId?: string | null
-    /** A stable id, so the caller can take the notice down again. */
     noticeId?: string
   } = {},
 ): void => {

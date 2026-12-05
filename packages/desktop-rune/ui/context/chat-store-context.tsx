@@ -37,7 +37,6 @@ export const LocalChatStoreProvider = ({ children }: { children: ReactNode }) =>
   </ChatStoreContextProvider>
 );
 
-/** The chat store, or null outside a chat (a gallery fixture). */
 export const useChatStoreIfAny = (): ChatStoreContextValue | null => useContext(ChatStoreContext);
 
 export const useChatStore = () => {

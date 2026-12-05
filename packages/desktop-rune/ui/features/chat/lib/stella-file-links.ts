@@ -5,7 +5,6 @@ import {
 } from "@/features/workspace-display/path-to-viewer";
 import { buildPayloadFromBarePath } from "./derive-turn-resource";
 
-/** What a `stella-file` link (a file Stella made or named) opens in the display. */
 export const displayPayloadForStellaFile = (
   filePath: string,
   createdAt: number,

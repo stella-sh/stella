@@ -11,7 +11,6 @@ const TILE_GAP = 6;
 
 export type AttachmentTileItem = { key: string; node: ReactNode };
 
-/** `.attachment-tile`: the 64pt muted tile every attachment sits in, brighter on hover. */
 export const tileLook = (t: Tokens) =>
   derive(t, "attachment-tile", (k) => ({
     border: k.c.border,
@@ -87,7 +86,6 @@ const OverflowTile = memo(function OverflowTile({ items }: { items: AttachmentTi
 
 type AttachmentTileRowProps = { items: AttachmentTileItem[]; align: "start" | "end"; maxW?: `${number}%` };
 
-/** desktop-ui's `AttachmentTileRow`: tiles in one line; what doesn't fit folds into a +N tile with a hover card. */
 export const AttachmentTileRow = memo(function AttachmentTileRow({ items, align, maxW }: AttachmentTileRowProps) {
   const [rowW, setRowW] = useState(0);
   const [widths, setWidths] = useState<Record<string, number>>({});

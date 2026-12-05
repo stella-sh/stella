@@ -33,7 +33,6 @@ const startEagerBootstrap = (): EagerBootstrap | null => {
   const hostPromise = configurePiRuntime();
   const devicePromise = getOrCreateDeviceId();
   const conversationPromise = getOrCreateLocalConversationId();
-  // Prevent unhandled rejection warnings if an early attempt fails before the hook awaits it.
   void hostPromise.catch(() => undefined);
   void devicePromise.catch(() => undefined);
   void conversationPromise.then(

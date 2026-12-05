@@ -32,7 +32,6 @@ const deviceCodeDetail = (detail: CloudBrowserInteractionDetail | null | undefin
 const WRAP_W = 720;
 const NARROW_W = 600;
 
-/** desktop-ui's `CloudBrowserInterventionCard`: a cloud browser waiting on a sign-in takeover or a device code. */
 export function CloudBrowserInterventionCard({ compact = false, conversationId }: { compact?: boolean; conversationId?: string | null }) {
   const t = useT();
   const tokens = useTokens();

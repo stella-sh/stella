@@ -1,21 +1,16 @@
-// A reply's text in its bubble: Markdown, with any inline ```view blocks (inline-views.ts) drawn
-// live between its paragraphs.
 import { memo, useMemo } from "react";
 import { InlineView, InlineViewStreaming } from "../views/InlineView";
 import { Markdown } from "./Markdown";
 import { splitInlineViews } from "./inline-views";
 
-/** Space between a reply's prose and the widgets inside it. */
 const SEGMENT_GAP = 8;
 
 type ReplyBodyProps = {
   text: string;
-  /** Names the reply's inline views' runs: the same reply keeps the same runs while it streams and after. */
   messageKey: string;
   cacheKey: string;
   hiddenFilePaths?: readonly string[];
   onContextMenu?: (at: { x: number; y: number }) => void;
-  /** The most the bubble's text may take (a reply with a table): see Markdown. */
   textWidth?: number;
   driveOwner?: string | null;
 };

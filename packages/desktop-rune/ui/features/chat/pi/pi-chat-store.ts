@@ -46,7 +46,6 @@ type Watched = {
   state: PiChatState;
   watchers: number;
   listeners: Set<() => void>;
-  /** Which watch owns `held` and may apply its snapshot; a newer watch, or the last unwatch, moves it on. */
   generation: number;
   held?: PiChatEvent[][];
 };
@@ -137,7 +136,6 @@ const resolveSafeguard = async (conversationId: string, action: SafeguardAction)
   await chat.request({ op: "safeguard", conversationId, action });
 };
 
-// Continuing is the person's call: the cut-off text stays as it is, and nothing is sent until they ask.
 const presentCutOff = (conversationId: string) => {
   const id = `cut-off:${conversationId}`;
   const label = translateNow("shell.notifications.cutOff.continue");
@@ -160,8 +158,6 @@ const presentCutOff = (conversationId: string) => {
 
 const providerErrorNoticeId = (conversationId: string) => `provider-error:${conversationId}`;
 
-// `retrying`: the runtime already said it will ask again, so the failed attempt that ends next
-// isn't where the turn stops; only the last attempt's failure is shown.
 const presentEvents = (conversationId: string, events: readonly PiChatEvent[], retrying: boolean) => {
   for (const event of events) {
     if (event.type === "auto_retry_start") {
@@ -170,7 +166,6 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
       continue;
     }
     if (event.type === "model_picked") {
-      // The runtime saved the pick; the pickers and the account's model re-read it.
       window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
       continue;
     }
@@ -179,7 +174,6 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
       continue;
     }
     if (event.type === "engine_status" && (event.state === "usage-limit" || event.state === "usage-limit-end")) {
-      // Counted once, on the computer whose engine was paused: every open desktop shows the pause.
       if (event.state === "usage-limit" && event.here) recordAnonymousCount({ type: "turn_error", kind: "usage-limit-paused", cause: heldTurnCause("usage-limit") });
       presentUsageLimit(conversationId, event);
       continue;
@@ -209,7 +203,6 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
     if (message?.role !== "assistant") continue;
     if (isSafeguardBlock(message)) continue;
     if (message.stopReason === "error") {
-      // Counted where the turn ends: an attempt the runtime asks again isn't a failed turn.
       if (!askingAgain) {
         recordAnonymousCount({
           type: "turn_error",
@@ -238,7 +231,6 @@ let runtimeReady = true;
 const listen = () => {
   if (unsubscribeEvents) return;
   unsubscribeEvents = api()?.onEvents(({ conversationId, events }) => {
-    // A send the runtime took but couldn't run comes back as not sent, whichever chat is open.
     for (const event of events) {
       if (event.type === "send_failed") desktopSendOutbox.failedLater(event.requestId, event.message);
     }
@@ -302,7 +294,6 @@ export const submitPiChat = async (
   requestId: string,
   text: string,
   send?: PiChatSend,
-  /** When Send was pressed, if that was before now (a sent dictation, once its transcript is in). */
   sentAt?: number,
 ): Promise<PiChatPlacedResult["placed"] | undefined> => {
   const chat = api();
@@ -320,13 +311,9 @@ export const submitPiChat = async (
   if (desktopSendOutbox.behind(conversationId, requestId)) {
     void desktopSendOutbox.flush(conversationId);
     if (kept) return undefined;
-    // An earlier message to this chat is still waiting, and this one couldn't be saved to wait
-    // behind it (storage full, say): sending it now would put it first. It stays in the composer.
     throw new Error("Couldn't hold this message behind the one before it. Send it again in a moment.");
   }
   desktopSendOutbox.claim(requestId);
-  // Whatever this offer's outcome, the chat's queue goes on after it, unless the runtime went away:
-  // then the outbox's retry owns the queue.
   let parked = false;
   try {
     const result = await chat.request({ op: "submit", conversationId, requestId, text, ...(send ? { send } : {}) });
@@ -339,9 +326,7 @@ export const submitPiChat = async (
       desktopSendOutbox.later();
       return undefined;
     }
-    // Already shown as not sent while it hung: the row keeps its Retry instead of vanishing.
     if (kept && desktopSendOutbox.shownNotSent(requestId)) return undefined;
-    // Turned down: it stays in the chat as not sent, with Retry, rather than vanishing with a toast.
     if (kept) desktopSendOutbox.fail(requestId, error instanceof Error ? error.message : String(error));
     throw error;
   } finally {
@@ -350,9 +335,6 @@ export const submitPiChat = async (
   }
 };
 
-// A send offered before without an answer (the runtime restarted mid-request, say) is looked up by its
-// request id before it is offered again, so a reply lost on the way doesn't become a second turn. One a
-// Retry gave a fresh id is looked up under every id it went out under before.
 desktopSendOutbox.setRecheck(async (entry) => {
   const chat = api();
   if (!chat) throw new Error("Stella's runtime is not available.");
@@ -389,11 +371,9 @@ export const importLocalPiChat = async (conversationId: string, fromConversation
   return result?.imported ?? 0;
 };
 
-// Null when Stella's runtime isn't reachable yet, so the caller can try again.
 export const seedPiChatWelcome = async (conversationId: string): Promise<boolean | null> => {
   const chat = api();
   if (!chat) return null;
-  // The stella.sh guide this install came from, when there is one, shapes the welcome.
   const guide = await window.desktop?.system?.getInstallGuide?.().catch(() => null);
   const result = (await chat.request({ op: "welcome", conversationId, ...(guide ? { guide } : {}) })) as
     | { seeded?: boolean }

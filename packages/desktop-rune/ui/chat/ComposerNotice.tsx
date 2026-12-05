@@ -48,7 +48,6 @@ const TITLE = look(fontSize.base, 600, { lh: 1.45 });
 const SUB = look(fontSize.sm, 400, { lh: 1.35 });
 const FINE = look(fontSize.sm, 400, { lh: 1.4 });
 
-/** Where a composer notice sits: centred over the composer at up to 800 wide, or the full width when compact. */
 function NoticeRow({ compact, children }: { compact: boolean; children: ReactNode }) {
   const [narrow, setNarrow] = useState(false);
   if (compact) return <col w="full" mb={8}>{children}</col>;
@@ -61,7 +60,6 @@ function NoticeRow({ compact, children }: { compact: boolean; children: ReactNod
   );
 }
 
-/** The connect-plan chooser's panel: a quiet surface (it holds several rows of choices), the kit × at its corner. */
 function ChooserFrame({ compact, label, dismiss, children }: { compact: boolean; label?: string; dismiss: { label: string; onPress: () => void }; children: ReactNode }) {
   const t = useTokens();
   const py = compact ? 10 : 12;
@@ -311,9 +309,7 @@ function ComposerQuietLine({ conversationId, spacious, hidden }: { conversationI
   const authLoadingOnWeb = useAuthState().isLoading && platformCapabilities.website;
   const [narrow, setNarrow] = useState(false);
   const mb = spacious ? 12 : 8;
-  // Every message on the web needs an account first: no Starter AI line there, only the way in.
   if (signedOutWebsite) return <SignedOutWebsiteLine spacious={spacious} hidden={hidden} />;
-  // Nor while the web is still reading the session: no account yet would read as Starter AI.
   if (authLoadingOnWeb) return null;
   if (lighterText) {
     return (
@@ -329,14 +325,12 @@ function ComposerQuietLine({ conversationId, spacious, hidden }: { conversationI
 
 const desktopDownloadUrl = () => new URL("/download", (import.meta.env.VITE_STELLA_WEB_URL as string | undefined)?.trim() || "https://stella.sh").toString();
 
-/** A phone or tablet browser, where the desktop app is no way in. */
 const onPhone = (): boolean => {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent.toLowerCase();
   return /iphone|ipad|ipod|android/.test(ua) || (ua.includes("mac") && navigator.maxTouchPoints > 0);
 };
 
-/** The web chat signed out: signing in is free and starts the chat; the desktop app needs no account. */
 function SignedOutWebsiteLine({ spacious, hidden }: { spacious: boolean; hidden: boolean }) {
   const t = useT();
   const [desktopApp] = useState(() => !onPhone());
@@ -351,7 +345,6 @@ function SignedOutWebsiteLine({ spacious, hidden }: { spacious: boolean; hidden:
   );
 }
 
-/** The quiet line's place over the composer, hidden while the composer has other things to say. */
 function QuietRow({ spacious, hidden, children }: { spacious: boolean; hidden: boolean; children: ReactNode }) {
   const [narrow, setNarrow] = useState(false);
   return (
@@ -363,7 +356,6 @@ function QuietRow({ spacious, hidden, children }: { spacious: boolean; hidden: b
   );
 }
 
-/** The connect-your-plan nudge: one quiet line over the composer while the chat runs on Stella's own AI. */
 function ConnectPlanPill({ conversationId, spacious, hidden }: { conversationId: string | null; spacious: boolean; hidden: boolean }) {
   const pill = useConnectPlanPill(conversationId);
   if (!pill) return null;

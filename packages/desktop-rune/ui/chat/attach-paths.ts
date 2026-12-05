@@ -12,7 +12,6 @@ const MIME_BY_EXT: Record<string, string> = {
   mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", zip: "application/zip",
 };
 
-/** A dropped path as the `File` Electron hands the renderer: the bytes, plus `path` for `getPathForFile`. */
 export const fileFromPath = (filePath: string): File => {
   const name = filePath.split(/[\\/]/).pop() ?? filePath;
   const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
@@ -60,10 +59,6 @@ const rememberPreview = (filePath: string, entry: CachedPreview) => {
   }
 };
 
-/**
- * Verifies read access by opening `filePath` and inspecting the opened fd's identity (`dev`, `ino`, `size`, `ctimeNs`, `mtimeNs`).
- * Revoked permissions or same-size replacements never hit a stale cached preview.
- */
 const probeReadableFileIdentity = async (filePath: string): Promise<FileIdentity | null> => {
   let handle: Awaited<ReturnType<typeof open>> | null = null;
   try {
@@ -107,7 +102,6 @@ const loadCachedPreview = async (
   const work = previewFn(filePath, PREVIEW_MAX_EDGE_PX)
     .then(async (result) => {
       if (!result) return null;
-      // Re-verify the file did not change while decoding before caching under this identity.
       const after = await probeReadableFileIdentity(filePath);
       if (after && sameFileIdentity(after, identity)) {
         rememberPreview(filePath, { ...identity, preview: result });
@@ -123,7 +117,6 @@ const loadCachedPreview = async (
   return await work;
 };
 
-/** `items.map(run)` with at most `limit` running at once, results in order. */
 const mapLimit = async <T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> => {
   const results = new Array<R>(items.length);
   let next = 0;
@@ -143,12 +136,6 @@ const isPreviewImage = (filePath: string) => PREVIEW_IMAGE_TYPES.has(attachmentC
 
 type Screenshot = { dataUrl: string; width: number; height: number; previewUrl?: string; filePath?: string };
 
-/**
- * desktop-ui's `attachFilesToContext` for files the engine hands over by path. Images become
- * screenshot tiles with a preview decoded off the UI thread (desktop-ui decodes them with
- * `createImageBitmap` and a canvas, which Rune's UI doesn't have); `inline` images (a pasted
- * bitmap the engine saved to a temporary file) carry their bytes instead of the path.
- */
 export async function attachPathsToContext(paths: readonly string[], setChatContext: SetChatContext, options?: { inline?: readonly string[] }): Promise<void> {
   const preview = globalThis.stella.host?.imagePreview;
   if (platformCapabilities.browserUploads || !preview) {
@@ -158,8 +145,6 @@ export async function attachPathsToContext(paths: readonly string[], setChatCont
   const inline = new Set(options?.inline ?? []);
   const images = paths.filter(isPreviewImage);
   const others = paths.filter((filePath) => !isPreviewImage(filePath));
-  // A few at a time: each image's bytes (and an inline one's base64) are held while it is read, so a drop of many
-  // large photos never reads them all at once. The host queues its decodes the same way.
   const decoded = await mapLimit(images, PREVIEW_CONCURRENCY, async (filePath): Promise<Screenshot | string> => {
     const shown = await loadCachedPreview(filePath, preview);
     if (!shown) return filePath;

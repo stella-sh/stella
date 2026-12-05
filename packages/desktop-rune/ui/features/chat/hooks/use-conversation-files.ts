@@ -161,7 +161,6 @@ export const useConversationFiles = (
         if (!snapshot.error) {
           if (snapshot.hasLoaded) {
             localRetryAttemptRef.current = 0;
-            // Loaded: an earlier failure is over, so it leaves the bell's history too.
             retractNotification(noticeId);
           }
           return;

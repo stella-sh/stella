@@ -50,8 +50,6 @@ export const usePiChat = (conversationId: string | null) => {
     lastMessage.stopReason === "stop" &&
     piMessageText(lastMessage).trim().length > 0;
 
-  // The run going now has no final reply of its own yet: the newest reply ended an earlier run (a message sent
-  // while it was being written starts the next run in the same commit), so it doesn't stand in for this one.
   const turnAfterReply = useMemo(() => {
     if (!state.running || state.runFirst === undefined) return false;
     for (let index = state.entries.length - 1; index >= 0; index -= 1) {

@@ -8,7 +8,6 @@ import { Icon, Icons } from "../../kit";
 import { radius, useTokens } from "../../theme";
 import { APP_TEXT, META_TEXT, ScheduleCard, ScheduleStatus, scheduleCardLook } from "./ScheduleCard";
 
-/** desktop-ui's `ScheduleNoticeCard`: a schedule Stella set, changed or removed; opens it in Schedules. */
 export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { card: ScheduleNotice }) {
   const { t, tPlural, locale } = useI18n();
   const removed = card.action === "removed";
@@ -31,7 +30,6 @@ export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { c
   );
 });
 
-/** desktop-ui's `ScheduleNotices`: one card, or a run of them summarised with Show all. */
 export const ScheduleNotices = memo(function ScheduleNotices({ first, run }: { first: ScheduleNotice; run?: readonly ScheduleNotice[] }) {
   const cards = useMemo(() => run ?? [first], [first, run]);
   if (showsAsSingleScheduleCard(cards)) return <ScheduleNoticeCard card={cards[0]!} />;

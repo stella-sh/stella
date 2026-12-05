@@ -7,7 +7,6 @@ const AGENT_OPERATION = /^pia:/;
 const ownTurn = (turnId: string, deviceId: string) =>
   turnId.startsWith(`desktop:${deviceId}:`) || turnId.startsWith(`voice:${deviceId}:`);
 
-/** The turn running on another computer or in the cloud, by its turn id, or null when none is. */
 export const remoteTurnRunning = ({
   socketLive,
   live,

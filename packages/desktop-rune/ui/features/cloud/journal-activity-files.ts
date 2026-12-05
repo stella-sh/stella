@@ -113,7 +113,6 @@ export const journalLifecycleEvent = (
 
 const recordEvents = new WeakMap<JournalRecord, { agentId: string | undefined; event: EventRecord | null }>();
 
-/** A record's activity event, the same object for as long as the record and its turn's agent stay the same. */
 const activityEventOf = (
   record: JournalRecord,
   threadIds: ReadonlyMap<string, string>,
@@ -151,16 +150,11 @@ const projections = new WeakMap<
   { stamp: JournalWindowStamp; activities: EventRecord[]; files: EventRecord[] }
 >();
 
-/**
- * The window's activity (agent lifecycle, tool results, files) and file events. Each event is kept per record, so a
- * new window costs a walk over its records, not a re-parse.
- */
 const projectActivityAndFiles = (
   records: readonly JournalRecord[],
 ): { activities: EventRecord[]; files: EventRecord[] } => {
   const cached = projections.get(records);
   if (cached && sameJournalWindow(cached.stamp, records)) return cached;
-  // A turn's files belong to the agent the turn runs for: its first start card, or the agent whose wake prompt it is.
   const threadIds = new Map<string, string>();
   for (const record of records) {
     if (record.kind === "card") {

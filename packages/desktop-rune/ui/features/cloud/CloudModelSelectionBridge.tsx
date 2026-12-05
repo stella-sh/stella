@@ -43,22 +43,14 @@ type SelectionController = ReturnType<typeof createSelectionController>;
 
 let activeController: SelectionController | null = null;
 
-/**
- * Keeps this computer's model and the account's pick the same, the newer one winning: the account's
- * `selectedAt` against when this computer's choice last changed (`modelChangedAt`, by any writer, in server time).
- * An account pick this version can't read is never written over, and nothing follows its stand-in.
- */
 const createSelectionController = () => {
   let accountProviders: ReadonlySet<string> = new Set();
   let server: ServerSelection | null = null;
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Failed pushes in a row: each try again waits twice as long (jittered), up to PENDING_PICK_RETRY_MAX_MS. */
   let retryAttempts = 0;
-  /** The preferences revision whose choice the account refused: it stays on this computer only. */
   let refusedRevision: number | null = null;
-  /** The choice date this mirror last saw here: a change it didn't make since then is newer than the account's pick. */
   let seenChangedAt: number | null = null;
 
   const enqueue = <T,>(step: () => Promise<T>): Promise<T | undefined> => {
@@ -97,7 +89,6 @@ const createSelectionController = () => {
     }
   };
 
-  /** Saves `target` as the account's pick only if it has none; a pick any device saved first stays and is followed. */
   const seed = async (target: CloudExecutionSelection): Promise<AccountModelInitialization> => {
     try {
       const written = await cloudEnginesApi.setExecutionIfUnpicked(target);
@@ -114,8 +105,6 @@ const createSelectionController = () => {
     const account = server;
     const local = account && !account.unreadable ? await readLocal() : null;
     if (!account || !local || disposed) return;
-    // A change seen arriving here is newer whatever the clocks say; one made while this mirror wasn't
-    // listening is compared by date.
     const changedSinceSeen = seenChangedAt !== null && local.modelChangedAt !== seenChangedAt;
     seenChangedAt = local.modelChangedAt;
     const own = derive(local);
@@ -123,17 +112,13 @@ const createSelectionController = () => {
       if (own && !isStellaDefault(own) && (await seed(own)) === "unsupported") await push(own, local.modelRevision);
       return;
     }
-    // What this computer holds when it follows the account's pick.
     const patch = localPatchForCloudExecution(local, account.execution);
     const target = derive({ ...local, ...patch });
     if (own && target && sameCloudExecution(own, target)) return;
     if (changedSinceSeen || (local.modelChangedAt > 0 && toServerTime(local.modelChangedAt) > (account.selectedAt ?? 0))) {
-      // Chosen here since the account's pick: it becomes the account's.
       if (own && refusedRevision !== local.modelRevision) await push(own, local.modelRevision);
       return;
     }
-    // Only while nothing changed here since `local` was read (a change made meanwhile is newer and wins), dated
-    // as the account's pick so a later one still wins over it.
     const written = await system()?.setLocalModelPreferencesAt?.(
       patch,
       local.modelRevision,
@@ -182,7 +167,6 @@ const createSelectionController = () => {
         if (written?.applied) {
           window.dispatchEvent(new CustomEvent(LOCAL_PREFERENCES_CHANGED_EVENT));
         } else if (written) {
-          // A choice made here while the default went out is the user's: it replaces the default.
           const own = derive(written.preferences);
           if (own) await push(own, written.preferences.modelRevision);
         }
@@ -197,11 +181,6 @@ const createSelectionController = () => {
   };
 };
 
-/**
- * Gives an account with no model choice this computer's `choose` change, atomically: a choice
- * any device saves first stays, and this computer follows it instead. Signed out (or without the
- * bridge) it is "unavailable" and the caller changes only this computer.
- */
 export const initializeAccountModel = async (
   choose: (local: LocalModelPreferences) => Partial<LocalModelPreferences> | null,
 ): Promise<AccountModelInitialization> =>

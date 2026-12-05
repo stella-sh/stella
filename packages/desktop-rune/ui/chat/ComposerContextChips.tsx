@@ -30,7 +30,6 @@ type SetChatContext = Dispatch<SetStateAction<ChatContext | null>>;
 
 const PILL_TEXT = { size: fontSize.sm, weight: 500, lineHeight: Math.round(fontSize.sm * 1.3 * 100) / 100 };
 
-/** An attachment tile with its round × remove badge always shown in the top-right corner, as the phone app draws it. */
 export function ChipShell({ removeLabel, onRemove, children, ...rest }: { removeLabel?: string; onRemove?: () => void; children: ReactNode } & Record<string, unknown>) {
   return (
     <box hoverGroup shrink={false} maxW="full" minW={0} {...rest}>
@@ -40,7 +39,6 @@ export function ChipShell({ removeLabel, onRemove, children, ...rest }: { remove
   );
 }
 
-/** Size of the remove badge set inside an attachment tile's top-right corner (the phone app's badge). */
 const REMOVE_BADGE = 20;
 const REMOVE_ICON = withStroke(Icons.stella.X, 2.5);
 const BADGE_FILL = fixed.shade(0.55);
@@ -95,11 +93,9 @@ type ContextPillProps = {
   children?: ReactNode;
 };
 
-/** `.context-pill--compact`: the narrower pill cap of the compact composer. */
 export const CompactContextPills = createContext(false);
 const COMPACT_PILL_MAX_W = 200;
 
-/** desktop-ui's `ContextPill`: a primary-tinted 12px pill with its kind's icon; brighter while its shell is hovered. */
 export function ContextPill({ id, kind, label, title, maxW, hovered, onPress, children }: ContextPillProps) {
   const t = useTokens();
   const c = pillColors(t);
@@ -257,7 +253,6 @@ export function ActivityContextChip({ activity, setChatContext }: { activity: No
   );
 }
 
-/** `.composer-context-pending-inner`: a shimmering placeholder while a capture is on its way. */
 export function PendingCaptureChip({ w = 56, h = 42 }: { w?: number; h?: number }) {
   const t = useTokens();
   const c = derive(t, "pending-capture", (k) => ({ lo: mixOklch(k.c.foreground, 8, "transparent"), hi: mixOklch(k.c.foreground, 16, "transparent") }));
@@ -268,7 +263,6 @@ export function PendingCaptureChip({ w = 56, h = 42 }: { w?: number; h?: number 
   );
 }
 
-/** `.attachment-tile--pending`: the same shimmer filling a 64px attachment tile. */
 export function PendingCaptureTile() {
   const t = useTokens();
   const lo = derive(t, "pending-capture-tile", (k) => mixOklch(k.c.foreground, 8, "transparent"));
@@ -284,7 +278,6 @@ type ImageAttachmentChipProps = {
   fullImageUrl: string;
   alt: string;
   title?: string;
-  /** The image's size when it is known up front (a composer attachment): the tile takes its width from it at once. */
   natural?: { width: number; height: number };
   removeLabel?: string;
   onRemove?: () => void;
@@ -294,16 +287,9 @@ type ImageAttachmentChipProps = {
 const IMAGE_TILE_MAX_W = 180;
 const IMAGE_TILE_RADIUS = 12;
 
-/** The thumbnail's drawn width for an image of `natural` size at the tile's height, within the tile's bounds. */
 const imageTileWidth = (natural: { width: number; height: number } | undefined): number | undefined =>
   natural && natural.width > 0 && natural.height > 0 ? Math.min(IMAGE_TILE_MAX_W, Math.max(40, Math.round((TILE_SIZE * natural.width) / natural.height))) : undefined;
 
-/**
- * An attached image as just its rounded thumbnail (64pt tall, as wide as the picture up to 180pt),
- * with a hairline edge drawn over it so a white picture still reads on a white composer. No name or
- * size: that's for files without a picture. `children` are marks laid over the picture (upload
- * failed, play).
- */
 export function ImageAttachmentChip({ thumbnailUrl, fullImageUrl, alt, title, natural, removeLabel, onRemove, children }: ImageAttachmentChipProps) {
   const t = useTokens();
   const id = useId();

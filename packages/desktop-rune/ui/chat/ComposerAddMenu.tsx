@@ -13,7 +13,6 @@ type ComposerAddMenuProps = {
   setChatContext: Dispatch<SetStateAction<ChatContext | null>>;
   title?: string;
   allowCapture?: boolean;
-  /** Only the hidden file input: desktop-ui keeps a second add menu whose button its layout hides. */
   buttonHidden?: boolean;
 };
 
@@ -28,10 +27,6 @@ const formatShortcut = (accelerator: string): string => {
   return `${mods.map((part) => symbols[part]).join("")}${keys.join("")}`;
 };
 
-/**
- * desktop-ui's visually hidden `<input type="file">` beside each add button (clipped to 1px, so
- * it shows no ring): still a Tab stop, which opens the file picker on Space or Return.
- */
 function ComposerFileInput({ onPick }: { onPick: () => void }) {
   return <box role="button" label="Choose Files" focusable absolute={{ left: 0, top: 0 }} w={1} h={1} focusRing={{ width: 0, color: "transparent" }} onPress={onPick} />;
 }

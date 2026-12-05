@@ -21,7 +21,6 @@ const renderApp = (w: WindowSnapshot) => (w.mode === "full" ? <FullWindow /> : <
 
 const isViewerWindow = (w: WindowSnapshot) => w.frameName?.startsWith("stella-viewer-") ?? false;
 
-/** Hands Stella's Reduce motion setting to the engine, which applies it to every window: Rune reads only the system's. */
 function useEngineReduceMotion() {
   const { reduceMotion } = useInterfacePreferences();
   useEffect(() => {
@@ -29,7 +28,6 @@ function useEngineReduceMotion() {
   }, [reduceMotion]);
 }
 
-/** Every window Electron main keeps open: the full shell, companion, overlay and web windows. Detached viewers are drawn by the workspace stage. */
 export function Root() {
   useEngineReduceMotion();
   useMenuShortcuts();

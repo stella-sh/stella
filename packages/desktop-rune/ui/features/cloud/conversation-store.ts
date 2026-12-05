@@ -52,11 +52,6 @@ import {
 
 export type ConversationState = ConversationViewState & {
   recordsSource?: "none" | "cached-stale" | "canonical";
-  /**
-   * The server is replaying the records up to the head `ready` announced. They are published
-   * together when it reaches that head, so a chat never shows the opening slice of its own
-   * history (one message, then two...).
-   */
   catchingUp?: boolean;
 };
 
@@ -66,7 +61,6 @@ const initialState = (conversationId: string): ConversationState => ({
 });
 
 const OLDER_CONTINUE_RETRY_MS = 3_500;
-/** How long the opening replay is held back before whatever has arrived is shown anyway. */
 const CATCH_UP_HOLD_MS = 1_500;
 const OLDER_CONTINUE_RETRIES = 20;
 
@@ -96,18 +90,12 @@ class ConversationStore {
   private cacheHydrationStarted = false;
   private cacheHydrated = false;
   private cacheContainsUnverifiedRecords = false;
-  /** The launch prefetch of this exact authority's cached window, until the cache hydrates from it. */
   private prefetch: CloudConversationCachePrefetch | null = null;
-  /** The prefetched snapshot whose rows the state shows (before the cache was activated). */
   private shownPrefetch: RenderableCloudConversationCacheSnapshot | null = null;
-  /** Focus views reading this conversation's history; while any is open, records read back stay. */
   private readBackHolds = 0;
-  /** The oldest record the chat itself held when the first focus view opened. */
   private readBackKeepFromSeq: number | null = null;
-  /** What a focus view's closing kept, while a page loading put its release off. */
   private deferredKeepFromSeq: number | null = null;
   private readonly cache: ConversationCachePersister;
-  /** On another computer: the stream comes over the device link, and nothing is cached. */
   private readonly remote: boolean;
 
   constructor(
@@ -145,10 +133,6 @@ class ConversationStore {
     if (!this.remote) this.takePrefetch();
   }
 
-  /**
-   * The launch prefetch, when it read exactly this store's authority: its rows are the state from
-   * the start (so the first live commit carries them), or as soon as the read lands.
-   */
   private takePrefetch(): void {
     const prefetch = cloudConversationCacheClient.takePrefetch(this.cacheAuthority);
     if (!prefetch) return;
@@ -196,7 +180,6 @@ class ConversationStore {
     if (emit) this.emit();
   }
 
-  /** What the cache hydrates from: the prefetch while it is still valid (in the client's queue), else a read. */
   private readCache(): Promise<RenderableCloudConversationCacheSnapshot | null> {
     const prefetch = this.prefetch;
     this.prefetch = null;
@@ -256,10 +239,7 @@ class ConversationStore {
           this.state.recordsSource === "cached-stale" &&
           this.state.records === shown.records;
         if (showingPrefetch) {
-          // The rows on screen are already this snapshot's.
           if (cached === shown) return;
-          // The cache changed since the prefetch read it (nothing in a launch does that, but if
-          // anything did): its rows go, and what the cache holds now decides what is shown.
           this.cacheContainsUnverifiedRecords = false;
           this.state = initialState(this.conversationId);
           if (!cached) {
@@ -406,7 +386,6 @@ class ConversationStore {
     this.socket?.wake();
   }
 
-  /** Asks for the page before the oldest record held; false when none was asked for (nothing older, or the backfill budget is spent). */
   loadOlder(): boolean {
     if (
       this.cacheContainsUnverifiedRecords ||
@@ -431,10 +410,6 @@ class ConversationStore {
     return true;
   }
 
-  /**
-   * A focus view reads this conversation's history through this store. While it is open the
-   * records it reads back stay; when the last one closes, the chat goes back to what it held.
-   */
   holdReadBack(): () => void {
     if (this.readBackHolds === 0) {
       this.readBackKeepFromSeq = this.state.records[0]?.seq ?? null;
@@ -452,13 +427,7 @@ class ConversationStore {
     };
   }
 
-  /**
-   * Drops records read back past `MAX_CLIENT_RECORDS` once nobody is reading them (the chat is
-   * back at its latest message, or a focus view closed), and the end-of-history notice with them.
-   */
   releaseReadBack(keepFromSeq?: number | null): void {
-    // A focus view that closed while a page was loading still keeps what the chat held before it
-    // opened: its first record is kept for the release that runs once the load is over.
     if (keepFromSeq !== undefined && keepFromSeq !== null) {
       this.deferredKeepFromSeq =
         this.deferredKeepFromSeq === null ? keepFromSeq : Math.min(this.deferredKeepFromSeq, keepFromSeq);
@@ -530,10 +499,6 @@ class ConversationStore {
       ? remoteConversations()?.channel(this.conversationId)
       : undefined;
     if (this.remote && !channel) return;
-    // Resumes from the last record actually held, not the head the server last announced: a stream
-    // torn down between its ready and its records holds fewer than that head, and asking "since the
-    // head" would skip the ones it never got. Nothing held (or a held run with a hole in it) asks for
-    // the normal window instead. The announced head stays in state for progress only.
     const held = this.state.records;
     const heldFirst = held[0]?.seq;
     const heldTail = held.at(-1)?.seq;
@@ -736,8 +701,6 @@ class ConversationStore {
   private appendRecords(incoming: readonly JournalRecord[]): void {
     const appended = appendJournalRecords(this.state, incoming, {
       replaceRetained: this.cacheContainsUnverifiedRecords,
-      // Records read back past the usual window stay until `releaseReadBack` drops them, and
-      // nothing is trimmed while an older page is on its way (it must join the oldest record held).
       overflow:
         this.state.records.length > MAX_CLIENT_RECORDS ||
         this.readBackHolds > 0 ||
@@ -890,7 +853,6 @@ export const conversationStore = (
   const storeKey = `${accountScope}\u0000${ownerGeneration}\u0000${conversationId}`;
   const existing = stores.get(storeKey);
   if (existing) {
-    // Refresh recency for LRU eviction.
     stores.delete(storeKey);
     stores.set(storeKey, existing);
     if (activeOwnerGenerationByAccount.get(accountScope) === ownerGeneration) {

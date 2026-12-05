@@ -16,7 +16,6 @@ import {
 } from "@stella/contracts/request-deadline";
 
 const DRIVE_ATTACHMENT_ID_PREFIX = "drive:";
-/** Previews kept beyond what an open conversation shows; those it shows are never evicted. */
 const MAX_RESOLVED = 48;
 const MAX_SENT = 32;
 const MAX_CONCURRENT = 4;
@@ -30,13 +29,10 @@ type Resolved =
   | { status: "failed"; retryMs: number };
 
 const resolved = new Map<string, Resolved>();
-/** Paths an open conversation shows, by how many conversations show each. */
 const wanted = new Map<string, number>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-/** Retry delays by path, carried from a failure to the attempt after it. */
 const lastRetryMs = new Map<string, number>();
 const sentPreviews = new Map<string, Attachment[]>();
-/** Preview URLs taken over from the upload tray with a sent message: revoked when the message lets them go. */
 const ownedPreviewUrls = new Set<string>();
 const listeners = new Set<() => void>();
 const queue: string[] = [];
@@ -91,11 +87,6 @@ subscribeBackendAccount(() => {
   clearAll();
 });
 
-/**
- * Drops the oldest previews no open conversation shows once there are more than MAX_RESOLVED.
- * Evicting one a conversation still shows would have it asked for again at once, and with more
- * than MAX_RESOLVED shown that never settles: each download evicts another shown preview.
- */
 const trim = (): boolean => {
   let dropped = false;
   for (const [path, entry] of resolved) {
@@ -122,14 +113,12 @@ const want = (paths: readonly string[]): (() => void) => {
       if (count > 0) wanted.set(path, count);
       else wanted.delete(path);
     }
-    // After the effect that replaces this one has said what it shows.
     queueMicrotask(() => {
       if (trim()) notify({ resolved: true });
     });
   };
 };
 
-/** A preview that failed is asked for again while it is shown, waiting longer each time. */
 const scheduleRetry = (path: string, entry: Extract<Resolved, { status: "failed" }>) => {
   clearTimeout(retryTimers.get(path));
   retryTimers.set(
@@ -216,8 +205,6 @@ const enqueue = (path: string, retryMs?: number) => {
 const request = (path: string) => {
   const current = resolved.get(path);
   if (current?.status === "ready" || current?.status === "pending") return;
-  // While shown, a failed preview is asked for again by its retry timer, never by a render; shown
-  // again after its timer lapsed unseen (the conversation reopened), it is asked for now.
   if (current?.status === "failed") {
     if (!retryTimers.has(path)) enqueue(path, current.retryMs);
     return;
@@ -247,12 +234,6 @@ const drivePathOf = (attachment: Attachment): string | null => {
     : null;
 };
 
-/**
- * What a sent message's bubble showed for its attachments, kept so the stored message (with its
- * Drive refs) shows the same tiles: the same ids and picture URLs, so nothing reloads, resizes or
- * blinks out while Drive is asked. `ownsUrls`: the URLs came from the upload tray, which leaves
- * them to this store (`sentPreviewHolds`) and they are revoked once the message lets them go.
- */
 export const rememberSentAttachmentPreviews = (
   userMessageId: string,
   attachments: readonly Attachment[],
@@ -277,7 +258,6 @@ export const rememberSentAttachmentPreviews = (
   notify({ sent: true });
 };
 
-/** Whether a sent message still shows this preview URL, so the upload tray must not revoke it. */
 export const sentPreviewHolds = (url: string): boolean => ownedPreviewUrls.has(url);
 
 const attachmentsOf = (message: MessageRecord): Attachment[] | null => {
@@ -321,10 +301,6 @@ const presentDrive = (state: Snapshot, attachment: Attachment): Attachment | nul
 
 const fileNameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/**
- * Whether a stored Drive ref is the file a sent preview showed: the same path, the browser upload
- * whose id ends the stored name's prefix (`browserAttachmentDrivePath`), or the same file name.
- */
 const sentMatches = (preview: Attachment, path: string): boolean => {
   if (preview.id === path || preview.path === path || drivePathOf(preview) === path) return true;
   const name = fileNameOf(path);
@@ -332,7 +308,6 @@ const sentMatches = (preview: Attachment, path: string): boolean => {
   return Boolean(preview.name) && (name === preview.name || name.endsWith(`-${preview.name}`));
 };
 
-/** Each stored Drive ref's sent preview: by identity first, then in order. */
 const pairSent = (sent: readonly Attachment[], attachments: readonly Attachment[]) => {
   const pairs = new Map<Attachment, Attachment>();
   const used = new Set<Attachment>();
@@ -362,8 +337,6 @@ const presentAttachments = (
 ) => {
   const sent = sentFor(state, message);
   if (sent) {
-    // The tile the bubble drew from its first frame stays: its id keys it and its picture is
-    // already decoded, so the stored message changes nothing on screen while Drive is asked.
     const { pairs, unpaired } = pairSent(sent, attachments);
     return [
       ...attachments.flatMap((entry) => {
@@ -419,7 +392,6 @@ export const useDriveAttachmentPreviews = (
     return [...paths].sort().join("\n");
   }, [hasDriveRefs, messages, state]);
 
-  // Once per set of shown paths (and re-run on account epoch switch so current-account paths refetch cleanly).
   useEffect(() => {
     if (!pathsKey) return;
     const paths = pathsKey.split("\n");

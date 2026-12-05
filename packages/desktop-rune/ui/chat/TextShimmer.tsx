@@ -20,7 +20,6 @@ interface TextShimmerProps {
 
 const easeInOut = (p: number) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
-/** desktop-ui's `TextShimmer`: a 44%-wide window of lighter text sweeping across, then resting; its edges fade over half the window each side (`.text-shimmer__sweep`'s mask). */
 export const TextShimmer = memo(function TextShimmer({ text, look, active = true, durationMs, exclusiveGroup, exclusivePriority = 0, color }: TextShimmerProps) {
   const t = useTokens();
   const [width, setWidth] = useState(0);
@@ -36,9 +35,6 @@ export const TextShimmer = memo(function TextShimmer({ text, look, active = true
     if (!width) return null;
     const sweep = Math.min(2200, Math.max(1400, duration * 0.85));
     const rest = Math.max(3000, duration * 1.5);
-    // One place per status step, on the beat Stella's mark and spinners step on: swept at the
-    // display's rate it drew every frame of the sweep (120 a second on a 120 Hz screen) for a
-    // highlight whose soft edges hide a step. The rest is one held place, so the engine sleeps.
     const sweepSteps = Math.round(sweep / STATUS_STEP_MS);
     const steps = sweepSteps + Math.round(rest / STATUS_STEP_MS);
     const win = width * SHIMMER_WINDOW_FRACTION;
@@ -54,9 +50,6 @@ export const TextShimmer = memo(function TextShimmer({ text, look, active = true
         {text}
       </text>
       {active && shouldAnimate && loops ? (
-        // The lighter copy keeps the text's own width (and its ellipsis, where the text is cut)
-        // inside the narrower window (it would shrink to the window, and be culled once the window
-        // moved past that box).
         <box absolute={{ left: 0, top: 0, bottom: 0 }} w={width * SHIMMER_WINDOW_FRACTION} clipFade={[feather, 0, feather, 0]} loop={loops.window} inert>
           <text {...look} color={t.c.textWeaker} nowrap truncate w={width} minW={width} loop={loops.inner}>
             {text}

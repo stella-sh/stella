@@ -51,19 +51,12 @@ export type PendingPrompt = {
   conversationId: string | null;
   turnId: string | null;
   dispatchId: string | null;
-  /**
-   * The id Stella knows this send by, when it isn't `clientMsgId`: a Retry of a send whose
-   * dispatch already ended (failed, or refused) goes out under a fresh one, since its old id
-   * would only be answered with that same ending again. The message keeps `clientMsgId` here,
-   * so its bubble, files and place in the chat stay as they were.
-   */
   sendKey?: string;
   send: SendState;
   durable: boolean;
   submission: PendingCloudTurnSubmission;
 };
 
-/** The id this send goes to Stella under (its idempotency key and the message id in its payload). */
 export const sendKeyOf = (entry: Pick<PendingPrompt, "clientMsgId" | "sendKey">): string =>
   entry.sendKey ?? entry.clientMsgId;
 
@@ -430,9 +423,6 @@ export const createCloudConversationOutbox = (
   getStorage: () => CloudConversationOutboxStorage | null,
   now: () => number = Date.now,
 ) => {
-  // Immutable persisted row metadata keyed by storage key + exact serialized raw bytes.
-  // Never aliases caller objects: `raw === storage.getItem(key)` guarantees exact byte coherence,
-  // and `intentJson` is always derived from the persisted snapshot (never caller references).
   type CachedRowMeta = {
     raw: string;
     intentJson: string;
@@ -594,7 +584,6 @@ export const createCloudConversationOutbox = (
       const conversationRows: Array<{ key: string; meta: CachedRowMeta }> = [];
       let collisionRow: { key: string; meta: CachedRowMeta } | null = null;
 
-      // Authoritative single-pass prefix scan over storage (immune to same-tab remove+insert).
       for (const key of storageKeys(storage, scopePrefix)) {
         const raw = storage.getItem(key);
         if (raw === null) {
@@ -731,10 +720,6 @@ export const cloudConversationOutbox =
 const createPendingPrompts = (
   outbox: ReturnType<typeof createCloudConversationOutbox>,
   durableHere: () => boolean,
-  /**
-   * Called before a send with a Stop the server hasn't confirmed is retired, to keep that Stop; when it
-   * can't (false), the send stays, Stop and all, for its own withdraw to carry out.
-   */
   keepUnconfirmedStop?: (entry: PendingPrompt) => boolean,
 ) => {
   const pendingListeners = new Set<() => void>();
@@ -825,7 +810,6 @@ const createPendingPrompts = (
       text: string,
       conversationId: string | null,
       submission: PendingCloudTurnSubmission,
-      /** When Send was pressed, if that was before now. */
       sentAt?: number,
     ): PendingPrompt {
       const sentAfterSequence = chatHead(conversationId);
@@ -843,10 +827,6 @@ const createPendingPrompts = (
         durable: false,
         submission: frozenSubmission(submission),
       };
-      // Its place is where Send was pressed: the record may come in after a reply that finished while
-      // it went (its files uploading, or waiting behind an earlier message), and that reply showed
-      // below it. The place follows it to the id it is recorded under (`recordedAs`).
-      // One already kept (a dictation's, from when its recording started) stays.
       if (conversationId && sentAfterSequence !== undefined && !sentPlaces.of(conversationId)?.has(clientMsgId)) {
         sentPlaces.keep(conversationId, clientMsgId, { sequence: sentAfterSequence });
       }
@@ -881,7 +861,6 @@ const createPendingPrompts = (
       if (!found) return null;
       const send = transitionSend(found.send, event);
       if (!send) return null;
-      // Its record comes back under the dispatch id, maybe before the send is matched to it.
       if (bindings.dispatchId) {
         sentPlaces.recordedAs(bindings.conversationId ?? found.conversationId, clientMsgId, bindings.dispatchId);
       }
@@ -902,8 +881,6 @@ const createPendingPrompts = (
           }
         } catch (error) {
           if (settled) return null;
-          // A Stop the server hasn't confirmed outlives a full disk: the step happens here only, the saved
-          // copy keeps its last stopped state, and withdrawing goes on needing no larger write.
           if (!stopPendingIn(send)) {
             next = {
               ...next,
@@ -962,9 +939,6 @@ const createPendingPrompts = (
       const found = this.find(authority, clientMsgId);
       const send = found && transitionSend(found.send, { type: "retry" });
       if (!found || !send) return null;
-      // A send whose dispatch ended (it failed, or Stella turned it away) has spent its id: offered
-      // again under it, Stella only answers with that same ending. It goes under a fresh one, never
-      // offered before; the message itself (its bubble, files and place) is unchanged.
       const spent = found.send.kind === "not_sent" && found.send.reason === "turn_failed";
       const candidate: PendingPrompt = spent
         ? { ...found, sendKey: crypto.randomUUID(), dispatchId: null, turnId: null, send: { kind: "persisting" } }
@@ -999,8 +973,6 @@ const createPendingPrompts = (
       const acknowledged = pending.filter(
         (entry) =>
           ownsPending(entry, authority) &&
-          // By the key it went under now: a record of an earlier attempt (before a Retry under a fresh
-          // key) isn't this send's.
           ((clientMsgId !== undefined && sendKeyOf(entry) === clientMsgId) ||
             (clientMsgId !== undefined && entry.dispatchId === clientMsgId) ||
             (entry.turnId !== null && entry.turnId === record.turnId)),
@@ -1056,8 +1028,6 @@ const createPendingPrompts = (
         return true;
       }
       try {
-        // This factory's own outbox: the computer chats' outbox is a separate one, and activating
-        // the cloud account's under their authority would delete the account's pending sends.
         const hydrated = outbox
           .activate(authority)
           .map((entry) => {
@@ -1173,7 +1143,6 @@ export const pendingPrompts = createPendingPrompts(cloudConversationOutbox, isWe
   pendingStops.add({
     accountScope: entry.accountScope,
     ownerGeneration: entry.ownerGeneration,
-    // Withdrawn by the id Stella knows it by.
     clientMsgId: sendKeyOf(entry),
     conversationId: entry.conversationId ?? entry.submission.requestedConversationId,
     dispatchId: entry.dispatchId,
@@ -1187,7 +1156,6 @@ const remoteStorageCache = new WeakMap<
   FastOutboxStorage
 >();
 
-/** The browser's storage seen through a prefix, so the cloud's outbox never sees (or clears) these entries. */
 const remoteStorage = (): FastOutboxStorage | null => {
   const storage = browserStorage();
   if (!storage) return null;
@@ -1219,31 +1187,19 @@ const remoteStorage = (): FastOutboxStorage | null => {
   return wrapper;
 };
 
-/**
- * Sends to a computer's chats over the device link: the same outbox under one authority of their
- * own, kept apart from the cloud account's so signing in or out never drops them.
- */
 export const REMOTE_OUTBOX_AUTHORITY: CloudConversationOutboxAuthority = Object.freeze({
   accountScope: REMOTE_ACCOUNT_SCOPE,
   ownerGeneration: REMOTE_OWNER_GENERATION,
 });
 
-// A stopped send the computer may hold is retired only by the computer's own answer to withdrawing it
-// (use-conversation's withdrawFromComputer): never by its record arriving or its turn ending.
 export const remotePendingPrompts = createPendingPrompts(
   createCloudConversationOutbox(remoteStorage),
   () => true,
   () => false,
 );
 
-/** Sends to a paired computer still waiting for it to come back, by clientMsgId: aborting one withdraws it. */
 export const remoteSendStops = new Map<string, AbortController>();
 
-/**
- * Stops a send to a paired computer: one never offered goes at once; one on its way or offered is
- * marked stopped, and the computer is asked to withdraw it (stopping it if it took it already). It
- * stays until the computer answers: an unknown outcome is not "never sent".
- */
 export const withdrawRemoteSend = (clientMsgId: string): boolean => {
   const entry = remotePendingPrompts.find(REMOTE_OUTBOX_AUTHORITY, clientMsgId);
   if (!entry) return false;
@@ -1256,7 +1212,6 @@ export const withdrawRemoteSend = (clientMsgId: string): boolean => {
   return true;
 };
 
-/** Withdraws every message held for this chat's computer. */
 export const withdrawHeldRemoteSends = (conversationId: string): void => {
   for (const entry of remotePendingPrompts.getSnapshot()) {
     if (entry.conversationId !== conversationId) continue;

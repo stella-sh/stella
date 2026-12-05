@@ -62,9 +62,6 @@ import { DictationKeyDialog } from "@/chat/DictationKeyDialog";
 import { SubscriptionUpgradeDialog } from "../../global/billing/SubscriptionUpgradeDialog";
 import { noteSignInFrom } from "@/global/auth/sign-in-from";
 
-// Chats on paired computers go through the same conversation client as cloud chats, over the device link.
-// Provided once the host is (this module is read before the host installs `stella.host`): the outbox
-// starts sending saved messages to paired computers as soon as it is, so it must reach a real link.
 const pairedComputers = () => globalThis.stella!.host!.p2p.conversations;
 let pairedProvided = false;
 const providePairedComputers = () => {
@@ -84,10 +81,8 @@ const providePairedComputers = () => {
   });
 };
 
-// Only signed-out launches show it.
 const SignInScreen = lazyScreen(() => import("../../global/auth/SignInScreen"), (module) => module.SignInScreen);
 
-/** desktop-ui's `RootLayout` (routes/__root.tsx): which conversation the shell shows, and its startup failures. */
 export function RootLayout() {
   providePairedComputers();
   const { state, setConversationId } = useUiState();
@@ -441,12 +436,8 @@ export function RootLayout() {
   );
 }
 
-/** How long a cover's entrance runs (the viewer's expand, the stage's fade) before what it covers counts as hidden. */
 const COVER_SETTLE_MS = 320;
 
-/** The chat column is out of sight while another route shows, a stage tab covers it or the viewer is expanded
- *  over it; its live content (View cards) then pauses. It counts as covered once the cover has finished
- *  arriving, and as shown again the moment the cover starts to leave, so nothing freezes in view. */
 function ChatCover({ isOnChatRoute, children }: { isOnChatRoute: boolean; children: ReactNode }) {
   const viewerExpanded = useFileViewerStageOpen();
   const stageShown = useTabStageVisible();
@@ -475,7 +466,6 @@ function RuntimeChatColumn({ conversationId }: { conversationId: string | null }
   );
 }
 
-/** desktop-ui's `RootChrome`: the chat surface and route outlet under the top bar, the stage, and the shell's dialogs. */
 function RootChrome({ conversationId, confirmedConversationId }: {
   conversationId: string | null;
   confirmedConversationId: string | null;
@@ -488,7 +478,6 @@ function RootChrome({ conversationId, confirmedConversationId }: {
 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isOnChatRoute = pathname === "/chat";
-  // A look may say where the content region sits (margins, a width, a frame); the element stays the same one.
   const stage = useLook()?.layout?.stage;
 
   useEffect(() => {

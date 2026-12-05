@@ -45,7 +45,6 @@ export const UpdateCard = ({
   busy?: boolean;
   disabled?: boolean;
   placement?: "message" | "composer";
-  /** Space above it in a message, past the message's own gap between its parts. */
   mt?: number;
 }) => {
   const t = useT();

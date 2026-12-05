@@ -34,7 +34,6 @@ const drivePathFor = async (filePath: string, blob: Blob | null): Promise<string
 const uploadSharedCopy = async (filePath: string, blob: Blob): Promise<string> => {
   const name = nameOf(filePath);
   const contentType = attachmentContentType({ declared: blob.type, name });
-  // A new copy to share: a path taken meanwhile means another one, never sharing that other file.
   const finalized = await uploadDriveFile(
     backendClient,
     { path: sharedDrivePath(name), sizeBytes: blob.size, contentType, finalizeContentType: contentType, source: "share" },
@@ -56,11 +55,6 @@ export const publicDriveLink = async (drivePath: string): Promise<string> => {
   return link.url;
 };
 
-/**
- * A public link to a paired computer's Drive file. That file lives in the other computer's Drive, so its
- * path names nothing (or a different file) in this account's: its bytes, read from that computer, are shared
- * as a new copy.
- */
 export const publicPeerDriveLink = async (drivePath: string, owner: string): Promise<string> => {
   const { url } = await driveFileLink(drivePath, owner);
   const response = await fetch(url);

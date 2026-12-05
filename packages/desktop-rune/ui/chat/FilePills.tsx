@@ -24,9 +24,6 @@ const FilePillView = ({ entry, onOpen, localFilePath }: { entry: ConversationFil
   <FilePillButton kind={displayTabKindForPayload(entry.payload)} name={pillName(entry)} title={entry.path} onOpen={onOpen} localFilePath={localFilePath} />
 );
 
-/** `localFilePath`: a file on this computer, or a Drive file's `stella://drive/…` link; either gets the full file menu. */
-
-/** desktop-ui's `FilePillButton`: one file pill, for a file that isn't a conversation entry (the Meet Stella guide). */
 export const FilePillButton = memo(function FilePillButton({ kind, name, title, onOpen, localFilePath }: { kind: string; name: string; title: string; onOpen: () => void; localFilePath?: string | null }) {
   const tokens = useTokens();
   const color = useChatTextColor(tokens.c.textStrong);

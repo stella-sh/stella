@@ -1,9 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-// Which chats show connect buttons in a message (the guide welcome, or a reply
-// that called `connect_plan`), so the composer's "Connect your plan" line
-// steps aside instead of offering the same thing twice.
-
 const shown = new Map<string, number>();
 const listeners = new Set<() => void>();
 
@@ -22,7 +18,6 @@ const change = (conversationId: string, by: number) => {
   }
 };
 
-/** Marks connect buttons as on screen in this chat while `active`. */
 export function useMarkConnectChoicesShown(conversationId: string | null, active: boolean): void {
   useEffect(() => {
     if (!conversationId || !active) return;
@@ -31,7 +26,6 @@ export function useMarkConnectChoicesShown(conversationId: string | null, active
   }, [active, conversationId]);
 }
 
-/** Whether this chat shows connect buttons in a message. */
 export function useConnectChoicesShown(conversationId: string | null): boolean {
   return useSyncExternalStore(
     subscribe,

@@ -23,14 +23,6 @@ const LABELS: Record<ConnectPlanOptionId, Omit<ConnectPlanChoice, "id">> = {
   gemini: { label: "Gemini", brand: "antigravity" },
 };
 
-/**
- * Buttons under a message (the welcome from a stella.sh guide, or a reply that
- * called `connect_plan`) that connect the user's Claude, ChatGPT or Gemini
- * plan. A tap opens the connect notice over the composer with that plan's
- * sign-in already started. `continueAfter`: once connected, send a short
- * message so the request goes on, now on that AI. Gone once the chat no
- * longer runs on Stella's own AI.
- */
 export function useConnectPlanChoices({
   conversationId,
   recommended,

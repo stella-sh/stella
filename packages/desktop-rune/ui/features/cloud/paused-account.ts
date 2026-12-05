@@ -18,7 +18,6 @@ export { isAccountScope, lastAccountScope, readOwnerGeneration };
 const OUTBOX_PREFIX = "stella:paused-outbox:";
 const SIGNED_OUT_SCOPE = "signed-out";
 const MAX_WAITING = 20;
-/** The longest message that can wait for sign-in; a longer one stays in the composer. */
 export const MAX_WAITING_TEXT = 8_000;
 
 
@@ -41,11 +40,6 @@ export const forgetOwnerResume = (accountScope: string): void => {
   uiState.removeItem(scopeKey(ACTIVE_CONVERSATION_PREFIX, accountScope));
 };
 
-/**
- * A text-only message sent while the account's sign-in is paused, kept to send once it signs in
- * again, and only into the chat it was written in (`conversationId`). Rows saved before that field
- * existed have none and go to the chat open then, as they always did.
- */
 export type WaitingMessage = { id: string; text: string; createdAtMs: number; conversationId?: string };
 
 const EMPTY: readonly WaitingMessage[] = Object.freeze([]);
@@ -105,7 +99,6 @@ const writeWaiting = (accountScope: string, messages: readonly WaitingMessage[])
   window.dispatchEvent(new Event(OUTBOX_EVENT));
 };
 
-/** Keeps the text as typed or refuses it: never shortened. */
 export const addWaitingMessage = (
   accountScope: string,
   conversationId: string,
@@ -122,7 +115,6 @@ export const addWaitingMessage = (
   return true;
 };
 
-/** Whether a waiting message goes into this chat. */
 export const waitsFor = (message: WaitingMessage, conversationId: string | null): boolean =>
   Boolean(conversationId) && (message.conversationId === undefined || message.conversationId === conversationId);
 

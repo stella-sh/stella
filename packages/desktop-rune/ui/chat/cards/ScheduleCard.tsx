@@ -9,11 +9,9 @@ export const scheduleCardLook = (t: Tokens) =>
     strike: mixOklch(k.c.textWeak, 60, "transparent"),
   }));
 
-/** `.app` text: 15px, regular, 1.45, -0.01em. */
 export const APP_TEXT = look(fontSize.lg, 400);
 export const META_TEXT = { ...look(fontSize.base, 400), lineHeight: 18 };
 
-/** `.schedule-card`: the assistant-bubble card with a 32pt clock tile, a headline and a meta line (reminders, schedules, limits). */
 export function ScheduleCard({
   icon = Icons.stella.Clock,
   iconColor,

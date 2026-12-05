@@ -34,15 +34,9 @@ type UseStreamingChatOptions = {
   locale: string;
   notifyTierRestrictedModel?: () => void | Promise<void>;
   persistedMessages: MessageRecord[];
-  /**
-   * How a message held for a sign-in or an engine is sent again. The shell sends it to whichever
-   * chat is open by then (signing in moves the signed-out chat into the account's); without it the
-   * retry goes back through this chat.
-   */
   retryHeld?: (sent: SendMessageArgs, from: HeldSendOrigin) => Promise<boolean>;
 };
 
-/** Where a held message was sent from: its chat, and whether that was before signing in. */
 export type HeldSendOrigin = { conversationId: string; signedOut: boolean };
 
 const createLocalMessageId = () => `local-${crypto.randomUUID()}`;
@@ -59,7 +53,6 @@ const buildOptimisticUserEvent = (args: {
   metadata?: SendMessageArgs["metadata"];
   attachments: ReturnType<typeof buildAllLocalAttachments>;
   mode?: string;
-  /** The chat's newest record on screen at Send: what was there stays above it. */
   sentAfterSequence?: number;
 }): EventRecord => ({
   _id: args.id,
@@ -94,10 +87,6 @@ export function useStreamingChatCore({
   activeConversationIdRef.current = activeConversationId;
   const { isLocalStorage, storageMode } = useChatStore();
 
-  // The send was taken under another id (a cloud placement's `dsp:…`). Its bubble keeps the id it
-  // showed under: renaming it would remount the row and play its entrance again. The record comes
-  // back under the server's id and shows under this one (`aliasSentMessageId`), and keeps the place
-  // it was sent at rather than the later one the cloud gives a message it queued behind a turn.
   const sentAfterByIdRef = useRef(new Map<string, number>());
   const reconcileAcceptedUserMessage = useCallback(
     (conversationId: string, optimisticId: string, acceptedId: string) => {
@@ -150,7 +139,6 @@ export function useStreamingChatCore({
           continue;
         }
         if (event.type !== "send_failed") continue;
-        // Kept in the chat as not sent, with Retry, when the outbox still has it; never just dropped.
         if (desktopSendOutbox.failedLater(event.requestId, event.message)) {
           setPendingUserMessageId((current) =>
             current === event.requestId ? null : current,
@@ -202,8 +190,6 @@ export function useStreamingChatCore({
     async () => false,
   );
 
-  // Signing in sends a held message once the account's chat is open: the shell starts that retry
-  // (`useFullShellChat`), since the chat it was held in is swapped for the account's.
   const { hasConnectedAccount } = useAuthSessionState();
   const signedInRef = useRef(hasConnectedAccount);
   signedInRef.current = hasConnectedAccount;
@@ -255,7 +241,6 @@ export function useStreamingChatCore({
       const optimisticText = visibleUserMessageText(cleanedText);
 
       const messageTimestamp = options.sentAt ?? serverNow();
-      // A dictation sent before its transcript keeps the place it had at Send (`voiceSends`).
       const sentAfterSequence = chatHead(resolvedConversationId);
       if (sentAfterSequence !== undefined) {
         const sentAfterById = sentAfterByIdRef.current;
@@ -306,8 +291,6 @@ export function useStreamingChatCore({
         });
         if (!accepted && needsEngine) {
           const heldSignedIn = signedInRef.current;
-          // Held as the composer's draft, in whichever chat is open when it goes: editing the draft
-          // lets it go, and signing in carries it into the account's chat.
           holdSend({
             conversationId: null,
             draft: sent.text,
@@ -315,7 +298,7 @@ export function useStreamingChatCore({
             retry: () =>
               retryHeldRef.current
                 ? retryHeldRef.current(sent, { conversationId: resolvedConversationId, signedOut: !heldSignedIn })
-                : // With no shell to ask, only back into the chat it was written in.
+                :
                   activeConversationIdRef.current === resolvedConversationId
                   ? sendMessageRef.current(sent)
                   : Promise.resolve(false),
@@ -326,8 +309,6 @@ export function useStreamingChatCore({
           if (accepted) dismissHeldSendNotice();
         }
         if (!accepted) {
-          // Turned down but kept in the chat as not sent, with Retry: it isn't put back in the composer
-          // as well (two copies), and the caller treats it as handled.
           if (desktopSendOutbox.shownNotSent(optimisticUserMessageId)) return true;
           clearOptimisticMessage(optimisticUserMessageId);
           options.onRestore?.();

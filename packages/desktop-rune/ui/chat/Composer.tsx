@@ -48,7 +48,6 @@ const EMPTY_MARKS: MentionMark[] = [];
 export const COMPOSER_MAX_W = 800;
 export const MIN_COMPOSER_SHELL_HEIGHT = 46;
 const EXPANDED_RADIUS = 20;
-/** The shell resizes on the timeline's growth spring, so the chat above glides in lockstep with it. */
 const SHELL_SPRING = CHAT_GLIDE;
 const LINE = fontSize.md * 1.5;
 const PILL_INPUT_PAD_X = 4;
@@ -57,15 +56,8 @@ export const COMPOSER_PAD_TOP = 4;
 export const COMPOSER_GAP = 8;
 const COMPOSER_PAD_X = 24;
 
-/** The extra inset `.composer-shell`'s `max-width: min(50rem, 100% - 48px)` puts inside the padded `.composer` column. */
 const COMPOSER_SHELL_INSET = 24;
-/**
- * The column's side padding where the shell is capped: the cap's `100% - 48px` is laid out as padding, not
- * worked out from a measured width, so the shell follows the window in the frame it resizes instead of a
- * bridge round trip later.
- */
 export const COMPOSER_CAPPED_PAD_X = COMPOSER_PAD_X + COMPOSER_SHELL_INSET;
-/** `.composer-shell` / `.composer-context-peek-anchor` max-width: `min(50rem, 100% - 48px)` of the padded `.composer` column. */
 export const composerShellMaxW = (composerW: number, max = COMPOSER_MAX_W, padX = COMPOSER_CAPPED_PAD_X) => (composerW > 0 ? Math.min(max, composerW - padX * 2) : max);
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const STOP_KEYS = ["Escape"];
@@ -73,11 +65,6 @@ const NO_KEYS: string[] = [];
 const INPUT_MAX_H = 200;
 const PASTE_AS_ATTACHMENT = { minChars: PASTE_AS_ATTACHMENT_MIN_CHARS, minLines: PASTE_AS_ATTACHMENT_MIN_LINES };
 
-/**
- * Conservative upper bound on the drawn width of a single line of printable ASCII (0x20–0x7E) in
- * the default UI sans font. Returns `null` for any non-ASCII glyph, tab, control character, or
- * line separator so all non-trivial scripts/controls fall back to native engine `<text>` measurement.
- */
 export function upperBoundPrintableAsciiLineWidth(text: string, size: number, start = 0, end = text.length): number | null {
   let units = 0;
   for (let i = start; i < end; i += 1) {
@@ -110,7 +97,6 @@ export function upperBoundPrintableAsciiLineWidth(text: string, size: number, st
   return units * size + (end - start) * Math.abs(APP_TRACKING);
 }
 
-/** `.model-mention-inline` in the field: primary text on a 14% primary wash over the font's content area, 3pt corners. */
 const useMentionMarks = (message: string, tokens: ReturnType<typeof useTokens>): MentionMark[] => {
   const look = derive(tokens, "model-mention-inline", (k) => ({ color: k.c.primary, bg: mixOklch(k.c.primary, 14, "transparent") }));
   return useMemo(() => {
@@ -133,17 +119,14 @@ type ComposerProps = {
   focusRequestId?: number;
   conversationId: string | null;
   onSend: () => void;
-  /** Send pressed on a dictation: the draft goes as a sent voice bubble at once (`voiceSends`). */
   onSendVoice?: (spoken: SpokenEstimate) => VoiceSendTarget | null;
   onStop: () => void;
   isDragOver?: boolean;
-  /** Set to what takes text dropped on the chat: a paste at the caret, or a pasted-text attachment when long. */
   dropTextRef?: MutableRefObject<((text: string) => void) | null>;
   replyPeek?: AssistantReplyPeekProps | null;
   suggestionsActive?: boolean;
 };
 
-/** `.composer-shell`'s look: panel surface, primary-tinted border while focused, a glow ring on file drag. */
 export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
   derive(t, "composer-shell", (k) =>
     lookMaterial(k, "composerShell", {
@@ -158,25 +141,9 @@ export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
     }),
   );
 
-/**
- * How far before the pill field's right edge the composer already expands. The hidden copy's size
- * comes back a few frames after the text changed, while the field itself rewraps at once: measured
- * at the full width, the field showed the word that crossed the edge wrapped onto a hidden second
- * line (gone) for those frames before the composer grew. Two ems is more than a keystroke adds, so
- * typing expands while the field still has room for the next character.
- */
 const PILL_EXPAND_EARLY = fontSize.md * 2;
 
-/**
- * desktop-ui's `updateComposerTextareaExpansion`: the field expands once its text would take more
- * than one line in the pill layout, measured by a hidden copy a little narrower than the pill
- * field. Text that is plainly more than a line (a newline, a paste, a dictated transcript) expands
- * in the same render, without waiting for the measurement; text plainly shorter than a line (or
- * already expanded by another affordance) skips mounting the hidden copy altogether.
- */
 function usePillExpansion(message: string, forceExpanded: boolean, allowAsciiFastPath: boolean) {
-  // The field's width matters only while there is text to measure: an empty composer keeps it
-  // aside, so a window resize doesn't render the composer on every step.
   const fieldW = useRef(0);
   const [pillFieldW, setPillFieldW] = useState(0);
   const [pillTextH, setPillTextH] = useState(0);
@@ -189,9 +156,6 @@ function usePillExpansion(message: string, forceExpanded: boolean, allowAsciiFas
   const plainlyMultiline = typing && (hasNewline || (pillFieldW > 0 && estimateTextWidth(message, fontSize.md) > measureW * 1.25));
   const asciiUpperW = typing && !hasNewline && allowAsciiFastPath && pillFieldW > 0 ? upperBoundPrintableAsciiLineWidth(message, fontSize.md) : null;
   const plainlyShort = asciiUpperW !== null && asciiUpperW < measureW;
-  // The hidden copy goes with the text, and its last height with it: kept from a long draft that
-  // was sent or cleared, it expanded the composer on the next draft's first keystroke and shut it
-  // again a frame later, when the copy measured the one letter.
   if ((!typing || plainlyShort) && pillTextH !== 0) setPillTextH(0);
   const notePillFieldW = useCallback((w: number) => {
     fieldW.current = w;
@@ -208,22 +172,14 @@ function usePillExpansion(message: string, forceExpanded: boolean, allowAsciiFas
   return { expanded, measure, notePillFieldW };
 }
 
-/** How far ahead of the text the expanded field opens its next line (as `PILL_EXPAND_EARLY` for the pill). */
 const WRAP_AHEAD = "MM";
 const WRAP_AHEAD_UPPER_W = upperBoundPrintableAsciiLineWidth(WRAP_AHEAD, fontSize.md)!;
-/** The expanded field's text inset (`px`) and the room above and below its lines (`pt`, `pb`). */
 const FIELD_PAD_X = 16;
 const FIELD_PAD_TOP = 10;
 const FIELD_PAD_BOTTOM = 2;
 const FIELD_MIN_H = 36;
 const MAX_LINES = Math.floor((INPUT_MAX_H - FIELD_PAD_TOP - FIELD_PAD_BOTTOM) / LINE);
 
-/**
- * Inspects explicit lines in `message` without allocating a split array.
- * Returns `{ lineCount, mightWrap }` where `mightWrap` is false only when every line is printable
- * ASCII (in the default UI font) and conservatively narrower than `textW`, or when `lineCount` has
- * already reached `MAX_LINES`.
- */
 function analyzeExpandedLines(message: string, textW: number, allowAsciiFastPath: boolean): { lineCount: number; mightWrap: boolean } {
   let lineCount = 1;
   let lineStart = 0;
@@ -245,15 +201,6 @@ function analyzeExpandedLines(message: string, textW: number, allowAsciiFastPath
   return { lineCount, mightWrap };
 }
 
-/**
- * The expanded field's height, a line ahead of its text. The composer's bottom edge stays put, so
- * a new line can only open by the top edge rising, and a field that grew only once a word had
- * wrapped showed the word leaving the end of its line, then rising back in from under the bottom
- * of the field as the composer caught up: the line being typed dropped and climbed. A hidden copy
- * of the text with a couple of letters more says when the next word will wrap, and the field
- * opens that line while the word is still being typed: the composer's top glides up with the
- * text, and the wrap lands in a line that is already there, with nothing moving.
- */
 function useWrapReserve(message: string, expanded: boolean, allowAsciiFastPath: boolean) {
   const [fieldW, setFieldW] = useState(0);
   const [measuredLines, setMeasuredLines] = useState(1);
@@ -274,10 +221,6 @@ function useWrapReserve(message: string, expanded: boolean, allowAsciiFastPath: 
       {`${message}${WRAP_AHEAD}`}
     </text>
   ) : null;
-  // Lines, not a height: the field's own viewport has to hold the open line too, or the wrapped
-  // word is drawn into a viewport still one line tall and wiped in as that viewport opens.
-  // Retain at least `analysis.lineCount` while transitioning into native measurement so multiline
-  // drafts never briefly collapse to 1 line before `onSize` reports back.
   const minLines = !analysis ? 1 : needsMeasure ? Math.max(analysis.lineCount, measuredLines) : analysis.lineCount;
   const noteFieldW = useCallback((w: number) => setFieldW((prev) => (Math.abs(prev - w) < 0.5 ? prev : w)), []);
   return { measure, minLines, noteFieldW };
@@ -285,15 +228,6 @@ function useWrapReserve(message: string, expanded: boolean, allowAsciiFastPath: 
 
 type ModelPillState = { want: boolean; expanded: boolean; shown: boolean; waiting: boolean };
 
-/**
- * Whether the composer draws its model pill. "Show in composer" adds the pill in the same commit
- * that opens the pill-shaped composer into its two rows, and the shell's content is laid out in
- * place while the shell springs open from its top: the new bottom row sits below the glass until
- * the shell catches up. A pill fading in at once was drawn there, under the composer, so a pill
- * that arrives with the opening waits for the shell (the mic and send buttons glide down to their
- * row meanwhile) and then fades in beside them. Anything else (switched on while already open, a
- * computer's chat saying which model it runs, switched off) lands at once.
- */
 function useModelPillShown(want: boolean, expanded: boolean): boolean {
   const [state, setState] = useState<ModelPillState>({ want, expanded, shown: want, waiting: false });
   let next = state;
@@ -311,7 +245,6 @@ function useModelPillShown(want: boolean, expanded: boolean): boolean {
   return next.shown;
 }
 
-/** Isolates `useUiState()` to the realtime voice button so UI state updates outside chat never re-render the composer. */
 const ComposerRealtimeVoiceSlot = memo(function ComposerRealtimeVoiceSlot({ onPress }: { onPress: () => void }) {
   const { state: uiState } = useUiState();
   return <ComposerRealtimeVoiceButton active={Boolean(uiState.isVoiceRtcActive)} onPress={onPress} />;
@@ -334,19 +267,6 @@ type ComposerRightControlsProps = {
   onSubmit: () => void;
 };
 
-// The controls move between the pill row and the expanded bottom row (a remount): `matched`
-// carries each from where it was drawn on the shell's spring, so it never jumps a frame ahead.
-// The model pill and the mic/send cluster are matched apart: "Show in composer" adds the pill in
-// the same commit that expands the composer, and one matched row then sprang from the narrow
-// mic + send frame to the wide pill + mic + send one, laying the buttons out past its clipped
-// right edge so they slid in from the right (and, switched off, squashed in from the wide frame).
-// Matched apart, mic and send keep their size and go straight down (or up), while the pill fades
-// in where it lands (or drops with the bottom row); with the pill shown in both shapes it is
-// carried along on its own id. Both are direct children of the row they sit in: nested under an
-// unmatched wrapper, the cluster leaving the bottom row (`exit="none"`) was dropped with it
-// before it could be matched, and faded in on the pill row instead of rising to it.
-// While dictation owns the controls the cluster isn't there: matched from an empty row, the
-// buttons would grow out of a zero-width frame, so they fade in where they land instead.
 const ComposerRightControls = memo(function ComposerRightControls({
   inputId,
   dictationOwnsControls,
@@ -460,10 +380,6 @@ function ComposerImpl({
   );
   const placeholder = t(placeholderKey);
   const dictationInFlight = dictation.isRecording || dictation.isTranscribing;
-  // Send pressed mid-dictation: the message goes the moment the transcript lands (filled in and
-  // cleared in one commit), so until then the composer already shows itself as sent, the empty
-  // pill. Drawing the transcribing state instead held it in a two-row shape for those frames and
-  // then snapped it to the pill as the send landed: an expand-then-collapse flicker.
   const sentFromDictation = dictation.isSendPending;
   const dictationShown = dictationInFlight && !sentFromDictation;
   const transcribingShown = dictation.isTranscribing && !sentFromDictation;
@@ -473,10 +389,7 @@ function ComposerImpl({
   const dictationBelow = dictation.isRecordingVisible && !sentFromDictation;
   const dictationOwnsControls = dictationBelow && dictation.showControls;
   const modelPinned = useComposerModelPinned();
-  // Another computer's chat shows the model that computer runs, once it has said which.
   const computerChat = useComputerModelKnown(conversationId);
-  // Transcribing keeps the dictation's expanded shape until the text lands, so a long transcript
-  // doesn't collapse the composer to the pill and grow it straight back a moment later.
   const wornLook = useLook();
   const allowAsciiFastPath = !wornLook?.fonts;
   const boxed = wornLook?.layout?.chat?.composer === "box";
@@ -486,7 +399,6 @@ function ComposerImpl({
   const wrap = useWrapReserve(message, isExpanded, allowAsciiFastPath);
   const modelPillShown = useModelPillShown(modelPinned || computerChat, isExpanded);
 
-  // Flush any debounced draft on unmount / hot-swap so unsent text survives UI reloads.
   useEffect(() => () => composerTabMemory.flush(), []);
 
   useEffect(() => {
