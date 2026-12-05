@@ -31,7 +31,6 @@ const LOCK_STALE_MS = 60_000;
 const LOCK_UPDATE_MS = 5_000;
 const LOCK_ATTEMPTS = 20;
 
-/** The `claudeAiOauth` block, with every field Claude Code keeps beside the tokens. */
 export type ClaudeOAuthRecord = Record<string, unknown> & {
   accessToken: string;
   refreshToken?: string;
@@ -49,23 +48,15 @@ export type ClaudeLoginSource =
 
 export type ClaudeStoredLogin = {
   oauth: ClaudeOAuthRecord;
-  /** The whole stored value, so a write keeps what Claude Code keeps beside the login. */
   document: Record<string, unknown>;
   source: ClaudeLoginSource;
 };
 
 export type ClaudeLoginRenewal =
-  /** `unsaved`: renewed, but writing it back failed; the old refresh token is spent. */
   | { ok: true; login: ClaudeStoredLogin; unsaved?: true }
-  /** Anthropic refused the refresh token: only signing in again helps. */
   | { ok: false; refused: true; detail: string }
-  /** Anything else (offline, 5xx, a busy lock, a write that failed): try again later. */
   | { ok: false; refused: false; detail: string };
 
-/**
- * The folder Claude Code takes as its config folder: the one Stella passes, else
- * `CLAUDE_CONFIG_DIR` from the environment, else null for its default (~/.claude).
- */
 export const effectiveClaudeConfigDir = (
   configDir: string | null | undefined,
   env: NodeJS.ProcessEnv = process.env,
@@ -113,7 +104,6 @@ export const accountHomeDir = (): string | null => {
   return accountHome;
 };
 
-/** The user's login keychain file, found by path rather than through the search list. */
 export const loginKeychainPath = (): string | null => {
   const home = accountHomeDir();
   if (!home) return null;
@@ -185,7 +175,6 @@ const fromKeychain = async (
   return document && oauth ? { oauth, document, source: { kind: "keychain", keychain, service, account } } : null;
 };
 
-/** The keychain an ordinary lookup finds the item in (attributes only: no secret is read). */
 const keychainOnSearchList = async (service: string, account: string): Promise<string | null> => {
   const { code, stdout } = await runSecurity(["find-generic-password", "-a", account, "-s", service]);
   if (code !== 0) return null;
@@ -193,17 +182,10 @@ const keychainOnSearchList = async (service: string, account: string): Promise<s
   return match?.[1] ?? null;
 };
 
-/**
- * The login Claude Code holds for this config folder, wherever it keeps it: on
- * macOS the login keychain (by path), then any keychain an ordinary lookup
- * reaches, then Claude Code's plaintext fallback file; elsewhere that file.
- * Null when there is no login (or one Claude Code marked ended).
- */
 export const readClaudeLogin = async (
   configDir: string | null,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ClaudeStoredLogin | null> => {
-  // A stand-in copy (contracts/stand-in.ts) holds no real login and never reads one: not the Keychain, not a file.
   if (isStandInActive(process.env) || isStandInActive(env)) return null;
   if (process.platform === "darwin") {
     const service = claudeCredentialsService(configDir);
@@ -238,10 +220,8 @@ const serialize = (document: Record<string, unknown>): string =>
 const keychainWriteLine = (source: Extract<ClaudeLoginSource, { kind: "keychain" }>, value: string): string =>
   `add-generic-password -U -a "${source.account}" -s "${source.service}" -X "${Buffer.from(value, "utf8").toString("hex")}" "${source.keychain}"\n`;
 
-/** Whether a renewed login could be written back where it came from without a command-line argument. */
 const canWriteBack = (login: ClaudeStoredLogin): boolean => {
   if (login.source.kind === "file") return true;
-  // A renewal adds at most a few hundred characters: leave room for them.
   return keychainWriteLine(login.source, serialize(login.document)).length + 1_200 < SECURITY_LINE_LIMIT;
 };
 
@@ -357,12 +337,6 @@ const postRefresh = async (
   return { ok: true, body };
 };
 
-/**
- * Renews the login stored for this config folder with its refresh token, under
- * Claude Code's lock, and writes it back where it was read from. When another
- * process renewed it meanwhile, that login is returned instead. `heldAccessToken`
- * is the token the caller holds: a stored login with a different one is newer.
- */
 export const renewClaudeLogin = async (
   configDir: string | null,
   heldAccessToken: string | null,
@@ -397,8 +371,6 @@ export const renewClaudeLogin = async (
     try {
       await writeClaudeLogin(renewed);
     } catch {
-      // The old refresh token is spent: hand back the renewal so the caller can
-      // keep using it and write it again, rather than losing the login.
       return { ok: true, login: renewed, unsaved: true };
     }
     return { ok: true, login: renewed };

@@ -26,10 +26,6 @@ import type {
   LocalChatEventWindowQuery,
 } from "./event-window.js";
 
-/**
- * A paired computer's chat as this device shows it (`remoteConversationId` in contracts/p2p). Checked
- * by its prefix here so the chat store, which loads at startup, doesn't pull in the device link's contract.
- */
 const isOtherComputersChat = (id: string): boolean => id.startsWith("local_p2p-");
 
 export const CUTOFF_SCAN_CEILING = 4000;
@@ -316,7 +312,6 @@ export class ChatLog {
   }
 
   getOrCreateDefaultConversationId(): string {
-    // This computer's own chat, never a paired computer's (which paired devices would be offered).
     const stored = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
     const existing = stored && !isOtherComputersChat(stored) ? stored : null;
     if (existing) {
@@ -378,7 +373,6 @@ export class ChatLog {
 
   setActiveDefaultConversationId(conversationId: string): void {
     conversationId = requireConversationId(conversationId);
-    // Another computer's chat stays its own: this computer's default chat is left as it is.
     if (isOtherComputersChat(conversationId)) return;
     const now = Date.now();
     this.tx.immediate(() => {

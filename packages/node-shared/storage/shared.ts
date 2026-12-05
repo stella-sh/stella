@@ -142,7 +142,6 @@ export class SqliteConnection implements SqliteDatabase {
 
   constructor(private readonly driver: SqliteDriverDatabase) {}
 
-  /** Runs `hook` just before the connection closes. */
   beforeClose(hook: () => void): void {
     this.closeHooks.push(hook);
   }

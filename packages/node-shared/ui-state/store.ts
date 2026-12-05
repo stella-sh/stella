@@ -29,7 +29,6 @@ const runStore = <A, E>(effect: Effect.Effect<A, E>): A => {
   throw Cause.squash(exit.cause);
 };
 
-/** The file's state, an empty map only when there is no file, or null when it exists but can't be read now. */
 const readUiStateFile = (filePath: string): Map<string, string> | null => {
   let raw: string;
   try {

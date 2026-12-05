@@ -30,7 +30,6 @@ import {
 
 const MAX_VISIBLE_MESSAGE_WINDOW = 500;
 const BATCH_TOOL_GAP_MAX_SPAN = 48;
-/** Fallback chunk size when the SQLite driver does not expose `.iterate()`. */
 const BATCH_TOOL_FALLBACK_CHUNK = 8;
 
 export type ChatMessageRecord = LocalChatEventRecord & {
@@ -64,7 +63,6 @@ function cursorFromRow(row: {
     : null;
 }
 
-/** A message sent while Stella worked, taken into that run (desktop-local-log `continuesRun`). */
 const continuesRun = (row: LocalChatEventRecord): boolean =>
   row.type === "user_message" && (row.payload as { continuesRun?: unknown } | undefined)?.continuesRun === true;
 
@@ -751,7 +749,6 @@ export class MessageWindowReader {
       });
     };
     for (const message of window.messages) {
-      // A message taken into a run under way doesn't end it: the run's tools go under its replies.
       if (message.type === "user_message" && turn.length > 0 && !continuesRun(message)) {
         collectTurn(turn, cursorFor(message));
         turn = [];

@@ -61,8 +61,6 @@ type ProfilesFile = {
 const filePath = (stellaAppDir: string) => path.join(stellaAppDir, PROFILES_FILE);
 
 const readFile = (stellaAppDir: string, initialize = false): ProfilesFile => {
-  // A file that can't be read right now (another program holding it, a disk error) is not an empty one: writing a
-  // fresh file over it would sign every ChatGPT account out of this computer, so that error goes to the caller.
   const read = readPrivateJsonFileSync(filePath(stellaAppDir));
   const parsed = (read.kind === "ok" ? read.value : read.kind === "damaged" ? read.recovered : undefined) as
     | ProfilesFile
@@ -120,7 +118,6 @@ const isServable = (profile: StoredProfile): boolean =>
 const activeProfile = (file: ProfilesFile): StoredProfile | undefined => {
   const servable = file.profiles.filter(isServable);
   return servable.find((profile) => profile.id === file.activeProfileId) ?? servable[0] ??
-    // A reader with a different OS key may have marked this sign-in unreadable. Let its owner try again.
     file.profiles.find((profile) => profile.status === "reauth_required" && profile.planUsage && profile.secretsProtected);
 };
 
@@ -136,7 +133,6 @@ const summary = (file: ProfilesFile, profile: StoredProfile): ChatGptProfileSumm
   updatedAt: profile.updatedAt,
 });
 
-// All read/modify/write operations take this short lock; the separate renewal lock spans network I/O.
 const mutate = <T>(dir: string, change: () => T): Promise<T> =>
   withFileMutex(path.join(dir, PROFILES_FILE + ".write.lock"), async () => change());
 
@@ -290,7 +286,6 @@ export const removeChatGptProfile = (dir: string, id: string) => disconnect(dir,
 
 const refreshing = new Map<string, Promise<string | null>>();
 const profileKey = (dir: string, id: string) => path.join(path.resolve(dir), id);
-/** Bound to the exact encrypted generation we renewed, never selected by wall-clock expiration. */
 const renewedHere = new Map<string, { basedOn: string | undefined; secrets: ProfileSecrets }>();
 const RETRY_RENEWAL_MS = 1_500;
 
@@ -303,7 +298,6 @@ const unusableRefresh = (error: unknown): boolean =>
   error instanceof ChatGptError &&
   (CHATGPT_UNUSABLE_REFRESH_CODES.has(error.code) || error.code === "invalid_client" || error.code === "account_mismatch");
 
-/** The saved sign-in, or the newer one this process renewed but couldn't write. */
 const currentSecrets = (dir: string, profile: StoredProfile): ReturnType<typeof readSecretsOf> => {
   const key = profileKey(dir, profile.id);
   const held = renewedHere.get(key);
@@ -312,7 +306,6 @@ const currentSecrets = (dir: string, profile: StoredProfile): ReturnType<typeof 
   return readSecretsOf(profile);
 };
 
-/** Keep a rotated credential if storage is temporarily unavailable. Retry its write on the next lookup. */
 const saveRenewed = async (
   dir: string, profileId: string, basedOn: string | undefined, secrets: ProfileSecrets,
 ): Promise<boolean> => {
@@ -341,7 +334,6 @@ const saveRenewed = async (
 };
 
 const needsRenewal = (secrets: ProfileSecrets, now: number) => {
-  // The token's own expiry wins over the one saved with it, should they disagree.
   const expiresAt = Math.min(secrets.expiresAt, chatGptAccessExpiry(secrets.access) ?? Number.POSITIVE_INFINITY);
   const usable = expiresAt - EXPIRY_MARGIN_MS > now;
   const due =
@@ -367,9 +359,7 @@ const renew = async (
     if (!("secrets" in read)) return null;
     const secrets = read.secrets;
     const { usable, due } = needsRenewal(secrets, serverNow());
-    // Renewed meanwhile (here or in another process): use that, unless it's the token ChatGPT just refused.
     const fingerprint = await chatGptAccessFingerprint(secrets.access);
-    // Only replay a request on the same sign-in. An account switch or a fresh login is not a rotation.
     if (refused && refused !== fingerprint && refused !== secrets.previousAccessFingerprint) return null;
     if (usable && !due && fingerprint !== refused) {
       if (renewedHere.has(profileKey(stellaAppDir, profileId)) &&
@@ -413,10 +403,6 @@ const renew = async (
     }
   });
 
-/**
- * The active ChatGPT sign-in's access token, renewed when it is due, or null when there is none to use.
- * `forceRefresh` renews even an unexpired token, for a request ChatGPT refused with it (`refusedFingerprint`, when known).
- */
 export const getChatGptAccessToken = async (
   stellaAppDir: string,
   options: { forceRefresh?: boolean; refusedFingerprint?: string } = {},
@@ -431,7 +417,6 @@ export const getChatGptAccessToken = async (
   if (!profile) return null;
   const read = currentSecrets(stellaAppDir, profile);
   if (!("secrets" in read)) {
-    // A different OS key (e.g. in a headless process) must never erase the owner's encrypted login.
     if (read.problem === "undecryptable" && profile.status !== "reauth_required") {
       await markSignIn(stellaAppDir, profile.id, profile.secretsProtected, "reauth_required");
     }
@@ -457,10 +442,6 @@ export const getChatGptAccessToken = async (
   return await run;
 };
 
-/**
- * This computer's ChatGPT sign-in, read without changing anything: "ended" when one was saved but has to be
- * signed in again (ChatGPT refused its renewal, or it can't be read here anymore).
- */
 export const chatGptSignInState = (stellaAppDir: string): "signed_in" | "ended" | "none" => {
   try {
     const read = readPrivateJsonFileSync(filePath(stellaAppDir));

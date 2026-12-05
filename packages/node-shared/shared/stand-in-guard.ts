@@ -9,12 +9,6 @@ import {
 } from "@stella/contracts/gateway/api";
 import { isStandInActive, STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
 
-// A stand-in copy (contracts/stand-in.ts) answers every model from its script, so an AI call that still reaches for
-// the network is a gap in the stand-in: it fails here, loudly, instead of spending anything. Loopback is left alone
-// (a local model spends nothing, and engines' own stand-ins may answer there). It is the backstop: voice and media
-// refuse at their own boundaries first (before any key is looked up). Installed in the runtime worker
-// (runtime/worker/entry.ts) and in desktop main (desktop-rune/main/main.ts).
-
 const GATEWAY_PATHS = [
   GATEWAY_RELAY_PREFIX,
   GATEWAY_VALIDATED_RELAY_PREFIX,
@@ -24,7 +18,6 @@ const GATEWAY_PATHS = [
   GATEWAY_SESSION_CAPABILITY_PATH,
   GATEWAY_DECISIONS_PATH,
 ];
-/** Model APIs' own hosts (and their subdomains). */
 const PROVIDER_HOSTS = [
   "anthropic.com",
   "openai.com",
@@ -43,7 +36,6 @@ const PROVIDER_HOSTS = [
   "moonshot.ai",
   "z.ai",
   "ai-gateway.vercel.sh",
-  // Media and voice providers.
   "fal.run",
   "fal.ai",
   "replicate.com",
@@ -55,13 +47,11 @@ const PROVIDER_HOSTS = [
   "assemblyai.com",
   "cartesia.ai",
 ];
-/** Paths only a model API answers (Stella's managed media included). */
 const MODEL_PATHS =
   /(?:\/chat\/completions|\/v1\/messages|\/v1\/completions|\/v1\/responses|:(?:stream)?generateContent|\/v1\/realtime(?:\/.*)?|\/v1\/images\/(?:generations|edits)|\/v1\/audio\/(?:speech|transcriptions|translations)|\/v1\/embeddings|\/api\/media\/v1\/generate)$/i;
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
-/** Why this address is an AI call a stand-in copy never makes, or null. */
 export const standInRefusal = (address: string): string | null => {
   let url: URL;
   try {
@@ -83,7 +73,6 @@ const refused = (address: string, what: string): Error => {
 };
 
 let installed = false;
-/** In a stand-in copy: fetches and sockets to AI addresses fail with a logged line. Elsewhere nothing changes. */
 export const installStandInGuard = (): void => {
   if (!isStandInActive(process.env) || installed) return;
   installed = true;

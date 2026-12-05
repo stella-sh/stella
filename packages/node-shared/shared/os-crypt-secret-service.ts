@@ -1,13 +1,3 @@
-// `bun os-crypt-secret-service.ts lookup|store <label> <attribute> <value>…`: safeStorage's key in
-// the freedesktop Secret Service, spoken over D-Bus (dbus.ts), for os-crypt.ts on a Linux desktop
-// without libsecret's `secret-tool` (stock Ubuntu ships the keyring but not the tool). A separate
-// process so os-crypt's synchronous safeStorage can wait for it.
-//
-// lookup prints the secret and exits 0, or exits 3 when no item matches. A locked item is unlocked
-// first, with the keyring's own prompt; a dismissed prompt is a failure, never "not found", so a
-// new key never replaces one the user didn't unlock. store reads the secret from stdin, so it never
-// shows in a process list, and saves it in the default collection. Any other failure exits 1.
-
 // Package-free on purpose: os-crypt.ts runs this file with Bun before the app's packages are
 // installed (a fresh Linux install), so it and dbus.ts import only node: modules.
 import { afterDelay, Bus, sessionBusAddress, v } from "./dbus";
@@ -20,7 +10,6 @@ const SERVICE = "org.freedesktop.Secret.Service";
 const NO_PROMPT = "/";
 const PROMPT_TIMEOUT_MS = 120_000;
 
-/** Shows a Secret Service prompt and waits for it: its result, or null when it was dismissed. */
 const prompt = async (bus: Bus, path: string): Promise<unknown> => {
   await bus.addMatch(`type='signal',interface='org.freedesktop.Secret.Prompt',member='Completed',path='${path}'`);
   const completed = new Promise<unknown>((resolve, reject) => {

@@ -100,10 +100,6 @@ export const BUILTIN_MERGE_CONFIG: readonly string[] = [
 /** git's names for those copies at the checkout's root: `.merge_file_` and six random characters. */
 export const MERGE_TEMP_EXCLUDE = "/.merge_file_??????";
 
-/**
- * Puts MERGE_TEMP_EXCLUDE in the checkout's own `.git/info/exclude` (what is there stays), so copies a merge left
- * behind never read as changes made outside Stella, whatever version is checked out and whichever launcher checks.
- */
 export const excludeMergeTemps = async (cwd: string) => {
   const path = resolve(cwd, await git(cwd, ["rev-parse", "--git-path", "info/exclude"]));
   let text = "";
@@ -127,8 +123,6 @@ type GitOptions = {
   input?: string;
 };
 
-// A first install opens before the launcher has set up git and the app's
-// checkout (app-hydration.ts): git waits for that instead of failing.
 export const gitRaw = async (cwd: string, args: string[], options: GitOptions = {}) => {
   await waitForAppHydration({ signal: options.signal });
   return run(gitBinary(), args, {
@@ -159,10 +153,6 @@ export const isAncestor = async (
   (await gitRaw(cwd, ["merge-base", "--is-ancestor", ancestor, descendant]))
     .code === 0;
 
-/**
- * `isAncestor` for answers that must not be guessed: true or false only when git says so (exit 0 or 1). Any other
- * exit (a missing commit, an unreadable repository) throws, so the caller can try again instead of taking "no".
- */
 export const isAncestorStrict = async (
   cwd: string,
   ancestor: string,

@@ -5,13 +5,6 @@ import type { ExternalCli } from "./external-cli-resolution.js";
 // Dependency-free: install-agent-clis.mjs loads this while the first `bun install` is still running.
 import { setTimeout as sleep } from "node:timers/promises";
 
-/**
- * A first install has the launcher install Claude Code and Google Antigravity
- * in the background (packages/desktop/scripts/install-agent-clis.mjs) while
- * Stella opens. It holds this lock while it installs; Stella's own installers
- * wait on it rather than download the same CLI again beside it.
- */
-
 const LOCK_MAX_AGE_MS = 30 * 60_000;
 const POLL_MS = 500;
 
@@ -63,7 +56,6 @@ export const cliInstallInProgress = (cli: ExternalCli): boolean => {
   }
 };
 
-/** Resolves once no launcher install of `cli` is running; true if it waited. */
 export const waitForCliInstall = async (
   cli: ExternalCli,
   signal?: AbortSignal,

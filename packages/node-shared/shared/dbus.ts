@@ -1,12 +1,3 @@
-// A small D-Bus connection: EXTERNAL auth over a unix socket, the wire format for every type a
-// desktop service here sends or takes, method calls, replies, errors and signals. No dependencies,
-// so nothing has to be installed: the Secret Service helper (os-crypt-secret-service.ts) and the
-// Rune test harness's desktop (desktop-rune/scripts/harness-desktop.ts) use it.
-//
-// Values by signature: s o g → string; y n q i u h → number; x t → bigint (a number is accepted);
-// d → number; b → boolean; ay → Uint8Array; a{…} → a plain object for string keys, else a Map
-// (both accepted); other arrays → JS arrays; (…) → JS arrays; v → `Variant`.
-
 import net from "node:net";
 
 /**
@@ -34,7 +25,6 @@ export type Message = {
 export const METHOD_CALL = 1, METHOD_RETURN = 2, ERROR = 3, SIGNAL = 4;
 const NO_REPLY_EXPECTED = 1;
 
-/** The end (exclusive) of the complete type starting at `i`. */
 function typeEnd(sig: string, i: number): number {
   const c = sig[i];
   if (c === "a") return typeEnd(sig, i + 1);
@@ -353,7 +343,6 @@ export class Bus {
   onClose(handler: () => void) { this.closeHandlers.push(handler); }
   unref() { this.socket.unref(); }
 
-  /** Owns `name` outright (DO_NOT_QUEUE); throws when someone else has it. */
   async own(name: string) {
     const [reply] = await this.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", [name, 4]);
     if (reply !== 1 && reply !== 4) throw new Error(`could not own ${name} (reply ${reply})`);
@@ -366,7 +355,6 @@ export class Bus {
   close() { this.socket.destroy(); }
 }
 
-/** The session bus's address: DBUS_SESSION_BUS_ADDRESS, else the systemd user bus. */
 export const sessionBusAddress = (env: NodeJS.ProcessEnv = process.env): string | null => {
   const address = env.DBUS_SESSION_BUS_ADDRESS?.trim();
   if (address) return address;

@@ -1,18 +1,9 @@
-// The runtime worker's source stamp: what its builds (bytecode, AOT; packages/runtime/kernel/shared/
-// runtime-bytecode.ts and runtime-aot.ts) are a cache of. Here so the Rune host can tell too
-// whether Stella's one executable still holds the tree (desktop-rune host/services/shared-exe.ts).
-
 import { createHash } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-/** Part of every stamp: bump it to make every build stale. */
 const RUNTIME_SOURCE_STAMP_FORMAT = 3;
 
-/**
- * Every workspace package the worker bundles (its build graph from packages/runtime/worker/entry.ts);
- * installed packages count through bun.lock. A package the worker starts importing goes here too.
- */
 const STAMP_ROOTS = [
   "packages/runtime",
   "packages/agent",
@@ -63,12 +54,6 @@ const isStampedFile = (name: string): boolean =>
   STAMPED_SUFFIXES.has(path.extname(name).toLowerCase()) &&
   !name.includes(".test.");
 
-/**
- * Fingerprint of everything the worker bundle is built from: relative path,
- * size and mtime of each file (no contents read, a few ms). Shared by the
- * builder, the spawn check and the stale-worker handshake, so a worker
- * running source and one running bytecode of the same tree agree.
- */
 export const computeRuntimeSourceStamp = (stellaRoot: string): string => {
   const files: string[] = [];
   const walk = (dir: string, all: boolean): void => {

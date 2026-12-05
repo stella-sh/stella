@@ -47,19 +47,12 @@ const run = (cmd: string[], stdin?: string) => {
   });
   return {
     ok: result.status === 0,
-    /** null when the command couldn't run or was killed. */
     status: result.error ? null : result.status,
     out: result.stdout ? result.stdout.toString() : "",
     err: result.stderr ? result.stderr.toString().trim() : "",
   };
 };
 
-/**
- * The key's store only gets a new key when it definitely has none. Any other failure to read it
- * (a locked or unreachable keyring, a dismissed unlock prompt, a damaged Local State) leaves
- * encryption unavailable instead: a new key under the same name would replace the one every
- * saved value is encrypted with, and those values could never be read again.
- */
 const cbc = (key: Buffer): Omit<Backend, "prefix"> => ({
   encrypt: (plain) => {
     const c = createCipheriv("aes-128-cbc", key, CBC_IV);
@@ -134,12 +127,6 @@ const linuxBackend = (name: string): Backend | null => {
   return { prefix: "v11", ...cbc(pbkdf2Sync(key, SALT, 1, 16, "sha1")) };
 };
 
-/**
- * `STELLA_RUNE_KEYCHAIN`: a keychain file of its own for test roots, so proofs never read the user's "<app> Safe Storage".
- * `STELLA_RUNE_KEYCHAIN_HELPER`: the signed Rune engine (stella-engine `--keychain`, engine/src/keychain.rs). Electron
- * Stella's item trusts only the signed Stella.app, so reading it through /usr/bin/security asks for the login password;
- * the engine is that same identity and reads it without a prompt. Without it (Repair, unbundled dev engines) `security`.
- */
 const macBackend = (name: string): Backend | null => {
   const service = `${name} Safe Storage`;
   const account = `${name} Key`;
@@ -240,7 +227,6 @@ const dpapi = (mode: "Protect" | "Unprotect", data: Buffer): Buffer | null => {
 
 type LocalState = { os_crypt?: { encrypted_key?: string } } & Record<string, unknown>;
 
-/** Local State as it is on disk: {} when there is none yet, null when it can't be read or parsed. */
 const readLocalState = (file: string): LocalState | null => {
   let text: string;
   try {
@@ -263,7 +249,6 @@ const unprotectKey = (encoded: string): Buffer | null => {
   return key && key.length === 32 ? key : null;
 };
 
-/** Written beside it and renamed over it, so a crash never leaves Local State half written. */
 const writeLocalState = (file: string, state: LocalState) => {
   const temp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   try {
@@ -284,14 +269,12 @@ const windowsBackend = (userData: string): Backend | null => {
   let key: Buffer | null = null;
   const encoded = state.os_crypt?.encrypted_key;
   if (encoded) {
-    // A key that is there but won't unprotect stays: replacing it would strand every saved value.
     key = unprotectKey(encoded);
     if (!key) return null;
   } else {
     key = randomBytes(32);
     const protectedKey = dpapi("Protect", key);
     if (!protectedKey) return null;
-    // Stella (Chromium) may have written a key since the read above: use that one instead.
     const latest = readLocalState(localState);
     if (!latest) return null;
     const raced = latest.os_crypt?.encrypted_key;
@@ -333,7 +316,6 @@ export const createOsCryptSafeStorage = (identity: OsCryptIdentity): OsCryptSafe
   let unavailableAt = 0;
   const resolveBackend = (): Backend | null => {
     const name = identity.getName();
-    // An unreadable key is asked for again after a while: the keyring may not have been up yet.
     const retry = backend === null && Date.now() - unavailableAt >= UNAVAILABLE_RETRY_MS;
     if (backend !== undefined && backendName === name && !retry) return backend;
     backendName = name;

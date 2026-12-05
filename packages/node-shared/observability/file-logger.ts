@@ -65,11 +65,6 @@ export const initFileLogger = (
 
 export const getFileLogger = (): FileLogger | null => sharedLogger;
 
-/**
- * Electron shows "A JavaScript error occurred in the main process" for an
- * uncaught exception and keeps running; its own handler stands aside once any
- * other `uncaughtException` listener exists.
- */
 export const installMainCrashHandling = (
   logger: FileLogger,
   options: { showUncaught: (error: Error) => void },

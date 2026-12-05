@@ -23,14 +23,6 @@ import {
   type ConnectorConfigEntry,
 } from "./connector-config.js";
 
-/**
- * The connector credential authority: one file, `connectors/.credentials.json`,
- * edited only under one kernel-released lock that also covers the connector
- * configuration. It holds the credentials with their revisions, the pending
- * references of adds that have not reached the configuration yet (`claims`),
- * and which process is exchanging each key's refresh grant (`refreshing`).
- * Fields added here are optional so earlier readers keep working.
- */
 type TokenStore = {
   version: 2;
   tokens: Record<string, StoredConnectorTokenRecord>;
@@ -40,7 +32,6 @@ type TokenStore = {
   refreshing?: Record<string, RefreshLease>;
 };
 
-/** A process that holds a claim or a refresh; it stops counting once that process is gone. */
 export type ConnectorCredentialProcess = { pid: number; identity: string | null };
 
 type PendingReference = ConnectorCredentialProcess & { tokenKey: string };
@@ -132,10 +123,6 @@ const readTokenStoreRaw = async (stellaAppDir: string): Promise<string | null> =
   }
 };
 
-/**
- * The one lock for connector credentials and the connector configuration,
- * across every process using this Stella data folder.
- */
 export const withConnectorCredentialAuthority = <T>(
   stellaAppDir: string,
   run: () => Promise<T>,
@@ -143,7 +130,6 @@ export const withConnectorCredentialAuthority = <T>(
 
 const withTokenStoreLock = withConnectorCredentialAuthority;
 
-/** Only while holding the token store lock: it may move an unreadable file aside. */
 const readTokenStoreLocked = async (stellaAppDir: string): Promise<TokenStore> => {
   const raw = await readTokenStoreRaw(stellaAppDir);
   if (raw === null) return emptyStore();
@@ -168,11 +154,6 @@ const readTokenStore = async (stellaAppDir: string): Promise<TokenStore> => {
   );
 };
 
-/**
- * Every change to the shared index reads, edits and publishes the whole file
- * under one lock, across this process and every other writer of the same
- * Stella data folder, so no writer publishes a copy older than another's.
- */
 const updateTokenStore = <T>(
   stellaAppDir: string,
   edit: (store: TokenStore) => { result: T; changed: boolean },
@@ -189,11 +170,6 @@ const updateTokenStore = <T>(
     return result;
   });
 
-/**
- * Drops claims and refresh leases whose process is gone. A live holder keeps
- * its lease however long it has held it: its provider exchange may have
- * been accepted, so only its own commit or end releases the key.
- */
 const pruneDeadHolders = (store: TokenStore): boolean => {
   let changed = false;
   for (const [id, claim] of Object.entries(store.claims ?? {})) {
@@ -214,11 +190,6 @@ const pruneDeadHolders = (store: TokenStore): boolean => {
 const revisionOf = (store: TokenStore, tokenKey: string) =>
   store.revisions?.[tokenKey] ?? 0;
 
-/**
- * Revisions come from one counter for the whole file and survive deletion, so
- * a key that is removed and stored again never returns to a revision a
- * caller observed before.
- */
 const advanceRevision = (store: TokenStore, tokenKey: string) => {
   const revisions = (store.revisions ??= {});
   const next =
@@ -259,19 +230,10 @@ export const readStoredConnectorToken = async (
 ): Promise<ConnectorTokenPayload | null> =>
   (await readStoredConnectorTokenEntry(stellaAppDir, tokenKey)).payload;
 
-/**
- * How a save may replace what a key holds: a new sign-in replaces it
- * outright; a refresh commits only while its lease is the key's live lease
- * and the key still holds the revision the refresh started from.
- */
 export type ConnectorTokenCommit =
   | { kind: "sign-in" }
   | { kind: "refresh"; expectedRevision: number; lease: string };
 
-/**
- * Stores `payload` under `tokenKey` as `commit` allows; a refresh that may
- * not commit returns what the key holds now without writing.
- */
 export const writeStoredConnectorToken = async (
   stellaAppDir: string,
   tokenKey: string,
@@ -342,11 +304,6 @@ export const deleteStoredConnectorTokens = async (
   }
 };
 
-/**
- * Registers a pending reference to `tokenKey` for a connector being added
- * that is not in the configuration yet; a removal keeps the key while the
- * claim's process lives. Returns the claim id to release.
- */
 export const claimConnectorTokenReference = (
   stellaAppDir: string,
   tokenKey: string,
@@ -373,15 +330,6 @@ export const releaseConnectorTokenReference = (
 export type ConnectorRefreshTurn = StoredConnectorToken &
   ({ admitted: true; lease: string } | { admitted: false });
 
-/**
- * Admits one process at a time to exchange `tokenKey`'s refresh grant. The
- * returned entry is read under the same lock, so an admitted caller decides
- * from the newest row; one not admitted waits for the holder's commit (a new
- * revision) or for its lease to end. The admitted caller commits with a
- * refresh commit naming its lease, or ends the lease. A process asking again
- * has finished its earlier turn (it runs one per key at a time), so its own
- * leftover lease is replaced and can no longer commit.
- */
 export const beginConnectorTokenRefresh = (
   stellaAppDir: string,
   tokenKey: string,
@@ -423,14 +371,6 @@ export type ConnectorRemoval = {
   deletedTokenKeys: string[];
 };
 
-/**
- * Removes connector `id` from the configuration and deletes the credential
- * keys it used that nothing else references, as one step under the authority
- * lock: the remaining configuration and every live pending claim count as
- * references. A configuration that can't be read refuses the whole removal.
- * The configuration is published first, so a crash between the two files
- * leaves an unused credential, never a connector without its credential.
- */
 export const removeConnectorAndUnreferencedTokens = (
   stellaAppDir: string,
   id: string,
@@ -481,7 +421,6 @@ export const removeConnectorAndUnreferencedTokens = (
     return { removedCommands, removedApis, deletedTokenKeys: [...candidates] };
   });
 
-/** The owner pasted an API key: a sign-in, so it replaces whatever is stored and ends any refresh under way. */
 export const saveConnectorAccessToken = (
   stellaAppDir: string,
   tokenKey: string,

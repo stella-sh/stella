@@ -69,11 +69,8 @@ export type LocalPreferences = {
   useNativeClaudeCodeRuntime: boolean;
   codexModel: string;
   codexModelExplicit: boolean;
-  /** Goes up with every write that changes the model preferences, so a reader knows which write it saw. */
   modelRevision: number;
-  /** When the model choice last changed (voice, memory, image and concurrency settings aside). */
   modelChangedAt: number;
-  /** Which CHATGPT_REPLACED_MODELS upgrade these preferences have had. */
   chatGptModelGeneration: number;
   codexReasoningEffort: ReasoningEffort;
   codexServiceTier: CodexServiceTier;
@@ -94,12 +91,7 @@ export type LocalPreferences = {
   telemetryEnabled: boolean;
   telemetryAccountOffPending: boolean;
   anonymousCountsEnabled: boolean | null;
-  /**
-   * Opt-in places (telemetry-opt-in.ts): "pending" until the user answers Stella's question (both switches read
-   * off meanwhile), then "granted" or "declined". Null elsewhere, or before it was decided.
-   */
   telemetryOptIn: TelemetryOptIn | null;
-  /** The account's telemetry was turned off only to hold it for the opt-in question: a yes turns it back on. */
   telemetryAccountHeld: boolean;
   readAloudEnabled: boolean;
   companionEnabled: boolean;
@@ -107,16 +99,12 @@ export type LocalPreferences = {
   chronicleEnabled: boolean;
   chroniclePendingEnable: boolean;
   wakeWordEnabled: boolean;
-  /** What "Hey Stella" starts: a voice conversation, or a hands-free dictation that sends itself. */
   wakeWordAction: WakeWordAction;
   onboardingCompleted: boolean;
   wakeWordThreshold: number;
   promptPresetSelections: Record<string, string>;
-  /** Whether questions may show a banner or reach the phone; off only by the user's choice. */
   userAskNotifications: boolean;
-  /** Computer cleanup and Memory upkeep on this computer (contracts/upkeep.ts); null until decided. */
   backgroundUpkeep: BackgroundUpkeepChoice | null;
-  /** The account whose answer `backgroundUpkeep` is (its owner subject), or null for one made signed out. */
   backgroundUpkeepOwner: string | null;
 };
 
@@ -198,7 +186,6 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   backgroundUpkeepOwner: null,
 };
 
-/** "Chat only" under the old four-level settings (a ceiling of 1) carries over as off. */
 const normalizeUserAskNotifications = (
   parsed: Partial<LocalPreferences> & {
     userAskEscalationPolicy?: { ceiling?: unknown };
@@ -500,12 +487,6 @@ const writeAtomicSync = (filePath: string, prefs: LocalPreferences) => {
 let cachedPrefs: CacheEntry | null = null;
 let lastGoodPrefs: LocalPreferences | null = null;
 
-/**
- * Preferences one process (and the processes it starts) runs on instead of the saved ones, as a JSON object of
- * top-level keys, e.g. the headless CLI's --run-model for a single turn on Stella's own models. They are applied
- * where preferences are read and never written: updateLocalPreferences keeps the saved value of every key the
- * overlay sets, so a change made from a value read through the overlay can't land in preferences.json.
- */
 export const PREFERENCES_OVERLAY_ENV = "STELLA_PREFERENCES_OVERLAY";
 
 let overlayCache: { raw: string; overlay: Partial<LocalPreferences> | null } | null = null;
@@ -627,12 +608,6 @@ export const getModelOverride = (
   return prefs.modelOverrides[agentType];
 };
 
-/**
- * The effort an agent runs at: its own setting, else the effort picked for the engine it runs
- * on. Picking an effort on Claude Code or ChatGPT stores it as that engine's effort (and clears
- * the conversation agents' own), so without the engine's effort here Stella and her tasks fell
- * back to the default (medium) whatever was picked.
- */
 export const getReasoningEffort = (
   stellaDataDir: string,
   agentType: string,
@@ -826,7 +801,6 @@ const writeModelPreferences = (
     const before = modelPreferencesOf(prefs);
     const after = modelPreferencesOf({ ...prefs, ...next });
     if (JSON.stringify(after) === JSON.stringify(before)) return next;
-    // modelChangedAt dates the model choice itself (what the account's pick is compared with), nothing else.
     const choiceOf = (snapshot: LocalModelPreferencesSnapshot) => JSON.stringify(MODEL_CHOICE_FIELDS.map((key) => snapshot[key]));
     return {
       ...next,
@@ -837,16 +811,11 @@ const writeModelPreferences = (
   return { applied, preferences: modelPreferencesOf(written) };
 };
 
-/** A function change reads the preferences under the same lock that writes it. */
 export const updateLocalModelPreferences = (
   stellaDataDir: string,
   change: ModelPreferencesChange,
 ): LocalModelPreferencesSnapshot => writeModelPreferences(stellaDataDir, change).preferences;
 
-/**
- * Writes only while the preferences are still at `revision`: a write since then is newer and stays. `changedAt`
- * dates the choice when it is one made elsewhere (the account's pick), instead of now.
- */
 export const updateLocalModelPreferencesAt = (
   stellaDataDir: string,
   revision: number,
@@ -871,10 +840,6 @@ export const getMessageSoundPreferences = (
 
 export type TelemetryOptIn = "pending" | "granted" | "declined";
 
-/**
- * Optional telemetry waits for the user's yes: asked and not answered yet, or not asked yet on a computer in a
- * place where it needs one (telemetry-opt-in-region.ts), even if that couldn't be written down.
- */
 const optInHeld = (prefs: Pick<LocalPreferences, "telemetryOptIn">): boolean =>
   prefs.telemetryOptIn === "pending" || (prefs.telemetryOptIn === null && telemetryOptInRequiredHere());
 
@@ -904,7 +869,6 @@ export const getAnonymousCountsEnabled = (stellaDataDir: string): boolean => {
   }
 };
 
-/** Whether either switch is on as the user left it (before any opt-in hold): only then is the question worth asking. */
 export const getTelemetryWanted = (stellaDataDir: string): boolean => {
   try {
     const prefs = loadLocalPreferences(stellaDataDir);
@@ -914,10 +878,6 @@ export const getTelemetryWanted = (stellaDataDir: string): boolean => {
   }
 };
 
-/**
- * Turning counts on while the opt-in question waits answers yes for counts only: diagnostics, and the account's
- * telemetry, are turned off.
- */
 export const setAnonymousCountsEnabled = (
   stellaDataDir: string,
   enabled: boolean,
@@ -936,11 +896,6 @@ export const setAnonymousCountsEnabled = (
   return !optInHeld(prefs) && prefs.anonymousCountsEnabled === true;
 };
 
-/**
- * The answer to the opt-in question, taken only while it waits (a second, stale answer changes nothing). Yes keeps
- * both switches as they are and gives back the account's telemetry if it was held off for the question; no turns
- * both off, and the account's.
- */
 export const answerTelemetryOptIn = (
   stellaDataDir: string,
   allow: boolean,
@@ -964,7 +919,6 @@ export const answerTelemetryOptIn = (
   return { applied, restoreAccount };
 };
 
-/** The account's telemetry was turned off to hold it for the opt-in question (TelemetryPreferenceBridge). */
 export const noteTelemetryAccountHeld = (stellaDataDir: string): void => {
   updateLocalPreferences(stellaDataDir, (current) => (optInHeld(current) ? { telemetryAccountHeld: true } : null));
 };
@@ -972,7 +926,6 @@ export const noteTelemetryAccountHeld = (stellaDataDir: string): void => {
 export type TelemetryState = {
   enabled: boolean;
   accountOffPending: boolean;
-  /** Waiting for the opt-in answer: the account's choice isn't mirrored here meanwhile. */
   held?: boolean;
 };
 
@@ -997,13 +950,11 @@ export const setTelemetryEnabled = (
 ): TelemetryState => {
   const accountOffPending = !enabled && options.accountOffPending === true;
   const prefs = updateLocalPreferences(stellaDataDir, (current) =>
-    // The account's choice isn't mirrored while the opt-in question waits (it would answer it).
     options.mirrorAccount && (optInHeld(current) || (enabled && current.telemetryAccountOffPending))
       ? null
       : {
           telemetryEnabled: enabled,
           telemetryAccountOffPending: accountOffPending,
-          // Turned on by the user while the opt-in question waits: a yes for diagnostics only.
           ...(enabled && !options.mirrorAccount && optInHeld(current)
             ? { telemetryOptIn: "granted" as const, anonymousCountsEnabled: false, telemetryAccountHeld: false }
             : {}),
@@ -1056,11 +1007,6 @@ export const getBackgroundUpkeep = (stellaDataDir: string): BackgroundUpkeepChoi
 export const getBackgroundUpkeepOwner = (stellaDataDir: string): string | null =>
   loadLocalPreferences(stellaDataDir).backgroundUpkeepOwner;
 
-/**
- * Sets this computer's upkeep choice and returns the one now stored. `whenUndecided` writes only while nothing
- * is decided yet ("ask" counts as undecided), so an answer is never overwritten by a question. `owner` (an account's
- * owner subject, or null signed out) says whose answer it is; left out, the owner stays.
- */
 export const setBackgroundUpkeep = (
   stellaDataDir: string,
   choice: BackgroundUpkeepChoice | null,
@@ -1333,11 +1279,6 @@ export const resolveRealtimeVoiceId = (
 const CONVERSATION_AGENT_KEYS = ["orchestrator", "general"] as const;
 const REASONING_SUFFIX = /^(.+):(low|medium|high|xhigh|max)$/u;
 
-/**
- * The change that puts Stella's conversation on `pick` (a spawn_agent model string such as "claude-code/opus:high",
- * "codex/<model>", "antigravity/<model>" or "stella/<model>"), as the app's model picker would make it, so the picker
- * and the account's model follow. Picks on Claude Code switch the engine; every other pick runs on Stella's own loop.
- */
 export const conversationModelPatch = (
   prefs: Pick<
     LocalModelPreferencesSnapshot,

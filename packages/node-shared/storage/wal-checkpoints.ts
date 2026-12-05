@@ -25,16 +25,13 @@ import type { SqliteConnection } from "./shared.js";
 
 /** SQLite's own `wal_autocheckpoint` default, restored when the thread is gone. */
 const CHECKPOINT_FRAMES = 1_000;
-/** Frames below the threshold are still copied back once writes have paused this long. */
 const IDLE_CHECKPOINT_MS = 10_000;
 const POLL_MS = 250;
 const IDLE_POLL_MS = 1_000;
-/** Delayed verification probe after a clean PASSIVE to catch same-size/same-mtime stat collisions. */
 const VERIFY_CLEAN_MS = 2_000;
 const CLOSE_IDLE_DB_MS = 30_000;
 /** 24-byte WAL frame header + default 4096-byte page size. */
 const WAL_FRAME_BYTES = 4_120;
-/** A checkpoint that took longer than this is logged: the disk it shows was slow no longer stalls anyone. */
 const SLOW_CHECKPOINT_MS = 1_000;
 
 const WORKER_SOURCE = `
@@ -262,7 +259,6 @@ const resolveReleaseWaiters = (file: string) => {
 
 const log = () => getFileLogger();
 
-/** Every registered connection gets SQLite's automatic checkpoints back: the thread is gone. */
 const giveBack = (reason: string) => {
   worker = null;
   const restores = [...registered.values()].flatMap((registration) => [
@@ -343,11 +339,8 @@ const ensureWorker = (): Worker | null => {
 };
 
 export type WalCheckpoints = {
-  /** Whether the background thread checkpoints this database (its connection's automatic checkpoints are off). */
   readonly offThread: boolean;
-  /** Before closing the connection: the thread drops its own connection once no other registration needs it. */
   release(): void;
-  /** Release and wait until the background thread has closed its connection (if this was the last registration). */
   releaseAndWait?(): Promise<void>;
 };
 
@@ -357,11 +350,6 @@ const NOT_MOVED: WalCheckpoints = {
   releaseAndWait: () => Promise.resolve(),
 };
 
-/**
- * Moves the WAL checkpoints of the database at `file` off this thread. `setAutoCheckpoint` runs
- * `PRAGMA wal_autocheckpoint = <frames>` on the caller's connection: 0 now, SQLite's default again
- * if the background thread is ever lost. Only under Bun (bun:sqlite); elsewhere nothing changes.
- */
 export const checkpointWalOffThread = (
   file: string,
   setAutoCheckpoint: (frames: number) => void,
@@ -412,16 +400,9 @@ export const checkpointWalOffThread = (
   };
 };
 
-/** Whether the background thread checkpoints the database at `file`. */
 export const walCheckpointedOffThread = (file: string): boolean =>
   Boolean(worker) && registered.has(path.resolve(file));
 
-/**
- * `checkpointWalOffThread` for a `SqliteConnection` (stella.sqlite, which the runtime and its
- * host both write on their only thread): released when the connection closes. Checkpoints that
- * can't catch up while tasks keep writing let the WAL grow; `journal_size_limit` truncates it
- * back at the next WAL restart.
- */
 export const checkpointConnectionOffThread = (
   db: SqliteConnection,
   file: string,

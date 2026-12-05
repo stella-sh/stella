@@ -142,7 +142,6 @@ export const createObservabilityLogger = (
   const truncatedChannels = new Set<LogChannel>();
   const openFiles = new Map<LogChannel, number>();
 
-  // Closes the open files only: the next write opens them again (a new day's files, say).
   const closeOpenFiles = (): void => {
     for (const fd of openFiles.values()) {
       try {
@@ -152,7 +151,6 @@ export const createObservabilityLogger = (
     openFiles.clear();
   };
 
-  // For good: the logger's owner is gone (a host generation was swapped out), so nothing is written after this.
   const closeLogger = (): void => {
     closed = true;
     closeOpenFiles();

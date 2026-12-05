@@ -1,6 +1,3 @@
-// ZIP archives (APPNOTE.TXT): reading an archive's central directory and its entries, and writing
-// one entry at a time to a file, stored or deflated with node:zlib.
-
 import { open, type FileHandle } from "node:fs/promises";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
@@ -43,7 +40,6 @@ export type ZipEntry = {
   compressedSize: number;
   size: number;
   modified: Date;
-  /** Offset of the entry's local header. */
   offset: number;
 };
 
@@ -140,7 +136,6 @@ function parseEntry(directory: Buffer, at: number): { entry: ZipEntry; next: num
   };
 }
 
-/** The archive's entries, from its central directory (the end of the file), without reading their data. */
 export async function readZipEntries(filePath: string): Promise<ZipEntry[]> {
   const file = await open(filePath, "r");
   try {
@@ -170,11 +165,6 @@ const dosTime = (date: Date) => {
 
 type Written = { name: Buffer; utf8: boolean; method: number; time: number; date: number; crc32: number; compressedSize: number; size: number; offset: number };
 
-/**
- * Writes an archive entry by entry to `filePath` (created with `flag` and `mode`), each deflated
- * off the main thread and stored instead when deflating doesn't shrink it. Archives stay under
- * 4 GiB and 65,535 entries (no ZIP64).
- */
 export class ZipFileWriter {
   private readonly written: Written[] = [];
   private position = 0;
@@ -264,7 +254,6 @@ export class ZipFileWriter {
     }
   }
 
-  /** Closes the file without finishing the archive. */
   async abandon(): Promise<void> {
     await this.file.close().catch(() => undefined);
   }

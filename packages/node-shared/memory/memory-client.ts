@@ -12,10 +12,8 @@ import {
 
 export const MEMORY_FILE_MAX_CHARS = 32_000;
 export const MEMORY_SYNC_MAX_BYTES = 512 * 1024;
-/** Every agent memory sync starts to merge a conflict has a thread id starting with this. */
 export const MEMORY_MERGE_AGENT_PREFIX = "memory-merge-";
 export const MEMORY_LIST_MAX_FILES = 500;
-/** The most files under memories/ an account keeps in sync: the cloud refuses a new one past it, and every computer syncs up to it. */
 export const MEMORY_SYNC_MAX_FILES = 2_000;
 
 const MAX_PATH_CHARS = 240;
@@ -175,10 +173,6 @@ const expectShaOption = (options: unknown): string | null | undefined => {
 const shortSha = (sha: string | null): string =>
   sha ? visibleSha(sha) : "no file";
 
-/**
- * The memory API's size limit for a write made some other way (a file tool): it refuses growing a capped file
- * past its limit, and lets a file that is already over it shrink, so curation never needs one rewrite.
- */
 export const memoryFileLimitError = (
   path: string,
   before: string | null,

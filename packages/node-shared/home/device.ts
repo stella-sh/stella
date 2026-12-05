@@ -201,9 +201,6 @@ const readPersistedDeviceRecord = (
     try {
       return { parsed: JSON.parse(raw) as DeviceRecord, reason: "no-record" as const };
     } catch {
-      // A damaged record still names the device it was, so the new identity succeeds it (keeping
-      // where Stella works, this computer's remote-work answer and paired phones) instead of
-      // starting over as a stranger.
       const deviceId = /"deviceId"\s*:\s*"([0-9a-fA-F-]{36})"/u.exec(raw)?.[1];
       return {
         parsed: deviceId ? ({ deviceId } as DeviceRecord) : undefined,

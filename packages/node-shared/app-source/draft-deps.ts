@@ -48,7 +48,6 @@ const patchFiles = (root: string): string[] => {
   }
 };
 
-/** Local packages the root manifest points at (`file:`), such as the empty pdf.js canvas. */
 const localPackageFiles = (root: string): string[] => {
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as {
@@ -77,13 +76,6 @@ const readManifest = (file: string) => {
   }
 };
 
-/**
- * Workspace packages that installed packages resolve into: the root overrides
- * that point at a workspace (the provider SDK stand-ins pi-ai imports), and the
- * workspace packages those depend on. A package set's `.bun` entries link to
- * them inside the set, and Bun resolves an import from an installed package by
- * its real path, so the set needs their source, not only their manifests.
- */
 const sharedWorkspaceDirs = (root: string): string[] => {
   const byName = new Map<string, string>();
   for (const dir of workspaceDirs(root)) {
@@ -395,23 +387,11 @@ export const ignoreLinkedModules = (appRoot: string) => {
   } catch {}
 };
 
-/**
- * The app's own install, when it can serve a draft as is: a real folder (not
- * itself linked) whose packages are all in place.
- */
 const appPackagesUsable = (appRoot: string) => {
   const modules = lstat(path.join(appRoot, "node_modules"));
   return modules?.isDirectory() === true && !modules.isSymbolicLink() && intact(appRoot);
 };
 
-/**
- * A draft with the app's dependencies links the app's installed packages: no
- * install, so a fresh draft is ready in a moment on every platform. A draft
- * whose dependencies differ links a package set built for them. Installs in a
- * draft never reach the app's packages: Stella's bun shim unlinks shared
- * packages before any install (shell/shims.ts), and removing a draft unlinks
- * them before anything deletes the folder (dir-links.ts).
- */
 export const prepareDraftDependencies = async (options: {
   draftRoot: string;
   appRoot: string;

@@ -1,13 +1,6 @@
-/**
- * Where optional telemetry needs a yes first (opt-in): the EU and EEA, the UK, South Korea, China and Québec.
- * Elsewhere the privacy policy and the switches in Settings › Privacy are enough. Read from this computer only
- * (its time zone and locale, no network): a computer set to one of these places is asked.
- */
 const OPT_IN_COUNTRIES = new Set([
-  // EU
   "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT",
   "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
-  // EEA, UK and its crown dependencies, Korea, China
   "IS", "LI", "NO", "GB", "GG", "JE", "IM", "GI", "KR", "CN",
 ]);
 
@@ -42,7 +35,6 @@ const systemLocale = (): string => {
 
 let cached: { at: number; value: boolean } | null = null;
 
-/** Read again at most every minute, so a computer moved to another place (time zone) follows soon. */
 export const telemetryOptInRequiredHere = (): boolean => {
   const now = Date.now();
   if (cached && now - cached.at < 60_000) return cached.value;

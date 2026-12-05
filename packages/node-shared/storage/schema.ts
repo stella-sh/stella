@@ -2,9 +2,6 @@ import type { SqliteDatabase } from "./shared.js";
 
 export const SCHEMA_VERSION = 14;
 
-// Local Files reads the newest messages containing a Markdown link. Index just the sequence
-// numbers worth checking, not copies of the replies. Keep nonstandard JSON in the candidate set:
-// a legacy payload must not break index construction or change how the reader treats it.
 export const FILE_ENTRY_CANDIDATE = `type IN ('assistant_message', 'agent-completed')
   AND payload IS NOT NULL
   AND CASE WHEN json_valid(payload) THEN
