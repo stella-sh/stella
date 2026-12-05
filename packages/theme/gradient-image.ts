@@ -31,6 +31,10 @@ function writeU32(out: Uint8Array, offset: number, value: number): void {
   out[offset + 3] = value & 0xff;
 }
 
+function writeTag(out: Uint8Array, offset: number, tag: string): void {
+  for (let i = 0; i < 4; i++) out[offset + i] = tag.charCodeAt(i);
+}
+
 export function encodePng(
   pixels: Uint8ClampedArray,
   w: number,
@@ -53,10 +57,7 @@ export function encodePng(
   png[7] = 10;
 
   writeU32(png, 8, 13);
-  png[12] = 73; // 'I'
-  png[13] = 72; // 'H'
-  png[14] = 68; // 'D'
-  png[15] = 82; // 'R'
+  writeTag(png, 12, "IHDR");
   writeU32(png, 16, w);
   writeU32(png, 20, h);
   png[24] = 8; // bit depth
@@ -68,10 +69,7 @@ export function encodePng(
 
   const idatStart = 33;
   writeU32(png, idatStart, idatDataLen);
-  png[idatStart + 4] = 73; // 'I'
-  png[idatStart + 5] = 68; // 'D'
-  png[idatStart + 6] = 65; // 'A'
-  png[idatStart + 7] = 84; // 'T'
+  writeTag(png, idatStart + 4, "IDAT");
 
   let o = idatStart + 8;
   png[o++] = 0x78; // CMF: deflate, 32K window
@@ -177,10 +175,7 @@ export function encodePng(
   o += 4;
 
   writeU32(png, o, 0);
-  png[o + 4] = 73; // 'I'
-  png[o + 5] = 69; // 'E'
-  png[o + 6] = 78; // 'N'
-  png[o + 7] = 68; // 'D'
+  writeTag(png, o + 4, "IEND");
   writeU32(png, o + 8, 0xae426082);
 
   return png;
