@@ -24,6 +24,7 @@ export type DemoSpec<R> = {
   camera: Camera;
   focus?: { y: number };
   narrowHeight?: number;
+  narrowBelow?: number;
   build(scene: Scene): R;
   play(scene: Scene, refs: R): Promise<void>;
 };
@@ -39,12 +40,13 @@ export function demo<R>(spec: DemoSpec<R>) {
   const reduced = motion === "reduce" || (motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
   applyTheme(mode);
   document.documentElement.dataset.camera = JSON.stringify(spec.camera);
-  document.documentElement.dataset.narrowBelow = String(spec.camera.w * MIN_SCALE);
+  const narrowBelow = spec.narrowBelow ?? spec.camera.w * MIN_SCALE;
+  document.documentElement.dataset.narrowBelow = String(narrowBelow);
 
   const wide = spec.world ?? { w: 1200, h: 750 };
   const layout = () => {
     const vw = window.innerWidth;
-    const narrow = vw < spec.camera.w * MIN_SCALE;
+    const narrow = vw < narrowBelow;
     return { narrow, w: narrow ? NARROW_W : wide.w, h: wide.h };
   };
   let world = layout();

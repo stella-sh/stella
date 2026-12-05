@@ -1,4 +1,4 @@
-import type { IconData } from "../../kit";
+import type { IconData } from "../../kit/icons/catalog.gen";
 
 export const STATUS_GLYPHS = {
   working: {

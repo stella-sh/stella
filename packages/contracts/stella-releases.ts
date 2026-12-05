@@ -195,6 +195,29 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-05",
+    release: 88,
+    title: "Tasks you can watch, and a model switch when you hit a limit",
+    summary: "Each running task draws its work as a stroke of ink in Activity, Stella offers to switch models when a Claude or Gemini model reaches its limit, and ChatGPT plan sign-ins renew on their own.",
+    tags: ["New", "Improvements", "Fixes"],
+    demos: [
+      { id: "activity-ink", label: "Three tasks in Activity, sped up about 50 times: a burst of work swells its stroke, steady work flows evenly, and a task waiting on you trails off into dots." },
+    ],
+    highlights: [
+      {
+        title: "Watch your tasks work",
+        text: "Each running task in Activity draws its last few minutes as a stroke of ink: a burst of work swells it, steady work flows evenly, and quiet stretches thin to a straight hairline, with dots while a task waits on you.",
+        demo: "activity-ink",
+      },
+      "When a Claude or Gemini model reaches its limit, Stella asks whether to switch to another model your plan still has room for, so you carry on with one click instead of waiting for the limit to reset.",
+      "ChatGPT plan sign-ins renew on their own when they run out, and Stella tells you plainly when you need to sign in again.",
+    ],
+    more: [
+      "On Claude plans where Fable would be charged as extra usage credits, Stella no longer offers it, so you're never charged by surprise.",
+      "Escape closes the Models menu, clearing its search first.",
+      "On Windows, the first start after an update is faster.",
+    ],
+  },  {
+    date: "2026-12-05",
     release: 87,
     at: "2026-12-05T13:08:31.000Z",
     title: "\"Hey Stella\", and a desktop that opens instantly",
