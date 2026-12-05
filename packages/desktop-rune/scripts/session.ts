@@ -1534,7 +1534,6 @@ async function typeText() {
   if (text === undefined) fail("type needs --text.");
   if (has("--paste") || text!.length > 40) await play([{ type: "paste", text }]);
   else await play([{ type: "type", text, every: 0.02 }]);
-  // Enter goes in its own request: in the same batch it can fire before the text lands.
   if (has("--enter")) await play([{ type: "key", name: "Enter" }]);
   console.log(JSON.stringify({ typed: text!.length, enter: has("--enter") }));
 }
