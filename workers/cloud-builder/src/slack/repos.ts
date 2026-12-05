@@ -232,24 +232,25 @@ export const updateRepo = async (
     .run();
 };
 
-// A repo's previews follow its own access and lifetime; once the repo row is gone they would fall back
-// to the workspace's (possibly public, possibly longer) settings, so they expire with it. created_at = 0
-// makes them expired at once and the preview sweep deletes their files. Must run before the repo row goes.
-const expireRepoPreviews = (db: D1Database, teamId: string, repoId?: string): D1PreparedStatement =>
-  db
-    .prepare(
-      `UPDATE slack_previews SET created_at = 0
-       WHERE team_id = ? AND deleted_at IS NULL AND repo IS NOT NULL AND EXISTS (
-         SELECT 1 FROM slack_repos r WHERE r.team_id = slack_previews.team_id
-           AND r.full_name = slack_previews.repo COLLATE NOCASE${repoId ? " AND r.id = ?" : ""})`,
-    )
-    .bind(...(repoId ? [teamId, repoId] : [teamId]));
+const deleteReposWithPreviews = (db: D1Database, teamId: string, repoId?: string): D1PreparedStatement[] => {
+  const scope = repoId ? [teamId, repoId] : [teamId];
+  return [
+    db
+      .prepare(
+        `UPDATE slack_previews SET created_at = 0
+         WHERE team_id = ? AND deleted_at IS NULL AND repo IS NOT NULL AND EXISTS (
+           SELECT 1 FROM slack_repos r WHERE r.team_id = slack_previews.team_id
+             AND r.full_name = slack_previews.repo COLLATE NOCASE${repoId ? " AND r.id = ?" : ""})`,
+      )
+      .bind(...scope),
+    db.prepare(`DELETE FROM slack_repos WHERE team_id = ?${repoId ? " AND id = ?" : ""}`).bind(...scope),
+  ];
+};
 
 export const removeRepo = async (env: Cloudflare.Env, teamId: string, repoId: string): Promise<void> => {
   const db = d1(env);
   await db.batch([
-    expireRepoPreviews(db, teamId, repoId),
-    db.prepare("DELETE FROM slack_repos WHERE team_id = ? AND id = ?").bind(teamId, repoId),
+    ...deleteReposWithPreviews(db, teamId, repoId),
     db.prepare("DELETE FROM slack_environments WHERE team_id = ? AND repo_id = ?").bind(teamId, repoId),
     db.prepare("DELETE FROM slack_environment_secrets WHERE team_id = ? AND repo_id = ?").bind(teamId, repoId),
     db.prepare("DELETE FROM slack_channel_repos WHERE team_id = ? AND repo_id = ?").bind(teamId, repoId),
@@ -258,8 +259,7 @@ export const removeRepo = async (env: Cloudflare.Env, teamId: string, repoId: st
 };
 
 export const workspaceRepoDeletes = (db: D1Database, teamId: string): D1PreparedStatement[] => [
-  expireRepoPreviews(db, teamId),
-  db.prepare("DELETE FROM slack_repos WHERE team_id = ?").bind(teamId),
+  ...deleteReposWithPreviews(db, teamId),
   db.prepare("DELETE FROM slack_github_connections WHERE team_id = ?").bind(teamId),
   db.prepare("DELETE FROM slack_channel_repos WHERE team_id = ?").bind(teamId),
   db.prepare("DELETE FROM slack_conversation_repos WHERE team_id = ?").bind(teamId),
