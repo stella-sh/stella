@@ -46,7 +46,6 @@ export type GatewayCapabilityClaims = {
   budgetMicroCents: number;
   maxRequests?: number;
   dpk?: string;
-  dpq?: string;
   turn?: GatewayTurnBinding;
   credential?: GatewayNativeCredentialProvider;
   ledgerScope?: "owner-relay-v2";

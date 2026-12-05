@@ -22,8 +22,9 @@ import {
   parseMinimumGrantHint,
 } from "@stella/contracts/gateway/api";
 import {
-  parseDeviceKeyProof,
+  isDpopAlgorithm,
   verifyDeviceKeyProof,
+  type GatewayDeviceKeyProof,
 } from "@stella/contracts/gateway/dpop";
 import { managedModelDescriptor } from "@stella/model-catalog/gateway-resolution";
 import { sessionIssuerFor, verifyUserToken } from "./auth-jwt.js";
@@ -91,6 +92,33 @@ export type LocalOwnerRelay = {
 };
 
 const AGENT_TYPE_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/u;
+const MAX_DEVICE_PUBLIC_KEY_CHARS = 128;
+const MAX_DEVICE_SIGNATURE_CHARS = 256;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const parseDeviceKeyProof = (value: unknown): GatewayDeviceKeyProof | null => {
+  if (!isRecord(value)) return null;
+  const proof = value;
+  if (
+    !isDpopAlgorithm(proof.alg) ||
+    typeof proof.publicKey !== "string" ||
+    proof.publicKey.length > MAX_DEVICE_PUBLIC_KEY_CHARS ||
+    typeof proof.signature !== "string" ||
+    proof.signature.length > MAX_DEVICE_SIGNATURE_CHARS ||
+    typeof proof.timestamp !== "number" ||
+    !Number.isFinite(proof.timestamp)
+  ) {
+    return null;
+  }
+  return {
+    alg: proof.alg,
+    publicKey: proof.publicKey,
+    signature: proof.signature,
+    timestamp: proof.timestamp,
+  };
+};
 
 export const protocolFromRelayPath = (
   pathname: string,
@@ -248,7 +276,6 @@ const handleSessionCapability = async (
           ipHash,
           networkClass,
           deviceKeyHash: deviceProof.deviceKeyHash,
-          ...(deviceProof.hybrid ? { devicePqKey: deviceProof.hybrid } : {}),
           ...(machine ? { machine } : {}),
           ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
           ...(rawTurnstileToken !== undefined

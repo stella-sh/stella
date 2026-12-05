@@ -29,8 +29,7 @@ export type AuthenticatedCapability = {
 const DEVICE_KEY_HASH_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 
 const hasValidDeviceKeyHash = (claims: GatewayCapabilityClaims): boolean =>
-  (claims.dpk === undefined || DEVICE_KEY_HASH_PATTERN.test(claims.dpk)) &&
-  (claims.dpq === undefined || (claims.dpk !== undefined && DEVICE_KEY_HASH_PATTERN.test(claims.dpq)));
+  claims.dpk === undefined || DEVICE_KEY_HASH_PATTERN.test(claims.dpk);
 
 export const dpopRequestIdFrom = (request: Request): string =>
   request.headers.get(GATEWAY_REQUEST_ID_HEADER)?.trim() ?? "";
@@ -56,7 +55,6 @@ export const verifySessionDpop = async (args: {
     jti: claims.jti,
     requestId: dpopRequestIdFrom(args.request),
     expectedDeviceKeyHash: claims.dpk,
-    ...(claims.dpq ? { expectedPqKeyHash: claims.dpq } : {}),
     now: args.now,
   });
   if (!result.ok) {

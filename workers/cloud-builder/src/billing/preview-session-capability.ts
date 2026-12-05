@@ -3,7 +3,7 @@ import {
   parseMinimumGrantHint,
   type GatewaySessionCapabilityResponse,
 } from "@stella/contracts/gateway/api";
-import { parseDeviceKeyProof, verifyDeviceKeyProof } from "@stella/contracts/gateway/dpop";
+import { isDpopAlgorithm, verifyDeviceKeyProof } from "@stella/contracts/gateway/dpop";
 import { isAnonTrialMachine } from "@stella/contracts/anon-trial";
 import type { BillingControlResult } from "@stella/contracts/gateway/usage";
 import { bearerCredential } from "../../../shared/bearer.js";
@@ -53,8 +53,18 @@ export async function handlePreviewSessionCapabilityRoute(
   } catch {
     return refuse(400, "bad_request");
   }
-  const proof = parseDeviceKeyProof(body.deviceKey);
-  if (!proof) return refuse(400, "dpop_invalid");
+  const proof = body.deviceKey as Record<string, unknown> | undefined;
+  if (
+    !proof ||
+    typeof proof !== "object" ||
+    typeof proof.alg !== "string" ||
+    !isDpopAlgorithm(proof.alg) ||
+    typeof proof.publicKey !== "string" ||
+    typeof proof.signature !== "string" ||
+    typeof proof.timestamp !== "number"
+  ) {
+    return refuse(400, "dpop_invalid");
+  }
   const networkClass = parseNetworkClass(typeof body.networkClass === "string" ? body.networkClass : null);
   const minimumMicroCents = parseMinimumGrantHint(body.minimumMicroCents);
   const ipHash = typeof body.ipHash === "string" && IP_HASH_PATTERN.test(body.ipHash) ? body.ipHash : null;
@@ -69,7 +79,12 @@ export async function handlePreviewSessionCapabilityRoute(
 
   const ownerId = verified.token.ownerId;
   const deviceProof = await verifyDeviceKeyProof({
-    proof,
+    proof: {
+      alg: proof.alg,
+      publicKey: proof.publicKey,
+      signature: proof.signature,
+      timestamp: proof.timestamp,
+    },
     ownerId,
     gatewayOrigin: new URL(env.MODEL_GATEWAY_URL).origin,
     now: Date.now(),
@@ -84,7 +99,6 @@ export async function handlePreviewSessionCapabilityRoute(
       ipHash,
       networkClass,
       deviceKeyHash: deviceProof.deviceKeyHash,
-      ...(deviceProof.hybrid ? { devicePqKey: deviceProof.hybrid } : {}),
       ...(isAnonTrialMachine(body.machine) ? { machine: body.machine } : {}),
       ...(turnstileToken !== undefined ? { turnstileToken } : {}),
       ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),

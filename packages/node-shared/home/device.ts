@@ -16,18 +16,8 @@ import {
   protectValue,
   readProtectedValue,
 } from "../shared/protected-storage.js";
-import {
-  createPrivateFileExclusive,
-  ensurePrivateDir,
-  writePrivateFile,
-} from "../shared/private-fs.js";
-import {
-  HYBRID_DPOP_ALGORITHM_OF,
-  signHybridDeviceInput,
-} from "@stella/contracts/gateway/dpop";
-import { hybridPublicKey } from "@stella/contracts/pq-hybrid";
+import { ensurePrivateDir, writePrivateFile } from "../shared/private-fs.js";
 import { getFileLogger } from "../observability/file-logger.js";
-import { sleep } from "../shared/effect-timers.js";
 
 type DeviceRecord = {
   deviceId: string;
@@ -40,56 +30,17 @@ export type DeviceIdentity = {
   deviceId: string;
   publicKey: string;
   privateKey: string;
-  pqSeed?: string;
   supersededDeviceId?: string;
-};
-
-export type DeviceHybridSigner = {
-  alg: "ed25519+mldsa44";
-  publicKey: Uint8Array;
-  sign(input: string): Promise<string>;
 };
 
 export type DeviceSigner = {
   alg: "ed25519";
   rawPublicKey: Uint8Array;
   sign(input: string): Promise<string>;
-  hybrid?: DeviceHybridSigner;
-};
-
-export type DeviceInputSignature =
-  | { alg: "ed25519"; rawPublicKey: number[]; signature: string }
-  | { alg: "ed25519+mldsa44"; rawPublicKey: number[]; publicKey: string; signature: string };
-
-export const signDeviceInputWith = async (
-  signer: DeviceSigner,
-  input: string,
-  options?: { hybrid?: boolean },
-): Promise<DeviceInputSignature> => {
-  const rawPublicKey = Array.from(signer.rawPublicKey);
-  if (options?.hybrid === true && signer.hybrid) {
-    return {
-      alg: signer.hybrid.alg,
-      rawPublicKey,
-      publicKey: Buffer.from(signer.hybrid.publicKey).toString("base64url"),
-      signature: await signer.hybrid.sign(input),
-    };
-  }
-  return { alg: signer.alg, rawPublicKey, signature: await signer.sign(input) };
-};
-
-type DevicePqRecord = {
-  deviceId: string;
-  alg: "mldsa44";
-  seedProtected: string;
 };
 
 const DEVICE_FILE = "device.json";
 const DEVICE_PRIVATE_KEY_SCOPE = "device-private-key";
-const DEVICE_PQ_SEED_SCOPE = "device-pq-seed";
-const DEVICE_PQ_SEED_BYTES = 32;
-const DEVICE_PQ_READ_ATTEMPTS = 5;
-const DEVICE_PQ_READ_RETRY_MS = 40;
 const deviceSignerCache = new Map<string, DeviceSigner>();
 
 type DeviceIdentityRegenerationReason =
@@ -124,30 +75,6 @@ const tryIO = <A>(f: () => Promise<A>): Effect.Effect<A, unknown> =>
 
 export const getDeviceRecordPath = (statePath: string) =>
   path.join(statePath, DEVICE_FILE);
-
-const devicePqRecordPath = (statePath: string, deviceId: string) =>
-  path.join(statePath, `device-pq.${deviceId}.json`);
-
-const hybridDeviceSigner = (
-  privateKey: ReturnType<typeof createPrivateKey>,
-  pqSeed: string,
-): DeviceHybridSigner => {
-  const jwk = privateKey.export({ format: "jwk" });
-  const seed = Buffer.from(pqSeed, "base64");
-  if (typeof jwk.d !== "string" || seed.byteLength !== DEVICE_PQ_SEED_BYTES) {
-    throw new Error("Stored Stella device post-quantum key is malformed.");
-  }
-  const alg = HYBRID_DPOP_ALGORITHM_OF.ed25519 as "ed25519+mldsa44";
-  const secretKey = new Uint8Array(DEVICE_PQ_SEED_BYTES * 2);
-  secretKey.set(Buffer.from(jwk.d, "base64url"), 0);
-  secretKey.set(seed, DEVICE_PQ_SEED_BYTES);
-  const publicKey = hybridPublicKey(alg, secretKey);
-  return {
-    alg,
-    publicKey,
-    sign: async (input) => signHybridDeviceInput({ alg, secretKey, publicKey, input }),
-  };
-};
 
 export const deviceSignerForIdentity = (
   identity: DeviceIdentity,
@@ -186,9 +113,6 @@ export const deviceSignerForIdentity = (
       signBytes(null, Buffer.from(input, "utf8"), privateKey).toString(
         "base64url",
       ),
-    ...(identity.pqSeed
-      ? { hybrid: hybridDeviceSigner(privateKey, identity.pqSeed) }
-      : {}),
   };
   deviceSignerCache.set(identity.deviceId, signer);
   return signer;
@@ -285,100 +209,6 @@ const readPersistedDeviceRecord = (
     }
   });
 
-type DevicePqSeedRead =
-  | { kind: "seed"; seed: string }
-  | { kind: "absent" }
-  | { kind: "malformed" }
-  | { kind: "lost" };
-
-const readDevicePqSeed = async (
-  recordPath: string,
-  deviceId: string,
-): Promise<DevicePqSeedRead> => {
-  let raw: string;
-  try {
-    raw = await fs.readFile(recordPath, "utf-8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
-      return { kind: "absent" };
-    }
-    throw error;
-  }
-  let record: Partial<DevicePqRecord>;
-  try {
-    record = JSON.parse(raw) as Partial<DevicePqRecord>;
-  } catch {
-    return { kind: "malformed" };
-  }
-  if (
-    record.deviceId !== deviceId ||
-    record.alg !== "mldsa44" ||
-    typeof record.seedProtected !== "string"
-  ) {
-    return { kind: "malformed" };
-  }
-  const seed = readProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
-  if (seed.ok) return { kind: "seed", seed: seed.value };
-  if (seed.reason === "unavailable") {
-    throw new Error("OS protected storage is unavailable; keeping this device's identity until it is.");
-  }
-  return { kind: "lost" };
-};
-
-const newDevicePqRecord = (deviceId: string): DevicePqRecord => ({
-  deviceId,
-  alg: "mldsa44",
-  seedProtected: protectValue(
-    DEVICE_PQ_SEED_SCOPE,
-    Buffer.from(crypto.getRandomValues(new Uint8Array(DEVICE_PQ_SEED_BYTES))).toString("base64"),
-  ),
-});
-
-const getOrCreateDevicePqSeed = async (
-  statePath: string,
-  deviceId: string,
-): Promise<{ seed: string } | { lost: true }> => {
-  const recordPath = devicePqRecordPath(statePath, deviceId);
-  for (let attempt = 0; ; attempt += 1) {
-    const read = await readDevicePqSeed(recordPath, deviceId);
-    if (read.kind === "seed") return { seed: read.seed };
-    if (read.kind === "lost") return { lost: true };
-    if (read.kind === "malformed") {
-      if (attempt >= DEVICE_PQ_READ_ATTEMPTS) return { lost: true };
-      await sleep(DEVICE_PQ_READ_RETRY_MS);
-      continue;
-    }
-    const record = newDevicePqRecord(deviceId);
-    if (!(await createPrivateFileExclusive(recordPath, JSON.stringify(record, null, 2)))) {
-      deleteProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
-      continue;
-    }
-    const seed = readProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
-    if (!seed.ok) throw new Error("A new Stella device post-quantum key could not be read back.");
-    return { seed: seed.value };
-  }
-};
-
-const discardDevicePqSeed = async (statePath: string, deviceId: string) => {
-  const recordPath = devicePqRecordPath(statePath, deviceId);
-  try {
-    const record = JSON.parse(await fs.readFile(recordPath, "utf-8")) as Partial<DevicePqRecord>;
-    if (typeof record.seedProtected === "string") {
-      deleteProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
-    }
-  } catch {}
-  await fs.rm(recordPath, { force: true }).catch(() => undefined);
-};
-
-const withDevicePqSeed = (
-  statePath: string,
-  identity: DeviceIdentity,
-): Effect.Effect<DeviceIdentity | null, unknown> =>
-  tryIO(async () => {
-    const pq = await getOrCreateDevicePqSeed(statePath, identity.deviceId);
-    return "lost" in pq ? null : { ...identity, pqSeed: pq.seed };
-  });
-
 export const getOrCreateDeviceIdentityEffect = (
   statePath: string,
 ): Effect.Effect<DeviceIdentity, unknown> =>
@@ -411,27 +241,15 @@ export const getOrCreateDeviceIdentityEffect = (
     } else if (parsed && reason !== "malformed-record") {
       reason = "incomplete-record";
     }
-    if (existing) {
-      const complete = yield* withDevicePqSeed(statePath, existing);
-      if (complete) return complete;
-      reason = "undecryptable-private-key";
-    }
+    if (existing) return existing;
     yield* Effect.sync(() =>
       logDeviceIdentityRegeneration(reason, supersededDeviceId),
     );
-    const created = yield* createAndStoreDeviceIdentityEffect(
+    return yield* createAndStoreDeviceIdentityEffect(
       recordPath,
       previousPrivateKeyProtected,
       supersededDeviceId,
     );
-    if (supersededDeviceId) {
-      yield* tryIO(() => discardDevicePqSeed(statePath, supersededDeviceId));
-    }
-    const complete = yield* withDevicePqSeed(statePath, created);
-    if (!complete) {
-      return yield* Effect.fail(new Error("A new Stella device post-quantum key could not be read back."));
-    }
-    return complete;
   });
 
 export const getOrCreateDeviceIdentity = async (
@@ -458,16 +276,8 @@ export const resetDeviceIdentityEffect = (
       parsed?.privateKeyProtected,
       supersededDeviceId,
     );
-    const previousDeviceId = parsed?.deviceId;
-    if (previousDeviceId) {
-      deviceSignerCache.delete(previousDeviceId);
-      yield* tryIO(() => discardDevicePqSeed(statePath, previousDeviceId));
-    }
-    const complete = yield* withDevicePqSeed(statePath, identity);
-    if (!complete) {
-      return yield* Effect.fail(new Error("A new Stella device post-quantum key could not be read back."));
-    }
-    return complete;
+    if (parsed?.deviceId) deviceSignerCache.delete(parsed.deviceId);
+    return identity;
   });
 
 export const clearSupersededDeviceId = async (

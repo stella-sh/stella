@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
-import { clearSupersededDeviceId as clearStoredSupersededDeviceId, getOrCreateDeviceIdentity, getOrCreateDeviceSigner, signDeviceInputWith, } from "@stella/node-shared/home/device";
+import { clearSupersededDeviceId as clearStoredSupersededDeviceId, getOrCreateDeviceIdentity, getOrCreateDeviceSigner, } from "@stella/node-shared/home/device";
 import { serveConnectorTokenStoreRequest } from "@stella/node-shared/connectors/token-store-service";
 import { createStellaHostRunner, } from "../stella-host-runner.js";
 import { broadcastLocalChatUpdated, broadcastScheduleUpdated, getAllWindows, pendingRemoteExecutionRequest, } from "./context.js";
@@ -161,7 +161,14 @@ export const createHostRunnerHandlers = (context, options) => ({
     clearSupersededDeviceId: async () => {
         await options.clearSupersededDeviceId();
     },
-    signDeviceInput: async (input, signOptions) => await signDeviceInputWith(await options.loadDeviceSigner(), input, signOptions),
+    signDeviceInput: async (input) => {
+        const signer = await options.loadDeviceSigner();
+        return {
+            alg: signer.alg,
+            rawPublicKey: Array.from(signer.rawPublicKey),
+            signature: await signer.sign(input),
+        };
+    },
     requestRuntimeAuthRefresh: async () => await context.services.authService.refreshRuntimeAuth(),
     getChallengeToken: async () => await context.services.authService.getChallengeToken(),
     getScheduleScriptAuth: async () => await context.services.authService.getScheduleScriptAuth(),

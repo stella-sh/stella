@@ -41,7 +41,7 @@ import {
   type PresenceAttachment,
   presenceTag,
   devicePresenceProofMessage,
-  verifyRegisteredDeviceProof,
+  verifyDevicePresenceProof,
   parseAvailability,
   type PresenceRow,
   presenceGraceEndsAt,
@@ -248,8 +248,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       }
       const signature =
         typeof frame.signature === "string" ? frame.signature.trim() : "";
-      const proofAlg = typeof frame.alg === "string" ? frame.alg : undefined;
-      const proofKey = typeof frame.publicKey === "string" ? frame.publicKey : undefined;
       let snapshot: OwnerSnapshot;
       try {
         snapshot = await this.snapshot({ now });
@@ -267,18 +265,14 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       const verified =
         Boolean(device) &&
         Boolean(signature) &&
-        (await verifyRegisteredDeviceProof({
-          db: this.env.DB,
-          registeredPublicKey: device!.publicKey,
+        (await verifyDevicePresenceProof({
+          publicKey: device!.publicKey,
           message: devicePresenceProofMessage({
             connectionId: attachment.connectionId,
             nonce: attachment.nonce,
           }),
           signature,
-          ...(proofAlg !== undefined ? { alg: proofAlg } : {}),
-          ...(proofKey !== undefined ? { publicKey: proofKey } : {}),
-          now,
-        }).catch(() => false));
+        }));
       if (!verified) {
         log("error", "device_presence_proof_rejected", {
           ownerId: this.ownerId(),

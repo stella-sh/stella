@@ -690,8 +690,8 @@ export const piChatsFor = (
       getDeviceSigner: () => {
         const pending =
           signer ??
-          createRemoteDeviceSigner((params) =>
-            hostBus.request(HOST_DEVICE_SIGNING_METHOD, params, { retryOnDisconnect: true }),
+          createRemoteDeviceSigner((input) =>
+            hostBus.request(HOST_DEVICE_SIGNING_METHOD, { input }, { retryOnDisconnect: true }),
           );
         signer = pending;
         void pending.catch(() => {

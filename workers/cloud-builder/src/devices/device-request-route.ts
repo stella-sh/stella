@@ -20,8 +20,7 @@ import {
   readMobileSessionPhone,
   verifyMobilePairingProof,
 } from "@stella/contracts/turn-plane/pairing-proof";
-import { verifyRegisteredDeviceProof } from "../owner-gate/presence.js";
-import { DEVICE_PROOF_ALGS_HEADER, DEVICE_PROOF_ALGS_VALUE } from "@stella/contracts/gateway/dpop";
+import { verifyDevicePresenceProof } from "../owner-gate/presence.js";
 import {
   HEADER_OWNER,
   HEADER_SESSION,
@@ -41,18 +40,6 @@ import type { ConversationCaller } from "../build-session/shared/types.js";
 import { ownerGateStub } from "../rpc-release.js";
 
 export const handleDeviceRequestRoute = async (
-  request: Request,
-  env: Env,
-  deviceId: string,
-  caller: ConversationCaller,
-): Promise<Response> => {
-  const response = await routeDeviceRequest(request, env, deviceId, caller);
-  const advertised = new Response(response.body, response);
-  advertised.headers.set(DEVICE_PROOF_ALGS_HEADER, DEVICE_PROOF_ALGS_VALUE);
-  return advertised;
-};
-
-const routeDeviceRequest = async (
   request: Request,
   env: Env,
   deviceId: string,
@@ -128,8 +115,6 @@ const routeDeviceRequest = async (
     );
     const signature =
       request.headers.get(DEVICE_REQUEST_DEVICE_HEADERS.signature)?.trim() ?? "";
-    const proofAlg = request.headers.get(DEVICE_REQUEST_DEVICE_HEADERS.alg)?.trim() || undefined;
-    const proofKey = request.headers.get(DEVICE_REQUEST_DEVICE_HEADERS.publicKey)?.trim() || undefined;
     const issuedAt = Number(
       request.headers.get(DEVICE_REQUEST_DEVICE_HEADERS.issuedAt)?.trim() ?? "",
     );
@@ -144,12 +129,8 @@ const routeDeviceRequest = async (
       Boolean(requester) &&
       Boolean(signature) &&
       fresh &&
-      (await verifyRegisteredDeviceProof({
-        db: env.DB,
-        registeredPublicKey: requester!.publicKey,
-        ...(proofAlg !== undefined ? { alg: proofAlg } : {}),
-        ...(proofKey !== undefined ? { publicKey: proofKey } : {}),
-        now: Date.now(),
+      (await verifyDevicePresenceProof({
+        publicKey: requester!.publicKey,
         message: buildDeviceRequestDeviceProofMessage({
           requesterDeviceId,
           targetDeviceId: deviceId,
@@ -162,7 +143,7 @@ const routeDeviceRequest = async (
           issuedAt,
         }),
         signature,
-      }).catch(() => false));
+      }));
     if (!verified) {
       log("error", "device_request_proof_rejected", {
         ownerId: caller.ownerId,

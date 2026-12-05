@@ -125,8 +125,6 @@ export const DEVICE_REQUEST_DEVICE_HEADERS = {
   deviceId: "x-stella-requester-device-id",
   signature: "x-stella-requester-proof",
   issuedAt: "x-stella-requester-proof-issued-at",
-  alg: "x-stella-requester-proof-alg",
-  publicKey: "x-stella-requester-proof-key",
 } as const;
 
 export const DEVICE_REQUEST_DEVICE_PROOF_MAX_SKEW_MS = 5 * 60_000;

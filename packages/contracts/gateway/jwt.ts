@@ -256,12 +256,6 @@ export const validateCapabilityClaims = (
   if (value.lighterUntil !== undefined && !isFiniteNumber(value.lighterUntil)) {
     return false;
   }
-  if (
-    value.dpq !== undefined &&
-    (typeof value.dpq !== "string" || !/^[A-Za-z0-9_-]{43}$/u.test(value.dpq) || value.dpk === undefined)
-  ) {
-    return false;
-  }
   if (value.kind === "turn") {
     const turn = value.turn;
     if (!isRecord(turn)) return false;

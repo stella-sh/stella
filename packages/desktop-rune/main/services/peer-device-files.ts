@@ -1,6 +1,5 @@
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { randomUUID } from "node:crypto";
-import { serverAcceptsHybridDeviceProofs } from "@stella/contracts/gateway/dpop";
 import {
   DEVICE_REQUEST_DEVICE_HEADERS,
   buildDeviceRequestChallenge,
@@ -64,13 +63,9 @@ type Deps = {
   getBackendUrl: () => string | null;
   getAuthToken: () => Promise<string | null>;
   getDeviceId: () => string | null;
-  sign: (message: string, hybrid: boolean) => Promise<DeviceRequestProof>;
+  sign: (message: string) => Promise<string>;
   fetchImpl?: typeof fetch;
 };
-
-export type DeviceRequestProof = { alg: string; signature: string; publicKey?: string };
-
-const CLASSICAL_PROOF_RECHECK_MS = 60 * 60_000;
 
 const readError = async (response: Response): Promise<PeerDeviceFileError> => {
   let code: DeviceRequestErrorCode = "failed";
@@ -94,7 +89,6 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
   let devicesCache: { at: number; owner: string; value: Promise<PeerComputer[]> } | null =
     null;
   let selectedDeviceId: string | null = null;
-  let classicalProofsUntil = 0;
 
   const base = () => deps.getBackendUrl()?.trim().replace(/\/+$/, "") || null;
 
@@ -122,55 +116,36 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
       paramsHash: await deviceRequestParamsHash(paramsJson),
       targetDeviceId: deviceId,
     });
+    const issuedAt = serverNow();
+    const signature = await deps.sign(
+      buildDeviceRequestDeviceProofMessage({
+        requesterDeviceId: ownDeviceId,
+        targetDeviceId: deviceId,
+        challenge,
+        issuedAt,
+      }),
+    );
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const combinedSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
-    const send = async (hybrid: boolean) => {
-      const issuedAt = serverNow();
-      const proof = await deps.sign(
-        buildDeviceRequestDeviceProofMessage({
-          requesterDeviceId: ownDeviceId,
-          targetDeviceId: deviceId,
-          challenge,
-          issuedAt,
-        }),
-        hybrid,
+    let response: Response;
+    try {
+      response = await fetchImpl(`${baseUrl}${deviceRequestPath(deviceId)}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          [DEVICE_REQUEST_DEVICE_HEADERS.deviceId]: ownDeviceId,
+          [DEVICE_REQUEST_DEVICE_HEADERS.signature]: signature,
+          [DEVICE_REQUEST_DEVICE_HEADERS.issuedAt]: String(issuedAt),
+        },
+        body: `{"requestId":${JSON.stringify(requestId)},"method":${JSON.stringify(method)},"params":${paramsJson}}`,
+        signal: combinedSignal,
+      });
+    } catch {
+      throw new PeerDeviceFileError(
+        "Couldn't reach Stella's cloud to open that file.",
+        "network",
       );
-      try {
-        const response = await fetchImpl(`${baseUrl}${deviceRequestPath(deviceId)}`, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
-            [DEVICE_REQUEST_DEVICE_HEADERS.deviceId]: ownDeviceId,
-            [DEVICE_REQUEST_DEVICE_HEADERS.signature]: proof.signature,
-            [DEVICE_REQUEST_DEVICE_HEADERS.issuedAt]: String(issuedAt),
-            ...(proof.publicKey
-              ? {
-                  [DEVICE_REQUEST_DEVICE_HEADERS.alg]: proof.alg,
-                  [DEVICE_REQUEST_DEVICE_HEADERS.publicKey]: proof.publicKey,
-                }
-              : {}),
-          },
-          body: `{"requestId":${JSON.stringify(requestId)},"method":${JSON.stringify(method)},"params":${paramsJson}}`,
-          signal: combinedSignal,
-        });
-        return { response, hybrid: Boolean(proof.publicKey) };
-      } catch {
-        throw new PeerDeviceFileError(
-          "Couldn't reach Stella's cloud to open that file.",
-          "network",
-        );
-      }
-    };
-    let { response, hybrid } = await send(steadyNow() >= classicalProofsUntil);
-    if (
-      response.status === 403 &&
-      hybrid &&
-      !serverAcceptsHybridDeviceProofs(response.headers) &&
-      (await readError(response.clone())).code === "forbidden"
-    ) {
-      classicalProofsUntil = steadyNow() + CLASSICAL_PROOF_RECHECK_MS;
-      ({ response } = await send(false));
     }
     if (!response.ok) throw await readError(response);
     return response;

@@ -1,5 +1,4 @@
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
-import { isHybridDpopAlgorithm } from "@stella/contracts/gateway/dpop";
 import { backoff } from "@stella/contracts/backoff";
 import type { AgentInputSender } from "@stella/contracts/agent-rules";
 import {
@@ -156,13 +155,11 @@ type DeviceIdentity = {
   publicKey: string;
 };
 
-export type DevicePresenceProof = { alg: string; signature: string; publicKey?: string };
-
 type PlacementBridgeOptions = {
   client: ExecutionPlacementClient;
   database: SqliteConnection;
   deviceIdentity: DeviceIdentity;
-  signPresenceProof: (message: string, hybrid: boolean) => Promise<DevicePresenceProof>;
+  signPresenceProof: (message: string) => Promise<string>;
   appVersion: string;
   deviceName?: string;
   platform?: string;
@@ -929,9 +926,6 @@ export class ExecutionPlacementBridge {
         void this.proveConnection(socket, presenceSessionId, {
           connectionId,
           nonce,
-          hybrid:
-            Array.isArray(frame.proofAlgs) &&
-            frame.proofAlgs.some((alg) => isHybridDpopAlgorithm(alg)),
         }).catch((error) => {
           this.log("warn", "The device presence handshake failed.", error);
           socket.close(4500, "handshake_failed");
@@ -1027,7 +1021,7 @@ export class ExecutionPlacementBridge {
   private async proveConnection(
     socket: ExecutionPlacementSocket,
     presenceSessionId: string,
-    challenge: { connectionId: string; nonce: string; hybrid: boolean },
+    challenge: { connectionId: string; nonce: string },
   ) {
     const availability = await this.currentAvailability();
     if (this.socket !== socket || socket.readyState !== 1) return;
@@ -1043,16 +1037,14 @@ export class ExecutionPlacementBridge {
       challenge.connectionId,
       challenge.nonce,
     ].join("\u0000");
-    let signed: DevicePresenceProof;
+    let signature: string;
     try {
-      signed = await this.options.signPresenceProof(message, challenge.hybrid);
+      signature = await this.options.signPresenceProof(message);
     } catch (error) {
       this.log("warn", "The device presence proof could not be signed.", error);
       return;
     }
-    const proof: DevicePresenceDeviceFrame = signed.publicKey
-      ? { type: "proof", signature: signed.signature, alg: signed.alg, publicKey: signed.publicKey }
-      : { type: "proof", signature: signed.signature };
+    const proof: DevicePresenceDeviceFrame = { type: "proof", signature };
     if (this.socket !== socket || socket.readyState !== 1) return;
     socket.send(JSON.stringify(proof));
     this.advertisedAvailability = JSON.stringify(availability);
