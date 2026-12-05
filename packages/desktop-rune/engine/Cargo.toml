@@ -21,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
 stella-wake = { path = "wake" }
+stella-jsvm = { path = "jsvm", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
@@ -93,6 +94,7 @@ wayland-protocols = { version = "0.32", optional = true, features = ["client", "
 [features]
 default = ["webview", "views-bytecode-cache"]
 views-bytecode-cache = []
+hermes = ["dep:stella-jsvm", "stella-jsvm/hermes"]
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 
 [patch.crates-io]
