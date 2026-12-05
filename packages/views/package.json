@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
     "./compile": "./src/compile.ts",
+    "./shorthand": "./src/shorthand.ts",
     "./session": "./src/session.ts",
     "./runtime": "./src/runtime.gen.ts",
     "./types/view.d.ts": "./types/view.d.ts",
