@@ -7,7 +7,6 @@
   justify-content: center;
   overflow: hidden;
   content-visibility: auto;
-  /* min-height (120svh) sets its height; the content fits inside. */
   contain-intrinsic-size: auto 0px;
 }
 
@@ -142,7 +141,6 @@
   padding: 120px var(--l-margin) 80px;
   color: #fff;
   content-visibility: auto;
-  /* min-height (100svh) sets its height; the content fits inside. */
   contain-intrinsic-size: auto 0px;
 }
 

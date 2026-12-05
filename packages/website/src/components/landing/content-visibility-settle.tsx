@@ -21,10 +21,8 @@ export function ContentVisibilitySettle() {
     let idleTimer = 0;
     let resizeTimer = 0;
 
-    // Everything at once: for a jump that has to land right now (#link, reload, back/forward).
     const settle = () => {
       root.dataset.cvRender = "1";
-      // The browser records the drawn heights at the end of the next frame; keep one more for safety.
       cancelAnimationFrame(release);
       release = requestAnimationFrame(() => {
         release = requestAnimationFrame(() => {
@@ -34,8 +32,6 @@ export function ContentVisibilitySettle() {
       });
     };
 
-    // One section per idle slot otherwise, so drawing them never becomes one long task that
-    // blocks a tap while the page is still loading.
     const sections = () =>
       Array.from(root.querySelectorAll<HTMLElement>(":scope > main > section, :scope > footer")).filter(
         (el) => getComputedStyle(el).contentVisibility === "auto",
@@ -84,7 +80,6 @@ export function ContentVisibilitySettle() {
       resizeTimer = window.setTimeout(settleGently, 250);
     };
 
-    // In-page links: draw everything before the browser works out where the target is.
     const onClick = (event: MouseEvent) => {
       if (settled || event.defaultPrevented) return;
       const link = (event.target as Element | null)?.closest?.("a[href]");

@@ -6,7 +6,6 @@
   --cta-h: 64px;
   position: relative;
   height: var(--h);
-  /* Sideways only: the Linux install menu under the CTA opens past the hero's bottom edge. */
   overflow-x: clip;
 }
 
@@ -194,7 +193,6 @@
 }
 
 @media (max-width: 700px) {
-  /* Phones: the mascot sits beside the title, so the hero is just its copy and the app preview comes up onto the first screen. */
   .hero {
     --title: 14.6vw;
     --hero-top: 92px;

@@ -11,10 +11,6 @@ export type SceneProps = {
   onSeek: (nextTime: number) => void;
 };
 
-/* ───────────────────────────────────────────────────────────────────────────
-   Crisp inline vector marks (zero extra network requests, retina sharp)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 function StellaStarIcon({ size = 18 }: { size?: number }) {
   const gradId = useId();
   return (
@@ -109,10 +105,6 @@ function stopClick(e: MouseEvent) {
   e.stopPropagation();
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 1: INFINITE MEMORY
-   ─────────────────────────────────────────────────────────────────────────── */
-
 export function MemoryScene({ time, onSeek }: SceneProps) {
   const beat = time < 3.0 ? 0 : time < 6.0 ? 1 : 2;
   const activeModel = time < 6.2 ? "claude" : time < 8.1 ? "chatgpt" : "gemini";
@@ -136,7 +128,6 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
     <div className={s.scene}>
       <div className={s.sceneCanvas}>
         <div className={s.memoryLayout}>
-          {/* Left timeline & recall rail */}
           <div className={s.memoryRail}>
             <div className={s.memoryMonths}>
               {(["Mar 14", "Jun 7", "Oct 13", "Nov 18", "Today"] as const).map((m) => (
@@ -164,7 +155,6 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
             </div>
           </div>
 
-          {/* Right Stella chat window */}
           <div className={s.appWindow}>
             <div className={s.appHeader}>
               <div className={s.appHeaderLeft}>
@@ -308,10 +298,6 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
   );
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 2: AGENTS & MEDIA (Fixes Bug #1 zero-bar & Bug #3 Mona Sans font)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 const WAVE_HEIGHTS = [24, 52, 38, 68, 86, 44, 72, 95, 60, 48, 88, 76, 36, 66, 92, 54, 42, 78, 84, 50, 34, 62, 46, 28];
 
 export function AgentsScene({ time, onSeek }: SceneProps) {
@@ -333,7 +319,6 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
     <div className={s.scene}>
       <div className={s.sceneCanvas}>
         <div className={s.agentsLayout}>
-          {/* Left: Stella thread */}
           <div className={`${s.appWindow} ${s.agentsChatHideMobile}`}>
             <div className={s.appHeader}>
               <div className={s.appHeaderLeft}>
@@ -409,7 +394,6 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
             </div>
           </div>
 
-          {/* Right: Live 3-agent orchestration -> Generated media + sleek dark zero-friction bar */}
           <div className={s.agentsRight}>
             {!showMedia ? (
               <div className={s.agentsStack}>
@@ -532,7 +516,6 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                   </div>
                 </div>
 
-                {/* Refined dark hairline strip — replaces the old giant white pills */}
                 <div className={s.zeroBar}>
                   <div className={s.zeroCell}>
                     <span className={s.zeroNum}>0</span>
@@ -569,10 +552,6 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
   );
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 3: BROWSER & FILES
-   ─────────────────────────────────────────────────────────────────────────── */
-
 const TRIP_FILES = [
   { name: "poster.png", size: "2.4 MB", tag: "IMG", color: "#3b82f6" },
   { name: "teaser.mp4", size: "8.1 MB", tag: "VID", color: "#8b5cf6" },
@@ -603,7 +582,6 @@ export function ComputerScene({ time }: SceneProps) {
       <div className={s.sceneCanvas}>
         {beat < 2 ? (
           <div className={s.computerSplit}>
-            {/* Left Stella chat */}
             <div className={`${s.appWindow} ${s.computerChatHideMobile}`}>
               <div className={s.appHeader}>
                 <div className={s.appHeaderLeft}>
@@ -637,7 +615,6 @@ export function ComputerScene({ time }: SceneProps) {
               </div>
             </div>
 
-            {/* Right: Browser -> Files */}
             {beat === 0 ? (
               <div className={s.browserWindow}>
                 <div className={s.browserChrome}>
@@ -675,7 +652,6 @@ export function ComputerScene({ time }: SceneProps) {
                   </div>
                 </div>
 
-                {/* Live Stella pointer */}
                 <div className={s.stellaCursor} style={{ left: cursorPos.left, top: cursorPos.top }}>
                   <svg width="16" height="20" viewBox="0 0 16 20" fill="none" aria-hidden="true">
                     <path d="M1.5 1.5l12 9.2-5.4 1.1-2.6 5.2-4-15.5z" fill="#ffffff" stroke="#111318" strokeWidth="1.5" strokeLinejoin="round" />
@@ -794,10 +770,6 @@ export function ComputerScene({ time }: SceneProps) {
   );
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 4: ACROSS DEVICES (Fixes Bug #2: clean iPhone composer above keyboard)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 const KB_ROW1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"];
 const KB_ROW2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"];
 const KB_ROW3 = ["z", "x", "c", "v", "b", "n", "m"];
@@ -806,13 +778,11 @@ const ESSAY_PROMPT = "I forgot to upload my history essay — it’s on my PC";
 export function DevicesScene({ time }: SceneProps) {
   const beat = time < 3.6 ? 0 : time < 7.2 ? 1 : 2;
 
-  // Beat 0 typing progress on iPhone
   const sentOnPhone = time >= 2.1;
   const typedLen = sentOnPhone ? 0 : Math.min(ESSAY_PROMPT.length, Math.max(12, Math.floor((time / 2.0) * ESSAY_PROMPT.length)));
   const typedText = sentOnPhone ? "" : ESSAY_PROMPT.slice(0, typedLen);
   const activeKey = sentOnPhone ? "" : (ESSAY_PROMPT[Math.max(0, typedLen - 1)] ?? "").toLowerCase();
 
-  // Beat 1 & 2 handoff state
   const moving = time >= 5.0 && time < 7.6;
   const onMac = time >= 6.4;
   const submitted = time >= 8.5;
@@ -840,7 +810,6 @@ export function DevicesScene({ time }: SceneProps) {
                 ) : null}
               </div>
 
-              {/* Strictly above keyboard via flex column — zero overlap possible */}
               <div className={s.iphoneComposer}>
                 <span className={s.composerPlus}>+</span>
                 <span className={`${s.iphoneComposerText} ${sentOnPhone ? s.iphoneComposerMuted : ""}`}>
@@ -888,7 +857,6 @@ export function DevicesScene({ time }: SceneProps) {
           </div>
         ) : (
           <div className={s.handoffGrid}>
-            {/* Left: Windows PC */}
             <div className={`${s.machineCard} ${onMac ? s.machineCardHideMobile : ""}`}>
               <div className={s.machineScreen} data-active={!onMac ? "1" : "0"} data-dim={onMac ? "1" : "0"}>
                 <div className={s.machineTopBar}>
@@ -914,7 +882,6 @@ export function DevicesScene({ time }: SceneProps) {
               </span>
             </div>
 
-            {/* Right: MacBook Pro */}
             <div className={`${s.machineCard} ${!onMac ? s.machineCardHideMobile : ""}`}>
               <div className={s.machineScreen} data-active={onMac ? "1" : "0"} data-dim={!onMac ? "1" : "0"}>
                 <div className={s.machineTopBar}>
@@ -949,7 +916,6 @@ export function DevicesScene({ time }: SceneProps) {
               </span>
             </div>
 
-            {/* Teleporting live task pill gliding across */}
             <div
               className={s.teleportPill}
               style={{
@@ -983,10 +949,6 @@ export function DevicesScene({ time }: SceneProps) {
     </div>
   );
 }
-
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 5: CHANGES ITSELF
-   ─────────────────────────────────────────────────────────────────────────── */
 
 const DEPARTURES = [
   { task: "LISBON STAY", status: "SHORTLISTED", meta: "4 PLACES", amber: true },
@@ -1027,7 +989,6 @@ export function ChangesScene({ time }: SceneProps) {
   const [hasSwiped, setHasSwiped] = useState(false);
   const beat = time < 2.6 ? 0 : time < 5.6 ? 1 : time < 8.4 ? 2 : 3;
 
-  // Brief hot-reload focus blur right as Stella rewrites herself
   const blurring =
     (time > 2.45 && time < 2.78) ||
     (time > 5.45 && time < 5.78) ||
@@ -1264,15 +1225,11 @@ export function ChangesScene({ time }: SceneProps) {
   );
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 6: LIQUID GLASS
-   ─────────────────────────────────────────────────────────────────────────── */
 
 export function LiquidGlassScene({ time }: SceneProps) {
   const [modelsOpenManual, setModelsOpenManual] = useState<boolean | null>(null);
   const showFamily = time >= 5.8;
 
-  // Smooth continuous scroll of rich imagery right behind the refracting glass dock
   const scrollOffset = Math.min(460, Math.max(0, (time / 5.8) * 440));
   const autoModelsOpen = time >= 2.8 && time < 5.6;
   const modelsOpen = modelsOpenManual ?? autoModelsOpen;
@@ -1283,7 +1240,6 @@ export function LiquidGlassScene({ time }: SceneProps) {
       <div className={s.sceneCanvasFull}>
         {!showFamily ? (
           <div className={s.glassStage}>
-            {/* Smoothly gliding vivid photography behind the real Liquid Glass */}
             <div className={s.glassFeedScroll} style={{ transform: `translate3d(0, -${scrollOffset.toFixed(1)}px, 0)` }}>
               <div className={s.glassPhotoCard}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1299,7 +1255,6 @@ export function LiquidGlassScene({ time }: SceneProps) {
               </div>
             </div>
 
-            {/* Floating Liquid Glass Models popover */}
             <div
               className={`${s.liquidGlass} ${s.glassModelsPopover}`}
               onClick={stopClick}
@@ -1343,7 +1298,6 @@ export function LiquidGlassScene({ time }: SceneProps) {
               </div>
             </div>
 
-            {/* Real Dual Glass Above dock + floating Liquid Glass composer */}
             <div className={s.glassDockWrap} onClick={stopClick}>
               <div className={s.glassTopPills}>
                 <button
@@ -1377,7 +1331,6 @@ export function LiquidGlassScene({ time }: SceneProps) {
         ) : (
           <div className={s.glassStage}>
             <div className={s.glassFamily}>
-              {/* iOS */}
               <div className={s.glassDevicePhone}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/landing/showcase/lg-neon.webp" alt="iOS Liquid Glass" className={s.glassDeviceImg} />
@@ -1389,7 +1342,6 @@ export function LiquidGlassScene({ time }: SceneProps) {
                 </div>
               </div>
 
-              {/* Desktop (macOS / Windows / Linux) */}
               <div className={`${s.glassDeviceDesktop} ${s.glassFamilyDesktopHideMobile}`}>
                 <div className={s.appHeader}>
                   <div className={s.appHeaderLeft}>
@@ -1410,7 +1362,6 @@ export function LiquidGlassScene({ time }: SceneProps) {
                 </div>
               </div>
 
-              {/* Android */}
               <div className={s.glassDevicePhone}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/landing/showcase/lg-balloons.webp" alt="Android Liquid Glass" className={s.glassDeviceImg} />

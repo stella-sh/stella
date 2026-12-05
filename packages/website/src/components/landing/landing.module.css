@@ -16,7 +16,6 @@
 
 .root[data-cv-render] :is(main > section, footer),
 .root :is(main > section, footer)[data-cv-render] {
-  /* Drawn once so skipped sections remember their real height (content-visibility-settle.tsx). */
   content-visibility: visible !important;
 }
 
@@ -30,9 +29,6 @@
   color: #fff;
 }
 
-/* The download button: a silver glass pill (white sheen over faint cyan, blue and mint glints,
-   a grey-blue hairline), the modern take on the site's first button. Hover tightens the glints,
-   brightens the sheen and darkens the hairline. */
 .root :global(.button--download),
 .root :global(.download-menu > summary) {
   --glass-cyan: rgba(99, 212, 255, 0.34);
@@ -91,7 +87,6 @@
   flex: none;
 }
 
-/* The quiet partner of the download button (phones: "Send to computer"): same pill, no fill. */
 .root :global(.button--quiet) {
   gap: 10px;
   padding: 18px 26px;

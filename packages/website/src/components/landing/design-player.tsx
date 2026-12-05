@@ -9,7 +9,6 @@ type Redesigns = typeof import("./redesigns");
 
 type Step = { look: string; label: string; ask: string; hold: number };
 
-// 6 real onboarding looks (all except Sidebar/Studio) + 9 kept redesigns = 15 looks (6-for-6 swap).
 const STEPS: Step[] = [
   { look: "horizon", label: "Horizon", ask: "Match the sky outside my window.", hold: 1600 },
   { look: "blockWorld", label: "Block World", ask: "Build it out of blocks.", hold: 1800 },
@@ -140,7 +139,6 @@ export function DesignPlayer() {
   const fillRef = useRef<HTMLSpanElement>(null);
   const [mod, setMod] = useState<Redesigns | null>(null);
   const [visible, setVisible] = useState(false);
-  // Start static at rest on Standard Stella (blue message bubbles), never auto-morphing on load.
   const [touring, setTouring] = useState(false);
   const [view, setView] = useState<View>(IDLE);
   const [clock] = useState(createClock);

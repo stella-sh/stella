@@ -105,11 +105,7 @@ function SvgImg({ svg, style }: { svg: string; style?: CSSProperties }) {
   );
 }
 
-/* ==========================================================================
-   1. HORIZON — Live golden-hour atmospheric sky, sun & layered ridges
-   ========================================================================== */
-
-const HORIZON_GOLDEN_MS = Date.UTC(2026, 5, 21, 3, 18, 0); // Golden sunset dusk at 37.8N, -122.4W
+const HORIZON_GOLDEN_MS = Date.UTC(2026, 5, 21, 3, 18, 0);
 const HORIZON_PLACE = { lat: 37.77, lon: -122.42 };
 
 export const HorizonLookSkin = memo(function HorizonLookSkin({ t, w, h }: SkinProps) {
@@ -357,10 +353,6 @@ export const HorizonLookSkin = memo(function HorizonLookSkin({ t, w, h }: SkinPr
   );
 });
 
-/* ==========================================================================
-   2. BLOCK WORLD — Real isometric voxel floating island + pixel bevel UI
-   ========================================================================== */
-
 let cachedBlockScene: { island: BlockArt; cloud: BlockArt; islet: BlockArt } | null = null;
 function getBlockScene() {
   if (cachedBlockScene) return cachedBlockScene;
@@ -583,10 +575,6 @@ export const BlockWorldLookSkin = memo(function BlockWorldLookSkin({ t, w, h }: 
     </div>
   );
 });
-
-/* ==========================================================================
-   3. SKETCHBOOK — Spiral dot-grid notebook, rough ink, doodles & highlighter
-   ========================================================================== */
 
 const SKETCH_DAY = {
   paper: "#f3eee0",
@@ -847,10 +835,6 @@ export const SketchbookLookSkin = memo(function SketchbookLookSkin({ w, h }: Ski
     </div>
   );
 });
-
-/* ==========================================================================
-   4. COZY ISLAND — Sunlit island, hills, apple trees, ocean & pastel handset
-   ========================================================================== */
 
 export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: SkinProps) {
   const tall = h > w;
@@ -1144,10 +1128,6 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
   );
 });
 
-/* ==========================================================================
-   5. SPIRIT GARDEN — Studio Ghibli painted garden, blossoms, lantern & rice paper
-   ========================================================================== */
-
 export const SpiritGardenLookSkin = memo(function SpiritGardenLookSkin({ t, w, h }: SkinProps) {
   const tall = h > w;
   const u = tall ? 1.2 : 1.02;
@@ -1347,10 +1327,6 @@ export const SpiritGardenLookSkin = memo(function SpiritGardenLookSkin({ t, w, h
     </div>
   );
 });
-
-/* ==========================================================================
-   6. COMMAND CENTER — Real 90s anime ops console (NERV/MAGI hex radar + clock)
-   ========================================================================== */
 
 export const CommandCenterLookSkin = memo(function CommandCenterLookSkin({ t, w, h }: SkinProps) {
   const tall = h > w;

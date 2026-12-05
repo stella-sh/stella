@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Mesh, Program, Renderer, Triangle } from "ogl";
 import { shouldRunAuroraShader } from "@/lib/device-perf";
 
-const vertex = /* glsl */ `
+const vertex = `
   attribute vec2 uv;
   attribute vec2 position;
   varying vec2 vUv;
@@ -14,7 +14,7 @@ const vertex = /* glsl */ `
   }
 `;
 
-const fragment = /* glsl */ `
+const fragment = `
   precision highp float;
   varying vec2 vUv;
   uniform float uTime;

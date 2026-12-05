@@ -13,7 +13,6 @@ const LINKS = [
   { href: "/crew", label: "Crew" },
 ] as const;
 
-/** Phones: the primary links live behind a menu button; closes on Escape, outside tap and navigation. */
 function MobileMenu() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();

@@ -1,7 +1,3 @@
-/* ───────────────────────────────────────────────────────────────────────────
-   Shared scene chrome & editorial Mona Sans typography (zero monospace)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 .scene {
   position: absolute;
   inset: 0;
@@ -83,7 +79,6 @@
   white-space: nowrap;
 }
 
-/* Shared Stella App Window shell */
 .appWindow {
   display: flex;
   flex-direction: column;
@@ -193,7 +188,6 @@
   flex: none;
 }
 
-/* Shared chat bubbles */
 .msgRowUser {
   display: flex;
   justify-content: flex-end;
@@ -249,10 +243,6 @@
   color: rgba(255, 255, 255, 0.54);
   padding-left: 2px;
 }
-
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 1: INFINITE MEMORY
-   ─────────────────────────────────────────────────────────────────────────── */
 
 .memoryLayout {
   width: 100%;
@@ -399,10 +389,6 @@
   background: rgba(43, 124, 246, 0.14);
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 2: AGENTS & MEDIA
-   ─────────────────────────────────────────────────────────────────────────── */
-
 .agentsLayout {
   width: 100%;
   height: 100%;
@@ -537,7 +523,6 @@
   white-space: nowrap;
 }
 
-/* Media output panel (Beat 2 of Agents & Media) */
 .mediaPanel {
   display: flex;
   flex-direction: column;
@@ -694,7 +679,6 @@
   }
 }
 
-/* BUG #1 FIX: Refined dark hairline zero-friction metrics bar (replaces giant white pills) */
 .zeroBar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -734,10 +718,6 @@
   color: rgba(255, 255, 255, 0.62);
   white-space: nowrap;
 }
-
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 3: BROWSER & FILES
-   ─────────────────────────────────────────────────────────────────────────── */
 
 .computerSplit {
   width: 100%;
@@ -893,7 +873,6 @@
   background: #1a8a56;
 }
 
-/* Stella animated pointer */
 .stellaCursor {
   position: absolute;
   pointer-events: none;
@@ -917,7 +896,6 @@
   box-shadow: 0 6px 18px rgba(39, 115, 232, 0.45);
 }
 
-/* Finder / Files window */
 .filesWindow {
   display: flex;
   flex-direction: column;
@@ -992,7 +970,6 @@
   transition: opacity 320ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Beat 3: Laptop -> Cloud -> Phone */
 .cloudTriad {
   width: 100%;
   max-width: 1040px;
@@ -1157,10 +1134,6 @@
   color: #363944;
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 4: ACROSS DEVICES (BUG #2 FIX: zero-collision iPhone composer/kb)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 .devicesStage {
   width: 100%;
   height: 100%;
@@ -1170,7 +1143,6 @@
   position: relative;
 }
 
-/* Strict flex-column iPhone so composer ALWAYS sits cleanly above keyboard */
 .iphoneFrame {
   width: 286px;
   height: min(500px, 100%);
@@ -1241,7 +1213,6 @@
   line-height: 1.32;
 }
 
-/* Composer sits cleanly as a flex sibling ABOVE the keyboard with explicit gap */
 .iphoneComposer {
   flex: 0 0 auto;
   margin: 4px 10px 10px;
@@ -1288,7 +1259,6 @@
   }
 }
 
-/* Clean iOS dark keyboard — strictly below composer, zero upward popups */
 .iosKeyboard {
   flex: 0 0 auto;
   background: #17181d;
@@ -1349,7 +1319,6 @@
   font-weight: 540;
 }
 
-/* Dual desktop PC -> Mac handoff view */
 .handoffGrid {
   width: 100%;
   max-width: 1080px;
@@ -1493,7 +1462,6 @@
   background: #16a34a;
 }
 
-/* Teleporting live task pill flying PC -> Mac */
 .teleportPill {
   position: absolute;
   top: 46%;
@@ -1514,10 +1482,6 @@
   pointer-events: none;
   transition: left 820ms cubic-bezier(0.22, 1, 0.36, 1), transform 820ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
 }
-
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 5: CHANGES ITSELF
-   ─────────────────────────────────────────────────────────────────────────── */
 
 .changesWrap {
   width: 100%;
@@ -1580,7 +1544,6 @@
   }
 }
 
-/* Swipeable Lisbon stay cards */
 .swipeDeck {
   position: relative;
   width: 244px;
@@ -1662,7 +1625,6 @@
   border-color: transparent;
 }
 
-/* Split-flap mechanical departures board */
 .departuresBoard {
   padding: 12px 16px;
   background: #0d0e12;
@@ -1703,7 +1665,6 @@
   color: #fbbf24;
 }
 
-/* Tiny 3D Planet Beat */
 .planetScene {
   position: relative;
   width: 100%;
@@ -1778,10 +1739,6 @@
   bottom: 24%;
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   CHAPTER 6: LIQUID GLASS (Real optical blur + caustic specular glass)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 .glassStage {
   position: relative;
   width: 100%;
@@ -1818,7 +1775,6 @@
   display: block;
 }
 
-/* Authentic Dark Liquid Glass material (stays rich dark over vivid imagery) */
 .liquidGlass {
   background: linear-gradient(
     135deg,
@@ -1967,7 +1923,6 @@
   padding: 4px 8px 2px;
 }
 
-/* Multi-device Liquid Glass Showcase (Beat 2) */
 .glassFamily {
   width: 100%;
   height: 100%;
@@ -2042,10 +1997,6 @@
   color: rgba(255, 255, 255, 0.62);
 }
 
-/* ───────────────────────────────────────────────────────────────────────────
-   MOBILE RESPONSIVE ADAPTATIONS (<= 700px — 4/5 portrait stage, crisp text)
-   ─────────────────────────────────────────────────────────────────────────── */
-
 @media (max-width: 700px) {
   .sceneCanvas {
     padding: 14px 14px 6px;
@@ -2078,7 +2029,6 @@
     max-width: 90%;
   }
 
-  /* Chapter 1 mobile: hide left month rail, keep model switcher + full chat */
   .memoryLayout {
     grid-template-columns: 1fr;
     gap: 0;
@@ -2098,7 +2048,6 @@
     font-size: 11px;
   }
 
-  /* Chapter 2 mobile: focus on the active right panel cleanly so cards/metrics are large & crisp */
   .agentsLayout {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -2152,7 +2101,6 @@
     font-size: 11px;
   }
 
-  /* Chapter 3 mobile: focus on the active browser / files / cloud+phone visual */
   .computerSplit {
     grid-template-columns: 1fr;
   }
@@ -2181,7 +2129,6 @@
     font-size: 28px;
   }
 
-  /* Chapter 4 mobile */
   .iphoneFrame {
     width: 248px;
     height: min(378px, 100%);
@@ -2222,7 +2169,6 @@
     padding: 7px 12px;
   }
 
-  /* Chapter 5 mobile */
   .changesPromptPill {
     font-size: 11.5px;
     padding: 6px 8px 6px 12px;
@@ -2287,7 +2233,6 @@
     bottom: 15.5%;
   }
 
-  /* Chapter 6 mobile */
   .glassModelsPopover {
     width: 210px;
     right: 12px;

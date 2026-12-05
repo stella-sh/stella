@@ -1,7 +1,6 @@
 .act {
   position: relative;
   content-visibility: auto;
-  /* Its only child is .sticky, max(100svh, 720px) tall. */
   contain-intrinsic-size: auto max(100svh, 720px);
 }
 
