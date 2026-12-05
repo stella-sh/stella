@@ -44,11 +44,16 @@ export async function check(root) {
   });
 
   const sourceKeeperC = read("launcher/common/source_keeper.c");
-  const phases = quoted(checkoutMove, /type JournalPhase = ([^;]+);/);
-  const appPhases = phases ? [...phases.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join() : "";
+  const listed = (text) => (text ? [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join() : "");
+  const appPhases = listed(quoted(checkoutMove, /type JournalPhase = ([^;]+);/));
+  const checkedPhases = listed(quoted(checkoutMove, /const PHASES: readonly JournalPhase\[\] = \[([^\]]+)\];/));
+  if (appPhases !== checkedPhases) problems.push(`packages/desktop-rune/host/kernel/checkout-move.ts: PHASES (${checkedPhases}) must list every JournalPhase (${appPhases})`);
   const launcherPhases = [...(sourceKeeperC.match(/strcmp\(phase, "[^"]+"\)(?: && strcmp\(phase, "[^"]+"\))*/)?.[0] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join();
   if (!appPhases || appPhases !== launcherPhases) problems.push(`launcher/common/source_keeper.c: the apply journal's phases (${launcherPhases}) must be checkout-move.ts JournalPhase's (${appPhases})`);
-  for (const key of ["from", "to", "phase", "dirty", "at"]) {
+  const journalKeys = ["from", "to", "phase", "dirty", "at", "receipt"];
+  const written = checkoutMove.match(/const \{([^}]+)\} = journal;/)?.[1].split(",").map((key) => key.trim()).sort().join();
+  if (written !== [...journalKeys].sort().join()) problems.push(`packages/desktop-rune/host/kernel/checkout-move.ts: the apply journal's fields (${written}) must be the ones the launchers read (${journalKeys})`);
+  for (const key of journalKeys) {
     if (!sourceKeeperC.includes(`"${key}"`) && !sourceKeeperC.includes(`\\"${key}\\"`)) problems.push(`launcher/common/source_keeper.c: the apply journal no longer has "${key}", which Stella writes and reads`);
   }
   for (const [file, source] of Object.entries({ "launcher/linux/stella-launcher.c": linux, "launcher/windows/stella-launcher.cpp": windows, "launcher/macos/Sources/StellaLauncher/Prepare.swift": macPrepare })) {

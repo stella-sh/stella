@@ -8,6 +8,7 @@ export async function check(root) {
   const specifiers = [
     ...source.matchAll(/^\s*import\s[^"'`]*?from\s*["']([^"']+)["']/gm),
     ...source.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
+    ...source.matchAll(/^\s*export\s[^"'`;]*?from\s*["']([^"']+)["']/gm),
     ...source.matchAll(/\bimport\(\s*["'`]([^"'`]+)["'`]\s*\)/g),
     ...source.matchAll(/\brequire\(\s*["'`]([^"'`]+)["'`]\s*\)/g),
   ].map((match) => match[1]);
