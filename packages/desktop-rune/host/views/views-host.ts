@@ -58,7 +58,7 @@ import { VIEW_ASK_IMAGE_LIMITS, VIEW_ASK_LIMITS, VIEW_SEND_TRIGGER, viewDrivePat
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../ui/shared/lib/stella-send-message";
 import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
-import { isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 
 type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
@@ -736,7 +736,7 @@ export function createViewsHost(engine: Engine, on: On) {
     entry.liveOff?.();
     entry.liveOff = null;
     entry.live = null;
-    if (!entry.viewId || entry.preview !== undefined) return;
+    if (!entry.viewId || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return;
     entry.live = liveData.current(entry.viewId);
     entry.liveOff = liveData.watch(entry.viewId, (live) => {
       entry.live = live;
@@ -945,9 +945,9 @@ export function createViewsHost(engine: Engine, on: On) {
         source = null;
       }
     }
-    const viewId = inline ? null : identities.lookup(filePath, source);
+    const viewId = inline ? inlineViewStorageId(filePath) : identities.lookup(filePath, source);
     const storage = new MovableViewStorage(viewId ? sync.storage(viewId, async () => readLegacy(filePath)) : fileStorage(filePath));
-    if (viewId) identities.remember(filePath, viewId, source);
+    if (viewId && !inline) identities.remember(filePath, viewId, source);
     let self: Entry | null = null;
     const session = new ViewSession({
       id: hash(filePath),

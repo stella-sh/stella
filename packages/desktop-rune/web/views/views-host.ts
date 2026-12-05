@@ -19,7 +19,7 @@ import { browserStorage, browserSyncedDisk, legacyBrowserStorage } from "./stora
 import { ViewHistory, previewStorage, restoreCardArgs, restoredVersion, viewPreviewKey, type ViewPublishBackend, type ViewVersion } from "@stella/views/history";
 import { createWasmVm, preloadViews } from "./wasm-vm";
 import { ViewLiveDataSync, newestViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
-import { isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 
 const KEEP_ALIVE_MS = 60_000;
 /** How long an open view waits for its source to arrive with the conversation before it says so. */
@@ -87,7 +87,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     entry.liveOff?.();
     entry.liveOff = null;
     entry.live = null;
-    if (!entry.viewId || entry.preview !== undefined) return;
+    if (!entry.viewId || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return;
     entry.live = liveData.current(entry.viewId);
     entry.liveOff = liveData.watch(entry.viewId, (live) => {
       entry.live = live;
@@ -165,9 +165,9 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     }
     const view = known.get(filePath);
     const named = viewIdentityFromPath(filePath);
-    const viewId = identities.get(filePath) ?? (named ? syncedViewId(named.conversationId, named.slug) : null);
+    const viewId = identities.get(filePath) ?? (named ? syncedViewId(named.conversationId, named.slug) : inlineViewStorageId(filePath));
     const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(viewKey(filePath)));
-    const live = viewId ? liveData.current(viewId) : null;
+    const live = viewId && !isInlineViewPath(filePath) ? liveData.current(viewId) : null;
     const startData = viewData(view, live);
     const session = new ViewSession({
       id: viewKey(filePath),

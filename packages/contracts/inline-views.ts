@@ -1,3 +1,5 @@
+import { parseRemoteConversationId } from "./p2p.js";
+
 // Inline Stella Views in a reply: a fenced ```view block in an assistant message is a small view
 // drawn natively inside the reply's bubble, among its prose, instead of a card of its own.
 //
@@ -140,13 +142,26 @@ const shortHash = (value: string): string => {
 };
 
 const INLINE_VIEW_ROOT = "/stella-inline-views/";
+const NO_CONVERSATION = "-";
+const CONVERSATION_ID_RE = /^[\w.:-]{1,160}$/u;
+const INLINE_PATH_RE = /^\/stella-inline-views\/([\w.:-]{1,160})\/([0-9a-z]{1,8}-\d{1,4})\/[\w-]+\.view\.tsx$/u;
 
 /**
  * Where a views host keeps an inline view's run: a path no file is at, so the host runs the source
  * the reply carries, one run per reply and block. It isn't in a chat's views folder, so it never
  * joins the chat's views, their history, or the Apps list, and its saved values stay on the device.
  */
-export const inlineViewPath = (messageKey: string, index: number, title: string): string => `${INLINE_VIEW_ROOT}${shortHash(messageKey)}-${index}/${slugOf(title)}.view.tsx`;
+export const inlineViewPath = (conversationId: string | null, messageKey: string, index: number, title: string): string => {
+  const conversation = conversationId && CONVERSATION_ID_RE.test(conversationId) ? conversationId : NO_CONVERSATION;
+  return `${INLINE_VIEW_ROOT}${conversation}/${shortHash(messageKey)}-${index}/${slugOf(title)}.view.tsx`;
+};
+
+/** The synced view-storage id (`<conversation>/<slug>`) for one block of one reply; a computer's chat seen from the phone shares its computer's id. */
+export const inlineViewStorageId = (filePath: string): string | null => {
+  const match = INLINE_PATH_RE.exec(filePath);
+  if (!match || match[1] === NO_CONVERSATION) return null;
+  return `${parseRemoteConversationId(match[1])?.conversationId ?? match[1]}/inline.${match[2]}`;
+};
 
 /**
  * Whether a views host's path is an inline view's run. Hosts run those contained

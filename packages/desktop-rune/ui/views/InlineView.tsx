@@ -38,9 +38,9 @@ function rememberTree(filePath: string, tree: ViewChild): void {
 }
 
 /** One inline view of a reply, live. `messageKey` and `index` name its run. */
-export const InlineView = memo(function InlineView({ messageKey, index, title, source }: { messageKey: string; index: number; title: string; source: string }) {
+export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string }) {
   const t = useT();
-  const filePath = useMemo(() => inlineViewPath(messageKey, index, title), [messageKey, index, title]);
+  const filePath = useMemo(() => inlineViewPath(conversationId, messageKey, index, title), [conversationId, messageKey, index, title]);
   if (!globalThis.stella.views) return <InlineViewNote text={t("app.chat.inlineView.unavailable")} />;
   return <InlineViewRun filePath={filePath} title={title} source={source} />;
 });
