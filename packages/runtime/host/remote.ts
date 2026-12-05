@@ -403,7 +403,10 @@ export class RemoteRuntimeHost {
     }
     let woke = false;
     if (this.sleepEnabled) {
-      while (this.pendingSleep) await this.pendingSleep.gate;
+      if (this.pendingSleep) {
+        getFileLogger()?.process("host.runtime-call-held", { method });
+        while (this.pendingSleep) await this.pendingSleep.gate;
+      }
       if (this.sleepPhase === "asleep") {
         const answer = this.answerWhileAsleep(method, args);
         if (answer) return answer.value;
