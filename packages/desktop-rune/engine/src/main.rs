@@ -695,6 +695,7 @@ fn main() {
     #[cfg(not(windows))]
     let app = app.on_displays(display_watch::changed);
     let _ = services::APP.set(app.handle());
+    pump::app_ready();
     if let Some(kept) = last_frame.and_then(|t| t.join().ok()).flatten() {
         if let Some(fonts) = kept.fonts {
             last_frame::note_fonts(&fonts);
