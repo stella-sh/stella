@@ -217,7 +217,7 @@ export function buildActivityTasks(
           : undefined,
       }
     })
-    .sort((a, b) => a.startedAtMs - b.startedAtMs || a.id.localeCompare(b.id))
+    .sort((a, b) => a.startedAtMs - b.startedAtMs || compareIds(a.id, b.id))
 }
 
 const STANDALONE_STATUS_TEXT = new Set(['Pausing'])
@@ -357,7 +357,7 @@ const compareCompactTaskRecency = (a: TaskItem, b: TaskItem): number =>
   b.lastUpdatedAtMs - a.lastUpdatedAtMs ||
   (b.completedAtMs ?? 0) - (a.completedAtMs ?? 0) ||
   b.startedAtMs - a.startedAtMs ||
-  a.id.localeCompare(b.id)
+  compareIds(a.id, b.id)
 
 const compactLatestText = (task: TaskItem): string => {
   const assistantText = selectLatestAgentAssistantMessage(
@@ -568,7 +568,7 @@ export const compareActivityRowsByLifecycleStart = (
   const bEntry = b.kind === 'task' ? b.task : b.hierarchy.owner
   return (
     bEntry.startedAtMs - aEntry.startedAtMs ||
-    activityRowKey(a).localeCompare(activityRowKey(b))
+    compareIds(activityRowKey(a), activityRowKey(b))
   )
 }
 
@@ -687,3 +687,5 @@ export function updateSeenRunningTaskIds(
   }
   return changed ? next : seen
 }
+
+import { compareIds } from "@/features/chat/lib/compare-ids";

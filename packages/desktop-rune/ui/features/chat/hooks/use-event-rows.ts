@@ -63,6 +63,7 @@ import {
   assistantScrollFollowKey,
   type AgentResponseTarget,
 } from "@/features/chat/streaming/streaming-types";
+import { compareIds } from "@/features/chat/lib/compare-ids";
 
 const sendFailureOf = (payload: unknown): string | undefined => {
   const value =
@@ -157,7 +158,7 @@ export const getBackgroundWork = (
         (candidateAttempt !== undefined || priorAttempt !== undefined
           ? candidateAttempt !== undefined &&
             (priorAttempt === undefined || candidateAttempt > priorAttempt)
-          : !priorEventId || event._id.localeCompare(priorEventId) > 0));
+          : !priorEventId || compareIds(event._id, priorEventId) > 0));
     if (isLatestOccurrence) {
       spawnedAtMs[agentId] = event.timestamp;
       startEventIdsByThread[agentId] = event._id;
@@ -252,7 +253,7 @@ export const getBackgroundWorks = (
   const cards: NonNullable<ReturnType<typeof getBackgroundWork>>[] = [];
   const starts = events
     .filter(isAgentStartedEvent)
-    .sort((a, b) => a.timestamp - b.timestamp || a._id.localeCompare(b._id));
+    .sort((a, b) => a.timestamp - b.timestamp || compareIds(a._id, b._id));
   for (const event of starts) {
     const card = getBackgroundWork([event]);
     if (card) cards.push(card);
