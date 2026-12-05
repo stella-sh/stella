@@ -146,7 +146,7 @@ pub fn lazy_prose_stub(config: &Config, path: &Path, source: &str, eager: &[Stri
     for (name, value) in &inline {
         body.push(format!("exports[{}] = {};", json(name), json(value)));
     }
-    body.push(format!("for (const _k of {}) Object.defineProperty(exports, _k, {{ enumerable: true, get: () => _l()[_k] }});", serde_json::to_string(&lazy).unwrap()));
+    body.push(format!("{}.forEach((_k) => Object.defineProperty(exports, _k, {{ enumerable: true, get: () => _l()[_k] }}));", serde_json::to_string(&lazy).unwrap()));
     let mut all = exports.clone();
     all.sort();
     Some(ModuleOut { code: format!("{FACTORY_HEAD}{}\n}})", body.join("\n")), exports: all, esm: true, ..ModuleOut::default() })

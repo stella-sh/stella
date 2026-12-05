@@ -4,7 +4,7 @@
 use std::io::{BufRead, Write};
 
 use serde::Deserialize;
-use stella_transpile::{Config, ModulesRequest, Pipeline};
+use stella_transpile::{Config, ModulesRequest, Pipeline, release_freed_memory};
 
 #[derive(Deserialize)]
 struct Request {
@@ -13,19 +13,6 @@ struct Request {
     #[serde(default)]
     modules: ModulesRequest,
 }
-
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn release_freed_memory() {
-    unsafe extern "C" {
-        fn malloc_trim(pad: usize) -> i32;
-    }
-    unsafe {
-        malloc_trim(0);
-    }
-}
-
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn release_freed_memory() {}
 
 fn main() {
     let stdin = std::io::stdin();
