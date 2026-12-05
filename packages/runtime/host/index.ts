@@ -1041,6 +1041,8 @@ export class StellaRuntimeHost {
             error?: string;
             stopped?: boolean;
             waitingFor?: string;
+            wakers?: string[];
+            finished?: true;
           }>(
             METHOD_NAMES.INTERNAL_WORKER_RUN_BLOCKING_AGENT,
             {
@@ -1079,6 +1081,8 @@ export class StellaRuntimeHost {
               status: "ok",
               finalText: result.finalText,
               ...(result.waitingFor ? { waitingFor: result.waitingFor } : {}),
+              ...(result.waitingFor && result.wakers?.length ? { wakers: result.wakers } : {}),
+              ...(result.finished ? { finished: true as const } : {}),
             };
           }
           if (result.status === "canceled") {

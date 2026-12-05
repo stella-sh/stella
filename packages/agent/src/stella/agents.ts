@@ -434,7 +434,7 @@ export type PlacedAgentRun = {
 };
 
 export type PlacedAgentResult = { threadId: string } & (
-  | { status: "ok"; finalText: string; waitingFor?: string; finished?: true }
+  | { status: "ok"; finalText: string; waitingFor?: string; wakers?: string[]; finished?: true }
   | { status: "moved"; where: string }
   | { status: "error"; error: string }
   | { status: "canceled"; error: string; stopped?: true }
@@ -4186,7 +4186,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         if (verdict.newly) await markFinished(true);
         return { threadId, status: "ok", finalText: "", finished: true };
       }
-      return { threadId, status: "ok", finalText: "", waitingFor: idleWaitingFor(wakers) };
+      return { threadId, status: "ok", finalText: "", waitingFor: idleWaitingFor(wakers), ...(wakers?.length ? { wakers: [...wakers] } : {}) };
     }
   };
 

@@ -1737,13 +1737,35 @@ export function desktopChats(options: DesktopChatsOptions) {
         active: activeNow.has(row.conversationId),
         where: row.conversationId.startsWith("local_") ? "this computer" : "cloud",
       }));
+    const localAgentsElsewhere = async (threadIds: readonly string[] | undefined, listContext: Parameters<OpenStellaHarness["agentRecords"]>[0]): Promise<AgentDirectoryAgentRow[]> => {
+      if (!threadIds?.length) return [];
+      const index = await threadIndex();
+      const homes = new Set(threadIds.map((threadId) => index[threadId]).filter((home): home is string => home !== undefined && home !== conversationId));
+      const rows: AgentDirectoryAgentRow[] = [];
+      for (const home of homes) {
+        const records = await (await ready(home)).agentRecords(listContext).catch(() => []);
+        for (const record of records) {
+          if (!threadIds.includes(record.threadId) || index[record.threadId] !== home) continue;
+          rows.push({
+            threadId: record.threadId,
+            conversationId: home,
+            description: record.description,
+            status: record.status === "waiting" ? "waiting" : record.agentStatus,
+            where: "this computer",
+            updatedAt: record.updatedAt,
+            ...(record.waitingFor !== undefined ? { waitingFor: record.waitingFor } : {}),
+          });
+        }
+      }
+      return rows;
+    };
     return {
       conversationId: async () => conversationId,
       usageLimitPaused: (threadId) => usageLimitPaused(conversationId, threadId),
       claudeSignInHeld: (threadId) => claudeSignInHeld(conversationId, threadId),
-      list: async (_context, listOptions) => {
+      list: async (listContext, listOptions) => {
         const local = localSessions();
-        if (!cloud) return { agents: [], sessions: local };
+        if (!cloud) return { agents: await localAgentsElsewhere(listOptions?.threadIds, listContext), sessions: local };
         try {
           const threadIds = listOptions?.threadIds?.length ? listOptions.threadIds : undefined;
           const remote = await within(

@@ -162,8 +162,8 @@ export type QuietEndVerdict = { kind: "remind"; backstop: boolean } | { kind: "s
 
 export const quietEndVerdict = (facts: QuietEndFacts): QuietEndVerdict => {
   const live = facts.wakers === undefined ? undefined : facts.wakers.length > 0;
-  if (facts.quiet && !facts.nudged && !facts.finished && (facts.owesStarter || live === false)) {
-    return { kind: "remind", backstop: !facts.owesStarter };
+  if (facts.quiet && !facts.nudged && !facts.finished && (live === false || (facts.owesStarter && live === undefined))) {
+    return { kind: "remind", backstop: live === false };
   }
   if (facts.owedHelpers) return { kind: "wait" };
   if (facts.quiet && facts.nudged && live === false) {

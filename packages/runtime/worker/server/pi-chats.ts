@@ -890,7 +890,13 @@ export const piChatsFor = (
       },
       agentRecord: (record) => {
         if (record.conversationId.startsWith("local_")) {
-          if (record.kind === "waiting" && record.wakers?.length && record.wakers.every(isTeammateWaker)) recheckWaitingTask(session, hostBus, record.threadId, "until-gone");
+          if (
+            record.kind === "waiting" &&
+            record.wakers?.some(isTeammateWaker) &&
+            record.wakers.every((waker) => isTeammateWaker(waker) || waker === UNLISTED_SCHEDULES_WAKER)
+          ) {
+            recheckWaitingTask(session, hostBus, record.threadId, "until-gone");
+          }
           return;
         }
         void (async () => {
@@ -945,6 +951,7 @@ export const resumePiChats = async (
   } catch {
     active = false;
   }
+  rearmTeammateWaits(session, hostBus);
   if (!active && !stoppedShells && stoppedClaudeCode.length === 0) return;
   const chats = await piChatsFor(session, hostBus);
   const at = Date.now();
@@ -1164,6 +1171,36 @@ const RECHECK_FOR_MS = 24 * 60 * 60_000;
 type RecheckUntil = "once-listed" | "until-gone";
 const pendingRechecks = new WeakMap<OpenSession, { threads: Map<string, { since: number; until: RecheckUntil }>; running: boolean }>();
 
+const teammateWaitsFile = (session: OpenSession) => path.join(session.config.get().stellaDataDirPath, "agent", "teammate-waits.json");
+
+const saveTeammateWaits = (session: OpenSession, threads: ReadonlyMap<string, { until: RecheckUntil }>): void => {
+  const file = teammateWaitsFile(session);
+  const ids = [...threads].filter(([, entry]) => entry.until === "until-gone").map(([id]) => id);
+  try {
+    if (ids.length === 0) {
+      rmSync(file, { force: true });
+      return;
+    }
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify(ids));
+    renameSync(`${file}.tmp`, file);
+  } catch (error) {
+    console.warn("[pi-chat] saving tasks waiting on a teammate failed", error);
+  }
+};
+
+const rearmTeammateWaits = (session: OpenSession, hostBus: HostBus.Interface): void => {
+  let ids: unknown;
+  try {
+    const file = teammateWaitsFile(session);
+    ids = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+  } catch {
+    ids = [];
+  }
+  if (!Array.isArray(ids)) return;
+  for (const id of ids) if (typeof id === "string" && id) recheckWaitingTask(session, hostBus, id, "until-gone");
+};
+
 const recheckWaitingTask = (session: OpenSession, hostBus: HostBus.Interface, threadId: string, until: RecheckUntil): void => {
   let state = pendingRechecks.get(session);
   if (!state) {
@@ -1171,7 +1208,10 @@ const recheckWaitingTask = (session: OpenSession, hostBus: HostBus.Interface, th
     pendingRechecks.set(session, state);
   }
   const known = state.threads.get(threadId);
-  if (!known || (known.until === "once-listed" && until === "until-gone")) state.threads.set(threadId, { since: steadyNow(), until });
+  if (!known || (known.until === "once-listed" && until === "until-gone")) {
+    state.threads.set(threadId, { since: steadyNow(), until });
+    if (until === "until-gone") saveTeammateWaits(session, state.threads);
+  }
   if (state.running) return;
   state.running = true;
   const pending = state;
@@ -1179,7 +1219,7 @@ const recheckWaitingTask = (session: OpenSession, hostBus: HostBus.Interface, th
     try {
       while (pending.threads.size > 0) {
         await sleepMs(RECHECK_EVERY_MS);
-        for (const [id, { since }] of pending.threads) if (steadyNow() - since > RECHECK_FOR_MS) pending.threads.delete(id);
+        for (const [id, { since, until }] of pending.threads) if (until === "once-listed" && steadyNow() - since > RECHECK_FOR_MS) pending.threads.delete(id);
         if (!(await listWakeJobs(hostBus))?.complete) continue;
         const chats = await piChatsFor(session, hostBus);
         for (const [id, { until }] of [...pending.threads]) {
@@ -1189,6 +1229,7 @@ const recheckWaitingTask = (session: OpenSession, hostBus: HostBus.Interface, th
           });
           if (outcome === "unknown" || (until === "until-gone" && outcome === "live")) continue;
           pending.threads.delete(id);
+          if (until === "until-gone") saveTeammateWaits(session, pending.threads);
           console.info("[pi-chat] checked a waiting task again", { threadId: id, until, outcome });
         }
       }

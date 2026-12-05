@@ -1,5 +1,5 @@
 import { STELLA_MESSAGE_TARGET } from "./agent-directory.js";
-import { isTeammateWaker, starterMessageSender, transcriptMessageText, waitingResultJson } from "./agent-waiting.js";
+import { TEAMMATE_GONE_MARK, isTeammateWaker, starterMessageSender, transcriptMessageText, waitingResultJson } from "./agent-waiting.js";
 
 export const SEND_MESSAGE_DONE_PARAMETER = "done";
 
@@ -62,6 +62,7 @@ export const finishedBefore = (newestFirst: Iterable<unknown>): "report" | "remi
     }
     if (message?.role === "user") {
       const text = transcriptMessageText(message);
+      if (text.trimStart().startsWith(TEAMMATE_GONE_MARK)) return undefined;
       if (isIdleStopNudge(text)) return sentSince ? undefined : "reminded";
       if (starterMessageSender([text]) !== undefined || !OTHER_INPUT_RE.test(text)) return undefined;
       continue;

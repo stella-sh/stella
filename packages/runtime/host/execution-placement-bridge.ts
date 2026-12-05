@@ -132,6 +132,7 @@ export type ExecutionPlacementRunResult = {
   finalText?: string;
   error?: string;
   waitingFor?: string;
+  wakers?: string[];
   finished?: true;
 };
 
@@ -276,12 +277,12 @@ const withOmissionNote = (text: string, omittedChars: number) =>
 const boundedResult = (value: string | undefined) =>
   value ? fitWithinBytes(value, withOmissionNote) : undefined;
 
-const terminalResultJson = (finalText: string, waitingFor?: string, finished?: true) =>
+const terminalResultJson = (finalText: string, waitingFor?: string, finished?: true, wakers?: readonly string[]) =>
   finished
     ? finishedAgainResultJson()
     : fitWithinBytes(finalText, (text, omittedChars) =>
     waitingFor
-      ? waitingResultJson(withOmissionNote(text, omittedChars), waitingFor)
+      ? waitingResultJson(withOmissionNote(text, omittedChars), waitingFor, undefined, wakers)
       : JSON.stringify({ finalText: withOmissionNote(text, omittedChars) }),
   );
 
@@ -2279,7 +2280,7 @@ export class ExecutionPlacementBridge {
       const failed = result.status === "error";
       const resultJson =
         result.status === "ok"
-          ? terminalResultJson(result.finalText ?? "", result.waitingFor, result.finished)
+          ? terminalResultJson(result.finalText ?? "", result.waitingFor, result.finished, result.wakers)
           : undefined;
       this.inbox.markTerminalPending(row.dispatchId, {
         outcome: canceled ? "canceled" : failed ? "failed" : "completed",
