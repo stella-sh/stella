@@ -201,6 +201,7 @@ export const stellaReleases: readonly StellaRelease[] = [
     tags: ["New", "Improvements", "Fixes"],
     demos: [
       { id: "activity-ink", label: "Three tasks in Activity, sped up about 50 times: a burst of work swells its stroke, steady work flows evenly, and a task waiting on you trails off into dots." },
+      { id: "model-switch", label: "A reply pauses at the Claude plan's Opus limit; Continue with Sonnet carries the same reply on, without sending the message again." },
     ],
     highlights: [
       {
@@ -208,7 +209,11 @@ export const stellaReleases: readonly StellaRelease[] = [
         text: "Each running task in Activity draws its last few minutes as a stroke of ink: a burst of work swells it, steady work flows evenly, and quiet stretches thin to a straight hairline, with dots while a task waits on you.",
         demo: "activity-ink",
       },
-      "When a Claude or Gemini model reaches its limit, Stella asks whether to switch to another model your plan still has room for, so you carry on with one click instead of waiting for the limit to reset.",
+      {
+        title: "Switch models in one click",
+        text: "When a Claude or Gemini model reaches its limit, Stella asks before switching: carry on with another model your plan still has room for in one click, or wait for the limit to reset.",
+        demo: "model-switch",
+      },
       "ChatGPT plan sign-ins renew on their own when they run out, and Stella tells you plainly when you need to sign in again.",
     ],
     more: [
