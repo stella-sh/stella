@@ -36,7 +36,6 @@ export type ModulesBootFile = {
   factories: Record<string, Function>;
   lazy: Record<string, string>;
 };
-/** Next to the boot file: each file's sourceURL and the line each factory starts on (ui-scope.ts maps them to generations). */
 export type ModulesLines = Record<string, { url: string; starts: Record<string, number> }>;
 export const MODULES_LINES = "ui-modules.json";
 export const DEPS_KEY = "stella:deps";

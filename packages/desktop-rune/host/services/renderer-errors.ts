@@ -1,5 +1,3 @@
-// throwing frame is in the UI bundle (its sourceURL carries `?swap=<n>`, see ui-loader.ts).
-
 const EVENTS = new Set(["uncaughtException", "unhandledRejection"]);
 const ADD = ["on", "addListener", "prependListener", "once", "prependOnceListener"] as const;
 const REMOVE = ["off", "removeListener"] as const;

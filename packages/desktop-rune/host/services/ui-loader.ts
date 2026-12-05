@@ -188,7 +188,6 @@ export function createUiLoader(options: UiLoaderOptions) {
     return module.exports;
   };
 
-  /** The boot bundle's generation-1 code: `?swap=1` is in its sourceURL footer (ui-cache.ts). */
   const loadBootBundle = (file: string): UiModule => {
     try {
       return hostRequire(file) as UiModule;
