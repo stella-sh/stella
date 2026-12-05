@@ -8,6 +8,7 @@ use stella_jsvm::{Args, Callback, Cx, HostHandle, JsError, Module, Value};
 use crate::error::NodeError;
 use crate::events::{Event, Sink, SinkSlot, Val};
 
+mod data;
 mod io;
 mod worker;
 
@@ -15,6 +16,7 @@ mod worker;
 pub fn modules() -> Vec<Module> {
     let mut out = io::modules();
     out.push(worker::module(None));
+    out.extend(data::modules());
     out
 }
 
