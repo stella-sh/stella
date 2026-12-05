@@ -10,11 +10,13 @@ use crate::events::{Event, Sink, SinkSlot, Val};
 
 mod data;
 mod io;
+mod platform;
 mod worker;
 
 /// Every namespace this crate provides, as one fresh set of native state (a VM gets its own set).
 pub fn modules() -> Vec<Module> {
     let mut out = io::modules();
+    out.push(platform::module());
     out.push(worker::module(None));
     out.extend(data::modules());
     out
