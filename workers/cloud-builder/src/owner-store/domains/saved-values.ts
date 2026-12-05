@@ -3,7 +3,6 @@ import {
   SAVED_VALUES_MAX_DEVICES,
   SAVED_VALUES_MAX_RECORDS,
   SAVED_VALUE_DEVICE_KINDS,
-  SAVED_VALUE_HYBRID_SEAL_ALGORITHM,
   SAVED_VALUE_MAX_PAYLOAD_BYTES,
   SAVED_VALUE_SEAL_ALGORITHM,
   type SavedValueDevice,
@@ -19,7 +18,6 @@ import {
   checkRoster,
   deletionValid,
   joinCommit,
-  memberKeysValid,
   type SavedValuesJoin,
   type SavedValuesMember,
   type SavedValuesRosterEntry,
@@ -61,18 +59,7 @@ export const SAVED_VALUES_MIGRATION = {
   ],
 };
 
-export const SAVED_VALUES_HYBRID_MIGRATION = {
-  id: "saved-values.2-hybrid",
-  statements: [
-    "ALTER TABLE saved_value_devices ADD COLUMN hybrid_public_key TEXT",
-    "ALTER TABLE saved_value_records ADD COLUMN delete_hsig TEXT",
-  ],
-};
-
 const ID = string({ min: 1, max: 128 });
-const XWING_PUBLIC_KEY_CHARS = 1622;
-const XWING_ENCAPSULATION_CHARS = 1494;
-const HYBRID_SIGNATURE_CHARS = 3312;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const MAX_SEAL_CHARS = Math.ceil((SAVED_VALUE_MAX_PAYLOAD_BYTES + 64) * 4 / 3) + 256;
 const RELEASE_TIMEOUT_NOTE = "No computer answered in time.";
@@ -81,7 +68,6 @@ type DeviceRow = {
   device_id: string;
   kind: string;
   public_key: string;
-  hybrid_public_key: string | null;
   name: string | null;
   updated_at: number;
 };
@@ -94,14 +80,12 @@ type RecordRow = {
   recipients: string;
   sealed: string | null;
   delete_sig: string | null;
-  delete_hsig: string | null;
 };
 
 const deviceOf = (row: DeviceRow): SavedValueDevice => ({
   deviceId: row.device_id,
   kind: row.kind as SavedValueDevice["kind"],
   publicKey: row.public_key,
-  ...(row.hybrid_public_key ? { hybridPublicKey: row.hybrid_public_key } : {}),
   ...(row.name ? { name: row.name } : {}),
   updatedAt: row.updated_at,
 });
@@ -121,7 +105,6 @@ const headOf = (row: RecordRow): SavedValueHead => ({
   updatedBy: row.updated_by,
   ...(row.deleted ? { deleted: true as const } : {}),
   ...(row.deleted && row.delete_sig ? { deleteSig: row.delete_sig } : {}),
-  ...(row.deleted && row.delete_hsig ? { deleteHsig: row.delete_hsig } : {}),
   recipients: recipientsOf(row.recipients),
 });
 
@@ -158,7 +141,7 @@ const readJoins = (db: OwnerDbReader, nowOf: () => number): SavedValuesJoin[] =>
 const readState = (db: OwnerDbReader, nowOf: () => number): SavedValuesState => {
   const records = db
     .all<RecordRow>(
-      "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig, delete_hsig FROM saved_value_records ORDER BY id",
+      "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig FROM saved_value_records ORDER BY id",
     )
     .map(headOf);
   db.memory?.set(RECORD_COUNT_CACHE_KEY, records.length);
@@ -175,20 +158,6 @@ const readState = (db: OwnerDbReader, nowOf: () => number): SavedValuesState => 
 const isSeal = (value: unknown): value is SavedValueSeal => {
   if (!value || typeof value !== "object") return false;
   const seal = value as Record<string, unknown>;
-  if (seal.algorithm === SAVED_VALUE_HYBRID_SEAL_ALGORITHM) {
-    return (
-      typeof seal.encapsulation === "string" &&
-      BASE64URL.test(seal.encapsulation) &&
-      seal.encapsulation.length === XWING_ENCAPSULATION_CHARS &&
-      typeof seal.iv === "string" &&
-      BASE64URL.test(seal.iv) &&
-      seal.iv.length <= 32 &&
-      typeof seal.ciphertext === "string" &&
-      BASE64URL.test(seal.ciphertext) &&
-      seal.ciphertext.length <= MAX_SEAL_CHARS &&
-      Object.keys(seal).length === 4
-    );
-  }
   return (
     seal.algorithm === SAVED_VALUE_SEAL_ALGORITHM &&
     typeof seal.clientPublicKey === "string" &&
@@ -252,20 +221,11 @@ const putDevice = (
   if (!BASE64URL.test(args.publicKey) || args.publicKey.length !== 43) {
     throw new RpcError("BAD_REQUEST", "publicKey must be a raw X25519 key, base64url.");
   }
-  const hybridPublicKey = args.hybridPublicKey ?? null;
-  if (hybridPublicKey !== null && (!BASE64URL.test(hybridPublicKey) || hybridPublicKey.length !== XWING_PUBLIC_KEY_CHARS)) {
-    throw new RpcError("BAD_REQUEST", "hybridPublicKey must be a raw X-Wing key, base64url.");
-  }
-  const known = ctx.db.one<{ public_key: string; hybrid_public_key: string | null }>(
-    "SELECT public_key, hybrid_public_key FROM saved_value_devices WHERE device_id = ?",
+  const known = ctx.db.one<{ public_key: string }>(
+    "SELECT public_key FROM saved_value_devices WHERE device_id = ?",
     args.deviceId,
   );
-  if (known?.hybrid_public_key && hybridPublicKey === null) {
-    throw new RpcError("FORBIDDEN", "This device has a post-quantum key, so it can't go back to one without it.");
-  }
-  if (known && (known.public_key !== args.publicKey || known.hybrid_public_key !== hybridPublicKey)) {
-    dropSealsFor(ctx, args.deviceId);
-  }
+  if (known && known.public_key !== args.publicKey) dropSealsFor(ctx, args.deviceId);
   const existing = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM saved_value_devices WHERE device_id != ?", args.deviceId);
   if ((existing?.n ?? 0) >= SAVED_VALUES_MAX_DEVICES) {
     ctx.db.run(
@@ -274,13 +234,12 @@ const putDevice = (
   }
   const name = args.name?.slice(0, 120) ?? null;
   ctx.db.run(
-    `INSERT INTO saved_value_devices (device_id, kind, public_key, hybrid_public_key, name, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO saved_value_devices (device_id, kind, public_key, name, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (device_id) DO UPDATE SET kind = excluded.kind, public_key = excluded.public_key,
-       hybrid_public_key = excluded.hybrid_public_key, name = excluded.name, updated_at = excluded.updated_at`,
+       name = excluded.name, updated_at = excluded.updated_at`,
     args.deviceId,
     args.kind,
     args.publicKey,
-    hybridPublicKey,
     name,
     ctx.now,
   );
@@ -288,7 +247,6 @@ const putDevice = (
     deviceId: args.deviceId,
     kind: args.kind,
     publicKey: args.publicKey,
-    ...(hybridPublicKey ? { hybridPublicKey } : {}),
     ...(name ? { name } : {}),
     updatedAt: ctx.now,
   };
@@ -314,14 +272,7 @@ const putRecord = (
     const listed = checkRoster(readRoster(ctx.db));
     if (
       !listed.ok ||
-      !deletionValid({
-        id: args.id,
-        updatedAt: args.updatedAt,
-        by: args.updatedBy,
-        sig: args.deleteSig,
-        hsig: args.deleteHsig,
-        roster: listed.roster,
-      })
+      !deletionValid({ id: args.id, updatedAt: args.updatedAt, by: args.updatedBy, sig: args.deleteSig, roster: listed.roster })
     ) {
       throw new RpcError("FORBIDDEN", "A deletion must be signed by a device on the list.");
     }
@@ -329,7 +280,7 @@ const putRecord = (
   const sealed = args.deleted ? null : parseSealed(args.sealed);
   const recipients = sealed ? Object.keys(sealed).sort() : [];
   const current = ctx.db.one<RecordRow>(
-    "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig, delete_hsig FROM saved_value_records WHERE id = ?",
+    "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig FROM saved_value_records WHERE id = ?",
     args.id,
   );
   if (current) {
@@ -348,13 +299,11 @@ const putRecord = (
     }
   }
   const deleteSig = args.deleted ? args.deleteSig ?? null : null;
-  const deleteHsig = args.deleted ? args.deleteHsig ?? null : null;
   ctx.db.run(
-    `INSERT INTO saved_value_records (id, updated_at, updated_by, deleted, recipients, sealed, delete_sig, delete_hsig)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO saved_value_records (id, updated_at, updated_by, deleted, recipients, sealed, delete_sig) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = excluded.updated_by,
        deleted = excluded.deleted, recipients = excluded.recipients, sealed = excluded.sealed,
-       delete_sig = excluded.delete_sig, delete_hsig = excluded.delete_hsig`,
+       delete_sig = excluded.delete_sig`,
     args.id,
     args.updatedAt,
     args.updatedBy,
@@ -362,7 +311,6 @@ const putRecord = (
     JSON.stringify(recipients),
     sealed ? JSON.stringify(sealed) : null,
     deleteSig,
-    deleteHsig,
   );
   if (!current && ctx.db.memory) {
     const cached = ctx.db.memory.get(RECORD_COUNT_CACHE_KEY);
@@ -376,7 +324,6 @@ const putRecord = (
       updatedBy: args.updatedBy,
       ...(args.deleted ? { deleted: true as const } : {}),
       ...(args.deleted && deleteSig ? { deleteSig } : {}),
-      ...(args.deleted && deleteHsig ? { deleteHsig } : {}),
       recipients,
     },
   };
@@ -502,7 +449,6 @@ const joinStart = (
     typeof device.name !== "string" ||
     !BASE64URL.test(device.signKey ?? "") ||
     !BASE64URL.test(device.sealKey ?? "") ||
-    !memberKeysValid(device) ||
     !/^[0-9a-f]{64}$/.test(args.commit)
   ) {
     throw new RpcError("BAD_REQUEST", "A request to join needs the device's keys and a commitment.");
@@ -527,9 +473,6 @@ const joinStart = (
       name: device.name.slice(0, 120),
       signKey: device.signKey,
       sealKey: device.sealKey,
-      ...(device.hybridSignKey && device.hybridSealKey
-        ? { hybridSignKey: device.hybridSignKey, hybridSealKey: device.hybridSealKey }
-        : {}),
     },
     commit: args.commit,
     createdAt: ctx.now,
@@ -589,7 +532,7 @@ const releaseParser = object({
   account: optional(string({ max: 240 })),
   purpose: string({ min: 1, max: 2_000 }),
   fields: json({ maxBytes: 16 * 1024 }),
-  recipientKey: json({ maxBytes: 4096 }),
+  recipientKey: json({ maxBytes: 1024 }),
   conversationId: optional(string({ max: 512 })),
   threadId: optional(string({ max: 512 })),
   taskName: optional(string({ max: 240 })),
@@ -626,7 +569,7 @@ const release = async (ctx: OwnerContext, raw: unknown): Promise<SavedValueRelea
 
 export const savedValuesDomain = {
   name: "savedValues",
-  migrations: [SAVED_VALUES_MIGRATION, SAVED_VALUES_HYBRID_MIGRATION],
+  migrations: [SAVED_VALUES_MIGRATION],
   views: {
     "savedValues.state": {
       parse: object({}),
@@ -642,7 +585,6 @@ export const savedValuesDomain = {
         deviceId: ID,
         kind: literal(...SAVED_VALUE_DEVICE_KINDS),
         publicKey: string({ min: 1, max: 64 }),
-        hybridPublicKey: optional(string({ min: XWING_PUBLIC_KEY_CHARS, max: XWING_PUBLIC_KEY_CHARS })),
         name: optional(string({ max: 240 })),
       }),
       handler: putDevice,
@@ -663,15 +605,14 @@ export const savedValuesDomain = {
     },
     "savedValues.put": {
       scope: "owner",
-      maxBodyBytes: (MAX_SEAL_CHARS + 2048) * SAVED_VALUES_MAX_DEVICES + 8192,
+      maxBodyBytes: (MAX_SEAL_CHARS + 512) * SAVED_VALUES_MAX_DEVICES + 4096,
       parse: object({
         id: ID,
         updatedAt: number({ int: true, min: 1 }),
         updatedBy: ID,
         deleted: optional(literal(true)),
         deleteSig: optional(string({ max: 128 })),
-        deleteHsig: optional(string({ min: HYBRID_SIGNATURE_CHARS, max: HYBRID_SIGNATURE_CHARS })),
-        sealed: optional(json({ maxBytes: (MAX_SEAL_CHARS + 2048) * SAVED_VALUES_MAX_DEVICES })),
+        sealed: optional(json({ maxBytes: (MAX_SEAL_CHARS + 512) * SAVED_VALUES_MAX_DEVICES })),
       }) as never,
       handler: putRecord,
     },
@@ -689,7 +630,7 @@ export const savedValuesDomain = {
     },
     "savedValues.joinStart": {
       scope: "owner",
-      parse: object({ joinId: ID, device: json({ maxBytes: 8192 }), commit: string({ min: 64, max: 64 }) }) as never,
+      parse: object({ joinId: ID, device: json({ maxBytes: 2048 }), commit: string({ min: 64, max: 64 }) }) as never,
       handler: joinStart as never,
     },
     "savedValues.joinAnswer": {

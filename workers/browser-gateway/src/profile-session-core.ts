@@ -1661,7 +1661,6 @@ export class BrowserProfileSessionCore {
         displayOrigin: interaction.displayOrigin,
         expiresAt,
         privateKeyPkcs8: keys.privateKeyPkcs8,
-        hybridSecretKey: keys.hybridSecretKey,
       },
       aad: this.aad(state, interaction.revision),
       kekV1: this.kekV1,
@@ -1685,7 +1684,6 @@ export class BrowserProfileSessionCore {
       interactionId: interaction.interactionId,
       revision: interaction.revision,
       publicKey: keys.publicKey,
-      hybridPublicKey: keys.hybridPublicKey,
       expiresAt,
     };
   }
@@ -1709,18 +1707,14 @@ export class BrowserProfileSessionCore {
       aad: this.aad(state, interaction.revision),
       kekV1: this.kekV1,
     });
-    const record = exactObject(
-      capability,
-      [
-        "capabilityId",
-        "interactionId",
-        "interactionRevision",
-        "displayOrigin",
-        "expiresAt",
-        "privateKeyPkcs8",
-      ],
-      ["hybridSecretKey"],
-    );
+    const record = exactObject(capability, [
+      "capabilityId",
+      "interactionId",
+      "interactionRevision",
+      "displayOrigin",
+      "expiresAt",
+      "privateKeyPkcs8",
+    ]);
     const capabilityId = boundedString(record.capabilityId, 128);
     if (
       capabilityId !== transfer.capabilityId ||
@@ -1735,9 +1729,6 @@ export class BrowserProfileSessionCore {
     const storageState = await decryptSessionTransfer({
       transfer,
       privateKeyPkcs8: boundedString(record.privateKeyPkcs8, 256),
-      ...(record.hybridSecretKey === undefined
-        ? {}
-        : { hybridSecretKey: boundedString(record.hybridSecretKey, 64) }),
       binding: {
         capabilityId,
         interactionId: interaction.interactionId,

@@ -12,9 +12,6 @@ import {
   USER_ASK_PUSH_CATEGORY,
   USER_ASK_PUSH_KIND,
   USER_ASK_SCHEMA_VERSION,
-  USER_ASK_HYBRID_ENCAPSULATION_BYTES,
-  USER_ASK_HYBRID_PUBLIC_KEY_BYTES,
-  USER_ASK_HYBRID_SEAL_ALGORITHM,
   USER_ASK_SEAL_ALGORITHM,
   clampUserAskTimeoutMs,
   normalizeUserAskDeclineReason,
@@ -467,43 +464,19 @@ const secureInputDetailParser = object({
   ),
 });
 
-const base64UrlChars = (bytes: number) => Math.ceil((bytes * 4) / 3);
-
 const recipientKeyParser = object({
   algorithm: literal(USER_ASK_SEAL_ALGORITHM),
   keyId: string({ min: 1, max: 128 }),
   publicKey: string({ min: 1, max: 256 }),
-  hybridPublicKey: optional(
-    string({
-      min: base64UrlChars(USER_ASK_HYBRID_PUBLIC_KEY_BYTES),
-      max: base64UrlChars(USER_ASK_HYBRID_PUBLIC_KEY_BYTES),
-    }),
-  ),
 });
 
-const classicalSealedParser = object({
+const sealedParser = object({
   algorithm: literal(USER_ASK_SEAL_ALGORITHM),
   keyId: string({ min: 1, max: 128 }),
   clientPublicKey: string({ min: 1, max: 256 }),
   iv: string({ min: 1, max: 128 }),
   ciphertext: string({ min: 1, max: MAX_SEALED_CIPHERTEXT }),
 });
-
-const hybridSealedParser = object({
-  algorithm: literal(USER_ASK_HYBRID_SEAL_ALGORITHM),
-  keyId: string({ min: 1, max: 128 }),
-  encapsulation: string({
-    min: base64UrlChars(USER_ASK_HYBRID_ENCAPSULATION_BYTES),
-    max: base64UrlChars(USER_ASK_HYBRID_ENCAPSULATION_BYTES),
-  }),
-  iv: string({ min: 1, max: 128 }),
-  ciphertext: string({ min: 1, max: MAX_SEALED_CIPHERTEXT }),
-});
-
-const sealedParser: Parser<UserAskSealedValue> = (value, path = "") =>
-  (value as { algorithm?: unknown } | null)?.algorithm === USER_ASK_HYBRID_SEAL_ALGORITHM
-    ? hybridSealedParser(value, path)
-    : classicalSealedParser(value, path);
 
 const registerParser = object({
   askId: string({ min: 1, max: 128 }),
@@ -662,10 +635,8 @@ const sealedMatchesAsk = (
   recipientKey: UserAskRecipientKey | undefined,
 ): boolean =>
   recipientKey !== undefined &&
-  sealed.keyId === recipientKey.keyId &&
-  (sealed.algorithm === USER_ASK_HYBRID_SEAL_ALGORITHM
-    ? recipientKey.hybridPublicKey !== undefined
-    : sealed.algorithm === recipientKey.algorithm);
+  sealed.algorithm === recipientKey.algorithm &&
+  sealed.keyId === recipientKey.keyId;
 
 const validateAnswer = (
   ask: UserAsk,

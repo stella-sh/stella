@@ -61,7 +61,6 @@ const KEYCHAIN_FALLBACK_FILE = "user-ask-keychain.json";
 const SAVED_SUMMARY_LIMIT = 60;
 const RELEASES_PER_HOUR = 20;
 const RELEASE_LOG_FILE = "saved-value-releases.json";
-const HYBRID_PEERS_FILE = "user-ask-hybrid-peers.json";
 const RELEASE_LOG_LIMIT = 50;
 const KEYCHAIN_SCOPE_PREFIX = "user-ask-keychain";
 const COMMAND_PLACEHOLDER = "{{secret}}";
@@ -326,7 +325,6 @@ export class UserAskService {
     mirroredNotified = new Map();
     mirrorRefreshing = null;
     preAsks = new Map();
-    hybridPeerSet = null;
     constructor(options) {
         this.options = options;
         this.saved = new SavedSecureValues(() => this.options.getStellaAppDir() ?? null);
@@ -602,7 +600,6 @@ export class UserAskService {
                         fieldId,
                         value,
                         recipientKey: ask.recipientKey,
-                        ratchet: { peer: ask.originDeviceId, peers: this.hybridPeers() },
                     }),
                 }
                 : { fieldId, kind: "plain", value });
@@ -873,13 +870,7 @@ export class UserAskService {
                 }
                 return { found: false, reason: "not_saved", savedHere: await this.savedSummaries() };
             }
-            sealed[field.id] = sealUserAskValue({
-                askId: releaseId,
-                fieldId: field.id,
-                value,
-                recipientKey,
-                ratchet: { peer: USER_ASK_CLOUD_ORIGIN_DEVICE_ID, peers: this.hybridPeers() },
-            });
+            sealed[field.id] = sealUserAskValue({ askId: releaseId, fieldId: field.id, value, recipientKey });
         }
         const { label, account, savedAt, service, askedService } = whole.saved;
         this.logRelease(use);
@@ -893,36 +884,6 @@ export class UserAskService {
                 ...(service ? { service, askedService } : {}),
             },
             deviceId: this.options.getDeviceId() ?? "",
-        };
-    }
-    hybridPeers() {
-        const dir = this.options.getStellaAppDir();
-        const file = dir ? path.join(dir, HYBRID_PEERS_FILE) : null;
-        if (!this.hybridPeerSet) {
-            let stored = [];
-            try {
-                const parsed = /** @type {any} */ (file ? readPrivateJsonValueSync(file) : null);
-                if (parsed?.v === 1 && Array.isArray(parsed.peers)) {
-                    stored = parsed.peers.filter((peer) => typeof peer === "string" && peer);
-                }
-            }
-            catch {
-                stored = [];
-            }
-            this.hybridPeerSet = new Set(stored);
-        }
-        const peers = this.hybridPeerSet;
-        return {
-            has: (peer) => peers.has(peer),
-            add: (peer) => {
-                if (!peer || peers.has(peer)) {
-                    return;
-                }
-                peers.add(peer);
-                if (file) {
-                    writePrivateFileSync(file, JSON.stringify({ v: 1, peers: [...peers].sort() }, null, 2));
-                }
-            },
         };
     }
     syncedFlag() {
@@ -1313,7 +1274,8 @@ export class UserAskService {
             const value = entry.kind === "sealed"
                 ? openUserAskSealedValue({
                     sealed: entry.sealed,
-                    secret: record.seal ?? null,
+                    privateKey: record.seal?.privateKey ?? null,
+                    recipientKey: record.seal?.recipientKey ?? null,
                     askId,
                     fieldId,
                 })

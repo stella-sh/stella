@@ -1,23 +1,8 @@
-import {
-  XWING_CIPHERTEXT_BYTES,
-  XWING_SECRET_KEY_BYTES,
-  generateXWingKey,
-  xwingDecapsulate,
-} from "@stella/contracts/pq-hybrid";
 import { GatewayError } from "./errors.js";
 import { sha256Hex, stableJson } from "./protocol.js";
 
-/**
- * A phone's site session, encrypted for the one capability that asked for it. HKDF-SHA256
- * (salt = UTF-8 of the AAD's SHA-256 hex, info = AAD) then AES-256-GCM with the AAD:
- *   xwing-mlkem768-x25519-hkdf-sha256-aes-256-gcm-v1: X-Wing to the capability's hybridPublicKey;
- *     `encapsulation` is the 1120-byte ciphertext and the AAD also binds the algorithm id.
- *   x25519-hkdf-sha256-aes-256-gcm-v1: X25519 to the capability's publicKey (older phones).
- */
 export const SESSION_TRANSFER_ALGORITHM =
   "x25519-hkdf-sha256-aes-256-gcm-v1" as const;
-export const SESSION_TRANSFER_HYBRID_ALGORITHM =
-  "xwing-mlkem768-x25519-hkdf-sha256-aes-256-gcm-v1" as const;
 export const MAX_SESSION_TRANSFER_PLAINTEXT_BYTES = 32 * 1024;
 const X25519_PUBLIC_KEY_BYTES = 32;
 const GCM_IV_BYTES = 12;
@@ -29,23 +14,14 @@ export type SessionTransferBinding = Readonly<{
   displayOrigin: string;
 }>;
 
-export type EncryptedSessionTransfer =
-  | Readonly<{
-      schemaVersion: 1;
-      algorithm: typeof SESSION_TRANSFER_ALGORITHM;
-      capabilityId: string;
-      clientPublicKey: string;
-      iv: string;
-      ciphertext: string;
-    }>
-  | Readonly<{
-      schemaVersion: 1;
-      algorithm: typeof SESSION_TRANSFER_HYBRID_ALGORITHM;
-      capabilityId: string;
-      encapsulation: string;
-      iv: string;
-      ciphertext: string;
-    }>;
+export type EncryptedSessionTransfer = Readonly<{
+  schemaVersion: 1;
+  algorithm: typeof SESSION_TRANSFER_ALGORITHM;
+  capabilityId: string;
+  clientPublicKey: string;
+  iv: string;
+  ciphertext: string;
+}>;
 
 const ownedBuffer = (bytes: Uint8Array): ArrayBuffer => {
   const buffer = new ArrayBuffer(bytes.byteLength);
@@ -79,23 +55,20 @@ const fromBase64Url = (value: string, maximum: number): Uint8Array => {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 };
 
-const transferAad = (
-  binding: SessionTransferBinding,
-  algorithm: EncryptedSessionTransfer["algorithm"],
-): Uint8Array =>
+const transferAad = (binding: SessionTransferBinding): Uint8Array =>
   new TextEncoder().encode(
     stableJson({
       schemaVersion: 1,
       purpose: "stella-cloud-browser-session-transfer",
-      ...(algorithm === SESSION_TRANSFER_HYBRID_ALGORITHM ? { algorithm } : {}),
       ...binding,
     }),
   );
 
-const x25519SharedSecret = async (args: {
+const deriveTransferKey = async (args: {
   privateKeyPkcs8: Uint8Array;
   peerPublicKey: Uint8Array;
-}): Promise<ArrayBuffer> => {
+  binding: SessionTransferBinding;
+}): Promise<CryptoKey> => {
   try {
     const [privateKey, publicKey] = await Promise.all([
       crypto.subtle.importKey(
@@ -113,22 +86,12 @@ const x25519SharedSecret = async (args: {
         [],
       ),
     ]);
-    return await crypto.subtle.deriveBits(
+    const sharedSecret = await crypto.subtle.deriveBits(
       { name: "X25519", public: publicKey },
       privateKey,
       256,
     );
-  } catch {
-    throw new GatewayError("verification_failed", 409);
-  }
-};
-
-const deriveTransferKey = async (args: {
-  sharedSecret: ArrayBuffer;
-  aad: Uint8Array;
-}): Promise<CryptoKey> => {
-  try {
-    const { sharedSecret, aad } = args;
+    const aad = transferAad(args.binding);
     const saltHex = await sha256Hex(aad);
     const hkdfKey = await crypto.subtle.importKey(
       "raw",
@@ -157,8 +120,6 @@ const deriveTransferKey = async (args: {
 export const createSessionTransferKeyPair = async (): Promise<{
   publicKey: string;
   privateKeyPkcs8: string;
-  hybridPublicKey: string;
-  hybridSecretKey: string;
 }> => {
   try {
     const pair = (await crypto.subtle.generateKey({ name: "X25519" }, true, [
@@ -168,78 +129,48 @@ export const createSessionTransferKeyPair = async (): Promise<{
       crypto.subtle.exportKey("raw", pair.publicKey),
       crypto.subtle.exportKey("pkcs8", pair.privateKey),
     ]);
-    const hybrid = generateXWingKey();
     return {
       publicKey: toBase64Url(new Uint8Array(publicKey)),
       privateKeyPkcs8: toBase64Url(new Uint8Array(privateKey)),
-      hybridPublicKey: toBase64Url(hybrid.publicKey),
-      hybridSecretKey: toBase64Url(hybrid.secretKey),
     };
   } catch {
     throw new GatewayError("internal_error", 500);
   }
 };
 
-const transferSharedSecret = async (args: {
-  transfer: EncryptedSessionTransfer;
-  privateKeyPkcs8: string;
-  hybridSecretKey?: string;
-}): Promise<ArrayBuffer> => {
-  const { transfer } = args;
-  if (transfer.algorithm === SESSION_TRANSFER_HYBRID_ALGORITHM) {
-    if (args.hybridSecretKey === undefined) {
-      throw new GatewayError("verification_failed", 409);
-    }
-    const encapsulation = fromBase64Url(transfer.encapsulation, XWING_CIPHERTEXT_BYTES);
-    const secretKey = fromBase64Url(args.hybridSecretKey, XWING_SECRET_KEY_BYTES);
-    if (
-      encapsulation.byteLength !== XWING_CIPHERTEXT_BYTES ||
-      secretKey.byteLength !== XWING_SECRET_KEY_BYTES
-    ) {
-      throw new GatewayError("verification_failed", 409);
-    }
-    try {
-      return ownedBuffer(xwingDecapsulate(encapsulation, secretKey));
-    } catch {
-      throw new GatewayError("verification_failed", 409);
-    }
-  }
-  const clientPublicKey = fromBase64Url(transfer.clientPublicKey, X25519_PUBLIC_KEY_BYTES);
-  if (clientPublicKey.byteLength !== X25519_PUBLIC_KEY_BYTES) {
-    throw new GatewayError("verification_failed", 409);
-  }
-  return await x25519SharedSecret({
-    privateKeyPkcs8: fromBase64Url(args.privateKeyPkcs8, 96),
-    peerPublicKey: clientPublicKey,
-  });
-};
-
 export const decryptSessionTransfer = async (args: {
   transfer: EncryptedSessionTransfer;
   privateKeyPkcs8: string;
-  hybridSecretKey?: string;
   binding: SessionTransferBinding;
 }): Promise<unknown> => {
   if (
     args.transfer.schemaVersion !== 1 ||
-    (args.transfer.algorithm !== SESSION_TRANSFER_ALGORITHM &&
-      args.transfer.algorithm !== SESSION_TRANSFER_HYBRID_ALGORITHM) ||
+    args.transfer.algorithm !== SESSION_TRANSFER_ALGORITHM ||
     args.transfer.capabilityId !== args.binding.capabilityId
   ) {
     throw new GatewayError("verification_failed", 409);
   }
+  const clientPublicKey = fromBase64Url(
+    args.transfer.clientPublicKey,
+    X25519_PUBLIC_KEY_BYTES,
+  );
   const iv = fromBase64Url(args.transfer.iv, GCM_IV_BYTES);
   const ciphertext = fromBase64Url(
     args.transfer.ciphertext,
     MAX_SESSION_TRANSFER_PLAINTEXT_BYTES + 32,
   );
-  if (iv.byteLength !== GCM_IV_BYTES || ciphertext.byteLength < 18) {
+  if (
+    clientPublicKey.byteLength !== X25519_PUBLIC_KEY_BYTES ||
+    iv.byteLength !== GCM_IV_BYTES ||
+    ciphertext.byteLength < 18
+  ) {
     throw new GatewayError("verification_failed", 409);
   }
-  const aad = transferAad(args.binding, args.transfer.algorithm);
+  const aad = transferAad(args.binding);
   const key = await deriveTransferKey({
-    sharedSecret: await transferSharedSecret(args),
-    aad,
+    privateKeyPkcs8: fromBase64Url(args.privateKeyPkcs8, 96),
+    peerPublicKey: clientPublicKey,
+    binding: args.binding,
   });
   try {
     const plaintext = new Uint8Array(

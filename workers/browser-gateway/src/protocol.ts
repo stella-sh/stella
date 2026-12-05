@@ -82,23 +82,14 @@ export type InteractionEnvelope = Readonly<{
   interactionRevision: number;
   decision?: "done" | "cancel";
   viewport?: LiveViewViewport;
-  sessionTransfer?:
-    | Readonly<{
-        schemaVersion: 1;
-        algorithm: "x25519-hkdf-sha256-aes-256-gcm-v1";
-        capabilityId: string;
-        clientPublicKey: string;
-        iv: string;
-        ciphertext: string;
-      }>
-    | Readonly<{
-        schemaVersion: 1;
-        algorithm: "xwing-mlkem768-x25519-hkdf-sha256-aes-256-gcm-v1";
-        capabilityId: string;
-        encapsulation: string;
-        iv: string;
-        ciphertext: string;
-      }>;
+  sessionTransfer?: Readonly<{
+    schemaVersion: 1;
+    algorithm: "x25519-hkdf-sha256-aes-256-gcm-v1";
+    capabilityId: string;
+    clientPublicKey: string;
+    iv: string;
+    ciphertext: string;
+  }>;
 }>;
 
 export type ProfileResetEnvelope = Readonly<{
@@ -302,23 +293,19 @@ export const parseInteraction = (
       throw new GatewayError("bad_request", 400);
     }
     const transfer = record(envelope.sessionTransfer);
-    const hybrid =
-      transfer.algorithm === "xwing-mlkem768-x25519-hkdf-sha256-aes-256-gcm-v1";
     exactKeys(transfer, [
       "schemaVersion",
       "algorithm",
       "capabilityId",
-      hybrid ? "encapsulation" : "clientPublicKey",
+      "clientPublicKey",
       "iv",
       "ciphertext",
     ]);
     if (
       transfer.schemaVersion !== 1 ||
-      (!hybrid && transfer.algorithm !== "x25519-hkdf-sha256-aes-256-gcm-v1") ||
+      transfer.algorithm !== "x25519-hkdf-sha256-aes-256-gcm-v1" ||
       !safeIdentityPart(transfer.capabilityId) ||
-      !(hybrid
-        ? boundedString(transfer.encapsulation, 1600)
-        : boundedString(transfer.clientPublicKey, 128)) ||
+      !boundedString(transfer.clientPublicKey, 128) ||
       !boundedString(transfer.iv, 64) ||
       !boundedString(transfer.ciphertext, 48 * 1024)
     ) {

@@ -21,7 +21,7 @@ export type SavedValuesState = {
 
 export type SavedValueCalls = {
   "savedValues.putDevice": {
-    args: { deviceId: string; kind: SavedValueDeviceKind; publicKey: string; hybridPublicKey?: string; name?: string };
+    args: { deviceId: string; kind: SavedValueDeviceKind; publicKey: string; name?: string };
     result: SavedValueDevice;
   };
   "savedValues.removeDevice": {
@@ -39,7 +39,6 @@ export type SavedValueCalls = {
       updatedBy: string;
       deleted?: true;
       deleteSig?: string;
-      deleteHsig?: string;
       sealed?: Record<string, SavedValueSeal>;
     };
     result: { accepted: boolean; head: SavedValueHead };
