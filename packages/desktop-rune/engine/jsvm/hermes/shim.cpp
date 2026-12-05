@@ -1,0 +1,229 @@
+#include "hermes/Public/JSOutOfMemoryError.h"
+#include "hermes/Public/RuntimeConfig.h"
+#include "hermes/VM/Runtime.h"
+#include "llvh/Support/ErrorHandling.h"
+#include "napi/hermes_napi.h"
+#include "napi/hermes_napi_compile.h"
+#include "hermes_napi_internal.h"
+#include "hermes/BCGen/HBC/BytecodeStream.h"
+#include "hermes/BCGen/HBC/HBC.h"
+#include "hermes/Support/Buffer.h"
+#include "llvh/Support/SHA1.h"
+#include "llvh/Support/raw_ostream.h"
+#include <cstdio>
+#include <cstdlib>
+
+#include <cstdint>
+#include <cstring>
+#include <exception>
+#include <memory>
+#include <string>
+
+using namespace hermes;
+
+namespace {
+
+struct Fatal {
+  std::string what;
+};
+
+struct Holder {
+  std::shared_ptr<vm::Runtime> rt;
+};
+
+void (*fatalHook)(const char *) = nullptr;
+
+void onFatal(void *, const std::string &reason, bool) {
+  if (fatalHook)
+    fatalHook(reason.c_str());
+  throw Fatal{reason};
+}
+
+void copyMsg(char *msg, size_t cap, const char *what) {
+  if (!msg || !cap)
+    return;
+  std::strncpy(msg, what, cap - 1);
+  msg[cap - 1] = 0;
+}
+
+} // namespace
+
+extern "C" {
+
+struct sth_config {
+  uint32_t size;
+  uint8_t jit;
+  uint8_t force_jit;
+  uint8_t pad[2];
+  uint32_t init_heap_mb;
+  uint32_t max_heap_mb;
+  double occupancy;
+  uint32_t jit_threshold;
+};
+
+struct sth_heap {
+  uint64_t allocated;
+  uint64_t heap_size;
+  uint64_t va;
+  uint64_t malloc_estimate;
+  uint64_t external;
+  uint32_t collections;
+};
+
+void sth_on_fatal(void (*hook)(const char *)) {
+  fatalHook = hook;
+  llvh::install_fatal_error_handler(onFatal, nullptr);
+}
+
+void *sth_create(const sth_config *c) {
+  try {
+    auto gc = vm::GCConfig::Builder()
+                  .withInitHeapSize((llvh::gcheapsize_t)c->init_heap_mb << 20)
+                  .withMaxHeapSize((llvh::gcheapsize_t)c->max_heap_mb << 20)
+                  .withOccupancyTarget(c->occupancy)
+                  .withShouldReleaseUnused(vm::kReleaseUnusedYoungAlways)
+                  .withName("stella")
+                  .build();
+    auto b = vm::RuntimeConfig::Builder()
+                 .withGCConfig(gc)
+                 .withMicrotaskQueue(true)
+                 .withES6BlockScoping(true)
+                 .withEnableAsyncGenerators(true)
+                 .withEnableHermesInternal(true)
+                 .withEnableJIT(c->jit != 0)
+                 .withForceJIT(c->force_jit != 0);
+    if (c->jit_threshold)
+      b.withJITThreshold(c->jit_threshold);
+    return new Holder{vm::Runtime::create(b.build())};
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+napi_env sth_env(void *h, hermes_napi_host *host) {
+  return hermes_napi_create_env(&*static_cast<Holder *>(h)->rt, host);
+}
+
+void sth_destroy(void *h) {
+  try {
+    delete static_cast<Holder *>(h);
+  } catch (...) {
+  }
+}
+
+int sth_guard(void (*fn)(void *), void *data, char *msg, size_t cap) {
+  try {
+    fn(data);
+    return 0;
+  } catch (const vm::JSOutOfMemoryError &e) {
+    copyMsg(msg, cap, e.what());
+    return 2;
+  } catch (const Fatal &f) {
+    copyMsg(msg, cap, f.what.c_str());
+    return 3;
+  } catch (const std::exception &e) {
+    copyMsg(msg, cap, e.what());
+    return 3;
+  } catch (...) {
+    copyMsg(msg, cap, "unknown native exception");
+    return 3;
+  }
+}
+
+int sth_drain(void *h) {
+  auto &rt = *static_cast<Holder *>(h)->rt;
+  if (rt.drainJobs() == vm::ExecutionStatus::EXCEPTION) {
+    rt.clearThrownValue();
+    return 1;
+  }
+  return 0;
+}
+
+void sth_collect(void *h) {
+  static_cast<Holder *>(h)->rt->collect("stella-idle");
+}
+
+void sth_heap_info(void *h, sth_heap *out) {
+  vm::GCBase::HeapInfo hi;
+  static_cast<Holder *>(h)->rt->getHeap().getHeapInfoWithMallocSize(hi);
+  out->allocated = hi.allocatedBytes;
+  out->heap_size = hi.heapSize;
+  out->va = hi.va;
+  out->malloc_estimate = hi.mallocSizeEstimate;
+  out->external = hi.externalBytes;
+  out->collections = hi.numCollections;
+}
+
+napi_status sth_compile(napi_env env, const uint8_t *src, size_t size, const char *url, const hermes_compile_flags *flags, uint8_t **out, size_t *out_size) {
+  return hermes_compile_to_bytecode(env, src, size, url, flags, out, out_size);
+}
+
+void sth_free_bytecode(uint8_t *b) {
+  hermes_free_bytecode(b);
+}
+
+napi_status sth_run_source(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result) {
+  NAPI_PREAMBLE(env);
+  using namespace hermes::vm;
+  Runtime &runtime = env->runtime;
+  auto buffer = std::make_unique<hermes::StdStringBuffer>(std::string(reinterpret_cast<const char *>(src), size));
+  hermes::hbc::CompileFlags flags;
+  flags.format = hermes::Execute;
+  flags.includeLibHermes = false;
+  flags.enableGenerator = true;
+  flags.enableES6BlockScoping = true;
+  flags.enableAsyncGenerators = true;
+  flags.lazy = lazy != 0;
+  llvh::StringRef sourceURL = url ? url : "";
+  auto bc = hermes::hbc::createBCProviderFromSrc(std::move(buffer), sourceURL, {}, flags);
+  if (!bc.first) {
+    (void)runtime.raiseSyntaxError(TwineChar16(bc.second));
+    return captureRuntimeException(env, napi_pending_exception);
+  }
+  RuntimeModuleFlags rmflags{};
+  auto res = runtime.runBytecode(std::move(bc.first), rmflags, sourceURL, Runtime::makeNullHandle<Environment>());
+  if (LLVM_UNLIKELY(res == ExecutionStatus::EXCEPTION))
+    return captureRuntimeException(env, napi_pending_exception);
+  *result = env->addToCurrentScope(*res);
+  return napi_clear_last_error(env);
+}
+
+int sth_compile_free(const uint8_t *src, size_t size, const char *url, int optimize, uint8_t **out, size_t *out_size, char *err, size_t cap) {
+  using namespace hermes;
+  try {
+    auto buffer = std::make_unique<StdStringBuffer>(std::string(reinterpret_cast<const char *>(src), size));
+    hbc::CompileFlags flags;
+    flags.format = EmitBundle;
+    flags.includeLibHermes = false;
+    flags.enableGenerator = true;
+    flags.enableES6BlockScoping = true;
+    flags.enableAsyncGenerators = true;
+    auto res = hbc::createBCProviderFromSrc(std::move(buffer), url ? url : "", "", flags, "global", nullptr, nullptr, optimize ? hbc::fullOptimizationPipeline : nullptr);
+    if (!res.first) {
+      if (err && cap) {
+        std::snprintf(err, cap, "%s", res.second.c_str());
+      }
+      return 1;
+    }
+    auto hash = llvh::SHA1::hash(llvh::makeArrayRef(src, size));
+    std::string bytes;
+    llvh::raw_string_ostream os(bytes);
+    BytecodeGenerationOptions opts(EmitBundle);
+    opts.optimizationEnabled = optimize != 0;
+    hbc::serializeBytecodeModule(*res.first->getBytecodeModule(), hash, os, opts);
+    os.flush();
+    auto *mem = static_cast<uint8_t *>(std::malloc(bytes.size()));
+    if (!mem)
+      return 2;
+    std::memcpy(mem, bytes.data(), bytes.size());
+    *out = mem;
+    *out_size = bytes.size();
+    return 0;
+  } catch (const std::exception &e) {
+    if (err && cap)
+      std::snprintf(err, cap, "%s", e.what());
+    return 3;
+  }
+}
+
+}
