@@ -1,0 +1,4 @@
+https://github.com/pq-code-package/mldsa-native
+tag v2.1.0, commit c9999d77599a9f0f0281ad745ad59a83f177b22c
+mldsa/ as released, without the native backends (mldsa/src/native, mldsa/src/fips202/native, mldsa_native_asm.S): portable C only.
+Built by ios/StellaRune/MlDsa65.c (ML-DSA-65, verify only).

@@ -180,6 +180,9 @@ dependencies {
   // service that keep it playing in the background with the system's media controls.
   implementation("androidx.media3:media3-exoplayer:1.11.1")
   implementation("androidx.media3:media3-session:1.11.1")
+  // ML-DSA-65 for the OTA pointer's hybrid signature (Ota.kt): Android's own crypto has no ML-DSA.
+  // Only the low-level signer is used, so R8 keeps a few classes of it.
+  implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 }
 
 androidComponents {

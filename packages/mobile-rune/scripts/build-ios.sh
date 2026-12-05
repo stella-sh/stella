@@ -76,11 +76,12 @@ if [[ $sdk == iphonesimulator ]]; then
   sim_group "$sim_entitlements"
   link_entitlements=(-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$sim_entitlements")
 fi
-# The few Objective-C helpers Swift can't do itself (Bridging.h), compiled beside it.
+# The few Objective-C and C helpers Swift can't do itself (Bridging.h), compiled beside it.
 objc_objs=()
-for m in "$here"/ios/StellaRune/*.m; do
-  o="$out/$(basename "${m%.m}").o"
-  xcrun --sdk "$sdk" clang -O2 -fobjc-arc -target "$swift_target" -isysroot "$sdk_path" -c "$m" -o "$o"
+for m in "$here"/ios/StellaRune/*.m "$here"/ios/StellaRune/*.c; do
+  o="$out/$(basename "${m%.*}").o"
+  arc=(); [[ $m == *.m ]] && arc=(-fobjc-arc)
+  xcrun --sdk "$sdk" clang -O2 ${arc[@]+"${arc[@]}"} -target "$swift_target" -isysroot "$sdk_path" -c "$m" -o "$o"
   objc_objs+=("$o")
 done
 xcrun --sdk "$sdk" swiftc -O ${swift_defines[@]+"${swift_defines[@]}"} -target "$swift_target" -sdk "$sdk_path" \

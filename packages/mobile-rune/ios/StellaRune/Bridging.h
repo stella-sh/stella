@@ -2,6 +2,7 @@
 #pragma once
 #import <Foundation/Foundation.h>
 #include "../../engine/include/stella_mobile_engine.h"
+#include "MlDsa65.h"
 
 NS_ASSUME_NONNULL_BEGIN
 

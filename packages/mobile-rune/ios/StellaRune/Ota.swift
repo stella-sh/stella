@@ -9,8 +9,11 @@ import UIKit
 ///     native ABI (a fingerprint of the engine, this shell and the fonts), the baked bundle's
 ///     jsVersion and the channel (`production` / `development`) it reads.
 ///   - `check()` reads `https://dl.stella.sh/mobile-ota/<channel>/ios/<abi>.json`, a manifest signed
-///     with a key this binary trusts (ECDSA P-256), and takes it only when it is for this platform,
-///     channel and ABI, newer than anything taken before, and not a bundle that already failed here.
+///     with a key this binary trusts (ECDSA P-256, and `p256+mldsa65` where the channel has a hybrid
+///     key), and takes it only when it is for this platform, channel and ABI, newer than anything
+///     taken before, and not a bundle that already failed here. Once a valid hybrid signature has
+///     been seen for the channel (`OtaRatchet`), a pointer without one is refused, and an OTA bundle
+///     runs only while the pointer it came with still verifies as hybrid.
 ///     Its files are downloaded, each checked against its SHA-256 and size, into a staging folder
 ///     renamed into place in one step; the next launch runs it.
 ///   - Every launch of an OTA bundle is on trial until its UI is on screen and has stayed up for
@@ -25,7 +28,7 @@ final class Ota {
 
   struct File: Codable, Equatable { let path: String; let sha256: String; let size: Int }
   /// A bundle to run (nil `bundleId`: the baked one).
-  struct Entry: Codable { let bundleId: String?; let jsVersion: Int; let files: [File]; let commit: String? }
+  struct Entry: Codable { let bundleId: String?; let jsVersion: Int; let files: [File]; let commit: String?; var pointer: String? }
   struct Manifest: Decodable {
     let format: Int
     let platform: String
@@ -64,6 +67,18 @@ final class Ota {
     #endif
     return k
   }()
+
+  /// Hybrid keys by channel (scripts/ota.ts `HYBRID_TRUSTED`): `p256+mldsa65` whose P-256 half is the
+  /// `keys` entry `classical` and whose ML-DSA-65 public key is `mldsa65`.
+  private static let hybridKeys: [(id: String, channel: String, classical: String, mldsa65: String)] = {
+    var k: [(String, String, String, String)] = []
+    #if STELLA_DEV
+    k.append(("dev-2026-12-pq", "development", "dev-2026-12", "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"))
+    #endif
+    return k
+  }()
+  private static let hybridAlg = "p256+mldsa65"
+  private static let hybridLabel = "stella-mobile-ota-pointer"
 
   private let fm = FileManager.default
   private let root: URL = {
@@ -130,6 +145,11 @@ final class Ota {
       dirty = true
     }
     if let c = s.current, let id = c.bundleId, s.bad.contains(id) || c.jsVersion <= base.jsVersion {
+      s.current = nil
+      dirty = true
+    }
+    if let c = s.current, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
+      AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) has no hybrid signature that verifies and the \(base.channel) channel is (or may be) hybrid-signed; running the baked bundle")
       s.current = nil
       dirty = true
     }
@@ -291,7 +311,7 @@ final class Ota {
     let minute = Int(Date().timeIntervalSince1970 / 60)
     let url = URL(string: "\(server)/mobile-ota/\(base.channel)/ios/\(base.abi).json?m=\(minute)")!
     guard let data = fetch(url) else { return }
-    guard let manifest = accept(pointer: data, base: base) else { return }
+    guard let (manifest, pointer) = accept(pointer: data, base: base) else { return }
     lock.lock()
     let s = state!
     lock.unlock()
@@ -306,7 +326,7 @@ final class Ota {
     if manifest.bundleId == nil {
       AppLog.shared.write("info", "ota: rollback to the baked bundle from the next launch (manifest \(manifest.jsVersion))")
       update {
-        $0.next = Entry(bundleId: nil, jsVersion: manifest.jsVersion, files: [], commit: manifest.commit)
+        $0.next = Entry(bundleId: nil, jsVersion: manifest.jsVersion, files: [], commit: manifest.commit, pointer: pointer)
         $0.floor = manifest.jsVersion
       }
       return
@@ -315,7 +335,7 @@ final class Ota {
     if manifest.jsVersion <= base.jsVersion { return }
     if stage(manifest, id: id) {
       update {
-        $0.next = Entry(bundleId: id, jsVersion: manifest.jsVersion, files: manifest.files, commit: manifest.commit)
+        $0.next = Entry(bundleId: id, jsVersion: manifest.jsVersion, files: manifest.files, commit: manifest.commit, pointer: pointer)
         $0.floor = manifest.jsVersion
       }
       AppLog.shared.write("info", "ota: bundle \(id.prefix(12)) (jsVersion \(manifest.jsVersion)) is staged for the next launch")
@@ -326,19 +346,36 @@ final class Ota {
     }
   }
 
-  /// The manifest of a pointer `{manifest, signature, keyId}`, if a trusted key signed exactly its text and it is for this binary.
-  private func accept(pointer data: Data, base: Base) -> Manifest? {
+  /// The manifest of a pointer `{manifest, signature, keyId, hybrid?}`, if a trusted key signed exactly
+  /// its text and it is for this binary, with the pointer's text when it carried a hybrid signature.
+  /// Where this build has a hybrid key for the channel, a `hybrid` signature must verify when
+  /// present, and one that does ratchets the channel: from then on a pointer without one is refused.
+  private func accept(pointer data: Data, base: Base) -> (Manifest, String?)? {
     guard let p = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let text = p["manifest"] as? String, let sig64 = p["signature"] as? String, let keyId = p["keyId"] as? String else {
       AppLog.shared.write("warn", "ota: the pointer isn't one")
       return nil
     }
-    guard let key = Self.keys.first(where: { $0.id == keyId && $0.channel == base.channel }),
-          let spki = Data(base64Encoded: key.spki), let pub = try? P256.Signing.PublicKey(derRepresentation: spki),
-          let sigData = Data(base64Encoded: sig64), let sig = try? P256.Signing.ECDSASignature(derRepresentation: sigData),
-          pub.isValidSignature(sig, for: Data(text.utf8)) else {
-      AppLog.shared.write("error", "ota: the manifest's signature doesn't verify with a key this build trusts (\(keyId)); ignoring it")
-      return nil
+    let hybrid = p["hybrid"] as? [String: Any]
+    let hybridKnown = Self.hybridKeys.contains { $0.channel == base.channel }
+    let hybridId = hybrid?["keyId"] as? String ?? ""
+    if hybrid != nil, hybridKnown {
+      guard Self.hybridSigned(p, channel: base.channel) != nil else {
+        AppLog.shared.write("error", "ota: the manifest's hybrid signature doesn't verify with a key this build trusts (\(hybridId)); ignoring it")
+        return nil
+      }
+    } else {
+      if OtaRatchet.state(base.channel) != false {
+        AppLog.shared.write("error", "ota: the pointer has no hybrid signature and the \(base.channel) channel is hybrid-signed; ignoring it")
+        return nil
+      }
+      guard let key = Self.keys.first(where: { $0.id == keyId && $0.channel == base.channel }),
+            let spki = Data(base64Encoded: key.spki), let pub = try? P256.Signing.PublicKey(derRepresentation: spki),
+            let sigData = Data(base64Encoded: sig64), let sig = try? P256.Signing.ECDSASignature(derRepresentation: sigData),
+            pub.isValidSignature(sig, for: Data(text.utf8)) else {
+        AppLog.shared.write("error", "ota: the manifest's signature doesn't verify with a key this build trusts (\(keyId)); ignoring it")
+        return nil
+      }
     }
     guard let m = try? JSONDecoder().decode(Manifest.self, from: Data(text.utf8)) else {
       AppLog.shared.write("error", "ota: the signed manifest can't be read")
@@ -355,8 +392,68 @@ final class Ota {
         return nil
       }
     }
-    return m
+    guard hybrid != nil, hybridKnown else { return (m, nil) }
+    if OtaRatchet.state(base.channel) != true {
+      guard OtaRatchet.engage(base.channel) else {
+        AppLog.shared.write("error", "ota: couldn't record that the \(base.channel) channel is hybrid-signed; ignoring the pointer")
+        return nil
+      }
+      AppLog.shared.write("info", "ota: the \(base.channel) channel is hybrid-signed (\(hybridId)); pointers without a hybrid signature are refused from now on")
+    }
+    return (m, String(decoding: data, as: UTF8.self))
   }
+
+  /// The manifest text of pointer `p` when its `hybrid` signature verifies with this build's hybrid key for `channel`.
+  private static func hybridSigned(_ p: [String: Any], channel: String) -> String? {
+    guard let text = p["manifest"] as? String, let hybrid = p["hybrid"] as? [String: Any], hybrid["alg"] as? String == hybridAlg,
+          let key = hybridKeys.first(where: { $0.id == hybrid["keyId"] as? String && $0.channel == channel }),
+          let classical = keys.first(where: { $0.id == key.classical && $0.channel == channel }),
+          let sig = (hybrid["signature"] as? String).flatMap({ Data(base64Encoded: $0) }),
+          hybridValid(sig, text: text, classicalSpki: classical.spki, mldsa65: key.mldsa65) else { return nil }
+    return text
+  }
+
+  /// Whether `entry` came from a hybrid-signed pointer for this binary, checked again from the pointer
+  /// it keeps: the OTA state is a file a bundle could rewrite, so nothing in it is taken on its word.
+  private static func hybridProven(_ entry: Entry, base: Base) -> Bool {
+    guard let text = entry.pointer.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+            .flatMap({ hybridSigned($0, channel: base.channel) }),
+          let m = try? JSONDecoder().decode(Manifest.self, from: Data(text.utf8)) else { return false }
+    return m.platform == "ios" && m.channel == base.channel && m.abi == base.abi && m.bundleId == entry.bundleId
+      && m.jsVersion == entry.jsVersion && m.files == entry.files
+  }
+
+  /// A `p256+mldsa65` signature (packages/contracts/pq-hybrid.ts) over `text`: both halves sign
+  /// "stella-hybrid-sig-v1" 0 alg 0 label 0 text; P-256 r||s (low S) over SHA-256, then pure
+  /// ML-DSA-65 with an empty context.
+  private static func hybridValid(_ sig: Data, text: String, classicalSpki: String, mldsa65: String) -> Bool {
+    let classicalBytes = 64
+    guard sig.count == classicalBytes + Int(STELLA_MLDSA65_SIGNATURE_BYTES),
+          let spki = Data(base64Encoded: classicalSpki), let pub = try? P256.Signing.PublicKey(derRepresentation: spki),
+          let pqPub = Data(base64Encoded: mldsa65), pqPub.count == Int(STELLA_MLDSA65_PUBLIC_KEY_BYTES) else { return false }
+    var signed = Data("stella-hybrid-sig-v1".utf8)
+    for part in [hybridAlg, hybridLabel, text] {
+      signed.append(0)
+      signed.append(contentsOf: part.utf8)
+    }
+    let rs = Data(sig.prefix(classicalBytes))
+    let pqSig = Data(sig.dropFirst(classicalBytes))
+    guard Array(rs.suffix(32)).lexicographicallyPrecedes(p256HalfOrderPlusOne),
+          let ecdsa = try? P256.Signing.ECDSASignature(rawRepresentation: rs), pub.isValidSignature(ecdsa, for: signed) else { return false }
+    return pqSig.withUnsafeBytes { s in
+      signed.withUnsafeBytes { m in
+        pqPub.withUnsafeBytes { k in
+          StellaMlDsa65Verify(s.bindMemory(to: UInt8.self).baseAddress, s.count, m.bindMemory(to: UInt8.self).baseAddress, m.count, k.bindMemory(to: UInt8.self).baseAddress, k.count) == 1
+        }
+      }
+    }
+  }
+
+  /// floor(n / 2) + 1 for P-256's group order n: a low-S `s` is below it.
+  private static let p256HalfOrderPlusOne: [UInt8] = [
+    0x7F, 0xFF, 0xFF, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xDE, 0x73, 0x7D, 0x56, 0xD3, 0x8B, 0xCF, 0x42, 0x79, 0xDC, 0xE5, 0x61, 0x7E, 0x31, 0x92, 0xA9,
+  ]
 
   /// Downloads a manifest's files into a staging folder, checks each, then moves the folder into place.
   private func stage(_ m: Manifest, id: String) -> Bool {
@@ -497,5 +594,53 @@ final class Ota {
 
   private static func hex<D: Sequence>(_ digest: D) -> String where D.Element == UInt8 {
     digest.map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+/// Which OTA channels are hybrid-signed on this phone: one-way, set by `Ota.accept` after a valid
+/// hybrid signature and never cleared. A Keychain item of its own service, so no JS bundle (whose
+/// file and secure-value bridges reach the app's files and `sh.stella.rune.secure` only), app
+/// update or OTA state reset can undo it; it stays across reinstalls and moves with an encrypted
+/// backup.
+enum OtaRatchet {
+  private static let service = "sh.stella.rune.ota-ratchet"
+  private static let lock = NSLock()
+  private static var known: Set<String> = []
+
+  private static func query(_ channel: String) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: channel]
+  }
+
+  /// true: engaged; false: not; nil: the Keychain can't say now (before the first unlock), which
+  /// `accept` treats as engaged.
+  static func state(_ channel: String) -> Bool? {
+    lock.lock()
+    defer { lock.unlock() }
+    if known.contains(channel) { return true }
+    var q = query(channel)
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    switch SecItemCopyMatching(q as CFDictionary, nil) {
+    case errSecSuccess:
+      known.insert(channel)
+      return true
+    case errSecItemNotFound:
+      return false
+    case let status:
+      AppLog.shared.write("warn", "ota: the hybrid ratchet for \(channel) can't be read (\(status))")
+      return nil
+    }
+  }
+
+  @discardableResult
+  static func engage(_ channel: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    var q = query(channel)
+    q[kSecValueData as String] = Data("p256+mldsa65".utf8)
+    q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+    let status = SecItemAdd(q as CFDictionary, nil)
+    guard status == errSecSuccess || status == errSecDuplicateItem else { return false }
+    known.insert(channel)
+    return true
   }
 }
