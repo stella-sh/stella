@@ -89,7 +89,8 @@ pub async fn pair(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
                 format!("Couldn't reach that computer: {e}")
             }
         })?;
-    let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+    let (mut send, recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+    let mut recv = wire::Reader::new(recv);
     let name = lock(&inner.name).clone();
     wire::write(&mut send, &json!({ "v": 1, "secret": BASE64URL_NOPAD.encode(&code.secret), "name": name, "platform": inner.platform })).await?;
     let _ = send.finish();
@@ -114,7 +115,8 @@ pub async fn preview(inner: &Arc<Inner>, code: &str) -> Result<Value, String> {
         .await
         .map_err(|_| reach())?;
     let ask = async {
-        let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let (mut send, recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let mut recv = wire::Reader::new(recv);
         wire::write(&mut send, &json!({ "v": 1, "mode": "info" })).await?;
         let _ = send.finish();
         wire::read(&mut recv).await?.ok_or_else(|| "The computer closed the connection.".to_owned())
@@ -211,7 +213,8 @@ pub fn retry(inner: &Inner, id: Option<&str>) {
 pub async fn request(inner: &Inner, id: &str, body: Value, timeout: Duration) -> Result<Value, String> {
     let conn = lock(&inner.computers).get(id).and_then(|l| l.conn.clone()).ok_or("offline")?;
     let exchange = async {
-        let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let (mut send, recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let mut recv = wire::Reader::new(recv);
         wire::write(&mut send, &body).await?;
         let _ = send.finish();
         wire::read(&mut recv).await?.ok_or_else(|| "the computer closed the request".to_owned())
@@ -278,7 +281,8 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
         let attempt = async {
             let conn = connect_prefer_direct(&inner, host, computer.relay.as_deref(), &computer.addrs, ALPN, CONNECT_TIMEOUT).await?;
             let hello = async {
-                let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+                let (mut send, recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+                let mut recv = wire::Reader::new(recv);
                 let name = lock(&inner.name).clone();
                 wire::write(&mut send, &json!({ "t": "hello", "v": 1, "name": name, "platform": inner.platform })).await?;
                 let reply = wire::read(&mut recv).await?.ok_or("closed")?;
@@ -361,21 +365,17 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                 let mut paths_stream = conn.paths_stream();
                 let mut heard = (conn.stats().udp_rx.datagrams, Instant::now());
                 let mut last_watch = Instant::now();
-                // One reader for the link's whole life, polled across the watchdog's ticks: a frame
-                // read is never dropped part way (`wire::read` isn't cancel-safe: a tick between a
-                // frame's length and its body would lose the length and misread the body as one).
-                let events = async {
-                    while let Ok(Some(mut frame)) = wire::read(&mut recv).await {
-                        if frame.get("t").and_then(|t| t.as_str()) == Some("event") && current(&inner, &id, generation) {
-                            let body = frame.as_object_mut().and_then(|o| o.remove("body")).unwrap_or(Value::Null);
-                            (inner.emit)(json!({ "kind": "event", "from": id, "body": body }));
-                        }
-                    }
-                };
-                tokio::pin!(events);
                 let ended = loop {
                     tokio::select! {
-                        () = &mut events => break conn.close_reason(),
+                        frame = recv.next() => match frame {
+                            Ok(Some(mut frame)) => {
+                                if frame.get("t").and_then(|t| t.as_str()) == Some("event") && current(&inner, &id, generation) {
+                                    let body = frame.as_object_mut().and_then(|o| o.remove("body")).unwrap_or(Value::Null);
+                                    (inner.emit)(json!({ "kind": "event", "from": id, "body": body }));
+                                }
+                            }
+                            _ => break conn.close_reason(),
+                        },
                         Some(list) = paths_stream.next() => {
                             let next_path = list.iter().find(|p| p.is_selected()).map(|p| p.is_relay());
                             if next_path != last_path {

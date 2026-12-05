@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use data_encoding::BASE64URL_NOPAD;
-use iroh::endpoint::{Connection, RecvStream, SendStream};
+use iroh::endpoint::{Connection, SendStream};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
@@ -78,10 +78,11 @@ pub fn offer_is_live(inner: &Inner, code: &str) -> bool {
 
 async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
     let device_id = conn.remote_id().to_string();
-    let Ok(Ok((mut send, mut recv))) = tokio::time::timeout(Duration::from_secs(15), conn.accept_bi()).await else {
+    let Ok(Ok((mut send, recv))) = tokio::time::timeout(Duration::from_secs(15), conn.accept_bi()).await else {
         conn.close(400u32.into(), b"no pairing request");
         return;
     };
+    let mut recv = wire::Reader::new(recv);
     let Ok(Ok(Some(hello))) = tokio::time::timeout(Duration::from_secs(15), wire::read(&mut recv)).await else {
         conn.close(400u32.into(), b"no pairing request");
         return;
@@ -159,10 +160,11 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         conn.close(CLOSE_NOT_PAIRED.into(), b"not paired");
         return;
     }
-    let Ok(Ok((mut send, mut recv))) = tokio::time::timeout(Duration::from_secs(15), conn.accept_bi()).await else {
+    let Ok(Ok((mut send, recv))) = tokio::time::timeout(Duration::from_secs(15), conn.accept_bi()).await else {
         conn.close(400u32.into(), b"no hello");
         return;
     };
+    let mut recv = wire::Reader::new(recv);
     let Ok(Ok(Some(hello))) = tokio::time::timeout(Duration::from_secs(15), wire::read(&mut recv)).await else {
         conn.close(400u32.into(), b"no hello");
         return;
@@ -244,7 +246,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         tokio::select! {
             accepted = conn.accept_bi() => match accepted {
                 Ok((send, recv)) => {
-                    tokio::spawn(answer(inner.clone(), device_id.clone(), stable, send, recv));
+                    tokio::spawn(answer(inner.clone(), device_id.clone(), stable, send, wire::Reader::new(recv)));
                 }
                 Err(_) => break,
             },
@@ -271,7 +273,7 @@ fn still_serving(inner: &Inner, device_id: &str, stable: usize) -> bool {
     store.device(device_id).is_some() && lock(&inner.devices).get(device_id).is_some_and(|l| l.conn.stable_id() == stable)
 }
 
-async fn answer(inner: Arc<Inner>, device_id: String, stable: usize, mut send: SendStream, mut recv: RecvStream) {
+async fn answer(inner: Arc<Inner>, device_id: String, stable: usize, mut send: SendStream, mut recv: wire::Reader) {
     let Ok(Some(body)) = wire::read(&mut recv).await else { return };
     if !still_serving(&inner, &device_id, stable) {
         let _ = wire::write(&mut send, &json!({ "ok": false, "error": "not paired" })).await;

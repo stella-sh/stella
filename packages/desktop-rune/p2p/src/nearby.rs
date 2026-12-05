@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use data_encoding::BASE64URL_NOPAD;
-use iroh::endpoint::{Connection, ConnectionError, PathList, RecvStream, SendStream};
+use iroh::endpoint::{Connection, ConnectionError, PathList, SendStream};
 use iroh::{EndpointAddr, EndpointId, TransportAddr};
 use iroh_mdns_address_lookup::DiscoveryEvent;
 use serde_json::{Value, json};
@@ -154,7 +154,7 @@ async fn until_denied(decisions: &mut mpsc::UnboundedReceiver<bool>) {
     }
 }
 
-pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStream, mut recv: RecvStream, hello: Value) {
+pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStream, mut recv: wire::Reader, hello: Value) {
     let device = conn.remote_id();
     if !inner.discoverable || !inner.local.is_on() {
         return refuse(conn, send, json!({ "ok": false, "error": "off" })).await;
@@ -379,7 +379,8 @@ async fn probe(inner: &Arc<Inner>, addr: EndpointAddr) {
     let id = addr.id;
     let ask = async {
         let conn = inner.endpoint.connect(addr, PAIR_ALPN).await.map_err(|e| e.to_string())?;
-        let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let (mut send, recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let mut recv = wire::Reader::new(recv);
         wire::write(&mut send, &json!({ "v": 1, "mode": "info" })).await?;
         let _ = send.finish();
         let reply = wire::read(&mut recv).await?.ok_or("closed")?;
@@ -433,7 +434,8 @@ pub async fn ask(inner: &Arc<Inner>, id: &str) -> Result<Value, String> {
     };
     let started = async {
         let conn = tokio::time::timeout(Duration::from_secs(10), inner.endpoint.connect(addr.clone(), PAIR_ALPN)).await.map_err(|_| reach())?.map_err(|_| reach())?;
-        let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let (mut send, recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
+        let mut recv = wire::Reader::new(recv);
         let name = lock(&inner.name).clone();
         wire::write(&mut send, &json!({ "v": 1, "mode": "nearby", "name": name, "platform": inner.platform })).await?;
         let reply = match tokio::time::timeout(ALLOW_TTL + Duration::from_secs(10), wire::read(&mut recv)).await {
@@ -492,7 +494,7 @@ async fn answer_digits(
     addr: EndpointAddr,
     conn: Connection,
     mut send: SendStream,
-    mut recv: RecvStream,
+    mut recv: wire::Reader,
     mut codes: mpsc::Receiver<(String, oneshot::Sender<Result<Value, String>>)>,
 ) {
     let id = computer.to_string();

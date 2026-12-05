@@ -30,23 +30,46 @@ pub async fn write(send: &mut SendStream, value: &Value) -> Result<(), String> {
     send.write_all(&buf).await.map_err(|e| e.to_string())
 }
 
-/// The next frame, or `None` when the stream ended cleanly between frames. Not cancel-safe: a read
-/// dropped part way loses what it took off the stream, so a loop that selects on other things keeps
-/// one read (or one reading future) alive across them rather than starting a new one each time.
-pub async fn read(recv: &mut RecvStream) -> Result<Option<Value>, String> {
-    let mut len = [0u8; 4];
-    let first = match recv.read(&mut len).await.map_err(|e| e.to_string())? {
-        None | Some(0) => return Ok(None),
-        Some(n) => n,
-    };
-    if first < 4 {
-        recv.read_exact(&mut len[first..]).await.map_err(|e| e.to_string())?;
+pub struct Reader {
+    recv: RecvStream,
+    head: [u8; 4],
+    filled: usize,
+    body: Option<Vec<u8>>,
+}
+
+impl Reader {
+    pub fn new(recv: RecvStream) -> Self {
+        Self { recv, head: [0; 4], filled: 0, body: None }
     }
-    let len = u32::from_be_bytes(len) as usize;
-    if len > MAX_FRAME {
-        return Err(format!("peer sent a {len}-byte frame; the most is {MAX_FRAME}"));
+
+    pub async fn next(&mut self) -> Result<Option<Value>, String> {
+        loop {
+            let into = match &mut self.body {
+                None => &mut self.head[self.filled..],
+                Some(body) if self.filled == body.len() => {
+                    let body = self.body.take().unwrap_or_default();
+                    self.filled = 0;
+                    return serde_json::from_slice(&body).map(Some).map_err(|e| format!("peer sent a frame that isn't JSON: {e}"));
+                }
+                Some(body) => &mut body[self.filled..],
+            };
+            match self.recv.read(into).await.map_err(|e| e.to_string())? {
+                None | Some(0) if self.body.is_none() && self.filled == 0 => return Ok(None),
+                None | Some(0) => return Err("the stream ended inside a frame".to_owned()),
+                Some(n) => self.filled += n,
+            }
+            if self.body.is_none() && self.filled == self.head.len() {
+                let len = u32::from_be_bytes(self.head) as usize;
+                if len > MAX_FRAME {
+                    return Err(format!("peer sent a {len}-byte frame; the most is {MAX_FRAME}"));
+                }
+                self.body = Some(vec![0u8; len]);
+                self.filled = 0;
+            }
+        }
     }
-    let mut body = vec![0u8; len];
-    recv.read_exact(&mut body).await.map_err(|e| e.to_string())?;
-    serde_json::from_slice(&body).map(Some).map_err(|e| format!("peer sent a frame that isn't JSON: {e}"))
+}
+
+pub async fn read(reader: &mut Reader) -> Result<Option<Value>, String> {
+    reader.next().await
 }
