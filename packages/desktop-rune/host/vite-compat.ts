@@ -6,7 +6,7 @@ import { uiBuildMode } from "./services/ui-mode";
 import { getWorkspaceMap, resolveWorkspaceIn, WORKSPACE_SPECIFIER } from "./services/workspace-packages";
 
 export const UI_SRC = resolve(import.meta.dir, "../ui");
-const REPO_ROOT = resolve(import.meta.dir, "../../..");
+export const REPO_ROOT = resolve(import.meta.dir, "../../..");
 const AT_APP = atAppRoot(REPO_ROOT);
 const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_ROOT, path))};`;
 /**
@@ -18,7 +18,7 @@ const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_RO
 const appFileAtRuntime = (path: string) =>
   `(globalThis.__stellaAppPath ?? ((relative) => ${JSON.stringify(`${REPO_ROOT}/`)} + relative))(${JSON.stringify(fromRoot(REPO_ROOT, path))})`;
 
-const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly string[] }>> = {
+export const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly string[] }>> = {
   "packages/contracts/meet-stella-guide.ts": {},
   "packages/contracts/meet-stella-guide-view.ts": { eager: ["MEET_STELLA_GUIDE_VIEW_PATH"] },
   "packages/contracts/stella-releases.ts": {},
@@ -96,7 +96,7 @@ function viteEnv(): Record<string, unknown> {
   return env;
 }
 
-function envExpression(): string {
+export function envExpression(): string {
   const literal = JSON.stringify(viteEnv());
   const global = process.env.STELLA_RUNE_ENV_GLOBAL;
   return global ? `(globalThis.${global} ?? ${literal})` : `(${literal})`;
