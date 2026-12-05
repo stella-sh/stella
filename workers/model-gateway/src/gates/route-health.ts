@@ -4,18 +4,12 @@ import { postAlert } from "../owner-enforcement.js";
 
 const MINUTE_MS = 60_000;
 
-/** Failures looked at together when deciding that a model is down rather than briefly busy. */
 const WINDOW_MS = 10 * MINUTE_MS;
-/** At least this many requests that found no provider within the window… */
 const ALERT_MIN_FAILURES = 6;
-/** …spread over at least this long (one turn's own retries span under a minute). */
 const ALERT_MIN_SPAN_MS = 3 * MINUTE_MS;
-/** While it stays down, another alert at most this often. */
 const REALERT_INTERVAL_MS = 60 * MINUTE_MS;
-/** No failure for this long after an alert closes the incident with a "no failures since" notice. */
 const RECOVERY_QUIET_MS = 15 * MINUTE_MS;
 const KEEP_MS = 2 * 60 * MINUTE_MS;
-/** A notice whose mail failed is sent again after these waits, then given up (and logged). */
 const DELIVERY_RETRY_MS = [1, 2, 5, 10, 20, 30, 60].map((minutes) => minutes * MINUTE_MS);
 
 const SCHEMA = [
@@ -27,7 +21,6 @@ const SCHEMA = [
     injected INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS failures_at ON failures(at)`,
-  // Added later: why the model failed, and the fallback model that answered instead (null: the user saw an error).
   `ALTER TABLE failures ADD COLUMN reason TEXT`,
   `ALTER TABLE failures ADD COLUMN served_by TEXT`,
   `CREATE TABLE IF NOT EXISTS alert_state (
@@ -46,20 +39,15 @@ const SCHEMA = [
   )`,
 ];
 
-/** Refused (429/5xx), failed (connection or reply broke), or slow (outwaited, or outrun by a fallback model). */
 export type RouteFailureReason = "refused" | "failed" | "slow";
 
 export type RouteUnavailable = {
-  /** The upstream model id, e.g. `deepseek/deepseek-v4.1-flash`. */
   model: string;
   displayName: string;
-  /** The last provider tried, e.g. `openrouter`. */
   provider: string;
   upstreamStatus: number | null;
   reason?: RouteFailureReason;
-  /** The fallback model that answered the user instead; absent when the user got the error notice. */
   servedBy?: string | null;
-  /** Caused by a test account's dev fault switches, not by the provider. */
   injected: boolean;
   at: number;
 };
@@ -68,14 +56,6 @@ type AlertRow = { model: string; first_alerted_at: number; last_alerted_at: numb
 
 const iso = (at: number): string => new Date(at).toISOString();
 
-/**
- * One per managed model (named by its upstream id): counts the requests that no provider
- * could serve after the gateway's retries and fallbacks, and raises an operator alert when
- * that keeps happening for minutes, then a closing notice once failures stop. Served requests
- * never reach it, so it costs nothing while a model is healthy, and it can't tell a model that
- * serves again from one nobody is using: the closing notice says only that failures stopped.
- * Each notice waits in an outbox until its mail is sent, retried with backoff.
- */
 export class ManagedRouteHealth extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -84,7 +64,6 @@ export class ManagedRouteHealth extends DurableObject<Env> {
         try {
           this.ctx.storage.sql.exec(statement);
         } catch (error) {
-          // An added column that is already there.
           if (!/duplicate column/iu.test(error instanceof Error ? error.message : "")) throw error;
         }
       }
@@ -188,7 +167,6 @@ export class ManagedRouteHealth extends DurableObject<Env> {
     await this.flushOutbox(now);
   }
 
-  /** After an alert, no failure for RECOVERY_QUIET_MS closes the incident (or re-arms the check). */
   private async closeIfQuiet(now: number): Promise<void> {
     const sql = this.ctx.storage.sql;
     const state = sql.exec<AlertRow>("SELECT model, first_alerted_at, last_alerted_at FROM alert_state").toArray()[0];
@@ -212,11 +190,9 @@ export class ManagedRouteHealth extends DurableObject<Env> {
 
   private async armAlarm(due: number): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
-    // Keep the earlier alarm; whichever fires re-arms for what is still pending.
     if (current === null || current > due || current < Date.now()) await this.ctx.storage.setAlarm(due);
   }
 
-  /** Queues a notice and tries to send it now; a failed send stays queued for the alarm to retry. */
   private async notify(alert: { kind: string; subject: string; text: string }): Promise<void> {
     const now = Date.now();
     this.ctx.storage.sql.exec(
@@ -274,7 +250,6 @@ export class ManagedRouteHealth extends DurableObject<Env> {
   }
 }
 
-/** Reports a request no provider could serve; never fails or delays the request it came from. */
 export const reportRouteUnavailable = (
   env: Pick<Env, "MANAGED_ROUTE_HEALTH">,
   waitUntil: (work: Promise<unknown>) => void,

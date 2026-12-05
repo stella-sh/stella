@@ -181,7 +181,6 @@ const SCHEMA = [
     ON smart_conversations(last_seen)`,
 ];
 
-/** How long a conversation stays on the plan's model after its last request. */
 const SMART_CONVERSATION_TTL_MS = 24 * HOUR_MS;
 const SMART_CONVERSATIONS_MAX = 2_000;
 
@@ -255,10 +254,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     );
   }
 
-  /**
-   * Dev only (STELLA_TEST_ACCOUNTS): this owner's `x-stella-test-upstreams` switches, applied to
-   * its managed requests that carry none of their own until they lapse. An empty value clears them.
-   */
   async setTestUpstreams(args: { value: string; ttlMs: number }): Promise<{ expiresAt: number | null }> {
     if (this.env.STELLA_TEST_ACCOUNTS !== "1") throw new Error("Test upstream switches are off on this gateway.");
     const value = typeof args?.value === "string" ? args.value.trim() : "";
@@ -612,7 +607,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return result;
   }
 
-  /** Stops a session capability the owner's device has replaced from taking new requests here. */
   async closeCapability(
     args: GatewayCapabilityCloseRequest & { generation: string },
   ): Promise<GatewayCapabilityCloseResult> {
@@ -648,11 +642,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return this.env.TIER_BUDGET.get(this.env.TIER_BUDGET.idFromName(audience));
   }
 
-  /**
-   * Reserves a request's tier hold under `holdId`. The cancel this owes if
-   * the reserve's answer is lost is recorded before the reserve is sent, and
-   * runs on the gate's alarm if the relay never resolves it.
-   */
   async reserveTierHold(args: {
     audience: string;
     holdId: string;
@@ -691,11 +680,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return result;
   }
 
-  /**
-   * Settles a tier hold at what its request cost, or cancels it (`null`) when
-   * the request never reached a provider. Kept and retried until the tier
-   * gate acknowledges it.
-   */
   async finishTierHold(args: {
     audience: string;
     holdId: string;
@@ -721,7 +705,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     await this.armFollowupAlarm();
   }
 
-  /** Keeps a request's computed settlement until its ledger records it. */
   async queueLedgerSettlement(work: LedgerFollowup): Promise<void> {
     const storable = storableLedgerFollowup(work);
     const now = Date.now();
@@ -888,11 +871,6 @@ export class OwnerRelayGate extends DurableObject<Env> {
     if (active.references === 0) this.managedControllers.delete(key);
   }
 
-  /**
-   * Keeps a conversation on one model so its prompt cache holds. Conversations
-   * seen on the plan's model stay there; near a limit (`lighterUntil` ahead),
-   * conversations not seen yet start on the lighter model.
-   */
   async conversationModel(args: {
     key: string;
     lighterUntil?: number;

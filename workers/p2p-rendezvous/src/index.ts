@@ -1,7 +1,3 @@
-// Short pairing codes' mailbox. A computer opens a slot with its first key-exchange message; one
-// device may claim it with its own; the computer then leaves its sealed pairing code for that
-// device alone. Every blob is opaque here: the code's password never reaches this worker.
-// Slots hold at most a few hundred bytes and are deleted when read, cancelled or five minutes old.
 import { DurableObject } from "cloudflare:workers";
 
 type Env = {

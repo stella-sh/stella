@@ -69,7 +69,6 @@ const withoutTraining = (config: ModelConfig): ModelConfig =>
     ? structuredClone(STELLA_NON_TRAINING_MODEL_CONFIG)
     : config;
 
-/** A route that keeps the request's model selection but runs `config`'s model. */
 export const managedRouteFor = (requestedModel: string, config: ModelConfig): ManagedRoute => {
   const provider = resolveManagedGatewayProvider({
     model: config.model,
@@ -90,10 +89,6 @@ export const managedRouteFor = (requestedModel: string, config: ModelConfig): Ma
   };
 };
 
-/**
- * The plan's lighter model for a stella/default route, or null when the route
- * isn't stella/default or already runs it.
- */
 export const lighterManagedRoute = (
   route: ManagedRoute,
   claims: GatewayCapabilityClaims,

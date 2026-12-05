@@ -48,8 +48,6 @@ const textResponse = (
 
 const notFound = (): Response => textResponse(404, "Not found");
 
-// What a person sees when a link they were sent is gone: expired, revoked or mistyped. Scripts and
-// assets asking for a missing file keep the plain 404.
 const goneLinkHtml = (siteUrl: string | null): string => `<!doctype html>
 <html lang="en">
 <head>
@@ -77,7 +75,6 @@ ${siteUrl ? `  <a href="${escapeHtml(siteUrl)}">Made with Stella</a>\n` : ""}</m
 </body>
 </html>`;
 
-/** A missing page: a readable page for someone opening the link, the plain 404 for anything else. */
 const linkNotFound = (request: Request, env: Env): Response => {
   const dest = request.headers.get("sec-fetch-dest");
   const wantsPage = dest ? dest === "document" : (request.headers.get("accept") ?? "").includes("text/html");
@@ -250,9 +247,7 @@ const serveView = async (
   const title = escapeHtml(payload.title || "Stella View");
   const html = (await template.text())
     .replaceAll(VIEW_SHARE_TITLE_MARKER, () => title)
-        // A private link tells a preview nothing; a public one gets its title, a line from its text and Stella's picture.
     .replace(VIEW_SHARE_META_MARKER, () => (isPrivate ? "" : sharedViewMetaTags(payload, pageUrl, `${url.origin}${VIEW_SHARE_OG_IMAGE_PATH}`)))
-    // A private page tells its own page so (`isPrivateSharedViewPage`): it offers no copy of itself.
     .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(isPrivate ? { ...payload, private: true } : payload)));
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",

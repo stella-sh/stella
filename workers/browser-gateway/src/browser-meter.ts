@@ -29,7 +29,6 @@ type MeterRow = {
   seq: number;
   closed_at: number | null;
   closed_basis: "actual" | "estimated" | null;
-  /** The interval sent under `seq` and not yet acknowledged; a retry resends exactly it. */
   pending_through: number | null;
   pending_basis: "actual" | "estimated" | null;
   pending_final: number | null;
@@ -90,8 +89,6 @@ export class BrowserSessionMeter {
       seq INTEGER NOT NULL DEFAULT 0,
       closed_at INTEGER
     )`);
-    // A hold asked of the owner but not yet tied to a browser session. It is written, with a wakeup, before the hold
-    // is asked for and kept until the session is metered or the owner acknowledges cancelling the hold.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS browser_meter_intent (
       run TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL,
@@ -153,8 +150,6 @@ export class BrowserSessionMeter {
     this.pending = null;
   }
 
-  // Cancels a hold that no session was metered under. The owner refuses any later hold under the same run, so a reply
-  // that was lost or a hold that lands late cannot revive it.
   async releasePending(): Promise<void> {
     const pending = this.pending;
     this.pending = null;
@@ -216,11 +211,6 @@ export class BrowserSessionMeter {
     }
   }
 
-  /**
-   * Reconciles a session that was already absent when close was attempted: uses Cloudflare's
-   * actual session endTime from history when available, or a bounded estimated end time
-   * (`min(now, last_used_at + keepAliveMs)`) instead of stamping late wake time as "actual".
-   */
   async closedAbsent(sessionId: string): Promise<void> {
     this.table();
     const openRows = this.rows().filter(
@@ -258,7 +248,6 @@ export class BrowserSessionMeter {
     }
   }
 
-  /** Settle already-closed rows inline so normal turn closes don't need an extra DO alarm wakeup. */
   async flushClosed(): Promise<void> {
     if (!this.billing) return;
     for (const row of this.rows()) {
@@ -300,8 +289,6 @@ export class BrowserSessionMeter {
       this.sql.exec("DELETE FROM browser_meter_intent");
       return;
     }
-    // Admission runs inside one exclusive request, so an intent that is not this instance's acquisition in progress
-    // was left by a request that a reset or a failed cancel cut short.
     for (const intent of this.intents()) {
       if (intent.run !== this.pending?.run) await this.cancelIntent(intent);
     }
@@ -350,11 +337,6 @@ export class BrowserSessionMeter {
     return this.sql.exec<MeterRow>("SELECT * FROM browser_meter").toArray();
   }
 
-  /**
-   * Bills a row's time through `until` under its current sequence. The interval is stored before it is sent and
-   * resent unchanged until the owner acknowledges it; only then does the row advance to its end. Time past an
-   * interval still owed goes under the next sequence.
-   */
   private async settle(
     row: MeterRow,
     until: number,

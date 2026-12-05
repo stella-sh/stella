@@ -762,7 +762,6 @@ export class BrowserProfileSessionCore {
       });
     } catch (error) {
       if (acquiredNewSessionId && current.browserSessionId === acquiredNewSessionId) {
-        // Ensure a failed post-acquire connect/newContext never leaves a live paid session or stale ID behind.
         await this.closeBrowser(current).catch(() => undefined);
       }
       throw error;
@@ -1312,8 +1311,6 @@ export class BrowserProfileSessionCore {
         const participants = this.store.sessionParticipants(
           state.browserSessionId,
         );
-        // Fence: never disturb or close a browser session that this turn never participated in
-        // (e.g., another turn opened a replacement session after this turn closed its own).
         if (!participants.includes(callerParticipantKey)) {
           response = completed({
             snapshotRevision: state.snapshot?.revision ?? 0,
@@ -1336,8 +1333,6 @@ export class BrowserProfileSessionCore {
             break;
           }
         }
-        // Checkpoint live state before releasing; any storageState/R2 error propagates
-        // without destroying the live browser context.
         state = await this.checkpoint(state);
         const remaining = this.store.removeSessionParticipant(
           state.browserSessionId!,

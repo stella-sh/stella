@@ -33,7 +33,6 @@ export class ModelGatewayControl extends WorkerEntrypoint<Env> {
     ).prepare(ownerId);
   }
 
-  /** Stops a session capability that its device has replaced from taking new requests. */
   async closeSessionCapability(args: GatewayCapabilityCloseRequest): Promise<GatewayCapabilityCloseResult> {
     if (
       typeof args?.jti !== "string" ||
@@ -50,8 +49,6 @@ export class ModelGatewayControl extends WorkerEntrypoint<Env> {
     ) {
       throw new GatewayError(400, "bad_request", "The capability close request is invalid.");
     }
-    // A session capability is accounted either in its own ledger or, when it
-    // carries the owner relay scope, in the owner's relay gate; close it in both.
     const closed = await Promise.all([
       this.env.CAPABILITY_LEDGER.get(this.env.CAPABILITY_LEDGER.idFromName(args.jti)).close(args),
       ...(args.ownerId && args.generation
@@ -69,7 +66,6 @@ export class ModelGatewayControl extends WorkerEntrypoint<Env> {
     };
   }
 
-  /** Dev only: steer a test owner's managed requests (see `x-stella-test-upstreams` in managed-lane). */
   async setTestUpstreams(args: { ownerId: string; value: string; ttlMs: number }): Promise<{ expiresAt: number | null }> {
     if (this.env.STELLA_TEST_ACCOUNTS !== "1") {
       throw new GatewayError(404, "bad_request", "Test upstream switches are off on this gateway.");

@@ -69,7 +69,6 @@ const readSmallBody = async (request: Request): Promise<string | null> => {
   return new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes);
 };
 
-/** double2 a setup stage's seconds or an update outcome's minutes, double3 an install's try (setup_outcome always has its seconds, so the try is always double3). */
 const doublesOf = (item: AnonymousCountItem): number[] => {
   const value = anonymousCountValue(item.event);
   const attempt = anonymousCountAttempt(item.event);
@@ -81,14 +80,6 @@ const LEDGER_INSERT = `INSERT INTO count_events (
   value, attempt, once_key, startup_app_release, startup_engine, startup_termination, startup_phase
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`;
 
-/**
- * Writes the counts to the counts ledger (D1), once per install and event ID,
- * and once per install for a count an install sends only once, whatever ID it
- * came under. Resolves with the IDs this call added (not ones already there):
- * only those go on to Analytics Engine, so a resend never writes a row twice.
- * Throws when the ledger can't be written: the app then keeps them and sends
- * them again.
- */
 const toLedger = async (
   db: D1Database,
   install: string,
@@ -176,7 +167,6 @@ export const handleCounts = async (
     return rateLimited();
 
   const now = Date.now();
-  // Too old: never taken. Dated ahead of this clock: taken once that time comes (the app sends it again).
   const rejected = [...parsed.rejected];
   const deferred: string[] = [];
   const fresh: AnonymousCountItem[] = [];
@@ -186,8 +176,6 @@ export const handleCounts = async (
     else fresh.push(item);
   }
 
-  // A worker deployed without its ledger (a release that left the binding out)
-  // works as before it: every fresh count goes to Analytics Engine and is taken.
   const ledger = (env as Partial<Pick<CountsEnv, "COUNTS_DB">>).COUNTS_DB;
   let added: Set<string>;
   try {
@@ -220,7 +208,6 @@ export const handleCounts = async (
         batch.environment,
         item.eventId,
         anonymousCountEngineDetail(item.event),
-        // Metrics uses blob8–11. Older launchers leave these blank.
         ...(startup ? [startup.appRelease, startup.engineVersion, startup.termination, startup.phase] : []),
       ],
       doubles: doublesOf(item),

@@ -146,11 +146,6 @@ export interface BrowserBackend {
     beforeAcquire?: () => Promise<void>;
     onSessionAcquired: (sessionId: string, policyDigest: string) => void;
   }): Promise<void>;
-  /**
-   * Reattaches to an existing live remote session (e.g. after a DO restart) without creating a blank context.
-   * Returns "attached" if live context was recovered, "absent" if remote session no longer exists,
-   * or "unavailable" if remote session may still be live but could not be reached.
-   */
   reattach(
     sessionId: string,
     policyDigest?: string,
