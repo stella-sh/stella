@@ -10,8 +10,8 @@ pub const VF_WIN_SAMPLES: usize = 48000;
 #[inline(always)]
 fn gelu_exact(x: f32) -> f32 {
     // Exact tanh approximation matching PyTorch GELU (<1e-4)
-    let c = 0.7978845608028654f32; // sqrt(2/pi)
-    let inner = c * (x + 0.044715 * x * x * x);
+    const SQRT_2_OVER_PI: f32 = 0.7978845608028654;
+    let inner = SQRT_2_OVER_PI * (x + 0.044715 * x * x * x);
     let e = fast_exp(-2.0 * inner.clamp(-20.0, 20.0));
     0.5 * x * (1.0 + (1.0 - e) / (1.0 + e))
 }

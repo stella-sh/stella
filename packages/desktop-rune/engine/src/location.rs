@@ -25,8 +25,8 @@ fn locate() -> Result<Value, String> {
     let path: OwnedObjectPath = manager.call("GetClient", &()).map_err(|e| format!("GeoClue isn't available: {e}"))?;
     let client = Proxy::new(&conn, BUS, path.as_str().to_owned(), "org.freedesktop.GeoClue2.Client").map_err(err)?;
     client.set_property("DesktopId", "stella").map_err(|e| e.to_string())?;
-    // GCLUE_ACCURACY_LEVEL_EXACT.
-    client.set_property("RequestedAccuracyLevel", 8u32).map_err(|e| e.to_string())?;
+    const GCLUE_ACCURACY_LEVEL_EXACT: u32 = 8;
+    client.set_property("RequestedAccuracyLevel", GCLUE_ACCURACY_LEVEL_EXACT).map_err(|e| e.to_string())?;
     let mut updates = client.receive_signal("LocationUpdated").map_err(err)?;
     client.call::<_, _, ()>("Start", &()).map_err(|e| format!("GeoClue refused: {e}"))?;
     let mut at: OwnedObjectPath = client.get_property("Location").map_err(err)?;

@@ -79,10 +79,13 @@ const OPEN_TIME_SCALE: f32 = 0.80;
 const UNIFIED_CLOSE_DUR: f32 = 0.2835;
 const CLOSE_DUR: f32 = 0.2457;
 
-/// Normalized hit time where `Spring::new(dur, 0.20)` crosses `p = 0`:
-/// `wd * t = pi - atan(0.75) = 2.49809`, `t / dur = 2.49809 / (0.6 * TAU) = 0.6626`.
-const CLOSE_HIT_FRAC: f32 = 0.6626;
-const UNIFIED_CLOSE_HIT_T: f32 = CLOSE_HIT_FRAC * UNIFIED_CLOSE_DUR;
+const UNIFIED_CLOSE_SPRING: Spring = Spring::new(UNIFIED_CLOSE_DUR, 0.20);
+
+fn first_arrival(spring: Spring) -> f32 {
+    let damping = 1.0 - spring.bounce;
+    let damped = (1.0 - damping * damping).sqrt();
+    spring.duration * (std::f32::consts::PI - (damped / damping).atan()) / (damped * std::f32::consts::TAU)
+}
 
 const CLOSE_OVERSHOOT_CAP: f32 = 6.0;
 
@@ -93,7 +96,7 @@ fn close_overshoot(extent: f32) -> f32 {
 
 fn unified_close_spring(open: Spring) -> Spring {
     let scale = (open.duration / MORPH_SPRING.duration).clamp(0.4, 2.5);
-    Spring::new((UNIFIED_CLOSE_DUR * scale).max(0.04), 0.20)
+    Spring::new((UNIFIED_CLOSE_SPRING.duration * scale).max(0.04), UNIFIED_CLOSE_SPRING.bounce)
 }
 
 fn impulse(t: f32, duration: f32, bounce: f32) -> f32 {
@@ -1149,7 +1152,7 @@ impl Morph {
             let stretch = (travel.abs() * 0.18).min(28.0) * mid;
             let lead = across * (0.08 * mid);
             let eff = close_overshoot(extent);
-            let jelly = impulse(tau - (UNIFIED_CLOSE_HIT_T - 0.010), 0.21, 0.42) * smoothstep(0.10, 0.0, p);
+            let jelly = impulse(tau - (first_arrival(UNIFIED_CLOSE_SPRING) - 0.010), 0.21, 0.42) * smoothstep(0.10, 0.0, p);
             let (from_along, from_across) = if ax == 0 { (from.rect.w, from.rect.h) } else { (from.rect.h, from.rect.w) };
             let squash = (from_along * 0.13).min(eff * 0.55) * jelly;
             let spread = (from_across * 0.12).min(eff * 0.90) * jelly;
@@ -1566,7 +1569,7 @@ impl Compositor<Win> for Comp {
                                                     if !closing && !reduced && content_bulge(pose.tau) > 1e-3 {
                                                         lensing.insert(node, (pose.shape, content_bulge(pose.tau)));
                                                     }
-                                                    if closing && at > 0.03 && at <= 0.3 && pose.tau < UNIFIED_CLOSE_HIT_T {
+                                                    if closing && at > 0.03 && at <= 0.3 && pose.tau < first_arrival(UNIFIED_CLOSE_SPRING) {
                                                         let g = smoothstep(0.3, 0.12, at);
                                                         let (c, r) = (centre(from), from.rect);
                                                         let (w, h) = (r.w * g, r.h * g);

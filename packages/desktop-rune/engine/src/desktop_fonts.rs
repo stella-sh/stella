@@ -76,10 +76,28 @@ fn pango_family(desc: &str) -> Option<String> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hinting {
+    None,
+    Slight,
+    Medium,
+    Full,
+}
+
+impl Hinting {
+    fn from_fc_hintstyle(style: i32) -> Hinting {
+        match style {
+            ..=0 => Hinting::None,
+            1 => Hinting::Slight,
+            2 => Hinting::Medium,
+            _ => Hinting::Full,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Params {
     antialias: bool,
-    /// 0 none, 1 slight, 2 medium, 3 full.
-    hinting: u8,
+    hinting: Hinting,
     subpixel: bool,
 }
 
@@ -92,9 +110,9 @@ pub fn smoothing(desktop: &Desktop, scale: f64) -> (rune::FontSmoothing, String)
         rune::FontSmoothing::Hinted
     } else if p.subpixel {
         rune::FontSmoothing::WindfoilRgb
-    } else if scale > 1.0 || p.hinting == 0 {
+    } else if scale > 1.0 || p.hinting == Hinting::None {
         rune::FontSmoothing::WindfoilChromium
-    } else if p.hinting == 3 {
+    } else if p.hinting == Hinting::Full {
         rune::FontSmoothing::Hinted
     } else {
         rune::FontSmoothing::HintedGpu
@@ -103,31 +121,31 @@ pub fn smoothing(desktop: &Desktop, scale: f64) -> (rune::FontSmoothing, String)
 }
 
 fn params(desktop: &Desktop) -> Params {
-    let mut p = Params { antialias: true, hinting: 1, subpixel: false };
+    let mut p = Params { antialias: true, hinting: Hinting::Slight, subpixel: false };
     match desktop.antialiasing.as_deref() {
         Some("none") => p.antialias = false,
         Some("rgba") => p.subpixel = !matches!(desktop.rgba_order.as_deref(), Some("none") | None),
         _ => {}
     }
     match desktop.hinting.as_deref() {
-        Some("none") => p.hinting = 0,
-        Some("slight") => p.hinting = 1,
-        Some("medium") => p.hinting = 2,
-        Some("full") => p.hinting = 3,
+        Some("none") => p.hinting = Hinting::None,
+        Some("slight") => p.hinting = Hinting::Slight,
+        Some("medium") => p.hinting = Hinting::Medium,
+        Some("full") => p.hinting = Hinting::Full,
         _ => {}
     }
     if let Some(fc) = fontconfig_match() {
         if let Some(a) = fc.antialias { p.antialias = a; }
         match (fc.hinting, fc.hintstyle) {
-            (Some(false), _) => p.hinting = 0,
-            (_, Some(style)) => p.hinting = style.clamp(0, 3) as u8,
+            (Some(false), _) => p.hinting = Hinting::None,
+            (_, Some(style)) => p.hinting = Hinting::from_fc_hintstyle(style),
             _ => {}
         }
         if let Some(rgba) = fc.rgba { p.subpixel = (1..=4).contains(&rgba); }
     }
     if !p.antialias {
         p.subpixel = false;
-        p.hinting = 3;
+        p.hinting = Hinting::Full;
     }
     p
 }

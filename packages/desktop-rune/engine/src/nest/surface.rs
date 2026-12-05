@@ -117,7 +117,11 @@ pub struct Formats {
 
 /// 32-bit RGB formats GTK and Cairo draw: `wl_shm` codes (ARGB8888 and XRGB8888 are 0 and 1,
 /// the rest their DRM fourcc).
-const SHM_OK: [u32; 6] = [0, 1, 0x34324241 /* AB24 */, 0x34324258 /* XB24 */, 0x30334241 /* AB30 */, 0x30335241 /* AR30 */];
+const fn fourcc(code: &[u8; 4]) -> u32 {
+    u32::from_le_bytes(*code)
+}
+
+const SHM_OK: [u32; 6] = [0, 1, fourcc(b"AB24"), fourcc(b"XB24"), fourcc(b"AB30"), fourcc(b"AR30")];
 
 impl Formats {
     pub fn start(&mut self, g: &super::Real, qh: &wc::QueueHandle<State>) {

@@ -465,8 +465,8 @@ fn process_cpu_ms() -> f64 {
     if unsafe { GetProcessTimes(GetCurrentProcess(), &mut made, &mut ended, &mut kernel, &mut user) }.is_err() {
         return 0.0;
     }
-    // 100 ns units.
-    let ms = |t: FILETIME| (((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64) as f64 / 10_000.0;
+    const FILETIME_TICKS_PER_MS: f64 = 10_000.0;
+    let ms = |t: FILETIME| (((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64) as f64 / FILETIME_TICKS_PER_MS;
     ms(kernel) + ms(user)
 }
 
