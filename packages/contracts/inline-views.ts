@@ -1,3 +1,5 @@
+import { parseRemoteConversationId } from "./p2p.js";
+
 export type ReplySegment =
   | { kind: "markdown"; text: string }
   | {
@@ -105,7 +107,20 @@ const shortHash = (value: string): string => {
 };
 
 const INLINE_VIEW_ROOT = "/stella-inline-views/";
+const NO_CONVERSATION = "-";
+const CONVERSATION_ID_RE = /^[\w.:-]{1,160}$/u;
+const INLINE_PATH_RE = /^\/stella-inline-views\/([\w.:-]{1,160})\/([0-9a-z]{1,8}-\d{1,4})\/[\w-]+\.view\.tsx$/u;
 
-export const inlineViewPath = (messageKey: string, index: number, title: string): string => `${INLINE_VIEW_ROOT}${shortHash(messageKey)}-${index}/${slugOf(title)}.view.tsx`;
+export const inlineViewPath = (conversationId: string | null, messageKey: string, index: number, title: string): string => {
+  const conversation = conversationId && CONVERSATION_ID_RE.test(conversationId) ? conversationId : NO_CONVERSATION;
+  return `${INLINE_VIEW_ROOT}${conversation}/${shortHash(messageKey)}-${index}/${slugOf(title)}.view.tsx`;
+};
+
+/** The synced view-storage id (`<conversation>/<slug>`) for one block of one reply; a computer's chat seen from the phone shares its computer's id. */
+export const inlineViewStorageId = (filePath: string): string | null => {
+  const match = INLINE_PATH_RE.exec(filePath);
+  if (!match || match[1] === NO_CONVERSATION) return null;
+  return `${parseRemoteConversationId(match[1])?.conversationId ?? match[1]}/inline.${match[2]}`;
+};
 
 export const isInlineViewPath = (filePath: string): boolean => filePath.startsWith(INLINE_VIEW_ROOT);

@@ -7,6 +7,7 @@ const SEGMENT_GAP = 8;
 
 type ReplyBodyProps = {
   text: string;
+  conversationId: string | null;
   messageKey: string;
   cacheKey: string;
   hiddenFilePaths?: readonly string[];
@@ -15,7 +16,7 @@ type ReplyBodyProps = {
   driveOwner?: string | null;
 };
 
-export const ReplyBody = memo(function ReplyBody({ text, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner }: ReplyBodyProps) {
+export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner }: ReplyBodyProps) {
   const segments = useMemo(() => splitInlineViews(text), [text]);
   if (segments.length === 1 && segments[0]!.kind === "markdown") {
     return <Markdown text={text} cacheKey={cacheKey} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
@@ -29,7 +30,7 @@ export const ReplyBody = memo(function ReplyBody({ text, messageKey, cacheKey, h
           return <Markdown key={`md:${part}`} text={segment.text} cacheKey={`${cacheKey}:part${part}`} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
         }
         return segment.closed ? (
-          <InlineView key={`view:${segment.index}`} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} />
+          <InlineView key={`view:${segment.index}`} conversationId={conversationId} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} />
         ) : (
           <InlineViewStreaming key={`view:${segment.index}`} source={segment.source} />
         );

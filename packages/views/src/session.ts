@@ -2,6 +2,7 @@ import { compileView, describeError, withPosition, type CompiledView } from "./c
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
 import { GESTURE_MS, INLINE_VIEW_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, inlineViewRefusal } from "./call-policy";
+import { inlineViewModule } from "./shorthand";
 import {
   VIEW_LIMITS,
   VIEW_PROTOCOL,
@@ -483,7 +484,7 @@ export class ViewSession {
     this.loadStartedAt = this.options.now();
     this.source = source;
     this.fileName = fileName;
-    const compiled = compileView(source, fileName);
+    const compiled = compileView(this.options.inline ? inlineViewModule(source) : source, fileName);
     if (!compiled.ok) {
       const { line, column } = compiled.error;
       this.publish({
