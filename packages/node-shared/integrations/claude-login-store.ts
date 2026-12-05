@@ -62,6 +62,24 @@ export const effectiveClaudeConfigDir = (
   env: NodeJS.ProcessEnv = process.env,
 ): string | null => configDir || env.CLAUDE_CONFIG_DIR || null;
 
+/** The account Claude Code recorded beside the login: its email and, on Team and Enterprise, the seat's tier. */
+export const readClaudeOAuthAccount = (dir: string | null): { email?: string; seatTier?: string } => {
+  try {
+    const parsed = JSON.parse(
+      fs.readFileSync(
+        path.join(effectiveClaudeConfigDir(dir) ?? os.homedir(), ".claude.json"),
+        "utf8",
+      ),
+    ) as { oauthAccount?: { emailAddress?: unknown; seatTier?: unknown } };
+    const text = (value: unknown) => typeof value === "string" ? value.trim() || undefined : undefined;
+    const email = text(parsed.oauthAccount?.emailAddress);
+    const seatTier = text(parsed.oauthAccount?.seatTier);
+    return { ...(email ? { email } : {}), ...(seatTier ? { seatTier } : {}) };
+  } catch {
+    return {};
+  }
+};
+
 /** Claude Code's item name: suffixed with the exact config folder string's hash when one is set. */
 export const claudeCredentialsService = (configDir: string | null): string =>
   configDir

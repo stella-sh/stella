@@ -121,6 +121,7 @@ export const EXECUTION_CAPABILITIES = [
   "chatgpt",
   "antigravity",
   "engine-sign-ins",
+  "claude-fable-on-credits",
   "email-page",
   "chat-failover",
   "agent-model-switch",

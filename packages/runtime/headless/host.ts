@@ -1,5 +1,6 @@
 import crypto, { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
+import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount } from "@stella/node-shared/integrations/claude-login-store.js";
 import {
   deviceSignerForIdentity,
   type DeviceIdentity,
@@ -111,7 +112,12 @@ export const createHeadlessHostHandlers = (
         };
       }
       if (request.operation === "claude-config") {
-        return { ok: true as const, configDir: null, signedIn: true };
+        // Repair and headless tasks run on this config too; don't drop its billing policy at the broker.
+        const configDir = effectiveClaudeConfigDir(null);
+        const stored = await readClaudeLogin(configDir).catch(() => null);
+        if (!stored) return { ok: true as const, configDir, signedIn: true };
+        const plan = stored.oauth.subscriptionType;
+        return { ok: true as const, configDir, signedIn: true, ...(typeof plan === "string" ? { plan } : {}), ...readClaudeOAuthAccount(configDir) };
       }
       try {
         const value =

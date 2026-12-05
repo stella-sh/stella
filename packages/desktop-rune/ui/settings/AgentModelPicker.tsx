@@ -944,17 +944,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             models.some((model) => model.id === selectedClaudeCodeModel)) {
             return models;
         }
-        if (fableOnCredits && isClaudeFableModel(selectedClaudeCodeModel)) {
-            const listed = claudeCodeCatalog.models?.find((model) => model.id === selectedClaudeCodeModel);
-            return [
-                ...models,
-                {
-                    id: selectedClaudeCodeModel,
-                    label: listed?.displayName || "Fable",
-                    description: t("settings.compactModelList.fableOnCredits"),
-                },
-            ];
-        }
+        if (fableOnCredits && isClaudeFableModel(selectedClaudeCodeModel)) return models;
         return [
             ...models,
             {
@@ -964,7 +954,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
                 unavailable: true,
             },
         ];
-    }, [claudeCodeCatalog.models, claudeCodeModels, fableOnCredits, selectedClaudeCodeModel, t]);
+    }, [claudeCodeModels, fableOnCredits, selectedClaudeCodeModel, t]);
     const reasoningLevels = reasoningLevelsForModel({
         engine: engineGovernsActiveTab ? committedEngine : "default",
         modelId: current,

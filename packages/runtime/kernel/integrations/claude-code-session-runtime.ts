@@ -75,6 +75,7 @@ import {
   CLAUDE_FABLE_CREDITS_NOTICE,
   CLAUDE_FABLE_CREDITS_STAND_IN,
   claudeFableUsesCredits,
+  isClaudeBestModel,
 } from "@stella/contracts/claude-plan";
 import { isStandInActive, STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
 import { prepareClaudeHostLogin, CLAUDE_HOST_LOGIN_FD, type ClaudeHostLogin } from "./claude-code-host-login.js";
@@ -430,6 +431,7 @@ type ClaudeCodeSession = {
   rejectedRateLimit?: { type?: string; resetsAt?: number };
   modelLimitNotice?: string;
   planOverride?: boolean;
+  pinDefault?: boolean;
   fableOverloadFailures?: number;
   allowEmptyNativeFinal?: boolean;
   consumedSteeringTexts?: string[];
@@ -2931,19 +2933,20 @@ class ClaudeCodeSessionRuntime {
       session.modelOverride = undefined;
       session.planOverride = false;
     }
-    if (session.modelOverride || !claudeFableUsesCredits(login)) return;
-    if (this.requestedModelFamily(loginKey, request) !== "fable") {
-      const alias = parseClaudeCodeModel(request.modelId) ?? "default";
-      if (this.resolvedFamilies.get(JSON.stringify([loginKey, alias])) !== "fable") return;
-    }
-    session.modelOverride = CLAUDE_FABLE_CREDITS_STAND_IN;
+    const creditPlan = claudeFableUsesCredits(login);
+    const alias = parseClaudeCodeModel(request.modelId) ?? "default";
+    // Omitting --model lets a CLI settings.json pick Fable before any init event. Request the
+    // account's recommended model explicitly, as on resume, rather than implicitly inheriting it.
+    session.pinDefault = creditPlan && alias === "default";
+    if (session.modelOverride || !creditPlan) return;
+    const fable = this.requestedModelFamily(loginKey, request) === "fable" ||
+      this.resolvedFamilies.get(JSON.stringify([loginKey, alias])) === "fable";
+    if (!fable && !isClaudeBestModel(alias)) return;
+    session.modelOverride = isClaudeBestModel(alias) && alias.toLowerCase().endsWith("[1m]") ? "opus[1m]" : CLAUDE_FABLE_CREDITS_STAND_IN;
     session.planOverride = true;
-    if (this.fableCreditsNoticed.has(request.sessionKey)) return;
+    if (!fable || this.fableCreditsNoticed.has(request.sessionKey)) return;
     this.fableCreditsNoticed.add(request.sessionKey);
-    console.info("[claude-code] Fable bills usage credits on this Claude login's plan; the turn runs on Opus", {
-      plan: login.plan,
-      ...(login.seatTier ? { seatTier: login.seatTier } : {}),
-    });
+    console.info("[claude-code] Fable bills usage credits on this login; the turn runs on Opus.");
     request.onStatusChange?.({ state: "model-fallback", text: CLAUDE_FABLE_CREDITS_NOTICE });
   }
   applyModelLimitStandIn(session: ClaudeCodeSession, request: ClaudeCodeTurnRequest, loginKey: string) {
@@ -3239,7 +3242,7 @@ class ClaudeCodeSessionRuntime {
     }
     if (modelName) {
       args.push("--model", modelName);
-    } else if (useResume) {
+    } else if (useResume || session.pinDefault) {
       args.push("--model", "default");
     }
     if (useResume) {
@@ -3255,7 +3258,7 @@ class ClaudeCodeSessionRuntime {
     mcpHost: ClaudeCodeToolMcpHost | undefined,
   ) {
     return JSON.stringify([
-      session.modelOverride ?? parseClaudeCodeModel(request.modelId) ?? "",
+      session.modelOverride ?? parseClaudeCodeModel(request.modelId) ?? (session.pinDefault ? "default" : ""),
       request.effortLevel?.trim() ?? "",
       Boolean(request.vanilla),
       mcpHost?.toolCatalogHash ?? "",

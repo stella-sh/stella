@@ -2776,7 +2776,7 @@ const claudeCloudAccountFor = async (
 ): Promise<CloudClaudeAccountRef> => {
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
     name: "engines.claudeCloudAccount",
-    args: {},
+    args: { model: turn.execution?.engine === "anthropic" ? turn.execution.model : undefined },
     ownerGeneration: turn.ownerGeneration,
   })) as unknown as RpcResponse;
   if (!response.ok) {

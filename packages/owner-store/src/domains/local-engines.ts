@@ -8,8 +8,10 @@ import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { CoreDomain, OwnerDbReader } from "../core.js";
 
+
 export type LocalModelOffer = {
   claudeCode: boolean;
+  claudeFableOnCredits?: true;
   chatGpt: boolean;
   providers: Array<{ id: string; method: "api_key" | "oauth"; last4?: string }>;
 };
@@ -35,9 +37,10 @@ const offerOf = (db: OwnerDbReader): { offer: LocalModelOffer; updatedAt: number
   return row ? { offer: JSON.parse(row.offer) as LocalModelOffer, updatedAt: row.updated_at } : { offer: NO_OFFER, updatedAt: 0 };
 };
 
+
 const connectionsOf = (offer: LocalModelOffer, updatedAt: number): EngineConnection[] => [
   ...(offer.claudeCode
-    ? [{ provider: "anthropic" as const, accountId: "local", label: "Claude Code", active: true, places: [{ kind: "device" as const, deviceId: "local", isDefault: true, active: true, updatedAt }], updatedAt }]
+    ? [{ provider: "anthropic" as const, accountId: "local", label: "Claude Code", active: true, ...(offer.claudeFableOnCredits ? { fableUsesCredits: true as const } : {}), places: [{ kind: "device" as const, deviceId: "local", isDefault: true, active: true, updatedAt }], updatedAt }]
     : []),
   ...(offer.chatGpt ? [{ provider: "chatgpt" as const, accountId: "local", label: "ChatGPT", active: true, updatedAt }] : []),
 ];

@@ -31,8 +31,11 @@ import {
 } from "@stella/contracts/claude-usage-limit";
 import {
   CLAUDE_FABLE_CREDITS_NOTICE,
+  CLAUDE_PROFILE_FRESH_MS,
   CLAUDE_FABLE_CREDITS_STAND_IN,
   claudeFableUsesCredits,
+  isClaudeBestModel,
+  isClaudeFableModel,
 } from "@stella/contracts/claude-plan";
 import {
   CLAUDE_CODE_PLAIN_TOOL_NAMES_ENV,
@@ -569,8 +572,6 @@ export const resolveClaudeReasoningArgs = (
   }
 };
 
-export const resolveClaudeModelArgs = (model: string): string[] =>
-  model === "default" ? [] : ["--model", model];
 
 export type CloudClaudeRoleProfile = {
   role: CloudCliTurnRole;
@@ -649,6 +650,7 @@ export const parseCloudClaudeAccountInput = (
     ? {
         key: row.key,
         email: row.email,
+        ...(typeof row.profileAt === "number" && Number.isSafeInteger(row.profileAt) && row.profileAt > 0 ? { profileAt: row.profileAt } : {}),
         ...(planField(row.plan) ? { plan: planField(row.plan)! } : {}),
         ...(planField(row.seatTier) ? { seatTier: planField(row.seatTier)! } : {}),
         ...(row.seeded === true ? { seeded: true as const } : {}),
@@ -749,7 +751,8 @@ export const buildCloudClaudeTakeoverArgs = (options: {
   "stream-json",
   "--replay-user-messages",
   ...(options.includePartialMessages ? ["--include-partial-messages"] : []),
-  ...(options.model === "default" && options.resume ? ["--model", "default"] : resolveClaudeModelArgs(options.model)),
+  // A resumed session otherwise keeps the model it last ran on: a usage-limit stand-in's, or an earlier pick's.
+  "--model", options.model,
   ...resolveClaudeReasoningArgs(options.reasoningEffort),
   "--dangerously-skip-permissions",
   "--strict-mcp-config",
@@ -1905,10 +1908,12 @@ export const runNativeAgentTurn = async (
           key: options.claudeAccount.key,
           turnId: options.turnId,
           post: options.claudeLogin,
+          ...((options.claudeAccount.profileAt ?? 0) + CLAUDE_PROFILE_FRESH_MS <= Date.now() && (isClaudeFableModel(options.execution.model) || isClaudeBestModel(options.execution.model) || options.execution.model === "default")
+            ? { includeProfile: true } : {}),
         })
       : undefined;
   try {
-    return await runNativeAgentTurnSignedIn(options);
+    return await runNativeAgentTurnSignedIn(login?.profile ? { ...options, claudeAccount: { key: options.claudeAccount.key, email: options.claudeAccount.email, ...login.profile } } : options);
   } finally {
     await login?.close();
   }
@@ -2053,13 +2058,17 @@ const runNativeAgentTurnSignedIn = async (options: {
   let defaultFamily = limits.defaultFamily;
   const pickedFamily = () => claudeModelFamilyOf(options.execution.model) ??
     (options.execution.model === "default" ? defaultFamily : undefined);
-  const fableOnCredits =
-    pickedFamily() === "fable" &&
-    claudeFableUsesCredits({
-      plan: (await readCloudClaudePlan(cloudClaudeAccountDirectory(options.claudeAccount))).plan ?? options.claudeAccount.plan,
-      seatTier: options.claudeAccount.seatTier,
-    });
-  const planExecution = fableOnCredits ? { ...options.execution, model: CLAUDE_FABLE_CREDITS_STAND_IN } : options.execution;
+  const best = isClaudeBestModel(options.execution.model);
+  const account = options.claudeAccount;
+  const couldBillFable = pickedFamily() === "fable" || best;
+  const filePlan = couldBillFable ? await readCloudClaudePlan(cloudClaudeAccountDirectory(account)) : {};
+  const profileIsNewer = account.profileAt !== undefined && account.profileAt >= (filePlan.verifiedAt ?? 0);
+  const creditPlan = couldBillFable && claudeFableUsesCredits({
+    plan: profileIsNewer ? account.plan ?? filePlan.plan : filePlan.plan ?? account.plan,
+    seatTier: account.seatTier,
+  });
+  const fableOnCredits = creditPlan && pickedFamily() === "fable";
+  const planExecution = creditPlan ? { ...options.execution, model: best && options.execution.model.toLowerCase().endsWith("[1m]") ? "opus[1m]" : CLAUDE_FABLE_CREDITS_STAND_IN } : options.execution;
   if (fableOnCredits) {
     console.info("[cloud-claude] Fable bills usage credits on this login's plan; the turn runs on Opus.");
     if (await firstFableCreditsNotice(options.threadId)) options.onModelFallback?.(CLAUDE_FABLE_CREDITS_NOTICE);

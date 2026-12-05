@@ -2161,7 +2161,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const store = this.ownerStore();
     const [claudeAccountResp, generalSkills, agentLogResp, resolvedTurnStateResp] =
       await Promise.all([
-        store.internalCall("engines.claudeCloudAccount", {}).catch(() => null),
+        store.internalCall("engines.claudeCloudAccount", { model: input.execution.model }).catch(() => null),
         this.env.AGENT_HOME
           ? new CloudHomeStore(this.env.AGENT_HOME, {
               ownerId: this.ownerId(),

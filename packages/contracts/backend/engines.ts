@@ -32,6 +32,8 @@ export type EngineConnection = {
   plan?: string;
   /** A Claude account's Team or Enterprise seat tier, as Anthropic's profile gives it (contracts/claude-plan.ts). */
   seatTier?: string;
+  /** A linked computer shares the billing rule, not its login profile. */
+  fableUsesCredits?: true;
   name?: string;
   status?: "signed_out" | "reauth_required";
   planUsage?: boolean;

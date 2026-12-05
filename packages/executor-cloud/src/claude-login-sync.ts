@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { chmod, chown, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as Effect from "effect/Effect";
+import { CLAUDE_PROFILE_FRESH_MS } from "@stella/contracts/claude-plan";
 import { CLOUD_CLAUDE_ACCOUNTS_ROOT } from "@stella/contracts/cloud-native-state";
 import { resolveExternalCliPath } from "@stella/node-shared/integrations/external-cli-resolution.js";
 import { prepareCloudClaudeCli } from "./claude-cli.js";
@@ -15,13 +16,14 @@ import {
   parseCloudClaudeLoginAnswer,
   type CloudClaudeLoginAnswer,
   type CloudClaudeLoginRequest,
+  type CloudClaudeTurnProfile,
 } from "./claude-login-protocol.js";
 import { CLOUD_HOST_STATE, CLOUD_TOOL_PROCESS_IDENTITY } from "./cloud-process-isolation.js";
 import { markTurnStep } from "./turn-timing.js";
 
 export type CloudClaudeLoginPost = (route: string, body: unknown) => Promise<Response>;
 
-export type CloudClaudeLoginSync = { close(): Promise<void> };
+export type CloudClaudeLoginSync = { profile?: CloudClaudeTurnProfile; close(): Promise<void> };
 
 const RENEW_ROOT = path.join(CLOUD_HOST_STATE, "claude-renew");
 const CHECK_EVERY_MS = 15_000;
@@ -45,9 +47,10 @@ const ask = async (
   post: CloudClaudeLoginPost,
   turnId: string,
   request: CloudClaudeLoginRequest,
+  includeProfile?: boolean,
 ): Promise<Asked> => {
   try {
-    const response = await post(CLOUD_CLAUDE_LOGIN_BROKER_PATH, { ...request, turnId });
+    const response = await post(CLOUD_CLAUDE_LOGIN_BROKER_PATH, { ...request, turnId, ...(includeProfile ? { includeProfile: true } : {}) });
     const answer = parseCloudClaudeLoginAnswer(await response.json().catch(() => null));
     const final =
       response.ok ||
@@ -354,9 +357,16 @@ export const openCloudClaudeLoginSync = async (options: {
   key: string;
   turnId: string;
   post: CloudClaudeLoginPost;
+  includeProfile?: boolean;
 }): Promise<CloudClaudeLoginSync> => {
   const { key, turnId } = options;
-  const post: Ask = (request) => ask(options.post, turnId, request);
+  let profile: CloudClaudeTurnProfile | undefined;
+  const post: Ask = async (request) => {
+    const wantsProfile = options.includeProfile && request.key === key && (profile?.profileAt ?? 0) + CLAUDE_PROFILE_FRESH_MS <= Date.now();
+    const answer = await ask(options.post, turnId, request, wantsProfile);
+    if (request.key === key && answer.ok && "file" in answer && answer.profile) profile = answer.profile;
+    return answer;
+  };
   const directory = path.join(CLOUD_CLAUDE_ACCOUNTS_ROOT, key);
   await dropRefreshTokens();
   const startedAt = Date.now();
@@ -530,6 +540,7 @@ export const openCloudClaudeLoginSync = async (options: {
     ),
   );
   return {
+    ...(profile ? { profile } : {}),
     close: async () => {
       closed = true;
       watch.interruptUnsafe();

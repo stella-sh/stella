@@ -1,3 +1,8 @@
+
+import type { CloudClaudeAccountRef } from "@stella/contracts/cloud-native-state";
+
+export type CloudClaudeTurnProfile = Pick<CloudClaudeAccountRef, "plan" | "seatTier" | "profileAt">;
+
 export const CLOUD_CLAUDE_LOGIN_BROKER_PATH = "/api/cloud/claude/login";
 
 /**
@@ -18,7 +23,7 @@ export type CloudClaudeLoginRequest =
 export type CloudClaudeLoginRefusal = "missing" | "ended" | "busy" | "lost" | "unavailable";
 
 export type CloudClaudeLoginAnswer =
-  | { ok: true; version: number; file: string; expiresAt: number | null }
+  | { ok: true; version: number; file: string; expiresAt: number | null; profile?: CloudClaudeTurnProfile }
   | { ok: true; version: number; lease: string; credentials: string; expiresAt: number | null }
   | { ok: true; released: true }
   | { ok: false; reason: CloudClaudeLoginRefusal; message: string; retryMs?: number };
@@ -43,7 +48,11 @@ export const parseCloudClaudeLoginAnswer = (value: unknown): CloudClaudeLoginAns
       return { ok: true, version, lease: row.lease, credentials: row.credentials, expiresAt };
     }
     if (typeof row.file !== "string" || row.file.length > MAX_FILE) return null;
-    return { ok: true, version, file: row.file, expiresAt };
+    const p = row.profile && typeof row.profile === "object" ? row.profile as Record<string, unknown> : null;
+    const field = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9_]{1,64}$/u.test(v);
+    const at = finite(p?.profileAt);
+    const profile = p && at ? { profileAt: at, ...(field(p.plan) ? { plan: p.plan } : {}), ...(field(p.seatTier) ? { seatTier: p.seatTier } : {}) } : undefined;
+    return { ok: true, version, file: row.file, expiresAt, ...(profile ? { profile } : {}) };
   }
   if (row.ok !== false) return null;
   const reason = row.reason as CloudClaudeLoginRefusal;

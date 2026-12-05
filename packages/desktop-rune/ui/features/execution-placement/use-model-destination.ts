@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isClaudeFableModel } from "@stella/contracts/claude-plan";
 import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
 import {
   deviceEngineSignIns,
@@ -42,12 +43,14 @@ export type ModelDestination =
       antigravityModels?: readonly string[];
       accountProviders: ReadonlySet<string> | undefined;
       linked?: boolean;
+      fableUsesCredits?: boolean;
     };
 
 export function useOtherComputers(): {
   computers: OtherComputer[];
   labelOf: (deviceId: string) => string;
   signInsOf: (deviceId: string) => readonly DeviceEngine[] | undefined;
+  fableUsesCreditsOn: (deviceId: string) => boolean;
   antigravityModelsOf: (deviceId: string) => readonly string[] | undefined;
 } {
   const t = useT();
@@ -83,6 +86,7 @@ export function useOtherComputers(): {
       labelOf,
       signInsOf: (deviceId: string) =>
         deviceEngineSignIns(find(deviceId)?.availability?.capabilities),
+      fableUsesCreditsOn: (deviceId: string) => find(deviceId)?.availability?.capabilities.includes("claude-fable-on-credits") === true,
       antigravityModelsOf: (deviceId: string) =>
         find(deviceId)?.availability?.antigravityModels,
     };
@@ -98,7 +102,7 @@ export function useModelDestination(): {
   const { isCloudConversationReady } = useCloudConversationSession();
   const { hasConnectedAccount } = useAuthSessionState();
   const { state: uiState } = useUiState();
-  const { computers, labelOf, signInsOf, antigravityModelsOf } = useOtherComputers();
+  const { computers, labelOf, signInsOf, antigravityModelsOf, fableUsesCreditsOn } = useOtherComputers();
   const { brain } = useConversationBrain(
     conversationBrainAvailable() &&
       !isPrivate &&
@@ -124,6 +128,7 @@ export function useModelDestination(): {
         antigravityModels: computer?.antigravity,
         accountProviders: computer ? new Set(computer.providers) : undefined,
         linked: true,
+        fableUsesCredits: computer?.fableUsesCredits || (computer?.signedIn.includes("claude-code") && computer.claudeCode.length > 0 && !computer.claudeCode.some(({ id }) => isClaudeFableModel(id))),
       };
     }
     if (!target) return { kind: "here" };
@@ -153,10 +158,11 @@ export function useModelDestination(): {
       placeStart: label,
       place: label,
       signedIn: signInsOf(target.deviceId),
+      fableUsesCredits: fableUsesCreditsOn(target.deviceId),
       antigravityModels: antigravityModelsOf(target.deviceId),
       accountProviders,
     };
-  }, [antigravityModelsOf, brainLabel, computer, computerLabel, engines, labelOf, providers, signInsOf, t, target]);
+  }, [antigravityModelsOf, fableUsesCreditsOn, brainLabel, computer, computerLabel, engines, labelOf, providers, signInsOf, t, target]);
   return { destination, computers };
 }
 

@@ -14,7 +14,7 @@ import {
 import type { ClaudeLocalLogin, EngineConnection } from "@stella/contracts/backend/engines";
 import { readStoredClaudeLogin, type StoredClaudeLogin } from "@stella/contracts/claude-login";
 import { buildExternalCliChildEnv } from "@stella/node-shared/integrations/external-cli-resolution";
-import { effectiveClaudeConfigDir, readClaudeLogin } from "@stella/node-shared/integrations/claude-login-store";
+import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount as storedAccount } from "@stella/node-shared/integrations/claude-login-store";
 import { isStandInActive } from "@stella/contracts/stand-in";
 import type {
   ClaudeCliInstallProgress,
@@ -65,22 +65,6 @@ const readStoredLogin = async (dir: string | null): Promise<StoredClaudeLogin & 
   if (!stored) return { present: false, alive: false };
   const plan = text(stored.oauth.subscriptionType);
   return { ...readStoredClaudeLogin(JSON.stringify(stored.document)), ...(plan ? { plan } : {}) };
-};
-
-const storedAccount = (dir: string | null): { email?: string; seatTier?: string } => {
-  try {
-    const parsed = JSON.parse(
-      fs.readFileSync(
-        path.join(dir ?? defaultConfigDir() ?? homedir(), ".claude.json"),
-        "utf8",
-      ),
-    ) as { oauthAccount?: { emailAddress?: unknown; seatTier?: unknown } };
-    const email = text(parsed.oauthAccount?.emailAddress);
-    const seatTier = text(parsed.oauthAccount?.seatTier);
-    return { ...(email ? { email } : {}), ...(seatTier ? { seatTier } : {}) };
-  } catch {
-    return {};
-  }
 };
 
 const storedEmail = (dir: string | null): string | undefined => storedAccount(dir).email;

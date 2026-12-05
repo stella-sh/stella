@@ -1,3 +1,4 @@
+import { claudeFableUsesCredits, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 import { deviceEngineOfModel } from "@stella/contracts/execution-context";
 import { getAgentRuntimeEngine, getModelOverride } from "@stella/node-shared/preferences/local-preferences.js";
 import { steadyNow } from "@stella/contracts/server-clock";
@@ -279,7 +280,7 @@ export class StellaRuntimeHost {
   hostExecutionPlacementOffReason: string | null = null;
   placedDispatchByRunId = new Map<string, PlacedDispatch>();
   placements = new ConversationPlacements();
-  claudeCodeLogin: { signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
+  claudeCodeLogin: { fableUsesCredits?: boolean; signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
   planLogins: { providers: string[]; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
   pendingDestinationHandoffs = new Map<string, { canceled: boolean }>();
   hostDatabase: SqliteConnection | null = null;
@@ -973,6 +974,7 @@ export class StellaRuntimeHost {
             "agent-model-switch",
             ...(this.stellaOnOwnPlan({ claudeCode, chatGpt, antigravity: Boolean(antigravity) }) ? (["upkeep"] as const) : []),
             ...(claudeCode ? (["claude-code"] as const) : []),
+            ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),
             ...(chatGpt ? (["chatgpt"] as const) : []),
             ...(antigravity ? (["antigravity"] as const) : []),
           ],
@@ -1624,8 +1626,8 @@ export class StellaRuntimeHost {
       known.pending = (async () => {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "claude-config", cached: true })
-          .catch(() => undefined)) as { ok?: boolean; signedIn?: boolean } | undefined;
-        this.claudeCodeLogin = { signedIn: answer?.ok === true && answer.signedIn === true, at: steadyNow() };
+          .catch(() => undefined)) as ({ ok?: boolean; signedIn?: boolean } & ClaudeLoginPlan) | undefined;
+        this.claudeCodeLogin = { fableUsesCredits: claudeFableUsesCredits(answer), signedIn: answer?.ok === true && answer.signedIn === true, at: steadyNow() };
       })();
       if (known.at === 0) await known.pending;
     }

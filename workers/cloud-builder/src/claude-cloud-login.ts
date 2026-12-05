@@ -99,16 +99,15 @@ finish)
   email=$(printf '%s' "$status" | jq -r '.email // empty' 2>/dev/null)
   plan=$(printf '%s' "$status" | jq -r '.subscriptionType // empty' 2>/dev/null)
   # The seat (Team, Enterprise) isn't in auth status: Claude Code keeps it with the account it read at sign-in.
-  account=$(jq -c '.oauthAccount // empty' "$dir/config/.claude.json" 2>/dev/null)
-  seat=$(printf '%s' "$account" | jq -r '.seatTier // empty' 2>/dev/null)
+  seat=$(jq -r '.oauthAccount.seatTier // empty' "$dir/config/.claude.json" 2>/dev/null)
   if [ -z "$email" ]; then rm -rf -- "$dir"; fail "Claude Code signed in but didn't say which account."; fi
   key=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -c1-64)
   credentials=$(cat -- "$dir/config/.credentials.json" 2>/dev/null)
   rm -rf -- "$dir"
   [ -n "$credentials" ] || fail "Claude Code signed in but left no login."
   json --arg email "$email" --arg plan "$plan" --arg key "$key" --arg credentials "$credentials" \
-    --arg seat "$seat" --arg account "$account" \
-    '{ok:true,email:$email,plan:$plan,key:$key,credentials:$credentials,seatTier:$seat,profiled:($account != "")}'
+    --arg seat "$seat" \
+    '{ok:true,email:$email,plan:$plan,key:$key,credentials:$credentials,seatTier:$seat,profiled:($seat != "" or $plan == "pro" or $plan == "max")}'
   ;;
 cancel)
   dir="$logins/$2"
@@ -304,6 +303,7 @@ export const fetchClaudeCloudProfile = async (
   try {
     const response = await fetch(CLAUDE_PROFILE_URL, {
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", "Cache-Control": "no-cache" },
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return { ok: false, status: response.status };
@@ -311,7 +311,8 @@ export const fetchClaudeCloudProfile = async (
     const organization = body?.organization;
     if (!organization || typeof organization !== "object") return { ok: false, status: response.status };
     const plan = claudePlanOfOrganizationType(organization.organization_type);
-    return { ok: true, profile: { ...(plan ? { plan } : {}), seatTier: seatTierOf(organization.seat_tier) } };
+    if (!plan || ((plan === "team" || plan === "enterprise") && !("seat_tier" in organization))) return { ok: false, status: response.status };
+    return { ok: true, profile: { plan, seatTier: seatTierOf(organization.seat_tier) } };
   } catch {
     return { ok: false, status: null };
   }

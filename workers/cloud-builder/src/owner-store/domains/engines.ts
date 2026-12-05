@@ -6,6 +6,7 @@ import {
   type LegacyCloudExecutionSelection,
 } from "@stella/contracts/agent-engine";
 import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
+import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel } from "@stella/contracts/claude-plan";
 import { CHATGPT_REPLACED_MODELS } from "@stella/contracts/engine-model-catalog";
 import {
   DEFAULT_REASONING_EFFORT,
@@ -829,7 +830,7 @@ const claudeIdentity = (email: string): string => email.trim().toLowerCase();
 
 const ensureClaudeAccount = (
   ctx: OwnerContext,
-  login: { email: string; plan?: string },
+  login: { email: string; plan?: string; reportedByDevice?: true },
 ): string => {
   const identity = claudeIdentity(login.email);
   const existing = ctx.db.one<{ account_id: string }>(
@@ -840,11 +841,13 @@ const ensureClaudeAccount = (
   if (existing) {
     if (login.plan) {
       ctx.db.run(
-        "UPDATE engine_accounts SET plan = ?, updated_at = ? WHERE account_id = ? AND COALESCE(plan, '') <> ?",
+        `UPDATE engine_accounts SET plan = ?, updated_at = ? WHERE account_id = ? AND COALESCE(plan, '') <> ?
+         AND (? = 0 OR NOT EXISTS (SELECT 1 FROM engine_claude_places WHERE account_id = engine_accounts.account_id AND place = 'cloud'))`,
         login.plan,
         now,
         existing.account_id,
         login.plan,
+        login.reportedByDevice ? 1 : 0,
       );
     }
     return existing.account_id;
@@ -912,7 +915,6 @@ const noteClaudeCloudLogins = async (ctx: OwnerContext): Promise<void> => {
 // Anthropic can change a login's seat tier at any time, so the profile is read again once a day.
 
 const CLAUDE_PROFILE_JOB = "engines.claudeCloudProfile";
-const CLAUDE_PROFILE_FRESH_MS = 24 * 3_600_000;
 const CLAUDE_PROFILE_RETRY_MS = 10 * 60_000;
 
 type ProfileRow = {
@@ -949,29 +951,38 @@ const writeClaudeProfile = (ctx: OwnerContext, accountId: string, profile: Claud
   );
 };
 
-const readClaudeCloudProfile = async (ctx: OwnerContext, row: ProfileRow): Promise<void> => {
-  if (!row.email) return;
-  const key = await claudeCloudAccountKey(row.email);
-  const token = await claudeCloudAccessToken(ctx, key);
-  if (!token) return;
+// A job and several turns may need the same account. Join before checking the retry stamp:
+// it may be the in-flight first read, not a failed read. A new sign-in invalidates it.
+const profileReadKey = (id: string) => `claude-profile-read:${id}`;
+const readClaudeCloudProfile = (ctx: OwnerContext, row: ProfileRow): Promise<void> => {
+  const slot = profileReadKey(row.account_id);
+  const memory = ctx.db.memory;
+  const pending = memory?.get(slot) as Promise<void> | undefined;
+  if (pending) return pending;
+  if (!row.email || !profileDue(row, Date.now())) return Promise.resolve();
+  const email = row.email;
   ctx.db.run("UPDATE engine_accounts SET profile_tried_at = ? WHERE account_id = ?", Date.now(), row.account_id);
-  const read = await fetchClaudeCloudProfile(token);
-  console.log(
-    JSON.stringify({
-      level: read.ok ? "info" : "warn",
-      event: "claude_cloud_profile_read",
-      key: key.slice(0, 8),
-      ...(read.ok
-        ? { plan: read.profile.plan ?? null, seatTier: read.profile.seatTier, first: row.profile_at === null }
-        : { status: read.status }),
-    }),
-  );
-  if (read.ok) writeClaudeProfile(ctx, row.account_id, read.profile);
+  const read: Promise<void> = Promise.resolve().then(async () => {
+    const key = await claudeCloudAccountKey(email);
+    const token = await claudeCloudAccessToken(ctx, key);
+    if (!token) return;
+    const result = await fetchClaudeCloudProfile(token);
+    if (result.ok && (!memory || memory.get(slot) === read)) writeClaudeProfile(ctx, row.account_id, result.profile);
+    if (!result.ok) console.warn("[cloud-claude] Profile unavailable", { status: result.status });
+  }).catch(() => {
+    console.warn("[cloud-claude] Profile refresh unavailable");
+  }).finally(() => {
+    if (memory?.get(slot) === read) memory.delete(slot);
+  });
+  memory?.set(slot, read);
+  return read;
 };
 
 const readDueClaudeCloudProfiles = async (ctx: OwnerContext): Promise<void> => {
-  for (const row of cloudProfileRows(ctx.db)) {
-    if (profileDue(row, Date.now())) await readClaudeCloudProfile(ctx, row);
+  for (const candidate of cloudProfileRows(ctx.db)) {
+    // Earlier reads yielded: a concurrent turn may already have checked or removed this login.
+    const row = cloudProfileRows(ctx.db).find((entry) => entry.account_id === candidate.account_id);
+    if (row) await readClaudeCloudProfile(ctx, row);
   }
 };
 
@@ -1161,6 +1172,7 @@ const reportClaudeLogins = (
     seen.add(claudeIdentity(email));
     const accountId = ensureClaudeAccount(ctx, {
       email,
+      reportedByDevice: true,
       ...(text(login.plan, 40) ? { plan: text(login.plan, 40)! } : {}),
     });
     const isDefault = login.isDefault === true ? 1 : 0;
@@ -1248,6 +1260,8 @@ const finishClaudeCloud = async (
     email: finished.email,
     ...(finished.plan ? { plan: finished.plan } : {}),
   });
+  ctx.db.memory?.delete(profileReadKey(accountId));
+  if (!finished.profile) ctx.db.run("UPDATE engine_accounts SET plan = ?, seat_tier = NULL, profile_at = NULL, profile_tried_at = NULL WHERE account_id = ?", finished.plan ?? null, accountId);
   if (finished.profile) writeClaudeProfile(ctx, accountId, finished.profile);
   ctx.db.run(
     `INSERT INTO engine_claude_places (account_id, place, device_name, updated_at) VALUES (?, ?, NULL, ?)
@@ -1304,6 +1318,7 @@ const claudeAccount = (db: OwnerDbReader, accountId: string): AccountRow | null 
   );
 
 const signOutClaudeCloudRow = async (ctx: OwnerContext, row: AccountRow): Promise<void> => {
+  ctx.db.memory?.delete(profileReadKey(row.account_id));
   if (row.email) {
     const credentials = await takeClaudeCloudSignOut(ctx, await claudeCloudAccountKey(row.email));
     if (credentials) {
@@ -1329,21 +1344,25 @@ const signOutClaudeCloud = async (
 
 export const claudeCloudAccount = async (
   ctx: OwnerContext,
+  model?: string,
 ): Promise<CloudClaudeAccountRef | { missing: true; email?: string }> => {
   const accountId = claudeActiveByPlace(ctx.db).get(CLOUD_PLACE);
   const active = accountId ? claudeAccount(ctx.db, accountId) : null;
   if (!active?.email) return { missing: true };
   const profile = cloudProfileRows(ctx.db).find((row) => row.account_id === active.account_id);
-  if (profile?.profile_at === null && profileDue(profile, Date.now())) await readClaudeCloudProfile(ctx, profile);
-  else scheduleClaudeCloudProfiles(ctx);
-  const known = ctx.db.one<{ plan: string | null; seat_tier: string | null }>(
-    "SELECT plan, seat_tier FROM engine_accounts WHERE account_id = ?",
+  // Opus, Sonnet, Haiku and spare prewarming never need the provider profile on the turn's critical path.
+  if (profile && model && (isClaudeFableModel(model) || isClaudeBestModel(model) || model === "default")) {
+    await readClaudeCloudProfile(ctx, profile);
+  } else scheduleClaudeCloudProfiles(ctx);
+  const known = ctx.db.one<{ plan: string | null; seat_tier: string | null; profile_at: number | null }>(
+    "SELECT plan, seat_tier, profile_at FROM engine_accounts WHERE account_id = ?",
     active.account_id,
   );
   return {
     key: await claudeCloudAccountKey(active.email),
     email: active.email,
     ...(known?.plan ? { plan: known.plan } : {}),
+    ...(known?.profile_at ? { profileAt: known.profile_at } : {}),
     ...(known?.seat_tier ? { seatTier: known.seat_tier } : {}),
   };
 };
@@ -2178,6 +2197,25 @@ export const enginesDomain = {
       const renewed = (raw as { action?: unknown }).action === "commit";
       if (renewed || (!answer.ok && answer.reason === "ended")) await noteClaudeCloudLogins(ctx);
       if (renewed && answer.ok) scheduleClaudeCloudProfiles(ctx);
+      // The preclaimed account may have had a spent access token. Its container has now renewed
+      // the login, or picked up another container's renewal. Return the profile with that copy
+      // before an unresolved Team/Enterprise seat can start a Fable turn.
+      const { key, includeProfile } = raw as { key: string; includeProfile?: unknown };
+      if (answer.ok && "file" in answer && (answer.expiresAt ?? 0) > Date.now() + 60_000 &&
+        includeProfile === true) {
+        for (const row of cloudProfileRows(ctx.db)) {
+          if (!row.email || await claudeCloudAccountKey(row.email) !== key) continue;
+          const renewedAt = ctx.db.one<{ renewed_at: number | null }>("SELECT renewed_at FROM engine_claude_cloud_files WHERE key = ?", key)?.renewed_at;
+          // One new token is one new chance after a failed read, not one request per turn.
+          if (renewedAt && renewedAt > (row.profile_tried_at ?? 0)) row.profile_tried_at = null;
+          await readClaudeCloudProfile(ctx, row);
+          const known = ctx.db.one<{ plan: string | null; seat_tier: string | null; profile_at: number | null }>(
+            "SELECT plan, seat_tier, profile_at FROM engine_accounts WHERE account_id = ?", row.account_id,
+          );
+          if (known?.profile_at) return { ...answer, profile: { profileAt: known.profile_at, ...(known.plan ? { plan: known.plan } : {}), ...(known.seat_tier ? { seatTier: known.seat_tier } : {}) } };
+          break;
+        }
+      }
       return answer;
     },
   },
@@ -2185,7 +2223,10 @@ export const enginesDomain = {
     [CLAUDE_PROFILE_JOB]: { run: (ctx) => readDueClaudeCloudProfiles(ctx), maxAttempts: 1 },
   },
   internal: {
-    "engines.claudeCloudAccount": (ctx) => claudeCloudAccount(ctx),
+    "engines.claudeCloudAccount": (ctx, raw) => {
+      const model = (raw as { model?: unknown } | undefined)?.model;
+      return claudeCloudAccount(ctx, typeof model === "string" ? model : undefined);
+    },
     "engines.claudeCloudLoginsDebug": async (ctx, raw) => {
       const args = (raw && typeof raw === "object" ? raw : {}) as {
         action?: unknown;
@@ -2213,7 +2254,7 @@ export const enginesDomain = {
       const plan = field(args.plan);
       const seatTier = field(args.seatTier);
       const accountId = ensureClaudeAccount(ctx, { email, plan: plan ?? "test" });
-      if (seatTier) writeClaudeProfile(ctx, accountId, { ...(plan ? { plan } : {}), seatTier });
+      if (seatTier || plan) writeClaudeProfile(ctx, accountId, { ...(plan ? { plan } : {}), seatTier: seatTier ?? null });
       ctx.db.run(
         `INSERT INTO engine_claude_places (account_id, place, device_name, updated_at) VALUES (?, ?, NULL, ?)
          ON CONFLICT (account_id, place) DO UPDATE SET updated_at = excluded.updated_at`,

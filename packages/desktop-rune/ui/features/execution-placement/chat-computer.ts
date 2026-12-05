@@ -2,6 +2,7 @@ import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import type { EngineSettings } from "@stella/contracts/backend/engines";
 import type { ProviderSettings } from "@stella/contracts/backend/providers";
+import { claudeModelsOffered } from "@stella/contracts/claude-plan";
 import { CHATGPT_ENGINE_MODELS, CLAUDE_ENGINE_MODELS } from "@stella/contracts/engine-model-catalog";
 import type { DeviceEngine } from "@stella/contracts/execution-context";
 import type { P2pConversations } from "@stella/contracts/p2p";
@@ -17,6 +18,7 @@ export type ChatComputerModels = {
   label: string;
   signedIn: DeviceEngine[];
   providers: string[];
+  fableUsesCredits: boolean;
   claudeCode: Array<{ id: string; displayName: string; description?: string }>;
   chatGpt: Array<{ id: string; name: string }>;
   antigravity: string[];
@@ -83,7 +85,9 @@ const load = async (target: ChatComputer): Promise<void> => {
   ]);
   if (computer !== target || target.loads !== run) return;
   const antigravity = lists.find(([provider]) => provider === ANTIGRAVITY)?.[1].map((model) => model.id) ?? [];
+  const fableUsesCredits = engines.connections.some((c) => c.active && c.provider === "anthropic" && c.fableUsesCredits);
   const models: ChatComputerModels = {
+    fableUsesCredits,
     label: target.label,
     signedIn: [
       ...(signedIn.has("anthropic") ? (["claude-code"] as const) : []),
@@ -91,7 +95,7 @@ const load = async (target: ChatComputer): Promise<void> => {
       ...(connected.includes(ANTIGRAVITY) ? (["antigravity"] as const) : []),
     ],
     providers: connected.filter((provider) => provider !== ANTIGRAVITY),
-    claudeCode: claude.map((model) => ({ id: model.id, displayName: model.name, ...(model.description ? { description: model.description } : {}) })),
+    claudeCode: claudeModelsOffered(claude, fableUsesCredits).map((model) => ({ id: model.id, displayName: model.name, ...(model.description ? { description: model.description } : {}) })),
     chatGpt: chatGpt.map((model) => ({ id: model.id, name: model.name })),
     antigravity,
     directModels: lists

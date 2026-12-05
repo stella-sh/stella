@@ -1,5 +1,7 @@
 import { claudeModelFamilyOf } from "./claude-usage-limit.js";
 
+export const CLAUDE_PROFILE_FRESH_MS = 24 * 3_600_000;
+
 /**
  * A Claude login's plan as Claude Code records it: `plan` is its `subscriptionType` (pro, max, team, enterprise;
  * Ultra reports max), and on Team and Enterprise `seatTier` is the seat's tier (`oauthAccount.seatTier` in the config
@@ -47,6 +49,10 @@ const PLAN_OF_ORGANIZATION_TYPE: ReadonlyMap<string, string> = new Map([
 /** The plan for an OAuth profile's `organization.organization_type`, as Claude Code maps it to `subscriptionType`. */
 export const claudePlanOfOrganizationType = (type: unknown): string | undefined =>
   typeof type === "string" ? PLAN_OF_ORGANIZATION_TYPE.get(type) : undefined;
+
+/** Claude Code's best is a configurable alias, not a guarantee of Opus. On credit-billed plans the best
+ * included pick is Opus even before we have seen what the CLI resolves the alias to. */
+export const isClaudeBestModel = (model: string): boolean => /^(?:claude-code\/)?best(?:\[1m\])?$/iu.test(model.trim());
 
 export const CLAUDE_FABLE_CREDITS_STAND_IN = "opus";
 

@@ -14,5 +14,5 @@ export function useClaudeFableUsesCredits(destination: ModelDestination): boolea
     const account = cloud?.connections.find((connection) => connection.provider === "anthropic" && connection.accountId === inUse);
     return claudeFableUsesCredits(account);
   }
-  return false;
+  return destination.fableUsesCredits === true;
 }

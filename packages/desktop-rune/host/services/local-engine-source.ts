@@ -40,10 +40,8 @@ const claudeCodeLogin = async () => {
   return (await accounts?.configForTurn({ cached: true }).catch(() => null)) ?? null;
 };
 
-const claudeCodeSignedIn = async (): Promise<boolean> => (await claudeCodeLogin())?.signedIn === true;
-
 export const localModelOffer = async (root: string): Promise<LocalModelOffer> => {
-  const [claudeCode, snapshot, antigravity] = await Promise.all([claudeCodeSignedIn(), catalog().catch(() => null), antigravityStatus()]);
+  const [claudeLogin, snapshot, antigravity] = await Promise.all([claudeCodeLogin(), catalog().catch(() => null), antigravityStatus()]);
   const withModels = new Set(expandRuntimeModelCatalogModels(snapshot).map((model) => model.provider));
   const methods = new Map<string, "api_key" | "oauth">();
   for (const managed of snapshot?.runtimeManagedProviders ?? []) if (managed.credentialless || managed.authManaged) methods.set(managed.id, "oauth");
@@ -57,7 +55,7 @@ export const localModelOffer = async (root: string): Promise<LocalModelOffer> =>
     })
     .sort((a, b) => a.id.localeCompare(b.id));
   if (antigravity?.signedIn) providers.push({ id: ANTIGRAVITY, method: "oauth" });
-  return { claudeCode, chatGpt: hasUsableChatGptProfile(root), providers };
+  return { claudeCode: claudeLogin?.signedIn === true, ...(claudeFableUsesCredits(claudeLogin) ? { claudeFableOnCredits: true as const } : {}), chatGpt: hasUsableChatGptProfile(root), providers };
 };
 
 const chatGptModels = async (root: string): Promise<EngineModel[]> => {

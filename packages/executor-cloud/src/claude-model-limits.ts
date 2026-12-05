@@ -10,13 +10,16 @@ import type { ClaudeLoginPlan } from "@stella/contracts/claude-plan";
  * The plan of the cloud Claude login in `accountDirectory`, from the credentials Claude Code keeps (and updates) there.
  * The seat tier isn't in that file: the owner's store reads it and passes it with the turn's account.
  */
-export const readCloudClaudePlan = async (accountDirectory: string): Promise<ClaudeLoginPlan> => {
+export const readCloudClaudePlan = async (accountDirectory: string): Promise<ClaudeLoginPlan & { verifiedAt?: number }> => {
   try {
     const parsed = JSON.parse(await readFile(path.join(accountDirectory, ".credentials.json"), "utf8")) as {
-      claudeAiOauth?: { subscriptionType?: unknown };
+      claudeAiOauth?: { subscriptionType?: unknown; subscriptionTypeVerifiedAt?: unknown };
     };
     const plan = parsed.claudeAiOauth?.subscriptionType;
-    return typeof plan === "string" && plan.trim() ? { plan: plan.trim() } : {};
+    const at = parsed.claudeAiOauth?.subscriptionTypeVerifiedAt;
+    return typeof plan === "string" && plan.trim()
+      ? { plan: plan.trim(), ...(typeof at === "number" && Number.isSafeInteger(at) && at > 0 ? { verifiedAt: at } : {}) }
+      : {};
   } catch {
     return {};
   }
@@ -29,8 +32,9 @@ export const firstFableCreditsNotice = async (threadId: string): Promise<boolean
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(file, "", { flag: "wx", mode: 0o600 });
     return true;
-  } catch (error) {
-    return (error as { code?: unknown }).code !== "EEXIST";
+  } catch {
+    // No durable mark, no new notice: retrying on every turn would flood the conversation.
+    return false;
   }
 };
 

@@ -283,11 +283,12 @@ function MiniModelPickerPopoverBody({
     reasoningLevels,
   );
   const fableOnCredits = useClaudeFableUsesCredits(destination);
+  const hiddenFable = useCallback((id: string) => fableOnCredits && id.startsWith("claude-code/") && isClaudeFableModel(id), [fableOnCredits]);
   const isKnownModelId = useMemo(() => {
     const known = createKnownModelIdPredicate(new Set(allModels.map((model) => model.id)));
-    return fableOnCredits ? (id: string) => known(id) && (id === currentId || !(id.startsWith("claude-code/") && isClaudeFableModel(id))) : known;
-  }, [allModels, currentId, fableOnCredits]);
-  const recentRows = useMemo(() => buildRecentModelRows({ currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, isKnownModelId, recentIds]);
+    return (id: string) => known(id) && !hiddenFable(id);
+  }, [allModels, hiddenFable]);
+  const recentRows = useMemo(() => buildRecentModelRows({ currentId: hiddenFable(currentId) ? "" : currentId, recentIds, excludeIds: NO_EXCLUDED_IDS, isKnownModelId, limit: 5 }), [currentId, hiddenFable, isKnownModelId, recentIds]);
 
   const handleReasoningEffortSelect = useCallback(
     (effort: Parameters<typeof buildEngineReasoningPatch>[2]) => {
