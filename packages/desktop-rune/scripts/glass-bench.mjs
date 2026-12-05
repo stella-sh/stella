@@ -1,13 +1,3 @@
-// Desktop Rune glass bench: drives a running test copy (scripts/session.ts start --name <run>)
-// through one scripted session (at rest, scrolling a long chat, the glass popovers, typing, a
-// reply) and records per scenario: frame pacing, the engine's own CPU time, the work asked of the
-// GPU and how each frame drew (the engine's recStart/recStop), CPU and wakeups per process role,
-// and memory. The work asked of the GPU reads the same on every machine; the real GPU's load and
-// power come from a sampler per system (below). On macOS Rune draws with its own Metal backend,
-// which wgpu-hal's work counters don't see: the work asked of the GPU and the texture memory read
-// 0 there (RUNE_GPU_BACKEND=wgpu counts them), and the engine's own GPU time (the driver's
-// accounting, per process) stands in.
-// Usage: RUN=<session name> OUT=<file.json> [ONLY=a,b] [GPU=1] [NO_STREAM=1] bun glass-bench.mjs
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -16,7 +6,6 @@ import path from "node:path";
 const RUN = process.env.RUN ?? "dp-work";
 const OUT = process.env.OUT ?? path.join(os.tmpdir(), `glass-bench-${RUN}.json`);
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
-// Where session.ts keeps its runs (scripts/run-dirs.ts).
 const TEMP = process.platform === "linux" && existsSync("/var/tmp") ? "/var/tmp" : "/tmp";
 const RUNS = process.env.STELLA_RUNE_RUNS_DIR?.trim() || (process.platform === "win32" ? path.join(process.env.ProgramData || "C:\ProgramData", "stella-test-copies", os.userInfo().username) : path.join(TEMP, `srr-${process.getuid?.() ?? "u"}`));
 const RUN_DIR = path.join(RUNS, `sr-${RUN}`);
@@ -34,8 +23,6 @@ const centre = (e) => ({ x: e.rect[0] + e.rect[2] / 2, y: e.rect[1] + e.rect[3] 
 const tapKey = async (key) => { const e = await waitFor((e) => e.key === key); await input([{ type: "tap", ...centre(e) }]); return e; };
 const r2 = (n) => (n == null || !Number.isFinite(n) ? null : Math.round(n * 100) / 100);
 
-// ---------------------------------------------------------------- the app's processes, per system
-// Every process under the engine: { pid, cmd, cpuMs, wakes, pss, anon } (MB; null where a system doesn't say).
 const roleOf = (c) => {
   c = c.replaceAll("\\", "/");
   if (c.includes("runtime/worker/entry") || c.includes("runtime-bytecode")) return "runtime";
@@ -119,7 +106,6 @@ const mac = {
     return under(all, run.pids.engine).map((p) => {
       const u = darwinUsage?.(p.pid);
       if (gpu) p.gpuMs = gpu.get(p.pid) ?? 0;
-      // pss carries phys_footprint here (what the system charges the process), anon stays null.
       return u ? { ...p, cpuMs: u.cpuMs, wakes: u.wakes, idleWakes: u.idleWakes, pss: u.footprint, rss: u.resident } : p;
     });
   },
@@ -136,19 +122,10 @@ const win = {
 };
 const system = process.platform === "linux" ? linux : process.platform === "darwin" ? mac : win;
 const procs = (withMemory = false) => system.list(withMemory).map((p) => ({ ...p, role: roleOf(p.cmd) }));
-const pidRoles = new Map(); // the Windows GPU sampler attributes GPU time by pid
-// Counters per process, so a process that comes or goes during a scenario doesn't move its
-// role's total (a child that exits takes its time with it; one that starts counts from zero).
-// `at` is the middle of the reading (on Windows a reading takes a second or so of its own).
+const pidRoles = new Map();
 const snapshot = () => { const t0 = Date.now(); const out = new Map(); for (const p of procs()) { pidRoles.set(p.pid, p.role); out.set(p.pid, { role: p.role, cpu: p.cpuMs, wakes: p.wakes, idleWakes: p.idleWakes ?? null, gpuMs: p.gpuMs ?? null }); } if (process.platform === "darwin") out.set("windowserver", { role: "windowserver", cpu: 0, wakes: null, idleWakes: null, gpuMs: windowServerGpuMs() }); out.at = (t0 + Date.now()) / 2; return out; };
 const memory = () => { const out = {}; for (const p of procs(true)) { const o = (out[p.role] ??= { pss: 0, anon: null, rss: null }); o.pss += p.pss ?? 0; if (p.anon != null) o.anon = (o.anon ?? 0) + p.anon; if (p.rss != null) o.rss = (o.rss ?? 0) + p.rss; } for (const k in out) { out[k].pss = r2(out[k].pss); out[k].anon = r2(out[k].anon); out[k].rss = r2(out[k].rss); } return out; };
 
-// ---------------------------------------------------------------- the real GPU, sampled 5 times a second (GPU=1)
-// Each system's sampler pushes [time, load %, watts or null, memory MB or null, CPU watts, SoC
-// watts, system watts] (the last three null where a system doesn't say). Linux reads the NVIDIA
-// card. macOS reads macmon (`brew install macmon`; no sudo): GPU active residency, GPU / CPU / whole
-// SoC power (all_power: CPU + GPU + ANE + RAM) and the system's power (sys_power, from the SMC).
-// Windows goes here (the GPU Engine counters and the battery).
 let gpuSamples = [];
 let sampler = null;
 if (process.env.GPU === "1" && process.platform === "linux") {
@@ -166,16 +143,10 @@ if (process.env.GPU === "1" && process.platform === "darwin") {
   });
 }
 const gpuOverSamples = (t0, t1) => {
-  // A sample covers the 200 ms before it lands, so take those that end inside the scenario.
   const s = gpuSamples.filter((x) => x[0] > t0 + 150 && x[0] <= t1 + 50); if (!s.length) return undefined;
   const avg = (i) => { const v = s.map((x) => x[i]).filter((x) => x != null); return v.length ? r2(v.reduce((a, x) => a + x, 0) / v.length) : null; };
   return { util_pct: avg(1), watts: avg(2), ...(s[0].length > 4 ? { cpu_watts: avg(4), soc_watts: avg(5), sys_watts: avg(6) } : {}), n: s.length };
 };
-// Windows: one long-lived PowerShell reads the GPU Engine counters (per process, engine and engine
-// type), RAPL package power (\Energy Meter, mW) and the battery about once a second, and prints a
-// JSON line per sample: { t, g: [[pid, engine, engine type, %]…] (non-zero only), e: { instance: mW },
-// b: [on AC, discharge mW, mWh left] }. Instances are expanded again every sample, so processes that
-// start later are counted too.
 let winSamples = [];
 const WIN_SAMPLER = String.raw`$ErrorActionPreference = 'SilentlyContinue'
 $paths = @('\GPU Engine(*)\Utilization Percentage', '\Energy Meter(*)\Power')
@@ -201,7 +172,6 @@ if (process.env.GPU === "1" && process.platform === "win32") {
     }
   });
 }
-// A sample covers the second before its time stamp: keep those at least mostly inside the scenario.
 const winGpuOver = (t0, t1) => {
   const s = winSamples.filter((x) => Math.min(x.t, t1) - Math.max(x.t - 1000, t0) >= 600);
   if (!s.length) return undefined;
@@ -231,7 +201,6 @@ const vramOfEngine = () => {
   try { const out = spawnSync("nvidia-smi", ["--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"], { encoding: "utf8" }).stdout; const pids = new Set(procs().map((p) => p.pid)); let mb = 0; for (const l of out.split("\n")) { const [pid, m] = l.split(",").map((x) => Number(x)); if (pids.has(pid)) mb += m; } return mb; } catch { return undefined; }
 };
 
-// ---------------------------------------------------------------- recording one scenario
 const results = { at: new Date().toISOString(), run: RUN, engine: run.engine, system: process.platform, load: os.loadavg().map((x) => Math.round(x * 100) / 100).join(" "), scenarios: {} };
 async function scenario(name, during, { gpuLog = false } = {}) {
   if (ONLY && ![...ONLY].some((o) => name === o || name.startsWith(o + ":") || name.startsWith(o + "_"))) return;
@@ -242,7 +211,6 @@ async function scenario(name, during, { gpuLog = false } = {}) {
   let extra;
   try { extra = await during(); } catch (e) { extra = { error: String(e) }; }
   const t1 = Date.now();
-  // Each frame's update and encode time, so a run on an engine without the summary's sums still has them.
   const rec = await req("recStop", { frames: true });
   const list = Array.isArray(rec.frame_list) ? rec.frame_list : []; delete rec.frame_list;
   const phase = (i) => r2(list.reduce((t, f) => t + (f[i] ?? 0), 0));
@@ -250,7 +218,6 @@ async function scenario(name, during, { gpuLog = false } = {}) {
   const stats1 = await get("/stats").catch(() => ({}));
   const secs = (t1 - t0) / 1000;
   const procsOut = {};
-  // CPU per role over the time between the two readings.
   const span = before.at && after.at ? Math.max(0.001, (after.at - before.at) / 1000) : secs;
   const sum = {};
   for (const [pid, a] of after) {
@@ -264,7 +231,6 @@ async function scenario(name, during, { gpuLog = false } = {}) {
       ...(o.idleWakes != null ? { idle_wakes_per_s: r2(o.idleWakes / span) } : {}), ...(o.gpuMs != null ? { gpu_ms: r2(o.gpuMs), gpu_pct: r2(o.gpuMs / 10 / span) } : {}) };
   }
   if (procsOut.windowserver) { delete procsOut.windowserver.cpu_ms; delete procsOut.windowserver.cpu_pct; delete procsOut.windowserver.wakes_per_s; }
-  // The engine's own reading of its CPU time over the recording is exact on every system.
   if (rec.process_cpu_ms != null) { const ms = rec.process_cpu_ms; const span = Math.max(secs, 0.001); procsOut.engine = { ...(procsOut.engine ?? {}), cpu_ms: r2(ms), cpu_pct: r2(ms / 10 / span) }; }
   const log = rec.gpu_log; delete rec.gpu_log;
   const frames = Math.max(1, rec.frames ?? 0);
@@ -284,8 +250,6 @@ const chatScroll = async () => (await find((e) => /^chat-scroll/.test(e.key ?? "
 const PROMPT = "Write a detailed markdown guide (about 700 words) to brewing pour-over coffee: an intro paragraph, a table of 6 grind sizes, three fenced code blocks of pseudo-code timers, bulleted tips and a numbered recipe. Answer directly in the chat, with no tools and no files.";
 
 async function popover(name, key) {
-  // A build without this control (the composer's activity row and the top bar's schedule button belong to the
-  // Liquid Glass dock) has nothing to open: say so rather than record a wait for it as a scenario.
   if (!(await find((e) => e.key === key).catch(() => undefined))) { results.skipped = [...(results.skipped ?? []), name]; console.log(`[${name}] skipped: no ${key} in this build`); return; }
   await scenario(`${name}_open`, async () => { await tapKey(key); await sleep(1200); });
   await scenario(`${name}_rest`, async () => { await sleep(4000); });
@@ -296,15 +260,11 @@ async function popover(name, key) {
 try {
   await sleep(1500);
   const scroll = await chatScroll();
-  // Launch work (entrances, a reply still landing) is over once under 8 frames draw in a second.
   const launchQuiet = Date.now();
   for (let i = 0; i < 40; i++) { await req("recStart", { label: "settle" }); await sleep(1000); const r = await req("recStop"); if ((r.frames ?? 0) < 8) break; }
   results.settled_after_ms = Date.now() - launchQuiet;
-  // 1. At rest: the app as it sits open (the composer's caret blinks when its window has focus).
   await scenario("idle", async () => { await sleep(10000); });
-  // One frame's passes and copies, listed (a caret blink or a forced redraw).
   await scenario("frame_list", async () => { await sleep(2500); }, { gpuLog: true });
-  // 2. Scrolling the long chat under the glass bars.
   if (scroll) {
     await req("scrollTo", { target: scroll, y: "end", spring: 0 });
     await sleep(600);
@@ -314,12 +274,10 @@ try {
       await sleep(800);
     }
   }
-  // 3. The big glass popovers: opening (the morph), at rest, closing.
   await popover("models", "work-models-button");
   await popover("account", "shell-settings-menu-trigger");
   await popover("activity", "composer-activity-row");
   await popover("schedule", "topbar-schedule-button");
-  // 4. Typing in the composer.
   await scenario("typing", async () => {
     const box = await waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""));
     await input([{ type: "tap", ...centre(box) }]);
@@ -328,7 +286,6 @@ try {
   await input([{ type: "key", name: "a", cmd: true }, { type: "key", name: "Backspace" }]);
   await input([{ type: "key", name: "a", ctrl: true }, { type: "key", name: "Backspace" }]);
   await sleep(500);
-  // 5. A streaming reply.
   if (!process.env.NO_STREAM) await scenario("stream", async () => {
     const box = await waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""));
     if (scroll) { await req("scrollTo", { target: scroll, y: "end", spring: 0 }); await sleep(300); }
@@ -337,8 +294,6 @@ try {
     await sleep(200);
     const t0 = Date.now();
     await input([{ type: "key", name: "Enter" }]);
-    // The reply has begun once a new assistant row is on screen (the model can think for a while
-    // first), and ended once React has committed nothing for 4 s after that.
     const rows = async () => (await elements()).filter((e) => /^chat-row:assistant/.test(e.key ?? "")).map((e) => e.key);
     const had = new Set(await rows());
     let began = 0;
@@ -353,14 +308,11 @@ try {
     return { wait_ms: began ? began - t0 : null, stream_ms: began ? Date.now() - began - 4000 : null, commits: grew };
   });
   await sleep(1500);
-  // 6. Memory once everything has been opened.
   if (!ONLY || ONLY.has("memory")) {
     results.memory = { procs: memory(), gpu: await req("gpuMemory"), vram_mb: vramOfEngine() };
     const m = results.memory;
     console.error(`[memory] engine ${m.procs.engine?.pss} MB, host ${m.procs.host?.pss} MB, runtime ${m.procs.runtime?.pss} MB, textures ${r2(m.gpu.texture_mb)} MB, buffers ${r2(m.gpu.buffer_mb)} MB${m.vram_mb != null ? `, VRAM ${m.vram_mb} MB` : ""}`);
   }
-  // A window nobody touches gives back what its frames no longer use (Rune's rest, or its
-  // left-alone trim while a mark keeps turning): the same reading 13 s later.
   if (!ONLY || ONLY.has("memory")) {
     await sleep(13000);
     results.memory_left_alone = { procs: memory(), gpu: await req("gpuMemory"), vram_mb: vramOfEngine() };

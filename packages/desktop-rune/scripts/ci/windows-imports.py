@@ -14,7 +14,6 @@ Usage: python windows-imports.py <stella-engine.exe>...   (standard library only
 import struct
 import sys
 
-# Lower-case names; audited as inbox system DLLs of Windows 10 and 11, x64 and arm64, N editions included.
 INBOX = {
     "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "comctl32.dll", "crypt32.dll",
     "d3d11.dll", "dwmapi.dll", "dwrite.dll", "dxgi.dll", "gdi32.dll", "imm32.dll", "iphlpapi.dll",

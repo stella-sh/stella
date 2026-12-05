@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Screenshots (dark/light, before/after a live TS edit) and one continuous recording of
-# fast scrolling, the sidebar spring, a live TS hot swap, a theme switch and typing.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${OUT:-$HOME/.stella/outputs/stella-rune-poc/media}"
@@ -25,7 +23,6 @@ shot dark-before
 curl -s "$C/set?dark=false" >/dev/null; sleep 1.2; shot light-before
 curl -s "$C/set?dark=true" >/dev/null; sleep 1.2
 
-# One continuous recording of the window region (logical points).
 gpu-screen-recorder -w region -region 1280x820+80+80 -f 60 -k h264 -cursor no -o "$OUT/rune-poc-raw.mp4" >/dev/null 2>&1 &
 REC_PID=$!
 sleep 1.5

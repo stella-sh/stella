@@ -36,7 +36,6 @@ export const readTestAccount = (file = TEST_ACCOUNT_RECORD): TestAccount | null 
 };
 
 const wide = (text: string) => Buffer.from(`${text}\0`, "utf16le");
-/** The NUL-terminated UTF-16 string at `at`. */
 const readWide = (k: { lstrlenW: (p: never) => number }, at: number) => Buffer.from(toArrayBuffer(at as never, 0, k.lstrlenW(at as never) * 2)).toString("utf16le");
 
 const kernel32 = () => dlopen("kernel32.dll", {
@@ -65,10 +64,6 @@ const activeProcesses = (k: ReturnType<typeof kernel32>, job: unknown) => {
   return k.QueryInformationJobObject(job as never, 1, ptr(accounting), accounting.length, null) ? accounting.readUInt32LE(40) : -1;
 };
 
-/**
- * Ends every process in the run's job (Local\<job>) and waits until it is empty. The job lives while its broker
- * holds it; a job that no longer exists ended with its broker (kill on close). Throws on anything else.
- */
 export function endJob(job: string, timeoutMs = 15_000): "ended" | "gone" {
   const k = kernel32();
   const JOB_OBJECT_QUERY = 0x4;
@@ -202,7 +197,6 @@ const openWindowStationTo = (k: ReturnType<typeof kernel32>, a: ReturnType<typeo
 
 export type TokenSids = { user: string; groups: { sid: string; attributes: number }[] };
 
-/** This process's user SID and every group in its token (logon SIDs included), as SID strings. */
 export function tokenSids(): TokenSids {
   const k = kernel32();
   const a = advapi32();
@@ -238,7 +232,6 @@ export function tokenSids(): TokenSids {
   }
 }
 
-/** The SIDs of the user running this (his own, his logon sessions', his account groups) a copy's token must not hold. */
 export const callerSids = (token = tokenSids()) => [
   token.user,
   ...token.groups.map((group) => group.sid).filter((sid) => /^S-1-5-5-/.test(sid) || /^S-1-11-/.test(sid) || (/^S-1-5-21-/.test(sid) && !/-51[3-5]$/.test(sid))),
@@ -246,7 +239,6 @@ export const callerSids = (token = tokenSids()) => [
 
 export type ProbeResult = { token: TokenSids; realHomeListed: boolean; runHomeListed: boolean; openedHarness: boolean; openedDefaultDesktop: boolean };
 
-/** What the account's process can reach, measured from inside it (`probe`). */
 export function probe(realHome: string, runHome: string, harnessPid: number): ProbeResult {
   const k = kernel32();
   const u = user32();
@@ -262,10 +254,6 @@ export function probe(realHome: string, runHome: string, harnessPid: number): Pr
 const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
 const JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION = 0x400;
 
-/**
- * Starts `command` as the account on the run's own desktop inside a fresh job (Local\<job>, killed when this process
- * ends), waits for every process in it to exit, and returns the first process's exit code.
- */
 export function runAsAccount(account: TestAccount, spec: LaunchSpec, job: string, command: string[], { hide = false }: { hide?: boolean } = {}): number {
   const k = kernel32();
   const a = advapi32();
@@ -335,7 +323,6 @@ export function runAsAccount(account: TestAccount, spec: LaunchSpec, job: string
   return code.readUInt32LE(0);
 }
 
-/** Whether `target`'s ACL already has an explicit entry of this kind for the account. */
 const hasEntry = (target: string, account: TestAccount, kind: "rw" | "rx" | "deny") => {
   const r = spawnSync("icacls", [target], { encoding: "utf8" });
   if (r.status !== 0) return false;
@@ -343,11 +330,6 @@ const hasEntry = (target: string, account: TestAccount, kind: "rw" | "rx" | "den
   return lines.some((line) => !line.includes("(I)") && (kind === "deny" ? line.includes("(DENY)") : kind === "rw" ? /\((M|F)\)/.test(line) : /\((RX|M|F)\)/.test(line)));
 };
 
-/**
- * Gives the account access to `targets` by ACL (no administrator: the user owns them). Folders get inheritable
- * entries; one already there is left alone, so a checkout is walked once, not on every start. `deny` closes single
- * files (a checkout's secrets) inside a folder the account may otherwise use. Returns what failed.
- */
 export function grant(account: TestAccount, kind: "rw" | "rx" | "deny", targets: string[]): string[] {
   const failed: string[] = [];
   for (const target of targets) {
@@ -362,7 +344,6 @@ export function grant(account: TestAccount, kind: "rw" | "rx" | "deny", targets:
   return failed;
 }
 
-/** Takes the account's explicit entries off `targets` (and what inherited them). Returns what failed. */
 export function revoke(account: TestAccount, targets: string[]): string[] {
   const failed: string[] = [];
   for (const target of targets) {
@@ -381,7 +362,6 @@ if (import.meta.main) {
   const opt = (name: string) => { const i = head.indexOf(name); return i >= 0 ? head[i + 1] : undefined; };
   const die = (message: string): never => { console.error(`win-jail: ${message}`); process.exit(125); };
   if (head[0] === "probe") {
-    // Run as the account by session.ts at start: what it can reach, written where the harness reads it.
     const [out, realHome, runHome, pid] = ["--out", "--real-home", "--run-home", "--pid"].map(opt);
     if (!out || !realHome || !runHome || !pid) die("usage: win-jail.ts probe --out <file> --real-home <dir> --run-home <dir> --pid <harness pid>");
     try { writeFileSync(out!, JSON.stringify(probe(realHome!, runHome!, Number(pid)))); process.exit(0); } catch (error) { die((error as Error).message); }

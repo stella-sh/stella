@@ -21,7 +21,7 @@ import { launcherRoot } from "../host/services/stella-bun";
 const WIN = process.platform === "win32";
 const MAC = process.platform === "darwin";
 
-export type Proc = { pid: number; ppid: number; /** ms since the epoch; 0 when unknown */ born: number; command: string };
+export type Proc = { pid: number; ppid: number; born: number; command: string };
 
 const WIN_TABLE = [
   "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
@@ -33,7 +33,6 @@ const fileTimeMs = (ticks: number) => (ticks > 0 ? ticks / 10_000 - 11_644_473_6
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Every live process now. Throws when the system will not list them (stop must not guess). */
 export function processTable(): Map<number, Proc> {
   const table = new Map<number, Proc>();
   if (WIN) {
@@ -70,10 +69,8 @@ export function processTable(): Map<number, Proc> {
 
 const norm = (text: string) => (WIN ? text.replaceAll("/", "\\").toLowerCase() : text);
 
-/** Whether `p`'s command line (and, on Windows, executable) names `text`; Windows paths match in any case and slash. */
 export const mentions = (p: Proc, text: string) => norm(p.command).includes(norm(text));
 
-/** Folders only the user's installed Stella runs from (never a test copy: the engine and Bun it borrows live in runtimes/). */
 export const installedStellaPaths = (): string[] => {
   const root = launcherRoot();
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
@@ -85,26 +82,18 @@ export const installedStellaPaths = (): string[] => {
   ].filter((dir): dir is string => !!dir).map((dir) => norm(path.resolve(dir)) + (WIN ? "\\" : "/"));
 };
 
-/** This script and every process above it (the agent's shell, its Stella…): never ours to stop. */
 const ancestry = (table: Map<number, Proc>) => {
   const out = new Set<number>();
   for (let pid = process.pid; pid > 0 && !out.has(pid); pid = table.get(pid)?.ppid ?? 0) out.add(pid);
   return out;
 };
 
-/** Whether `p` must never be signalled by a test copy's stop, whatever its parent links say. */
 export const protectedFrom = (table: Map<number, Proc>) => {
   const mine = ancestry(table);
   const installed = installedStellaPaths();
   return (p: Proc) => p.pid <= 4 || mine.has(p.pid) || installed.some((dir) => norm(p.command).includes(dir));
 };
 
-/**
- * Linux: every process of this user whose environment holds `entry` (`KEY=value`), whoever its parent is now.
- * A test copy marks its environment with a value of its own, and everything it starts inherits it, so this finds
- * what a helper or an agent's shell left running after its parent died (re-parented to init, out of the tree
- * `descendants` walks). Never protected processes. Elsewhere: none (no other process's environment to read).
- */
 export function carrying(entry: string, table: Map<number, Proc>): Proc[] {
   if (WIN || MAC) return [];
   const isProtected = protectedFrom(table);
@@ -118,16 +107,11 @@ export function carrying(entry: string, table: Map<number, Proc>): Proc[] {
   return out;
 }
 
-/** The same process as `p` (same id, same birth), still running in `table`. */
 export const same = (table: Map<number, Proc>, p: Proc) => {
   const now = table.get(p.pid);
   return !!now && p.born > 0 && Math.abs(now.born - p.born) < 1;
 };
 
-/**
- * Every live process started under `root`: children whose parent link points at a process born no later than
- * them, and born no earlier than `root`. Stops at protected processes (and whatever they started).
- */
 export function descendants(root: Proc, table: Map<number, Proc>): Proc[] {
   if (!(root.born > 0)) return [];
   const isProtected = protectedFrom(table);

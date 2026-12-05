@@ -1,7 +1,3 @@
-// Full benchmark of the compiled Rune engine + TS UI host, on the real display.
-// Same metric definitions as the Electron baseline: cold start, RSS/PSS, idle/active CPU,
-// frame intervals, input latency, hot-swap latency.
-//   bun scripts/bench.ts [out.json]
 import { readFileSync, existsSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { $ } from "bun";
 
@@ -67,7 +63,6 @@ const pick = (r: any) => r && { frames: r.frames, fps: r2(r.fps), interval_p50_m
 
 const results: any = { when: new Date().toISOString(), machine: "omarchy: Ryzen (32 threads), RTX 5090, Hyprland 0.56, DP-1 3840x2160@240Hz scale 1.6", window: "1100x760 pt (1760x1216 px)", rune_rev: (await $`git -C ${root}vendor/rune rev-parse --short HEAD`.text()).trim() };
 
-// 1. Cold start (warm OS file cache), 7 launches.
 const starts: number[] = [];
 for (let i = 0; i < 7; i++) {
   const pid = await launch();
@@ -80,7 +75,6 @@ for (let i = 0; i < 7; i++) {
 results.cold_start_ms = { runs: starts.map(r2), median: r2(q(starts, 0.5)), min: r2(Math.min(...starts)), max: r2(Math.max(...starts)), definition: "hyprctl exec issued → first frame with the TS-built UI encoded (engine on_frame_encoded)" };
 console.error("cold start", results.cold_start_ms);
 
-// 2. Steady instance.
 const pid = await launch();
 try {
 await waitFirst();
@@ -90,11 +84,9 @@ results.processes = pids.map((p) => ({ pid: p, name: name(p) }));
 results.memory_after_10s = { per: pids.map((p) => ({ name: name(p), ...mem(p) })), total_rss_mb: r2(pids.reduce((a, p) => a + mem(p).rss_mb, 0)), total_pss_mb: r2(pids.reduce((a, p) => a + mem(p).pss_mb, 0)) };
 console.error("memory", results.memory_after_10s);
 
-// 3. Idle CPU, 30 s, window visible, no input.
 results.idle_cpu_30s = await cpuOver(pids, () => sleep(30_000));
 console.error("idle", results.idle_cpu_30s.total_cpu_pct_of_core);
 
-// 4. Active: scroll glides, continuous scroll, sidebar, theme, resize.
 const active: any = {};
 for (const [label, path] of [["scroll_glides", "scroll?cycles=8&glide=0.6"], ["scroll_continuous_poll_stepped", "wheel?dur=6&speed=5000"], ["sidebar_toggle_x12", "sidebar?n=12"], ["theme_switch_x6", "theme?n=6"], ] as const) {
   const r = await cpuOver(pids, () => get(path));
@@ -102,8 +94,6 @@ for (const [label, path] of [["scroll_glides", "scroll?cycles=8&glide=0.6"], ["s
   console.error(label, active[label]);
   await sleep(500);
 }
-// Real window resize: the compositor resizes the floating window (as a corner drag does),
-// as fast as hyprctl allows (~same request rate as the Electron baseline), for 3 s.
 {
   let calls = 0;
   const r = await cpuOver(pids, async () => {
@@ -124,7 +114,6 @@ for (const [label, path] of [["scroll_glides", "scroll?cycles=8&glide=0.6"], ["s
 }
 results.active = active;
 
-// 5. Input latency with real compositor key events (send_shortcut to this window only).
 let mark = metrics().length;
 await $`${root}scripts/keys.sh ${pid} type thequickbrownfoxjumpsoverthelazydogagain`.quiet();
 await sleep(300);
@@ -146,12 +135,10 @@ results.input_latency = {
 console.error("latency", results.input_latency);
 await sleep(1500);
 
-// 6. Hot swap: 12 live edits of ui/app/Sidebar.tsx.
 const hs = JSON.parse(await $`METRICS=${RUN}/metrics.jsonl bun ${root}scripts/hotswap.ts 12`.text());
 results.hot_swap = { definition: "file write → first frame showing the edited TS UI (Bun.build + import + React commit + bridge + Rune commit)", n: hs.rows.length, p50_ms: hs.write_to_frame_p50, min_ms: hs.min, max_ms: hs.max, rows: hs.rows };
 console.error("hot swap", results.hot_swap.p50_ms);
 
-// 7. Memory after all of that.
 await sleep(3000);
 results.memory_after_bench = { per: pids.map((p) => ({ name: name(p), ...mem(p) })), total_rss_mb: r2(pids.reduce((a, p) => a + mem(p).rss_mb, 0)), total_pss_mb: r2(pids.reduce((a, p) => a + mem(p).pss_mb, 0)) };
 results.ui_host_stats = await get("stats");

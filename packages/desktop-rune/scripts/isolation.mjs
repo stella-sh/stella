@@ -1,7 +1,3 @@
-// Isolation helpers shared by Stella's test-copy harness (session.ts) and the verify-stella skill's scripts
-// (.agents/skills/verify-stella/cli/isolation.mjs re-exports these). Plain JS, so node-run scripts import it too;
-// it ships with the app, so session.ts runs from an installed app's draft, which has no .agents/.
-
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -14,12 +10,6 @@ const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const swayCacheDir = () =>
   path.join(process.env.XDG_CACHE_HOME?.trim() || path.join(os.homedir(), ".cache"), "stella-verify", "sway");
 
-/**
- * A sway for a hidden Rune run's private headless Wayland display (wlroots' headless backend,
- * software rendering): the system's, or one unpacked into the cache by fetch-sway.sh (beside this file).
- * `libDir` is set for the unpacked one, which runs with it on LD_LIBRARY_PATH; `grim` (with
- * `grimLibDir` likewise) takes shots of its screen.
- */
 export const ensureSway = () => {
   const own = process.env.STELLA_VERIFY_SWAY?.trim();
   if (own && existsSync(own)) return { path: own, libDir: null };
@@ -27,7 +17,6 @@ export const ensureSway = () => {
   const result = spawnSync(path.join(scriptsDir, "fetch-sway.sh"), [], { encoding: "utf8", env: { ...process.env, STELLA_VERIFY_SWAY_DIR: swayCacheDir() } });
   const found = result.status === 0 ? result.stdout.trim().split("\n").pop() : "";
   if (!found || !existsSync(found)) return { path: null, libDir: null, output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim().slice(-600) };
-  // grim for shots of its screen: the system's, or the one fetch-sway.sh unpacked.
   const systemGrim = spawnSync("sh", ["-c", "command -v grim"], { encoding: "utf8" }).stdout?.trim();
   const cachedGrim = path.join(swayCacheDir(), "usr/bin/grim");
   const grim = systemGrim || (existsSync(cachedGrim) ? cachedGrim : null);
@@ -52,10 +41,6 @@ const gitCommonDir = (dir) => {
   }
 };
 
-/**
- * The installed Stella whose git data `checkout` shares (it is that checkout or a worktree of it), or null.
- * A test copy there rewrites the installed app's update refs and breaks its Update.
- */
 export const installedAppSharingGit = (checkout) => {
   const ours = gitCommonDir(checkout);
   if (!ours) return null;
@@ -106,7 +91,6 @@ const claudeAccountIdentity = (source) => {
   return null;
 };
 
-/** `fixturePlan`: a synthetic login's plan and seat tier ("pro", "team:team_standard", "max"), as Claude Code records them. */
 export const borrowClaudeLogin = ({ claudeConfigDir, oauthToken, fixturePlan = "" }) => {
   let oauth;
   let source;
@@ -173,7 +157,7 @@ export const borrowClaudeLogin = ({ claudeConfigDir, oauthToken, fixturePlan = "
   try {
     const claude = execFileSync(process.platform === "win32" ? "where" : "which", ["claude"], { encoding: "utf8" }).trim().split(/\r?\n/)[0];
     const env = { ...process.env, CLAUDE_CONFIG_DIR: claudeConfigDir };
-    delete env.ANTHROPIC_BASE_URL; // Check the isolated login locally, never on a shell-configured endpoint.
+    delete env.ANTHROPIC_BASE_URL;
     for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[name];
     const out = execFileSync(claude, ["auth", "status", "--json"], { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"], timeout: 20_000 });
     const parsed = JSON.parse(out);
@@ -198,10 +182,6 @@ export const removeBorrowedClaudeLogin = (claudeConfigDir) => {
   return true;
 };
 
-/**
- * The real home of this OS user, from the password database rather than $HOME (which a test overrides).
- * A keyring daemon or any XDG writer whose folders resolve in here writes the user's real data.
- */
 export const realUserHome = () => {
   try {
     return os.userInfo().homedir || os.homedir();
@@ -211,7 +191,6 @@ export const realUserHome = () => {
 };
 
 const resolveLoose = (p) => {
-  // realpath of the deepest existing ancestor, so a folder not made yet still resolves through symlinks.
   let head = path.resolve(p);
   const tail = [];
   while (!existsSync(head) && path.dirname(head) !== head) {
@@ -229,13 +208,6 @@ const within = (child, parent) => {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
-/**
- * Every per-user folder a desktop program writes to, all under `home`: HOME and the five XDG base
- * folders, plus XDG_RUNTIME_DIR when given (the session bus and daemons' sockets live there). Agent
- * shells on Linux export XDG_DATA_HOME, XDG_CONFIG_HOME and the rest pointing at the real home, so a
- * test that changes only HOME still writes there (a throwaway gnome-keyring once saved its "login"
- * keyring into the real ~/.local/share/keyrings this way). Set them all, or start from `env -i`.
- */
 export const isolatedXdgEnv = (home, runtimeDir) => ({
   HOME: home,
   XDG_DATA_HOME: path.join(home, ".local", "share"),
@@ -245,13 +217,6 @@ export const isolatedXdgEnv = (home, runtimeDir) => ({
   ...(runtimeDir ? { XDG_RUNTIME_DIR: runtimeDir } : {}),
 });
 
-/**
- * Why a keyring daemon (gnome-keyring-daemon, kwalletd) started with `env` would reach the user's real
- * keyring, or null when it is isolated: its data folder (XDG_DATA_HOME, else HOME/.local/share) inside
- * the real home, or the real runtime folder (/run/user/<uid>, where the real daemon's control socket
- * and the real session bus are), or the real session bus. The same rule guards `gnome-keyring-daemon`
- * in Stella's agent shells (packages/runtime/kernel/tools/keyring-guard.ts).
- */
 export const keyringDaemonRefusal = (env = process.env) => {
   if (process.platform !== "linux") return null;
   const real = realUserHome();

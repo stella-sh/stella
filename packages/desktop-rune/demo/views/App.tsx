@@ -1,5 +1,3 @@
-// Opens one Stella View in a window, as the display panel does: STELLA_VIEW_FILE=<path.view.tsx>
-// (default: ../view-samples/trip-budget.view.tsx) and STELLA_VIEW_THEME=light|dark.
 import { join } from "node:path";
 import { I18nProvider } from "../../ui/i18n";
 import { ThemeBackdrop, ThemeScope } from "../../ui/theme";

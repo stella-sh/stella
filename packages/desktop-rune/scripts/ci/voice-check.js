@@ -1,6 +1,3 @@
-// Body for `session.ts eval`: starts the voice media page, connects a loopback RTCPeerConnection
-// pair carrying the default microphone, and reports ICE, received audio, Chromium's audio output,
-// start time and memory.
 const { execSync } = await import("node:child_process");
 const { readFileSync } = await import("node:fs");
 const voice = stella.host.voice;

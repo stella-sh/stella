@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# A private headless Wayland compositor for hidden Rune test copies on Linux: sway on wlroots'
-# headless backend with its software renderer (no GPU, no seat, no screen), and grim for screen
-# shots of it. Uses the system's sway and grim when it has them; otherwise unpacks what is missing
-# (sway with the wlroots it needs, grim) from the pacman mirrors into the cache, without root, and
-# prints sway's path. Unpacked binaries run with LD_LIBRARY_PATH=<dir>/usr/lib.
 set -euo pipefail
 
 dest="${STELLA_VERIFY_SWAY_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/stella-verify/sway}"
@@ -32,11 +27,8 @@ servers+=("https://geo.mirror.pkgbuild.com/\$repo/os/\$arch")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/root"
-# What the cache already has stays.
 [[ -d "$dest/usr" ]] && cp -a "$dest/usr" "$tmp/root/"
 
-# sway, its wlroots, and what of wlroots' own the system may lack (its other libraries are Hyprland's
-# and GTK's too); grim.
 for pkg in "${pkgs[@]}"; do
   info=$(LC_ALL=C pacman -Si "$pkg" 2>/dev/null) || { echo "pacman knows no $pkg package." >&2; exit 1; }
   version=$(awk -F': ' '/^Version/{print $2; exit}' <<<"$info")

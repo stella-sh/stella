@@ -1,18 +1,3 @@
-// Repeatable performance run of Stella on Rune, on a private display through scripts/session.ts (never the
-// user's screen or ~/.stella). Every scenario drives real input (`/control/input`) and times it from the
-// engine's metrics (commit generation → frame) and the host trace (STELLA_RUNE_TRACE=1, host/services/trace.ts).
-//
-//   bun scripts/perf.ts [--name pf] [--email <test account> | --account signed-out] [--n 5] [--only launch,scroll,...] [--out <file.json>] [--keep]
-//                       [--mode production|development]
-//
-// Scenarios: launch (cold launch → first paint → composer mounted → chat rows → composer takes a key),
-// scroll (wheel through the long chat), stream (a real reply streaming while keys are typed), viewers (image,
-// PDF, HTML, markdown: tab tap → item drawn, then tab switches), detach (viewer → own window, live resize),
-// settings (open, search, section switch), idle (CPU and PSS of the whole process tree).
-// Times are ms; "settled" is when the app stopped committing (no commit for 300 ms).
-// The UI runs in production mode (React's production build), as installed Stella does; `--mode development`
-// measures what a dev session runs, which is markedly slower.
-
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -24,7 +9,6 @@ const args = process.argv.slice(2);
 const flag = (name: string, d?: string) => { const i = args.indexOf(name); return i >= 0 ? (args[i + 1] ?? "") : d; };
 const RUN = flag("--name", "pf")!;
 const EMAIL = flag("--email", "agent-rune-chat-mwwqr3b9@test.stella.local")!;
-// `--account signed-out` times the signed-out trial (hosted model through the device's trial capability).
 const ACCOUNT = flag("--account");
 const N = Number(flag("--n", "5"));
 const ONLY = new Set((flag("--only", "launch,scroll,stream,viewers,detach,settings,idle")!).split(","));
@@ -39,7 +23,6 @@ const r1 = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ?
 const pct = (v: number[], p: number) => { if (!v.length) return null; const s = [...v].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.round((s.length - 1) * p / 100))]!; };
 const median = (v: (number | null)[]) => pct(v.filter((x): x is number => x != null), 50);
 
-// ---------------------------------------------------------------- session
 const session = (cmd: string[], env: Record<string, string> = {}) => {
   const r = spawnSync("bun", [path.join(ROOT, "scripts/session.ts"), ...cmd, "--name", RUN], { cwd: ROOT, encoding: "utf8", env: { ...process.env, STELLA_RUNE_TRACE: "1", STELLA_RUNE_UI_MODE: MODE, ...env } });
   if (r.status !== 0) throw new Error(`session ${cmd[0]} failed: ${r.stderr.slice(-800)}`);
@@ -62,7 +45,6 @@ const waitFor = async (pred: (e: El) => boolean, ms = 10_000, window?: string) =
 };
 const centre = (e: El) => ({ x: e.rect[0] + e.rect[2] / 2, y: e.rect[1] + e.rect[3] / 2 });
 
-// ---------------------------------------------------------------- metrics + trace
 type Metric = Record<string, any>;
 let metricsOffset = 0;
 const readMetrics = (): Metric[] => {
@@ -78,10 +60,8 @@ const frameOfGen = (ms: Metric[], gen: number) => commits(ms).find((m) => m.gen 
 type Row = [string, string, number, number, (number | string)?, (number | string)?];
 const traceReset = (watch?: string[]) => get(`/trace?reset=1${watch ? `&watch=${encodeURIComponent(watch.join(","))}` : ""}`);
 const traceRows = async () => ((await get<{ rows: Row[] }>("/trace")).rows ?? []);
-/** First-mount commit generation of a watched pattern. */
 const mountGen = (rows: Row[], name: string) => rows.find((r) => r[0] === "mount" && r[1] === name)?.[4] as number | undefined;
 
-/** Waits until no commit has reached the screen for `quietMs`; returns the last commit's frame time. */
 const settle = async (quietMs = 300, maxMs = 15_000) => {
   const start = Date.now();
   let last = Date.now();
@@ -96,7 +76,6 @@ const settle = async (quietMs = 300, maxMs = 15_000) => {
   return lastFrame ?? commits(newMetrics()).at(-1)?.frame_at;
 };
 
-/** React work in a trace: commits, ops, bytes, long tasks (≥16.7 ms) and task duration percentiles. */
 const traceStats = (rows: Row[], from = 0, to = Infinity) => {
   const inWin = rows.filter((r) => r[2] >= from && r[2] <= to);
   const tasks = inWin.filter((r) => r[0] === "task").map((r) => r[3]);
@@ -114,7 +93,6 @@ const traceStats = (rows: Row[], from = 0, to = Infinity) => {
   };
 };
 
-// ---------------------------------------------------------------- /proc
 const children = (pid: number): number[] => {
   const out: number[] = [];
   try { for (const t of readdirSync(`/proc/${pid}/task`)) out.push(...readFileSync(`/proc/${pid}/task/${t}/children`, "utf8").trim().split(/\s+/).filter(Boolean).map(Number)); } catch {}
@@ -151,12 +129,10 @@ const cpuOver = async (ms: number, during?: () => Promise<unknown>) => {
 };
 const memory = () => { const m = byRole(pss); return { totalPssMB: r1(Object.values(m).reduce((a, b) => a + b, 0)), byRole: Object.fromEntries(Object.entries(m).map(([k, v]) => [k, r1(v)])) }; };
 
-// ---------------------------------------------------------------- scenarios
 const results: Record<string, any> = { at: new Date().toISOString(), run: RUN, mode: MODE, n: N, git: spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim(), load: os.loadavg() };
 
 const start = (fresh: boolean) => {
   if (existsSync(path.join(RUN_DIR, "run.json"))) session(["stop", ...(fresh ? [] : ["--keep-data"])]);
-  // A start rewrites metrics.jsonl: read it from the first line this launch wrote.
   metricsOffset = Infinity;
   const at = Date.now();
   session(["start", ...(ACCOUNT === "signed-out" ? ["--account", "signed-out"] : ["--email", EMAIL]), ...(fresh ? [] : ["--keep-data"])], { W: "1400", H: "940" });
@@ -165,7 +141,6 @@ const start = (fresh: boolean) => {
   metricsOffset = first < 0 ? all.length : first;
 };
 
-/** Taps a composer and types one key repeatedly until the UI answers with an `input` commit; its frame time. */
 const firstKey = async () => {
   const box = await waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 20_000);
   await input([{ type: "tap", ...centre(box) }]);
@@ -232,7 +207,6 @@ async function scroll() {
   results.scroll = { median: summarize(out, ["fps", "p50", "p95", "p99", "max", "janks", "frameCpuP95"]), reactMedian: summarize(out.map((o) => o.react), ["commits", "commitMsP95", "taskMsP95", "longTasks", "reactMsTotal", "hostEvents"]), runs: out };
 }
 
-/** Medians of `keys` (dotted paths such as `fromRelease.ready`) over `rows`. */
 function summarize(rows: any[], keys: string[]) { return Object.fromEntries(keys.map((k) => [k, r1(median(rows.map((r) => k.split(".").reduce((v, part) => v?.[part], r) ?? null)))])); }
 const OPENED = ["pressFrame", "ready", "settled", "fromRelease.ready", "fromRelease.settled"];
 
@@ -250,7 +224,6 @@ async function stream() {
   const t0 = Date.now();
   await input([{ type: "key", name: "Enter" }]);
   await get("/recstart?label=stream");
-  // Type into the composer while the reply streams, as a user drafting the next message does.
   const typing: number[] = [];
   let firstDelta: number | undefined;
   const typer = (async () => {
@@ -260,8 +233,6 @@ async function stream() {
       await sleep(150);
     }
   })();
-  // The stream ends when React stops committing for 4 s (after at least one assistant row grew).
-  // The model can take over 10 s to its first text, so quiet before the reply mounts doesn't count.
   let lastCount = 0; let quietSince = Date.now(); const end = t0 + 120_000;
   while (Date.now() < end) {
     await sleep(250);
@@ -286,7 +257,6 @@ async function stream() {
     typingDuringStream: { n: typing.length, p50: r1(pct(typing, 50)), p95: r1(pct(typing, 95)), max: r1(pct(typing, 100)) },
     frames: { fps: r1(f.fps), p95: r1(f.interval_p95_ms), max: r1(f.interval_max_ms), frameCpuP95: r1(f.frame_cpu_p95_ms), frames: f.frames },
     react: traceStats(tr),
-    // Component renders and host prop updates (calls, and how many changed anything) over the reply.
     work: { renders: work.renderCount, updateCalls: work.updateCalls, updateChanged: work.updateChanged, top: work.renders },
   };
   log("stream", JSON.stringify(results.stream));
@@ -294,7 +264,6 @@ async function stream() {
 
 const REPLY_PROMPTS = ["Reply with just the word: ready", "Reply with just the word: again", "Reply with just the word: done"];
 
-/** Short sends, timed from Enter to frames on screen: own message drawn, working indicator drawn, reply drawn. */
 async function reply() {
   const out: Record<string, number | null>[] = [];
   for (let i = 0; i < N; i++) {
@@ -332,7 +301,6 @@ const FIXTURE_PAYLOADS = (dir: string) => ({
 const send = (payload: unknown) => evalHost(`const p=${JSON.stringify(payload)}; const ws = electron.BrowserWindow.getAllWindows(); if (typeof events !== "undefined") events.displayUpdate.broadcast(ws, p); else for (const w of ws) w.webContents.send("display:update", p); return 1`);
 const tabTargets = async () => (await elements()).filter((e) => /^topbar-tab-tab-.*-target$/.test(e.key ?? ""));
 
-/** Taps `el`; how long until the first commit after it and the watched mount reach the screen, and until the app settles. */
 const timeTap = async (el: El, watch?: string, window?: string) => {
   await traceReset(watch ? [watch] : []);
   markMetrics();
@@ -348,8 +316,6 @@ const timeTap = async (el: El, watch?: string, window?: string) => {
   const ms = newMetrics();
   const press = commits(ms).find((m) => m.event === "press");
   const tr = await traceRows();
-  // A scripted tap holds the pointer down 80 ms and the app acts on release: `ready` and `settled` count from
-  // the request, `fromRelease` from when the release reached the engine (what a person waits for).
   const releasedAt = press ? Number(press.frame_at) - Number(press.input_to_frame_ms) : NaN;
   const readyAt = gen != null ? (frameOfGen(ms, gen) ?? NaN) : NaN;
   return {
@@ -366,7 +332,6 @@ async function viewers() {
   const out: Record<string, any> = {};
   const tabOf: Record<string, string> = {};
   const close = async () => { const x = await find((e) => e.key === "file-viewer-docked-close"); return x ? timeTap(x) : null; };
-  // Each kind: its tab opens the docked viewer (first time, then reopened after closing it).
   for (const [kind, payload] of Object.entries(FIXTURE_PAYLOADS(dir))) {
     const before = new Set((await tabTargets()).map((e) => e.key));
     await send(payload);
@@ -385,7 +350,6 @@ async function viewers() {
     out[kind] = { firstOpen: runs[0].open, reopen: summarize(runs.slice(1).map((r) => r.open), OPENED), close: summarize(runs.map((r) => r.close), ["pressFrame", "settled", "fromRelease.settled"]), runs };
     log(`viewer ${kind}`, JSON.stringify({ first: { pressFrame: runs[0].open.pressFrame, ready: runs[0].open.ready, settled: runs[0].open.settled }, reopen: out[kind].reopen, close: out[kind].close }));
   }
-  // Tab switches between open viewers, and the docked viewer expanding to the stage and back.
   const kinds = Object.keys(tabOf);
   if (kinds.length > 1) {
     await timeTap((await find((e) => e.key === tabOf[kinds[0]!]))!);
@@ -491,7 +455,6 @@ async function idle() {
   log("idle", JSON.stringify(results.idle));
 }
 
-// ---------------------------------------------------------------- main
 try {
   if (ONLY.has("launch")) await launch();
   else start(!existsSync(path.join(RUN_DIR, "data")));

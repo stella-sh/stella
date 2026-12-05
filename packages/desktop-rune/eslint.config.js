@@ -1,4 +1,3 @@
-// Lint for the desktop app's interface code (ui/). Run with `bun run lint` from the repo root.
 import tseslint from "typescript-eslint";
 import stella from "./eslint/theme-tokens.js";
 
@@ -53,8 +52,6 @@ export default tseslint.config(
     },
   },
   {
-    // Radii, text sizes and colours come from the theme. The theme, the kit, looks (art) and the
-    // gallery define those tokens, so they are left out.
     files: ["ui/**/*.{ts,tsx,js,jsx}"],
     ignores: ["ui/theme/**", "ui/kit/**", "ui/looks/**", "ui/gallery/**"],
     languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },

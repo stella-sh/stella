@@ -20,11 +20,9 @@ import { releaseRunSink, type RunSink } from "./run-sink";
 const LINUX = process.platform === "linux";
 const WIN = process.platform === "win32";
 
-/** A stopped run nobody restarted within this long is gone; one stopped with --keep-data lasts a day. */
 const DEAD_RUN_MS = 2 * 60 * 60 * 1000;
 const KEPT_RUN_MS = 24 * 60 * 60 * 1000;
 
-/** The file in every run folder that says session.ts made it, for which run, for which user. */
 const MARKER = ".stella-rune-run";
 const MARKER_KIND = "stella-rune-run/1";
 const RUN_NAME = /^sr-[a-z0-9-]{1,22}$/i;
@@ -72,10 +70,6 @@ const fail = (message: string): never => {
   throw new Error(message);
 };
 
-/**
- * Creates the runs root if needed and checks it is a real folder (not a link) of this user's that no one else
- * can write to: another user who could plant or swap entries there could point a run, or the sweep, elsewhere.
- */
 export function ensureRunsRoot(): string {
   const root = runsRoot();
   try { mkdirSync(root, { recursive: true, mode: 0o700 }); } catch {}
@@ -89,7 +83,6 @@ export function ensureRunsRoot(): string {
   return root;
 }
 
-/** Makes `dir` (a fresh run folder, see runDirFor) and marks it as a run, so a later sweep may remove it. */
 export function markRunDir(dir: string) {
   ensureRunsRoot();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -98,7 +91,6 @@ export function markRunDir(dir: string) {
   writeFileSync(path.join(dir, MARKER), JSON.stringify({ kind: MARKER_KIND, name: path.basename(dir), uid: uid() ?? null, at: new Date().toISOString() }) + "\n", { mode: 0o600 });
 }
 
-/** Whether `dir` carries a marker markRunDir wrote for this folder and this user (read without following links). */
 function markedRun(dir: string): boolean {
   const file = path.join(dir, MARKER);
   let fd: number | undefined;
@@ -125,12 +117,6 @@ const readRecord = (file: string): { pids?: Record<string, number>; keptData?: b
 
 const mtime = (file: string) => { try { return statSync(file).mtimeMs; } catch { return 0; } };
 
-/**
- * Delete run folders whose processes are all gone and that nobody touched for a while: runs an agent never
- * stopped (it died, or its Stella did), and stopped runs kept with --keep-data that were never restarted.
- * Only marked run folders (markRunDir) of this user's in the runs root, never `keep` (the run being started),
- * never one with a live recorded process, never a link. Nothing outside the runs root is looked at.
- */
 export function sweepDeadRuns(keep: string): string[] {
   const root = ensureRunsRoot();
   const me = uid();
@@ -150,14 +136,12 @@ export function sweepDeadRuns(keep: string): string[] {
     if (Object.values({ ...last?.pids, ...pointer?.pids }).some((pid) => typeof pid === "number" && pid > 0 && alive(pid))) continue;
     const touched = Math.max(info.mtimeMs, ...[MARKER, "run.json", "last-run.json", "host.log", "metrics.jsonl", "desktop.log"].map((f) => mtime(path.join(dir, f))));
     if (now - touched < (last?.keptData ? KEPT_RUN_MS : DEAD_RUN_MS)) continue;
-    // Its private audio sink (run-sink.ts) goes first, by its own record; a folder whose sink can't go yet stays.
     if (!releaseRunSink(dir, pointer?.sink ?? last?.sink)) continue;
     try { forceRemove(dir); swept.push(dir); } catch {}
   }
   return swept;
 }
 
-/** Gives this user rwx on every folder under `dir` (symlinks never followed), so a recursive removal can get in. */
 const unlockFolders = (dir: string): void => {
   let info;
   try { info = lstatSync(dir); } catch { return; }

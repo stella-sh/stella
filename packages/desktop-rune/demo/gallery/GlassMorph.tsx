@@ -1,7 +1,3 @@
-// Liquid Glass morphing: a menu growing out of the button that opened it (`morphFrom`), two
-// capsules merging and separating in one glass group (`group` + `spacing`), and a glass pill
-// sliding between segments. Run with STELLA_RUNE_APP=demo/gallery/GlassMorph.tsx; MORPH_AUTO=1
-// plays all three on a loop (state changes only: the engine animates every frame).
 import { useEffect, useState } from "react";
 import type { Glass } from "../../host/rune-jsx/props";
 

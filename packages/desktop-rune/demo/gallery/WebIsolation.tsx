@@ -1,7 +1,3 @@
-// Web frame isolation: a live page (an animation that reports its frame intervals, a text field, a
-// select, a link, a counter) beside buttons that make its host fail the ways the isolation is proven
-// against. The app keeps ticking; the page shows that it stopped, with a Reload.
-// Run with STELLA_RUNE_APP=demo/gallery/WebIsolation.tsx.
 import { useEffect, useState } from "react";
 
 const PAGE = `<!doctype html><html><body style="margin:0;height:100vh;background:#0f172a;color:#e2e8f0;font:14px system-ui,sans-serif">
@@ -46,7 +42,6 @@ export function Root() {
     return () => clearInterval(t);
   }, []);
   const mean = frames.length ? frames.reduce((a, b) => a + b, 0) / frames.length : 0;
-  // The whole run's page frames: mean, p99 and frames that took over 1.5 refreshes.
   const sorted = [...all].sort((a, b) => a - b);
   const allMean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0;
   const p99 = sorted.length ? sorted[Math.floor(sorted.length * 0.99)] : 0;

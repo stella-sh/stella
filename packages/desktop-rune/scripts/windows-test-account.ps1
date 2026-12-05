@@ -1,18 +1,3 @@
-# The local Windows account Stella test copies run as (session.ts: winHomeJail, scripts/win-jail.ts). Run once, as
-# an administrator: `bun scripts/session.ts windows-account` asks Windows for that approval (one UAC prompt) and runs
-# this. Everything after it (launching copies as the account, granting it the checkout and tools, stopping it) needs
-# no administrator.
-#
-# It makes, or repairs:
-#   - the local account `stella-test-copy` (a standard user: member of Users only, hidden from the sign-in screen,
-#     password never expires) with a new random password nobody sees: it goes straight into -Store, encrypted with
-#     DPAPI for the user who approved (only that Windows user can read it back; the account itself can't);
-#   - deny entries for it on C:\Users\Public (Windows lets every signed-in account read Public Documents, Downloads,
-#     Pictures, Videos), C:\OneDriveTemp (OneDrive stages the files it syncs there) and every other fixed drive (D:\,
-#     E:\: Windows lets every account read a drive's folders); the user's own profile (C:\Users\<user>) is closed to other accounts by Windows already.
-#
-# It refuses, and changes nothing more, when anything fails: an account of that name it didn't make (one whose SID
-# isn't the one pinned in -Store), a native command's non-zero exit, or an account that ends up in any group but Users.
 param(
   [Parameter(Mandatory = $true)][string]$Store,
   [string]$Name = 'stella-test-copy'
@@ -27,7 +12,6 @@ function Invoke-Native([string]$What, [scriptblock]$Command) {
 }
 
 try {
-  # An account of this name is only ours to repair when the record this user keeps pins its SID.
   $pinned = $null
   if (Test-Path -LiteralPath $Store) {
     try { $pinned = (Get-Content -LiteralPath $Store -Raw | ConvertFrom-Json).sid } catch { $pinned = $null }
@@ -64,12 +48,10 @@ try {
   $groups = @(& $groupsOf | Sort-Object -Unique)
   if ($groups.Count -ne 1 -or $groups[0] -ne 'S-1-5-32-545') { throw "$Name must be in Users only, but it is in: $($groups -join ', ')" }
 
-  # Not on the sign-in screen.
   $list = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
   New-Item -Path $list -Force | Out-Null
   New-ItemProperty -Path $list -Name $Name -Value 0 -PropertyType DWord -Force | Out-Null
 
-  # Shared places Windows opens to every account.
   $denied = @()
   $public = Join-Path $env:SystemDrive 'Users\Public'
   $oneDriveTemp = Join-Path $env:SystemDrive 'OneDriveTemp'
@@ -85,7 +67,6 @@ try {
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Store) | Out-Null
   $record = [ordered]@{ user = $Name; sid = $sid; password = [Convert]::ToBase64String($protected); denied = $denied; createdAt = (Get-Date).ToUniversalTime().ToString('o') }
   [IO.File]::WriteAllText($Store, ($record | ConvertTo-Json -Compress))
-  # Only the approving user (and SYSTEM) may read the record.
   $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   Invoke-Native "making $Store private" { icacls.exe $Store /inheritance:r /grant:r "*${me}:F" '*S-1-5-18:F' /Q }
   Write-Output "ok $Name $sid"

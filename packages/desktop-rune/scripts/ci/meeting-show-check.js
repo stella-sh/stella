@@ -1,5 +1,3 @@
-// Body for `session.ts eval`: a Meetings recording (start, seven seconds, stop) and a Show Stella
-// recording (toggle on, four seconds, toggle off) through the same renderer API Electron exposes.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const settle = (p) => Promise.resolve(p).then((value) => value, (error) => ({ error: String(error?.message ?? error) }));
 const result = {};

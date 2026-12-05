@@ -1,5 +1,3 @@
-// Live-edits ui/app/Sidebar.tsx while the compiled engine runs, and times each swap from the
-// file write to the first frame that shows it (engine metrics log).
 import { readFileSync, writeFileSync } from "node:fs";
 const root = new URL("..", import.meta.url).pathname;
 const file = `${root}ui/app/Sidebar.tsx`;

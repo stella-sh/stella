@@ -1,10 +1,3 @@
-// Takes over boot bundles an update built for this version in its scratch tree
-// (host/services/boot-bundle-adopt.ts). The app runs it from the new version's checkout once the
-// checkout has moved onto it, before the relaunch. Prints one JSON line: per bundle, whether it
-// was taken over and why not.
-//
-//   bun packages/desktop-rune/scripts/adopt-boot-bundles.ts <folder holding host/ and ui/>
-
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { adoptBuild, type AdoptResult } from "../host/services/boot-bundle-adopt";
@@ -18,11 +11,6 @@ if (!kept) {
   process.exit(2);
 }
 
-/**
- * The subtrees the scratch tree left out (update-gate.ts SCRATCH_SKIP_PREFIXES, written beside the
- * bundles), each a path prefix ending in "/". A build may only lack entries inside them: their
- * apps are never read by the desktop build, and their package.json was checked out.
- */
 const leftOut = (() => {
   try {
     const list = JSON.parse(readFileSync(path.join(kept, "left-out.json"), "utf8")) as unknown;
@@ -34,7 +22,6 @@ const leftOut = (() => {
 const isLeftOut = (relative: string) =>
   leftOut.some((prefix) => `${relative}/`.startsWith(prefix) && relative !== `${prefix}package.json`);
 
-/** Every file and folder of the checked-out commit, relative to the app folder; null when git can't say. */
 const versionPaths = (): Set<string> | null => {
   const listed = Bun.spawnSync(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: REPO_ROOT, stdout: "pipe", stderr: "ignore" });
   if (listed.exitCode !== 0) return null;

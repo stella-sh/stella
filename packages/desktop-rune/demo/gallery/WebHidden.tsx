@@ -1,7 +1,3 @@
-// A `<window visible={false}>` whose webview must load and run while the window is hidden, as
-// Electron's `show: false` windows do (Turnstile solves there before ever showing). The page
-// posts a tick every 200 ms; the window shows after SHOW_MS (default 5000). Run with
-// STELLA_RUNE_APP=demo/gallery/WebHidden.tsx.
 import { useEffect, useState } from "react";
 
 const PAGE = `<body style="margin:0;height:100vh;background:#f6f5f0;color:#222;font:600 20px sans-serif;padding:24px">

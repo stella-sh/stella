@@ -1,15 +1,3 @@
-// Builds the host and UI boot bundles (.cache/host, .cache/ui; HOST.md "Boot bundles") without
-// starting the app, as the first boot from source would. scripts/build-app-bundle.mjs runs it so
-// a first install opens from them, and an update builds the next version's in its scratch tree
-// (main/services/app-source/update-gate.ts). Run with the Bun and environment the app will run
-// with: the UI bundle's key holds the VITE_ environment (the launcher's backend) and the UI build mode.
-//
-//   bun packages/desktop-rune/scripts/build-boot-bundles.ts [--ui-only] [--record]
-//
-// --ui-only  leaves the host bundle as it is (the update's check has just built it).
-// --record   writes beside each current boot bundle what it was built from, so another copy of the
-//            same version can take it over (host/services/boot-bundle-adopt.ts).
-
 import path from "node:path";
 import type { UiBuildReply, UiBuildRequest } from "../host/services/ui-build-child";
 import { appUiSpec } from "../host/services/app-ui-spec";
@@ -59,7 +47,6 @@ const ask = (request: Omit<UiBuildRequest, "id" | "entry" | "tsconfig" | "extern
     child.send({ id, entry: spec.entry, tsconfig: spec.tsconfig, external: spec.external, ...request } satisfies UiBuildRequest);
   });
 await childReady;
-// The boot build first, as boot does: its inputs are what the boot bundle is checked against.
 const built = await ask({ cache: true });
 if (!built.ok || !built.inputs) fail(`the UI did not build: ${built.ok ? "no inputs" : built.error}`);
 await ask({ writeCache: built.ok ? built.inputs! : [] });
