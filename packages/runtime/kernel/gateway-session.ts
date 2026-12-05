@@ -221,6 +221,12 @@ export const noteHybridProofRefused = (server: string, response: Response): bool
   return true;
 };
 
+export const noteClassicalProofRefused = (signer: DeviceSigner, server: string, response: Response): boolean => {
+  if (!signer.hybrid || !serverAcceptsHybridDeviceProofs(response.headers)) return false;
+  classicalProofServers.delete(clockKey(server));
+  return true;
+};
+
 export const deviceKeyProofForSigner = async (args: {
   signer: DeviceSigner;
   ownerId: string;
@@ -352,6 +358,7 @@ class GatewayDeviceProofRefused extends Error {
   constructor(
     readonly clockMoved: boolean,
     readonly hybridUnsupported = false,
+    readonly hybridAdvertised = false,
   ) {
     super(STELLA_GATEWAY_DEVICE_VERIFICATION_MESSAGE);
     this.name = "GatewayDeviceProofRefused";
@@ -454,6 +461,7 @@ const exchangeOnce = async (args: {
       throw new GatewayDeviceProofRefused(
         clockMoved,
         hybrid && noteHybridProofRefused(args.gatewayOrigin, response),
+        !hybrid && noteClassicalProofRefused(args.signer, args.gatewayOrigin, response),
       );
     }
     throw new GatewaySessionExchangeError(response.status, code, message);
@@ -503,6 +511,7 @@ const trialExchangeOnce = async (args: {
       throw new GatewayDeviceProofRefused(
         clockMoved,
         hybrid && noteHybridProofRefused(args.backendUrl, response),
+        !hybrid && noteClassicalProofRefused(args.signer, args.backendUrl, response),
       );
     }
     throw new GatewaySessionExchangeError(response.status, code, message);
@@ -611,7 +620,7 @@ export const createGatewaySessionClient = (
           });
         } catch (error) {
           if (error instanceof GatewayDeviceProofRefused) {
-            if (error.hybridUnsupported && !hybridFallenBack) {
+            if ((error.hybridUnsupported || error.hybridAdvertised) && !hybridFallenBack) {
               hybridFallenBack = true;
               continue;
             }

@@ -171,6 +171,9 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
     ) {
       classicalProofsUntil = steadyNow() + CLASSICAL_PROOF_RECHECK_MS;
       ({ response } = await send(false));
+    } else if (!hybrid && serverAcceptsHybridDeviceProofs(response.headers)) {
+      classicalProofsUntil = 0;
+      if (response.status === 403) ({ response } = await send(true));
     }
     if (!response.ok) throw await readError(response);
     return response;

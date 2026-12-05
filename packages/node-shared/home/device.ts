@@ -33,6 +33,7 @@ type DeviceRecord = {
   deviceId: string;
   publicKey?: string;
   privateKeyProtected?: string;
+  pqKey?: "mldsa44";
   supersededDeviceId?: string;
 };
 
@@ -334,15 +335,26 @@ const newDevicePqRecord = (deviceId: string): DevicePqRecord => ({
   ),
 });
 
+const markDevicePqEnrolled = async (statePath: string, deviceId: string) => {
+  const recordPath = getDeviceRecordPath(statePath);
+  const record = JSON.parse(await fs.readFile(recordPath, "utf-8")) as DeviceRecord;
+  if (record.deviceId !== deviceId || record.pqKey === "mldsa44") return;
+  await writePrivateFile(recordPath, JSON.stringify({ ...record, pqKey: "mldsa44" }, null, 2));
+};
+
 const getOrCreateDevicePqSeed = async (
   statePath: string,
   deviceId: string,
+  enrolled: boolean,
 ): Promise<{ seed: string } | { lost: true }> => {
   const recordPath = devicePqRecordPath(statePath, deviceId);
   for (let attempt = 0; ; attempt += 1) {
     const read = await readDevicePqSeed(recordPath, deviceId);
-    if (read.kind === "seed") return { seed: read.seed };
-    if (read.kind === "lost") return { lost: true };
+    if (read.kind === "seed") {
+      if (!enrolled) await markDevicePqEnrolled(statePath, deviceId);
+      return { seed: read.seed };
+    }
+    if (read.kind === "lost" || (read.kind === "absent" && enrolled)) return { lost: true };
     if (read.kind === "malformed") {
       if (attempt >= DEVICE_PQ_READ_ATTEMPTS) return { lost: true };
       await sleep(DEVICE_PQ_READ_RETRY_MS);
@@ -355,6 +367,7 @@ const getOrCreateDevicePqSeed = async (
     }
     const seed = readProtectedValue(DEVICE_PQ_SEED_SCOPE, record.seedProtected);
     if (!seed.ok) throw new Error("A new Stella device post-quantum key could not be read back.");
+    await markDevicePqEnrolled(statePath, deviceId);
     return { seed: seed.value };
   }
 };
@@ -373,9 +386,10 @@ const discardDevicePqSeed = async (statePath: string, deviceId: string) => {
 const withDevicePqSeed = (
   statePath: string,
   identity: DeviceIdentity,
+  enrolled: boolean,
 ): Effect.Effect<DeviceIdentity | null, unknown> =>
   tryIO(async () => {
-    const pq = await getOrCreateDevicePqSeed(statePath, identity.deviceId);
+    const pq = await getOrCreateDevicePqSeed(statePath, identity.deviceId, enrolled);
     return "lost" in pq ? null : { ...identity, pqSeed: pq.seed };
   });
 
@@ -412,7 +426,7 @@ export const getOrCreateDeviceIdentityEffect = (
       reason = "incomplete-record";
     }
     if (existing) {
-      const complete = yield* withDevicePqSeed(statePath, existing);
+      const complete = yield* withDevicePqSeed(statePath, existing, parsed?.pqKey === "mldsa44");
       if (complete) return complete;
       reason = "undecryptable-private-key";
     }
@@ -427,7 +441,7 @@ export const getOrCreateDeviceIdentityEffect = (
     if (supersededDeviceId) {
       yield* tryIO(() => discardDevicePqSeed(statePath, supersededDeviceId));
     }
-    const complete = yield* withDevicePqSeed(statePath, created);
+    const complete = yield* withDevicePqSeed(statePath, created, false);
     if (!complete) {
       return yield* Effect.fail(new Error("A new Stella device post-quantum key could not be read back."));
     }
@@ -463,7 +477,7 @@ export const resetDeviceIdentityEffect = (
       deviceSignerCache.delete(previousDeviceId);
       yield* tryIO(() => discardDevicePqSeed(statePath, previousDeviceId));
     }
-    const complete = yield* withDevicePqSeed(statePath, identity);
+    const complete = yield* withDevicePqSeed(statePath, identity, false);
     if (!complete) {
       return yield* Effect.fail(new Error("A new Stella device post-quantum key could not be read back."));
     }
