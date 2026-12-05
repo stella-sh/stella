@@ -43,7 +43,7 @@ import { look, mixOklch, useTokens } from "../../theme";
 import { ActivityTaskLabel, AgentAssistantUpdates, CompactChildState, TaskStatusIcon, stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import { plainLine, type TaskTrace } from "@stella/contracts/backend/activity";
 import { OpenAction, Reveal, useActivity, useRowControls } from "./ActivityParts";
-import { TaskThread } from "./TaskThread";
+import { TaskInk } from "./TaskInk";
 
 const EMPTY_SEARCHABLE_FILES: ReadonlyArray<{ entry: ConversationFileEntry; searchText: string }> = [];
 
@@ -349,7 +349,7 @@ const TaskRow = memo(function TaskRow({
           )}
           {thread ? (
             <box selfAlign="center" pl={8}>
-              <TaskThread trace={thread} state={paused ? "paused" : waiting ? "wait" : "work"} w={threadW} h={30} />
+              <TaskInk trace={thread} state={paused ? "paused" : waiting ? "wait" : "work"} id={effectiveTask.id} startedAtMs={effectiveTask.startedAtMs} w={threadW} h={30} />
             </box>
           ) : null}
         </row>
