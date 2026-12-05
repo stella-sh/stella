@@ -1,15 +1,6 @@
 #ifndef STELLA_SOURCE_KEEPER_H
 #define STELLA_SOURCE_KEEPER_H
 
-/* ---- What a launcher decides when Stella won't start, or a move of its files was cut short ----
- *
- * The decisions the Linux, Windows and macOS launchers share, with no I/O: each launcher reads git
- * and files, asks here what the next step is, and does it. A step that needs one more fact (a
- * signature, a file's content) says so and is asked again with it, so nothing is read that the
- * decision doesn't need.
- *
- * The apply journal's format is Stella's (app-source-service.ts ApplyJournal); older launchers and
- * apps read and write it too, so it never changes here. */
 
 #include <stddef.h>
 

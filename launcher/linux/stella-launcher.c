@@ -4346,15 +4346,6 @@ static void forget_deps_if_lock_moved(void) {
     free(actual);
 }
 
-/* ---- Packages a put-back still owes ----
- * <checkout's own git dir>/stella-deps-repair.json (app-source-service.ts DEPS_REPAIR_FILE; the
- * Kernel's rollback writes it too) says node_modules may not hold what HEAD's manifests ask for: an
- * apply arms it before it installs anything, and it stays until the move is kept on those packages
- * or a full install at HEAD succeeds. bun.lock need not move for that (a put-back to the same
- * version, an install cut short), so the lock hash the state remembers says nothing about it:
- * while the record is there, the launcher installs before Stella starts, and Stella's own settle
- * never gets the chance when a package its start needs is the one missing. Per worktree
- * (--absolute-git-dir, never the common dir): node_modules belongs to one checkout. */
 #define DEPS_REPAIR_FILE "stella-deps-repair.json"
 
 typedef struct {
@@ -6428,9 +6419,6 @@ static char *setup_read_small(const char *path, size_t *len, int *missing);
 
 enum { SETUP_COUNTS_OFF = 0, SETUP_COUNTS_ON = 1, SETUP_COUNTS_UNSURE = -1, SETUP_COUNTS_HOLD = 2 };
 
-/* Where optional telemetry needs a yes first (opt-in): the EU and EEA, the UK, South Korea, China
- * and Québec, read from this computer's time zone and locale as the app does
- * (packages/node-shared/preferences/telemetry-opt-in-region.ts; keep the lists the same). */
 static const char *const kOptInCountries[] = {
     "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT",
     "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "GG", "JE", "IM", "GI", "KR", "CN", NULL};

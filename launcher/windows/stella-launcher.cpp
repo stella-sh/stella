@@ -6866,10 +6866,6 @@ enum { SetupCountsOff = 0, SetupCountsOn = 1, SetupCountsUnsure = -1, SetupCount
 
 static bool setupCountsNoted(int state) { return state == SetupCountsOn || state == SetupCountsHold; }
 
-// Where optional telemetry needs a yes first (opt-in): the EU and EEA, the UK, South Korea,
-// China and Québec, as the app decides it (packages/node-shared/preferences/
-// telemetry-opt-in-region.ts) from this computer's country or region setting, locale and
-// time zone. Windows names its zones its own way: the zones only those places use are here.
 static bool setupOptInRegion() {
     static const wchar_t *const countries[] = {
         L"AT", L"BE", L"BG", L"HR", L"CY", L"CZ", L"DK", L"EE", L"FI", L"FR", L"DE", L"GR", L"HU", L"IE", L"IT",
@@ -6897,7 +6893,6 @@ static bool setupOptInRegion() {
             if (!_wcsnicmp(locale, L"fr-", 3) && !wcscmp(region, L"CA")) return true;
         }
     }
-    // Ontario and Québec (the app asks every zone they share), Blanc-Sablon included.
     return !_wcsicmp(geo, L"CA") && (!_wcsicmp(tz.TimeZoneKeyName, L"Eastern Standard Time") ||
                                      !_wcsicmp(tz.TimeZoneKeyName, L"SA Western Standard Time"));
 }

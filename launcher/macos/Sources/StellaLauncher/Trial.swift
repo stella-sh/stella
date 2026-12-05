@@ -2,11 +2,6 @@ import AppKit
 import Darwin
 import Foundation
 
-/// <root>/launcher-trial.json, the same file and format the Linux and Windows launchers keep:
-/// the launcher update waiting to be tried (candidate), how many trials of it began without an
-/// answer (attempts: a launcher stopped mid-trial), and the one version that failed its trial
-/// here (refused), which isn't staged or tried again until a newer one is published or the
-/// launcher is opened with --recovery.
 struct TrialRecord {
     var candidate = 0
     var attempts = 0

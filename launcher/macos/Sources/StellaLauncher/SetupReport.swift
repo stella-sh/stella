@@ -145,9 +145,6 @@ final class SetupReport {
         var noted: Bool { self == .on || self == .hold }
     }
 
-    /// Where optional telemetry needs a yes first (opt-in): the EU and EEA, the UK, South Korea, China and
-    /// Québec, read from this Mac's time zone and locale as the app does
-    /// (packages/node-shared/preferences/telemetry-opt-in-region.ts; keep the lists the same).
     private static let optInCountries: Set<String> = [
         "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT",
         "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "GG", "JE", "IM", "GI", "KR", "CN",
