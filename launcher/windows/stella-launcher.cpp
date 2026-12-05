@@ -8310,8 +8310,12 @@ static wstring prepareForLaunch() {
     settleInterruptedMove();
     excludeMergeTemps();
     if (outsideChanges(gOutside)) {
-        LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %s, tree %s)",
-            gOutside.files.size(), short12(gOutside.head).c_str(), short12(gOutside.tree).c_str());
+        if (!gOutside.files.empty())
+            LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %s, tree %s)",
+                gOutside.files.size(), short12(gOutside.head).c_str(), short12(gOutside.tree).c_str());
+        else
+            LOG("verify: HEAD %s (tree %s) has no signature this install accepts", short12(gOutside.head).c_str(),
+                short12(gOutside.tree).c_str());
         throw OutsideChangesFound();
     }
     LOG("verify: HEAD signed and clean");

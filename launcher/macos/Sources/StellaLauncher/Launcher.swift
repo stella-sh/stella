@@ -692,7 +692,11 @@ final class Launcher {
         InterruptedMove.settle(git: git, signer: signer, app: paths.app)
         excludeMergeTemps(git)
         if let changes = try signer.outsideChanges(git: git, app: paths.app) {
-            log("verify: \(changes.files.count) file(s) changed outside Stella since the last signed version (HEAD \(changes.head.prefix(12)), tree \(changes.tree.prefix(12)))")
+            if changes.files.isEmpty {
+                log("verify: HEAD \(changes.head.prefix(12)) (tree \(changes.tree.prefix(12))) has no signature this install accepts")
+            } else {
+                log("verify: \(changes.files.count) file(s) changed outside Stella since the last signed version (HEAD \(changes.head.prefix(12)), tree \(changes.tree.prefix(12)))")
+            }
             throw OutsideChangesFound(changes: changes)
         }
         log("verify: HEAD signed and clean")

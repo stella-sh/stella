@@ -8093,8 +8093,11 @@ static char *prepare_for_launch_steps(void) {
         return NULL;
     }
     if (found > 0) {
-        LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %.12s, tree %.12s)",
-            g_outside.paths.count, g_outside.head, g_outside.tree);
+        if (g_outside.paths.count)
+            LOG("verify: %zu file(s) changed outside Stella since the last signed version (HEAD %.12s, tree %.12s)",
+                g_outside.paths.count, g_outside.head, g_outside.tree);
+        else
+            LOG("verify: HEAD %.12s (tree %.12s) has no signature this install accepts", g_outside.head, g_outside.tree);
         set_error("Some of Stella's files were changed outside Stella.");
         return NULL;
     }
