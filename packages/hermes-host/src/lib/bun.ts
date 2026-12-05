@@ -1,0 +1,164 @@
+import { Buffer } from "./buffer";
+import { N, sinkRouter, utf8, view } from "./natives";
+import { EventEmitter } from "./events";
+import { spawn as cpSpawn, spawnSync as cpSpawnSync } from "./child_process";
+import { createHash } from "./crypto";
+
+const httpRoutes = sinkRouter();
+let httpSink = false;
+type ServeOptions = { port?: number; hostname?: string; unix?: string; idleTimeout?: number; fetch(req: Request, server: unknown): Response | Promise<Response> };
+export function serve(options: ServeOptions) {
+  if (!httpSink) { N.http.setSink(httpRoutes.sink); httpSink = true; }
+  const started = N.http.serve({ host: options.hostname ?? "127.0.0.1", port: options.port ?? 0, path: options.unix, idleTimeoutS: options.idleTimeout });
+  const server = {
+    port: started.port, hostname: options.hostname ?? "127.0.0.1", url: new URL(`http://${options.hostname ?? "127.0.0.1"}:${started.port}/`),
+    stop() { N.http.close(started.handle); httpRoutes.off(started.handle); },
+    ref() {}, unref() {},
+  };
+  httpRoutes.on(started.handle, async (kind, a) => {
+    if (kind !== "request") return;
+    const ev = a as { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null };
+    const headers = new Headers();
+    for (let i = 0; i < ev.headers.length; i += 2) headers.append(ev.headers[i]!, ev.headers[i + 1]!);
+    const host = headers.get("host") ?? `127.0.0.1:${started.port}`;
+    const req = new Request(ev.url.startsWith("http") ? ev.url : `http://${host}${ev.url}`, { method: ev.method, headers, body: ev.body && ev.method !== "GET" && ev.method !== "HEAD" ? ev.body : undefined });
+    let res: Response;
+    try { res = await options.fetch(req, server); } catch (error) { res = new Response(String(error), { status: 500 }); }
+    const flat: string[] = [];
+    res.headers.forEach((v, k) => flat.push(k, v));
+    N.http.respond(ev.id, res.status, flat, new Uint8Array(await res.arrayBuffer()));
+  });
+  return server;
+}
+
+class IncomingMessage extends EventEmitter {
+  constructor(readonly method: string, readonly url: string, readonly headers: Record<string, string>, private readonly body: ArrayBuffer | null) { super(); queueMicrotask(() => { if (body?.byteLength) this.emit("data", Buffer.from(body)); this.emit("end"); }); }
+  async *[Symbol.asyncIterator]() { if (this.body?.byteLength) yield Buffer.from(this.body); }
+}
+class ServerResponse extends EventEmitter {
+  statusCode = 200;
+  private headers: Record<string, string> = {};
+  private chunks: Uint8Array[] = [];
+  headersSent = false;
+  constructor(private readonly id: number) { super(); }
+  setHeader(k: string, v: string | number | string[]) { this.headers[k.toLowerCase()] = Array.isArray(v) ? v.join(", ") : String(v); return this; }
+  getHeader(k: string) { return this.headers[k.toLowerCase()]; }
+  removeHeader(k: string) { delete this.headers[k.toLowerCase()]; }
+  writeHead(status: number, headers?: Record<string, string>) { this.statusCode = status; for (const [k, v] of Object.entries(headers ?? {})) this.setHeader(k, v); return this; }
+  write(chunk: string | Uint8Array) { this.chunks.push(typeof chunk === "string" ? utf8(chunk) : chunk); return true; }
+  end(chunk?: string | Uint8Array) {
+    if (chunk !== undefined) this.write(chunk);
+    this.headersSent = true;
+    N.http.respond(this.id, this.statusCode, Object.entries(this.headers).flat(), Buffer.concat(this.chunks));
+    this.emit("finish");
+  }
+}
+export class HttpServer extends EventEmitter {
+  private handle = 0;
+  constructor(listener?: (req: IncomingMessage, res: ServerResponse) => void) { super(); if (listener) this.on("request", listener); }
+  listen(port?: number, host?: string | (() => void), cb?: () => void) {
+    if (!httpSink) { N.http.setSink(httpRoutes.sink); httpSink = true; }
+    const done = typeof host === "function" ? host : cb;
+    const r = N.http.serve({ host: typeof host === "string" ? host : "127.0.0.1", port: port ?? 0 });
+    this.handle = r.handle;
+    (this as unknown as { _port: number })._port = r.port;
+    httpRoutes.on(r.handle, (kind, a) => {
+      if (kind !== "request") return;
+      const ev = a as { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null; upgrade: boolean };
+      const headers: Record<string, string> = {};
+      for (let i = 0; i < ev.headers.length; i += 2) headers[ev.headers[i]!] = ev.headers[i + 1]!;
+      const req = new IncomingMessage(ev.method, ev.url, headers, ev.body);
+      if (ev.upgrade) this.emit("upgrade", Object.assign(req, { requestId: ev.id }), null, Buffer.alloc(0));
+      else this.emit("request", req, new ServerResponse(ev.id));
+    });
+    queueMicrotask(() => { this.emit("listening"); done?.(); });
+    return this;
+  }
+  address() { return { port: (this as unknown as { _port: number })._port, address: "127.0.0.1", family: "IPv4" }; }
+  close(cb?: () => void) { N.http.close(this.handle); httpRoutes.off(this.handle); queueMicrotask(() => cb?.()); return this; }
+}
+export const http = {
+  createServer: (optsOrListener?: unknown, listener?: (req: IncomingMessage, res: ServerResponse) => void) => new HttpServer(typeof optsOrListener === "function" ? (optsOrListener as (req: IncomingMessage, res: ServerResponse) => void) : listener),
+  request: () => { throw new Error("node:http request is not available in the Hermes host: use fetch (with reach: \"public\" for public-only)"); },
+  get: () => { throw new Error("node:http get is not available in the Hermes host: use fetch"); },
+  Agent: class {}, globalAgent: {}, STATUS_CODES: {} as Record<number, string>, METHODS: ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+};
+
+const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf", txt: "text/plain;charset=utf-8", md: "text/markdown;charset=utf-8", json: "application/json;charset=utf-8", html: "text/html;charset=utf-8", js: "text/javascript;charset=utf-8", css: "text/css;charset=utf-8", mp4: "video/mp4", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4" };
+class BunFile extends Blob {
+  readonly name: string;
+  constructor(path: string, type?: string) { super([], { type: type ?? MIME[path.split(".").pop()!.toLowerCase()] ?? "application/octet-stream" }); this.name = path; }
+  override get size() { return N.fs.stat(this.name, true, false)?.[7] ?? 0; }
+  get lastModified() { return N.fs.stat(this.name, true, false)?.[11] ?? 0; }
+  async exists() { return N.fs.access(this.name, 0); }
+  override async text() { return (await N.fs.readFileAsync(this.name, true)) as string; }
+  override async arrayBuffer() { return (await N.fs.readFileAsync(this.name, false)) as ArrayBuffer; }
+  override async bytes() { return new Uint8Array(await this.arrayBuffer()); }
+  async json() { return JSON.parse(await this.text()); }
+  override stream() { const name = this.name; return new ReadableStream({ async start(c) { c.enqueue(new Uint8Array((await N.fs.readFileAsync(name, false)) as ArrayBuffer)); c.close(); } }); }
+  override slice(start = 0, end?: number) { const all = N.fs.readFile(this.name); return new Blob([all.slice(start, end)], { type: this.type }); }
+  async delete() { await N.fs.unlinkAsync(this.name); }
+  writer() { throw new Error("BunFile.writer is not available in the Hermes host"); }
+}
+const pathOf = (p: string | URL | BunFile) => (p instanceof BunFile ? p.name : p instanceof URL ? decodeURIComponent(p.pathname) : p);
+async function write(dest: string | URL | BunFile, data: string | ArrayBufferView | ArrayBuffer | Blob | Response): Promise<number> {
+  const path = pathOf(dest);
+  const bytes = typeof data === "string" ? utf8(data) : data instanceof Blob || data instanceof Response ? new Uint8Array(await data.arrayBuffer()) : view(data as ArrayBufferView);
+  await N.fs.writeFileAsync(path, bytes, 0o1101, 0o666);
+  return bytes.length;
+}
+function wyhashFallback(data: string | ArrayBufferView | ArrayBuffer, seed = 0): bigint {
+  const b = typeof data === "string" ? utf8(data) : view(data as ArrayBufferView);
+  let h = 0xcbf29ce484222325n ^ BigInt(seed);
+  for (let i = 0; i < b.length; i++) { h ^= BigInt(b[i]!); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; }
+  return h;
+}
+class CryptoHasher {
+  private readonly h: ReturnType<typeof createHash>;
+  constructor(readonly algorithm: string, key?: string | ArrayBufferView) { this.h = createHash(algorithm); void key; }
+  update(data: string | ArrayBufferView | ArrayBuffer, enc?: string) { this.h.update(data as string, enc); return this; }
+  digest(enc?: string) { return this.h.digest(enc); }
+  copy() { return Object.assign(Object.create(CryptoHasher.prototype), { algorithm: this.algorithm, h: this.h.copy() }); }
+}
+function spawn(cmdOrOpts: string[] | { cmd: string[] }, maybe: Record<string, any> = {}) {
+  const o: Record<string, any> = Array.isArray(cmdOrOpts) ? { ...maybe, cmd: cmdOrOpts } : { ...cmdOrOpts, ...maybe };
+  const io = (s: unknown, d: string) => (s === undefined ? d : s === null ? "ignore" : s);
+  const child = cpSpawn(o.cmd[0], o.cmd.slice(1), { cwd: o.cwd, env: o.env, stdio: [io(o.stdin ?? o.stdio?.[0], "ignore"), io(o.stdout ?? o.stdio?.[1], "pipe"), io(o.stderr ?? o.stdio?.[2], "inherit"), ...(o.ipc ? ["ipc"] : [])] as never, windowsHide: o.windowsHide });
+  if (child.spawnError) throw child.spawnError;
+  if (o.ipc) child.on("message", (m: unknown) => o.ipc(m, child));
+  const exited = new Promise<number>((resolve) => child.on("exit", (code: number | null) => { resolve(code ?? 1); o.onExit?.(child, code, null); }));
+  const toWeb = (r: { on(n: string, f: (...a: any[]) => void): void } | null) => r && new ReadableStream<Uint8Array>({ start(c) { r.on("data", (d: Uint8Array) => c.enqueue(d)); r.on("end", () => c.close()); } });
+  return Object.assign(child, { exited, stdout: toWeb(child.stdout), stderr: toWeb(child.stderr), stdin: child.stdin && { write: (d: string | Uint8Array) => child.stdin!.write(d), end: () => child.stdin!.end(), flush() {} }, get exitCode() { return child.exitCode; } });
+}
+function spawnSync(cmdOrOpts: string[] | { cmd: string[] }, maybe: Record<string, any> = {}) {
+  const o: Record<string, any> = Array.isArray(cmdOrOpts) ? { ...maybe, cmd: cmdOrOpts } : { ...cmdOrOpts, ...maybe };
+  const r = cpSpawnSync(o.cmd[0], o.cmd.slice(1), { cwd: o.cwd, env: o.env, input: o.stdin instanceof Uint8Array || typeof o.stdin === "string" ? o.stdin : undefined, stdio: ["pipe", o.stdout === "inherit" ? "inherit" : "pipe", o.stderr === "inherit" ? "inherit" : "pipe"] });
+  return { exitCode: r.status ?? 1, success: r.status === 0, signalCode: r.signal, stdout: r.stdout, stderr: r.stderr, pid: r.pid };
+}
+const which = (bin: string, o?: { PATH?: string }) => {
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+  const win = N.core.info.platform === "win32";
+  for (const dir of (o?.PATH ?? env.PATH ?? "").split(win ? ";" : ":")) {
+    if (!dir) continue;
+    for (const ext of win ? ["", ".exe", ".cmd", ".bat"] : [""]) { const full = `${dir}${win ? "\\" : "/"}${bin}${ext}`; if (N.fs.access(full, win ? 0 : 1)) return full; }
+  }
+  return null;
+};
+export function createBun() {
+  const env = (globalThis as { process?: { env: Record<string, string> } }).process!.env;
+  return {
+    version: "1.4.4", revision: "hermes", env, main: N.core.info.argv[1] ?? "", argv: N.core.info.argv,
+    file: (p: string | URL, o?: { type?: string }) => new BunFile(pathOf(p), o?.type), write, serve, spawn, spawnSync, which, CryptoHasher,
+    hash: Object.assign((d: string | ArrayBufferView | ArrayBuffer, seed?: number) => wyhashFallback(d, seed), { wyhash: wyhashFallback }),
+    gc: () => N.core.gc(), shrink: () => N.core.gc(), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), sleepSync: (ms: number) => N.core.sleepSync(ms),
+    nanoseconds: () => Math.round(N.core.now() * 1e6), stdin: { stream: () => { throw new Error("Bun.stdin is not available in the Hermes host"); } },
+    resolveSync: (spec: string, from: string) => (globalThis as { __stellaResolve?: (s: string, f: string) => string }).__stellaResolve!(spec, from),
+    build: () => { throw new Error("Bun.build is not available in the Hermes host: the engine's oxc pipeline (T2c) builds modules"); },
+    Transpiler: class { constructor() { throw new Error("Bun.Transpiler is not available in the Hermes host: use the engine's oxc pipeline (T2c)"); } },
+    markdown: { render() { throw new Error("Bun.markdown is not available in the Hermes host: use __stellaNative.markdown.inlineText / plainText"); } },
+    Image: class { constructor() { throw new Error("Bun.Image is not available in the Hermes host: use __stellaNative.image"); } },
+    isMainThread: true, enableANSIColors: false, peek: <T>(p: T) => p, deepEquals: (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b),
+    inspect: (v: unknown) => String(v), escapeHTML: (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`),
+  };
+}
+void Buffer;

@@ -1,0 +1,448 @@
+/**
+ * The native ABI the Hermes host's JS shims call: one Node-API module per namespace, installed by the
+ * engine on `globalThis.__stellaNative` before any JS runs (T2d implements it in Rust on T2a's
+ * registration API). Published as "T2b capability table" in INTERFACES.md.
+ *
+ * Conventions every function follows:
+ * - `Bytes` arguments are borrowed for the duration of a synchronous call; an async call copies them
+ *   before it returns, so the caller may reuse its buffer at once.
+ * - Returned `ArrayBuffer`s are external buffers over native memory, owned by JS from then on.
+ * - Failures throw (sync) or reject (async) an Error carrying Node's fields: `code` ("ENOENT"),
+ *   `errno` (negative), `syscall`, `path`, `dest`, with Node's message format
+ *   ("ENOENT: no such file or directory, open '/x'").
+ * - `...Async` functions return a Promise settled on the JS thread; their work runs off it.
+ * - `Handle`s are positive integers; events for them reach the module's sink, called on the JS thread.
+ */
+
+export type Bytes = Uint8Array | ArrayBuffer;
+export type Handle = number;
+export type EventSink = (handle: Handle, kind: string, a?: unknown, b?: unknown, c?: unknown, d?: unknown) => void;
+
+export interface ProcessInfo {
+  pid: number;
+  ppid: number;
+  platform: "linux" | "darwin" | "win32";
+  arch: "x64" | "arm64";
+  execPath: string;
+  argv: string[];
+  execArgv: string[];
+  uid: number;
+  gid: number;
+  hostname: string;
+  homedir: string;
+  tmpdir: string;
+  username: string;
+  shell: string | null;
+  osRelease: string;
+  osType: string;
+  osVersion: string;
+  totalmem: number;
+  cpuCount: number;
+  cpuModel: string;
+  versions: Record<string, string>;
+  timeZone: string;
+  locale: string;
+}
+
+export interface CoreNative {
+  /**
+   * Optional VM async-context slot (T2g): a value the VM saves when a promise reaction or `await` continuation is created
+   * and restores when it runs. When present, AsyncLocalStorage sits on it and async code can stay native; when absent,
+   * the Host graph is lowered to generators driven by `__stellaAsync`, which carries the same slot in JS.
+   */
+  asyncContext?: { get(): unknown; set(value: unknown): void };
+  /** Monotonic milliseconds since the process started (performance.now). */
+  now(): number;
+  /** Wall-clock epoch milliseconds when the process started (performance.timeOrigin). */
+  readonly timeOrigin: number;
+  readonly info: ProcessInfo;
+  /** The environment at start, as `KEY=VALUE` strings. */
+  env(): string[];
+  /** Sets (value) or removes (null) a variable in the native environment, which children inherit. */
+  setEnv(key: string, value: string | null): void;
+  cwd(): string;
+  chdir(dir: string): void;
+  /** Arms the one JS timer: `onTimer` fires once after `ms`. A new call replaces the pending one; -1 disarms. */
+  setTimer(ms: number): void;
+  /** Runs `onTick` once at the next loop turn, after pending I/O events (setImmediate). */
+  requestTick(): void;
+  setLoopSink(onTimer: () => void, onTick: () => void): void;
+  /** A line or chunk to the process's stdout (1) or stderr (2). */
+  writeStd(fd: 1 | 2, data: Bytes | string): void;
+  memoryUsage(): { rss: number; heapTotal: number; heapUsed: number; external: number; arrayBuffers: number };
+  /** Microseconds of CPU time: [user, system]. */
+  cpuUsage(): [number, number];
+  resourceUsage(): Record<string, number>;
+  /** Nanoseconds from a monotonic clock as [seconds, nanoseconds]. */
+  hrtime(): [number, number];
+  kill(pid: number, signal: string | number): void;
+  exit(code: number): never;
+  /** Delivers the named signals (SIGINT, SIGTERM, SIGHUP, SIGUSR1, SIGUSR2, SIGBREAK) to `sink`. */
+  watchSignals(names: string[], sink: (name: string) => void): void;
+  setPriority(pid: number, priority: number): void;
+  getPriority(pid: number): number;
+  /** A full collection of the JS heap followed by a native heap trim (Bun.gc(true) / Bun.shrink()). */
+  gc(): void;
+  /** Blocks the JS thread for `ms` (Atomics.wait / Bun.sleepSync). */
+  sleepSync(ms: number): void;
+}
+
+/** Stat as 14 numbers: dev, ino, mode, nlink, uid, gid, rdev, size, blksize, blocks, atimeMs, mtimeMs, ctimeMs, birthtimeMs. */
+export type StatArray = Float64Array;
+
+export interface FsNative {
+  /** `undefined` when the path is missing and `throwIfMissing` is false. */
+  stat(path: string, followLinks: boolean, throwIfMissing: boolean): StatArray | undefined;
+  statAsync(path: string, followLinks: boolean): Promise<StatArray>;
+  fstat(fd: number): StatArray;
+  access(path: string, mode: number): boolean;
+  accessAsync(path: string, mode: number): Promise<void>;
+  readFile(path: string): ArrayBuffer;
+  readFileUtf8(path: string): string;
+  readFileAsync(path: string, utf8: boolean): Promise<ArrayBuffer | string>;
+  /** `flags` are O_* bits (append, exclusive); `mode` applies to a new file. */
+  writeFile(path: string, data: Bytes | string, flags: number, mode: number): void;
+  writeFileAsync(path: string, data: Bytes | string, flags: number, mode: number): Promise<void>;
+  open(path: string, flags: number, mode: number): number;
+  openAsync(path: string, flags: number, mode: number): Promise<number>;
+  close(fd: number): void;
+  closeAsync(fd: number): Promise<void>;
+  /** Reads into `target[offset..offset+length]` in place; `position` -1 reads at the file's cursor. */
+  read(fd: number, target: Uint8Array, offset: number, length: number, position: number): number;
+  readAsync(fd: number, target: Uint8Array, offset: number, length: number, position: number): Promise<number>;
+  write(fd: number, data: Bytes | string, offset: number, length: number, position: number): number;
+  writeAsync(fd: number, data: Bytes | string, offset: number, length: number, position: number): Promise<number>;
+  fsync(fd: number): void;
+  ftruncate(fd: number, length: number): void;
+  fchmod(fd: number, mode: number): void;
+  /** The first directory made, as Node returns for `recursive`. */
+  mkdir(path: string, recursive: boolean, mode: number): string | undefined;
+  mkdirAsync(path: string, recursive: boolean, mode: number): Promise<string | undefined>;
+  mkdtemp(prefix: string): string;
+  mkdtempAsync(prefix: string): Promise<string>;
+  /** Names, and with `withTypes` a parallel Uint8Array of kinds: 1 file, 2 dir, 3 symlink, 4 other. */
+  readdir(path: string, withTypes: boolean): [string[], Uint8Array | null];
+  readdirAsync(path: string, withTypes: boolean): Promise<[string[], Uint8Array | null]>;
+  rm(path: string, recursive: boolean, force: boolean): void;
+  rmAsync(path: string, recursive: boolean, force: boolean): Promise<void>;
+  rmdir(path: string): void;
+  unlink(path: string): void;
+  unlinkAsync(path: string): Promise<void>;
+  rename(from: string, to: string): void;
+  renameAsync(from: string, to: string): Promise<void>;
+  copyFile(from: string, to: string, flags: number): void;
+  copyFileAsync(from: string, to: string, flags: number): Promise<void>;
+  cpAsync(from: string, to: string, recursive: boolean, force: boolean): Promise<void>;
+  link(target: string, path: string): void;
+  linkAsync(target: string, path: string): Promise<void>;
+  symlink(target: string, path: string, type: string | null): void;
+  symlinkAsync(target: string, path: string, type: string | null): Promise<void>;
+  readlink(path: string): string;
+  readlinkAsync(path: string): Promise<string>;
+  realpath(path: string): string;
+  realpathAsync(path: string): Promise<string>;
+  chmod(path: string, mode: number): void;
+  chmodAsync(path: string, mode: number): Promise<void>;
+  utimes(path: string, atimeMs: number, mtimeMs: number): void;
+  utimesAsync(path: string, atimeMs: number, mtimeMs: number): Promise<void>;
+  /** Watches a file or folder; events (handle, "rename" | "change", filename | null), (handle, "error", code). */
+  watch(path: string, recursive: boolean): Handle;
+  unwatch(handle: Handle): void;
+  setSink(sink: EventSink): void;
+}
+
+export interface SpawnOptions {
+  file: string;
+  args: string[];
+  cwd?: string;
+  /** `KEY=VALUE` strings; absent inherits the native environment. */
+  env?: string[];
+  /** Per stdio slot: "pipe", "ignore", "inherit", or a file descriptor to hand the child. */
+  stdio: [StdioSpec, StdioSpec, StdioSpec];
+  /** Opens fd 3 as a JSON-lines IPC channel (NODE_CHANNEL_FD), as Node's fork and Bun.spawn's ipc do. */
+  ipc?: boolean;
+  detached?: boolean;
+  windowsHide?: boolean;
+  windowsVerbatimArguments?: boolean;
+  argv0?: string;
+}
+export type StdioSpec = "pipe" | "ignore" | "inherit" | number;
+
+export interface SpawnSyncResult {
+  pid: number;
+  status: number | null;
+  signal: string | null;
+  stdout: ArrayBuffer | null;
+  stderr: ArrayBuffer | null;
+  /** Set when the process could not start or the timeout/maxBuffer stopped it. */
+  error?: { code: string; errno: number; syscall: string; message: string };
+}
+
+export interface ProcNative {
+  /** Starts a child; events (h, "stdout" | "stderr", ArrayBuffer), (h, "message", json), (h, "exit", code | null, signal | null). */
+  spawn(options: SpawnOptions): { handle: Handle; pid: number };
+  spawnSync(options: SpawnOptions & { input?: Bytes | string; timeoutMs?: number; maxBuffer?: number; killSignal?: string }): SpawnSyncResult;
+  /** Resolves once the bytes reached the child's stdin pipe. */
+  writeStdin(handle: Handle, data: Bytes | string): Promise<void>;
+  closeStdin(handle: Handle): void;
+  sendIpc(handle: Handle, json: string): void;
+  kill(handle: Handle, signal: string | number): boolean;
+  setSink(sink: EventSink): void;
+}
+
+export interface NetNative {
+  /** Unix socket / Windows named pipe (`path`) or TCP; resolves when connected. */
+  connect(target: { path?: string; host?: string; port?: number }): Promise<Handle>;
+  /** Events (server, "connection", socketHandle, remoteAddress, remotePort), (server, "error", code). */
+  listen(target: { path?: string; host?: string; port?: number; backlog?: number; exclusive?: boolean }): { handle: Handle; port: number; address: string };
+  /** Adopts an inherited descriptor (pipe or socket) as a socket handle. */
+  adopt(fd: number): Handle;
+  /** Resolves when the bytes are handed to the OS (backpressure for large writes). */
+  write(handle: Handle, data: Bytes | string): Promise<void>;
+  end(handle: Handle): void;
+  destroy(handle: Handle): void;
+  pause(handle: Handle): void;
+  resume(handle: Handle): void;
+  setNoDelay(handle: Handle, on: boolean): void;
+  closeServer(handle: Handle): void;
+  /** Socket events: (h, "data", ArrayBuffer), (h, "end"), (h, "close", hadError), (h, "error", code, message). */
+  setSink(sink: EventSink): void;
+  lookup(host: string, family: 0 | 4 | 6): Promise<Array<{ address: string; family: 4 | 6 }>>;
+}
+
+export interface HttpRequestEvent {
+  id: number;
+  method: string;
+  url: string;
+  /** Flat [name, value, name, value, ...], names lower-cased. */
+  headers: string[];
+  body: ArrayBuffer | null;
+  remoteAddress: string;
+  upgrade: boolean;
+}
+
+export interface HttpNative {
+  /** An HTTP/1.1 server; events (server, "request", HttpRequestEvent), (server, "error", code). */
+  serve(options: { host: string; port: number; path?: string; maxBodyBytes?: number; idleTimeoutS?: number }): { handle: Handle; port: number };
+  respond(requestId: number, status: number, headers: string[], body: Bytes | string | null): void;
+  /** Streaming response: head now, then chunks, then end. */
+  respondHead(requestId: number, status: number, headers: string[]): void;
+  respondChunk(requestId: number, data: Bytes | string): Promise<void>;
+  respondEnd(requestId: number): void;
+  /** Completes a WebSocket upgrade on a request whose `upgrade` was set; the socket's events go to the ws sink. */
+  upgrade(requestId: number, protocol: string | null): Handle;
+  close(server: Handle): void;
+  setSink(sink: EventSink): void;
+}
+
+export interface FetchStart {
+  url: string;
+  method: string;
+  headers: string[];
+  body?: Bytes | string | null;
+  /** The request body streams from this file. */
+  bodyFile?: string;
+  /** The body comes later through sendBody/endBody. */
+  streamingBody?: boolean;
+  redirect: "follow" | "manual" | "error";
+  timeoutMs?: number;
+  /** "env": HTTPS_PROXY/HTTP_PROXY/NO_PROXY as undici's EnvHttpProxyAgent reads them. */
+  proxy?: "env" | "none" | string;
+  decompress: boolean;
+  /** "public": resolve, then refuse private, loopback and link-local addresses, and connect to the vetted address. */
+  reach?: "any" | "public";
+}
+
+export interface FetchNative {
+  /** Events (h, "head", status, statusText, headers[], finalUrl), (h, "body", ArrayBuffer), (h, "end"), (h, "error", code, message). */
+  start(request: FetchStart): Handle;
+  sendBody(handle: Handle, data: Bytes | string): Promise<void>;
+  endBody(handle: Handle): void;
+  /** Flow control for a body read through a ReadableStream: no "body" events while paused. */
+  pause(handle: Handle): void;
+  resume(handle: Handle): void;
+  abort(handle: Handle): void;
+  setSink(sink: EventSink): void;
+}
+
+export interface WsNative {
+  /** Events (h, "open", protocol, extensions), (h, "message", string | ArrayBuffer), (h, "close", code, reason, wasClean), (h, "error", message). */
+  open(url: string, protocols: string[], headers: string[]): Handle;
+  send(handle: Handle, data: Bytes | string): void;
+  close(handle: Handle, code: number, reason: string): void;
+  bufferedAmount(handle: Handle): number;
+  /** Sends `text` every `intervalMs` from the native side (an app-level keepalive that doesn't wake JS); 0 stops. */
+  keepalive(handle: Handle, intervalMs: number, text: string): void;
+  setSink(sink: EventSink): void;
+}
+
+export type HashAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512" | "blake3";
+export type KeyHandle = number;
+
+export interface CryptoNative {
+  fillRandom(target: Uint8Array): void;
+  hash(algorithm: HashAlgorithm, data: Bytes | string): ArrayBuffer;
+  hashCreate(algorithm: HashAlgorithm): Handle;
+  hmacCreate(algorithm: HashAlgorithm, key: Bytes | string): Handle;
+  hashUpdate(handle: Handle, data: Bytes | string): void;
+  /** Ends and frees the context. */
+  hashDigest(handle: Handle): ArrayBuffer;
+  hashCopy(handle: Handle): Handle;
+  pbkdf2(password: Bytes | string, salt: Bytes | string, iterations: number, length: number, digest: HashAlgorithm): ArrayBuffer;
+  pbkdf2Async(password: Bytes | string, salt: Bytes | string, iterations: number, length: number, digest: HashAlgorithm): Promise<ArrayBuffer>;
+  /** One-shot symmetric cipher: aes-128-cbc, aes-256-cbc, aes-128-gcm, aes-256-gcm, chacha20-poly1305. */
+  cipher(algorithm: string, encrypt: boolean, key: Bytes, iv: Bytes, data: Bytes, aad: Bytes | null, tag: Bytes | null, padding: boolean): { data: ArrayBuffer; tag: ArrayBuffer | null };
+  keyImport(format: "pem" | "der" | "jwk" | "raw" | "spki" | "pkcs8", kind: "public" | "private" | "secret", data: Bytes | string, algorithm: string | null): KeyHandle;
+  keyExport(key: KeyHandle, format: "pem" | "der" | "jwk" | "raw" | "spki" | "pkcs8"): ArrayBuffer | string;
+  keyInfo(key: KeyHandle): { type: "public" | "private" | "secret"; asymmetricKeyType: string | null; namedCurve: string | null; modulusLength: number | null; size: number };
+  keyPublic(key: KeyHandle): KeyHandle;
+  /** ed25519, x25519, ec-p256, ec-p384, rsa (modulusLength, publicExponent). */
+  keyGenerate(type: string, options: { modulusLength?: number; publicExponent?: number }): [KeyHandle, KeyHandle];
+  keyFree(key: KeyHandle): void;
+  /** `digest` null for Ed25519; ECDSA signatures in "der" or "ieee-p1363" (WebCrypto). */
+  sign(digest: HashAlgorithm | null, key: KeyHandle, data: Bytes, dsaEncoding: "der" | "ieee-p1363"): ArrayBuffer;
+  verify(digest: HashAlgorithm | null, key: KeyHandle, data: Bytes, signature: Bytes, dsaEncoding: "der" | "ieee-p1363"): boolean;
+  ecdh(privateKey: KeyHandle, publicKey: KeyHandle): ArrayBuffer;
+  hkdf(digest: HashAlgorithm, ikm: Bytes, salt: Bytes, info: Bytes, length: number): ArrayBuffer;
+  /** Post-quantum (FIPS 204 / 203), the hybrid pieces in packages/contracts/pq-hybrid.ts. */
+  mldsaKeygen(level: 44 | 65, seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
+  mldsaSign(level: 44 | 65, secretKey: Bytes, message: Bytes, context: Bytes | null): ArrayBuffer;
+  mldsaVerify(level: 44 | 65, publicKey: Bytes, message: Bytes, signature: Bytes, context: Bytes | null): boolean;
+  mlkemKeygen(seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
+  mlkemEncapsulate(publicKey: Bytes): { cipherText: ArrayBuffer; sharedSecret: ArrayBuffer };
+  mlkemDecapsulate(secretKey: Bytes, cipherText: Bytes): ArrayBuffer;
+}
+
+export type ZlibKind = "deflate" | "deflateRaw" | "gzip" | "inflate" | "inflateRaw" | "gunzip" | "brotliCompress" | "brotliDecompress";
+
+export interface ZlibNative {
+  process(kind: ZlibKind, data: Bytes, level: number): ArrayBuffer;
+  processAsync(kind: ZlibKind, data: Bytes, level: number): Promise<ArrayBuffer>;
+  create(kind: ZlibKind, level: number): Handle;
+  /** Feeds a chunk and returns what came out; `final` flushes and frees the stream. */
+  push(handle: Handle, data: Bytes, final: boolean): ArrayBuffer;
+  free(handle: Handle): void;
+  crc32(data: Bytes | string, initial: number): number;
+}
+
+export type SqlValue = null | number | bigint | string | Uint8Array;
+
+export interface SqliteNative {
+  open(path: string, readonly: boolean, create: boolean): Handle;
+  close(db: Handle): void;
+  exec(db: Handle, sql: string): void;
+  prepare(db: Handle, sql: string): Handle;
+  finalize(statement: Handle): void;
+  columns(statement: Handle): string[];
+  /** Params: positional array or named record (keys with or without $ : @). */
+  run(statement: Handle, params: SqlValue[] | Record<string, SqlValue> | null): { changes: number; lastInsertRowid: number | bigint };
+  /** Rows as objects (`asArrays` false) or arrays; `safeIntegers` returns INTEGER as bigint. */
+  all(statement: Handle, params: SqlValue[] | Record<string, SqlValue> | null, asArrays: boolean, safeIntegers: boolean): unknown[];
+  get(statement: Handle, params: SqlValue[] | Record<string, SqlValue> | null, asArrays: boolean, safeIntegers: boolean): unknown;
+  inTransaction(db: Handle): boolean;
+}
+
+export interface ImageNative {
+  /** Header-only probe: no pixel decode. */
+  probe(source: Bytes | string): { width: number; height: number; format: string; orientation: number } | null;
+  /** Decode (EXIF-oriented), resize, encode, off the JS thread. Source is bytes or a file path. */
+  transformAsync(source: Bytes | string, ops: { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } }, output: { format: "png" | "jpeg" | "webp"; quality?: number }): Promise<ArrayBuffer>;
+  decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
+  encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;
+  /**
+   * Port of @stella/theme `renderGradientPixels` (same blob falloff and overlay), written as a PNG (fast filter, deflate
+   * level 1) to `dir/fileName` by exclusive create, mode 0600, then rename; on the blocking pool. Replaces gradient-worker.ts.
+   */
+  renderGradientAsync(plan: { bg: GradientRgb; blobs: Array<{ x: number; y: number; radius: number; alpha: number; color: GradientRgb }>; overlayAlpha: number }, width: number, height: number, out: { dir: string; fileName: string }): Promise<{ path: string; width: number; height: number }>;
+}
+
+export type GradientRgb = { r: number; g: number; b: number };
+
+/**
+ * On the engine's existing pulldown-cmark parser (rune_kit::Markdown). Whole-document calls only: a JS callback per node
+ * would cross the VM boundary thousands of times per reply.
+ */
+export interface MarkdownNative {
+  /** Replaces `Bun.markdown.render(asInline(raw), INLINE_CALLBACKS, { strikethrough: true })`: emphasis/strong/code/link markers stripped, images and html dropped, softbreak → "\n", hardbreak → "". */
+  inlineText(source: string, options?: { strikethrough?: boolean }): string;
+  /** Replaces `markdownPlainText`: paragraphs joined by a blank line, other blocks by "\n", table rows by "\n" with tab-separated cells, images and html dropped. */
+  plainText(source: string, options?: { tables?: boolean; strikethrough?: boolean; tasklists?: boolean }): string;
+}
+
+export type IntlKind = "DateTimeFormat" | "NumberFormat" | "RelativeTimeFormat" | "PluralRules" | "Collator" | "ListFormat" | "Segmenter" | "DisplayNames";
+
+export interface IntlNative {
+  /** A formatter for (kind, canonical locale list, options); the JS side caches it by its key. */
+  create(kind: IntlKind, locales: string[], options: string): Handle;
+  /** resolvedOptions() as JSON. */
+  resolved(formatter: Handle): string;
+  format(formatter: Handle, value: number | string | string[], unit: string | null): string;
+  /** formatToParts as a flat [type, value, type, value, ...]. */
+  formatToParts(formatter: Handle, value: number | string | string[], unit: string | null): string[];
+  formatRange(formatter: Handle, start: number, end: number): string;
+  select(formatter: Handle, n: number): string;
+  compare(formatter: Handle, a: string, b: string): number;
+  /** Segment boundaries of `text` as UTF-16 offsets, plus word-likeness for word granularity. */
+  segment(formatter: Handle, text: string): Int32Array;
+  canonicalize(locales: string[]): string[];
+  supported(kind: IntlKind, locales: string[]): string[];
+  /** Offset from UTC in minutes for an IANA zone at an instant. */
+  zoneOffset(zone: string, epochMs: number): number;
+  free(formatter: Handle): void;
+}
+
+export interface WorkerNative {
+  /** A second JS runtime on its own thread running `entry` with the same shims; events (h, "message", json, ArrayBuffer[]), (h, "error", message), (h, "exit", code). */
+  spawn(entry: string, workerData: string, env: string[] | null): Handle;
+  post(handle: Handle, json: string, transfer: ArrayBuffer[]): void;
+  terminate(handle: Handle): void;
+  setSink(sink: EventSink): void;
+}
+
+/** OS services the host reached through bun:ffi; each is one native function instead of a dlopen. */
+export interface PlatformNative {
+  /** First installed family among `candidates` (fontconfig, DirectWrite, CoreText); replaces `fc-match` spawns in ui/theme/system-font.ts. */
+  systemFontFamily(candidates: string[]): string | null;
+  /** Seconds since the last user input on this seat (XScreenSaver / ext-idle-notify, CGEventSource, GetLastInputInfo). */
+  systemIdleSeconds(): number;
+  /** macOS TCC state for camera, microphone, screen, accessibility. */
+  mediaAccess(kind: "camera" | "microphone" | "screen" | "accessibility"): "granted" | "denied" | "not-determined" | "restricted" | "unknown";
+  requestMediaAccess(kind: "camera" | "microphone" | "screen" | "accessibility"): Promise<boolean>;
+  /** The default audio output device (macOS CoreAudio). */
+  defaultAudioOutput(): { name: string; uid: string } | null;
+  /** Windows: DPAPI CryptProtectData / CryptUnprotectData for the current user. */
+  protectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
+  unprotectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
+  /** Windows registry string (REG_SZ / REG_EXPAND_SZ) or null. */
+  registryString(hive: "HKCU" | "HKLM", key: string, value: string): string | null;
+  /** Windows: primary monitor work area and system DPI. */
+  workArea(): { x: number; y: number; width: number; height: number; dpi: number };
+  isProcessorFeaturePresent(feature: number): boolean;
+  /** Full image path of a process, or null. */
+  processImagePath(pid: number): string | null;
+}
+
+export interface StellaNative {
+  core: CoreNative;
+  fs: FsNative;
+  proc: ProcNative;
+  net: NetNative;
+  http: HttpNative;
+  fetch: FetchNative;
+  ws: WsNative;
+  crypto: CryptoNative;
+  zlib: ZlibNative;
+  sqlite: SqliteNative;
+  image: ImageNative;
+  intl: IntlNative;
+  markdown: MarkdownNative;
+  worker: WorkerNative;
+  platform: PlatformNative;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __stellaNative: StellaNative;
+}
+
+export const native = (): StellaNative => globalThis.__stellaNative;

@@ -101,6 +101,13 @@
         "typescript": "npm:typescript@^7.0.2",
       },
     },
+    "packages/hermes-host": {
+      "name": "@stella/hermes-host",
+      "version": "0.0.0",
+      "devDependencies": {
+        "bun-types": "1.4.4",
+      },
+    },
     "packages/home-seed": {
       "name": "@stella/home-seed",
       "version": "0.0.0",
@@ -1025,6 +1032,8 @@
     "@stella/device-code-fixture": ["@stella/device-code-fixture@workspace:workers/device-code-fixture"],
 
     "@stella/executor-cloud": ["@stella/executor-cloud@workspace:packages/executor-cloud"],
+
+    "@stella/hermes-host": ["@stella/hermes-host@workspace:packages/hermes-host"],
 
     "@stella/home-seed": ["@stella/home-seed@workspace:packages/home-seed"],
 
