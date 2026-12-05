@@ -26,7 +26,7 @@ function replacementOf(file: string): string | undefined {
 const WEB_STUBS: Record<string, string> = {
   "ui/shell/sidebar-sections/BrowserSection.tsx": "export function BrowserSection() { return null; }\n",
   "ui/views/ViewShots.tsx": "export function ViewShots() { return null; }\n",
-  "ui/shell/companion/use-companion-bridge.ts": "export function useCompanionBridge() {}\nexport function CompanionBridge() { return null; }\n",
+  "ui/shell/companion/use-companion-bridge.ts": "export function CompanionBridge() { return null; }\n",
   "ui/global/local-mode/SignedOutLocalSync.tsx": "export function SignedOutLocalSync() { return null; }\n",
   "ui/features/voice/runtime/VoiceErrorToastListener.tsx": "export function VoiceErrorToastListener() { return null; }\n",
   "ui/features/voice/runtime/VoiceRuntimeRoot.tsx": "export function VoiceRuntimeRoot() { return null; }\n",

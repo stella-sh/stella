@@ -129,8 +129,10 @@ const sameCompanionState = (a: CompanionState | null, b: CompanionState): boolea
   sameMessagePreview(a.latestAssistant, b.latestAssistant) &&
   (a.latestAssistant?.streaming ?? false) === (b.latestAssistant?.streaming ?? false);
 
-function useCompanionSendReceiver(): void {
+function useCompanionSendReceiver(onReceiving: () => void): void {
   const api = window.desktop?.companion;
+  const onReceivingRef = useRef(onReceiving);
+  onReceivingRef.current = onReceiving;
   const { conversation } = useChatRuntime();
   const sendContextlessRef = useRef(conversation.sendContextlessMessage);
   const sendWithContextRef = useRef(conversation.sendMessageWithContext);
@@ -139,7 +141,7 @@ function useCompanionSendReceiver(): void {
 
   useEffect(() => {
     if (!api) return;
-    return api.onSendRequested(({ text, attachments }) => {
+    const stopReceiving = api.onSendRequested(({ text, attachments }) => {
       const trimmed = typeof text === "string" ? text.trim() : "";
       const metadata = { trigger: { source: "companion" } } as const;
       if (attachments) {
@@ -155,6 +157,8 @@ function useCompanionSendReceiver(): void {
       if (!trimmed) return;
       sendContextlessRef.current(trimmed, metadata);
     });
+    onReceivingRef.current();
+    return stopReceiving;
   }, [api]);
 }
 
@@ -259,16 +263,8 @@ function useCompanionStatePublisher(
   );
 }
 
-export function useCompanionBridge(conversationId: string | null): void {
-  const companionVisible = useCompanionVisible(false);
-  // Register the send receiver before the state publisher so `onSendRequested` is bound
-  // before the initial `publishState` marks this window ready and flushes queued sends.
-  useCompanionSendReceiver();
-  useCompanionStatePublisher(conversationId, companionVisible);
-}
-
-const CompanionSendReceiver = memo(function CompanionSendReceiver(): null {
-  useCompanionSendReceiver();
+const CompanionSendReceiver = memo(function CompanionSendReceiver({ onReceiving }: { onReceiving: () => void }): null {
+  useCompanionSendReceiver(onReceiving);
   return null;
 });
 
@@ -293,11 +289,13 @@ export const CompanionBridge = memo(function CompanionBridge({
   const companionVisible = useCompanionVisible(false);
   const [bootPublished, setBootPublished] = useState(false);
   const handleFirstPublish = useCallback(() => setBootPublished(true), []);
+  const [receiving, setReceiving] = useState(false);
+  const handleReceiving = useCallback(() => setReceiving(true), []);
   return createElement(
     Fragment,
     null,
-    createElement(CompanionSendReceiver, null),
-    companionVisible || !bootPublished
+    createElement(CompanionSendReceiver, { onReceiving: handleReceiving }),
+    receiving && (companionVisible || !bootPublished)
       ? createElement(CompanionStatePublisher, {
           conversationId,
           companionVisible,
