@@ -1,0 +1,23 @@
+{
+  "webkit": {
+    "repo": "https://github.com/oven-sh/WebKit",
+    "rev": "4d5eb145118156c35896634b3e9375889dc1d104",
+    "release": "https://github.com/oven-sh/WebKit/releases/download/autobuild-4d5eb145118156c35896634b3e9375889dc1d104",
+    "targets": {
+      "x86_64-unknown-linux-gnu": { "file": "bun-webkit-linux-amd64.tar.gz", "sha256": "5653bfab6d468aeb9bf6412f3adf18f6cc45c897a01cf201e522ac69abc2ffe4" },
+      "aarch64-unknown-linux-gnu": { "file": "bun-webkit-linux-arm64.tar.gz", "sha256": "b1b4fd7989d80ee6e83b071dcd58d1ad37d36e61f4de7dd87787e442ba5b038f" },
+      "aarch64-apple-darwin": { "file": "bun-webkit-macos-arm64.tar.gz", "sha256": "cb12077d57ebc34b3ccf6cfa3745b8dd277867a753dc87002746a377032a700c" },
+      "x86_64-apple-darwin": { "file": "bun-webkit-macos-amd64.tar.gz", "sha256": "c1f6938e867258d497a04b6e19fb7b0b4bf6c460fd1a7839752273c531d2b191" },
+      "x86_64-pc-windows-msvc": { "file": "bun-webkit-windows-amd64.tar.gz", "sha256": "202f79ef722cf4c07a8cc4fc4e45194a069ae3e7d36adaed6a4813fa608b9e34" },
+      "aarch64-pc-windows-msvc": { "file": "bun-webkit-windows-arm64.tar.gz", "sha256": "07360a1530f80b2499f2ffd7a0969c2bafa9d8509f0eb6a73b209c8804637ec1" }
+    }
+  },
+  "mimalloc": {
+    "url": "https://github.com/oven-sh/mimalloc/archive/5945551d9ea1e3c83dbf5b198b00a3ec51aee395.tar.gz",
+    "sha256": "da1ce8c714ec7e5a11d2074eacdc13d943954a5798b25ed900098b1bc886ebc4"
+  },
+  "zstd": {
+    "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+    "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+  }
+}
