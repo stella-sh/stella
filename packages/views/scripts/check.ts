@@ -1,8 +1,3 @@
-// `bun packages/views/scripts/check.ts <file.view.tsx>…`: checks views as the `view` tool does:
-// compiles them as devices will, checks icon names and how they use the kit's props against its
-// types (types/view.d.ts); for a view open on this device it then says how the file ran there, and
-// for one in Stella's views folder it saves a picture of its first screen as the user sees it.
-// Prints each problem as `file:line:col message` and exits 1 if there are any.
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -37,8 +32,6 @@ for (const file of files) {
   }
 }
 
-// A view open on this device has picked up the file by now or will in a moment: say how it ran.
-// Stella runs every view in its views folder as it lands, so those are waited for and pictured.
 const dataDir = process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella");
 const viewsDir = join(dataDir, "outputs", "views") + sep;
 const host = await liveViewHost(dataDir);

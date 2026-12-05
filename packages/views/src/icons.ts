@@ -1,11 +1,8 @@
-// Icon names in views: Lucide's kebab-case names (aliases included), plus a few everyday words
-// agents reach for. The renderer, the agent tool's lint and every host resolve names here.
 import { VIEW_ICONS } from "./icons.gen";
 import { LUCIDE_ALIASES } from "./icon-aliases.gen";
 
 export { VIEW_ICONS };
 
-/** Everyday words for icons Lucide names differently. */
 export const ICON_ALIASES: Readonly<Record<string, string>> = {"warning": "triangle-alert", "error": "circle-alert", "alert-circle": "circle-alert", "success": "circle-check", "check-circle-2": "circle-check", "more": "ellipsis", "more-horizontal": "ellipsis", "more-vertical": "ellipsis-vertical", "magic": "wand-sparkles", "close": "x", "add": "plus", "remove": "minus", "gear": "settings", "edit": "pencil", "time": "clock", "person": "user", "favorite": "star", "refresh": "refresh-cw", "up": "arrow-up", "back": "arrow-left", "next": "chevron-right", "previous": "chevron-left", "done": "check", "web": "globe", "world": "globe", "sound": "volume-2", "stop": "square", "photo": "image", "chat": "message-square", "message": "message-square", "notification": "bell", "idea": "lightbulb", "external": "external-link", "home": "house", "alert-triangle": "triangle-alert"};
 
 const kebab = (name: string) =>
@@ -18,7 +15,6 @@ const kebab = (name: string) =>
 
 const has = (key: string) => Object.prototype.hasOwnProperty.call(VIEW_ICONS, key);
 let squashed: Map<string, string> | null = null;
-/** Catalog keys by their letters and digits alone, for names whose hyphens can't be guessed from PascalCase ("Grid2x2" → "grid-2x2"). */
 function bySquashedName(key: string): string | undefined {
   if (!squashed) {
     squashed = new Map();
@@ -29,7 +25,6 @@ function bySquashedName(key: string): string | undefined {
 
 const iconNameCache = new Map<string, string | null>();
 
-/** The catalog key a view's icon name draws ("trash-2", "Trash2", "Trash2Icon", "LucideTrash2"), or null when no icon has that name. */
 export function viewIconName(name: string): string | null {
   const cached = iconNameCache.get(name);
   if (cached !== undefined) return cached;
@@ -48,7 +43,6 @@ export function viewIconName(name: string): string | null {
   return resolved;
 }
 
-/** Up to five icon names close to `name`, for a problem message. */
 export function nearIconNames(name: string): string[] {
   const words = kebab(name).split("-").filter((w) => w.length > 2);
   const scored: Array<[string, number]> = [];
@@ -62,7 +56,6 @@ export function nearIconNames(name: string): string[] {
 
 const ICON_USE_RE = /(?:<Icon\b[^>]*?\bname|\bicon(?:Right)?)\s*(?:=\s*\{?\s*|:\s*)["'`]([^"'`$]+)["'`]/gu;
 
-/** Icon names written as literals in a view's source that no icon has, with close names to use. */
 export function iconProblems(source: string): Array<{ message: string; line: number }> {
   const problems: Array<{ message: string; line: number }> = [];
   let at = 0;

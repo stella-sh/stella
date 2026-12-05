@@ -1,21 +1,12 @@
-// Writes src/runtime.gen.ts from runtime/*.js, so every host (Bun, Metro, browsers) gets
-// the runtime as a plain string without a text-import loader.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "sucrase/dist/parser";
 
 const root = join(import.meta.dirname, "..");
-// `// @include <file>` lines in runtime.js take that file's text (the runtime is one closure).
 const source = readFileSync(join(root, "runtime/runtime.js"), "utf8").replace(/^\/\/ @include ([\w.-]+)\n/gmu, (_, file: string) =>
   readFileSync(join(root, "runtime", file), "utf8"),
 );
 const intl = readFileSync(join(root, "runtime/intl.js"), "utf8");
-/**
- * Drops comments and indentation but keeps every line break, so program lines still count the same (a view's
- * error positions map back through them). It works on Sucrase's tokens, so strings, templates and regular expressions
- * are kept byte for byte: only the text between tokens (whitespace and comments) changes, to its line breaks alone, or
- * to one space within a line. The result is checked to give the same tokens on the same lines, or generating fails.
- */
 const tokensOf = (text: string) => parse(text, false, false, false).tokens;
 const lineAt = (text: string) => {
   const starts = [0];
@@ -44,7 +35,6 @@ const compact = (text: string, name: string): string => {
     at = token.end;
   }
   out += gap(text.slice(at), false);
-  // Same tokens, same text, same lines: anything else is a bug here, not a smaller runtime.
   const before = tokens.filter((t) => t.end > t.start), after = tokensOf(out).filter((t) => t.end > t.start);
   const lineBefore = lineAt(text), lineAfter = lineAt(out);
   if (before.length !== after.length) throw new Error(`${name}: compacting changed the token count (${before.length} → ${after.length})`);

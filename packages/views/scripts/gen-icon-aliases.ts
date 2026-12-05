@@ -1,6 +1,3 @@
-// Writes src/icon-aliases.gen.ts: lucide-react's older component names whose kebab-case isn't the
-// icon's name in the catalog (`Loader2` draws "loader-circle", `CheckCircle2` "circle-check"), so a
-// view importing them from "lucide-react" draws the same icon React would.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

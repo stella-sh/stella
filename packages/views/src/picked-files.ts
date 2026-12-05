@@ -1,6 +1,3 @@
-// Files a view picks, saves and keeps (`stella.pickFile`, `pickFiles`, `saveFile`, `keepFile`,
-// `removeFile`), shared by every host: what `accept` means, which files read as text, the limits,
-// the shapes that cross into the view, and where kept files go in the user's Drive.
 import { contentTypeFromName } from "@stella/contracts/attachment-content-type";
 import { DRIVE_LINK_SCHEME, driveLinkPath, safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import type { BackendClient } from "@stella/contracts/backend/client";
@@ -9,27 +6,18 @@ import { putSignedUpload } from "@stella/contracts/request-deadline";
 import { uploadDriveFile } from "@stella/contracts/backend/drive-upload";
 
 export const VIEW_FILE_LIMITS = {
-  /** Text files are read up to this much (`file.text`). */
   textBytes: 4 * 1024 * 1024,
-  /** `file.bytes()` / `file.base64()`, and bytes a view hands to `saveFile` / `keepFile`. */
   readBytes: 16 * 1024 * 1024,
-  /** Biggest file `keepFile` puts in the Drive. */
   keepBytes: 100 * 1024 * 1024,
-  /** Files one `pickFiles` returns. */
   maxFiles: 30,
-  /** Long edge of an image's `dataUrl`, unless the view asks for another. */
   imageSize: 1024,
   minImageSize: 32,
   maxImageSize: 2048,
-  /** JPEG quality of previews (0–1). */
   imageQuality: 0.82,
-  /** Picked files a host keeps reachable for `bytes()` and `keepFile`, across its views. */
   heldFiles: 96,
 } as const;
 
-/** What crosses into the view for each picked file; the runtime adds `bytes()` and `base64()`. */
 export type PickedFileReply = {
-  /** The host's handle for `file.read` / `keepFile` while the view runs. */
   id: string;
   name: string;
   type: string;
@@ -89,7 +77,6 @@ const extensionOf = (name: string): string => {
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
 };
 
-/** A file's type from what the device said, else its name ("" when neither tells). */
 export function fileTypeOf(name: string, declared?: string | null): string {
   const given = (declared ?? "").split(";")[0]!.trim().toLowerCase();
   if (given && given !== "application/octet-stream") return given;
@@ -102,13 +89,10 @@ const TEXT_TYPES = new Set([
   "application/gpx+xml", "application/vnd.google-earth.kml+xml", "application/javascript", "application/x-ndjson", "image/svg+xml",
 ]);
 
-/** Whether a file reads as text (`file.text`): text/*, JSON, XML, YAML, SVG and the like. */
 export const isTextType = (type: string): boolean => type.startsWith("text/") || TEXT_TYPES.has(type) || type.endsWith("+json") || type.endsWith("+xml");
 
-/** Raster images a device can decode for a preview. */
 export const isImageType = (type: string): boolean => type.startsWith("image/") && type !== "image/svg+xml";
 
-/** Words models write for a kind of file, as the `accept` pattern they mean. */
 const ACCEPT_WORDS: Record<string, string> = {
   image: "image/*", images: "image/*", photo: "image/*", photos: "image/*", picture: "image/*", pictures: "image/*",
   video: "video/*", videos: "video/*", audio: "audio/*", sound: "audio/*", music: "audio/*",
@@ -116,13 +100,10 @@ const ACCEPT_WORDS: Record<string, string> = {
 };
 
 type AcceptSpec = {
-  /** Patterns as browsers take them: "image/*", "text/csv", ".csv". Empty: anything. */
   patterns: string[];
-  /** Only images (so phones open the photo library). */
   imagesOnly: boolean;
 };
 
-/** `accept` as a view gives it: "image/*", ".csv", "csv", "images", or a list or comma-separated string of them. */
 export function acceptOf(raw: unknown): AcceptSpec {
   const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
   const patterns = new Set<string>();
@@ -140,14 +121,12 @@ export function acceptOf(raw: unknown): AcceptSpec {
   return { patterns: all, imagesOnly };
 }
 
-/** Whether a file fits `accept` (desktop dialogs and phones can let others through). */
 export function acceptsFile(spec: AcceptSpec, name: string, type: string): boolean {
   if (!spec.patterns.length) return true;
   const ext = `.${extensionOf(name)}`;
   return spec.patterns.some((p) => (p.startsWith(".") ? p === ext : p.endsWith("/*") ? type.startsWith(p.slice(0, -1)) : p === type));
 }
 
-/** File-name extensions `accept` stands for (desktop dialog filters); null when it can't say. */
 export function acceptExtensions(spec: AcceptSpec): string[] | null {
   if (!spec.patterns.length) return null;
   const out = new Set<string>();
@@ -179,7 +158,6 @@ export function acceptExtensions(spec: AcceptSpec): string[] | null {
 
 export type PickOptions = { accept: AcceptSpec; multiple: boolean; max: number; imageSize: number };
 
-/** `pickFile(options)` / `pickFiles(options)` as given → what the host does. */
 export function pickOptionsOf(raw: unknown, multiple: boolean): PickOptions {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const size = Number(o.imageSize ?? o.maxImageSize ?? o.previewSize);
@@ -192,13 +170,11 @@ export function pickOptionsOf(raw: unknown, multiple: boolean): PickOptions {
   };
 }
 
-/** The long edge's target for a `w`×`h` image: its size when it is already that small. */
 export function previewSize(width: number, height: number, longEdge: number): { width: number; height: number } {
   const scale = Math.min(1, longEdge / Math.max(width, height, 1));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-/** A picked file a host still holds, by view, for `file.read` and `keepFile`. Oldest go first. */
 export class HeldFiles<T> {
   private readonly held = new Map<string, T>();
   private next = 0;
@@ -248,7 +224,6 @@ const BASE64_INDEX = (() => {
   return index;
 })();
 
-/** Base64 (or base64url) as bytes, skipping whitespace. */
 export function base64ToBytes(text: string): Uint8Array {
   const out = new Uint8Array(Math.floor((text.length * 3) / 4) + 3);
   let bits = 0;
@@ -267,7 +242,6 @@ export function base64ToBytes(text: string): Uint8Array {
   return out.subarray(0, n);
 }
 
-/** `data:<type>;base64,<data>` → its parts; null for anything else. */
 export function dataUrlParts(value: string): { type: string; base64: string } | null {
   const m = /^data:([^;,]*)(;[^,]*)?,/iu.exec(value.slice(0, 256));
   if (!m) return null;
@@ -282,16 +256,11 @@ export function dataUrlParts(value: string): { type: string; base64: string } | 
   return { type: (m[1] || "text/plain").toLowerCase(), base64: bytesToBase64(new TextEncoder().encode(text)) };
 }
 
-/** What a view hands `saveFile` or `keepFile`, as the host gets it. */
 export type FileContent =
   | { kind: "text"; text: string; type: string }
   | { kind: "bytes"; base64: string; type: string }
   | { kind: "held"; id: string; type?: string };
 
-/**
- * The content as sent by the runtime: a string (a `data:` URL is its bytes), `{ $bytes: base64 }`
- * for a Uint8Array, `{ $file: id }` for a picked file, any other value as JSON.
- */
 export function fileContentOf(raw: unknown, name: string, typeHint?: unknown): FileContent {
   const hinted = typeof typeHint === "string" && typeHint ? typeHint.toLowerCase() : "";
   if (typeof raw === "string") {
@@ -307,13 +276,11 @@ export function fileContentOf(raw: unknown, name: string, typeHint?: unknown): F
   return { kind: "text", text: JSON.stringify(raw ?? null, null, 2), type: hinted || "application/json" };
 }
 
-/** Bytes a base64 string stands for, without decoding it. */
 export const base64Size = (base64: string): number => {
   const clean = base64.replace(/\s+/gu, "");
   return Math.floor((clean.length * 3) / 4) - (clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0);
 };
 
-/** Where kept files live in the user's Drive. */
 export const KEPT_FILE_ROOT = VIEW_DRIVE_ROOT;
 
 const safeSegment = (value: string, fallback: string): string => {
@@ -327,7 +294,6 @@ const safeSegment = (value: string, fallback: string): string => {
   return cleaned || fallback;
 };
 
-/** A new Drive path for a file a view keeps: `Views/<view title>/<name>-<id>.<ext>`. */
 function keptFilePath(viewTitle: string, name: string, type: string): string {
   const base = safeSegment(name.split(/[\\/]/u).pop() ?? "", "file");
   const dot = base.lastIndexOf(".");
@@ -344,19 +310,13 @@ const TYPE_EXTENSIONS: Record<string, string> = {
 };
 export const extensionForType = (type: string): string => TYPE_EXTENSIONS[type] ?? "";
 
-/** The `src` a kept file goes by: `stella://drive/<path>`, which `<Image>` shows on the user's devices. */
 const keptFileSrc = (drivePath: string): string => `${DRIVE_LINK_SCHEME}${drivePath.split("/").map(encodeURIComponent).join("/")}`;
 
-/** The Drive path of an Image `src` in the user's Drive (`stella://drive/...`); null for any other src. */
 export function driveImagePath(src: string): string | null {
   if (!src.toLowerCase().startsWith(DRIVE_LINK_SCHEME)) return null;
   return driveLinkPath(src);
 }
 
-/**
- * Where an audio `src` a view hands `transcribe` points: a file views kept in the user's Drive (`stella://drive/Views/…`)
- * or a public web address. Null for anything else (data: URIs and recordings go as their bytes).
- */
 export function audioSourceOf(raw: unknown): { kind: "drive"; path: string } | { kind: "url"; url: URL } | null {
   if (typeof raw !== "string" || raw.startsWith("data:")) return null;
   const linked = driveImagePath(raw);
@@ -375,10 +335,8 @@ export function audioSourceOf(raw: unknown): { kind: "drive"; path: string } | {
   return { kind: "url", url };
 }
 
-/** The most audio `transcribe` downloads from a link (about 9 hours of 16 kHz WAV, far more as MP3). */
 export const TRANSCRIBE_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 
-/** The Drive path `removeFile(src)` may delete: only files views kept. */
 export function keptFileDrivePath(src: unknown): string {
   const path = typeof src === "string" ? driveImagePath(src) : null;
   const safe = path && safeDriveRelativePath(path) ? viewDrivePath(path) : null;
@@ -386,10 +344,8 @@ export function keptFileDrivePath(src: unknown): string {
   return safe;
 }
 
-/** The backend calls keeping files needs (every host's signed-in `BackendClient`). */
 export type ViewDriveClient = Pick<BackendClient, "call">;
 
-/** Puts bytes in the user's Drive at a new `Views/…` path; what `keepFile` resolves with. */
 export async function keepInDrive(
   client: ViewDriveClient | null | undefined,
   file: { viewTitle: string; name: string; type: string; body: Uint8Array | Blob; width?: number; height?: number },
@@ -398,7 +354,6 @@ export async function keepInDrive(
   const size = file.body instanceof Uint8Array ? file.body.byteLength : file.body.size;
   if (size > VIEW_FILE_LIMITS.keepBytes) throw new Error(`keepFile takes files up to ${VIEW_FILE_LIMITS.keepBytes / 1024 / 1024} MB`);
   const type = file.type || "application/octet-stream";
-  // Each kept file is a new one: a path taken meanwhile means another name, never the other file.
   const done = await uploadDriveFile(
     client,
     { path: keptFilePath(file.viewTitle, file.name, type), sizeBytes: size, contentType: type, finalizeContentType: type, source: "view" },
@@ -419,14 +374,12 @@ export async function keepInDrive(
   };
 }
 
-/** `removeFile(src)`: deletes a kept file from the Drive. */
 export async function removeKeptFile(client: ViewDriveClient | null | undefined, src: unknown): Promise<void> {
   const path = keptFileDrivePath(src);
   if (!client) throw new Error("Removing kept files needs you signed in to Stella");
   await client.call("drive.delete", { path });
 }
 
-/** Signed Drive URLs for `<Image src="stella://drive/…">`, reused until shortly before they expire. */
 export function driveImageUrls(client: () => ViewDriveClient | null | undefined) {
   const cache = new Map<string, { url: string; expiresAt: number } | Promise<string | null>>();
   return {

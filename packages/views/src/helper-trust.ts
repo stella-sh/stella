@@ -11,7 +11,6 @@ import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promis
 import { basename, dirname, join } from "node:path";
 import { viewKey } from "./paths";
 
-/** One authorized App: its file, its helper's file and the helper's SHA-256 (hex). */
 export type HelperTrust = { view: string; helper: string; sha256: string; at: number };
 
 export const helperDigest = (bytes: string | Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
@@ -40,11 +39,6 @@ const parse = (text: string | null): HelperTrust | null => {
   }
 };
 
-/**
- * Authorizes `source` as the helper at `helperFile` for the App at `viewFile` (the `view` tool, before it
- * writes the helper, so the host's reload of the new file finds it trusted). Returns the undo, which puts
- * the App's earlier record back (or none), for a save that is rolled back.
- */
 export async function trustViewHelper(dataDir: string, viewFile: string, helperFile: string, source: string): Promise<() => Promise<void>> {
   const view = await canonical(viewFile);
   const file = recordFile(dataDir, view);
@@ -60,11 +54,6 @@ export async function trustViewHelper(dataDir: string, viewFile: string, helperF
   };
 }
 
-/**
- * The helper `helperFile` as authorized for the App at `viewFile`, or why it isn't: it runs only when
- * the App has a record, the record names these same files, and the file's bytes are the ones recorded.
- * `bytes` are the checked contents, read once here.
- */
 export function verifyViewHelper(dataDir: string, viewFile: string, helperFile: string): { ok: true; bytes: Buffer } | { ok: false; reason: "untrusted" | "changed" } {
   const view = canonicalSync(viewFile);
   let record: HelperTrust | null = null;

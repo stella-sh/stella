@@ -14,13 +14,10 @@ const parse = (url: unknown, allowed: ReadonlySet<string>): URL | null => {
   }
 };
 
-/** A text `href` a view may open, or null. */
 export const viewHrefUrl = (href: unknown): URL | null => parse(href, HREF_PROTOCOLS);
 
-/** A URL `stella.openUrl` (and the web host's link opening) may open, or null. */
 export const viewOpenableUrl = (url: unknown): URL | null => parse(url, OPEN_URL_PROTOCOLS);
 
-/** `viewOpenableUrl`, throwing what a view sees when it isn't. */
 export const requireViewOpenableUrl = (url: unknown): URL => {
   const parsed = viewOpenableUrl(url);
   if (parsed) return parsed;

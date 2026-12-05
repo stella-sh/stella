@@ -1,7 +1,3 @@
-// TSX/TS/JSX → the program a PsychoScript live run executes. Sucrase strips types and turns JSX
-// and imports into plain calls without moving lines, so a program line maps to a source line by
-// a fixed offset. It is pure JavaScript, so every device compiles its own copy in a millisecond or
-// two (Bun on the desktop, Hermes on phones, a browser on the web): no build step or artifact.
 import { loadSucraseTransform } from "./sucrase-loader";
 import { markRowSites } from "./rows";
 import { VIEW_INTL, VIEW_RUNTIME } from "./runtime.gen";
@@ -10,28 +6,17 @@ import { nearIconNames, viewIconName } from "./icons";
 import { CLASS_NAME_EXPORTS, CLASS_NAME_MODULES, LUCIDE_MODULES, isViewModule, lucideIconImports, viewImports } from "./imports";
 
 export type CompiledView = {
-  /** The whole program: runtime, then the view's module. */
   program: string;
-  /** Program line of the view source's first line (1-based). */
   sourceLine: number;
-  /** Content hash of the program, for caches. */
   hash: string;
-  /** What it was compiled from, to map a program position back to the source (see `locateInSource`). */
   source: string;
   fileName: string;
-  /** Lines of the view's module in the program. */
   lines: number;
-  /** Text `stampHooks` inserted: [offset in the module as run, length], in order. */
   inserts: Array<[number, number]>;
-  /** Length of the program before the view's module. */
   headLength: number;
-  /** UTF-8 bytes of the program before the view's module: the runtime, which a VM's program-size limit leaves out. */
   headBytes: number;
-  /** Names the head (`VIEW_HEADS`), so an engine that registered it gets only what comes after (`views.prelude`). */
   headKey: string;
-  /** The imports the compiler added to the start of the view's first line (`autoImports`), "" when none. */
   prelude: string;
-  /** What "@stella/view" names the view used without importing them, which the compiler imported for it. */
   autoImported: string[];
 };
 
@@ -43,7 +28,6 @@ const FACTORY_PARAMS = [
   "requestAnimationFrame", "cancelAnimationFrame", "__h", "__F", "__hk", "__sv_rows",
 ].join(", ");
 
-/** The web's globals a view has under their usual names (runtime/dialect.js `webGlobals`); its own declarations shadow them. */
 const WEB_GLOBALS = ["fetch", "localStorage", "sessionStorage", "window", "navigator", "alert", "FileReader"];
 const globalsLine = `var ${WEB_GLOBALS.map((name) => `${name} = __sv_main.globals.${name}`).join(", ")};\n`;
 const mainLine = `return await __sv_main(__input(), function (${FACTORY_PARAMS}) {\n`;
@@ -67,13 +51,11 @@ const utf8Length = (text: string): number => {
   }
   return n;
 };
-/** Whether `text` takes more than `max` UTF-8 bytes (a UTF-16 unit is 1 to 3 of them, so most texts need no count). */
 const overBytes = (text: string, max: number): boolean => text.length > max || (text.length * 3 > max && utf8Length(text) > max);
 const PLAIN_HEAD_BYTES = utf8Length(plainHead);
 const INTL_HEAD_BYTES = utf8Length(intlHead);
 const PLAIN_HEAD_LINES = countNewlines(plainHead);
 const INTL_HEAD_LINES = countNewlines(intlHead);
-/** Views that format numbers or dates get the `Intl` layer (the VM has none); the rest skip its startup cost. */
 const USES_INTL_RE = /\bIntl\b|\btoLocale(?:Date|Time)?String\b/u;
 
 const hashStep = (text: string, a = 0x811c9dc5, b = 0x01000193): [number, number] => {
@@ -89,13 +71,11 @@ const INTL_HEAD_HASH = hashStep(intlHead);
 const headKeyOf = (hash: readonly [number, number], bytes: number): string => `${(hash[0] >>> 0).toString(36)}${(hash[1] >>> 0).toString(36)}-${bytes}`;
 const PLAIN_HEAD_KEY = headKeyOf(PLAIN_HEAD_HASH, PLAIN_HEAD_BYTES);
 const INTL_HEAD_KEY = headKeyOf(INTL_HEAD_HASH, INTL_HEAD_BYTES);
-/** What a view's program begins with: the runtime, with `Intl` or without. Every program is one of these and the view's own module. */
 export type ViewHead = { key: string; text: string; bytes: number };
 export const VIEW_HEADS: readonly ViewHead[] = [
   { key: PLAIN_HEAD_KEY, text: plainHead, bytes: PLAIN_HEAD_BYTES },
   { key: INTL_HEAD_KEY, text: intlHead, bytes: INTL_HEAD_BYTES },
 ];
-/** Completes a head into a program that compiles (it ends inside the call a view's module continues), so an engine can compile the runtime before any view starts. */
 export const VIEW_HEAD_PROBE = "}, {});\n";
 const hashTail = (headHash: readonly [number, number], tail: string): string => {
   const [a, b] = hashStep(tail, headHash[0], headHash[1]);
@@ -104,11 +84,6 @@ const hashTail = (headHash: readonly [number, number], tail: string): string => 
 
 const cache = new Map<string, CompiledView>();
 
-/**
- * Where a host keeps compiled views between runs (the desktop: files under its cache folder), so the first open of a
- * view after a restart skips Sucrase. `variant` is what else changes the output (the row-site pass on or off). The
- * store keys on the compiler's own code; `compileView` checks a record's source before using it.
- */
 export type ViewCompileStore = {
   read(fileName: string, source: string, variant: string): string | null;
   write(fileName: string, source: string, variant: string, record: string): void;
@@ -118,7 +93,6 @@ export function setViewCompileStore(next: ViewCompileStore | null): void {
   store = next;
 }
 
-/** What a store keeps of a compiled view: the view's own module and how it maps to the source; the head is rebuilt. */
 type StoredView = { v: 1; fileName: string; source: string; variant: string; tail: string; intl: boolean; lines: number; inserts: Array<[number, number]>; prelude: string; autoImported: string[] };
 
 function viewOf(source: string, fileName: string, usesIntl: boolean, tail: string, parts: { lines: number; inserts: Array<[number, number]>; prelude: string; autoImported: string[] }): CompiledView {
@@ -162,7 +136,6 @@ const transformOptions = (fileName: string) => ({
   filePath: fileName,
 });
 
-/** Sucrase's output for a source, or the error it stopped at (positions in `source` less a first-line `prelude`). */
 function transform(source: string, fileName: string, prelude: string): { ok: true; code: string } | { ok: false; error: ViewCompileError } {
   try {
     return { ok: true, code: loadSucraseTransform()(prelude + source, transformOptions(fileName)).code };
@@ -188,22 +161,17 @@ export function compileView(source: string, fileName = "view.tsx"): { ok: true; 
   }
   const first = transform(source, fileName, "");
   if (!first.ok) return first;
-  // Names from "@stella/view" the view uses without importing them are imported for it, at the start of
-  // its first line so every other line keeps its number.
   const imports = viewImports(source);
   const missing = unimportedNames(first.code, source, imports);
   const prelude = missing.names.length || missing.react ? `${missing.names.length ? `import { ${missing.names.join(", ")} } from "@stella/view"; ` : ""}${missing.react ? `import * as React from "@stella/view"; ` : ""}` : "";
   const out = prelude ? transform(source, fileName, prelude) : first;
   if (!out.ok) return out;
-  // Hooks are stamped first, so a hook's signature never holds what the row-site pass inserts.
   const hooked = stampHooks(out.code);
   const rows = variant === "rows" ? markRowSites(hooked.code) : null;
   const stamped = rows ? composeInserts(hooked.inserts, rows) : hooked;
   const usesIntl = USES_INTL_RE.test(source);
-  // The tail tells the runtime which lucide-react icons the view imports and the catalog name of each (the VM has no Proxy to answer any name).
   const meta = { lucide: Object.fromEntries(lucideIconImports(source, imports).map((icon) => [icon.name, viewIconName(icon.name) ?? icon.name])) };
   const tail = `${stamped.code}\n}, ${JSON.stringify(meta)});\n`;
-  // What every VM compiles past the runtime (`maxProgramBytes`): refused here too, so a check that never runs the view agrees.
   if (overBytes(tail, VIEW_LIMITS.maxProgramBytes)) return { ok: false, error: { message: `The view compiles to more than ${VIEW_LIMITS.maxProgramBytes / (1024 * 1024)} MB.` } };
   const parts = { lines: countNewlines(stamped.code) + 1, inserts: stamped.inserts, prelude, autoImported: [...missing.names, ...(missing.react ? ["React"] : [])] };
   const view = viewOf(source, fileName, usesIntl, tail, parts);
@@ -220,7 +188,6 @@ function remember(key: string, view: CompiledView) {
   if (cache.size > 64) cache.delete(cache.keys().next().value!);
 }
 
-/** Kit names that are also the language's own globals. */
 const LANGUAGE_NAMES = new Set(["Map"]);
 const AUTO_IMPORTABLE = [...VIEW_MODULE_EXPORTS, ...VIEW_REACT_EXTRAS].filter((name) => name !== "stella" && name !== "h");
 const AUTO_IMPORTABLE_SET = new Set<string>(AUTO_IMPORTABLE);
@@ -228,13 +195,6 @@ const LITERALS_RE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'
 const USED_IDENT_RE = /__h\(\s*([A-Za-z_$][\w$]*)\s*[,)]|(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(|(?<![\w$.])(React)\s*\./gu;
 const escapeRe = (name: string) => name.replace(/[$]/gu, "\\$");
 
-/**
- * "@stella/view" exports the view calls or renders without importing them (and whether it reaches
- * for `React.` without importing React). Sucrase turns imported names into `_view.Name`, so in its
- * output a bare call `Name(` or element `__h(Name` is a name the view never imported. A name the view
- * declares or imports itself anywhere is left alone, so the compiler never takes over a view's own
- * `Row`; one only a function's parameter names is safe, as Sucrase leaves shadowed names as they are.
- */
 function unimportedNames(code: string, source: string, imports = viewImports(source)): { names: string[]; react: boolean } {
   const plain = code.replace(LITERALS_RE, '""');
   const imported = new Set<string>();
@@ -250,7 +210,6 @@ function unimportedNames(code: string, source: string, imports = viewImports(sou
     if (match[1]) {
       if (AUTO_IMPORTABLE_SET.has(match[1]) && !imported.has(match[1])) used.add(match[1]);
     } else if (match[2]) {
-      // `Map(` alone is the language's Map (`new Map()`): only `<Map>` is the kit's.
       if (!LANGUAGE_NAMES.has(match[2]) && AUTO_IMPORTABLE_SET.has(match[2]) && !imported.has(match[2])) used.add(match[2]);
     } else if (match[3]) {
       if (!imported.has("React")) usesReact = true;
@@ -270,7 +229,6 @@ function unimportedNames(code: string, source: string, imports = viewImports(sou
   return { names, react };
 }
 
-/** Offsets in `code` that sit inside a string, template or comment. */
 function literalRanges(code: string): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   let i = 0;
@@ -296,7 +254,6 @@ function literalRanges(code: string): Array<[number, number]> {
   return ranges;
 }
 
-/** The text inside the parentheses that open at `open`, or null past a short limit. */
 function argsAt(code: string, open: number): string | null {
   let depth = 0;
   for (let i = open; i < code.length && i < open + 240; i++) {
@@ -313,12 +270,6 @@ function argsAt(code: string, open: number): string | null {
 const STATE_HOOK_RE = /\b(_[\w$]*(?:\.default)?)\.(useState|useReducer)(\.call\(void 0,\s*|\()/gu;
 const BINDING_RE = /(?:const|let|var)\s+(?:\[\s*)?([A-Za-z_$][\w$]*)[^=;\n]*=\s*$/u;
 
-/**
- * Stamps every useState/useReducer call with a signature, its binding and initial value, so a
- * hot swap carries state to the same hook even when the agent adds, removes or reorders hooks
- * (React Fast Refresh does the same). Runs on Sucrase's output, where imported hooks have one
- * shape and JSX text is already in strings, and never adds a line.
- */
 function stampHooks(code: string): { code: string; inserts: Array<[number, number]> } {
   if (code.indexOf("useState") < 0 && code.indexOf("useReducer") < 0) return { code, inserts: [] };
   const literals = literalRanges(code);
@@ -337,7 +288,6 @@ function stampHooks(code: string): { code: string; inserts: Array<[number, numbe
     const args = argsAt(code, paren);
     const initial = (args ?? "").replace(/^void 0,\s*/u, "").replace(/\s+/gu, " ").trim();
     const key = JSON.stringify(`${binding}(${initial})`);
-    // `X.useState(` becomes `(__hk(key), X.useState)(`: text before the callee and a `)` after it.
     const prefix = `(__hk(${key}), `;
     inserts.push([at + shift, prefix.length]);
     inserts.push([at + shift + prefix.length + mod.length + 1 + name.length, 1]);
@@ -351,7 +301,6 @@ export type SourcePosition = { line: number; column: number };
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/** Sucrase's source map, per line of its output: [output column, source column] pairs, 0-based. */
 function decodeLines(mappings: string): Array<Array<[number, number]>> {
   const lines: Array<Array<[number, number]>> = [];
   let sourceColumn = 0;
@@ -386,7 +335,6 @@ function decodeLines(mappings: string): Array<Array<[number, number]>> {
 
 const maps = new WeakMap<CompiledView, { code: string; lines: Array<Array<[number, number]>> } | null>();
 
-/** Sucrase's output and its map for a view, made only when a position needs mapping. */
 function mapOf(view: CompiledView) {
   let map = maps.get(view);
   if (map === undefined) {
@@ -401,17 +349,11 @@ function mapOf(view: CompiledView) {
   return map;
 }
 
-/**
- * Where a program position (1-based line and column, as PsychoScript reports them) is in the
- * view's own source: back over the hook stamps, then through Sucrase's map. Null for a position in
- * the runtime rather than the view.
- */
 export function locateInSource(view: CompiledView, programLine: number, programColumn: number): SourcePosition | null {
   const line = programLine - view.sourceLine;
   if (line < 0 || line >= view.lines) return null;
   const map = mapOf(view);
   if (!map) return { line: line + 1, column: programColumn };
-  // The stamped module's offset of the position, then Sucrase's offset of it.
   const stampedLines = moduleLineStarts(view);
   let offset = (stampedLines[line] ?? 0) + Math.max(0, programColumn - 1);
   let back = 0;
@@ -432,13 +374,11 @@ export function locateInSource(view: CompiledView, programLine: number, programC
     best = segment;
   }
   const sourceLine = view.source.split("\n")[line] ?? "";
-  // Sucrase mapped into the source with the compiler's imports on its first line.
   const mapped = (best ? best[1] + (column - best[0]) : column) - (line === 0 ? view.prelude.length : 0);
   return { line: line + 1, column: Math.max(1, Math.min(mapped + 1, sourceLine.length + 1)) };
 }
 
 const lineStarts = new WeakMap<CompiledView, number[]>();
-/** Offsets of each line of the view's module as it runs (Sucrase's output plus the hook stamps). */
 function moduleLineStarts(view: CompiledView): number[] {
   let starts = lineStarts.get(view);
   if (!starts) {
@@ -452,11 +392,9 @@ function moduleLineStarts(view: CompiledView): number[] {
 
 const where = (p: SourcePosition) => `(line ${p.line}, col ${p.column})`;
 
-/** A problem's message with where it is in the view: "… at line 10, col 59." */
 export const withPosition = (message: string, line: number, column?: number): string =>
   `${message.replace(/[.\s]+$/u, "")} at line ${line}${column ? `, col ${column}` : ""}.`;
 
-/** Rewrites `(line N, col M)` positions in a PsychoScript message to the view source's. */
 export function sourcePositions(message: string, view: CompiledView): string {
   return message.replace(/\(line (\d+), col (\d+)\)/gu, (whole, line: string, col: string) => {
     const p = locateInSource(view, Number(line), Number(col));
@@ -464,7 +402,6 @@ export function sourcePositions(message: string, view: CompiledView): string {
   });
 }
 
-/** The innermost frame of an error's `stack` that is in the view's own source. */
 export function stackPosition(stack: string, view: CompiledView): SourcePosition | null {
   for (const match of stack.matchAll(/<program>:(\d+):(\d+)/gu)) {
     const p = locateInSource(view, Number(match[1]), Number(match[2]));
@@ -473,27 +410,19 @@ export function stackPosition(stack: string, view: CompiledView): SourcePosition
   return null;
 }
 
-/** A program error's message with where in the view it happened, and that position. */
 export function describeError(message: string, stack: string | undefined, view: CompiledView): { message: string; position: SourcePosition | null } {
   const mapped = sourcePositions(message, view);
   const own = /\(line (\d+), col (\d+)\)/u.exec(mapped);
   if (own && mapped !== message) return { message: mapped, position: { line: Number(own[1]), column: Number(own[2]) } };
   const position = stack ? stackPosition(stack, view) : null;
-  // A position of the runtime's own (the line count past the view) says nothing to the author.
   const text = own && mapped === message ? mapped.replace(/\s*\(line \d+, col \d+\)/u, "") : mapped;
   return { message: position ? withPosition(text, position.line, position.column) : text, position };
 }
 
 const KNOWN = new Set<string>([...VIEW_MODULE_EXPORTS, ...VIEW_REACT_EXTRAS]);
-/** Type-only names, fine to import: TypeScript erases them. */
 const TYPE_NAMES_RE =
   /^(Key|Child|Element|Component|HostComponent|Color|Size|Scale|Space|Padding|IconName|BoxProps|DragEvent|TextStyle|Option|TableColumn|ChartType|DateString|DateRange|LatLng|MapMarker|MapRegion|MapProps|Paint|TextPaint|Graphics|PointerEvent|Context|FetchInit|FetchResponse|PickedFile|ReactNode|ReactElement|FC|FunctionComponent|ComponentType|ComponentProps|PropsWithChildren|CSSProperties|Dispatch|SetStateAction|MutableRefObject|RefObject|Ref|ChangeEvent|MouseEvent|FormEvent|KeyboardEvent|SyntheticEvent|HTMLAttributes|ButtonHTMLAttributes|InputHTMLAttributes|JSX)$/u;
 
-/**
- * Problems a device would only find when it runs the view: imports from modules a view can't have,
- * names "@stella/view" doesn't export, lucide-react icons the catalog lacks, and no root component.
- * Cheap enough for an agent tool to run on every write, where TypeScript isn't available.
- */
 export function lintView(source: string): ViewCompileError[] {
   const problems: ViewCompileError[] = [];
   const imports = viewImports(source);
@@ -532,20 +461,14 @@ export function lintView(source: string): ViewCompileError[] {
   return problems;
 }
 
-/** Whether the compiler marks row sites (`STELLA_VIEWS_ROWS=0` turns it off, to compare). */
 const rowSitesOn = (): boolean => typeof process === "undefined" || process.env?.STELLA_VIEWS_ROWS !== "0";
 
-/**
- * Inserts of two passes, the second run on the first's output, as one list at offsets in the second's
- * output, in order: what `locateInSource` takes back out. Each pass's list is at offsets in its own output.
- */
 function composeInserts(first: Array<[number, number]>, second: { code: string; inserts: Array<[number, number]> }): { code: string; inserts: Array<[number, number]> } {
   if (second.inserts.length === 0) return { code: second.code, inserts: first };
   const out: Array<[number, number]> = [];
   let j = 0;
   let shift = 0;
   for (const [at, length] of first) {
-    // The second pass's inserts before this one (at offsets in the first pass's output) move it on.
     while (j < second.inserts.length && second.inserts[j]![0] - shift <= at) {
       out.push(second.inserts[j]!);
       shift += second.inserts[j]![1];

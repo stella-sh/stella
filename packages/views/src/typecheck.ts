@@ -1,7 +1,3 @@
-// Checks how a view uses the kit's components against the kit's own types (types/view.d.ts):
-// props a component doesn't have, values of the wrong type or outside the allowed set, and
-// required props left out, each with the line and what the component takes. TypeScript does the
-// checking; nothing here lists props or values of its own. Loaded only when a view is checked.
 import type * as TS from "typescript";
 import { ES5_LIB, HABIT_TYPES, KIT_TYPES } from "./kit-texts.js";
 import { LUCIDE_ALIASES } from "./icon-aliases.gen";
@@ -18,10 +14,6 @@ const LUCIDE = "/kit/lucide.d.ts";
 const LIB = "/kit/lib.es5.d.ts";
 const MAX_PROBLEMS = 30;
 
-/**
- * What every device gives a view without an import, as the compiler does: the kit's names (it
- * imports those a view uses for it) and lucide-react's icon components by every name React has.
- */
 function ambientGlobals(): string {
   const globals = [...VIEW_MODULE_EXPORTS, ...VIEW_REACT_EXTRAS].filter((name) => name !== "h").map((name) => `  const ${name}: typeof V.${name};`).join("\n");
   // A module (it imports), so `declare global` adds globals.
@@ -64,7 +56,6 @@ type Checker = {
 };
 let loaded: Promise<Checker> | null = null;
 
-/** TypeScript and the kit's parsed types, once per process: each check parses only the view. */
 const checker = (): Promise<Checker> =>
   (loaded ??= import("typescript").then((mod) => {
     const ts = ((mod as { default?: typeof TS }).default ?? mod) as typeof TS;
@@ -87,10 +78,6 @@ const checker = (): Promise<Checker> =>
     return { ts, files, baseRoots, lucideFile: null, lucideRoots: null, options };
   }));
 
-/**
- * Problems in how `source` uses the kit's components, in source order. A check that can't run
- * (TypeScript failed to load) finds none rather than keep the view from being saved.
- */
 export async function viewTypeProblems(source: string): Promise<ViewTypeProblem[]> {
   try {
     return await check(source);
@@ -140,7 +127,6 @@ async function check(source: string): Promise<ViewTypeProblem[]> {
   const getSchema = (props: TS.Type): PropsSchema => {
     let schema = schemaCache.get(props);
     if (schema) return schema;
-    // A prop with alternatives (`title` or `label`) is a union of the shapes it takes.
     const shapes = props.isUnion() ? props.types : [props];
     const known = new Map<string, TS.Symbol[]>();
     const required: string[][] = [];
@@ -168,7 +154,6 @@ async function check(source: string): Promise<ViewTypeProblem[]> {
       .join(" | ")
       .replace(/string & \{\}/gu, "any string");
 
-  // The deepest line of what TypeScript says is wrong inside a value (a column, a data row).
   let fileDiagnostics: readonly TS.Diagnostic[] | null = null;
   const reasonWithin = (node: TS.Node) => {
     fileDiagnostics ??= program.getSemanticDiagnostics(view);
@@ -232,12 +217,10 @@ async function check(source: string): Promise<ViewTypeProblem[]> {
       }
       if (ok) continue;
       const wanted = [...new Set(expected.map(typeText))].join(" | ");
-      // A literal gets what the prop takes; a value with parts (columns, rows), what TypeScript found wrong in it.
       const reason = actual.flags & ts.TypeFlags.Object ? reasonWithin(attr) : "";
       problems.push({ line: lineOf(attr), message: `${name} ${prop}=${shown(value.getText(view))}: ${reason || `${prop} takes ${wanted}.`}` });
     }
     if (spread) return;
-    // Required props it left out, against whichever shape it comes closest to.
     const hasChildren = ts.isJsxOpeningElement(el) && el.parent.children.length > 0;
     let bestLen = Infinity;
     let misses: string[][] | null = null;
@@ -263,10 +246,6 @@ async function check(source: string): Promise<ViewTypeProblem[]> {
   return problems.slice(0, MAX_PROBLEMS);
 }
 
-/**
- * What a saved view gets wrong about the kit's props, for the end of the tool's result: the view
- * runs with each of them ignored, so it doesn't look as written (a gap of "huge" is no gap).
- */
 export const viewPropsNotice = (problems: string[]): string =>
   problems.length === 0
     ? ""

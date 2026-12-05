@@ -1,34 +1,3 @@
-// Compact canvas draw-command representation shared by the in-VM runtime (`runtime/runtime.js`)
-// and every platform renderer (Rune desktop/web `ViewCanvas.tsx` reads the flat integer array
-// directly with zero intermediate allocations; mobile decodes it into legacy command tuples).
-//
-// Format (`$: 2`):
-//   `a`: flat integer array of opcodes, fixed-point coordinates (1/100 pt for positions/sizes,
-//        1/1000 for rotate/scale/alpha), and pool indices (-1 = none). Keeping every element an
-//        integer avoids per-number heap allocations in PsychoScript's JSON writer.
-//   `p`: optional pool of deduplicated fill color strings, arbitrary strings (path d, text,
-//        image src, clear color), and non-trivial style objects.
-//
-// Opcodes:
-//   1: circle fill-only    [1, x100, y100, r100, colorIdx]
-//   2: circle styled       [2, x100, y100, r100, styleIdx]
-//   3: rect fill-only      [3, x100, y100, w100, h100, colorIdx]
-//   4: rect styled         [4, x100, y100, w100, h100, styleIdx]
-//   5: ellipse fill-only   [5, x100, y100, rx100, ry100, colorIdx]
-//   6: ellipse styled      [6, x100, y100, rx100, ry100, styleIdx]
-//   7: line                [7, x1_100, y1_100, x2_100, y2_100, styleIdx]
-//   8: path                [8, dIdx, styleIdx]
-//   9: polyline            [9, styleIdx, count, p0_100, p1_100, ...]
-//  10: text                [10, textIdx, x100, y100, styleIdx]
-//  11: image               [11, srcIdx, x100, y100, w100, h100]
-//  12: save                [12]
-//  13: restore             [13]
-//  14: translate           [14, x100, y100]
-//  15: rotate              [15, rad1000]
-//  16: scale               [16, sx1000, sy1000]
-//  17: alpha               [17, a1000]
-//  18: clear               [18, colorIdx]
-
 export type CompactCanvasCommands = {
   $: 2;
   a: number[];
@@ -46,7 +15,6 @@ export function isCompactCanvasCommands(value: unknown): value is CompactCanvasC
 
 const EMPTY_STYLE: Record<string, unknown> = {};
 
-/** Converts either legacy tuple commands or compact flat canvas commands into legacy tuples. */
 export function decodeCanvasCommands(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
   if (!isCompactCanvasCommands(raw)) return [];

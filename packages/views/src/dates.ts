@@ -1,6 +1,3 @@
-// A view's `<DatePicker>`, the same on every platform (desktop and web ui/views/ViewDatePicker.tsx,
-// mobile src/views/ViewDatePicker.tsx): values are calendar strings ("2026-11-29", with time
-// "2026-11-29T09:30"), so they mean the same day on every device and store as they are. Pure.
 import { viewLocale } from "./format";
 
 export type Ymd = { y: number; m: number; d: number };
@@ -19,7 +16,6 @@ export function todayYmd(): Ymd {
   return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
 }
 
-/** "2026-11-29", "2026-11-29T09:30[:00][Z|±hh:mm]", an epoch number, or a Date's JSON: the calendar day (and time) it names, read in local time when it carries a zone. */
 export function parseDateValue(value: unknown): DateValue {
   const empty: DateValue = { date: null, hour: 9, minute: 0 };
   if (typeof value === "number" && Number.isFinite(value)) return fromDate(new Date(value));
@@ -45,13 +41,11 @@ function fromDate(d: Date): DateValue {
 
 export const formatDateValue = (date: Ymd, time: boolean, hour: number, minute: number) => (time ? `${ymdKey(date)}T${pad(hour)}:${pad(minute)}` : ymdKey(date));
 
-/** A range value: `{start, end}` or `[start, end]`. */
 export function parseRange(value: unknown): { start: Ymd | null; end: Ymd | null } {
   const [a, b] = Array.isArray(value) ? value : value && typeof value === "object" ? [(value as DateRange).start, (value as DateRange).end] : [value, null];
   return { start: parseDateValue(a).date, end: parseDateValue(b).date };
 }
 
-/** The first day of the week in the user's locale: 0 Sunday, 1 Monday, 6 Saturday. */
 export function weekStart(locale = viewLocale()): number {
   try {
     const Locale = (Intl as unknown as { Locale?: new (tag: string) => { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number }; maximize(): { region?: string } } }).Locale;
@@ -71,7 +65,6 @@ export function weekStart(locale = viewLocale()): number {
 
 const SUNDAY_FIRST = new Set(["US", "CA", "MX", "BR", "JP", "KR", "TW", "HK", "IL", "IN", "PH", "ZA", "AU", "SA", "PE", "CO", "AR", "VE", "GT", "PR"]);
 
-/** The six weeks a month's grid shows, from the week holding its 1st, each day with whether it's in the month. */
 export function monthGrid(y: number, m: number, firstDay: number): { date: Ymd; inMonth: boolean }[] {
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   const lead = (first - firstDay + 7) % 7;
@@ -111,7 +104,6 @@ const ZONE_FREE_ISO = /^\s*\d{4}-\d{1,2}-\d{1,2}(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:
 
 function parseBoundDate(value: unknown): Ymd | null {
   if (value === null || value === undefined || value === "") return null;
-  // Only cache zone-independent calendar strings so zoned bounds (e.g. "...Z") always follow the live timezone.
   if (typeof value === "string" && ZONE_FREE_ISO.test(value)) {
     let hit = parsedBoundCache.get(value);
     if (hit === undefined) {
@@ -124,7 +116,6 @@ function parseBoundDate(value: unknown): Ymd | null {
   return parseDateValue(value).date;
 }
 
-/** Short weekday names in the locale, in grid order ("M", "T", … or "Mo", "Tu", …). */
 export function weekdayNames(firstDay: number, locale = viewLocale()): string[] {
   const key = `${locale}|${firstDay}`;
   const cached = weekdayCache.get(key);
@@ -156,7 +147,6 @@ export function monthTitle(y: number, m: number, locale = viewLocale()): string 
   }
 }
 
-/** How a chosen day reads in the field: "Sun, 29 Nov 2026", with the time when there is one. */
 export function dateLabel(date: Ymd, time: boolean, hour: number, minute: number, locale = viewLocale()): string {
   const at = new Date(Date.UTC(date.y, date.m - 1, date.d, hour, minute));
   const thisYear = date.y === new Date().getFullYear();
@@ -186,7 +176,6 @@ export function rangeLabel(start: Ymd | null, end: Ymd | null, locale = viewLoca
   return `${fmt(start, withYear)} – ${fmt(end, withYear || end.y !== thisYear)}`;
 }
 
-/** A time of day as the locale writes it ("9:30 AM", "09:30"). */
 export function timeLabel(hour: number, minute: number, locale = viewLocale()): string {
   const key = `${locale}|${hour}:${minute}`;
   const cached = timeLabelCache.get(key);
@@ -204,14 +193,12 @@ export function timeLabel(hour: number, minute: number, locale = viewLocale()): 
   return out;
 }
 
-/** Whether a day is outside `min`/`max` (calendar strings or anything `parseDateValue` reads). */
 export function dayBlocked(date: Ymd, min: unknown, max: unknown): boolean {
   const lo = parseBoundDate(min);
   const hi = parseBoundDate(max);
   return (!!lo && compareYmd(date, lo) < 0) || (!!hi && compareYmd(date, hi) > 0);
 }
 
-/** The times a time picker lists: every `step` minutes of the day. */
 export function timeSlots(step: unknown): { hour: number; minute: number }[] {
   const s = typeof step === "number" && step >= 1 && step <= 60 ? Math.round(step) : 15;
   const out: { hour: number; minute: number }[] = [];
@@ -219,7 +206,6 @@ export function timeSlots(step: unknown): { hour: number; minute: number }[] {
   return out;
 }
 
-/** The next value for a press on `day`: a day (keeping the time), or the range grown or restarted. */
 export function pickDay(day: Ymd, props: Record<string, unknown>, state: { start: Ymd | null; end: Ymd | null; hour: number; minute: number }): { value: unknown; done: boolean } {
   if (props.range) {
     if (!state.start || state.end || compareYmd(day, state.start) < 0) return { value: { start: ymdKey(day), end: null }, done: false };

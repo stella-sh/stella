@@ -1,8 +1,3 @@
-// A view's versions, as its conversation carries them: each of Stella's `view` calls, each of a
-// task's view cards, and each restore the user made (a restore is a view card too, so it is a new
-// latest version: history is never rewritten, and a restore can itself be undone). Shared by every
-// host (the Rune desktop, the web, the phone): the history list, previews of an older version, and
-// the card a restore publishes.
 import type { PublishViewArgs } from "@stella/contracts/backend/conversations";
 import { VIEW_RESTORE_AUTHOR } from "@stella/contracts/view-card";
 import { viewAuthorOf, viewFromToolEvent, viewOwnedBy, viewResultHasProblems, viewToolCallArgs, type ViewAuthor, type ViewToolEvent } from "./conversation";
@@ -12,9 +7,7 @@ import type { ViewStorage } from "./session";
 export type { ViewAuthor } from "./conversation";
 export { viewResultHasProblems } from "./conversation";
 
-/** One version of a view. */
 export type ViewVersion = {
-  /** Stable across devices: when it was written, and what it holds. */
   id: string;
   filePath: string;
   slug: string;
@@ -28,7 +21,6 @@ const viewVersionId = (createdAt: number, source: string): string => `${Math.max
 
 const slugOf = (filePath: string) => (filePath.split(/[\\/]/u).pop() ?? filePath).replace(/\.view\.(tsx|ts|jsx|js)$/iu, "");
 
-/** Every version of every view among `events` (one message's, in order), leaving out broken drafts. */
 export function viewVersionsOf(events: readonly ViewToolEvent[]): ViewVersion[] {
   const calls = new Map<string, Record<string, unknown>>();
   const out: ViewVersion[] = [];
@@ -55,12 +47,6 @@ export function viewVersionsOf(events: readonly ViewToolEvent[]): ViewVersion[] 
 
 type Message = { toolEvents?: readonly ViewToolEvent[] };
 
-/**
- * The versions of each view, from what the conversations shown so far carry, plus the restores
- * made here that haven't come back with the conversation yet. A view is its `viewLiveKey`, so a
- * computer's file and the cloud's Drive copy of it share one history; every method takes either
- * path, and listeners hear the key.
- */
 export class ViewHistory {
   private byFile = new Map<string, ViewVersion[]>();
   private conversations = new Map<string, string>();
@@ -69,7 +55,6 @@ export class ViewHistory {
   private listeners = new Set<(filePath: string) => void>();
   private previews = new Map<string, string>();
 
-  /** A conversation's messages, as the chat has them: adds the versions of each view they carry. */
   offerMessages(messages: readonly Message[], conversationId?: string | null) {
     const versions: ViewVersion[] = [];
     for (const message of messages) {
@@ -85,7 +70,6 @@ export class ViewHistory {
     this.offerVersions(versions, conversationId);
   }
 
-  /** Versions from one conversation (in any order), merged by identity into each view's history. */
   offerVersions(versions: readonly ViewVersion[], conversationId?: string | null) {
     const grouped = new Map<string, ViewVersion[]>();
     for (const version of versions) {
@@ -104,12 +88,10 @@ export class ViewHistory {
         if (still.length) this.pending.set(filePath, still);
         else this.pending.delete(filePath);
       }
-      // What's offered adds to what's known (the chat's versions and the Apps list's newest alike).
       this.set(filePath, [...(this.byFile.get(filePath) ?? []), ...list]);
     }
   }
 
-  /** A restore made here, shown until the conversation brings it back. */
   addPending(version: ViewVersion) {
     const key = viewLiveKey(version.filePath);
     this.pending.set(key, [...(this.pending.get(key) ?? []), version]);
@@ -126,7 +108,6 @@ export class ViewHistory {
     for (const listener of this.listeners) listener(filePath);
   }
 
-  /** The view's versions, oldest first. */
   versions(filePath: string): readonly ViewVersion[] {
     return this.byFile.get(viewLiveKey(filePath)) ?? [];
   }
@@ -139,12 +120,10 @@ export class ViewHistory {
     return this.byFile.get(viewLiveKey(filePath))?.find((v) => v.id === id) ?? null;
   }
 
-  /** The conversation that carries the view (where its restores go). */
   conversationOf(filePath: string): string | null {
     return this.conversations.get(viewLiveKey(filePath)) ?? null;
   }
 
-  /** The older version every surface of the view shows instead of the live one, while the user looks at it. */
   preview(filePath: string): ViewVersion | null {
     const id = this.previews.get(viewLiveKey(filePath));
     return id ? this.find(filePath, id) : null;
@@ -158,7 +137,6 @@ export class ViewHistory {
     for (const listener of this.listeners) listener(key);
   }
 
-  /** Calls `listener` with the `viewLiveKey` of the view whose history (or preview) changed; returns the release. */
   subscribe(listener: (filePath: string) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -167,7 +145,6 @@ export class ViewHistory {
   }
 }
 
-/** What "Undo last change" brings back: the newest earlier version with a different source, when an agent made the latest. */
 export function undoTarget(versions: readonly ViewVersion[]): ViewVersion | null {
   const latest = versions.at(-1);
   if (!latest || latest.by.kind === "restore") return null;
@@ -177,7 +154,6 @@ export function undoTarget(versions: readonly ViewVersion[]): ViewVersion | null
   return null;
 }
 
-/** The card a restore of `target` publishes (a new latest version; the data stays as it is). */
 export function restoreCardArgs(target: ViewVersion, latest: ViewVersion | null, conversationId: string, createdAt: number): PublishViewArgs {
   return {
     conversationId,
@@ -191,7 +167,6 @@ export function restoreCardArgs(target: ViewVersion, latest: ViewVersion | null,
   };
 }
 
-/** The version a restore makes, as the history shows it until the conversation brings it back. */
 export const restoredVersion = (args: PublishViewArgs): ViewVersion => ({
   id: viewVersionId(args.createdAt, args.source),
   filePath: args.filePath,
@@ -202,13 +177,8 @@ export const restoredVersion = (args: PublishViewArgs): ViewVersion => ({
   by: { kind: "restore", from: args.restoredFrom ?? args.createdAt },
 });
 
-/** How a host publishes a restore to the conversation, so every device runs it. */
 export type ViewPublishBackend = { call(name: "conversations.publishView", args: PublishViewArgs): Promise<{ posted: boolean }> };
 
-/**
- * A preview's storage: the live view's saved values as they are now, and changes the preview makes
- * kept to itself, so trying an older version never touches the view's data.
- */
 export function previewStorage(live: ViewStorage | null): ViewStorage {
   let values: Record<string, unknown> | null = null;
   const read = async () => (values ??= { ...((await live?.load().catch(() => ({}))) ?? {}) });
@@ -226,5 +196,4 @@ export function previewStorage(live: ViewStorage | null): ViewStorage {
   };
 }
 
-/** The key a host runs a preview of `versionId` under (beside the live view, never in its place). */
 export const viewPreviewKey = (filePath: string, versionId: string): string => `${filePath}#version=${versionId}`;

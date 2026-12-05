@@ -1,7 +1,3 @@
-// Which network addresses a view's `stella.fetch` may reach: the public internet only. Pure, so
-// the desktop (which checks every address it connects to) and the web (which can only check what
-// the URL names) share it.
-
 const v4Octets = (address: string): number[] | null => {
   const parts = address.split(".");
   if (parts.length !== 4) return null;
@@ -9,7 +5,6 @@ const v4Octets = (address: string): number[] | null => {
   return octets.every((o) => Number.isInteger(o) && o >= 0 && o <= 255) ? octets : null;
 };
 
-/** IPv4 ranges that aren't the public internet: [first octets as a number, prefix length]. */
 const PRIVATE_V4: ReadonlyArray<[number, number]> = [
   [0x00000000, 8], // "this network"
   [0x0a000000, 8], // private
@@ -33,7 +28,6 @@ const isPublicV4 = (octets: number[]): boolean => {
   return !PRIVATE_V4.some(([base, bits]) => (value & ((~0 << (32 - bits)) >>> 0)) >>> 0 === base);
 };
 
-/** An IPv6 address as eight 16-bit groups, or null. */
 const v6Groups = (input: string): number[] | null => {
   let address = input.replace(/^\[|\]$/gu, "").split("%")[0]!.toLowerCase();
   let tail: number[] = [];
@@ -79,7 +73,6 @@ const isPublicV6 = (g: number[]): boolean => {
   return true;
 };
 
-/** Whether an IP address (v4 or v6, bracketed or not) is on the public internet. Anything that isn't an IP is not. */
 export const isPublicAddress = (address: string): boolean => {
   const v4 = v4Octets(address);
   if (v4) return isPublicV4(v4);
@@ -87,17 +80,10 @@ export const isPublicAddress = (address: string): boolean => {
   return v6 ? isPublicV6(v6) : false;
 };
 
-/** Whether a string is an IP address literal (v4, or v6 with or without brackets). */
 export const isIpLiteral = (host: string): boolean => v4Octets(host) !== null || (host.includes(":") && v6Groups(host) !== null);
 
-/** Names that never resolve to the public internet. */
 const LOCAL_NAME = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|home\.arpa|localdomain)\.?$/iu;
 
-/**
- * Whether a URL's host may be public, judged from the host alone: an IP literal must be public, and
- * names such as `localhost` and `*.local` aren't. A name that passes still has to resolve to public
- * addresses, which only a host that resolves names (the desktop) can check.
- */
 export const mayBePublicHost = (hostname: string): boolean => {
   const host = hostname.replace(/^\[|\]$/gu, "");
   if (!host) return false;
@@ -105,7 +91,6 @@ export const mayBePublicHost = (hostname: string): boolean => {
   return !LOCAL_NAME.test(host) && host.includes(".");
 };
 
-/** Whether an IP address is this computer's loopback (127.0.0.0/8, ::1, or IPv4-mapped 127.x). */
 export const isLoopbackAddress = (address: string): boolean => {
   const v4 = v4Octets(address);
   if (v4) return v4[0] === 127;
@@ -115,7 +100,6 @@ export const isLoopbackAddress = (address: string): boolean => {
   return g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff && g[6]! >> 8 === 127;
 };
 
-/** Whether a URL's host names this computer's loopback: `localhost` or a loopback IP literal. */
 export const isLoopbackHost = (hostname: string): boolean => {
   const host = hostname.replace(/^\[|\]$/gu, "").replace(/\.$/u, "").toLowerCase();
   return host === "localhost" || host.endsWith(".localhost") || (isIpLiteral(host) && isLoopbackAddress(host));

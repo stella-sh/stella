@@ -1,18 +1,8 @@
-// The value axis every platform's `<Chart>` draws (desktop and web ui/views/ViewChart.tsx, mobile
-// src/views/ViewChart.tsx), so a chart reads the same everywhere.
-
-/** Steps an axis may use, per power of ten. */
 const STEPS = [1, 2, 2.5, 5];
-/** Most intervals an axis draws; the tightest nice step within this wins. */
 const MAX_INTERVALS = 5;
 
 const clean = (v: number) => Number.parseFloat(v.toPrecision(12));
 
-/**
- * Nice ticks from the first at or below `min` to the last at or above `max`: the smallest round
- * step (1, 2, 2.5 or 5 × 10ⁿ) that covers the data in at most five intervals, so the axis ends at
- * the first round value past the data rather than a whole step or two beyond it.
- */
 export function niceTicks(min: number, max: number): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
   let lo = Math.min(min, max);
@@ -38,11 +28,6 @@ export function niceTicks(min: number, max: number): number[] {
   return [lo, hi];
 }
 
-/**
- * The range a chart's value axis spans for `values` (each series' values, stacked totals
- * included): from zero unless the data sits well away from it (a line or scatter of 95…105 keeps
- * its detail), to the data's extremes, then out to nice ticks.
- */
 export function chartAxis(values: readonly number[], options: { fromZero: boolean }): { ticks: number[]; min: number; max: number } {
   let lo = Infinity;
   let hi = -Infinity;
@@ -59,7 +44,6 @@ export function chartAxis(values: readonly number[], options: { fromZero: boolea
   return { ticks, min: ticks[0]!, max: ticks[ticks.length - 1]! };
 }
 
-/** A chart's kind and whether its bars run sideways: `horizontal`, `orientation: "horizontal"` or a type like "barh" / "horizontal-bar" / "column". */
 export function chartKind(p: Record<string, unknown>): { type: "line" | "area" | "bar" | "pie" | "scatter"; horizontal: boolean } {
   const raw = String(p.type ?? "line").toLowerCase().replace(/[\s_]+/gu, "-");
   const sideways = p.horizontal === true || p.orientation === "horizontal" || p.layout === "horizontal" || raw === "barh" || raw === "hbar" || raw === "horizontal-bar" || raw === "bar-horizontal";
@@ -67,7 +51,6 @@ export function chartKind(p: Record<string, unknown>): { type: "line" | "area" |
   return { type, horizontal: sideways && type === "bar" };
 }
 
-/** The index whose x is nearest `x` (xs in drawing order). */
 export function nearestIndex(xs: readonly number[], x: number): number {
   let best = 0;
   let gap = Infinity;
@@ -81,7 +64,6 @@ export function nearestIndex(xs: readonly number[], x: number): number {
   return best;
 }
 
-/** A `<Sparkline>`'s numbers: `data` as numbers, or rows read at `y` (or their one numeric field). */
 export function sparkValues(p: Record<string, unknown>): number[] {
   const data = Array.isArray(p.data) ? p.data : Array.isArray(p.values) ? p.values : [];
   const key = typeof p.y === "string" ? p.y : null;
@@ -109,7 +91,6 @@ export function sparkValues(p: Record<string, unknown>): number[] {
   return out;
 }
 
-/** A sparkline's shapes in a `w`×`h` box: the line, the area under it, bars, and the last point. */
 export function sparkShapes(values: readonly number[], w: number, h: number, p: Record<string, unknown>): { line: string; area: string; bars: { x: number; y: number; w: number; h: number; negative: boolean }[]; last: { x: number; y: number } | null; zeroY: number } {
   const pad = 2;
   const len = values.length;

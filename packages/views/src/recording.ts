@@ -1,23 +1,14 @@
-// Recording from the microphone (`stella.record()`), the same on every host: a recording is one `record` call that
-// stays open while it runs, its progress carrying the live level (for a waveform) and its time, and that resolves
-// with the finished audio, a 16 kHz mono WAV, which the view plays in <Audio>, keeps, saves, writes into a folder or
-// transcribes. `record.control` pauses, resumes, stops or cancels it. A host brings its microphone (16 kHz mono
-// signed 16-bit PCM, the format Stella's dictation already captures) and where the audio goes while it records.
 import { dictationLevelFromRms } from "@stella/contracts/dictation-waveform";
 import type { ViewCapabilities, ViewCallContext } from "./session";
 
 export const RECORDING = {
-  /** Samples a second: what every Stella microphone captures, and what transcription takes. */
   rate: 16_000,
-  /** How often the view hears the level while it records. */
   levelMs: 50,
-  /** Longest recording, unless the view asks for a shorter one. */
   maxSeconds: 4 * 60 * 60,
 } as const;
 
 const BYTES_PER_MS = (RECORDING.rate * 2) / 1000;
 
-/** The 44-byte header of a WAV file holding `dataBytes` of 16-bit PCM. */
 export function wavHeader(dataBytes: number, rate: number = RECORDING.rate, channels = 1): Uint8Array {
   const header = new Uint8Array(44);
   const view = new DataView(header.buffer);
@@ -40,24 +31,18 @@ export function wavHeader(dataBytes: number, rate: number = RECORDING.rate, chan
   return header;
 }
 
-/** The microphone as a host gives it: 16 kHz mono s16le chunks. */
 export type RecordingMic = {
-  /** Opens it; resolves once audio flows, rejects with what the view should read when it can't. */
   start(handlers: { audio(chunk: Uint8Array): void; failed(message: string): void }): Promise<void>;
-  /** Closes it; resolves once what it captured before the stop has reached `audio`. */
   stop(): Promise<void>;
 };
 
-/** Where one recording's audio goes while it records. */
 export type RecordingSink = {
   write(chunk: Uint8Array): void;
-  /** The audio is complete: resolves with the file as it crosses into the view (a picked file's reply plus `src` and `duration`). */
   finish(info: { bytes: number; seconds: number; name: string }): Promise<unknown>;
   discard(): void;
 };
 
 export type RecordingHost = {
-  /** The microphone, or null with why not (`unavailable`). */
   mic(context: ViewCallContext): RecordingMic | null;
   unavailable?: string;
   sink(viewId: string): RecordingSink;
@@ -70,7 +55,6 @@ type Active = {
   sink: RecordingSink | null;
   pending: Uint8Array[];
   state: "starting" | "recording" | "paused" | "stopping" | "done";
-  /** While a stop waits for the microphone: the audio it still hands over belongs to the recording. */
   draining: boolean;
   bytes: number;
   maxBytes: number;
@@ -84,16 +68,11 @@ type Active = {
 const two = (n: number) => String(n).padStart(2, "0");
 const recordingName = (at: Date) => `Recording ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} at ${two(at.getHours())}.${two(at.getMinutes())}.${two(at.getSeconds())}.wav`;
 
-/**
- * `record` and `record.control` for a host, with one recording at a time (a computer has one microphone stream
- * here): `closeView` cancels the one a closing view left running.
- */
 export function createViewRecorders(host: RecordingHost): { capabilities: ViewCapabilities; closeView(viewId: string): void; stopView(viewId: string): void } {
   let active: Active | null = null;
   const windowSamples = (RECORDING.rate * RECORDING.levelMs) / 1000;
 
   const take = (rec: Active, chunk: Uint8Array) => {
-    // Audio from before the start resolved goes in (pending), and what a stop drains; a pause drops what it hears.
     if (!(rec.state === "recording" || rec.state === "starting" || (rec.state === "stopping" && rec.draining))) return;
     let usable = chunk.byteLength - (chunk.byteLength % 2);
     if (rec.bytes + usable > rec.maxBytes) usable = rec.maxBytes - rec.bytes;
@@ -122,7 +101,6 @@ export function createViewRecorders(host: RecordingHost): { capabilities: ViewCa
     if (rec.bytes >= rec.maxBytes && rec.state === "recording") void end(rec, "stop");
   };
 
-  /** Ends a recording whose start went wrong after the microphone opened: closes it and frees the slot. */
   const abandon = async (rec: Active) => {
     rec.state = "done";
     rec.pending.length = 0;
@@ -134,7 +112,6 @@ export function createViewRecorders(host: RecordingHost): { capabilities: ViewCa
     if (rec.state === "stopping" || rec.state === "done") return;
     const was = rec.state;
     rec.state = "stopping";
-    // A recording ended while its microphone still opens: the start closes it once it is open (record below).
     if (was === "starting") {
       rec.pending.length = 0;
       rec.state = "done";
@@ -167,8 +144,6 @@ export function createViewRecorders(host: RecordingHost): { capabilities: ViewCa
     capabilities: {
       record: async ([options], context) => {
         if (active && active.viewId !== context.viewId) throw new Error("Another view is recording: stop it first");
-        // The same view again (its source changed, or it lost its recorder): the old recording stops first, and its
-        // audio goes to whoever still waits for it.
         if (active) await end(active, "stop");
         if (active) throw new Error("This view is already recording");
         const mic = host.mic(context);
@@ -206,7 +181,6 @@ export function createViewRecorders(host: RecordingHost): { capabilities: ViewCa
           rec.state = "done";
           throw error instanceof Error ? error : new Error(String(error));
         }
-        // Cancelled (or the view closed) while the microphone opened: it is open now, so close it.
         if (rec.state !== "starting") {
           await abandon(rec);
           return await done;
@@ -241,7 +215,6 @@ export function createViewRecorders(host: RecordingHost): { capabilities: ViewCa
     closeView(viewId) {
       if (active?.viewId === viewId) void end(active, "cancel");
     },
-    /** Nothing shows the view anymore: its recording stops (the view, still running a while, gets the audio). */
     stopView(viewId) {
       if (active?.viewId === viewId) void end(active, "stop");
     },
