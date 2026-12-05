@@ -664,8 +664,6 @@ export class ConversationSocket {
         });
         return;
       case "reset":
-        // The opening reset immediately follows ready. If ready already invalidated
-        // the cursor, clearing again discards the newly adopted journal metadata.
         if (!openingResetHandled) this.resetStream(frame.reason);
         return;
       case "tool":
