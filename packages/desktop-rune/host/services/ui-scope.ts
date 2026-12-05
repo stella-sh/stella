@@ -1,4 +1,5 @@
 import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "../kernel/native-timers";
+import { NATIVE_FRAME, TRANSPARENT_FRAME } from "./transparent-frames";
 
 type Disposer = () => void;
 
@@ -93,8 +94,6 @@ const INERT_TIMER = (() => {
 const GENERATION_FRAME = /\?swap=(\d+)/;
 const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
 const fileLines = new Map<string, (line: number) => number | undefined>();
-const TRANSPARENT_FRAME = /[/\\]host[/\\](dom[/\\]|kernel[/\\]|services[/\\](ui-scope|desktop-api)\.|platform[/\\]ui-events\.)|[/\\]main[/\\]api[/\\]define\.|\(native|at native|\[native code\]/;
-const NATIVE_FRAME = /\(native|at native|\[native code\]/;
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
 type HostBundleTransparent = { file: string; transparent: Record<string, Array<[number, number]>> };
 function isTransparentFrame(line: string): boolean {

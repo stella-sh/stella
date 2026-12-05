@@ -4,12 +4,10 @@ import { hostBundlePlugin, hostRuntimeBundlePlugin, zodLazyLocalesPlugin } from 
 import { wrapHostRuntimeFactory } from "./host-swap-child";
 import { buildFolder, discardFolder, recordBuild, stampAll } from "./source-stamps";
 import { HOST_CACHE_DIR, hostBundleKey } from "./host-bundle";
+import { TRANSPARENT_SOURCE } from "./transparent-frames";
 
 const VLQ = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const VLQ_DIGIT = new Map([...VLQ].map((c, i) => [c, i]));
-
-/** Must stay in sync with `TRANSPARENT_FRAME` in ui-scope.ts (excluding native frames). */
-const TRANSPARENT_SOURCE = /[/\\]host[/\\](dom[/\\]|kernel[/\\]|services[/\\](ui-scope|desktop-api)\.|platform[/\\]ui-events\.)|[/\\]main[/\\]api[/\\]define\./;
 
 function transparentColumnRanges(map: { sources?: string[]; mappings: string }): Record<number, Array<[number, number]>> {
   const transparentIdx = new Set<number>();
@@ -74,6 +72,7 @@ const BUILD_TOOLS = [
   "workspace-packages.ts",
   "host-swap-child.ts",
   "browser-pages.ts",
+  "transparent-frames.ts",
   "../main.tsx",
   "../../../../scripts/lib/module-paths.mjs",
 ].map((f) => path.resolve(import.meta.dir, f));

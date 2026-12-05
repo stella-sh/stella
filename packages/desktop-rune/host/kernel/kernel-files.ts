@@ -32,6 +32,7 @@ export const KERNEL_MODULE_REL_PATHS = [
   "host/services/memory-trim.ts",
   "host/services/host-modules.ts",
   "host/services/ui-scope.ts",
+  "host/services/transparent-frames.ts",
   "host/services/ui-loader.ts",
   "host/services/ui-registry.ts",
   "host/services/ui-cache.ts",
