@@ -481,7 +481,7 @@
     bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  /* 16px or iOS zooms the page on focus; doubled to beat the app's `.sd .chat-composer-field`. */
+  /* 16px or iOS zooms the page on focus. */
   .chat .field.field {
     font-size: 16px;
     line-height: 22px;
