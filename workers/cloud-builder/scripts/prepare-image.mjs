@@ -204,8 +204,6 @@ for (const name of await tracedImports(
   executorDependencies[name] = version;
 }
 
-// The official Claude Code every cloud turn runs (packages/executor-cloud/src/claude-cli.ts). Bump it with each
-// release (`bun run image:lock:refresh` after), so containers never install one at runtime.
 const CLAUDE_CODE_VERSION = "2.1.336";
 
 const imagePackage = {

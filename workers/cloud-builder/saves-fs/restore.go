@@ -1,17 +1,5 @@
 package main
 
-// `stella-saves-fs restore` brings a workspace's large files back without making the task wait for them.
-//
-// The restore script extracts the small files first, then runs this as root with the list of large files the export
-// left out. It creates every listed file fresh, asks the kernel (fanotify permission events) to hold any open of it,
-// and only then gives it its owner, size, mode and time and reports ready, so the task starts at once. The files
-// download in the background, 16 ranges at a time; one a process opens jumps the queue. A file's held opens are let
-// through only once its bytes match its sum; a process that never opens one never waits.
-//
-// A file that can't be fetched stays held (every open refused) and the restore is marked failed, so the next turn
-// restores again; nothing ever reads a file part-written. With --eager (or where fanotify isn't available) everything
-// downloads before ready, as restores always did.
-
 import (
 	"crypto/sha256"
 	"crypto/tls"
@@ -33,8 +21,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// restoreProbeFlag answers 0 from a binary that can restore. An older binary rejects it as an unknown flag before it
-// does anything else (it would otherwise take a positional `restore` for its mount).
 const restoreProbeFlag = "-restore-probe"
 
 type deferredFile struct {
@@ -45,13 +31,13 @@ type deferredFile struct {
 	Mtime  int64  `json:"mtime"`
 
 	fd       int
-	next     int64 // the first byte no worker has taken yet
-	left     int   // ranges still to land
+	next     int64
+	left     int
 	verifies int
 	done     bool
 	failed   bool
-	settling bool    // its last range landed and its bytes are being checked
-	waiters  []int32 // event fds of opens held until the file is whole
+	settling bool
+	waiters  []int32
 }
 
 const (
@@ -136,8 +122,6 @@ type parentTimes struct {
 	atime, mtime unix.Timespec
 }
 
-// prepare creates every file, holds opens of it when gate is set, and then gives it its final owner, size, mode and
-// time; the hold comes first, so no process ever opens one before it is whole.
 func (r *restorer) prepare(root string, uid, gid int, gate bool) error {
 	rootFd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -146,7 +130,6 @@ func (r *restorer) prepare(root string, uid, gid int, gate bool) error {
 	defer unix.Close(rootFd)
 	parents := map[[2]uint64]parentTimes{}
 	defer func() {
-		// Creating the files touched their folders' times: put back what the archive set.
 		for _, parent := range parents {
 			_ = unix.UtimesNanoAt(parent.fd, "", []unix.Timespec{parent.atime, parent.mtime}, unix.AT_EMPTY_PATH)
 			unix.Close(parent.fd)
@@ -226,8 +209,6 @@ func (r *restorer) respond(eventFd int32, allow bool) {
 	unix.Close(int(eventFd))
 }
 
-// watch answers the kernel's held opens: at once for a whole file, refused for a failed one, else when it is whole
-// (and it goes first). A whole file stays marked, so later opens of it are answered here at once until this exits.
 func (r *restorer) watch() {
 	buf := make([]byte, 64<<10)
 	size := int(unsafe.Sizeof(unix.FanotifyEventMetadata{}))
@@ -237,7 +218,6 @@ func (r *restorer) watch() {
 			continue
 		}
 		if err != nil {
-			// Out of descriptors and the like pass: the held opens wait for the next read, never for nothing.
 			logf("fanotify read: %v", err)
 			time.Sleep(50 * time.Millisecond)
 			continue
@@ -279,11 +259,9 @@ func (r *restorer) watch() {
 
 type job struct {
 	file     *deferredFile
-	from, to int64 // inclusive
+	from, to int64
 }
 
-// take hands a worker the next range: files someone is waiting on first, then the list in order. It waits while
-// every remaining range is out but a file being checked may need fetching again, and says no once all are settled.
 func (r *restorer) take() (job, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -363,8 +341,6 @@ func (r *restorer) fetchOnce(j job) error {
 				written += w
 			}
 			position += int64(n)
-			// A write moves the file's time; put it back at once, so a save scan sees the file unchanged and doesn't
-			// open (and wait on) a file that is still arriving.
 			_ = setTimes(j.file.fd, j.file.Mtime)
 		}
 		if readErr == io.EOF || readErr == io.ErrUnexpectedEOF {
@@ -380,7 +356,6 @@ func (r *restorer) fetchOnce(j job) error {
 	return nil
 }
 
-// verify reads the whole file back: a path-based truncate (which no open hold sees) or a bad range shows up here.
 func verify(file *deferredFile) error {
 	var st unix.Stat_t
 	if err := unix.Fstat(file.fd, &st); err != nil {
@@ -431,7 +406,6 @@ func (r *restorer) landed(file *deferredFile, err error) {
 	if checkErr != nil {
 		file.verifies++
 		if file.verifies < 3 {
-			// Fetch it all again: something changed it while it arrived, or a range came back wrong.
 			logf("%s did not match its sum (%v); fetching it again", file.Path, checkErr)
 			_ = unix.Ftruncate(file.fd, 0)
 			_ = unix.Ftruncate(file.fd, file.Size)
@@ -448,7 +422,6 @@ func (r *restorer) landed(file *deferredFile, err error) {
 	r.settle(file, checkErr)
 }
 
-// settle finishes a file (whole, or failed for good) and answers its held opens; called with r.mu held, unlocks it.
 func (r *restorer) settle(file *deferredFile, err error) {
 	waiters := file.waiters
 	file.waiters = nil
@@ -558,7 +531,6 @@ func runRestore(args []string) {
 	if gate {
 		// While this holds opens it must outlive memory pressure: if it died, held opens would get part-written files.
 		_ = os.WriteFile("/proc/self/oom_score_adj", []byte("-1000"), 0)
-		// A restore replaced by a newer one (its tree already deleted) refuses what it holds, then goes.
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 		go func() {
@@ -589,7 +561,6 @@ func runRestore(args []string) {
 	}
 	if gate {
 		go r.watch()
-		// The task's own work comes first: the download takes what CPU is left.
 		_ = unix.Setpriority(unix.PRIO_PROCESS, 0, 10)
 		signalReady()
 	}
@@ -602,8 +573,6 @@ func runRestore(args []string) {
 		if !gate {
 			os.Exit(1)
 		}
-		// The failed files stay held (every open refused) for as long as this lives; the failed flag makes the next
-		// turn restore again. Nothing ever reads one part-written.
 		select {}
 	}
 	if *pendingFlag != "" {

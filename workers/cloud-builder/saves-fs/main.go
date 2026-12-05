@@ -1,6 +1,3 @@
-// stella-saves-fs mounts earlier tasks' saves read-only, as they were saved: symlinks, file modes and modification
-// times included. It reads them from the Worker over HTTP (an outbound intercept only the owner's own containers
-// reach), a directory listing at a time and file bytes in ranges.
 package main
 
 import (
@@ -35,8 +32,7 @@ type entry struct {
 	Mtime  int64  `json:"mtime"`
 	Size   int64  `json:"size"`
 	Target string `json:"target,omitempty"`
-	// Sha names a file's content: an open file reads that version only, so a copy never mixes two saves.
-	Sha string `json:"sha,omitempty"`
+	Sha    string `json:"sha,omitempty"`
 }
 
 type listing struct {
@@ -57,7 +53,6 @@ type block struct {
 	bytes  []byte
 }
 
-// handle is one open file, pinned to the version it was opened at.
 type handle struct {
 	sha  string
 	size int64
@@ -181,7 +176,6 @@ func inode(rel string, e entry) uint64 {
 	return hash.Sum64() | 1
 }
 
-// current refreshes this node's entry from its parent's listing once it may be stale.
 func (n *node) current() entry {
 	n.mu.Lock()
 	e, stale := n.ent, time.Since(n.fetched) >= freshFor && n.rel != ""

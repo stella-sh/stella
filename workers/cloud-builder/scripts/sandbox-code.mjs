@@ -42,8 +42,6 @@ const EXECUTOR_ENTRYPOINTS = [
   "packages/runtime/kernel/tools/identity-file-io-cli.ts",
 ];
 
-// Native, binary, optional, or large cold-path packages stay external and resolve
-// from `/opt/stella/node_modules` (symlinked by `stella-code-install`).
 const SANDBOX_EXTERNAL = [
   "node:*",
   ...builtinModules,

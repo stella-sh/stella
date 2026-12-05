@@ -1,4 +1,3 @@
--- One row per (pairing, device proof): a claim in progress or the outcome to give the same device again.
 CREATE TABLE IF NOT EXISTS device_pairing_receipts (
   pairing_id TEXT NOT NULL,
   proof_hash TEXT NOT NULL,
