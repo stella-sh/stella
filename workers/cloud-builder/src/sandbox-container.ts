@@ -323,6 +323,7 @@ type RuntimeHints = {
   materializedSkillsDigest?: string | null;
   keeperThreadId?: string | null;
   startedProcesses?: string[] | null;
+  codeBundle?: string | null;
 };
 
 const utf8ToBase64 = (value: string): string => {
@@ -599,6 +600,7 @@ export class Sandbox extends DurableObject<Env> {
   #materializedWorld: string | null = null;
   #materializedSkillsDigest: string | null = null;
   #keeperThreadId: string | null = null;
+  #codeBundle: string | null = null;
   #startedProcesses: Set<string> | null = null;
   #startingProcesses = new Set<string>();
   #justStartedProcesses = new Map<string, number>();
@@ -623,6 +625,7 @@ export class Sandbox extends DurableObject<Env> {
         this.#materializedSkillsDigest =
           typeof packed.materializedSkillsDigest === "string" ? packed.materializedSkillsDigest : null;
         this.#keeperThreadId = typeof packed.keeperThreadId === "string" ? packed.keeperThreadId : null;
+        this.#codeBundle = typeof packed.codeBundle === "string" ? packed.codeBundle : null;
         if (Array.isArray(packed.startedProcesses)) {
           this.#startedProcesses = new Set(
             packed.startedProcesses.filter((id): id is string => typeof id === "string"),
@@ -664,6 +667,7 @@ export class Sandbox extends DurableObject<Env> {
       materializedSkillsDigest: this.#materializedSkillsDigest,
       keeperThreadId: this.#keeperThreadId,
       startedProcesses: this.#startedProcesses === null ? null : [...this.#startedProcesses],
+      codeBundle: this.#codeBundle,
     } satisfies RuntimeHints);
   }
 
@@ -672,6 +676,7 @@ export class Sandbox extends DurableObject<Env> {
     this.#materializedWorld = null;
     this.#materializedSkillsDigest = null;
     this.#keeperThreadId = null;
+    this.#codeBundle = null;
     this.#startedProcesses = null;
     this.#startingProcesses.clear();
     this.#justStartedProcesses.clear();
@@ -1017,6 +1022,7 @@ export class Sandbox extends DurableObject<Env> {
       }
     }
     this.#startedProcesses = new Set();
+    this.#codeBundle = code?.sha256 ?? null;
     this.#saveRuntimeHints();
     this.ctx.storage.kv.delete(BOOT_INCOMPLETE_KEY);
     if (unsavedSnapshot) await this.#afterUnsavedRestore(unsavedSnapshot, restored && snapshot !== undefined);
@@ -1412,6 +1418,60 @@ export class Sandbox extends DurableObject<Env> {
     })());
   }
 
+  #runsSupersededCode(): boolean {
+    const boot = this.ctx.storage.kv.get<SandboxBoot>("boot");
+    return (
+      this.ctx.container?.running === true &&
+      boot?.workload === "world" &&
+      !boot.spare &&
+      this.#codeBundle !== sandboxCode().sha256
+    );
+  }
+
+  #sessionLive(): boolean {
+    for (const _ of this.ctx.storage.kv.list({ prefix: SESSION_PREFIX })) return true;
+    return false;
+  }
+
+  async #recycleSupersededCode(): Promise<void> {
+    await this.#stopping.drained();
+    await this.#booting.drained();
+    const kv = this.ctx.storage.kv;
+    if (
+      !this.#runsSupersededCode() ||
+      this.#sessionLive() ||
+      this.#inflight > 1 ||
+      kv.get(ADOPTING_KEY) !== undefined ||
+      kv.get<boolean>(BOOT_INCOMPLETE_KEY) ||
+      kv.get<StoredUnsavedHold>(UNSAVED_HOLD_KEY) !== undefined
+    ) {
+      return;
+    }
+    const from = this.#codeBundle;
+    await this.#stopping.hold((async () => {
+      await this.#snapshotReleased();
+      this.#clearPendingRelease();
+      await this.#stopContainer("released");
+      if (this.ctx.container?.running) {
+        throw new Error("The cloud workspace could not be updated yet. Try again shortly.");
+      }
+      this.#clearPendingStop();
+      const hold = kv.get<StoredBackgroundHold>(BACKGROUND_HOLD_KEY);
+      if (hold && (await this.#tellBackgroundStopped(hold, "restart").catch(() => false))) {
+        await this.#endBackgroundHold(hold);
+      }
+      console.log(
+        JSON.stringify({
+          level: "info",
+          event: "sandbox_code_recycled",
+          sandbox: this.ctx.id.toString().slice(0, 12),
+          from,
+          to: sandboxCode().sha256,
+        }),
+      );
+    })());
+  }
+
   #cancelStaleAdoptingHold(): void {
     const kv = this.ctx.storage.kv;
     const hold = kv.get<ContainerMeter>(ADOPTING_HOLD_KEY);
@@ -1528,6 +1588,10 @@ export class Sandbox extends DurableObject<Env> {
           openMeterMs = Date.now() - openMeterStartedAt;
           this.#meterStarting();
           this.#meterBaseline({ handoffCpuUsec });
+        }
+        if (owned.workload === "world") {
+          this.#codeBundle = sandboxCode().sha256;
+          this.#saveRuntimeHints();
         }
         kv.delete(ADOPTING_KEY);
         console.log(
@@ -3016,6 +3080,7 @@ export class Sandbox extends DurableObject<Env> {
       keeperThreadId: null,
     };
     await this.#active(async () => {
+      await this.#recycleSupersededCode();
       await this.#ensure(boot);
       if (normalize && !this.#normalizedRoots.has(normalize.root)) {
         const result = await this.#run(["bash", "-c", normalize.command], {
