@@ -3,6 +3,7 @@ import path from "node:path";
 export const KERNEL_MODULE_REL_PATHS = [
   "host/kernel/bridge-io.ts",
   "host/kernel/host-scope.ts",
+  "host/kernel/native-timers.ts",
   "host/kernel/handover.ts",
   "host/kernel/kernel-files.ts",
   "host/kernel/platform-vault.ts",

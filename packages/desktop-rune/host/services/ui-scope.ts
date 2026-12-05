@@ -1,4 +1,4 @@
-// made it (the calling frame's sourceURL carries `?swap=<n>`, see ui-loader.ts), whenever it was
+import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "../kernel/native-timers";
 
 type Disposer = () => void;
 
@@ -254,10 +254,10 @@ function install() {
   }
 
   const timers = globalThis as unknown as Record<string, (...args: any[]) => any>;
-  const setTimeoutNative = timers.setTimeout!;
-  const setIntervalNative = timers.setInterval!;
-  const clearTimeoutNative = timers.clearTimeout!;
-  const clearIntervalNative = timers.clearInterval!;
+  const setTimeoutNative = nativeSetTimeout as unknown as (...args: any[]) => any;
+  const setIntervalNative = nativeSetInterval as unknown as (...args: any[]) => any;
+  const clearTimeoutNative = nativeClearTimeout as unknown as (...args: any[]) => any;
+  const clearIntervalNative = nativeClearInterval as unknown as (...args: any[]) => any;
   // On the timer object itself, not in a WeakMap: a WeakMap value reaches the UI's callback, and
   // JSC kept the replaced generations of a timer's key alive through it.
   const FORGET = Symbol("ui-scope.forget");
@@ -489,13 +489,11 @@ export function ownByCaller(fn: Function, close: Disposer): "live" | "host" | "r
 
 export type UiScope = { dispose(): void };
 
-/** Code in `url` (a sourceURL ending in `?swapfile`) belongs to the generation `owner` gives for its line; `null` forgets the file. */
 export function mapFileLines(url: string, owner: ((line: number) => number | undefined) | null) {
   if (owner) fileLines.set(url, owner);
   else fileLines.delete(url);
 }
 
-/** Opens generation `id` (the `?swap=<id>` in its code's sourceURL) and runs `evaluate`; the scope undoes everything it registers. */
 export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; scope: UiScope } {
   install();
   const generation: Generation = { id, retired: false, disposers: new Set(), due: [], listeners: new Map(), listenerCount: 0, sweepAt: 256, handed: { standIns: new WeakMap(), targets: new WeakMap() } };

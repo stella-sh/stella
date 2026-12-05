@@ -2,6 +2,7 @@ import { createDomDocument, DomCanvasElement, DomElement, type DomDocument } fro
 import { createMatchMedia, type MediaEnvironment } from "./media";
 import { MemoryStorage, UiStateStorage, type UiStateBackend } from "./storage";
 import { audioHooks } from "../kernel/platform-vault";
+import { nativeClearTimeout, nativeSetTimeout } from "../kernel/native-timers";
 import { installIntlGlue } from "./intl";
 import { installMediaElements } from "./media-element";
 import { scopeCallbackScheduler } from "../services/ui-scope";
@@ -160,10 +161,6 @@ function defineViewport(g: Record<string, any>, env: MediaEnvironment) {
 }
 
 const FRAME_MS = 1000 / 60;
-// Captured before ui-scope patches globalThis.setTimeout so rAF/rIC (already scoped by
-// scopeCallbackScheduler) don't run a redundant second callerGeneration() stack walk per frame.
-const nativeSetTimeout = globalThis.setTimeout;
-const nativeClearTimeout = globalThis.clearTimeout;
 
 function installAnimationFrames(g: Record<string, any>) {
   let nextHandle = 1;

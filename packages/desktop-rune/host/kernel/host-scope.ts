@@ -3,6 +3,7 @@ import type { EventEmitter } from "node:events";
 import * as nodeFs from "node:fs";
 import * as nodeHttp from "node:http";
 import * as nodeNet from "node:net";
+import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "./native-timers";
 
 type Disposer = () => void;
 
@@ -13,11 +14,6 @@ type Disposer = () => void;
 const liveBuiltin = <M extends object>(namespace: M): M =>
   ((namespace as { default?: M }).default ?? namespace) as M;
 
-// Captured at module load before ui-scope patches globalThis timers (zero stack-walk overhead).
-const nativeSetTimeout = globalThis.setTimeout;
-const nativeClearTimeout = globalThis.clearTimeout;
-const nativeSetInterval = globalThis.setInterval;
-const nativeClearInterval = globalThis.clearInterval;
 
 export const KERNEL_SCOPE_SENTINEL = Symbol("stella.kernelScope");
 

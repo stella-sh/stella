@@ -24,6 +24,7 @@ import {
   type KernelRollbackSpec,
 } from "./handover";
 import { createGenerationModuleResolver } from "./kernel-registry";
+import { nativeClearTimeout, nativeSetTimeout } from "./native-timers";
 import {
   desktopApiVault,
   hostSwapHooks,
@@ -98,9 +99,6 @@ type BuilderChild = {
   pending: Map<number, (reply: HostSwapBuildReply) => void>;
 };
 
-// Capture native Kernel timers at module load so recovery/timeouts never depend on a generation scope.
-const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
-const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
 
 const STARTUP_TIMEOUT_MS = 60_000;
 const BUILD_TIMEOUT_MS = 90_000;
