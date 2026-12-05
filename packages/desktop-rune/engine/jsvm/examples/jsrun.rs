@@ -36,7 +36,7 @@ fn example_module() -> Module {
             for l in m.lines() {
                 let head = l.split_whitespace().next().is_some_and(|r| r.contains('-') && r.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
                 if head {
-                    on = l.ends_with(".hbc");
+                    on = l.ends_with(".hbc") || l.ends_with(".hbp");
                     maps += on as u32;
                 } else if on && let Some(v) = l.strip_prefix("Size:") {
                     size += v.trim().trim_end_matches(" kB").trim().parse::<f64>().unwrap_or(0.0);
@@ -47,6 +47,52 @@ fn example_module() -> Module {
             Ok(Value::Json(format!("{{\"maps\":{maps},\"sizeMB\":{:.2},\"rssMB\":{:.2}}}", size / 1024.0, rss / 1024.0)))
         })
         .sync("fail", |_, a| Err(JsError::type_error(a.string(0)?)))
+}
+
+fn example_extras() -> Module {
+    Module::new("demo")
+        .constant("answer", 42u32)
+        .sync("stat", |cx, _| {
+            let heap = cx.heap();
+            Ok(Value::Object(vec![
+                ("times".into(), Value::F64Array(vec![1.5, 2.5])),
+                ("kinds".into(), Value::I32Array(vec![1, 2, 3])),
+                ("blob".into(), Value::U8Array(vec![7, 8])),
+                ("raw".into(), Value::Bytes(vec![1, 2, 3, 4])),
+                ("rowid".into(), Value::BigInt(9_007_199_254_740_993)),
+                ("heapCollections".into(), Value::Number(heap.collections.into())),
+            ]))
+        })
+        .sync("echoTree", |_, a| a.value(0))
+        .sync("body", |_, a| a.prop(0, "body"))
+        .sync("collectHost", |cx, _| Ok(Value::Bool(cx.host().collect())))
+        .sync("big", |_, a| Ok(Value::BigInt(a.bigint(0)? * 2)))
+        .sync("fillIn", |_, a| {
+            let buf = a.bytes_mut(0)?;
+            buf.iter_mut().enumerate().for_each(|(i, b)| *b = i as u8 * 3);
+            Ok(Value::Number(buf.len() as f64))
+        })
+        .promise("later", |_, a, resolver| {
+            let ms = a.u32(0)?;
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(ms.into()));
+                resolver.resolve(Value::String(format!("after {ms} ms")));
+            });
+            Ok(())
+        })
+        .promise("withJs", |_, _, resolver| {
+            std::thread::spawn(move || {
+                resolver.settle_with(|cx| Ok(Value::String(format!("settled on the JS thread of {}", cx.engine()))));
+            });
+            Ok(())
+        })
+        .promise("dropped", |_, _, resolver| {
+            drop(resolver);
+            Ok(())
+        })
+        .promise("refuse", |_, _, _| Err(JsError::new("refused at once").with("code", "EREFUSED")))
+        .task("missing", |_, _| Ok(Box::new(|| Ok(Value::Bytes(std::fs::read("/nonexistent/x")?)))))
+        .sync("failCode", |_, _| Err(JsError::new("EACCES: denied").with("code", "EACCES").with("syscall", "open").with("path", "/x")))
 }
 
 fn main() {
@@ -61,7 +107,7 @@ fn main() {
         name: "jsrun".into(),
         cache_dir: std::env::var_os("JSRUN_CACHE").map(Into::into),
         optimize: std::env::var_os("JSRUN_O0").is_none(),
-        modules: vec![Arc::new(example_module()), Arc::new(finish)],
+        modules: vec![Arc::new(example_module()), Arc::new(example_extras()), Arc::new(finish)],
         ..Config::default()
     };
     let started = std::time::Instant::now();

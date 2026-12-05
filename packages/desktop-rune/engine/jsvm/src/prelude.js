@@ -41,7 +41,7 @@
   g.clearTimeout = g.clearInterval = clear;
   g.setImmediate = function (fn) { var t = { id: nextId++, fn: fn, args: Array.prototype.slice.call(arguments, 1), dead: false }; byId.set(t.id, t); immediates.push(t); N.requestTick(); return t.id; };
   g.clearImmediate = function (id) { var t = byId.get(+id); if (t) { t.dead = true; byId.delete(t.id); } };
-  g.performance = { now: N.now, timeOrigin: N.timeOrigin(), mark: function () {}, measure: function () {} };
+  g.performance = { now: N.now, timeOrigin: N.timeOrigin, mark: function () {}, measure: function () {} };
   function fmt(v) {
     if (typeof v === "string") return v;
     if (v instanceof Error) return v.stack || String(v);
