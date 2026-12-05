@@ -431,9 +431,14 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
     set("secureSet", { (k: String, v: String) -> Bool in Keychain.set(k, v) } as @convention(block) (String, String) -> Bool)
     set("secureRemove", { (k: String) in Keychain.remove(k) } as @convention(block) (String) -> Void)
     set("random", { [weak self] (count: Int) -> JSValue in
-      var d = Data(count: count)
-      _ = d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) }
-      return self!.u8(d)
+      var d = Data(count: max(count, 0))
+      let status = count > 0 ? d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) } : errSecSuccess
+      guard status == errSecSuccess, let self else {
+        let context = JSContext.current()!
+        context.exception = JSValue(newErrorFromMessage: "Secure random bytes are unavailable (\(status)).", in: context)
+        return JSValue(undefinedIn: context)
+      }
+      return self.u8(d)
     } as @convention(block) (Int) -> JSValue)
     set("digest", { [weak self] (alg: String, v: JSValue) -> JSValue in
       let d = self?.bytes(of: v) ?? Data()

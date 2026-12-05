@@ -1,13 +1,15 @@
 import "./secure-random";
 import { getRandomBytes } from "expo-crypto";
-import type { UserAskRecipientKey, UserAskSealedValue } from "@stella/contracts/user-ask";
+import {
+  USER_ASK_CLOUD_ORIGIN_DEVICE_ID,
+  type UserAskRecipientKey,
+  type UserAskSealedValue,
+} from "@stella/contracts/user-ask";
 import {
   canSealUserAskValue as canSealForKey,
   sealUserAskValue as sealForKey,
 } from "@stella/contracts/user-ask-seal";
-import { persistedHybridPeers } from "./hybrid-peers";
-
-const hybridPeers = persistedHybridPeers("stella.userAsk.hybridPeers.v1");
+import { hybridPins } from "./hybrid-peers";
 
 export const canSealUserAskValue = (
   recipientKey: UserAskRecipientKey | undefined,
@@ -25,6 +27,8 @@ export const sealUserAskValue = (args: {
     fieldId: args.fieldId,
     value: args.value,
     recipientKey: args.recipientKey,
-    ratchet: { peer: args.originDeviceId, peers: hybridPeers },
+    ...(args.originDeviceId === USER_ASK_CLOUD_ORIGIN_DEVICE_ID
+      ? {}
+      : { ratchet: { peer: args.originDeviceId, peers: hybridPins("user-ask") } }),
     randomBytes: getRandomBytes,
   });

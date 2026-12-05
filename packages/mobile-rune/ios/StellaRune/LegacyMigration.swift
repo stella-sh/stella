@@ -76,6 +76,12 @@ enum LegacyMigration {
   private static let savedValuesDeviceId = "stella.phone.deviceId.v1"
   /// Same names in both apps, per server, in the Keychain.
   private static let savedValuesItems = ["stella.savedValues.deviceKey.v1", "stella.savedValues.signKey.v1", "stella.savedValues.trust.v1"]
+  /// The phone's post-quantum saved-values secrets, per server, in the Keychain: a later step, so a
+  /// phone that came over before they existed still brings them.
+  private static let savedValuesPqItems = ["stella.savedValues.hybridSealKey.v1", "stella.savedValues.hybridSignSeed.v1"]
+  /// Post-quantum pins (contracts/user-ask-seal.ts `hybridPinKey`): same names in both apps; this app keeps them in its storage.
+  private static let hybridPinPrefix = "stella.pq.seen.v1."
+  private static let legacyUserAskPins = "stella.userAsk.hybridPeers.v1"
   /// The App Attest key's id and the key it last attested (ui/native/app-integrity.ts), same names
   /// in both apps, per server. They come over together: Apple attests a key once, and the backend
   /// refuses a second attestation of a key it knows, so the key keeps signing as it did.
@@ -216,6 +222,17 @@ enum LegacyMigration {
     }
     for scope in scopes.sorted() {
       try step("scope:\(scope)") { try importScope(scope, expo) }
+    }
+    for scope in scopes.sorted() {
+      try step("pq:\(scope)") {
+        for item in savedValuesPqItems {
+          if let v = expo.values[scope + item], !v.isEmpty { try putSecureIfAbsent(scope + item, v) }
+        }
+      }
+    }
+    try step("pqPins") {
+      for (name, value) in expo.values where name.hasPrefix(hybridPinPrefix) && value == "1" { try putPlainIfAbsent(name, value) }
+      if let v = expo.values[legacyUserAskPins] { try putPlainIfAbsent(legacyUserAskPins, v) }
     }
 
     try step("deviceLink") {

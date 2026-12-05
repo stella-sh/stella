@@ -13,6 +13,7 @@ import {
   SAVED_VALUES_FORMAT_VERSION,
   SAVED_VALUE_IV_BYTES,
   SAVED_VALUE_KEY_BYTES,
+  SAVED_VALUE_MAX_ENVELOPE_BYTES,
   SAVED_VALUE_MAX_PAYLOAD_BYTES,
   SAVED_VALUE_PUBLIC_KEY_BYTES,
   SAVED_VALUE_SEAL_ALGORITHM,
@@ -58,6 +59,7 @@ import {
   forgetDevice,
   phoneName,
   selfMember,
+  signingFor,
   type SavedValuesDeviceKeys,
 } from "./saved-values-device";
 import {
@@ -99,7 +101,7 @@ const publishDevice = async (): Promise<void> => {
     mine !== undefined &&
     mine.kind === "phone" &&
     mine.publicKey === keys.publicKey &&
-    mine.hybridPublicKey === keys.hybridPublicKey &&
+    mine.hybridPublicKey === selfMember(keys).hybridSealKey &&
     serverNow() - mine.updatedAt < SAVED_VALUES_DEVICE_REFRESH_MS;
   if (current || publishing) return;
   if (mine && steadyNow() - lastPublishAttemptAt < PUBLISH_RETRY_MS) return;
@@ -110,7 +112,7 @@ const publishDevice = async (): Promise<void> => {
       deviceId: keys.deviceId,
       kind: "phone",
       publicKey: keys.publicKey,
-      hybridPublicKey: keys.hybridPublicKey,
+      ...(selfMember(keys).hybridSealKey ? { hybridPublicKey: selfMember(keys).hybridSealKey } : {}),
       name: phoneName(),
     });
   } finally {
@@ -156,7 +158,7 @@ const withdraw = async (): Promise<void> => {
           roster,
           target: keys.deviceId,
           by: keys.deviceId,
-          key: keys.signing,
+          key: signingFor(keys),
           at: serverNow(),
         }),
       })
@@ -324,9 +326,12 @@ const putRecord = async (args: {
   const envelope = signedEnvelope({
     payload: JSON.stringify(payload),
     by: keys.deviceId,
-    key: keys.signing,
+    key: signingFor(keys),
   });
-  if (utf8ToBytes(envelope).byteLength > SAVED_VALUE_MAX_PAYLOAD_BYTES) {
+  if (
+    utf8ToBytes(JSON.stringify(payload)).byteLength > SAVED_VALUE_MAX_PAYLOAD_BYTES ||
+    utf8ToBytes(envelope).byteLength > SAVED_VALUE_MAX_ENVELOPE_BYTES
+  ) {
     return false;
   }
   const recipients = savedValueRecipients({
@@ -352,22 +357,26 @@ const upgradeToHybrid = async (): Promise<void> => {
   if (!membership) return;
   const listed = membership.roster.members.get(membership.keys.deviceId);
   const me = { ...selfMember(membership.keys), name: listed?.name ?? phoneName() };
-  if (!rosterLacksHybridKeys(membership.roster, me)) return;
+  if (!listed || !me.hybridSignKey || !me.hybridSealKey || !rosterLacksHybridKeys(membership.roster, me)) return;
   upgrading = true;
   try {
     const opened = await openAll();
     if (!opened) return;
+    const members = new Map(opened.roster.members);
+    members.set(me.deviceId, { ...listed, hybridSignKey: me.hybridSignKey, hybridSealKey: me.hybridSealKey });
+    const asHybrid = { ...opened.roster, members };
     for (const record of opened.records) {
-      if (record.signedBy !== opened.keys.deviceId || typeof JSON.parse(record.envelope).hsig === "string") continue;
-      await putRecord({
+      if (record.signedBy !== opened.keys.deviceId || openEnvelope(record.envelope, asHybrid) !== null) continue;
+      const accepted = await putRecord({
         payload: { ...record.payload, updatedAt: record.updatedAt + 1 },
         keys: opened.keys,
         roster: opened.roster,
         state: opened.state,
       });
+      if (!accepted) return;
     }
     await getBackendClient().call("savedValues.rosterAppend", {
-      entry: addToRoster({ roster: opened.roster, device: me, by: me.deviceId, key: opened.keys.signing, at: serverNow() }),
+      entry: addToRoster({ roster: opened.roster, device: me, by: me.deviceId, key: signingFor(opened.keys), at: serverNow() }),
     });
   } finally {
     upgrading = false;

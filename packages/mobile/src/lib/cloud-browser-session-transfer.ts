@@ -1,5 +1,5 @@
 import "./secure-random";
-import * as SecureStore from "expo-secure-store";
+import { hybridPins } from "./hybrid-peers";
 import { serverNow } from "@stella/contracts/server-clock";
 import {
   CLOUD_BROWSER_SESSION_TRANSFER_HYBRID_ALGORITHM,
@@ -24,7 +24,8 @@ import type {
 
 const ALGORITHM = "x25519-hkdf-sha256-aes-256-gcm-v1" as const;
 const MAX_PLAINTEXT_BYTES = 32 * 1024;
-const HYBRID_SEEN_KEY = "stella.cloudBrowser.transferHybridSeen.v1";
+const GATEWAY_PEER = "browser-gateway";
+const DOWNGRADED = "The secure browser's transfer key came without its post-quantum half, so the session was not sent.";
 
 const stableJson = (value: unknown): string => {
   if (value === null || typeof value !== "object") {
@@ -102,9 +103,8 @@ export const captureAndEncryptCloudBrowserSession = async (args: {
   if (args.capability.hybridPublicKey !== undefined && !hybridKey) {
     throw new Error("Invalid cloud browser transfer boundary.");
   }
-  if (!hybridKey && SecureStore.getItem(HYBRID_SEEN_KEY) === "1") {
-    throw new Error("The secure browser's transfer key came without its post-quantum half, so the session was not sent.");
-  }
+  const pins = hybridPins("browser-transfer");
+  if (!hybridKey && pins.has(GATEWAY_PEER)) throw new Error(DOWNGRADED);
   const cookies = (
     await captureCloudBrowserCookies(loginUrl.toString())
   ).filter((cookie) => cookieAppliesToOrigin(cookie, origin));
@@ -124,8 +124,9 @@ export const captureAndEncryptCloudBrowserSession = async (args: {
   });
   const salt = utf8ToBytes(bytesToHex(sha256(aad)));
   const iv = getRandomBytes(12);
+  if (!hybridKey && pins.has(GATEWAY_PEER)) throw new Error(DOWNGRADED);
   if (hybridKey) {
-    if (SecureStore.getItem(HYBRID_SEEN_KEY) !== "1") SecureStore.setItem(HYBRID_SEEN_KEY, "1");
+    if (!pins.has(GATEWAY_PEER)) pins.add(GATEWAY_PEER);
     const { cipherText, sharedSecret } = xwingEncapsulate(hybridKey);
     const key = hkdf(sha256, sharedSecret, salt, aad, 32);
     return {

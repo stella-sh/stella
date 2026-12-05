@@ -6,12 +6,12 @@ import type {
   UserAskAnswerFieldValue,
 } from "@stella/contracts/user-ask";
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
-import { userAskAwaitsAnswer } from "@stella/contracts/user-ask";
+import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer } from "@stella/contracts/user-ask";
 import { getDesktopApi } from "@/platform/desktop/api";
 import { isWebsiteHost } from "@/platform/capabilities";
 import { backendClient, backendUrl } from "@/platform/backend/backend-client";
 import { getAuthHeaders } from "@/global/auth/services/auth-token";
-import { sealUserAskValue, type UserAskHybridPeers } from "@stella/contracts/user-ask-seal";
+import { hybridPinKey, hybridPinServer, sealUserAskValue, type UserAskHybridPeers } from "@stella/contracts/user-ask-seal";
 import {
   fetchWithDeadline,
   REQUEST_BUDGET_MS,
@@ -156,28 +156,31 @@ const refreshWebAsks = async (): Promise<void> => {
   if (body && Array.isArray(body.open)) replaceAsks(relayedRows(body.open));
 };
 
-const HYBRID_PEERS_KEY = "stella.userAsk.hybridPeers.v1";
+const LEGACY_HYBRID_PEERS_KEY = "stella.userAsk.hybridPeers.v1";
 
-const storedHybridPeers = (): Set<string> => {
+const legacyHybridPeer = (peer: string): boolean => {
+  const stored = window.localStorage.getItem(LEGACY_HYBRID_PEERS_KEY);
+  if (stored === null) return false;
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(HYBRID_PEERS_KEY) ?? "[]") as unknown;
-    return new Set(Array.isArray(parsed) ? parsed.filter((peer): peer is string => typeof peer === "string") : []);
+    const parsed = JSON.parse(stored) as unknown;
+    return !Array.isArray(parsed) || parsed.includes(peer);
   } catch {
-    return new Set();
+    return true;
   }
 };
 
-const webHybridPeers: UserAskHybridPeers = {
-  has: (peer) => storedHybridPeers().has(peer),
+const webHybridPeers = (server: string): UserAskHybridPeers => ({
+  has: (peer) =>
+    window.localStorage.getItem(hybridPinKey({ server, peer, purpose: "user-ask" })) === "1" || legacyHybridPeer(peer),
   add: (peer) => {
-    const peers = storedHybridPeers();
-    if (peers.has(peer)) return;
-    peers.add(peer);
-    try {
-      window.localStorage.setItem(HYBRID_PEERS_KEY, JSON.stringify([...peers].sort()));
-    } catch {}
+    const key = hybridPinKey({ server, peer, purpose: "user-ask" });
+    if (window.localStorage.getItem(key) === "1") return;
+    window.localStorage.setItem(key, "1");
+    if (window.localStorage.getItem(key) !== "1") {
+      throw new Error("Stella couldn't remember that this device sent a post-quantum key, so the value was not sent.");
+    }
   },
-};
+});
 
 const sealWebFields = async (
   ask: UserAsk,
@@ -197,7 +200,9 @@ const sealWebFields = async (
           fieldId: entry.fieldId,
           value: entry.value,
           recipientKey: ask.recipientKey,
-          ratchet: { peer: ask.originDeviceId, peers: webHybridPeers },
+          ...(ask.originDeviceId === USER_ASK_CLOUD_ORIGIN_DEVICE_ID
+            ? {}
+            : { ratchet: { peer: ask.originDeviceId, peers: webHybridPeers(hybridPinServer(backendUrl ?? "")) } }),
         }),
       };
     }),

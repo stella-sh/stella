@@ -113,7 +113,16 @@ object LegacyMigration {
   private const val RN_DEVICE_ID = "stella-mobile_phone-access.mobile-device-id"
   private const val RN_SERVERS = "stella-mobile.servers.v1"
   private const val RN_ACTIVE_SERVER = "stella-mobile.active-server.v1"
-  private val SAVED_VALUES_KEYS = setOf("stella.savedValues.deviceKey.v1", "stella.savedValues.signKey.v1", "stella.savedValues.trust.v1")
+  private val SAVED_VALUES_KEYS = setOf(
+    "stella.savedValues.deviceKey.v1",
+    "stella.savedValues.signKey.v1",
+    "stella.savedValues.trust.v1",
+    "stella.savedValues.hybridSealKey.v1",
+    "stella.savedValues.hybridSignSeed.v1",
+  )
+  /** Post-quantum pins (contracts/user-ask-seal.ts `hybridPinKey`): same names in both apps; Rune keeps them in its plain storage. */
+  private const val HYBRID_PIN_PREFIX = "stella.pq.seen.v1."
+  private const val LEGACY_USER_ASK_PINS = "stella.userAsk.hybridPeers.v1"
   /** Secure items settled without a copy (see the class comment). */
   private val RN_SECURE_SETTLED = setOf(
     "stella-mobile_ai-data-consent-v5",
@@ -307,6 +316,10 @@ object LegacyMigration {
           true
         }
         bare in SAVED_VALUES_KEYS -> { if (value.isNotBlank()) putSecure("$scope$bare", value); true }
+        scope.isEmpty() && (bare.startsWith(HYBRID_PIN_PREFIX) || bare == LEGACY_USER_ASK_PINS) -> {
+          if (plain.getString(bare, null) == null) putPlain(bare, value)
+          true
+        }
         bare in RN_SECURE_SETTLED || RN_SECURE_SETTLED_PREFIXES.any { bare.startsWith(it) } -> true
         else -> false
       }

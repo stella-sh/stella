@@ -88,10 +88,21 @@ export const selfMember = (keys: SavedValuesDeviceKeys): SavedValuesMember => ({
   name: phoneName(),
   signKey: keys.signing.publicKey,
   sealKey: keys.publicKey,
-  ...(keys.signing.hybrid
+  ...(keys.signing.hybrid && hybridBackend
     ? { hybridSignKey: keys.signing.hybrid.publicKey, hybridSealKey: keys.hybridPublicKey }
     : {}),
 });
+
+let hybridBackend = false;
+
+export const noteHybridBackend = (on: boolean): void => {
+  hybridBackend = on;
+};
+
+export const signingFor = (keys: SavedValuesDeviceKeys): SavedValuesSigningKey =>
+  hybridBackend || !keys.signing.hybrid
+    ? keys.signing
+    : { secretKey: keys.signing.secretKey, publicKey: keys.signing.publicKey };
 
 export type SavedValuesStopped = "declined" | "removed";
 
@@ -112,35 +123,35 @@ const isPin = (value: unknown): value is SavedValuesRosterPin => {
   );
 };
 
-export const loadTrust = async (ownerId: string): Promise<SavedValuesTrust> => {
-  const nothing: SavedValuesTrust = {
-    ownerId,
-    pin: null,
-    listed: false,
-    stopped: null,
-  };
-  const stored = await SecureStore.getDeviceOnlyItemAsync(TRUST_ITEM);
-  if (!stored) return nothing;
+const readTrusts = (stored: string | null): Record<string, Partial<SavedValuesTrust>> => {
+  if (!stored) return {};
   try {
-    const value = JSON.parse(stored) as Partial<SavedValuesTrust> | null;
-    if (value?.ownerId !== ownerId) return nothing;
-    return {
-      ownerId,
-      pin: isPin(value.pin) ? value.pin : null,
-      listed: value.listed === true,
-      stopped:
-        value.stopped === "declined" ||
-        value.stopped === "removed"
-          ? value.stopped
-          : null,
-    };
+    const value = JSON.parse(stored) as
+      | { v?: number; accounts?: Record<string, Partial<SavedValuesTrust>>; ownerId?: unknown }
+      | null;
+    if (value?.v === 2 && value.accounts && typeof value.accounts === "object") return value.accounts;
+    if (typeof value?.ownerId === "string") return { [value.ownerId]: value as Partial<SavedValuesTrust> };
   } catch {
-    return nothing;
+    return {};
   }
+  return {};
 };
 
-export const saveTrust = (trust: SavedValuesTrust): Promise<void> =>
-  SecureStore.setDeviceOnlyItemAsync(TRUST_ITEM, JSON.stringify(trust));
+export const loadTrust = async (ownerId: string): Promise<SavedValuesTrust> => {
+  const value = readTrusts(await SecureStore.getDeviceOnlyItemAsync(TRUST_ITEM))[ownerId];
+  return {
+    ownerId,
+    pin: isPin(value?.pin) ? value.pin : null,
+    listed: value?.listed === true,
+    stopped: value?.stopped === "declined" || value?.stopped === "removed" ? value.stopped : null,
+  };
+};
+
+export const saveTrust = async (trust: SavedValuesTrust): Promise<void> => {
+  const accounts = readTrusts(await SecureStore.getDeviceOnlyItemAsync(TRUST_ITEM));
+  accounts[trust.ownerId] = trust;
+  await SecureStore.setDeviceOnlyItemAsync(TRUST_ITEM, JSON.stringify({ v: 2, accounts }));
+};
 
 export const forgetDevice = async (): Promise<void> => {
   deviceKeys = null;
