@@ -89,7 +89,7 @@ pub fn time_zone() -> String {
     let mut info: DYNAMIC_TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
     // SAFETY: fills the struct.
     unsafe { GetDynamicTimeZoneInformation(&mut info) };
-    crate::tz::windows_to_iana(&from_wide(&info.TimeZoneKeyName)).unwrap_or("UTC").to_owned()
+    crate::tz::windows_to_iana(&from_wide(&info.TimeZoneKeyName)).unwrap_or_else(|| "UTC".to_owned())
 }
 
 pub fn locale() -> String {
