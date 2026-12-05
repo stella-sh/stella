@@ -34,15 +34,11 @@ local network. Events print as JSON lines on stdout.
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        print!("{USAGE}");
-        return;
-    }
     let mut take = |flag: &str| args.iter().position(|a| a == flag).map(|i| {
         args.remove(i);
         args.remove(i)
     });
-    let data = take("--data").unwrap_or_else(|| usage("--data <dir> is required"));
+    let data = take("--data");
     let name = take("--name").unwrap_or_else(|| "stella-p2p cli".into());
     let relay = match take("--relay").as_deref() {
         Some("off") => Relay::Off,
@@ -55,6 +51,11 @@ fn main() {
     let local = args.iter().position(|a| a == "--local").map(|i| args.remove(i)).is_some();
     let start = |data: &str, name: &str, relay: Relay, emit: stella_p2p::Emit| start(data, name, relay, rendezvous.clone(), local, emit);
     let command = args.first().cloned().unwrap_or_else(|| usage("a command is required"));
+    if matches!(command.as_str(), "help" | "--help" | "-h") {
+        print!("{USAGE}");
+        return;
+    }
+    let data = data.unwrap_or_else(|| die("--data <dir> is required"));
 
     if command == "impostor" {
         let code = Code::decode(args.get(1).map(String::as_str).unwrap_or_else(|| die("impostor <code>"))).unwrap_or_else(|e| die(&e));

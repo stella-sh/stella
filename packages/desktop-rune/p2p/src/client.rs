@@ -393,7 +393,6 @@ async fn link(inner: Arc<Inner>, host: EndpointId, generation: u64, mut stopped:
                             }
                             last_watch = Instant::now();
                         }
-                        error = conn.closed() => break Some(error),
                         _ = stopped.changed() => {
                             conn.close(0u32.into(), b"bye");
                             return;
