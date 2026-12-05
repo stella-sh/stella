@@ -561,22 +561,35 @@ const errorText = (error: unknown): string =>
 
 type DependencyBaseline = Pick<StoredDependencyBackup, "mark" | "fingerprint">;
 
-// Waits until `current()` holds no promise. Each pass waits on a different promise, so a settled
-// promise left behind ends the wait instead of spinning on microtasks until the platform resets
-// the object for CPU.
-const waitOut = async (current: () => Promise<unknown> | null): Promise<void> => {
-  let seen: Promise<unknown> | null = null;
-  for (let next = current(); next && next !== seen; next = current()) {
-    seen = next;
-    await next.catch(() => undefined);
+class WorkSlot {
+  #held: Promise<void> | null = null;
+
+  get current(): Promise<void> | null {
+    return this.#held;
   }
-};
+
+  hold(work: Promise<void>): Promise<void> {
+    const held = work.finally(() => {
+      if (this.#held === held) this.#held = null;
+    });
+    this.#held = held;
+    return held;
+  }
+
+  async settled(): Promise<void> {
+    await this.#held?.catch(() => undefined);
+  }
+
+  async drained(): Promise<void> {
+    for (let held = this.#held; held; held = this.#held) await held.catch(() => undefined);
+  }
+}
 
 export class Sandbox extends DurableObject<Env> {
-  #booting: Promise<void> | null = null;
+  readonly #booting = new WorkSlot();
   #bootPhase = "idle";
-  #bootingSpare: Promise<void> | null = null;
-  #stopping: Promise<void> | null = null;
+  readonly #spareBoots = new WeakSet<Promise<void>>();
+  readonly #stopping = new WorkSlot();
   #files?: Files;
   #dependencies?: { world: string; backups: DirectoryBackup };
   #inflight = 0;
@@ -628,14 +641,7 @@ export class Sandbox extends DurableObject<Env> {
       }
       const boot = kv.get<SandboxBoot>("boot");
       if (boot && !kv.get<boolean>(BOOT_INCOMPLETE_KEY)) {
-        // Cleared however it settles: #stopReleased waits in a loop until #booting is null, and a
-        // settled promise left here spun that loop until the platform reset the object for CPU.
-        const configuring: Promise<void> = this.#configure(boot)
-          .catch(() => undefined)
-          .finally(() => {
-            if (this.#booting === configuring) this.#booting = null;
-          });
-        this.#booting = configuring;
+        void this.#booting.hold(this.#configure(boot).catch(() => undefined));
       }
     } else {
       for (const key of [
@@ -720,7 +726,7 @@ export class Sandbox extends DurableObject<Env> {
       const kv = this.ctx.storage.kv;
       if (policy) kv.put(EGRESS_KEY, policy);
       else kv.delete(EGRESS_KEY);
-      if (this.#booting) await this.#booting.catch(() => undefined);
+      await this.#booting.settled();
       if (!this.ctx.container?.running) return { restarted: false };
       const booted = kv.get<SandboxEgressPolicy>(BOOTED_EGRESS_KEY) ?? null;
       const same =
@@ -1254,14 +1260,12 @@ export class Sandbox extends DurableObject<Env> {
   async #ensure(boot: SandboxBoot): Promise<void> {
     if (boot.minimumSize && !boot.spare) await this.#replaceUndersized(boot.minimumSize);
     if (this.ctx.storage.kv.get<boolean>(STOP_PENDING_KEY)) this.#clearPendingStop();
-    let joined: Promise<void> | null = null;
     while (true) {
-      await waitOut(() => this.#stopping);
-      const booting = this.#booting;
-      if (!booting || booting === joined) break;
-      joined = booting;
+      await this.#stopping.drained();
+      const booting = this.#booting.current;
+      if (!booting) break;
       this.#reportSlowBoot(booting, "join", boot.spare === true);
-      if (booting === this.#bootingSpare && !boot.spare) await booting.catch(() => undefined);
+      if (this.#spareBoots.has(booting) && !boot.spare) await booting.catch(() => undefined);
       else await booting;
     }
     const kv = this.ctx.storage.kv;
@@ -1286,7 +1290,7 @@ export class Sandbox extends DurableObject<Env> {
     }
     const sandbox = this.ctx.id.toString();
     const world = this.#withWorld(boot);
-    const booting: Promise<void> = (async () => {
+    const booting = this.#booting.hold((async () => {
       if (this.ctx.storage.kv.get(SPARE_KEY) !== undefined) this.ctx.storage.kv.delete(SPARE_KEY);
       if (this.ctx.storage.kv.get(ADOPTING_KEY) !== undefined) this.ctx.storage.kv.delete(ADOPTING_KEY);
       this.#cancelStaleAdoptingHold();
@@ -1341,12 +1345,8 @@ export class Sandbox extends DurableObject<Env> {
           }
         })(),
       );
-    })().finally(() => {
-      if (this.#booting === booting) this.#booting = null;
-      if (this.#bootingSpare === booting) this.#bootingSpare = null;
-    });
-    this.#booting = booting;
-    if (world.spare) this.#bootingSpare = booting;
+    })());
+    if (world.spare) this.#spareBoots.add(booting);
     this.#reportSlowBoot(booting, "start", world.spare === true);
     await booting;
   }
@@ -1361,7 +1361,7 @@ export class Sandbox extends DurableObject<Env> {
         ),
         scheduler.wait(SLOW_BOOT_LOG_MS).then(() => false),
       ]).then((settled) => {
-        if (settled || this.#booting !== booting) return;
+        if (settled || this.#booting.current !== booting) return;
         console.log(
           JSON.stringify({
             level: "error",
@@ -1388,11 +1388,11 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   async #replaceUndersized(floor: SandboxInstanceSize): Promise<void> {
-    await waitOut(() => this.#stopping);
-    await waitOut(() => this.#booting);
+    await this.#stopping.drained();
+    await this.#booting.drained();
     if (!this.#undersized(floor)) return;
     const from = this.ctx.storage.kv.get<SandboxBoot>("boot")!.size;
-    const stopping: Promise<void> = (async () => {
+    await this.#stopping.hold((async () => {
       await this.#snapshotReleased();
       this.#clearPendingRelease();
       await this.#stopContainer("released");
@@ -1409,11 +1409,7 @@ export class Sandbox extends DurableObject<Env> {
           to: floor,
         }),
       );
-    })().finally(() => {
-      if (this.#stopping === stopping) this.#stopping = null;
-    });
-    this.#stopping = stopping;
-    await stopping;
+    })());
   }
 
   #cancelStaleAdoptingHold(): void {
@@ -1432,7 +1428,7 @@ export class Sandbox extends DurableObject<Env> {
     kv.put(ADOPTING_KEY, installed);
     if (kv.get(SPARE_KEY) !== undefined) kv.delete(SPARE_KEY);
     this.#cancelStaleAdoptingHold();
-    const adopting: Promise<void> = (async () => {
+    await this.#booting.hold((async () => {
       const stored = kv.get<SandboxBoot>("boot");
       const owned = { ...this.#withWorld(boot), size: stored?.size ?? boot.size };
       const storedIdleTimeoutMs = stored ? resolvedIdleTimeoutMs(stored) : 0;
@@ -1554,11 +1550,7 @@ export class Sandbox extends DurableObject<Env> {
         await this.#stopUnadopted();
         throw error;
       }
-    })().finally(() => {
-      if (this.#booting === adopting) this.#booting = null;
-    });
-    this.#booting = adopting;
-    await adopting;
+    })());
   }
 
   async #stopUnadopted(): Promise<void> {
@@ -1592,7 +1584,7 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   async #discardIncomplete(): Promise<void> {
-    const discarding: Promise<void> = (async () => {
+    await this.#booting.hold((async () => {
       const cpuUsec = await this.#readCpu();
       await this.#container.destroy();
       if (this.ctx.container?.running) {
@@ -1613,15 +1605,11 @@ export class Sandbox extends DurableObject<Env> {
           sandbox: this.ctx.id.toString().slice(0, 12),
         }),
       );
-    })().finally(() => {
-      if (this.#booting === discarding) this.#booting = null;
-    });
-    this.#booting = discarding;
-    await discarding;
+    })());
   }
 
   async #discardSpare(): Promise<void> {
-    const discarding: Promise<void> = (async () => {
+    await this.#booting.hold((async () => {
       const cpuUsec = await this.#readCpu();
       await this.#container.destroy();
       await this.#closeMeter(Date.now(), cpuUsec, "succeeded");
@@ -1634,11 +1622,7 @@ export class Sandbox extends DurableObject<Env> {
           sandbox: this.ctx.id.toString().slice(0, 12),
         }),
       );
-    })().finally(() => {
-      if (this.#booting === discarding) this.#booting = null;
-    });
-    this.#booting = discarding;
-    await discarding;
+    })());
   }
 
   #withWorld(input: SandboxBoot): SandboxBoot {
@@ -1707,7 +1691,7 @@ export class Sandbox extends DurableObject<Env> {
         ?.forgetContainerSnapshot({ sandbox: this.ctx.id.toString() })
         .catch(() => undefined);
     }
-    if (this.#booting) await this.#booting.catch(() => undefined);
+    await this.#booting.settled();
     if (this.ctx.container?.running) {
       const cpuUsec = await this.#readCpu();
       await this.#container.destroy();
@@ -2422,7 +2406,7 @@ export class Sandbox extends DurableObject<Env> {
       if (kv.get(CAP_LEASE_KEY) !== undefined) kv.delete(CAP_LEASE_KEY);
       return;
     }
-    await waitOut(() => this.#booting);
+    await this.#booting.drained();
     if (!this.ctx.container?.running) {
       if (kv.get<number>(CAP_LEASE_KEY) !== undefined) await this.#settleCapLease();
       else if (kv.get(CAP_DUE_KEY) !== undefined) kv.delete(CAP_DUE_KEY);
@@ -2694,7 +2678,7 @@ export class Sandbox extends DurableObject<Env> {
   async #meterTick(): Promise<void> {
     const kv = this.ctx.storage.kv;
     await this.#flushClosing();
-    if (this.#booting) await this.#booting.catch(() => undefined);
+    await this.#booting.settled();
     if (
       kv.get<string>(ADOPTING_KEY) !== undefined ||
       kv.get<ContainerMeter>(ADOPTING_HOLD_KEY) !== undefined
@@ -2770,7 +2754,7 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   async #snapshotReleased(): Promise<void> {
-    if (this.#booting) await this.#booting.catch(() => undefined);
+    await this.#booting.settled();
     const container = this.ctx.container;
     if (!container?.running) return;
     const boot = this.ctx.storage.kv.get<SandboxBoot>("boot");
@@ -2805,15 +2789,12 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   async #stopReleased(reason: "released" | "idle" | "budget" = "released"): Promise<void> {
-    await waitOut(() => this.#booting);
-    if (this.#stopping) return await this.#stopping;
+    await this.#booting.drained();
+    const inFlight = this.#stopping.current;
+    if (inFlight) return await inFlight;
     if (!this.ctx.container?.running) return;
     if (reason === "released" && !this.ctx.storage.kv.get<boolean>(STOP_PENDING_KEY)) return;
-    const stopping: Promise<void> = this.#stopContainer(reason).finally(() => {
-      if (this.#stopping === stopping) this.#stopping = null;
-    });
-    this.#stopping = stopping;
-    await stopping;
+    await this.#stopping.hold(this.#stopContainer(reason));
   }
 
   async #stopContainer(reason: "released" | "idle" | "budget"): Promise<void> {
@@ -3218,7 +3199,7 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   async putSession(config: SandboxSessionConfig): Promise<void> {
-    await waitOut(() => this.#stopping);
+    await this.#stopping.drained();
     const kv = this.ctx.storage.kv;
     const generation = (kv.get<number>(SESSION_GENERATION_KEY) ?? 0) + 1;
     kv.put(SESSION_GENERATION_KEY, generation);
