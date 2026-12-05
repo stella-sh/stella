@@ -6,7 +6,7 @@
 // Lifecycle
 //   bun scripts/session.ts start [--account signed-in|plus|pro|max|signed-out|lent|stand-in] [--ai stand-in|real] [--stand-in <script.json>]
 //       [--email <test account>] [--engine pinned|build|<path>]
-//       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
+//       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
 //       [--open-url <stella://…>]   start it the way the system does for a link
 //   bun scripts/session.ts restart          stop, then start again on the same data, home and account (a real app restart)
 //   bun scripts/session.ts info             the run record, health and open windows
@@ -50,7 +50,8 @@
 // --keep-data restarts a run stopped with `stop --keep-data` on its own data, user-data and home. A plain `stop`
 // deletes the run folder; `start` also deletes other runs whose processes are gone and that sat untouched for 2 hours
 // (24 hours after `stop --keep-data`), so runs an agent never stopped can't pile up.
-// --claude-login fixture uses a synthetic login and ANTHROPIC_BASE_URL (a loopback proof server), never a borrowed token.
+// --claude-login fixture uses a synthetic login and ANTHROPIC_BASE_URL (a loopback proof server), never a borrowed token;
+// --claude-plan gives that login a plan and seat tier as Claude Code records them (pro, max, team:team_standard, ...).
 // --claude-login host lends the run this computer's Claude Code login (access token only, in the run's own
 // CLAUDE_CONFIG_DIR, deleted on stop) and picks Claude Code on Haiku, so a run gets real replies.
 // --installed lets app-source updates move this checkout, as in an installed app (prove those from a clone).
@@ -1229,7 +1230,9 @@ async function startRun() {
   let muted = !has("--audible");
   const speakers = has("--speakers");
   if (!MAC && !WIN && !speakers && flag("--mic") === "real" && !muted) fail("--mic real with --audible needs --speakers on Linux: the run's sink would take the microphone's place.");
-  if (claudeLogin) borrowClaudeLogin({ claudeConfigDir, oauthToken: fixtureUrl ? "stella-local-fixture" : process.env.STELLA_VERIFY_CLAUDE_OAUTH_TOKEN });
+  const claudePlan = flag("--claude-plan");
+  if (claudePlan !== undefined && (claudeLogin !== "fixture" || !/^[a-z_]+(?::[a-z0-9_]+)?$/.test(claudePlan))) fail("--claude-plan takes <plan>[:<seat tier>] with --claude-login fixture.");
+  if (claudeLogin) borrowClaudeLogin({ claudeConfigDir, oauthToken: fixtureUrl ? "stella-local-fixture" : process.env.STELLA_VERIFY_CLAUDE_OAUTH_TOKEN, ...(claudePlan ? { fixturePlan: claudePlan } : {}) });
   const minted = accountMode === "signed-out" || accountMode === "lent" || standInMode ? null : await mint(accountMode);
   const ctlPort = await freePort();
 

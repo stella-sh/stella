@@ -98,7 +98,7 @@ const claudeAccountIdentity = (source) => {
     try {
       const account = JSON.parse(readFileSync(file, "utf8"))?.oauthAccount;
       if (account && typeof account.emailAddress === "string") {
-        const keep = ["accountUuid", "emailAddress", "organizationUuid", "organizationName", "organizationRole", "displayName"];
+        const keep = ["accountUuid", "emailAddress", "organizationUuid", "organizationName", "organizationRole", "displayName", "seatTier"];
         return Object.fromEntries(keep.filter((key) => account[key] !== undefined).map((key) => [key, account[key]]));
       }
     } catch {}
@@ -106,17 +106,28 @@ const claudeAccountIdentity = (source) => {
   return null;
 };
 
-export const borrowClaudeLogin = ({ claudeConfigDir, oauthToken }) => {
+/** `fixturePlan`: a synthetic login's plan and seat tier ("pro", "team:team_standard", "max"), as Claude Code records them. */
+export const borrowClaudeLogin = ({ claudeConfigDir, oauthToken, fixturePlan = "" }) => {
   let oauth;
   let source;
+  let fixtureAccount = null;
   if (oauthToken) {
+    const [subscriptionType, seatTier] = fixturePlan.split(":");
     oauth = {
       accessToken: oauthToken,
       refreshToken: null,
       expiresAt: Date.now() + 365 * 24 * 3600_000,
       scopes: ["user:inference", "user:profile"],
-      subscriptionType: null,
+      subscriptionType: subscriptionType || null,
     };
+    if (fixturePlan) {
+      fixtureAccount = {
+        accountUuid: "00000000-0000-4000-8000-000000000001",
+        emailAddress: `fixture-${subscriptionType}${seatTier ? `-${seatTier}` : ""}@stella.invalid`.replace(/_/g, "-"),
+        organizationUuid: "00000000-0000-4000-8000-000000000002",
+        ...(seatTier ? { seatTier } : {}),
+      };
+    }
     source = "STELLA_VERIFY_CLAUDE_OAUTH_TOKEN";
   } else {
     const candidates = [];
@@ -150,7 +161,7 @@ export const borrowClaudeLogin = ({ claudeConfigDir, oauthToken }) => {
   const file = path.join(claudeConfigDir, ".credentials.json");
   writeFileSync(file, `${JSON.stringify({ claudeAiOauth: oauth })}\n`, { mode: 0o600 });
   chmodSync(file, 0o600);
-  const account = oauthToken ? null : claudeAccountIdentity(source);
+  const account = oauthToken ? fixtureAccount : claudeAccountIdentity(source);
   if (account) {
     writeFileSync(
       path.join(claudeConfigDir, ".claude.json"),
