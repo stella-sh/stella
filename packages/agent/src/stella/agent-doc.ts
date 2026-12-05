@@ -15,6 +15,9 @@ export type StellaAgentRole = {
   switches?: number;
   waiting?: { waitingFor: string; afterEntry?: number };
   done?: { text: string; callIds: string[] };
+  messaged?: string[];
+  awaitingStarter?: true;
+  peers?: string[];
   notes?: StellaPendingNote[];
   stellaReplied?: { tool: string; at: number };
   askingStella?: { key: string; reply?: string };

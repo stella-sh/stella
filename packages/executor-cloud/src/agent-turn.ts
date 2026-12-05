@@ -67,7 +67,7 @@ import {
   CLOUD_AGENT_MESSAGE_TOOL,
   createCloudAgentMessenger,
 } from "./cloud-agent-message.js";
-import { WAKERS_MAX, isTeammateWaker, quietEndVerdict, starterMessageSender, unansweredTeammates } from "@stella/contracts/agent-waiting";
+import { WAKERS_MAX, quietEndVerdict, starterMessageSender, transcriptPeers } from "@stella/contracts/agent-waiting";
 import {
   finishedBefore,
   IDLE_STOP_NUDGE,
@@ -643,7 +643,7 @@ export const runAgentTurn = (
                 done: () => messenger.report() !== undefined,
                 nudge: async (live) => {
                   if (messenger.report() !== undefined || messenger.sentToStarter()) return undefined;
-                  const teammates = () => unansweredTeammates([...turnLog].reverse().concat(earlierHistory()));
+                  const teammates = () => transcriptPeers([...turnLog].reverse().concat(earlierHistory()));
                   const ownWork = async () => backgroundWakers(await keeperStatus());
                   const lookup = async () => {
                     const standing = await messenger.wakers(teammates());
@@ -670,7 +670,7 @@ export const runAgentTurn = (
                     backstop: false,
                     finished:
                       prior === "report" ||
-                      (prior === "reminded" && standing.wakers !== undefined && !standing.wakers.some((waker) => !isTeammateWaker(waker))),
+                      (prior === "reminded" && standing.wakers?.length === 0),
                     wakers: wakersUnknown ? undefined : wakers,
                     owedHelpers,
                   });

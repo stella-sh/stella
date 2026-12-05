@@ -110,7 +110,7 @@ import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { normalizeDrivePath } from "./drive.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
 import { agentInvariants } from "./agent-invariants.js";
-import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
+import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
 import {
   WAITING_FOR_MAX_CHARS,
   helperStoppedText,
@@ -2341,6 +2341,20 @@ const taskMessage = async (ctx: OwnerContext, args: TaskMessageArgs): Promise<Ag
   return { text: [`Delivered to ${toStella ? "Stella" : delivery.threadId}. ${how}`, delivery.note].filter(Boolean).join(" "), starter };
 };
 
+const MESSAGED_PEERS_MAX = 16;
+
+const messagedPeers = (db: OwnerDbReader, threadId: string): string[] =>
+  db
+    .all<{ thread_id: string }>(
+      `SELECT thread_id FROM agent_commands
+        WHERE kind = 'message' AND source IN (?, ?)
+        GROUP BY thread_id ORDER BY MAX(created_at) DESC LIMIT ?`,
+      `cloud:${threadId}`,
+      `client:${threadId}`,
+      MESSAGED_PEERS_MAX,
+    )
+    .map((row) => row.thread_id);
+
 type TaskWakersArgs = { ownerGeneration: string; threadId: string; teammates?: string[] | undefined; turnId?: string | undefined };
 
 const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersResult => {
@@ -2369,11 +2383,14 @@ const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersRes
       startedWork = true;
     }
   }
-  for (const requested of new Set(args.teammates ?? [])) {
-    const id = isPlacementThreadId(requested) ? (placementAliasThreadId(ctx.db, requested) ?? requested) : requested;
-    if (id === thread.thread_id || id === thread.parent_thread_id) continue;
-    const teammate = readThread(ctx.db, id);
-    if (teammate && teammate.status === "running" && !waitOf(teammate)) wakers.push(teammateWaker(label(teammate), teammate.thread_id));
+  const peers = new Set<string>();
+  for (const requested of [...(args.teammates ?? []), ...messagedPeers(ctx.db, thread.thread_id)]) {
+    peers.add(isPlacementThreadId(requested) ? (placementAliasThreadId(ctx.db, requested) ?? requested) : requested);
+  }
+  for (const id of peers) {
+    if (id === thread.thread_id || id === thread.parent_thread_id || children.some((child) => child.thread_id === id)) continue;
+    const peer = readThread(ctx.db, id);
+    if (peer && conversationOfThread(ctx, id) !== id && peerCanWakeRow(peer)) wakers.push(teammateWaker(label(peer), peer.thread_id));
   }
   for (const schedule of ctx.db.all<{ description: string; next_run_at: number; created_at: number }>(
     `SELECT description, next_run_at, created_at FROM schedules
@@ -6509,6 +6526,10 @@ export const agentThreadsDomain = {
     {
       id: "agent-threads.25-workspace",
       statements: ["ALTER TABLE agent_threads ADD COLUMN workspace TEXT"],
+    },
+    {
+      id: "agent-threads.26-message-senders",
+      statements: ["CREATE INDEX agent_commands_message_source ON agent_commands (source, created_at) WHERE kind = 'message'"],
     },
   ],
   calls: {

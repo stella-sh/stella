@@ -4,7 +4,7 @@ import { historyReadFromEnd, historyReadRange } from "@stella/contracts/history-
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { AssistantMessage, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
 import { bool, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import { AgentDoc, AssistantEntry, configure, defineDoc, defineExtension, defineTask, defineTool, GenerationTask, hook, InboxDoc, LiveDoc, ToolTask, type ConversationHandle, type ConversationId, type EntryId, type Harness, type Tx, type LiveState, type ModelRef, type TaskRuntime, type ToolExecutionApi, type ToolRegistration, type RunFailureReason, type SettledSubmissionRecord, type SubmissionId } from "@earendil-works/pi-durable";
+import { AgentDoc, AssistantEntry, configure, defineDoc, defineExtension, defineTask, defineTool, GenerationTask, hook, InboxDoc, LiveDoc, ToolTask, type ConversationHandle, type ConversationId, type EntryId, type Harness, type Tx, type LiveState, type ModelRef, type TaskRuntime, type ToolExecutionApi, type ToolRegistration, type RunFailureReason, type SettledSubmissionRecord, type SubmissionId, wrapTool } from "@earendil-works/pi-durable";
 import {
   AGENT_MESSAGE_MAX_CHARS,
   buildThreadListing,
@@ -48,7 +48,7 @@ import {
   type AgentInputSender,
   type AgentStanding,
 } from "@stella/contracts/agent-rules";
-import { helperStoppedText, helperWaker, isUnlistedWaker, quietEndVerdict, starterMessageSender, teammateWaker, unansweredTeammates, UNLISTED_WORK_WAKER } from "@stella/contracts/agent-waiting";
+import { helperStoppedText, helperWaker, isUnlistedWaker, quietEndVerdict, starterMessageSender, teammateWaker, transcriptPeers, UNLISTED_WORK_WAKER } from "@stella/contracts/agent-waiting";
 import { AGENT_REPORT_MAX_CHARS, agentReportBody, parseAgentReportId } from "@stella/contracts/backend/agent-reports";
 import {
   DONE_ACCEPTED_TEXT,
@@ -62,6 +62,7 @@ import {
   IDLE_STOP_NUDGE,
   idleWaitingFor,
   isIdleStopNudge,
+  peerCanWake,
   QUESTION_ASKED_WAKER,
   SEND_MESSAGE_DONE_DESCRIPTION,
   silentEndReport,
@@ -1032,6 +1033,8 @@ type DirectoryLedger = {
 };
 
 const DIRECTORY_THREAD_IDS_MAX = 200;
+const SENT_TRACKED_MAX = 32;
+const PEERS_TRACKED_MAX = 16;
 
 const MOVE_RETRY_BASE_MS = 2_000;
 const MOVE_WAIT_POLL_MS = 1_000;
@@ -2214,6 +2217,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       const role = await tx.doc(StellaAgentDoc, api.conversationId);
       if (role.done?.callIds.includes(api.callId)) return false;
       if (role.done && !(await inputCrossedDone(tx, api.conversationId, role.done.callIds))) return true;
+      delete role.awaitingStarter;
+      delete role.peers;
       role.done = role.done
         ? { text: `${role.done.text}\n\n${message.trim()}`, callIds: [...role.done.callIds, api.callId] }
         : { text: message.trim(), callIds: [api.callId] };
@@ -2516,14 +2521,14 @@ export function stellaAgents(host: StellaAgentsHost) {
       cursor = page.next;
       if (cursor === undefined) break;
     }
+    targets.push(...(role.messaged ?? []));
+    delete role.messaged;
     const starter = starterMessageSender(inputs.reverse());
     const starters = new Set([stellaThread, role.startedBy?.threadId, starter?.threadId].filter((id): id is string => Boolean(id)));
-    return {
-      tookStarter: starter !== undefined,
-      sent: targets.some((to) => to.toLowerCase() === STELLA_MESSAGE_TARGET || starters.has(to)),
-      lastWords,
-      messaged: targets,
-    };
+    const sent = targets.some((to) => to.toLowerCase() === STELLA_MESSAGE_TARGET || starters.has(to));
+    if (sent && !role.done) role.awaitingStarter = true;
+    else if (starter !== undefined) delete role.awaitingStarter;
+    return { tookStarter: starter !== undefined, sent, lastWords, messaged: [...new Set(targets)] };
   };
 
   const sendMessage = defineTool({
@@ -2616,6 +2621,26 @@ export function stellaAgents(host: StellaAgentsHost) {
       });
     },
   });
+
+  const sendsNoted = wrapTool(sendMessage, (tool) => ({
+    ...tool,
+    async execute(args, api, context) {
+      const result = await tool.execute(args, api, context);
+      if (args.done !== true) await noteSent(api, args.thread_id.trim(), await host.directory?.conversationId(context).catch(() => undefined), context);
+      return result;
+    },
+  }));
+
+  const noteSent = (api: ToolExecutionApi, to: string, stellaThread: string | undefined, context: Context) =>
+    api.commit(async (tx) => {
+      const role = await tx.doc(StellaAgentDoc, api.conversationId);
+      if (role.agentType === "orchestrator" || !role.threadId) return undefined;
+      role.messaged = [...(role.messaged ?? []), to].slice(-SENT_TRACKED_MAX);
+      const helper = (await tx.doc(StellaAgentsDoc, api.conversationId)).agents[to];
+      const stella = to.toLowerCase() === STELLA_MESSAGE_TARGET || to === stellaThread;
+      if (!helper && !stella && !isStarterTarget(role, to, stellaThread)) role.peers = [to, ...(role.peers ?? []).filter((peer) => peer !== to)].slice(0, PEERS_TRACKED_MAX);
+      return undefined;
+    }, context);
 
   const moveElsewhere = async (
     api: ToolExecutionApi,
@@ -3819,6 +3844,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       reportFrom?: string;
       note?: true;
       wake?: true;
+      backstop?: true;
       hostedConversationId?: number;
     },
     context: Context,
@@ -3868,6 +3894,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           ...(args.report ? { report: true as const } : {}),
           ...(args.note ? { note: true as const } : {}),
           ...(args.wake ? { wake: true as const } : {}),
+          ...(args.backstop ? { backstop: true as const } : {}),
           stops: stopsOf(agent),
         },
         { ownership: { kind: "conversation" }, background: true, conversationId: home },
@@ -4438,6 +4465,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     context: Context,
   ): Promise<"messaged" | "asked" | false> =>
     store.commit(async (tx) => {
+      if (role.awaitingStarter) return "messaged";
       let cursor: Parameters<Tx["scanEntries"]>[2];
       for (let pages = 0; pages < 8; pages += 1) {
         const page = await tx.scanEntries({ conversationId: agentConversationId, order: "descending" }, 50, cursor);
@@ -4465,7 +4493,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       return false;
     }, context);
 
-  const recentTeammates = async (
+  const recentPeers = async (
     store: { commit<T>(change: (tx: Tx) => Promise<T>, context: Context): Promise<T> },
     agentConversationId: ConversationId,
     role: StellaAgentRole,
@@ -4482,10 +4510,32 @@ export function stellaAgents(host: StellaAgentsHost) {
         cursor = page.next;
         if (cursor === undefined) break;
       }
-      return unansweredTeammates(newestFirst, role.startedBy?.threadId);
+      return [...new Set([...(role.peers ?? []), ...transcriptPeers(newestFirst, role.startedBy?.threadId)])];
     }, context);
 
   type ElsewhereWaitingOnYou = HelperWaitingOnYou & { updatedAt: number };
+
+  const localPeers = async (
+    store: Pick<ToolExecutionApi, "snapshot">,
+    read: ReturnType<typeof busyReader>,
+    agentConversationId: ConversationId,
+    peers: readonly string[],
+    context: Context,
+  ): Promise<Map<string, string>> => {
+    const live = new Map<string, string>();
+    const { root } = await chainOf({ snapshot: store.snapshot.bind(store), conversationId: agentConversationId }, context);
+    if (root === undefined) return live;
+    for (const peer of await agentTree(store, root, context)) {
+      if (!peers.includes(peer.threadId) || peer.record.remote || peer.record.away || peer.record.conversationId < 0 || wasStopped(peer.record)) continue;
+      const id = peer.record.conversationId as ConversationId;
+      const carried = (await read.reporters(peer.parentConversationId)).some((reporter) => reporter.input.threadId === peer.threadId);
+      const atWork = carried || (await read.running(id)) || (await agentsBusy(read, id, 1));
+      if (atWork || (peer.record.waiting && peerCanWake({ live: true, waiting: peer.record.waiting }))) {
+        live.set(peer.threadId, teammateWaker(peer.record.description, peer.threadId));
+      }
+    }
+    return live;
+  };
 
   const waitStanding = async (
     store: Pick<ToolExecutionApi, "snapshot"> & { commit<T>(change: (tx: Tx) => Promise<T>, context: Context): Promise<T> },
@@ -4534,16 +4584,23 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (asked === "messaged") found.push(STARTER_REPLY_WAKER);
       else if (asked === "asked") found.push(QUESTION_ASKED_WAKER);
     }
+    const peers =
+      found.length === 0
+        ? (await recentPeers(store, agentConversationId, role, context).catch(() => [] as string[])).filter(
+            (threadId) => threadId !== role.threadId && threadId !== role.startedBy?.threadId && !(threadId in (helpers?.agents ?? {})),
+          )
+        : [];
+    const peersHere = peers.length > 0 ? await localPeers(store, read, agentConversationId, peers, context) : new Map<string, string>();
+    for (const waker of peersHere.values()) found.push(waker);
     if (host.directory && found.length === 0) {
       const directory = host.directory;
-      const unanswered = await recentTeammates(store, agentConversationId, role, context).catch(() => [] as string[]);
       const helperIds = working.map(([threadId]) => threadId);
       const settledHere = new Set(
         Object.entries(helpers?.agents ?? {})
           .filter(([, agent]) => wasStopped(agent) || (!runsElsewhere(agent) && agent.conversationId >= 0))
           .map(([threadId]) => threadId),
       );
-      const teammates = unanswered.filter((threadId) => !(threadId in (helpers?.agents ?? {})));
+      const teammates = peers.filter((threadId) => !peersHere.has(threadId));
       const ids = [...new Set([...helperIds.filter((threadId) => !settledHere.has(threadId)), ...teammates])].slice(0, DIRECTORY_THREAD_IDS_MAX);
       const lists = await Promise.all([
         ids.length > 0 ? directory.list(context, { threadIds: ids }).catch(() => undefined) : undefined,
@@ -4560,7 +4617,10 @@ export function stellaAgents(host: StellaAgentsHost) {
             const wait = helperWait({ waitingFor: row.waitingFor, ...(row.wakers ? { wakers: row.wakers } : {}) });
             if (wait.live) found.push(helperWaker(row.description, row.waitingFor));
           }
-        } else if (teammates.includes(row.threadId) && atWork) {
+        } else if (
+          teammates.includes(row.threadId) &&
+          peerCanWake({ live: isLiveAgentStatus(row.status), waiting: row.status === "waiting" ? { waitingFor: row.waitingFor, wakers: row.wakers } : undefined })
+        ) {
           found.push(teammateWaker(row.description, row.threadId));
         }
       }
@@ -4618,6 +4678,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         message: IDLE_STOP_NUDGE,
         fromOrchestrator: true,
         wake: true,
+        backstop: true,
         ...(hostedConversationId !== undefined ? { hostedConversationId } : {}),
       },
       context,
@@ -4632,7 +4693,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     name: STELLA_AGENTS_EXTENSION,
     tasks: [Anchor, Reporter],
     hooks: [endedCommandsHook, longCallHook, contextGaugeHook, workerToolsHook],
-    wraps: stellaFirstWraps({ tellStella }),
+    wraps: [...stellaFirstWraps({ tellStella }), sendsNoted],
     tools: [
       spawnAgent,
       sendMessage,

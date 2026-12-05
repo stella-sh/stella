@@ -1,4 +1,4 @@
-import { helperWait, helperWaitsOnYouText, INPUT_ON_ITS_WAY_WAKER, resultFinishedAgain } from "@stella/contracts/agent-messaging";
+import { helperWait, helperWaitsOnYouText, INPUT_ON_ITS_WAY_WAKER, peerCanWake, resultFinishedAgain } from "@stella/contracts/agent-messaging";
 import { AGENT_MESSAGE_MAX_CHARS } from "@stella/contracts/agent-directory";
 import {
   AGENT_REPORT_OFFER_MS,
@@ -571,7 +571,10 @@ const remindLeadsOfWaitingHelpers = (db: OwnerDb, threadId: string, now: number)
 
 agentChangeHooks.push(remindLeadsOfWaitingHelpers);
 
-const atWork = (row: ThreadRow): boolean => LIVE_STATUSES.has(row.status) && !waitOf(row);
+export const peerCanWakeRow = (row: ThreadRow): boolean => {
+  const waiting = waitOf(row);
+  return peerCanWake({ live: waiting !== undefined || LIVE_STATUSES.has(row.status), waiting });
+};
 
 const teammateWait = (row: ThreadRow): { key: string; teammates: string[] } | undefined => {
   const wait = waitOf(row);
@@ -621,7 +624,7 @@ const wakeTeammateWaiters = (db: OwnerDb, teammateThreadId: string, after: strin
   );
   for (const { waiter_thread_id } of page) {
     const waiter = readThread(db, waiter_thread_id);
-    if (waiter) wakeIfNoTeammateAtWork(db, waiter, now);
+    if (waiter) wakeIfNoTeammateCanWake(db, waiter, now);
     else db.run("DELETE FROM agent_teammate_waits WHERE waiter_thread_id = ?", waiter_thread_id);
   }
   if (page.length === TEAMMATE_WAITERS_PAGE) {
@@ -650,7 +653,7 @@ const runTeammateWaitsIndex = (ctx: OwnerContext, payload: unknown): void => {
   );
   for (const row of rows) {
     indexTeammateWait(ctx.db, row.thread_id, row);
-    wakeIfNoTeammateAtWork(ctx.db, row, ctx.now);
+    wakeIfNoTeammateCanWake(ctx.db, row, ctx.now);
   }
   if (rows.length === TEAMMATE_WAITS_INDEX_PAGE) {
     scheduleOnce(ctx.db, TEAMMATE_WAITS_INDEX_JOB_ID, TEAMMATE_WAITS_INDEX_JOB, { after: rows[rows.length - 1]!.thread_id }, ctx.now);
@@ -675,11 +678,11 @@ export const AGENT_REPORTS_TEAMMATE_WAITS_MIGRATION = {
   ],
 };
 
-const wakeIfNoTeammateAtWork = (db: OwnerDb, waiter: ThreadRow, now: number): void => {
+const wakeIfNoTeammateCanWake = (db: OwnerDb, waiter: ThreadRow, now: number): void => {
   const wait = teammateWait(waiter);
   if (!wait || !leadIdle(db, waiter)) return;
   const teammates = wait.teammates.map((id) => ({ id, row: readThread(db, id) }));
-  if (teammates.some(({ row }) => row !== null && atWork(row))) return;
+  if (teammates.some(({ row }) => row !== null && peerCanWakeRow(row))) return;
   const noteId = agentReportReceipt(`teammates-gone:${waiter.thread_id}:${wait.key}`);
   if (readOutbox(db, noteId)) return;
   queueAgentNote(
@@ -699,9 +702,9 @@ const wakeTasksPastTheirTeammates = (db: OwnerDb, threadId: string, now: number,
   const thread = readThread(db, threadId);
   indexTeammateWait(db, threadId, thread);
   if (!thread) return;
-  wakeIfNoTeammateAtWork(db, thread, now);
+  wakeIfNoTeammateCanWake(db, thread, now);
   const before = applied.threadBefore as ThreadRow | null;
-  if (!before || !atWork(before) || atWork(thread)) return;
+  if (!before || !peerCanWakeRow(before) || peerCanWakeRow(thread)) return;
   wakeTeammateWaiters(db, threadId, "", now);
 };
 

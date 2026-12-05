@@ -78,7 +78,7 @@ export const starterMessageSender = (texts: readonly string[]): { label: string;
 };
 
 
-const AGENT_MESSAGE_SENDER_RE = /<agent-message from="[^"\n]*" thread_id="([^"\n]+)"/gu;
+const PEER_MESSAGE_RE = /<agent-message from="([^"\n]*)" thread_id="([^"\n]+)"(?: relation="([^"\n]*)")?>/gu;
 
 export const transcriptMessageText = (message: { content?: unknown } | undefined): string =>
   typeof message?.content === "string"
@@ -87,25 +87,28 @@ export const transcriptMessageText = (message: { content?: unknown } | undefined
       ? (message.content as Array<{ type?: string; text?: string }>).map((part) => (part.type === "text" ? (part.text ?? "") : "")).join("")
       : "";
 
-export const unansweredTeammates = (newestFirst: Iterable<unknown>, starterThreadId?: string): string[] => {
-  const heardFrom = new Set<string>();
-  const unanswered = new Set<string>();
+export const transcriptPeers = (newestFirst: Iterable<unknown>, starterThreadId?: string): string[] => {
+  const peers = new Set<string>();
+  const add = (threadId: string) => {
+    const id = threadId.trim();
+    if (id && id.toLowerCase() !== STELLA_MESSAGE_TARGET && id !== starterThreadId) peers.add(id);
+  };
   for (const raw of newestFirst) {
     const message = raw as { role?: string; content?: unknown } | undefined;
     if (message?.role === "user") {
-      for (const match of transcriptMessageText(message).matchAll(AGENT_MESSAGE_SENDER_RE)) heardFrom.add(match[1]!);
+      for (const match of transcriptMessageText(message).matchAll(PEER_MESSAGE_RE)) {
+        if (match[1] !== "Stella" && match[3] !== "started you") add(match[2]!);
+      }
       continue;
     }
     if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
     for (const part of message.content as Array<{ type?: string; name?: string; arguments?: unknown }>) {
       if (part.type !== "toolCall" || part.name !== "send_message") continue;
       const args = part.arguments as { thread_id?: unknown; done?: unknown } | undefined;
-      const to = typeof args?.thread_id === "string" ? args.thread_id.trim() : "";
-      if (!to || args?.done === true || to.toLowerCase() === STELLA_MESSAGE_TARGET || to === starterThreadId) continue;
-      if (!heardFrom.has(to)) unanswered.add(to);
+      if (typeof args?.thread_id === "string" && args.done !== true) add(args.thread_id);
     }
   }
-  return [...unanswered];
+  return [...peers];
 };
 
 const wakerClip = (text: string): string => {
@@ -123,19 +126,14 @@ export const helperWaker = (description: string, waitingFor?: string): string =>
     : `your helper ${name}, itself waiting for ${clipLine(waitingFor, WAITING_FOR_MAX_CHARS)}`;
 };
 
-const TEAMMATE_WAKER_PREFIX = "a reply from \"";
-const TEAMMATE_WAKER_SUFFIX = ", which you messaged and is still at work";
-const TEAMMATE_WAKER_RE = /^a reply from ".*" \(thread_id: ([^\s()]+)\), which you messaged and is still at work$/su;
+const TEAMMATE_WAKER_RE = /^a (?:reply|message) from ".*" \(thread_id: ([^\s()]+)\), which (?:you messaged and )?is still at work$/su;
 
 export const teammateWaker = (description: string, threadId: string): string =>
-  `${TEAMMATE_WAKER_PREFIX}${description.replace(/\s+/g, " ").trim().slice(0, 80)}" (thread_id: ${threadId})${TEAMMATE_WAKER_SUFFIX}`;
-
-export const isTeammateWaker = (waker: string): boolean => {
-  const text = waker.trim();
-  return text.startsWith(TEAMMATE_WAKER_PREFIX) && text.endsWith(TEAMMATE_WAKER_SUFFIX);
-};
+  `a message from "${description.replace(/\s+/g, " ").trim().slice(0, 80)}" (thread_id: ${threadId}), which is still at work`;
 
 export const teammateWakerThreadId = (waker: string): string | undefined => TEAMMATE_WAKER_RE.exec(waker.trim())?.[1];
+
+export const isTeammateWaker = (waker: string): boolean => teammateWakerThreadId(waker) !== undefined;
 
 export const TEAMMATE_GONE_MARK = "[wake: no reply is coming]";
 
@@ -145,7 +143,7 @@ export const teammatesGoneText = (teammates: ReadonlyArray<{ threadId: string; d
     .map((teammate) => `"${teammate.description.replace(/\s+/g, " ").trim().slice(0, 80)}" (thread_id: ${teammate.threadId})`)
     .join(", ");
   return [
-    `${TEAMMATE_GONE_MARK} You ended your turn waiting for a reply from ${names}. ${one ? "It is" : "They are"} no longer at work and sent you nothing, so nothing is going to wake you.`,
+    `${TEAMMATE_GONE_MARK} You ended your turn waiting on ${names}. ${one ? "It has" : "They have"} stopped with nothing left that would make ${one ? "it" : "them"} message you, so nothing is going to wake you.`,
     `If you still need ${one ? "its" : "their"} answer, message ${one ? "it" : "them"} again (that starts ${one ? "its" : "their"} next run). Otherwise carry on without it, or send what you have with send_message (done: true for a finished report).`,
   ].join(" ");
 };
@@ -164,8 +162,7 @@ export type QuietEndVerdict = { kind: "remind"; backstop: boolean } | { kind: "s
 
 export const quietEndVerdict = (facts: QuietEndFacts): QuietEndVerdict => {
   const live = facts.wakers === undefined ? undefined : facts.wakers.length > 0;
-  const ownLive = facts.wakers === undefined ? undefined : facts.wakers.some((waker) => !isTeammateWaker(waker));
-  if (facts.quiet && !facts.nudged && !facts.finished && (facts.owesStarter || ownLive === false)) {
+  if (facts.quiet && !facts.nudged && !facts.finished && (facts.owesStarter || live === false)) {
     return { kind: "remind", backstop: !facts.owesStarter };
   }
   if (facts.owedHelpers) return { kind: "wait" };

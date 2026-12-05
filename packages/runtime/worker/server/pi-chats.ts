@@ -39,7 +39,7 @@ import type { PiReportDelivery, RunnerPublicApi } from "../../kernel/runner/type
 import type { AgentRecord } from "@stella/agent/host/desktop-chats";
 import type { LocalCronJobRecord } from "@stella/contracts/scheduling";
 import { forkDelayed, sleepMs } from "../effect-runtime.js";
-import { scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stella/contracts/agent-waiting";
+import { isTeammateWaker, scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stella/contracts/agent-waiting";
 import { pidIsAlive, readProcessCommand, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
 import { prepareStoredLocalChatPayload } from "../../kernel/storage/local-chat-payload.js";
@@ -889,7 +889,10 @@ export const piChatsFor = (
         })().catch((error) => console.warn("[pi-chat] computer thread start failed", error));
       },
       agentRecord: (record) => {
-        if (record.conversationId.startsWith("local_")) return;
+        if (record.conversationId.startsWith("local_")) {
+          if (record.kind === "waiting" && record.wakers?.length && record.wakers.every(isTeammateWaker)) recheckWaitingTask(session, hostBus, record.threadId, "until-gone");
+          return;
+        }
         void (async () => {
           const runner = session.runnerCell.get();
           if (!runner) return;
@@ -1131,7 +1134,7 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
   }
   if (!aimed && !listed?.complete) {
     found.push(UNLISTED_SCHEDULES_WAKER);
-    recheckOnceListed(session, hostBus, threadId);
+    recheckWaitingTask(session, hostBus, threadId, "once-listed");
   }
   return found;
 };
@@ -1158,15 +1161,17 @@ const listWakeJobs = async (hostBus: HostBus.Interface): Promise<{ jobs: LocalCr
 
 const RECHECK_EVERY_MS = 60_000;
 const RECHECK_FOR_MS = 24 * 60 * 60_000;
-const unlistedWaits = new WeakMap<OpenSession, { threads: Map<string, number>; running: boolean }>();
+type RecheckUntil = "once-listed" | "until-gone";
+const pendingRechecks = new WeakMap<OpenSession, { threads: Map<string, { since: number; until: RecheckUntil }>; running: boolean }>();
 
-const recheckOnceListed = (session: OpenSession, hostBus: HostBus.Interface, threadId: string): void => {
-  let state = unlistedWaits.get(session);
+const recheckWaitingTask = (session: OpenSession, hostBus: HostBus.Interface, threadId: string, until: RecheckUntil): void => {
+  let state = pendingRechecks.get(session);
   if (!state) {
     state = { threads: new Map(), running: false };
-    unlistedWaits.set(session, state);
+    pendingRechecks.set(session, state);
   }
-  if (!state.threads.has(threadId)) state.threads.set(threadId, steadyNow());
+  const known = state.threads.get(threadId);
+  if (!known || (known.until === "once-listed" && until === "until-gone")) state.threads.set(threadId, { since: steadyNow(), until });
   if (state.running) return;
   state.running = true;
   const pending = state;
@@ -1174,16 +1179,17 @@ const recheckOnceListed = (session: OpenSession, hostBus: HostBus.Interface, thr
     try {
       while (pending.threads.size > 0) {
         await sleepMs(RECHECK_EVERY_MS);
-        for (const [id, since] of pending.threads) if (steadyNow() - since > RECHECK_FOR_MS) pending.threads.delete(id);
+        for (const [id, { since }] of pending.threads) if (steadyNow() - since > RECHECK_FOR_MS) pending.threads.delete(id);
         if (!(await listWakeJobs(hostBus))?.complete) continue;
         const chats = await piChatsFor(session, hostBus);
-        for (const id of [...pending.threads.keys()]) {
+        for (const [id, { until }] of [...pending.threads]) {
           const outcome = await chats.recheckWaiting(id).catch((error: unknown) => {
             console.warn("[pi-chat] checking a waiting task again failed", { threadId: id, error });
             return "unknown" as const;
           });
-          if (outcome !== "unknown") pending.threads.delete(id);
-          console.info("[pi-chat] checked a waiting task again once its schedules could be listed", { threadId: id, outcome });
+          if (outcome === "unknown" || (until === "until-gone" && outcome === "live")) continue;
+          pending.threads.delete(id);
+          console.info("[pi-chat] checked a waiting task again", { threadId: id, until, outcome });
         }
       }
     } finally {

@@ -1,5 +1,5 @@
 import { STELLA_MESSAGE_TARGET } from "./agent-directory.js";
-import { starterMessageSender, transcriptMessageText, waitingResultJson } from "./agent-waiting.js";
+import { isTeammateWaker, starterMessageSender, transcriptMessageText, waitingResultJson } from "./agent-waiting.js";
 
 export const SEND_MESSAGE_DONE_PARAMETER = "done";
 
@@ -144,6 +144,16 @@ export const helperWait = (wait: { waitingFor?: string; wakers?: readonly string
   const text = wait.waitingFor?.trim() ?? "";
   const onStarter = text.includes(STARTER_REPLY_WAKER);
   return { onStarter, live: text !== "" && text !== IDLE_WAITING_FOR && text !== STARTER_REPLY_WAKER };
+};
+
+export const peerCanWake = (peer: { live: boolean; waiting?: { waitingFor?: string | undefined; wakers?: readonly string[] | undefined } | undefined }): boolean => {
+  if (!peer.live) return false;
+  if (!peer.waiting) return true;
+  const wakers = peer.waiting.wakers ?? (peer.waiting.waitingFor ? [peer.waiting.waitingFor] : []);
+  return wakers.some((waker) => {
+    const text = waker.trim();
+    return text !== "" && text !== IDLE_WAITING_FOR && !isTeammateWaker(text);
+  });
 };
 
 export type HelperWaitingOnYou = { threadId: string; description: string };
