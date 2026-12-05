@@ -13,7 +13,6 @@ function AccountEmotes() {
   return null;
 }
 
-/** Keeps the emotes store on the signed-in account's Emotes setting. */
 export function EmotesPreferenceBridge() {
   const mode = useCloudConversationSession();
   if (!mode.isCloudConversationReady) return null;

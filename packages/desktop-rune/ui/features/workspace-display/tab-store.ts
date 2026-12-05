@@ -53,7 +53,6 @@ export type ViewerViewState = {
 const MAX_VIEWER_VIEW_STATES = 256;
 const viewerViewStateByKey = new Map<string, ViewerViewState>();
 
-/** Lightweight per-tab view state preserved across heavy viewer body unmounts and cleared on closeTab. */
 export const getViewerViewState = (key: string): ViewerViewState | undefined =>
   viewerViewStateByKey.get(key);
 

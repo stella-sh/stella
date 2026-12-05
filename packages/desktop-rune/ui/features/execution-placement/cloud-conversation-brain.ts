@@ -25,12 +25,6 @@ import {
   type DesktopExecutionTarget,
 } from "./execution-target-store";
 
-// Where a conversation runs, read and changed through the cloud, for apps without Stella's desktop
-// runtime (the phone and the web). It is the same record the desktop picker moves, so every device
-// shows one choice. The execution target store is what this app's sends use and what its picker
-// shows, so it always holds the open chat's place: its home computer when the cloud would bring it
-// back there, else its own place, Automatic when it has none.
-
 const REFRESH_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -62,10 +56,6 @@ export const brainRecordTarget = (record: PiBrainRecord | null | undefined): Des
       ? { mode: "cloud" }
       : { mode: "device", deviceId: record.deviceId };
 
-/** Where the chat's next turn runs: its home computer when the cloud would bring it back there (the same rule
- * the cloud applies to every send, and the desktop's picker shows), else its own place. A chat with no place yet,
- * or in the cloud only because its computer was away, keeps targeting the computer the user picked, online or
- * not, so the send goes to their most recent online pick before the cloud, and only a pick of Cloud means Cloud. */
 export const effectiveBrainTarget = (
   record: PiBrainRecord | null,
   devices: readonly DeviceDestination[] | undefined,
@@ -79,17 +69,10 @@ export const effectiveBrainTarget = (
   return brainRecordTarget(record);
 };
 
-/** The last place read for each chat this session, so reopening a chat targets it before the cloud answers. */
 const knownPlaces = new Map<string, DesktopExecutionTarget>();
 
-/** When the cloud last said a chat isn't there for this account: the timer and focus leave it alone for a while. */
 const goneAt = new Map<string, number>();
 
-/**
- * Keeps `executionTargetStore` on the open chat's place and moves it. `httpOrigin` is null where this app
- * doesn't place chats through the cloud (the desktop runtime does it there, or nobody is signed in): then the
- * hook leaves the store alone.
- */
 export function useCloudConversationBrain(
   conversationId: string | null,
   httpOrigin: string | null,
@@ -99,14 +82,11 @@ export function useCloudConversationBrain(
   move: (target: DesktopExecutionTarget, label?: string) => Promise<void>;
 } {
   const [moving, setMoving] = useState(false);
-  // The chat the answers below are for (undefined until the first chat is seen) and a counter that a move
-  // bumps, so a read sent before it can't put back the place it replaced.
   const current = useRef<string | null | undefined>(undefined);
   const generation = useRef(0);
   const httpOriginRef = useRef(httpOrigin);
   httpOriginRef.current = httpOrigin;
 
-  // The open chat's record as last read, and the account's computers (which one is home), live.
   const record = useRef<{ conversationId: string; record: PiBrainRecord | null } | null>(null);
   const devices = useRef<DeviceDestination[] | undefined>(undefined);
 
@@ -144,8 +124,6 @@ export function useCloudConversationBrain(
       setMoving(true);
       try {
         const moved = await brainRequest(origin, id, { method: "POST", body: JSON.stringify(body) });
-        // The pick is also the account's home computer (none for the cloud or Automatic), which the cloud
-        // brings chats back to, so the chat shows its new place only once home agrees.
         const home = moved?.host === "device" ? moved.deviceId : null;
         const homed = await backendClient
           .call("devices.setBrainHome", { deviceId: home })
@@ -181,14 +159,12 @@ export function useCloudConversationBrain(
       });
   }, [settle]);
 
-  // Switch the store to the chat that is open now, before anything can be sent in it.
   useLayoutEffect(() => {
     if (!httpOrigin) return;
     if (current.current === conversationId) return;
     current.current = conversationId;
     record.current = null;
     generation.current += 1;
-    // Until the cloud answers, a chat targets where it was last seen, else where a chat with no place runs.
     executionTargetStore.set(
       (conversationId ? knownPlaces.get(conversationId) : undefined) ?? effectiveBrainTarget(null, devices.current),
     );
@@ -219,7 +195,6 @@ export function useCloudConversationBrain(
       const id = current.current;
       if (!httpOriginRef.current) return;
       if (!id) {
-        // No chat open: the pick only sets what this app's sends use.
         executionTargetStore.set(target);
         return;
       }

@@ -230,7 +230,6 @@ export const AgentUpdateCard = memo(function AgentUpdateCard({
 export const deviceLabel = (device: string) =>
   device.replace(/\.(local|localdomain|lan|home)$/i, "").replace(/[-_]+/g, " ").trim();
 
-/** Adds what's waiting. A version goes onto every computer on the account; there is no per-computer choice. */
 export const addOffer = (offer: AppSourceWaiting) => {
   const api = appSourceApi();
   if (!api) return Promise.resolve<AppSourceActionResult>({ ok: false, error: "" });

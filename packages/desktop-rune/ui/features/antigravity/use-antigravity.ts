@@ -18,7 +18,6 @@ export type AntigravitySignIn =
 const STATUS_RETRY_MS = 2_000;
 
 const IDLE: AntigravitySignIn = { state: "idle" };
-// @reloadable a sign-in under way in the host; a reload only loses this view of it
 let current: AntigravitySignIn = IDLE;
 let signInGeneration = 0;
 let focusSubscribers = 0;
@@ -35,7 +34,6 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-// Deduplicate forced focus reads across all mounted hooks so quick external sign-outs are never missed.
 const forceRefreshStatus = (): Promise<unknown> => {
   if (focusRefreshInFlight) return focusRefreshInFlight;
   const run = statusStore

@@ -1,6 +1,3 @@
-// The release history inside What's New (a rail of days, the chosen day's releases together): its
-// own module so the release catalogue loads when the dialog opens, not at boot.
-
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   noteProduct,
@@ -93,16 +90,9 @@ const Notes = memo(function Notes({ notes, variant }: { notes: readonly StellaRe
 
 const DEMO_ORIGIN = import.meta.env.VITE_STELLA_WEB_URL?.trim() || undefined;
 const DEMO_LOAD_TRIES = 3;
-/** How long a loaded page has to answer that it's a working demo (not an error page) before it's hidden. */
 const DEMO_READY_MS = 4000;
-/** Wait briefly before spawning a native webview so fast day-rail scrubbing shows only the instant poster. */
 const DEMO_MOUNT_DELAY_MS = 180;
 
-/**
- * A release's short demo: a small page from stella.sh (`packages/website/whats-new-demos`), loaded
- * only while its release is shown. It plays on screen in the app's look, holds still under Reduce
- * motion, and leaves no gap when it can't load.
- */
 const ReleaseDemo = ({ demo, columns = 1 }: { demo: StellaReleaseDemo; columns?: number }) => {
   const tokens = useTokens();
   const { reduceMotion } = useInterfacePreferences();
@@ -126,8 +116,6 @@ const DemoFrame = ({
   columns: number;
 }) => {
   const s = useWhatsNew();
-  // Until the first size notification, use the dialog's 8pt outer margins, rail,
-  // detail padding, gallery columns and hairline so even a narrow opening frame has the right composition.
   const [poster, setPoster] = useState(() => {
     const column = Math.min(DETAIL_WIDTH, window.innerWidth - 16 - RAIL_WIDTH - 2 * DETAIL_PADDING);
     return demoPoster(demo.id, theme, reduced, (column - GALLERY_GAP * (columns - 1)) / columns - 2);
@@ -140,8 +128,6 @@ const DemoFrame = ({
   }, [mountWebview]);
   const [failed, setFailed] = useState(false);
   const [gone, setGone] = useState(false);
-  // A page that never answers (or fails its last load) gives way to its poster, still in place;
-  // without one the demo leaves.
   const [stopped, setStopped] = useState(false);
   const giveUp = () => (poster ? setStopped(true) : setGone(true));
   const documentReady = useRef(false);
@@ -176,7 +162,6 @@ const DemoFrame = ({
       {mountWebview && !failed && !stopped && <webview
         key={attempt}
         id={frameId}
-        // Inset by the frame's hairline, which the page would otherwise cover.
         absolute={{ left: 1, top: 1, right: 1, bottom: 1 }}
         corners={[DEMO_RADIUS - 1, DEMO_RADIUS - 1, DEMO_RADIUS - 1, DEMO_RADIUS - 1]}
         url={url}
@@ -273,11 +258,6 @@ const MoreNotes = memo(function MoreNotes({ notes }: { notes: readonly StellaRel
   );
 });
 
-/**
- * Demos no note names, together under the release's title: one fills the column; two or more sit side
- * by side in pairs where the column is wide enough (an odd one out leads at full width), each with its
- * description under it, since no note says what it shows.
- */
 const DemoGallery = memo(function DemoGallery({ demos }: { demos: readonly StellaReleaseDemo[] }) {
   const s = useWhatsNew();
   const [width, setWidth] = useState(DETAIL_WIDTH);
@@ -305,7 +285,6 @@ const DemoGallery = memo(function DemoGallery({ demos }: { demos: readonly Stell
   );
 });
 
-/** A change with its demo: a short heading, what changed, then the demo playing right under it. */
 const Feature = memo(function Feature({ feature }: { feature: StellaReleaseFeature }) {
   const s = useWhatsNew();
   const t = useT();
@@ -326,11 +305,6 @@ const Feature = memo(function Feature({ feature }: { feature: StellaReleaseFeatu
   );
 });
 
-/**
- * One release in its day's pane, read like a short post: when it went live and its title, then each
- * change that has a demo as a feature (its words with the demo right under them), the other
- * highlights as a list, and the rest behind More in this release.
- */
 const ReleaseEntry = memo(function ReleaseEntry({
   release,
   locale,
@@ -405,7 +379,6 @@ export const ReleaseHistory = () => {
   const t = useT();
   const locale = useLocale();
   const selfHosted = useSelfHostedServer();
-  // A day's key (chosen on the rail) or a release's (opened from its notification).
   const chosen = useWhatsNewSelected();
   const publishTimes = usePublishTimes();
   const days = useMemo(
@@ -421,8 +394,6 @@ export const ReleaseHistory = () => {
   }, [chosen, days]);
   const selected = days[selectedIndex];
   const selectedKey = selected?.key ?? null;
-  // Mount the visible rail + scroll buffer on frame 1, then fill the rest in small chunks
-  // so opening What's New doesn't block a single commit on all 150 historical days.
   const [renderedCount, setRenderedCount] = useState(() =>
     Math.min(days.length, Math.max(INITIAL_RAIL_DAYS, selectedIndex + 12)),
   );
@@ -440,7 +411,6 @@ export const ReleaseHistory = () => {
     return () => window.clearTimeout(timer);
   }, [days.length, effectiveRenderedCount]);
 
-  // The release to bring into view in the pane: the one opened, unless it leads its day.
   const target = selected && chosen && chosen !== selected.key && releaseKey(selected.releases[0]!) !== chosen ? chosen : null;
   const firstRender = useRef(true);
 

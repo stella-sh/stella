@@ -26,8 +26,6 @@ import { onDeviceDictationAvailable, OnDeviceDictationStream } from "./on-device
 import { PcmRecording } from "./pcm-recording";
 import { installPageAudio } from "../../../host/page-audio";
 
-// Rune has no browser audio stack of its own: the media page answers the Web Audio and
-// getUserMedia calls the PCM path below makes.
 installPageAudio();
 
 type WorkletFrame = { pcm: Int16Array; rms: number };
@@ -43,10 +41,6 @@ const WARM_CONTEXT_IDLE_MS = 60_000;
 const ARMED_PRE_ROLL_MS = 1_500;
 const BROWSER_DRAIN_MS = 120;
 const STREAM_FINAL_HEDGE_MS = 700;
-// A press often lands while the last word is still sounding, or still on its
-// way from the microphone; stopping there clips the word and the recognizer
-// can drop it. The capture runs on while the voice does, until it has been
-// quiet this long, and never longer than the cap.
 const VOICE_TAIL_QUIET_MS = 60;
 const VOICE_TAIL_MAX_MS = 250;
 const VOICE_MIN_RMS = 0.004;
@@ -93,7 +87,6 @@ const analyzePcm = (pcm: Int16Array): { rms: number; nonZero: boolean } => {
 const rmsOf = (pcm: Int16Array): number => analyzePcm(pcm).rms;
 
 const NATIVE_ROOM_RMS = 0.02;
-/** How much of the end of the recording `tailText` transcribes on this computer: enough for the closing phrase and the words before it. */
 const TAIL_TEXT_SAMPLES = 4 * TARGET_SAMPLE_RATE;
 
 const retryable = (error: unknown): boolean =>
@@ -402,7 +395,6 @@ export async function ensureDictationSuperFastWarm(): Promise<void> {
   await setDictationSuperFastModeEnabled(true);
 }
 
-/** `microphone`: the pointer or focus is on the microphone button, so a press is likely next. */
 export function warmDictationAudio(intent: { microphone?: boolean } = {}): void {
   if (!intent.microphone) return;
   if (nativeMicrophoneReady()) warmNativeMicrophone();
@@ -418,7 +410,6 @@ export function disarmBrowserMicrophone(): void {
 }
 
 export class DictationSession {
-  /** `handsFree`: "Hey Stella" started it, and `speechSoFar` tells where it ends. */
   constructor(private readonly options: { handsFree?: boolean } = {}) {}
 
   private state: DictationSessionState = "idle";
@@ -432,9 +423,7 @@ export class DictationSession {
   private needsKey = false;
   private callbacks: DictationCallbacks = {};
   private recording = new PcmRecording();
-  /** Where in the recording someone was speaking, for how long the transcript will be (`spoken`). */
   private speech = createSpeechTracker();
-  /** A hands-free dictation's speech, for its end (`HANDS_FREE_SPEECH_TUNING`). */
   private endSpeech: SpeechTracker | null = null;
   private transcription: AbortController | null = null;
   private streaming = false;
@@ -454,15 +443,9 @@ export class DictationSession {
   private noiseFloor = 0;
   private lastVoiceAt = 0;
   private marks: Record<string, number> = {};
-  /** The recording (as WAV) whose transcription failed, kept so it can be transcribed again (`retranscriber`). */
   private failedWav: ArrayBuffer | null = null;
-  /**
-   * This press's id, made when the mic opens: the live stream starts with it and the backup transcription of the
-   * same audio sends it, so Stella charges the recording once whichever settles first.
-   */
   private recordingId = "";
   private failedRecordingId = "";
-  /** The on-device transcript of the recording's end at a pause (`tailText`), by where the speech before the pause ended. */
   private tailPeek: { speechEndMs: number; text: Promise<string | null> } | null = null;
 
   isActive(): boolean {
@@ -602,7 +585,6 @@ export class DictationSession {
       return;
     }
 
-    // Taken whole here (it empties the recording) and kept if transcribing it fails, for a retry.
     const speech = recording.hasSpeech();
     const wav = recording.toWav();
     try {
@@ -656,24 +638,14 @@ export class DictationSession {
     await this.stop();
   }
 
-  /**
-   * From here on the session's outcome goes to `callbacks` instead of the composer that started
-   * it: a dictation sent before its transcript is in (`voiceSends`) finishes on its own while the
-   * composer is free for the next message.
-   */
   handOff(callbacks: DictationCallbacks): void {
     this.callbacks = callbacks;
   }
 
-  /**
-   * How long the transcript of what was said so far should be: the relay's words heard so far plus
-   * the speech after them at the speaker's pace, or speech time alone without a relay.
-   */
   spoken(): SpokenEstimate {
     return estimateSpoken(this.speech, this.stream?.progress ?? null, this.ingress?.sentMs);
   }
 
-  /** Speech so far, for a hands-free dictation's end (`HandsFreeEnd`): ms of audio heard, of speech in it, and where the latest speech ended (-1 before any). */
   speechSoFar(): { audioMs: number; speechMs: number; lastSpeechEndMs: number } {
     const speech = this.endSpeech ?? this.speech;
     return {
@@ -683,15 +655,9 @@ export class DictationSession {
     };
   }
 
-  /**
-   * The words at the end of what was said so far, to hear a closing phrase: the relay's live
-   * transcript, or the on-device transcriber's (on Linux and Windows a transcript of the last
-   * seconds of the recording). Null without one.
-   */
   async tailText(): Promise<string | null> {
     if (this.state !== "listening") return null;
     if (this.onDevice) {
-      // macOS keeps a live transcript to read; Linux and Windows transcribe the end of the recording, once per pause.
       if (window.desktop?.platform === "darwin") return await this.onDevice.peek(new Int16Array(0));
       const speechEndMs = this.speechSoFar().lastSpeechEndMs;
       if (this.tailPeek?.speechEndMs !== speechEndMs) {
@@ -703,7 +669,6 @@ export class DictationSession {
     return null;
   }
 
-  /** Transcribes the recording whose transcription failed again; null when none was kept. */
   retranscriber(): (() => Promise<string>) | null {
     const wav = this.failedWav;
     const recordingId = this.failedRecordingId;
@@ -827,7 +792,6 @@ export class DictationSession {
   }
 
   private trackVoice(rms: number): void {
-    // The floor follows the room down at once and up slowly, so speech never becomes the floor.
     this.noiseFloor =
       this.noiseFloor === 0 || rms < this.noiseFloor
         ? rms
@@ -981,8 +945,6 @@ export class DictationSession {
     const hedge = new Promise<string>((resolve) => {
       hedged = resolve;
     });
-    // The relay normally answers endStream within half a second; past that the
-    // recording is transcribed alongside, so a stalled stream costs no more wait.
     const hedgeTimer = speech
       ? setTimeout(() => {
           transcribe().then(hedged, () => undefined);
@@ -1002,8 +964,6 @@ export class DictationSession {
         return first.text;
       }
       if (first.failure === null && (first.text || !speech)) return first.text;
-      // The relay closed without a final (or with an empty one while there was
-      // speech): its partial can lack the last words, so the recording decides.
       console.warn(
         "[dictation] stream ended without a final; transcribing the recording:",
         first.failure instanceof Error ? first.failure.message : "empty final",

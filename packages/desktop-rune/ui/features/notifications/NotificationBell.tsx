@@ -34,14 +34,12 @@ const KIND_ICON: Record<NotificationKind, IconData> = {
 
 const TOAST_MS = 6000;
 const TOAST_LEAVE_MS = 200;
-/** The toast hangs 4px under the top bar (the bell's bottom sits 6px above the bar's) and juts 6px past the bell's right edge. */
 const TOAST_GAP = 10;
 const TOAST_OUTSET = 6;
 const PANEL_INSET = 32;
 const PANEL_GUTTER = 16;
 const ROW_INSET = PANEL_INSET - PANEL_GUTTER;
 
-/** The notification panel's text: the system face, line-height 1.5, no tracking. */
 const body = (size: number, weight: number, lineHeight = size * 1.5, em = 0) => ({ family: systemFontFamily(), size, weight, lineHeight, tracking: size * em });
 const TITLE = body(fontSize.base, 600, fontSize.base * 1.35);
 const DETAIL = body(fontSize.sm, 400, fontSize.sm * 1.4);
@@ -56,7 +54,6 @@ const setToastSpace = (next: number) => {
   for (const listener of toastSpaceListeners) listener();
 };
 
-/** The room the notification toast takes under the top bar; the app's toast stack starts below it. */
 export const useNotificationToastSpace = (): number =>
   useSyncExternalStore(
     (listener) => {
@@ -232,7 +229,6 @@ const NotificationRow = memo(function NotificationRow({
   const busy = running || item.busy === true;
   const actions = (item.actions ?? []).filter((action) => variant === "panel" || !action.panelOnly);
   const panel = variant === "panel";
-  // Nothing in the bell is dismissed; quiet actions (Undo) wait under the pointer, only the main one always shows.
   const revealed = !panel || hovered || focusWithin;
   const target = item.open;
   const open = target
@@ -573,7 +569,6 @@ function NotificationPanelContent() {
   );
 }
 
-/** desktop-ui's `NotificationBell`: the bell, its dot, the history panel (unread first, then Earlier; kept, never cleared, with What's new at its head), and a toast under it. */
 export const NotificationBell = memo(function NotificationBell({ align = "end" }: { align?: "start" | "end" }) {
   const t = useT();
   const tk = useTokens();

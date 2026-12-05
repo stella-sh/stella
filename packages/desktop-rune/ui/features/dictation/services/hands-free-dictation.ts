@@ -11,11 +11,6 @@ import type { VoiceSendTarget } from "./voice-sends";
 
 const TICK_MS = 100;
 
-/**
- * Watches a dictation "Hey Stella" started: the closing phrase with a short quiet after it sends
- * (`send`); a silence far longer than a thinking pause stops listening and keeps the draft
- * (`silence`). Nothing said for a few seconds after the wake is `nothingSaid`.
- */
 export class HandsFreeEnd {
   private timer: ReturnType<typeof setInterval> | null = null;
   private listening = false;
@@ -67,7 +62,6 @@ export class HandsFreeEnd {
     try {
       const text = await this.session.tailText();
       if (this.done || text === null || !endsWithClosingPhrase(text)) return;
-      // Speech that started again while the words were on their way belongs to the message.
       if (this.session.speechSoFar().lastSpeechEndMs !== speechEndMs) return;
       const { audioMs } = this.session.speechSoFar();
       this.finish(this.on.send);
@@ -78,7 +72,6 @@ export class HandsFreeEnd {
   }
 }
 
-/** Where a hands-free dictation's transcript goes once sent: without the wake or the closing phrase. */
 export const handsFreeTarget = (target: VoiceSendTarget): VoiceSendTarget => ({
   ...target,
   deliver: (transcript) => target.deliver(handsFreeMessage(transcript)),

@@ -34,13 +34,6 @@ export type CloudDriveConversationFile = {
   sizeBytes: number;
   contentType: string;
   stored?: boolean;
-  /**
-   * A Drive object is a file unless it says otherwise: a reply's saved files, a folder listing's rows
-   * and Work Files are records of stored files. `folder`: known to be one (a link written with a
-   * trailing slash, or the Drive said so). `link`: a path a message linked to, which may name either;
-   * it reads as its name suggests (no extension, a folder) until the Drive says which
-   * (`resolveDrivePathKind`, on open and for its pill).
-   */
   kind?: "folder" | "link";
 };
 
@@ -88,7 +81,6 @@ export const responseTextForFileLinks = (event: EventRecord): string => {
   return "";
 };
 
-/** `owner`: the paired computer's chat a file of that computer's own Drive came from. */
 export const cloudDriveEntry = (
   file: CloudDriveConversationFile,
   timestamp: number,
@@ -115,7 +107,6 @@ export const cloudDriveEntry = (
   };
 };
 
-/** A `stella://drive/…` link's entry: a folder when written with a trailing slash, else a `link`. */
 export const driveLinkEntry = (
   target: string,
   timestamp: number,
@@ -136,7 +127,6 @@ export const driveLinkEntry = (
   );
 };
 
-/** A linked path's entry once the Drive said what it is (one it has nothing at stays as it was). */
 export const confirmedDriveEntry = (
   entry: ConversationFileEntry,
   kind: "file" | "folder" | "missing",
@@ -150,7 +140,6 @@ export const confirmedDriveEntry = (
   };
 };
 
-/** A paired computer's chat (`owner`) links to that computer's own Drive: its Drive files open from there. */
 export const withDriveOwner = (entries: readonly ConversationFileEntry[], owner: string | null | undefined): readonly ConversationFileEntry[] =>
   owner
     ? entries.map((entry) => (entry.cloudDriveFile ? { ...entry, payload: { ...entry.payload, cloudDriveOwner: owner } } : entry))
@@ -369,7 +358,6 @@ const extractEventFiles = (event: EventRecord): CachedEventExtraction => {
   return computeEventFiles(event, text, rawCloud, rawCloudLen);
 };
 
-/** Zero-allocation view of cached event file extraction metadata (shared with agent-files). */
 export const eventFileExtractionSummary = (
   event: EventRecord,
 ): {
@@ -378,7 +366,6 @@ export const eventFileExtractionSummary = (
   readonly cloudDriveFilesLen: number;
 } => extractEventFiles(event);
 
-/** Cached file-contribution counts for an event (shared with agent-files to avoid duplicate link regex scans). */
 export const eventFileContributionCounts = (
   event: EventRecord,
 ): { linkTargets: number; cloudDriveFiles: number } => {
@@ -413,7 +400,6 @@ const applyEventExtraction = (
   for (const item of extracted.links) {
     if (item.kind === "drive-link") {
       const earlier = seen.get(item.key);
-      // The same path linked with and without its slash: the slash says folder.
       if (
         !earlier ||
         (earlier.cloudDriveFile?.kind === "link" &&
@@ -446,12 +432,10 @@ const deriveSnapshots: DeriveCacheSnapshot[] = [];
 const findMatchingPrefixSnapshot = (
   events: ReadonlyArray<EventRecord>,
 ): DeriveCacheSnapshot | null => {
-  // Check most recent snapshots first; require strict element identity + extraction version match.
   for (let s = deriveSnapshots.length - 1; s >= 0; s -= 1) {
     const snap = deriveSnapshots[s]!;
     const len = snap.events.length;
     if (len === 0 || events.length < len) continue;
-    // Fast boundary check before scanning prefix
     if (events[0] !== snap.events[0] || events[len - 1] !== snap.events[len - 1]) {
       continue;
     }
@@ -518,7 +502,6 @@ export function deriveConversationFiles(
     (a, b) => b.timestamp - a.timestamp,
   );
 
-  // Only keep prefix snapshots for meaningful event lists (avoid churn from 1-event row lookups)
   if (events.length >= 16) {
     recordDeriveSnapshot({
       events: events.slice(),

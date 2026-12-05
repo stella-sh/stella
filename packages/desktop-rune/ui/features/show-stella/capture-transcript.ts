@@ -253,9 +253,6 @@ export const transcribeCapture = async (wav: ArrayBuffer | null): Promise<ShowSt
     const spread = spreadWords(result.text, whole);
     return { source: "on-device", text: result.text, segments: segmentsOf(spread), words: spread, estimated: true };
   }
-  // Your own OpenRouter key transcribes one recording at a time (main/api/dictation.js turns down
-  // an overlapping one), so its stretches go one after another, and one that fails is tried again
-  // (only there: a managed retry could be charged twice).
   const ownKey = route === "openrouter";
   const texts = await mapLimit(clips, ownKey ? 1 : CONCURRENCY, async (clip) => {
     const from = Math.floor((clip.start * SAMPLE_RATE) / 1000);
@@ -279,7 +276,6 @@ export const transcribeCapture = async (wav: ArrayBuffer | null): Promise<ShowSt
     const text = texts[i];
     const speechStart = clip.speech[0]!.start;
     const speechEnd = clip.speech[clip.speech.length - 1]!.end;
-    // Speech that couldn't be transcribed is marked where it was said, never left out silently.
     if (text === null) {
       segments.push({ t0: speechStart, t1: speechEnd, text: UNTRANSCRIBED });
       words.push({ t0: speechStart, t1: speechEnd, text: UNTRANSCRIBED });

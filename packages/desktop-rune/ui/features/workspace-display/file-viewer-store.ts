@@ -19,7 +19,6 @@ export type FileViewerState = {
   detached: readonly DetachedViewer[];
 };
 
-/** Where a viewer shows its item: inside Stella, or a detached window's name. */
 export type ViewerSurface = "docked" | (string & {});
 
 export const DOCKED: ViewerSurface = "docked";
@@ -135,7 +134,6 @@ export const fileViewer = {
     }
     emit({ ...state, fileId, mode: openMode() });
   },
-  /** Puts an item on a surface that is already open, as its strip does. */
   show(surface: ViewerSurface, fileId: string) {
     const elsewhere = detachedWith(fileId);
     if (elsewhere?.name === surface) return;
@@ -177,7 +175,6 @@ export const fileViewer = {
     emit({ ...state, detached: without(name) });
     closeWindow(name);
   },
-  /** Brings a detached viewer back inside Stella, floating at `rect`. */
   dock(name: string, rect?: FileViewerRect) {
     const viewer = state.detached.find((entry) => entry.name === name);
     if (!viewer) return;
@@ -204,7 +201,6 @@ export const fileViewer = {
     if (state.mode === "stage") this.collapse();
     else this.expand();
   },
-  /** Floats the viewer at `rect` in one step, e.g. when a resize starts on the stage. */
   floatAt(rect: FileViewerRect) {
     rememberMode("float");
     emit({ ...state, mode: "float", rect });

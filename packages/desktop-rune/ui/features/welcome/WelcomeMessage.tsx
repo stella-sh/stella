@@ -17,7 +17,6 @@ function useStarterLook() {
   }));
 }
 
-/** The guide's own request, sent as the user's first message with one tap; gone once they've said anything. */
 function GuideStarter({ prompt }: { prompt: string }) {
   const tokens = useTokens();
   const look = useStarterLook();
@@ -50,12 +49,6 @@ function GuideStarter({ prompt }: { prompt: string }) {
   );
 }
 
-/**
- * desktop-ui's `WelcomeMessage`: Stella's first message. From a stella.sh
- * guide it names that task, with the plans that suit it and the guide's own
- * request one tap away; otherwise the two-line welcome with the Meet Stella
- * guide under it as a file pill.
- */
 export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
   const guide = mark?.guide;
   return (

@@ -152,7 +152,6 @@ export const fileNameFromDisplayTabId = (location: string): string => {
   return first.split(/[\\/]/).filter(Boolean).pop() || first || "File";
 };
 
-/** A file or app with its own tab; it opens in the viewer, not the stage. */
 export const isDocumentTab = (tab: SidebarTab): boolean =>
   tab.location !== null && (tab.kind === "files" || tab.kind === "apps");
 
@@ -338,7 +337,6 @@ export const sidebarSections = {
     displayTabs.setPanelOpen(true);
   },
 
-  /** Gives a file or app its tab, read, without moving the stage to it. */
   openDocument(kind: "files" | "apps", location: string): void {
     const existing = snapshot.tabs.find(
       (tab) => tab.kind === kind && tab.location === location,

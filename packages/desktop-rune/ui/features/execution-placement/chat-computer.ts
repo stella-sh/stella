@@ -1,9 +1,3 @@
-// The computer a chat on this device runs on, when the chat is another computer's over the device
-// link: its model, and what it can run (its engine sign-ins, providers and their models), read from
-// that computer's own store as the account's are read from the account's (`engines.get`,
-// `providers.get`, `engines.listModels`, `providers.listModels`). Pickers in that chat show and set
-// that computer's; everywhere else they stay this computer's own. Until the computer has said its
-// model (one too old to say it never does), nothing here applies.
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import type { EngineSettings } from "@stella/contracts/backend/engines";
@@ -15,22 +9,17 @@ import { getProviderDisplayName } from "@stella/contracts/provider-display";
 import { useSyncExternalStore } from "react";
 import type { CatalogModel } from "@/global/settings/lib/model-catalog";
 
-/** Fired when the chat's model changes (pickers reload their preferences on it). */
 export const MODEL_PREFERENCES_CHANGED_EVENT = "stella:local-model-preferences-changed";
 
 const ANTIGRAVITY = "antigravity";
 
 export type ChatComputerModels = {
-  /** The computer's name, as this device paired it. */
   label: string;
-  /** The engines it is signed in to. */
   signedIn: DeviceEngine[];
-  /** Its providers with a key or sign-in there (Gemini is an engine here, in `antigravity`). */
   providers: string[];
   claudeCode: Array<{ id: string; displayName: string; description?: string }>;
   chatGpt: Array<{ id: string; name: string }>;
   antigravity: string[];
-  /** Its providers' models, as this device's own catalog lists a computer's direct models. */
   directModels: CatalogModel[];
 };
 
@@ -41,7 +30,6 @@ type ChatComputer = {
   selection: CloudExecutionSelection | null;
   engines: EngineSettings | null;
   providers: ProviderSettings | null;
-  /** It serves no `providers.*` (a computer from before they were served). */
   older: boolean;
   models: ChatComputerModels | null;
   loads: number;
@@ -56,8 +44,6 @@ const notify = () => {
 };
 const preferencesChanged = () => window.dispatchEvent(new CustomEvent(MODEL_PREFERENCES_CHANGED_EVENT));
 
-// This computer's own model choices changed outside this window (another window, a paired device
-// through this computer's store, or the runtime): open pickers reload as for a change made here.
 window.desktop?.system?.onLocalModelPreferencesChanged?.(preferencesChanged);
 
 const p2pConversations = () =>
@@ -65,16 +51,10 @@ const p2pConversations = () =>
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/**
- * An older computer serves no `providers.*`: it has none to offer this device. It lists no engine
- * sign-ins either, so the engine it runs now is the one known to be signed in there.
- */
 const NO_PROVIDERS: ProviderSettings = { providers: [] };
 
-/** An older computer can't list an engine's models: the built-in catalog's are the ones it knows. */
 const BUILT_IN_ENGINE_MODELS = { anthropic: CLAUDE_ENGINE_MODELS, chatgpt: CHATGPT_ENGINE_MODELS } as const;
 
-/** Reads the computer's model lists for what it says it can run now. */
 const load = async (target: ChatComputer): Promise<void> => {
   const { client, engines, providers, selection } = target;
   if (!client || !engines || !providers) return;
@@ -137,7 +117,6 @@ const load = async (target: ChatComputer): Promise<void> => {
   notify();
 };
 
-/** Follows the open chat: another computer's chat makes its model and its models that computer's. */
 export function followChatComputer(conversationId: string | null, label = ""): void {
   const conversations = p2pConversations();
   const owned = conversationId && conversations?.owns(conversationId) ? conversationId : null;
@@ -200,11 +179,9 @@ export function followChatComputer(conversationId: string | null, label = ""): v
   preferencesChanged();
 }
 
-/** The open chat's computer, once it has said which model it runs; null in this computer's own chats. */
 export const chatComputer = (): { conversationId: string; client: BackendClient | null; selection: CloudExecutionSelection; label: string } | null =>
   computer?.selection ? { conversationId: computer.conversationId, client: computer.client, selection: computer.selection, label: computer.label } : null;
 
-/** Records a choice this device just made for the computer, before its store says it back. */
 export const noteChatComputerSelection = (conversationId: string, selection: CloudExecutionSelection): void => {
   if (computer?.conversationId === conversationId) computer.selection = selection;
 };
@@ -214,23 +191,16 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** Subscribes to changes in the active chat computer target or its known selection/models. */
 export const subscribeChatComputer = subscribe;
 
-/** Whether this chat is another computer's and that computer has said which model it runs. */
 export function useChatComputerKnown(conversationId: string | null | undefined): boolean {
   return useSyncExternalStore(subscribe, () => Boolean(conversationId && computer?.selection && computer.conversationId === conversationId));
 }
 
-/**
- * What the open chat's computer can run, once it has said its model and its lists have arrived;
- * null in this computer's own chats (or with a computer too old to say its model, whose pickers stay this one's).
- */
 export function useChatComputerModels(): ChatComputerModels | null {
   return useSyncExternalStore(subscribe, () => (computer?.selection ? computer.models : null));
 }
 
-/** The name of the computer whose models pickers show right now (null in this computer's own chats). */
 export function useChatComputerLabel(): string | null {
   return useSyncExternalStore(subscribe, () => (computer?.selection ? computer.label : null));
 }

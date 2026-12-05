@@ -14,15 +14,6 @@ import { useFileEntries, type FileEntry } from "./files-index";
 import { displayTabKindForPayload } from "./payload-kind";
 import type { DisplayTabKind } from "./types";
 
-/**
- * The files Files, Search and the rail's Files menu list: this computer's own files (what Stella made and
- * opened here) and the account's Drive, each file once.
- *
- * A file linked in a reply is also copied to Drive (`Devices/<computer>/<digest>/<name>`) so the user's
- * other devices can open it. On the computer that has the file, that copy is the same file again, so it
- * is left out here; other devices still list it.
- */
-
 const DRIVE_LIST_LIMIT = 200;
 const DRIVE_VIEW_ARGS = { limit: DRIVE_LIST_LIMIT };
 
@@ -79,9 +70,7 @@ const sha256Hex = async (value: string): Promise<string> => {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-/** Digest folder per local path, kept across renders: a path's copy folder never changes. */
 const copyFolderByPath = new Map<string, string>();
-/** This computer's id once read: with it, folders already worked out are known without waiting. */
 let knownDeviceId: string | null = null;
 
 const copyFolderFor = async (deviceId: string, sourcePath: string): Promise<string> => {
@@ -93,7 +82,6 @@ const copyFolderFor = async (deviceId: string, sourcePath: string): Promise<stri
   return folder;
 };
 
-/** The copy folders of these paths if every one is already worked out, so a list that mounts again has them on its first frame. */
 const knownCopyFolders = (pathsKey: string): ReadonlySet<string> | null => {
   if (!knownDeviceId) return null;
   const folders = new Set<string>();
@@ -108,9 +96,7 @@ const knownCopyFolders = (pathsKey: string): ReadonlySet<string> | null => {
 const isComputerPath = (filePath: string | undefined): filePath is string =>
   !!filePath && (filePath.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(filePath));
 
-/** The Drive copy folders of this computer's own listed files; empty until they are known, and off a computer. */
 const useOwnCopyFolders = (localEntries: readonly FileEntry[], needed: boolean): ReadonlySet<string> => {
-  // One string for the sorted paths, so the effect reruns only when the set of paths changes.
   const pathsKey = useMemo(() => {
     if (!needed) return "";
     const unique = new Set<string>();

@@ -55,7 +55,6 @@ export class PcmRecording {
     this.samples += take;
   }
 
-  /** The last `samples` of the recording (a copy). */
   tail(samples: number): Int16Array {
     if (!this.buffer || this.samples === 0) return new Int16Array(0);
     const take = Math.min(samples, this.samples);

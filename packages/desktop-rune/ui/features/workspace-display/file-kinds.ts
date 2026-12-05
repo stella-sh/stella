@@ -2,12 +2,6 @@ import { fileKinds, folderOfPath, type FileCategory } from "@stella/contracts/fi
 import type { DisplayTabKind } from "./types";
 import type { WorkFileEntry } from "./work-files";
 
-/**
- * The Files list's split (contracts/file-categories.ts, shared with the phone): the files a
- * person opens, which the list shows when you land on it, and the rest (code, data, logs,
- * archives, programs), which stay a press away under "Other files" and in search.
- */
-
 export type WorkFileSplit = { everyday: readonly WorkFileEntry[]; other: readonly WorkFileEntry[] };
 
 const KIND_CATEGORY: Partial<Record<DisplayTabKind, FileCategory>> = {

@@ -9,21 +9,13 @@ import { preloadFirstLook, startTryOn } from "../../looks/store";
 import { TRY_ON_MATCH } from "../../looks/TryOnPill";
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 
-/**
- * Three starts over the composer of a chat the user hasn't written in yet. Each is something a
- * browser chatbot can't do: tidy a real folder, look inside this computer, and restyle Stella
- * itself. The first two send on tap; "Change how Stella looks" puts the first of the looks that
- * ship with Stella on at once (`ui/looks`) and turns into the pill that tries the others on.
- */
 const DIRECT_STARTERS: readonly { id: "downloads" | "computer"; icon: IconData }[] = [
   { id: "downloads", icon: Icons.stella.FolderOpen },
   { id: "computer", icon: Icons.stella.Monitor },
 ];
 
-/** They touch this computer, so the website (which has none of its own) leaves them out. */
 export const STARTER_CHIPS_AVAILABLE = platformCapabilities.localFiles;
 
-/** Matches COMPOSER_NARROW_W and ComposerNotice so every row above the composer shifts together. */
 const NARROW_W = 600;
 
 function sendStarter(text: string) {

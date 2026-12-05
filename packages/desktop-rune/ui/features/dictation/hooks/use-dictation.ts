@@ -47,15 +47,11 @@ type DictationSurface = {
   isActive: () => boolean;
   canStart: () => boolean;
   hasFocus: () => boolean;
-  /** `handsFree`: "Hey Stella" (only ever starts; the dictation watches for its closing phrase). */
   toggle: (startId: string, request?: { handsFree?: boolean }) => void;
 };
 
 type DictationApi = NonNullable<Window["desktop"]>["dictation"];
 
-/** The window a composer draws into: the full window unless named. Every window draws from one UI
- * host, so a composer in another window (the companion panel) names its window and the shortcut
- * toggle for that window reaches only it. */
 export const DEFAULT_DICTATION_SCOPE = "window";
 
 const dictationApiOf = (ref: RefObject<DictationApi | undefined>) =>
@@ -104,31 +100,19 @@ interface UseDictationOptions {
   onError?: (error: string) => void;
   onTranscriptCommitted?: () => void;
   onCommit?: () => void;
-  /**
-   * Send pressed mid-dictation: takes the draft as a sent voice bubble (`voiceSends`) and returns
-   * where the transcript goes, so the composer is free at once. Null keeps the dictation here and
-   * sends once the transcript is in.
-   */
   onSendVoice?: (spoken: SpokenEstimate) => VoiceSendTarget | null;
   commitOnShortcutStop?: boolean;
   surfaceRef?: RefObject<HTMLElement | null>;
-  /** The composer's window (`DEFAULT_DICTATION_SCOPE` unless it draws into another window). */
   scope?: string;
-  /** That window's own `desktop.dictation`, so the host knows which window is recording. */
   api?: DictationApi;
 }
 
 interface UseDictationResult {
-  /** `microphone`: the pointer or focus is on the microphone button (a press is likely next). */
   prewarm: (intent?: { microphone?: boolean }) => void;
   arm: (event: { button: number }) => void;
   isRecording: boolean;
   isRecordingVisible: boolean;
   isTranscribing: boolean;
-  /**
-   * Send was pressed while recording or transcribing: the message goes the moment the transcript
-   * lands, filled in and cleared in one go, so the composer can already show itself as sent.
-   */
   isSendPending: boolean;
   showControls: boolean;
   state: DictationSessionState;
@@ -168,9 +152,7 @@ export const useDictation = ({
   const onCommitRef = useRef(onCommit);
   const onSendVoiceRef = useRef(onSendVoice);
   onSendVoiceRef.current = onSendVoice;
-  /** Sessions handed to a voice bubble: what they do next is no longer this composer's. */
   const handedOffRef = useRef(new WeakSet<DictationSession>());
-  /** Dictations "Hey Stella" started, each watched for its end (`HandsFreeEnd`). */
   const handsFreeRef = useRef(new WeakMap<DictationSession, HandsFreeEnd>());
   const commitAndSendRef = useRef<() => void>(() => undefined);
   const commitOnShortcutStopRef = useRef(commitOnShortcutStop);
@@ -178,11 +160,9 @@ export const useDictation = ({
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
   const sendAfterCommitRef = useRef(false);
-  /** `sendAfterCommitRef` for rendering: a send was asked for and goes as soon as the transcript lands. */
   const [sendPending, setSendPending] = useState(false);
   const warmedRef = useRef(false);
   const awaitingKeyRef = useRef(false);
-  /** Whether the last start was hands-free, so a start that waited on a transcription key resumes the same way. */
   const startHandsFreeRef = useRef(false);
   const pendingStartRef = useRef<{ stopRequested: boolean } | null>(null);
   const armedRef = useRef<string | null>(null);
@@ -274,10 +254,6 @@ export const useDictation = ({
     showToast({ title: t("features.dictation.keyDialog.title"), description: message });
   }, [t]);
 
-  /**
-   * A dictation whose transcription failed keeps its recording: a notice over the composer offers
-   * Retry until it's closed or replaced, and a transcript that comes back joins the draft.
-   */
   const offerRetry = useCallback(
     (retry: () => Promise<string>, handsFree: boolean) => {
       presentComposerNotice({
@@ -335,8 +311,6 @@ export const useDictation = ({
       } else {
         route = cached ? Promise.resolve(cached) : resolveDictationRoute();
       }
-      // Linux and Windows before their model has downloaded: the dictation records now, and a notice
-      // shows the download until the model is here to transcribe it.
       void route.then((resolved) => {
         if (resolved === "on-device") void followLocalDictationSetup();
       }, () => undefined);
@@ -353,7 +327,6 @@ export const useDictation = ({
             send: () => {
               if (sessionRef.current === session) commitAndSendRef.current();
             },
-            // A long silence keeps what was said in the composer, unsent.
             silence: () => {
               if (sessionRef.current !== session) return;
               dictationApiOf(apiRef)?.playSound({ sound: "stopRecording" });
@@ -366,7 +339,6 @@ export const useDictation = ({
         : null;
       if (handsFree) handsFreeRef.current.set(session, handsFree);
       startHandsFreeRef.current = handsFree !== null;
-      // A hands-free send goes only with words: a failed or empty transcript must not send a leftover draft.
       let handsFreeHeard = false;
       setError(null);
       setElapsedMs(0);
@@ -423,7 +395,6 @@ export const useDictation = ({
               sessionRef.current = null;
               setShowControls(false);
               setShowRecordingBar(false);
-              // A failed transcript sends nothing: the draft around it stays for the person to send.
               if (next === "error" || (handsFree && !handsFreeHeard)) {
                 sendAfterCommitRef.current = false;
                 setSendPending(false);
@@ -517,11 +488,6 @@ export const useDictation = ({
     window.addEventListener("pointercancel", settle, true);
   }, []);
 
-  /**
-   * Hands the running dictation to a sent voice bubble: the bubble shows now, the session finishes
-   * on its own and its transcript (or failure) goes to the bubble, and this composer is back to
-   * ready for the next message.
-   */
   const handOffToVoiceBubble = useCallback((): boolean => {
     const session = sessionRef.current;
     const current = stateRef.current;
@@ -619,7 +585,6 @@ export const useDictation = ({
             }
             return;
           }
-          // The shortcut during a hands-free dictation sends it, like Enter or the Send button.
           const session = sessionRef.current;
           if (session && handsFreeRef.current.has(session) && (current === "starting" || current === "listening")) {
             discardNativeCapture(startId);
@@ -669,9 +634,7 @@ export const useDictation = ({
     const route = cachedDictationRoute();
     if (route === "streaming") prewarmDictationSocket();
     else if (route === null && intent.microphone) {
-      // Not known yet (just launched, or the plan changed): the model loads as soon as it is.
       void resolveDictationRoute().then((resolved) => {
-        // Still this computer's model once known (the plan may have resolved to paid meanwhile).
         if (resolved === "on-device" && cachedDictationRoute() === "on-device") warmOnDeviceDictation();
       }, () => undefined);
     } else prewarmDictation();

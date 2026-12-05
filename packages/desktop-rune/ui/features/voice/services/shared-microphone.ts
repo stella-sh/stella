@@ -1,6 +1,3 @@
-// The shared microphone lives in the media page, next to the WebRTC and capture code that reads it:
-// a lease here holds the page's lease and a stand-in for its stream.
-
 import type { MediaPage } from "../../../../host/media/media-page";
 import type { SharedMicrophoneLease } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";
 import { isMicrophoneEnabled } from "../../../../host/media/page/dom/features/voice/services/shared-microphone";

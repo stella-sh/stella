@@ -41,7 +41,6 @@ export class DictationRequestError extends Error {
 let managedAvailability: { value: Promise<ManagedAvailability | null>; at: number } | null = null;
 let routeGeneration = 0;
 let lastRoute: DictationRoute | null = null;
-/** The plan `lastRoute` was chosen for: a free account dictates on this computer, a paid one through Stella. */
 let lastRouteAudience: ReturnType<typeof readBillingAudience> = null;
 
 const loadManagedAvailability = (): Promise<ManagedAvailability | null> => {
@@ -74,13 +73,6 @@ const hasOpenRouterKey = async (): Promise<boolean> =>
 export const cachedDictationRoute = (): DictationRoute | null =>
   lastRoute !== null && lastRouteAudience !== readBillingAudience() ? null : lastRoute;
 
-/**
- * Linux and Windows dictate with Stella's own model on this computer (free, no key; its download may
- * still be under way) unless the account is on a paid plan, which dictates through Stella. Until the
- * plan is known it stays on this computer, so a Free account's speech never goes to the cloud. A key
- * someone added still wins over it. macOS is unchanged: Stella when signed in, then a key, then
- * Apple's speech.
- */
 export const resolveDictationRoute = async (): Promise<DictationRoute> => {
   const generation = routeGeneration;
   const audience = readBillingAudience();
@@ -117,10 +109,6 @@ export const invalidateDictationRoute = (): void => {
   invalidateOnDeviceDictation();
 };
 
-/**
- * `recording`: the press's recording id, which its live stream also started with, so a backup transcription of
- * the same audio is paid for once.
- */
 const transcribeManaged = async (wav: ArrayBuffer, signal?: AbortSignal, recording?: string): Promise<string> => {
   const token = await getAuthToken();
   if (!token) throw new DictationRequestError("Sign in to Stella to use dictation.", 401);

@@ -31,19 +31,11 @@ const offerMeetStellaGuide = () => {
   );
 };
 
-/**
- * The guide's "Your turn" requests go to the chat through the View's `stella.send` (views-host's
- * send bridge); once the chat takes one, the guide steps aside so the request is seen landing.
- */
 const useCloseOnGuideSend = () => {
   useEffect(() => {
     const onSend = (event: Event) => {
       const detail = (event as CustomEvent<StellaSendMessageDetail>).detail;
       if (!detail) return;
-      // Decided when the chat reports back, not now: the host may name the sending view (`viewPath`) in a
-      // listener that runs after this one. The chat's bridge reports once it has the request, whether it
-      // went, was queued, or is held ("Sign in to keep going"): the chat is where that shows, so the guide
-      // steps aside either way. No report means no chat took it, and the guide stays.
       const report = detail.onResult;
       detail.onResult = (accepted) => {
         if (detail.viewPath === MEET_STELLA_GUIDE_VIEW_PATH) closeMeetStellaGuide();
@@ -55,7 +47,6 @@ const useCloseOnGuideSend = () => {
   }, []);
 };
 
-/** Native Stella View for the Meet Stella welcome guide (zero WebView / iframe). */
 export default function MeetStellaGuideView() {
   useMemo(() => {
     offerMeetStellaGuide();

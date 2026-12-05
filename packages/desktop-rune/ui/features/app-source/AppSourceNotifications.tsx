@@ -47,7 +47,6 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
   const relayed = useRelayedAgents(conversationId);
   const pending = usePendingAppSourceAction();
   const api = appSourceApi();
-  // A change from another of the account's computers isn't a release: it has no What's new.
   const arrivedSha = state?.arrived && !state.arrived.change ? state.arrived.sha : null;
   const news = useMemo(() => (arrivedSha ? releaseNewIn(arrivedSha) : null), [arrivedSha]);
   const items: NotificationInput[] = [];
@@ -149,7 +148,6 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
         detail:
           offer.problem ??
           (offer.stale ? t("shell.appSource.outdated") : `${t("shell.appSource.title")} · ${shape}`),
-        // One that goes in by itself (as a published version does, while automatic updates are on) doesn't pop up.
         toast: !state.autoUpdate || offer.stale || Boolean(offer.problem) || Boolean(offer.userApplies),
         busy: adding,
         busyLabel: t("shell.appSource.updating"),

@@ -12,26 +12,12 @@ import { extractOutput } from "@/app/media/media-output";
 import { analyzeSong, type MusicEnvelope } from "./envelope";
 import { isMusicGenre, musicPrompt, parseMusicPrompt, type MusicGenre } from "./genres";
 
-/**
- * The Music app's player. Picking a genre only chooses it; Start begins a station of that genre,
- * which keeps songs coming: while one plays, the next is already being made, so the music flows.
- * A new genre (with Start again) or a new steer makes a fresh next song and plays it as soon as it's
- * ready. Every song made for the account goes into its library, which plays any of them again.
- * Songs come from Stella's music model (BlueMetal) through `media.generate`, are kept on this
- * computer (`window.desktop.music.cache`) and analysed for the visuals.
- *
- * State lives here, outside the component, so it outlasts remounts and hot reloads.
- */
-
 export type MusicSong = {
-  /** The media job's id. */
   id: string;
   genre: MusicGenre;
   steer: string;
   state: "making" | "ready" | "failed";
-  /** When it was made (ms). */
   at: number;
-  /** What the player loads: the local copy, else the song's link. Unset for a library song not opened yet. */
   src?: string;
   duration?: number;
   envelope?: MusicEnvelope | null;
@@ -45,21 +31,15 @@ export type MusicProblem =
   | { kind: "unavailable" };
 
 export type MusicState = {
-  /** The genre chosen in the picker. Choosing one starts nothing. */
   genre: MusicGenre | null;
-  /** The genre the station makes songs for, from Start on; null until then. */
   station: MusicGenre | null;
   steer: string;
   current: MusicSong | null;
   next: MusicSong | null;
-  /** The user wants the current song playing. */
   playing: boolean;
-  /** Play the next song the moment it's ready (a new station or steer, a skip, or the current one ended). */
   advanceWhenReady: boolean;
   problem: MusicProblem | null;
-  /** Every song made for this account, newest first. */
   library: MusicSong[];
-  /** The library song being fetched to play. */
   opening: string | null;
 };
 
@@ -67,7 +47,6 @@ const GENRE_KEY = "stella.music.genre";
 const STEER_KEY = "stella.music.steer";
 const LIBRARY_KEY = "stella.music.library";
 const LIBRARY_MAX = 500;
-/** How many of the account's latest songs are read to fill the library from other devices. */
 const LIBRARY_SYNC_LIMIT = 100;
 const MAKE_ATTEMPTS = 3;
 
@@ -83,7 +62,6 @@ const keptSong = (song: MusicSong): KeptSong => ({
   steer: song.steer,
   at: song.at,
   ...(song.duration ? { duration: song.duration } : {}),
-  // A copy on this computer, played from when the song's link can't be had (offline).
   ...(song.src && !/^https?:/i.test(song.src) ? { file: song.src } : {}),
 });
 
@@ -145,7 +123,6 @@ export const readMusic = (): MusicState => state;
 
 const signedIn = (): boolean => !readLocalOwnerMode() && isConnectedAccountSession(getAuthSessionSnapshot().data);
 
-/** Adds songs to the library (newer facts win), newest first, and keeps it for this account. */
 const addToLibrary = (songs: MusicSong[]): void => {
   const byId = new Map(state.library.map((song) => [song.id, song]));
   for (const song of songs) {
@@ -165,10 +142,6 @@ const songDuration = (job: Pick<MediaJob, "output">): number | undefined => {
 
 let syncing = false;
 
-/**
- * Fills the library with the account's Music songs the server knows, made here or on another
- * device. Run each time Music comes on screen (and on a sign-in while it shows).
- */
 export const syncMusicLibrary = (): void => {
   if (!signedIn() || syncing) return;
   const scope = libraryScope;
@@ -179,7 +152,6 @@ export const syncMusicLibrary = (): void => {
       { since: 0, status: "succeeded", ...(kind ? { kind } : {}), limit: LIBRARY_SYNC_LIMIT },
       { timeoutMs: 20_000 },
     );
-  // Older servers don't take `kind`; they get the latest jobs of every kind.
   void read("music")
     .catch((error: unknown) => {
       if (error instanceof BackendRequestError && error.code === "BAD_REQUEST") return read();
@@ -202,17 +174,10 @@ export const syncMusicLibrary = (): void => {
     });
 };
 
-/** What's typed in "Guide it" but not sent yet: Start takes it, so the first song follows it. */
 let steerDraft: string | null = null;
-/**
- * A generation the store is waiting on; replaced when the direction changes. `key` is its request
- * key: kept across retries of an unanswered request (so a lost reply can't buy a second song) and
- * used to cancel it when it's superseded.
- */
 let making: { token: number; key: string; stop: () => void } | null = null;
 let makeToken = 0;
 
-/** Drops a generation nobody will hear, on the server too, so it isn't made (or paid for). */
 const abandon = (job: { key?: string; jobId?: string }): void => {
   const args = job.jobId ? { jobId: job.jobId } : job.key ? { clientRequestKey: job.key } : null;
   if (args) void backendClient.call("media.cancel", args).catch(() => undefined);
@@ -226,7 +191,6 @@ const stopMaking = (): void => {
   abandon({ key });
 };
 
-/** How long one watch of a song is held before it's opened again (the song isn't given up on). */
 const JOB_WATCH_MS = 6 * 60_000;
 
 const problemOf = (error: unknown): MusicProblem | "retry" => {
@@ -241,11 +205,6 @@ const problemOf = (error: unknown): MusicProblem | "retry" => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Follows one media job: the song's link and length, null when the server says it failed or is
- * gone, "unknown" when the watch dropped or ran long (the song may still come: watch it again), or
- * "broken" when the server refused the watch for good.
- */
 const followJob = (jobId: string, token: number): Promise<{ url: string; duration?: number } | null | "unknown" | "broken"> =>
   new Promise((resolve) => {
     let done = false;
@@ -277,7 +236,6 @@ const followJob = (jobId: string, token: number): Promise<{ url: string; duratio
       },
       (error) => finish(error.retryable || error.code === "UNAVAILABLE" ? "unknown" : "broken"),
     );
-    // The watch can answer at once from its cache, before `unwatch` was set.
     if (done) unwatch();
   });
 
@@ -289,7 +247,6 @@ const keepLocally = async (song: Pick<MusicSong, "id">, url: string): Promise<{ 
   return { src: kept.path, envelope: await analyzeSong(kept.path) };
 };
 
-/** A finished song's link, signed now (older backends: the one it finished with). */
 const songLink = async (jobId: string): Promise<{ url: string; duration?: number } | null> => {
   let job: MediaJob | null = null;
   try {
@@ -304,7 +261,6 @@ const songLink = async (jobId: string): Promise<{ url: string; duration?: number
   return { url: output.url, ...(duration ? { duration } : {}) };
 };
 
-/** Makes the next song for the station, replacing any song still being made. */
 const makeNext = (): void => {
   const genre = state.station;
   if (!genre) return;
@@ -341,18 +297,14 @@ const makeNext = (): void => {
           set({ next: null, problem, advanceWhenReady: false });
           return;
         }
-        // Unanswered or refused for now: the same key again, so it's never made twice.
         await wait(4_000 * (attempt + 1));
         continue;
       }
       if (!current()) {
-        // Accepted after it was superseded.
         abandon({ jobId });
         return;
       }
       let finished = await followJob(jobId, token);
-      // A slow song or a broken watch isn't a failed one: keep following the same job, since a new
-      // request would buy a second song.
       while (finished === "unknown" && current()) {
         await wait(2_000);
         if (!current()) return;
@@ -370,7 +322,6 @@ const makeNext = (): void => {
         return;
       }
       if (!finished) {
-        // That song failed: the next try is a new request.
         request = ask();
         if (making) making.key = request.key;
         await wait(2_000);
@@ -395,7 +346,6 @@ const onReady = (song: MusicSong): void => {
   if (!state.current || state.advanceWhenReady) advance();
 };
 
-/** The next song becomes the current one, and the one after it starts being made. */
 const advance = (): void => {
   const next = state.next;
   if (!next || next.state !== "ready") return;
@@ -404,7 +354,6 @@ const advance = (): void => {
   makeNext();
 };
 
-/** The library song after the current one (older), for playing on when no station runs. */
 const libraryAfterCurrent = (): MusicSong | null => {
   const current = state.current;
   if (!current) return null;
@@ -414,17 +363,14 @@ const libraryAfterCurrent = (): MusicSong | null => {
 
 let openToken = 0;
 
-/** Plays a library song: its file here, else a fresh link to it. */
 const openSong = async (id: string, fresh = false): Promise<void> => {
   const song = state.library.find((entry) => entry.id === id);
   if (!song) return;
   if (state.current?.id === id && !fresh) {
-    // The latest pick wins over one still loading.
     openToken += 1;
     set({ opening: null, ...(state.playing ? {} : { playing: true }) });
     return;
   }
-  // The station's next song, already here: it plays now and the station makes the one after.
   if (state.next?.id === id && state.next.state === "ready") {
     advance();
     return;
@@ -442,20 +388,17 @@ const openSong = async (id: string, fresh = false): Promise<void> => {
     return;
   }
   const opened: MusicSong = { ...song, state: "ready", src: found.src, envelope: found.envelope, ...(link?.duration ? { duration: link.duration } : {}) };
-  // A reload of the current song mounts a new player: the old one failed.
   if (fresh && state.current?.id === id) set({ current: null });
   set({ current: opened, playing: true, opening: null, problem: null });
   addToLibrary([opened]);
 };
 
 export const music = {
-  /** Chooses a genre; nothing starts until Start. */
   choose(genre: MusicGenre): void {
     uiState.setItem(GENRE_KEY, genre);
     set({ genre, problem: state.problem?.kind === "sign-in" ? null : state.problem });
   },
 
-  /** Starts (or switches) the station to the chosen genre; its first song plays as soon as it's made. */
   start(): void {
     const genre = state.genre;
     if (!genre) return;
@@ -476,8 +419,6 @@ export const music = {
     makeNext();
   },
 
-  /** The one hint that guides what comes next; a running station makes its next song with it and plays it when ready. */
-  /** "Guide it" as typed, not sent yet. */
   editSteer(text: string): void {
     steerDraft = text;
   },
@@ -497,7 +438,6 @@ export const music = {
     makeNext();
   },
 
-  /** Something outside the app (lock screen, headphones, a call) paused or resumed the song: follow it. */
   followPlayer(playing: boolean): void {
     if (state.current && state.playing !== playing) set({ playing });
   },
@@ -506,12 +446,10 @@ export const music = {
     if (state.current) set({ playing: !state.playing });
   },
 
-  /** Whether Next has somewhere to go: the station, or an older song in the library. */
   canSkip(): boolean {
     return state.station !== null || libraryAfterCurrent() !== null;
   },
 
-  /** Next song now: the station's when it's ready (until then the current one keeps playing), else the library's next. */
   skip(): void {
     if (state.station) {
       if (state.next?.state === "ready") {
@@ -526,7 +464,6 @@ export const music = {
     if (after) void openSong(after.id);
   },
 
-  /** The player reached the end of the current song. */
   ended(): void {
     if (state.station) {
       if (state.next?.state === "ready") {
@@ -537,29 +474,23 @@ export const music = {
       if (!state.next) makeNext();
       return;
     }
-    // A song picked by hand is still loading: it plays next, not the one after this.
     set({ playing: false });
     if (state.opening) return;
     const after = libraryAfterCurrent();
     if (after) void openSong(after.id);
   },
 
-  /** Plays a song from the library; a running station carries on after it. */
   play(id: string): void {
-    // After the player failed on it, picking it again reloads it with a fresh link.
     void openSong(id, state.current?.id === id && state.problem?.kind === "failed");
   },
 
-  /** The player couldn't play the current song: stop here rather than buy more songs it can't play. */
   playbackFailed(): void {
     set({ playing: false, advanceWhenReady: false, problem: { kind: "failed" } });
   },
 
-  /** After a sign-in, a plan change or a failure: try the station again. */
   retry(): void {
     const failed = state.problem?.kind === "failed";
     set({ problem: null });
-    // A library song the player couldn't play: load it again with a fresh link (nothing is made).
     if (failed && !state.station && state.current) {
       void openSong(state.current.id, true);
       return;
@@ -579,7 +510,6 @@ export const music = {
   },
 };
 
-// Another account (or a sign-out) ends the station: nothing of one account plays or spends on another's.
 let identity = getAuthSessionSnapshot().identityRevision;
 subscribeAuthSession(() => {
   const scope = accountScope();

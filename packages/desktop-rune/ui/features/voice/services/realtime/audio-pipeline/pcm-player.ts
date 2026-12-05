@@ -1,5 +1,3 @@
-// desktop-ui's PcmPlayer (scheduled WebAudio PCM playback) runs in the media page.
-
 import type { PcmPlayerOptions } from "../../../../../../host/media/page/dom/features/voice/services/realtime/audio-pipeline/pcm-player";
 import type { PageObject } from "../../../../../../host/media/media-page";
 import { analyserOf, pushUiState, useMediaPage, type PageAnalyser } from "../../../../../host/media-client";

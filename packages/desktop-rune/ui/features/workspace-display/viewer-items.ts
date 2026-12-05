@@ -25,9 +25,7 @@ export type ViewerItemState = {
 
 const EMPTY: ViewerItemState = { detail: null, nav: null, actions: null };
 
-// @reloadable open bodies report again when they mount
 const items = new Map<string, ViewerItemState>();
-// @reloadable frames register their menu again on every render
 const menus = new Map<string, MenuBuilder>();
 const listeners = new Set<() => void>();
 

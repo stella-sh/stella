@@ -41,7 +41,6 @@ export type ModelDestination =
       signedIn: readonly DeviceEngine[] | undefined;
       antigravityModels?: readonly string[];
       accountProviders: ReadonlySet<string> | undefined;
-      /** A computer this device reaches over the device link: its sign-ins are made on it, not from here. */
       linked?: boolean;
     };
 
@@ -53,8 +52,6 @@ export function useOtherComputers(): {
 } {
   const t = useT();
   const { hasConnectedAccount } = useAuthSessionState();
-  // undefined until the local identity is read; null when there is none (a phone or the web on
-  // the account has no Stella device of its own, so every computer on the account is another).
   const [thisDeviceId, setThisDeviceId] = useState<string | null | undefined>(undefined);
   const list = useBackendValue("devices.list", hasConnectedAccount ? {} : "skip");
   useEffect(() => {

@@ -28,7 +28,6 @@ export type NotificationAction = {
   run: () => void | Promise<unknown>;
 };
 
-/** What pressing the notification itself opens (a release in What's new, the email tab). */
 export type NotificationTarget = {
   lasting?: NotificationOpener;
   run: () => void;
@@ -62,7 +61,6 @@ export type AppNotification = {
   source: string | null;
 };
 
-/** Nothing in the bell can be dismissed or cleared: it is the only record of past updates, so it keeps this many. */
 export const NOTIFICATION_HISTORY_CAP = 1000;
 const HISTORY_PREFIX = "stella:notificationHistory:";
 const REMOVED_CAP = 300;
@@ -118,7 +116,6 @@ const parseLink = (value: unknown): StoredLink | null => {
   const { label, opens, primary } = value as { label?: unknown; opens?: unknown; primary?: unknown };
   const opener = parseOpener(opens);
   if (typeof label !== "string" || !opener) return null;
-  // Links stored before they kept `primary`: the main one was the email's Open or the plans offer.
   const main = primary === true || (primary === undefined && (opener.open === "email" || opener.open === "plans"));
   return { label, opens: opener, ...(main ? { primary: true as const } : {}) };
 };
@@ -129,7 +126,6 @@ const parseEntry = (value: unknown): StoredEntry | null => {
   if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
   if (typeof raw.kind !== "string" || !KINDS.has(raw.kind)) return null;
   if (typeof raw.at !== "number" || !Number.isFinite(raw.at)) return null;
-  // Entries written before rows opened on press kept the target as a "More" link.
   const open = parseOpener(raw.open) ?? parseLink(raw.more)?.opens ?? null;
   const links = Array.isArray(raw.links)
     ? raw.links.map(parseLink).filter((link): link is StoredLink => link !== null)
@@ -205,7 +201,6 @@ const sources = new Map<string, readonly NotificationInput[]>();
 const toastCandidates = new Set<string>();
 const provisionalAt = new Set<string>();
 const withdrawn = new Set<string>();
-// Retracted before the account's history was read: dropped from it when it is.
 const retractedBeforeAdopt = new Set<string>();
 let resyncing = false;
 let written: string | null = null;
@@ -433,12 +428,6 @@ export const withdrawNotification = (id: string): void => {
   end(id);
 };
 
-/**
- * Takes back a notice whose problem resolved itself (a load that failed while Stella was still
- * starting, then succeeded): it leaves the live notices and the bell's history, since it no longer
- * says anything true. Unlike a dismissal the id isn't remembered, so the problem shows again if it
- * comes back. A notice that is still failing stays until this is called.
- */
 export const retractNotification = (id: string): void => {
   toastCandidates.delete(id);
   provisionalAt.delete(id);
@@ -470,7 +459,6 @@ export const runNotificationAction = async (id: string, shown: NotificationActio
   if (!action.keep) end(id);
 };
 
-/** Pressing a notification: closes the panel and opens what it is about. */
 export const openNotification = (id: string, shown: NotificationTarget): void => {
   const target = state.live.get(id)?.input.open ?? shown;
   markRead(id);

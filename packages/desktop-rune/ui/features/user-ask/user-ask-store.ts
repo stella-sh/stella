@@ -127,7 +127,6 @@ const webAsksRequest = async (
   try {
     const method = init?.method ?? "GET";
     const headers = await getAuthHeaders({ "Content-Type": "application/json" });
-    // Signed out on the web: there are no asks to load, and the backend would only answer 401.
     if (!headers.Authorization) return null;
     return await fetchWithDeadline(
       fetch,
@@ -379,10 +378,6 @@ export const useConversationUserAsks = (
   );
 };
 
-// Single shared deadline clock across all mounted UserAsk countdowns:
-// - 1 timer total regardless of how many asks are open
-// - Schedules the exact earliest displayed-label boundary across all subscribers
-// - 0 timers when all asks are expired, none are mounted, or the window is hidden.
 const deadlineSubscribers = new Map<(now: number) => void, number>();
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
 let deadlineClockNow = serverNow();
@@ -398,20 +393,16 @@ const stopDeadlineTimer = () => {
   }
 };
 
-/** Exact ms until `formatRemaining(remainingMs)` (or `remainingMs === 0`) next changes. */
 const nextDisplayBoundaryDelayMs = (remainingMs: number): number | null => {
   if (remainingMs <= 0) return null;
   const totalSeconds = Math.round(remainingMs / 1000);
   if (totalSeconds === 0) {
-    // Wait until remaining reaches 0 so "Closing…" replaces "0:00".
     return Math.max(25, remainingMs + 20);
   }
   if (totalSeconds >= 3600) {
-    // formatRemaining shows H:MM:00 for >= 3600s; changes when totalSeconds drops below floor(s/60)*60.
     const nextThresholdMs = (Math.floor(totalSeconds / 60) * 60 - 0.5) * 1000;
     return Math.max(25, remainingMs - nextThresholdMs + 20);
   }
-  // formatRemaining shows M:SS for < 3600s; changes when totalSeconds drops from k to k-1 at (k - 0.5)s.
   const nextThresholdMs = (totalSeconds - 0.5) * 1000;
   return Math.max(25, remainingMs - nextThresholdMs + 20);
 };

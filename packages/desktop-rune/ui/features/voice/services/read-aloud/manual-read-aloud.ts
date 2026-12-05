@@ -84,8 +84,6 @@ export async function toggleManualReadAloud(
           await response.body?.cancel().catch(() => undefined);
           return;
         }
-        // Once the stream opened the audio is paid for: playback problems fall to the catch below, never to a
-        // second synthesis of the same text.
         await playReadAloudStream(response, { onEnded });
         if (token === requestToken) setState({ key, status: "playing" });
         return;

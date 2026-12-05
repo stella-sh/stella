@@ -3,7 +3,6 @@ import { useT } from "@/shared/i18n";
 import { SettingsToggleCard } from "@/settings/tabs/settings-toggle-card";
 import { useUpkeepChoice } from "./use-upkeep-choice";
 
-/** Settings › Privacy: Computer cleanup and Memory upkeep on or off, the same choice the one-time question asks. */
 export function UpkeepSettingsCard() {
   const t = useT();
   const { choice, loading, answer } = useUpkeepChoice();

@@ -105,7 +105,6 @@ export function useReadAloud(messages: readonly MessageRecord[]): void {
                 await response.body?.cancel().catch(() => undefined);
                 return;
               }
-              // Paid for once it opened: never synthesize the same text a second time.
               await playReadAloudStream(response);
               return;
             }

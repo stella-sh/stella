@@ -11,11 +11,6 @@ function useChoiceLook() {
   }));
 }
 
-/**
- * Claude / ChatGPT / Gemini buttons under a message: the welcome from a
- * stella.sh guide, or a reply that called `connect_plan`. A tap starts that
- * plan's sign-in in the connect notice over the composer.
- */
 export function ConnectPlanChoices({
   conversationId,
   recommended,

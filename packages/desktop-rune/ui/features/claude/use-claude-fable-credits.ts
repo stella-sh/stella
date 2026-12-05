@@ -3,10 +3,6 @@ import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import type { ModelDestination } from "@/features/execution-placement/use-model-destination";
 import { useClaudeLocalAccounts } from "./use-claude-local-accounts";
 
-/**
- * Whether Fable would run on paid usage credits on the Claude login a pick at `destination` runs on: this computer's
- * login in use, or the cloud's (contracts/claude-plan.ts). Another computer leaves Fable out of the list it serves.
- */
 export function useClaudeFableUsesCredits(destination: ModelDestination): boolean {
   const local = useClaudeLocalAccounts();
   const cloud = useCloudEngines(destination.kind === "cloud");

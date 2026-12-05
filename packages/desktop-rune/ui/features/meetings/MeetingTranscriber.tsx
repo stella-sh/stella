@@ -1,10 +1,3 @@
-// Transcribes meetings as they are recorded: main cuts the recording into pieces at pauses, and this
-// takes them one at a time and hands back the words. It uses the dictation route, preferring this
-// computer's own speech model (Phonon on Linux and Windows, Apple's on macOS), which is free, keeps
-// the meeting on the computer and needs no key; without one it uses the dictation route the person
-// has (Stella's, or their own key). Mounted once for the window (app/routes/root.tsx), so a meeting
-// keeps being transcribed while its tab is closed.
-
 import { useEffect } from "react";
 import type { MeetingPiece } from "@stella/contracts/desktop/meetings";
 import { transcribeDictation } from "@/features/dictation/services/dictation-transcriber";
@@ -14,7 +7,6 @@ import { meetingsApi, reportTranscribeError } from "./meetings-store";
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 
-/** A transcriber's stand-ins for no speech ("[music]", "(silence)"). */
 const spoken = (text: string): string => (/^\s*(?:[[(][^\])]*[\])][\s.]*)+$/.test(text) ? "" : text.trim());
 
 const transcribePiece = async (piece: MeetingPiece): Promise<string> => {

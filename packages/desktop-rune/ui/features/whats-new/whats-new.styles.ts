@@ -1,15 +1,12 @@
 import { font, fontSize, look, mixOklch, radius, sheet } from "../../theme";
 import { systemFontFamily } from "../../theme/system-font";
 
-/** Dialog body text: the system face, line-height 1.5 unless given, no tracking. */
 const body = (size: number, weight: number = font.sansWeight, lh = 1.5) => look(size, weight, { lh, em: 0, family: systemFontFamily() });
 
-/** A release demo's corner radius (the frame and the page inside it). */
 export const DEMO_RADIUS = radius["2xl"];
 export const DETAIL_WIDTH = 600;
 export const RAIL_WIDTH = 252;
 export const DETAIL_PADDING = 48;
-/** The space between demos side by side, and the narrowest a demo gets before they stack instead. */
 export const GALLERY_GAP = 14;
 export const GALLERY_MIN_TILE = 240;
 
@@ -24,9 +21,6 @@ export const useWhatsNew = sheet((c) => ({
   whatsNewItemTitleActive: { color: c.selectText, hoverColor: c.selectText },
   whatsNewItemDate: { ...body(fontSize.sm, font.sansWeight, 1.35), color: c.textWeak, maxLines: 2, truncate: true },
   whatsNewItemDateActive: { color: mixOklch(c.selectText, 62, "transparent") },
-  // The chosen day: its releases together, newest first, a full-width hairline between them. Each
-  // reads like a short post: its date and title, its features (a heading, what changed, the demo under
-  // it), the other highlights as a list, the rest behind a toggle.
   whatsNewPane: { grow: 1, shrink: true, minW: 0, minH: 0, pt: 44, pb: 56, px: DETAIL_PADDING, scrollY: true },
   whatsNewDetail: { maxW: DETAIL_WIDTH, w: "full", selfAlign: "center" },
   whatsNewDivider: { w: "full", h: 1, mt: 44, mb: 40, fill: c.borderWeak },
@@ -34,16 +28,12 @@ export const useWhatsNew = sheet((c) => ({
   whatsNewReleaseHead: { gap: 6, mb: 26 },
   whatsNewReleaseTime: { ...body(fontSize.sm, 500, 1.4), color: c.textWeak },
   whatsNewReleaseTitle: { ...look(fontSize["3xl"], 650, { em: -0.025, lh: 1.2, family: font.display }), color: c.textStrong, role: "heading", balance: true },
-  // Features: the note's words, then its demo right under them; generous space between one feature
-  // and the next, so each heading clearly owns the demo below it.
   whatsNewFeatures: { w: "full", gap: 40, mb: 40 },
   whatsNewFeature: { gap: 0 },
   whatsNewFeatureTitle: { mb: 5, ...look(fontSize.lg, 600, { em: -0.012, lh: 1.35, family: systemFontFamily() }), color: c.textStrong, role: "heading", balance: true },
   whatsNewFeatureText: { mb: 16, ...body(fontSize.md, font.sansWeight, 1.55), color: c.textBase },
   whatsNewFeatureLead: { mb: 16, ...body(fontSize.md, 500, 1.55), color: c.textStrong },
-  // A release demo: 16:10, the page's own background behind it while it loads.
   whatsNewDemo: { w: "full", aspect: 16 / 10, radius: DEMO_RADIUS, clip: DEMO_RADIUS, fill: c.background, border: c.borderWeak },
-  // Demos no note names, under the title: side by side in pairs, each described under it.
   whatsNewGallery: { gap: 22, mb: 30 },
   whatsNewGalleryItem: { gap: 9 },
   whatsNewCaption: { ...body(fontSize.sm, font.sansWeight, 1.45), color: c.textWeak, maxLines: 3, truncate: true },

@@ -2,7 +2,6 @@ import { stripInlineViews } from "@stella/contracts/inline-views";
 
 export function stripMarkdownForTts(input: string): string {
   if (!input) return "";
-  // A reply's inline views are seen, not read: only its prose is spoken.
   let text = stripInlineViews(input);
 
   text = text.replace(/```[a-zA-Z0-9]*\n?[\s\S]*?```/g, " (code block) ");

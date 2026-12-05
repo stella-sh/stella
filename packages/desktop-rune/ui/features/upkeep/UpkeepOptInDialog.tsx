@@ -7,10 +7,6 @@ import { useUpkeepChoice } from "./use-upkeep-choice";
 const TITLE = look(fontSize["2xl"], 600, { lh: 1.2, em: -0.03, family: font.display });
 const BODY = look(fontSize.md, font.sansWeight, { lh: 1.5 });
 
-/**
- * Asked once, the first time Computer cleanup or Memory upkeep would start before the user decided (it waits as
- * "ask" until then). Turn on starts the held run; Not now (or Escape) keeps both off. Settings › Privacy changes it.
- */
 export function UpkeepOptInDialog() {
   const { choice, loading, answer } = useUpkeepChoice();
   const [busy, setBusy] = useState<"on" | "off" | null>(null);

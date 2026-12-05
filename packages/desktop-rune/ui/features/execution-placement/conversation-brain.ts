@@ -89,7 +89,6 @@ export function useConversationBrain(conversationId: string | null) {
 const computerName = (label: string | undefined): string | undefined =>
   label?.trim().replace(/\.local$/iu, "") || undefined;
 
-/** The place the user chose for this chat and, while that computer is away, where Stella works until it is back. */
 export function chosenBrainPlace(
   brain: PiChatBrainResult | undefined,
   currentDeviceId: string | null,
