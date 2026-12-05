@@ -24,28 +24,11 @@ pub const NAPI_FLOAT64_ARRAY: i32 = 8;
 pub const NAPI_BIGINT: i32 = 9;
 
 #[repr(C)]
-pub struct hermes_run_script_flags {
-    pub struct_size: usize,
-    pub strict: bool,
-    pub enable_ts: bool,
-    pub persistent: bool,
-}
-
-#[repr(C)]
 pub struct hermes_bytecode_flags {
     pub struct_size: usize,
     pub persistent: bool,
     pub hides_epilogue: bool,
     pub funcs_are_builtins: bool,
-}
-
-#[repr(C)]
-pub struct hermes_compile_flags {
-    pub struct_size: usize,
-    pub strict: bool,
-    pub optimize: bool,
-    pub emit_async_break_check: bool,
-    pub enable_ts: bool,
 }
 
 #[repr(C)]
@@ -81,9 +64,7 @@ unsafe extern "C-unwind" {
     pub fn sth_collect(rt: *mut c_void);
     pub fn sth_heap_info(rt: *mut c_void, out: *mut sth_heap);
 
-    pub fn hermes_run_script(env: napi_env, data: *const u8, size: usize, finalize: buffer_finalize, hint: *mut c_void, url: *const c_char, flags: *const hermes_run_script_flags, result: *mut napi_value) -> napi_status;
     pub fn hermes_run_bytecode(env: napi_env, data: *const u8, size: usize, finalize: buffer_finalize, hint: *mut c_void, url: *const c_char, flags: *const hermes_bytecode_flags, result: *mut napi_value) -> napi_status;
-    pub fn sth_compile(env: napi_env, src: *const u8, size: usize, url: *const c_char, flags: *const hermes_compile_flags, out: *mut *mut u8, out_size: *mut usize) -> napi_status;
     pub fn sth_free_bytecode(b: *mut u8);
     pub fn sth_run_source(env: napi_env, src: *const u8, size: usize, url: *const c_char, lazy: i32, result: *mut napi_value) -> napi_status;
     pub fn sth_compile_free(src: *const u8, size: usize, url: *const c_char, optimize: i32, out: *mut *mut u8, out_size: *mut usize, err: *mut c_char, cap: usize) -> i32;

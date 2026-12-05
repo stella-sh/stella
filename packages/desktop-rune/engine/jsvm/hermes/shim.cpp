@@ -154,10 +154,6 @@ void sth_heap_info(void *h, sth_heap *out) {
   out->collections = hi.numCollections;
 }
 
-napi_status sth_compile(napi_env env, const uint8_t *src, size_t size, const char *url, const hermes_compile_flags *flags, uint8_t **out, size_t *out_size) {
-  return hermes_compile_to_bytecode(env, src, size, url, flags, out, out_size);
-}
-
 void sth_free_bytecode(uint8_t *b) {
   hermes_free_bytecode(b);
 }
@@ -173,6 +169,7 @@ napi_status sth_run_source(napi_env env, const uint8_t *src, size_t size, const 
   flags.enableGenerator = true;
   flags.enableES6BlockScoping = true;
   flags.enableAsyncGenerators = true;
+  flags.enableTDZ = true;
   flags.lazy = lazy != 0;
   llvh::StringRef sourceURL = url ? url : "";
   auto bc = hermes::hbc::createBCProviderFromSrc(std::move(buffer), sourceURL, {}, flags);
@@ -198,6 +195,7 @@ int sth_compile_free(const uint8_t *src, size_t size, const char *url, int optim
     flags.enableGenerator = true;
     flags.enableES6BlockScoping = true;
     flags.enableAsyncGenerators = true;
+    flags.enableTDZ = true;
     auto res = hbc::createBCProviderFromSrc(std::move(buffer), url ? url : "", "", flags, "global", nullptr, nullptr, optimize ? hbc::fullOptimizationPipeline : nullptr);
     if (!res.first) {
       if (err && cap) {
