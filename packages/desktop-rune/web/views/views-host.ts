@@ -11,7 +11,7 @@ import { browserStorage, browserSyncedDisk, legacyBrowserStorage } from "./stora
 import { ViewHistory, previewStorage, restoreCardArgs, restoredVersion, viewPreviewKey, type ViewPublishBackend, type ViewVersion } from "@stella/views/history";
 import { createWasmVm, preloadViews } from "./wasm-vm";
 import { ViewLiveDataSync, newestViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
-import { inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
+import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 import { VIEW_SEND_TRIGGER } from "@stella/contracts/backend/views";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 
@@ -77,7 +77,8 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     if (!remote) remotes.set(client, (remote = backendViewStorageRemote(client)));
     return remote;
   };
-  const syncedStorage = (filePath: string, viewId: string) => sync.storage(viewId, () => legacyBrowserStorage(viewKey(filePath)));
+  const storageKey = (filePath: string) => viewKey(inlineViewLegacyPath(filePath) ?? filePath);
+  const syncedStorage = (filePath: string, viewId: string) => sync.storage(viewId, () => legacyBrowserStorage(storageKey(filePath)));
   const bind = (entry: Entry, viewId: string) => {
     if (entry.viewId === viewId) return;
     entry.viewId = viewId;
@@ -159,7 +160,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     const view = known.get(filePath);
     const named = viewIdentityFromPath(filePath);
     const viewId = identities.get(filePath) ?? (named ? syncedViewId(named.conversationId, named.slug) : inlineViewStorageId(filePath));
-    const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(viewKey(filePath)));
+    const storage = new MovableViewStorage(viewId ? syncedStorage(filePath, viewId) : browserStorage(storageKey(filePath)));
     const live = viewId && !isInlineViewPath(filePath) ? liveData.current(viewId) : null;
     const startData = viewData(view, live);
     const session = new ViewSession({
