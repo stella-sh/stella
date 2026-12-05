@@ -65,34 +65,22 @@ const NO_KEYS: string[] = [];
 const INPUT_MAX_H = 200;
 const PASTE_AS_ATTACHMENT = { minChars: PASTE_AS_ATTACHMENT_MIN_CHARS, minLines: PASTE_AS_ATTACHMENT_MIN_LINES };
 
+const WIDE_ASCII_GLYPHS = "MWmw@%#&QGODHNU";
+const PRINTABLE_ASCII_UNITS = (() => {
+  const units = new Float64Array(128);
+  for (let code = " ".charCodeAt(0); code <= "~".charCodeAt(0); code += 1) {
+    const glyph = String.fromCharCode(code);
+    units[code] = WIDE_ASCII_GLYPHS.includes(glyph) ? 1.2 : glyph >= "A" && glyph <= "Z" ? 0.95 : 0.85;
+  }
+  return units;
+})();
+
 export function upperBoundPrintableAsciiLineWidth(text: string, size: number, start = 0, end = text.length): number | null {
   let units = 0;
   for (let i = start; i < end; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code < 32 || code > 126) return null;
-    if (
-      code === 77 || // M
-      code === 87 || // W
-      code === 109 || // m
-      code === 119 || // w
-      code === 64 || // @
-      code === 37 || // %
-      code === 35 || // #
-      code === 38 || // &
-      code === 81 || // Q
-      code === 71 || // G
-      code === 79 || // O
-      code === 68 || // D
-      code === 72 || // H
-      code === 78 || // N
-      code === 85 // U
-    ) {
-      units += 1.2;
-    } else if (code >= 65 && code <= 90) {
-      units += 0.95;
-    } else {
-      units += 0.85;
-    }
+    const unit = PRINTABLE_ASCII_UNITS[text.charCodeAt(i)];
+    if (!unit) return null;
+    units += unit;
   }
   return units * size + (end - start) * Math.abs(APP_TRACKING);
 }
