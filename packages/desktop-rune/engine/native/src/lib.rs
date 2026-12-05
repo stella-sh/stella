@@ -6,8 +6,6 @@ pub mod handles;
 pub mod events;
 pub mod rt;
 mod sys;
-#[cfg(windows)]
-mod tz;
 pub mod core;
 pub mod fs;
 pub mod proc;
