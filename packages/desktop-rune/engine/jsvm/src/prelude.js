@@ -1,6 +1,14 @@
 (function (N) {
   "use strict";
   var g = globalThis;
+  var AC = g.HermesAsyncContext;
+  if (AC) N.asyncContext = AC;
+  function invoke(t) {
+    if (!AC) return t.fn.apply(undefined, t.args);
+    var prev = AC.get();
+    AC.set(t.ctx);
+    try { return t.fn.apply(undefined, t.args); } finally { AC.set(prev); }
+  }
   var heap = [], byId = new Map(), nextId = 1, seq = 0, immediates = [], armed = -2;
   function less(a, b) { return a.at < b.at || (a.at === b.at && a.seq < b.seq); }
   function push(t) { heap.push(t); var i = heap.length - 1; while (i > 0) { var p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; var x = heap[i]; heap[i] = heap[p]; heap[p] = x; i = p; } }
@@ -15,7 +23,7 @@
   function add(fn, ms, args, repeat) {
     if (typeof fn !== "function") throw new TypeError("timer callback is not a function");
     ms = +ms; if (!(ms >= 1)) ms = repeat ? 1 : 0;
-    var t = { id: nextId++, fn: fn, args: args, every: repeat ? ms : 0, at: N.now() + ms, seq: seq++, dead: false };
+    var t = { id: nextId++, fn: fn, args: args, every: repeat ? ms : 0, at: N.now() + ms, seq: seq++, dead: false, ctx: AC ? AC.get() : undefined };
     byId.set(t.id, t); push(t); arm();
     return t.id;
   }
@@ -27,19 +35,19 @@
       var t = pop();
       if (t.dead) continue;
       if (t.every) { t.at = Math.max(now, t.at + t.every); t.seq = seq++; push(t); } else byId.delete(t.id);
-      try { t.fn.apply(undefined, t.args); } catch (e) { report(e, "error"); }
+      try { invoke(t); } catch (e) { report(e, "error"); }
     }
     arm();
   }
   function runImmediates() {
     var batch = immediates; immediates = [];
-    for (var i = 0; i < batch.length; i++) { var t = batch[i]; if (t.dead) continue; byId.delete(t.id); try { t.fn.apply(undefined, t.args); } catch (e) { report(e, "error"); } }
+    for (var i = 0; i < batch.length; i++) { var t = batch[i]; if (t.dead) continue; byId.delete(t.id); try { invoke(t); } catch (e) { report(e, "error"); } }
   }
   N.setLoopSink(function (kind) { if (kind === 2) runImmediates(); else runTimers(); });
   g.setTimeout = function (fn, ms) { return add(fn, ms, Array.prototype.slice.call(arguments, 2), false); };
   g.setInterval = function (fn, ms) { return add(fn, ms, Array.prototype.slice.call(arguments, 2), true); };
   g.clearTimeout = g.clearInterval = clear;
-  g.setImmediate = function (fn) { var t = { id: nextId++, fn: fn, args: Array.prototype.slice.call(arguments, 1), dead: false }; byId.set(t.id, t); immediates.push(t); N.requestTick(); return t.id; };
+  g.setImmediate = function (fn) { var t = { id: nextId++, fn: fn, args: Array.prototype.slice.call(arguments, 1), dead: false, ctx: AC ? AC.get() : undefined }; byId.set(t.id, t); immediates.push(t); N.requestTick(); return t.id; };
   g.clearImmediate = function (id) { var t = byId.get(+id); if (t) { t.dead = true; byId.delete(t.id); } };
   g.performance = { now: N.now, timeOrigin: N.timeOrigin, mark: function () {}, measure: function () {} };
   function fmt(v) {
