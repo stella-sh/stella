@@ -1,14 +1,3 @@
-// Where a meeting's sound comes from, on each system. Both streams are recorded on this computer,
-// with no bot joining the call: the microphone (what the person says) and what the computer plays
-// (everyone else on the call). Either can be missing (no permission, no device); the recording goes on
-// with what there is.
-//
-// - Linux: PipeWire's `pw-record` (or PulseAudio's `parec`) for the default input, and the default
-//   output's monitor for what plays.
-// - macOS and Windows: the `meeting_capture` helper (ScreenCaptureKit / WASAPI loopback plus the
-//   microphone), which writes short WAV segments into the meeting's folder; they are read as they
-//   close and removed.
-
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { promises as fs, existsSync } from "node:fs";
 import path from "node:path";
@@ -19,7 +8,6 @@ import type { StreamName } from "./meeting-chunker.js";
 
 export type RecorderSink = {
   audio(stream: StreamName, pcm: Int16Array, atMs: number): void;
-  /** A stream stopped by itself mid-meeting (its device went away). */
   lost(stream: StreamName, message: string): void;
 };
 
@@ -28,11 +16,9 @@ export type RecorderStart = { mic: boolean; system: boolean; reason?: string };
 export interface MeetingRecorder {
   start(sessionId: string, sessionDir: string): Promise<RecorderStart>;
   setPaused(paused: boolean): Promise<void>;
-  /** Resolves once every sample recorded before the stop has been handed to the sink. */
   stop(): Promise<void>;
 }
 
-/** How long a stream may take to deliver its first sound before it counts as unavailable. */
 const FIRST_AUDIO_MS = 3_000;
 
 const which = (command: string): boolean => {
@@ -41,7 +27,6 @@ const which = (command: string): boolean => {
   return result.status === 0;
 };
 
-/** Turns a byte stream of s16le into timed 16 kHz samples. */
 class PcmClock {
   private carry: Buffer | null = null;
   private baseMs = 0;
@@ -202,17 +187,9 @@ export class LinuxMeetingRecorder implements MeetingRecorder {
 
 type SegmentEntry = { stream?: string; file?: string; startedAtMs?: number; endedAtMs?: number };
 
-/**
- * The helper keeps each stream wall-clock aligned by writing silence for time that brought no audio,
- * measured from the stream's start. Time from before a segment opened (computer sound that went quiet
- * across a segment's end, or a pause) lands at the start of the next segment, around its first sound,
- * so that segment holds more audio than it spans and everything in it would be heard late. That
- * borrowed silence is dropped, so the segment's audio starts when the segment did.
- */
 const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs: number | undefined): Int16Array => {
   if (typeof endedAtMs !== "number" || endedAtMs <= startedAtMs) return pcm;
   let excess = pcm.length - Math.ceil(((endedAtMs - startedAtMs) * RATE) / 1000);
-  // Packets arrive a little early or late; only a real surplus is silence from before.
   if (excess < RATE / 4) return pcm;
   const out = new Int16Array(pcm.length);
   let kept = 0;
@@ -226,7 +203,6 @@ const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs:
   return out.subarray(0, kept);
 };
 
-/** macOS and Windows: the native helper records; its closed segments are read and removed. */
 export class HelperMeetingRecorder implements MeetingRecorder {
   private controller: MeetingCaptureController;
   private dir: string | null = null;
@@ -266,8 +242,6 @@ export class HelperMeetingRecorder implements MeetingRecorder {
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
     await this.controller.stop().catch(() => null);
-    // The helper runs only while recording: once it has stopped (or didn't confirm the stop, so it
-    // can't go on recording) it quits, and the next recording starts it again.
     await this.controller.shutdown().catch(() => undefined);
     this.drain();
     await this.reading;

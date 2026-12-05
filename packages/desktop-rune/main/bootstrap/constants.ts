@@ -29,7 +29,5 @@ export const HARD_RESET_MUTABLE_HOME_PATHS = [
   "stella-runs.sqlite-shm",
   "stella-runs.sqlite-wal",
   "agent",
-  // This computer's own owner store (signed-out Views, their data, board and Drive): the Rune host
-  // closes and reopens it around the reset (hard-reset-participants.ts).
   "local-owner",
 ] as const;

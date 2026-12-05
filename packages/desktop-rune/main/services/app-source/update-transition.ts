@@ -1,6 +1,3 @@
-// What an update's relaunch leaves for the next start: the held picture (UpdateTransition,
-// host/services/update-transition.ts, writes it) and how the window was showing.
-
 import { savedAgeMs } from "@stella/contracts/server-clock";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -12,8 +9,6 @@ export { UpdateTransition, type CoveredWindow, type RelaunchHold, type UpdateHol
 const HOLD_MAX_AGE_MS = 60_000;
 const HOLD_RECORD = "update-hold.json";
 const RELAUNCH_WINDOW_RECORD = "update-relaunch-window.json";
-// The same for the engine, which opens the main window by itself when the host is slow
-// (engine/src/windows.rs `quiet_relaunch`): in the app folder, which it knows without the host.
 const QUIET_RELAUNCH_RECORD = path.resolve(import.meta.dir, "../../..", ".cache", "update-relaunch-quiet.json");
 
 export type PendingHold = { backgroundColor: string; image: string };
@@ -33,9 +28,6 @@ export type RelaunchWindow = "focused" | "behind" | "minimized" | "hidden";
 const RELAUNCH_WINDOWS: RelaunchWindow[] = ["focused", "behind", "minimized", "hidden"];
 
 export const noteRelaunchWindow = (holdDir: string, win: BrowserWindow | null, focused: boolean) => {
-  // Minimized first: a minimized window is not visible either (isVisible() is shown and not
-  // minimized, host/platform/browser-window.ts), and recorded as hidden it came back with no window
-  // and no taskbar button after an update applied while it was minimized.
   const shown: RelaunchWindow =
     !win || win.isDestroyed()
       ? "hidden"

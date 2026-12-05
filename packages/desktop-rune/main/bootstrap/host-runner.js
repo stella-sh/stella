@@ -296,11 +296,6 @@ const clearHostRunnerSubscriptions = (context) => {
     state.upkeepChoiceUnsubscribe?.();
     state.upkeepChoiceUnsubscribe = null;
 };
-/**
- * Whether this computer keeps chats in the cloud (Settings: chat storage), from the window's saved state. A fresh main
- * (after an in-place swap or a relaunch) must not start the runtime with cloud sync on for someone who chose local:
- * the window only sends the setting when it changes.
- */
 const savedCloudSyncEnabled = (stellaDataDirPath) => {
     if (!stellaDataDirPath)
         return true;
@@ -318,8 +313,6 @@ const connectHostRunner = async (context) => {
     if (!runner) {
         throw new Error("Host runner did not initialize.");
     }
-    // The sign-in this main has stored, before anything is sent: after an in-place swap or a relaunch the window may not
-    // ask (configurePiRuntime) for minutes, and the runtime must not hear "no account" meanwhile.
     services.authService.adoptStoredSession();
     getMainLogger()?.process("startup.host-runner.account", {
         connected: services.authService.getHostHasConnectedAccount(),

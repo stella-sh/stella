@@ -50,7 +50,6 @@ export class MacHelperMicrophoneCapture {
     return this.isAllowed() && this.ensureChild() !== null;
   }
 
-  /** The helper opens CoreAudio on its `start` in ~35 ms: nothing to open ahead. */
   warm(): void {}
 
   open(id: string, unclaimedMs: number): boolean {

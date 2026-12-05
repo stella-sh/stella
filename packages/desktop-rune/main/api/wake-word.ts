@@ -9,7 +9,6 @@ import { preferencesWakeWordActionChanged, preferencesWakeWordChanged } from "./
 
 export const createWakeWordApi = (options: {
   getStellaDataDir: () => string | null;
-  /** Turns the running wake word listener on or off, if it has started. */
   setListening: (enabled: boolean) => void;
   onActionChanged: (action: WakeWordAction) => void;
 }) => ({

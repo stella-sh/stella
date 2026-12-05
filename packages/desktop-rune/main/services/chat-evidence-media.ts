@@ -171,8 +171,6 @@ const bunImageCoverToDataUrl = async (
       const thumbnail = await pipeline.jpeg({ quality: 78 }).dataurl();
       return thumbnail ? { thumbnail, dimensions } : null;
     }
-    // Extreme aspect ratio (e.g. 800x16000 tall screenshot or wide panorama):
-    // ALWAYS preserve exact source aspect ratio (never clamp a single axis independently), then center-crop to boxWidth x boxHeight.
     const targetPixels = scaledWidth * scaledHeight;
     if (targetPixels <= EXTREME_ASPECT_MAX_PIXELS) {
       const shrunkPng = await (scale < 1
@@ -193,7 +191,6 @@ const bunImageCoverToDataUrl = async (
       if (jpeg.byteLength === 0) return null;
       return { thumbnail: `data:image/jpeg;base64,${jpeg.toString("base64")}`, dimensions };
     }
-    // Pathological strip exceeding EXTREME_ASPECT_MAX_PIXELS even at coverScale: fall back to proportional Photon cover-crop.
     const bytes = typeof source === "string" ? await fs.readFile(source) : source;
     const thumbnail = coverCropToDataUrl(nativeImage.createFromBuffer(bytes), boxWidth, boxHeight);
     return thumbnail ? { thumbnail, dimensions } : null;
@@ -454,10 +451,6 @@ const readPdfSlice = async (
   return buf.subarray(0, bytesRead).toString("latin1");
 };
 
-/**
- * Authoritative O(1) PDF page count from the active trailer -> xref (including /Prev incremental revisions) -> /Root -> /Pages -> /Count.
- * Returns null when the PDF uses compressed cross-reference/object streams (/XRef or /ObjStm) so callers fall through to pdfinfo.
- */
 const readPdfPageCountFromXref = async (filePath: string): Promise<number | null> => {
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
@@ -551,7 +544,6 @@ const countPdfPagesFullStreaming = async (filePath: string): Promise<number | nu
   try {
     handle = await fs.open(filePath, "r");
     const stat = await handle.stat();
-    // Never truncate a larger PDF and return an undercount: omit pageCount if >64 MiB and xref/pdfinfo were unavailable.
     if (!stat.isFile() || stat.size > PDF_SCAN_MAX_BYTES) return null;
     const buffer = Buffer.allocUnsafe(PDF_SCAN_CHUNK_BYTES);
     const overlapSize = 32;
@@ -595,10 +587,8 @@ export const probePageCount = async (filePath: string): Promise<number | null> =
     if (Number.isFinite(pages) && pages > 0) return Math.round(pages);
   }
   if (path.extname(filePath).toLowerCase() !== ".pdf") return null;
-  // 1. O(1) authoritative PDF trailer/xref /Root -> /Pages -> /Count (works on any file size, including >64 MiB & incremental updates).
   const xrefCount = await readPdfPageCountFromXref(filePath);
   if (xrefCount !== null) return xrefCount;
-  // 2. Authoritative poppler pdfinfo for compressed /XRef or /ObjStm PDFs.
   const pdfinfo = await resolvePdfinfo();
   if (pdfinfo) {
     const result = await run(pdfinfo, [filePath], PROBE_TIMEOUT_MS);
@@ -607,7 +597,6 @@ export const probePageCount = async (filePath: string): Promise<number | null> =
       if (Number.isFinite(pages) && pages > 0) return Math.round(pages);
     }
   }
-  // 3. Full-file uncompressed fallback (never truncates; omits count if non-authoritative).
   return await countPdfPagesFullStreaming(filePath);
 };
 
@@ -663,7 +652,6 @@ const peaksFromPcm = (
   return normalizePeaks(buckets);
 };
 
-/** Direct streaming RMS peak extractor for uncompressed PCM/float WAV files (avoids spawning ffmpeg or a BrowserWindow). */
 const extractWavPeaksDirect = async (
   filePath: string,
 ): Promise<{ peaks: number[]; durationMs: number | null } | null> => {
@@ -759,7 +747,6 @@ const extractWavPeaksDirect = async (
         frameIndex += 1;
         if (bucket >= bucketCount) break;
         const frameOff = f * frameSize;
-        // Read channel 0 (matches WebAudio buffer.getChannelData(0)) or mono sample directly
         let sample: number;
         if (audioFormat === 1 && bitsPerSample === 16) {
           sample = readBuf.readInt16LE(frameOff) / 32768;
@@ -796,7 +783,6 @@ const extractWavPeaksDirect = async (
   }
 };
 
-/** Stream mono 8kHz s16le PCM directly from ffmpeg stdout (no temp files, bounded memory). */
 const extractFfmpegPeaksStreaming = (
   ffmpeg: string,
   filePath: string,
@@ -837,7 +823,6 @@ const extractFfmpegPeaksStreaming = (
     const chunks: Buffer[] = [];
     let bufferedBytes = 0;
     let totalSamples = 0;
-    // Fallback streaming ring of fixed block energies when audio exceeds MAX_FFMPEG_PCM_BUFFER_BYTES (~4 min)
     let streamingMode = false;
     let blockSamples = 64;
     let blocks: number[] = [];
@@ -938,13 +923,11 @@ const extractFfmpegPeaksStreaming = (
 export const extractAudioPeaks = async (
   filePath: string,
 ): Promise<{ peaks: number[]; durationMs: number | null } | null> => {
-  // Fast direct WAV parser (0 process spawns, 0 hidden browser windows, O(1) memory).
   if (path.extname(filePath).toLowerCase() === ".wav") {
     const direct = await extractWavPeaksDirect(filePath);
     if (direct) return direct;
   }
 
-  // Prefer streaming ffmpeg directly to stdout (avoids spawning a hidden BrowserWindow or writing temp WAVs).
   const ffmpeg = await resolveFfmpeg();
   if (ffmpeg) {
     const streamed = await extractFfmpegPeaksStreaming(ffmpeg, filePath);
@@ -1060,7 +1043,6 @@ export const readTablePreview = async (
       .map((line) => splitCsvLine(line, separator));
     const totalColumns = header.length;
 
-    // Reuse the already-read initial buffer and open handle instead of reopening & rereading from byte 0.
     let newlines = countNewlinesIn(buffer, bytesRead);
     let lastByte = buffer[bytesRead - 1] ?? 0;
     let totalRead = bytesRead;

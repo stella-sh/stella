@@ -58,7 +58,6 @@ export class RendererHealthMonitor {
   private inProcess = false;
   private timer: NodeJS.Timeout | null = null;
   private disposeRegistered = false;
-  // Bounded ring buffer of recent samples (no O(N) Array.shift).
   private samples: Array<Sample | undefined> = [];
   private sampleHead = 0;
   private sampleCount = 0;
@@ -104,10 +103,6 @@ export class RendererHealthMonitor {
       osPid = contents.getOSProcessId();
     } catch {}
     this.pid = osPid;
-    // Desktop Rune runs the app UI in-process in the Bun host (no separate Chromium renderer or GPU
-    // process). Polling every 2s with getAppMetrics() + eval("0") would wake the idle host
-    // continuously without providing cross-process stall detection; keep polling opt-in via
-    // STELLA_RUNE_HEALTH_POLL=1 while still serving accurate on-demand snapshots.
     this.inProcess =
       osPid === process.pid || (osPid === 0 && typeof process.versions.electron !== "string");
     if (!this.inProcess || healthPollEnabled()) {

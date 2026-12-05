@@ -1,10 +1,6 @@
-// Audio plumbing for meeting notes: everything the recorder hands on is 16 kHz mono signed 16-bit
-// PCM, the format every transcriber Stella has takes (Phonon, Apple's speech, Stella's own).
-
 export const RATE = 16_000;
 export const BYTES_PER_SECOND = RATE * 2;
 
-/** A WAV file of 16 kHz mono 16-bit PCM. */
 export const encodeWav = (pcm: Int16Array): Uint8Array => {
   const dataBytes = pcm.byteLength;
   const out = new Uint8Array(44 + dataBytes);
@@ -31,10 +27,6 @@ export const encodeWav = (pcm: Int16Array): Uint8Array => {
 
 export type WavPcm = { rate: number; channels: number; samples: Int16Array };
 
-/**
- * The PCM of a 16-bit WAV file (what the macOS and Windows meeting recorders write). A file still
- * being written has a zero or short data size: everything after the header counts.
- */
 export const decodeWav = (file: Uint8Array): WavPcm | null => {
   if (file.byteLength < 12) return null;
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
@@ -61,7 +53,6 @@ export const decodeWav = (file: Uint8Array): WavPcm | null => {
   return null;
 };
 
-/** Mixes interleaved PCM down to mono and resamples it to 16 kHz (linear, after a box low-pass when shrinking). */
 export const toMono16k = ({ rate, channels, samples }: WavPcm): Int16Array => {
   const frames = Math.floor(samples.length / channels);
   const mono = new Float32Array(frames);
@@ -72,7 +63,6 @@ export const toMono16k = ({ rate, channels, samples }: WavPcm): Int16Array => {
   }
   if (rate === RATE) return Int16Array.from(mono, (v) => clamp16(v));
   const ratio = rate / RATE;
-  // Averaging over each output step's span keeps what is above 8 kHz from folding back in.
   const span = Math.max(1, Math.floor(ratio));
   const outFrames = Math.floor(frames / ratio);
   const out = new Int16Array(outFrames);
@@ -98,7 +88,6 @@ export const toMono16k = ({ rate, channels, samples }: WavPcm): Int16Array => {
 
 const clamp16 = (value: number): number => Math.max(-32768, Math.min(32767, Math.round(value)));
 
-/** Root mean square of a stretch of samples, in 16-bit units. */
 export const rms = (pcm: Int16Array, start = 0, end = pcm.length): number => {
   if (end <= start) return 0;
   let sum = 0;

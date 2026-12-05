@@ -38,7 +38,6 @@ export type PreparedUpdate = {
   to: string | null;
   gate: GateResult | null;
   bundles: boolean;
-  /** The version's boot bundles, built by its check for the checkout to take over (update-gate.ts `adoptBootBundles`). */
   bootBundles?: string;
   depsPureJs?: boolean;
   depsReason?: string;
@@ -54,7 +53,6 @@ type Log = (event: string, data: Record<string, unknown>) => void;
 const RECORD = "record.json";
 const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
-/** Failures in a row after which a version is shown anyway (Update classifies it afresh); nothing takes it by itself. */
 const SHOW_AFTER_FAILURES = 3;
 
 
@@ -93,7 +91,6 @@ async function runBoundedChild(
   }
 }
 
-/** What the staged engine's prewarm needs on this platform, or null where it has none. */
 function enginePrewarmTarget(): {
   key: string;
   member: string;
@@ -114,10 +111,7 @@ function enginePrewarmTarget(): {
     return {
       key: process.arch === "arm64" ? "linux-arm64" : "linux-x64",
       member: "stella-engine",
-      // Older engines took the flag on Windows only: on Linux they would start a whole Stella.
       supports: (engineMain) => /const ENGINE_FEATURES: &str = "[^"]*\bwarm-gpu-cache\b/.test(engineMain),
-      // The pinned binary may predate the source: only one built with the Linux flag check holds
-      // its text (older Linux builds compiled none of it).
       binarySupports: (bin) => fileContains(bin, Buffer.from("--warm-gpu-cache")),
       // NVIDIA's shader cache is per executable; Mesa's is not, so there the warm run gains nothing.
       warms: () => existsSync("/proc/driver/nvidia/version"),
@@ -126,7 +120,6 @@ function enginePrewarmTarget(): {
   return null;
 }
 
-/** Whether `file`'s bytes contain `needle`, read in chunks. */
 async function fileContains(file: string, needle: Buffer): Promise<boolean> {
   const handle = await fs.open(file, "r").catch(() => null);
   if (!handle) return false;
@@ -145,7 +138,6 @@ async function fileContains(file: string, needle: Buffer): Promise<boolean> {
   }
 }
 
-/** Unpacks `member` of a zip: Windows' tar.exe, or as the Linux launcher does (`extract_zip`): unzip, bsdtar, then Python's zipfile. */
 async function extractZip(archive: string, dir: string, member: string, signal: AbortSignal): Promise<boolean> {
   // Windows' own tar.exe (bsdtar, which reads zips), as the launcher runs it: the first tar.exe on PATH
   // can be Git's GNU tar, which can't.
@@ -165,16 +157,6 @@ async function extractZip(archive: string, dir: string, member: string, signal: 
   return false;
 }
 
-/**
- * Background update pre-warming on Windows and Linux (non-blocking, fired after an upstream release
- * is marked prepared): when a trusted upstream release pins a new `stella-engine` that supports
- * `--warm-gpu-cache` here, download + sha256-verify + extract it into
- * `<launcherRoot>/runtimes/stella-engine-<v>` (where the launcher runs it from, and takes it as
- * installed) while the old window stays open, then run `stella-engine --warm-gpu-cache` at low
- * priority so Windows Defender and D3D12's per-exe shader cache DB, or NVIDIA's per-executable
- * cache on Linux, are done before switching: the first launch after the update draws its first
- * frame as fast as later ones.
- */
 async function prewarmStagedEngine(
   cwd: string,
   commit: string,
@@ -194,7 +176,6 @@ async function prewarmStagedEngine(
       git(cwd, ["show", `${commit}:packages/desktop/launcher.json`], { signal }),
       git(cwd, ["show", `${commit}:packages/desktop-rune/engine/src/main.rs`], { signal }).catch(() => ""),
     ]);
-    // Only prewarm engines whose source implements headless --warm-gpu-cache on this platform.
     if (!target.supports(engineMain)) return;
     const manifest = JSON.parse(manifestText) as {
       stellaEngine?: {
@@ -272,7 +253,6 @@ async function prewarmStagedEngine(
   }
 }
 
-/** The launchers' key for Bun's archive on this computer (launcher/windows bunPlatformKey, launcher/linux platform_key, macOS Pins.platformKey); null when it can't be told. */
 function bunAssetKey(): string | null {
   const arch = process.arch;
   if (process.platform === "darwin") return arch === "arm64" ? "darwin-arm64" : arch === "x64" ? "darwin-x64" : null;
@@ -285,7 +265,6 @@ function bunAssetKey(): string | null {
   return avx2 === null ? null : avx2 ? `${os}-x64` : `${os}-x64-baseline`;
 }
 
-/** Whether the CPU has AVX2 as the launchers ask (IsProcessorFeaturePresent, __builtin_cpu_supports); null when unknown. */
 function cpuHasAvx2(): boolean | null {
   try {
     if (process.platform === "linux") {
@@ -306,14 +285,6 @@ function cpuHasAvx2(): boolean | null {
 
 const BUN_ORIGINS = ["https://dl.stella.sh/", "https://releases.stella.sh/", "https://github.com/oven-sh/bun/releases/download/"];
 
-/**
- * The Bun the version \`commit\` will run on (its packages/desktop/launcher.json pin), to build its boot
- * bundles with: this Bun when it pins the same version; else, under a launcher, its
- * \`<launcher root>/runtimes/bun-<version>\`, fetched now (sha256-checked, the archive the launcher would
- * fetch at the relaunch, and where it takes it as installed) for an upstream version that doesn't have
- * it yet (`ref` null: only one already there). Null when there's none to build with: the version's first
- * start builds them as before.
- */
 export async function nextVersionBun(
   cwd: string,
   commit: string,
@@ -367,7 +338,6 @@ export async function nextVersionBun(
     const st = await fs.lstat(extracted).catch(() => null);
     if (!st?.isFile() || st.isSymbolicLink()) return skip(`the archive has no ${member}`, version);
     if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
-    // It must run here and be the version pinned, as the launcher checks a Bun it reuses.
     const probe = Bun.spawn([extracted, "--version"], { stdout: "pipe", stderr: "ignore", windowsHide: true });
     const said = (await new Response(probe.stdout).text()).trim();
     if ((await probe.exited) !== 0 || said !== version) return skip(`the archive's bun says ${said || "nothing"}`, version);
@@ -389,17 +359,12 @@ const dirName = (head: string, tip: string) => `${head.slice(0, 20)}-${tip.slice
 
 type Step = "merge" | "check" | "download";
 
-/** Each step's share of the bar and its usual length on an ordinary computer. */
 const STEPS: Record<Step, { weight: number; expectMs: number; shows: AppSourcePreparing["step"] }> = {
   merge: { weight: 3, expectMs: 90_000, shows: "prepare" },
   check: { weight: 2, expectMs: 45_000, shows: "prepare" },
   download: { weight: 3, expectMs: 90_000, shows: "download" },
 };
 
-/**
- * The steps one preparation will take, as the bar shows them. A step that turns out to be needed
- * after all joins the plan; the bar never moves back.
- */
 class StepPlan {
   private steps: Step[] = [];
   private shown: AppSourcePreparing | null = null;
@@ -450,7 +415,6 @@ export class UpdatePreparer {
   private wanted: PrepareJob[] = [];
   private running: { key: string; abort: AbortController; level: ResolveLevel } | null = null;
   private paused = 0;
-  /** Preparations that failed for a reason other than being stopped: tried again with backoff, never cached as done. */
   private failed = new Map<string, { failures: number; at: number }>();
   private retryTimer: NodeJS.Timeout | null = null;
 
@@ -549,7 +513,6 @@ export class UpdatePreparer {
     this.next();
   }
 
-  /** How far getting `tip` ready on `head` is, while it runs. */
   progressFor(head: string, tip: string): AppSourcePreparing | null {
     const key = prepareKey(head, tip);
     return this.running?.key === key && this.progress?.key === key ? this.progress.preparing : null;
@@ -656,7 +619,6 @@ export class UpdatePreparer {
       let resolvedBy: "rerere" | "model" | undefined;
       if (plan.kind === "conflict") {
         if (level === "none") return record({ plan, resolve: level });
-        // What the merge will bring is what the new version changed since the two met.
         const coming = (await git(cwd, ["diff", "--name-only", `${job.head}...${job.tip}`], options))
           .split("\n")
           .filter(Boolean);
@@ -751,13 +713,10 @@ export class UpdatePreparer {
           }
         }
       } else {
-        // A version that relaunches Stella: its boot bundles, built on the Bun it will run on (fetched
-        // now when it pins another), so its first start opens from them instead of building the UI.
         const nextBun = cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
         const keepBootBundles: KeepBootBundles | undefined = nextBun
           ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === process.execPath ? {} : { bun: nextBun }) }
           : undefined;
-        // Without new packages the check builds them; with new packages they are built below, against those.
         if (checked) {
           steps.enter("check");
           gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles });
@@ -772,15 +731,11 @@ export class UpdatePreparer {
         if (install && (gate?.ok ?? true)) {
           steps.enter("download");
           if (keepBootBundles) {
-            // The version built with its new packages installed, as the apply will install them: a check
-            // of what will run, and its boot bundles (taken over once the apply has installed the same
-            // packages: a boot bundle's packages are stamped by bun.lock). The install fetches them too.
             const built = await buildOnScratch({ cwd, commit: to, scratch: this.scratch, installPackages: true, ...options, keepBootBundles });
             if (built.ok) {
               bundles = needsHostBuild;
               if (built.bootBundles) bootBundles = built.bootBundles;
             } else {
-              // Not a gate here: the apply checks the version as before.
               this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
             }
           } else {
@@ -809,7 +764,6 @@ export class UpdatePreparer {
         install,
         ms: done.ms,
       });
-      // Fire-and-forget background engine pre-warming (never blocks update readiness).
       if ((gate?.ok ?? true) && paths.includes("packages/desktop/launcher.json")) {
         void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
       }

@@ -1,7 +1,3 @@
-// Everything the desktop UI can call, by module. Each module (in this folder) declares its own
-// methods and events; `composeDesktopApi` merges them into the namespaces the UI sees on
-// `window.desktop` (host/services/desktop-api.ts binds them to each window).
-
 import { mergeModules, type MergedModules } from "./define.js";
 import type { createAgentApi } from "./agent.js";
 import type { createAnonymousCountsApi } from "./anonymous-counts.js";

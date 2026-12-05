@@ -20,7 +20,6 @@ export const registerBootstrapProcessCleanups = (context) => {
             const teardown = keep ? runner.stop({ relaunching: true }).catch((error) => {
                 console.warn("[cleanup] Runtime detach failed:", error);
             }) : (async () => {
-                // A relaunch (an update) starts a new runtime in moments: the backend keeps this computer as updating.
                 await runner.stop({ shutdownRuntime: true, quit: true, exitTimeoutMs: RUNTIME_SHELLS_SHUTDOWN_TIMEOUT_MS + RUNTIME_EXIT_TIMEOUT_MS, ...(isRelaunching() ? { comingBack: true } : {}) });
             })().catch((error) => {
                 console.warn("[cleanup] Runtime shutdown failed:", error);
@@ -34,7 +33,6 @@ export const registerBootstrapProcessCleanups = (context) => {
         }
         return runtimeTeardown.promise;
     };
-    // Quitting or relaunching is not signing out: the runtime (kept across a relaunch) keeps its account.
     processRuntime.registerCleanup("before-quit", "auth-refresh-loop", () => {
         context.services.authService.stopForExit();
     });

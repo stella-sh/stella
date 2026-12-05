@@ -1,18 +1,3 @@
-// Shared, fast, resumable, content-verified model downloader for desktop models
-// (wake word `.stwk` and local dictation Phonon-2.5 `.sphn`).
-//
-// Key properties:
-// - Parallel HTTP Range requests (4 streams for files >= 8 MiB, 1 stream for smaller files)
-//   with per-segment resume via `<partial>.ranges.json`, and automatic single-stream fallback
-//   when a server ignores Range (HTTP 200).
-// - 2 MiB write coalescing per stream onto separate file descriptors (avoids libuv/Btrfs fd lock
-//   contention on Linux and Windows Defender micro-write stalls on Windows).
-// - Hardware-accelerated `Bun.CryptoHasher("sha256")` when running on Bun (2.5x faster than
-//   `node:crypto`), reading in 4 MiB async chunks so the event loop stays responsive.
-// - Identity-based `.verified` sidecar stamp so subsequent launches verify in <1 ms instead of
-//   re-reading and re-hashing tens or hundreds of megabytes.
-// - Cross-process download lock safe across host-generation handovers in the same process.
-
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { type BigIntStats, existsSync, promises as fs, statSync } from "node:fs";
@@ -39,7 +24,6 @@ export class DownloadLockedError extends ModelDownloadError {
   }
 }
 
-/** The launchers' install root (STELLA_LAUNCHER_DATA_DIR, as chrome-runtime.ts reads it): local, never roaming. */
 export const installRoot = (): string => {
   const launcher = process.env.STELLA_LAUNCHER_DATA_DIR?.trim() || process.env.STELLA_LAUNCHER_ROOT?.trim();
   if (launcher) return path.resolve(launcher.replace(/^~(?=$|[\\/])/, os.homedir()));
@@ -58,7 +42,6 @@ type BunGlobal = {
   CryptoHasher?: new (algorithm: "sha256") => Sha256Hasher;
 };
 
-/** Uses Bun's native SHA-256 (hardware SHA-NI, ~2.5x faster) when available, else node:crypto. */
 export const createSha256 = (): Sha256Hasher => {
   const BunCryptoHasher = (globalThis as { Bun?: BunGlobal }).Bun?.CryptoHasher;
   if (typeof BunCryptoHasher === "function") {
@@ -69,7 +52,6 @@ export const createSha256 = (): Sha256Hasher => {
 
 const HASH_CHUNK_BYTES = 4 * 1024 * 1024;
 
-/** Streams an open handle in 4 MiB async chunks into `hash` WITHOUT finalizing `hash`. */
 const updateHashFromHandle = async (
   fh: fs.FileHandle,
   hash: Sha256Hasher,
@@ -86,7 +68,6 @@ const updateHashFromHandle = async (
   }
 };
 
-/** Streams `filePath` in 4 MiB async chunks into `hash` WITHOUT finalizing `hash`. */
 export const updateHashFromFile = async (
   filePath: string,
   hash: Sha256Hasher,
@@ -100,7 +81,6 @@ export const updateHashFromFile = async (
   }
 };
 
-/** Computes the SHA-256 hex digest of `filePath` in 4 MiB async chunks without blocking the event loop. */
 export const hashFileAsync = async (filePath: string, signal?: AbortSignal): Promise<string> => {
   const hash = createSha256();
   await updateHashFromFile(filePath, hash, signal);
@@ -109,8 +89,6 @@ export const hashFileAsync = async (filePath: string, signal?: AbortSignal): Pro
 
 export const stampPath = (file: string): string => `${file}.verified`;
 
-/** Identity of one file's bytes on disk: volume, file id, size, modified and changed times.
- * Changing or replacing the file changes at least one of these. */
 export const identityOf = (stat: BigIntStats): string =>
   `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 
@@ -155,10 +133,6 @@ export const writeStamp = async (file: string, spec: ModelFileSpec, identity: st
   }
 };
 
-/** Checks that `file` has `spec`'s bytes and SHA-256: fast (<1 ms) when the `.verified` record matches
- * the unchanged file, otherwise hashes the exact open handle in 4 MiB async chunks and writes the
- * record on success. Retries once if the file at `file` is replaced mid-hash so a verdict is never
- * paired with a different file's identity. */
 export const verifyInstalledFile = async (
   file: string,
   spec: ModelFileSpec,
@@ -191,7 +165,6 @@ export const verifyInstalledFile = async (
       actual = hash.digest("hex");
       const afterHandle = identityOf(await fh.stat({ bigint: true }));
       if (afterHandle !== beforeId) {
-        // The file itself was modified while we read it: retry.
         continue;
       }
     } catch (error) {
@@ -202,7 +175,6 @@ export const verifyInstalledFile = async (
     }
     const currentPathId = await pathIdentity(file);
     if (currentPathId !== beforeId) {
-      // Another process replaced `file` while we hashed the old inode: retry on the new file.
       continue;
     }
     if (actual !== spec.sha256) {
@@ -228,8 +200,6 @@ export const renameWithRetry = async (from: string, to: string): Promise<void> =
   }
 };
 
-/** Download locks this process holds now, by token: shared by every host generation in it (a host swap
- * reloads this module), so a lock with this PID is still held iff its token is in this set. */
 const heldLockTokens = ((globalThis as Record<symbol, unknown>)[Symbol.for("stella.modelDownload.heldLocks")] ??=
   new Set<string>()) as Set<string>;
 
@@ -243,8 +213,6 @@ const pidAlive = (pid: number): boolean => {
   }
 };
 
-/** True when an existing lock file belongs to a dead process (or an earlier generation of this process
- * whose download ended), never to an active one. */
 const isStaleLock = async (lockFile: string): Promise<boolean> => {
   let content: string;
   try {
@@ -274,10 +242,8 @@ const isStaleLock = async (lockFile: string): Promise<boolean> => {
   return !pidAlive(pid);
 };
 
-/** True when `lockFile` is currently held by a live process (or an active host generation in this process). */
 export const isLockHeld = async (lockFile: string): Promise<boolean> => !(await isStaleLock(lockFile));
 
-/** Serializes stale-lock reclamation so two contenders can never remove each other's newly acquired lock. */
 const tryReclaimStaleLock = async (lockFile: string, staged: string): Promise<boolean> => {
   const reclaimFile = `${lockFile}.reclaim`;
   const reclaimStaged = `${reclaimFile}.${process.pid}.${randomUUID().slice(0, 8)}`;
@@ -304,7 +270,6 @@ const tryReclaimStaleLock = async (lockFile: string, staged: string): Promise<bo
       }
     }
     if (!hasReclaim) return false;
-    // Re-check under the reclaim lock before unlinking so we never unlink a live contender's lock.
     if (!(await isStaleLock(lockFile))) return false;
     await fs.rm(lockFile, { force: true }).catch(() => undefined);
     try {
@@ -323,9 +288,6 @@ const tryReclaimStaleLock = async (lockFile: string, staged: string): Promise<bo
   }
 };
 
-/** Holds a cross-process download lock while `fn` runs; throws `DownloadLockedError` if another active
- * Stella holds it. The lock file appears whole, with its owner, in one step (a hard link of a staged
- * file already written), and its token is registered before linking so it never looks stale to peers. */
 export const withDownloadLock = async <T>(
   lockFile: string,
   fn: () => Promise<T>,
@@ -336,7 +298,6 @@ export const withDownloadLock = async <T>(
   await fs.mkdir(path.dirname(lockFile), { recursive: true });
   const staged = `${lockFile}.${process.pid}.${randomUUID().slice(0, 8)}`;
   await fs.writeFile(staged, payload, "utf8");
-  // Register token BEFORE linking so a same-process peer never sees our newly linked lock as stale.
   heldLockTokens.add(token);
   let acquired = false;
   try {
@@ -442,9 +403,7 @@ export type DownloadVerifiedOptions = {
   spec: ModelFileSpec;
   signal: AbortSignal;
   stallMs?: number;
-  /** Number of parallel HTTP Range streams for files >= 8 MiB (default 4). */
   streams?: number;
-  /** Label used in error messages (e.g. "dictation model", "wake word model"). */
   label?: string;
   onProgress?: (receivedBytes: number) => void;
   onNote?: (event: string, data: Record<string, unknown>) => void;
@@ -463,13 +422,6 @@ const writeAllAt = async (
   }
 };
 
-/**
- * Downloads `url` into `<target>.partial`, verifies exact byte length and SHA-256, atomically
- * renames to `target`, and writes a `.verified` identity stamp.
- *
- * Uses 4-way parallel Range requests with per-segment resume and 2 MiB write coalescing for
- * files >= 8 MiB, automatically falling back to single-stream download if the server ignores Range.
- */
 export async function downloadVerifiedFile(options: DownloadVerifiedOptions): Promise<{
   path: string;
   streams: number;
@@ -489,7 +441,6 @@ export async function downloadVerifiedFile(options: DownloadVerifiedOptions): Pr
       return await downloadParallel({ url, target, partial, spec, signal, stallMs, streams: requestedStreams, label, onProgress, onNote });
     } catch (error) {
       if (!(error instanceof RangeUnsupportedError)) throw error;
-      // All sibling workers and checkpoint saves have already settled before RangeUnsupportedError is thrown.
       await fs.rm(rangeStatePath(partial), { force: true }).catch(() => undefined);
       await fs.rm(partial, { force: true }).catch(() => undefined);
     }
@@ -578,7 +529,6 @@ async function downloadParallel(ctx: {
     stallTimer = setTimeout(() => localAbort.abort(new ModelDownloadError("The download stalled.")), stallMs);
   };
 
-  // Serialize checkpoint writes so they never race or outlive worker teardown.
   let saveChain: Promise<void> = Promise.resolve();
   const queueSaveState = () => {
     saveChain = saveChain.then(() => saveRangeState(partial, spec, segments!));
@@ -593,7 +543,6 @@ async function downloadParallel(ctx: {
   try {
     armStall();
     const incomplete = segments.filter((s) => s.done < s.end - s.start + 1);
-    // Use Promise.allSettled so EVERY sibling worker closes its handle before we proceed, release locks, or throw.
     const results = await Promise.allSettled(
       incomplete.map(async (seg) => {
         try {
@@ -678,7 +627,6 @@ async function downloadParallel(ctx: {
       }),
     );
 
-    // Wait for any queued checkpoint writes to settle before inspecting errors or finalizing.
     await saveChain;
 
     if (stallTimer) clearTimeout(stallTimer);
@@ -689,13 +637,11 @@ async function downloadParallel(ctx: {
       throw firstError ?? rejected?.reason;
     }
 
-    // Verify full file SHA-256 asynchronously in 4 MiB chunks with Bun.CryptoHasher.
     const actualSha = await hashFileAsync(partial, signal);
     await finalizePartial(partial, target, spec, actualSha, label);
     return { path: target, streams: segments.length, resumedBytes };
   } catch (error) {
     await saveChain.catch(() => undefined);
-    // Save whatever segments already flushed so the next attempt resumes from there.
     if (existsSync(partial) && !(error instanceof RangeUnsupportedError)) {
       await saveRangeState(partial, spec, segments).catch(() => undefined);
     }

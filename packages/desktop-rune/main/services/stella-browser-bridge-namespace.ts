@@ -90,7 +90,6 @@ export const resolveBrowserBridgeNamespace = (options: {
     (mode === "isolated"
       ? path.join(defaultSocketDir(env), isolatedSocketDirName(dataDir))
       : defaultSocketDir(env));
-  // A draft run as its own copy never takes the person's browser extension from the Stella they use.
   const draftCopy = env.STELLA_DRAFT_COPY === "1";
   return Object.freeze({
     mode,

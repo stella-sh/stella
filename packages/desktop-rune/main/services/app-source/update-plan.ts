@@ -34,15 +34,12 @@ export const runtimeChange = (file: string) =>
 export const restartsRuntime = (paths: string[]) =>
   paths.some((file) => file === LAUNCHER_MANIFEST || runtimeChange(file));
 
-/** Files inside the immutable Kernel, Rust engine, or launcher manifest that truly require a real process restart. */
 export const touchesKernel = (paths: string[]) =>
   paths.some((file) => file === LAUNCHER_MANIFEST || isKernelSourcePath(file));
 
-/** Files in the reloadable Host+Main generation (`main/`, non-kernel `host/`, shared workspace packages). */
 export const touchesHostOrMain = (paths: string[]) =>
   paths.some((file) => isReloadableHostMainPath(file));
 
-/** Child-process build scripts reloaded automatically on the next builder spawn. */
 export const touchesChildBuildScripts = (paths: string[]) =>
   paths.some((file) => isChildBuildScriptPath(file));
 
@@ -52,7 +49,6 @@ const PUBLIC_PREFIX = "packages/desktop-rune/public/";
 export const touchesUi = (paths: string[]) =>
   paths.some((file) => file.startsWith(INTERFACE_PREFIX) || file.startsWith(PUBLIC_PREFIX));
 
-/** Synchronous lower-bound restart check (Kernel/Engine/Launcher). Pure-JS deps & reloadable host/main can hot-swap. */
 export const relaunches = (paths: string[]) => touchesKernel(paths);
 
 export const interfaceOnly = (paths: string[]) =>
@@ -91,7 +87,6 @@ const FULL_SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const CHANGE_SET_CACHE_LIMIT = 64;
 const changeSetCache = new Map<string, ChangeSetClassification>();
 
-/** Detects an added `@stella-requires-restart` marker in the diff between `from` and `to`. */
 async function hasRequiresRestartMarker(
   cwd: string,
   from: string,
@@ -138,16 +133,6 @@ async function hasRequiresRestartMarker(
   return { ok: true, found: false };
 }
 
-/**
- * Classifies a commit delta (`from..to`) into:
- *   - `"restart"`: hard OS/Kernel/Engine wall, native/pinned dep change, or `@stella-requires-restart` marker
- *   - `"host-swap"`: reloadable `host/`/`main/` code and/or Stage-1 pure-JS dependency changes
- *   - `"ui-or-runtime"`: UI-only, runtime-only, or child build script changes
- *
- * Caching is strictly opt-in via `{ canonical: true }`, reserved for callers passing the canonical
- * two-tree `git diff --name-only -z --no-renames from to` path list so preview/three-dot or
- * rename-aware diffs can never poison authoritative apply decisions.
- */
 export async function classifyChangeSet(
   cwd: string,
   from: string,
@@ -165,7 +150,6 @@ export async function classifyChangeSet(
 
   const remember = (result: ChangeSetClassification): ChangeSetClassification => {
     if (!cacheKey) return result;
-    // Never cache error-derived/transient results or removed-package results that inspected live disk.
     if (result.mode === "restart" && result.transient) return result;
     if (result.mode === "host-swap" && result.depRemovedCount > 0) return result;
     if (result.mode === "restart" && result.reason.startsWith("Removed package ")) return result;
@@ -183,7 +167,6 @@ export async function classifyChangeSet(
   if (touchesKernel(paths)) {
     return remember({ mode: "restart", reason: "kernel-or-engine-change", hasDeps, hasUi, hasHostMain, hasRuntime });
   }
-  // Hard-restart dep config files (patches/, bunfig.toml, .npmrc, postinstall) fail closed synchronously.
   if (hasDeps) {
     for (const file of paths) {
       if (isHardRestartDepConfigPath(file)) {

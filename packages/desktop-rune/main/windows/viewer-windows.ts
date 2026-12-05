@@ -56,11 +56,6 @@ const reachable = (bounds: Rectangle): Rectangle => {
   };
 };
 
-/**
- * Viewers pulled out of Stella. Each is a blank same-origin popup of the full
- * window, so it runs in that window's renderer: no second copy of the app, no
- * preload and no IPC of its own. Only a popup holding a fresh ticket opens.
- */
 export class ViewerWindowController {
   private readonly tickets = new Map<number, Ticket>();
   private readonly windows = new Map<string, ViewerWindow>();
@@ -96,7 +91,6 @@ export class ViewerWindowController {
     }
   }
 
-  /** The full window asks to open a viewer: it gets a ticket naming the popup it may open. */
   prepare(caller: Caller, request: { background: string }): ViewerWindowTicket | null {
     const full = this.options.getFullWindow();
     if (!full || full.isDestroyed() || full.webContents !== caller.sender) {
@@ -187,7 +181,6 @@ export class ViewerWindowController {
       event.preventDefault();
       this.options.openExternalUrl(url);
     });
-    // A page in the viewer must not be able to refuse its window's close.
     webContents.on("will-prevent-unload", (event) => event.preventDefault());
     window.on("closed", () => {
       this.windows.delete(name);

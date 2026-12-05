@@ -121,8 +121,6 @@ export const createBootstrapServices = (options) => {
             browserSignInResult.broadcast(options.getAllWindows(), result);
         },
     });
-    // The main window's last frame is kept only while this install's account record is as it was
-    // (engine last_frame.rs); its paths are known once the app is ready.
     void app.whenReady().then(() => authService.keepLastFrame());
     selfHostService = new SelfHostService({
         getBackendUrl: () => authService.getBackendUrl(),
@@ -140,7 +138,6 @@ export const createBootstrapServices = (options) => {
             selfHostPairLink.broadcast(options.getAllWindows(), { link });
         },
     });
-    // Where optional telemetry needs a yes first, it waits for one (before anything below can record).
     noteTelemetryOptIn(config.stellaDataDirPath);
     const telemetry = initMainProcessTelemetry({
         stellaDataDirPath: config.stellaDataDirPath,
@@ -165,13 +162,9 @@ export const createBootstrapServices = (options) => {
     anonymousCounts.start();
     authService.onAccountChange(() => {
         void anonymousCounts.accountChanged();
-        // Signed out: what waits to be sent is dropped now, not kept for a later sign-in.
         void telemetry.flush();
     });
-    // Capture new-install eligibility before UI interaction can complete onboarding.
     const isNewInstallAtBoot = !getOnboardingCompleted(config.stellaDataDirPath);
-    // The stella.sh guide a new install was downloaded from, read once at its
-    // first run (before setup finishes) for the welcome and the counts.
     const installSource = new InstallSource({
         stellaDataDirPath: config.stellaDataDirPath,
         isNewInstall: () => isNewInstallAtBoot,

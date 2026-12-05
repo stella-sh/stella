@@ -16,7 +16,6 @@ const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 5 * 60_000;
 
 export type ReleaseChannelOptions = {
-  /** `version` is main's tip; `versions` each branch's (from the channel split on, else absent). */
   onPublished: (version: string | null, versions: { [branch: string]: string | null } | null) => void;
   log: (event: string, data?: Record<string, unknown>) => void;
 };

@@ -230,8 +230,6 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export class SelfHostService {
   private pendingLink: string | null = null;
-  // One proof per pairing code, kept across tries and across Connect clicks: the server gives the
-  // same session again only to the device that shows the proof it first claimed with.
   private readonly claimProofs = new Map<string, { proof: string; at: number }>();
 
   private claimProof(pairingId: string): string {
@@ -370,7 +368,6 @@ export class SelfHostService {
       rememberServer(server);
       this.writeServerFile(server);
     } catch (error) {
-      // Leave no half-saved server behind; the kept proof lets Connect fetch the same session again.
       if (newServer) {
         try {
           forgetServerData(discovery.serverId);

@@ -504,12 +504,6 @@ const readSkillsGeneration = async (
     : null;
 };
 
-/**
- * The generation of the skills folder: its own file identity plus a random marker kept inside
- * it. A folder that was moved, restored or recreated (for example by startup seeding after the
- * old one went missing) reads as a different generation, so earlier observations of skills in it
- * never authorize deleting their cloud copies.
- */
 const ensureSkillsGeneration = async (
   rootRealPath: string,
   skillsRoot: string,
@@ -570,8 +564,6 @@ export const scanLocalCloudHome = async (
     .readdir(skillsRoot, { withFileTypes: true })
     .catch(() => {
       listed = false;
-      // Stella always keeps a skills folder, so one that is gone or unreadable was lost, not
-      // emptied: the scan says so, which keeps the sync from deleting cloud skills.
       pushWarning(warnings, "skills", {
         code: "read_failed",
         message: "The skills folder could not be read.",

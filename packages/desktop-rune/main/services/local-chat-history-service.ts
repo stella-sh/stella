@@ -318,7 +318,6 @@ export class LocalChatHistoryService {
     );
   }
 
-  /** The launch prefetch's read: needs no active authority and changes none. */
   peekCloudConversationCache(
     payload: unknown,
   ): Promise<CloudConversationCacheSerializedSnapshot | null> {

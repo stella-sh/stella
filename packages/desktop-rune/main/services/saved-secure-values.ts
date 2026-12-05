@@ -128,7 +128,6 @@ const runCommand = async (
     child.stdin?.end(stdin);
   });
 
-/** "missing" only when the store confirms there is no such item; anything else it can't answer is "failed". */
 type PayloadRead = { kind: "ok"; payload: string } | { kind: "missing" } | { kind: "failed" };
 
 const KEYCHAIN_ITEM_NOT_FOUND = 44;
@@ -192,7 +191,6 @@ const macKeychain = {
         ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", keychainAccount(id, index), "-w", ...loginKeychain()],
         "",
       );
-      // Only a missing first chunk means there's no item; a missing later one leaves a damaged payload.
       if (result.code === KEYCHAIN_ITEM_NOT_FOUND && index === 0) return { kind: "missing" };
       if (result.code !== 0) return { kind: "failed" };
       payload += result.stdout.replace(/\r?\n$/, "");
@@ -300,11 +298,6 @@ export class SavedSecureValues {
     return path.join(dir, INDEX_FILE);
   }
 
-  /**
-   * The index as it is on disk. Only a missing file is an empty index: a file that can't be read, or
-   * that holds something other than a version 1 index, throws so no change is written over it. A
-   * damaged file counts as read once private-fs has kept its bytes beside it.
-   */
   private loadIndex(dir: string): IndexFile {
     let read: ReturnType<typeof readPrivateJsonFileSync>;
     try {
@@ -330,7 +323,6 @@ export class SavedSecureValues {
     throw new Error("Your saved values are in a format this version of Stella can't change, so it left them as they are.");
   }
 
-  /** For lookups only: an index that can't be read shows as empty and is never written back. */
   private readIndex(dir: string): IndexFile {
     try {
       return this.loadIndex(dir);
@@ -340,10 +332,6 @@ export class SavedSecureValues {
     }
   }
 
-  /**
-   * Every change to saved values, local or from sync, runs here one at a time against the index as
-   * it is now, so a slow keystore call in one never lets it publish an older copy over another.
-   */
   private async commit<T>(change: (dir: string) => Promise<T>, dir?: string): Promise<T | null> {
     const target = dir ?? (await this.ensureReady());
     if (!target) return null;
@@ -380,11 +368,6 @@ export class SavedSecureValues {
     return dir;
   }
 
-  /**
-   * Copies the old one-value-per-handle file into the index. The old file is deleted only once every
-   * value in it is in the index; one it can't open yet (a locked keystore) keeps the file for the next
-   * try, and values already copied (their handle is in the index) aren't copied twice.
-   */
   private async migrateLegacy(dir: string): Promise<boolean> {
     const legacyPath = path.join(dir, LEGACY_FILE);
     let legacy: Record<string, Record<string, unknown>> | null = null;
@@ -429,7 +412,6 @@ export class SavedSecureValues {
       return true;
     }
     if (Object.keys(left).length < Object.keys(legacy).length) {
-      // What was copied leaves the old file, so a value deleted later isn't copied back on the next try.
       writePrivateFileSync(legacyPath, JSON.stringify({ version: 1, secrets: left }));
     }
     return false;
@@ -835,7 +817,6 @@ export class SavedSecureValues {
     };
   }
 
-  /** Stores a record from sync unless this computer already holds the same or a newer revision of it. */
   async applySynced(payload: SavedValuePayload): Promise<void> {
     await this.commit((dir) => this.applySyncedNow(dir, payload));
   }
@@ -869,7 +850,6 @@ export class SavedSecureValues {
     this.writeIndex(dir, index);
   }
 
-  /** Removes a record sync was told to delete; with `deletedAt`, a copy saved here after that deletion stays. */
   async removeSynced(id: string, deletedAt?: number): Promise<void> {
     await this.commit(async (dir) => {
       const index = this.loadIndex(dir);

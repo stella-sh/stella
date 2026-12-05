@@ -212,8 +212,6 @@ export class InAppBrowserService {
 
   constructor(options: InAppBrowserServiceOptions) {
     this.options = options;
-    // Default to all-owner scope so BottomDock discovers background agent tabs immediately,
-    // even before the Browser panel is opened for the first time.
     this.tabs.scopedOwnerId = null;
     this.profilePath =
       options.profilePath ??
@@ -495,7 +493,6 @@ export class InAppBrowserService {
     const view =
       this.options.createView?.(browserSession) ??
       new WebContentsView({
-        // A page's alert/confirm is answered by the page itself (chromium-page.ts).
         webPreferences: { ...offscreen, session: browserSession },
       });
     if (this.customUserAgent) {

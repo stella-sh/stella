@@ -45,7 +45,6 @@ type DebuggerTargetProxyOptions = {
 
 export const isRendererUrl = (value: string) =>
   value.startsWith(`${RENDERER_ORIGIN}/`);
-/** What a Stella preview tab may show: Stella, or a draft's preview (Rune serves it at its own address). */
 export const isPreviewTabUrl = (value: string) =>
   isRendererUrl(value) || value.startsWith("stella-preview://");
 const DRAWABLE_HOST_BOUNDS: Rectangle = {

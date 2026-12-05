@@ -103,8 +103,6 @@ export const createCompanionApi = (options: CompanionApiOptions) => {
     }
   };
 
-  // The companion's own windows (its mark and panel) report to their controller; a call from
-  // any other window, or while there's no live companion, does nothing.
   const toController =
     <A extends unknown[]>(
       handle: (controller: CompanionWindowController, caller: Caller, ...args: A) => void,

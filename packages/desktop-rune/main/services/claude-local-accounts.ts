@@ -26,7 +26,6 @@ import type { EngineAccountAccess } from "./engine-account-access.js";
 
 const ACCOUNTS_DIR = "claude-accounts";
 const DEFAULT_CONFIG_ID = "default";
-/** The login Stella last used, for the launcher's Repair (launcher-repair.mjs). */
 const ACTIVE_FILE = "active.json";
 const LOGIN_TIMEOUT_MS = 15 * 60_000;
 const LOGIN_URL_TIMEOUT_MS = 30_000;
@@ -41,8 +40,6 @@ const SIGNED_OUT_RECHECK_MS = 60_000;
 
 const STRIPPED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
 
-/** A stand-in copy (contracts/stand-in.ts): its Claude Code is the scripted stand-in, always signed in, and no real
- * login store (Keychain, credentials file) or `claude auth` is ever consulted. */
 const standIn = () => isStandInActive(process.env);
 const STAND_IN_EMAIL = "stand-in@stella.invalid";
 
@@ -70,7 +67,6 @@ const readStoredLogin = async (dir: string | null): Promise<StoredClaudeLogin & 
   return { ...readStoredClaudeLogin(JSON.stringify(stored.document)), ...(plan ? { plan } : {}) };
 };
 
-/** The account Claude Code recorded beside the login: its email and, on Team and Enterprise, the seat's tier. */
 const storedAccount = (dir: string | null): { email?: string; seatTier?: string } => {
   try {
     const parsed = JSON.parse(
@@ -116,7 +112,6 @@ export type ClaudeCodeConfigForTurn = {
   email?: string;
   signedIn: boolean;
   unreachable?: "keychain";
-  /** The login's plan and seat tier, for what its plan includes (contracts/claude-plan.ts). */
   plan?: string;
   seatTier?: string;
 };
@@ -127,11 +122,6 @@ export type ClaudeLocalAccountsOptions = {
   loadDeviceId: () => Promise<string | null>;
   onChanged: () => void;
   onCliFound?: () => void;
-  /**
-   * Whether to check Claude Code's sign-in in the background (at launch, every while, on focus): `claude auth
-   * status` reaches Anthropic, so only while this computer's Claude Code may be used (it is the chosen engine, or
-   * this computer is signed in and its other devices can run on it). Otherwise it is checked when asked for.
-   */
   backgroundChecks?: () => boolean;
 };
 
@@ -177,7 +167,6 @@ export class ClaudeLocalAccounts {
   private readonly installAbort = new AbortController();
   private readonly rejected = new Map<string, number | null>();
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
-  /** The last check asked Claude Code itself (not only the login stored here): only such a check is reported. */
   private configsFull = false;
   private refreshingFull = false;
 
@@ -203,8 +192,6 @@ export class ClaudeLocalAccounts {
 
   async list(): Promise<ClaudeLocalAccountsState> {
     if (!this.configs || steadyNow() - this.lastRefreshAt >= FOCUS_REFRESH_MIN_INTERVAL_MS) {
-      // Shown on screen only: from the login stored on this computer, without asking Claude Code (which reaches
-      // Anthropic) unless this computer's Claude Code may be in use (see backgroundChecks).
       await this.refresh({ localOnly: !this.backgroundChecksAllowed() });
     }
     return this.state();
@@ -227,8 +214,6 @@ export class ClaudeLocalAccounts {
   async configForTurn(
     options: { recheck?: boolean; cached?: boolean } = {},
   ): Promise<ClaudeCodeConfigForTurn> {
-    // A cached read only offers Claude Code (pickers, placement): it asks Claude Code itself (which reaches
-    // Anthropic) only while Claude Code may be in use here. A turn always has a full check behind it.
     const passiveLocal = options.cached === true && !options.recheck && !this.backgroundChecksAllowed();
     if (!this.configs || options.recheck || (!options.cached && !this.configsFull)) {
       await this.refresh({ localOnly: passiveLocal }).catch(() => undefined);
@@ -253,8 +238,6 @@ export class ClaudeLocalAccounts {
     if (standIn()) return;
     const found = (this.configs ?? []).find((entry) => entry.dir === configDir);
     if (!found) return;
-    // A login Stella can read by path is handed to Claude Code as it is, so a
-    // refusal of it is Anthropic's, whatever the Keychain search list says.
     const unreachable =
       !(await readStoredLogin(configDir)).present &&
       (await claudeKeychainReach(configDir ?? defaultConfigDir())) === "unreachable";
@@ -659,7 +642,6 @@ export class ClaudeLocalAccounts {
     const base = { configId, isDefault: dir === null, dir, createdAt };
     if (standIn()) return { ...base, loggedIn: true, known: true, email: STAND_IN_EMAIL, plan: "max" };
     if (localOnly) {
-      // Only the login stored here: a live one shows as signed in; anything else stays unknown (never "ended").
       const stored = await readStoredLogin(dir);
       if (!stored.alive || (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())) {
         return { ...base, loggedIn: false, known: false };
@@ -772,7 +754,6 @@ export class ClaudeLocalAccounts {
   private refresh(options: { localOnly?: boolean } = {}): Promise<void> {
     const full = options.localOnly !== true;
     if (this.refreshing) {
-      // A full check asked for while only a local read runs: run after it, never satisfied by it.
       if (full && !this.refreshingFull) return this.refreshing.then(() => this.refresh(options));
       return this.refreshing;
     }
@@ -958,12 +939,6 @@ export class ClaudeLocalAccounts {
     this.options.onChanged();
   }
 
-  /**
-   * Records which login Stella's turns use, for the launcher's Repair: it
-   * runs while Stella can't start, so it can't ask Stella or reach the
-   * account settings. The chosen email is kept while the settings aren't
-   * loaded (offline, signed out of Stella).
-   */
   private rememberActive(state: ClaudeLocalAccountsState): void {
     if (!this.configs || this.configs.some((config) => !config.known)) return;
     const file = path.join(this.accountsDir, ACTIVE_FILE);
@@ -975,7 +950,6 @@ export class ClaudeLocalAccounts {
       ? state.chosenEmail
       : text(previous.chosenEmail);
     const active = this.configs.find((config) => config.configId === state.activeConfigId);
-    // Logins Anthropic refused, by the expiry they had then, so Repair passes over them too.
     const record = {
       configId: state.activeConfigId,
       ...(active?.email ? { email: active.email } : {}),
@@ -999,7 +973,6 @@ export class ClaudeLocalAccounts {
     }
     const settings = this.options.engineAccounts.settings();
     if (!this.options.engineAccounts.isSignedIn() || !settings) return;
-    // Only a check that asked Claude Code itself is reported; a local read first gets one.
     if (!this.configsFull) {
       void this.refresh().catch(() => undefined);
       return;

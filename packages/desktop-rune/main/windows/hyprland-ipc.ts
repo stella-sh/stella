@@ -33,15 +33,10 @@ const REQUEST_TIMEOUT_MS = 1_000;
 
 export const isNativeWayland = (): boolean => {
   if (process.platform !== "linux") return false;
-  // Stella's windows are native Wayland on Linux.
   if (process.env.STELLA_RUNE_BRIDGE_OUT_FD) return true;
   return Boolean(process.env.WAYLAND_DISPLAY);
 };
 
-/**
- * The process Hyprland reports for this app's windows: the engine that hosts this process (its
- * parent) and owns every window.
- */
 export const windowOwnerPid = (): number => process.ppid;
 
 const socketPath = (): string | null => {

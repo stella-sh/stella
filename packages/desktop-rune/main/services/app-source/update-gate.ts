@@ -11,15 +11,11 @@ type Log = (event: string, data: Record<string, unknown>) => void;
 
 const BUILD_TIMEOUT_MS = 5 * 60_000;
 const OUTPUT_LIMIT = 4_000;
-// The check builds the host bundle of the version being checked, with Bun, the way the host
-// builds itself at start (packages/desktop-rune/host/services/host-bundle.ts).
 const RUNE_HOST_BUILDER = path.join("packages", "desktop-rune", "host", "services", "host-bundle-build.ts");
 const RUNE_HOST_BUILD = path.join("packages", "desktop-rune", ".cache", "host", "current.json");
 
 type ScratchOptions = { background?: boolean; signal?: AbortSignal };
 
-// Strictly non-host trees (other apps, Rust engine, website, CI, docs) never read by host-bundle-build.ts.
-// Their `packages/*/package.json` manifests are still checked out so workspace discovery sees every package.
 const SCRATCH_SKIP_PREFIXES = [
   "packages/website/",
   "packages/stella-office/",
@@ -47,7 +43,6 @@ const keepInHostScratch = (file: string): boolean => {
   return true;
 };
 
-/** The commit's desktop-host build tree: optionally skips unrelated apps/assets to cut scratch disk & checkout time. */
 const writeTree = async (
   cwd: string,
   commit: string,
@@ -80,7 +75,6 @@ const writeTree = async (
   }
 };
 
-/** What `bun install` reads of a commit: root files, patches and every package.json. */
 const writeManifests = async (cwd: string, commit: string, scratch: string, signal?: AbortSignal) => {
   await removeScratchDir(scratch);
   await fs.mkdir(scratch, { recursive: true });
@@ -143,10 +137,6 @@ export const copyEnvFiles = async (cwd: string, scratch: string) => {
 
 let cachedHostInputs: { file: string; mtimeMs: number; size: number; inputs: Set<string> } | null = null;
 
-/**
- * The files the Rune host's last bundle read: source-stamps.ts keys them by their path in the repo
- * (absolute only outside it, and bun.lock for anything in node_modules).
- */
 const recordedHostInputs = async (cwd: string) => {
   const file = path.join(cwd, RUNE_HOST_BUILD);
   try {
@@ -212,12 +202,6 @@ export type ScratchBuild =
   | { ok: true; ms: number; bootBundles?: string }
   | { ok: false; ms: number; output: string };
 
-/**
- * Where a check that passed keeps the version's boot bundles for `adoptBootBundles`, and the
- * environment the next start runs with (their keys hold its VITE_ settings). `bun` is the Bun the
- * next start runs on (update-prepare.ts `nextVersionBun`) when it isn't this one: the bundles' keys
- * hold Bun's version, so ones built on this Bun would be built again at that start.
- */
 export type KeepBootBundles = { into: string; env: Record<string, string | undefined>; log: Log; bun?: string };
 
 const BOOT_BUNDLES = path.join("packages", "desktop-rune", "scripts", "build-boot-bundles.ts");
@@ -235,15 +219,6 @@ const moveDir = async (from: string, to: string) => {
   }
 };
 
-/**
- * Builds the UI boot bundle in a scratch tree whose host bundle the check just built, and keeps
- * both (with what they were built from) in `keep.into`. Not part of the check: a version whose
- * scratch tree can't build them (one from before `--record`, or a failed UI build) is only logged,
- * and its first start builds them as before. Building them here, in the background while the update
- * is prepared, is also what reads the packages the UI build needs for the first time: on Windows,
- * Defender scans the files an app bundle unpacked with tar.exe on that first read (12.7 s against
- * 2.7 s for the same build after it, on the test laptop).
- */
 const keepBootBundlesFrom = async (
   scratch: string,
   keep: KeepBootBundles,
@@ -253,7 +228,6 @@ const keepBootBundlesFrom = async (
   const startedAt = Date.now();
   const script = path.join(scratch, BOOT_BUNDLES);
   if (!(await isFile(script))) return undefined;
-  // On another Bun the host bundle the check just built (on this one) is built again too.
   const bun = keep.bun ?? process.execPath;
   try {
     const result = await run(bun, [script, ...(bun === process.execPath ? ["--ui-only"] : []), "--record"], {
@@ -276,8 +250,6 @@ const keepBootBundlesFrom = async (
     await fs.rm(keep.into, { recursive: true, force: true });
     await fs.mkdir(keep.into, { recursive: true });
     for (const name of ["host", "ui"]) await moveDir(path.join(scratch, BOOT_CACHE, name), path.join(keep.into, name));
-    // The subtrees this scratch tree left out: the only entries the checkout may have beyond what the
-    // build saw (scripts/adopt-boot-bundles.ts).
     await fs.writeFile(path.join(keep.into, "left-out.json"), JSON.stringify(filtered ? SCRATCH_SKIP_PREFIXES : []));
     keep.log("app-source.boot-bundles-built", { code: 0, ms: Date.now() - startedAt });
     return keep.into;
@@ -292,12 +264,6 @@ const keepBootBundlesFrom = async (
   }
 };
 
-/**
- * Has the checkout, now on the version `kept` was built for, take over the boot bundles kept by
- * the check (host/services/boot-bundle-adopt.ts, run from the version's own checkout). The relaunch
- * then opens from them instead of building the UI from source before its first frame. Whatever
- * isn't taken over is built at that start, as before.
- */
 export const adoptBootBundles = async (cwd: string, kept: string, log: Log): Promise<boolean> => {
   const startedAt = Date.now();
   const script = path.join(cwd, ADOPT_BOOT_BUNDLES);
@@ -316,7 +282,6 @@ export const adoptBootBundles = async (cwd: string, kept: string, log: Log): Pro
       ms: Date.now() - startedAt,
       host: outcome.host?.adopted ? true : (outcome.host?.why ?? "?"),
       ui: outcome.ui?.adopted ? true : (outcome.ui?.why ?? "?"),
-      // Where the time went, per bundle: checking (files read / taken from git), moving, recording.
       detail: (["host", "ui"] as const)
         .map((name) => {
           const d = outcome[name]?.detail;
@@ -346,11 +311,6 @@ export const buildOnScratch = async (args: {
   background?: boolean;
   signal?: AbortSignal;
   keepBootBundles?: KeepBootBundles;
-  /**
-   * The commit brings new packages: they are installed into the scratch tree (as the apply will
-   * install them into the checkout) instead of linking the checkout's. Its own workspace packages
-   * then link to its own sources, which a build run from the tree (the boot bundles') imports.
-   */
   installPackages?: boolean;
 }): Promise<ScratchBuild> => {
   const { cwd, commit, scratch } = args;
@@ -377,7 +337,6 @@ export const buildOnScratch = async (args: {
     let attempt;
     try {
       attempt = await runAttempt(true);
-      // If a valid self-edit imports from an excluded tree (e.g. desktop-rune/web), retry once on the full tree before rejecting.
       if (attempt.result.code !== 0 && attempt.skipped > 0 && !args.signal?.aborted) {
         attempt = await runAttempt(false);
       }
@@ -402,11 +361,6 @@ export type StagedDepResult =
   | { ok: true; pureJs: false; reason: string; ms: number }
   | { ok: false; output: string; ms: number };
 
-/**
- * Installs target manifests into a background scratch directory (`--frozen-lockfile --ignore-scripts`)
- * warming Bun's cache AND running Stage 2 filesystem inspection (native binaries / lifecycle scripts)
- * BEFORE the live checkout moves. Caller must call `result.cleanup()` when done if `pureJs === true`.
- */
 export const stageAndClassifyDependencies = async (args: {
   cwd: string;
   to: string;
@@ -544,7 +498,6 @@ const lockedPackages = (text: string) => {
   return found;
 };
 
-/** The packages of the manifests in `dir` installed there without their scripts, as staging and warming do. */
 const installPackagesIn = (dir: string, signal?: AbortSignal) =>
   run(process.env.STELLA_BUN_PATH?.trim() || "bun", ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary", "--filter", "!./"], {
     cwd: dir,
@@ -553,7 +506,6 @@ const installPackagesIn = (dir: string, signal?: AbortSignal) =>
     signal,
   });
 
-/** The commit's package manifests installed into `scratch`. */
 const installManifests = async (cwd: string, to: string, scratch: string, signal?: AbortSignal) => {
   await writeManifests(cwd, to, scratch, signal);
   return installPackagesIn(scratch, signal);
@@ -577,8 +529,6 @@ export const warmDependencies = async (args: {
     const before = lockedPackages(beforeRaw);
     const added = [...lockedPackages(afterRaw)].filter((spec) => !before.has(spec));
     if (added.length === 0) return;
-    // Only what the install will fetch (packages/desktop/scripts/lib/install-set.mjs): the
-    // new commit's manifests installed the same way, into a throwaway folder.
     const install = await installManifests(cwd, to, scratch, signal);
     log("app-source.prepare-deps", { packages: added.length, code: install.code, ms: Date.now() - startedAt });
   } catch (error) {

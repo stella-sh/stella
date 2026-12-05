@@ -13,17 +13,14 @@ export type WebRendererDeps = {
 
 const SHARED_INPUTS = ["packages/contracts/", "packages/theme/", "bun.lock"];
 const UPSTREAM_REF = "refs/remotes/stella-upstream/main";
-/** The renderer kind (its uploaded ref) the backend last recorded for this checkout, so a desktop that changes engine uploads its own build even when HEAD hasn't moved. */
 const LAST_KIND_KEY = "stella.webRendererKind";
 
-// The Rune UI's web build of a tree, served under an id of its own (the backend treats renderer ids as immutable).
 const RENDERER = {
   inputs: [...SHARED_INPUTS, "packages/desktop-rune/", ":(exclude)packages/desktop-rune/engine/"],
   uploadedRef: "refs/stella/web-renderer-rune",
   buildScript: "packages/desktop-rune/web/build.ts",
   rendererId: (treeSha: string) => createHash("sha1").update(`stella-rune-web\0${treeSha}`).digest("hex"),
 };
-// Where a checkout recorded its last desktop-ui web build, before the web renderer was the Rune UI's.
 const DESKTOP_UI_UPLOADED_REF = "refs/stella/web-renderer";
 
 export const tarDirectory = (root: string): Buffer => {

@@ -149,7 +149,6 @@ const disposeOwnedContext = () => {
   void disposeEphemeralContext(session.fromPartition(PARTITION), targetId).catch(() => undefined);
 };
 
-/** Closes every owned snapshot window, settles queued waiters, and disposes the owned incognito context. */
 export const disposePageSnapshots = () => {
   generation += 1;
   sessionReady = false;
@@ -183,7 +182,6 @@ const acquireSlot = async (myGen: number): Promise<SnapshotSlot | null> => {
       clearTimeout(candidate.blankTimer);
       candidate.blankTimer = null;
     }
-    // Never reuse a destroyed, dirty, previous-generation, or mid-blank-navigation slot.
     if (
       candidate.generation !== myGen ||
       candidate.dirty ||
@@ -219,7 +217,6 @@ const releaseSlot = (slot: SnapshotSlot, discard: boolean) => {
   if (!currentGen || discard || slot.dirty || slot.window.isDestroyed()) {
     destroySlot(slot);
   } else if (!hasWaiting && idleSlots.length >= 1) {
-    // Keep at most one warm host while idle; release burst slots immediately.
     destroySlot(slot);
   } else {
     if (!hasWaiting && !slot.window.webContents.isDestroyed()) {
@@ -278,7 +275,6 @@ const emulateStillPage = async (slot: SnapshotSlot, shape: PagePreviewShape): Pr
       );
     }
     if (slot.appliedShape !== shape) {
-      // The shape's screen: a card is a desktop window's first screen, a page a phone's, drawn sharp.
       commands.push(
         contents.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
           width: viewport.width,
@@ -315,7 +311,6 @@ const urlFor = async (source: PageSnapshotSource): Promise<string | null> => {
   return registerCanvasHtml(source.html, source.devicePath ?? null);
 };
 
-/** The emulated screen as raw PNG bytes (at the shape's scale), or the window's pixels without DevTools. */
 const screenshotBytes = async (contents: WebContents): Promise<Uint8Array | null> => {
   try {
     const shot = (await contents.debugger.sendCommand("Page.captureScreenshot", { format: "png" })) as { data?: unknown };
@@ -362,8 +357,6 @@ const capture = async (slot: SnapshotSlot, url: string, shape: PagePreviewShape)
     ),
     PAGE_PREVIEW_TIMEOUT_MS,
   );
-  // Require confirmed load completion (reject both explicit load errors and timeouts) so a
-  // reused slot can never photograph the previous document's pixels.
   if (loaded !== "loaded" || contents.isDestroyed() || slot.generation !== generation) {
     slot.dirty = true;
     return null;
@@ -403,8 +396,6 @@ export const snapshotPage = async (
   shape: PagePreviewShape = "card",
 ): Promise<Buffer | null> => {
   const myGen = generation;
-  // Acquire a pool slot BEFORE registering HTML in canvas-protocol so bursts cannot overflow
-  // its 32-item / 128 MiB LRU and evict queued or active snapshot documents.
   const slot = await acquireSlot(myGen);
   if (!slot) return null;
   let discard = false;

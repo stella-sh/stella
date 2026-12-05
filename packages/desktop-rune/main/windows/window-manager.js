@@ -23,16 +23,13 @@ const UNRESPONSIVE_RECOVERY_THRESHOLD_MS = 10_000;
 const RENDERER_AUTO_RELOAD_MAX = 2;
 const RENDERER_AUTO_RELOAD_WINDOW_MS = 5 * 60_000;
 const RENDERER_AUTO_RELOAD_DELAY_MS = 500;
-// A window that never paints still comes up after this, so a stuck page can be seen and closed.
 const FIRST_PAINT_SHOW_DEADLINE_MS = 15_000;
 export class WindowManager {
     options;
     fullWindowController;
     observedWindows = new WeakSet();
     paintedWindows = new WeakSet();
-    // What was asked of a window before its page painted: the strongest ask wins once it has.
     pendingPresentation = new Map();
-    /** A held focused presentation's activation token, used when the window is revealed. */
     pendingActivation = new Map();
     transientReloadState = null;
     unresponsiveTimer = null;
@@ -260,11 +257,6 @@ export class WindowManager {
         window.show();
         window.focus(options?.activationToken ? { activationToken: options.activationToken } : undefined);
     }
-    /**
-     * The full window is created hidden and shown only once its page has laid out something
-     * (index.html's launch screen, the app, or the recovery page), so the first frame anyone
-     * sees is never an empty box, however long the machine takes to load the page.
-     */
     awaitFirstPaint(window) {
         if (this.observedWindows.has(window))
             return;
@@ -291,7 +283,6 @@ export class WindowManager {
         window.once("ready-to-show", () => painted("first-paint"));
         window.once("closed", () => clearTimeout(deadline));
     }
-    /** Holds a presentation until the window has painted; true when it was held. */
     holdUntilPainted(window, shown) {
         if (this.paintedWindows.has(window))
             return false;
@@ -301,13 +292,6 @@ export class WindowManager {
             this.pendingPresentation.set(window, shown);
         return true;
     }
-    /**
-     * Closing the full window hides it, on every platform; only quitting destroys it. The UI host
-     * draws every window from one realm whose `window.desktop`, live backend views and service
-     * events are bound to this window's webContents (host/services/boot.ts), so a destroyed full
-     * window would leave the reopened one deaf to them: no running tasks, no live views. Its
-     * viewers stay open while it is hidden.
-     */
     observeFullWindow(window) {
         if (this.observedWindows.has(window))
             return;
@@ -331,7 +315,6 @@ export class WindowManager {
         if (shown === "minimized")
             window.minimize();
     }
-    /** Shows and focuses the full window, creating it when there is none yet; returns it. */
     showWindow(options) {
         const window = this.createFullWindow();
         if (this.holdUntilPainted(window, "focused")) {
@@ -345,16 +328,6 @@ export class WindowManager {
         this.focusAndRaise(window, options);
         return window;
     }
-    /**
-     * The one primary-window restore every reopen goes through: macOS's Dock icon ("activate"),
-     * the launcher's "focus" when Stella is opened again, a second instance. Shows the full window
-     * (a close only hid it; a visible viewer or panel is never taken for it) and
-     * resolves "focused" once the window manager confirmed the focus, "declined" when it didn't
-     * within `confirmMs` (Wayland compositors and macOS may refuse a focus; the request then asks
-     * for attention instead), "pending" when a rebuilt window hasn't painted yet (it takes focus
-     * when revealed), or "none" while quitting or when the window closed meanwhile.
-     * `activationToken`: a later launch's, forwarded so the compositor may grant the focus.
-     */
     restorePrimary(options = {}) {
         if (this.options.isQuitting?.())
             return Promise.resolve("none");
@@ -372,8 +345,6 @@ export class WindowManager {
             };
             const onFocus = () => done("focused");
             const onClosed = () => done("none");
-            // A window rebuilt after a close is revealed (with focus) only once it has painted,
-            // which can take longer than a launcher waits for its answer: "pending" then.
             const timer = setTimeout(() => done(this.paintedWindows.has(window) ? "declined" : "pending"), options.confirmMs ?? 1000);
             window.once("focus", onFocus);
             window.once("closed", onClosed);
@@ -383,7 +354,6 @@ export class WindowManager {
         this.fullWindowController.reloadMainWindow();
     }
     onActivate() {
-        // Shows the hidden full window (a close only hides it; see observeFullWindow).
         void this.restorePrimary();
     }
 }

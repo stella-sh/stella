@@ -1,8 +1,3 @@
-// "Hey Stella" in the engine (engine/src/wake.rs, feature `wake-word`): the engine listens on the
-// default microphone and runs the wake word there, so audio never crosses to this process; it
-// reports only `listening`, `wake` and `failed`. Same controls as the older `wakeword_listener`
-// helper (wakeword-service.ts), which engines without the feature still use on macOS and Windows.
-
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
 import { engine, onEngine } from "../../host/platform/engine.ts";
 import { discardWakeModels, ensureWakeModels } from "./wake-word-model.js";
@@ -14,7 +9,6 @@ type Options = {
   onWake: (event: { score: number }) => void;
 };
 
-/** Listener generations are numbered across every host generation in this process. */
 const generations = ((globalThis as Record<symbol, unknown>)[Symbol.for("stella.wakeWord.generation")] ??= { last: 0 }) as { last: number };
 
 export class EngineWakeWord {
@@ -23,9 +17,7 @@ export class EngineWakeWord {
   private disposed = false;
   private generation: number | null = null;
   private models: Promise<{ stage1: string; stage2: string }> | null = null;
-  /** The models' download for this time the wake word is on: turning it off or disposing aborts it (a pause doesn't). */
   private downloads: AbortController | null = null;
-  /** Damaged-model downloads again in a row; a model that keeps failing to load stops the retries. */
   private reloads = 0;
   private reloadTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly unsubscribe: () => void;
@@ -47,7 +39,6 @@ export class EngineWakeWord {
     this.sync();
   }
 
-  /** After a sleep: the microphone may be another one now. */
   restart(): void {
     this.stop();
     this.sync();
@@ -87,9 +78,7 @@ export class EngineWakeWord {
     const models = this.models;
     void models.then(
       (models) => {
-        // Paused, turned off or restarted while the models came.
         if (this.generation !== generation || !this.wanted) return;
-        // A test copy hears its stand-in microphone, never a device (host/services/test-microphone.ts).
         const test = process.env.RUNE_TEST_MIC?.trim();
         engine()?.wake.start({ gen: generation, ...models, ...(test && test !== "real" ? { testMic: test } : {}) });
       },
@@ -125,8 +114,6 @@ export class EngineWakeWord {
     } else if (event.kind === "failed") {
       getFileLogger()?.warn("wake-word.failed", { message: event.message });
       console.warn(`[wake-word] ${event.message}`);
-      // The listener ended without a model (a microphone failure keeps it running and retrying):
-      // fetch the models again and start over, a few times at most.
       if (event.message?.startsWith("The wake word model") && this.reloads < 3) {
         this.reloads += 1;
         this.generation = null;

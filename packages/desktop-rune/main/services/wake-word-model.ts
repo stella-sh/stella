@@ -1,13 +1,3 @@
-// The "Hey Stella" wake word's two models (engine/wake, every platform): stage 1, a 1.7 MB
-// streaming Conformer that hears every 80 ms, and stage 2, a 20.6 MB verifier it asks when it
-// thinks it heard it. Immutable files named by their SHA-256 on dl.stella.sh
-// (scripts/publish-wake-word-model.mjs puts them there).
-//
-// Both files prefetch in the background after the first window paints (deferred-startup.js),
-// download in parallel with 4-way Range requests (for stage 2) and resumable `.partial` files,
-// are verified once against size and SHA-256 with a `.verified` identity stamp (so later launches
-// check in <1 ms without re-reading 22 MB), and become a model only by an atomic rename.
-
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
@@ -37,7 +27,6 @@ export const WAKE_STAGE2: WakeModelFile = {
 
 const WAKE_MODELS: readonly WakeModelFile[] = [WAKE_STAGE1, WAKE_STAGE2];
 
-/** Where a published file lives: `<releases>/models/wake/<name>/<sha256>/<name>.stwk`. */
 export const wakeModelUrl = (file: WakeModelFile): string => {
   const base = (process.env.STELLA_WAKE_MODEL_BASE_URL?.trim() || `${(process.env.STELLA_RELEASES_URL?.trim() || "https://dl.stella.sh").replace(/\/+$/, "")}/models/wake`).replace(/\/+$/, "");
   return `${base}/${file.name}/${file.sha256}/${file.name}.stwk`;
@@ -46,10 +35,8 @@ export const wakeModelUrl = (file: WakeModelFile): string => {
 export const wakeModelPath = (file: WakeModelFile): string =>
   path.join(installRoot(), "models", "wake", `${file.name}-${file.sha256.slice(0, 12)}.stwk`);
 
-/** Files whose content (or `.verified` identity stamp) was checked in this process. */
 const verifiedInProcess = new Set<string>();
 
-/** The installed file is whole and right; a wrong one is removed so it downloads again. */
 const installed = async (file: WakeModelFile, signal?: AbortSignal): Promise<boolean> => {
   const target = wakeModelPath(file);
   if (verifiedInProcess.has(target)) return installedWithSize(target, file.bytes);
@@ -65,11 +52,9 @@ const installed = async (file: WakeModelFile, signal?: AbortSignal): Promise<boo
   return false;
 };
 
-/** Fast synchronous check used to skip unnecessary work when both models are already on disk. */
 export const hasWakeModelsOnDisk = (): boolean =>
   WAKE_MODELS.every((file) => installedWithSize(wakeModelPath(file), file.bytes));
 
-/** Forgets the installed models (the engine said one is damaged), so the next start fetches them again. */
 export async function discardWakeModels(): Promise<void> {
   for (const file of WAKE_MODELS) {
     const target = wakeModelPath(file);
@@ -79,7 +64,6 @@ export async function discardWakeModels(): Promise<void> {
   }
 }
 
-/** Nothing arrived for this long: the connection is dead even if the socket isn't. */
 const STALL_MS = 30_000;
 const RETRY_MIN_MS = 15_000;
 const RETRY_MAX_MS = 15 * 60_000;
@@ -91,8 +75,6 @@ type SharedDownload = {
   waiters: Set<AbortSignal>;
 };
 
-/** Single-flight per-file downloads shared between background prefetch and user-initiated enable.
- * A download is only aborted when EVERY interested caller has aborted. */
 const inflight = new Map<string, SharedDownload>();
 
 const downloadFileShared = async (file: WakeModelFile, callerSignal: AbortSignal): Promise<void> => {
@@ -178,10 +160,6 @@ const sleepWithAbort = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener("abort", stop, { once: true });
   });
 
-/**
- * The model files' paths once both are on disk, downloading what is missing in parallel; tries
- * again with a growing wait until it has them or `signal` aborts (then it rejects).
- */
 export async function ensureWakeModels(signal: AbortSignal): Promise<{ stage1: string; stage2: string }> {
   let wait = RETRY_MIN_MS;
   for (;;) {
@@ -206,10 +184,6 @@ export async function ensureWakeModels(signal: AbortSignal): Promise<{ stage1: s
 let prefetchController: AbortController | null = null;
 let prefetchPromise: Promise<boolean> | null = null;
 
-/**
- * Downloads both wake word models in the background after launch so turning "Hey Stella" on is
- * instant. Safe to call repeatedly; never throws. Returns true once both models are ready on disk.
- */
 export function prefetchWakeModels(): Promise<boolean> {
   if (prefetchPromise) return prefetchPromise;
   const controller = new AbortController();
@@ -245,7 +219,6 @@ export function prefetchWakeModels(): Promise<boolean> {
   return run;
 }
 
-/** Stops any in-flight background prefetch on quit or host handover and waits for it to let go of locks. */
 export async function disposeWakeModelPrefetch(): Promise<void> {
   const reason = new Error("Stella is closing.");
   prefetchController?.abort(reason);

@@ -55,7 +55,6 @@ export const createManagedResource = <
     }
   };
 
-  /** Runs tracked teardown so `start()` cannot overlap and concurrent `stop()` callers wait. */
   const teardownService = (
     service: TService,
     inFlightLaunch?: LaunchHandle,
@@ -64,13 +63,9 @@ export const createManagedResource = <
     const pending = (async () => {
       if (prev) await prev;
       const launchWasPending = Boolean(inFlightLaunch && !inFlightLaunch.settled);
-      // First stop cancels/unblocks any in-flight `start(service)` or tears down a running service.
       await runStop(service);
       if (inFlightLaunch) {
         await inFlightLaunch.done;
-        // If `start(service)` settled after the initial stop (whether resolved or rejected after
-        // partially acquiring a child/socket/namespace), perform one final tracked cleanup before
-        // `stop()` resolves or a replacement `start()` can run.
         if (launchWasPending) {
           await runStop(service);
         }
@@ -125,7 +120,6 @@ export const createManagedResource = <
       () => {
         handle.settled = true;
         if (phase.kind !== "launching" || phase.launch !== handle) {
-          // `stop()` is already tracking this launch handle and will run final cleanup.
           return;
         }
         if (config.processRuntime.isShuttingDown()) {
@@ -143,7 +137,6 @@ export const createManagedResource = <
       (err: unknown) => {
         handle.settled = true;
         if (phase.kind !== "launching" || phase.launch !== handle) {
-          // `stop()` is already tracking this launch handle and will run final cleanup.
           return;
         }
         const msg = err instanceof Error ? err.message : String(err);

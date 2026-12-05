@@ -211,10 +211,6 @@ const cardIdForPlan = (plan: CardPlan, contentKey: string): string => {
   return `${CACHE_SCHEMA}:${digest}`;
 };
 
-/**
- * Rebinds a cached or coalesced content card to the exact requested path(s), title, and id so
- * two distinct files sharing identical bytes never return each other's filename or open the wrong path.
- */
 const rebindCardToPlan = (
   card: EvidenceCard,
   plan: CardPlan,
@@ -751,7 +747,6 @@ export const createChatEvidenceService = (options: {
     try {
       cacheKey = await planCacheKey(plan);
     } catch {
-      // Unreadable / permission-denied or vanished after stat: return clean fallback card without failing the batch.
       if (plan.kind === "single") {
         statHashes.delete(plan.entry.filePath);
         const fallbackId = `unreadable:${createHash("sha1").update(plan.entry.filePath).digest("hex").slice(0, 32)}`;

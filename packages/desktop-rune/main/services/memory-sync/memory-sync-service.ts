@@ -61,34 +61,18 @@ const ERROR_RETRY_MAX_MS = 30 * 60_000;
 const NOT_READY_RETRY_MS = 30_000;
 const MERGE_SHOWN_MS = 24 * 60 * 60_000;
 const MERGE_ATTEMPTS = 3;
-/** Saved copies no merge job lists are taken up again when this recent: what a crash could have left unlisted. */
 const UNLISTED_COPY_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 const STATE_BACKUP_FILE = "state.prev.json";
-/** Beside each saved copy, in its stamp folder: the account and memory epoch the copy was taken in. */
 const ORIGIN_FILE = ".origin.json";
-/** In a stamp folder: the merged file each agent writes, and the account's version it was given to merge with. */
 const MERGED_DIR = "merged";
 const BASE_DIR = "base";
-/** An ended job's agent is asked to stop after this long, until it is confirmed to have ended. */
 const RUNNER_SETTLE_MS = 60 * 60_000;
 const REFUSED_RETRY_MS = 6 * 60 * 60_000;
 
 type Refusal = { sha: string; at: number; reason: string };
 
-/**
- * The account and memory epoch a saved copy was taken in. An epoch ends when that account's memory is erased, so a copy
- * is merged only for its own account, and only in its own epoch unless this computer's memory is being imported.
- */
 type Origin = { owner: string | null; epoch: string | null };
 
-/**
- * One saved copy of an edit and the job of merging it. The copy is the job's identity and its receipt: the merge agent
- * writes the merged file beside it and then deletes it, and until then the job stays listed, dispatched again when an
- * attempt ends without merging. The app itself puts the merged file in place, only while the job's account and epoch
- * are current and the live file still holds the version the agent was given (`base`).
- *
- * `runners` names every agent dispatched for the job, chosen and saved before each dispatch, so each can be stopped.
- */
 type PendingMerge = MemoryMerge &
   Origin & {
     dispatchedAt: number | null;
@@ -97,7 +81,6 @@ type PendingMerge = MemoryMerge &
     base?: string | null;
   };
 
-/** An agent dispatched for a job that has ended, kept until it is known not to be running. */
 type RunnerDebt = { id: string; at: number };
 
 type SyncState = {
@@ -105,11 +88,6 @@ type SyncState = {
   owner: string | null;
   epoch: string | null;
   files: Record<string, SyncedPair>;
-  /**
-   * The memories/ folder the memories/ pairs in `files` were verified against. Only that folder
-   * may turn a missing file into an account deletion; `undefined` (a state written before folders
-   * were identified) and `null` authorize none.
-   */
   memoriesRoot?: MemoriesRoot | null;
   refused: Record<string, string>;
   refusals?: Record<string, Omit<Refusal, "sha">>;
@@ -180,7 +158,6 @@ const parseState = (raw: string): SyncState => {
         ).map((merge) => ({
           path: merge.path,
           copy: merge.copy,
-          // A job saved before jobs carried their origin belongs to the state it was saved in.
           owner:
             typeof merge.owner === "string"
               ? merge.owner
@@ -287,7 +264,6 @@ const failureOf = (
   message: error instanceof Error ? error.message : String(error),
 });
 
-/** Writes a new file, synced before it returns; with `replace`, through a temporary file renamed over the old one. */
 const writeDurably = async (
   file: string,
   bytes: Uint8Array | string,
@@ -327,13 +303,11 @@ export type MemorySyncServiceOptions = {
   getBackendUrl: () => string | null;
   getAuthToken: () => Promise<string | null>;
   hasConnectedAccount: () => boolean;
-  /** Starts the agent as `threadId`, chosen and saved here first; starting the same id again starts nothing new. */
   dispatchAgentBrief: (brief: {
     threadId: string;
     description: string;
     prompt: string;
   }) => Promise<{ threadId: string } | void>;
-  /** Stops an agent this service dispatched; true once it is known not to be running. */
   stopAgent: (threadId: string) => Promise<boolean>;
   broadcast: (status: MemorySyncStatus) => void;
   log?: (event: string, data?: Record<string, unknown>) => void;
@@ -365,7 +339,6 @@ export class MemorySyncService {
   private disposed = false;
   private passSubject: string | null = null;
   private preserved: PendingMerge[] = [];
-  /** Whose memory, in which epoch, the running pass changes: the origin of a copy a local write displaces. */
   private passOrigin: Origin = { owner: null, epoch: null };
   private heldForChoice = true;
 
@@ -467,8 +440,6 @@ export class MemorySyncService {
     }
     const work = (async () => {
       const state = await this.loadState();
-      // Every merge agent ever dispatched and not known to have ended is stopped first: one left running could
-      // carry erased facts into a later merge.
       const runners = new Set([
         ...[...state.merges, ...this.preserved].flatMap((merge) => merge.runners),
         ...state.runnerDebt.map((debt) => debt.id),
@@ -637,7 +608,6 @@ export class MemorySyncService {
     this.running = running;
   }
 
-  /** Ends the run that holds the slot, only if it is `running`, and starts a pass that asked to run meanwhile. */
   private release(running: Promise<void>): void {
     if (this.running !== running) return;
     this.running = null;
@@ -727,7 +697,6 @@ export class MemorySyncService {
       return;
     }
     if (!inEpoch) {
-      // The saved jobs stay listed for handOffMerges, which keeps or retires each by its own origin.
       state = {
         ...emptyState(),
         owner: subject,
@@ -747,11 +716,6 @@ export class MemorySyncService {
       state.memoriesRoot != null &&
       sameMemoriesRoot(state.memoriesRoot, root);
     if (!rootProven) {
-      // Only the memories/ folder an earlier pass verified can turn a missing file into an account
-      // deletion. A folder that is gone, moved, replaced, or never identified (a state saved before
-      // folders were) proves nothing about files missing from it: their bases are forgotten, saved
-      // before anything is written, so they come back from the account instead of being deleted
-      // everywhere, and an interrupted restore never reads them as deletions.
       const forgotten = Object.keys(files).filter(
         (file) => file.startsWith(`${MEMORIES_DIR}/`) && !local.has(file),
       );
@@ -1112,11 +1076,6 @@ export class MemorySyncService {
     }
   }
 
-  /**
-   * The account changed a file this computer renamed by letter case only, on a volume where both spellings are one
-   * file. Its version is kept as a merge job into the new spelling, then the old account key is deleted if it still
-   * holds that version, so the rename finishes without dropping the other computer's edit.
-   */
   private async retireRenamedKey(
     oldPath: string,
     newPath: string,
@@ -1170,13 +1129,11 @@ export class MemorySyncService {
     );
     const copy = path.join(stamp, ...relative.split("/"));
     await fs.mkdir(path.dirname(copy), { recursive: true });
-    // The origin is durable before the copy exists, so no copy is ever found without one.
     await writeDurably(path.join(stamp, ORIGIN_FILE), `${JSON.stringify(origin)}\n`);
     await writeDurably(copy, bytes);
     return copy;
   }
 
-  /** The origin saved beside a copy; null for a copy saved before copies carried one, whose origin is unknown. */
   private async originOf(stampDir: string): Promise<Origin | null> {
     try {
       const value = JSON.parse(await fs.readFile(path.join(stampDir, ORIGIN_FILE), "utf8")) as Partial<Origin>;
@@ -1187,7 +1144,6 @@ export class MemorySyncService {
     }
   }
 
-  /** The stamp folder a copy was saved in, directly under conflicts/; null for a path that isn't one. */
   private stampOf(copy: string): string | null {
     const root = path.join(this.stateDir, CONFLICTS_DIR);
     const relative = path.relative(root, copy);
@@ -1201,7 +1157,6 @@ export class MemorySyncService {
     await fs.rm(stamp ?? merge.copy, { recursive: true, force: true }).catch(() => undefined);
   }
 
-  /** Where `runner` writes the merged file for `merge`, and where it reads the account's version it merges with. */
   private mergeFiles(merge: PendingMerge, runner: string): { output: string; base: string } | null {
     const stamp = this.stampOf(merge.copy);
     if (stamp === null) return null;
@@ -1212,7 +1167,6 @@ export class MemorySyncService {
     };
   }
 
-  /** The merged file the newest of the job's agents wrote, if any: a plain file, never a link. */
   private async mergedOutput(merge: PendingMerge): Promise<Uint8Array | null> {
     for (const runner of [...merge.runners].reverse()) {
       const files = this.mergeFiles(merge, runner);
@@ -1224,11 +1178,6 @@ export class MemorySyncService {
     return null;
   }
 
-  /**
-   * Saved copies under conflicts/ that no merge job lists: a crash between saving a copy and recording its job left
-   * them there, so they become jobs again rather than an edit nobody looks for. Only this account's copies can be:
-   * another account's stay where they are, and a copy saved with no origin can't be shown to be this account's.
-   */
   private async unlistedCopies(
     merges: readonly PendingMerge[],
     owner: string,
@@ -1249,7 +1198,6 @@ export class MemorySyncService {
     return found;
   }
 
-  /** Every stamp folder under conflicts/, with its saved origin and the copies it holds. */
   private async stamps(): Promise<Array<{ stamp: string; origin: Origin | null; copies: string[] }>> {
     const root = path.join(this.stateDir, CONFLICTS_DIR);
     let entries;
@@ -1279,7 +1227,6 @@ export class MemorySyncService {
     return found;
   }
 
-  /** Stops agents best-effort, keeping each one not confirmed stopped as debt. */
   private async stopRunners(runners: readonly string[], debt: RunnerDebt[], now: number): Promise<void> {
     for (const id of runners) {
       const stopped = await this.options.stopAgent(id).catch(() => false);
@@ -1289,12 +1236,6 @@ export class MemorySyncService {
     }
   }
 
-  /**
-   * Settles the merge jobs after a pass: retires those that may no longer be merged, puts finished merges in place,
-   * and dispatches the rest. A job is merged only for its own account, in its own epoch unless this computer's memory
-   * is being imported into a new one; an erased epoch's copies go and their agents are stopped. The merged file is
-   * written by this service, never by the agent, so an agent that outlives its job or its epoch changes nothing.
-   */
   private async handOffMerges(
     state: SyncState,
     fence: { owner: string; epoch: string; importing: boolean },
@@ -1308,7 +1249,6 @@ export class MemorySyncService {
     for (const candidate of [...state.merges, ...(await this.unlistedCopies(state.merges, fence.owner))]) {
       let merge = candidate;
       if (merge.owner !== fence.owner) {
-        // Another account's copy stays where it is, unmerged; its agents are stopped.
         await this.stopRunners(merge.runners, debt, now);
         this.log("memory_sync.merge_retired", { path: merge.path, reason: "other_account" });
         continue;
@@ -1320,7 +1260,6 @@ export class MemorySyncService {
           this.log("memory_sync.merge_retired", { path: merge.path, reason: "erased" });
           continue;
         }
-        // This computer's memory is being imported into the account's new epoch, and its unmerged edits with it.
         const origin = { owner: fence.owner, epoch: fence.epoch };
         const stamp = this.stampOf(merge.copy);
         try {
@@ -1343,13 +1282,11 @@ export class MemorySyncService {
         live.push(merge);
         continue;
       }
-      // The agent's receipt: its copy is gone. A merged file it wrote goes in place only over the version it was given.
       const merged = await this.mergedOutput(merge).catch(() => null);
       owe(merge.runners);
       if (merged !== null && merge.base !== undefined) {
         const wrote = await this.local.write(merge.path, merged, merge.base);
         if (wrote.status === "moved") {
-          // The live file changed while the agent merged: what it wrote is merged again with the new version.
           const origin = { owner: fence.owner, epoch: fence.epoch };
           const copy = await this.saveConflictCopy(merge.path, merged, origin);
           live.push({ path: merge.path, copy, ...origin, dispatchedAt: null, attempts: 0, runners: [] });
@@ -1371,13 +1308,11 @@ export class MemorySyncService {
         attempts < MERGE_ATTEMPTS
       ) {
         this.log("memory_sync.merge_unfinished", { path: merge.path, attempts });
-        // The earlier attempt is stopped before another starts; one that won't confirm stays owed.
         await this.stopRunners(merge.runners, debt, now);
         merge.dispatchedAt = null;
       }
     }
 
-    // Agents of ended jobs that a stop hasn't confirmed: settled once they have had time to finish on their own.
     const due = debt.filter((entry) => savedAgeMs(entry.at, now) > RUNNER_SETTLE_MS).map((entry) => entry.id);
     if (due.length > 0) {
       const stillOwed = debt.filter((entry) => !due.includes(entry.id));
@@ -1388,7 +1323,6 @@ export class MemorySyncService {
 
     const referenced = new Set(live.flatMap((merge) => this.stampOf(merge.copy) ?? []));
     for (const { stamp, copies } of await this.stamps()) {
-      // A stamp whose copy was merged, or erased, holds nothing a job still needs.
       if (copies.length === 0 && !referenced.has(stamp)) {
         await fs.rm(stamp, { recursive: true, force: true }).catch(() => undefined);
       }
@@ -1423,7 +1357,6 @@ export class MemorySyncService {
       ready.push({ ...merge, ...files });
     }
     if (ready.length === 0) return next;
-    // The agent's identity is saved before it is started, so it can always be stopped.
     next = { ...next, merges: live };
     await this.saveState(next);
     try {
@@ -1450,10 +1383,6 @@ export class MemorySyncService {
     return next;
   }
 
-  /**
-   * The last saved state, or the one saved before it when the last is unreadable: an unreadable state must not read
-   * as a first sync, which would import instead of applying the deletions the previous one recorded.
-   */
   private async loadState(): Promise<SyncState> {
     for (const name of [STATE_FILE, STATE_BACKUP_FILE]) {
       let raw: string;
@@ -1473,7 +1402,6 @@ export class MemorySyncService {
 
   private saving: Promise<void> = Promise.resolve();
 
-  /** Saves one state at a time, each through its own temporary file, keeping the previous one as a fallback. */
   private saveState(state: SyncState): Promise<void> {
     const snapshot = `${JSON.stringify(state, null, 2)}\n`;
     const save = async () => {

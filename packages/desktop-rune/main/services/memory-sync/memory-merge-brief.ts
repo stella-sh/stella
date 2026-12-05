@@ -11,7 +11,6 @@ const limitNote = (relative: string): string =>
     ? ` (at most ${memoryFileMaxChars(relative).toLocaleString("en-US")} characters)`
     : "";
 
-/** `base` is the account's version the merge starts from; `output` is where the agent writes the merged file. */
 export const memoryMergeBrief = (
   merges: ReadonlyArray<MemoryMerge & { base: string; output: string }>,
 ): { description: string; prompt: string } => {

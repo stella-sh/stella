@@ -5,7 +5,6 @@ import { Readable, Transform } from "node:stream";
 import { isIP } from "node:net";
 import { pipeline } from "node:stream/promises";
 
-/** Songs the Music app keeps on this computer, newest first; older ones are deleted past this. */
 const KEEP_SONGS = 40;
 const MAX_SONG_BYTES = 64 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 3 * 60_000;
@@ -41,7 +40,6 @@ const download = async (dir: string, url: URL, key: string): Promise<CachedSong>
   const target = path.join(dir, `${key}.mp3`);
   const existing = await fs.stat(target).catch(() => null);
   if (existing?.isFile() && existing.size > 0) {
-    // Played again: it moves to the front of what's kept.
     const now = new Date();
     await fs.utimes(target, now, now).catch(() => undefined);
     return { ok: true, path: target };
@@ -78,11 +76,6 @@ const download = async (dir: string, url: URL, key: string): Promise<CachedSong>
   }
 };
 
-/**
- * The Music app's songs on this computer: `cache(url, key)` downloads a finished song once (by its
- * media job id) into `<data>/state/music`, so it plays from disk, can be analysed for the visuals
- * and plays again without the network. Kept to the newest few dozen.
- */
 export const createMusicApi = (options: { getStellaDataDir: () => string | null }) => ({
   music: {
     cache: async (urlArg: string, keyArg: string): Promise<CachedSong> => {

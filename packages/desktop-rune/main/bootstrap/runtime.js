@@ -8,8 +8,6 @@ import { getMainLogger } from "../observability/main-logger.js";
 const BACKGROUND_RUNTIME_RETRY_DELAY_MS = 2_000;
 export const initializeBootstrapApplication = async (context) => {
     const { services } = context;
-    // The cloud chat cache's worker (its thread, SQLite and statements) starts now, beside the window
-    // and UI boot, so the UI's launch read of the open chat finds it ready instead of starting it.
     services.localChatHistoryService.warmCloudConversationCache();
     if (!context.state.handover) {
         services.authService.captureInitialAuthUrl(process.argv);

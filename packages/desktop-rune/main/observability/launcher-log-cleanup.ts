@@ -2,31 +2,6 @@ import { open, readFile, rename, rm, writeFile, type FileHandle } from "node:fs/
 import path from "node:path";
 import { getMainLogger } from "./main-logger.js";
 
-/**
- * One-time removal of the desktop engine's measurement lines from the launcher's `electron.log`.
- *
- * Until the engine stopped writing them by default, every installed Stella logged a
- * `stella-engine metric {...}` line for each keystroke, click and hot swap (commit, hot_swap,
- * typing, typing_presented, frames) and `stella-engine: swapfx: ...` lines for each interface swap.
- * The launchers never trim that log, so these are removed once from what is already on disk.
- * Every other line stays, byte for byte and in order.
- *
- * The launcher keeps `electron.log` open while Stella runs:
- * - Linux opens it for appending (O_APPEND) and Windows with FILE_APPEND_DATA only, so their writes
- *   always land at the file's current end. The file is rewritten in place: the kept lines over its
- *   head, anything the launcher appended meanwhile moved down after them, then cut to that length.
- *   Windows can't rename a file the launcher holds, but it can rewrite and shorten it.
- * - macOS launchers up to now write at their own position (not O_APPEND), so shortening the file
- *   under them would leave a run of zero bytes up to that position. There the file is renamed
- *   (the launcher's handle follows it), the kept lines go into a new `electron.log`, and the renamed
- *   file is emptied. The rest of that session lands in the renamed file; on the next start, with
- *   the launcher writing to the new file, it is appended to `electron.log` and the renamed file is
- *   removed.
- *
- * Runs only under a launcher (STELLA_LAUNCHER_DATA_DIR). A small state file next to the log marks it
- * done, so later starts cost one small read; running it again finds nothing to remove.
- */
-
 const STATE_FILE = ".engine-timing-lines-removed.json";
 const MOVED_SUFFIX = ".timing-lines-removed";
 
@@ -93,7 +68,6 @@ const notice = (filtered: Filtered) =>
     "utf8",
   );
 
-/** Linux and Windows: the launcher appends at the end, so the file is rewritten and shortened in place. */
 const rewriteInPlace = async (log: string): Promise<Filtered | null> => {
   const fh = await open(log, "r+");
   try {
@@ -101,7 +75,6 @@ const rewriteInPlace = async (log: string): Promise<Filtered | null> => {
     const filtered = filterTimingLines(await readAt(fh, 0, size));
     if (filtered.removed === 0) return filtered;
     const head = Buffer.concat([notice(filtered), filtered.kept]);
-    // Over the head only: the file keeps its length, so the launcher's appends still go to its end.
     await writeAt(fh, head, 0);
     let at = head.length;
     for (;;) {
@@ -119,7 +92,6 @@ const rewriteInPlace = async (log: string): Promise<Filtered | null> => {
   }
 };
 
-/** macOS: the launcher writes at its own position, so the kept lines move to a new file instead. */
 const moveAside = async (log: string, moved: string): Promise<Filtered | null> => {
   const scan = filterTimingLines(await readFile(log));
   if (scan.removed === 0) return scan;
@@ -129,15 +101,12 @@ const moveAside = async (log: string, moved: string): Promise<Filtered | null> =
     let size = (await fh.stat()).size;
     const filtered = filterTimingLines(await readAt(fh, 0, size));
     await writeFile(log, Buffer.concat([notice(filtered), filtered.kept]), { flag: "a" });
-    // What the launcher wrote meanwhile follows them.
     for (;;) {
       const now = (await fh.stat()).size;
       if (now <= size) break;
       await writeFile(log, filterTimingLines(await readAt(fh, size, now - size)).kept, { flag: "a" });
       size = now;
     }
-    // The launcher's next writes land past the end of the emptied file; the gap reads as zero
-    // bytes, which the next start skips when it moves them back.
     await fh.truncate(0);
     return filtered;
   } finally {
@@ -145,7 +114,6 @@ const moveAside = async (log: string, moved: string): Promise<Filtered | null> =
   }
 };
 
-/** The next start on macOS: what the launcher wrote to the renamed file goes back to `electron.log`. */
 const moveBack = async (log: string, moved: string) => {
   const data = await readFile(moved).catch(() => Buffer.alloc(0));
   let start = 0;
@@ -176,8 +144,6 @@ const removeOnce = async (): Promise<void> => {
   const save = (next: CleanupState) => writeFile(stateFile, JSON.stringify(next) + "\n");
 
   if (state?.state === "moved") {
-    // Still the session that moved it (the host restarted under the same engine): the launcher
-    // still writes to the renamed file.
     if (state.enginePid === process.ppid) return;
     const movedBack = await moveBack(log, moved);
     await save({ state: "done", at: new Date().toISOString() });
@@ -208,7 +174,6 @@ const removeOnce = async (): Promise<void> => {
 
 export const removeEngineTimingLinesOnce = (): Promise<void> =>
   removeOnce().catch((error: unknown) => {
-    // Left for the next start to try again.
     getMainLogger()?.process("startup.launcher-log-cleanup.failed", {
       code: (error as NodeJS.ErrnoException)?.code ?? null,
       error: error instanceof Error ? error.message : String(error),

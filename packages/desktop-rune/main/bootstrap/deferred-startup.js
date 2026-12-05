@@ -51,8 +51,6 @@ const scheduleVoiceModelsPrefetch = (context) => {
             if (context.state.isQuitting || context.state.processRuntime.isShuttingDown()) {
                 return;
             }
-            // Wake word models (22.4 MB, all three desktop OSes) go first so they finish quickly
-            // even on slow links, then local dictation (173 MB, Windows/Linux) follows immediately.
             if (engineHasWakeWord()) {
                 await prefetchWakeModels();
             }
@@ -99,10 +97,6 @@ const createDeferredStartupTasks = (context) => {
     const { config, state } = context;
     const isHandover = Boolean(state.handover);
     if (isHandover) {
-        // During a zero-restart host+main handover, re-attach the detached host runner and resume
-        // deferred CLI updaters and any pending once-per-process orphan sweep here. Cold-launch
-        // tasks (including `appSourceService.start()` / launch journal reconciliation) are
-        // coordinated explicitly by the Kernel swapper ONLY after both host health and UI accept.
         return [
             {
                 label: "host-runner",
@@ -123,8 +117,6 @@ const createDeferredStartupTasks = (context) => {
     }
     return [
         {
-            // Keep host-runner and browser bootstrap discovery un-gated by app paint so headless
-            // sessions, voice tools, and browser clients never hit the 4 s synthetic paint fallback.
             label: "host-runner",
             run: () => {
                 getMainLogger()?.process("startup.host-runner.kickoff", {
@@ -136,7 +128,6 @@ const createDeferredStartupTasks = (context) => {
             },
         },
         {
-            // Enqueue launch journal recovery immediately after app paint before user Apply/Undo IPC.
             label: "app-source",
             afterAppPaint: true,
             run: () => {
@@ -168,7 +159,6 @@ const createDeferredStartupTasks = (context) => {
             },
         },
         {
-            // RTKit env protection already ran synchronously at cold bootstrap; defer only the UI notice.
             label: "linux-realtime-limit-notice-schedule",
             afterAppPaint: true,
             run: () => {
@@ -197,8 +187,6 @@ const createDeferredStartupTasks = (context) => {
             },
         },
         {
-            // Once per install, off the startup path: the per-keystroke timing lines older
-            // engines wrote to the launcher's electron.log.
             label: "launcher-log-cleanup-schedule",
             afterAppPaint: true,
             run: () => {

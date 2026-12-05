@@ -24,10 +24,6 @@ type CachedLocalOwnerOrigin = {
 
 let cachedOrigin: CachedLocalOwnerOrigin | null = null;
 
-/**
- * Where this computer's own store answers on loopback, when no one is signed in: it serves this
- * computer's Drive and, over the device link, the Drives of computers paired to it.
- */
 const localOwnerOrigin = async (stellaDataDir: string | null): Promise<string | null> => {
   if (!stellaDataDir) return null;
   const file = path.join(stellaDataDir, LOCAL_OWNER_DIR, LOCAL_OWNER_ENDPOINT_FILE);
@@ -91,8 +87,6 @@ export const createChatEvidenceApi = (options: {
 
   return {
     chatEvidence: {
-      // `conversationId` names the chat showing the files, for hosts that read some chats' files
-      // from elsewhere (a paired computer's, in Rune); main doesn't need it.
       cards: async (
         filePaths: string[],
         _options?: { conversationId?: string | null },

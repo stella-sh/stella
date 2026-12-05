@@ -21,7 +21,6 @@ const ACCOUNT_SETUP_STATUSES = new Set([401, 402, 403, 429]);
 const voiceSetupRefusal = (message) => ({
     failure: { message, action: /** @type {const} */ ("settings") },
 });
-/** A stand-in copy (contracts/stand-in.ts) reaches no real provider: voice refuses before any key is looked up. */
 const standInVoiceRefusal = () => isStandInActive(process.env)
     ? /** @type {VoiceProviderSessionRefusal} */ ({ failure: { message: standInRefusedMessage("voice"), action: null } })
     : null;

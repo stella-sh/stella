@@ -1,6 +1,5 @@
 import { app, shell } from "../../host/platform/index.ts";
 import { currentHostScope } from "../../host/kernel/host-scope.ts";
-// The Node entry: Stella has no renderer processes whose console or IPC it would wire up.
 import log from "electron-log/node.js";
 import {
   lstat,

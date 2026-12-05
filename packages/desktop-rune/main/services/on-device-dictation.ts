@@ -127,7 +127,6 @@ type Session = {
   owner: number;
   done: Promise<OnDeviceTranscript>;
   ready: Promise<void>;
-  /** The helper's latest live transcript. */
   partial: string;
 };
 
@@ -269,7 +268,6 @@ export class OnDeviceDictation {
     }
   }
 
-  /** The live transcript so far (a hands-free dictation listening for its closing phrase); the audio isn't needed here. */
   peek(owner: number, sessionId: string, _pcm: ArrayBuffer | Uint8Array): { text: string } | null {
     const session = this.sessions.get(sessionId);
     if (!session || session.owner !== owner) return null;

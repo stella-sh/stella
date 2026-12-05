@@ -61,7 +61,6 @@ const sameAttachments = (a: ComposerAttachments | null, b: ComposerAttachments |
     a.pastedTexts === b.pastedTexts &&
     sameShowCaptures(a.showCaptures, b.showCaptures));
 
-/** Drops redundant `previewUrl` when identical to `dataUrl` so draft serialization never stores the same base64 payload twice. */
 const compactForDisk = (attachments: ComposerAttachments): ComposerAttachments => {
   const shots = attachments.regionScreenshots;
   if (!shots || shots.length === 0) return attachments;

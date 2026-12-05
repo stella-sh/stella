@@ -9,64 +9,34 @@ export type Wanted =
       at: number;
       task?: true;
       auto?: true;
-      /** The published tip this computer followed when another computer's request came in. */
       upstream?: string | null;
     }
   | {
       kind: "draft";
       name: string;
       at: number;
-      /** A draft adding itself (never saved as wanted): it stops once automatic updates are off. */
       auto?: true;
     };
 
 export type Arrived = {
   sha: string;
-  /** The published version that arrived, or none for a change from another of the account's computers. */
   version?: string;
   from: string | null;
-  /** That change's subject. */
   change?: string;
   at: number;
   revert?: string;
 };
 
-/**
- * Update pressed here, owed to the account until it acknowledges, so the other computers get it too. Sent only under
- * `owner` (the signed-in account's subject when it was pressed); an entry without one is never sent.
- */
 export type Announce = { version: string; at: number; owner: string };
 
 export type UpdateIntent = {
   wanted: Wanted[];
   arrived: Arrived | null;
   handled: string[];
-  /**
-   * Versions an automatic update is done with: it went in, went to a merge task, or was refused for good. A temporary
-   * failure isn't recorded (it is tried again with backoff). Saved as `autoDone`: the `autoTried` list older desktops
-   * saved also held versions that only failed for a while, so it isn't read, and none of those stays blocked.
-   */
   autoDone: string[];
-  /**
-   * The version an automatic update is taking right now, saved before it starts. A try whose outcome its own generation
-   * never records (a host swap, which hands over to a new generation; an emergency relaunch after a swap that couldn't
-   * be put back; a crash) leaves it here, and the next generation or start settles it by what the checkout holds: in
-   * HEAD, it is done; not in HEAD, it was taken back or cut short, and is tried again (see `autoCutShort`).
-   */
   autoTaking?: string | null;
-  /**
-   * A version whose automatic tries were cut short without it staying in, and how many times. Each is tried again,
-   * up to a limit, then left for Update: Stella never keeps restarting into a broken update, and a try taken back by
-   * something else never strands a version as "done".
-   */
   autoCutShort?: { version: string; tries: number } | null;
-  /** This computer's copy of the account's automatic-updates switch (its own while signed out). */
   autoUpdate: boolean;
-  /**
-   * Owed requests, at most one per account (its newest press): each is cleared only by its own account's
-   * acknowledgement. Saved as `announces`; the single `announce` slot desktops before it saved is read once, never
-   * written, so one account's owed request is never replaced by another's.
-   */
   announces: Announce[];
 };
 

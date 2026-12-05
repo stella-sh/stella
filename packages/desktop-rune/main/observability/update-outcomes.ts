@@ -12,55 +12,23 @@ import {
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { appHydrationInProgress } from "@stella/node-shared/integrations/app-hydration.js";
 
-/**
- * The anonymous `update_outcome` counts: whether an install that runs an older
- * published Stella takes the newer one, waits for it, or fails to.
- *
- * - applied: the published source Stella runs (the same `merge-base HEAD
- *   stella-upstream/main` the counts' release label shows) moved forward, by
- *   any path: an automatic update, Update pressed, the launcher. Seen at the
- *   next check after it moved, in this run or the next one.
- * - waiting: the install has been behind for a day (since it first saw a newer
- *   published version offered) and the version offered now still isn't in.
- *   Once per offered version, with why (app-source-service `updateWait`).
- * - failed: a try ended without taking the version (app-source-service
- *   `onUpdateFailed`), or the launcher went back from it because it couldn't
- *   start (refs/stella/returned-from holds it); then with how that start ended, as the launcher
- *   noted it (timed out, an exit code or signal bucket, the last startup step, the engine version).
- *
- * Minutes are always wall-clock minutes since the install first saw a newer
- * published version than the one it runs (time Stella was closed counts),
- * kept in <data>/telemetry/update-outcomes.json with what was already sent.
- * Each count is handed to AnonymousCounts first and marked sent after, so a
- * quit between the two sends it again: the counts ledger keeps it once.
- */
-
 const UPSTREAM_REF = "refs/remotes/stella-upstream/main";
 const RETURNED_FROM_REF = "refs/stella/returned-from";
-/**
- * Beside RETURNED_FROM_REF in the checkout's own git dir, the launcher's note of how the start it went back from
- * ended: `{ commit, termination, phase, engine }` (launcher/{windows,linux,macos} returnToKnownGood). It counts only
- * while its commit is the one the ref holds.
- */
 const RETURNED_FROM_FILE = "stella-returned-from.json";
 const STATE_FILE = "update-outcomes.json";
 const WAITING_AFTER_MS = 24 * 60 * 60_000;
 const CHECK_EVERY_MS = 30 * 60_000;
 const START_DELAY_MS = 20_000;
 const OBSERVE_DEBOUNCE_MS = 2_000;
-/** Versions seen and not in yet, newest last; older ones fall off past this. */
 const MAX_VERSIONS = 30;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 type SeenVersion = { sha: string; seenAt: number; waiting?: true; failed?: true };
 
 type TrackerState = {
-  /** The published source Stella was last seen running (full commit). */
   running: string | null;
-  /** When this install first saw a newer published version than `running` offered; null while it isn't behind. */
   behindSince: number | null;
   versions: SeenVersion[];
-  /** A launcher return-from noted while counts couldn't go: never counted. */
   quietReturnedFrom?: string;
 };
 
@@ -69,17 +37,8 @@ export type UpdateWait = { version: string; cause: UpdateWaitCause } | null;
 type UpdateOutcomesOptions = {
   stellaDataDirPath: string;
   stellaAppDir: string;
-  /** The published version offered now and why it isn't in yet (app-source-service `updateWait`). */
   updateWait: () => UpdateWait;
-  /**
-   * No apply is in flight or unsettled (app-source-service `updateSettled`): until then HEAD may hold a move that is
-   * still checked and put back if it fails, so a move of the published source isn't read as applied yet.
-   */
   settled: () => boolean;
-  /**
-   * Counts may go now (AnonymousCounts.allowed: setting on and this install eligible, see telemetry-eligibility.ts). While they may
-   * not, nothing is tracked: what happens then is never sent later, and tracking starts afresh from what runs.
-   */
   allowed: () => boolean;
   record: (event: UpdateOutcomeEvent) => Promise<void>;
   log?: (event: string, data: Record<string, unknown>) => void;
@@ -146,7 +105,6 @@ export class UpdateOutcomes {
     this.timer = this.startTimer = this.observeTimer = null;
   }
 
-  /** The update state changed (a new version offered, one went in): checked shortly, once for a burst. */
   observe(): void {
     if (this.stopped || this.observeTimer) return;
     this.observeTimer = setTimeout(() => {
@@ -156,11 +114,9 @@ export class UpdateOutcomes {
     this.observeTimer.unref?.();
   }
 
-  /** A try at `version` ended without taking it. */
   failed(version: string, cause: UpdateFailureCause): void {
     if (this.stopped || !SHA.test(version)) return;
     this.run(async (state, published, upstream, now) => {
-      // Already in (a try that found nothing left to bring, say): applied, not failed. Only a published version counts.
       if (await this.contains(published, version)) return false;
       if (!(await this.contains(upstream, version))) return false;
       const entry = this.track(state, version, now);
@@ -214,11 +170,6 @@ export class UpdateOutcomes {
     });
   }
 
-  /**
-   * The launcher went back from a version that couldn't start (it keeps the commit it left in refs/stella/returned-from
-   * until Stella passes it): the newest published version that commit held failed, and so did every version seen here
-   * that it holds.
-   */
   private async launcherReturned(state: TrackerState, published: string, upstream: string, now: number): Promise<boolean> {
     const left = await this.git(["rev-parse", "--verify", "--quiet", `${RETURNED_FROM_REF}^{commit}`]);
     if (!left || !SHA.test(left) || left === state.quietReturnedFrom || (await this.contains(published, left))) return false;
@@ -242,7 +193,6 @@ export class UpdateOutcomes {
     return true;
   }
 
-  /** How the start the launcher went back from `left` ended, when its note is about that commit (an older launcher writes none). */
   private async howStartEnded(left: string): Promise<UpdateStart | null> {
     const gitDir = await this.git(["rev-parse", "--absolute-git-dir"]);
     if (!gitDir) return null;
@@ -280,10 +230,6 @@ export class UpdateOutcomes {
     });
   }
 
-  /**
-   * One step at a time, against the state on disk: the published source is read first, and a move since the last
-   * step is settled (applied, or a move back that only resets what is known) before `work` runs.
-   */
   private run(
     work: (state: TrackerState, published: string, upstream: string, now: number) => Promise<boolean>,
   ): void {
@@ -298,12 +244,10 @@ export class UpdateOutcomes {
       if (!state) return;
       const now = Date.now();
       let changed = false;
-      // While an apply is unsettled, HEAD may still be put back: the published source last seen running stands.
       const settled = this.options.settled();
       if (!settled && !state.running) return;
       const published = settled ? head : state.running!;
       if (!this.options.allowed()) {
-        // Counts can't go: what runs now is the baseline, with nothing seen, so nothing from now is sent later.
         const left = await this.git(["rev-parse", "--verify", "--quiet", `${RETURNED_FROM_REF}^{commit}`]);
         const quiet = left && SHA.test(left) ? left : state.quietReturnedFrom;
         const baseline: TrackerState = {
@@ -343,7 +287,6 @@ export class UpdateOutcomes {
     this.chain = next;
   }
 
-  /** Whether `commit` holds `ancestor` (or is it). */
   private async contains(commit: string, ancestor: string): Promise<boolean> {
     if (commit === ancestor) return true;
     const result = await gitRaw(this.options.stellaAppDir, ["merge-base", "--is-ancestor", ancestor, commit], {
@@ -360,7 +303,6 @@ export class UpdateOutcomes {
     return result?.code === 0 ? result.stdout.trim() : null;
   }
 
-  /** The state on disk; a fresh one when there is none, null while it can't be read (nothing is decided then). */
   private async load(): Promise<TrackerState | null> {
     let text: string;
     try {

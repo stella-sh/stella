@@ -129,7 +129,6 @@ export const createDictationApi = (options) => {
         const stellaDataDir = options.getStellaDataDir();
         return stellaDataDir ? getDictationSoundEffectsEnabled(stellaDataDir) : true;
     };
-    /** The same sound asked for twice at once (the shortcut and the window both ending a dictation) plays once. */
     let lastDictationSound = { sound: "", at: 0 };
     const playEnabledDictationSound = (sound) => {
         if (!areDictationSoundsEnabled())
@@ -252,7 +251,6 @@ export const createDictationApi = (options) => {
             return focused;
         return null;
     };
-    /** The dictation shortcut, or "Hey Stella" (`handsFree`: only ever starts a dictation, which watches for its own end). */
     const toggleDictation = (/** @type {{ handsFree?: boolean }} */ request = {}) => {
         const handsFree = request.handsFree === true;
         const target = pickFocusedStellaWindow();
@@ -356,8 +354,6 @@ export const createDictationApi = (options) => {
     let openRouterTranscription = null;
 
 
-    // macOS: Apple's speech. Linux and Windows: Stella's own Phonon-2.5 model in the engine, which
-    // downloads in the background a while after launch (local-dictation.ts).
     const onDevice = process.platform === "darwin" ? new OnDeviceDictation() : new LocalDictation();
     const watchedSenders = new Set();
     const watchSender = (sender) => {
@@ -369,7 +365,6 @@ export const createDictationApi = (options) => {
             watchedSenders.delete(id);
             onDevice.cancelOwnedBy(id);
         });
-        // A crashed or reloaded page keeps its sender but forgets its sessions: end them, as capture does.
         sender.on("render-process-gone", () => onDevice.cancelOwnedBy(id));
         sender.on("did-start-navigation", (details) => {
             if (details.isMainFrame && !details.isSameDocument)
@@ -413,12 +408,10 @@ export const createDictationApi = (options) => {
             currentShortcut === TAP_DICTATION_SHORTCUT,
         toggle: toggleDictation,
         isActive: () => dictationActive || Boolean(openRouterTranscription),
-        /** Linux and Windows: ends this generation's local dictations and stops the model download, waiting for it to let go of its files (host swap). */
         dispose: async () => {
             if (onDevice instanceof LocalDictation)
                 await onDevice.dispose();
         },
-        /** Linux and Windows: kicks off the background Phonon model download after first paint. */
         prefetchModel: () => {
             if (onDevice instanceof LocalDictation)
                 onDevice.prefetchModel();
@@ -510,7 +503,6 @@ export const createDictationApi = (options) => {
                             onDevice.cancel(payload.sessionId);
                     }),
                 ),
-                /** A hands-free dictation listening for its closing phrase: the words at the end of what was said so far (`pcm`: its last seconds). */
                 onDevicePeek: fromWindow(
                     /** @type {(caller: Caller, payload: { sessionId: string; pcm: ArrayBuffer }) => { text: string } | null | Promise<{ text: string } | null>} */ ((caller, payload) => {
                         const pcm = /** @type {unknown} */ (payload?.pcm);
@@ -537,7 +529,6 @@ export const createDictationApi = (options) => {
                             capture.warm();
                     }),
                 ),
-                /** A dictation on this computer is likely soon (the pointer is on the microphone): Linux and Windows load the model now. */
                 onDeviceWarm: notify(
                     /** @type {() => unknown} */ (() => {
                         if (onDevice instanceof LocalDictation)

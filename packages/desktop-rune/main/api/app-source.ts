@@ -33,7 +33,6 @@ export const createAppSourceApi = (options: {
           ? (service(caller)?.undo(sha) ?? unavailable)
           : unavailable,
       ),
-      // One Update applies to every computer on the account: there is no per-computer choice to pass.
       applyUpstream: fromWindow((caller): AppSourceActionResult | Promise<AppSourceActionResult> =>
         service(caller)?.applyUpstream() ?? unavailable,
       ),

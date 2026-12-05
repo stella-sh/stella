@@ -10,7 +10,6 @@ export const createWebsiteApi = (options: {
 }) => ({
   website: {
     getBaseUrl: () => options.getWebsiteBaseUrl(),
-    /** The Ask Stella request a `stella://ask` link brought, once. */
     takeAsk: fromWindow((caller) =>
       caller.sender.session === session.fromPartition(options.appPartition) ? options.askLinkInbox.take() : null,
     ),

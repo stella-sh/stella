@@ -1,14 +1,3 @@
-// Meeting notes: records a meeting on this computer, cuts it into pieces for the UI to transcribe
-// (with the same route dictation uses: Stella's own model on this computer first), and when it stops
-// has Stella write notes from the person's own notes and the transcript.
-//
-// Everything about a meeting lives in `<data>/meetings/<id>/` (`~/.stella/meetings/<id>/`):
-//   meeting.json      the record (MeetingRecord)
-//   transcript.jsonl  one MeetingLine per transcribed piece
-//   pieces/*.wav      audio still waiting to be transcribed, removed once it is
-//   notes.md          the notes, the person's own notes and the transcript, for Stella to read in chat
-// macOS and Windows recorders also write session.json and segments.jsonl there (meeting_capture).
-
 import { randomBytes } from "node:crypto";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
@@ -42,14 +31,10 @@ export type MeetingsServiceOptions = {
   setCaptureController: (controller: MeetingCaptureController | null) => void;
 };
 
-/** A piece handed to the UI is offered again if no answer came back in this long. */
 const LEASE_MS = 3 * 60_000;
-/** A piece that failed this often is given up on, so the notes aren't held back by it forever. */
 const MAX_PIECE_ATTEMPTS = 4;
 const LEVEL_EVERY_MS = 200;
-/** A piece still failing this long after its first failure is set aside (its audio kept). */
 const GIVE_UP_AFTER_MS = 10 * 60_000;
-/** The transcript sent to the model is capped (about four hours of talk). */
 const MAX_TRANSCRIPT_CHARS = 400_000;
 const WRITING_EVENT_MS = 120;
 
@@ -58,7 +43,6 @@ type Active = {
   dir: string;
   recorder: MeetingRecorder;
   chunkers: Record<MeetingStream, StreamChunker>;
-  /** When the current stretch of recording began (null while paused). */
   runningSince: number | null;
   levels: ReturnType<typeof setInterval>;
   seq: number;
@@ -104,7 +88,6 @@ export const enhancePrompt = (record: MeetingRecord, transcript: readonly Meetin
   ].join("\n");
 };
 
-/** Splits the model's notes into the title (its first `# ` line) and the rest. */
 export const splitTitle = (markdown: string): { title: string; body: string } => {
   const text = markdown.trim().replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/u, "$1").trim();
   const match = /^#\s+(.+)\n?/u.exec(text);
@@ -150,13 +133,10 @@ export class MeetingsService {
   private leases = new Map<string, number>();
   private attempts = new Map<string, number>();
   private writing = new Set<string>();
-  /** Pieces whose transcript is being kept right now. */
   private finishing = new Set<string>();
   private pieceWrites = new Set<Promise<void>>();
   private quitting = false;
-  /** The meeting being stopped: its recorder's last audio still counts until it has drained. */
   private stopping: Active | null = null;
-  /** When a piece first failed, by `<meeting>/<piece>`. */
   private firstFailed = new Map<string, number>();
 
   constructor(private readonly options: MeetingsServiceOptions) {}
@@ -191,10 +171,8 @@ export class MeetingsService {
         .catch(() => null);
       if (!record || record.id !== name) continue;
       record.pending = (await this.pieceFiles(name)).length;
-      // Stella quit (or crashed) while this one was recording or being written up: finish it.
       if (record.state === "recording" || record.state === "paused") {
         interrupted = true;
-        // It ended when its folder last changed (its last piece), not at this launch.
         const lastWrite = await this.lastWrite(name);
         const endedAt = Math.max(record.resumedAtMs ?? record.startedAtMs, lastWrite ?? record.resumedAtMs ?? record.startedAtMs);
         if (record.resumedAtMs) record.recordedMs += Math.max(0, endedAt - record.resumedAtMs);
@@ -206,7 +184,6 @@ export class MeetingsService {
       this.records.set(name, record);
       if (record.state === "transcribing") resume.push(name);
     }
-    // macOS and Windows record in a helper of their own, which may have outlived a crash: end it.
     if (interrupted && process.platform !== "linux") {
       const data = this.options.getStellaDataDir();
       const controller = this.options.getCaptureController() ?? (data ? new MeetingCaptureController(data) : null);
@@ -237,7 +214,6 @@ export class MeetingsService {
     return names.filter((name) => name.endsWith(".wav")).sort();
   }
 
-  /** Writes a meeting's record and its notes.md, one write at a time per meeting. */
   private save(id: string): Promise<void> {
     const previous = this.writes.get(id) ?? Promise.resolve();
     const next = previous.then(async () => {
@@ -269,7 +245,6 @@ export class MeetingsService {
     if (!dir) return [];
     const raw = await fs.readFile(path.join(dir, "transcript.jsonl"), "utf8").catch(() => "");
     const lines: MeetingLine[] = [];
-    // A piece is one line: a second copy (written again after a crash) is skipped.
     const seen = new Set<string>();
     for (const row of raw.split("\n")) {
       if (!row.trim()) continue;
@@ -408,7 +383,6 @@ export class MeetingsService {
     const seq = owner ? ++owner.seq : Date.now();
     const pieceId = `${String(seq).padStart(6, "0")}-${piece.stream}-${piece.startMs}-${piece.endMs}`;
     await fs.mkdir(path.join(dir, "pieces"), { recursive: true });
-    // Written aside and renamed in, so a half-written piece is never handed out.
     const file = path.join(dir, "pieces", `${pieceId}.wav`);
     await fs.writeFile(`${file}.part`, encodeWav(piece.pcm));
     await fs.rename(`${file}.part`, file);
@@ -457,11 +431,9 @@ export class MeetingsService {
     record.state = "transcribing";
     this.changed(record.id);
     try {
-      // The recorder hands over what it still holds (the helpers' last segments) before it resolves.
       await active.recorder.stop().catch((error: Error) => console.warn("[meetings] stopping the recorder failed:", error.message));
       active.chunkers.mic.flush();
       active.chunkers.system.flush();
-      // The last pieces are on disk before the meeting counts as stopped.
       await Promise.all([...this.pieceWrites]);
     } finally {
       if (this.stopping === active) this.stopping = null;
@@ -473,7 +445,6 @@ export class MeetingsService {
     return { ...record };
   }
 
-  /** The oldest piece of audio no one is transcribing yet. */
   async nextPiece(): Promise<MeetingPiece | null> {
     await this.load();
     const now = Date.now();
@@ -542,8 +513,6 @@ export class MeetingsService {
     this.leases.delete(key);
     if (!this.firstFailed.has(key)) this.firstFailed.set(key, Date.now());
     console.warn(`[meetings] transcribing ${key} failed (${attempts}):`, message);
-    // A piece that keeps failing for a while is set aside so the notes aren't held back forever. Its
-    // audio is kept (`unheard/`); Rewrite (or Try again) puts it back in line.
     if (attempts < MAX_PIECE_ATTEMPTS || Date.now() - this.firstFailed.get(key)! < GIVE_UP_AFTER_MS) return;
     const dir = this.dirOf(meetingId);
     const record = this.records.get(meetingId);
@@ -558,7 +527,6 @@ export class MeetingsService {
     void this.maybeWrite(meetingId);
   }
 
-  /** Puts audio that couldn't be transcribed back in line; true when there was some. */
   private async requeueUnheard(id: string): Promise<boolean> {
     const dir = this.dirOf(id);
     const record = this.records.get(id);
@@ -574,14 +542,12 @@ export class MeetingsService {
     return true;
   }
 
-  /** Once a stopped meeting is fully transcribed, Stella writes its notes. */
   private async maybeWrite(id: string): Promise<void> {
     const record = this.records.get(id);
     if (!record || record.state !== "transcribing" || record.pending > 0 || this.quitting || this.stopping?.record.id === id) return;
     await this.writeNotes(id);
   }
 
-  /** Rewrite / Try again: audio that couldn't be transcribed goes back in line first. */
   async enhance(id: string): Promise<boolean> {
     await this.load();
     if (this.active?.record.id === id || this.stopping?.record.id === id) return false;
@@ -598,7 +564,6 @@ export class MeetingsService {
       this.changed(id);
       return false;
     }
-    // Held from here, so a second request can't start another write meanwhile.
     this.writing.add(id);
     const transcript = await this.transcript(id).catch((error: Error) => {
       this.writing.delete(id);
@@ -654,7 +619,6 @@ export class MeetingsService {
     if (!record) return false;
     record.notes = notes.slice(0, 200_000);
     await this.save(id);
-    // Not broadcast: the window typing them has them, and a round trip would fight the caret.
     return true;
   }
 
@@ -685,7 +649,6 @@ export class MeetingsService {
     return this.root();
   }
 
-  /** Quitting: a recording stops and keeps what it has; it is written up at the next launch. */
   async dispose(): Promise<void> {
     this.quitting = true;
     if (this.active) await this.stop();

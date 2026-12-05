@@ -15,21 +15,17 @@ import {
 } from "@stella/contracts/auth-handoff";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 
-/** Requests kept at once: each "Sign in" press starts one; a code typed by hand finishes the newest. */
 const MAX_PENDING = 3;
 
 type Pending = { requestId: string; claimSecret: string; expiresAt: number };
 
 export type BrowserSignInDeps = {
   protocol: string;
-  /** Fetches from the backend as this app, without the stored session; throws on network failure or timeout. */
   request: SignInHandoffIo["request"];
   backendUrl: () => string | null;
   openExternal: (url: string) => Promise<void>;
   applySessionToken: (token: string) => Promise<unknown>;
-  /** Every sign-in that finished or failed here, wherever it was started from (a link, a typed code). */
   onResult: (result: BrowserSignInResult) => void;
-  /** No sign-in at all (a draft copy, which runs on the AI of the Stella that started it): every attempt is refused. */
   refused?: boolean;
 };
 
@@ -54,7 +50,6 @@ const isWebUrl = (value: string): boolean => {
  */
 export class BrowserSignIn {
   private pending: Pending[] = [];
-  /** Requests already claimed here: the browser's "Open Stella" pressed again is not an error. */
   private readonly claimed = new Set<string>();
   private finishing: Promise<BrowserSignInResult> | null = null;
 
@@ -104,7 +99,6 @@ export class BrowserSignIn {
     return { ok: true };
   }
 
-  /** A `stella://sign-in` link the system opened Stella with; false for any other link. */
   handleLink(url: string): boolean {
     const handback = parseAppSignInLink(url, this.deps.protocol);
     if (!handback) return false;
@@ -112,7 +106,6 @@ export class BrowserSignIn {
     return true;
   }
 
-  /** What the person typed or pasted: the code from the browser, or the whole link. */
   async finishWithInput(input: string): Promise<BrowserSignInResult> {
     const read = readAppSignInInput(input, this.deps.protocol);
     if (!read) return { ok: false, reason: "bad_code" };

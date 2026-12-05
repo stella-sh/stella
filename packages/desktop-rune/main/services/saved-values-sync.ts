@@ -122,9 +122,6 @@ type Answered = Pick<SavedValuesJoin, "joinId" | "device" | "commit"> & {
 
 const POSTED_VISIBLE_MS = 30_000;
 const EXPIRY_SLACK_MS = 250;
-// A request nobody has answered is renewed this long before it ends, so the
-// Allow card on the other devices changes requests in place instead of
-// closing and opening again.
 const JOIN_RENEW_AHEAD_MS = 60_000;
 
 const computerName = () =>
@@ -207,8 +204,6 @@ export class SavedValuesSync {
   private posted: SavedValuesJoin | null = null;
   private answered = new Map<string, Answered>();
   private decided = new Set<string>();
-  // Set while something on this device is waiting for the saved values on the
-  // user's other devices; only then does it ask to join the list.
   private wanted: { service?: string; kept?: boolean } | null = null;
   private unlockWaiters = 0;
   private caughtUp = false;
@@ -343,8 +338,6 @@ export class SavedValuesSync {
     if (state && !state.enabled) return;
     const client = state ? this.client() : null;
     if (!state || !client) {
-      // Early in startup the device id or backend may not be known yet; look
-      // again shortly instead of waiting for the next sign-in.
       if (!this.notReady) {
         this.notReady = setTimeout(() => {
           this.notReady = null;
@@ -460,11 +453,6 @@ export class SavedValuesSync {
     });
   }
 
-  /**
-   * True when this device isn't on the list, hasn't been told no, and either
-   * its request to join is already out or the user's other devices hold saved
-   * values it could get by joining.
-   */
   canUnlock(): boolean {
     const status = this.status;
     if (!status.active || status.standing !== "waiting") return false;
@@ -473,13 +461,6 @@ export class SavedValuesSync {
     return this.wanted !== null && !waiting?.declined && !waiting?.skipped && !waiting?.removed;
   }
 
-  /**
-   * Something here needs a saved value this device doesn't have. Ask to join
-   * the list now (the code check on both screens), and once allowed, wait for
-   * the other devices' saved values to arrive. Joining gives this device every
-   * saved value, so it is asked once, not per value: lookups that arrive while
-   * the request is out wait on that same request.
-   */
   async unlockFor(service: string, signal?: AbortSignal): Promise<"unlocked" | "declined" | "unavailable" | "canceled"> {
     if (signal?.aborted) return "canceled";
     if (this.status.standing === "member") return "unlocked";
@@ -651,11 +632,6 @@ export class SavedValuesSync {
     return { ok: false, error: this.status.error ?? "Stella isn't connected." };
   }
 
-  /**
-   * The user chose not to bring their saved logins to this device. Its request
-   * ends on every other device and it stays off the list (no saved logins, and
-   * it can't add devices) until it asks again from Saved logins.
-   */
   async skipJoin(): Promise<{ ok: boolean; error?: string }> {
     const state = this.loadState();
     if (!state) return { ok: false, error: "Saved values aren't syncing here." };
@@ -893,8 +869,6 @@ export class SavedValuesSync {
     }
     const approvers = this.approverNames(state, roster, remote, now);
     if (!this.wanted && !own?.confirmed) {
-      // Nothing here needs the saved values yet: don't ask at sign-in or at
-      // launch. A request left from before (nobody waiting for it) ends.
       if (own) {
         delete state.ownJoin;
         this.saveState();
@@ -907,8 +881,6 @@ export class SavedValuesSync {
     const lapsing =
       live?.state === "open" && (live.expiresAt <= now || (!live.listedNonce && !own?.answer && live.expiresAt - now <= JOIN_RENEW_AHEAD_MS));
     if (!own || !live || lapsing) {
-      // Renewing early keeps the current request (and its nonce) until the new
-      // one is posted, in case the other device answers it meanwhile.
       const renewingEarly = !!own && !!live && live.expiresAt > now;
       if (own && !renewingEarly) {
         delete state.ownJoin;

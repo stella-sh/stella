@@ -1,25 +1,14 @@
-// Cuts one stream of a meeting (the microphone, or what the computer plays) into pieces to
-// transcribe: each a stretch of speech that ends in a pause, so no word is cut in half, between
-// MIN_MS and MAX_MS long. Stretches with no speech in them are dropped (a transcriber hears words in
-// silence). Audio comes in as 16 kHz mono PCM stamped with the wall-clock time of its first sample.
-
 import { RATE, rms } from "./meeting-audio.js";
 
-const FRAME = RATE / 50; // 20 ms
+const FRAME = RATE / 50;
 const FRAME_MS = 20;
-/** A piece shorter than this waits for the next pause. */
 const MIN_MS = 8_000;
-/** A piece this long is cut at its quietest moment even with no pause. */
 const MAX_MS = 24_000;
-/** A pause this long (after MIN_MS) ends a piece. */
 const PAUSE_MS = 400;
-/** A piece with less speech than this is dropped. */
 const MIN_SPEECH_MS = 300;
-/** Silence kept before and after the speech in a piece. */
 const PAD_MS = 250;
 /** About -42 dBFS: below this a frame is never speech. */
 const SPEECH_FLOOR = 260;
-/** A jump in time this large (paused, or the device went quiet and sent nothing) ends a piece. */
 const GAP_MS = 1_500;
 
 export type StreamName = "mic" | "system";
@@ -39,11 +28,8 @@ export class StreamChunker {
   private startMs = 0;
   private nextMs: number | null = null;
   private quietRun = 0;
-  /** Speech has come since the last cut. */
   private heard = false;
-  /** A slow estimate of the room's level, so a fan or hum isn't taken for speech. */
   private noise = SPEECH_FLOOR / 2;
-  /** The latest level, for the recording indicator. */
   level = 0;
 
   constructor(
@@ -69,7 +55,6 @@ export class StreamChunker {
     this.partial = input.slice(offset);
   }
 
-  /** Ends the piece under way (the recording stopped or paused). */
   flush(): void {
     if (this.partial.length > 0) {
       const padded = new Int16Array(FRAME);
@@ -85,14 +70,12 @@ export class StreamChunker {
     const level = rms(frame);
     this.level = level;
     const voiced = level > Math.max(SPEECH_FLOOR, this.noise * 2.5);
-    // The room level follows quiet frames quickly and loud ones slowly.
     this.noise += (level - this.noise) * (level < this.noise ? 0.05 : 0.002);
     this.frames.push(frame);
     this.voiced.push(voiced);
     this.levels.push(level);
     this.quietRun = voiced ? 0 : this.quietRun + 1;
     if (voiced) this.heard = true;
-    // Before any speech, only the padding is kept: a piece's length counts from its first words.
     if (!this.heard && this.frames.length > PAD_MS / FRAME_MS) {
       this.frames.shift();
       this.voiced.shift();
@@ -102,14 +85,12 @@ export class StreamChunker {
     if (last) return;
     const lengthMs = this.frames.length * FRAME_MS;
     if (lengthMs >= MIN_MS && this.quietRun * FRAME_MS >= PAUSE_MS) {
-      // Cut in the middle of the pause.
       this.cut(this.frames.length - Math.floor(this.quietRun / 2));
     } else if (lengthMs >= MAX_MS) {
       this.cut(this.quietestCut());
     }
   }
 
-  /** The quietest 200 ms in the piece's last 5 seconds. */
   private quietestCut(): number {
     const window = 10;
     const from = Math.max(window, this.frames.length - 250);

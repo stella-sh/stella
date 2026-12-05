@@ -23,7 +23,6 @@ export const createAnonymousCountsApi = (options: AnonymousCountsApiOptions) => 
       platform: osLabel(),
     }),
     getInstallGuide: () => options.installSource.guide(),
-    /** Ask now whether optional telemetry may go: only where it needs a yes first, and once it could go. */
     getTelemetryOptIn: () => ({ ask: options.counts.askOptIn() }),
     answerTelemetryOptIn: (allow: boolean) => options.counts.optInAnswered(allow === true),
     onTelemetryOptInChanged: subscribe(telemetryOptInChanged),

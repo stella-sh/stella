@@ -2,14 +2,6 @@ import { readdirSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import { DRAFT_AGENTS_DIR } from "./checkout-guard.js";
 
-/**
- * Tells `onChange` when anything the app-source state reads from git may have moved: HEAD (this
- * checkout's and the repository's), any ref (loose or packed), worktrees coming and going, and the
- * draft → task records. Watching these few directories replaces re-reading git on a timer, so an idle
- * window spawns no git processes. Directories that don't exist yet (no draft so far, no worktrees)
- * are picked up when they appear. Changes land in a burst (`git commit` writes a lock, renames it,
- * appends a reflog), so `onChange` runs once, `settleMs` after the burst ends.
- */
 export function watchGitState(
   gitDir: string,
   commonDir: string,
@@ -54,9 +46,6 @@ export function watchGitState(
     watchers.set(dir, watcher);
   };
 
-  // refs/ is a small tree (heads/draft/*, remotes/*, stella/*, notes/*): one watcher per directory,
-  // and a directory event looks for subdirectories that appeared since. Transient `refs/stella/incoming`
-  // scratch fetches are ignored so no-op fetches don't trigger a redundant post-sync refresh.
   const stellaRefs = path.join(refs, "stella");
   const addRefs = (dir: string) => {
     const isStellaRefs = dir === stellaRefs;

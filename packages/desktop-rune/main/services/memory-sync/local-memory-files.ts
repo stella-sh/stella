@@ -15,11 +15,6 @@ const NO_SHA = "0".repeat(32);
 type IntentKind = "staged" | "hold" | "deleting";
 const INTENT_PATTERN = /^\.(.+)\.stella-sync\.([0-9a-f]{32})\.[0-9a-f-]{36}\.(staged|hold|deleting)$/u;
 
-/**
- * Which memories/ folder a scan saw: the folder's own file identity plus a random generation
- * kept inside it, so a folder that was moved, replaced or recreated is never mistaken for the
- * one the sync base describes.
- */
 export type MemoriesRoot = { dev: string; ino: string; generation: string | null };
 
 export const sameMemoriesRoot = (
@@ -94,7 +89,6 @@ export class LocalMemoryFiles {
     return { dev: stat.dev.toString(), ino: stat.ino.toString(), generation };
   }
 
-  /** Gives an existing memories/ folder a generation, keeping the one it already has. */
   async ensureGeneration(seen: MemoriesRoot): Promise<MemoriesRoot> {
     if (seen.generation !== null) return seen;
     const marker = path.join(this.absolute(MEMORIES_DIR), ROOT_MARKER);
@@ -121,10 +115,6 @@ export class LocalMemoryFiles {
     return now;
   }
 
-  /**
-   * Reads every synced file, and the identity of the memories/ folder they came from. A folder
-   * that moves or is replaced during the read throws instead of reporting its files as gone.
-   */
   async scan(): Promise<LocalScan> {
     const before = await this.root();
     const relatives = [PERSONALITY_FILE];
@@ -167,10 +157,6 @@ export class LocalMemoryFiles {
     return { files, root: before };
   }
 
-  /**
-   * Whether a file the scan found missing is still missing from the same folder, the condition
-   * for deleting its account copy.
-   */
   async stillAbsent(relative: string, scanned: MemoriesRoot | null): Promise<boolean> {
     if (relative.startsWith(`${MEMORIES_DIR}/`)) {
       if (scanned === null || !sameMemoriesRoot(scanned, await this.root())) return false;
@@ -222,8 +208,6 @@ export class LocalMemoryFiles {
     try {
       stat = await fs.stat(file);
     } catch (error) {
-      // Only a file that is confirmed gone reads as deleted; any other failure fails the scan, so an
-      // unreadable memory never becomes a deletion on the account and every other device.
       if (errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR") return null;
       throw error;
     }
@@ -265,10 +249,6 @@ export class LocalMemoryFiles {
     return bytes === null ? null : sha256Hex(bytes);
   }
 
-  /**
-   * A file this sync stages or holds aside while it changes `relative`. Its name records the bytes
-   * the change expected to replace, so an interrupted change can be finished or undone later.
-   */
   private intent(relative: string, expectSha: string | null, kind: IntentKind): string {
     const file = this.absolute(relative);
     return path.join(
@@ -277,7 +257,6 @@ export class LocalMemoryFiles {
     );
   }
 
-  /** Puts a held file back under its name without replacing anything there; keeps its bytes either way. */
   private async restore(relative: string, held: string, bytes: Uint8Array): Promise<boolean> {
     try {
       await fs.link(held, this.absolute(relative));
@@ -291,11 +270,6 @@ export class LocalMemoryFiles {
     return false;
   }
 
-  /**
-   * Retires the original a write held aside once the new bytes are published. A writer that still had
-   * the original open may have changed it since, so its bytes are compared and kept as a conflict copy
-   * when they differ; an unreadable hold stays on disk for recovery rather than counting as unchanged.
-   */
   private async retire(relative: string, held: string, expectSha: string): Promise<boolean> {
     const bytes = new Uint8Array(await fs.readFile(held));
     const displaced = sha256Hex(bytes) !== expectSha;
@@ -417,7 +391,6 @@ export class LocalMemoryFiles {
       : { status: "moved" };
   }
 
-  /** The intent files changes left behind in the data folder and memories/, for recovery or erasure. */
   private async intents(): Promise<
     Array<{ intent: string; relative: string; expected: string; kind: IntentKind }>
   > {
@@ -452,11 +425,6 @@ export class LocalMemoryFiles {
     return found;
   }
 
-  /**
-   * Finishes or undoes changes a previous run was interrupted in, from the intent files they left: a
-   * held original goes back under its name unless its replacement or deletion was what it expected,
-   * and anything that can't go back is kept as a conflict copy. Staged bytes are never live and go.
-   */
   async recover(): Promise<number> {
     let recovered = 0;
     for (const { intent, relative, expected, kind } of await this.intents()) {
@@ -487,10 +455,6 @@ export class LocalMemoryFiles {
     return recovered;
   }
 
-  /**
-   * Deletes every synced file, and every held or staged copy an interrupted change left, so recovery has
-   * nothing to put back afterwards.
-   */
   async erase(): Promise<number> {
     for (const { intent } of await this.intents()) await fs.rm(intent, { force: true });
     const { files } = await this.scan();

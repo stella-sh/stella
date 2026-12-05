@@ -1,7 +1,3 @@
-// What the desktop services send to the UI. A service sends an event to a window
-// (`event.send(webContents, payload)`) or to every window (`event.broadcast(windows, payload)`); an API
-// module hands it to the UI with `subscribe(event)` (define.ts).
-
 import { uiEvent } from "../../host/platform/ui-events.ts";
 import type { BackendLiveEvent } from "@stella/contracts/desktop/backend-live";
 import type { ChatContextUpdate, VoiceRuntimeSnapshot } from "@stella/contracts";
@@ -38,7 +34,6 @@ export const executionRemoteRequest = uiEvent<{ requestedAt: number; requesterLa
 export const executionTargetSet = uiEvent<{ target: ExecutionTarget }>("executionTargetSet");
 export const appSourceState = uiEvent<AppSourceState>("appSourceState");
 export const selfHostPairLink = uiEvent<{ link: string }>("selfHostPairLink");
-/** A `stella://ask` link arrived: the window takes the request with `website.takeAsk`. */
 export const websiteAsk = uiEvent<void>("websiteAsk");
 export const chatContextUpdated = uiEvent<ChatContextUpdate | null>("chatContextUpdated");
 export const captureRegionFailed = uiEvent<void>("captureRegionFailed");
@@ -78,7 +73,6 @@ export const preferencesWakeWordActionChanged = uiEvent<WakeWordAction>("prefere
 export const preferencesModelsUpdated = uiEvent<RuntimeModelCatalogSnapshot>("preferencesModelsUpdated");
 export const preferencesLocalModelsChanged = uiEvent<void>("preferencesLocalModelsChanged");
 export const telemetryOptInChanged = uiEvent<void>("telemetryOptInChanged");
-/** This computer's upkeep choice changed, or a cleanup is waiting for the question (contracts/upkeep.ts). */
 export const upkeepChoiceChanged = uiEvent<void>("upkeepChoiceChanged");
 export const claudeAccountsChanged = uiEvent<void>("claudeAccountsChanged");
 export const antigravitySignInProgress = uiEvent<AntigravitySignInProgress>("antigravitySignInProgress");

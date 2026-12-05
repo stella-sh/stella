@@ -1,6 +1,3 @@
-// The stella-renderer scheme and the UI's build mode. The UI itself is served by the host's
-// hot-swapped ui/ (host/services/renderer-source.ts); WebViews read stella-media and canvas.
-
 import path from "node:path";
 import { app, protocol } from "../../host/platform/index.ts";
 import { RENDERER_ORIGIN, RENDERER_SCHEME } from "@stella/node-shared/renderer/origin.js";

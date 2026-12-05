@@ -114,10 +114,8 @@ const parseLayout = (value: unknown): BrowserViewLayout => {
   };
 };
 
-/** The in-app browser's API, and `dispose` for when its service shuts down: calls after it fail. */
 export const createInAppBrowserApi = (options: InAppBrowserApiOptions) => {
   let disposed = false;
-  // Each method validates what it's given as before: the UI's types aren't checked at run time.
   const method =
     <A extends unknown[], R>(name: string, handler: (...args: A) => R | Promise<R>) =>
     async (...args: A): Promise<R> => {

@@ -248,7 +248,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         }, POST_READY_NATIVE_DELAY_MS);
     };
     let wakewordEnabledForRuntime = false;
-    // "Hey Stella" starts a hands-free dictation instead of a voice conversation (Settings → Audio).
     let wakeWordDictates = loadLocalPreferences(state.stellaDataDirPath ?? config.stellaDataDirPath).wakeWordAction === "dictate";
     let voiceRuntimeOverlayClaimed = false;
     const syncVoiceRuntimeOverlay = () => {
@@ -258,8 +257,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         const needed = (wakewordEnabledForRuntime && !wakeWordDictates) || services.uiStateService.state.isVoiceRtcActive;
         if (needed) {
             voiceRuntimeOverlayClaimed = true;
-            // warmForStartup() mounts VoiceRuntimeRoot and immediately conceals the overlay on
-            // Windows/Linux so no transparent screen-spanning window stays shown.
             void state.overlayController?.warmForStartup();
         }
         else if (voiceRuntimeOverlayClaimed) {
@@ -328,7 +325,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     });
     const externalOpenerApi = createExternalOpenerApi();
     const systemApi = createSystemApi({
-        // Moving to the user's own AI, signed out after the first reply, stops the anonymous counts at once (any writer).
         onModelPreferencesChanged: () => void services.anonymousCounts?.modelChanged(),
         discardTelemetry: () => services.telemetry?.discardQueued(),
         getDeviceId: () => state.deviceId,
@@ -490,11 +486,9 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         });
         state.updateTransition = updateTransition;
         state.processRuntime.registerCleanup("before-quit", "update-hold", () => updateTransition.finishHold());
-        // Owned by the service: released with it, at quit and when a host swap hands it over.
         const systemIdle = createSystemIdle((event, data) => getMainLogger()?.process(event, data));
         const appSourceService = new AppSourceService({
             stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
-            // A draft run as its own copy shares the installed app's git data: it never updates it.
             installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
             handoverPending: Boolean(state.handover?.appSource?.pendingCommit),
             initialState: state.handover?.appSource?.lastPublishedState,
@@ -517,7 +511,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             swapHostMain: (req) => hostSwapHooks.swapHostMain(req),
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
-                // Input reaches the host from every Stella window (rendererSource.quietFor), so any focused one counts.
                 if (!stellaWindowFocused()) return null;
                 return (await state.rendererSource?.quietFor()) ?? null;
             },
@@ -585,14 +578,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             },
             agentRunning: async ({ conversationId, threadId }) => {
                 const runner = lifecycle.getRunner();
-                // A draft's task known only by its thread (no merge record names it) is looked for where Stella starts them.
                 const inConversation = conversationId || services.uiStateService.state.conversationId;
                 if (!runner || !inConversation) return null;
                 const { agents } = await runner.piChat({ op: "agents", conversationId: inConversation });
                 const agent = agents.find((entry) => entry.threadId === threadId);
-                // A task waiting (on a background command, a reply, a usage limit) is still at work on its draft:
-                // only one that completed or failed has let go of it. One missing from the conversation it was started
-                // in is gone (that conversation was deleted); missing from the open one says nothing.
                 if (!agent) return conversationId ? false : null;
                 return agent.status === "running" || agent.status === "waiting";
             },
@@ -616,7 +605,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         state.processRuntime.registerCleanup("will-quit", "app-source", () => {
             appSourceService.dispose();
         });
-        // The anonymous update counts: only an installed Stella takes published versions (a developer checkout doesn't).
         if (process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1")) {
             const updateOutcomes = new UpdateOutcomes({
                 stellaDataDirPath: state.stellaDataDirPath ?? config.stellaDataDirPath,
@@ -641,8 +629,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         appPartition: config.sessionPartition,
     });
     const toggleRealtimeVoiceImpl = () => {
-        // toggleRealtimeVoice validates selectedCloudConversationId before activating;
-        // onVoiceActiveChanged runs syncVoiceRuntimeOverlay() only after validation succeeds.
         toggleRealtimeVoice({
             uiStateService: services.uiStateService,
         });
@@ -672,11 +658,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 }
                 toggleRealtimeVoiceImpl();
             };
-            // Engines with the wake word run it themselves on every platform (engine-wake-word.ts);
-            // older ones fall back to the wakeword_listener helper (macOS and Windows).
             const testMic = process.env.RUNE_TEST_MIC?.trim();
             if (!engineHasWakeWord() && testMic && testMic !== "real") {
-                // The helper would open the real microphone; a test copy only hears its stand-in.
                 console.warn("[wakeword] this engine has no wake-word feature, and the helper never runs with a stand-in microphone");
                 return null;
             }

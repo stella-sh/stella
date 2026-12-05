@@ -41,7 +41,6 @@ const send = (message: Record<string, unknown>): boolean => {
   return true;
 };
 
-// New launchers opt in; these milestones never substitute for the existing ready signal.
 const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
   if (process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") send({ op: "startup", phase });
 };
@@ -65,11 +64,6 @@ const handleMessage = (message: Record<string, unknown>) => {
     return;
   }
   if (message.op === "focus") {
-    // Stella was opened again while it runs: the same path as a second instance (the stella://
-    // link it was opened with, then the primary window). Answered once the window manager has
-    // given the window focus, or with focused:false when it declined (the window asked for
-    // attention instead), never before: the launcher shows its own window only for a Stella that
-    // doesn't answer at all. `token`: the later launch's activation token (Linux).
     const url = typeof message.url === "string" && message.url ? message.url : null;
     const activationToken = typeof message.token === "string" && message.token ? message.token : undefined;
     let answered = false;
@@ -77,7 +71,6 @@ const handleMessage = (message: Record<string, unknown>) => {
       if (answered) return;
       answered = true;
       if (outcome !== "focused") console.warn(`[launcher] reopened, but the window wasn't focused (${outcome})`);
-      // `pending`: the window is still being drawn and takes focus once it shows.
       send({ op: "focused", focused: outcome === "focused", ...(outcome === "pending" ? { pending: true } : {}) });
     };
     app.emit("second-instance", { preventDefault() {} }, url ? [url] : [], process.cwd(), { activationToken, onRestored });
@@ -149,7 +142,6 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
           launcherVault.paintedHidden = null;
           send({ op: "ready" });
         };
-        // The full window is shown only once its page has painted, right after this fires.
         window.once("ready-to-show", () => {
           if (!launcherVault.readySent) reportStartupPhase("window-painted");
           if (window.isVisible() || launcherVault.readyWhileHidden) ready();
@@ -190,8 +182,6 @@ export const reportFailed = (reason: string) => {
   send({ op: "failed", reason: reason.slice(0, 4_000) });
 };
 
-// Connects if it hasn't yet (an exit before main got that far) and resolves once the line is
-// written, or after 2 s.
 const sendNow = (message: Record<string, unknown>): Promise<void> => {
   connectLauncher();
   const socket = launcherVault.channel;
@@ -205,25 +195,9 @@ const sendNow = (message: Record<string, unknown>): Promise<void> => {
   });
 };
 
-/**
- * Stella can't start: tells the launcher why before it exits. Under Rune the engine exits 0 whatever
- * code main exits with, and launchers took an exit 0 before ready for a quit, so without this a
- * Stella that failed at startup vanished without a word. The launcher shows the reason (and Stella's
- * last output) with its recovery choices.
- */
 export const reportStartupFailure = (reason: string): Promise<void> =>
   sendNow({ op: "failed", reason: reason.slice(0, 4_000) });
 
-/**
- * Another Stella holds the single-instance lock. One that answered has taken this launch and shows
- * itself: this one quits, telling the launcher that this quit before ready is expected. One that
- * never answered (Rune on Windows: stuck, or left behind by an earlier run) holds this same profile,
- * so this one can't start, but nothing about this version or engine is wrong: the launcher is told
- * "profile-in-use", which it shows without going back to another version, switching engine or
- * marking this version as one it went back from. A launcher that doesn't know that answer
- * (STELLA_LAUNCHER_PROFILE_IN_USE unset) would take any failure as a broken version and roll back,
- * so it gets an expected quit instead.
- */
 export const quitAsSecondInstance = async () => {
   const holder = (app as { singleInstanceHolder?: "answered" | "silent" | null }).singleInstanceHolder;
   if (holder === "silent") {
@@ -267,12 +241,6 @@ export const signHead = async (cwd: string): Promise<void> => {
   await requestSignature("sign", await git(cwd, ["rev-parse", "HEAD"]));
 };
 
-/**
- * Before a move of the checkout onto `commit` (app-source moveHead): the launcher signs it first, so HEAD is signed
- * the moment the move lands, and a move cut short runs between two signed versions, which the launcher settles at
- * its next start before it looks for changes made outside Stella. Only launchers that announce it
- * (STELLA_LAUNCHER_SIGN_COMMIT) know the request; under older ones the move is signed after it lands, as before.
- */
 export const signCommit = async (_cwd: string, commit: string): Promise<void> => {
   if (!isLauncherPresent() || process.env.STELLA_LAUNCHER_SIGN_COMMIT !== "1") return;
   await requestSignature("sign-commit", commit);
@@ -325,11 +293,6 @@ export const relaunchApp = () => {
   app.quit();
 };
 
-/**
- * Restart Stella from a user action. A dev run asks its runner to restart
- * (STELLA_DEV_RESTART_REQUEST_FILE); otherwise the launcher or plain
- * app.relaunch brings Stella back.
- */
 export const restartApp = () => {
   const devRestartRequestFile = process.env.STELLA_DEV_RESTART_REQUEST_FILE;
   if (process.env.NODE_ENV === "development" && devRestartRequestFile) {

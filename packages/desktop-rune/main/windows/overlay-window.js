@@ -163,7 +163,6 @@ class OverlayWindow {
         // macOS) excludes it from every capture path regardless of timing, while
         // leaving it fully visible to the user.
         this.window.setContentProtection(true);
-        // The engine keeps overlay and panel windows on every Space and over fullscreen apps.
         this.options.setupExternalLinkHandlers(this.window);
         this.window.setIgnoreMouseEvents(true, { forward: true });
         this.window.once('ready-to-show', () => {
@@ -635,7 +634,6 @@ export class OverlayWindowController {
     send(event, ...payload) {
         this.overlayWindow.send(event, ...payload);
     }
-    /** False once destroyed: the overlay's calls are then ignored. */
     isLive() {
         return !this.destroyed;
     }

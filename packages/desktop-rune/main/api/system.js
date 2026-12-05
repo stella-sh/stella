@@ -322,10 +322,6 @@ const readModelPreferencesStamp = (stellaAppDir) => {
         return null;
     }
 };
-/**
- * Tells every window when this computer's model choices change, whoever changed them: another
- * window, a paired device through this computer's store, or the runtime. Open pickers follow.
- */
 const watchLocalModelPreferences = (stellaAppDir, onChanged) => {
     let stamp = readModelPreferencesStamp(stellaAppDir);
     let timer = null;
@@ -782,7 +778,6 @@ export const createSystemApi = (options) => {
                         (outcome !== undefined && !["hit", "miss", "success", "unavailable"].includes(outcome))) {
                         return;
                     }
-                    // The UI commit generation sealed when this was reported (the engine acks commits by it).
                     const generation = Number.isSafeInteger(payload?.generation) && payload.generation >= 0 ? payload.generation : undefined;
                     getMainLogger()?.process("renderer.cloud_readiness", {
                         phase,
@@ -854,11 +849,6 @@ export const createSystemApi = (options) => {
                     }
                 }),
             ),
-            /**
-             * Asks where to save `url` (a Drive file's link: signed, or a paired computer's on this
-             * device's loopback) and downloads it there. Written beside the target first, so a failed
-             * or cut-off download never leaves a partial file under the name the user chose.
-             */
             saveUrlAs: fromWindow(
                 /** @type {(caller: Caller, urlArg: string, defaultNameArg: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>} */ (async (caller, urlArg, defaultNameArg) => {
                     let url;
@@ -931,7 +921,6 @@ export const createSystemApi = (options) => {
                     return { enabled: true, accountOffPending: false };
                 return getTelemetryState(stellaAppDir);
             },
-            /** The account's telemetry was turned off only to hold it for the opt-in question. */
             noteTelemetryAccountHeld: () => {
                 const stellaAppDir = options.getStellaAppDir();
                 if (stellaAppDir)
@@ -948,7 +937,6 @@ export const createSystemApi = (options) => {
                     mirrorAccount: setOptions?.mirrorAccount === true,
                 });
                 if (!state.enabled) {
-                    // What this process holds goes too, so turning it on again soon can't send it.
                     await Promise.resolve(options.discardTelemetry?.()).catch(() => undefined);
                     const telemetryDir = path.join(stellaAppDir, "telemetry");
                     const spoolNames = await readdir(telemetryDir).catch(() => []);

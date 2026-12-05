@@ -6,27 +6,13 @@ import {
 } from "@stella/contracts/telemetry/anonymous-counts";
 import { loadLocalPreferences } from "@stella/node-shared/preferences/local-preferences";
 
-/**
- * The cutoff of an install signed out on its own AI, at its first answer (the `first_reply` count, on any AI):
- * absent while open; {"state":"closing"} from the first answer until what was counted up to it has been sent
- * (nothing new is counted meanwhile); {"state":"closed"} after. Signed out on the user's own AI, nothing is
- * counted once closing, and nothing is sent once closed.
- */
 const FIRST_REPLY_SEEN_FILE = "first-reply-seen";
-/** Left by #87's "a message to Stella's model starts counting" rule; no longer read. */
 const RETIRED_STELLA_MODEL_IN_USE_FILE = "stella-model-in-use";
-/** The UI's own note that it saw this install's first answer (answered-sends.ts), in <data>/ui-state.json. */
 const UI_FIRST_REPLY_KEY = "stella:anonymous-counts:first-reply";
-/** A closing cutoff whose counts couldn't be sent in this long is closed anyway; they are dropped. */
 const CLOSING_MAX_MS = 3 * 24 * 60 * 60_000;
 
 export type FirstReplyCutoff = "open" | "closing" | "closed";
 
-/**
- * Whether this computer's assistant runs on Stella's own models (Starter AI while signed out, Stella's hosted
- * models signed in), which is also where a new install starts before anything is chosen: no Claude, ChatGPT or
- * Gemini plan, no API key of another provider, no local model.
- */
 export const runsOnStellaModel = (stellaDataDir: string): boolean => {
   const prefs = loadLocalPreferences(stellaDataDir);
   if (prefs.agentRuntimeEngine === "claude_code_local" || prefs.agentRuntimeEngine === "codex_cli") return false;
@@ -34,16 +20,6 @@ export const runsOnStellaModel = (stellaDataDir: string): boolean => {
   return !provider || provider === "stella";
 };
 
-/**
- * When Stella may send counts and telemetry from this computer, before the user's switches in Settings › Privacy
- * (and the opt-in question where one is asked) decide on top:
- * - signed in to a Stella account: yes;
- * - on Stella's own AI, or nothing chosen yet (a new install starts there): yes, from the first start;
- * - signed out on the user's own AI (Claude, ChatGPT or Gemini plan, an API key, a local model): yes through
- *   choosing it and the first message, until that first message has its answer (the `first_reply` count goes
- *   out); after that no, and nothing waits to be sent later.
- * Read from disk for each decision (no network).
- */
 export class TelemetryEligibility {
   private readonly telemetryDir: string;
   private cutoffCache: { state: FirstReplyCutoff; atMs: number } | null = null;
@@ -51,7 +27,6 @@ export class TelemetryEligibility {
   constructor(
     private readonly options: {
       stellaDataDirPath: string;
-      /** Signed in to a Stella account here, from what is stored (no network). */
       hasAccount: () => boolean;
     },
   ) {
@@ -65,12 +40,10 @@ export class TelemetryEligibility {
     }
   }
 
-  /** Counts may be sent now: signed in, on Stella's AI (or nothing chosen), or before the cutoff has closed. */
   eligible(): boolean {
     return this.onAccountOrStella() || this.cutoff() !== "closed";
   }
 
-  /** New counts may be made now: as eligible(), but not once the cutoff is closing. */
   mayCount(): boolean {
     return this.onAccountOrStella() || this.cutoff() === "open";
   }
@@ -86,12 +59,10 @@ export class TelemetryEligibility {
     return read.state;
   }
 
-  /** The first answer arrived: from now nothing new is counted; what was counted up to it still goes. */
   beginCutoff(): void {
     if (this.cutoff() === "open") this.writeCutoff("closing");
   }
 
-  /** What was counted up to the first answer has been sent (or dropped). */
   finishCutoff(): void {
     if (this.cutoff() !== "closed") this.writeCutoff("closed");
   }
@@ -118,7 +89,6 @@ export class TelemetryEligibility {
         return { state: parsed.state, atMs: typeof parsed.at === "number" ? parsed.at : 0 };
       }
     } catch {}
-    // Anything else there (unreadable, or a bare time from an earlier build of this rule) reads as closed.
     return { state: "closed", atMs: 0 };
   }
 
@@ -135,11 +105,6 @@ export class TelemetryEligibility {
     }
   }
 
-  /**
-   * At start, an install from before FIRST_REPLY_SEEN_FILE that already had its first answer: its first_reply
-   * count still waiting to be sent (closing), or sent (closed); or one whose UI saw the answer while #87 counted
-   * nothing (closed: the UI never reports a first answer twice).
-   */
   private firstReplyBeforeCutoffFile(): Exclude<FirstReplyCutoff, "open"> | null {
     try {
       const parsed = JSON.parse(readFileSync(path.join(this.telemetryDir, "anonymous-counts.json"), "utf8")) as {
@@ -161,11 +126,6 @@ export class TelemetryEligibility {
     return null;
   }
 
-  /**
-   * The files launchers read before they count or send setup outcomes (they run before Stella and can't tell on
-   * their own): `counts-allowed` while counts may go, `counts-off` once they may not. With neither (a new install
-   * before Stella's first start) launchers write their counts down and hold them until Stella has decided.
-   */
   syncLauncherMarker(allowed: boolean): void {
     const on = path.join(this.telemetryDir, ANONYMOUS_COUNTS_ALLOWED_FILE);
     const off = path.join(this.telemetryDir, ANONYMOUS_COUNTS_OFF_FILE);
@@ -176,7 +136,6 @@ export class TelemetryEligibility {
         mkdirSync(this.telemetryDir, { recursive: true, mode: 0o700 });
         writeFileSync(on, "", { mode: 0o600 });
       } else {
-        // Off first, so a launcher never reads "neither" (hold) for a decided off.
         if (!existsSync(off)) {
           mkdirSync(this.telemetryDir, { recursive: true, mode: 0o700 });
           writeFileSync(off, "", { mode: 0o600 });

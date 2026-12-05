@@ -10,14 +10,12 @@ type MainTelemetryOptions = {
   stellaDataDirPath: string;
   environment: Extract<TelemetryEnvironment, "development" | "production">;
   getAuthToken: () => Promise<string | null>;
-  /** Signed in to a Stella account here (stored, no network): nothing is recorded or kept while signed out. */
   hasAccount: () => boolean;
 };
 
 export const initMainProcessTelemetry = (options: MainTelemetryOptions) => {
   const environment = options.environment;
   const telemetryDir = path.join(options.stellaDataDirPath, "telemetry");
-  // Before v2, events recorded while signed out waited here for a sign-in; none of them go now.
   void unlink(path.join(telemetryDir, "desktop-main-v1.jsonl")).catch(() => undefined);
   const client = new RemoteTelemetryClient({
     spoolPath: path.join(telemetryDir, "desktop-main-v2.jsonl"),
@@ -31,8 +29,6 @@ export const initMainProcessTelemetry = (options: MainTelemetryOptions) => {
       const endpoint = authToken ? telemetryHttpEndpoint(environment, authToken) : null;
       return authToken && endpoint ? { endpoint, authToken } : null;
     },
-    // Only while signed in: what is recorded while signed out is dropped, and signing out drops what waits
-    // (the next flush finds it off), so nothing from a signed-out stretch is sent after a later sign-in.
     isEnabled: () => {
       try {
         return options.hasAccount() && getTelemetryEnabled(options.stellaDataDirPath);

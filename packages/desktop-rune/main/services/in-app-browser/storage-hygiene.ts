@@ -80,7 +80,6 @@ const clearOversizedLoopbackOrigins = async (browserSession: Session) => {
   }
 };
 
-/** Local dev servers can leave hundreds of MB in the browser profile; clear any loopback origin past the limit. */
 export const trimInAppBrowserStorage = async (browserSession: Session) => {
   await clearOversizedLoopbackOrigins(browserSession).catch((error: unknown) => {
     console.warn(

@@ -20,9 +20,7 @@ export type MergeFacts = {
   tip: string | null;
   descendsFromHead: boolean;
   offered: boolean;
-  /** True: the task is alive (running, or waiting on something). False: it ended. Null: unknown. */
   agentRunning: boolean | null;
-  /** How long its draft has been there to go in (descends from HEAD, no folder) without being offered yet. */
   doneFor: number;
   now: number;
 };
@@ -32,9 +30,6 @@ export const MERGE_WAIT_MS = 60 * 60_000;
 
 export const classifyMerge = (record: MergeRecord, facts: MergeFacts): MergeStatus => {
   const age = facts.now - record.since;
-  // Liveness before age: a task that is still at work is never given up for taking long (a big merge, a slow install,
-  // a usage-limit pause). Only one known to have stopped, or one nobody can find once the wait is over, is abandoned.
-  // A draft the task finished is given a moment to be checked and offered, however long the task took.
   const finished = facts.tip !== null && facts.descendsFromHead && !facts.worktree;
   if (
     age > MERGE_WAIT_MS &&

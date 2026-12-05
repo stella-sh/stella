@@ -31,7 +31,6 @@ export type MeetingCaptureApiOptions = {
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-/** The Meetings app: recording, transcribing in pieces, Stella's notes and the saved meetings. */
 export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => {
   const service = new MeetingsService({
     getStellaDataDir: options.getStellaDataDir,
@@ -54,7 +53,6 @@ export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => {
           systemPrompt,
           userText,
           maxOutputTokens: 8_000,
-          // Someone signed out with no AI chosen still gets notes, on the device's free trial like chat.
           allowTrial: true,
           ...(streamId ? { streamId } : {}),
         });

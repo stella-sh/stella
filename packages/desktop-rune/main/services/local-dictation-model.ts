@@ -1,23 +1,3 @@
-// The Phonon-2.5 speech model that local dictation runs (engine/phonon, Linux and Windows).
-//
-// One immutable file, named by its SHA-256 on dl.stella.sh (scripts/publish-dictation-model.mjs puts
-// it there). It downloads in the background after the first window paints (deferred-startup.js), so
-// launching Stella never waits on it, and at once when someone dictates before it's here.
-//
-// Uses 4-way parallel HTTP Range requests with per-segment resume and 2 MiB write coalescing
-// (model-download.ts), verifies size and SHA-256 with Bun's native CryptoHasher, and becomes the
-// model only by an atomic rename.
-//
-// The SHA-256 is checked once, when the file arrives (or when a model of unknown origin is first
-// used), and recorded beside it (`<file>.verified`: the hash and the identity of the file that had it:
-// volume, file id, size, modified and changed times). Later launches trust that record while the same
-// file is there unchanged, so the first dictation after a launch never re-reads 173 MB before it can
-// start.
-//
-// When upgrading from v1 (`PHONON_MODEL_V1`) to v2 (`PHONON_MODEL`), an existing v1 file stays ready
-// and usable for dictation the entire time v2 downloads in the background. v1 is only removed after
-// v2 is SHA-256 verified on disk AND successfully loaded by the engine.
-
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
@@ -39,14 +19,12 @@ import {
 export type PhononModelSpec = ModelFileSpec;
 export { ModelDownloadError };
 
-/** v2 streaming-layer Phonon-2.5 model (<=100 MB RAM, <0.05 s cold start, <1 ms key-up). */
 export const PHONON_MODEL: PhononModelSpec = {
   name: "phonon-2.5",
   bytes: 173_342_720,
   sha256: "07f59019121857fee19e07398356e6c9ce4051f6b6b00bf69b64e13469ca7955",
 } as const;
 
-/** Previous v1 resident Phonon-2.5 model — kept working during background upgrade to v2. */
 export const PHONON_MODEL_V1: PhononModelSpec = {
   name: "phonon-2.5",
   bytes: 155_821_949,
@@ -60,7 +38,6 @@ const activeTargetSpec = (): PhononModelSpec => (engineSupportsV2() ? PHONON_MOD
 
 const fileNameOf = (spec: PhononModelSpec): string => `${spec.name}-${spec.sha256.slice(0, 12)}.sphn`;
 
-/** Where a published model lives: `<releases>/models/dictation/<name>/<sha256>/<name>.sphn`. */
 export const phononModelUrl = (spec: PhononModelSpec = activeTargetSpec()): string => {
   const explicit = process.env.STELLA_DICTATION_MODEL_URL?.trim();
   if (explicit) return explicit;
@@ -71,15 +48,11 @@ export const phononModelUrl = (spec: PhononModelSpec = activeTargetSpec()): stri
 export const modelDir = (): string => path.join(installRoot(), "models", "dictation");
 export const modelPath = (spec: PhononModelSpec = activeTargetSpec()): string => path.join(modelDir(), fileNameOf(spec));
 
-/** Fallback delay if `scheduleBackground()` is called outside deferred-startup (e.g. after invalidation). */
 const BACKGROUND_DELAY_MS = 10_000;
 const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 30 * 60_000;
-/** Nothing arrived for this long: the connection is dead even if the socket isn't. */
 const STALL_MS = 60_000;
-/** Another Stella on this computer holds the download; look again after this. */
 const LOCK_RETRY_MS = 15_000;
-/** Someone is waiting on the model (a dictation): retry this soon, and give up on their behalf after this many failures in a row. */
 const WAITED_RETRY_MS = 5_000;
 const WAITER_FAILURES = 3;
 
@@ -127,33 +100,26 @@ export class PhononModel {
     this.state = ready ? { phase: "ready", path: ready } : { phase: "missing" };
   }
 
-  /** Expected size of the target model (used for setup progress before download starts). */
   targetBytes(): number {
     return this.target.bytes;
   }
 
-  /** Expected path of the target model on disk. */
   targetPath(): string {
     return modelPath(this.target);
   }
 
-  /** True when the target (latest supported) model file is present on disk with the expected size. */
   hasTarget(): boolean {
     return installedSpec(this.target) !== null;
   }
 
-  /** True when `file` is the target model path (not an older fallback like v1). */
   isTargetPath(file: string | null | undefined): boolean {
     return file === modelPath(this.target);
   }
 
-  /** True if any older superseded model (e.g. v1) is still present on disk. */
   hasSuperseded(): boolean {
     return this.superseded.some((spec) => existsSync(modelPath(spec)));
   }
 
-  /** Verifies the on-disk target model: by its record from an earlier hash when the file is unchanged,
-   * else by hashing it (cached once verified in this process). */
   async verifyTargetOnDisk(): Promise<boolean> {
     const file = modelPath(this.target);
     const now = await pathIdentity(file);
@@ -171,7 +137,6 @@ export class PhononModel {
     return check.ok;
   }
 
-  /** Rejects a corrupted or unloadable target model file, falls back to v1 if present, and schedules re-download. */
   async invalidateTarget(reason: string): Promise<void> {
     const target = modelPath(this.target);
     const judged = this.checkedIdentity;
@@ -227,7 +192,6 @@ export class PhononModel {
     return () => this.listeners.delete(listener);
   }
 
-  /** Starts the background download immediately (called from deferred-startup.js after first paint). */
   prefetchNow(): void {
     if (this.hasTarget() || this.running || this.disposed) return;
     if (this.backgroundTimer) {
@@ -238,8 +202,6 @@ export class PhononModel {
     this.run();
   }
 
-  /** Starts the download after a short delay, unless the target model is already here.
-   * For existing v1 users, this silently upgrades to v2 in the background while v1 stays ready. */
   scheduleBackground(): void {
     if (this.hasTarget() || this.running || this.backgroundTimer || this.retryTimer || this.disposed) return;
     this.backgroundTimer = setTimeout(() => {
@@ -256,7 +218,6 @@ export class PhononModel {
     this.backgroundTimer.unref?.();
   }
 
-  /** Starts a silent background upgrade to the target model immediately (when running on v1). */
   triggerBackgroundUpgrade(): void {
     if (this.hasTarget() || this.running || this.disposed) return;
     if (this.backgroundTimer) {
@@ -270,8 +231,6 @@ export class PhononModel {
     this.run();
   }
 
-  /** The best usable model path right now. If v1 is present while v2 is not yet downloaded, returns
-   * v1 immediately (dictation is never blocked) and kicks off the silent background upgrade to v2. */
   ensure(): Promise<string> {
     const state = this.current();
     if (state.phase === "ready") {
@@ -292,8 +251,6 @@ export class PhononModel {
     return waiting;
   }
 
-  /** Removes explicitly older superseded models (e.g. v1) ONLY once the target model is verified on
-   * disk and the caller has confirmed the engine successfully loaded the target model. */
   async removeSuperseded(): Promise<void> {
     if (this.superseded.length === 0) return;
     if (!(await this.verifyTargetOnDisk())) return;
@@ -313,8 +270,6 @@ export class PhononModel {
     if (removed > 0) note("model-superseded-removed", { removed, kept: fileNameOf(this.target) });
   }
 
-  /** Stops any download and waits until it has let go of the partial file and its lock (a host swap
-   * starts the next generation's downloader only after this). */
   async dispose(): Promise<void> {
     this.disposed = true;
     if (this.backgroundTimer) clearTimeout(this.backgroundTimer);
@@ -331,7 +286,6 @@ export class PhononModel {
     for (const listener of this.listeners) listener(state);
   }
 
-  /** Updates download/failure state only when no usable fallback model (v1) is keeping dictation ready. */
   private setDownloadProgress(receivedBytes: number): void {
     this.lastReceivedBytes = receivedBytes;
     const fallbackPath = this.installedFallback();

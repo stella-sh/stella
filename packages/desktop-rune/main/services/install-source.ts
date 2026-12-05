@@ -13,17 +13,7 @@ import {
   type InstallGuide,
 } from "@stella/contracts/install-source";
 
-// Which stella.sh guide this install was downloaded from. The site puts the
-// guide on the launcher's download URL (`?from=<niche>/<slug>`) and the
-// browser records that URL on the file it saved; this reads it back once, on
-// a new install's first run, and keeps the answer in the data dir. The
-// launcher reads it off its own file as it starts and leaves the stella.sh
-// addresses in <launcher root>/download-source, which is read first; failing
-// that, the launcher's download in the Downloads folder. Only the download URL
-// of Stella's own launcher is read, nothing else on the computer.
-
 const STATE_FILE = "install-source.json";
-/** Written by the launchers (handOverDownloadSource): the stella.sh addresses on their own download, one per line. */
 const LAUNCHER_HANDOFF_FILE = "download-source";
 const MAX_HANDOFF_URLS = 8;
 const RECENT_MS = 14 * 24 * 60 * 60_000;
@@ -93,7 +83,6 @@ const runStatus = (command: string, args: string[]): Promise<{ stdout: string | 
     });
   });
 
-/** Stella launcher downloads in these folders, newest first, from the last two weeks. */
 const recentLauncherDownloads = async (folders: readonly string[]): Promise<string[]> => {
   const pattern = LAUNCHER_FILE[process.platform];
   if (!pattern) return [];
@@ -185,7 +174,6 @@ const macAppBundles = (): string[] =>
     ? ["/Applications/Stella.app", path.join(os.homedir(), "Applications", "Stella.app")]
     : [];
 
-/** The addresses the launcher found on its own download, when it was started by one that hands them over. */
 const launcherHandoffUrls = async (): Promise<string[]> => {
   const root = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
   if (!root) return [];
@@ -199,10 +187,6 @@ const launcherHandoffUrls = async (): Promise<string[]> => {
 
 type FoundSource = { guideId: string | null; ask: string | null };
 
-/**
- * What the launcher this install was downloaded as carried: an Ask Stella request (`ask`), which
- * wins, or the guide it was downloaded from. The launcher's handoff first, then the download itself.
- */
 export const findInstallSource = async (downloadsFolder: string | null): Promise<FoundSource> => {
   const found: FoundSource = { guideId: null, ask: null };
   const consider = (url: string) => {
@@ -238,10 +222,8 @@ const fetchInstallGuide = async (id: string): Promise<InstallGuide | null> => {
 
 type InstallSourceOptions = {
   stellaDataDirPath: string;
-  /** A new install's first run: only then is the download looked at. */
   isNewInstall: () => boolean;
   downloadsFolder: () => string | null;
-  /** Told the guide id once, when it's first found (the anonymous counts). */
   onGuideFound?: (guideId: string) => void;
 };
 
@@ -253,7 +235,6 @@ export class InstallSource {
     this.statePath = path.join(options.stellaDataDirPath, "state", STATE_FILE);
   }
 
-  /** The guide this install came from, worked out on the first call and remembered. */
   guide(): Promise<InstallGuide | null> {
     this.pending ??= this.resolve().catch(() => null);
     return this.pending;
@@ -275,7 +256,6 @@ export class InstallSource {
       (): FoundSource => ({ guideId: null, ask: null }),
     );
     if (found.ask) {
-      // The request itself is the welcome's starter: nothing to fetch.
       const guide = askInstallGuide(found.ask);
       await this.save({ checkedAtMs: Date.now(), guideId: null, guide });
       this.options.onGuideFound?.(ASK_GUIDE_ID);

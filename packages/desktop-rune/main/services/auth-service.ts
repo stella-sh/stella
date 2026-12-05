@@ -39,10 +39,6 @@ import {
   REQUEST_BUDGET_MS,
   withDeadline,
 } from "@stella/contracts/request-deadline";
-/**
- * What a second instance or the launcher's "focus" carries besides its arguments: a forwarded
- * activation token, and (in-process, from the launcher client) who hears how the restore went.
- */
 export type RestoreOutcome = "focused" | "declined" | "pending" | "none";
 
 export type SecondInstanceActivation = {
@@ -78,7 +74,6 @@ const BETTER_AUTH_TOKEN_STORAGE_KEY = "better-auth_session_token";
 const AUTH_IDENTITY_INTENT_STORAGE_KEY = "auth_identity_intent";
 const BACKEND_URL_STORAGE_KEY = "backend_url";
 const AUTH_BASE_PATH = "/api/auth";
-/** What a draft copy (isDraftCopy) never stores: it is never signed in, its AI is lent by the Stella that started it. */
 const SESSION_STORAGE_KEYS = new Set([BETTER_AUTH_TOKEN_STORAGE_KEY, BETTER_AUTH_SESSION_DATA_STORAGE_KEY]);
 const SERVER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -212,7 +207,6 @@ class ProtectedStorageUnavailableError extends Error {
 
 const DESKTOP_AUTH_ORIGIN = "http://127.0.0.1:57314";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
-/** How long a check opened in the person's browser may take before the request it guards gives up. */
 const CHALLENGE_TIMEOUT_MS = 3 * 60_000;
 const TURNSTILE_TOKEN_MAX_LENGTH = 4096;
 
@@ -262,7 +256,6 @@ const readAuthFailure = async (
   };
 };
 
-/** What every auth request from this app carries: its trusted origin and a readable device name. */
 const withAppHeaders = (init?: HeadersInit): Headers => {
   const headers = new Headers(init);
   if (!headers.has("origin")) {
@@ -296,12 +289,9 @@ type AuthServiceOptions = {
   onAuthCallback: (url: string) => void;
   onPairingLink?: (url: string) => void;
   onConnectClaim?: (code: string) => void;
-  /** A `stella://ask?text=` link from stella.sh's Ask Stella chat: the request to put in the composer. */
   onAskLink?: (text: string) => void;
-  /** Restores the primary window (one path for every reopen); calls `onRestored` with how it went. */
   onSecondInstanceFocus: (activation: SecondInstanceActivation) => void;
   onSessionInvalidated?: () => void;
-  /** A sign-in finished in the person's browser (its `stella://sign-in` link, or the code typed in). */
   onBrowserSignInResult?: (result: BrowserSignInResult) => void;
 };
 
@@ -324,7 +314,6 @@ export class AuthService {
   private credentialResyncPromise: Promise<void> | null = null;
   private trailingResyncPromise: Promise<void> | null = null;
   private credentialEpoch = 0;
-  /** This main is exiting (`stopForExit`): it mints, re-arms and persists nothing more; the next main owns the sign-in. */
   private exited = false;
   private refreshRetryAttempt = 0;
   private sessionStateDerived = false;
@@ -384,7 +373,6 @@ export class AuthService {
     if (this.authStorageCache) {
       return this.authStorageCache;
     }
-    // A draft copy keeps what it learns (its backend address) in memory only, and never reads a stored session.
     if (isDraftCopy()) {
       this.authStorageCache = {};
       return this.authStorageCache;
@@ -512,7 +500,6 @@ export class AuthService {
   private readonly accountListeners = new Set<() => void>();
   private accountNotify: ReturnType<typeof setTimeout> | null = null;
 
-  /** `listener` runs (once per burst, after it) when the account, its credentials or the backend may have changed. */
   onAccountChange(listener: () => void): () => void {
     this.accountListeners.add(listener);
     return () => this.accountListeners.delete(listener);
@@ -575,12 +562,6 @@ export class AuthService {
     return null;
   }
 
-  /**
-   * Names the files that say who is signed in, so the engine keeps the main window's last frame
-   * (shown at the next launch until the interface is live) only while they are byte for byte as
-   * they were: a sign-in, sign-out or account switch, here or by anything else, leaves nothing of
-   * the previous account on screen.
-   */
   keepLastFrame() {
     try {
       app.keepLastFrame({ hash: [this.getAccountHintPath()], exists: [this.getAuthStoragePath()] });
@@ -589,7 +570,6 @@ export class AuthService {
     }
   }
 
-  /** The account is about to change: the engine drops the kept frame and keeps none until named again. */
   private forgetLastFrame() {
     try {
       app.forgetLastFrame();
@@ -603,7 +583,6 @@ export class AuthService {
   }
 
   readAccountHint(): AccountHint | null {
-    // A draft copy has no account: not one remembered from its data folder either.
     if (isDraftCopy()) return null;
     try {
       const parsed = JSON.parse(
@@ -686,8 +665,6 @@ export class AuthService {
       return;
     }
     const trimmed = token.trim();
-    // Only a rotation of the session this request was made with: a late reply must not write over a sign-in that
-    // changed meanwhile (here, or by the next main after an in-place swap).
     if (trimmed && trimmed !== this.getBearerToken() && this.getBearerToken() === sentToken) {
       this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, trimmed);
     }
@@ -717,7 +694,6 @@ export class AuthService {
     return response;
   }
 
-  /** An auth request as this app with no stored session: sign-in requests that prove themselves another way. */
   private async appFetch(
     url: string,
     init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string },
@@ -769,10 +745,6 @@ export class AuthService {
     return true;
   }
 
-  /**
-   * A human check the model gateway asked for: the check page opens in the person's own browser,
-   * which passes it (usually invisibly) and hands the token back on `stella://turnstile`.
-   */
   async getChallengeToken(): Promise<string | undefined> {
     if (!process.env.VITE_TURNSTILE_SITE_KEY?.trim()) return undefined;
 
@@ -1348,12 +1320,6 @@ export class AuthService {
     runner?.setAuthToken(null);
   }
 
-  /**
-   * This main is going away (a quit, a relaunch, or an in-place swap that hands over to the next main): its timers stop
-   * and nothing it still has in flight reaches the runtime, but the runtime keeps the account it has. Leaving is not
-   * signing out: telling the runtime "signed out" here (as `stopAuthRefreshLoop` does) took this computer's
-   * presence down until the next main worked the sign-in out again, which could take minutes after a swap.
-   */
   stopForExit() {
     this.exited = true;
     this.credentialEpoch += 1;
@@ -1367,11 +1333,6 @@ export class AuthService {
     }
   }
 
-  /**
-   * Works out this computer's sign-in from what it has stored and keeps its runtime token fresh, without waiting for
-   * the window to ask (`configurePiRuntime`). After an in-place swap the window stays loaded and never asks again
-   * until its own token runs out, so until this ran the runtime was told no account is connected.
-   */
   adoptStoredSession() {
     this.hydrateSessionStateFromDisk();
     this.bindPowerResumeRefresh();
@@ -1416,8 +1377,6 @@ export class AuthService {
     if (this.browserSignIn.handleLink(url)) {
       return "auth";
     }
-    // A draft copy takes no link that would sign it in or act for an account (pairing, connect claims); its
-    // `stella://sign-in` links are refused by browserSignIn above.
     if (isDraftCopy() && (parsePairingLink(url) || parseConnectClaimLink(url))) {
       console.warn(`[auth] ${DRAFT_COPY_SIGN_IN_REFUSED}`);
       return "rejected";
@@ -1452,10 +1411,6 @@ export class AuthService {
     return this.hostHasConnectedAccount;
   }
 
-  /**
-   * Whether an account is signed in on this computer, from what it has stored (no network): still
-   * true while its session can't be renewed, false once someone signs out.
-   */
   hasStoredAccount(): boolean {
     return this.getIdentityIntent() === "connected";
   }
@@ -1635,11 +1590,6 @@ export class AuthService {
     return (await this.refreshRuntimeAuth()).token;
   }
 
-  /**
-   * For a BackendClient: null only when no session is held (signed out, or the backend rejected it).
-   * A held session whose token couldn't be minted (a 503 or a network blip) throws a retryable
-   * error, so live views and calls retry instead of being told to sign in.
-   */
   async getBackendClientToken(request?: { force?: boolean }): Promise<string | null> {
     const token = await this.getBackendToken(request);
     if (token || !this.getBearerToken()) return token;

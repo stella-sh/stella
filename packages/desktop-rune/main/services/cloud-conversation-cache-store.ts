@@ -1042,13 +1042,6 @@ export class CloudConversationCacheStore {
     });
   }
 
-  /**
-   * The cached window with its records checked as `read` checks them (here, off the UI's thread),
-   * handed over as their stored JSON joined into one array text: the UI parses that once instead of
-   * receiving a structured clone of every record and copying it again. `requireActive` false is
-   * the launch prefetch: a look that neither needs nor changes the active authority, and leaves even
-   * a damaged window as it is (the regular read, once the authority is active, removes that).
-   */
   readSerialized(
     value: unknown,
     requireActive = true,
@@ -1241,9 +1234,6 @@ export class CloudConversationCacheStore {
         ) {
           throw new RangeError("Cloud conversation cache window is too large.");
         }
-        // Because (account_scope, owner_generation, conversation_id, seq) is the PRIMARY KEY
-        // and we verified all (toSeq - fromSeq + 1) rows in [fromSeq, toSeq] carry epoch = input.epoch,
-        // any row outside the retained range has seq < fromSeq or seq > toSeq (uses PK range scans).
         this.cached
           .prepare(
             `DELETE FROM cloud_conversation_cache_records
