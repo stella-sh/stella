@@ -117,10 +117,12 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
   const hiddenKey = hiddenFilePaths?.join("\0") ?? "";
   const emoteLookup = useEmoteLookup();
   const emotes = useEmoteSources();
+  const plain = plainTextFrom === undefined ? shouldUseBoundedMarkdownPlaintext(text.length) : text.length >= plainTextFrom;
   const source = useMemo(() => {
+    if (plain) return "";
     const prepared = plainEmoteText(prepareChatMarkdown(text, { hideHorizontalRules, hiddenFilePaths: hiddenKey ? hiddenKey.split("\0") : [] }), emoteLookup);
     return phone && textWidth ? phoneTableSource(prepared, textWidth, PHONE_TABLE_SIZE, PHONE_TABLE_GAP) : prepared;
-  }, [hiddenKey, hideHorizontalRules, text, emoteLookup, phone, textWidth]);
+  }, [plain, hiddenKey, hideHorizontalRules, text, emoteLookup, phone, textWidth]);
   const images = useMemo(() => fetchedImageSources(source), [source]);
   const onLink = useCallback(
     (href: string) => {
@@ -141,7 +143,7 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
     },
     [driveOwner, openFile],
   );
-  if (plainTextFrom === undefined ? shouldUseBoundedMarkdownPlaintext(text.length) : text.length >= plainTextFrom) {
+  if (plain) {
     return (
       <text {...surface.text} color={t.c.chatAssistantBubbleText} features={BUBBLE_FEATURES} wrapAnywhere selectable onContextMenu={onContextMenu}>
         {plainEmoteText(text, emoteLookup)}
