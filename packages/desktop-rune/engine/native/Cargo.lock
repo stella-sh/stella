@@ -2281,6 +2281,7 @@ dependencies = [
  "ml-dsa",
  "ml-kem",
  "notify",
+ "objc2",
  "objc2-foundation",
  "p256",
  "pulldown-cmark",
