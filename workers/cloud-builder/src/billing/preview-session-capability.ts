@@ -10,9 +10,8 @@ import { bearerCredential } from "../../../shared/bearer.js";
 import { parseNetworkClass } from "../../../shared/network-class.js";
 import { verifyUserToken } from "../auth-jwt.js";
 import { ownerGateStub } from "../rpc-release.js";
-import { capabilitySigningKid } from "../capability-signer.js";
 
-const PREVIEW_SIGNING_KIDS = new Set(["builder-preview-1", "builder-preview-pq-1"]);
+const PREVIEW_SIGNING_KID = "builder-preview-1";
 const IP_HASH_PATTERN = /^[0-9a-f]{32}$/u;
 
 type Result = BillingControlResult<GatewaySessionCapabilityResponse>;
@@ -31,7 +30,7 @@ export async function handlePreviewSessionCapabilityRoute(
   env: Cloudflare.Env,
 ): Promise<Response | null> {
   if (new URL(request.url).pathname !== PREVIEW_SESSION_CAPABILITY_PATH) return null;
-  if (!PREVIEW_SIGNING_KIDS.has(capabilitySigningKid(env))) {
+  if (String(env.CAPABILITY_SIGNING_KID ?? "").trim() !== PREVIEW_SIGNING_KID) {
     return new Response("Not found", { status: 404 });
   }
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });

@@ -1,6 +1,6 @@
 import {
+
   GATEWAY_CAPABILITY_ALGORITHM,
-  GATEWAY_CAPABILITY_HYBRID_ALGORITHM,
   GATEWAY_CAPABILITY_AUDIENCE,
   GATEWAY_CAPABILITY_CLOCK_SKEW_S,
   GATEWAY_CAPABILITY_ISSUERS,
@@ -12,14 +12,6 @@ import {
 } from "./capability.js";
 import { isStellaUsageLimitCause, isStellaUsageLimitReason } from "../stella-usage-limit.js";
 import { normalizeBillingPlan } from "../billing-plans.js";
-import {
-  HYBRID_JWS_LABELS,
-  importHybridJwsSigningKey,
-  parseHybridPublicJwk,
-  signHybridJws,
-  verifyHybridJwsSignature,
-  type HybridJwsSigningKey,
-} from "../hybrid-jws.js";
 
 const LEGACY_MANAGED_MODEL_AUDIENCES = new Set(["go", "go_fallback", "pro_fallback"]);
 
@@ -72,9 +64,10 @@ const pemToDer = (pem: string, label: string): Uint8Array<ArrayBuffer> => {
 const ECDSA_P256 = { name: "ECDSA", namedCurve: "P-256" } as const;
 const ECDSA_SIGN = { name: "ECDSA", hash: "SHA-256" } as const;
 
-export type CapabilitySigningKey =
-  | { alg: typeof GATEWAY_CAPABILITY_ALGORITHM; kid: string; key: CryptoKey }
-  | ({ alg: typeof GATEWAY_CAPABILITY_HYBRID_ALGORITHM } & HybridJwsSigningKey);
+export type CapabilitySigningKey = {
+  kid: string;
+  key: CryptoKey;
+};
 
 export const importCapabilitySigningKey = async (
   pkcs8Pem: string,
@@ -84,51 +77,29 @@ export const importCapabilitySigningKey = async (
   const key = await crypto.subtle.importKey("pkcs8", der, ECDSA_P256, false, [
     "sign",
   ]);
-  return { alg: GATEWAY_CAPABILITY_ALGORITHM, kid, key };
+  return { kid, key };
 };
 
-export const importHybridCapabilitySigningKey = (
-  secret: string,
-  kid: string,
-): CapabilitySigningKey => ({
-  alg: GATEWAY_CAPABILITY_HYBRID_ALGORITHM,
-  ...importHybridJwsSigningKey(secret, kid),
-});
-
-type CapabilityVerificationKey =
-  | { alg: typeof GATEWAY_CAPABILITY_ALGORITHM; key: CryptoKey; issuer: GatewayCapabilityIssuer }
-  | { alg: typeof GATEWAY_CAPABILITY_HYBRID_ALGORITHM; publicKey: Uint8Array; issuer: GatewayCapabilityIssuer };
-
-export type CapabilityVerificationKeys = {
-  keys: Map<string, CapabilityVerificationKey>;
-  /** Issuers holding a hybrid key that is not staged: their ES256 keys are refused. */
-  hybridOnly: Set<GatewayCapabilityIssuer>;
-};
+export type CapabilityVerificationKeys = Map<
+  string,
+  { key: CryptoKey; issuer: GatewayCapabilityIssuer }
+>;
 
 export const importCapabilityVerificationKeys = async (
   jwks: GatewayJwks,
 ): Promise<CapabilityVerificationKeys> => {
-  const keys = new Map<string, CapabilityVerificationKey>();
-  const hybridOnly = new Set<GatewayCapabilityIssuer>();
+  const keys: CapabilityVerificationKeys = new Map();
   for (const entry of jwks.keys) {
-    if (keys.has(entry.kid)) throw new Error(`Capability key ${entry.kid} is listed twice.`);
-    if (entry.jwk.kty === "AKP") {
-      const publicKey = parseHybridPublicJwk(entry.jwk);
-      if (!publicKey) throw new Error(`Capability key ${entry.kid} is not a ${GATEWAY_CAPABILITY_HYBRID_ALGORITHM} public key.`);
-      keys.set(entry.kid, { alg: GATEWAY_CAPABILITY_HYBRID_ALGORITHM, publicKey, issuer: entry.issuer });
-      if (entry.staged !== true) hybridOnly.add(entry.issuer);
-      continue;
-    }
     const key = await crypto.subtle.importKey(
       "jwk",
-      entry.jwk as JsonWebKey,
+      entry.jwk,
       ECDSA_P256,
       false,
       ["verify"],
     );
-    keys.set(entry.kid, { alg: GATEWAY_CAPABILITY_ALGORITHM, key, issuer: entry.issuer });
+    keys.set(entry.kid, { key, issuer: entry.issuer });
   }
-  return { keys, hybridOnly };
+  return keys;
 };
 
 export type UnsignedCapabilityClaims = Omit<
@@ -154,12 +125,6 @@ export const signCapability = async (
     iat: claims.iat ?? nowSeconds,
     exp: claims.exp ?? nowSeconds + Math.ceil(options.ttlMs / 1000),
   };
-  if (signingKey.alg === GATEWAY_CAPABILITY_HYBRID_ALGORITHM) {
-    return {
-      token: signHybridJws(full, signingKey, HYBRID_JWS_LABELS.gatewayCapability),
-      claims: full,
-    };
-  }
   const header = {
     alg: GATEWAY_CAPABILITY_ALGORITHM,
     typ: "JWT",
@@ -184,7 +149,6 @@ export const signCapability = async (
 export type CapabilityVerificationFailure =
   | "malformed"
   | "unknown_key"
-  | "classical_refused"
   | "bad_signature"
   | "issuer_mismatch"
   | "audience_mismatch"
@@ -313,35 +277,25 @@ export const verifyCapability = async (
   if (parts.length !== 3) return { ok: false, reason: "malformed" };
   const decoded = decodeCapabilityUnverified(token);
   if (!decoded) return { ok: false, reason: "malformed" };
-  const alg = decoded.header.alg;
-  if (alg !== GATEWAY_CAPABILITY_ALGORITHM && alg !== GATEWAY_CAPABILITY_HYBRID_ALGORITHM) {
+  if (decoded.header.alg !== GATEWAY_CAPABILITY_ALGORITHM) {
     return { ok: false, reason: "malformed" };
   }
   const kid = decoded.header.kid;
   if (!isNonEmptyString(kid)) return { ok: false, reason: "malformed" };
-  const entry = keys.keys.get(kid);
+  const entry = keys.get(kid);
   if (!entry) return { ok: false, reason: "unknown_key" };
-  if (entry.alg !== alg) return { ok: false, reason: "malformed" };
-  if (entry.alg === GATEWAY_CAPABILITY_ALGORITHM && keys.hybridOnly.has(entry.issuer)) {
-    return { ok: false, reason: "classical_refused" };
+  let signature: Uint8Array<ArrayBuffer>;
+  try {
+    signature = base64UrlDecode(parts[2] as string);
+  } catch {
+    return { ok: false, reason: "malformed" };
   }
-  let valid: boolean;
-  if (entry.alg === GATEWAY_CAPABILITY_HYBRID_ALGORITHM) {
-    valid = verifyHybridJwsSignature(token, entry.publicKey, HYBRID_JWS_LABELS.gatewayCapability);
-  } else {
-    let signature: Uint8Array<ArrayBuffer>;
-    try {
-      signature = base64UrlDecode(parts[2] as string);
-    } catch {
-      return { ok: false, reason: "malformed" };
-    }
-    valid = await crypto.subtle.verify(
-      ECDSA_SIGN,
-      entry.key,
-      signature,
-      textEncoder.encode(`${parts[0]}.${parts[1]}`),
-    );
-  }
+  const valid = await crypto.subtle.verify(
+    ECDSA_SIGN,
+    entry.key,
+    signature,
+    textEncoder.encode(`${parts[0]}.${parts[1]}`),
+  );
   if (!valid) return { ok: false, reason: "bad_signature" };
   const claims = withCurrentAudience(decoded.claims);
   if (!validateCapabilityClaims(claims)) {

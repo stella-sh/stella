@@ -88,7 +88,7 @@ at Stella's account:
 | 〃 | `d1_databases[0].database_id` | from `wrangler d1 create` (1.3) |
 | 〃 | `kv_namespaces` ids (`APP_ROUTES`, `ASN_POLICY`) | from `wrangler kv namespace create` (1.3) |
 | 〃 | `artifacts[0].namespace` | any name; `stella-app-dev` is fine |
-| `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` | your capability key's public entry (1.4) |
+| `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` | your public key (1.4) |
 | 〃 | `kv_namespaces` ids (`CONFIG_SNAPSHOT`, `ASN_POLICY`) | your ids; `ASN_POLICY` is the same namespace cloud-builder uses |
 | `workers/telemetry/wrangler.jsonc` | `pipelines[0].stream` | your stream id (1.3) |
 
@@ -245,7 +245,7 @@ cloud-builder deploy builds and pushes the image.
 ### 1.4 Secrets
 
 **The quick way:** `bun scripts/selfhost.mjs setup` generates every internal
-secret below and the two hybrid signing keys, and passes them to each worker with
+secret below and the capability key pair, and passes them to each worker with
 its first deploy (`wrangler deploy --secrets-file`). It lists each worker's
 secrets first and never replaces one it already has; the only exceptions are
 repairs it names in its output (an admin key or capability key whose saved copy
@@ -260,35 +260,26 @@ from the worker's directory (`--env production` for prod). Never commit them.
 |---|---|
 | `BUILDER_SERVICE_SECRET` | `openssl rand -hex 32` |
 | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` (signs sessions; changing it signs everyone out) |
-| `CAPABILITY_HYBRID_SIGNING_KEY` | the capability key below |
-| `SESSION_JWT_HYBRID_KEY` | the session key below |
+| `CAPABILITY_SIGNING_KEY` | the private key below |
 | `MEDIA_SIGNING_SECRET`, `OAUTH_STATE_SECRET`, `STELLA_ADMIN_API_SECRET` | `openssl rand -hex 32` each. The admin secret is the bearer the CLI uses to create the owner and pairing codes; keep a copy |
 | `OWNER_SECRETS_KEK` | `openssl rand -base64 32` (encrypts the owner's engine and provider credentials) |
 | `CANVAS_SHARE_VIEW_SECRET` | `openssl rand -hex 32`, the same value on **canvas-share** |
 
-Both keys are hybrid post-quantum signing keys (P-256 + ML-DSA-44, token alg
-`ES256+ML-DSA-44`). The capability key signs cloud turns and the model gateway
-checks them with its public half; the session key signs sign-in JWTs and
-cloud-builder serves its public half at `/api/auth/jwks`:
+The capability key signs cloud turns; the model gateway checks them with its
+public half:
 
 ```bash
 cd workers/cloud-builder
-bun ../../scripts/generate-capability-keys.mjs capability builder-pq-1 > /tmp/cap.txt
-sed -n '3p' /tmp/cap.txt | bunx wrangler secret put CAPABILITY_HYBRID_SIGNING_KEY --env=""
+bun ../../scripts/generate-capability-keys.mjs builder-1 > /tmp/cap.txt
+sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' /tmp/cap.txt | bunx wrangler secret put CAPABILITY_SIGNING_KEY --env=""
 tail -1 /tmp/cap.txt   # the public entry
-bun ../../scripts/generate-capability-keys.mjs session session-pq-1 | sed -n '3p' | bunx wrangler secret put SESSION_JWT_HYBRID_KEY --env=""
 rm /tmp/cap.txt
 ```
 
 Put the public entry in model-gateway's `vars.CAPABILITY_JWKS` as
 `{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value),
-and set cloud-builder's `vars.CAPABILITY_HYBRID_SIGNING_KID` to the capability
-kid (`builder-pq-1`) and `vars.SESSION_JWT_HYBRID_KID` to the session kid
-(`session-pq-1`). Use different kids for prod (`builder-prod-pq-1`,
-`session-prod-pq-1`). A new deployment needs no classical
-`CAPABILITY_SIGNING_KEY`; one that already has it follows DEPLOY.md's hybrid
-rollout (the setup script does this across three `update` runs: publish, sign,
-enforce).
+and keep cloud-builder's `vars.CAPABILITY_SIGNING_KID` equal to the kid
+(`builder-1`). Use a different kid for prod (`builder-prod-1`).
 
 **model-gateway:** nothing required. `OPENROUTER_API_KEY` is optional (Part 2);
 set it on cloud-builder too for dictation.

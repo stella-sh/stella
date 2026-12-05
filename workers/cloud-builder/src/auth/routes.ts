@@ -4,8 +4,6 @@ import { createAuth, trustedOrigins } from "./auth.js";
 import { tryFastAuthToken } from "./fast-token.js";
 import { resignLegacySessionCredentials, withMigratedBearer } from "./legacy-session-signature.js";
 import { betterAuthKeys } from "../secret-rotation.js";
-import { loadPublicJwks } from "../auth-jwt.js";
-import { hybridSessionJwt } from "./session-jwt.js";
 
 const ALLOWED_HEADERS = ["authorization", "content-type", AUTH_CAPTCHA_HEADER, APP_INTEGRITY_HEADER].join(", ");
 const EXPOSED_HEADERS = "set-auth-token, set-auth-jwt";
@@ -16,25 +14,6 @@ const corsHeaders = (origin: string): Record<string, string> => ({
   "access-control-expose-headers": EXPOSED_HEADERS,
   vary: "Origin",
 });
-
-const betterAuthResponse = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
-  const keys = betterAuthKeys(env);
-  const resigned = keys ? await resignLegacySessionCredentials(request, keys) : { request, bearer: null };
-  const deleting =
-    request.method === "POST" && new URL(request.url).pathname === "/api/auth/delete-user";
-  const fastToken =
-    !deleting && keys
-      ? await tryFastAuthToken(resigned.request, env, keys).catch(() => null)
-      : null;
-  return withMigratedBearer(
-    request,
-    fastToken ??
-      (deleting
-        ? await (await import("./account-deletion.js")).requestAccountDeletion(resigned.request, env)
-        : await createAuth(env, { request: resigned.request }).handler(resigned.request)),
-    resigned.bearer,
-  );
-};
 
 export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
   if (
@@ -59,10 +38,22 @@ export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Pr
   }
   let response: Response;
   try {
-    response =
-      request.method === "GET" && new URL(request.url).pathname === "/api/auth/jwks" && hybridSessionJwt(env)
-        ? Response.json(await loadPublicJwks(env))
-        : await betterAuthResponse(request, env);
+    const keys = betterAuthKeys(env);
+    const resigned = keys ? await resignLegacySessionCredentials(request, keys) : { request, bearer: null };
+    const deleting =
+      request.method === "POST" && new URL(request.url).pathname === "/api/auth/delete-user";
+    const fastToken =
+      !deleting && keys
+        ? await tryFastAuthToken(resigned.request, env, keys).catch(() => null)
+        : null;
+    response = withMigratedBearer(
+      request,
+      fastToken ??
+        (deleting
+          ? await (await import("./account-deletion.js")).requestAccountDeletion(resigned.request, env)
+          : await createAuth(env, { request: resigned.request }).handler(resigned.request)),
+      resigned.bearer,
+    );
   } catch (error) {
     console.error(
       JSON.stringify({ event: "auth_request_failed", message: error instanceof Error ? error.message : String(error) }),

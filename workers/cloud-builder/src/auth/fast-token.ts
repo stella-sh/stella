@@ -11,7 +11,6 @@ import {
   STELLA_JWT_TTL_SECONDS,
   stellaJwtClaims,
 } from "./config.js";
-import { hybridSessionSigner, signHybridSessionJwt } from "./session-jwt.js";
 
 const SESSION_EXPIRES_IN_MS = SESSION_EXPIRES_IN_SECONDS * 1000;
 const SESSION_UPDATE_AGE_MS = SESSION_UPDATE_AGE_SECONDS * 1000;
@@ -165,35 +164,18 @@ export const tryFastAuthToken = async (
   if (expiresAtMs === null || expiresAtMs < nowMs) return null;
   if (expiresAtMs - SESSION_EXPIRES_IN_MS + SESSION_UPDATE_AGE_MS <= nowMs) return null;
 
-  const iat = Math.floor(nowMs / 1000);
-  const user = {
-    isAnonymous: row.isAnonymous === 1 || row.isAnonymous === true,
-    identityLevel: row.identityLevel,
-    email: row.email,
-  };
-  const hybridSigner = hybridSessionSigner(env);
-  if (hybridSigner) {
-    // Better Auth's getJwtToken + its jwt.sign path, claim for claim and in its order.
-    const token = signHybridSessionJwt(
-      {
-        iat,
-        ...stellaJwtClaims(env, user, { id: row.sessionId }),
-        sub: row.userId,
-        exp: iat + STELLA_JWT_TTL_SECONDS,
-        iss: issuer,
-        aud: STELLA_JWT_AUDIENCE,
-      },
-      hybridSigner,
-    );
-    return Response.json({ token }, { status: 200, headers: { "cache-control": "no-store" } });
-  }
-
   const signingRow = latestSigningRow((jwksResult?.results ?? []) as JwksRow[], nowMs);
   if (!signingRow?.id || !signingRow.privateKey) return null;
   const signingKey = await signingKeyFor(signingRow, keys);
   if (!signingKey) return null;
 
   // Better Auth's getJwtToken + signJWT, claim for claim and in its order.
+  const iat = Math.floor(nowMs / 1000);
+  const user = {
+    isAnonymous: row.isAnonymous === 1 || row.isAnonymous === true,
+    identityLevel: row.identityLevel,
+    email: row.email,
+  };
   const token = await new SignJWT({
     iat,
     ...stellaJwtClaims(env, user, { id: row.sessionId }),

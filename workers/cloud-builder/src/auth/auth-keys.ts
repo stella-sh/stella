@@ -5,7 +5,7 @@ import { withInfrastructureDeadline } from "../build-session/shared/keys.js";
 
 const PUBLIC_JWKS_TIMEOUT_MS = 4_000;
 
-const PUBLIC_FIELDS = ["kty", "kid", "alg", "use", "key_ops", "crv", "n", "e", "x", "y", "pub", "staged"] as const;
+const PUBLIC_FIELDS = ["kty", "kid", "alg", "use", "key_ops", "crv", "n", "e", "x", "y"] as const;
 
 const publicOnly = (body: unknown): PublicJwks => {
   const raw = body && typeof body === "object" && "keys" in body && Array.isArray(body.keys) ? body.keys : [];

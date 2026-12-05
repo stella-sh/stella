@@ -1,9 +1,4 @@
-import {
-  isUserJwtAlgorithm,
-  userSigningKey,
-  verifyUserJwtSignature,
-  type UserJwksSource,
-} from "../../shared/user-jwks.js";
+import { userSigningKey, type UserJwksSource } from "../../shared/user-jwks.js";
 
 export const CLOCK_SKEW_S = 60;
 
@@ -74,8 +69,7 @@ export const verifyUserToken = async (
   const payload = decodeSegment(parts[1]!);
   if (!header || !payload) return fail("malformed");
 
-  const alg = header.alg;
-  if (!isUserJwtAlgorithm(alg)) return fail("unsupported_alg");
+  if (header.alg !== "RS256") return fail("unsupported_alg");
   const kid = typeof header.kid === "string" ? header.kid : "";
   if (!kid) return fail("no_kid");
 
@@ -100,12 +94,20 @@ export const verifyUserToken = async (
   const subject = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!subject) return fail("no_subject");
 
-  const signingKey = await userSigningKey(keys, alg, kid);
-  if (!signingKey.ok) return fail(signingKey.reason, signingKey.reason !== "classical_refused");
+  const signingKey = await userSigningKey(keys, kid);
+  if (!signingKey.ok) return fail(signingKey.reason, true);
+  const key = signingKey.key;
 
+  const signature = base64UrlToBytes(parts[2]!);
+  const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
   let valid = false;
   try {
-    valid = await verifyUserJwtSignature(token, signingKey.key);
+    valid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      signature.buffer as ArrayBuffer,
+      signed.buffer as ArrayBuffer,
+    );
   } catch {
     return fail("verify_threw");
   }

@@ -17,7 +17,7 @@ import { createRequire } from "node:module";
 import { homedir, platform, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
-import { generateHybridTokenKey } from "./lib/capability-keys.mjs";
+import { generateCapabilityKeyPair } from "./lib/capability-keys.mjs";
 import { qrSvg, qrTerminal } from "./lib/qr.mjs";
 
 const HELP = `Run Stella on your own Cloudflare account.
@@ -59,9 +59,6 @@ const LOG_DIR = path.join(STATE_DIR, "logs");
 const CF_API = "https://api.cloudflare.com/client/v4";
 const CAPABILITY_ISSUER = "stella-cloud-builder";
 const CAPABILITY_KID = "builder-selfhost-1";
-const CAPABILITY_HYBRID_KID = "builder-selfhost-pq-1";
-const SESSION_JWT_HYBRID_KID = "session-selfhost-pq-1";
-const HYBRID_ENFORCE_AFTER_MS = 75 * 60_000;
 const WAIT_LIMIT_MS = 45 * 60_000;
 
 const argv = process.argv.slice(2);
@@ -438,44 +435,6 @@ const commonWorker = (cfg, name) => {
   return cfg;
 };
 
-/**
- * An upgraded deployment moves one phase per deploy, so the backend never signs with a key the gateway
- * (deployed after it) doesn't know yet: publish (hybrid keys trusted, staged; tokens stay classical),
- * sign (tokens hybrid; classical still accepted), enforce (classical refused; after HYBRID_ENFORCE_AFTER_MS of sign).
- * A new deployment starts at enforce.
- */
-const hybridPhase = (state) => state.pq?.phase ?? "publish";
-
-const hybridBuilderVars = (state) => {
-  const phase = hybridPhase(state);
-  return {
-    ...(phase === "publish" ? {} : { CAPABILITY_HYBRID_SIGNING_KID: CAPABILITY_HYBRID_KID }),
-    SESSION_JWT_HYBRID_KID,
-    ...(phase === "enforce" ? {} : { SESSION_JWT_HYBRID_ROLLOUT: phase }),
-  };
-};
-
-const capabilityJwks = (state) => {
-  const enforced = hybridPhase(state) === "enforce";
-  const classical = !enforced && state.capabilityJwks ? JSON.parse(state.capabilityJwks).keys : [];
-  const hybrid = state.capabilityHybridJwk
-    ? [{ kid: CAPABILITY_HYBRID_KID, issuer: CAPABILITY_ISSUER, jwk: state.capabilityHybridJwk, ...(enforced ? {} : { staged: true }) }]
-    : [];
-  return JSON.stringify({ keys: [...classical, ...hybrid] });
-};
-
-const advanceHybridPhase = (state, { fresh, rotated }) => {
-  const now = Date.now();
-  const phase = state.pq?.phase;
-  if (phase === "enforce") return;
-  if (fresh || (rotated && !state.capabilityJwks)) state.pq = { phase: "enforce" };
-  else if (!phase || rotated) state.pq = { phase: "publish" };
-  else if (phase === "publish") state.pq = { phase: "sign", signSince: new Date(now).toISOString() };
-  else if (phase === "sign" && now - Date.parse(state.pq.signSince ?? "") >= HYBRID_ENFORCE_AFTER_MS) {
-    state.pq = { phase: "enforce" };
-  }
-};
-
 const buildConfigs = (state, { billing }) => {
   const urls = state.urls;
   const r = state.resources;
@@ -497,7 +456,6 @@ const buildConfigs = (state, { billing }) => {
     TELEMETRY_ENVIRONMENT: "production",
     MODEL_GATEWAY_URL: urls.modelGateway,
     CAPABILITY_SIGNING_KID: CAPABILITY_KID,
-    ...hybridBuilderVars(state),
     CLOUD_BUILDER_PUBLIC_URL: urls.backend,
     R2_S3_ENDPOINT: `https://${state.accountId}.r2.cloudflarestorage.com`,
     R2_DRIVE_BUCKET: N.r2.drive,
@@ -550,13 +508,7 @@ const buildConfigs = (state, { billing }) => {
     ),
   };
   if (cb.secrets?.required) {
-    cb.secrets.required = [
-      ...cb.secrets.required.filter(
-        (name) => !["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CAPABILITY_SIGNING_KEY"].includes(name),
-      ),
-      "CAPABILITY_HYBRID_SIGNING_KEY",
-      "SESSION_JWT_HYBRID_KEY",
-    ];
+    cb.secrets.required = cb.secrets.required.filter((name) => !["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"].includes(name));
   }
   configs["cloud-builder"] = cb;
 
@@ -566,7 +518,7 @@ const buildConfigs = (state, { billing }) => {
   delete mgVars.PREVIEW_BACKEND_HOST_SUFFIX;
   delete mgVars.STELLA_TEST_ACCOUNTS;
   mgVars.STELLA_BACKEND_URL = urls.backend;
-  mgVars.CAPABILITY_JWKS = capabilityJwks(state);
+  mgVars.CAPABILITY_JWKS = state.capabilityJwks;
   mgVars.STELLA_OWNER_MODE = "1";
   mg.vars = mgVars;
   mg.services = billing
@@ -986,19 +938,12 @@ const planSecrets = async (state, files) => {
     state.adminSecret = hex();
     set["cloud-builder"].STELLA_ADMIN_API_SECRET = state.adminSecret;
   }
-  const fresh = !existing["cloud-builder"].has("BETTER_AUTH_SECRET");
-  if (!existing["cloud-builder"].has("CAPABILITY_SIGNING_KEY")) delete state.capabilityJwks;
-  const rotated = !existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY") || !state.capabilityHybridJwk;
-  if (rotated) {
-    if (existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY")) notes.push("capability key rotated (its public half was lost)");
-    const key = generateHybridTokenKey();
-    set["cloud-builder"].CAPABILITY_HYBRID_SIGNING_KEY = key.secret;
-    state.capabilityHybridJwk = key.publicJwk;
+  if (!existing["cloud-builder"].has("CAPABILITY_SIGNING_KEY") || !state.capabilityJwks) {
+    if (existing["cloud-builder"].has("CAPABILITY_SIGNING_KEY")) notes.push("capability key rotated (its public half was lost)");
+    const pair = await generateCapabilityKeyPair();
+    set["cloud-builder"].CAPABILITY_SIGNING_KEY = pair.privateKeyPem;
+    state.capabilityJwks = JSON.stringify({ keys: [{ kid: CAPABILITY_KID, issuer: CAPABILITY_ISSUER, jwk: pair.publicJwk }] });
   }
-  if (!existing["cloud-builder"].has("SESSION_JWT_HYBRID_KEY")) {
-    set["cloud-builder"].SESSION_JWT_HYBRID_KEY = generateHybridTokenKey().secret;
-  }
-  advanceHybridPhase(state, { fresh, rotated });
   if (!existing["browser-gateway"].has("BROWSER_PROFILE_KEK_V1")) set["browser-gateway"].BROWSER_PROFILE_KEK_V1 = base64url();
   const viewOnBuilder = existing["cloud-builder"].has("CANVAS_SHARE_VIEW_SECRET");
   const viewOnShare = existing["canvas-share"].has("CANVAS_SHARE_VIEW_SECRET");
