@@ -48,7 +48,14 @@ type Watched = {
   listeners: Set<() => void>;
   generation: number;
   held?: PiChatEvent[][];
+  // Whether the runtime counts a watch of ours. Only a watch it took is ours to give back: an unwatch for one that
+  // failed would end another watcher's (the voice feed's) instead.
+  acquired: boolean;
+  retry?: { timer: ReturnType<typeof setTimeout>; delayMs: number };
 };
+
+const WATCH_RETRY_FIRST_MS = 500;
+const WATCH_RETRY_MAX_MS = 15_000;
 
 const EMPTY: PiChatState = emptyPiChat();
 const watched = new Map<string, Watched>();
@@ -65,25 +72,43 @@ const publish = (entry: Watched) => {
 const entryFor = (conversationId: string): Watched => {
   let entry = watched.get(conversationId);
   if (!entry) {
-    entry = { state: EMPTY, watchers: 0, listeners: new Set(), generation: 0 };
+    entry = { state: EMPTY, watchers: 0, listeners: new Set(), generation: 0, acquired: false };
     watched.set(conversationId, entry);
   }
   return entry;
 };
 
+const stopRetry = (entry: Watched) => {
+  if (entry.retry) clearTimeout(entry.retry.timer);
+  entry.retry = undefined;
+};
+
+const release = (conversationId: string, entry: Watched): Promise<unknown> => {
+  if (!entry.acquired) return Promise.resolve();
+  entry.acquired = false;
+  return api()?.request({ op: "unwatch", conversationId }).catch(() => undefined) ?? Promise.resolve();
+};
+
 const attach = (conversationId: string, entry: Watched) => {
   const chat = api();
   if (!chat) return;
+  if (entry.retry) clearTimeout(entry.retry.timer);
   const generation = ++entry.generation;
   const held: PiChatEvent[][] = [];
   entry.held = held;
   void chat.request({ op: "watch", conversationId }).then(
     (result) => {
-      if (entry.generation !== generation) return;
+      if (entry.generation !== generation || entry.watchers === 0) {
+        // Superseded or left while it was on its way: the runtime still counted it.
+        void chat.request({ op: "unwatch", conversationId }).catch(() => undefined);
+        return;
+      }
+      entry.acquired = true;
       const { snapshot, hasOlder, remote } = result as PiChatWatchResult;
       let state = reducePiChat({ ...entry.state, hasOlder, remote: remote ?? [] }, [snapshot]);
       for (const events of held) state = reducePiChat(state, events);
       entry.held = undefined;
+      entry.retry = undefined;
       entry.state = state;
       publish(entry);
     },
@@ -92,6 +117,16 @@ const attach = (conversationId: string, entry: Watched) => {
       entry.held = undefined;
       entry.state = { ...entry.state, failure: error instanceof Error ? error.message : String(error) };
       publish(entry);
+      // Nothing reaches this window for a chat it isn't watching: runs, replies and tools would all go unseen while
+      // the chat stays open (the working indicator then ends when the send is placed). Keep asking until it's watched.
+      if (entry.watchers === 0) return;
+      const delayMs = entry.retry ? Math.min(entry.retry.delayMs * 2, WATCH_RETRY_MAX_MS) : WATCH_RETRY_FIRST_MS;
+      entry.retry = {
+        delayMs,
+        timer: setTimeout(() => {
+          if (entry.generation === generation && entry.watchers > 0) attach(conversationId, entry);
+        }, delayMs),
+      };
     },
   );
 };
@@ -252,10 +287,12 @@ const listen = () => {
       desktopSendOutbox.wake();
       for (const [conversationId, entry] of watched) {
         if (entry.watchers === 0) continue;
-        void api()
-          ?.request({ op: "unwatch", conversationId })
-          .catch(() => undefined)
-          .then(() => attach(conversationId, entry));
+        const generation = ++entry.generation;
+        stopRetry(entry);
+        entry.held = undefined;
+        void release(conversationId, entry).then(() => {
+          if (entry.generation === generation && entry.watchers > 0) attach(conversationId, entry);
+        });
       }
     }
     runtimeReady = ready;
@@ -274,7 +311,8 @@ export const watchPiChat = (conversationId: string): (() => void) => {
     if (entry.watchers > 0) return;
     entry.generation += 1;
     entry.held = undefined;
-    void chat.request({ op: "unwatch", conversationId }).catch(() => undefined);
+    stopRetry(entry);
+    void release(conversationId, entry);
   };
 };
 

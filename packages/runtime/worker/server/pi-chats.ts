@@ -551,6 +551,12 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   stopStellaUpdateWatch(session);
   markClaudeCodeQuitting();
   quittingSessions.add(session);
+  // Only the chats open when the quit began are this quit's to close. An app that attaches while it runs (a relaunch
+  // coming back during the interrupt that follows the old app's disconnect) opens its own, and its window's watch lives
+  // there: closing that one too left the window watching nothing, so it stopped seeing runs for as long as it stayed open.
+  const chats = chatsBySession.get(session);
+  chatsBySession.delete(session);
+  loadedBySession.delete(session);
   try {
     const runner = session.runnerCell.get();
     const shells = runner?.runningTaskShells() ?? [];
@@ -559,9 +565,6 @@ export const quitPiChats = async (session: OpenSession, stop: () => Promise<unkn
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
   }
-  const chats = chatsBySession.get(session);
-  chatsBySession.delete(session);
-  loadedBySession.delete(session);
   const loaded = await chats?.catch(() => undefined);
   const closing = loaded?.close();
   await Promise.allSettled([loaded?.terminateCommands(), stop()]);

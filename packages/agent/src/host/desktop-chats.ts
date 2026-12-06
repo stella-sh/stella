@@ -2887,19 +2887,25 @@ export function desktopChats(options: DesktopChatsOptions) {
     chat.lastUsedAt = steadyNow();
     await chat.localLog?.importNow().catch((error: unknown) => options.report(error));
     chat.watchers += 1;
-    const stream = await attach(conversationId, chat, { min: 8, max: 24 });
-    const { entries, hasOlder } = await history(chat);
-    const [snapshot] = eventsForClients([stream.snapshot]) as [PiChatWatchResult["snapshot"]];
-    const held = usageLimitEvent(conversationId);
-    if (held) options.emit({ conversationId, events: [held] });
-    const waiting = loginHoldEvent(conversationId);
-    if (waiting) options.emit({ conversationId, events: [waiting] });
-    emitSafeguard(conversationId, await readSafeguardFold(chat.harness, chat.root.id, context));
-    return {
-      snapshot: { ...snapshot, entries: mergePiEntries(entries, snapshot.entries) },
-      hasOlder,
-      remote: chat.mirror?.remoteTurns() ?? [],
-    };
+    try {
+      const stream = await attach(conversationId, chat, { min: 8, max: 24 });
+      const { entries, hasOlder } = await history(chat);
+      const [snapshot] = eventsForClients([stream.snapshot]) as [PiChatWatchResult["snapshot"]];
+      const held = usageLimitEvent(conversationId);
+      if (held) options.emit({ conversationId, events: [held] });
+      const waiting = loginHoldEvent(conversationId);
+      if (waiting) options.emit({ conversationId, events: [waiting] });
+      emitSafeguard(conversationId, await readSafeguardFold(chat.harness, chat.root.id, context));
+      return {
+        snapshot: { ...snapshot, entries: mergePiEntries(entries, snapshot.entries) },
+        hasOlder,
+        remote: chat.mirror?.remoteTurns() ?? [],
+      };
+    } catch (error) {
+      // The window sees this watch fail and asks again; a watch it never got must not stay counted.
+      await letGo(chat);
+      throw error;
+    }
   };
 
   const historyRecords = async (source: { harness: Chat["harness"]; root: Chat["root"] }) => {
@@ -2997,15 +3003,19 @@ export function desktopChats(options: DesktopChatsOptions) {
     await open(conversationId);
   };
 
-  const unwatch = async (conversationId: string): Promise<void> => {
-    const chat = await chats.get(conversationId);
-    if (!chat || chat.watchers === 0) return;
+  const letGo = async (chat: Chat): Promise<void> => {
+    if (chat.watchers === 0) return;
     chat.watchers -= 1;
     if (chat.watchers > 0) return;
     const stream = chat.stream;
     chat.stream = undefined;
     await stream?.stop().catch(() => undefined);
     void evictIdleChats();
+  };
+
+  const unwatch = async (conversationId: string): Promise<void> => {
+    const chat = await chats.get(conversationId);
+    if (chat) await letGo(chat);
   };
 
   const ensurePromptIndex = (chat: Chat): Promise<void> => {
