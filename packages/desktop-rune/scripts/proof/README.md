@@ -82,9 +82,10 @@ Phases per arm (signed-in copy, then the workload copy), each sample records `st
 
 Commands (from this folder; `--n 6` = one full 6×6 Williams square, every arm in every position):
 
-    bun abba.ts --arms '[<today>, <bun>, <hermes>, <jsc>, <hermes-hib>, <jsc-hib>]' --n 6 --suites memory --hidden-long 330 --out <out>
-    STELLA_VERIFY_HZ=<display Hz> bun abba.ts --arms '[…same…]' --n 6 --suites timing --out <out>     # quiet machine only; swarm-bench per window
-    bun parity.ts --arm '<arm>' --out <out>/parity        # each arm; staged_update and dormant_input included
+    bun abba.ts --arms '[<today>, <bun>, <hermes>, <jsc>, <hermes-hib>, <jsc-hib>]' --n 1 --suites memory --parallel [--max k] --hidden-long 330 --out <out>
+    STELLA_VERIFY_HZ=<display Hz> bun abba.ts --arms '[today, bun, hermes, jsc]' --n 1 --suites timing --out <out>   # quiet machine; swarm-bench per window
+    PROOF_WAKE_CYCLES=2 bun run.ts --arm '<hermes-hib>' --suites wake --out <out>/timing/run-91-p1-W.json --name pwk91   # -hib arms: wake timing only
+    bun parity-all.ts --arms '[…]' [--max k] --out <out>/parity   # every arm's walk side by side, each in its own worktree
     bun summarize.ts <out> && bun view-data.ts --platform <os> --series <out> --arm "today|Today|today" --arm "bun|Bun|bun" … --parity "hermes=<out>/parity/parity-hermes.json" …
 
 Timing adds `hostSwap` (5 host swaps through the bench control port, VM arms), `wake` (`PROOF_WAKE_CYCLES`, default 2:
