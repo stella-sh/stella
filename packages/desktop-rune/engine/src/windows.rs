@@ -748,6 +748,7 @@ fn applied_at_open(p: &Props) -> Applied {
 fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
     let mut freed: Vec<(u32, engine::WinSlot)> = Vec::new();
     for node in removed {
+        crate::js_host::window_gone(node);
         let slot = engine::with(|e| {
             if e.main_node == Some(node) {
                 e.main_node = None;
