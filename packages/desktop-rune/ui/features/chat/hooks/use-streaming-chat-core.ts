@@ -86,6 +86,8 @@ export function useStreamingChatCore({
   const retryHeldRef = useRef(retryHeld);
   retryHeldRef.current = retryHeld;
   const [optimisticEvents, setOptimisticEvents] = useState<EventRecord[]>([]);
+  const optimisticEventsRef = useRef(optimisticEvents);
+  optimisticEventsRef.current = optimisticEvents;
   const pendingSendRef = useRef<symbol | null>(null);
   const [isSending, setIsSending] = useState(false);
   const activeConversationIdRef = useRef(activeConversationId);
@@ -155,8 +157,10 @@ export function useStreamingChatCore({
           setPendingUserMessageId((current) =>
             current === event.requestId ? null : current,
           );
-        } else {
+        } else if (optimisticEventsRef.current.some((shown) => shown._id === event.requestId)) {
           clearOptimisticMessage(event.requestId);
+        } else {
+          continue;
         }
         showToast({
           title: "Message not delivered",

@@ -2572,6 +2572,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       });
       generation = chat;
       chats.set(conversationId, chat);
+      void chat.then((opened) => followQueue(conversationId, opened), () => undefined);
       void evictIdleChats(conversationId);
     } else {
       void chat.then((opened) => {
@@ -2862,19 +2863,28 @@ export function desktopChats(options: DesktopChatsOptions) {
   };
 
   /**
-   * Input its sender can't take back (an agent's report or note) is submitted with `onAbort: "keep"`, so a stop of
-   * Stella's reply leaves it queued. An idle conversation with such input starts a run for it, as it would have for
-   * the same input arriving just after the stop.
+   * Input kept across a stop (a person's send, an agent's report or note, all submitted with `onAbort: "keep"`) stays
+   * queued. An idle conversation with such input starts a run for it, as it would have for the same input arriving just
+   * after the stop; with `all`, everything left queued.
    */
-  /** Answers input still queued once a stop ended the run: what a stop keeps, or with `all`, everything a turn's stop left queued. */
-  const answerKept = async (chat: Pick<Chat, "harness" | "root">, all = false): Promise<void> => {
-    const inbox = await chat.harness.snapshot(InboxDoc, chat.root.id, context);
-    if (!inbox?.items.some((item) => item.mode !== "write" && (all || item.onAbort === "keep"))) return;
+  const answerKept = async (conversationId: string, chat: Pick<Chat, "harness" | "root">, all = false): Promise<void> => {
+    const waiting = (items: readonly { mode: string; onAbort?: string }[]) => items.some((item) => item.mode !== "write" && (all || item.onAbort === "keep"));
+    if (!waiting((await chat.harness.snapshot(InboxDoc, chat.root.id, context))?.items ?? [])) return;
     if ((await chat.harness.snapshot(LiveDoc, chat.root.id, context))?.run) return;
     await followPickedModel(chat);
-    await chat.root.submit({ type: "continue" }, context).catch((error: unknown) => {
-      if (!(error instanceof ConversationBusy)) throw error;
-    });
+    if ((await brainHost(conversationId)) !== null) return;
+    // Checked and admitted in one commit: a withdraw or another run in between must not leave a continue that
+    // answers nothing new (pi admits one on an idle chat with an empty inbox).
+    await chat.harness.commit(async (tx) => {
+      if ((await tx.doc(LiveDoc, chat.root.id)).run !== undefined) return undefined;
+      if (!waiting((await tx.doc(InboxDoc, chat.root.id)).items)) return undefined;
+      try {
+        await chat.root.admit(tx, { type: "continue" });
+      } catch (error) {
+        if (!(error instanceof ConversationBusy)) throw error;
+      }
+      return undefined;
+    }, context);
   };
 
   /**
@@ -2897,7 +2907,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         if (withdrawn === "aborted") return "elsewhere";
         continue;
       }
-      await answerKept(chat);
+      await answerKept(conversationId, chat);
       await new Promise((resolve) => setTimeout(resolve, REPORT_PLACED_POLL_MS));
     }
   };
@@ -2906,7 +2916,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     conversationId: string,
     requestId: string,
     content: UserInput,
-    sent: { locale?: string; followSender?: boolean; failover?: boolean; timezone?: string } = {},
+    sent: { locale?: string; followSender?: boolean; failover?: boolean; timezone?: string; tellUnplaced?: boolean } = {},
   ) => {
     if (!sent.followSender) {
       const placement = await brainPlacement(conversationId);
@@ -2936,11 +2946,16 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       await afterStop(chat.harness, chat.root, context);
       const known = await submissionOf(chat, requestId);
-      if (known?.type === "input" && withdrawnInput(known)) return { submissionId: null, withdrawn: true as const };
+      if (known?.type === "input" && withdrawnInput(known)) {
+        if (sent.tellUnplaced) tellUnplaced(conversationId, requestId, known);
+        return { submissionId: null, withdrawn: true as const };
+      }
       if (known) return { submissionId: known.id, replayed: true as const };
       const input = await withQueuedPlace(chat, await withClockStamp(chat.root, content, sent.timezone));
+      // A Stop (or any abort) of the run this message waits behind keeps it queued, and the run after answers it:
+      // the default ("withdraw") settled it unanswered without a word, so the sender saw it as sent forever.
       const submission = await chat.root.submit(
-        { type: "input", content: input, requestId, whenBusy: "steer" },
+        { type: "input", content: input, requestId, whenBusy: "steer", onAbort: "keep" },
         context,
       );
       return { submissionId: submission.id };
@@ -2952,6 +2967,112 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   /** Taken back before it reached the transcript: by `withdraw`, or by a stop that cleared the queue. */
   const withdrawnInput = (record: SubmissionRecord): boolean => record.status === "unanswered" && record.entry === undefined;
+
+  // A person's own send (a window's `local-<uuid>`, a device's message id); Stella's own inputs (agent-msg:…,
+  // agent-report:…, schedule:…, journal:…) all carry a scheme.
+  const userSend = (requestId: string | undefined): requestId is string => requestId !== undefined && !requestId.includes(":");
+
+  // A send this computer took but that ends without ever reaching the transcript tells the window that sent it, which
+  // then shows it as not sent (Retry / Remove) instead of a bubble waiting for a reply that never comes.
+  const tellUnplaced = (conversationId: string, requestId: string, record: SubmissionRecord): void => {
+    const reason = record.status === "unanswered" ? record.reason : undefined;
+    options.emit({
+      conversationId,
+      events: [
+        {
+          type: "send_failed",
+          requestId,
+          message:
+            reason === "run_failed"
+              ? "The reply before it failed, so Stella never read this message."
+              : "It was taken back before Stella read it.",
+        },
+      ],
+    });
+  };
+
+  // This computer no longer runs the chat: a send it still holds can't be answered here, and the computer that runs it
+  // never got it. Take it back, so its window shows it as not sent and Retry sends it to where Stella runs now.
+  const releaseQueuedSends = async (chat: Chat): Promise<void> => {
+    const items = (await chat.harness.snapshot(InboxDoc, chat.root.id, context))?.items ?? [];
+    for (const item of items) {
+      if (item.mode === "write") continue;
+      const record = await chat.harness.commit((tx) => tx.submission(item.id), context);
+      if (record?.type === "input" && record.status === "queued" && userSend(record.requestId)) {
+        await chat.harness.abortSubmission(item.id, context, chat.root.id);
+      }
+    }
+  };
+
+  // Input left queued once a run is gone (a stopped run keeps the sends and reports behind it, submitted with
+  // `onAbort: "keep"`; a failed run keeps them under pi's `afterFailedRun: "keep"`) has nothing that starts a run for it,
+  // so it waited, shown as sent, until the next message. Answer it as soon as the run ends, whatever ended it, and once
+  // when the chat opens (a run can end while nothing watches). A user's send that settles unplaced tells its window.
+  const followQueue = (conversationId: string, chat: Chat): void => {
+    const rootId = chat.root.id;
+    const kinds = new Set<string>([LiveDoc.definition.kind, InboxDoc.definition.kind]);
+    let checking = false;
+    let again = false;
+    const check = async (): Promise<void> => {
+      const items = (await chat.harness.snapshot(InboxDoc, rootId, context))?.items ?? [];
+      if (!items.some((item) => item.mode !== "write")) return;
+      if ((await chat.harness.snapshot(LiveDoc, rootId, context))?.run) return;
+      if ((await brainHost(conversationId)) !== null) {
+        await releaseQueuedSends(chat);
+        return;
+      }
+      await answerKept(conversationId, chat, true);
+    };
+    const schedule = (): void => {
+      if (checking) {
+        again = true;
+        return;
+      }
+      checking = true;
+      void (async () => {
+        try {
+          do {
+            again = false;
+            await check();
+          } while (again);
+        } catch (error) {
+          options.report(error);
+        } finally {
+          checking = false;
+        }
+      })();
+    };
+    try {
+      chat.harness.observeCommits({
+        advance: (publication) => {
+          let touched = false;
+          for (const change of publication.changes) {
+            if (change.type === "submission") {
+              const record = change.value;
+              if (
+                record.conversationId === rootId &&
+                record.type === "input" &&
+                withdrawnInput(record) &&
+                record.status === "unanswered" &&
+                record.reason !== "withdrawn" &&
+                userSend(record.requestId)
+              ) {
+                tellUnplaced(conversationId, record.requestId, record);
+              }
+            } else if (change.type === "document" && change.conversationId === rootId && kinds.has(change.record.kind)) {
+              touched = true;
+            }
+          }
+          if (touched) schedule();
+        },
+        end: () => undefined,
+      });
+    } catch (error) {
+      options.report(error);
+      return;
+    }
+    schedule();
+  };
 
   const interruptRootTurns = (conversationId: string) => () => {
     const interrupts = cliEngines.map((engine) => engine.rootTurns(conversationId));
@@ -2990,7 +3111,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           await modelsSettled(chat);
           const stopped = await stopPromptTurn(chat.harness, chat.root, record.entry, context, interruptRootTurns(conversationId));
           if (!stopped) return { state: "finished" };
-          if ((await brainHost(conversationId)) === null) await answerKept(chat, true);
+          if ((await brainHost(conversationId)) === null) await answerKept(conversationId, chat, true);
           return { state: "stopped" };
         }
         return { state: withdrawnInput(record) ? "withdrawn" : "finished" };
@@ -3970,18 +4091,18 @@ export function desktopChats(options: DesktopChatsOptions) {
     async request(request: PiChatRequest): Promise<unknown> {
       switch (request.op) {
         case "submit":
-          return submit(request.conversationId, request.requestId, request.text);
+          return submit(request.conversationId, request.requestId, request.text, { tellUnplaced: true });
         case "abort": {
           const chat = await open(request.conversationId);
           await modelsSettled(chat);
           if (request.localTurnId !== undefined) {
             const stopped = await stopTurn(chat.harness, chat.root, request.localTurnId, context, interruptRootTurns(request.conversationId));
-            if (stopped && (await brainHost(request.conversationId)) === null) await answerKept(chat, true);
+            if (stopped && (await brainHost(request.conversationId)) === null) await answerKept(request.conversationId, chat, true);
             return { ok: stopped };
           }
           for (const engine of cliEngines) engine.abort(request.conversationId);
           await stopStella(chat.harness, chat.root, context, { byUser: true });
-          if ((await brainHost(request.conversationId)) === null) await answerKept(chat);
+          if ((await brainHost(request.conversationId)) === null) await answerKept(request.conversationId, chat);
           return { ok: true };
         }
         case "watch":
