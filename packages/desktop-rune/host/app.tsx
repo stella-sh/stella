@@ -25,6 +25,9 @@ import { app as platformApp } from "./platform/app";
 import { runAsKernel } from "./kernel/host-scope";
 import { requestSharedExeBuild, sharedExeStarted } from "./services/shared-exe";
 import { restoreHibernation, startHibernation } from "./services/hibernation";
+import { wakeHostOnChange } from "@stella/node-shared/shared/hibernate-holds";
+import { engineUiRestored } from "@stella/node-shared/shared/engine-native";
+import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
 import {
   desktopApiVault,
   domActionHooks,
@@ -143,6 +146,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       open: (url, target, features) => { openWindowFrom(win, url, target, features); return null; },
       reload: () => contents.reload(),
     });
+    globalThis.addEventListener(CHAT_RESTORED_EVENT, engineUiRestored);
 
     const g = globalThis as Record<string, unknown>;
     g.desktop = stableApi;
@@ -297,6 +301,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (pending) clearTimeout(pending);
       pending = setTimeout(swap, 4);
     });
+    wakeHostOnChange(appDirWatcher);
     // Catch any UI file saved between initial load and deferred watcher attach.
     void reconcileEarlySaves();
   };

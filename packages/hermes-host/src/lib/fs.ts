@@ -318,6 +318,7 @@ let watchSinkSet = false;
 export class FSWatcher extends EventEmitter {
   constructor(private readonly handle: number) { super(); }
   close() { N.fs.unwatch(this.handle); watchRoutes.off(this.handle); this.emit("close"); }
+  wakesHost() { N.fs.wakeOnChange?.(this.handle); return this; }
   ref() { return this; }
   unref() { return this; }
 }

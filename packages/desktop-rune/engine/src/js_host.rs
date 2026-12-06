@@ -19,6 +19,14 @@ static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 static DORMANT: AtomicBool = AtomicBool::new(false);
 static WAKING: AtomicBool = AtomicBool::new(false);
 static WOKE_FROM_DORMANT: AtomicBool = AtomicBool::new(false);
+/// Between the host's decision to hibernate and the VM's disposal: engine lines are held, and anything that would wake a
+/// dormant host is remembered (`FENCED_WAKE`) and acted on as soon as the disposal completes.
+static PREPARING: AtomicBool = AtomicBool::new(false);
+static FENCED_WAKE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// From a wake until the fresh generation said it is ready.
+static BOOTING: AtomicBool = AtomicBool::new(false);
+/// The signal-watch stamp when the host last hibernated: a quit sink newer than this belongs to a woken generation.
+static SIGNALS_AT_HIBERNATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HIBERNATED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 static ATTENDED: std::sync::Mutex<(Vec<u32>, Vec<u32>)> = std::sync::Mutex::new((Vec::new(), Vec::new()));
@@ -35,9 +43,19 @@ pub fn note_attention(window: u32, focus: bool, on: bool) {
         }
     }
     #[cfg(feature = "js-vm")]
-    if on && dormant() {
+    if on {
         imp::wake(if focus { "focus" } else { "pointer-enter" });
     }
+}
+
+/// Whether a quit must wait for the host: it is hibernated, being disposed, or a woken generation is still booting.
+pub fn quit_must_wait() -> bool {
+    DORMANT.load(Ordering::Acquire) || PREPARING.load(Ordering::Acquire) || BOOTING.load(Ordering::Acquire)
+}
+
+/// A quit sink for `name` registered by a generation that booted after the last hibernation.
+pub fn quit_sink_current(name: &str) -> bool {
+    stella_native::core::signal_sink_stamp(name).is_some_and(|s| s > SIGNALS_AT_HIBERNATE.load(Ordering::Acquire))
 }
 
 /// No window has keyboard focus or the pointer over it.
@@ -133,9 +151,16 @@ mod imp {
 
     /// Brings a hibernated host back: a fresh VM generation boots it in place. Once per hibernation; false when awake.
     pub fn wake(reason: &str) -> bool {
+        if super::PREPARING.load(Ordering::Acquire) {
+            super::FENCED_WAKE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| reason.to_owned());
+            if !super::DORMANT.load(Ordering::Acquire) {
+                return false;
+            }
+        }
         if !super::DORMANT.load(Ordering::Acquire) || super::WAKING.swap(true, Ordering::AcqRel) {
             return false;
         }
+        super::BOOTING.store(true, Ordering::Release);
         let slept = super::HIBERNATED_AT.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
         eprintln!("[js-host] waking the hibernated host ({reason}) after {slept:.1} s");
         crate::boot_probe::mark_at("host-wake", crate::metrics::epoch_ms(), serde_json::json!({ "reason": reason }));
@@ -181,6 +206,10 @@ mod imp {
         })
     }
     static LISTENER: Mutex<(Option<Callback>, Vec<u8>)> = Mutex::new((None, Vec::new()));
+    /// Engine lines held for a host that is not listening (hibernated, being disposed or booting). Past this the writer
+    /// thread waits on `DRAINED` until a generation listens; `to_host` keeps the rest of the backlog.
+    const HOST_LINE_BUDGET: usize = 8 << 20;
+    static DRAINED: std::sync::Condvar = std::sync::Condvar::new();
     /// The generation whose boot script is still evaluating (an exception now is a boot failure) and the one that hasn't
     /// said it is ready (`rune.ready`) yet.
     static BOOT: Mutex<Boot> = Mutex::new(Boot { evaluating: None, unready: None });
@@ -219,11 +248,16 @@ mod imp {
                     }
                 }
                 None => {
-                    let reason = super::dormant().then(|| wakes_host(&chunk)).flatten();
+                    let reason = (super::dormant() || super::PREPARING.load(Ordering::Acquire)).then(|| wakes_host(&chunk)).flatten();
                     l.1.extend_from_slice(&chunk);
-                    drop(l);
                     if let Some(kind) = reason {
                         wake(&format!("engine:{kind}"));
+                    }
+                    if l.1.len() > HOST_LINE_BUDGET {
+                        wake("engine:backlog");
+                        while l.0.is_none() && l.1.len() > HOST_LINE_BUDGET {
+                            l = DRAINED.wait(l).unwrap_or_else(|e| e.into_inner());
+                        }
                     }
                 }
             }
@@ -284,6 +318,7 @@ mod imp {
                     cb.call(vec![Value::U8Array(held)]);
                 }
                 l.0 = Some(cb);
+                DRAINED.notify_all();
                 Ok(Value::Undefined)
             })
             .sync("env", |_, a| Ok(std::env::var(a.string(0)?).ok().into()))
@@ -294,9 +329,15 @@ mod imp {
                 Ok(Value::Undefined)
             })
             .sync("ready", |_, _| {
+                super::BOOTING.store(false, Ordering::Release);
+                crate::dormant_input::host_ready();
                 let mut boot = boot_state();
                 boot.evaluating = None;
                 boot.unready = None;
+                Ok(Value::Undefined)
+            })
+            .sync("restored", |_, _| {
+                crate::dormant_input::restored();
                 Ok(Value::Undefined)
             })
             .sync("keep", |_, a| {
@@ -316,16 +357,36 @@ mod imp {
             .sync("hibernate", |_, a| {
                 let carry = a.opt_string(1)?;
                 let wake_at = if a.kind(0) == "number" { Some(std::time::UNIX_EPOCH + stella_jsvm::duration_from_ms(a.f64(0)?)) } else { None };
+                let quiet_ms = if a.kind(2) == "number" { a.f64(2)? } else { 0.0 };
                 let Some(h) = HOST.get() else { return Ok(Value::Bool(false)) };
-                if super::DORMANT.load(Ordering::Acquire) {
+                if super::DORMANT.load(Ordering::Acquire) || super::PREPARING.load(Ordering::Acquire) {
                     return Ok(Value::Bool(false));
                 }
+                let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());
+                let last = LAST_TO_HOST.load(Ordering::Acquire) as f64;
+                let raced = (last > 0.0 && crate::metrics::epoch_ms() - last < quiet_ms) || !super::unattended() || !l.1.is_empty();
+                *super::FENCED_WAKE.lock().unwrap_or_else(|e| e.into_inner()) = raced.then(|| "activity at the fence".to_owned());
+                super::PREPARING.store(true, Ordering::Release);
+                crate::dormant_input::begin();
+                let listener = l.0.take();
+                drop(l);
                 *CARRY.lock().unwrap_or_else(|e| e.into_inner()) = carry;
                 stella_native::custody::hold();
                 WAKE_AT.lock().unwrap_or_else(|e| e.into_inner()).1 = wake_at;
                 let sent = h.handle().hibernate();
                 if !sent {
+                    super::PREPARING.store(false, Ordering::Release);
+                    crate::dormant_input::replay();
                     stella_native::custody::abort();
+                    let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(cb) = listener {
+                        let held = std::mem::take(&mut l.1);
+                        if !held.is_empty() {
+                            cb.call(vec![Value::U8Array(held)]);
+                        }
+                        l.0 = Some(cb);
+                    }
+                    DRAINED.notify_all();
                 }
                 Ok(Value::Bool(sent))
             })
@@ -386,6 +447,9 @@ mod imp {
         stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
         let max_heap_mb = std::env::var("STELLA_JS_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
         stella_native::glue::set_heap_limit_mb(max_heap_mb);
+        stella_native::fs::watch::set_wake(|reason| {
+            wake(reason);
+        });
         stella_native::custody::set_wake(|reason| {
             wake(reason);
         });
@@ -416,19 +480,24 @@ mod imp {
                     host_ended(&gone_bridge, &gone_waker);
                 }
                 Event::Hibernated { generation } => {
-                    *LISTENER.lock().unwrap_or_else(|e| e.into_inner()) = (None, Vec::new());
+                    LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
+                    super::SIGNALS_AT_HIBERNATE.store(stella_native::core::signal_watches(), Ordering::Release);
                     crate::js_modules::drop_pipelines();
                     *super::HIBERNATED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
                     super::WAKING.store(false, Ordering::Release);
                     super::WOKE_FROM_DORMANT.store(false, Ordering::Release);
                     super::DORMANT.store(true, Ordering::Release);
+                    super::PREPARING.store(false, Ordering::Release);
                     let due = WAKE_AT.lock().unwrap_or_else(|e| e.into_inner()).1;
                     eprintln!("[js-host] VM generation {generation} hibernated{}", due.and_then(|at| at.duration_since(std::time::SystemTime::now()).ok()).map(|d| format!(", wake due in {:.0} s", d.as_secs_f64())).unwrap_or_default());
                     if let Some(at) = due {
                         arm_wake_timer(at);
                     }
+                    let fenced = super::FENCED_WAKE.lock().unwrap_or_else(|e| e.into_inner()).take();
                     if stella_native::custody::arm() {
                         wake("socket");
+                    } else if let Some(reason) = fenced {
+                        wake(&format!("{reason}, during disposal"));
                     }
                     let _ = std::thread::Builder::new().name("stella-hib-trim".into()).spawn(|| {
                         std::thread::sleep(std::time::Duration::from_secs(2));

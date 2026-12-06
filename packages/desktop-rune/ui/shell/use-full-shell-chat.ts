@@ -16,6 +16,7 @@ import {
   useComposerMessageStore,
 } from "@/features/chat/hooks/use-composer-message-state";
 import { takePendingComposerDraft } from "@/global/onboarding/chat/pending-handoff";
+import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
 import { useFirstRunWelcome } from "@/features/welcome/first-run";
 import { useComposerPrewarm } from "@/features/cloud/use-composer-prewarm";
 import { useRuntimePrewarm } from "@/features/chat/pi/use-runtime-prewarm";
@@ -696,6 +697,10 @@ export function useFullShellChat({
       (isPrivateChat
         ? localMessageFeed.isInitialLoading
         : cloudChat.isInitialLoading));
+  const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages;
+  useEffect(() => {
+    if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
+  }, [chatDrawn]);
   const loadOlderMessages = isPrivateChat
     ? localMessageFeed.loadOlder
     : cloudChat.conversation.loadOlder;
