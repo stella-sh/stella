@@ -494,25 +494,48 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
         None => Command::new(bun),
     };
     cmd.arg(host).args(std::env::args_os().skip(1)).current_dir(&root).stderr(Stdio::inherit());
-    cmd.env("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES);
+    cmd.envs(host_env());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    cmd
+}
+
+/// What the engine tells its host on top of its own environment, as a child's env (Bun host) or in-process (`STELLA_JS_HOST`).
+fn host_env() -> Vec<(&'static str, std::ffi::OsString)> {
+    let mut env = vec![("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES.into())];
     if let Ok(exe) = std::env::current_exe() {
+        let bundled = exe.to_string_lossy().contains(".app/Contents/MacOS/");
         // TCC prompts name the responsible app: only a bundled engine (Stella.app) may ask.
-        if cfg!(target_os = "macos") && std::env::var_os("STELLA_RUNE_MEDIA_PROMPTS").is_none() && exe.to_string_lossy().contains(".app/Contents/MacOS/") {
-            cmd.env("STELLA_RUNE_MEDIA_PROMPTS", "1");
+        if cfg!(target_os = "macos") && std::env::var_os("STELLA_RUNE_MEDIA_PROMPTS").is_none() && bundled {
+            env.push(("STELLA_RUNE_MEDIA_PROMPTS", "1".into()));
         }
         // The Keychain trusts the signed Stella.app, not /usr/bin/security: the host reads
         // safeStorage's key through this executable (`keychain.rs`) so it opens without a prompt.
-        if cfg!(target_os = "macos") && exe.to_string_lossy().contains(".app/Contents/MacOS/") {
-            cmd.env("STELLA_RUNE_KEYCHAIN_HELPER", &exe);
+        if cfg!(target_os = "macos") && bundled {
+            env.push(("STELLA_RUNE_KEYCHAIN_HELPER", exe.into_os_string()));
         }
     }
-    cmd
+    env
+}
+
+/// The in-engine host reads its environment from this process: give it what a Bun host gets, and the Bun its tools run on.
+#[cfg(feature = "hermes")]
+fn export_host_env() {
+    let root = rune_root();
+    let mut env = host_env();
+    if std::env::var_os("STELLA_BUN_PATH").is_none()
+        && let Some(bun) = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root))
+    {
+        env.push(("STELLA_BUN_PATH", bun.into()));
+    }
+    for (name, value) in env {
+        // SAFETY: called from main before any other thread is started.
+        unsafe { std::env::set_var(name, value) };
+    }
 }
 
 fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> rune::WindowOptions {
@@ -571,6 +594,10 @@ fn main() {
     trim::init();
     #[cfg(target_os = "linux")]
     driver_env::narrow();
+    #[cfg(feature = "hermes")]
+    if js_host::wanted() {
+        export_host_env();
+    }
     #[cfg(unix)]
     block_quit_signals();
     // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
