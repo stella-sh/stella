@@ -116,7 +116,7 @@ fn code_name(code: c_int) -> String {
         .map_or_else(|| format!("SQLITE_{code}"), |(_, n)| (*n).to_string())
 }
 
-fn db_error(db: *mut ffi::sqlite3, code: c_int) -> NodeError {
+pub(crate) fn db_error(db: *mut ffi::sqlite3, code: c_int) -> NodeError {
     // SAFETY: `db` is open; errmsg returns a NUL-terminated string owned by SQLite.
     let message = unsafe {
         let m = if db.is_null() {
@@ -150,6 +150,10 @@ pub fn open(path: &str, readonly: bool, create: bool) -> Result<u32> {
         ffi::SQLITE_OPEN_READWRITE | if create { ffi::SQLITE_OPEN_CREATE } else { 0 }
     } | ffi::SQLITE_OPEN_URI
         | ffi::SQLITE_OPEN_FULLMUTEX;
+    Ok(DBS.insert(Db(open_raw(path, flags)?)))
+}
+
+pub(crate) fn open_raw(path: &str, flags: c_int) -> Result<*mut ffi::sqlite3> {
     let cpath = CString::new(path).map_err(|_| {
         NodeError::type_error(
             "ERR_INVALID_ARG_VALUE",
@@ -167,7 +171,7 @@ pub fn open(path: &str, readonly: bool, create: bool) -> Result<u32> {
     }
     // SAFETY: `db` is open.
     unsafe { ffi::sqlite3_extended_result_codes(db, 1) };
-    Ok(DBS.insert(Db(db)))
+    Ok(db)
 }
 
 fn raw(db: u32) -> Result<*mut ffi::sqlite3> {
@@ -193,7 +197,10 @@ pub fn close(db: u32) -> Result<()> {
 }
 
 pub fn exec(db: u32, sql: &str) -> Result<()> {
-    let d = raw(db)?;
+    exec_raw(raw(db)?, sql)
+}
+
+pub(crate) fn exec_raw(d: *mut ffi::sqlite3, sql: &str) -> Result<()> {
     let csql = CString::new(sql)
         .map_err(|_| NodeError::type_error("ERR_INVALID_ARG_VALUE", "SQL must not contain NUL"))?;
     // SAFETY: open connection, valid SQL string, no callback.
@@ -205,7 +212,13 @@ pub fn exec(db: u32, sql: &str) -> Result<()> {
 }
 
 pub fn prepare(db: u32, sql: &str) -> Result<u32> {
-    let d = raw(db)?;
+    let (raw, columns) = prepare_raw(raw(db)?, sql)?;
+    Ok(STMTS.insert(Stmt { raw, db, columns }))
+}
+
+pub(crate) type Prepared = (*mut ffi::sqlite3_stmt, std::sync::Arc<[String]>);
+
+pub(crate) fn prepare_raw(d: *mut ffi::sqlite3, sql: &str) -> Result<Prepared> {
     let mut stmt = null_mut();
     // SAFETY: open connection; SQL passed with its byte length.
     let rc = unsafe {
@@ -236,11 +249,7 @@ pub fn prepare(db: u32, sql: &str) -> Result<u32> {
             })
             .collect()
     };
-    Ok(STMTS.insert(Stmt {
-        raw: stmt,
-        db,
-        columns,
-    }))
+    Ok((stmt, columns))
 }
 
 pub fn finalize(statement: u32) {
@@ -285,7 +294,11 @@ fn bind_one(stmt: *mut ffi::sqlite3_stmt, i: c_int, v: &SqlIn) -> c_int {
     }
 }
 
-fn bind(stmt: *mut ffi::sqlite3_stmt, db: *mut ffi::sqlite3, params: &Params) -> Result<()> {
+pub(crate) fn bind(
+    stmt: *mut ffi::sqlite3_stmt,
+    db: *mut ffi::sqlite3,
+    params: &Params,
+) -> Result<()> {
     // SAFETY: live statement.
     let count = unsafe { ffi::sqlite3_bind_parameter_count(stmt) };
     let check = |rc: c_int| {
@@ -330,7 +343,7 @@ fn bind(stmt: *mut ffi::sqlite3_stmt, db: *mut ffi::sqlite3, params: &Params) ->
     }
 }
 
-fn column(stmt: *mut ffi::sqlite3_stmt, i: c_int) -> SqlOut {
+pub(crate) fn column(stmt: *mut ffi::sqlite3_stmt, i: c_int) -> SqlOut {
     // SAFETY: the statement has a row; column pointers are valid until the next step.
     unsafe {
         match ffi::sqlite3_column_type(stmt, i) {
@@ -380,7 +393,7 @@ fn with_stmt<R>(
     r
 }
 
-fn step(stmt: *mut ffi::sqlite3_stmt, db: *mut ffi::sqlite3) -> Result<bool> {
+pub(crate) fn step(stmt: *mut ffi::sqlite3_stmt, db: *mut ffi::sqlite3) -> Result<bool> {
     // SAFETY: live, bound statement.
     match unsafe { ffi::sqlite3_step(stmt) } {
         ffi::SQLITE_ROW => Ok(true),

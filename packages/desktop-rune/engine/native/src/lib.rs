@@ -20,6 +20,7 @@ pub mod crypto;
 pub mod pq;
 pub mod zlib;
 pub mod sqlite;
+pub mod sqlite_lane;
 pub mod markdown;
 pub mod image;
 #[cfg(feature = "intl")]

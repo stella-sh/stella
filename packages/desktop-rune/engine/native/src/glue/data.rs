@@ -3,7 +3,7 @@ use stella_jsvm::{Args, JsError, Module, Value};
 use crate::error::NodeError;
 #[cfg(feature = "intl")]
 use crate::intl;
-use crate::{crypto, image, markdown, pq, sqlite, zlib};
+use crate::{crypto, image, markdown, pq, sqlite, sqlite_lane, zlib};
 
 type R<T> = Result<T, JsError>;
 
@@ -204,7 +204,11 @@ pub fn crypto_module() -> Module {
                     i.asymmetric_key_type.map_or(Value::Null, Into::into),
                 ),
                 ("namedCurve", i.named_curve.map_or(Value::Null, Into::into)),
-                ("modulusLength", Value::Null),
+                (
+                    "modulusLength",
+                    i.modulus_bits
+                        .map_or(Value::Null, |b| Value::Number(b.into())),
+                ),
                 ("size", Value::Number(i.size as f64)),
             ]))
         })
@@ -392,6 +396,34 @@ fn params(a: &dyn Args, i: usize) -> R<sqlite::Params> {
     })
 }
 
+fn lane_params(v: Value) -> sqlite::Params {
+    match v {
+        Value::Array(mut items) if items.len() == 1 && matches!(items[0], Value::Object(_)) => {
+            let Some(Value::Object(fields)) = items.pop() else {
+                unreachable!()
+            };
+            sqlite::Params::Named(fields.into_iter().map(|(k, v)| (k, sql_in(v))).collect())
+        }
+        Value::Array(items) => sqlite::Params::Positional(items.into_iter().map(sql_in).collect()),
+        _ => sqlite::Params::None,
+    }
+}
+
+fn lane_value(out: sqlite_lane::LaneOut) -> Value {
+    match out {
+        sqlite_lane::LaneOut::None | sqlite_lane::LaneOut::Row(None) => Value::Undefined,
+        sqlite_lane::LaneOut::Count(n) => Value::Number(n as f64),
+        sqlite_lane::LaneOut::Row(Some((cols, r))) => row(&cols, r, false, false),
+        sqlite_lane::LaneOut::Rows(cols, rows) => Value::Rows {
+            columns: cols.to_vec(),
+            rows: rows
+                .into_iter()
+                .map(|r| r.into_iter().map(|v| sql_out(v, false)).collect())
+                .collect(),
+        },
+    }
+}
+
 fn sql_out(v: sqlite::SqlOut, safe: bool) -> Value {
     match v {
         sqlite::SqlOut::Null => Value::Null,
@@ -481,6 +513,54 @@ pub fn sqlite_module() -> Module {
             Ok(sqlite::get(h, &params(a, 1)?)
                 .map_err(js)?
                 .map_or(Value::Undefined, |r| row(&cols, r, arrays, safe)))
+        })
+        .sync("laneOpen", |_, a| {
+            let n =
+                |k: &str, d: f64| a.prop(0, k).ok().and_then(|v| num(Some(&v))).unwrap_or(d) as i64;
+            sqlite_lane::lane_open(sqlite_lane::LaneConfig {
+                busy_timeout_ms: n("busyTimeoutMs", 5000.0),
+                auto_checkpoint_pages: n("autoCheckpointPages", 1000.0),
+                journal_size_limit_bytes: n("journalSizeLimitBytes", 67_108_864.0),
+                page_cache_kib: n("pageCacheKiB", -8192.0),
+                cache_size: n("cacheSize", 256.0).max(1) as usize,
+            })
+            .map(|h| Value::Number(h.into()))
+            .map_err(js)
+        })
+        .promise("laneRequest", |_, a, resolver| {
+            let lane = a.u32(0)?;
+            let db = a.u32(1)?;
+            let op = a.string(2)?;
+            let text = if matches!(a.kind(3), "string") {
+                a.string(3)?
+            } else {
+                String::new()
+            };
+            let params = lane_params(a.value(4)?);
+            let op = match op.as_str() {
+                "open" => sqlite_lane::LaneOp::Open {
+                    path: text,
+                    auto_checkpoint_pages: num(Some(&a.value(5)?)).map(|v| v as i64),
+                },
+                "close" => sqlite_lane::LaneOp::Close,
+                "exec" => sqlite_lane::LaneOp::Exec(text),
+                "run" => sqlite_lane::LaneOp::Run(text, params),
+                "runCounted" => sqlite_lane::LaneOp::RunCounted(text, params),
+                "get" => sqlite_lane::LaneOp::Get(text, params),
+                "all" => sqlite_lane::LaneOp::All(text, params),
+                other => return Err(JsError::new(format!("Unknown database request {other}"))),
+            };
+            sqlite_lane::lane_request(lane, db, op, move |r| {
+                match r {
+                    Ok(out) => resolver.resolve(lane_value(out)),
+                    Err(e) => resolver.reject(js(e)),
+                };
+            });
+            Ok(())
+        })
+        .sync("laneClose", |_, a| {
+            sqlite_lane::lane_close(a.u32(0)?);
+            Ok(Value::Undefined)
         })
         .sync("inTransaction", |_, a| {
             sqlite::in_transaction(a.u32(0)?)
