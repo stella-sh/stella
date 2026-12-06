@@ -23,12 +23,14 @@ import { PageShell } from "@/components/landing/page-shell";
 import pg from "@/components/landing/page.module.css";
 import { ReleaseTime } from "./release-date";
 import w from "./whats-new.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "What's New",
   description:
     "Every Stella release, in plain English, day by day.",
   alternates: { canonical: "/learn-more/whats-new" },
+  openGraph: websiteOpenGraph("/learn-more/whats-new"),
 };
 
 const DEMO_SCENES: Record<string, { narrowBelow: number; tiny?: Record<string, string | undefined> }> = posterManifest.scenes;

@@ -6,12 +6,14 @@ import { PageShell } from "@/components/landing/page-shell";
 import pg from "@/components/landing/page.module.css";
 import { AnywhereVisual, DictationVisual, EveryComputerVisual, LiveVisual, WakeWordVisual } from "./visuals";
 import styles from "./voice.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "Voice",
   description:
     "Talk to Stella out loud with fast cloud dictation and optional wake-word detection.",
   alternates: { canonical: "/voice" },
+  openGraph: websiteOpenGraph("/voice"),
 };
 
 export default function VoicePage() {

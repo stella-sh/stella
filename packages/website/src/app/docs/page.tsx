@@ -3,12 +3,14 @@ import Link from "next/link";
 import { PageShell } from "@/components/landing/page-shell";
 import { PRODUCT_DOCS } from "@/lib/product-docs";
 import d from "./docs.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "Docs",
   description:
     "How Stella works: models and AI plans, memory and tasks, devices, browser and computer use, voice, documents and media, email and schedules, connectors, changing Stella itself, and plans and privacy.",
   alternates: { canonical: "/docs", types: { "text/markdown": "/docs.md" } },
+  openGraph: websiteOpenGraph("/docs"),
 };
 
 const MORE = [

@@ -3,12 +3,14 @@ import { PageShell } from "@/components/landing/page-shell";
 import { detectPhonePlatform } from "@/lib/platform";
 import { DownloadOptions } from "./download-options";
 import d from "./download.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "Download",
   description:
     "Download Stella for Mac, Windows or Linux: the best way to use ChatGPT, Claude or Gemini on your computer, free with the plan you already pay for. iPhone and Android apps too.",
   alternates: { canonical: "/download" },
+  openGraph: websiteOpenGraph("/download"),
 };
 
 const PHONE_LAYOUT_INIT = `try {

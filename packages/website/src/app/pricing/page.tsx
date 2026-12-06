@@ -26,11 +26,13 @@ import {
 } from "@/lib/plans";
 import { BudgetVisual, PaceVisual } from "./budget-visuals";
 import pr from "./pricing.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "Pricing",
   description: `Stella plans: ${PLAN_ORDER.map(planSummary).join("; ")}. One budget pays for everything Stella runs for you.`,
   alternates: { canonical: "/pricing" },
+  openGraph: websiteOpenGraph("/pricing"),
 };
 
 const INCLUDED_ICONS: Record<(typeof INCLUDED_IN_EVERY_PLAN)[number], LucideIcon> = {

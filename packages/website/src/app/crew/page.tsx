@@ -11,7 +11,7 @@ import s from "./crew.module.css";
 export const metadata: Metadata = {
   title: "Crew",
   description:
-    "Stella Crew puts Stella in your Slack workspace. Tag @Stella in any channel or DM her, and set how she works for your team.",
+    "Stella Crew puts Stella in your Slack workspace. Mention Stella in any channel or DM her, and set how she works for your team.",
   robots: { index: false, follow: false },
 };
 

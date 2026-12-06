@@ -32,12 +32,14 @@ import {
 import lm from "./learn-more.module.css";
 import { ReleaseDate } from "./whats-new/release-date";
 import { releaseDateProps } from "./whats-new/release-date-props";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "Learn More",
   description:
     "Learn what Stella can do, how to use it, and what changed recently.",
   alternates: { canonical: "/learn-more" },
+  openGraph: websiteOpenGraph("/learn-more"),
 };
 
 const capabilities = [

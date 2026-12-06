@@ -14,6 +14,7 @@ import c from "@/components/chores/chore.module.css";
 import { LEARN_PATH } from "@/lib/chores";
 import { HOW_INDEX_PATH, nicheEntries, nichePath, publishedChores, publishedEntries, publishedNiches } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
+import { OG_BASE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 const TITLE = "How to do it: step-by-step guides";
 const DESCRIPTION =
@@ -24,11 +25,13 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   alternates: { canonical: HOW_INDEX_PATH, types: { "text/markdown": `${HOW_INDEX_PATH}.md` } },
   openGraph: {
+    ...OG_BASE,
+    type: "website",
     title: TITLE,
     description: DESCRIPTION,
     url: HOW_INDEX_PATH,
   },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", site: STELLA_X_HANDLE, title: TITLE, description: DESCRIPTION },
 };
 
 export default function HowIndex() {

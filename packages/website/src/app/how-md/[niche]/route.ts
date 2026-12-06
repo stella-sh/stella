@@ -12,5 +12,5 @@ export function generateStaticParams() {
 export async function GET(_request: Request, { params }: { params: Promise<{ niche: string }> }) {
   const { niche } = await params;
   if (!getNiche(niche)) return new Response("Not found", { status: 404 });
-  return markdownResponse(renderNicheMarkdown(niche));
+  return markdownResponse(renderNicheMarkdown(niche), `/how/${niche}`);
 }

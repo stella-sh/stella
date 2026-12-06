@@ -8,12 +8,14 @@ import { PageShell } from "@/components/landing/page-shell";
 import pg from "@/components/landing/page.module.css";
 import { StellaMark } from "@/components/stella-mark";
 import styles from "./one-chat.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: "One chat",
   description:
     "Stella is one ongoing conversation. Questions, tasks, follow-ups, results, and scheduled things all live in one place. Work runs in the background without freezing your chat, and nothing gets lost between threads — because there are no threads.",
   alternates: { canonical: "/one-chat" },
+  openGraph: websiteOpenGraph("/one-chat"),
 };
 
 const DARK = { id: "default", dark: true };

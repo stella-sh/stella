@@ -32,6 +32,7 @@ import {
   type ProblemPage,
 } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
+import { OG_BASE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 export const dynamicParams = false;
 
@@ -50,8 +51,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       title: { absolute: `${chore.title} | Stella` },
       description: chore.description,
       alternates: { canonical: path, types: { "text/markdown": `${path}.md` } },
-      openGraph: { title: chore.title, description: chore.description, url: path, type: "article" },
-      twitter: { card: "summary_large_image", title: chore.title, description: chore.description },
+      openGraph: { ...OG_BASE, title: chore.title, description: chore.description, url: path, type: "article" },
+      twitter: { card: "summary_large_image", site: STELLA_X_HANDLE, title: chore.title, description: chore.description },
     };
   }
   const page = getProblemPage(niche, problem);
@@ -62,12 +63,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description: page.description,
     alternates: { canonical: path, types: { "text/markdown": `${path}.md` } },
     openGraph: {
+      ...OG_BASE,
       title: page.title,
       description: page.description,
       url: path,
       type: "article",
     },
-    twitter: { card: "summary_large_image", title: page.title, description: page.description },
+    twitter: { card: "summary_large_image", site: STELLA_X_HANDLE, title: page.title, description: page.description },
   };
 }
 

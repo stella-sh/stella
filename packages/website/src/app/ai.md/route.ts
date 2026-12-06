@@ -5,5 +5,5 @@ const page = AGENT_PAGES.find((p) => p.mdPath === "/ai.md")!;
 export const dynamic = "force-static";
 
 export function GET(): Response {
-  return markdownResponse(page.markdown);
+  return markdownResponse(page.markdown, "/ai");
 }

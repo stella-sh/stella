@@ -20,6 +20,7 @@ import {
   publishedNiches,
 } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
+import { OG_BASE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 export const dynamicParams = false;
 
@@ -38,8 +39,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: { absolute: `${niche.title} | Stella` },
     description: niche.description,
     alternates: { canonical: path, types: { "text/markdown": `${path}.md` } },
-    openGraph: { title: niche.title, description: niche.description, url: path },
-    twitter: { card: "summary_large_image", title: niche.title, description: niche.description },
+    openGraph: { ...OG_BASE, type: "website", title: niche.title, description: niche.description, url: path },
+    twitter: { card: "summary_large_image", site: STELLA_X_HANDLE, title: niche.title, description: niche.description },
   };
 }
 

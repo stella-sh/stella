@@ -11,6 +11,7 @@ import { PerfInitScript } from "@/components/perf-init-script";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import "lenis/dist/lenis.css";
 import "./globals.css";
+import { OG_BASE, SHARED_SHARE_IMAGE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 const siteUrl = getSiteUrl();
 const description =
@@ -67,23 +68,14 @@ export const metadata: Metadata = {
     telephone: false,
   },
   openGraph: {
-    siteName: "Stella",
+    ...OG_BASE,
     type: "website",
-    locale: "en_US",
-    url: "/",
-    images: [
-      {
-        url: "/og.png",
-        width: 1200,
-        height: 630,
-        alt: "Stella — your personal AI assistant in your browser, on desktop, and on mobile.",
-      },
-    ],
+    images: [SHARED_SHARE_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    site: "@stella",
-    images: ["/og.png"],
+    site: STELLA_X_HANDLE,
+    images: [SHARED_SHARE_IMAGE],
   },
   robots: {
     index: true,
@@ -99,9 +91,6 @@ export const metadata: Metadata = {
       "max-image-preview": "large",
       "max-snippet": -1,
     },
-  },
-  alternates: {
-    canonical: "/",
   },
   category: "technology",
 };

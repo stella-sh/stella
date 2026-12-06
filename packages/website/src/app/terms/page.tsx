@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LegalDoc } from "@/components/landing/legal-doc";
 import { LEGAL_TITLES, TERMS_OF_SERVICE } from "@/lib/legal-text";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: LEGAL_TITLES.terms,
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/terms",
   },
+  openGraph: websiteOpenGraph("/terms"),
 };
 
 export default function TermsPage() {

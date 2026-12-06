@@ -5,6 +5,7 @@ import { DocMarkdown } from "@/components/product-docs/doc-markdown";
 import { PageShell } from "@/components/landing/page-shell";
 import { getProductDoc, PRODUCT_DOCS } from "@/lib/product-docs";
 import d from "../docs.module.css";
+import { websiteOpenGraph } from "@/lib/social-metadata";
 
 export const dynamicParams = false;
 
@@ -21,6 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${doc.title} · Docs`,
     description: doc.covers,
     alternates: { canonical: `/docs/${doc.slug}`, types: { "text/markdown": `/docs/${doc.slug}.md` } },
+    openGraph: websiteOpenGraph(`/docs/${doc.slug}`),
   };
 }
 

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getSiteUrl } from "@/lib/site-url";
 import { buildChatFrameBootScript, CHAT_FRAME_ID } from "./chat-frame-source";
+import { STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 export const dynamic = "force-static";
 
@@ -100,10 +101,11 @@ const renderChatShell = () => {
     meta("property", "og:image:height", "630"),
     meta("property", "og:image:alt", OG_IMAGE_ALT),
     meta("name", "twitter:card", "summary_large_image"),
-    meta("name", "twitter:site", "@stella"),
+    meta("name", "twitter:site", STELLA_X_HANDLE),
     meta("name", "twitter:title", TITLE),
     meta("name", "twitter:description", DESCRIPTION),
     meta("name", "twitter:image", ogImage),
+    meta("name", "twitter:image:alt", OG_IMAGE_ALT),
     '<link rel="icon" href="/favicon.ico" sizes="16x16">',
     '<link rel="icon" href="/icon.png" type="image/png" sizes="192x192">',
     '<link rel="apple-touch-icon" href="/apple-icon.png" sizes="180x180">',

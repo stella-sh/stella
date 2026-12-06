@@ -28,8 +28,12 @@ const MARKDOWN_HEADERS: HeadersInit = {
     "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
 };
 
-export function markdownResponse(body: string): Response {
-  return new Response(body, { status: 200, headers: MARKDOWN_HEADERS });
+/** A Markdown response; with `canonicalPath`, a Link header names the HTML page it mirrors as canonical. */
+export function markdownResponse(body: string, canonicalPath?: string): Response {
+  if (!canonicalPath) return new Response(body, { status: 200, headers: MARKDOWN_HEADERS });
+  const headers = new Headers(MARKDOWN_HEADERS);
+  headers.set("Link", `<${new URL(canonicalPath, getSiteUrl()).href}>; rel="canonical"`);
+  return new Response(body, { status: 200, headers });
 }
 
 function abs(path: string): string {

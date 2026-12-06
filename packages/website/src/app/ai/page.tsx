@@ -11,6 +11,7 @@ import { ANSWER_GROUPS, ANSWER_PAGES, answerTitle } from "@/lib/answers";
 import { getSiteUrl } from "@/lib/site-url";
 import a from "./[slug]/answer.module.css";
 import x from "./index.module.css";
+import { OG_BASE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 const TITLE = "Stella compared and explained";
 const DESCRIPTION =
@@ -21,12 +22,20 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   alternates: { canonical: "/ai", types: { "text/markdown": "/ai.md" } },
   openGraph: {
+    ...OG_BASE,
+    type: "website",
     title: TITLE,
     description: DESCRIPTION,
     url: "/ai",
     images: [{ url: "/og/ai/index.png", width: 1200, height: 630, alt: TITLE }],
   },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og/ai/index.png"] },
+  twitter: {
+    card: "summary_large_image",
+    site: STELLA_X_HANDLE,
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [{ url: "/og/ai/index.png", alt: TITLE }],
+  },
 };
 
 export default function AnswersIndex() {

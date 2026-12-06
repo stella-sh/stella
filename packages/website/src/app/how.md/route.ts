@@ -4,5 +4,5 @@ import { renderHowIndexMarkdown } from "@/lib/problems/markdown";
 export const dynamic = "force-static";
 
 export function GET(): Response {
-  return markdownResponse(renderHowIndexMarkdown());
+  return markdownResponse(renderHowIndexMarkdown(), "/how");
 }

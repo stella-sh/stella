@@ -12,13 +12,20 @@ import h from "@/components/problems/how.module.css";
 import { LEARN_DESCRIPTION, LEARN_GROUPS, LEARN_PATH, LEARN_TITLE, chorePath, getChoreById } from "@/lib/chores";
 import { HOW_INDEX_PATH, publishedChores } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
+import { SHARED_SHARE_IMAGE, STELLA_X_HANDLE, websiteOpenGraph } from "@/lib/social-metadata";
 
 export const metadata: Metadata = {
   title: { absolute: `${LEARN_TITLE} | Stella` },
   description: LEARN_DESCRIPTION,
   alternates: { canonical: LEARN_PATH, types: { "text/markdown": `${LEARN_PATH}.md` } },
-  openGraph: { title: LEARN_TITLE, description: LEARN_DESCRIPTION, url: LEARN_PATH },
-  twitter: { card: "summary_large_image", title: LEARN_TITLE, description: LEARN_DESCRIPTION },
+  openGraph: websiteOpenGraph(LEARN_PATH, { title: LEARN_TITLE, description: LEARN_DESCRIPTION }),
+  twitter: {
+    card: "summary_large_image",
+    site: STELLA_X_HANDLE,
+    title: LEARN_TITLE,
+    description: LEARN_DESCRIPTION,
+    images: [SHARED_SHARE_IMAGE],
+  },
 };
 
 export default function LearnHub() {

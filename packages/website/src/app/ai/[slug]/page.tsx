@@ -23,6 +23,7 @@ import { CompareAnswerPage } from "./compare-page";
 import { ModelAnswerPage } from "./model-page";
 import { PlanMatrix } from "./plan-matrix";
 import { SelfChangeProof } from "./self-change-proof";
+import { OG_BASE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 export const dynamicParams = false;
 
@@ -47,6 +48,7 @@ export async function generateMetadata({
       types: { "text/markdown": `/ai/${page.slug}.md` },
     },
     openGraph: {
+      ...OG_BASE,
       title: page.metaTitle,
       description: page.metaDescription,
       url: `/ai/${page.slug}`,
@@ -55,9 +57,10 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
+      site: STELLA_X_HANDLE,
       title: page.metaTitle,
       description: page.metaDescription,
-      images: [image.url],
+      images: [{ url: image.url, alt: image.alt }],
     },
   };
 }
