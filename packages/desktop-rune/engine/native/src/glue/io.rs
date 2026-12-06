@@ -553,6 +553,7 @@ fn fetch_module() -> Module {
     let f = fetch::Fetch::default();
     let c = |f: &fetch::Fetch| f.clone();
     let (f1, f2, f3, f4, f5, f6, f7) = (c(&f), c(&f), c(&f), c(&f), c(&f), c(&f), f);
+    let f4b = f4.clone();
     Module::new("fetch")
         .sync("start", move |_, a| {
             let r = a.value(0)?;
@@ -589,6 +590,10 @@ fn fetch_module() -> Module {
         })
         .sync("pause", move |_, a| {
             f4.pause(a.u32(0)?);
+            ok()
+        })
+        .sync("collect", move |_, a| {
+            f4b.collect(a.u32(0)?);
             ok()
         })
         .sync("resume", move |_, a| {

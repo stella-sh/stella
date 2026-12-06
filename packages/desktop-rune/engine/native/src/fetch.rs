@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -46,6 +47,7 @@ struct Request {
     task: Option<AbortHandle>,
     body: Option<mpsc::Sender<std::io::Result<Bytes>>>,
     flow: Arc<Flow>,
+    collect: Arc<AtomicBool>,
 }
 
 type ClientKey = (Redirect, Proxy, bool);
@@ -96,7 +98,7 @@ pub struct Fetch {
 
 const MAX_REDIRECTS: usize = 20;
 /// Body bytes already buffered by the connection are coalesced into one event up to this size.
-const BODY_BATCH: usize = 256 << 10;
+const BODY_BATCH: usize = 64 << 10;
 
 impl Fetch {
     fn client(&self, redirect: Redirect, proxy: &Proxy, public_only: bool) -> Result<(reqwest::Client, InUse)> {
@@ -176,12 +178,13 @@ impl Fetch {
             req = req.body(b);
         }
         let flow = Arc::new(Flow::default());
-        let handle = self.requests.insert(Request { task: None, body: body_tx, flow: flow.clone() });
+        let collect = Arc::new(AtomicBool::new(false));
+        let handle = self.requests.insert(Request { task: None, body: body_tx, flow: flow.clone(), collect: collect.clone() });
         let sink = self.sink.clone();
         let requests = self.requests.clone();
         let decompress = s.decompress;
         let task = crate::rt::spawn(async move {
-            let outcome = run(req, &url, handle, &sink, &flow, decompress).await;
+            let outcome = run(req, &url, handle, &sink, &flow, &collect, decompress).await;
             drop(in_use);
             if requests.remove(handle).is_none() {
                 return;
@@ -207,6 +210,15 @@ impl Fetch {
 
     pub fn end_body(&self, handle: u32) {
         self.requests.with(handle, |r| r.body = None);
+    }
+
+    /// The caller wants the whole body: from the next batch on it is read into one buffer and delivered as a single
+    /// "whole" event, with a zeroed gap for the bytes already sent when the length is known.
+    pub fn collect(&self, handle: u32) {
+        self.requests.with(handle, |r| {
+            r.collect.store(true, Ordering::Release);
+            r.flow.resume();
+        });
     }
 
     pub fn pause(&self, handle: u32) {
@@ -240,7 +252,7 @@ impl Fetch {
     }
 }
 
-async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink: &SinkSlot, flow: &Flow, decompress: bool) -> std::result::Result<(), (String, String)> {
+async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink: &SinkSlot, flow: &Flow, collect: &AtomicBool, decompress: bool) -> std::result::Result<(), (String, String)> {
     let res = req.send().await.map_err(classify)?;
     let status = res.status();
     let mut headers = Vec::with_capacity(res.headers().len() * 2);
@@ -251,11 +263,14 @@ async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink
     let final_url = (res.url() != url).then(|| res.url().to_string());
     let encoding = res.headers().get("content-encoding").and_then(|v| v.to_str().ok()).map(|v| v.trim().to_ascii_lowercase());
     sink.emit(handle, "head", vec![Val::Num(status.as_u16().into()), Val::Str(status.canonical_reason().unwrap_or("").into()), Val::Strs(headers), final_url.map_or(Val::Null, Val::Str)]);
+    let length = res.content_length().filter(|_| encoding.is_none() || !decompress);
     let mut decoder = if decompress { encoding.as_deref().and_then(crate::decode::Decoder::for_encoding) } else { None };
     let mut stream = res.bytes_stream();
     let mut ended = false;
+    let mut sent = 0usize;
+    let mut whole: Option<(Vec<u8>, usize)> = None;
     while !ended {
-        let credit = flow.ready(BODY_BATCH).await;
+        let credit = if whole.is_none() { flow.ready(BODY_BATCH).await } else { None };
         let Some(first) = stream.next().await else { break };
         let mut chunks = vec![first.map_err(classify)?];
         let mut len = chunks[0].len();
@@ -284,15 +299,31 @@ async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink
             None if chunks.len() == 1 => chunks.pop().map(Vec::from).unwrap_or_default(),
             None => chunks.concat(),
         };
-        if !data.is_empty() {
-            sink.get().emit(Event { handle, kind: "body", args: vec![Val::Bytes(data)], credit });
+        if whole.is_none() && collect.load(Ordering::Acquire) {
+            let gap = if length.is_some() { sent } else { 0 };
+            let mut buf = Vec::with_capacity(length.map_or(data.len(), |l| (l as usize).max(sent + data.len())));
+            buf.resize(gap, 0);
+            whole = Some((buf, gap));
+        }
+        match whole.as_mut() {
+            Some((buf, _)) => buf.extend_from_slice(&data),
+            None if !data.is_empty() => {
+                sent += data.len();
+                sink.get().emit(Event { handle, kind: "body", args: vec![Val::Bytes(data)], credit });
+            }
+            None => {}
         }
     }
     if let Some(d) = decoder.as_mut() {
         let tail = d.finish().map_err(|e| ("Z_DATA_ERROR".to_owned(), e.to_string()))?;
-        if !tail.is_empty() {
-            sink.emit(handle, "body", vec![Val::Bytes(tail)]);
+        match whole.as_mut() {
+            Some((buf, _)) => buf.extend_from_slice(&tail),
+            None if !tail.is_empty() => sink.emit(handle, "body", vec![Val::Bytes(tail)]),
+            None => {}
         }
+    }
+    if let Some((buf, gap)) = whole {
+        sink.emit(handle, "whole", vec![Val::Bytes(buf), Val::Num(gap as f64)]);
     }
     Ok(())
 }

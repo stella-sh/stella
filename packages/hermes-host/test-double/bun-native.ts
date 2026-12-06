@@ -188,7 +188,7 @@ export const testDouble: StellaNative = {
         .catch((e: Error & { code?: string }) => { emit("fetch", h, "error", e.code ?? e.name, e.message); fetchCtl.delete(h); });
       return h;
     },
-    sendBody: async () => { throw new Error("test double: streaming request bodies not implemented"); }, endBody: () => {}, pause: () => {}, resume: () => {}, abort: (h) => fetchCtl.get(h)?.abort(), setSink: (s) => void (sinks.fetch = s),
+    sendBody: async () => { throw new Error("test double: streaming request bodies not implemented"); }, endBody: () => {}, collect: () => {}, pause: () => {}, resume: () => {}, abort: (h) => fetchCtl.get(h)?.abort(), setSink: (s) => void (sinks.fetch = s),
   },
   ws: {
     open: (url, protocols, headers) => { const h = handles++; const ws = new RealWebSocket(url, { protocols, headers: Object.fromEntries(Array.from({ length: headers.length / 2 }, (_, i) => [headers[2 * i]!, headers[2 * i + 1]!])) } as never); ws.binaryType = "arraybuffer"; wss.set(h, ws);
