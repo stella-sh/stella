@@ -283,7 +283,9 @@ pub fn cipher(
     padding: bool,
 ) -> Result<CipherOut> {
     match algorithm.to_ascii_lowercase().as_str() {
-        a @ ("aes-128-gcm" | "aes-256-gcm" | "chacha20-poly1305") => {
+        a @ ("aes-128-gcm" | "aes-256-gcm" | "chacha20-poly1305")
+            if a == "chacha20-poly1305" || iv.len() == 12 =>
+        {
             let (alg, key_len) = match a {
                 "aes-128-gcm" => (&ring::aead::AES_128_GCM, 16),
                 "aes-256-gcm" => (&ring::aead::AES_256_GCM, 32),
@@ -321,6 +323,9 @@ pub fn cipher(
                 })
             }
         }
+        "aes-128-gcm" => gcm::<aes::Aes128>(encrypt, key, iv, data, aad, tag),
+        "aes-192-gcm" => gcm::<aes::Aes192>(encrypt, key, iv, data, aad, tag),
+        "aes-256-gcm" => gcm::<aes::Aes256>(encrypt, key, iv, data, aad, tag),
         "aes-128-cbc" => cbc::<aes::Aes128>(encrypt, key, iv, data, padding),
         "aes-192-cbc" => cbc::<aes::Aes192>(encrypt, key, iv, data, padding),
         "aes-256-cbc" => cbc::<aes::Aes256>(encrypt, key, iv, data, padding),
@@ -328,6 +333,96 @@ pub fn cipher(
             "ERR_CRYPTO_UNKNOWN_CIPHER",
             format!("Unknown cipher: {other}"),
         )),
+    }
+}
+
+/// GCM for the key sizes and IV lengths ring's AEAD doesn't take (AES-192, IVs other than 96 bits; NIST SP 800-38D §7.1).
+fn gcm<C>(
+    encrypt: bool,
+    key: &[u8],
+    iv: &[u8],
+    data: &[u8],
+    aad: Option<&[u8]>,
+    tag: Option<&[u8]>,
+) -> Result<CipherOut>
+where
+    C: aes::cipher::KeyInit
+        + aes::cipher::BlockEncrypt
+        + aes::cipher::BlockSizeUser<BlockSize = aes::cipher::consts::U16>,
+{
+    use ghash::universal_hash::{KeyInit as _, UniversalHash as _};
+    let cipher = C::new_from_slice(key).map_err(|_| invalid_key())?;
+    if iv.is_empty() {
+        return Err(invalid_iv());
+    }
+    let mut h = aes::Block::default();
+    cipher.encrypt_block(&mut h);
+    let lengths = |a: usize, b: usize| {
+        let mut block = [0u8; 16];
+        block[..8].copy_from_slice(&(a as u64 * 8).to_be_bytes());
+        block[8..].copy_from_slice(&(b as u64 * 8).to_be_bytes());
+        block
+    };
+    let mut j0 = aes::Block::default();
+    if iv.len() == 12 {
+        j0[..12].copy_from_slice(iv);
+        j0[15] = 1;
+    } else {
+        let mut g = ghash::GHash::new(&h);
+        g.update_padded(iv);
+        g.update_padded(&lengths(0, iv.len()));
+        j0 = g.finalize();
+    }
+    let tag_of = |cipher_text: &[u8]| {
+        let aad = aad.unwrap_or_default();
+        let mut g = ghash::GHash::new(&h);
+        g.update_padded(aad);
+        g.update_padded(cipher_text);
+        g.update_padded(&lengths(aad.len(), cipher_text.len()));
+        let mut mask = j0;
+        cipher.encrypt_block(&mut mask);
+        let mut tag = g.finalize();
+        for (t, m) in tag.iter_mut().zip(mask) {
+            *t ^= m;
+        }
+        tag
+    };
+    let ctr = |input: &[u8]| {
+        let mut counter = j0;
+        let mut out = input.to_vec();
+        for chunk in out.chunks_mut(16) {
+            let n =
+                u32::from_be_bytes(counter[12..].try_into().unwrap_or_default()).wrapping_add(1);
+            counter[12..].copy_from_slice(&n.to_be_bytes());
+            let mut stream = counter;
+            cipher.encrypt_block(&mut stream);
+            for (b, s) in chunk.iter_mut().zip(stream) {
+                *b ^= s;
+            }
+        }
+        out
+    };
+    if encrypt {
+        let out = ctr(data);
+        let tag = tag_of(&out).to_vec();
+        Ok(CipherOut {
+            data: out,
+            tag: Some(tag),
+        })
+    } else {
+        let passed = tag.filter(|t| t.len() == 16).ok_or_else(auth_failed)?;
+        let expected = tag_of(data);
+        let diff = expected
+            .iter()
+            .zip(passed)
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+        if std::hint::black_box(diff) != 0 {
+            return Err(auth_failed());
+        }
+        Ok(CipherOut {
+            data: ctr(data),
+            tag: None,
+        })
     }
 }
 
@@ -597,7 +692,7 @@ impl Key {
         })
     }
     fn p256_public(point: &[u8]) -> Result<Key> {
-        let public = p256::PublicKey::from_sec1_bytes(point).map_err(|_| bad_key("ec point"))?;
+        let public = crate::curves::sec1_public(point).ok_or_else(|| bad_key("ec point"))?;
         Ok(Key::P256 {
             secret: None,
             public,

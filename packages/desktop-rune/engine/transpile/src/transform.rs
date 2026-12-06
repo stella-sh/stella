@@ -227,7 +227,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
 
     let mut specs: Vec<Spec> = Vec::new();
     let spec_index = |specs: &mut Vec<Spec>, value: &str, kind: SpecKind| -> usize {
-        specs.push(Spec { value: value.to_string(), kind });
+        specs.push(Spec { value: value.to_string(), kind, names: None });
         specs.len() - 1
     };
 
@@ -256,10 +256,12 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                     }
                     let spec = spec_index(&mut specs, &decl.source.value.display().to_string(), SpecKind::Static);
                     let Some(specifiers) = &decl.specifiers else {
+                        specs[spec].names = Some(Vec::new());
                         requires.push_str(&format!("{p_require}({});\n", placeholder(spec)));
                         continue;
                     };
                     if specifiers.is_empty() {
+                        specs[spec].names = Some(Vec::new());
                         requires.push_str(&format!("{p_require}({});\n", placeholder(spec)));
                         continue;
                     }
@@ -281,6 +283,9 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                             }
                             ImportDeclarationSpecifier::ImportNamespaceSpecifier(s) => namespace = Some(&s.local),
                         }
+                    }
+                    if namespace.is_none() {
+                        specs[spec].names = Some(wanted.clone());
                     }
                     imported_names.push((spec, wanted));
                     if let Some(local) = namespace {
@@ -336,7 +341,9 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                     let has_default = live.iter().any(|s| s.local.name() == "default");
                     let name = fresh(&format!("import_{stem}"));
                     vars.push(ImportVar { name: name.clone(), spec, wrap: if has_default { Wrap::ToEsm } else { Wrap::Plain }, namespace_local: false });
-                    imported_names.push((spec, live.iter().map(|s| s.local.name().to_string()).collect()));
+                    let taken: Vec<String> = live.iter().map(|s| s.local.name().to_string()).collect();
+                    specs[spec].names = Some(taken.clone());
+                    imported_names.push((spec, taken));
                     for s in live {
                         exports.push((s.exported.name().to_string(), member(&name, s.local.name().as_str())));
                     }

@@ -50,6 +50,8 @@ aes = "0.8"
 ed25519-dalek = { version = "3.0", default-features = false, features = ["fast", "zeroize"] }
 curve25519-dalek = { version = "5.0", default-features = false, features = ["zeroize", "precomputed-tables"] }
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa", "ecdh", "std"] }
+ecdsa = { version = "0.17", default-features = false, features = ["algorithm", "der"] }
+ghash = "0.5"
 ml-dsa = { version = "0.1", default-features = false, features = ["alloc"] }
 ml-kem = { version = "0.3", default-features = false }
 sha3 = { version = "0.11", default-features = false }

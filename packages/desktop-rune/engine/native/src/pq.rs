@@ -9,6 +9,8 @@ use ml_kem::{EncapsulationKey, KeyExport as _, MlKem768};
 use sha3::Digest as _;
 use sha3::digest::{ExtendableOutput as _, Update as _, XofReader as _};
 
+use zeroize::Zeroize as _;
+
 use crate::crypto::fill_random;
 use crate::error::{NodeError, Result};
 
@@ -160,17 +162,23 @@ pub fn mlkem_keygen(seed: Option<&[u8]>) -> Result<KeyPair> {
     })
 }
 
-fn kem_encapsulate(public: &[u8]) -> Result<(Vec<u8>, [u8; 32])> {
+fn kem_encapsulate(public: &[u8], m: Option<&[u8; 32]>) -> Result<(Vec<u8>, [u8; 32])> {
     let ek = Ek::new(public.try_into().map_err(|_| bad("ML-KEM public key"))?)
         .map_err(|_| bad("ML-KEM public key"))?;
-    let mut m = [0u8; 32];
-    fill_random(&mut m)?;
+    let m = match m {
+        Some(m) => *m,
+        None => {
+            let mut m = [0u8; 32];
+            fill_random(&mut m)?;
+            m
+        }
+    };
     let (ct, ss) = ek.encapsulate_deterministic(&m.into());
     Ok((ct.to_vec(), ss.into()))
 }
 
 pub fn mlkem_encapsulate(public: &[u8]) -> Result<Encapsulated> {
-    let (cipher_text, ss) = kem_encapsulate(public)?;
+    let (cipher_text, ss) = kem_encapsulate(public, None)?;
     Ok(Encapsulated {
         cipher_text,
         shared_secret: ss.to_vec(),
@@ -200,6 +208,7 @@ fn xwing_expand(secret: &[u8]) -> Result<(Dk, [u8; 32])> {
     xof.finalize_xof().read(&mut expanded);
     let kem_seed: [u8; 64] = expanded[..64].try_into().expect("64");
     let x_secret: [u8; 32] = expanded[64..].try_into().expect("32");
+    expanded.zeroize();
     Ok((kem_from_seed(&kem_seed), x_secret))
 }
 
@@ -209,9 +218,16 @@ fn x25519_base(s: [u8; 32]) -> [u8; 32] {
 
 fn x25519(s: [u8; 32], p: &[u8]) -> Result<[u8; 32]> {
     let p: [u8; 32] = p.try_into().map_err(|_| bad("X25519 public key"))?;
-    Ok(curve25519_dalek::MontgomeryPoint(p)
+    let out = curve25519_dalek::MontgomeryPoint(p)
         .mul_clamped(s)
-        .to_bytes())
+        .to_bytes();
+    if out == [0u8; 32] {
+        return Err(NodeError::new(
+            "ERR_CRYPTO_OPERATION_FAILED",
+            "invalid private or public key received",
+        ));
+    }
+    Ok(out)
 }
 
 fn xwing_combine(ss_m: &[u8], ss_x: &[u8], ct_x: &[u8], pk_x: &[u8]) -> Vec<u8> {
@@ -235,14 +251,23 @@ pub fn xwing_keygen(seed: Option<&[u8]>) -> Result<KeyPair> {
     })
 }
 
-pub fn xwing_encapsulate(public: &[u8]) -> Result<Encapsulated> {
+pub fn xwing_encapsulate(public: &[u8], randomness: Option<&[u8]>) -> Result<Encapsulated> {
     if public.len() != 1216 {
         return Err(bad("X-Wing public key"));
     }
     let (pk_m, pk_x) = public.split_at(1184);
-    let (ct_m, ss_m) = kem_encapsulate(pk_m)?;
+    let randomness: Option<&[u8; 64]> = randomness
+        .map(|r| {
+            r.try_into()
+                .map_err(|_| bad("X-Wing encapsulation randomness"))
+        })
+        .transpose()?;
+    let (ct_m, ss_m) = kem_encapsulate(pk_m, randomness.and_then(|r| r[..32].try_into().ok()))?;
     let mut ek = [0u8; 32];
-    fill_random(&mut ek)?;
+    match randomness {
+        Some(r) => ek.copy_from_slice(&r[32..]),
+        None => fill_random(&mut ek)?,
+    }
     let ct_x = x25519_base(ek);
     let ss_x = x25519(ek, pk_x)?;
     let shared_secret = xwing_combine(&ss_m, &ss_x, &ct_x, pk_x);
