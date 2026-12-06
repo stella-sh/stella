@@ -129,7 +129,7 @@ import {
   type AgentBrief,
 } from "./app-source-briefs.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 type AppSourceServiceOptions = {
   stellaAppDir: string;
@@ -306,6 +306,9 @@ type Share =
   | { kind: "conflict" }
   | { kind: "build" };
 const SKIPPED_FILE = "stella-updates-skipped.json";
+const APPLY_CHECKS_FILE = "stella-apply-checks.json";
+
+type PendingChecks = { from: string; to: string; dirty: string[]; at: number };
 const MERGE_CHANGES_DIR = "stella-merge-changes";
 const MERGE_CHANGE_KEEP_MS = 7 * 24 * 60 * 60_000;
 const KEPT_DRAFTS_PREFIX = "refs/stella/kept-drafts/";
@@ -2146,7 +2149,7 @@ export class AppSourceService {
         throw new AutomaticOff();
       }
       if (pausesWatcher) hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
-      await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic));
+      await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
       phase = "moved";
       this.mark("sign");
       const settled = async () => {
@@ -2855,6 +2858,7 @@ export class AppSourceService {
     receipt?: Receipt,
     changedPaths?: string[],
     stillWanted?: () => boolean,
+    checkedInPlace = false,
   ) {
     this.refuseInCheckout();
     this.assertLive(`move the checkout to ${to.slice(0, 12)}`);
@@ -2868,6 +2872,7 @@ export class AppSourceService {
       at: Date.now(),
       ...(receipt ? { receipt } : {}),
     });
+    if (checkedInPlace) await this.writePendingChecks(cwd, { from, to, dirty: [...dirty], at: Date.now() });
     if (stillWanted && !stillWanted()) {
       await this.endApply(cwd);
       this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "git" });
@@ -2960,9 +2965,68 @@ export class AppSourceService {
   private async journalPhase(cwd: string, phase: ApplyJournal["phase"]) {
     const journal = await this.readApplyJournal(cwd);
     if (journal && journal.phase !== phase) await this.writeApplyJournal(cwd, { ...journal, phase });
+    if (phase === "kept") await this.writePendingChecks(cwd, null);
+  }
+
+  private async pendingChecksFile(cwd: string) {
+    return path.join(await this.commonDir(cwd), APPLY_CHECKS_FILE);
+  }
+
+  private async readPendingChecks(cwd: string): Promise<PendingChecks | null> {
+    try {
+      const saved = JSON.parse(await fs.readFile(await this.pendingChecksFile(cwd), "utf8")) as Partial<PendingChecks> | null;
+      if (!saved || typeof saved.from !== "string" || typeof saved.to !== "string" || !Array.isArray(saved.dirty)) return null;
+      return { from: saved.from, to: saved.to, dirty: saved.dirty.filter((file): file is string => typeof file === "string"), at: Number(saved.at) || 0 };
+    } catch {
+      return null;
+    }
+  }
+
+  private async writePendingChecks(cwd: string, checks: PendingChecks | null) {
+    const file = await this.pendingChecksFile(cwd);
+    if (!checks) {
+      await fs.rm(file, { force: true });
+      return;
+    }
+    const temp = `${file}.${process.pid}.tmp`;
+    await fs.writeFile(temp, JSON.stringify(checks));
+    await fs.rename(temp, file);
+  }
+
+  /**
+   * An in-place apply (host swap or UI swap) whose checks never finished: the host died with it under way and this host
+   * booted on `to` without its verdict. Reaching `to` proves only the move, so the checkout goes back to `from` and the
+   * host starts again on it.
+   */
+  private async takeBackUncheckedApply(cwd: string, checks: PendingChecks, phase: string) {
+    const why = `the host stopped during an in-place apply (${phase}) before its checks passed`;
+    const left = await this.restoreCheckout(cwd, checks.from, checks.to, why, new Set(checks.dirty)).catch(errorMessage);
+    if (!left) {
+      await this.endApply(cwd);
+      await this.writePendingChecks(cwd, null);
+    }
+    this.options.log("app-source.unchecked-apply-taken-back", {
+      from: checks.from.slice(0, 12),
+      to: checks.to.slice(0, 12),
+      phase,
+      restored: !left,
+      ...(left ? { left } : {}),
+    });
+    if (left) return false;
+    const reload = engineNative()?.core.reloadVm;
+    if (reload) {
+      reload();
+    } else {
+      const paths = (await git(cwd, ["diff", "--name-only", checks.from, checks.to])).split("\n").filter(Boolean);
+      this.options.relaunch({ keepRuntime: !restartsRuntime(paths) });
+    }
+    return true;
   }
 
   private async endApply(cwd: string) {
+    await this.writePendingChecks(cwd, null).catch((error: unknown) =>
+      this.options.log("app-source.apply-journal-failed", { message: errorMessage(error) }),
+    );
     const journal = await this.readApplyJournal(cwd).catch((error: unknown) => {
       this.options.log("app-source.apply-journal-failed", { message: errorMessage(error) });
       return undefined;
@@ -3048,6 +3112,16 @@ export class AppSourceService {
     this.assertLive("settle an unfinished apply");
     this.applyJournal = undefined;
     const journal = await this.readApplyJournal(cwd);
+    const checks = await this.readPendingChecks(cwd);
+    if (checks) {
+      const head = await git(cwd, ["rev-parse", "HEAD"]);
+      const sameMove = !journal || (journal.from === checks.from && journal.to === checks.to);
+      if (launch && head === checks.to && sameMove && journal?.phase !== "kept" && journal?.phase !== "taking-back") {
+        if (await this.takeBackUncheckedApply(cwd, checks, journal?.phase ?? "settled by the launcher")) return false;
+      } else if (!sameMove || head !== checks.to || journal?.phase === "kept") {
+        await this.writePendingChecks(cwd, null);
+      }
+    }
     if (!journal) return this.repairDeps(cwd, launch ? "launch" : "settle");
     const head = await git(cwd, ["rev-parse", "HEAD"]);
     const { from, to, phase } = journal;
