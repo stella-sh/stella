@@ -53,11 +53,22 @@ fn dsa_keygen<P: MlDsaParams>(seed: [u8; 32]) -> KeyPair {
     deprecated,
     reason = "noble and FIPS 204 hand secret keys around in the expanded encoding"
 )]
-fn dsa_sign<P: MlDsaParams>(secret: &[u8], message: &[u8], context: &[u8]) -> Result<Vec<u8>> {
+fn dsa_sign<P: MlDsaParams>(
+    secret: &[u8],
+    message: &[u8],
+    context: &[u8],
+    rnd: Option<&[u8]>,
+) -> Result<Vec<u8>> {
     let enc = secret.try_into().map_err(|_| bad("ML-DSA secret key"))?;
     let sk = ml_dsa::ExpandedSigningKey::<P>::from_expanded(enc);
-    let mut rnd = [0u8; 32];
-    fill_random(&mut rnd)?;
+    let rnd: [u8; 32] = match rnd {
+        Some(r) => r.try_into().map_err(|_| bad("ML-DSA signing randomness"))?,
+        None => {
+            let mut r = [0u8; 32];
+            fill_random(&mut r)?;
+            r
+        }
+    };
     let sig = sk.sign_internal(
         &[&[0u8, context.len() as u8], context, message],
         &rnd.into(),
@@ -94,14 +105,15 @@ pub fn mldsa_sign(
     secret: &[u8],
     message: &[u8],
     context: Option<&[u8]>,
+    rnd: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
     let ctx = context.unwrap_or_default();
     if ctx.len() > 255 {
         return Err(bad("ML-DSA context"));
     }
     match level {
-        44 => dsa_sign::<MlDsa44>(secret, message, ctx),
-        65 => dsa_sign::<MlDsa65>(secret, message, ctx),
+        44 => dsa_sign::<MlDsa44>(secret, message, ctx, rnd),
+        65 => dsa_sign::<MlDsa65>(secret, message, ctx, rnd),
         _ => Err(bad("ML-DSA level")),
     }
 }
