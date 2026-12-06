@@ -723,6 +723,12 @@ pub struct Comp {
     was_down: bool,
     press_count: Option<u32>,
     replay_until: Option<f64>,
+    /// The glass the last frame drew: a press replayed after the GPU was away only swells glass
+    /// that was there when it went down, not what its action opened under the point.
+    glass_drawn: HashSet<u32>,
+    /// Window input counts as activity for the idle release (`trim`) as host traffic does: a
+    /// window scrolled or hovered natively sends the host nothing.
+    last_input: Option<rune::time::Instant>,
 }
 
 impl Drop for Comp {
@@ -751,6 +757,8 @@ impl Comp {
             was_down: false,
             press_count: None,
             replay_until: None,
+            glass_drawn: HashSet::new(),
+            last_input: None,
             swap: Default::default(),
             warming: None,
             ahead_for: None,
@@ -1334,6 +1342,17 @@ impl Compositor<Win> for Comp {
         true
     }
 
+    fn slot_look(&self, mark: u32) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        crate::engine::read(|eng| {
+            let p = &*eng.tree.get(mark)?.props;
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            format!("{:?}", p.fx).hash(&mut h);
+            self.presses.contains_key(&mark).hash(&mut h);
+            Some(h.finish())
+        })
+    }
+
     fn slot_reach(&self, mark: u32, data: [f32; 4], size: [f32; 2]) -> Option<f32> {
         if data[1] != LAYER || self.morphs.contains_key(&mark) {
             return None;
@@ -1384,6 +1403,11 @@ impl Compositor<Win> for Comp {
         let mut lights: Vec<Lighting> = Vec::new();
         let mut occluders: Vec<(u32, Prim)> = Vec::new();
         let mut watched: Vec<(usize, u32)> = Vec::new();
+        let input = rune::last_input();
+        if input != self.last_input {
+            self.last_input = input;
+            crate::trim::active();
+        }
         let now = f.rt.t;
         let ptr = f.rt.pointer();
         let is_down = f.rt.pressing() || f.rt.primary_down();
@@ -1420,6 +1444,8 @@ impl Compositor<Win> for Comp {
         let mut lensing: HashMap<u32, (Shape, f32)> = HashMap::new();
         let frame_dt = f.dt.clamp(1.0 / 120.0, 1.0 / 30.0);
         let window = self.window;
+        let replayed = missed.is_some();
+        let glass_drawn = &mut self.glass_drawn;
         crate::engine::read(|eng| {
             let mut isolated = 0u32;
             if just_pressed
@@ -1435,6 +1461,7 @@ impl Compositor<Win> for Comp {
                     let Some(s) = p.fx.as_ref().and_then(|l| l.0.get(i.uv[0] as usize)) else { continue };
                     if let Effect::Glass { interactive, .. } = &s.effect
                         && is_interactive_glass(*interactive, p)
+                        && (!replayed || glass_drawn.contains(&node))
                         && !eng.tree.closing.contains_key(&node)
                         && !eng.tree.morph_absorbed.contains(&node)
                     {
@@ -1462,6 +1489,8 @@ impl Compositor<Win> for Comp {
                     }
                 }
             }
+            glass_drawn.clear();
+            glass_drawn.extend(f.rt.instances.iter().filter(|i| i.params[1] == KIND_EFFECT && i.uv[1] == LAYER).map(effect_mark));
             for (n, i) in f.rt.instances.iter().enumerate() {
                 if i.params[1] == KIND_LAYER {
                     isolated += 1;

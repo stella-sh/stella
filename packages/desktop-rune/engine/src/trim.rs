@@ -22,7 +22,7 @@ mod imp {
     static COLD_RELEASED_FOR_MS: AtomicU64 = AtomicU64::new(u64::MAX);
     static COLD_RELEASED_MS: AtomicU64 = AtomicU64::new(0);
     static COLD_RELEASES: AtomicU64 = AtomicU64::new(0);
-    static COLD_FILE_PAGES_AFTER: AtomicU64 = AtomicU64::new(0);
+    static COLD_FILE_BYTES_AFTER: AtomicU64 = AtomicU64::new(0);
     const COLD_REGROWN_BYTES: u64 = 4 << 20;
     /// The worker found nothing left to do for the current quiet spell and waits, without
     /// probing, for host traffic (`active`), a released GPU or a trim request.
@@ -55,14 +55,16 @@ mod imp {
         }
     }
 
-    fn resident_file_pages() -> Option<u64> {
-        std::fs::read_to_string("/proc/self/statm").ok()?.split_ascii_whitespace().nth(2)?.parse().ok()
+    /// Resident file-backed bytes: `/proc/self/status` RssFile, as statm's shared count also
+    /// holds shared memory (`wl_shm` pools, driver mappings), which no release takes back.
+    fn resident_file_bytes() -> Option<u64> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let kib: u64 = status.lines().find_map(|l| l.strip_prefix("RssFile:"))?.trim().trim_end_matches("kB").trim().parse().ok()?;
+        Some(kib * 1024)
     }
 
     fn regrown() -> bool {
-        // SAFETY: sysconf only reads a system constant.
-        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(1) as u64;
-        resident_file_pages().is_some_and(|now| now.saturating_sub(COLD_FILE_PAGES_AFTER.load(Ordering::Relaxed)) * page > COLD_REGROWN_BYTES)
+        resident_file_bytes().is_some_and(|now| now.saturating_sub(COLD_FILE_BYTES_AFTER.load(Ordering::Relaxed)) > COLD_REGROWN_BYTES)
     }
 
     fn quiet_due() -> Option<u64> {
@@ -289,14 +291,14 @@ mod imp {
                     }
                 }
                 let released = if super::cold_pages::enabled() { super::cold_pages::release() } else { 0 };
-                COLD_FILE_PAGES_AFTER.store(resident_file_pages().unwrap_or(0), Ordering::Relaxed);
+                COLD_FILE_BYTES_AFTER.store(resident_file_bytes().unwrap_or(0), Ordering::Relaxed);
                 if std::env::var_os("STELLA_RUNE_METRICS").is_some() {
                     eprintln!("stella-engine: released {} KiB of idle code and read-only data and the IR of {shaders} shader modules", released >> 10);
                 }
             }
             if settled {
                 PARKED.store(true, Ordering::SeqCst);
-                if ACTIVE_AT_MS.load(Ordering::SeqCst) != seen { PARKED.store(false, Ordering::SeqCst); }
+                if ACTIVE_AT_MS.load(Ordering::SeqCst) != seen || COLD_RELEASED_FOR_MS.load(Ordering::SeqCst) != seen { PARKED.store(false, Ordering::SeqCst); }
             }
         }
     }
