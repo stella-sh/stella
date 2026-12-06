@@ -26,7 +26,8 @@ export const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly st
   "packages/contracts/email-page.ts": { eager: ["EMAIL_PAGE_CANVAS"] },
 };
 
-const proseScanner = new Bun.Transpiler({ loader: "ts" });
+let proseScannerInstance: Bun.Transpiler | null = null;
+const proseScanner = () => (proseScannerInstance ??= new Bun.Transpiler({ loader: "ts" }));
 
 /**
  * The stub for a lazy prose module, or null to bundle it as usual (a default export, an
@@ -39,7 +40,7 @@ const proseScanner = new Bun.Transpiler({ loader: "ts" });
  */
 function lazyProseStub(filePath: string, src: string, eager: readonly string[]): string | null {
   if (/^\s*export\s*\*/m.test(src)) return null;
-  const { exports } = proseScanner.scan(src);
+  const { exports } = proseScanner().scan(src);
   if (exports.includes("default")) return null;
   const inline: Record<string, string> = {};
   for (const name of eager) {
