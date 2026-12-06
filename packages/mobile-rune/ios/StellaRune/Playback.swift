@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import MediaPlayer
 import UIKit
 
@@ -17,10 +18,18 @@ import UIKit
 ///   paused or its headphones went meanwhile; unplugged headphones pause it; dictation, a reply read
 ///   aloud and live voice pause it, and it won't play over a recording or a call.
 ///
+/// Every `<video>` plays here too (`{cmd:"video", …}`, on binaries that set `appVideo` in the JS's
+/// env), with the same transport, session, lock screen and one-at-a-time rules: its pictures go to
+/// the element's surface in the engine as the CVPixelBuffers AVPlayerItemVideoOutput hands out
+/// (`sme_video_pixel_buffer`, no copy), pulled on a display link while a video moves. The video
+/// that last started is also on a player layer behind the app, so leaving Stella while it plays
+/// carries it on in Picture in Picture; the PiP window's restore asks the JS to open it again
+/// (`phone.media {kind: "pip"|"restore"}`).
+///
 /// One clip plays at a time. The JS hears `phone.media` events: `state` (the player's state, when
 /// it changes and every half second while it plays), `ended`, `next`, `previous`, and `play` /
 /// `pause` when something outside the app (the lock screen, a call) changed it. Main thread.
-final class Playback {
+final class Playback: NSObject, AVPictureInPictureControllerDelegate {
   static let shared = Playback()
 
   private final class Item {
@@ -28,6 +37,10 @@ final class Playback {
     var target: String?
     let src: String
     let player: AVPlayer
+    /// A `<video>`'s: its pictures go to node `n`'s surface as player `owner`.
+    let output: AVPlayerItemVideoOutput?
+    let owner: UInt64
+    var video: Bool { output != nil }
     var looping = false
     var now: [String: Any]?
     var observers: [NSKeyValueObservation] = []
@@ -41,12 +54,16 @@ final class Playback {
     var wants = false
     /// It has played: it holds the audio session (and the lock screen) from then on.
     var acquired = false
-    init(n: Int, target: String?, src: String, player: AVPlayer) {
+    init(n: Int, target: String?, src: String, player: AVPlayer, output: AVPlayerItemVideoOutput? = nil) {
       self.n = n
       self.target = target
       self.src = src
       self.player = player
+      self.output = output
+      Item.owners += 1
+      self.owner = Item.owners
     }
+    static var owners: UInt64 = 0
     var advancing: Bool { player.timeControlStatus == .playing }
   }
 
@@ -67,8 +84,30 @@ final class Playback {
   private static let gapSeconds: TimeInterval = 25
   private static let skip: Double = 15
 
-  private init() {
+  // Video: the display link that pulls pictures while one moves (or just loaded or sought).
+  private var link: CADisplayLink?
+  private var pullUntil: CFTimeInterval = 0
+  // Picture in Picture: a player layer behind the app showing the video that last started.
+  private var pipHost: UIView?
+  private var pipLayer: AVPlayerLayer?
+  private var pip: AVPictureInPictureController?
+  private weak var pipItem: Item?
+  private var pipPossible: NSKeyValueObservation?
+
+  private override init() {
+    super.init()
     let nc = NotificationCenter.default
+    nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+      // A layer pauses its player when the app leaves; a video not going to Picture in Picture
+      // keeps its sound in the background without one.
+      guard let self, self.pip?.isPictureInPictureActive != true else { return }
+      self.pipLayer?.player = nil
+    }
+    nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+      guard let self, let item = self.pipItem, !item.released else { return }
+      self.pipLayer?.player = item.player
+      self.pullFor(0.5)
+    }
     nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
       self?.interruption(n)
     }
@@ -107,22 +146,25 @@ final class Playback {
       }
       return true
     case "playback":
-      command(m)
+      command(m, video: false)
+      return true
+    case "video":
+      command(m, video: true)
       return true
     default:
       return false
     }
   }
 
-  private func command(_ m: [String: Any]) {
+  private func command(_ m: [String: Any], video: Bool) {
     let op = m["op"] as? String ?? ""
     if op == "reset" {
-      for item in Array(items.values) { stop(item) }
+      for item in Array(items.values) where item.video == video { stop(item) }
       return
     }
     guard let n = (m["n"] as? NSNumber)?.intValue else { return }
     switch op {
-    case "load": load(n, m)
+    case "load": load(n, m, video: video)
     case "update":
       guard let item = items[n] else { return }
       apply(item, m)
@@ -134,6 +176,11 @@ final class Playback {
     case "seek":
       guard let item = items[n] else { return }
       seek(item, to: (m["time"] as? NSNumber)?.doubleValue ?? 0)
+    case "pip":
+      // Picture in Picture now, from a button in the app.
+      guard let item = items[n], item.video else { return }
+      pipAttach(item)
+      if m["on"] as? Bool == false { pip?.stopPictureInPicture() } else { pip?.startPictureInPicture() }
     case "release":
       guard let item = items[n], !item.released else { return }
       item.released = true
@@ -147,28 +194,58 @@ final class Playback {
     }
   }
 
-  private func load(_ n: Int, _ m: [String: Any]) {
+  private func load(_ n: Int, _ m: [String: Any], video: Bool) {
     guard let src = m["src"] as? String, let url = Self.url(src) else { return }
     if let old = items[n] { stop(old) }
     // The same clip's element came back (a remount): it keeps its player, and keeps playing.
-    if let kept = items.values.first(where: { $0.released && $0.src == src }) {
+    if let kept = items.values.first(where: { $0.released && $0.src == src && $0.video == video }) {
       items.removeValue(forKey: kept.n)
+      if kept.video && kept.n != n {
+        sme_video_clear(UInt32(kept.n), kept.owner)
+        sme_video_claim(UInt32(n), kept.owner)
+      }
       kept.n = n
       kept.released = false
       kept.releaseGen += 1
       items[n] = kept
       apply(kept, m)
       report(kept)
+      if kept.video { pullFor(1) }
       return
     }
-    let player = AVPlayer(playerItem: AVPlayerItem(url: url))
+    let asset = AVURLAsset(url: url)
+    let playerItem = AVPlayerItem(asset: asset)
+    var output: AVPlayerItemVideoOutput?
+    if video {
+      let out = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        kCVPixelBufferMetalCompatibilityKey as String: true,
+      ])
+      playerItem.add(out)
+      output = out
+      Self.upright(playerItem, asset)
+    }
+    let player = AVPlayer(playerItem: playerItem)
     player.automaticallyWaitsToMinimizeStalling = true
-    let item = Item(n: n, target: nil, src: src, player: player)
+    let item = Item(n: n, target: nil, src: src, player: player, output: output)
     items[n] = item
+    if video { sme_video_claim(UInt32(n), item.owner) }
     apply(item, m)
     observe(item)
     if m["autoplay"] as? Bool == true { play(item) }
     report(item)
+  }
+
+  /// A portrait recording's frames come out of the video output as stored (on their side): the
+  /// track's own composition turns them upright, as its player layer would.
+  private static func upright(_ playerItem: AVPlayerItem, _ asset: AVURLAsset) {
+    Task { @MainActor in
+      guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+            let transform = try? await track.load(.preferredTransform), !transform.isIdentity,
+            let composition = try? await AVVideoComposition.videoComposition(withPropertiesOf: asset) else { return }
+      playerItem.videoComposition = composition
+    }
   }
 
   private func apply(_ item: Item, _ m: [String: Any]) {
@@ -191,6 +268,7 @@ final class Playback {
     item.observers.append(item.player.observe(\.timeControlStatus, options: [.new]) { [weak self, weak item] _, _ in
       DispatchQueue.main.async {
         guard let self, let item else { return }
+        if item.video { self.pullFor(0.5) }
         self.report(item)
         if item === self.current { self.nowPlaying(item) }
       }
@@ -199,7 +277,13 @@ final class Playback {
       item.observers.append(playerItem.observe(\.status, options: [.new]) { [weak self, weak item] p, _ in
         DispatchQueue.main.async {
           guard let self, let item else { return }
-          if p.status == .failed { item.error = p.error?.localizedDescription ?? "This audio can't be played." }
+          if p.status == .failed { item.error = p.error?.localizedDescription ?? (item.video ? "This video can't be played." : "This audio can't be played.") }
+          // A video that isn't playing shows the picture where it stands: a seek there decodes it.
+          if p.status == .readyToPlay, item.video, !item.wants {
+            item.player.seek(to: item.player.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+              DispatchQueue.main.async { self?.pullFor(1) }
+            }
+          }
           self.report(item)
           if item === self.current { self.nowPlaying(item) }
         }
@@ -256,6 +340,10 @@ final class Playback {
     item.acquired = true
     item.error = nil
     currentRef = item
+    if item.video {
+      pipAttach(item)
+      pullFor(1)
+    }
     endGap()
     setUpCommands()
     refreshCommands()
@@ -285,6 +373,7 @@ final class Playback {
     item.player.seek(to: CMTime(seconds: max(0, time), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak item] _ in
       DispatchQueue.main.async {
         guard let self, let item else { return }
+        if item.video { self.pullFor(0.5) }
         self.report(item)
         if item === self.current { self.nowPlaying(item) }
       }
@@ -293,6 +382,11 @@ final class Playback {
 
   private func stop(_ item: Item) {
     pause(item)
+    if item.video {
+      sme_video_clear(UInt32(item.n), item.owner)
+      if let out = item.output { item.player.currentItem?.remove(out) }
+      pipDetach(item)
+    }
     item.released = true
     item.observers.forEach { $0.invalidate() }
     item.observers.removeAll()
@@ -363,7 +457,7 @@ final class Playback {
     let elapsed = item.player.currentTime().seconds
     var info: [String: Any] = [
       MPMediaItemPropertyTitle: title,
-      MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+      MPNowPlayingInfoPropertyMediaType: (item.video ? MPNowPlayingInfoMediaType.video : MPNowPlayingInfoMediaType.audio).rawValue,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed.isFinite ? max(0, elapsed) : 0,
       MPNowPlayingInfoPropertyPlaybackRate: item.advancing ? 1.0 : 0.0,
       MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
@@ -468,6 +562,102 @@ final class Playback {
     c.previousTrackCommand.isEnabled = has && a?.previous == true
     c.skipForwardCommand.isEnabled = has && !tracks
     c.skipBackwardCommand.isEnabled = has && !tracks
+  }
+
+  // MARK: Video pictures
+
+  /// Pulls pictures on every display frame for `seconds` at least, and for as long as a video moves.
+  private func pullFor(_ seconds: Double) {
+    pullUntil = max(pullUntil, CACurrentMediaTime() + seconds)
+    guard link == nil, items.values.contains(where: { $0.video }) else { return }
+    let l = CADisplayLink(target: Pull(self), selector: #selector(Pull.tick))
+    l.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 60)
+    l.add(to: .main, forMode: .common)
+    link = l
+  }
+
+  /// The newest picture of each video, to its element's surface.
+  fileprivate func pull() {
+    let host = CACurrentMediaTime()
+    var moving = false
+    for item in items.values {
+      guard let out = item.output else { continue }
+      if item.advancing { moving = true }
+      let t = out.itemTime(forHostTime: host)
+      guard out.hasNewPixelBuffer(forItemTime: t), let buffer = out.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) else { continue }
+      _ = sme_video_pixel_buffer(UInt32(item.n), item.owner, Unmanaged.passUnretained(buffer).toOpaque())
+    }
+    if !moving && host > pullUntil {
+      link?.invalidate()
+      link = nil
+    }
+  }
+
+  /// The display link's target, which holds Playback weakly (a link retains its target).
+  private final class Pull: NSObject {
+    weak var playback: Playback?
+    init(_ p: Playback) { playback = p }
+    @objc func tick() { playback?.pull() }
+  }
+
+  // MARK: Picture in Picture
+
+  /// The video that last started rides a player layer behind the app, so it can go on in Picture
+  /// in Picture when Stella leaves the screen while it plays.
+  private func pipAttach(_ item: Item) {
+    guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+    if pipLayer == nil, let window = App.shared.window {
+      let host = UIView(frame: window.bounds)
+      host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      host.isUserInteractionEnabled = false
+      window.insertSubview(host, at: 0)
+      let layer = AVPlayerLayer()
+      layer.videoGravity = .resizeAspect
+      layer.frame = host.bounds
+      host.layer.addSublayer(layer)
+      pipHost = host
+      pipLayer = layer
+      let controller = AVPictureInPictureController(playerLayer: layer)
+      controller?.delegate = self
+      controller?.canStartPictureInPictureAutomaticallyFromInline = true
+      pipPossible = controller?.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { c, _ in
+        AppLog.shared.write("info", "playback: picture in picture \(c.isPictureInPicturePossible ? "possible" : "not possible")")
+      }
+      pip = controller
+    }
+    pipHost?.frame = App.shared.window?.bounds ?? pipHost?.frame ?? .zero
+    pipLayer?.frame = pipHost?.bounds ?? .zero
+    guard pipItem !== item else { return }
+    pipItem = item
+    pipLayer?.player = item.player
+  }
+
+  private func pipDetach(_ item: Item) {
+    guard pipItem === item else { return }
+    if pip?.isPictureInPictureActive == true { pip?.stopPictureInPicture() }
+    pipLayer?.player = nil
+    pipItem = nil
+  }
+
+  func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    guard let item = pipItem else { return }
+    deliver(["t": "phone.media", "kind": "pip", "active": true, "n": item.n, "target": item.target ?? NSNull()])
+  }
+
+  func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+    deliver(["t": "phone.media", "kind": "pip", "active": false, "n": pipItem?.n ?? NSNull(), "target": pipItem?.target ?? NSNull()])
+    if let item = pipItem { report(item) }
+    pullFor(0.5)
+  }
+
+  func pictureInPictureController(_ controller: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+    AppLog.shared.write("warn", "playback: picture in picture failed: \(error.localizedDescription)")
+  }
+
+  /// The PiP window's way back: the JS opens the viewer on the clip, then the window flies into it.
+  func pictureInPictureController(_ controller: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+    if let item = pipItem { deliver(["t": "phone.media", "kind": "restore", "n": item.n, "target": item.target ?? NSNull()]) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { completionHandler(true) }
   }
 
   // MARK: Interruptions

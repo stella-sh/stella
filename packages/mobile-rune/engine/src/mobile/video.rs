@@ -1,6 +1,8 @@
-//! `<video>` on Android: the app's own player (android/.../Videos.kt, an ExoPlayer per element
-//! driven from the JS like `<audio>`: js/audio-host.ts) decodes each picture into an `ImageReader`
-//! and hands it here over JNI (`android.rs`), into the element's [`NativeSurface`]. Rune draws it
+//! `<video>` on the phone: the app's own player (android/.../Videos.kt, an ExoPlayer per element;
+//! ios/StellaRune/Playback.swift, an AVPlayer per element) driven from the JS like `<audio>`
+//! (js/audio-host.ts) hands each picture here, into the element's [`NativeSurface`]: Android's as
+//! decoded planes over JNI (`android.rs`), iOS's as the CVPixelBuffer itself, no copy (`ffi.rs`
+//! `sme_video_pixel_buffer`). Rune draws it
 //! like any other picture, so the video rides its box's springs, the viewer's paging and swipe-down,
 //! corners and clipping, under the controls the UI paints over it, frame for frame.
 //!
@@ -13,6 +15,9 @@
 //! is rotated (a phone's portrait recording), and replace the surface's picture (latest wins).
 //! Before a clip plays, the app pushes a still of its first frame (`still`), so a paused or
 //! never-played clip shows its picture without holding a decoder.
+
+// iOS hands over whole CVPixelBuffers (`pixel_buffer`); the plane packing below is Android's.
+#![cfg_attr(target_os = "ios", allow(dead_code))]
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -111,6 +116,22 @@ pub fn clear(n: u32, owner: u64) {
         s.surface.clear();
         s.wake();
     }
+}
+
+/// iOS: player `owner`'s next picture for node `n`, a CVPixelBufferRef (NV12 or BGRA, IOSurface
+/// backed) shown as it is. The surface retains it; the caller keeps its own reference.
+///
+/// # Safety
+/// `raw` is a live CVPixelBufferRef its producer (AVPlayerItemVideoOutput) won't write again.
+#[cfg(target_os = "ios")]
+#[allow(unsafe_code)]
+pub unsafe fn pixel_buffer(n: u32, owner: u64, raw: *mut std::ffi::c_void) -> Result<(), String> {
+    let Some(slot) = owned(n, owner) else { return Ok(()) };
+    // SAFETY: the caller hands a live CVPixelBufferRef that nothing writes any more.
+    let buffer = unsafe { rune::native_surface::macos::PixelBuffer::from_raw(raw)? };
+    slot.surface.push(buffer, FRAME_ID.fetch_add(1, Ordering::Relaxed))?;
+    slot.wake();
+    Ok(())
 }
 
 /// One plane of a decoded picture as the decoder laid it out.

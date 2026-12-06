@@ -1223,10 +1223,11 @@ fn paths_shape(p: &Props) -> rune::Shape {
     shape
 }
 
-/// `<video>` on Android: Rune has no player there, so the app's own (an ExoPlayer driven from the
-/// JS as `<audio>` is: mobile-rune/js/audio-host.ts) decodes into the node's surface
+/// `<video>` on the phone: the app's own player (Android's ExoPlayer, which Rune lacks; iOS's
+/// AVPlayer in Playback.swift, which can carry the clip on in Picture in Picture), driven from the
+/// JS as `<audio>` is (mobile-rune/js/audio-host.ts), decodes into the node's surface
 /// (mobile-rune/engine/src/mobile/video.rs) and the element only draws it.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub fn video(n: u32, p: &Props) -> El {
     if p.src.is_none() {
         return el();
@@ -1234,7 +1235,7 @@ pub fn video(n: u32, p: &Props) -> El {
     crate::video::element(n, fit(p))
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn video(n: u32, p: &Props) -> El {
     let Some(src) = p.src.clone() else { return el() };
     let player = PLAYERS.with(|m| {

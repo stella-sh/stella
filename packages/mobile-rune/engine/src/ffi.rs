@@ -428,6 +428,35 @@ pub extern "C" fn sme_web_hit(h: *mut Host, node: u32, x: f32, y: f32) -> bool {
     crate::native::web_hit(h.host.runtime().element_at(x, y).as_ref(), node)
 }
 
+/// `<video>` node `node`'s next picture from player `owner` (Playback.swift): a CVPixelBufferRef.
+/// Main thread.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sme_video_pixel_buffer(node: u32, owner: u64, pixel_buffer: *mut c_void) -> bool {
+    // SAFETY: Swift passes a live, finished CVPixelBufferRef from AVPlayerItemVideoOutput.
+    match unsafe { crate::video::pixel_buffer(node, owner, pixel_buffer) } {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("stella-engine: video frame: {e}");
+            false
+        }
+    }
+}
+
+/// Player `owner` now plays into `<video>` node `node`: only its pictures show there.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn sme_video_claim(node: u32, owner: u64) {
+    crate::video::claim(node, owner);
+}
+
+/// Player `owner` is gone (or its clip moved to another node): its picture on `node` goes.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn sme_video_clear(node: u32, owner: u64) {
+    crate::video::clear(node, owner);
+}
+
 /// Web view `node`'s page event, as JSON: `{"e":"message","data":…,"targetOrigin":…}` (what the
 /// page posted to its host), `{"e":"load","phase":"started"|"finished","url":…}`,
 /// `{"e":"title","title":…}`. The element gets it as the desktop's webview gives it.

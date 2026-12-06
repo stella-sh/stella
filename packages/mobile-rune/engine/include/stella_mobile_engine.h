@@ -62,6 +62,11 @@ void sme_trim(SmeHost *h);
 void sme_memory_low(SmeHost *h);
 void sme_touch(SmeHost *h, uint64_t id, uint32_t phase, float x, float y, double time);
 void sme_touch_reset(SmeHost *h, double time);
+/* iOS `<video>` (Playback.swift): player `owner` plays into node `node`; its pictures are
+   CVPixelBufferRefs shown as they are (retained by the engine). Main thread. */
+bool sme_video_pixel_buffer(uint32_t node, uint64_t owner, void *pixel_buffer);
+void sme_video_claim(uint32_t node, uint64_t owner);
+void sme_video_clear(uint32_t node, uint64_t owner);
 void sme_field_event(uint32_t node, const uint8_t *json, size_t len);
 /// Whether a tap ending at window point (x, y) lands on a control marked `keepsKeyboard`, so the
 /// focused text field stays focused instead of editing ending.

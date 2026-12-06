@@ -89,6 +89,8 @@ final class App {
       "caches": FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].path,
       "tmp": NSTemporaryDirectory(),
       "platform": "ios",
+      // `<video>` plays in Playback.swift (with Picture in Picture), not the engine's player.
+      "appVideo": true,
       "osVersion": UIDevice.current.systemVersion,
       "model": UIDevice.current.model,
       "deviceName": UIDevice.current.name,
