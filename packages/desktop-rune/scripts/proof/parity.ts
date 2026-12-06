@@ -52,6 +52,7 @@ const tapKey = async (c: Control, re: RegExp, ms = 8000) => { const e = await c.
 const tick60 = readFileSync(path.join(FIX, "tick60.view.tsx"), "utf8");
 const standIn = { rules: [
   { when: "parity hello", steps: [{ text: "Parity reply: the stand-in answered." }] },
+  { when: "parity link", steps: [{ text: "Open [the parity page](https://example.com/) here." }] },
   // Runs in the Runtime worker for 8 s, so a host VM death lands while the turn is still running.
   { when: "parity slow", steps: [{ tools: [{ name: "code", args: { code: "await new Promise((r) => setTimeout(r, 8000)); \"slept\"" } }] }, { text: "Parity slow reply: the turn outlived the host VM." }] },
   // view is a code-catalog tool (callable as tools.view inside the code tool), not a direct one: a direct call answers
@@ -252,7 +253,25 @@ async function standInCopy() {
     return false;
   });
   await closeAll(c);
-  await step("pairing", name, async () => {
+  await step("in_app_browser", name, async () => {
+    await send(c, "parity link");
+    const link = await c.waitFor((e) => /the parity page/.test(textOf(e)) && e.role !== "textbox", 30_000);
+    if (!link) throw new Error("no link in the reply");
+    await sleep(1200);
+    const tapLink = (await c.find((e) => e.role === "link" && /the parity page/.test(textOf(e)))) ?? (await c.find((e) => /the parity page/.test(textOf(e)) && e.role !== "textbox"));
+    if (!tapLink) throw new Error("the link went away");
+    await c.tap(tapLink);
+    const section = await c.waitFor((e) => e.key === "browser-section", 15_000);
+    if (!section) throw new Error("the browser section did not open");
+    for (let i = 0; i < 60; i++) {
+      await sleep(500);
+      const chromium = appProcs(engineOf(name), false).filter((p) => /chrom/i.test(p.cmd) && /remote-debugging-pipe/.test(p.cmd));
+      const address = await c.find((e) => /^browser-section-address/.test(e.key ?? "") && /example\.com/.test(textOf(e)));
+      if (chromium.length && address) return `example.com open in the in-app browser (Chromium pid ${chromium[0]!.pid}, CDP over a pipe)`;
+    }
+    return false;
+  });
+  await closeAll(c);  await step("pairing", name, async () => {
     await tapKey(c, /^(shell-settings-menu-trigger|shell-topbar-account-settings-trigger)$/);
     await sleep(700);
     await tapKey(c, /^settings-menu-connect$/);
@@ -369,7 +388,7 @@ const signedIn = async (c: Control, name: string) => {
   });
 };
 
-const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "pairing", "restart_state_kept", "host_fatal"];
+const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "in_app_browser", "pairing", "restart_state_kept", "host_fatal"];
 try {
   if (!ONLY || SI_STEPS.some((s) => ONLY.has(s))) await standInCopy();
   if (!ONLY || ONLY.has("chat_real_local") || ONLY.has("streaming")) await realTurn("chat_real_local", ["--account", "signed-out"], "Count from one to forty in English words, one per line, then write the word tangerine.", /tangerine/i, true);
