@@ -604,6 +604,7 @@ export interface RuneNative {
   quietMs?(): number;
   /** No window has keyboard focus or the pointer over it. */
   unattended?(): boolean;
+  engineHolds?(): string | null;
   /** Delivers the events held through the hibernation, in order, to this generation's sinks; returns how many. */
   releaseCustody?(): number;
 }

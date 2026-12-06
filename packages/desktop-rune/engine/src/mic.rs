@@ -8,6 +8,15 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     crate::engine::reply(rid, Ok(Value::Null));
 }
 
+#[cfg(not(target_os = "macos"))]
+pub use imp::active;
+
+/// Whether a microphone session, or a prepared one, is open.
+#[cfg(target_os = "macos")]
+pub fn active() -> bool {
+    false
+}
+
 /// Ends the microphone session, and a prepared one, a dead host generation started.
 pub fn revoke() {
     #[cfg(not(target_os = "macos"))]
@@ -56,6 +65,14 @@ mod imp {
     static PREPARED: Mutex<Option<(u64, Sender<Begin>)>> = Mutex::new(None);
     #[cfg(windows)]
     static PREPARE_IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    pub fn active() -> bool {
+        #[cfg(windows)]
+        if PREPARED.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            return true;
+        }
+        CURRENT.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
 
     pub fn command(cmd: &str, v: &Value) {
         if cmd == "mic.prepare" {
