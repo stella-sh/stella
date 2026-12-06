@@ -65,6 +65,8 @@ const serverOffset = (): number => {
   return offsetMs;
 };
 
+export const serverClockOffset = (): number => serverOffset();
+
 export const serverNow = (): number => Date.now() + serverOffset();
 
 export const toServerTime = (deviceTimeMs: number): number => deviceTimeMs + serverOffset();
