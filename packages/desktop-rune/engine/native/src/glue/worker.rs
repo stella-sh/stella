@@ -65,10 +65,10 @@ fn stop(workers: &Workers, handle: u32, sink: &SinkSlot, code: i32) {
 pub fn module(parent: Option<ParentLink>) -> Module {
     let workers: Workers = Arc::default();
     let sink = SinkSlot::default();
-    let generation = Arc::new(Mutex::new(0u32));
     let mut m = Module::new("worker").constant("isWorker", parent.is_some());
     let (w1, w2, w3) = (workers.clone(), workers.clone(), workers.clone());
     let (s1, s2, s3) = (sink.clone(), sink.clone(), sink);
+    let (w4, s4) = (workers.clone(), s3.clone());
     m = m
         .sync("spawn", move |_, a| {
             let entry_path = a.string(0)?;
@@ -142,7 +142,12 @@ pub fn module(parent: Option<ParentLink>) -> Module {
             stop(&w3, a.u32(0)?, &s2, 1);
             Ok(Value::Undefined)
         })
-        .sync("setSink", move |cx, a| set_sink(cx, a, &s3, &generation, || {}))
+        .on_reset(move || {
+            for h in w4.keys() {
+                stop(&w4, h, &s4, 1);
+            }
+        })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &s3))
         .sync("setBoot", |_, a| {
             *BOOT.lock().unwrap_or_else(|e| e.into_inner()) = a.opt_string(0)?;
             Ok(Value::Undefined)

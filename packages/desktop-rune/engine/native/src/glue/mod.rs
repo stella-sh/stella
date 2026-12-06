@@ -9,6 +9,11 @@ use crate::error::NodeError;
 use crate::events::{Event, Sink, SinkSlot, Val};
 
 mod data;
+
+/// `Bytes | string` argument as bytes (UTF-8 for strings).
+pub fn data(a: &dyn Args, i: usize) -> Result<Vec<u8>, JsError> {
+    if a.kind(i) == "string" { Ok(a.string(i)?.into_bytes()) } else { Ok(a.bytes(i)?.to_vec()) }
+}
 mod io;
 mod platform;
 mod worker;
@@ -55,11 +60,6 @@ pub fn value(v: Val) -> Value {
         Val::Arr(list) => Value::Array(list.into_iter().map(value).collect()),
         Val::Obj(fields) => Value::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), value(v))).collect()),
     }
-}
-
-/// `Bytes | string` argument as bytes (UTF-8 for strings).
-pub fn data(a: &dyn Args, i: usize) -> Result<Vec<u8>, JsError> {
-    if a.kind(i) == "string" { Ok(a.string(i)?.into_bytes()) } else { Ok(a.bytes(i)?.to_vec()) }
 }
 
 pub fn strings(v: &Value) -> Vec<String> {
@@ -162,17 +162,11 @@ impl Sink for VmSink {
     }
 }
 
-/// `setSink(fn)` for a namespace: installs the VM sink and, when the VM is a fresh generation, closes what the previous one left open.
-pub fn set_sink(cx: &mut Cx, a: &dyn Args, slot: &SinkSlot, last_generation: &Mutex<u32>, close_all: impl FnOnce()) -> Result<Value, JsError> {
+/// `setSink(fn)` for a namespace: installs the VM sink. What an earlier generation left open is closed by the
+/// namespace's `on_reset`.
+pub fn set_sink(cx: &mut Cx, a: &dyn Args, slot: &SinkSlot) -> Result<Value, JsError> {
     let f = a.function(0)?;
     let generation = cx.host().generation();
-    {
-        let mut last = last_generation.lock().unwrap_or_else(|e| e.into_inner());
-        if *last != 0 && *last != generation {
-            close_all();
-        }
-        *last = generation;
-    }
     slot.set(Arc::new(VmSink(Arc::new(VmSinkInner { host: cx.host().clone(), callback: cx.callback(f), generation, queue: Mutex::new(Vec::new()), scheduled: AtomicBool::new(false) }))));
     Ok(Value::Undefined)
 }
