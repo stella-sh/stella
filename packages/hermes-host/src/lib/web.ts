@@ -889,8 +889,12 @@ class WebSocketPoly extends EventTargetPoly {
     if (this.readyState !== 1) throw new DOMExceptionPoly("WebSocket is not open", "InvalidStateError");
     Native.ws.send(this._id, typeof data === "string" ? data : toBytes(data));
   }
-  /** Sends `text` every `intervalMs` from the engine (an app-level keepalive that doesn't wake JS). */
-  keepalive(intervalMs: number, text: string) { Native.ws.keepalive(this._id, intervalMs, text); }
+  /** Engine-side keepalive: sends `text` every `intervalMs` (0 stops), consumes `pong` replies there, and calls `onSilent` once after `silenceMs` without any frame, so a quiet healthy socket never wakes JS. */
+  keepalive(intervalMs: number, text: string, options?: { pong?: string; silenceMs?: number; onSilent?: () => void }) {
+    this._onSilent = options?.onSilent ?? null;
+    Native.ws.keepalive(this._id, intervalMs, text, options?.pong ?? null, options?.silenceMs ?? 0);
+  }
+  _onSilent: (() => void) | null = null;
   close(code = 1000, reason = "") {
     if (this.readyState >= 2) return;
     this.readyState = 2;
@@ -914,6 +918,7 @@ const onWs = (id: number, kind: string, a?: any, b?: any, c?: any) => {
     ws.dispatchEvent(new MessageEventPoly("message", { data }));
   } else if (kind === "close") ws._closed(a ?? 1006, b ?? "", !!c);
   else if (kind === "error") { ws.dispatchEvent(Object.assign(new EventPoly("error"), { message: String(a ?? "") })); }
+  else if (kind === "silent") ws._onSilent?.();
 };
 g.WebSocket = WebSocketPoly;
 

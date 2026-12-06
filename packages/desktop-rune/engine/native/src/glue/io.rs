@@ -587,7 +587,7 @@ fn fetch_module() -> Module {
 fn ws_module(w: ws::Ws) -> Module {
     let generation = Arc::new(Mutex::new(0u32));
     let c = |w: &ws::Ws| w.clone();
-    let (w1, w2, w3, w4, w5, w6) = (c(&w), c(&w), c(&w), c(&w), c(&w), w);
+    let (w1, w2, w3, w4, w5, w6, w7) = (c(&w), c(&w), c(&w), c(&w), c(&w), c(&w), w);
     Module::new("ws")
         .sync("open", move |_, a| {
             let protocols = strings(&a.value(1)?);
@@ -609,7 +609,17 @@ fn ws_module(w: ws::Ws) -> Module {
         })
         .sync("bufferedAmount", move |_, a| Ok(Value::Number(w4.buffered_amount(a.u32(0)?) as f64)))
         .sync("keepalive", move |_, a| {
-            w5.keepalive(a.u32(0)?, a.f64(1)?.max(0.0) as u64, a.opt_string(2)?.unwrap_or_default());
+            let keepalive = ws::Keepalive {
+                interval_ms: a.f64(1)?.max(0.0) as u64,
+                text: a.opt_string(2)?.unwrap_or_default(),
+                pong: a.opt_string(3)?,
+                silence_ms: if a.kind(4) == "number" { a.f64(4)?.max(0.0) as u64 } else { 0 },
+            };
+            w5.keepalive(a.u32(0)?, keepalive);
+            ok()
+        })
+        .sync("autoReply", move |_, a| {
+            w7.auto_reply(a.u32(0)?, a.string(1)?, a.opt_string(2)?);
             ok()
         })
         .sync("setSink", move |cx, a| {

@@ -67,6 +67,7 @@ pub fn module(parent: Option<ParentLink>) -> Module {
             let handle = w1.insert(entry.clone());
             let link = ParentLink { sink: s1.clone(), handle, entry: entry.clone(), workers: w1.clone() };
             let mut modules = super::io::modules();
+            modules.push(super::platform::module());
             modules.extend(super::data::modules());
             modules.push(module(Some(link)).constant("workerData", data.map_or(Value::Null, Value::String)));
             let (sink, workers) = (s1.clone(), w1.clone());

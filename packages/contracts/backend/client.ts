@@ -23,6 +23,7 @@ import {
   LIVE_SUBPROTOCOL,
   rpcPath,
   SOCKET_KEEPALIVE_PING,
+  SOCKET_KEEPALIVE_PONG,
   type BackendError,
   type LiveClientFrame,
   type LiveServerFrame,
@@ -93,7 +94,7 @@ type SocketLike = {
   onclose: ((event: { code: number; reason?: string }) => void) | null;
   onerror: ((event: unknown) => void) | null;
   /** Sends `text` every `intervalMs` from the transport itself, without waking JS (the engine's WebSocket); 0 stops. */
-  keepalive?(intervalMs: number, text: string): void;
+  keepalive?(intervalMs: number, text: string, options?: { pong?: string; silenceMs?: number; onSilent?: () => void }): void;
 };
 
 type SocketConstructor = new (url: string, protocols: string[]) => SocketLike;
@@ -790,10 +791,7 @@ export class BackendClient {
     this.socketHeardAt = steadyNow();
     const socket = this.socket;
     if (socket?.keepalive && socket.readyState === SOCKET_OPEN) {
-      socket.keepalive(PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING);
-      this.pingTimer = setInterval(() => {
-        if (steadyNow() - this.socketHeardAt > SILENCE_LIMIT_MS) this.nudge();
-      }, SILENCE_LIMIT_MS);
+      socket.keepalive(PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING, { pong: SOCKET_KEEPALIVE_PONG, silenceMs: SILENCE_LIMIT_MS, onSilent: () => this.nudge() });
       return;
     }
     this.pingTimer = setInterval(() => {

@@ -19,7 +19,16 @@ pub enum Cmd {
     Text(String),
     Binary(Vec<u8>),
     Close(u16, String),
-    Keepalive(u64, String),
+    Keepalive(Keepalive),
+    AutoReply(String, Option<String>),
+}
+
+/// An engine-side keepalive: `text` every `interval_ms`; text frames equal to `pong` are consumed here; after `silence_ms` without any frame, one "silent" event.
+pub struct Keepalive {
+    pub interval_ms: u64,
+    pub text: String,
+    pub pong: Option<String>,
+    pub silence_ms: u64,
 }
 
 struct Conn {
@@ -111,6 +120,11 @@ impl Ws {
         let Reserved { handle, mut rx, buffered } = r;
         let flow = Flow::default();
         let mut keepalive: Option<(tokio::time::Interval, String)> = None;
+        let mut pong: Option<String> = None;
+        let mut silence: Option<(Duration, std::pin::Pin<Box<tokio::time::Sleep>>)> = None;
+        let mut silence_armed = false;
+        let mut deliver_pong = false;
+        let mut replies: Vec<(String, String)> = Vec::new();
         let mut close: Option<(u16, String)> = None;
         let mut error: Option<String> = None;
         let mut closing = false;
@@ -123,6 +137,12 @@ impl Ws {
                     None => std::future::pending().await,
                 }
             };
+            let silent = async {
+                match silence.as_mut() {
+                    Some((_, s)) if silence_armed => s.as_mut().await,
+                    _ => std::future::pending().await,
+                }
+            };
             tokio::select! {
                 incoming = stream.next() => match incoming {
                     None => break,
@@ -131,12 +151,30 @@ impl Ws {
                         break;
                     }
                     Some(Ok(m)) => {
+                        if silence.is_some() && !silence_armed {
+                            deliver_pong = true;
+                        }
+                        if let Some((d, s)) = silence.as_mut() {
+                            s.as_mut().reset(tokio::time::Instant::now() + *d);
+                            silence_armed = true;
+                        }
                         if m.is_close() {
                             close = Some(m.as_close().map_or((1005, String::new()), |(c, r)| (u16::from(c), r.to_owned())));
                             continue;
                         }
                         let val = if m.is_text() {
-                            Val::Str(m.as_text().unwrap_or("").to_owned())
+                            let text = m.as_text().unwrap_or("");
+                            if pong.as_deref() == Some(text) && !std::mem::take(&mut deliver_pong) {
+                                continue;
+                            }
+                            if let Some((_, response)) = replies.iter().find(|(r, _)| r == text) {
+                                if let Err(e) = stream.send(Message::text(response.clone())).await {
+                                    error = Some(e.to_string());
+                                    break;
+                                }
+                                continue;
+                            }
+                            Val::Str(text.to_owned())
                         } else if m.is_binary() {
                             Val::Bytes(m.as_payload().to_vec())
                         } else {
@@ -149,12 +187,25 @@ impl Ws {
                 },
                 cmd = rx.recv(), if !closing => match cmd {
                     None => closing = true,
-                    Some(Cmd::Keepalive(ms, text)) => {
+                    Some(Cmd::Keepalive(k)) => {
+                        let ms = k.interval_ms;
                         keepalive = (ms > 0).then(|| {
                             let mut i = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_millis(ms), Duration::from_millis(ms));
                             i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-                            (i, text)
+                            (i, k.text)
                         });
+                        pong = k.pong.filter(|_| ms > 0);
+                        silence = (ms > 0 && k.silence_ms > 0).then(|| {
+                            let d = Duration::from_millis(k.silence_ms);
+                            (d, Box::pin(tokio::time::sleep(d)))
+                        });
+                        silence_armed = silence.is_some();
+                    }
+                    Some(Cmd::AutoReply(request, response)) => {
+                        replies.retain(|(r, _)| *r != request);
+                        if let Some(response) = response {
+                            replies.push((request, response));
+                        }
                     }
                     Some(Cmd::Close(code, reason)) => {
                         closing = true;
@@ -163,7 +214,13 @@ impl Ws {
                     }
                     Some(cmd) => {
                         let (msg, len) = match cmd {
-                            Cmd::Text(t) => { let n = t.len(); (Message::text(t), n) }
+                            Cmd::Text(t) => {
+                                if keepalive.as_ref().is_some_and(|(_, k)| *k == t) {
+                                    deliver_pong = true;
+                                }
+                                let n = t.len();
+                                (Message::text(t), n)
+                            }
                             Cmd::Binary(b) => { let n = b.len(); (Message::binary(b), n) }
                             _ => unreachable!(),
                         };
@@ -174,6 +231,10 @@ impl Ws {
                             break;
                         }
                     }
+                },
+                _ = silent => {
+                    silence_armed = false;
+                    self.sink.emit(handle, "silent", vec![]);
                 },
                 _ = tick => {
                     if let Some((_, text)) = keepalive.as_ref() {
@@ -226,8 +287,13 @@ impl Ws {
         self.conns.with(handle, |c| c.buffered.load(Ordering::Acquire)).unwrap_or(0)
     }
 
-    pub fn keepalive(&self, handle: u32, interval_ms: u64, text: String) {
-        self.command(handle, Cmd::Keepalive(interval_ms, text), 0);
+    pub fn keepalive(&self, handle: u32, keepalive: Keepalive) {
+        self.command(handle, Cmd::Keepalive(keepalive), 0);
+    }
+
+    /// Answers text frames equal to `request` with `response` here, without delivering them (None stops).
+    pub fn auto_reply(&self, handle: u32, request: String, response: Option<String>) {
+        self.command(handle, Cmd::AutoReply(request, response), 0);
     }
 
     pub fn close_all(&self) {
