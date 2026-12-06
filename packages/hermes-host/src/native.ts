@@ -357,6 +357,8 @@ export interface WsNative {
   live?(): number;
   /** Keeps an open connection (and its keepalive) through a hibernation. */
   carry?(handle: Handle): boolean;
+  /** Marks a connection a hibernation may close: it no longer counts in `live`. */
+  droppable?(handle: Handle): void;
   /** Takes a carried connection back in a later generation, with the messages and close held for it (delivered in order to the sink set now). */
   adopt?(handle: Handle): boolean;
   closeCarried?(): void;

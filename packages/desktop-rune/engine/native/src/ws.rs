@@ -52,6 +52,7 @@ const CLOSE_DEADLINE: Duration = Duration::from_secs(30);
 #[derive(Clone, Default)]
 pub struct Ws {
     conns: Arc<Handles<Conn>>,
+    droppable: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
     pub sink: SinkSlot,
 }
 
@@ -403,9 +404,16 @@ impl Ws {
         crate::custody::is_held(&self.sink, handle)
     }
 
-    /// Open connections that are not carried.
+    /// A connection whose loss at hibernation costs nothing (the next generation fetches what it carried again): it does not
+    /// count as live.
+    pub fn droppable(&self, handle: u32) {
+        self.droppable.lock().unwrap_or_else(|e| e.into_inner()).insert(handle);
+    }
+
+    /// Open connections that are neither carried nor droppable.
     pub fn live(&self) -> usize {
-        self.conns.keys().into_iter().filter(|h| !self.carried(*h) && self.conns.with(*h, |c| !c.ended) == Some(true)).count()
+        let droppable = self.droppable.lock().unwrap_or_else(|e| e.into_inner());
+        self.conns.keys().into_iter().filter(|h| !droppable.contains(h) && !self.carried(*h) && self.conns.with(*h, |c| !c.ended) == Some(true)).count()
     }
 
     /// A later generation takes a carried connection back, and with it the messages and close held for it, in order (to
@@ -444,6 +452,7 @@ impl Ws {
                 t.abort();
             }
         }
+        self.droppable.lock().unwrap_or_else(|e| e.into_inner()).retain(|h| self.conns.with(*h, |_| ()).is_some());
     }
 }
 
