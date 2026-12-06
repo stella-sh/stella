@@ -957,7 +957,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     questions: [
       {
         q: "How does Stella change itself?",
-        a: "Stella’s desktop app runs from its own [open-source](https://github.com/stella-sh/stella) code on your computer. When you ask for a change, Stella writes it as a draft, checks it, and shows it as a card in your chat. Changes to how Stella looks are added as soon as they’re ready, with Undo on the card. Changes to deeper parts wait until you click Update.",
+        a: "Stella’s desktop app runs from its own [open-source](https://github.com/stella-sh/stella) code on your computer. When you ask for a change, Stella writes it as a draft, checks it, and shows it as a card in your chat. With Automatic updates on (the default), changes to how Stella looks are added as soon as they’re ready and deeper ones once you step away from Stella, with Undo on the card; Update puts one in right away.",
       },
       {
         q: "Can other AI apps change themselves?",

@@ -39,7 +39,7 @@ export function SelfChangeProof({ clip = true }: { clip?: boolean } = {}) {
         </div>
         <div>
           <dt>How it goes back</dt>
-          <dd>Undo on the card under the report restores the app as it was. Deeper changes wait for you to click Update.</dd>
+          <dd>Undo on the card under the report restores the app as it was. With Automatic updates on, deeper changes go in once you step away from Stella; Update puts them in right away.</dd>
         </div>
         <div>
           <dt>Not a theme, file or skill</dt>

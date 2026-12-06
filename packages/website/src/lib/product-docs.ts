@@ -218,8 +218,8 @@ The desktop app runs from its own source code on your computer, and Stella can c
 
 ## How a change goes in
 - A task prepares the change as a draft and Stella checks it still starts.
-- A change to the interface only goes in as soon as the task finishes, with Undo on the card under its report. A look change that breaks something undoes itself.
-- Anything deeper (the runtime, the desktop shell) waits until you click Update on that card.
+- With Automatic updates on, it goes in by itself, with Undo on the card under its report: a change that swaps in place after a short pause, one that restarts part of Stella (the runtime, the desktop shell) once you leave Stella alone (another app in front, or a few minutes without input). A look change that breaks something undoes itself.
+- Update on that card puts it in at once; with Automatic updates off, changes wait for it.
 
 ## On all your computers
 - Changes you make reach your other computers with one Update. They are merged before they are offered, and you choose this computer only or all of them; a computer that is off gets them when it is back.
