@@ -5,6 +5,7 @@
 // arm runs in every position and follows every other arm equally often), one row per block.
 //   bun abba.ts --arms '[<Arm>, <Arm>, …]' [--n 5] --suites memory|timing --out <dir> [--hidden-long 330] [--no-prepare]
 //   bun abba.ts --a '<Arm>' --b '<Arm>' …            (the two-arm form)
+//   bun abba.ts --arms '[…]' --n 1 --suites memory --parallel [--max k] --out <dir>   (copies idle side by side, at most k at once; Linux, Windows)
 // Arm: { label, checkout, engine: "pinned" | <stella-engine path>, env?: { mode switches }, prepare?: false }.
 // The first arm is the reference the summary compares the others with.
 // timing runs take swarm-bench (the machine-wide 1-slot timing lock) around each measured window only (run.ts); memory runs don't.
@@ -66,7 +67,61 @@ const waitQuiet = () => {
     sleepS(30);
   }
 };
-const retried = new Set<string>();
+// --parallel (memory only): every arm × N copies idle side by side at once, so every arm sees the same machine;
+// starts are staggered, a run that fails or comes back incomplete is retaken alone afterwards. Linux and Windows.
+if (args.includes("--parallel")) {
+  if (suite !== "memory") throw new Error("--parallel is for --suites memory");
+  const availGB = () => {
+    if (process.platform === "linux") { const m = /MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8")); return m ? Number(m[1]) / 1048576 : Infinity; }
+    if (process.platform === "win32") { const r = spawnSync("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"], { encoding: "utf8" }); return Number(r.stdout.trim()) / 1048576 || Infinity; }
+    return Infinity;
+  };
+  const jobs = Array.from({ length: N }, (_, b) => order(b + 1).map((idx) => ({ idx, p: b + 1 }))).flat();
+  const MAX = Number(flag("--max", String(jobs.length)));
+  const perCopy = Number(process.env.PROOF_GB_PER_COPY ?? (process.platform === "win32" ? 0.8 : 1.2));
+  const needGB = Math.min(MAX, jobs.length) * perCopy + (process.platform === "win32" ? 1.5 : 6);
+  const have = availGB();
+  console.error(`parallel: ${jobs.length} copies (${arms.length} arms × ${N}), up to ${MAX} at once; about ${needGB.toFixed(0)} GB wanted, ${have.toFixed(1)} GB available`);
+  if (have < needGB && !args.includes("--force")) throw new Error(`not enough free memory for ${jobs.length} copies side by side without swapping; lower --n or free memory (--force overrides)`);
+  const prepared = new Set<string>();
+  for (const a of arms) {
+    const key = `${a.checkout}\n${JSON.stringify(a.env ?? {})}`;
+    if (a.prepare === false || args.includes("--no-prepare") || prepared.has(key)) continue;
+    prepared.add(key);
+    const prep = spawnSync("bun", [path.join(H, "prepare.ts"), a.checkout], { stdio: "inherit", env: { ...process.env, ...a.env } });
+    if (prep.status !== 0) console.error(`prepare ${a.label} exit ${prep.status}`);
+  }
+  const fileOf = (j: { idx: number; p: number }, n: number) => path.join(OUT, suite, `run-${String(n).padStart(2, "0")}-p${j.p}-${String.fromCharCode(65 + j.idx)}.json`);
+  const start = (j: { idx: number; p: number }, n: number) => {
+    const letter = String.fromCharCode(65 + j.idx);
+    console.error(`run ${n} block ${j.p} ${letter} (${arms[j.idx]!.label}) ${new Date().toISOString()}`);
+    return Bun.spawn(["bun", path.join(H, "run.ts"), "--arm", JSON.stringify(arms[j.idx]), "--suites", suite, "--out", fileOf(j, n), "--name", `p${SERIES}${letter.toLowerCase()}${n}`, "--hidden-long", hiddenLong], { stdio: ["inherit", "inherit", "inherit"], env: process.env }).exited;
+  };
+  const failed = (f: string) => !existsSync(f) || !!(JSON.parse(readFileSync(f, "utf8")).memory?.incomplete?.length);
+  let minGB = have;
+  const watch = setInterval(() => { minGB = Math.min(minGB, availGB()); }, 10_000);
+  const running = new Set<Promise<unknown>>();
+  for (const [i, j] of jobs.entries()) {
+    if (existsSync(fileOf(j, i + 1)) && !failed(fileOf(j, i + 1))) { console.error(`keep ${path.basename(fileOf(j, i + 1))}`); continue; }
+    while (running.size >= MAX) await Promise.race(running);
+    const r: Promise<unknown> = start(j, i + 1).finally(() => running.delete(r));
+    running.add(r);
+    await Bun.sleep(Number(process.env.PROOF_STAGGER_S ?? 20) * 1000);
+  }
+  await Promise.all(running);
+  clearInterval(watch);
+  writeFileSync(path.join(OUT, suite, "parallel.json"), JSON.stringify({ copies: jobs.length, availGBAtStart: have, availGBMin: minGB, at: new Date().toISOString() }, null, 1));
+  console.error(`parallel pass done; lowest free memory ${minGB.toFixed(1)} GB`);
+  for (const [i, j] of jobs.entries()) {
+    const f = fileOf(j, i + 1);
+    if (!failed(f)) continue;
+    if (existsSync(f)) renameSync(f, f.replace(/\.json$/, `.failed-${Date.now()}.json`));
+    console.error(`retaking ${path.basename(f)} alone`);
+    await start(j, i + 1);
+  }
+  console.error("series done");
+  process.exit(0);
+}const retried = new Set<string>();
 let retake = true;
 for (let pass = 0; retake && pass < 6; pass++) {
 retake = false;
