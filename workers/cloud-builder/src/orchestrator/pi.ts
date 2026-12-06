@@ -382,6 +382,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           deliverNote: (note, authority) =>
             this.deliverPiAgentNote(note, authority),
           deliverThreadReport: (report) => this.deliverPiThreadReport(report),
+          threadAttemptSettled: async (threadId, attemptGeneration) => {
+            const record = await this.ctx.storage.get<PiThreadRecord>(piThreadKey(threadId));
+            return record !== undefined && attemptGeneration <= record.settledThrough;
+          },
           noteLedgerReport: (report, turnId, agent) => {
             if (!agent.running) {
               this.publishPiAgentTerminal(
@@ -1188,6 +1192,9 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       (entry) => entry.attemptGeneration === answered,
     );
     if (!record || !attempt) {
+      // Every steer of a run registers its own reporter for the same attempt; once the first one settled it, the
+      // others have nothing left to deliver.
+      if (record && answered !== undefined && answered <= record.settledThrough) return;
       log("info", "pi_thread_report_unmatched", {
         threadId: report.threadId,
         requestId: report.requestId,
