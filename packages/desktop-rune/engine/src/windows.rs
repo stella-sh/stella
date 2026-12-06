@@ -345,6 +345,20 @@ static QUIET_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 
 const QUIET_RELAUNCH_RECORD: &str = ".cache/update-relaunch-quiet.json";
 const QUIET_RELAUNCH_MAX_AGE_MS: u64 = 60_000;
+const QUIET_RELAUNCH_SAME_LAUNCHER_MAX_AGE_MS: u64 = 30 * 60_000;
+
+fn launcher_instance() -> Option<String> {
+    if let Some(instance) = std::env::var("STELLA_LAUNCHER_INSTANCE").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+        return Some(instance);
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let pipe = std::env::var("STELLA_LAUNCHER_PIPE").ok()?;
+    let rest = &pipe[pipe.find("stella-launcher-")? + "stella-launcher-".len()..];
+    let pid = &rest[..rest.find('-')?];
+    (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())).then(|| format!("pipe-{pid}"))
+}
 
 pub fn quiet_relaunch() -> Option<&'static str> {
     static QUIET: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
@@ -355,8 +369,12 @@ pub fn quiet_relaunch() -> Option<&'static str> {
         let saved: serde_json::Value = serde_json::from_str(&text).ok()?;
         let since = saved.get("since")?.as_u64()?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
-        if now.abs_diff(since) > QUIET_RELAUNCH_MAX_AGE_MS {
-            return None;
+        let age = now.abs_diff(since);
+        if age > QUIET_RELAUNCH_MAX_AGE_MS {
+            let same_launcher = saved.get("launcher").and_then(|v| v.as_str()).is_some_and(|saved| launcher_instance().as_deref() == Some(saved));
+            if !same_launcher || age > QUIET_RELAUNCH_SAME_LAUNCHER_MAX_AGE_MS {
+                return None;
+            }
         }
         match saved.get("shown")?.as_str()? {
             "minimized" => Some("minimized"),
