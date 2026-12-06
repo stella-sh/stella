@@ -139,7 +139,7 @@ function activeSpanMs(a: Activity): number {
 
 const steadyFps = (size: number, a: Activity | null) => (a ? sheetFps(size, activeSpanMs(a)) : 30);
 
-type Ctx = Omit<MarkConfig, "ink"> & { u: number; stepMs: number; ink: Ink; inkName: "aurora" | "vivid"; defs: string; baseDefs: (shape: StellaCharacterShape) => string };
+type Ctx = Omit<MarkConfig, "ink"> & { u: number; stepMs: number; ink: Ink; inkName: "aurora" | "vivid"; defs: string; baseDefs: (shape: StellaCharacterShape) => string; essential?: boolean };
 
 function ctxOf(cfg: MarkConfig, fps = fpsFor(cfg.size)): Ctx {
   const stops = INKS[cfg.ink] ?? INKS.aurora;
@@ -206,7 +206,7 @@ function flip(
     const y = o ? -p.y + snapPx(o.dy, c.dpr) : -p.y;
     return { x, y };
   });
-  const loop = steppedLoop(poses, c.stepMs, { repeat });
+  const loop = steppedLoop(poses, c.stepMs, { repeat, essential: c.essential ?? true });
   if (!loop && unique.length === 1 && Math.abs(poses[0]!.x ?? 0) < 1e-4 && Math.abs(poses[0]!.y ?? 0) < 1e-4) {
     return { kind: "image", key, ...place, svg: singleSvg(unique[0]!, crop, defs) };
   }
@@ -302,7 +302,7 @@ function buildEyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: Stell
       : motion.kind === "idle" || motion.kind === "progress"
         ? 30
         : bodyFps;
-  const c = ctxOf(cfg, baseFps);
+  const c = { ...ctxOf(cfg, baseFps), essential: activity !== null };
   const bScale = bodyScale(activity);
   const periodMs = motionPeriodMs(motion);
   const alignSteps = periodMs ? steps(c, periodMs) : undefined;
@@ -523,7 +523,7 @@ export function steadyLayers(cfg: MarkConfig, state: StellaCharacterState, shape
 function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activityClock: number, ambientClock: number): MarkScene["layers"] {
   const a = ACTIVITY_OF[state] ?? null;
   const fps = steadyFps(cfg.size, a);
-  const c = ctxOf(cfg, fps);
+  const c = { ...ctxOf(cfg, fps), essential: a !== null };
   const id = `${state}-${shape}-${Math.round(activityClock)}-${Math.round(ambientClock)}`;
   const layers: MarkNode[] = [];
   const s = bodyScale(a);
