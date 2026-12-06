@@ -23,7 +23,10 @@ pub enum StdioSpec {
     Pipe,
     Ignore,
     Inherit,
-    Fd(i32),
+    /// The process's own stdin (0), stdout (1) or stderr (2).
+    Std(i32),
+    /// A file the VM owns, duplicated for the child.
+    File(Arc<crate::fs::fd::Owned>),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -94,8 +97,10 @@ fn stdio(spec: &Option<StdioSpec>) -> std::io::Result<Stdio> {
         Some(StdioSpec::Ignore) => Stdio::null(),
         Some(StdioSpec::Inherit) => Stdio::inherit(),
         #[cfg(windows)]
-        Some(StdioSpec::Fd(fd @ 0..=2)) => Stdio::from(win::std_handle(*fd)?),
-        Some(StdioSpec::Fd(fd)) => Stdio::from(crate::fs::fd::dup(*fd)?),
+        Some(StdioSpec::Std(fd)) => Stdio::from(win::std_handle(*fd)?),
+        #[cfg(unix)]
+        Some(StdioSpec::Std(fd)) => Stdio::from(crate::fs::fd::dup_std(*fd)?),
+        Some(StdioSpec::File(owned)) => Stdio::from(owned.try_clone()?),
     })
 }
 

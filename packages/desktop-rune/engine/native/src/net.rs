@@ -307,7 +307,7 @@ impl Net {
         Ok((handle, local.port(), local.ip().to_string()))
     }
 
-    pub fn adopt(&self, fd: i32) -> Result<u32> {
+    pub fn adopt(&self, fd: crate::fs::fd::Owned) -> Result<u32> {
         let _rt = crate::rt::handle().enter();
         adopt_fd(fd).map(|s| self.attach_boxed(s)).map_err(|e| NodeError::io(&e, "adopt", None, None))
     }
@@ -622,10 +622,9 @@ impl AsyncWrite for Pipe {
 impl Stream for Pipe {}
 
 #[cfg(unix)]
-fn adopt_fd(fd: i32) -> std::io::Result<Box<dyn Stream>> {
+fn adopt_fd(owned: crate::fs::fd::Owned) -> std::io::Result<Box<dyn Stream>> {
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::fs::FileTypeExt;
-    let owned = crate::fs::fd::dup(fd)?;
     let file = std::fs::File::from(owned);
     if file.metadata()?.file_type().is_fifo() {
         // SAFETY: fcntl(F_GETFL) on a descriptor this function owns.
@@ -650,7 +649,7 @@ fn adopt_fd(fd: i32) -> std::io::Result<Box<dyn Stream>> {
 }
 
 #[cfg(windows)]
-fn adopt_fd(_fd: i32) -> std::io::Result<Box<dyn Stream>> {
+fn adopt_fd(_fd: crate::fs::fd::Owned) -> std::io::Result<Box<dyn Stream>> {
     Err(std::io::Error::other(NodeError::sys("ENOTSUP", "adopt", None, None)))
 }
 

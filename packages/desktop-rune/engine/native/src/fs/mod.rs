@@ -230,50 +230,48 @@ pub fn write_file(path: &str, data: &[u8], flags: u32, mode: u32) -> Result<()> 
     f.write_all(data).map_err(|e| err(e, "write", path))
 }
 
-pub fn open(path: &str, flags: u32, mode: u32) -> Result<i32> {
-    let f = options(flags, mode).open(path).map_err(|e| err(e, "open", path))?;
-    Ok(fd::adopt_file(f))
+pub fn open(path: &str, flags: u32, mode: u32) -> Result<File> {
+    options(flags, mode).open(path).map_err(|e| err(e, "open", path))
 }
 
-pub fn close(fd: i32) -> Result<()> {
-    fd::close(fd).map_err(|e| NodeError::io(&e, "close", None, None))
+pub fn fd_err(e: io::Error, syscall: &str) -> NodeError {
+    NodeError::io(&e, syscall, None, None)
 }
 
-pub fn fstat(fd: i32) -> Result<Stat> {
-    fd::with(fd, |f| {
-        #[cfg(unix)]
-        {
-            f.metadata().map(|m| stat_of(&m))
-        }
-        #[cfg(windows)]
-        {
-            stat_handle(f)
-        }
-    })
-    .map_err(|e| NodeError::io(&e, "fstat", None, None))
+pub fn fstat(f: &File) -> Result<Stat> {
+    #[cfg(unix)]
+    let r = f.metadata().map(|m| stat_of(&m));
+    #[cfg(windows)]
+    let r = stat_handle(f);
+    r.map_err(|e| fd_err(e, "fstat"))
 }
 
 /// Reads at `position` (or the cursor when negative) into `target`.
-pub fn read(fd: i32, target: &mut [u8], position: i64) -> Result<usize> {
-    fd::with(fd, |f| fd::read_at(f, target, position)).map_err(|e| NodeError::io(&e, "read", None, None))
+pub fn read(f: &File, target: &mut [u8], position: i64) -> Result<usize> {
+    fd::read_at(f, target, position).map_err(|e| fd_err(e, "read"))
 }
 
-pub fn write(fd: i32, data: &[u8], position: i64) -> Result<usize> {
-    fd::with(fd, |f| fd::write_at(f, data, position)).map_err(|e| NodeError::io(&e, "write", None, None))
+/// One write, which may be partial (`fs.write`).
+pub fn write(f: &File, data: &[u8], position: i64) -> Result<usize> {
+    fd::write_at(f, data, position).map_err(|e| fd_err(e, "write"))
 }
 
-pub fn fsync(fd: i32) -> Result<()> {
-    fd::with(fd, |f| f.sync_all()).map_err(|e| NodeError::io(&e, "fsync", None, None))
+/// Every byte or an error: `writeFile` on a descriptor, `FileHandle.writeFile`, write streams.
+pub fn write_all(f: &File, data: &[u8], position: i64) -> Result<()> {
+    fd::write_all_at(f, data, position).map_err(|e| fd_err(e, "write"))
 }
 
-pub fn ftruncate(fd: i32, len: u64) -> Result<()> {
-    fd::with(fd, |f| f.set_len(len)).map_err(|e| NodeError::io(&e, "ftruncate", None, None))
+pub fn fsync(f: &File) -> Result<()> {
+    f.sync_all().map_err(|e| fd_err(e, "fsync"))
 }
 
-pub fn fchmod(fd: i32, mode: u32) -> Result<()> {
-    fd::with(fd, |f| f.set_permissions(permissions(mode, f.metadata().ok().as_ref()))).map_err(|e| NodeError::io(&e, "fchmod", None, None))
+pub fn ftruncate(f: &File, len: u64) -> Result<()> {
+    f.set_len(len).map_err(|e| fd_err(e, "ftruncate"))
 }
 
+pub fn fchmod(f: &File, mode: u32) -> Result<()> {
+    f.set_permissions(permissions(mode, f.metadata().ok().as_ref())).map_err(|e| fd_err(e, "fchmod"))
+}
 fn permissions(mode: u32, current: Option<&fs::Metadata>) -> fs::Permissions {
     #[cfg(unix)]
     {
@@ -538,12 +536,43 @@ pub fn rename(from: &str, to: &str) -> Result<()> {
 }
 
 pub fn copy_file(from: &str, to: &str, flags: u32) -> Result<()> {
-    if flags & COPYFILE_EXCL != 0 && fs::symlink_metadata(to).is_ok() {
-        return Err(NodeError::sys("EEXIST", "copyfile", Some(from), Some(to)));
+    if flags & COPYFILE_EXCL != 0 {
+        return copy_exclusive(Path::new(from), Path::new(to)).map_err(|e| err2(e, "copyfile", from, to));
     }
     fs::copy(from, to).map(|_| ()).map_err(|e| err2(e, "copyfile", from, to))
 }
 
+/// Copies into a destination this call creates. An entry that exists, or appears while copying (a symlink included),
+/// fails with EEXIST and is never opened, truncated or written.
+#[cfg(unix)]
+fn copy_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut src = File::open(from)?;
+    let meta = src.metadata()?;
+    if meta.is_dir() {
+        return Err(io::Error::from_raw_os_error(libc::EISDIR));
+    }
+    let mode = meta.permissions().mode() & 0o7777;
+    let mut dst = OpenOptions::new().write(true).create_new(true).mode(mode).open(to)?;
+    let copied = io::copy(&mut src, &mut dst).and_then(|_| dst.set_permissions(fs::Permissions::from_mode(mode)));
+    if let Err(e) = copied {
+        drop(dst);
+        let _ = fs::remove_file(to);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// CopyFileW with bFailIfExists is the kernel's exclusive copy: it creates the destination with CREATE_NEW and copies
+/// data, attributes and streams into that handle.
+#[cfg(windows)]
+fn copy_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (f, t) = (wide(from), wide(to));
+    // SAFETY: two NUL-terminated wide paths.
+    if unsafe { windows_sys::Win32::Storage::FileSystem::CopyFileW(f.as_ptr(), t.as_ptr(), 1) } != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
 /// fs.cp: files, directories (with `recursive`) and symlinks; `force` overwrites existing files.
 pub fn cp(from: &str, to: &str, recursive: bool, force: bool) -> Result<()> {
     let meta = fs::symlink_metadata(from).map_err(|e| err(e, "lstat", from))?;
@@ -580,11 +609,13 @@ fn cp_tree(from: &Path, to: &Path, meta: &fs::Metadata, force: bool) -> io::Resu
         }
         make_symlink(&target, to, from.metadata().map(|m| m.is_dir()).unwrap_or(false))
     } else {
-        if !force && fs::symlink_metadata(to).is_ok() {
-            return Ok(());
+        if force {
+            return fs::copy(from, to).map(|_| ());
         }
-        fs::copy(from, to).map(|_| ())
-    }
+        match copy_exclusive(from, to) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            r => r,
+        }    }
 }
 
 fn make_symlink(target: &Path, path: &Path, dir: bool) -> io::Result<()> {
@@ -675,43 +706,189 @@ fn set_times(path: &str, atime_ms: f64, mtime_ms: f64) -> io::Result<()> {
     f.set_times(fs::FileTimes::new().set_accessed(at(atime_ms)).set_modified(at(mtime_ms)))
 }
 
-/// File descriptors as JS sees them: real fds on Unix, a table of handles numbered from 3 on Windows.
+/// File descriptors as JS sees them: one table per VM's module set owns every file it hands out. On Unix a number
+/// is the OS descriptor of the file the table owns; on Windows it is the lowest free number from 3, as the C runtime
+/// numbers them. An operation pins its file at submission, so neither a close nor a reused number can redirect it; a
+/// VM generation's teardown closes everything it still owned, and an open that finishes after that is dropped.
 pub mod fd {
+    use std::collections::HashMap;
     use std::fs::File;
     use std::io;
+    use std::sync::{Arc, Mutex};
 
     #[cfg(unix)]
-    pub fn adopt_file(f: File) -> i32 {
+    pub type Owned = std::os::fd::OwnedFd;
+    #[cfg(windows)]
+    pub type Owned = std::os::windows::io::OwnedHandle;
+
+    #[derive(Default)]
+    struct Table {
+        files: HashMap<i32, Arc<File>>,
+        generation: u64,
+        #[cfg(windows)]
+        lowest: i32,
+    }
+
+    #[derive(Clone, Default)]
+    pub struct Fds(Arc<Mutex<Table>>);
+
+    pub fn ebadf() -> io::Error {
+        #[cfg(unix)]
+        {
+            io::Error::from_raw_os_error(libc::EBADF)
+        }
+        #[cfg(windows)]
+        {
+            // ERROR_INVALID_HANDLE: reported as EBADF under the caller's syscall.
+            io::Error::from_raw_os_error(6)
+        }
+    }
+
+    impl Fds {
+        fn table(&self) -> std::sync::MutexGuard<'_, Table> {
+            self.0.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        /// The generation an open starts in; [`Fds::adopt`] takes it back.
+        pub fn generation(&self) -> u64 {
+            self.table().generation
+        }
+
+        /// Takes ownership of an opened file, or closes it when the generation it was opened for has ended.
+        pub fn adopt(&self, file: File, generation: u64) -> io::Result<i32> {
+            let mut t = self.table();
+            if t.generation != generation {
+                drop(t);
+                drop(file);
+                return Err(io::Error::from(io::ErrorKind::Interrupted));
+            }
+            #[cfg(unix)]
+            let fd = std::os::fd::AsRawFd::as_raw_fd(&file);
+            #[cfg(windows)]
+            let fd = {
+                let mut fd = t.lowest.max(3);
+                while t.files.contains_key(&fd) {
+                    fd += 1;
+                }
+                t.lowest = fd + 1;
+                fd
+            };
+            t.files.insert(fd, Arc::new(file));
+            Ok(fd)
+        }
+
+        /// The file behind `fd`, pinned for one operation. The process's own stdin, stdout and stderr, which the
+        /// table doesn't own, are lent as duplicates.
+        pub fn get(&self, fd: i32) -> io::Result<Arc<File>> {
+            if let Some(f) = self.table().files.get(&fd) {
+                return Ok(f.clone());
+            }
+            match fd {
+                0..=2 => dup_std(fd).map(|o| Arc::new(File::from(o))),
+                _ => Err(ebadf()),
+            }
+        }
+
+        /// A duplicate of `fd` for a child's stdio slot or an adopted socket.
+        pub fn dup(&self, fd: i32) -> io::Result<Owned> {
+            let file = self.get(fd)?;
+            #[cfg(unix)]
+            {
+                std::os::fd::AsFd::as_fd(&*file).try_clone_to_owned()
+            }
+            #[cfg(windows)]
+            {
+                std::os::windows::io::AsHandle::as_handle(&*file).try_clone_to_owned()
+            }
+        }
+
+        /// Whether the table owns `fd`; the std descriptors it lends are not owned.
+        pub fn owns(&self, fd: i32) -> bool {
+            self.table().files.contains_key(&fd)
+        }
+
+        /// Gives up the table's ownership of `fd`: the file closes now, or when the last operation pinned to it
+        /// finishes. A std descriptor the table doesn't own stays open.
+        pub fn close(&self, fd: i32) -> io::Result<()> {
+            let removed = {
+                let mut t = self.table();
+                let f = t.files.remove(&fd);
+                #[cfg(windows)]
+                if f.is_some() {
+                    t.lowest = t.lowest.min(fd);
+                }
+                f
+            };
+            match removed {
+                Some(f) => match Arc::try_unwrap(f) {
+                    Ok(file) => close_reporting(file),
+                    Err(_) => Ok(()),
+                },
+                None if (0..=2).contains(&fd) => Ok(()),
+                None => Err(ebadf()),
+            }
+        }
+
+        /// Ends the current generation: every file it owned is released, and opens still in flight are closed when they finish.
+        pub fn close_all(&self) {
+            let files = {
+                let mut t = self.table();
+                t.generation += 1;
+                #[cfg(windows)]
+                {
+                    t.lowest = 3;
+                }
+                std::mem::take(&mut t.files)
+            };
+            drop(files);
+        }
+    }
+
+    #[cfg(unix)]
+    fn close_reporting(file: File) -> io::Result<()> {
         use std::os::fd::IntoRawFd;
-        f.into_raw_fd()
+        let raw = file.into_raw_fd();
+        // SAFETY: the table owned this descriptor and nothing else holds it; it is closed exactly once.
+        if unsafe { libc::close(raw) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
     }
 
-    #[cfg(unix)]
-    pub fn close(fd: i32) -> io::Result<()> {
-        // SAFETY: JS owns this descriptor and closes it once.
-        if unsafe { libc::close(fd) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    #[cfg(windows)]
+    fn close_reporting(file: File) -> io::Result<()> {
+        use std::os::windows::io::IntoRawHandle;
+        let raw = file.into_raw_handle();
+        // SAFETY: the table owned this handle and nothing else holds it; it is closed exactly once.
+        if unsafe { windows_sys::Win32::Foundation::CloseHandle(raw as _) } != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
     }
 
+    /// A duplicate of the process's own stdin (0), stdout (1) or stderr (2).
     #[cfg(unix)]
-    pub fn with<R>(fd: i32, f: impl FnOnce(&File) -> io::Result<R>) -> io::Result<R> {
+    pub fn dup_std(fd: i32) -> io::Result<Owned> {
         use std::os::fd::FromRawFd;
-        if fd < 0 {
-            return Err(io::Error::from_raw_os_error(libc::EBADF));
+        // SAFETY: F_DUPFD_CLOEXEC on a descriptor number; a closed one fails with EBADF.
+        let raw = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) };
+        if raw < 0 {
+            return Err(io::Error::last_os_error());
         }
-        // SAFETY: borrowed for the call only; ManuallyDrop keeps the descriptor open.
-        let file = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-        f(&file)
+        // SAFETY: `raw` is a fresh descriptor this function owns.
+        Ok(unsafe { Owned::from_raw_fd(raw) })
     }
 
-    /// A duplicate of `fd` for a child's stdio slot.
-    #[cfg(unix)]
-    pub fn dup(fd: i32) -> io::Result<std::os::fd::OwnedFd> {
-        use std::os::fd::BorrowedFd;
-        if fd < 0 {
-            return Err(io::Error::from_raw_os_error(libc::EBADF));
+    #[cfg(windows)]
+    pub fn dup_std(fd: i32) -> io::Result<Owned> {
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+        let id = match fd {
+            0 => STD_INPUT_HANDLE,
+            1 => STD_OUTPUT_HANDLE,
+            _ => STD_ERROR_HANDLE,
+        };
+        // SAFETY: a pure query.
+        let h = unsafe { GetStdHandle(id) };
+        if h.is_null() || h == INVALID_HANDLE_VALUE {
+            return Err(ebadf());
         }
-        // SAFETY: borrowed for the duplicate only.
-        unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()
+        // SAFETY: the process's std handle stays open while it is duplicated.
+        unsafe { std::os::windows::io::BorrowedHandle::borrow_raw(h as _) }.try_clone_to_owned()
     }
 
     #[cfg(unix)]
@@ -728,71 +905,13 @@ pub mod fd {
         if position < 0 { (&*f).write(data) } else { f.write_at(data, position as u64) }
     }
 
-    #[cfg(windows)]
-    mod table {
-        use std::collections::HashMap;
-        use std::fs::File;
-        use std::sync::{Arc, Mutex};
-
-        type Table = (i32, HashMap<i32, Arc<File>>);
-
-        pub static FILES: Mutex<Option<Table>> = Mutex::new(None);
-
-        pub fn insert(f: File) -> i32 {
-            let mut t = FILES.lock().unwrap_or_else(|e| e.into_inner());
-            let (lowest, map) = t.get_or_insert_with(|| (3, HashMap::new()));
-            // The lowest free descriptor, as the C runtime (and so Node and Bun) hands them out.
-            let mut fd = *lowest;
-            while map.contains_key(&fd) {
-                fd += 1;
-            }
-            *lowest = fd + 1;
-            map.insert(fd, Arc::new(f));
-            fd
-        }
-        pub fn get(fd: i32) -> Option<Arc<File>> {
-            FILES.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|(_, m)| m.get(&fd).cloned())
-        }
-        pub fn remove(fd: i32) -> Option<Arc<File>> {
-            let mut t = FILES.lock().unwrap_or_else(|e| e.into_inner());
-            let (lowest, map) = t.as_mut()?;
-            let f = map.remove(&fd)?;
-            *lowest = (*lowest).min(fd);
-            Some(f)
-        }
-    }
-
-    #[cfg(windows)]
-    fn ebadf() -> io::Error {
-        // ERROR_INVALID_HANDLE: reported as EBADF under the caller's syscall.
-        io::Error::from_raw_os_error(6)
-    }
-
-    #[cfg(windows)]
-    pub fn adopt_file(f: File) -> i32 {
-        table::insert(f)
-    }
-
-    #[cfg(windows)]
-    pub fn close(fd: i32) -> io::Result<()> {
-        table::remove(fd).map(|_| ()).ok_or_else(ebadf)
-    }
-
-    #[cfg(windows)]
-    pub fn with<R>(fd: i32, f: impl FnOnce(&File) -> io::Result<R>) -> io::Result<R> {
-        match fd {
-            0..=2 => Err(ebadf()),
-            _ => {
-                let file = table::get(fd).ok_or_else(ebadf)?;
-                f(&file)
-            }
-        }
-    }
-
-    #[cfg(windows)]
-    pub fn dup(fd: i32) -> io::Result<std::os::windows::io::OwnedHandle> {
-        use std::os::windows::io::AsHandle;
-        with(fd, |f| f.as_handle().try_clone_to_owned())
+    /// Every byte of `data`, at `position` (or the cursor when negative): retries interrupted and partial writes,
+    /// and fails on the first error or on a write that makes no progress.
+    #[cfg(unix)]
+    pub fn write_all_at(f: &File, data: &[u8], position: i64) -> io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::FileExt;
+        if position < 0 { (&*f).write_all(data) } else { f.write_all_at(data, position as u64) }
     }
 
     #[cfg(windows)]
@@ -819,5 +938,23 @@ pub mod fd {
         let r = f.seek_write(data, position as u64);
         (&*f).seek(SeekFrom::Start(cursor))?;
         r
+    }
+
+    #[cfg(windows)]
+    pub fn write_all_at(f: &File, mut data: &[u8], mut position: i64) -> io::Result<()> {
+        while !data.is_empty() {
+            match write_at(f, data, position) {
+                Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero)),
+                Ok(n) => {
+                    data = &data[n..];
+                    if position >= 0 {
+                        position += n as i64;
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
 }
