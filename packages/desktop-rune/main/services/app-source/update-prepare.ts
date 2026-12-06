@@ -283,6 +283,12 @@ function cpuHasAvx2(): boolean | null {
   return null;
 }
 
+const fileSha256 = async (file: string): Promise<string> => {
+  const hasher = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(file).stream()) hasher.update(chunk);
+  return hasher.digest("hex");
+};
+
 const BUN_ORIGINS = ["https://dl.stella.sh/", "https://releases.stella.sh/", "https://github.com/oven-sh/bun/releases/download/"];
 
 export async function nextVersionBun(
@@ -297,7 +303,7 @@ export async function nextVersionBun(
     log("app-source.bun-stage-skip", { ...(version ? { version } : {}), reason });
     return null;
   };
-  let pin: { version?: string; assets?: Record<string, { url?: string; sha256?: string; member?: string }> } | undefined;
+  let pin: { version?: string; assets?: Record<string, { url?: string; sha256?: string; member?: string; memberSha256?: string }> } | undefined;
   try {
     pin = (JSON.parse(await git(cwd, ["show", `${commit}:packages/desktop/launcher.json`], { signal: parentSignal })) as { bun?: typeof pin }).bun;
   } catch {
@@ -311,10 +317,13 @@ export async function nextVersionBun(
   const exe = process.platform === "win32" ? "bun.exe" : "bun";
   const dir = path.join(root, "runtimes", `bun-${version}`);
   const bin = path.join(dir, exe);
-  if (existsSync(bin)) return bin;
-  if (!ref?.startsWith("refs/remotes/stella-upstream/")) return skip(ref ? "not an upstream version" : "not fetched while applying", version);
   const key = bunAssetKey();
   const asset = key ? pin?.assets?.[key] : undefined;
+  const memberSha256 = /^[0-9a-f]{64}$/i.test(asset?.memberSha256 ?? "") ? asset!.memberSha256!.toLowerCase() : null;
+  if (existsSync(bin)) {
+    return memberSha256 && (await fileSha256(bin)) === memberSha256 ? bin : skip("the cached bun isn't the pinned build", version);
+  }
+  if (!ref?.startsWith("refs/remotes/stella-upstream/")) return skip(ref ? "not an upstream version" : "not fetched while applying", version);
   if (!asset?.url || !/^[0-9a-f]{64}$/i.test(asset.sha256 ?? "") || !BUN_ORIGINS.some((origin) => asset.url!.startsWith(origin))) {
     return skip(`no trusted bun archive for ${key ?? "this computer"}`, version);
   }
@@ -337,12 +346,15 @@ export async function nextVersionBun(
     const extracted = path.join(staging, member);
     const st = await fs.lstat(extracted).catch(() => null);
     if (!st?.isFile() || st.isSymbolicLink()) return skip(`the archive has no ${member}`, version);
+    if (memberSha256 && (await fileSha256(extracted)) !== memberSha256) return skip(`the archive's ${member} isn't the pinned build`, version);
     if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
     const probe = Bun.spawn([extracted, "--version"], { stdout: "pipe", stderr: "ignore", windowsHide: true });
     const said = (await new Response(probe.stdout).text()).trim();
     if ((await probe.exited) !== 0 || said !== version) return skip(`the archive's bun says ${said || "nothing"}`, version);
     await fs.mkdir(dir, { recursive: true });
-    if (existsSync(bin)) return bin;
+    if (existsSync(bin)) {
+      return memberSha256 && (await fileSha256(bin)) === memberSha256 ? bin : skip("the cached bun isn't the pinned build", version);
+    }
     await fs.rename(extracted, bin);
     log("app-source.bun-staged", { version, key, ms: Date.now() - started });
     return bin;

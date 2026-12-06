@@ -15,27 +15,42 @@ import { hybridPublicKey, hybridSign, hybridSignatureSizes, hybridVerify } from 
  *
  * Statements (compact UTF-8 JSON, keys in this order):
  *   {"v":1,"kind":"stella-app-source","namespace","branch","commit","tree","source","release","issuedAt"}
- *   {"v":1,"kind":"stella-app-bundle","namespace","branch","commit","tree","platforms":{"<p>":{"sha256"}},
- *    "history":{"sha256"}|null,"issuedAt"}
+ *   {"v":1,"kind":"stella-app-bundle","namespace","branch","commit","tree","source":{"issuedAt"},
+ *    "platforms":{"<p>":{"sha256"[,"engine":{"version","sha256","member"|null}]}},"history":{"sha256"}|null,"issuedAt"}
+ *   {"v":1,"kind":"stella-app-bundle-receipt","namespace","branch","commit","tree","platform","sha256","bytes",
+ *    "engine":{"version","sha256","member"|null}|null,"issuedAt"}   (label "stella-app-bundle-receipt-v1")
+ * A bundle's source.issuedAt is the issuedAt of its commit's app-source statement: one generation per
+ * namespace and branch across both forms.
  *
- * App-source envelopes are the note text on refs/notes/stella-release. Per-install ratchet:
- * <git common dir>/app-release-hybrid ("ed25519+mldsa65 <keyId>\n"; present or unreadable =
- * engaged). Rollback guard: <git common dir>/app-release-last, lines "<kind> <branch> <issuedAt>".
+ * The note on refs/notes/stella-release is one envelope or a JSON array of envelopes, one per branch;
+ * a verifier uses the one whose statement names its branch (none = unsigned there, two or a malformed
+ * element = invalid). The namespace an install verifies against is the path segment before the final
+ * "<repo>.git" of its upstream remote.
+ *
+ * Per-install state, shared with the launchers: <launcher root, else git common dir>/app-release-state,
+ * "stella-app-release-state 1\n" then "<namespace> <branch> <keyId> <floor issuedAt>\n" lines, written
+ * under the directory lock app-release-state.lock (mkdir; stale after 60 s). Any line, an unreadable
+ * file or a malformed one = engaged; floors are per namespace and branch.
  */
 
 export const APP_RELEASE_ALG = "ed25519+mldsa65" as const;
 export const APP_RELEASE_NOTES_REF = "refs/notes/stella-release";
-export const APP_RELEASE_RATCHET_FILE = "app-release-hybrid";
-export const APP_RELEASE_LAST_FILE = "app-release-last";
+export const APP_RELEASE_STATE_FILE = "app-release-state";
+export const APP_RELEASE_STATE_HEADER = "stella-app-release-state 1";
 
-export type AppReleaseKind = "stella-app-source" | "stella-app-bundle";
+export type AppReleaseKind = "stella-app-source" | "stella-app-bundle" | "stella-app-bundle-receipt";
 
 export const APP_RELEASE_LABELS: Readonly<Record<AppReleaseKind, string>> = {
   "stella-app-source": "stella-app-source-release-v1",
   "stella-app-bundle": "stella-app-bundle-manifest-v1",
+  "stella-app-bundle-receipt": "stella-app-bundle-receipt-v1",
 };
 
-export type AppReleasePublicKey = Readonly<{ keyId: string; publicKey: string }>;
+/** A pinned key; one with a namespace is trusted only for that namespace. */
+export type AppReleasePublicKey = Readonly<{ keyId: string; publicKey: string; namespace?: string }>;
+
+export const appReleaseKeysFor = (keys: readonly AppReleasePublicKey[], namespace: string): AppReleasePublicKey[] =>
+  keys.filter((key) => key.namespace === undefined || key.namespace === namespace);
 
 export type AppReleaseSigningKey = Readonly<{ keyId: string; secretKey: Uint8Array }>;
 
@@ -58,6 +73,8 @@ export type AppSourceReleaseStatement = {
   issuedAt: number;
 };
 
+export type AppReleaseEngine = { version: string; sha256: string; member: string | null };
+
 export type AppBundleReleaseStatement = {
   v: 1;
   kind: "stella-app-bundle";
@@ -65,12 +82,27 @@ export type AppBundleReleaseStatement = {
   branch: string;
   commit: string;
   tree: string;
-  platforms: Record<string, { sha256: string }>;
+  source: { issuedAt: number };
+  platforms: Record<string, { sha256: string; engine?: AppReleaseEngine }>;
   history: { sha256: string } | null;
   issuedAt: number;
 };
 
-export type AppReleaseStatement = AppSourceReleaseStatement | AppBundleReleaseStatement;
+export type AppBundleReceiptStatement = {
+  v: 1;
+  kind: "stella-app-bundle-receipt";
+  namespace: string;
+  branch: string;
+  commit: string;
+  tree: string;
+  platform: string;
+  sha256: string;
+  bytes: number;
+  engine: AppReleaseEngine | null;
+  issuedAt: number;
+};
+
+export type AppReleaseStatement = AppSourceReleaseStatement | AppBundleReleaseStatement | AppBundleReceiptStatement;
 
 type StatementOf<K extends AppReleaseKind> = Extract<AppReleaseStatement, { kind: K }>;
 
@@ -81,6 +113,9 @@ const BRANCH = /^[a-z][a-z0-9-]*$/;
 const PLATFORM = /^[a-z0-9]+-[a-z0-9]+$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const NAMESPACE = /^[A-Za-z0-9._-]{1,64}$/;
+const ENGINE_VERSION = /^[A-Za-z0-9._+-]{1,128}$/;
+const MEMBER = /^(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._+-]+(?:\/[A-Za-z0-9._+-]+){0,7}$/;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -121,7 +156,7 @@ const requireField = (ok: boolean, what: string) => {
 };
 
 export const appSourceReleaseStatement = (fields: Omit<AppSourceReleaseStatement, "v" | "kind">): string => {
-  requireField(typeof fields.namespace === "string" && fields.namespace.length > 0, "a namespace");
+  requireField(typeof fields.namespace === "string" && NAMESPACE.test(fields.namespace), "a namespace");
   requireField(BRANCH.test(fields.branch), "a branch");
   requireField(SHA1.test(fields.commit) && SHA1.test(fields.tree), "a commit and tree sha");
   requireField(fields.source === null || SHA1.test(fields.source), "a source sha or null");
@@ -141,14 +176,29 @@ export const appSourceReleaseStatement = (fields: Omit<AppSourceReleaseStatement
   return JSON.stringify(statement);
 };
 
+const engineOf = (engine: unknown, what: string): AppReleaseEngine => {
+  const value = engine as Partial<AppReleaseEngine> | null;
+  requireField(
+    Boolean(value) &&
+      typeof value!.version === "string" &&
+      ENGINE_VERSION.test(value!.version) &&
+      typeof value!.sha256 === "string" &&
+      SHA256.test(value!.sha256) &&
+      (value!.member === null || value!.member === undefined || (typeof value!.member === "string" && MEMBER.test(value!.member))),
+    `a well-formed engine for ${what}`,
+  );
+  return { version: value!.version!, sha256: value!.sha256!, member: value!.member ?? null };
+};
+
 export const appBundleReleaseStatement = (fields: Omit<AppBundleReleaseStatement, "v" | "kind">): string => {
-  requireField(typeof fields.namespace === "string" && fields.namespace.length > 0, "a namespace");
+  requireField(typeof fields.namespace === "string" && NAMESPACE.test(fields.namespace), "a namespace");
   requireField(BRANCH.test(fields.branch), "a branch");
   requireField(SHA1.test(fields.commit) && SHA1.test(fields.tree), "a commit and tree sha");
-  const platforms: Record<string, { sha256: string }> = {};
+  requireField(Boolean(fields.source) && isTimestamp(fields.source.issuedAt), "its source statement's issuedAt");
+  const platforms: AppBundleReleaseStatement["platforms"] = {};
   for (const [platform, entry] of Object.entries(fields.platforms)) {
     requireField(PLATFORM.test(platform) && SHA256.test(entry.sha256), `a sha256 for ${platform}`);
-    platforms[platform] = { sha256: entry.sha256 };
+    platforms[platform] = entry.engine ? { sha256: entry.sha256, engine: engineOf(entry.engine, platform) } : { sha256: entry.sha256 };
   }
   requireField(Object.keys(platforms).length > 0, "at least one platform");
   requireField(fields.history === null || SHA256.test(fields.history.sha256), "a history sha256 or null");
@@ -160,6 +210,7 @@ export const appBundleReleaseStatement = (fields: Omit<AppBundleReleaseStatement
     branch: fields.branch,
     commit: fields.commit,
     tree: fields.tree,
+    source: { issuedAt: fields.source.issuedAt },
     platforms,
     history: fields.history === null ? null : { sha256: fields.history.sha256 },
     issuedAt: fields.issuedAt,
@@ -167,6 +218,28 @@ export const appBundleReleaseStatement = (fields: Omit<AppBundleReleaseStatement
   return JSON.stringify(statement);
 };
 
+export const appBundleReceiptStatement = (fields: Omit<AppBundleReceiptStatement, "v" | "kind">): string => {
+  requireField(typeof fields.namespace === "string" && NAMESPACE.test(fields.namespace), "a namespace");
+  requireField(BRANCH.test(fields.branch), "a branch");
+  requireField(SHA1.test(fields.commit) && SHA1.test(fields.tree), "a commit and tree sha");
+  requireField(PLATFORM.test(fields.platform), "a platform");
+  requireField(SHA256.test(fields.sha256) && Number.isSafeInteger(fields.bytes) && fields.bytes > 0, "the archive's sha256 and size");
+  requireField(isTimestamp(fields.issuedAt), "issuedAt");
+  const statement: AppBundleReceiptStatement = {
+    v: 1,
+    kind: "stella-app-bundle-receipt",
+    namespace: fields.namespace,
+    branch: fields.branch,
+    commit: fields.commit,
+    tree: fields.tree,
+    platform: fields.platform,
+    sha256: fields.sha256,
+    bytes: fields.bytes,
+    engine: fields.engine ? engineOf(fields.engine, fields.platform) : null,
+    issuedAt: fields.issuedAt,
+  };
+  return JSON.stringify(statement);
+};
 export const parseAppReleaseSigningKey = (text: string): AppReleaseSigningKey => {
   const trimmed = text.trim();
   const at = trimmed.indexOf(":");
@@ -216,13 +289,32 @@ const isSourceStatement = (value: Record<string, unknown>): boolean =>
   (value.source === null || (typeof value.source === "string" && SHA1.test(value.source))) &&
   (value.release === null || (typeof value.release === "number" && Number.isSafeInteger(value.release)));
 
+const isEngine = (value: unknown): boolean => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const engine = value as Record<string, unknown>;
+  return (
+    Object.keys(engine).every((key) => key === "version" || key === "sha256" || key === "member") &&
+    typeof engine.version === "string" &&
+    ENGINE_VERSION.test(engine.version) &&
+    typeof engine.sha256 === "string" &&
+    SHA256.test(engine.sha256) &&
+    (engine.member === null || (typeof engine.member === "string" && MEMBER.test(engine.member)))
+  );
+};
+
 const isBundleStatement = (value: Record<string, unknown>): boolean => {
+  const source = value.source as Record<string, unknown> | null;
+  if (!source || typeof source !== "object" || Array.isArray(source) || !isTimestamp(source.issuedAt)) return false;
   const platforms = value.platforms;
   if (!platforms || typeof platforms !== "object" || Array.isArray(platforms)) return false;
-  for (const entry of Object.values(platforms as Record<string, unknown>)) {
-    if (!entry || typeof entry !== "object" || typeof (entry as { sha256?: unknown }).sha256 !== "string") return false;
-    if (!SHA256.test((entry as { sha256: string }).sha256)) return false;
+  for (const [platform, entry] of Object.entries(platforms as Record<string, unknown>)) {
+    if (!PLATFORM.test(platform) || !entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const fields = entry as Record<string, unknown>;
+    if (typeof fields.sha256 !== "string" || !SHA256.test(fields.sha256)) return false;
+    if ("engine" in fields && !isEngine(fields.engine)) return false;
+    if (Object.keys(fields).some((key) => key !== "sha256" && key !== "engine")) return false;
   }
+  if (Object.keys(platforms).length === 0) return false;
   const history = value.history;
   if (history === null) return true;
   return Boolean(
@@ -231,6 +323,15 @@ const isBundleStatement = (value: Record<string, unknown>): boolean => {
   );
 };
 
+const isReceiptStatement = (value: Record<string, unknown>): boolean =>
+  typeof value.platform === "string" &&
+  PLATFORM.test(value.platform) &&
+  typeof value.sha256 === "string" &&
+  SHA256.test(value.sha256) &&
+  typeof value.bytes === "number" &&
+  Number.isSafeInteger(value.bytes) &&
+  value.bytes > 0 &&
+  (value.engine === null || isEngine(value.engine));
 export const openAppRelease = <K extends AppReleaseKind>(
   kind: K,
   envelope: unknown,
@@ -268,15 +369,81 @@ export const openAppRelease = <K extends AppReleaseKind>(
     typeof value.tree === "string" &&
     SHA1.test(value.tree) &&
     isTimestamp(value.issuedAt);
-  const shaped = common && (kind === "stella-app-source" ? isSourceStatement(value) : isBundleStatement(value));
+  const shaped =
+    common &&
+    NAMESPACE.test(value.namespace as string) &&
+    BRANCH.test(value.branch as string) &&
+    (kind === "stella-app-source"
+      ? isSourceStatement(value)
+      : kind === "stella-app-bundle"
+        ? isBundleStatement(value)
+        : isReceiptStatement(value));
   if (!shaped) return { ok: false, reason: "bad-statement" };
   return { ok: true, keyId, statement: value as StatementOf<K> };
 };
 
-export const parseAppReleaseNote = (text: string): unknown => {
+const peekStatement = (envelope: unknown): Record<string, unknown> | null => {
+  if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) return null;
+  const { alg, keyId, statement, signature } = envelope as Record<string, unknown>;
+  if (alg !== APP_RELEASE_ALG || typeof keyId !== "string" || typeof statement !== "string" || typeof signature !== "string") return null;
+  const bytes = fromBase64Url(statement);
+  if (!bytes) return null;
   try {
-    return JSON.parse(text.trim());
+    const parsed = JSON.parse(decoder.decode(bytes)) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+};
+
+const MAX_NOTE_ENVELOPES = 16;
+
+const noteEnvelopes = (text: string): unknown[] | string => {
+  if (!text.trim()) return "empty note";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return "note is not JSON";
+  }
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  if (list.length === 0 || list.length > MAX_NOTE_ENVELOPES) return "note holds no envelope or too many";
+  return list;
+};
+
+export type AppSourceNoteChoice =
+  | { state: "none" }
+  | { state: "one"; envelope: unknown }
+  | { state: "invalid"; reason: string };
+
+/** The envelope of a refs/notes/stella-release note that signs <branch>. */
+export const appSourceNoteFor = (text: string, branch: string): AppSourceNoteChoice => {
+  const list = noteEnvelopes(text);
+  if (typeof list === "string") return { state: "invalid", reason: list };
+  const matches: unknown[] = [];
+  for (const envelope of list) {
+    const statement = peekStatement(envelope);
+    if (!statement || typeof statement.branch !== "string") return { state: "invalid", reason: "malformed envelope" };
+    if (statement.branch === branch) matches.push(envelope);
+  }
+  if (matches.length > 1) return { state: "invalid", reason: `two envelopes for ${branch}` };
+  return matches.length === 1 ? { state: "one", envelope: matches[0] } : { state: "none" };
+};
+
+/** The note text with <branch>'s envelope replaced by <envelope>; other branches' well-formed envelopes stay. */
+export const withAppSourceEnvelope = (existing: string | null, envelope: AppReleaseEnvelope, branch: string): string => {
+  const list = existing === null ? [] : noteEnvelopes(existing);
+  const kept = (typeof list === "string" ? [] : list).filter((other) => {
+    const statement = peekStatement(other);
+    return statement !== null && typeof statement.branch === "string" && statement.branch !== branch;
+  });
+  const all = [...kept, envelope];
+  return JSON.stringify(all.length === 1 ? all[0] : all);
+};
+
+/** The namespace of an app-source upstream remote: the path segment before its final "<repo>.git". */
+export const appSourceNamespaceOf = (remote: string): string | null => {
+  const bare = remote.trim().replace(/[?#].*$/, "").replace(/[\\/]+$/, "");
+  const match = /([^/\\]+)[/\\][^/\\]+\.git$/.exec(bare);
+  return match && NAMESPACE.test(match[1]!) ? match[1]! : null;
 };

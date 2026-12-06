@@ -63,10 +63,16 @@ import {
 import { removeWorktree } from "@stella/node-shared/app-source/dir-links.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
+import { appSourceNamespaceOf } from "@stella/contracts/app-release";
+import { isInstalledProduct } from "../../app-identity.js";
 import {
-  judgeAppSourceRelease,
   pinnedReleaseKeys,
-  releasesBrought,
+  raiseReleaseFloor,
+  readReleaseState,
+  releaseEngaged,
+  ReleaseFloorError,
+  ReleaseJudge,
+  releaseStateFile,
   RELEASE_NOTES_FETCH,
   type ReleaseRefusal,
   type ReleaseVerdict,
@@ -333,6 +339,11 @@ const FORK_CHANGE_SCAN = 500;
 const BOOTSTRAP_PATH = "/api/app-source/bootstrap";
 const RESULT_REF = "refs/stella/update-result";
 const INCOMING_REF = "refs/stella/incoming";
+const REFUSED_RELEASE_PREFIX = "refs/stella/release-refused/";
+
+type ReleaseGate =
+  | { ok: true; raise: { keyId: string; issuedAt: number; version: string } | null }
+  | { ok: false; why: ReleaseRefusal; detail: string; version: string };
 const RETURNED_FROM_REF = "refs/stella/returned-from";
 const CLAIM_RETRY_MS = 5 * 60_000;
 const PLAN_TTL_MS = 10 * 60_000;
@@ -562,8 +573,12 @@ export class AppSourceService {
   private syncedFor: string | null = null;
   private readonly upstreamBranch: UpstreamBranch = upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   private followedBranch: UpstreamBranch = this.upstreamBranch;
-  private readonly releaseKeys = pinnedReleaseKeys();
-  private readonly releaseVerdicts = new Map<string, boolean>();
+  private readonly releaseKeys = pinnedReleaseKeys(
+    !isInstalledProduct() || process.env.STELLA_LAUNCHER_PUBLISHED?.trim() === "0",
+  );
+  private readonly releaseJudge = new ReleaseJudge(this.releaseKeys.keys);
+  private upstreamRemoteUrl: string | null = null;
+  private readonly releaseLogged = new Set<string>();
   private releaseRefused: { version: string; why: ReleaseRefusal } | null = null;
   private readonly releases: ReleaseChannel;
   private forkWatch: { baseUrl: string; stop: () => void } | null = null;
@@ -1433,7 +1448,7 @@ export class AppSourceService {
     if (exists.code !== 0) {
       throw new PlainFailure("not-ready", "That change isn't here yet.");
     }
-    await this.assertReleasesVerified(cwd, head, tip);
+    await this.assertReleaseGate(cwd, head, tip, "take");
     const prepared = await this.preparer.recordFor(head, tip);
     const plan = prepared?.plan ?? (await classifyUpdate(cwd, head, tip));
     this.mark("plan");
@@ -2870,7 +2885,7 @@ export class AppSourceService {
   ) {
     this.refuseInCheckout();
     this.assertLive(`move the checkout to ${to.slice(0, 12)}`);
-    await this.assertReleasesVerified(cwd, from, to);
+    await this.recordRelease(cwd, to, await this.assertReleaseGate(cwd, from, to, "apply"));
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
     await this.options.beforeMove?.(cwd, to);
     await this.beginApply(cwd, {
@@ -3389,9 +3404,7 @@ export class AppSourceService {
       ),
       this.readRecentCached(cwd, head, upstreamTip),
       (async () =>
-        this.upstreamTracked && (await this.upstreamReleaseOk(cwd, upstreamTip, false))
-          ? await this.offerFrom(cwd, head, UPSTREAM_REF, null, knownRefs)
-          : null)(),
+        this.upstreamTracked ? await this.offerFrom(cwd, head, UPSTREAM_REF, null, knownRefs) : null)(),
     ]);
     const drafts = draftCandidates.filter((draft): draft is FoundDraft => draft !== null);
     await this.pruneRejections(cwd, tips);
@@ -3421,6 +3434,19 @@ export class AppSourceService {
       keys: string[],
     ) => {
       if (keys.some((key) => skippedNow.has(key))) return true;
+      const gate = await this.releaseGate(cwd, head, job.tip, "prepare");
+      if (!gate.ok) {
+        const logged = `prepare-refused:${job.tip}:${gate.version}:${gate.why}`;
+        if (this.releaseLogged.has(logged)) return true;
+        if (this.releaseLogged.size >= 64) this.releaseLogged.clear();
+        this.releaseLogged.add(logged);
+        this.options.log("app-source.release-signature-prepare-refused", {
+          tip: job.tip.slice(0, 12),
+          version: gate.version.slice(0, 12),
+          why: gate.why,
+        });
+        return true;
+      }
       jobs.push({ ...job, head, identityEnv });
       return await this.preparer.isReady(head, job.tip, job.resolve);
     };
@@ -3446,7 +3472,8 @@ export class AppSourceService {
     this.versionReady = null;
     this.versionConflicts = null;
     this.autoVersion = null;
-    const version = upstreamOffer?.real ? upstreamOffer.tip : null;
+    const version =
+      upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
     let preparing: AppSourcePreparing | null = null;
     let offeredPhase: AppSourceService["offeredPhase"] = "other";
     if (version) {
@@ -5865,69 +5892,116 @@ export class AppSourceService {
     if (push) await this.pushIfAhead(cwd, fork);
   }
 
-  private async judgeRelease(cwd: string, commit: string, asTip: boolean): Promise<ReleaseVerdict> {
+  private async releaseNamespace(cwd: string): Promise<string | null> {
+    const configured = (await gitRaw(cwd, ["config", "--get", "remote.stella-upstream.url"])).stdout.trim();
+    return appSourceNamespaceOf(configured || this.upstreamRemoteUrl || "");
+  }
+
+  private async judgeRelease(cwd: string, commit: string, context: string): Promise<ReleaseVerdict> {
     const branch = this.followedBranch;
-    const verdict = await judgeAppSourceRelease({
+    const namespace = await this.releaseNamespace(cwd);
+    const verdict = await this.releaseJudge.judge({
       cwd,
-      commonDir: await this.commonDir(cwd),
+      stateFile: releaseStateFile(await this.commonDir(cwd)),
+      namespace,
       commit,
       branch,
-      keys: this.releaseKeys.keys,
-      asTip,
     });
-    const facts = { version: commit.slice(0, 12), branch, tip: asTip };
+    const facts = { version: commit.slice(0, 12), branch, namespace, context };
+    if (context === "offer" || context === "prepare") {
+      const key = verdict.ok ? "" : `${context}:${commit}:${verdict.why}`;
+      if (!key || this.releaseLogged.has(key)) return verdict;
+      if (this.releaseLogged.size >= 64) this.releaseLogged.clear();
+      this.releaseLogged.add(key);
+    }
     if (!verdict.ok) {
       this.options.log("app-source.release-signature-refused", { ...facts, why: verdict.why, detail: verdict.detail });
     } else if (verdict.signed) {
-      this.options.log("app-source.release-signature-verified", {
-        ...facts,
-        keyId: verdict.keyId,
-        issuedAt: verdict.issuedAt,
-        ...(verdict.engaged ? { ratchet: "engaged" } : {}),
-      });
+      this.options.log("app-source.release-signature-verified", { ...facts, keyId: verdict.keyId, issuedAt: verdict.issuedAt });
     } else if (verdict.why === "before-ratchet") {
       this.options.log("app-source.release-signature-absent", facts);
     }
     return verdict;
   }
 
-  private async upstreamReleaseOk(cwd: string, tip: string, fetched: boolean): Promise<boolean> {
-    if (this.releaseKeys.keys.length === 0 || !tip) return true;
-    const key = `${this.followedBranch}:${tip}`;
-    const known = this.releaseVerdicts.get(key);
-    if (known === true || (known === false && !fetched)) {
-      if (known && fetched) this.releaseRefused = null;
-      return known;
-    }
-    const verdict = await this.judgeRelease(cwd, tip, true);
-    if (this.releaseVerdicts.size >= 16) this.releaseVerdicts.clear();
-    this.releaseVerdicts.set(key, verdict.ok);
-    if (!verdict.ok) {
-      this.releaseRefused = { version: tip, why: verdict.why };
-    } else if (fetched || this.releaseRefused?.version === tip) {
-      this.releaseRefused = null;
-    }
-    return verdict.ok;
+  private async refusedReleaseTips(cwd: string): Promise<string[]> {
+    const listed = await gitRaw(cwd, ["for-each-ref", "--format=%(objectname)", REFUSED_RELEASE_PREFIX]);
+    return listed.code === 0 ? listed.stdout.split("\n").filter(Boolean) : [];
   }
 
-  private async assertReleasesVerified(cwd: string, from: string, to: string) {
-    if (this.releaseKeys.keys.length === 0) return;
-    const upstreamTip = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`])).stdout.trim();
-    const verifiedTip = upstreamTip && (await this.upstreamReleaseOk(cwd, upstreamTip, false)) ? upstreamTip : null;
-    for (const commit of await releasesBrought(cwd, from, to, verifiedTip)) {
-      const verdict = await this.judgeRelease(cwd, commit, false);
-      if (verdict.ok) continue;
-      this.options.log("app-source.release-signature-take-refused", {
-        to: to.slice(0, 12),
-        version: commit.slice(0, 12),
-        why: verdict.why,
+  private async mergeBaseOf(cwd: string, a: string, b: string): Promise<string | null> {
+    const found = await gitRaw(cwd, ["merge-base", a, b]);
+    return found.code === 0 ? found.stdout.trim() || null : null;
+  }
+
+  private async isAncestorOf(cwd: string, ancestor: string, of: string): Promise<boolean> {
+    return (await gitRaw(cwd, ["merge-base", "--is-ancestor", ancestor, of])).code === 0;
+  }
+
+  /**
+   * Whether moving from <from> to <to> takes upstream code this install hasn't verified. The upstream
+   * part of <to> is its exact base on the followed upstream branch (the newest upstream version it
+   * contains); it needs a verdict when it differs from <from>'s. Commits that aren't upstream history
+   * (personal changes, drafts, other computers' results) are not publisher-signed. Content of an
+   * upstream tip this install refused is refused wherever it arrives.
+   */
+  private async releaseGate(cwd: string, from: string, to: string, context: string): Promise<ReleaseGate> {
+    if (this.releaseKeys.keys.length === 0) {
+      const state = await readReleaseState(releaseStateFile(await this.commonDir(cwd)));
+      if (!releaseEngaged(state)) return { ok: true, raise: null };
+    }
+    for (const refused of await this.refusedReleaseTips(cwd)) {
+      const shared = await this.mergeBaseOf(cwd, to, refused);
+      if (!shared || (await this.isAncestorOf(cwd, shared, from)) || (await this.isAncestorOf(cwd, shared, UPSTREAM_REF))) continue;
+      return { ok: false, why: "unsigned", detail: `it carries the refused upstream version ${refused.slice(0, 12)}`, version: refused };
+    }
+    const base = await this.mergeBaseOf(cwd, to, UPSTREAM_REF);
+    if (!base || base === (await this.mergeBaseOf(cwd, from, UPSTREAM_REF))) return { ok: true, raise: null };
+    const verdict = await this.judgeRelease(cwd, base, context);
+    if (!verdict.ok) return { ok: false, why: verdict.why, detail: verdict.detail, version: base };
+    return { ok: true, raise: verdict.signed ? { keyId: verdict.keyId, issuedAt: verdict.issuedAt, version: base } : null };
+  }
+
+  private refuseRelease(to: string, gate: Extract<ReleaseGate, { ok: false }>, context: string): never {
+    this.options.log("app-source.release-signature-take-refused", {
+      to: to.slice(0, 12),
+      version: gate.version.slice(0, 12),
+      why: gate.why,
+      detail: gate.detail,
+      context,
+    });
+    this.releaseRefused = { version: gate.version, why: gate.why };
+    throw new PlainFailure("unsigned", "This version of Stella doesn't carry a valid signature from Stella, so it wasn't installed.");
+  }
+
+  private async assertReleaseGate(cwd: string, from: string, to: string, context: string) {
+    const gate = await this.releaseGate(cwd, from, to, context);
+    if (!gate.ok) this.refuseRelease(to, gate, context);
+    return gate;
+  }
+
+  private async recordRelease(cwd: string, to: string, gate: Extract<ReleaseGate, { ok: true }>) {
+    if (!gate.raise) return;
+    const namespace = await this.releaseNamespace(cwd);
+    const { keyId, issuedAt, version } = gate.raise;
+    try {
+      const { engagedNow } = await raiseReleaseFloor(releaseStateFile(await this.commonDir(cwd)), namespace!, this.followedBranch, keyId, issuedAt);
+      this.options.log("app-source.release-signature-recorded", {
+        version: version.slice(0, 12),
+        namespace,
+        branch: this.followedBranch,
+        keyId,
+        issuedAt,
+        ...(engagedNow ? { ratchet: "engaged" } : {}),
       });
-      throw new PlainFailure("unsigned", "This version of Stella doesn't carry a valid signature from Stella, so it wasn't installed.");
+    } catch (error) {
+      const why: ReleaseRefusal = error instanceof ReleaseFloorError ? "rollback" : "unwritable";
+      this.refuseRelease(to, { ok: false, why, detail: errorMessage(error), version }, "apply");
     }
   }
 
   private async fetchUpstream(cwd: string, upstream: AppSourceRemote) {
-    const fetchBranch = (branch: UpstreamBranch) =>
+    this.upstreamRemoteUrl = upstream.remote;    const fetchBranch = (branch: UpstreamBranch) =>
       git(
         cwd,
         [
@@ -5955,12 +6029,16 @@ export class AppSourceService {
       this.options.log("app-source.upstream-branch", { wanted: this.upstreamBranch, following: branch });
       this.followedBranch = branch;
     }
-    if (this.releaseKeys.keys.length > 0) {
-      const incoming = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${INCOMING_REF}^{commit}`])).stdout.trim();
-      if (incoming && !(await this.upstreamReleaseOk(cwd, incoming, true))) {
+    const incoming = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${INCOMING_REF}^{commit}`])).stdout.trim();
+    if (incoming) {
+      const verdict = await this.judgeRelease(cwd, incoming, "fetch");
+      if (!verdict.ok) {
+        await gitRaw(cwd, ["update-ref", `${REFUSED_RELEASE_PREFIX}${incoming}`, incoming]).catch(() => undefined);
         await gitRaw(cwd, ["update-ref", "-d", INCOMING_REF]).catch(() => undefined);
+        this.releaseRefused = { version: incoming, why: verdict.why };
         return;
       }
+      this.releaseRefused = null;
     }
     if (!(await this.adoptFetched(cwd, UPSTREAM_REF))) {
       this.upstreamTracked = false;
@@ -5968,6 +6046,11 @@ export class AppSourceService {
       return;
     }
     this.upstreamTracked = true;
+    for (const refused of await this.refusedReleaseTips(cwd)) {
+      if (await this.isAncestorOf(cwd, refused, UPSTREAM_REF)) {
+        await gitRaw(cwd, ["update-ref", "-d", `${REFUSED_RELEASE_PREFIX}${refused}`]).catch(() => undefined);
+      }
+    }
   }
 
   private async adoptFetched(cwd: string, ref: string) {

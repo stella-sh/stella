@@ -2,6 +2,9 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
   APP_RELEASE_ALG,
+  appBundleReceiptStatement,
+  appSourceNoteFor,
+  withAppSourceEnvelope,
   appBundleReleaseStatement,
   appReleasePublicKeyOf,
   appSourceReleaseStatement,
@@ -20,11 +23,14 @@ import { generateHybridSigningKey } from "../packages/contracts/pq-hybrid.ts";
 
 const usage = `usage:
   bun scripts/app-release.ts keygen --key-id <id> --out <secret file>
-  bun scripts/app-release.ts public [--key-file <file>] [--pinned]
-  bun scripts/app-release.ts sign stella-app-source|stella-app-bundle [--key-file <file>] [--pinned]  < fields.json
-  bun scripts/app-release.ts verify stella-app-source|stella-app-bundle [--key <keyId:base64>]... [--key-file <file>]  < envelope.json
+  bun scripts/app-release.ts public [--key-file <file>] [--namespace <ns>]
+  bun scripts/app-release.ts sign stella-app-source|stella-app-bundle|stella-app-bundle-receipt [--key-file <file>] [--namespace <ns>]  < fields.json
+  bun scripts/app-release.ts verify <kind> [--key <keyId:base64>]... [--key-file <file>]  < envelope.json
+  bun scripts/app-release.ts note-verify --branch <b> [--key <keyId:base64>]... [--key-file <file>]  < note text
+  bun scripts/app-release.ts note-with --branch <b>  < {"existing": <note text>|null, "envelope": <envelope>}
 The signing key is STELLA_APP_RELEASE_SIGNING_KEY (<keyId>:<base64 64-byte secret>) or --key-file.
---pinned refuses a key whose public half isn't in packages/contracts/app-release-keys.ts (when it lists any).`;
+--namespace checks the key against packages/contracts/app-release-keys.ts: a namespace with pinned keys
+signs only with one of them, any other namespace never with a pinned key.`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -33,7 +39,8 @@ const { values, positionals } = parseArgs({
     out: { type: "string" },
     "key-file": { type: "string" },
     key: { type: "string", multiple: true },
-    pinned: { type: "boolean" },
+    namespace: { type: "string" },
+    branch: { type: "string" },
   },
 });
 const [command, kindArg] = positionals;
@@ -55,15 +62,20 @@ const signingKey = (): AppReleaseSigningKey => {
 
 const pinnedCheck = (key: AppReleaseSigningKey) => {
   const own = appReleasePublicKeyOf(key);
-  if (!values.pinned || APP_RELEASE_PUBLIC_KEYS.length === 0) return own;
-  if (!APP_RELEASE_PUBLIC_KEYS.some((pinned) => pinned.keyId === own.keyId && pinned.publicKey === own.publicKey)) {
-    fail(`The signing key ${own.keyId} is not one of the keys desktops pin (packages/contracts/app-release-keys.ts); they would refuse this release.`);
+  const namespace = values.namespace;
+  if (!namespace) return own;
+  const same = (pinned: AppReleasePublicKey) => pinned.publicKey === own.publicKey;
+  const scoped = APP_RELEASE_PUBLIC_KEYS.filter((pinned) => pinned.namespace === namespace);
+  if (scoped.length > 0 && !scoped.some((pinned) => same(pinned) && pinned.keyId === own.keyId)) {
+    fail(`The signing key ${own.keyId} is not the key ${namespace} pins (packages/contracts/app-release-keys.ts); installs would refuse this release.`);
   }
+  const foreign = APP_RELEASE_PUBLIC_KEYS.find((pinned) => same(pinned) && pinned.namespace !== namespace);
+  if (foreign) fail(`The signing key ${own.keyId} is pinned for ${foreign.namespace ?? "every namespace"}; it never signs ${namespace}.`);
   return own;
 };
 
 const kind = (): AppReleaseKind => {
-  if (kindArg !== "stella-app-source" && kindArg !== "stella-app-bundle") fail(usage);
+  if (kindArg !== "stella-app-source" && kindArg !== "stella-app-bundle" && kindArg !== "stella-app-bundle-receipt") fail(usage);
   return kindArg as AppReleaseKind;
 };
 
@@ -95,13 +107,16 @@ if (command === "keygen") {
   const key = signingKey();
   const own = pinnedCheck(key);
   const fields = (await stdinJson()) as Record<string, unknown>;
+  if (values.namespace && fields.namespace !== values.namespace) fail(`The statement names ${String(fields.namespace)}, not ${values.namespace}.`);
   const withTime = { ...fields, issuedAt: typeof fields.issuedAt === "number" ? fields.issuedAt : Date.now() };
   let statement: string;
   try {
     statement =
       which === "stella-app-source"
         ? appSourceReleaseStatement(withTime as Parameters<typeof appSourceReleaseStatement>[0])
-        : appBundleReleaseStatement(withTime as Parameters<typeof appBundleReleaseStatement>[0]);
+        : which === "stella-app-bundle"
+          ? appBundleReleaseStatement(withTime as Parameters<typeof appBundleReleaseStatement>[0])
+          : appBundleReceiptStatement(withTime as Parameters<typeof appBundleReceiptStatement>[0]);
   } catch (error) {
     statement = fail(error instanceof Error ? error.message : String(error));
   }
@@ -109,15 +124,34 @@ if (command === "keygen") {
   const opened = openAppRelease(which, envelope, [own]);
   if (!opened.ok) fail(`The new release signature does not verify (${opened.reason}).`);
   console.log(JSON.stringify(envelope));
-} else if (command === "verify") {
-  const which = kind();
+} else if (command === "note-with") {
+  const branch = values.branch ?? fail(usage);
+  const input = (await stdinJson()) as { existing?: string | null; envelope?: unknown };
+  console.log(withAppSourceEnvelope(input.existing ?? null, input.envelope as Parameters<typeof withAppSourceEnvelope>[1], branch));
+} else if (command === "verify" || command === "note-verify") {
+  const which = command === "verify" ? kind() : "stella-app-source";
   const keys: AppReleasePublicKey[] = [];
   for (const text of values.key ?? []) keys.push(parseAppReleasePublicKey(text));
   if (values["key-file"] || (keys.length === 0 && process.env.STELLA_APP_RELEASE_SIGNING_KEY)) keys.push(appReleasePublicKeyOf(signingKey()));
   if (keys.length === 0) keys.push(...APP_RELEASE_PUBLIC_KEYS);
   if (process.env.STELLA_APP_RELEASE_PUBLIC_KEY) keys.push(parseAppReleasePublicKey(process.env.STELLA_APP_RELEASE_PUBLIC_KEY));
   if (keys.length === 0) fail("No key to verify against.");
-  const opened = openAppRelease(which, await stdinJson(), keys);
+  let input: unknown;
+  if (command === "note-verify") {
+    const chosen = appSourceNoteFor(await new Response(Bun.stdin.stream()).text(), values.branch ?? fail(usage));
+    if (chosen.state === "invalid") {
+      console.log(JSON.stringify({ ok: false, reason: "malformed", detail: chosen.reason }));
+      process.exit(2);
+    }
+    if (chosen.state === "none") {
+      console.log(JSON.stringify({ ok: false, reason: "none" }));
+      process.exit(3);
+    }
+    input = chosen.envelope;
+  } else {
+    input = await stdinJson();
+  }
+  const opened = openAppRelease(which, input, keys);
   if (!opened.ok) {
     console.log(JSON.stringify({ ok: false, reason: opened.reason }));
     process.exit(2);

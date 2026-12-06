@@ -41,15 +41,20 @@
 // (the release notice publish-app-source.mjs sends), within seconds of each other. The moving
 // manifest is served `no-cache`, so no edge copy of the previous one outlives the move.
 //
-// In production, assemble moves the manifest only to a commit whose source is approved for release
-// on that branch (its Stella-Source trailer; scripts/approve-release.mjs) and whose bundles carry the
-// approved stella-engine build.
+// In production, assemble moves the manifest only to a commit whose app-source release note
+// (publish-app-source.mjs signs it) names a source approved for release on that branch
+// (scripts/approve-release.mjs) and whose bundles carry the approved stella-engine build.
 //
-// Every manifest assemble writes carries the publisher's signature as "release" (packages/contracts/
-// app-release.ts: the commit, its tree and each archive's and the history's sha256), and --promote
-// makes sure the promoted commit carries its app-source release note before the branch moves. The key
-// is STELLA_APP_RELEASE_SIGNING_KEY or --release-key <file>; production refuses to assemble without it,
-// other namespaces assemble unsigned with a notice.
+// Signing (packages/contracts/app-release.ts; key STELLA_APP_RELEASE_SIGNING_KEY or --release-key
+// <file>): every entry gets a receipt (stella-app-bundle-receipt: its commit, tree, platform, archive
+// sha256, size and engine) when its bytes are uploaded, signed over the archive as hashed there; build
+// signs it too when it has a key. With a key, assemble accepts only entries whose receipt verifies,
+// downloads every archive and the reused history pack and checks their bytes, takes the commit's
+// source release note as the release's identity, and signs the manifest as "release" (the commit,
+// tree, the note's issuedAt, each archive's sha256 and engine, the history's sha256). Production
+// refuses to upload or assemble without the key; other namespaces work unsigned with a notice, and
+// may sign a missing source note themselves. --out writes locally and never moves anything: with
+// --promote it needs --source (a test remote) and a namespace other than production.
 //
 // R2 keys: app-bundles/<ns>/<commit>/… (archives and app-bundle-<sha256>.json immutable; entries,
 // history.json and app-bundle.json revalidated) and app-bundles/<ns>/app-bundle.json (moves).
@@ -65,7 +70,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ELECTRON_ENTRY, PRODUCTION_NAMESPACES, engineKeyOf, requireApproval } from "./lib/release-approval.mjs";
-import { ensureReleaseNote, releaseSigner } from "./lib/app-release.mjs";
+import { ensureReleaseNote, releaseSigner, verifiedReleaseNote } from "./lib/app-release.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [mode, ...args] = process.argv.slice(2);
@@ -224,8 +229,8 @@ const promoteBranch = (commit, from) => {
   }
 };
 
-const ensurePromotedNote = (commit, signer) => {
-  const { remote, env } = upstreamWriteAccess();
+const withUpstreamRepo = (access, commit, use) => {
+  const { remote, env } = access;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-note-"));
   try {
     const gitDir = path.join(work, "repo.git");
@@ -238,12 +243,47 @@ const ensurePromotedNote = (commit, signer) => {
     if (git(["fetch", "-q", "--no-tags", "--filter=blob:none", remote, commit]).status !== 0) {
       run("git", ["--git-dir", gitDir, "fetch", "-q", "--no-tags", remote, commit], { env });
     }
-    return ensureReleaseNote({ git, remote, commit, branch, namespace, signer, log });
+    return use(git, remote);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
 };
 
+const sourceRelease = async (commit, signer) => {
+  let problem = null;
+  const found = withUpstreamRepo(await upstreamAccess(), commit, (git, remote) => {
+    try {
+      return verifiedReleaseNote({ git, remote, commit, branch, namespace, signer });
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error);
+      return null;
+    }
+  });
+  if (found) {
+    log(`${commit.slice(0, 12)}'s source release note verifies (${found.keyId}).`);
+    return found.statement;
+  }
+  if (production) {
+    fail(problem ?? `${commit.slice(0, 12)} has no app-source release note for ${branch}; publish-app-source.mjs signs it when it publishes or stages.`);
+  }
+  return withUpstreamRepo(upstreamWriteAccess(), commit, (git, remote) =>
+    ensureReleaseNote({ git, remote, commit, branch, namespace, signer, log }));
+};
+
+const historyHolds = (pack, commit, tree) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-history-check-"));
+  try {
+    const gitDir = path.join(work, "check.git");
+    const git = (gitArgs, options = {}) => spawnSync("git", ["--git-dir", gitDir, ...gitArgs], { encoding: "utf8", maxBuffer: 1 << 26, ...options });
+    run("git", ["init", "-q", "--bare", gitDir]);
+    if (git(["index-pack", "--stdin"], { input: fs.readFileSync(pack), stdio: ["pipe", "ignore", "pipe"] }).status !== 0) return false;
+    if (git(["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]).stdout.trim() !== tree) return false;
+    if (git(["update-ref", "refs/heads/main", commit]).status !== 0) return false;
+    return git(["fsck", "--connectivity-only", "--no-dangling", "--no-progress"]).status === 0;
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+};
 const announce = async (expected) => {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
@@ -318,10 +358,11 @@ const checkoutUpstream = async (commit, dir) => {
   const fetched = git(["rev-parse", "FETCH_HEAD^{commit}"]);
   if (commit && fetched !== commit) fail(`Fetched ${fetched} for ${commit}.`);
   const engineTree = engineKeyOf(dir, fetched, ["--git-dir", gitDir]) ?? "";
+  const tree = git(["rev-parse", `${fetched}^{tree}`]);
   git(["-c", "core.autocrlf=false", "checkout", "-q", "--force", fetched]);
   fs.copyFileSync(path.join(gitDir, "index"), `${dir}.git-index`);
   fs.rmSync(gitDir, { recursive: true, force: true });
-  return { commit: fetched, engineTree };
+  return { commit: fetched, tree, engineTree };
 };
 
 const inspectUpstream = async (commit, tip, stagedTip) => {
@@ -406,19 +447,88 @@ const r2Put = (key, file, contentType, cacheControl) => {
   log(`uploaded ${key}`);
 };
 
+const engineOfEntry = (entry) =>
+  entry.engine ? { version: entry.engine.version, sha256: entry.engine.sha256, member: entry.engine.member ?? null } : null;
+
+let signerMemo;
+const signerFor = (required) => {
+  if (signerMemo === undefined) {
+    try {
+      signerMemo = releaseSigner({ keyFile: option("release-key"), required, namespace, log });
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+  }
+  if (required && !signerMemo) fail(`${namespace} needs a signed release: set STELLA_APP_RELEASE_SIGNING_KEY or pass --release-key <file>.`);
+  return signerMemo;
+};
+
+const signReceipt = (signer, key, commit, entry) =>
+  signer.sign("stella-app-bundle-receipt", {
+    branch,
+    commit,
+    tree: entry.tree,
+    platform: key,
+    sha256: entry.sha256,
+    bytes: entry.bytes,
+    engine: engineOfEntry(entry),
+  });
+
+const receiptProblem = (signer, key, commit, tree, entry) => {
+  if (!entry.receipt) return "has no receipt";
+  const opened = signer.verify("stella-app-bundle-receipt", entry.receipt);
+  if (!opened.ok) return `has a receipt that doesn't verify (${opened.reason})`;
+  const statement = opened.statement;
+  const expected = { namespace, branch, commit, tree, platform: key, sha256: entry.sha256, bytes: entry.bytes };
+  const wrong = Object.keys(expected).filter((field) => statement[field] !== expected[field]);
+  if (JSON.stringify(statement.engine) !== JSON.stringify(engineOfEntry(entry))) wrong.push("engine");
+  return wrong.length ? `has a receipt for another ${wrong.join(", ")}` : null;
+};
+
+const servedDigest = async (url) => {
+  for (let attempt = 1; attempt <= READ_TRIES; attempt++) {
+    if (attempt > 1) await sleep(1000 * 2 ** (attempt - 2));
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
+      if (response.status === 404) return null;
+      if (!response.ok || !response.body) continue;
+      const hash = createHash("sha256");
+      let bytes = 0;
+      for await (const chunk of response.body) {
+        hash.update(chunk);
+        bytes += chunk.length;
+      }
+      return { sha256: hash.digest("hex"), bytes };
+    } catch {}
+  }
+  fail(`Could not download ${url} to check its bytes; nothing was published. Run it again.`);
+};
+
+const localDigest = (file) => (fs.existsSync(file) ? { sha256: sha256File(file), bytes: fs.statSync(file).size } : null);
 const uploadDir = (dir) => {
   const files = fs.readdirSync(dir, { recursive: true }).map((name) => String(name).replace(/\\/g, "/")).filter((name) => fs.statSync(path.join(dir, name)).isFile());
   const archives = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.tar\.gz$/.test(name));
   const entries = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.json$/.test(name));
   if (!entries.length) fail(`${dir} holds no built bundle (<commit>/app-<platform>.json).`);
+  const signer = signerFor(production);
   for (const name of entries) {
+    const [commit, base] = name.split("/");
+    const key = base.slice("app-".length, -".json".length);
     const entry = readJson(path.join(dir, name));
-    if (!archives.includes(`${name.split("/")[0]}/${entry.file}`)) fail(`${name} names ${entry.file}, which isn't in ${dir}.`);
+    if (!archives.includes(`${commit}/${entry.file}`)) fail(`${name} names ${entry.file}, which isn't in ${dir}.`);
+    const archive = path.join(dir, commit, entry.file);
+    if (sha256File(archive) !== entry.sha256 || fs.statSync(archive).size !== entry.bytes) fail(`${archive} isn't the archive ${name} names.`);
+    if (!signer) continue;
+    if (!/^[0-9a-f]{40}$/.test(entry.tree ?? "")) fail(`${name} names no tree; build it again with this script.`);
+    if (receiptProblem(signer, key, commit, entry.tree, entry)) {
+      entry.receipt = signReceipt(signer, key, commit, entry);
+      fs.writeFileSync(path.join(dir, name), `${JSON.stringify(entry, null, 2)}\n`);
+      log(`receipt for ${commit.slice(0, 12)} ${key} (${entry.sha256.slice(0, 16)})`);
+    }
   }
   for (const name of archives) r2Put(`${prefix}/${name}`, path.join(dir, name), "application/gzip", IMMUTABLE);
   for (const name of entries) r2Put(`${prefix}/${name}`, path.join(dir, name), "application/json", "no-cache");
 };
-
 if (mode === "build") {
   let requested = option("commit") || null;
   if (has("staged")) {
@@ -435,7 +545,7 @@ if (mode === "build") {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-publish-"));
   try {
     const tree = path.join(work, "tree");
-    const { commit, engineTree } = await checkoutUpstream(requested, tree);
+    const { commit, tree: treeSha, engineTree } = await checkoutUpstream(requested, tree);
     log(`${namespace} ${commit.slice(0, 12)} for ${platform}, backend ${backend}`);
     const bun = launcherBun(tree, work);
     const staged = path.join(work, "out");
@@ -456,7 +566,9 @@ if (mode === "build") {
     const outDir = path.resolve(option("out") || path.join(work, "publish"));
     fs.mkdirSync(path.join(outDir, commit), { recursive: true });
     fs.copyFileSync(path.join(staged, commit, entry.file), path.join(outDir, commit, file));
-    const published = { ...entry, file, url: `${baseUrl}/${commit}/${file}` };
+    const published = { ...entry, file, url: `${baseUrl}/${commit}/${file}`, tree: treeSha };
+    const signer = has("upload") ? signerFor(production) : signerFor(false);
+    if (signer) published.receipt = signReceipt(signer, platform, commit, published);
     fs.writeFileSync(path.join(outDir, commit, `app-${platform}.json`), `${JSON.stringify(published, null, 2)}\n`);
     log(`built ${commit.slice(0, 12)}/${file} (${(entry.bytes / 1e6).toFixed(1)} MB) in ${outDir}`);
     if (has("upload")) uploadDir(outDir);
@@ -471,12 +583,10 @@ if (mode === "upload") {
 
 if (mode === "assemble") {
   const promote = has("promote");
-  let signer;
-  try {
-    signer = releaseSigner({ keyFile: option("release-key"), required: production, namespace, log });
-  } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
+  if (promote && has("out") && (PRODUCTION_NAMESPACES.has(namespace) || !option("source"))) {
+    fail("--out writes locally and moves nothing: --promote with it needs --source <test remote> and a namespace other than production.");
   }
+  const signer = signerFor(production);
   const [tip, stagedTip] = [await upstreamRef(`refs/heads/${branch}`), await upstreamRef(STAGED_REF)];
   const commit = option("commit") || (promote ? stagedTip : tip);
   if (!commit) fail(promote ? `${namespace} has nothing staged for ${branch} (${STAGED_REF}).` : `The upstream of ${namespace} has no ${branch} branch.`);
@@ -492,15 +602,18 @@ if (mode === "assemble") {
   if (branch === "main" && !upstream.electron) {
     fail(`${commit.slice(0, 12)} has no Electron app (${ELECTRON_ENTRY}): main's manifest is read by launchers that can't run it.`);
   }
+  if (!/^[0-9a-f]{40}$/.test(upstream.tree ?? "")) fail(`Could not read the tree of ${commit.slice(0, 12)}.`);
+  const sourceStatement = signer ? await sourceRelease(commit, signer) : null;
   let approval = null;
   if (production) {
-    if (!upstream.source) fail(`${commit.slice(0, 12)} names no Stella-Source, so no release approval can cover it.`);
+    const source = sourceStatement?.source;
+    if (!source) fail(`${commit.slice(0, 12)}'s release note names no source, so no release approval can cover it.`);
     try {
-      approval = requireApproval({ cwd: repoRoot, source: upstream.source, branch, label: option("approval") || undefined });
+      approval = requireApproval({ cwd: repoRoot, source, branch, label: option("approval") || undefined });
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
-    log(`${commit.slice(0, 12)} is ${upstream.source.slice(0, 12)}, approved by ${approval.name}.`);
+    log(`${commit.slice(0, 12)} is ${source.slice(0, 12)} (its signed release note), approved by ${approval.name}.`);
   }
   const local = option("out") ? path.resolve(option("out")) : null;
   const withdrawn = new Set(option("withdraw").split(",").map((key) => key.trim()).filter(Boolean));
@@ -528,7 +641,14 @@ if (mode === "assemble") {
       }
       continue;
     }
-    if (!local) {
+    if (signer) {
+      const problem = receiptProblem(signer, key, commit, upstream.tree, entry);
+      if (problem) fail(`The ${key} entry of ${commit.slice(0, 12)} ${problem}; nothing was published.`);
+      const digest = local ? localDigest(path.join(local, commit, entry.file)) : await servedDigest(entry.url);
+      if (digest?.sha256 !== entry.sha256 || digest.bytes !== entry.bytes) {
+        fail(`${local ? path.join(local, commit, entry.file) : entry.url} isn't the archive its receipt signs (${digest ? `${digest.sha256.slice(0, 16)}, ${digest.bytes} bytes` : "missing"}); nothing was published.`);
+      }
+    } else if (!local) {
       const served = await head(entry.url);
       const bytes = Number(served?.headers.get("content-length"));
       if (!served?.ok || (bytes && bytes !== entry.bytes)) fail(`${entry.url} isn't served as published (HTTP ${served?.status ?? "none"}, ${bytes} bytes).`);
@@ -537,7 +657,8 @@ if (mode === "assemble") {
     if (approval && (entry.engine?.version ?? null) !== approval.engine) {
       fail(`The ${key} bundle carries stella-engine ${entry.engine?.version ?? "none"}; ${approval.name} approved ${approval.engine ?? "none"}.`);
     }
-    platforms[key] = entry;
+    const { receipt: _receipt, ...shown } = entry;
+    platforms[key] = shown;
   }
   const found = Object.keys(platforms);
   if (!found.length) fail(`No platform is published for ${commit.slice(0, 12)}.`);
@@ -549,7 +670,25 @@ if (mode === "assemble") {
     : local
       ? fs.existsSync(path.join(local, commit, "history.json")) ? readJson(path.join(local, commit, "history.json")) : null
       : await getJson(`${baseUrl}/${commit}/history.json`);
-  if (history && !local) {
+  if (history && signer) {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-history-reuse-"));
+    try {
+      const pack = path.join(scratch, "history.pack");
+      if (local) {
+        if (fs.existsSync(path.join(local, commit, history.file))) fs.copyFileSync(path.join(local, commit, history.file), pack);
+      } else {
+        const got = spawnSync("curl", ["-fsSL", "--retry", "3", "-o", pack, history.url], { stdio: "inherit" });
+        if (got.status !== 0) fs.rmSync(pack, { force: true });
+      }
+      const digest = localDigest(pack);
+      if (digest?.sha256 !== history.sha256 || digest.bytes !== history.bytes || !historyHolds(pack, commit, upstream.tree)) {
+        log(`the published history of ${commit.slice(0, 12)} isn't the pack it names; building it again`);
+        history = null;
+      }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  } else if (history && !local) {
     const served = await head(history.url);
     if (!served) fail(`Could not reach ${history.url}; nothing was published. Run it again.`);
     if (!served.ok || Number(served.headers.get("content-length")) !== history.bytes) history = null;
@@ -568,14 +707,18 @@ if (mode === "assemble") {
     fail(`${commit.slice(0, 12)} has ${found.join(", ")} but not yet ${waitingOn.join(", ")}, which the live manifest offers; nothing went live. Promote again once they're uploaded (or --withdraw them on purpose).`);
   }
   const holds = waitingOn.length > 0 || (upstream.staged && !promote);
-  if (!/^[0-9a-f]{40}$/.test(upstream.tree ?? "")) fail(`Could not read the tree of ${commit.slice(0, 12)}.`);
   const release = signer
     ? signer.sign("stella-app-bundle", {
-        namespace,
         branch,
         commit,
         tree: upstream.tree,
-        platforms: Object.fromEntries(Object.entries(platforms).map(([key, entry]) => [key, { sha256: entry.sha256 }])),
+        source: { issuedAt: sourceStatement.issuedAt },
+        platforms: Object.fromEntries(
+          Object.entries(platforms).map(([key, entry]) => [
+            key,
+            entry.engine ? { sha256: entry.sha256, engine: engineOfEntry(entry) } : { sha256: entry.sha256 },
+          ]),
+        ),
         history: history ? { sha256: history.sha256 } : null,
       })
     : null;
@@ -588,20 +731,13 @@ if (mode === "assemble") {
     r2Put(`${prefix}/${commit}/${catalog}`, path.join(target, commit, catalog), "application/json", IMMUTABLE);
     r2Put(`${prefix}/${commit}/app-bundle.json`, path.join(target, commit, "app-bundle.json"), "application/json", "no-cache");
   }
-  if (promote) {
-    try {
-      ensurePromotedNote(commit, signer);
-    } catch (error) {
-      fail(`${error instanceof Error ? error.message : String(error)}; nothing went live.`);
-    }
-  }
   if (promote && upstream.staged) promoteBranch(commit, tip);
   if (!holds) {
     fs.writeFileSync(path.join(target, MANIFEST), text);
     if (!local) r2Put(`${prefix}/${MANIFEST}`, path.join(target, MANIFEST), "application/json", "no-cache");
   }
   if (!local) fs.rmSync(target, { recursive: true, force: true });
-  if (promote) await announce(commit);
+  if (promote && !local) await announce(commit);
   if (upstream.staged && !promote) {
     log(`${commit.slice(0, 12)} is staged: its catalog has ${found.join(", ")}${waitingOn.length ? ` (the live manifest also offers ${waitingOn.join(", ")})` : ""}; ${MANIFEST} stays on ${live?.commit?.slice(0, 12) ?? "nothing"}. assemble --promote puts it live.`);
     process.exit(0);

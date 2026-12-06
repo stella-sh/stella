@@ -111,6 +111,7 @@ jobs:
   publish:
     needs: [plan, build]
     if: ${{ inputs.publish && !cancelled() }}
+    environment: ${{ inputs.namespace == 'stella-app-prod' && 'Production' || 'Preview' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -145,6 +146,6 @@ jobs:
         run: |
           set -euo pipefail
           if [ -d out ] && [ -n "$(ls -A out)" ]; then
-            node scripts/publish-app-bundle.mjs upload --namespace "${{ inputs.namespace }}" --dir out
+            node scripts/publish-app-bundle.mjs upload --namespace "${{ inputs.namespace }}" --branch "${{ inputs.branch }}" --dir out
           fi
           node scripts/publish-app-bundle.mjs assemble --namespace "${{ inputs.namespace }}" --branch "${{ inputs.branch }}" --commit "${{ needs.plan.outputs.commit }}" ${WITHDRAW:+--withdraw "$WITHDRAW"}
