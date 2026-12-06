@@ -52,6 +52,8 @@ unsafe extern "C" {
     pub fn sj_bool(b: bool) -> Enc;
     pub fn sj_number(d: f64) -> Enc;
     pub fn sj_eval(vm: *mut SjVm, src: *const u8, len: usize, url: *const u8, url_len: usize, out: *mut Enc) -> i32;
+    pub fn sj_eval_unit(vm: *mut SjVm, src: *const u8, len: usize, release_source: Option<unsafe extern "C" fn(*mut c_void)>, source_context: *mut c_void, url: *const u8, url_len: usize, bytecode: *const u8, bytecode_len: usize, release_bytecode: Option<unsafe extern "C" fn(*mut c_void)>, bytecode_context: *mut c_void, out: *mut Enc) -> i32;
+    pub fn sj_bytecode(src: *const u8, len: usize, url: *const u8, url_len: usize, sink: SjSink, context: *mut c_void) -> i32;
     pub fn sj_call(vm: *mut SjVm, f: Enc, this: Enc, args: Enc, out: *mut Enc) -> i32;
     pub fn sj_drain(vm: *mut SjVm);
     pub fn sj_kind(v: Enc) -> i32;
@@ -84,6 +86,8 @@ unsafe extern "C" {
     pub fn sj_settle(vm: *mut SjVm, promise: Enc, v: Enc, reject: bool) -> i32;
     pub fn sj_on_unhandled_rejection(vm: *mut SjVm, f: Enc) -> i32;
     pub fn sj_collect(vm: *mut SjVm, shrink: bool);
+    pub fn sj_defer_jit(vm: *mut SjVm, scale: f64);
+    pub fn sj_jit_enabled() -> bool;
     pub fn sj_trim() -> bool;
     pub fn sj_heap(vm: *mut SjVm, out: *mut f64);
     pub fn sj_timers_next_ms() -> f64;

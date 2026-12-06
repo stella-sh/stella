@@ -10,6 +10,10 @@
 #include <JavaScriptCore/Exception.h>
 #include <JavaScriptCore/Heap.h>
 #include <JavaScriptCore/BlockDirectoryInlines.h>
+#include <JavaScriptCore/BytecodeCacheError.h>
+#include <JavaScriptCore/CachedBytecode.h>
+#include <wtf/FileHandle.h>
+#include <wtf/text/ExternalStringImpl.h>
 #include <JavaScriptCore/HeapObserver.h>
 #include <JavaScriptCore/JSArray.h>
 #include <JavaScriptCore/JSArrayBuffer.h>
@@ -19,6 +23,7 @@
 #include <JavaScriptCore/JSContextRefPrivate.h>
 #include <JavaScriptCore/JSGenericTypedArrayViewInlines.h>
 #include <JavaScriptCore/JSLock.h>
+#include <JavaScriptCore/MicrotaskQueue.h>
 #include <JavaScriptCore/JSNativeStdFunction.h>
 #include <JavaScriptCore/JSONObject.h>
 #include <JavaScriptCore/JSPromise.h>
@@ -225,12 +230,21 @@ static String utf8(const char* p, size_t len)
 
 class SjHeapGuard;
 
+// Whether a VM generation is still running. Its native functions can outlive it (a FinalizationRegistry or a promise
+// of the dead global, kept by a conservative stack root, may still call them), so they hold this and not the
+// generation's state.
+struct SjLife : ThreadSafeRefCounted<SjLife> {
+    static Ref<SjLife> create() { return adoptRef(*new SjLife); }
+    std::atomic<bool> alive { true };
+};
+
 struct SjVm {
     JSGlobalContextRef context;
     JSGlobalObject* global;
     VM* vm;
     Strong<Unknown> pending;
     SjHeapGuard* guard;
+    Ref<SjLife> life;
 };
 
 using SjSink = void (*)(void*, const char*, size_t);
@@ -538,7 +552,7 @@ extern "C" SjVm* sj_create()
     vm.clearHasTerminationRequest();
     t_guard->overLimit = false;
     t_generations++;
-    return new SjVm { context, global, &vm, Strong<Unknown>(vm), t_guard };
+    return new SjVm { context, global, &vm, Strong<Unknown>(vm), t_guard, SjLife::create() };
 }
 
 extern "C" void sj_thread_exit()
@@ -568,9 +582,12 @@ extern "C" void sj_thread_exit()
 extern "C" void sj_destroy(SjVm* s)
 {
     VM& vm = *s->vm;
+    s->life->alive = false;
     {
         JSLockHolder lock(vm);
         s->pending = Strong<Unknown>();
+        vm.defaultMicrotaskQueue().clear();
+        s->global->clearWeakTickets();
     }
     JSGlobalContextRelease(s->context);
     delete s;
@@ -602,14 +619,32 @@ extern "C" Enc sj_null() { return enc(jsNull()); }
 extern "C" Enc sj_bool(bool b) { return enc(jsBoolean(b)); }
 extern "C" Enc sj_number(double d) { return enc(jsNumber(d)); }
 
-extern "C" int sj_eval(SjVm* s, const char* src, size_t len, const char* url, size_t urlLen, Enc* out)
+// A unit's source with the program bytecode `sj_bytecode` made for it; JSC decodes functions from it as they are first
+// called, and keeps the payload only while it decodes from it.
+class SjBytecodeSource final : public StringSourceProvider {
+public:
+    static Ref<SjBytecodeSource> create(const String& source, const SourceOrigin& origin, String&& url, Ref<CachedBytecode>&& bytecode)
+    {
+        return adoptRef(*new SjBytecodeSource(source, origin, WTF::move(url), WTF::move(bytecode)));
+    }
+
+    RefPtr<CachedBytecode> cachedBytecode() const final { return m_bytecode.ptr(); }
+
+private:
+    SjBytecodeSource(const String& source, const SourceOrigin& origin, String&& url, Ref<CachedBytecode>&& bytecode)
+        : StringSourceProvider(source, origin, SourceTaintedOrigin::Untainted, WTF::move(url), TextPosition(), SourceProviderSourceType::Program)
+        , m_bytecode(WTF::move(bytecode))
+    {
+    }
+
+    const Ref<CachedBytecode> m_bytecode;
+};
+
+static int evalProvider(SjVm* s, Ref<SourceProvider>&& provider, Enc* out)
 {
     VM& vm = *s->vm;
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-    String source = utf8(src, len);
-    String urlString = utf8(url, urlLen);
-    SourceOrigin origin { URL({ }, urlString) };
-    SourceCode code(StringSourceProvider::create(source, origin, String(urlString), SourceTaintedOrigin::Untainted, TextPosition(), SourceProviderSourceType::Program));
+    SourceCode code(WTF::move(provider));
     NakedPtr<Exception> exception;
     JSValue result = JSC::evaluate(s->global, code, JSValue(), exception);
     if (exception) {
@@ -625,6 +660,84 @@ extern "C" int sj_eval(SjVm* s, const char* src, size_t len, const char* url, si
     return capture(s, scope);
 }
 
+extern "C" int sj_eval(SjVm* s, const char* src, size_t len, const char* url, size_t urlLen, Enc* out)
+{
+    String urlString = utf8(url, urlLen);
+    SourceOrigin origin { URL({ }, urlString) };
+    return evalProvider(s, StringSourceProvider::create(utf8(src, len), origin, String(urlString), SourceTaintedOrigin::Untainted, TextPosition(), SourceProviderSourceType::Program), out);
+}
+
+// A unit from the unit cache: an ASCII source stays in the cache's mapped file as an external Latin-1 string (so its
+// pages are file-backed and can be dropped) until JSC lets go of it; `bytecode`, when given, is what `sj_bytecode` made.
+extern "C" int sj_eval_unit(SjVm* s, const char* src, size_t len, void (*releaseSource)(void*), void* sourceContext, const char* url, size_t urlLen, const uint8_t* bytecode, size_t bytecodeLen, void (*releaseBytecode)(void*), void* bytecodeContext, Enc* out)
+{
+    String urlString = utf8(url, urlLen);
+    SourceOrigin origin { URL({ }, urlString) };
+    String source = releaseSource && len
+        ? String(ExternalStringImpl::create(std::span<const Latin1Character>(reinterpret_cast<const Latin1Character*>(src), len), sourceContext, [releaseSource](void* context, void*, unsigned) { releaseSource(context); }))
+        : utf8(src, len);
+    if (!bytecode)
+        return evalProvider(s, StringSourceProvider::create(source, origin, String(urlString), SourceTaintedOrigin::Untainted, TextPosition(), SourceProviderSourceType::Program), out);
+    auto payload = CachedBytecode::create(std::span<uint8_t>(const_cast<uint8_t*>(bytecode), bytecodeLen), [releaseBytecode, bytecodeContext](const void*) { releaseBytecode(bytecodeContext); }, { });
+    return evalProvider(s, SjBytecodeSource::create(source, origin, String(urlString), WTF::move(payload)), out);
+}
+
+// A VM of its own per compiling thread, with a timer loop nothing runs: it only parses and encodes, and goes with
+// the thread.
+struct SjGenerator {
+    RefPtr<VM> vm;
+    bool ownsLoop { false };
+
+    ~SjGenerator()
+    {
+        if (!vm)
+            return;
+        {
+            JSLockHolder lock(*vm);
+            vm = nullptr;
+        }
+        if (!ownsLoop || !t_loop)
+            return;
+        bool empty;
+        {
+            std::lock_guard<std::mutex> guard(t_loop->lock);
+            t_loop->orphaned = true;
+            empty = t_loop->timers.empty();
+        }
+        if (empty)
+            delete t_loop;
+        t_loop = nullptr;
+    }
+};
+static thread_local SjGenerator t_generator;
+
+static void writeUtf8(const String&, SjSink, void*);
+
+extern "C" int sj_bytecode(const char* src, size_t len, const char* url, size_t urlLen, SjSink sink, void* sinkContext)
+{
+    if (!t_generator.vm) {
+        if (!t_loop) {
+            t_loop = new SjLoop;
+            t_loop->thread = std::this_thread::get_id();
+            t_generator.ownsLoop = true;
+        }
+        t_generator.vm = VM::create(HeapType::Small);
+    }
+    VM& vm = *t_generator.vm;
+    JSLockHolder lock(vm);
+    String urlString = utf8(url, urlLen);
+    SourceCode code(StringSourceProvider::create(utf8(src, len), SourceOrigin { URL({ }, urlString) }, String(urlString), SourceTaintedOrigin::Untainted, TextPosition(), SourceProviderSourceType::Program));
+    FileSystem::FileHandle noFile;
+    BytecodeCacheError error;
+    RefPtr<CachedBytecode> bytecode = generateProgramBytecode(vm, code, noFile, error);
+    if (!bytecode) {
+        writeUtf8(error.isValid() ? error.message() : "JavaScriptCore made no bytecode"_s, sink, sinkContext);
+        return 1;
+    }
+    auto bytes = bytecode->span();
+    sink(sinkContext, reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return 0;
+}
 extern "C" int sj_check_syntax(SjVm* s, const char* src, size_t len, const char* url, size_t urlLen)
 {
     VM& vm = *s->vm;
@@ -990,9 +1103,13 @@ extern "C" Enc sj_function(SjVm* s, const char* name, size_t len, SjNative callb
 {
     VM& vm = *s->vm;
     String fnName = utf8(name, len);
-    auto* fn = JSNativeStdFunction::create(vm, s->global, 0, fnName, [s, callback, data](JSGlobalObject* globalObject, CallFrame* callFrame) -> EncodedJSValue {
+    auto* fn = JSNativeStdFunction::create(vm, s->global, 0, fnName, [s, callback, data, life = RefPtr { s->life.ptr() }](JSGlobalObject* globalObject, CallFrame* callFrame) -> EncodedJSValue {
         VM& vm = globalObject->vm();
         auto scope = DECLARE_THROW_SCOPE(vm);
+        if (!life->alive) [[unlikely]] {
+            throwTypeError(globalObject, scope, "this VM generation has ended"_s);
+            return { };
+        }
         size_t argc = callFrame->argumentCount();
         const Enc* argv = argc ? reinterpret_cast<const Enc*>(callFrame->addressOfArgumentsStart()) : nullptr;
         Enc out = enc(jsUndefined());
@@ -1158,6 +1275,16 @@ extern "C" void sj_collect(SjVm* s, bool shrink)
     for (int i = 0; i < 4; i++)
         mi_on_thread_idle();
     sjMemDebug(vm, "after release");
+}
+
+extern "C" void sj_defer_jit(SjVm* s, double scale)
+{
+    s->vm->setStartupJITDeferralScale(scale);
+}
+
+extern "C" bool sj_jit_enabled()
+{
+    return Options::useJIT();
 }
 
 extern "C" void sj_heap(SjVm* s, double* out)
