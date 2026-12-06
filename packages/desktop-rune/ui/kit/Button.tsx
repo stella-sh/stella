@@ -63,7 +63,7 @@ export function buttonLook(t: Tokens, variant: ButtonVariant): ButtonLook {
       case "danger":
         return { fill: c.buttonSecondaryBase, hover: mixOklch(c.destructive, t.dark ? 16 : 10, c.buttonSecondaryBase), press: mixOklch(c.destructive, t.dark ? 22 : 15, c.buttonSecondaryBase), text: c.textStrong, hoverText: c.destructive, pressScale: 0.98 };
       default:
-        return { fill: c.buttonSecondaryBase, hover: c.buttonSecondaryHover, press: mix(c.foreground, t.dark ? 18 : 13, c.card), text: c.textStrong, pressScale: 0.98 };
+        return { fill: c.buttonSecondaryBase, hover: c.buttonSecondaryHover, press: mix(c.foreground, t.dark ? 5 : 2.5, c.buttonSecondaryHover), text: c.textStrong, pressScale: 0.98 };
     }
   });
 }
