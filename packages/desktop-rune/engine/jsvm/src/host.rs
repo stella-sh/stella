@@ -233,6 +233,7 @@ pub(crate) struct Wake {
     tick: bool,
     pub(crate) sink: Option<FnId>,
     pub(crate) tick_sink: Option<FnId>,
+    drain: bool,
 }
 
 thread_local! {
@@ -242,6 +243,18 @@ thread_local! {
 
 const SINK_TIMER: f64 = 1.0;
 const SINK_TICK: f64 = 2.0;
+const SINK_DRAINED: f64 = 3.0;
+
+/// Drains microtasks; then, while JS asked for it with `core.requestDrain()`, calls the loop sink with kind 3 and drains again.
+fn drain_all(vm: &mut dyn Vm) -> Result<(), Failure> {
+    vm.drain()?;
+    loop {
+        let sink = WAKE.with_borrow_mut(|w| (std::mem::take(&mut w.drain) && w.tick_sink.is_none()).then_some(w.sink).flatten());
+        let Some(sink) = sink else { return Ok(()) };
+        vm.call(sink, vec![Value::Number(SINK_DRAINED)])?;
+        vm.drain()?;
+    }
+}
 
 const PRELUDE: &str = include_str!("prelude.js");
 
@@ -282,6 +295,10 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
         .sync("setTimer", |_, a| {
             let ms = a.f64(0)?;
             WAKE.with_borrow_mut(|w| w.deadline = (ms >= 0.0).then(|| Instant::now() + Duration::from_secs_f64(ms / 1000.0)));
+            Ok(Value::Undefined)
+        })
+        .sync("requestDrain", |_, _| {
+            WAKE.with_borrow_mut(|w| w.drain = true);
             Ok(Value::Undefined)
         })
         .sync("requestTick", |_, _| {
@@ -361,7 +378,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 && due
                 && outcome.is_ok()
             {
-                outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| vm.drain());
+                outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| drain_all(&mut *vm));
                 last_work = Instant::now();
                 collected_since_work = false;
             }
@@ -395,15 +412,15 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             collected_since_work = false;
             outcome = match msg {
                 Msg::Stop => break,
-                Msg::Eval { url, code } => eval(&mut *vm, &cache, &url, code, config.optimize).and_then(|_| vm.drain()),
-                Msg::Call(f, args) if f.generation == generation => vm.call(f, args).and_then(|_| vm.drain()),
+                Msg::Eval { url, code } => eval(&mut *vm, &cache, &url, code, config.optimize).and_then(|_| drain_all(&mut *vm)),
+                Msg::Call(f, args) if f.generation == generation => vm.call(f, args).and_then(|_| drain_all(&mut *vm)),
                 Msg::Call(..) => Ok(()),
                 Msg::Settle(d, s) if d.generation == generation => {
                     let r = match s {
                         Settlement::Done(r) => r,
                         Settlement::With(f) => f(&mut Control { vm: &mut *vm, cache: &cache }),
                     };
-                    vm.settle(d, r).and_then(|_| vm.drain())
+                    vm.settle(d, r).and_then(|_| drain_all(&mut *vm))
                 }
                 Msg::Settle(..) => Ok(()),
                 Msg::Release(f) => {
@@ -414,7 +431,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 }
                 Msg::Run(f) => {
                     f(&mut Control { vm: &mut *vm, cache: &cache });
-                    vm.drain()
+                    drain_all(&mut *vm)
                 }
                 Msg::Collect => {
                     vm.collect();

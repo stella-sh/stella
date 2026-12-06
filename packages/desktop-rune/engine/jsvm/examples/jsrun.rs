@@ -63,6 +63,10 @@ fn example_extras() -> Module {
                 ("heapCollections".into(), Value::Number(heap.collections.into())),
             ]))
         })
+        .sync("rows", |_, a| {
+            let n = a.u32(0)?;
+            Ok(Value::Rows { columns: vec!["id".into(), "name".into(), "blob".into()], rows: (0..n).map(|i| vec![Value::Number(i.into()), Value::String(format!("r{i}")), Value::U8Array(vec![i as u8; 32])]).collect() })
+        })
         .sync("echoTree", |_, a| a.value(0))
         .sync("body", |_, a| a.prop(0, "body"))
         .sync("collectHost", |cx, _| Ok(Value::Bool(cx.host().collect())))
