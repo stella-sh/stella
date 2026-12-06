@@ -483,7 +483,12 @@ const assertValidPayload = (
       throw new Error('payload.kind="task" requires prompt.')
     }
     const threadId = normalizeThreadId(record.threadId)
-    return { kind: 'task', prompt, ...(threadId ? { threadId } : {}) }
+    return {
+      kind: 'task',
+      prompt,
+      ...(record.route === 'agent' ? { route: 'agent' as const } : {}),
+      ...(threadId ? { threadId } : {}),
+    }
   }
   if (kind === 'watch') {
     const on = record.on === undefined || record.on === null ? undefined : assertValidEventSource(record.on)
@@ -2950,6 +2955,32 @@ export class LocalSchedulerService {
 
     if (delivered.status === 'fallback' && isAgentFollowUp(active)) {
       return this.settleUndeliveredFollowUp(active, runner, startedAt, occurrence, delivered.reason, taskPrompt)
+    }
+
+    if (
+      delivered.status === 'none' &&
+      active.payload.route === 'agent' &&
+      runner.startAgent
+    ) {
+      await runner.startAgent({
+        conversationId: active.conversationId,
+        key: `task-${active.id}-${occurrence.key}`,
+        description: active.name,
+        prompt: taskPrompt,
+      })
+      const finishedAt = Date.now()
+      active.runningAtMs = undefined
+      active.lastRunAtMs = finishedAt
+      active.lastDurationMs = finishedAt - startedAt
+      active.updatedAt = finishedAt
+      active.lastStatus = 'agent-started'
+      active.lastError = undefined
+      active.failureToldAtMs = undefined
+      active.lastOutputPreview = undefined
+      this.advanceCronAfterRun(active, finishedAt, false)
+      this.persistState()
+      this.emitChange()
+      return 'done'
     }
 
     const runResult = await this.runForStella(
