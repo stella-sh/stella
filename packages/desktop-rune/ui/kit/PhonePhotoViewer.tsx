@@ -1,10 +1,11 @@
-import { createContext, useRef, useState } from "react";
+import { createContext, useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { HostElement } from "../../host/reconciler";
 import type { Drag, Magnify } from "../../host/rune-jsx/props";
 import { usePhoneSafeTop } from "../shell/phone";
 import { layer, look } from "../theme";
 import { useT } from "../i18n";
 import { Icon, Icons } from "./icons";
-import { useImageZoom, ZOOM_GLIDE } from "./image-zoom";
+import { PICTURE_MOTION, useImageZoom } from "./image-zoom";
 
 export type PhonePhoto = { src: string; alt?: string; referrer?: "none" };
 
@@ -20,6 +21,8 @@ const DISMISS_VELOCITY = 900;
 const AXIS_SLOP = 8;
 const PAGE_GAP = 16;
 const PAGE_GLIDE = { dur: 0.32, bounce: 0 };
+/** Lands a change in the frame it's made: a finger's move. */
+const AT_ONCE = { dur: 0 };
 
 type Axis = "none" | "x" | "y";
 
@@ -27,27 +30,63 @@ type Axis = "none" | "x" | "y";
  * The phone's photo viewer (the old app's): black, edge to edge, the photo fitted. Swipe sideways
  * between `photos`, pinch about the fingers and pan a zoomed photo, double-tap to zoom in and back,
  * and drag a photo at its fit down or up to close, the black thinning as it goes.
+ *
+ * A finger's moves never re-render it: the strip (sideways), the photo's page (a pull), the black
+ * and the chrome are set straight on the engine (`HostElement.set`), and the zoom rides its own
+ * wrapper (`useImageZoom`). React renders only when the page turns, the zoom crosses the fit, or it
+ * closes.
  */
 export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; photos: readonly PhonePhoto[]; start: number; onClose: () => void }) {
   const t = useT();
   const safeTop = usePhoneSafeTop();
   const [index, setIndex] = useState(() => Math.max(0, Math.min(start, photos.length - 1)));
   const [frame, setFrame] = useState({ w: 0, h: 0 });
-  const [swipeX, setSwipeX] = useState(0);
-  const [dismissY, setDismissY] = useState(0);
-  const [live, setLive] = useState(false);
   const [closing, setClosing] = useState(false);
   const zoom = useImageZoom(index);
   const axis = useRef<Axis>("none");
   const track = useRef<{ at: number; dx: number; dy: number; vx: number; vy: number }>({ at: 0, dx: 0, dy: 0, vx: 0, vy: 0 });
+  // What the handlers read between renders: the page shown (ahead of React when a swipe turns it) and the frame.
+  const now = useRef({ index, frame, count: photos.length, closing });
+  now.current = { ...now.current, frame, count: photos.length, closing: now.current.closing || closing };
+  const strip = useRef<HostElement | null>(null);
+  const backdrop = useRef<HostElement | null>(null);
+  const chrome = useRef<HostElement | null>(null);
+  const pages = useRef(new Map<number, HostElement>());
+  const page = frame.w + PAGE_GAP;
+
+  /** The strip at the page shown, `swipe` points along (the finger's), at once or gliding there. */
+  const placeStrip = useCallback((swipe: number, motion: { dur: number; bounce?: number }) => {
+    const n = now.current;
+    strip.current?.set({ x: -n.index * (n.frame.w + PAGE_GAP) + swipe, motion });
+  }, []);
+  /** The page shown pulled `y` down (or up): it shrinks, and the black and the chrome thin, with the pull. */
+  const placePull = useCallback((y: number, motion: { dur: number; bounce?: number }) => {
+    const n = now.current;
+    const progress = n.frame.h > 0 ? Math.min(1, Math.abs(y) / (n.frame.h * 0.5)) : 0;
+    pages.current.get(n.index)?.set({ y, scale: 1 - progress * 0.12, motion });
+    backdrop.current?.set({ opacity: 1 - progress, motion });
+    chrome.current?.set({ opacity: 1 - progress, motion });
+  }, []);
+
+  // The strip stands at the page React shows whenever the frame or the page change without a swipe
+  // (a rotation, a new gallery); a swipe's turn already set it gliding there, and React only catches up.
+  // Until the frame has its width the strip's `x` is React's, so it lands with the pages' in one commit.
+  const placedW = useRef(0);
+  useLayoutEffect(() => {
+    const n = now.current;
+    if (frame.w <= 0) return;
+    if (n.index === index && placedW.current === frame.w) return;
+    n.index = index;
+    placedW.current = frame.w;
+    placeStrip(0, AT_ONCE);
+  }, [index, frame.w, placeStrip]);
+
   const photo = photos[index];
   if (!photo) return null;
-  const page = frame.w + PAGE_GAP;
-  const hasPrevious = index > 0;
-  const hasNext = index < photos.length - 1;
 
   const close = () => {
-    if (closing) return;
+    if (now.current.closing) return;
+    now.current.closing = true;
     setClosing(true);
     onClose();
   };
@@ -56,63 +95,73 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
     if (m.phase === "start" && axis.current !== "none") {
       // Two fingers take over from a swipe or a dismiss drag the first one started.
       axis.current = "none";
-      setLive(false);
-      setSwipeX(0);
-      setDismissY(0);
+      placeStrip(0, PAGE_GLIDE);
+      placePull(0, PAGE_GLIDE);
     }
     zoom.onMagnify(m);
   };
 
   const onDrag = (d: Drag) => {
-    if (closing) return;
+    if (now.current.closing) return;
     if (zoom.onDrag(d)) return;
-    const now = Date.now();
+    const n = now.current;
+    const at = Date.now();
     if (d.phase === "start") {
       axis.current = "none";
-      track.current = { at: now, dx: 0, dy: 0, vx: 0, vy: 0 };
-      setLive(true);
+      track.current = { at, dx: 0, dy: 0, vx: 0, vy: 0 };
       return;
     }
     // Points per second from the last move, softened so one jittery sample can't flick.
     const prev = track.current;
-    const dt = Math.max(1, now - prev.at) / 1000;
-    const vx = d.phase === "end" && now - prev.at > 80 ? 0 : 0.5 * prev.vx + 0.5 * ((d.dx - prev.dx) / dt);
-    const vy = d.phase === "end" && now - prev.at > 80 ? 0 : 0.5 * prev.vy + 0.5 * ((d.dy - prev.dy) / dt);
-    track.current = { at: now, dx: d.dx, dy: d.dy, vx, vy };
+    const dt = Math.max(1, at - prev.at) / 1000;
+    const vx = d.phase === "end" && at - prev.at > 80 ? 0 : 0.5 * prev.vx + 0.5 * ((d.dx - prev.dx) / dt);
+    const vy = d.phase === "end" && at - prev.at > 80 ? 0 : 0.5 * prev.vy + 0.5 * ((d.dy - prev.dy) / dt);
+    track.current = { at, dx: d.dx, dy: d.dy, vx, vy };
     if (axis.current === "none" && Math.max(Math.abs(d.dx), Math.abs(d.dy)) > AXIS_SLOP) axis.current = Math.abs(d.dy) > Math.abs(d.dx) ? "y" : "x";
+    const hasPrevious = n.index > 0;
+    const hasNext = n.index < n.count - 1;
     if (d.phase !== "end") {
       if (axis.current === "x") {
         const blocked = (d.dx > 0 && !hasPrevious) || (d.dx < 0 && !hasNext);
-        setSwipeX(blocked ? d.dx * EDGE_RESISTANCE : d.dx);
-      } else if (axis.current === "y") setDismissY(d.dy);
+        placeStrip(blocked ? d.dx * EDGE_RESISTANCE : d.dx, AT_ONCE);
+      } else if (axis.current === "y") placePull(d.dy, AT_ONCE);
       return;
     }
-    setLive(false);
+    if (d.cancelled) {
+      // A touch the system took back (a call, the app leaving) closes nothing and turns no page.
+      placeStrip(0, PAGE_GLIDE);
+      placePull(0, PAGE_GLIDE);
+      axis.current = "none";
+      return;
+    }
     if (axis.current === "y") {
-      if (Math.abs(d.dy) > frame.h * DISMISS_FRACTION || Math.abs(vy) > DISMISS_VELOCITY) {
+      if (Math.abs(d.dy) > n.frame.h * DISMISS_FRACTION || Math.abs(vy) > DISMISS_VELOCITY) {
         // It carries on the way it was thrown as the viewer fades.
-        setDismissY(Math.sign(d.dy || vy) * frame.h * 0.6);
+        placePull(Math.sign(d.dy || vy) * n.frame.h * 0.6, PAGE_GLIDE);
+        backdrop.current?.set({ opacity: 0, motion: PAGE_GLIDE });
+        chrome.current?.set({ opacity: 0, motion: PAGE_GLIDE });
         close();
-      } else setDismissY(0);
+      } else placePull(0, PAGE_GLIDE);
     } else if (axis.current === "x") {
-      const far = Math.abs(d.dx) > frame.w * SWIPE_FRACTION || Math.abs(vx) > SWIPE_VELOCITY;
-      const next = d.dx < 0;
-      if (far && Math.abs(d.dx) > AXIS_SLOP && (next ? hasNext : hasPrevious)) setIndex((i) => i + (next ? 1 : -1));
-      setSwipeX(0);
+      const far = Math.abs(d.dx) > n.frame.w * SWIPE_FRACTION || Math.abs(vx) > SWIPE_VELOCITY;
+      const forward = d.dx < 0;
+      if (far && Math.abs(d.dx) > AXIS_SLOP && (forward ? hasNext : hasPrevious)) {
+        // The page beside glides in from where the finger left it; React catches up with which page shows.
+        n.index += forward ? 1 : -1;
+        placeStrip(0, PAGE_GLIDE);
+        setIndex(n.index);
+      } else placeStrip(0, PAGE_GLIDE);
     }
     axis.current = "none";
   };
 
-  const progress = frame.h > 0 ? Math.min(1, Math.abs(dismissY) / (frame.h * 0.5)) : 0;
-  const shown = closing ? 0 : 1 - progress;
-  const glide = live ? undefined : PAGE_GLIDE;
-  // The photos either side ride along with the swipe, a gap apart, so the next one slides in.
+  // The photos either side wait a gap apart on the strip, so the next one slides in with the swipe.
   const slots = frame.w > 0 ? [index - 1, index, index + 1].filter((i) => i >= 0 && i < photos.length) : [index];
   const label = photo.alt || t("ui.imageLightbox.title");
 
   return (
     <col id={`${id}-layer`} role="dialog" label={label} fixed inset={0} raise={layer.lightbox} modal={{ clickOutside: false }} onDismiss={close} enter={{ opacity: 0, dur: 0.22 }} exit={{ opacity: 0, dur: 0.18 }}>
-      <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill="#000000" opacity={shown} motion={glide} instant={live} inert />
+      <box ref={backdrop} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill="#000000" inert />
       <box
         id={`${id}-frame`}
         absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
@@ -125,67 +174,70 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
         onMagnify={onMagnify}
         onDrag={onDrag}
       >
-        {slots.map((i) => {
-          const p = photos[i]!;
-          const current = i === index;
-          return (
-            <box
-              key={`${i}:${p.src}`}
-              absolute={{ left: 0, top: 0 }}
-              w={frame.w || "full"}
-              h={frame.h || "full"}
-              center
-              x={(i - index) * page + swipeX}
-              y={current ? dismissY : 0}
-              scale={current ? 1 - progress * 0.12 : 1}
-              motion={glide}
-              instant={live}
-              inert
-            >
-              <image
-                src={p.src}
-                {...(p.referrer ? { referrer: p.referrer } : {})}
-                fit="contain"
-                w="full"
-                h="full"
-                label={p.alt}
-                onSize={current ? zoom.onImage : undefined}
-                scale={current ? zoom.view.scale : 1}
-                x={current ? zoom.view.x : 0}
-                y={current ? zoom.view.y : 0}
-                motion={ZOOM_GLIDE}
-                instant={current && zoom.live}
-              />
-            </box>
-          );
-        })}
-      </box>
-      <row absolute={{ left: 0, right: 0, top: safeTop + 6 }} h={44} px={12} align="center" opacity={zoom.view.scale > 1 ? 0 : shown} motion={glide} instant={live}>
-        <box
-          id={`${id}-close`}
-          role="button"
-          label={t("ui.imageLightbox.close")}
-          focusable
-          w={40}
-          h={40}
-          radius={20}
-          center
-          fill="#0000004d"
-          backdropBlur={20}
-          pressScale={0.92}
-          onPress={close}
-        >
-          <Icon icon={Icons.stella.X} size={20} color="#ffffff" />
+        <box ref={strip} absolute={{ left: 0, top: 0 }} w={frame.w || "full"} h={frame.h || "full"} x={-index * page} inert>
+          {slots.map((i) => {
+            const p = photos[i]!;
+            const current = i === index;
+            return (
+              <box
+                key={`${i}:${p.src}`}
+                ref={(el: HostElement | null) => {
+                  if (el) pages.current.set(i, el);
+                  else if (pages.current.get(i)) pages.current.delete(i);
+                }}
+                absolute={{ left: 0, top: 0 }}
+                w={frame.w || "full"}
+                h={frame.h || "full"}
+                center
+                x={i * page}
+                inert
+              >
+                <box ref={current ? zoom.wrap : undefined} w="full" h="full" center>
+                  <image
+                    ref={current ? zoom.pic : undefined}
+                    src={p.src}
+                    {...(p.referrer ? { referrer: p.referrer } : {})}
+                    fit="contain"
+                    w="full"
+                    h="full"
+                    label={p.alt}
+                    onSize={current ? zoom.onImage : undefined}
+                    motion={PICTURE_MOTION}
+                  />
+                </box>
+              </box>
+            );
+          })}
         </box>
-        {photos.length > 1 ? (
-          <row absolute={{ left: 0, right: 0, top: 8 }} justify="center" inert>
-            <box h={28} px={12} radius={14} center fill="#0000004d" backdropBlur={20}>
-              <text {...look(15, 600)} features="'tnum' 1" color="#ffffff">
-                {`${index + 1} / ${photos.length}`}
-              </text>
-            </box>
-          </row>
-        ) : null}
+      </box>
+      <row absolute={{ left: 0, right: 0, top: safeTop + 6 }} h={44} opacity={zoom.zoomed || closing ? 0 : 1} motion={PAGE_GLIDE}>
+        <row ref={chrome} w="full" h={44} px={12} align="center">
+          <box
+            id={`${id}-close`}
+            role="button"
+            label={t("ui.imageLightbox.close")}
+            focusable
+            w={40}
+            h={40}
+            radius={20}
+            center
+            fill="#0000004d"
+            backdropBlur={20}
+            pressScale={0.92}
+            onPress={close}
+          >
+            <Icon icon={Icons.stella.X} size={20} color="#ffffff" />
+          </box>
+          {photos.length > 1 ? (
+            <row absolute={{ left: 0, right: 0, top: 8 }} justify="center" inert>
+              <box h={28} px={12} radius={14} center fill="#0000004d" backdropBlur={20}>
+                <text {...look(15, 600)} features="'tnum' 1" color="#ffffff">
+                  {`${index + 1} / ${photos.length}`}
+                </text>
+              </box>
+            </row>
+          ) : null}
+        </row>
       </row>
     </col>
   );
