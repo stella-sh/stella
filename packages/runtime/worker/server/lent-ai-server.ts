@@ -1,5 +1,4 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import {
   LENT_AI_CREDENTIALS_PATH,
@@ -12,9 +11,10 @@ import {
   LENT_AI_TOKEN_HEADER,
   lentAiStandInMark,
   lentAiStandIns,
-  parseLentAiEndpoint,
   replaceLentAiStandIns,
 } from "@stella/contracts/lent-ai";
+import { registerLentAi, unregisterLentAi } from "../../kernel/shared/lent-ai-endpoint.js";
+import { registerSleepHold, takeSleepCarry } from "../../kernel/shared/sleep-holds.js";
 import {
   GATEWAY_DPOP_ALG_HEADER,
   GATEWAY_DPOP_HEADER,
@@ -91,15 +91,52 @@ const credentialsRequest = (value: unknown): HostLlmCredentialsRequest | null =>
   return null;
 };
 
-const writeEndpoint = (file: string, text: string) => {
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const fd = openSync(file, "a+", 0o600);
-  try {
-    ftruncateSync(fd, 0);
-    writeSync(fd, text, 0);
-  } finally {
-    closeSync(fd);
+const SLEEP_CARRY_KEY = "lent-ai";
+
+type LentCarry = { token: string; standIns: Array<[mark: string, kind: StandIn["kind"], provider: string]> };
+
+const carriedLending = (): LentCarry | null => {
+  const value = takeSleepCarry(SLEEP_CARRY_KEY) as Partial<LentCarry> | undefined;
+  if (!value || typeof value.token !== "string" || value.token.length < 32 || !Array.isArray(value.standIns)) return null;
+  const standIns = value.standIns.filter(
+    (entry): entry is LentCarry["standIns"][number] =>
+      Array.isArray(entry) &&
+      typeof entry[0] === "string" &&
+      entry[0].startsWith(LENT_AI_STAND_IN_PREFIX) &&
+      (entry[1] === "api-key" || entry[1] === "oauth-api-key") &&
+      typeof entry[2] === "string",
+  );
+  return { token: value.token, standIns };
+};
+
+const trackedBody = (response: Response, settled: () => void): Response => {
+  const body = response.body;
+  if (!body) {
+    settled();
+    return response;
   }
+  const reader = body.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { value, done } = await reader.read();
+        if (done) {
+          settled();
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        settled();
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      settled();
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers });
 };
 
 export const startLentAi = (args: {
@@ -108,12 +145,27 @@ export const startLentAi = (args: {
   gateway: () => Promise<LentGateway>;
   addFinalizer: (finalizer: () => void | Promise<void>) => void;
 }): void => {
-  const token = randomBytes(32).toString("base64url");
+  const carried = carriedLending();
+  const token = carried?.token ?? randomBytes(32).toString("base64url");
   const expected = Buffer.from(token);
   const file = path.join(args.dataDir, ...LENT_AI_FILE_PARTS);
 
   const standIns = new Map<string, StandIn>();
   const marks = new Map<string, string>();
+  for (const [mark, kind, provider] of carried?.standIns ?? []) {
+    standIns.set(mark, { kind, provider });
+    marks.set(`${kind}:${provider}`, mark);
+  }
+  let inFlight = 0;
+  let openSockets = 0;
+  const releaseSleepHold = registerSleepHold({
+    key: SLEEP_CARRY_KEY,
+    blocker: () => (inFlight > 0 || openSockets > 0 ? "lent-ai" : null),
+    carry: () => ({
+      token,
+      standIns: [...standIns].map(([mark, entry]) => [mark, entry.kind, entry.provider]),
+    }),
+  });
   const standInFor = (entry: StandIn, real: string): string => {
     const key = `${entry.kind}:${entry.provider}`;
     let mark = marks.get(key);
@@ -239,23 +291,30 @@ export const startLentAi = (args: {
     port: 0,
     idleTimeout: 0,
     fetch: async (request, server) => {
-      if (!sameToken(expected, request.headers.get(LENT_AI_TOKEN_HEADER))) return new Response("forbidden", { status: 403 });
-      const { pathname } = new URL(request.url);
+      inFlight += 1;
+      let open = true;
+      const settled = () => {
+        if (!open) return;
+        open = false;
+        inFlight -= 1;
+      };
+      request.signal.addEventListener("abort", settled, { once: true });
       try {
-        if (pathname === LENT_AI_GATEWAY_PATH) return await gatewayCall(request);
-        if (pathname === LENT_AI_PROVIDER_PATH) return await providerCall(request);
-        if (pathname === LENT_AI_PROVIDER_SOCKET_PATH) {
-          return await providerSocket(request, (data) => server.upgrade(request, { data }));
+        const response = await answer(request, (data) => server.upgrade(request, { data }));
+        if (!response) {
+          settled();
+          return undefined;
         }
-        if (pathname === LENT_AI_CREDENTIALS_PATH && request.method === "POST") return await credentialsCall(request);
+        return trackedBody(response, settled);
       } catch (error) {
-        return new Response(error instanceof Error ? error.message : String(error), { status: 502 });
+        settled();
+        throw error;
       }
-      return new Response("not found", { status: 404 });
     },
     websocket: {
       idleTimeout: 0,
       open(socket: ServerWebSocket<Socket>) {
+        openSockets += 1;
         const { upstream, early, hold } = socket.data;
         upstream.removeEventListener("message", hold);
         upstream.addEventListener("message", (event) => socket.send(event.data as string | ArrayBuffer));
@@ -268,15 +327,32 @@ export const startLentAi = (args: {
         if (socket.data.upstream.readyState === WebSocket.OPEN) socket.data.upstream.send(message);
       },
       close(socket: ServerWebSocket<Socket>, code, reason) {
+        openSockets -= 1;
         socket.data.upstream.close(code === 1005 || code === 1006 ? 1000 : code, reason);
       },
     },
   });
-  writeEndpoint(file, JSON.stringify({ url: `http://127.0.0.1:${server.port}`, token, pid: process.pid }));
+
+  async function answer(request: Request, upgrade: (data: Socket) => boolean): Promise<Response | undefined> {
+    if (!sameToken(expected, request.headers.get(LENT_AI_TOKEN_HEADER))) return new Response("forbidden", { status: 403 });
+    const { pathname } = new URL(request.url);
+    try {
+      if (pathname === LENT_AI_GATEWAY_PATH) return await gatewayCall(request);
+      if (pathname === LENT_AI_PROVIDER_PATH) return await providerCall(request);
+      if (pathname === LENT_AI_PROVIDER_SOCKET_PATH) {
+        return await providerSocket(request, upgrade);
+      }
+      if (pathname === LENT_AI_CREDENTIALS_PATH && request.method === "POST") return await credentialsCall(request);
+    } catch (error) {
+      return new Response(error instanceof Error ? error.message : String(error), { status: 502 });
+    }
+    return new Response("not found", { status: 404 });
+  }
+  const registration = { port: server.port ?? 0, token, file };
+  registerLentAi(registration);
   args.addFinalizer(() => {
     server.stop(true);
-    try {
-      if (parseLentAiEndpoint(readFileSync(file, "utf8"))?.token === token) writeEndpoint(file, "");
-    } catch {}
+    unregisterLentAi(registration);
+    releaseSleepHold();
   });
 };

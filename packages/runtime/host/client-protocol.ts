@@ -123,6 +123,7 @@ export const RUNTIME_HOST_HANDLERS = [
   "requestConnectorSignIn",
   "waitForConnectorOAuthCallback",
   "presenceSocket",
+  "lentAiFront",
 ] as const;
 
 export type RuntimeHostHandler = (typeof RUNTIME_HOST_HANDLERS)[number];
