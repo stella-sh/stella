@@ -255,10 +255,6 @@ pub fn get_priority(pid: i32) -> io::Result<i32> {
 }
 
 pub fn trim_heap() {}
-pub fn kill_pid(pid: u32, sig: i32) {
-    let _ = kill(pid as i32, if sig == 0 { 15 } else { sig });
-}
-
 /// A directory junction (mount-point reparse point) at `link` pointing to the absolute `target`.
 pub fn junction(target: &std::path::Path, link: &std::path::Path) -> io::Result<()> {
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
