@@ -1155,7 +1155,6 @@ export function stellaAgents(host: StellaAgentsHost) {
                 { placed: true, except: Number(reporter.id) },
               );
               if (coming || (await tookInputAfter(tx, agentConversationId, reporter.input.after))) {
-                if (coming && agent && !reporter.input.backstop) agent.owesStarter = true;
                 if (owed?.length) {
                   const helpers = (await tx.doc(StellaAgentsDoc, agentConversationId)).agents;
                   for (const id of owed) {
@@ -1443,6 +1442,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               end = { answer: "", error };
               if (agent.reported.includes(settled.answer)) return next();
               agent.reported.push(settled.answer);
+              delete agent.owesStarter;
               return next(failedReport({ threadId, description, error }), "failed");
             }
             if (answer?.stopReason === "error") {
@@ -1450,6 +1450,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               end = { answer: "", error };
               if (agent.reported.includes(settled.answer)) return next();
               agent.reported.push(settled.answer);
+              delete agent.owesStarter;
               return next(failedReport({ threadId, description, error: withNote(error) }), "failed");
             }
             const idle = (extraWakers: string[] = []): { status: "running"; checkpoint: ReporterState } => {
@@ -1474,14 +1475,14 @@ export function stellaAgents(host: StellaAgentsHost) {
             const owes = said !== undefined && (said.tookStarter || agent.owesStarter === true);
             if (startedWork) delete agent.finished;
             const finished = agent.finished === true && !owes;
-            delete agent.owesStarter;
+            if (said?.sent) delete agent.owesStarter;
+            else if (said?.tookStarter) agent.owesStarter = true;
             const coming = await inputComing(
               tx,
               runtime.conversationId,
               { threadId, conversationId: agentConversationId },
               { placed: true, except: Number(reporter.id) },
             );
-            if (said && !said.sent && owes && coming) agent.owesStarter = true;
             const waitingOnYou = coming
               ? []
               : await takeWaitingOnYou(tx, agentConversationId, standingAtEnd?.elsewhereWaitingOnYou ?? [], said?.messaged ?? []);
@@ -1513,6 +1514,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               const result = withNote(silentEndReport(said?.lastWords));
               end = { answer: result, finished: true };
               delete agent.waiting;
+              delete agent.owesStarter;
               agent.finished = true;
               return next(completedReport({ threadId, description, result, toParentAgent }), "completed");
             }
@@ -3352,6 +3354,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           record.stopped = true;
           record.stops = (record.stops ?? 0) + 1;
           stop = record.stops;
+          delete record.owesStarter;
         }
         if (own < 0) return { children: [] as TreeAgent[], spawning: [] as Array<[string, PendingSpawn]> };
         const state = await tx.doc(StellaAgentsDoc, own);
@@ -4019,6 +4022,20 @@ export function stellaAgents(host: StellaAgentsHost) {
         } else if (current) delete current.finished;
         return undefined;
       }, context);
+    const reported = () =>
+      harness.commit(async (tx) => {
+        const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
+        if (current) delete current.owesStarter;
+        return undefined;
+      }, context);
+    const settleDebt = (turn: { tookStarter: boolean; sent: boolean }) =>
+      harness.commit(async (tx) => {
+        const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
+        if (!current) return false;
+        if (turn.sent) delete current.owesStarter;
+        else if (turn.tookStarter) current.owesStarter = true;
+        return current.owesStarter === true;
+      }, context);
     let content = [...carried, args.prompt].join("\n\n");
     let requestId = `placed:${args.runKey}`;
     for (let retry = 1; ; retry += 1) {
@@ -4105,6 +4122,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         const done = await takeDone();
         if (done !== undefined) {
           await markFinished(true);
+          await reported();
           return { threadId, status: "ok", finalText: done };
         }
         return { threadId, status: "error", error: settled.status === "unanswered" ? unansweredText(settled) : "The agent did not answer." };
@@ -4136,6 +4154,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const done = await takeDone();
       if (done !== undefined) {
         await markFinished(true);
+        await reported();
         return { threadId, status: "ok", finalText: done };
       }
       const answer = await harness.commit(async (tx) => tx.entry(AssistantEntry, settled.answer), context);
@@ -4147,6 +4166,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         tookStarter = true;
         await markFinished(false);
       }
+      const owes = await settleDebt(turn);
       const standing = await waitStanding(harness, agent.id, context, { atEnd: true }).catch(() => undefined);
       const wakers = standing?.wakers;
       const waitingOnYou = await harness.commit(
@@ -4167,7 +4187,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         (await harness.commit((tx) => helpersWaitingOnStarter(tx, agent.id), context)).length > 0;
       const verdict = quietEndVerdict({
         quiet: !turn.sent,
-        owesStarter: turn.tookStarter,
+        owesStarter: owes,
         nudged,
         backstop,
         finished: !tookStarter && (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.finished === true,
@@ -4187,6 +4207,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       }
       if (verdict.kind === "silent-end") {
         await markFinished(true);
+        await reported();
         return { threadId, status: "ok", finalText: silentEndReport(turn.lastWords) };
       }
       if (verdict.kind === "finished") {

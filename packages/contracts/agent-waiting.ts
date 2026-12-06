@@ -161,14 +161,23 @@ export type QuietEndFacts = {
 
 export type QuietEndVerdict = { kind: "remind"; backstop: boolean } | { kind: "silent-end" } | { kind: "finished"; newly: boolean } | { kind: "wait" };
 
+/**
+ * Whether a run that stays quiet after a backstop reminder (one sent when nothing was left to wake
+ * it: at the end of its turn, or when the last waker it waited on settled later) is reported as a
+ * silent end. A scheduled run owes nobody a report unless its starter messaged it and it has not
+ * answered (`owesStarter`, kept on its record until it replies, reports or is stopped), so it rests
+ * quietly instead. Decided when the run settles, from what it owes then, never from the reminder.
+ */
+export const quietEndAlarms = (run: { scheduled: boolean; owesStarter: boolean }): boolean => !run.scheduled || run.owesStarter;
+
 export const quietEndVerdict = (facts: QuietEndFacts): QuietEndVerdict => {
   const live = facts.wakers === undefined ? undefined : facts.wakers.length > 0;
   if (facts.quiet && !facts.nudged && !facts.finished && (live === false || (facts.owesStarter && live === undefined))) {
-    return { kind: "remind", backstop: live === false && (!facts.scheduled || facts.owesStarter) };
+    return { kind: "remind", backstop: live === false };
   }
   if (facts.owedHelpers) return { kind: "wait" };
   if (facts.quiet && facts.nudged && live === false) {
-    return facts.backstop && !facts.finished ? { kind: "silent-end" } : { kind: "finished", newly: !facts.finished };
+    return facts.backstop && !facts.finished && quietEndAlarms(facts) ? { kind: "silent-end" } : { kind: "finished", newly: !facts.finished };
   }
   return facts.finished ? { kind: "finished", newly: false } : { kind: "wait" };
 };
