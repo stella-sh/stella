@@ -95,6 +95,14 @@ pub fn transpile_module(root: PathBuf) -> Module {
                 Ok(Box::new(move || build(&root, &name, &config, &request).map(Value::String)))
             }
         })
+        .sync("build", {
+            let root = root.clone();
+            move |_, a| {
+                let config: Config = serde_json::from_str(&a.string(1)?).map_err(|e| JsError::type_error(format!("bad pipeline config: {e}")))?;
+                let request: ModulesRequest = serde_json::from_str(&a.string(2)?).map_err(|e| JsError::type_error(format!("bad modules request: {e}")))?;
+                build(&root, &a.string(0)?, &config, &request).map(Value::String)
+            }
+        })
         .sync("dispose", |_, a| {
             pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(&a.string(0)?);
             Ok(Value::Undefined)
