@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { decodeV8Value, encodeV8Value } from "./v8-value";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineNative } from "@stella/node-shared/shared/engine-native";
+import { engineNative, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 
 const LOCK = "SingletonLock";
 const SOCKET = "SingletonSocket";
@@ -130,6 +130,7 @@ export class ProcessSingleton {
   get held() { return this.server !== null; }
 
   acquire(argv: string[], cwd: string, data: unknown, lockPid: number): boolean {
+    if (engineVmGeneration() > 1) this.reclaimFromDeadGeneration(lockPid);
     const message = messageFor(argv, cwd, data);
     for (let attempt = 0; attempt < 2; attempt++) {
       const other = this.notifyOther(message);
@@ -137,6 +138,19 @@ export class ProcessSingleton {
       if (this.create(lockPid)) return true;
     }
     return false;
+  }
+
+  /** The engine booted this host again in place: a lock naming this process was held by its dead VM generation, whose server the engine closed. */
+  private reclaimFromDeadGeneration(lockPid: number) {
+    const lock = parseLock(this.lockPath);
+    if (!lock || lock.hostname !== os.hostname() || lock.pid !== lockPid) return;
+    const socketTarget = readLink(this.socketPath);
+    if (socketTarget && path.basename(path.dirname(socketTarget)).startsWith(".org.chromium.Chromium.")) {
+      rmSync(path.dirname(socketTarget), { recursive: true, force: true });
+    }
+    unlink(this.socketPath);
+    unlink(this.cookiePath);
+    unlink(this.lockPath);
   }
 
   private notifyOther(message: Buffer): "notified" | "in-use" | "none" {
