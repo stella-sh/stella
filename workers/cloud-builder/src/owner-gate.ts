@@ -163,7 +163,7 @@ import {
 } from "@stella/contracts/turn-plane/placement";
 import {
   canonicalDispatchPayloadJson,
-  legacyDispatchPayloadJson,
+  legacyDispatchPayloadJsons,
   sha256Hex,
 } from "@stella/contracts/turn-plane/pairing-proof";
 import type { OwnerEvent } from "@stella/contracts/turn-plane/owner-events";
@@ -2674,9 +2674,10 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       };
     }
     if (existing) {
-      const legacyJson = legacyDispatchPayloadJson(request.payload);
-      const legacy = legacyJson ? fingerprintOf(await sha256Hex(legacyJson)) : undefined;
-      if (existing.routing_fingerprint !== fingerprint && existing.routing_fingerprint !== legacy) {
+      const legacy = await Promise.all(
+        legacyDispatchPayloadJsons(request.payload).map(async (json) => fingerprintOf(await sha256Hex(json))),
+      );
+      if (existing.routing_fingerprint !== fingerprint && !legacy.includes(existing.routing_fingerprint)) {
         return fail(
           "conflict",
           "This idempotency key was already used for different execution bytes or routing metadata.",

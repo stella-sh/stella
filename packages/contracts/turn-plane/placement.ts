@@ -216,6 +216,8 @@ export type DispatchPayload = {
   handoff?: true;
   brainEpoch?: number;
   scheduledAgent?: { description: string; ownPlan?: true };
+  /** The agent's thread is a scheduled run (Stella's cloud keeps that on the thread); only its own dispatches set it. */
+  scheduled?: true;
 };
 
 export type DispatchSubmitRequest = {

@@ -483,6 +483,10 @@ export const parseCloudAgentTurnStartRequest = (
     if (!isAgentWorkspaceSize(value.workspace)) return fail("workspace is malformed.");
     request.workspace = value.workspace;
   }
+  if (value.scheduled !== undefined) {
+    if (value.scheduled !== true) return fail("scheduled is malformed.");
+    request.scheduled = true;
+  }
   if (!orchestratorRole) {
     if (request.source === "orchestrator") {
       return fail('source "orchestrator" requires agentRole "orchestrator".');

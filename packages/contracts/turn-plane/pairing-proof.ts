@@ -278,6 +278,7 @@ export const DISPATCH_PAYLOAD_WIRE_FIELDS = {
   brainEpoch: true,
   scheduledAgent: true,
   lineage: true,
+  scheduled: true,
 } as const satisfies Record<keyof DispatchPayload, boolean>;
 
 const wireLineage = (payload: DispatchPayload) => {
@@ -337,12 +338,20 @@ export const canonicalDispatchPayloadJson = (
         }
       : {}),
     ...(lineage ? { lineage } : {}),
+    ...(payload.scheduled === true ? { scheduled: true } : {}),
   });
 };
 
-export const legacyDispatchPayloadJson = (payload: DispatchPayload): string | undefined => {
-  if (!wireLineage(payload)) return undefined;
-  const { lineage: _lineage, ...rest } = payload;
-  return canonicalDispatchPayloadJson(rest);
+/** The canonical bytes the same payload had before the wire carried its lineage or its scheduled flag. */
+export const legacyDispatchPayloadJsons = (payload: DispatchPayload): string[] => {
+  const forms: DispatchPayload[] = [];
+  const { scheduled: _scheduled, ...unscheduled } = payload;
+  if (payload.scheduled === true) forms.push(unscheduled);
+  for (const form of [payload, unscheduled]) {
+    if (!wireLineage(form)) continue;
+    const { lineage: _lineage, ...rest } = form;
+    forms.push(rest);
+  }
+  return [...new Set(forms.map(canonicalDispatchPayloadJson))].filter((json) => json !== canonicalDispatchPayloadJson(payload));
 };
 
