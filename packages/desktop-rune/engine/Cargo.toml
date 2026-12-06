@@ -120,17 +120,17 @@ accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "ae09d70ec8
 wry = { path = "vendor/wry" }
 # blocking as published plus `vendor/blocking.patch` (an idle pool thread that never stops waits for work without waking twice a second); re-made by `scripts/vendor-blocking.sh`.
 blocking = { path = "vendor/blocking" }
-wgpu-hal = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-wgpu-core = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-naga = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-winit = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-sctk-adwaita = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-parley_engine = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-accesskit_windows = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-accesskit_atspi_common = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
+wgpu-hal = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+wgpu-core = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+naga = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+winit = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+sctk-adwaita = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+parley_engine = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+accesskit_windows = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+accesskit_atspi_common = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
 # accesskit_unix serves the TableCell interface accesskit_atspi_common lists (Linux a11y tables).
-accesskit_unix = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
-accesskit_macos = { git = "https://github.com/1missthesun/rune", rev = "8e44c3239d2c59d125c99fb2a1c73f6d09523387" }
+accesskit_unix = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
+accesskit_macos = { git = "https://github.com/1missthesun/rune", rev = "e643af1c084ed9af30cced9f0a06a3d256f9434d" }
 
 [profile.release]
 codegen-units = 16
