@@ -491,6 +491,123 @@ const routeUrl = (access: WorldSyncAccess, route: string): string => {
 const headers = (access: WorldSyncAccess): Headers =>
   new Headers({ authorization: `Bearer ${access.capability}` });
 
+class WorldHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * All of an owner's sandboxes share one WorldStore, so each sandbox paces its own requests to it: at most
+ * WORLD_REQUEST_CONCURRENCY in flight, halved each time the store answers busy (503/429) and grown back one success
+ * at a time, and nothing sent until a busy answer's Retry-After has passed. Many sandboxes turned away together
+ * then come back spread out instead of in step.
+ */
+export const WORLD_REQUEST_CONCURRENCY = 8;
+const WORLD_RETRY_BASE_MS = 500;
+const WORLD_RETRY_CAP_MS = 30_000;
+const WORLD_RETRY_ATTEMPTS = 9;
+const WORLD_BUSY_DEFAULT_WAIT_MS = 2_000;
+
+type WorldPace = {
+  limit: number;
+  active: number;
+  waiting: (() => void)[];
+  resumeAt: number;
+};
+
+const worldPaces = new Map<string, WorldPace>();
+
+const worldPace = (access: WorldSyncAccess): WorldPace => {
+  const key = `${access.origin}\n${access.name}`;
+  let pace = worldPaces.get(key);
+  if (!pace) {
+    pace = { limit: WORLD_REQUEST_CONCURRENCY, active: 0, waiting: [], resumeAt: 0 };
+    worldPaces.set(key, pace);
+  }
+  return pace;
+};
+
+const retryAfterMs = (response: Response): number => {
+  const header = response.headers.get("retry-after")?.trim() ?? "";
+  if (/^\d+$/u.test(header)) return Math.min(Number(header) * 1_000, WORLD_RETRY_CAP_MS);
+  const date = Date.parse(header);
+  if (Number.isFinite(date)) return Math.min(Math.max(0, date - Date.now()), WORLD_RETRY_CAP_MS);
+  return WORLD_BUSY_DEFAULT_WAIT_MS;
+};
+
+/** "Equal jitter": half the exponential step fixed, half random, so retries spread without collapsing to zero. */
+export const worldRetryDelayMs = (attempt: number, random = Math.random): number => {
+  const step = Math.min(WORLD_RETRY_CAP_MS, WORLD_RETRY_BASE_MS * 2 ** attempt);
+  return Math.round(step / 2 + random() * (step / 2));
+};
+
+const acquireWorldSlot = async (pace: WorldPace): Promise<void> => {
+  for (;;) {
+    const wait = pace.resumeAt - Date.now();
+    if (wait > 0) {
+      await delay(wait);
+      continue;
+    }
+    if (pace.active < Math.floor(pace.limit)) {
+      pace.active += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => pace.waiting.push(resolve));
+  }
+};
+
+const releaseWorldSlot = (pace: WorldPace): void => {
+  pace.active -= 1;
+  pace.waiting.shift()?.();
+};
+
+/** One request to the world, paced per world. Busy answers slow the whole sandbox down, not just this caller. */
+const worldFetch = async (access: WorldSyncAccess, url: string, init: RequestInit = {}): Promise<Response> => {
+  const pace = worldPace(access);
+  await acquireWorldSlot(pace);
+  try {
+    const response = await fetch(url, init);
+    if (response.status === 503 || response.status === 429) {
+      pace.limit = Math.max(1, pace.limit / 2);
+      const wait = retryAfterMs(response);
+      pace.resumeAt = Math.max(pace.resumeAt, Date.now() + wait + Math.round(Math.random() * wait));
+    } else if (response.ok) {
+      pace.limit = Math.min(WORLD_REQUEST_CONCURRENCY, pace.limit + 1 / Math.max(1, Math.floor(pace.limit)));
+    }
+    return response;
+  } finally {
+    releaseWorldSlot(pace);
+  }
+};
+
+const withWorldRetry = async <T>(run: () => Promise<T>): Promise<T> => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const status = error instanceof WorldHttpError ? error.status : 0;
+      const final = status >= 400 && status < 500 && ![408, 429].includes(status);
+      if (final || attempt + 1 >= WORLD_RETRY_ATTEMPTS) throw error;
+      await delay(worldRetryDelayMs(attempt));
+    }
+  }
+};
+
+/** Opens a world download, retrying until the server answers with a body; the caller then streams it once. */
+const openWorldDownload = async (access: WorldSyncAccess, route: string, what: string): Promise<Response> =>
+  await withWorldRetry(async () => {
+    const response = await worldFetch(access, routeUrl(access, route), { headers: headers(access) });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new WorldHttpError(response.status, `${what} failed with HTTP ${response.status}.`);
+    }
+    return response;
+  });
+
 const parseRevision = (value: unknown): number => {
   if (!Number.isSafeInteger(value) || Number(value) < 0) {
     throw new Error("World response revision is invalid.");
@@ -535,18 +652,16 @@ const getChanges = async (
   access: WorldSyncAccess,
   since: number,
 ): Promise<WorldChanges> => {
-  const response = await fetch(routeUrl(access, `changes?since=${since}`), {
-    headers: headers(access),
+  const value = await withWorldRetry(async () => {
+    const response = await worldFetch(access, routeUrl(access, `changes?since=${since}`), {
+      headers: headers(access),
+    });
+    const body = (await response.json().catch(() => null)) as unknown;
+    if (!response.ok || !body || typeof body !== "object" || Array.isArray(body)) {
+      throw new WorldHttpError(response.status, `World pull failed with HTTP ${response.status}.`);
+    }
+    return body;
   });
-  const value = (await response.json().catch(() => null)) as unknown;
-  if (
-    !response.ok ||
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
-    throw new Error(`World pull failed with HTTP ${response.status}.`);
-  }
   const row = value as Record<string, unknown>;
   if (
     !Array.isArray(row.entries) ||
@@ -601,12 +716,7 @@ const fetchBlobInto = async (
   access: WorldSyncAccess,
   entry: Extract<WorldTreeOperation, { op: "file" }>,
 ): Promise<void> => {
-  const response = await fetch(routeUrl(access, `blob/${entry.sha256}`), {
-    headers: headers(access),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`World blob fetch failed with HTTP ${response.status}.`);
-  }
+  const response = await openWorldDownload(access, `blob/${entry.sha256}`, "World blob fetch");
   let size = 0;
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
@@ -771,12 +881,7 @@ const restoreWorldExport = async (
   root: string,
   access: WorldSyncAccess,
 ): Promise<WorldMarker> => {
-  const response = await fetch(routeUrl(access, "export"), {
-    headers: headers(access),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`World export failed with HTTP ${response.status}.`);
-  }
+  const response = await openWorldDownload(access, "export", "World export");
   const manifestId = response.headers.get("x-stella-world-manifest") ?? "";
   const revision = parseRevision(
     Number(response.headers.get("x-stella-world-revision")),
@@ -810,12 +915,7 @@ const resyncWorldExport = async (
   access: WorldSyncAccess,
   base: WorldIndex,
 ): Promise<WorldMarker> => {
-  const response = await fetch(routeUrl(access, "export"), {
-    headers: headers(access),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`World export failed with HTTP ${response.status}.`);
-  }
+  const response = await openWorldDownload(access, "export", "World export");
   const manifestId = response.headers.get("x-stella-world-manifest") ?? "";
   const revision = parseRevision(
     Number(response.headers.get("x-stella-world-revision")),
@@ -949,11 +1049,20 @@ export const pullWorldProjection = async (args: {
     }
     let marker = await resolvePendingPush(args.root, args.access, held);
     const base = await establishedBase(args.root);
-    for (;;) {
+    for (let superseded = 0; ; ) {
       const changes = await getChanges(args.access, marker.revision);
       if (changes.resync) return await resyncWorldExport(args.root, args.access, base);
       if (changes.revision <= marker.revision) return marker;
-      const kept = await applyChanges(args.root, args.access, changes, base);
+      let kept: string[];
+      try {
+        kept = await applyChanges(args.root, args.access, changes, base);
+      } catch (error) {
+        // A listed file was saved again by another sandbox before its contents were fetched, and the old contents
+        // are gone: nothing was applied, so ask again for the changes, which now name the newer version.
+        if (!(error instanceof WorldHttpError && error.status === 404) || superseded >= 3) throw error;
+        superseded += 1;
+        continue;
+      }
       if (kept.length > 0) {
         console.error(JSON.stringify({ event: "world_pull_kept_local", count: kept.length, paths: kept.slice(0, 20) }));
       }
@@ -974,7 +1083,7 @@ const postChanges = async (
 }> => {
   const requestHeaders = headers(access);
   requestHeaders.set("content-type", "application/json");
-  const response = await fetch(routeUrl(access, "push"), {
+  const response = await worldFetch(access, routeUrl(access, "push"), {
     method: "POST",
     headers: requestHeaders,
     body: JSON.stringify(changes),
@@ -1179,7 +1288,7 @@ const uploadBlobInParts = async (
       body: blobBody(root, [{ ...blob, offset, size: length }], false) as never,
       duplex: "half",
     };
-    const response = await fetch(routeUrl(access, "push"), init);
+    const response = await worldFetch(access, routeUrl(access, "push"), init);
     if (offset + length < blob.size) {
       const value = (await response.json().catch(() => null)) as { received?: unknown } | null;
       if (!response.ok || value?.received !== true) {
@@ -1219,7 +1328,7 @@ const uploadBlobBatch = async (
     body: blobBody(root, blobs, batch.kind === "batch") as never,
     duplex: "half",
   };
-  const response = await fetch(routeUrl(access, "push"), init);
+  const response = await worldFetch(access, routeUrl(access, "push"), init);
   await parseBlobOutcomes(response, blobs);
 };
 
@@ -1257,30 +1366,6 @@ const uploadBatches = async (
 export const WORLD_DIRECT_UPLOAD_MIN_BYTES = 4 * 1024 * 1024;
 export const WORLD_DIRECT_PART_BYTES = 16 * 1024 * 1024;
 export const WORLD_DIRECT_PART_CONCURRENCY = 12;
-const WORLD_RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const;
-
-class WorldHttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-const withWorldRetry = async <T>(run: () => Promise<T>): Promise<T> => {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await run();
-    } catch (error) {
-      const status = error instanceof WorldHttpError ? error.status : 0;
-      const final = status >= 400 && status < 500 && ![408, 429].includes(status);
-      const wait = WORLD_RETRY_DELAYS_MS[attempt];
-      if (final || wait === undefined) throw error;
-      await delay(wait);
-    }
-  }
-};
 
 const legacyUploadError = (status: number): Error =>
   status === 400 || status < 400
@@ -1327,7 +1412,8 @@ const uploadBlobDirect = async (
   for (let round = 0; ; round += 1) {
     try {
       const started = await withWorldRetry(async () => {
-        const response = await fetch(
+        const response = await worldFetch(
+          access,
           uploadRouteUrl(access, blob.sha256, `step=start&size=${blob.size}&partBytes=${WORLD_DIRECT_PART_BYTES}`),
           { method: "POST", headers: headers(access) },
         );
@@ -1353,7 +1439,7 @@ const uploadBlobDirect = async (
                 body: blobBody(root, [{ ...blob, offset, size: length }], false) as never,
                 duplex: "half",
               };
-              const response = await fetch(uploadRouteUrl(access, blob.sha256, `step=part&n=${partNumber}`), init);
+              const response = await worldFetch(access, uploadRouteUrl(access, blob.sha256, `step=part&n=${partNumber}`), init);
               await worldJson(response, `World blob part ${partNumber}`);
             }),
           ),
@@ -1364,7 +1450,7 @@ const uploadBlobDirect = async (
         throw new Error(`${blob.path} changed while it was being saved; the next save sends it.`);
       }
       await withWorldRetry(async () => {
-        const response = await fetch(uploadRouteUrl(access, blob.sha256, "step=complete"), {
+        const response = await worldFetch(access, uploadRouteUrl(access, blob.sha256, "step=complete"), {
           method: "POST",
           headers: headers(access),
         });
@@ -1435,7 +1521,7 @@ const resolvePendingPush = async (
     const answer = await withWorldRetry(async () => {
       const requestHeaders = headers(access);
       requestHeaders.set("content-type", "application/json");
-      const response = await fetch(routeUrl(access, "push"), {
+      const response = await worldFetch(access, routeUrl(access, "push"), {
         method: "POST",
         headers: requestHeaders,
         body: JSON.stringify({ entries: [], deleted: [], pushId: pending.pushId, lookup: true }),

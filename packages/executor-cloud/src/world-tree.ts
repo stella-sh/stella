@@ -111,6 +111,18 @@ export const isSyncedPath = (relative: string): boolean =>
   !isDriveCopy(relative) &&
   !relative.startsWith("drive/");
 
+/**
+ * Directories that only hold rebuildable tool output: Python virtualenvs (pyvenv.cfg) and conda environments
+ * (conda-meta), anything tagged as a cache by the Cache Directory Tagging spec (CACHEDIR.TAG: Cargo's target/,
+ * pytest and ruff caches, ...) and __pycache__. They stay in the sandbox and are never sent to the world: one venv
+ * with CUDA wheels is gigabytes in thousands of files, and every other sandbox of the owner would download it.
+ * Something already saved from such a directory before stays as it was (neither re-sent nor deleted).
+ */
+const ENVIRONMENT_MARKERS = ["pyvenv.cfg", "conda-meta", "CACHEDIR.TAG"] as const;
+
+export const isEnvironmentDirectory = (absolute: string, name: string): boolean =>
+  name === "__pycache__" || ENVIRONMENT_MARKERS.some((marker) => existsSync(path.join(absolute, marker)));
+
 const indexedNodeModulesDirectories = (index: WorldIndex): Set<string> => {
   const directories = new Set<string>();
   for (const entryPath of Object.keys(index)) {
@@ -156,6 +168,21 @@ export const listWorldTree = async (
   const oversized: string[] = [];
   const durableNodeModules = indexedNodeModulesDirectories(previous);
   const restoring = existsSync(path.join(path.dirname(root), ".world-restore.pending"));
+  let sortedPrevious: string[] | undefined;
+  const priorPathsUnder = function* (directory: string): Generator<string> {
+    sortedPrevious ??= Object.keys(previous).sort();
+    const prefix = `${directory}/`;
+    let low = 0;
+    let high = sortedPrevious.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (sortedPrevious[middle]! < prefix) low = middle + 1;
+      else high = middle;
+    }
+    for (let at = low; at < sortedPrevious.length && sortedPrevious[at]!.startsWith(prefix); at += 1) {
+      yield sortedPrevious[at]!;
+    }
+  };
   const walk = async (
     relative: string,
     insideDurableNodeModules = false,
@@ -195,6 +222,19 @@ export const listWorldTree = async (
       }
       let sha256: string | undefined;
       let trustedBlind = false;
+      if (kind === "dir" && isEnvironmentDirectory(childPath, name)) {
+        const prior = previous[child];
+        if (prior) {
+          entries.push({ path: child, ...prior });
+          index[child] = prior;
+          for (const kept of priorPathsUnder(child)) {
+            const keptPrior = previous[kept]!;
+            entries.push({ path: kept, ...keptPrior });
+            index[kept] = keptPrior;
+          }
+        }
+        continue;
+      }
       if (kind === "file" && stat.size > WORLD_FILE_LIMIT_BYTES) {
         oversized.push(child);
         for (const [kept, prior] of Object.entries(previous)) {
