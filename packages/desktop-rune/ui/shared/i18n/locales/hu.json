@@ -4337,6 +4337,8 @@
     "sourcesBoth": "Mikrofon és a számítógép hangja",
     "sourcesMic": "Csak mikrofon",
     "sourcesSystem": "Csak a számítógép hangja",
+    "micLost": "A mikrofon leválasztva",
+    "systemLost": "A számítógép hangja leállt",
     "pause": "Szüneteltetés",
     "resume": "Folytatás",
     "paused": "Szüneteltetve",

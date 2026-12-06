@@ -185,7 +185,7 @@ export class LinuxMeetingRecorder implements MeetingRecorder {
   }
 }
 
-type SegmentEntry = { stream?: string; file?: string; startedAtMs?: number; endedAtMs?: number };
+type SegmentEntry = { stream?: string; event?: string; error?: string; file?: string; startedAtMs?: number; endedAtMs?: number };
 
 const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs: number | undefined): Int16Array => {
   if (typeof endedAtMs !== "number" || endedAtMs <= startedAtMs) return pcm;
@@ -217,6 +217,10 @@ export const readHelperSession = async (dir: string, fromLine: number, sink: Rec
     }
     const stream = entry.stream === "system" ? "system" : entry.stream === "mic" ? "mic" : null;
     if (!stream) continue;
+    if (entry.event === "lost") {
+      sink.lost(stream, entry.error || "the device stopped");
+      continue;
+    }
     if (!entry.file || typeof entry.startedAtMs !== "number") continue;
     const file = path.join(dir, stream, path.basename(entry.file));
     const bytes = await fs.readFile(file).catch(() => null);

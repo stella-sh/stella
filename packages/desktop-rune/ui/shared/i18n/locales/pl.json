@@ -4453,6 +4453,8 @@
     "sourcesBoth": "Mikrofon i dźwięk komputera",
     "sourcesMic": "Tylko mikrofon",
     "sourcesSystem": "Tylko dźwięk komputera",
+    "micLost": "Mikrofon odłączony",
+    "systemLost": "Dźwięk komputera zatrzymany",
     "pause": "Wstrzymaj",
     "resume": "Wznów",
     "paused": "Wstrzymano",

@@ -4337,6 +4337,8 @@
     "sourcesBoth": "Mikrofon og computerlyd",
     "sourcesMic": "Kun mikrofon",
     "sourcesSystem": "Kun computerlyd",
+    "micLost": "Mikrofonen blev afbrudt",
+    "systemLost": "Computerlyden stoppede",
     "pause": "Sæt på pause",
     "resume": "Genoptag",
     "paused": "Sat på pause",

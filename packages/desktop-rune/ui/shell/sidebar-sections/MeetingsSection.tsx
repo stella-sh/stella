@@ -252,6 +252,12 @@ function sourcesLabel(t: Translate, record: MeetingRecord): string {
   return record.sources.mic ? t("meetings.sourcesMic") : t("meetings.sourcesSystem");
 }
 
+function lostLabel(t: Translate, record: MeetingRecord): string | null {
+  if (record.lost?.includes("mic") && record.sources.system) return t("meetings.micLost");
+  if (record.lost?.includes("system") && record.sources.mic) return t("meetings.systemLost");
+  return null;
+}
+
 function RecordingScreen({ record, onStopped }: { record: MeetingRecord; onStopped: (id: string) => void }) {
   const t = useT();
   const tk = useTokens();
@@ -270,8 +276,8 @@ function RecordingScreen({ record, onStopped }: { record: MeetingRecord; onStopp
           {paused ? `${meetingClock(elapsed)} · ${t("meetings.paused")}` : meetingClock(elapsed)}
         </text>
         {paused ? null : <LevelMeter />}
-        <text {...XS} color={tk.c.textWeak} grow={1} minW={0} nowrap truncate>
-          {sourcesLabel(t, record)}
+        <text id="meetings-sources" {...XS} color={lostLabel(t, record) ? tk.c.destructive : tk.c.textWeak} grow={1} minW={0} nowrap truncate>
+          {lostLabel(t, record) ?? sourcesLabel(t, record)}
         </text>
         <IconButton id="meetings-pause" icon={paused ? Icons.stella.Play : Icons.stella.Pause} label={paused ? t("meetings.resume") : t("meetings.pause")} size="lg" onPress={paused ? resumeMeeting : pauseMeeting} />
         <Button
