@@ -70,7 +70,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     for (const row of this.ctx.storage.sql
       .exec<PresenceRow>(
         `SELECT device_id, presence_session_id, connection_id, connected, ready,
-                chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans, protocol_version, last_seen_at,
+                chat_slots, agent_slots, capabilities, antigravity_models, protocol_version, last_seen_at,
                 updated_at, restarting_until
            FROM device_presence`,
       )
@@ -610,9 +610,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
     this.ctx.storage.sql.exec(
       `INSERT INTO device_presence (
          device_id, presence_session_id, connection_id, connected, ready,
-         chat_slots, agent_slots, capabilities, antigravity_models, top_tier_plans,
+         chat_slots, agent_slots, capabilities, antigravity_models,
          protocol_version, last_seen_at, updated_at, restarting_until
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id) DO UPDATE SET
          presence_session_id = excluded.presence_session_id,
          connection_id = excluded.connection_id,
@@ -622,7 +622,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
          agent_slots = excluded.agent_slots,
          capabilities = excluded.capabilities,
          antigravity_models = excluded.antigravity_models,
-         top_tier_plans = excluded.top_tier_plans,
          protocol_version = excluded.protocol_version,
          last_seen_at = excluded.last_seen_at,
          updated_at = excluded.updated_at,
@@ -638,7 +637,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       availability.antigravityModels
         ? JSON.stringify(availability.antigravityModels)
         : null,
-      availability.topTierPlans ? JSON.stringify(availability.topTierPlans) : null,
       DEVICE_PRESENCE_PROTOCOL_VERSION,
       now,
       now,
@@ -654,7 +652,6 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         ...(availability.antigravityModels
           ? { antigravityModels: [...availability.antigravityModels] }
           : {}),
-        ...(availability.topTierPlans ? { topTierPlans: [...availability.topTierPlans] } : {}),
         protocolVersion: DEVICE_PRESENCE_PROTOCOL_VERSION,
         lastSeenAt: now,
         ...(!connected ? { droppedAt: now } : {}),

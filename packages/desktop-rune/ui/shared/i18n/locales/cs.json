@@ -1248,12 +1248,6 @@
       "title": "Má Stella uklízet automaticky?",
       "turnOn": "Zapnout"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella bude sama dotahovat nedořešené věci a jednou denně projde váš týden. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás. Změnit to můžete v Nastavení › Soukromí.",
-      "notNow": "Teď ne",
-      "title": "Zapnout Always-on Stella?",
-      "turnOn": "Zapnout"
-    },
     "multiPlanTip": {
       "title": "Používejte své AI společně",
       "body": "Požádejte každou jménem, nebo napište @ do pole chatu a jednu vyberte.",
@@ -2933,16 +2927,6 @@
       "description": "Stella používá ve zprávách a reakcích místo emoji animované emoty. Emoty ze 7TV a BetterTTV.",
       "error": "Nastavení emotů se nepodařilo změnit.",
       "title": "Emoty"
-    },
-    "alwaysOn": {
-      "aComputer": "počítači",
-      "description": "Stella sama dotahuje nedořešené věci a jednou denně projde váš týden. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás.",
-      "error": "Nastavení se nepodařilo uložit.",
-      "gated": "Vyžaduje Claude Max nebo Google AI Ultra připojené ke Stelle.",
-      "planInCloud": "{plan} v cloudu",
-      "planOnComputer": "{plan} na {computer}",
-      "title": "Always-on Stella",
-      "uses": "Používá {plans}."
     }
   },
   "shell": {

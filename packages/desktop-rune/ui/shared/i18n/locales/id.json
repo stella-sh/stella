@@ -1218,12 +1218,6 @@
       "title": "Biarkan Stella beres-beres otomatis?",
       "turnOn": "Aktifkan"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella akan menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda sekali sehari. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda. Anda dapat mengubahnya di Pengaturan › Privasi.",
-      "notNow": "Nanti saja",
-      "title": "Aktifkan Always-on Stella?",
-      "turnOn": "Aktifkan"
-    },
     "multiPlanTip": {
       "title": "Pakai AI-mu bersama-sama",
       "body": "Minta masing-masing dengan namanya, atau ketik @ di kotak chat untuk memilih satu.",
@@ -2903,16 +2897,6 @@
       "description": "Stella memakai emote animasi sebagai pengganti emoji, di pesan dan reaksinya. Emote dari 7TV dan BetterTTV.",
       "error": "Tidak dapat memperbarui pengaturan emote.",
       "title": "Emote"
-    },
-    "alwaysOn": {
-      "aComputer": "sebuah komputer",
-      "description": "Stella menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda sekali sehari. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda.",
-      "error": "Pengaturan ini tidak dapat disimpan.",
-      "gated": "Memerlukan Claude Max atau Google AI Ultra yang terhubung ke Stella.",
-      "planInCloud": "{plan} di cloud",
-      "planOnComputer": "{plan} di {computer}",
-      "title": "Always-on Stella",
-      "uses": "Menggunakan {plans}."
     }
   },
   "shell": {

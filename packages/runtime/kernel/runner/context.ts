@@ -493,7 +493,6 @@ export const createRunnerContext = ({
           }),
         loadEmail: () => loadEmailAccess(authToken ? context.backend.client() : null),
         loadEmotes: () => loadEmoteAccess(authToken ? context.backend.client() : null, baseUrl),
-        loadAlwaysOn: () => loadAlwaysOn(authToken ? context.backend.client() : null),
       });
     },
     loadAccountStanding: async () => {

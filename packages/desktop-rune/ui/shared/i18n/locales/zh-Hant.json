@@ -1218,12 +1218,6 @@
       "title": "讓 Stella 自動整理嗎？",
       "turnOn": "開啟"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella 會主動跟進尚未了結的事，並每天回顧一次你的這一週。沒有你的確認，她絕不會傳送、付款或預訂。你可以在 設定 › 隱私權 中更改。",
-      "notNow": "暫不",
-      "title": "開啟 Always-on Stella？",
-      "turnOn": "開啟"
-    },
     "multiPlanTip": {
       "title": "一起使用你的多個 AI",
       "body": "直接點名讓它們做事，或在聊天框輸入 @ 選一個。",
@@ -2903,16 +2897,6 @@
       "description": "Stella 在訊息和回應中使用動態表情貼圖取代表情符號。表情貼圖來自 7TV 和 BetterTTV。",
       "error": "無法更新表情貼圖設定。",
       "title": "表情貼圖"
-    },
-    "alwaysOn": {
-      "aComputer": "一台電腦",
-      "description": "Stella 會主動跟進尚未了結的事，並每天回顧一次你的這一週。沒有你的確認，她絕不會傳送、付款或預訂。",
-      "error": "無法儲存此設定。",
-      "gated": "需要將 Claude Max 或 Google AI Ultra 連接到 Stella。",
-      "planInCloud": "雲端的 {plan}",
-      "planOnComputer": "{computer} 上的 {plan}",
-      "title": "Always-on Stella",
-      "uses": "使用 {plans}。"
     }
   },
   "shell": {

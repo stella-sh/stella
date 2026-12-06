@@ -1228,12 +1228,6 @@
       "title": "Saako Stella siivota automaattisesti?",
       "turnOn": "Ota käyttöön"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella hoitaa silloin itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi kerran päivässä. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua. Voit muuttaa tätä kohdassa Asetukset › Tietosuoja.",
-      "notNow": "Ei nyt",
-      "title": "Otetaanko Always-on Stella käyttöön?",
-      "turnOn": "Ota käyttöön"
-    },
     "multiPlanTip": {
       "title": "Käytä tekoälyjäsi yhdessä",
       "body": "Pyydä kutakin nimeltä tai valitse yksi kirjoittamalla @ chat-kenttään.",
@@ -2913,16 +2907,6 @@
       "description": "Stella käyttää animoituja emoteja emojien sijaan viesteissä ja reaktioissa. Emotet palveluista 7TV ja BetterTTV.",
       "error": "Emote-asetusta ei voitu päivittää.",
       "title": "Emotet"
-    },
-    "alwaysOn": {
-      "aComputer": "tietokone",
-      "description": "Stella hoitaa itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi kerran päivässä. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua.",
-      "error": "Asetusta ei voitu tallentaa.",
-      "gated": "Edellyttää Stellaan yhdistettyä Claude Maxia tai Google AI Ultraa.",
-      "planInCloud": "{plan} pilvessä",
-      "planOnComputer": "{plan} laitteessa {computer}",
-      "title": "Always-on Stella",
-      "uses": "Käyttää: {plans}."
     }
   },
   "shell": {

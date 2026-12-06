@@ -1228,12 +1228,6 @@
       "title": "Rendet rakhat Stella automatikusan?",
       "turnOn": "Bekapcsolás"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella magától követi majd a függőben lévő ügyeket, és naponta egyszer átnézi a hetedet. Soha nem küld, fizet vagy foglal semmit nélküled. Ezt a Beállítások › Adatvédelem alatt módosíthatod.",
-      "notNow": "Most nem",
-      "title": "Bekapcsolod az Always-on Stellát?",
-      "turnOn": "Bekapcsolás"
-    },
     "multiPlanTip": {
       "title": "Használd együtt az AI-jaidat",
       "body": "Kérd meg mindegyiket a nevén, vagy írj @-ot a csevegőmezőbe, és válassz egyet.",
@@ -2913,16 +2907,6 @@
       "description": "Stella emojik helyett animált emote-okat használ az üzeneteiben és reakcióiban. Emote-ok a 7TV-ről és a BetterTTV-ről.",
       "error": "Nem sikerült frissíteni az emote-beállítást.",
       "title": "Emote-ok"
-    },
-    "alwaysOn": {
-      "aComputer": "egy számítógép",
-      "description": "Stella magától követi a függőben lévő ügyeket, és naponta egyszer átnézi a hetedet. Soha nem küld, fizet vagy foglal semmit nélküled.",
-      "error": "Nem sikerült menteni a beállítást.",
-      "gated": "Stellához csatlakoztatott Claude Max vagy Google AI Ultra szükséges.",
-      "planInCloud": "{plan} a felhőben",
-      "planOnComputer": "{plan} ezen: {computer}",
-      "title": "Always-on Stella",
-      "uses": "Ezt használja: {plans}."
     }
   },
   "shell": {

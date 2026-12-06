@@ -16,7 +16,6 @@ import {
   DISPATCH_PAYLOAD_MAX_BYTES,
 } from "@stella/contracts/turn-plane/placement";
 import { parseCloudTurnContext } from "@stella/contracts/turn-plane/turn-start";
-import type { TopTierPlan } from "@stella/contracts/always-on";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { isComputerOnlyExecution, parseCloudExecutionSelection } from "./turn-start-request.js";
 
@@ -148,7 +147,6 @@ export type DevicePresenceState = {
   ready: boolean;
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
-  topTierPlans?: TopTierPlan[];
   protocolVersion: number;
   lastSeenAt: number;
   droppedAt?: number;
@@ -391,11 +389,7 @@ export const parseDispatchPayload = (
     if (!description || kind !== "chat") {
       return fail("payload.scheduledAgent must name the agent on a chat dispatch.");
     }
-    payload.scheduledAgent = {
-      description,
-      ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}),
-      ...(agent?.ownPlan === true && agent.topTier === true ? { topTier: true as const } : {}),
-    };
+    payload.scheduledAgent = { description, ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}) };
   }
   return { ok: true, payload };
 };

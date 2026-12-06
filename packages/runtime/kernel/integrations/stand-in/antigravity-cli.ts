@@ -434,15 +434,10 @@ const openSession = (id: string, params: Json, create: boolean): Session | null 
 };
 
 const whole = (inbox: Inbound[]): boolean => inbox.length > 0 && !inbox.at(-1)!.text.endsWith(CONTINUED);
-const TIER_NAMES_BY_ID: Record<string, string> = { "g1-ultra-tier": "Google AI Ultra", "g1-pro-tier": "Google AI Pro", "g1-plus-tier": "Google AI Plus" };
-const sessionResult = (session: Session) => {
-  const tier = readScript()?.antigravity?.tier;
-  return {
-    sessionId: session.id,
-    models: { availableModels: availableModels(), currentModelId: session.model },
-    ...(tier ? { _meta: { antigravity: { tier: { id: tier, name: TIER_NAMES_BY_ID[tier] ?? tier, upgradeUri: "" } } } } : {}),
-  };
-};
+const sessionResult = (session: Session) => ({
+  sessionId: session.id,
+  models: { availableModels: availableModels(), currentModelId: session.model },
+});
 
 const baseModel = (id: string) => id.replace(/-(?:minimal|low|medium|high|xhigh)$/u, "");
 

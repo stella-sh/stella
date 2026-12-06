@@ -1,5 +1,4 @@
 import type { AgentLineage } from "../agent-depth.js";
-import type { TopTierPlan } from "../always-on.js";
 import type { AgentStopMiss } from "../backend/agent-threads.js";
 import type { CloudExecutionSelection } from "../agent-engine.js";
 import type { CloudTurnContext } from "./turn-start.js";
@@ -127,7 +126,6 @@ export const EXECUTION_CAPABILITIES = [
   "chat-failover",
   "agent-model-switch",
   "upkeep",
-  "always-on",
 ] as const;
 export type ExecutionCapability = (typeof EXECUTION_CAPABILITIES)[number];
 
@@ -217,7 +215,7 @@ export type DispatchPayload = {
   lineage?: AgentLineage;
   handoff?: true;
   brainEpoch?: number;
-  scheduledAgent?: { description: string; ownPlan?: true; topTier?: true };
+  scheduledAgent?: { description: string; ownPlan?: true };
   /** The agent's thread is a scheduled run (Stella's cloud keeps that on the thread); only its own dispatches set it. */
   scheduled?: true;
   /** The agent's thread still owes its starter an answer (Stella's cloud's ordered ledger); only its own dispatches set it. */
@@ -318,7 +316,6 @@ export type DeviceAvailability = {
   ready: boolean;
   capabilities: ExecutionCapability[];
   antigravityModels?: string[];
-  topTierPlans?: TopTierPlan[];
 };
 
 export type AgentMessageDeviceOutcome =

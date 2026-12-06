@@ -19,10 +19,6 @@ const ASK_TIMEOUT_MS = 20_000;
 const CLOSE_TIMEOUT_MS = 3_000;
 const SIGNED_IN_FRESH_MS = 5 * 60_000;
 const SIGNED_OUT_FRESH_MS = 20_000;
-const TIER_NOTED_MS = 60 * 60_000;
-const TIER_RETRY_MS = 60 * 60_000;
-const TIER_REFRESH_MS = 24 * 60 * 60_000;
-const TIER_TRUSTED_MS = 3 * TIER_REFRESH_MS;
 const AUTH_REQUIRED = -32000;
 
 export const ACP_INITIALIZE = {
@@ -65,7 +61,7 @@ type AcpReply = { id?: unknown; result?: any; error?: { code?: unknown; message?
 export const callAntigravityAcp = async (
   executable: string,
   home: string,
-  calls: { method: string; params: unknown | ((replies: readonly AcpReply[]) => unknown) }[],
+  calls: { method: string; params: unknown }[],
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = ASK_TIMEOUT_MS,
 ): Promise<{ replies: AcpReply[]; problem?: string }> => {
@@ -103,8 +99,7 @@ export const callAntigravityAcp = async (
     const send = (index: number) => {
       const call = calls[index];
       if (!call) return finish();
-      const params = typeof call.params === "function" ? call.params(replies) : call.params;
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params })}\n`);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: index + 1, method: call.method, params: call.params })}\n`);
     };
     child.stdin.on("error", () => undefined);
     child.on("error", (error) => finish(`can't be run (${error.message}).`));
@@ -233,79 +228,6 @@ const readModels = (home: string): ModelsRecord => {
 
 export const knownAntigravityModels = (home: string): string[] => readModels(home).models;
 
-type PlanRecord = { tier?: string; name?: string; at: number; asked?: number };
-
-const planFile = (home: string): string => path.join(home, "stella-plan.json");
-
-const readPlan = (home: string): PlanRecord | undefined => {
-  try {
-    const parsed = JSON.parse(readFileSync(planFile(home), "utf8")) as PlanRecord;
-    return typeof parsed?.at === "number" ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-/** The Google plan id (`paidTier.id`, e.g. `g1-ultra-tier`) Antigravity reported for the account signed in now. */
-export const knownAntigravityTier = (home: string): string | undefined => {
-  const plan = readPlan(home);
-  return plan?.tier && plan.at >= antigravityAccountEpoch(home) && savedAgeMs(plan.at) < TIER_TRUSTED_MS ? plan.tier : undefined;
-};
-
-/**
- * Notes the plan Antigravity reports with a session (`_meta.antigravity.tier` of session/new, resume or load); a
- * session opened before `since` is dropped when the account signed out after it started.
- */
-export const noteAntigravityTier = (home: string, result: unknown, since?: number): void => {
-  if (since !== undefined && antigravitySignedOutSince(home, since)) return;
-  const tier = (result as { _meta?: { antigravity?: { tier?: { id?: unknown; name?: unknown } } } } | undefined)?._meta?.antigravity?.tier;
-  if (typeof tier?.id !== "string" || !tier.id) return;
-  const last = readPlan(home);
-  if (last?.tier === tier.id && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_NOTED_MS) return;
-  writeJson(planFile(home), { tier: tier.id, ...(typeof tier.name === "string" && tier.name ? { name: tier.name } : {}), at: Date.now() });
-};
-
-const antigravityTierDue = (home: string): boolean => {
-  const last = readPlan(home);
-  if (last && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_REFRESH_MS) return false;
-  return !(last?.asked !== undefined && last.asked >= antigravityAccountEpoch(home) && savedAgeMs(last.asked) < TIER_RETRY_MS);
-};
-
-/**
- * Asks Antigravity for the plan of this sign-in when it isn't known or was last heard a day ago: it reports it only
- * with a session, so this opens one and closes it, as the CLI does at its own start.
- */
-const askAntigravityTier = async (executable: string, home: string): Promise<void> => {
-  if (!antigravityTierDue(home)) return;
-  const started = Date.now();
-  const last = readPlan(home);
-  writeJson(planFile(home), { ...(last ?? {}), at: last?.at ?? 0, asked: started });
-  const { replies, problem } = await callAntigravityAcp(executable, home, [
-    { method: "initialize", params: ACP_INITIALIZE },
-    { method: "session/new", params: { cwd: home, mcpServers: [] } },
-    {
-      method: "session/close",
-      params: (earlier: readonly AcpReply[]) => ({ sessionId: earlier[1]?.result?.sessionId ?? "" }),
-    },
-  ]);
-  const opened = replies[1]?.result;
-  if (!opened) {
-    if (problem) console.warn("[antigravity-cli] couldn't read the plan", { problem });
-    return;
-  }
-  if (antigravitySignedOutSince(home, started)) return;
-  noteAntigravityTier(home, opened, started);
-  if (!knownAntigravityTier(home)) writeJson(planFile(home), { at: Date.now() });
-};
-
-/** Rechecks the plan of a signed-in Antigravity in the background when it is due. */
-export const revalidateAntigravityTier = (home: string, executable: () => Promise<string | undefined>): void => {
-  if (asking.has(home) || !knownAntigravitySignIn(home) || !antigravityTierDue(home)) return;
-  void (async () => {
-    const binary = await executable();
-    if (binary) await askAntigravityTier(binary, home);
-  })().catch(() => undefined);
-};
 export const noteAntigravityModels = (home: string, reported: readonly string[]): void => {
   const models = antigravityReportedOf(reported);
   const last = readModels(home);
@@ -362,7 +284,6 @@ export const refreshAntigravitySignIn = (home: string, executable: () => Promise
     }
     if (antigravitySignedOutSince(home, started)) return false;
     noteAntigravitySignIn(home, answer.signedIn);
-    if (answer.signedIn) void askAntigravityTier(binary, home).catch(() => undefined);
     return answer.signedIn;
   })().finally(() => asking.delete(home));
   asking.set(home, ask);

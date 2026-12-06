@@ -1218,12 +1218,6 @@
       "title": "Để Stella tự động dọn dẹp nhé?",
       "turnOn": "Bật"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella sẽ tự theo dõi những việc còn dang dở và xem qua tuần của bạn mỗi ngày một lần. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn. Bạn có thể đổi trong Cài đặt › Quyền riêng tư.",
-      "notNow": "Để sau",
-      "title": "Bật Always-on Stella?",
-      "turnOn": "Bật"
-    },
     "multiPlanTip": {
       "title": "Dùng các AI của bạn cùng nhau",
       "body": "Gọi từng AI theo tên, hoặc gõ @ trong khung chat để chọn một.",
@@ -2903,16 +2897,6 @@
       "description": "Stella dùng emote động thay cho emoji trong tin nhắn và phản ứng. Emote từ 7TV và BetterTTV.",
       "error": "Không thể cập nhật cài đặt emote.",
       "title": "Emote"
-    },
-    "alwaysOn": {
-      "aComputer": "một máy tính",
-      "description": "Stella tự theo dõi những việc còn dang dở và xem qua tuần của bạn mỗi ngày một lần. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn.",
-      "error": "Không thể lưu cài đặt này.",
-      "gated": "Cần Claude Max hoặc Google AI Ultra được kết nối với Stella.",
-      "planInCloud": "{plan} trên đám mây",
-      "planOnComputer": "{plan} trên {computer}",
-      "title": "Always-on Stella",
-      "uses": "Dùng {plans}."
     }
   },
   "shell": {

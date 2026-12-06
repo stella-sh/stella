@@ -282,7 +282,6 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
         destination: options.destination,
         media: loaded?.media ?? options.media?.(),
         emotes: loaded?.emotes,
-        alwaysOn: loaded?.alwaysOn,
       });
     },
     locale: async () => options.locale?.(),

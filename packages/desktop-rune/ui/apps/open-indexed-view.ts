@@ -1,5 +1,4 @@
-import { indexedViewKind, type IndexedView, type IndexedViewSource } from "@stella/contracts/backend/view-index";
-import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
+import type { IndexedView, IndexedViewSource } from "@stella/contracts/backend/view-index";
 import { backendClient, readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 
