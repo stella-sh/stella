@@ -1,4 +1,5 @@
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
+import { steadyNow } from "@stella/contracts/server-clock";
 import {
   METHOD_NAMES,
   NOTIFICATION_NAMES,
@@ -31,6 +32,9 @@ export interface Interface {
 }
 
 const CANCEL_MEMORY_MS = 60_000;
+
+let effectModule: Promise<typeof import("../../effect-lazy.js")> | null = null;
+const loadEffect = () => (effectModule ??= import("../../effect-lazy.js"));
 const cancelledError = () => new Error("The completion was cancelled.");
 
 export const make = (args: {
@@ -75,18 +79,18 @@ export const make = (args: {
           })
         : [];
 
-  const runningOneShots = new Map<string, AbortController>();
+  const runningOneShots = new Map<string, () => void>();
   const cancelledBeforeStart = new Map<string, number>();
 
   const cancelOneShotCompletion: Interface["cancelOneShotCompletion"] = async (request) => {
     const requestId = typeof request?.requestId === "string" ? request.requestId.trim() : "";
     if (!requestId) return { cancelled: false };
-    const running = runningOneShots.get(requestId);
-    if (running) {
-      running.abort(cancelledError());
+    const cancelRunning = runningOneShots.get(requestId);
+    if (cancelRunning) {
+      cancelRunning();
       return { cancelled: true };
     }
-    const now = Date.now();
+    const now = steadyNow();
     for (const [id, at] of cancelledBeforeStart) if (now - at > CANCEL_MEMORY_MS) cancelledBeforeStart.delete(id);
     cancelledBeforeStart.set(requestId, now);
     return { cancelled: false };
@@ -94,25 +98,46 @@ export const make = (args: {
 
   const oneShotCompletion: Interface["oneShotCompletion"] = async (request) => {
     const requestId = request.requestId?.trim() || undefined;
-    const abort = new AbortController();
-    if (requestId) {
-      if (cancelledBeforeStart.delete(requestId)) abort.abort(cancelledError());
-      runningOneShots.set(requestId, abort);
-    }
+    if (!requestId) return await runCompletion(request);
+    if (cancelledBeforeStart.delete(requestId)) throw cancelledError();
+    const { Effect, Fiber } = await loadEffect();
+    let outcome: { ok: true; value: RuntimeOneShotCompletionResult } | { ok: false; error: unknown } | undefined;
+    let cancelled = false;
+    const fiber = Effect.runFork(
+      Effect.tryPromise({
+        try: (signal) =>
+          runCompletion(request, signal).then(
+            (value) => void (outcome = { ok: true, value }),
+            (error: unknown) => void (outcome = { ok: false, error }),
+          ),
+        catch: (error) => error,
+      }),
+    );
+    const cancel = () => {
+      if (cancelled) return;
+      cancelled = true;
+      Effect.runFork(Fiber.interrupt(fiber));
+    };
+    if (cancelledBeforeStart.delete(requestId)) cancel();
+    runningOneShots.set(requestId, cancel);
     try {
-      return await runCompletion(request, abort.signal);
+      await Effect.runPromise(Fiber.await(fiber));
     } finally {
-      if (requestId && runningOneShots.get(requestId) === abort) runningOneShots.delete(requestId);
+      if (runningOneShots.get(requestId) === cancel) runningOneShots.delete(requestId);
     }
+    const settled = outcome as typeof outcome;
+    if (cancelled || !settled) throw cancelledError();
+    if (!settled.ok) throw settled.error;
+    return settled.value;
   };
 
-  const runCompletion = async (request: RuntimeOneShotCompletionRequest, signal: AbortSignal) => {
+  const runCompletion = async (request: RuntimeOneShotCompletionRequest, signal?: AbortSignal) => {
     const init = config.get();
     return await (
       await loadOneShotCompletion()
     ).runOneShotCompletion({
       request,
-      signal,
+      ...(signal ? { signal } : {}),
       ...(request.streamId
         ? {
             onDelta: (delta: string) =>
