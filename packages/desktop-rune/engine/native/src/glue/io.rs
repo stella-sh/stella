@@ -43,7 +43,8 @@ impl SignalOwned {
 
 pub fn modules() -> Vec<Module> {
     let ws = ws::Ws::default();
-    vec![core_module(), fs_module(), proc_module(), net_module(), http_module(ws.clone()), fetch_module(), ws_module(ws)]
+    let fds = fs::fd::Fds::default();
+    vec![core_module(), fs_module(fds.clone()), proc_module(fds.clone()), net_module(fds), http_module(ws.clone()), fetch_module(), ws_module(ws)]
 }
 
 fn info_value() -> Value {
@@ -157,7 +158,28 @@ fn opt_flags(a: &dyn Args, i: usize, fallback: u32) -> u32 {
     a.f64(i).map(|f| f as u32).unwrap_or(fallback)
 }
 
-fn fs_module() -> Module {
+fn pinned(fds: &fs::fd::Fds, fd: i32, syscall: &str) -> Result<Arc<std::fs::File>, JsError> {
+    fds.get(fd).map_err(|e| err(fs::fd_err(e, syscall)))
+}
+
+/// The bytes a `write(fd, data, offset, length, position)` call names: a string whole, or `length` bytes of a buffer from `offset` (all of them when negative).
+fn with_write_data<T>(a: &dyn Args, f: impl FnOnce(&[u8]) -> T) -> Result<T, JsError> {
+    if a.kind(1) == "string" {
+        return Ok(f(a.string(1)?.as_bytes()));
+    }
+    let b = a.bytes(1)?;
+    let (off, len) = (a.f64(2)? as usize, a.f64(3)?);
+    let end = if len < 0.0 { b.len() } else { off.saturating_add(len as usize).min(b.len()) };
+    Ok(f(&b[off.min(end)..end]))
+}
+
+fn write_data(a: &dyn Args) -> Result<Vec<u8>, JsError> {
+    if a.kind(1) == "string" {
+        return Ok(a.string(1)?.into_bytes());
+    }
+    with_write_data(a, <[u8]>::to_vec)
+}
+fn fs_module(fds: fs::fd::Fds) -> Module {
     let watches = fs::watch::Watches::default();
     let (w1, w2, w3) = (watches.clone(), watches.clone(), watches);
     Module::new("fs")
@@ -173,7 +195,6 @@ fn fs_module() -> Module {
             let (path, follow) = (a.string(0)?, a.bool(1)?);
             Ok(Box::new(move || fs::stat(&path, follow).map(stat_value).map_err(err)))
         })
-        .sync("fstat", |_, a| fs::fstat(a.f64(0)? as i32).map(stat_value).map_err(err))
         .sync("access", |_, a| Ok(Value::Bool(fs::access(&a.string(0)?, opt_flags(a, 1, 0)))))
         .sync("accessCheck", |_, a| fs::access_check(&a.string(0)?, opt_flags(a, 1, 0)).map(|_| Value::Undefined).map_err(err))
         .task("accessAsync", |_, a| {
@@ -196,60 +217,108 @@ fn fs_module() -> Module {
             let (path, bytes, flags, mode) = (a.string(0)?, data(a, 1)?, opt_flags(a, 2, 0o1101), opt_flags(a, 3, 0o666));
             job(move || fs::write_file(&path, &bytes, flags, mode))
         })
-        .sync("open", |_, a| fs::open(&a.string(0)?, opt_flags(a, 1, 0), opt_flags(a, 2, 0o666)).map(|fd| Value::Number(fd.into())).map_err(err))
-        .task("openAsync", |_, a| {
-            let (path, flags, mode) = (a.string(0)?, opt_flags(a, 1, 0), opt_flags(a, 2, 0o666));
-            job(move || fs::open(&path, flags, mode).map(|fd| Value::Number(fd.into())))
+        .sync("open", {
+            let fds = fds.clone();
+            move |_, a| {
+                let file = fs::open(&a.string(0)?, opt_flags(a, 1, 0), opt_flags(a, 2, 0o666)).map_err(err)?;
+                let generation = fds.generation();
+                fds.adopt(file, generation).map(|fd| Value::Number(fd.into())).map_err(|e| err(fs::fd_err(e, "open")))
+            }
         })
-        .sync("close", |_, a| fs::close(a.f64(0)? as i32).map(|_| Value::Undefined).map_err(err))
-        .task("closeAsync", |_, a| {
-            let fd = a.f64(0)? as i32;
-            job(move || fs::close(fd))
+        .task("openAsync", {
+            let fds = fds.clone();
+            move |_, a| {
+                let (path, flags, mode) = (a.string(0)?, opt_flags(a, 1, 0), opt_flags(a, 2, 0o666));
+                let (fds, generation) = (fds.clone(), fds.generation());
+                job(move || {
+                    let file = fs::open(&path, flags, mode)?;
+                    fds.adopt(file, generation).map(|fd| Value::Number(fd.into())).map_err(|e| fs::fd_err(e, "open"))
+                })
+            }
         })
-        .sync("read", |_, a| {
-            let (fd, off, len, pos) = (a.f64(0)? as i32, a.f64(2)? as usize, a.f64(3)? as usize, a.f64(4)? as i64);
-            let target = a.bytes_mut(1)?;
-            let end = off.saturating_add(len).min(target.len());
-            let slice = target.get_mut(off.min(end)..end).ok_or_else(|| JsError::range_error("offset is out of bounds"))?;
-            fs::read(fd, slice, pos).map(|n| Value::Number(n as f64)).map_err(err)
+        .sync("close", {
+            let fds = fds.clone();
+            move |_, a| fds.close(a.f64(0)? as i32).map(|_| Value::Undefined).map_err(|e| err(fs::fd_err(e, "close")))
         })
-        .task("readAsync", |_, a| {
-            let (fd, len, pos) = (a.f64(0)? as i32, a.f64(1)? as usize, a.f64(2)? as i64);
-            Ok(Box::new(move || {
-                let mut buf = vec![0u8; len];
-                let n = fs::read(fd, &mut buf, pos).map_err(err)?;
-                buf.truncate(n);
-                Ok(Value::Bytes(buf))
-            }))
+        .task("closeAsync", {
+            let fds = fds.clone();
+            move |_, a| {
+                let fd = a.f64(0)? as i32;
+                let fds = fds.clone();
+                job(move || fds.close(fd).map_err(|e| fs::fd_err(e, "close")))
+            }
         })
-        .sync("write", |_, a| {
-            let (fd, pos) = (a.f64(0)? as i32, a.f64(4)? as i64);
-            let r = if a.kind(1) == "string" {
-                fs::write(fd, a.string(1)?.as_bytes(), pos)
-            } else {
-                let b = a.bytes(1)?;
-                let (off, len) = (a.f64(2)? as usize, a.f64(3)?);
-                let end = if len < 0.0 { b.len() } else { off.saturating_add(len as usize).min(b.len()) };
-                fs::write(fd, &b[off.min(end)..end], pos)
-            };
-            r.map(|n| Value::Number(n as f64)).map_err(err)
+        .sync("fstat", {
+            let fds = fds.clone();
+            move |_, a| fs::fstat(&*pinned(&fds, a.f64(0)? as i32, "fstat")?).map(stat_value).map_err(err)
         })
-        .task("writeAsync", |_, a| {
-            let (fd, pos) = (a.f64(0)? as i32, a.f64(4)? as i64);
-            let bytes = if a.kind(1) == "string" {
-                a.string(1)?.into_bytes()
-            } else {
-                let b = a.bytes(1)?;
-                let (off, len) = (a.f64(2)? as usize, a.f64(3)?);
-                let end = if len < 0.0 { b.len() } else { off.saturating_add(len as usize).min(b.len()) };
-                b[off.min(end)..end].to_vec()
-            };
-            job(move || fs::write(fd, &bytes, pos).map(|n| Value::Number(n as f64)))
+        .sync("read", {
+            let fds = fds.clone();
+            move |_, a| {
+                let (fd, off, len, pos) = (a.f64(0)? as i32, a.f64(2)? as usize, a.f64(3)? as usize, a.f64(4)? as i64);
+                let file = pinned(&fds, fd, "read")?;
+                let target = a.bytes_mut(1)?;
+                let end = off.saturating_add(len).min(target.len());
+                let slice = target.get_mut(off.min(end)..end).ok_or_else(|| JsError::range_error("offset is out of bounds"))?;
+                fs::read(&file, slice, pos).map(|n| Value::Number(n as f64)).map_err(err)
+            }
         })
-        .sync("fsync", |_, a| fs::fsync(a.f64(0)? as i32).map(|_| Value::Undefined).map_err(err))
-        .sync("ftruncate", |_, a| fs::ftruncate(a.f64(0)? as i32, a.f64(1).unwrap_or(0.0) as u64).map(|_| Value::Undefined).map_err(err))
-        .sync("fchmod", |_, a| fs::fchmod(a.f64(0)? as i32, a.f64(1)? as u32).map(|_| Value::Undefined).map_err(err))
-        .sync("mkdir", |_, a| fs::mkdir(&a.string(0)?, a.bool(1).unwrap_or(false), opt_flags(a, 2, 0o777)).map(|f| f.map_or(Value::Undefined, Value::String)).map_err(err))
+        .task("readAsync", {
+            let fds = fds.clone();
+            move |_, a| {
+                let (fd, len, pos) = (a.f64(0)? as i32, a.f64(1)? as usize, a.f64(2)? as i64);
+                let file = fds.get(fd);
+                Ok(Box::new(move || {
+                    let file = file.map_err(|e| err(fs::fd_err(e, "read")))?;
+                    let mut buf = vec![0u8; len];
+                    let n = fs::read(&file, &mut buf, pos).map_err(err)?;
+                    buf.truncate(n);
+                    Ok(Value::Bytes(buf))
+                }))
+            }
+        })
+        .sync("write", {
+            let fds = fds.clone();
+            move |_, a| {
+                let file = pinned(&fds, a.f64(0)? as i32, "write")?;
+                let pos = a.f64(4)? as i64;
+                with_write_data(a, |data| fs::write(&file, data, pos))?.map(|n| Value::Number(n as f64)).map_err(err)
+            }
+        })
+        .task("writeAsync", {
+            let fds = fds.clone();
+            move |_, a| {
+                let (file, pos, bytes) = (fds.get(a.f64(0)? as i32), a.f64(4)? as i64, write_data(a)?);
+                job(move || fs::write(&*file.map_err(|e| fs::fd_err(e, "write"))?, &bytes, pos).map(|n| Value::Number(n as f64)))
+            }
+        })
+        .sync("writeAll", {
+            let fds = fds.clone();
+            move |_, a| {
+                let file = pinned(&fds, a.f64(0)? as i32, "write")?;
+                let pos = a.f64(4)? as i64;
+                with_write_data(a, |data| fs::write_all(&file, data, pos))?.map(|_| Value::Undefined).map_err(err)
+            }
+        })
+        .task("writeAllAsync", {
+            let fds = fds.clone();
+            move |_, a| {
+                let (file, pos, bytes) = (fds.get(a.f64(0)? as i32), a.f64(4)? as i64, write_data(a)?);
+                job(move || fs::write_all(&*file.map_err(|e| fs::fd_err(e, "write"))?, &bytes, pos))
+            }
+        })
+        .sync("fsync", {
+            let fds = fds.clone();
+            move |_, a| fs::fsync(&*pinned(&fds, a.f64(0)? as i32, "fsync")?).map(|_| Value::Undefined).map_err(err)
+        })
+        .sync("ftruncate", {
+            let fds = fds.clone();
+            move |_, a| fs::ftruncate(&*pinned(&fds, a.f64(0)? as i32, "ftruncate")?, a.f64(1).unwrap_or(0.0) as u64).map(|_| Value::Undefined).map_err(err)
+        })
+        .sync("fchmod", {
+            let fds = fds.clone();
+            move |_, a| fs::fchmod(&*pinned(&fds, a.f64(0)? as i32, "fchmod")?, a.f64(1)? as u32).map(|_| Value::Undefined).map_err(err)
+        })        .sync("mkdir", |_, a| fs::mkdir(&a.string(0)?, a.bool(1).unwrap_or(false), opt_flags(a, 2, 0o777)).map(|f| f.map_or(Value::Undefined, Value::String)).map_err(err))
         .task("mkdirAsync", |_, a| {
             let (path, rec, mode) = (a.string(0)?, a.bool(1).unwrap_or(false), opt_flags(a, 2, 0o777));
             Ok(Box::new(move || fs::mkdir(&path, rec, mode).map(|f| f.map_or(Value::Undefined, Value::String)).map_err(err)))
@@ -270,6 +339,10 @@ fn fs_module() -> Module {
             job(move || fs::rm(&p, r, f))
         })
         .sync("rmdir", |_, a| fs::rmdir(&a.string(0)?).map(|_| Value::Undefined).map_err(err))
+        .task("rmdirAsync", |_, a| {
+            let p = a.string(0)?;
+            job(move || fs::rmdir(&p))
+        })
         .sync("unlink", |_, a| fs::unlink(&a.string(0)?).map(|_| Value::Undefined).map_err(err))
         .task("unlinkAsync", |_, a| {
             let p = a.string(0)?;
@@ -326,7 +399,10 @@ fn fs_module() -> Module {
         })
         .on_reset({
             let all = w3.clone();
-            move || all.close_all()
+            move || {
+                all.close_all();
+                fds.close_all();
+            }
         })
         .sync("setSink", move |cx, a| set_sink(cx, a, &w3.sink))
 }
@@ -335,22 +411,31 @@ fn readdir_value((names, kinds): (Vec<String>, Option<Vec<u8>>)) -> Value {
     Value::Array(vec![Value::Array(names.into_iter().map(Value::String).collect()), kinds.map_or(Value::Null, Value::U8Array)])
 }
 
-fn stdio_spec(v: Option<&Value>) -> Option<proc::StdioSpec> {
-    match v {
+fn stdio_spec(fds: &fs::fd::Fds, v: Option<&Value>) -> Result<Option<proc::StdioSpec>, JsError> {
+    Ok(match v {
         Some(Value::String(s)) => Some(match s.as_str() {
             "ignore" => proc::StdioSpec::Ignore,
             "inherit" => proc::StdioSpec::Inherit,
             _ => proc::StdioSpec::Pipe,
         }),
-        Some(Value::Number(n)) => Some(proc::StdioSpec::Fd(*n as i32)),
+        Some(Value::Number(n)) => {
+            let fd = *n as i32;
+            if fds.owns(fd) {
+                Some(proc::StdioSpec::File(Arc::new(fds.dup(fd).map_err(|e| err(fs::fd_err(e, "spawn")))?)))
+            } else if (0..=2).contains(&fd) {
+                Some(proc::StdioSpec::Std(fd))
+            } else {
+                return Err(err(fs::fd_err(fs::fd::ebadf(), "spawn")));
+            }
+        }
         _ => None,
-    }
+    })
 }
 
-fn spawn_options(o: &Value) -> Result<proc::SpawnOptions, JsError> {
+fn spawn_options(fds: &fs::fd::Fds, o: &Value) -> Result<proc::SpawnOptions, JsError> {
     let file = field_str(o, "file").ok_or_else(|| JsError::type_error("The \"file\" argument must be a string").with("code", "ERR_INVALID_ARG_TYPE"))?;
     let stdio = match field(o, "stdio") {
-        Some(Value::Array(slots)) => [stdio_spec(slots.first()), stdio_spec(slots.get(1)), stdio_spec(slots.get(2))],
+        Some(Value::Array(slots)) => [stdio_spec(fds, slots.first())?, stdio_spec(fds, slots.get(1))?, stdio_spec(fds, slots.get(2))?],
         _ => [None, None, None],
     };
     Ok(proc::SpawnOptions {
@@ -367,19 +452,20 @@ fn spawn_options(o: &Value) -> Result<proc::SpawnOptions, JsError> {
     })
 }
 
-fn proc_module() -> Module {
+fn proc_module(fds: fs::fd::Fds) -> Module {
     let procs = proc::Procs::default();
+    let fds2 = fds.clone();
     let (p1, p2, p3, p4, p5, p6) = (procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs);
     Module::new("proc")
         .sync("spawn", move |_, a| {
-            let o = spawn_options(&a.value(0)?)?;
+            let o = spawn_options(&fds, &a.value(0)?)?;
             let (handle, pid) = p1.spawn(&o).map_err(err)?;
             Ok(Value::Object(vec![("handle".into(), handle.into()), ("pid".into(), pid.into())]))
         })
-        .sync("spawnSync", |_, a| {
+        .sync("spawnSync", move |_, a| {
             let v = a.value(0)?;
             let r = proc::spawn_sync(proc::SpawnSyncOptions {
-                spawn: spawn_options(&v)?,
+                spawn: spawn_options(&fds2, &v)?,
                 input: field_data(&v, "input"),
                 timeout_ms: field_num(&v, "timeoutMs"),
                 max_buffer: field_num(&v, "maxBuffer"),
@@ -427,7 +513,7 @@ fn target(v: &Value) -> net::Target {
     net::Target { path: field_str(v, "path"), host: field_str(v, "host"), port: field_num(v, "port").map(|p| p as u16) }
 }
 
-fn net_module() -> Module {
+fn net_module(fds: fs::fd::Fds) -> Module {
     let n = net::Net::default();
     let c = |n: &net::Net| n.clone();
     let (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11) = (c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), n);
@@ -456,7 +542,10 @@ fn net_module() -> Module {
             let (h, port, address) = n2.listen(target(&a.value(0)?)).map_err(err)?;
             Ok(Value::Object(vec![("handle".into(), h.into()), ("port".into(), u32::from(port).into()), ("address".into(), address.into())]))
         })
-        .sync("adopt", move |_, a| n3.adopt(a.f64(0)? as i32).map(|h| Value::Number(h.into())).map_err(err))
+        .sync("adopt", move |_, a| {
+            let owned = fds.dup(a.f64(0)? as i32).map_err(|e| err(fs::fd_err(e, "adopt")))?;
+            n3.adopt(owned).map(|h| Value::Number(h.into())).map_err(err)
+        })
         .promise("write", move |_, a, resolver| {
             n4.write(a.u32(0)?, data(a, 1)?, settle(resolver, |()| Value::Undefined));
             Ok(())

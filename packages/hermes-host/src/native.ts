@@ -118,6 +118,7 @@ export interface FsNative {
   /** `flags` are O_* bits (append, exclusive); `mode` applies to a new file. */
   writeFile(path: string, data: Bytes | string, flags: number, mode: number): void;
   writeFileAsync(path: string, data: Bytes | string, flags: number, mode: number): Promise<void>;
+  /** A descriptor the VM owns until it is closed or the VM generation ends; operations pin the file when they are called. */
   open(path: string, flags: number, mode: number): number;
   openAsync(path: string, flags: number, mode: number): Promise<number>;
   close(fd: number): void;
@@ -126,8 +127,12 @@ export interface FsNative {
   read(fd: number, target: Uint8Array, offset: number, length: number, position: number): number;
   /** Up to `length` bytes at `position` (-1: the cursor); the bytes come back instead of filling a caller's buffer, which can't be held across threads. */
   readAsync(fd: number, length: number, position: number): Promise<ArrayBuffer>;
+  /** One write, which may be partial: the byte count written. */
   write(fd: number, data: Bytes | string, offset: number, length: number, position: number): number;
   writeAsync(fd: number, data: Bytes | string, offset: number, length: number, position: number): Promise<number>;
+  /** Every byte of the range, retrying partial writes; throws on the first error or a write that makes no progress. */
+  writeAll(fd: number, data: Bytes | string, offset: number, length: number, position: number): void;
+  writeAllAsync(fd: number, data: Bytes | string, offset: number, length: number, position: number): Promise<void>;
   fsync(fd: number): void;
   ftruncate(fd: number, length: number): void;
   fchmod(fd: number, mode: number): void;
@@ -142,6 +147,7 @@ export interface FsNative {
   rm(path: string, recursive: boolean, force: boolean): void;
   rmAsync(path: string, recursive: boolean, force: boolean): Promise<void>;
   rmdir(path: string): void;
+  rmdirAsync(path: string): Promise<void>;
   unlink(path: string): void;
   unlinkAsync(path: string): Promise<void>;
   rename(from: string, to: string): void;

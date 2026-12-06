@@ -1,5 +1,5 @@
 import { EventEmitter } from "./events";
-import { N, fromUtf8, sinkRouter, view } from "./natives";
+import { N, fromUtf8, nodeError, sinkRouter, view } from "./natives";
 import { Buffer } from "./buffer";
 import { Readable, Writable } from "./stream";
 import { setInterval, clearInterval } from "./timers";
@@ -112,11 +112,12 @@ function readFd(fd: number, enc: string | null) {
   return enc ? all.toString(enc) : all;
 }
 export function writeFileSync(path: PathLike | number, data: Data, options?: Enc) {
-  if (typeof path === "number") { const b = bytes(data); N.fs.write(path, b, 0, typeof b === "string" ? -1 : b.length, -1); return; }
+  if (typeof path === "number") { const b = encoded(data, options); N.fs.writeAll(path, b, 0, byteLength(b), -1); return; }
   const o = typeof options === "object" && options ? options : {};
   N.fs.writeFile(p(path), bytes(data), flagsOf(o.flag, "w"), o.mode ?? 0o666);
 }
-export const appendFileSync = (path: PathLike, data: Data, options?: Enc) => {
+export const appendFileSync = (path: PathLike | number, data: Data, options?: Enc) => {
+  if (typeof path === "number") { const b = encoded(data, options); N.fs.writeAll(path, b, 0, byteLength(b), -1); return; }
   const o = typeof options === "object" && options ? options : {};
   N.fs.writeFile(p(path), bytes(data), flagsOf(o.flag, "a"), o.mode ?? 0o666);
 };
@@ -190,34 +191,70 @@ export function opendirSync(path: PathLike) {
   return { path: dir, readSync: () => entries[i++] ?? null, read: async () => entries[i++] ?? null, closeSync() {}, close: async () => {}, async *[Symbol.asyncIterator]() { yield* entries; } };
 }
 
-class FileHandle {
-  constructor(readonly fd: number) {}
+const ebadf = (syscall: string) => Object.assign(nodeError("EBADF", syscall, undefined, "bad file descriptor"), { errno: 9 });
+async function readFdAsync(fd: number, enc: string | null) {
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const got = new Uint8Array(await N.fs.readAsync(fd, 65536, -1));
+    if (!got.length) break;
+    chunks.push(got);
+  }
+  const all = Buffer.concat(chunks);
+  return enc ? all.toString(enc) : all;
+}
+const encoded = (data: Data, options?: Enc): Uint8Array | string => {
+  const enc = encOf(options);
+  return typeof data === "string" && enc && enc !== "utf8" && enc !== "utf-8" ? Buffer.from(data, enc as BufferEncoding) : bytes(data);
+};
+const byteLength = (b: Uint8Array | string) => (typeof b === "string" ? -1 : b.length);
+
+/** `fs.promises` FileHandle: the one owner of its descriptor. After `close()` starts, `fd` is -1, every operation rejects with EBADF and further closes resolve to the same result, so a reused descriptor number is never touched. */
+export class FileHandle extends EventEmitter {
+  private handleFd: number;
+  private closing: Promise<void> | null = null;
+  constructor(fd: number) { super(); this.handleFd = fd; }
+  get fd() { return this.handleFd; }
+  /** @internal The live descriptor, or EBADF once closed. */
+  _use(syscall: string) { if (this.handleFd < 0) throw ebadf(syscall); return this.handleFd; }
   async read(target: ArrayBufferView | { buffer?: ArrayBufferView; offset?: number; length?: number; position?: number | null } = Buffer.alloc(16384), offset?: number, length?: number, position?: number | null) {
+    const fd = this._use("read");
     const o = ArrayBuffer.isView(target) ? { buffer: target, offset, length, position } : target;
     const buf = view(o.buffer ?? Buffer.alloc(16384));
     const off = o.offset ?? 0;
-    const got = new Uint8Array(await N.fs.readAsync(this.fd, o.length ?? buf.length - off, o.position ?? -1));
+    const got = new Uint8Array(await N.fs.readAsync(fd, o.length ?? buf.length - off, o.position ?? -1));
     buf.set(got, off);
-    const bytesRead = got.length;
-    return { bytesRead, buffer: o.buffer ?? buf };
+    return { bytesRead: got.length, buffer: o.buffer ?? buf };
   }
-  async write(data: Data, offset?: number | null, length?: number, position?: number | null) {
-    const b = bytes(data);
-    const off = typeof b === "string" ? 0 : offset ?? 0;
-    const bytesWritten = await N.fs.writeAsync(this.fd, b, off, typeof b === "string" ? -1 : length ?? b.length - off, position ?? (typeof b === "string" && typeof offset === "number" ? offset : -1));
-    return { bytesWritten, buffer: data };
+  async write(data: Data, offset?: number | null, length?: number | string, position?: number | null) {
+    const fd = this._use("write");
+    if (typeof data === "string") {
+      const b = typeof length === "string" ? Buffer.from(data, length as BufferEncoding) : data;
+      return { bytesWritten: await N.fs.writeAsync(fd, b, 0, byteLength(b), offset ?? -1), buffer: data };
+    }
+    const b = view(data as ArrayBufferView);
+    const off = offset ?? 0;
+    return { bytesWritten: await N.fs.writeAsync(fd, b, off, typeof length === "number" ? length : b.length - off, position ?? -1), buffer: data };
   }
-  async readFile(options?: Enc) { return readFd(this.fd, encOf(options)); }
-  async writeFile(data: Data) { await this.write(data); }
-  async stat<O extends StatOpts = undefined>(options?: O) { return statsOf(N.fs.fstat(this.fd), options); }
-  async truncate(len = 0) { N.fs.ftruncate(this.fd, len); }
-  async sync() { N.fs.fsync(this.fd); }
-  async datasync() { N.fs.fsync(this.fd); }
-  async chmod(mode: number) { N.fs.fchmod(this.fd, mode); }
-  async close() { await N.fs.closeAsync(this.fd); }
+  async readFile(options?: Enc) { return readFdAsync(this._use("read"), encOf(options)); }
+  async writeFile(data: Data, options?: Enc) { const b = encoded(data, options); await N.fs.writeAllAsync(this._use("write"), b, 0, byteLength(b), -1); }
+  async appendFile(data: Data, options?: Enc) { await this.writeFile(data, options); }
+  async stat<O extends StatOpts = undefined>(options?: O) { return statsOf(N.fs.fstat(this._use("fstat")), options); }
+  async truncate(len = 0) { N.fs.ftruncate(this._use("ftruncate"), len); }
+  async sync() { N.fs.fsync(this._use("fsync")); }
+  async datasync() { N.fs.fsync(this._use("fsync")); }
+  async chmod(mode: number) { N.fs.fchmod(this._use("fchmod"), mode); }
+  createReadStream(options?: Omit<ReadStreamOptions, "fd">) { return createReadStream(null, { ...options, fd: this }); }
+  createWriteStream(options?: Omit<WriteStreamOptions, "fd">) { return createWriteStream(null, { ...options, fd: this }); }
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
+    if (this.handleFd < 0) return Promise.resolve();
+    const fd = this.handleFd;
+    this.handleFd = -1;
+    this.closing = N.fs.closeAsync(fd).then(() => void this.emit("close"));
+    return this.closing;
+  }
   async [Symbol.asyncDispose]() { await this.close(); }
 }
-
 export const promises = {
   constants,
   access: (path: PathLike, mode = 0) => N.fs.accessAsync(p(path), mode),
@@ -262,7 +299,7 @@ export const promises = {
     return withTypes ? dirents(dir, listed) : listed[0];
   },
   rm: (path: PathLike, options?: { recursive?: boolean; force?: boolean }) => N.fs.rmAsync(p(path), !!options?.recursive, !!options?.force),
-  rmdir: (path: PathLike, options?: { recursive?: boolean }) => N.fs.rmAsync(p(path), !!options?.recursive, false),
+  rmdir: (path: PathLike, options?: { recursive?: boolean }) => (options?.recursive ? N.fs.rmAsync(p(path), true, false) : N.fs.rmdirAsync(p(path))),
   unlink: (path: PathLike) => N.fs.unlinkAsync(p(path)),
   rename: (from: PathLike, to: PathLike) => N.fs.renameAsync(p(from), p(to)),
   copyFile: (from: PathLike, to: PathLike, mode = 0) => N.fs.copyFileAsync(p(from), p(to), mode),
@@ -326,48 +363,79 @@ export function unwatchFile(path: PathLike, listener?: (c: Stats, p: Stats) => v
   if (!entry.listeners.size) { clearInterval(entry.timer); polls.delete(file); }
 }
 
-export function createReadStream(path: PathLike, options?: { start?: number; end?: number; highWaterMark?: number; fd?: number; encoding?: string } | string) {
-  const o = typeof options === "object" ? options : {};
+type ReadStreamOptions = { start?: number; end?: number; highWaterMark?: number; fd?: number | FileHandle; encoding?: string; flags?: string; mode?: number; autoClose?: boolean };
+type WriteStreamOptions = { flags?: string; mode?: number; fd?: number | FileHandle; start?: number; autoClose?: boolean; encoding?: string };
+
+/** The descriptor a file stream reads or writes through: its own (opened now) or a caller's number or FileHandle, released once when the stream ends or is destroyed if `autoClose`. */
+const streamFile = (path: PathLike | null, o: { fd?: number | FileHandle; flags?: string; mode?: number; autoClose?: boolean }, fallbackFlags: string, onOpen: (fd: number) => void) => {
+  const handle = o.fd instanceof FileHandle ? o.fd : null;
+  let fd = handle ? -1 : typeof o.fd === "number" ? o.fd : -1;
+  let released = false;
+  const opened: Promise<void> = handle || fd >= 0 ? Promise.resolve() : N.fs.openAsync(p(path!), flagsOf(o.flags, fallbackFlags), o.mode ?? 0o666).then((n) => { fd = n; onOpen(n); });
+  return {
+    opened,
+    get pending() { return !handle && fd < 0; },
+    current(syscall: string) { if (handle) return handle._use(syscall); if (fd < 0 || released) throw ebadf(syscall); return fd; },
+    async release() {
+      if (released || o.autoClose === false) return;
+      released = true;
+      if (handle) await handle.close();
+      else if (fd >= 0) await N.fs.closeAsync(fd);
+    },
+  };
+};
+
+export function createReadStream(path: PathLike | null, options?: ReadStreamOptions | string) {
+  const o: ReadStreamOptions = typeof options === "string" ? { encoding: options } : options ?? {};
   const chunk = o.highWaterMark ?? 65536;
-  let fd = o.fd ?? -1;
-  let pos = o.start ?? 0;
   const end = o.end ?? Infinity;
+  let pos = o.start ?? -1;
+  let read = 0;
   const stream = new Readable({
+    encoding: o.encoding,
     async read() {
       try {
-        if (fd < 0) fd = await N.fs.openAsync(p(path), 0, 0);
-        const want = Math.min(chunk, end - pos + 1);
-        if (want <= 0) { await N.fs.closeAsync(fd); this.push(null); return; }
-        const buf = Buffer.from(await N.fs.readAsync(fd, want, pos));
-        const n = buf.length;
-        pos += n;
-        if (n === 0) { await N.fs.closeAsync(fd); fd = -1; this.push(null); }
-        else this.push(o.encoding ? buf.subarray(0, n).toString(o.encoding) : buf.subarray(0, n));
+        await file.opened;
+        const want = Math.min(chunk, end - (o.start ?? 0) - read + 1);
+        const got = want > 0 ? Buffer.from(await N.fs.readAsync(file.current("read"), want, pos)) : Buffer.alloc(0);
+        if (!got.length) { await file.release(); this.push(null); return; }
+        read += got.length;
+        if (pos >= 0) pos += got.length;
+        this.push(got);
       } catch (error) { this.destroy(error as Error); }
     },
+    destroy(error, cb) { file.opened.catch(() => undefined).then(() => file.release()).then(() => cb(error), (e) => cb(error ?? e)); },
   });
-  return Object.assign(stream, { path: p(path), get bytesRead() { return pos - (o.start ?? 0); } });
+  const file = streamFile(path, o, "r", (fd) => { stream.emit("open", fd); stream.emit("ready"); });
+  file.opened.catch((error) => stream.destroy(error));
+  return Object.defineProperties(Object.assign(stream, { path: path === null ? undefined : p(path), close(cb?: () => void) { if (cb) stream.once("close", cb); stream.destroy(); } }), {
+    bytesRead: { get: () => read },
+    pending: { get: () => file.pending },
+  }) as typeof stream & { path: string | undefined; close(cb?: () => void): void; readonly bytesRead: number; readonly pending: boolean };
 }
-export function createWriteStream(path: PathLike, options?: { flags?: string; mode?: number; fd?: number } | string) {
-  const o = typeof options === "object" ? options : {};
-  let fd = o.fd ?? -1;
+export function createWriteStream(path: PathLike | null, options?: WriteStreamOptions | string) {
+  const o: WriteStreamOptions = typeof options === "string" ? { encoding: options } : options ?? {};
+  let pos = o.start ?? -1;
   let written = 0;
   const stream = new Writable({
-    async write(chunk: Uint8Array | string, _enc: string, cb: (e?: Error | null) => void) {
-      try {
-        if (fd < 0) fd = await N.fs.openAsync(p(path), flagsOf(o.flags, "w"), o.mode ?? 0o666);
-        const b = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-        written += await N.fs.writeAsync(fd, b, 0, b.length, -1);
-        cb();
-      } catch (error) { cb(error as Error); }
+    write(chunk: Uint8Array | string, enc: string, cb: (e?: Error | null) => void) {
+      file.opened
+        .then(() => {
+          const b = typeof chunk === "string" ? Buffer.from(chunk, (o.encoding ?? enc) as BufferEncoding) : chunk;
+          return N.fs.writeAllAsync(file.current("write"), b, 0, b.length, pos).then(() => { written += b.length; if (pos >= 0) pos += b.length; });
+        })
+        .then(() => cb(), (error) => cb(error as Error));
     },
-    async final(cb: (e?: Error | null) => void) {
-      try { if (fd >= 0) await N.fs.closeAsync(fd); fd = -1; cb(); } catch (error) { cb(error as Error); }
-    },
+    final(cb: (e?: Error | null) => void) { file.opened.then(() => file.release()).then(() => cb(), (error) => cb(error as Error)); },
+    destroy(error, cb) { file.opened.catch(() => undefined).then(() => file.release()).then(() => cb(error), (e) => cb(error ?? e)); },
   });
-  return Object.assign(stream, { path: p(path), get bytesWritten() { return written; }, close: (cb?: () => void) => stream.end(cb) });
+  const file = streamFile(path, o, "w", (fd) => { stream.emit("open", fd); stream.emit("ready"); });
+  file.opened.catch((error) => stream.destroy(error));
+  return Object.defineProperties(Object.assign(stream, { path: path === null ? undefined : p(path), close: (cb?: () => void) => { if (cb) stream.once("close", cb); stream.end(); } }), {
+    bytesWritten: { get: () => written },
+    pending: { get: () => file.pending },
+  }) as typeof stream & { path: string | undefined; close(cb?: () => void): void; readonly bytesWritten: number; readonly pending: boolean };
 }
-
 type Cb<T> = (error: Error | null, value?: T) => void;
 const callbackify = <A extends unknown[], T>(fn: (...args: A) => Promise<T>) => (...args: [...A, Cb<T>] | A) => {
   const cb = typeof args[args.length - 1] === "function" ? (args.pop() as Cb<T>) : null;
@@ -381,6 +449,7 @@ export const lstat = callbackify(promises.lstat);
 export const readdir = callbackify(promises.readdir);
 export const mkdir = callbackify(promises.mkdir);
 export const rm = callbackify(promises.rm);
+export const rmdir = callbackify(promises.rmdir);
 export const unlink = callbackify(promises.unlink);
 export const rename = callbackify(promises.rename);
 export const realpath = callbackify(promises.realpath);
@@ -393,5 +462,5 @@ export default {
   constants, Stats, BigIntStats, Dirent, existsSync, accessSync, statSync, lstatSync, fstatSync, readFileSync, writeFileSync, appendFileSync, openSync, closeSync, readSync, writeSync,
   fsyncSync, fdatasyncSync, ftruncateSync, fchmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, rmdirSync, unlinkSync, renameSync, copyFileSync, linkSync, symlinkSync,
   readlinkSync, realpathSync, chmodSync, utimesSync, opendirSync, promises, watch, watchFile, unwatchFile, FSWatcher, createReadStream, createWriteStream,
-  readFile, writeFile, appendFile, stat, lstat, readdir, mkdir, rm, unlink, rename, realpath, access, exists, open, close,
+  readFile, writeFile, appendFile, stat, lstat, readdir, mkdir, rm, rmdir, unlink, rename, realpath, access, exists, open, close,
 };
