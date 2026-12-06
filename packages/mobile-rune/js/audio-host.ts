@@ -9,10 +9,12 @@
 // `stella.engine.media.play|pause|seek|state(target)` for those elements are answered here from a
 // mirror the app keeps current, so they never wait on the engine either.
 //
-// `<video>` on iOS still goes to the engine (Rune's AVPlayer). Android's engine has no player, so
-// there each `<video>` is driven from here the same way, with `{cmd:"video", …}`, by the app's own
-// player (android/.../Videos.kt), which decodes into the element's surface for the engine to draw
-// (engine/src/mobile/video.rs) and answers with the same `phone.media` events.
+// `<video>` is driven from here the same way, with `{cmd:"video", …}`, by the app's own player,
+// which decodes into the element's surface for the engine to draw (engine/src/mobile/video.rs) and
+// answers with the same `phone.media` events: Android's (android/.../Videos.kt; its engine has no
+// player), and iOS's (ios/StellaRune/Playback.swift, which can also carry the clip on in Picture in
+// Picture) on binaries that say so (`__native.env.appVideo`). Older iOS binaries leave `<video>`
+// to the engine (Rune's AVPlayer).
 
 import { setAudioHost, setVideoHost } from "../../desktop-rune/host/reconciler";
 import { onPhoneEvent, phonePost } from "../ui/native/app";
@@ -123,7 +125,7 @@ export function installAudioHost() {
   // A soft reload (another server) starts a new run: what the old one left playing stops.
   phonePost({ cmd: "playback", op: "reset" });
   setAudioHost({ mount, update, unmount });
-  if (__native.env.platform === "android") {
+  if (__native.env.platform === "android" || __native.env.appVideo === true) {
     phonePost({ cmd: "video", op: "reset" });
     setVideoHost({ mount: (n, p) => mount(n, p, "video"), update: (n, p) => update(n, p, "video"), unmount });
   }
