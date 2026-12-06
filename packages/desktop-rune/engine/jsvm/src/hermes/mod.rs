@@ -73,7 +73,9 @@ struct State {
     cx: RefCell<Option<CxShared>>,
 }
 
+#[repr(C)]
 struct Entry {
+    call: native_call,
     state: *const State,
     rt: *mut c_void,
     module: Arc<Module>,
@@ -89,7 +91,9 @@ pub struct Hermes {
     cache: Option<Arc<BytecodeCache>>,
 }
 
+#[repr(C)]
 struct Builtin {
+    call: native_call,
     state: *const State,
     rt: *mut c_void,
     cache: Option<Arc<BytecodeCache>>,
@@ -106,17 +110,16 @@ const HEAP_STATS: u8 = 2;
 const HEAP_CENSUS: u8 = 3;
 const HEAP_SNAPSHOT: u8 = 4;
 
-unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> napi_value {
+unsafe extern "C" fn builtin(env: napi_env, info: napi_callback_info, data: *mut c_void) -> napi_value {
     let mut argc = 3usize;
     let mut argv = vec![null_mut(); 3];
-    let mut data = null_mut();
-    unsafe { napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), &mut data) };
+    unsafe { napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), null_mut()) };
     argv.truncate(argc.min(3));
     // SAFETY: `data` is the `Builtin` registered with this function, alive as long as the VM.
     let b = unsafe { &*(data as *const Builtin) };
     let state = unsafe { &*b.state };
     let args = NapiArgs { state, argv };
-    let r = match b.kind {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match b.kind {
         GC => {
             unsafe { sth_collect(b.rt) };
             crate::trim_malloc();
@@ -137,7 +140,8 @@ unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> 
             }
         }),
         _ => load_unit(state, b, &args),
-    };
+    }))
+    .unwrap_or_else(|_| Err(JsError::new("a core builtin panicked")));
     match r {
         Ok(v) => v,
         Err(e) => {
@@ -243,7 +247,7 @@ struct Guarded<'a> {
     f: Option<Box<dyn FnOnce() + 'a>>,
 }
 
-unsafe extern "C-unwind" fn guarded_call(data: *mut c_void) {
+unsafe extern "C" fn guarded_call(data: *mut c_void) {
     // SAFETY: `data` is the `Guarded` owned by `guard` for the duration of this call.
     let g = unsafe { &mut *(data as *mut Guarded) };
     if let Some(f) = g.f.take() {
@@ -251,9 +255,14 @@ unsafe extern "C-unwind" fn guarded_call(data: *mut c_void) {
     }
 }
 
+/// Runs `f` inside the shim's C++ boundary: an OOM or Hermes fatal anywhere in it comes back as `Failure::Oom`/`Dead`.
 fn guard<R>(f: impl FnOnce() -> R) -> Result<R, Failure> {
     let mut out = None;
-    let mut g = Guarded { f: Some(Box::new(|| out = Some(f()))) };
+    let mut panicked = false;
+    let mut g = Guarded { f: Some(Box::new(|| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(r) => out = Some(r),
+        Err(_) => panicked = true,
+    })) };
     let mut msg = [0 as c_char; 512];
     // SAFETY: `g` outlives the call; `msg` is a writable buffer of the given size.
     let code = unsafe { sth_guard(guarded_call, &mut g as *mut Guarded as *mut c_void, msg.as_mut_ptr(), msg.len()) };
@@ -261,7 +270,8 @@ fn guard<R>(f: impl FnOnce() -> R) -> Result<R, Failure> {
     // SAFETY: the shim NUL-terminates `msg`.
     let text = || unsafe { CStr::from_ptr(msg.as_ptr()) }.to_string_lossy().into_owned();
     match code {
-        0 => Ok(out.expect("guarded closure ran")),
+        0 if panicked => Err(Failure::Js(JsError::new("the engine panicked inside a VM call"))),
+        0 => out.ok_or_else(|| Failure::Js(JsError::new("the VM call did not run"))),
         2 => Err(Failure::Oom(text())),
         _ => Err(Failure::Dead(text())),
     }
@@ -271,6 +281,9 @@ impl State {
     fn check(&self, status: napi_status) -> Result<(), JsError> {
         if status == NAPI_OK {
             return Ok(());
+        }
+        if unsafe { sth_escape_pending() } != 0 {
+            return Err(JsError::new("the VM ran out of memory or hit a fatal error"));
         }
         Err(self.take_exception().unwrap_or_else(|| JsError::new(format!("napi status {status}"))))
     }
@@ -748,21 +761,20 @@ fn heap_stats(rt: *mut c_void) -> HeapStats {
     HeapStats { allocated: h.allocated, heap_size: h.heap_size, va: h.va, malloc_estimate: h.malloc_estimate, collections: h.collections }
 }
 
-unsafe extern "C-unwind" fn trampoline(env: napi_env, info: napi_callback_info) -> napi_value {
+unsafe extern "C" fn trampoline(env: napi_env, info: napi_callback_info, data: *mut c_void) -> napi_value {
     let mut argc = 8usize;
     let mut argv = vec![null_mut(); 8];
-    let mut data = null_mut();
-    unsafe { napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), &mut data) };
+    unsafe { napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), null_mut()) };
     if argc > argv.len() {
         argv.resize(argc, null_mut());
-        unsafe { napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), &mut data) };
+        unsafe { napi_get_cb_info(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), null_mut()) };
     }
     argv.truncate(argc);
     // SAFETY: `data` is the `Entry` registered with this function, alive as long as the VM.
     let entry = unsafe { &*(data as *const Entry) };
     let state = unsafe { &*entry.state };
     let args = NapiArgs { state, argv };
-    let shared = state.cx.borrow().clone().expect("modules installed");
+    let Some(shared) = state.cx.borrow().clone() else { return null_mut() };
     let rt = entry.rt;
     let heap = move || heap_stats(rt);
     let mut cx = Cx { shared: &shared, heap: &heap };
@@ -915,10 +927,10 @@ impl Vm for Hermes {
         *self.state.cx.borrow_mut() = Some(cx);
         let state_ptr = Rc::as_ptr(&self.state);
         let mut entries = Vec::new();
-        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS, HEAP_SNAPSHOT].into_iter().map(|kind| Box::new(Builtin { state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
+        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS, HEAP_SNAPSHOT].into_iter().map(|kind| Box::new(Builtin { call: builtin, state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
         for m in modules {
             for index in 0..m.functions.len() {
-                entries.push(Box::new(Entry { state: state_ptr, rt: self.rt, module: m.clone(), index }));
+                entries.push(Box::new(Entry { call: trampoline, state: state_ptr, rt: self.rt, module: m.clone(), index }));
             }
         }
         let r = self.entry_call(|s| {
@@ -948,14 +960,14 @@ impl Vm for Hermes {
                     let entry = &entries[i];
                     i += 1;
                     let mut f = null_mut();
-                    s.check(unsafe { napi_create_function(env, name.as_ptr() as *const c_char, name.len(), Some(trampoline), &**entry as *const Entry as *mut c_void, &mut f) })?;
+                    s.check(unsafe { sth_create_native(env, name.as_ptr() as *const c_char, name.len(), &**entry as *const Entry as *mut c_void, &mut f) })?;
                     let key = s.string(name)?;
                     s.check(unsafe { napi_set_property(env, obj, key, f) })?;
                 }
                 if m.name == "core" {
                     for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats", "heapCensus", "heapSnapshot"]) {
                         let mut f = null_mut();
-                        s.check(unsafe { napi_create_function(env, name.as_ptr() as *const c_char, name.len(), Some(builtin), &**b as *const Builtin as *mut c_void, &mut f) })?;
+                        s.check(unsafe { sth_create_native(env, name.as_ptr() as *const c_char, name.len(), &**b as *const Builtin as *mut c_void, &mut f) })?;
                         let key = s.string(name)?;
                         s.check(unsafe { napi_set_property(env, obj, key, f) })?;
                     }
