@@ -1,5 +1,5 @@
 import { EventEmitter } from "./events";
-import { N, utf8 } from "./natives";
+import { N, macrotask, utf8 } from "./natives";
 import { nextTick } from "./timers";
 
 const info = N.core.info;
@@ -57,7 +57,7 @@ class Process extends EventEmitter {
     this.on("newListener", (name: string | symbol) => {
       if (typeof name !== "string" || !SIGNALS.has(name) || watched.has(name)) return;
       watched.add(name);
-      N.core.watchSignals([...watched], (signal) => this.emit(signal, signal));
+      N.core.watchSignals([...watched], (signal) => macrotask(() => this.emit(signal, signal)));
     });
   }
   cwd() { return N.core.cwd(); }

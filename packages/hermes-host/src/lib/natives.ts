@@ -68,17 +68,19 @@ let drainRequested = false;
 let reportTickError: (error: unknown) => void = (error) => console.error(error);
 export const setTickErrorReporter = (report: (error: unknown) => void) => { reportTickError = report; };
 /** Runs Node's nextTick queue, including ticks queued while it runs. */
-export function runTicks() {
+export function runTicks(): number {
   drainRequested = false;
+  const ran = tickQueue.length;
   for (let i = 0; i < tickQueue.length; i++) {
     try { tickQueue[i]!(); } catch (error) { reportTickError(error); }
   }
   tickQueue.length = 0;
+  return ran;
 }
 /** Runs one macrotask callback (timer, immediate, native event) and then the ticks it queued, before the VM's microtask checkpoint. */
 export function macrotask(fn: () => void) {
   macrotaskDepth++;
-  try { fn(); } finally { if (--macrotaskDepth === 0 && tickQueue.length) runTicks(); }
+  try { fn(); } catch (error) { reportTickError(error); } finally { if (--macrotaskDepth === 0 && tickQueue.length) runTicks(); }
 }
 /** process.nextTick: inside a macrotask the queue runs when it returns; from a microtask, after the microtask queue drains. */
 export function queueTick(fn: () => void) {

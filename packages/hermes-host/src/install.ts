@@ -11,11 +11,13 @@ import { format } from "./lib/util";
 import { babelHelpers, stellaImport } from "./lib/helpers";
 import { stellaAsync } from "./lib/misc";
 import { builtinModules } from "./modules";
+import { dispatchUncaught } from "./lib/uncaught";
 
 /** Installs the globals the host expects (Node, Bun and web), in dependency order; app code runs after this. */
 export function installHostGlobals() {
   const g = globalThis as Record<string, unknown>;
   installLoop();
+  g.__stellaUncaught = dispatchUncaught;
   setContextWrapper(bindContext);
   Object.assign(g, { setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate, process, Buffer, global: g, self: g });
   const write = (fd: 1 | 2) => (...args: unknown[]) => N.core.writeStd(fd, `${format(...args)}\n`);
