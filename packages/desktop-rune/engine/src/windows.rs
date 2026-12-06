@@ -115,6 +115,7 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
         Some(slot) => root.child(slot),
         None => root,
     };
+    let root = if crate::dormant_input::holding() { root.child(crate::dormant_input::catcher()) } else { root };
     note_state(node, dark, reduced, maximized, full, accent, a11y);
     settle_rect(node, cx);
     let root = root.motion(rune::Spring::NONE);
@@ -861,6 +862,7 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
         return;
     }
     RETIRE_BELOW.set(0);
+    crate::dormant_input::taken_over();
     if let Some(after) = crate::js_host::took_over() {
         eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the VM died", after.as_secs_f64() * 1000.0);
     }

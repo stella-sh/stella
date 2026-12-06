@@ -1,6 +1,8 @@
 import { engineWokeFromHibernation } from "@stella/node-shared/shared/engine-native";
+import { checkCanTeardown } from "./host-runtime";
 import {
   collectHibernateCarry,
+  hibernateAborted,
   hibernateBlockers,
   hibernateWakeAt,
   restoreHibernateCarry,
@@ -9,7 +11,7 @@ import {
 type Live = { live?(): number; carryAll?(): number; closeCarried?(): void };
 type HibernateNatives = {
   rune: {
-    hibernate?(wakeAtMs: number | null, carry: string | null): boolean;
+    hibernate?(wakeAtMs: number | null, carry: string | null, quietMs: number): boolean;
     carried?(): string | null;
     woke?(): boolean;
     unattended?(): boolean;
@@ -72,9 +74,11 @@ const carriedSocketHandles = (carry: Record<string, unknown>): number[] =>
     return Array.isArray(sockets) ? sockets.flatMap((s) => (typeof s?.handle === "number" ? [s.handle] : [])) : [];
   });
 
-const attempt = (n: HibernateNatives): boolean => {
+const attempt = async (n: HibernateNatives): Promise<boolean> => {
+  const guard = await checkCanTeardown().catch((error: unknown) => ({ ok: false as const, reason: String(error) }));
   const quiet = n.rune.quietMs?.() ?? 0;
   const checks: Array<() => string | null> = [
+    () => (guard.ok ? null : guard.reason),
     () => (quiet < AFTER_MS ? `quiet ${Math.round(quiet / 1000)} s` : null),
     () => (n.rune.unattended?.() === false ? "window attended" : null),
     () => nativeBusy(n),
@@ -98,13 +102,16 @@ const attempt = (n: HibernateNatives): boolean => {
       n.ws.keepalive?.(handle, 0, "");
     }
     n.custody?.abort?.();
+    hibernateAborted();
     console.error(`[hibernate] held: ${late}`);
     lastBlocked = late;
     return false;
   }
   const wakeAt = hibernateWakeAt();
   console.error(`[hibernate] hibernating the host VM (carried servers ${servers}, wake ${wakeAt === null ? "on demand" : `in ${Math.round((wakeAt - Date.now()) / 1000)} s`})`);
-  return n.rune.hibernate?.(wakeAt, JSON.stringify(carry)) === true;
+  if (n.rune.hibernate?.(wakeAt, JSON.stringify(carry), AFTER_MS) === true) return true;
+  hibernateAborted();
+  return false;
 };
 
 /**
@@ -124,7 +131,16 @@ export const startHibernation = (): void => {
     }, UNADOPTED_GRACE_MS);
   }
   if (!enabled()) return;
+  let trying = false;
   const timer = setInterval(() => {
-    if (attempt(n)) clearInterval(timer);
+    if (trying) return;
+    trying = true;
+    void attempt(n)
+      .then((done) => {
+        if (done) clearInterval(timer);
+      })
+      .finally(() => {
+        trying = false;
+      });
   }, CHECK_MS);
 };

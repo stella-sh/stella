@@ -1,3 +1,4 @@
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 export type UiStateBackend = {
   snapshot(): Record<string, string>;
   apply(changes: Record<string, string | null>): void;
@@ -23,6 +24,7 @@ export class UiStateStorage extends MemoryStorage {
 
   constructor(private readonly backend: UiStateBackend) {
     super();
+    registerHibernateHold({ key: "ui-state", blocker: () => null, carry: () => this.flush() });
     for (const [key, value] of Object.entries(backend.snapshot() ?? {})) this.values.set(key, value);
     backend.onChanged((changes) => {
       for (const [key, value] of Object.entries(changes ?? {})) {
@@ -50,13 +52,16 @@ export class UiStateStorage extends MemoryStorage {
     this.backend.clear();
   }
 
+  flush() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const changes = this.pending;
+    this.pending = {};
+    if (Object.keys(changes).length > 0) this.backend.apply(changes);
+  }
+
   private queue(key: string, value: string | null) {
     this.pending[key] = value;
-    this.timer ??= setTimeout(() => {
-      this.timer = null;
-      const changes = this.pending;
-      this.pending = {};
-      this.backend.apply(changes);
-    }, FLUSH_DELAY_MS);
+    this.timer ??= setTimeout(() => this.flush(), FLUSH_DELAY_MS);
   }
 }

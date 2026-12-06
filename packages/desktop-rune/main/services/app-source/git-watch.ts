@@ -1,5 +1,6 @@
 import { readdirSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
+import { wakeHostOnChange } from "@stella/node-shared/shared/hibernate-holds";
 import { DRAFT_AGENTS_DIR } from "./checkout-guard.js";
 
 export function watchGitState(
@@ -43,7 +44,7 @@ export function watchGitState(
       watcher.close();
       if (watchers.get(dir) === watcher) watchers.delete(dir);
     });
-    watchers.set(dir, watcher);
+    watchers.set(dir, wakeHostOnChange(watcher));
   };
 
   const stellaRefs = path.join(refs, "stella");
