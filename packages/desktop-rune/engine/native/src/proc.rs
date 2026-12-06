@@ -14,6 +14,10 @@ use crate::error::{NodeError, Result};
 use crate::events::{Done, Flow, SinkSlot, Val, emit_data};
 use crate::handles::Handles;
 
+#[cfg(windows)]
+#[path = "proc_win.rs"]
+mod win;
+
 #[derive(Clone, Debug)]
 pub enum StdioSpec {
     Pipe,
@@ -67,6 +71,9 @@ struct Child {
     flow: Arc<Flow>,
     #[cfg(windows)]
     process: isize,
+    /// The signal kill() ended the child with: Windows has no signals, so the exit reports it as libuv does.
+    #[cfg(windows)]
+    killed: Arc<std::sync::atomic::AtomicI32>,
 }
 
 #[derive(Clone, Default)]
@@ -86,11 +93,18 @@ fn stdio(spec: &Option<StdioSpec>) -> std::io::Result<Stdio> {
         None | Some(StdioSpec::Pipe) => Stdio::piped(),
         Some(StdioSpec::Ignore) => Stdio::null(),
         Some(StdioSpec::Inherit) => Stdio::inherit(),
+        #[cfg(windows)]
+        Some(StdioSpec::Fd(fd @ 0..=2)) => Stdio::from(win::std_handle(*fd)?),
         Some(StdioSpec::Fd(fd)) => Stdio::from(crate::fs::fd::dup(*fd)?),
     })
 }
 
 fn command(o: &SpawnOptions, breakaway: bool) -> std::io::Result<std::process::Command> {
+    // Node and Bun refuse batch files without a shell (CVE-2024-27980): cmd.exe would re-parse their arguments.
+    #[cfg(windows)]
+    if std::path::Path::new(&o.file).extension().is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd")) {
+        return Err(std::io::Error::from_raw_os_error(87));
+    }
     let mut c = std::process::Command::new(&o.file);
     #[cfg(windows)]
     {
@@ -178,6 +192,76 @@ async fn pump(mut from: impl tokio::io::AsyncRead + Unpin, sink: SinkSlot, flow:
     }
 }
 
+type Exit = (Option<i32>, Option<&'static str>);
+type BoxRead = Box<dyn tokio::io::AsyncRead + Unpin + Send>;
+type BoxWrite = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
+
+/// A child just started, before it is tracked.
+struct Started {
+    pid: u32,
+    stdin: Option<BoxWrite>,
+    stdout: Option<BoxRead>,
+    stderr: Option<BoxRead>,
+    ipc: Option<ipc::Sock>,
+    detached: bool,
+    #[cfg(windows)]
+    process: isize,
+    /// The exit, once the child ends; it sets `exited` before the process handle closes, so kill() never sees a stale handle.
+    wait: std::pin::Pin<Box<dyn std::future::Future<Output = Exit> + Send>>,
+}
+
+fn start(o: &SpawnOptions, exited: Arc<Mutex<bool>>) -> std::io::Result<Started> {
+    #[cfg(windows)]
+    if o.ipc {
+        use std::os::windows::io::AsRawHandle;
+        let s = win::spawn(o, true)?;
+        let process = s.process.clone();
+        return Ok(Started {
+            pid: s.pid,
+            stdin: s.stdin.map(|p| Box::new(p) as BoxWrite),
+            stdout: s.stdout.map(|p| Box::new(p) as BoxRead),
+            stderr: s.stderr.map(|p| Box::new(p) as BoxRead),
+            ipc: Some(s.ipc),
+            detached: o.detached,
+            process: s.process.as_raw_handle() as isize,
+            wait: Box::pin(async move {
+                let code = win::wait(process.clone()).await;
+                *exited.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                drop(process);
+                (code.ok(), None)
+            }),
+        });
+    }
+    #[cfg(unix)]
+    let (c, ipc_parent) = {
+        let mut c = command(o, true)?;
+        let ipc = if o.ipc { Some(ipc::attach(&mut c)?) } else { None };
+        (c, ipc)
+    };
+    #[cfg(windows)]
+    let (c, ipc_parent): (_, Option<ipc::Sock>) = (command(o, true)?, None);
+    let mut child = match tokio::process::Command::from(c).kill_on_drop(false).spawn() {
+        Err(e) if cfg!(windows) && o.detached && e.kind() == std::io::ErrorKind::PermissionDenied => tokio::process::Command::from(command(o, false)?).kill_on_drop(false).spawn()?,
+        other => other?,
+    };
+    Ok(Started {
+        pid: child.id().unwrap_or(0),
+        stdin: child.stdin.take().map(|p| Box::new(p) as BoxWrite),
+        stdout: child.stdout.take().map(|p| Box::new(p) as BoxRead),
+        stderr: child.stderr.take().map(|p| Box::new(p) as BoxRead),
+        ipc: ipc_parent,
+        detached: o.detached,
+        #[cfg(windows)]
+        process: child.raw_handle().map_or(0, |h| h as isize),
+        wait: Box::pin(async move {
+            let status = child.wait().await;
+            *exited.lock().unwrap_or_else(|e| e.into_inner()) = true;
+            drop(child);
+            status.map_or((None, None), exit_of)
+        }),
+    })
+}
+
 impl Procs {
     /// Lets go of every child the JS side can no longer reach: output keeps draining so no child blocks on a
     /// full pipe, stdin and IPC close for attached children, and detached ones keep their channels.
@@ -196,19 +280,17 @@ impl Procs {
     /// Starts a child; its stdio, IPC messages and exit arrive as events on the proc sink.
     pub fn spawn(&self, o: &SpawnOptions) -> Result<(u32, u32)> {
         let syscall = format!("spawn {}", o.file);
-        let mut c = command(o, true).map_err(|e| spawn_error(&e, &syscall, &o.file))?;
-        let ipc_parent = if o.ipc { Some(ipc::attach(&mut c).map_err(|e| spawn_error(&e, &syscall, &o.file))?) } else { None };
         let _rt = crate::rt::handle().enter();
-        let spawned = match tokio::process::Command::from(c).kill_on_drop(false).spawn() {
-            Err(e) if cfg!(windows) && o.detached && e.kind() == std::io::ErrorKind::PermissionDenied => {
-                tokio::process::Command::from(command(o, false).map_err(|e| spawn_error(&e, &syscall, &o.file))?).kill_on_drop(false).spawn()
-            }
-            other => other,
-        };
-        let mut child = spawned.map_err(|e| spawn_error(&e, &syscall, &o.file))?;
-        let pid = child.id().unwrap_or(0);
         let exited = Arc::new(Mutex::new(false));
-        let stdin = child.stdin.take().map(|mut w| {
+        let started = start(o, exited.clone()).map_err(|e| spawn_error(&e, &syscall, &o.file))?;
+        Ok(self.track(started, exited))
+    }
+
+    fn track(&self, started: Started, exited: Arc<Mutex<bool>>) -> (u32, u32) {
+        let Started { pid, stdin, stdout, stderr, ipc: ipc_parent, detached, wait, .. } = started;
+        #[cfg(windows)]
+        let killed = Arc::new(std::sync::atomic::AtomicI32::new(0));
+        let stdin = stdin.map(|mut w| {
             let (tx, mut rx) = mpsc::unbounded_channel::<StdinMsg>();
             crate::rt::spawn(async move {
                 while let Some(m) = rx.recv().await {
@@ -233,18 +315,20 @@ impl Procs {
             pid,
             stdin,
             ipc: ipc_tx,
-            exited: exited.clone(),
-            detached: o.detached,
+            exited,
+            detached,
             flow: flow.clone(),
             #[cfg(windows)]
-            process: child.raw_handle().map_or(0, |h| h as isize),
+            process: started.process,
+            #[cfg(windows)]
+            killed: killed.clone(),
         });
         let sink = self.sink.clone();
         let mut readers = Vec::new();
-        if let Some(out) = child.stdout.take() {
+        if let Some(out) = stdout {
             readers.push(crate::rt::spawn(pump(out, sink.clone(), flow.clone(), handle, "stdout")));
         }
-        if let Some(err) = child.stderr.take() {
+        if let Some(err) = stderr {
             readers.push(crate::rt::spawn(pump(err, sink.clone(), flow.clone(), handle, "stderr")));
         }
         if let Some((sock, rx)) = ipc_rx {
@@ -252,21 +336,20 @@ impl Procs {
         }
         let children = self.children.clone();
         crate::rt::spawn(async move {
-            let status = child.wait().await;
-            *exited.lock().unwrap_or_else(|e| e.into_inner()) = true;
+            let (code, signal) = wait.await;
             for r in readers {
                 let _ = r.await;
             }
             children.remove(handle);
-            let (code, signal) = match status {
-                Ok(s) => exit_of(s),
-                Err(_) => (None, None),
+            #[cfg(windows)]
+            let (code, signal) = match crate::core::signal_name(killed.load(std::sync::atomic::Ordering::Acquire)) {
+                Some(name) => (None, Some(name)),
+                None => (code, signal),
             };
             sink.emit(handle, "exit", vec![code.map_or(Val::Null, |c| Val::Num(c.into())), signal.map_or(Val::Null, Val::from)]);
         });
-        Ok((handle, pid))
+        (handle, pid)
     }
-
     pub fn write_stdin(&self, handle: u32, data: Vec<u8>, done: Done<()>) {
         let tx = self.children.with(handle, |c| c.stdin.clone()).flatten();
         match tx {
@@ -297,7 +380,7 @@ impl Procs {
         let sig = crate::core::parse_signal(signal)?;
         let target = self.children.with(handle, |c| {
             #[cfg(windows)]
-            let t = (c.pid, c.exited.clone(), c.process);
+            let t = (c.pid, c.exited.clone(), c.process, c.killed.clone());
             #[cfg(unix)]
             let t = (c.pid, c.exited.clone());
             t
@@ -305,7 +388,7 @@ impl Procs {
         #[cfg(unix)]
         let Some((pid, exited)) = target else { return Ok(false) };
         #[cfg(windows)]
-        let Some((pid, exited, process)) = target else { return Ok(false) };
+        let Some((pid, exited, process, killed)) = target else { return Ok(false) };
         let exited = exited.lock().unwrap_or_else(|e| e.into_inner());
         if *exited {
             return Ok(false);
@@ -321,7 +404,11 @@ impl Procs {
                 return Ok(true);
             }
             // SAFETY: the handle stays open while `exited` (held) is false: the wait task owns the child until then.
-            Ok(unsafe { windows_sys::Win32::System::Threading::TerminateProcess(process as _, 1) } != 0)
+            let ok = unsafe { windows_sys::Win32::System::Threading::TerminateProcess(process as _, 1) } != 0;
+            if ok {
+                killed.store(sig, std::sync::atomic::Ordering::Release);
+            }
+            Ok(ok)
         }
     }
 }
@@ -344,6 +431,7 @@ pub fn spawn_sync(o: SpawnSyncOptions) -> SpawnSyncResult {
     let pid = child.id();
     let limit = o.max_buffer.filter(|m| m.is_finite() && *m > 0.0).map(|m| m as usize);
     let overflow = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let term = crate::core::signal_number("SIGTERM").unwrap_or(15);
     let input = o.input.clone();
     let writer = child.stdin.take().map(|mut w| {
         std::thread::spawn(move || {
@@ -362,7 +450,7 @@ pub fn spawn_sync(o: SpawnSyncOptions) -> SpawnSyncResult {
                     if limit.is_some_and(|l| out.len() > l) {
                         out.truncate(limit.unwrap_or(0));
                         overflow.store(true, std::sync::atomic::Ordering::Release);
-                        crate::sys::kill_pid(pid, crate::core::signal_number("SIGTERM").unwrap_or(15));
+                        crate::sys::kill_pid(pid, term);
                         break;
                     }
                 }
@@ -377,13 +465,13 @@ pub fn spawn_sync(o: SpawnSyncOptions) -> SpawnSyncResult {
         let _ = tx.send(child.wait());
     });
     let mut timed_out = false;
+    let kill_sig = o.kill_signal.as_deref().and_then(crate::core::signal_number).unwrap_or(term);
     let status = match o.timeout_ms.filter(|t| *t > 0.0) {
         Some(ms) => match rx.recv_timeout(Duration::from_secs_f64(ms / 1000.0)) {
             Ok(s) => s,
             Err(_) => {
                 timed_out = true;
-                let sig = o.kill_signal.as_deref().and_then(crate::core::signal_number).unwrap_or(crate::core::signal_number("SIGTERM").unwrap_or(15));
-                crate::sys::kill_pid(pid, sig);
+                crate::sys::kill_pid(pid, kill_sig);
                 rx.recv().unwrap_or_else(|_| Err(std::io::Error::other("wait failed")))
             }
         },
@@ -397,6 +485,14 @@ pub fn spawn_sync(o: SpawnSyncOptions) -> SpawnSyncResult {
     let (status, signal) = match status {
         Ok(s) => exit_of(s),
         Err(_) => (None, None),
+    };
+    #[cfg(windows)]
+    let (status, signal) = if timed_out {
+        (None, crate::core::signal_name(kill_sig))
+    } else if overflow.load(std::sync::atomic::Ordering::Acquire) {
+        (None, crate::core::signal_name(term))
+    } else {
+        (status, signal)
     };
     let error = if timed_out {
         Some(NodeError::sys("ETIMEDOUT", &syscall, None, None)).map(|mut e| {
@@ -424,6 +520,8 @@ mod ipc {
     use std::os::unix::process::CommandExt;
 
     use super::*;
+
+    pub type Sock = UnixStream;
 
     pub fn attach(c: &mut std::process::Command) -> std::io::Result<UnixStream> {
         let (parent, child) = UnixStream::pair()?;
@@ -471,13 +569,65 @@ mod ipc {
 mod ipc {
     use super::*;
 
-    pub struct Unsupported;
+    pub type Sock = tokio::net::windows::named_pipe::NamedPipeServer;
 
-    pub fn attach(_c: &mut std::process::Command) -> std::io::Result<Unsupported> {
-        Err(std::io::Error::other(NodeError::sys("ENOTSUP", "spawn", None, None)))
-    }
+    /// libuv frames every IPC write on Windows: flags, reserved, data length, reserved (u32 LE each), then any
+    /// transferred-socket info, then the data. Node and Bun children speak this; the JSON lines ride in the data.
+    const HAS_DATA: u32 = 0x01;
+    const HAS_SOCKET_XFER: u32 = 0x02;
+    const VALID_FLAGS: u32 = 0x07;
+    /// sizeof(uv__ipc_socket_xfer_info_t): a WSAPROTOCOL_INFOW and a u32.
+    const SOCKET_XFER_INFO: usize = 632;
 
-    pub fn run(_sock: Unsupported, _outgoing: mpsc::UnboundedReceiver<String>, _sink: SinkSlot, _handle: u32) -> tokio::task::JoinHandle<()> {
-        crate::rt::spawn(async {})
+    pub fn run(sock: Sock, mut outgoing: mpsc::UnboundedReceiver<String>, sink: SinkSlot, handle: u32) -> tokio::task::JoinHandle<()> {
+        crate::rt::spawn(async move {
+            let (mut r, mut w) = tokio::io::split(sock);
+            crate::rt::spawn(async move {
+                while let Some(mut line) = outgoing.recv().await {
+                    line.push('\n');
+                    let mut frame = Vec::with_capacity(16 + line.len());
+                    for v in [HAS_DATA, 0, line.len() as u32, 0] {
+                        frame.extend(v.to_le_bytes());
+                    }
+                    frame.extend(line.as_bytes());
+                    if w.write_all(&frame).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut pending = Vec::new();
+            let mut header = [0u8; 16];
+            loop {
+                if r.read_exact(&mut header).await.is_err() {
+                    break;
+                }
+                let word = |i: usize| u32::from_le_bytes([header[i], header[i + 1], header[i + 2], header[i + 3]]);
+                let (flags, len) = (word(0), word(8) as usize);
+                if flags & !VALID_FLAGS != 0 || word(12) != 0 {
+                    break;
+                }
+                if flags & HAS_SOCKET_XFER != 0 {
+                    let mut skip = vec![0u8; SOCKET_XFER_INFO];
+                    if r.read_exact(&mut skip).await.is_err() {
+                        break;
+                    }
+                }
+                if flags & HAS_DATA == 0 || len == 0 {
+                    continue;
+                }
+                let start = pending.len();
+                pending.resize(start + len, 0);
+                if r.read_exact(&mut pending[start..]).await.is_err() {
+                    break;
+                }
+                while let Some(nl) = pending.iter().position(|&b| b == b'\n') {
+                    let line: Vec<u8> = pending.drain(..=nl).collect();
+                    let text = String::from_utf8_lossy(&line[..nl]).trim_end_matches('\r').to_owned();
+                    if !text.is_empty() {
+                        sink.emit(handle, "message", vec![Val::Str(text)]);
+                    }
+                }
+            }
+        })
     }
 }

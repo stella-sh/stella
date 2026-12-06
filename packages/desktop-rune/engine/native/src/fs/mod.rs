@@ -157,7 +157,7 @@ fn stat_handle(f: &File) -> io::Result<Stat> {
     let mode = if i.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
         0o120000 | perm
     } else if i.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
-        0o40000 | perm | 0o111
+        0o40000 | perm
     } else {
         0o100000 | perm
     };
@@ -207,7 +207,13 @@ pub fn access_check(path: &str, mode: u32) -> Result<()> {
 }
 
 pub fn read_file(path: &str) -> Result<Vec<u8>> {
-    let mut f = File::open(path).map_err(|e| err(e, "open", path))?;
+    let mut f = File::open(path).map_err(|e| {
+        // Windows refuses to open a directory as a file (access denied); Node reports the read as EISDIR.
+        if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied && Path::new(path).is_dir() {
+            return NodeError::sys("EISDIR", "read", None, None);
+        }
+        err(e, "open", path)
+    })?;
     let hint = f.metadata().map(|m| m.len() as usize).unwrap_or(0);
     let mut out = Vec::with_capacity(hint);
     f.read_to_end(&mut out).map_err(|e| err(e, "read", path))?;
@@ -296,6 +302,16 @@ fn mkdir_one(path: &Path, mode: u32) -> io::Result<()> {
     }
 }
 
+/// The path mkdir reports as the first directory made: Node and Bun on Windows give the `\\?\` form.
+fn verbatim(p: &str) -> String {
+    if !cfg!(windows) || p.starts_with(r"\\?\") || p.starts_with(r"\\.\") {
+        return p.to_owned();
+    }
+    match p.strip_prefix(r"\\") {
+        Some(unc) => format!(r"\\?\UNC\{unc}"),
+        None => format!(r"\\?\{p}"),
+    }
+}
 /// Creates `path`; with `recursive`, its missing parents too, returning the first directory made.
 pub fn mkdir(path: &str, recursive: bool, mode: u32) -> Result<Option<String>> {
     if !recursive {
@@ -318,7 +334,7 @@ pub fn mkdir(path: &str, recursive: bool, mode: u32) -> Result<Option<String>> {
             Err(e) => return Err(err(e, "mkdir", path)),
         }
     }
-    let first = missing.last().map(|p| p.to_string_lossy().into_owned());
+    let first = missing.last().map(|p| verbatim(&p.to_string_lossy()));
     for dir in missing.iter().rev() {
         match mkdir_one(dir, mode) {
             Ok(()) => {}
@@ -724,9 +740,13 @@ pub mod fd {
 
         pub fn insert(f: File) -> i32 {
             let mut t = FILES.lock().unwrap_or_else(|e| e.into_inner());
-            let (next, map) = t.get_or_insert_with(|| (3, HashMap::new()));
-            let fd = *next;
-            *next += 1;
+            let (lowest, map) = t.get_or_insert_with(|| (3, HashMap::new()));
+            // The lowest free descriptor, as the C runtime (and so Node and Bun) hands them out.
+            let mut fd = *lowest;
+            while map.contains_key(&fd) {
+                fd += 1;
+            }
+            *lowest = fd + 1;
             map.insert(fd, Arc::new(f));
             fd
         }
@@ -734,13 +754,18 @@ pub mod fd {
             FILES.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|(_, m)| m.get(&fd).cloned())
         }
         pub fn remove(fd: i32) -> Option<Arc<File>> {
-            FILES.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|(_, m)| m.remove(&fd))
+            let mut t = FILES.lock().unwrap_or_else(|e| e.into_inner());
+            let (lowest, map) = t.as_mut()?;
+            let f = map.remove(&fd)?;
+            *lowest = (*lowest).min(fd);
+            Some(f)
         }
     }
 
     #[cfg(windows)]
     fn ebadf() -> io::Error {
-        io::Error::other(crate::error::NodeError::sys("EBADF", "fd", None, None))
+        // ERROR_INVALID_HANDLE: reported as EBADF under the caller's syscall.
+        io::Error::from_raw_os_error(6)
     }
 
     #[cfg(windows)]
