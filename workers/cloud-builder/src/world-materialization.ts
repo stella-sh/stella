@@ -187,7 +187,13 @@ export const worldMaterializationCommand = (args: {
     "tries=$((tries + 1))",
     'if [ "$(date +%s)" -ge "$fetch_deadline" ] || ! transient; then exit 1; fi',
     'echo "The workspace download failed (try $tries); trying again." >&2',
-    'pause=$((1 << (tries < 5 ? tries : 5))); [ "$pause" -gt 30 ] && pause=30; sleep "$pause"',
+    // Jittered (half fixed, half random) and never sooner than a busy store's Retry-After, so sandboxes that failed
+    // together don't retry together.
+    'pause=$((1 << (tries < 5 ? tries : 5))); [ "$pause" -gt 30 ] && pause=30',
+    'wait_ms=$((pause * 500 + RANDOM % (pause * 500 + 1)))',
+    'after=$(sed -n \'s/^[Rr]etry-[Aa]fter: *\\([0-9]\\{1,2\\}\\).*/\\1/p\' "$headers" 2>/dev/null | head -n 1)',
+    '[ -n "$after" ] && [ "$((after * 1000))" -gt "$wait_ms" ] && wait_ms=$((after * 1000 + RANDOM % (after * 500 + 1)))',
+    'sleep "$((wait_ms / 1000)).$(printf %03d $((wait_ms % 1000)))"',
     "in_world_root rm -rf || { in_world_root chmod -R u+rwX && in_world_root rm -rf; }",
     "done",
     "t_tar=$(date +%s%3N)",
