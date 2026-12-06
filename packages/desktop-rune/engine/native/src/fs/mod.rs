@@ -701,9 +701,10 @@ fn set_times(path: &str, atime_ms: f64, mtime_ms: f64) -> io::Result<()> {
 fn set_times(path: &str, atime_ms: f64, mtime_ms: f64) -> io::Result<()> {
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_WRITE_ATTRIBUTES};
-    let at = |ms: f64| std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64((ms / 1000.0).max(0.0));
+    let at = |ms: f64| std::time::UNIX_EPOCH.checked_add(stella_jsvm::duration_from_ms(ms)).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput));
+    let (at, mt) = (at(atime_ms)?, at(mtime_ms)?);
     let f = OpenOptions::new().access_mode(FILE_WRITE_ATTRIBUTES).share_mode(7).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path)?;
-    f.set_times(fs::FileTimes::new().set_accessed(at(atime_ms)).set_modified(at(mtime_ms)))
+    f.set_times(fs::FileTimes::new().set_accessed(at).set_modified(mt))
 }
 
 /// File descriptors as JS sees them: one table per VM's module set owns every file it hands out. On Unix a number

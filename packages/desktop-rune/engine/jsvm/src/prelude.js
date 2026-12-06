@@ -22,7 +22,7 @@
   }
   function add(fn, ms, args, repeat) {
     if (typeof fn !== "function") throw new TypeError("timer callback is not a function");
-    ms = +ms; if (!(ms >= 1)) ms = repeat ? 1 : 0;
+    ms = 1 * ms; if (!(ms >= 1 && ms <= 2147483647)) ms = 1;
     var t = { id: nextId++, fn: fn, args: args, every: repeat ? ms : 0, at: N.now() + ms, seq: seq++, dead: false, ctx: AC ? AC.get() : undefined };
     byId.set(t.id, t); push(t); arm();
     return t.id;
