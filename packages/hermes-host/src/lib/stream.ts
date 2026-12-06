@@ -4,7 +4,7 @@ import { nextTick } from "./timers";
 import { StringDecoder } from "./string_decoder";
 
 type Cb = (error?: Error | null) => void;
-type Opts = { highWaterMark?: number; objectMode?: boolean; encoding?: string; read?: (this: Readable, size: number) => void; write?: (this: Writable, chunk: any, enc: string, cb: Cb) => void; final?: (this: Writable, cb: Cb) => void; destroy?: (error: Error | null, cb: Cb) => void; transform?: (this: Transform, chunk: any, enc: string, cb: (e?: Error | null, data?: any) => void) => void; flush?: (this: Transform, cb: (e?: Error | null, data?: any) => void) => void };
+type Opts = { highWaterMark?: number; objectMode?: boolean; encoding?: string; autoDestroy?: boolean; emitClose?: boolean; allowHalfOpen?: boolean; read?: (this: Readable, size: number) => void; write?: (this: Writable, chunk: any, enc: string, cb: Cb) => void; final?: (this: Writable, cb: Cb) => void; destroy?: (error: Error | null, cb: Cb) => void; transform?: (this: Transform, chunk: any, enc: string, cb: (e?: Error | null, data?: any) => void) => void; flush?: (this: Transform, cb: (e?: Error | null, data?: any) => void) => void };
 
 export class Stream extends EventEmitter {
   pipe<T extends Writable>(dest: T, options?: { end?: boolean }): T {
@@ -102,11 +102,17 @@ export class Readable extends Stream {
     this._read(this.opts.highWaterMark ?? 65536);
   }
   private maybeEnd() {
-    if (!this.ended || this.buffer.length || this.readableEnded) return;
+    if (this.destroyed || !this.ended || this.buffer.length || this.readableEnded) return;
     if (this.flowing === null && this.listenerCount("end") === 0 && this.listenerCount("data") === 0) return;
     this.readableEnded = true;
-    nextTick(() => { this.emit("end"); this.emit("close"); });
+    nextTick(() => {
+      this.endEmitted = true;
+      this.emit("end");
+      if (this.opts.autoDestroy !== false && this.writableSideDone()) this.destroy();
+    });
   }
+  protected endEmitted = false;
+  protected writableSideDone() { return true; }
   read(): unknown {
     const v = this.buffer.length ? this.buffer.shift() : null;
     if (!this.buffer.length) { this.maybeEnd(); this.pull(); }
@@ -132,7 +138,8 @@ export class Readable extends Stream {
   destroy(error?: Error | null) {
     if (this.destroyed) return this;
     this.destroyed = true;
-    this._destroy(error ?? null, (e) => nextTick(() => { if (e) this.emit("error", e); this.emit("close"); }));
+    this.readable = false;
+    this._destroy(error ?? null, (e) => nextTick(() => { if (e) this.emit("error", e); if (this.opts.emitClose !== false) this.emit("close"); }));
     return this;
   }
   async *[Symbol.asyncIterator](): AsyncGenerator<any> {
@@ -196,7 +203,7 @@ export class Writable extends Stream {
     if (next) { this.busy = true; next(); return; }
     if (this.writableEnded && !this.writableFinished && this.inFlight === 0) {
       this.writableFinished = true;
-      this._final((error) => { if (error) this.destroy(error); else { this.emit("finish"); this.destroy(); } });
+      this._final((error) => nextTick(() => { if (error) this.destroy(error); else { this.emit("finish"); if (this.wopts.autoDestroy !== false) this.destroy(); } }));
     }
   }
   end(chunk?: unknown, encOrCb?: string | Cb, cb?: Cb) {
@@ -214,7 +221,7 @@ export class Writable extends Stream {
     if (this.destroyed) return this;
     this.destroyed = true;
     this.writable = false;
-    this._destroy(error ?? null, (e) => nextTick(() => { if (e) this.emit("error", e); this.emit("close"); }));
+    this._destroy(error ?? null, (e) => nextTick(() => { if (e) this.emit("error", e); if (this.wopts.emitClose !== false) this.emit("close"); }));
     return this;
   }
 }
@@ -222,12 +229,19 @@ export class Writable extends Stream {
 export class Duplex extends Readable {
   writable = true;
   private readonly w: Writable;
+  private finishEmitted = false;
   constructor(opts: Opts = {}) {
     super(opts);
     const self = this;
-    this.w = new Writable({ ...opts, write(chunk, enc, cb) { self._write(chunk, enc, cb); }, final(cb) { self._final(cb); } });
-    this.w.on("finish", () => this.emit("finish"));
+    this.w = new Writable({ highWaterMark: opts.highWaterMark, objectMode: opts.objectMode, autoDestroy: false, emitClose: false, write(chunk, enc, cb) { self._write(chunk, enc, cb); }, final(cb) { self._final(cb); } });
+    this.w.on("finish", () => {
+      this.finishEmitted = true;
+      this.emit("finish");
+      if (opts.autoDestroy !== false && (this.endEmitted || !this.readable)) this.destroy();
+    });
+    if (opts.allowHalfOpen === false) this.once("end", () => { if (!this.writableEnded) this.end(); });
     this.w.on("drain", () => this.emit("drain"));
+    this.w.on("error", (e: Error) => this.destroy(e));
     if (opts.write) this._write = opts.write.bind(this as unknown as Writable);
     if (opts.final) this._final = opts.final.bind(this as unknown as Writable);
   }
@@ -236,6 +250,14 @@ export class Duplex extends Readable {
   write(chunk: unknown, encOrCb?: string | Cb, cb?: Cb) { return this.w.write(chunk, encOrCb, cb); }
   end(chunk?: unknown, encOrCb?: string | Cb, cb?: Cb) { this.w.end(chunk, encOrCb, cb); return this; }
   get writableEnded() { return this.w.writableEnded; }
+  get writableFinished() { return this.finishEmitted; }
+  protected override writableSideDone() { return this.finishEmitted || !this.writable; }
+  override destroy(error?: Error | null) {
+    if (this.destroyed) return this;
+    this.writable = false;
+    this.w.destroy();
+    return super.destroy(error);
+  }
 }
 
 export class Transform extends Duplex {
