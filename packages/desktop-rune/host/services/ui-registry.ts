@@ -733,10 +733,18 @@ export function createUiRegistry(options: UiRegistryOptions) {
         if (!depsCode) throw new Error("the first UI build has no packages bundle");
         entryFile = build.entry;
         loadDeps(build.deps, depsCode, build.deps.chunks);
-        if (build.helpers?.code) {
-          const code = build.helpers.code;
-          const make = (typeof code === "function" ? code : (0, eval)(`${code}\n//# sourceURL=stella-ui-helpers.js`)) as () => object;
-          helpers = { hashes: build.helpers.hashes, value: make() };
+        if (build.helpers) {
+          const { code, hashes } = build.helpers;
+          const key = `helpers~${Object.keys(hashes).sort().map((name) => hashes[name]).join(".")}`;
+          const make = (typeof code === "function"
+            ? code
+            : typeof code === "string"
+              ? loadUnit && !options.globals?.() ? loadUnit(key, "stella-ui-helpers.js", code) : (0, eval)(`${code}\n//# sourceURL=stella-ui-helpers.js`)
+              : unitCached(key) ? loadCached(key, "stella-ui-helpers.js") : null) as (() => object) | null;
+          if (make) {
+            if (typeof code !== "function" && loadUnit) noteUnit(key);
+            helpers = { hashes, value: make() };
+          }
         }
       } else if (build.deps.hash !== deps!.info.hash) {
         throw new Error("the UI's packages changed; it needs a fresh registry");
