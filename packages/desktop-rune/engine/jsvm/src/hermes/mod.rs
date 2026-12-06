@@ -791,7 +791,7 @@ impl Drop for Scope {
 }
 
 #[cfg(target_os = "macos")]
-fn jit_available() -> bool {
+pub(crate) fn jit_available() -> bool {
     static PROBE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *PROBE.get_or_init(|| unsafe {
         let p = libc::mmap(null_mut(), 16384, libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC, libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_JIT, -1, 0);
@@ -805,7 +805,7 @@ fn jit_available() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn jit_available() -> bool {
+pub(crate) fn jit_available() -> bool {
     true
 }
 
@@ -814,7 +814,7 @@ impl Hermes {
         FATAL.call_once(|| unsafe { sth_on_fatal(on_fatal) });
         let c = sth_config {
             size: std::mem::size_of::<sth_config>() as u32,
-            jit: (config.jit && jit_available()) as u8,
+            jit: config.jit_enabled() as u8,
             force_jit: 0,
             pad: [0; 2],
             init_heap_mb: config.init_heap_mb,
