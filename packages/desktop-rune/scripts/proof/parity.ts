@@ -101,22 +101,6 @@ async function standInCopy() {
     const gone = await c.waitFor((e) => !textOf(e).includes(mark) && /^starter-chip-/.test(e.key ?? ""), 15_000);
     return gone ? `edit visible in ${ms} ms, reverted` : false;
   });
-  await step("host_swap", name, async () => {
-    const log = readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8");
-    const port = /\[ui\] bench control on 127\.0\.0\.1:(\d+)/.exec(log)?.[1];
-    if (!port) throw new Error("no bench control port in host.log");
-    const engine = engineOf(name);
-    const res = (await (await fetch(`http://127.0.0.1:${port}/host-swap?n=1&reason=parity`, { signal: AbortSignal.timeout(120_000) })).json()) as { results: Array<{ ok: boolean; generation?: number; swapMs?: number; buildMs?: number; reason?: string }> };
-    const r = res.results[0];
-    if (!r?.ok) throw new Error(`host swap failed: ${r?.reason ?? JSON.stringify(res).slice(0, 300)}`);
-    const replies = async () => (await c.elements()).filter((e) => /Parity reply: the stand-in answered/.test(textOf(e))).length;
-    const before = await replies();
-    await send(c, "parity hello");
-    let after = before;
-    for (let i = 0; i < 120 && after <= before; i++) { await sleep(250); after = await replies(); }
-    const answered = after > before && existsSync(`/proc/${engine}`);
-    return answered ? `host generation ${r.generation} in ${r.swapMs} ms (build ${r.buildMs} ms), chat answers after, same engine` : false;
-  });
   await step("ui_throw", name, async () => {
     const engine = engineOf(name);
     const head = /(export const StarterChips = memo\(function StarterChips\([^)]*\)[^{]*\{\n)/;
@@ -132,6 +116,22 @@ async function standInCopy() {
     if (reload) await c.tap(reload);
     const back = await c.waitFor((e) => /^starter-chip-/.test(e.key ?? ""), 20_000);
     return back && engineOf(name) === engine ? "error screen while the component threw, Reload brings the UI back, same engine" : false;
+  });
+  await step("host_swap", name, async () => {
+    const log = readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8");
+    const port = /\[ui\] bench control on 127\.0\.0\.1:(\d+)/.exec(log)?.[1];
+    if (!port) throw new Error("no bench control port in host.log");
+    const engine = engineOf(name);
+    const res = (await (await fetch(`http://127.0.0.1:${port}/host-swap?n=1&reason=parity`, { signal: AbortSignal.timeout(120_000) })).json()) as { results: Array<{ ok: boolean; generation?: number; swapMs?: number; buildMs?: number; reason?: string }> };
+    const r = res.results[0];
+    if (!r?.ok) throw new Error(`host swap failed: ${r?.reason ?? JSON.stringify(res).slice(0, 300)}`);
+    const replies = async () => (await c.elements()).filter((e) => /Parity reply: the stand-in answered/.test(textOf(e))).length;
+    const before = await replies();
+    await send(c, "parity hello");
+    let after = before;
+    for (let i = 0; i < 120 && after <= before; i++) { await sleep(250); after = await replies(); }
+    const answered = after > before && existsSync(`/proc/${engine}`);
+    return answered ? `host generation ${r.generation} in ${r.swapMs} ms (build ${r.buildMs} ms), chat answers after, same engine` : false;
   });
   await step("chat_stand_in", name, async () => { await send(c, "parity hello"); return (await has(c, /Parity reply: the stand-in answered/, 60_000)) ? "scripted reply drawn" : false; });
   await step("attachment", name, async () => {
