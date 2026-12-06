@@ -236,6 +236,19 @@ pub fn exit_deadline(after: std::time::Duration, code: i32) {
     }
 }
 
+/// Ends the process once output is flushed, without libc exit handlers: the VM host's threads (JSC GC and JIT workers, the window thread) are still running while static destructors would tear their state down.
+pub fn end_process(code: i32) -> ! {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    #[cfg(unix)]
+    // SAFETY: flushes every C stdio stream; no stream is being closed concurrently.
+    unsafe {
+        libc::fflush(std::ptr::null_mut());
+    }
+    exit_now(code)
+}
+
 fn exit_now(code: i32) -> ! {
     #[cfg(unix)]
     {
@@ -293,6 +306,32 @@ fn end_host_on_signals() {
             signal_host_group(libc::SIGKILL);
         }
         std::process::exit(128 + sig);
+    });
+    if let Err(e) = spawned {
+        eprintln!("stella-engine: no quit-signal thread: {e}");
+    }
+}
+
+/// The host in the engine's VM quits through its own `process.on(signal)` listeners, under the same deadline as a Bun host.
+#[cfg(all(unix, feature = "js-vm"))]
+fn end_vm_host_on_signals() {
+    let spawned = std::thread::Builder::new().name("stella-quit-signals".into()).spawn(|| {
+        let sig = wait_quit_signal();
+        exit_deadline(EXIT_DEADLINE, 128 + sig);
+        let _ = std::thread::Builder::new().name("stella-second-signal".into()).spawn(|| {
+            let again = wait_quit_signal();
+            eprintln!("stella-engine: a second quit signal ({again}); ending now");
+            exit_now(128 + again);
+        });
+        p2p::close();
+        let name = match sig {
+            libc::SIGINT => "SIGINT",
+            libc::SIGHUP => "SIGHUP",
+            _ => "SIGTERM",
+        };
+        if !stella_native::core::deliver_signal(name) {
+            end_process(128 + sig);
+        }
     });
     if let Err(e) = spawned {
         eprintln!("stella-engine: no quit-signal thread: {e}");
@@ -431,6 +470,8 @@ fn spawn_ts() -> Boot {
     #[cfg(feature = "js-vm")]
     if js_host::wanted() {
         let (rx, to_host, waker) = js_host::boot(&root);
+        #[cfg(unix)]
+        end_vm_host_on_signals();
         return Boot { rx, to_host, child: None, waker };
     }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());

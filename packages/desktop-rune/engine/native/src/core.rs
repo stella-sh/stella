@@ -291,6 +291,18 @@ pub fn watch_signals(names: &[String], sink: SignalSink) -> Result<()> {
     Ok(())
 }
 
+/// Hands a signal the embedder caught itself (its own sigwait thread) to the JS listeners of `process.on(name)`; false when none listens.
+pub fn deliver_signal(name: &'static str) -> bool {
+    let sink = SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, _)| *n == name).map(|(_, s)| s.clone());
+    match sink {
+        Some(sink) => {
+            sink(name);
+            true
+        }
+        None => false,
+    }
+}
+
 pub fn set_priority(pid: i32, priority: i32) -> Result<()> {
     crate::sys::set_priority(pid, priority).map_err(|e| {
         let mut err = NodeError::io(&e, "uv_os_setpriority", None, None);
