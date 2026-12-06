@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { setPriority } from "node:os";
 import path from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
+import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 type SharedExe = { readonly exePath: string; readonly stamp: string; readonly fresh: boolean };
 
@@ -158,7 +159,7 @@ let buildTimer: ReturnType<typeof setTimeout> | null = null;
 let building = false;
 
 export function requestSharedExeBuild(reason: string): void {
-  if (process.env.STELLA_RUNTIME_AOT === "0" || process.env.STELLA_RUNTIME_BYTECODE === "0" || process.env.STELLA_AOT_HOST === "0") return;
+  if (process.env.STELLA_RUNTIME_AOT === "0" || process.env.STELLA_RUNTIME_BYTECODE === "0" || process.env.STELLA_AOT_HOST === "0" || hostRunsInEngine()) return;
   if (buildTimer) clearTimeout(buildTimer);
   buildTimer = setTimeout(() => {
     buildTimer = null;

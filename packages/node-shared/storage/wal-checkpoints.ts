@@ -22,6 +22,7 @@ import { Worker } from "node:worker_threads";
 import path from "node:path";
 import { getFileLogger } from "../observability/file-logger.js";
 import type { SqliteConnection } from "./shared.js";
+import { hostRunsInEngine } from "../shared/engine-native.js";
 
 /** SQLite's own `wal_autocheckpoint` default, restored when the thread is gone. */
 const CHECKPOINT_FRAMES = 1_000;
@@ -354,7 +355,7 @@ export const checkpointWalOffThread = (
   file: string,
   setAutoCheckpoint: (frames: number) => void,
 ): WalCheckpoints => {
-  if (!process.versions.bun || !file || file === ":memory:") return NOT_MOVED;
+  if (!process.versions.bun || hostRunsInEngine() || !file || file === ":memory:") return NOT_MOVED;
   const thread = ensureWorker();
   if (!thread) return NOT_MOVED;
   const key = path.resolve(file);
