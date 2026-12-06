@@ -418,9 +418,11 @@ async function timing() {
 
 try {
   if (suites.has("memory")) {
-    try { await idleSignedIn(); } catch (e) { result.errors.push(`signed-in idle: ${e}`); log("signed-in idle failed", e); }
+    try { await idleSignedIn(); } catch (e) { result.errors.push(`signed-in idle: ${e}`); log("signed-in idle failed", e); result.memory_signed_in = { ...result.memory_signed_in, incomplete: ["signed-in step failed"] }; }
     save();
     try { await memory(); } catch (e) { result.errors.push(`memory: ${e}`); log("memory failed", e); }
+    if (!result.memory || result.errors.some((x: string) => x.startsWith("memory:"))) result.memory = { ...result.memory, incomplete: [...(result.memory?.incomplete ?? []), ...(result.memory_signed_in?.incomplete ?? []), "memory step failed"] };
+    else if (result.memory_signed_in?.incomplete && !result.memory.incomplete) result.memory.incomplete = result.memory_signed_in.incomplete;
     save();
   }
   if (suites.has("timing")) { await timing(); save(); }

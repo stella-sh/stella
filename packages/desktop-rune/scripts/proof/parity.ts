@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const flag = (n: string, d?: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const arm: Arm = JSON.parse(flag("--arm")!);
 const OUT = path.resolve(flag("--out")!);
-const NAME = flag("--name", "parity")!;
+const NAME = flag("--name", `parity${(BigInt(Bun.hash(path.join(OUT, arm.label))) % 46656n).toString(36).padStart(3, "0")}`)!;
 const ONLY = flag("--only") ? new Set(flag("--only")!.split(",")) : null;
 const FIX = path.join(import.meta.dir, "fixtures");
 const SHOTS = path.join(OUT, "shots");

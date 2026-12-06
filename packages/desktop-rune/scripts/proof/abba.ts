@@ -26,6 +26,8 @@ const hiddenLong = flag("--hidden-long", "330")!;
 const H = import.meta.dir;
 const lock = process.platform !== "win32" && spawnSync("sh", ["-c", "command -v swarm-bench"]).status === 0;
 
+// Copy names are global on the machine (session.ts run folders), and other series may run at the same time.
+const SERIES = (Bun.hash(OUT) % 46656n).toString(36).padStart(3, "0");
 const k = arms.length;
 const first = Array.from({ length: k }, (_, j) => (j % 2 ? (j + 1) >> 1 : (k - (j >> 1)) % k));
 const square = Array.from({ length: k }, (_, i) => first.map((x) => (x + i) % k));
@@ -80,7 +82,7 @@ for (let p = 1; p <= N; p++) {
       const prep = spawnSync("bun", [path.join(H, "prepare.ts"), arm.checkout], { stdio: "inherit", env: { ...process.env, ...arm.env } });
       if (prep.status !== 0) console.error(`prepare ${arm.label} exit ${prep.status}`);
     }
-    const run = ["bun", path.join(H, "run.ts"), "--arm", JSON.stringify(arm), "--suites", suite, "--out", file, "--name", `p${letter.toLowerCase()}${n}`, "--hidden-long", hiddenLong];
+    const run = ["bun", path.join(H, "run.ts"), "--arm", JSON.stringify(arm), "--suites", suite, "--out", file, "--name", `p${SERIES}${letter.toLowerCase()}${n}`, "--hidden-long", hiddenLong];
     const cmd = run;
     console.error(`run ${n} block ${p} ${letter} (${arm.label}) ${new Date().toISOString()}`);
     waitQuiet();
