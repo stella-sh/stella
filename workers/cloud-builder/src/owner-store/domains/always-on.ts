@@ -10,12 +10,13 @@ import {
   type TopTierPlan,
 } from "@stella/contracts/always-on";
 import { runsOnOwnAccountPlan, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import { ALWAYS_ON_REFLECTION_START } from "@stella/contracts/turn-plane/turn-start";
 import type { AlwaysOnOutcomeCalls, AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
 import { UPKEEP_MODELS, UPKEEP_REASONING } from "@stella/contracts/upkeep";
 import type { MemoryFileInfo } from "@stella/node-shared/memory/memory-client.js";
 import { resolveCloudSpawnExecution } from "../../cloud-spawn-model.js";
 import { snapshotAllowsCloudSandbox, snapshotAllowsExecution } from "../../owner-gate/support.js";
-import { literal, object, optional, string, type Parser } from "../args.js";
+import { literal, number, object, optional, string, type Parser } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, ScheduledTurnStarted } from "../registry.js";
@@ -89,6 +90,16 @@ export const ALWAYS_ON_CHATGPT_USAGE_MIGRATION: Migration = {
   ],
 };
 
+export const ALWAYS_ON_START_RECEIPT_MIGRATION: Migration = {
+  id: "alwaysOn.3-start-receipt",
+  statements: [
+    "ALTER TABLE always_on_reflection ADD COLUMN pending_state TEXT",
+    "ALTER TABLE always_on_reflection ADD COLUMN pending_epoch INTEGER",
+    "ALTER TABLE always_on_reflection ADD COLUMN opt_in_epoch INTEGER NOT NULL DEFAULT 0",
+    "UPDATE always_on_reflection SET pending_state = 'reserved', pending_epoch = 0 WHERE pending_job IS NOT NULL",
+  ],
+};
+
 const chatGptModelOfRequested = (requested: string | null | undefined): string | null => {
   const match = /^codex\/([^:]+)/u.exec(requested?.trim() ?? "");
   return match ? match[1]! : null;
@@ -118,6 +129,8 @@ const chatGptOutOfUsage = (db: OwnerDbReader, now: number): ReadonlySet<string> 
       .map((row) => row.model),
   );
 
+type ReservationState = "reserved" | "admitted";
+
 type ReflectionRow = {
   ran_at: number | null;
   prev_ran_at: number | null;
@@ -125,6 +138,9 @@ type ReflectionRow = {
   pending_job: string | null;
   pending_thread_id: string | null;
   pending_until: number | null;
+  pending_state: ReservationState | null;
+  pending_epoch: number | null;
+  opt_in_epoch: number;
   memory_sig: string | null;
   last_place: string | null;
   last_decision: string | null;
@@ -139,6 +155,9 @@ const EMPTY_ROW: ReflectionRow = {
   pending_job: null,
   pending_thread_id: null,
   pending_until: null,
+  pending_state: null,
+  pending_epoch: null,
+  opt_in_epoch: 0,
   memory_sig: null,
   last_place: null,
   last_decision: null,
@@ -148,23 +167,30 @@ const EMPTY_ROW: ReflectionRow = {
 
 const AGENT_ENDED = new Set(["completed", "failed", "canceled"]);
 
-const NOT_PENDING = { pending_job: null, pending_thread_id: null, pending_until: null } as const;
+const NOT_PENDING = {
+  pending_job: null,
+  pending_thread_id: null,
+  pending_until: null,
+  pending_state: null,
+  pending_epoch: null,
+} as const;
 
 const readRow = (db: OwnerDbReader): ReflectionRow =>
   db.one<ReflectionRow>(
-    `SELECT ran_at, prev_ran_at, check_at, pending_job, pending_thread_id, pending_until, memory_sig, last_place,
-            last_decision, last_decision_at, last_brief
+    `SELECT ran_at, prev_ran_at, check_at, pending_job, pending_thread_id, pending_until, pending_state, pending_epoch,
+            opt_in_epoch, memory_sig, last_place, last_decision, last_decision_at, last_brief
        FROM always_on_reflection WHERE id = 1`,
   ) ?? EMPTY_ROW;
 
 const writeRow = (db: OwnerDb, row: ReflectionRow): void => {
   db.run(
     `INSERT INTO always_on_reflection (id, ran_at, prev_ran_at, check_at, pending_job, pending_thread_id, pending_until,
-       memory_sig, last_place, last_decision, last_decision_at, last_brief)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       pending_state, pending_epoch, memory_sig, last_place, last_decision, last_decision_at, last_brief)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET ran_at = excluded.ran_at, prev_ran_at = excluded.prev_ran_at, check_at = excluded.check_at,
        pending_job = excluded.pending_job, pending_thread_id = excluded.pending_thread_id,
-       pending_until = excluded.pending_until, memory_sig = excluded.memory_sig, last_place = excluded.last_place,
+       pending_until = excluded.pending_until, pending_state = excluded.pending_state,
+       pending_epoch = excluded.pending_epoch, memory_sig = excluded.memory_sig, last_place = excluded.last_place,
        last_decision = excluded.last_decision, last_decision_at = excluded.last_decision_at,
        last_brief = excluded.last_brief`,
     row.ran_at,
@@ -173,6 +199,8 @@ const writeRow = (db: OwnerDb, row: ReflectionRow): void => {
     row.pending_job,
     row.pending_thread_id,
     row.pending_until,
+    row.pending_state,
+    row.pending_epoch,
     row.memory_sig,
     row.last_place,
     row.last_decision,
@@ -235,27 +263,76 @@ const pendingThreadStatus = (db: OwnerDbReader, row: ReflectionRow): string | nu
     ? (db.one<{ status: string }>("SELECT status FROM agent_threads WHERE thread_id = ?", row.pending_thread_id)?.status ?? null)
     : null;
 
+const cancelDispatch = (ctx: Pick<OwnerContext, "host">, jobId: string, dispatchId: string, reason: string): void => {
+  void ctx.host.cancelDeviceAgentTurn({ dispatchId, cancelRequestId: `${jobId}:${reason}`, reason }).catch(() => undefined);
+};
+
 const cancelPendingDispatch = (ctx: Pick<OwnerContext, "host">, row: ReflectionRow, reason: string): void => {
   if (!row.pending_job || !row.pending_thread_id || !row.last_place?.startsWith("device:")) return;
-  void ctx.host
-    .cancelDeviceAgentTurn({ dispatchId: row.pending_thread_id, cancelRequestId: `${row.pending_job}:${reason}`, reason })
-    .catch(() => undefined);
+  if (row.pending_thread_id === row.pending_job) return;
+  cancelDispatch(ctx, row.pending_job, row.pending_thread_id, reason);
+};
+
+const reservationAdmitted = (db: OwnerDbReader, row: ReflectionRow): boolean =>
+  row.pending_state === "admitted" || pendingThreadStatus(db, row) !== null;
+
+const bumpOptInEpoch = (db: OwnerDb): void => {
+  db.run(
+    `INSERT INTO always_on_reflection (id, opt_in_epoch) VALUES (1, 1)
+     ON CONFLICT (id) DO UPDATE SET opt_in_epoch = always_on_reflection.opt_in_epoch + 1`,
+  );
 };
 
 export const alwaysOnTurnedOff = (ctx: OwnerContext): void => {
   ctx.jobs.cancel(JOB_ID);
+  bumpOptInEpoch(ctx.db);
   const row = readRow(ctx.db);
-  const unstarted = row.pending_job !== null && pendingThreadStatus(ctx.db, row) === null;
-  if (unstarted) cancelPendingDispatch(ctx, row, "always_on_turned_off");
+  const revoked = row.pending_job !== null && !reservationAdmitted(ctx.db, row);
+  if (revoked) cancelPendingDispatch(ctx, row, "always_on_turned_off");
   writeRow(ctx.db, {
     ...row,
-    ...(unstarted ? { ...NOT_PENDING, ran_at: row.prev_ran_at } : {}),
+    ...(revoked ? { ...NOT_PENDING, ran_at: row.prev_ran_at } : {}),
     check_at: null,
     last_decision: "turned_off",
     last_decision_at: ctx.now,
   });
-  log("reflection_turned_off", { owner: ctx.ownerId.slice(0, 12), canceledStart: unstarted });
+  log("reflection_turned_off", {
+    owner: ctx.ownerId.slice(0, 12),
+    revoked: revoked ? row.pending_job : null,
+    admitted: row.pending_job !== null && !revoked ? row.pending_job : null,
+    epoch: row.opt_in_epoch,
+  });
 };
+
+export type ReflectionStartReceipt = { jobId: string; epoch?: number };
+export type ReflectionStartClaim = { admitted: true; replayed: boolean } | { admitted: false; reason: string };
+
+export const claimReflectionStart = (
+  ctx: Pick<OwnerContext, "db" | "now" | "ownerId">,
+  receipt: ReflectionStartReceipt,
+): ReflectionStartClaim => {
+  const row = readRow(ctx.db);
+  const owner = ctx.ownerId.slice(0, 12);
+  const refuse = (reason: string): ReflectionStartClaim => {
+    log("reflection_claim_refused", { owner, jobId: receipt.jobId, reason, epoch: receipt.epoch ?? null, current: row.opt_in_epoch });
+    return { admitted: false, reason };
+  };
+  if (row.pending_job !== receipt.jobId) return refuse("revoked");
+  if (row.pending_epoch === null || (receipt.epoch !== undefined && receipt.epoch !== row.pending_epoch)) {
+    return refuse("stale_receipt");
+  }
+  if (row.pending_state === "admitted") return { admitted: true, replayed: true };
+  if (row.pending_epoch !== row.opt_in_epoch || alwaysOnChoice(ctx.db) !== "on") return refuse("turned_off");
+  writeRow(ctx.db, { ...row, pending_state: "admitted", last_decision: "admitted", last_decision_at: ctx.now });
+  log("reflection_admitted", { owner, jobId: receipt.jobId, epoch: row.pending_epoch });
+  return { admitted: true, replayed: false };
+};
+
+const claimArgs = object({
+  kind: literal(ALWAYS_ON_REFLECTION_START),
+  jobId: string({ min: 1, max: 200 }),
+  epoch: number({ int: true, min: 0 }),
+});
 
 alwaysOnTurnedOffHooks.push(alwaysOnTurnedOff);
 
@@ -606,6 +683,7 @@ export const runReflectionCheck = async (
 ): Promise<string> => {
   const row: ReflectionRow = { ...readRow(ctx.db), check_at: null };
   const owner = ctx.ownerId.slice(0, 12);
+  const epoch = row.opt_in_epoch;
   if (row.pending_job !== null) {
     if (row.pending_until !== null && ctx.now < row.pending_until) {
       queueCheck(ctx, row, row.pending_until);
@@ -646,6 +724,10 @@ export const runReflectionCheck = async (
   if ("skipped" in place) return decide(ctx, { ...readRow(ctx.db), check_at: null }, place.skipped, ctx.now + RETRY_MS);
   const latest = readRow(ctx.db);
   if (latest.pending_job !== null) return "pending";
+  if (latest.opt_in_epoch !== epoch) {
+    log("reflection_skipped", { owner, reason: "opt_in_changed", epoch, current: latest.opt_in_epoch });
+    return "opt_in_changed";
+  }
   const refused = stillAllowed(ctx, place);
   if (refused) return decide(ctx, { ...latest, check_at: null }, refused, refused === "turned_off" ? null : ctx.now + RETRY_MS);
   const clientMsgId = `${REFLECTION_JOB_PREFIX}${crypto.randomUUID()}`;
@@ -658,6 +740,8 @@ export const runReflectionCheck = async (
       pending_job: clientMsgId,
       pending_thread_id: place.kind === "cloud" ? scheduledAgentThreadId(clientMsgId) : clientMsgId,
       pending_until: pendingUntil,
+      pending_state: "reserved",
+      pending_epoch: epoch,
       prev_ran_at: latest.ran_at,
       ran_at: ctx.now,
       memory_sig: memorySig,
@@ -676,6 +760,7 @@ export const runReflectionCheck = async (
       clientMsgId,
       prompt,
       title: REFLECTION_DESCRIPTION,
+      reservation: { kind: ALWAYS_ON_REFLECTION_START, jobId: clientMsgId, epoch },
       ...(place.kind === "device"
         ? { targetDeviceId: place.deviceId, computerOnly: { ownDevice: false }, requiredCapabilities: [ALWAYS_ON_CAPABILITY] }
         : { execution: place.execution }),
@@ -695,7 +780,11 @@ export const runReflectionCheck = async (
     return decide(ctx, { ...current, ...NOT_PENDING, ran_at: current.prev_ran_at }, "start_failed", ctx.now + RETRY_MS);
   }
   const current = readRow(ctx.db);
-  if (current.pending_job !== clientMsgId) return "started";
+  if (current.pending_job !== clientMsgId) {
+    if (place.kind === "device" && started.dispatchId) cancelDispatch(ctx, clientMsgId, started.dispatchId, "reflection_revoked");
+    log("reflection_start_revoked", { owner, place: place.kind, jobId: clientMsgId });
+    return "revoked";
+  }
   const threadId = started.agentThreadId ?? started.dispatchId ?? current.pending_thread_id;
   const confirmed = { ...current, pending_thread_id: threadId, last_decision: "started", last_decision_at: ctx.now };
   writeRow(ctx.db, confirmed);
@@ -773,7 +862,13 @@ export const alwaysOnDebug = async (
       ...(fixture.memorySig ? { memory_sig: null } : {}),
       ...(fixture.pending ? NOT_PENDING : {}),
       ...(fixture.pendingThreadId
-        ? { pending_job: `${REFLECTION_JOB_PREFIX}fixture`, pending_thread_id: fixture.pendingThreadId, pending_until: ctx.now + PENDING_TIMEOUT_MS }
+        ? {
+            pending_job: `${REFLECTION_JOB_PREFIX}fixture`,
+            pending_thread_id: fixture.pendingThreadId,
+            pending_until: ctx.now + PENDING_TIMEOUT_MS,
+            pending_state: "reserved" as const,
+            pending_epoch: row.opt_in_epoch,
+          }
         : {}),
       ...(fixture.pendingExpired ? { pending_until: ctx.now - 1 } : {}),
     });
@@ -802,7 +897,7 @@ export const ALWAYS_ON_TABLES = ["always_on_reflection", "always_on_outcomes", "
 
 export const alwaysOnDomain = {
   name: "alwaysOn",
-  migrations: [ALWAYS_ON_MIGRATION, ALWAYS_ON_CHATGPT_USAGE_MIGRATION],
+  migrations: [ALWAYS_ON_MIGRATION, ALWAYS_ON_CHATGPT_USAGE_MIGRATION, ALWAYS_ON_START_RECEIPT_MIGRATION],
   calls: {
     "alwaysOn.noteOutcome": {
       scope: "owner",
@@ -815,6 +910,10 @@ export const alwaysOnDomain = {
   },
   internal: {
     "alwaysOn.debug": (ctx, args) => alwaysOnDebug(ctx, args, () => upkeepMemoryFiles(ctx)),
+    "alwaysOn.claimStart": (ctx, args) => {
+      const receipt = claimArgs(args);
+      return claimReflectionStart(ctx, { jobId: receipt.jobId, epoch: receipt.epoch });
+    },
   },
   purge: (ctx) => {
     ctx.jobs.cancel(JOB_ID);

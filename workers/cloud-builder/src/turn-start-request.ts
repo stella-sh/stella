@@ -9,6 +9,7 @@ import {
 } from "@stella/contracts/cloud-orchestrator-cli";
 import { isManagedModelAudience } from "@stella/contracts/gateway/capability";
 import {
+  ALWAYS_ON_REFLECTION_START,
   CLIENT_MSG_ID_PATTERN,
   PI_AGENT_THREAD_ID_PATTERN,
   TURN_ATTACHMENTS_MAX,
@@ -238,7 +239,8 @@ export const parseCloudTurnStartRequest = (
       (agent.description !== undefined &&
         (typeof agent.description !== "string" || agent.description.length > 1_000)) ||
       (agent.ownPlan !== undefined && agent.ownPlan !== true) ||
-      (agent.model !== undefined && (typeof agent.model !== "string" || !isValidCloudSpawnModel(agent.model)))
+      (agent.model !== undefined && (typeof agent.model !== "string" || !isValidCloudSpawnModel(agent.model))) ||
+      (agent.reservation !== undefined && !isPiAgentReservation(agent.reservation))
     ) {
       return fail("piAgent is malformed.");
     }
@@ -250,6 +252,15 @@ export const parseCloudTurnStartRequest = (
         : {}),
       ...(agent.ownPlan === true ? { ownPlan: true as const } : {}),
       ...(typeof agent.model === "string" ? { model: agent.model } : {}),
+      ...(isPiAgentReservation(agent.reservation)
+        ? {
+            reservation: {
+              kind: agent.reservation.kind,
+              jobId: agent.reservation.jobId,
+              epoch: agent.reservation.epoch,
+            },
+          }
+        : {}),
     };
   }
   const agentWake =
@@ -263,6 +274,22 @@ export const parseCloudTurnStartRequest = (
     return fail(`prompt must be at most ${promptMax} characters.`);
   }
   return { ok: true, request };
+};
+
+const isPiAgentReservation = (
+  value: unknown,
+): value is NonNullable<NonNullable<CloudTurnStartRequest["piAgent"]>["reservation"]> => {
+  if (!value || typeof value !== "object") return false;
+  const reservation = value as Record<string, unknown>;
+  return (
+    reservation.kind === ALWAYS_ON_REFLECTION_START &&
+    typeof reservation.jobId === "string" &&
+    reservation.jobId.length > 0 &&
+    reservation.jobId.length <= 200 &&
+    typeof reservation.epoch === "number" &&
+    Number.isSafeInteger(reservation.epoch) &&
+    reservation.epoch >= 0
+  );
 };
 
 export const serviceOnlyTurnFields = (

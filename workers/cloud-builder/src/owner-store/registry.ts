@@ -170,6 +170,7 @@ export type ScheduledTurnStart = {
   requiredCapabilities?: import("@stella/contracts/turn-plane/placement").ExecutionCapability[];
   execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
   agent?: { description: string; ownPlan?: true; topTier?: true; cloudModel?: string };
+  reservation?: import("@stella/contracts/turn-plane/turn-start").CloudPiAgentReservation;
 };
 
 export type ScheduledTurnStarted = {

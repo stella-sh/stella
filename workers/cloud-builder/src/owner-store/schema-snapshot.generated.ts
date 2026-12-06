@@ -215,6 +215,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["free-computer.2-legacy","6de710b01bc5168e"],
     ["alwaysOn.1-reflection","cea1425067fdd0c0"],
     ["alwaysOn.2-chatgpt-usage","b944becedf94423b"],
+    ["alwaysOn.3-start-receipt","3e46044bcce466bb"],
   ],
   tables: [
     "owner_rate_limits",
@@ -554,7 +555,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE free_computer (\n       id INTEGER PRIMARY KEY CHECK (id = 1),\n       state TEXT NOT NULL,\n       via TEXT NOT NULL,\n       decided_at INTEGER NOT NULL\n     )",
     "CREATE TABLE free_computer_keys (\n       key_hash TEXT PRIMARY KEY,\n       seen_at INTEGER NOT NULL\n     )",
     "CREATE TABLE free_computer_legacy (\n       id INTEGER PRIMARY KEY CHECK (id = 1),\n       used INTEGER NOT NULL\n     )",
-    "CREATE TABLE always_on_reflection (\n       id INTEGER PRIMARY KEY CHECK (id = 1),\n       ran_at INTEGER,\n       prev_ran_at INTEGER,\n       check_at INTEGER,\n       pending_job TEXT,\n       pending_thread_id TEXT,\n       pending_until INTEGER,\n       memory_sig TEXT,\n       last_place TEXT,\n       last_decision TEXT,\n       last_decision_at INTEGER,\n       last_brief TEXT\n     )",
+    "CREATE TABLE always_on_reflection (\n       id INTEGER PRIMARY KEY CHECK (id = 1),\n       ran_at INTEGER,\n       prev_ran_at INTEGER,\n       check_at INTEGER,\n       pending_job TEXT,\n       pending_thread_id TEXT,\n       pending_until INTEGER,\n       memory_sig TEXT,\n       last_place TEXT,\n       last_decision TEXT,\n       last_decision_at INTEGER,\n       last_brief TEXT\n     , pending_state TEXT, pending_epoch INTEGER, opt_in_epoch INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE always_on_outcomes (\n       key TEXT PRIMARY KEY,\n       kind TEXT NOT NULL,\n       ref TEXT NOT NULL,\n       sha TEXT,\n       made_at INTEGER,\n       opens INTEGER NOT NULL DEFAULT 0,\n       last_opened_at INTEGER,\n       deleted_at INTEGER,\n       applied_at INTEGER,\n       undone_at INTEGER,\n       updated_at INTEGER NOT NULL\n     )",
     "CREATE TABLE always_on_chatgpt_usage (\n       model TEXT PRIMARY KEY,\n       out_at INTEGER NOT NULL\n     )",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
