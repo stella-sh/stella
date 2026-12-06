@@ -664,7 +664,7 @@ fn load_unit(state: &State, args: &JscArgs) -> Result<Option<Enc>, JsError> {
         _ => args.bytes(2)?,
     };
     let cached = match (&state.cache, &key) {
-        (Some(cache), Some(key)) if given.is_empty() => cache.find(Some(key), &[]),
+        (Some(cache), Some(key)) if given.is_empty() => cache.find(Some(key), &[]).or_else(|| cache.recover(Some(key), &url)),
         _ => None,
     };
     let source = match &cached {
