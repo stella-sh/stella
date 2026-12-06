@@ -11,7 +11,7 @@ use crate::{Failure, JsError};
 /// flags, written whole by rename and mapped back from disk on later loads.
 pub struct BytecodeCache {
     dir: PathBuf,
-    tag: String,
+    rev: String,
     optimize: bool,
     packs: Mutex<Option<HashMap<String, Slice>>>,
     live: Mutex<Vec<Weak<memmap2::Mmap>>>,
@@ -42,7 +42,7 @@ pub type Unit = (Option<String>, String, Vec<u8>);
 
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
-        BytecodeCache { dir, tag: format!("{engine_rev}/{}/{COMPILE_OPTIONS}", if optimize { "O" } else { "O0" }), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()) }
+        BytecodeCache { dir, rev: engine_rev.to_owned(), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()) }
     }
 
     fn packs_dir(&self) -> PathBuf {
@@ -65,11 +65,22 @@ impl BytecodeCache {
 
     /// Bytecode for a unit from a pack or its own file, mapped but not read.
     pub fn find(&self, key: Option<&str>, source: &[u8]) -> Option<Slice> {
-        let hashed = self.key(key.map_or(source, str::as_bytes));
-        if let Some(s) = self.with_packs(|p| p.get(&hashed).cloned()) {
+        self.located(key.map_or(source, str::as_bytes)).map(|(_, s)| s)
+    }
+
+    /// Optimized bytecode first (shipped with a release), then what this device compiled.
+    fn located(&self, raw: &[u8]) -> Option<(String, Slice)> {
+        [true, false].into_iter().find_map(|optimize| {
+            let hashed = self.key_at(raw, optimize);
+            self.slice_for(&hashed).map(|s| (hashed, s))
+        })
+    }
+
+    fn slice_for(&self, hashed: &str) -> Option<Slice> {
+        if let Some(s) = self.with_packs(|p| p.get(hashed).cloned()) {
             return Some(s);
         }
-        let file = std::fs::File::open(self.path_for(&hashed)).ok()?;
+        let file = std::fs::File::open(self.path_for(hashed)).ok()?;
         // SAFETY: cache files are only ever created whole by rename and never written after.
         let map = Arc::new(unsafe { memmap2::Mmap::map(&file) }.ok()?);
         self.live.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&map));
@@ -82,18 +93,11 @@ impl BytecodeCache {
     pub fn write_pack(&self, name: &str, keys: &[String]) -> Result<usize, JsError> {
         let mut units: Vec<(String, Vec<u8>)> = Vec::new();
         for k in keys {
-            let hashed = self.key(k.as_bytes());
+            let Some((hashed, slice)) = self.located(k.as_bytes()) else { continue };
             if units.iter().any(|(h, _)| *h == hashed) {
                 continue;
             }
-            let bytes = match self.with_packs(|p| p.get(&hashed).map(|s| s.bytes().to_vec())) {
-                Some(b) => b,
-                None => match std::fs::read(self.path_for(&hashed)) {
-                    Ok(b) => b,
-                    Err(_) => continue,
-                },
-            };
-            units.push((hashed, bytes));
+            units.push((hashed, slice.bytes().to_vec()));
         }
         let header = PACK_MAGIC.len() + 4 + units.len() * (32 + 16);
         let mut offset = header.next_multiple_of(PACK_ALIGN);
@@ -142,9 +146,14 @@ impl BytecodeCache {
         }
     }
 
+    /// Cache key of a unit compiled at `self.optimize`; lookups also accept the other level.
     pub fn key(&self, source: &[u8]) -> String {
+        self.key_at(source, self.optimize)
+    }
+
+    fn key_at(&self, source: &[u8], optimize: bool) -> String {
         let mut h = Sha256::new();
-        h.update(self.tag.as_bytes());
+        h.update(format!("{}/{}/{COMPILE_OPTIONS}", self.rev, if optimize { "O" } else { "O0" }).as_bytes());
         h.update([0]);
         h.update(source);
         h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
@@ -154,23 +163,16 @@ impl BytecodeCache {
         self.dir.join(&key[..2]).join(format!("{key}.hbc"))
     }
 
-    fn unit_path(&self, key: Option<&str>, source: &[u8]) -> PathBuf {
-        self.path_for(&self.key(key.map_or(source, str::as_bytes)))
-    }
-
-    pub fn lookup(&self, key: Option<&str>, source: &[u8]) -> Option<Arc<memmap2::Mmap>> {
-        let file = std::fs::File::open(self.unit_path(key, source)).ok()?;
-        // SAFETY: cache files are only ever created whole by rename and never written after.
-        unsafe { memmap2::Mmap::map(&file) }.ok().map(Arc::new)
-    }
-
     pub fn contains(&self, key: Option<&str>, source: &[u8]) -> bool {
-        let hashed = self.key(key.map_or(source, str::as_bytes));
-        self.with_packs(|p| p.contains_key(&hashed)) || self.path_for(&hashed).exists()
+        let raw = key.map_or(source, str::as_bytes);
+        [true, false].into_iter().any(|optimize| {
+            let hashed = self.key_at(raw, optimize);
+            self.with_packs(|p| p.contains_key(&hashed)) || self.path_for(&hashed).exists()
+        })
     }
 
     fn store(&self, key: Option<&str>, source: &[u8], bytes: &[u8]) -> std::io::Result<PathBuf> {
-        let path = self.unit_path(key, source);
+        let path = self.path_for(&self.key(key.map_or(source, str::as_bytes)));
         std::fs::create_dir_all(path.parent().expect("a cache subdirectory"))?;
         let tmp = path.with_extension(format!("tmp{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
         std::fs::write(&tmp, bytes)?;
@@ -178,17 +180,21 @@ impl BytecodeCache {
         Ok(path)
     }
 
-    pub(crate) fn get_or_compile(&self, key: Option<&str>, source: &[u8], compile: impl FnOnce(&[u8]) -> Result<Vec<u8>, Failure>) -> Result<Arc<memmap2::Mmap>, Failure> {
-        if let Some(map) = self.lookup(key, source) {
-            return Ok(map);
+    pub(crate) fn get_or_compile(&self, key: Option<&str>, source: &[u8], compile: impl FnOnce(&[u8]) -> Result<Vec<u8>, Failure>) -> Result<Slice, Failure> {
+        if let Some(s) = self.find(key, source) {
+            return Ok(s);
         }
         let bytes = compile(source)?;
         let io = |e: std::io::Error| Failure::Js(e.into());
-        let path = self.store(key, source, &bytes).map_err(io)?;
-        let file = std::fs::File::open(&path).map_err(io)?;
-        // SAFETY: as above.
-        let map = unsafe { memmap2::Mmap::map(&file) }.map_err(io)?;
-        Ok(Arc::new(map))
+        self.store(key, source, &bytes).map_err(io)?;
+        self.find(key, source).ok_or_else(|| Failure::Js(JsError::new("bytecode cache write vanished")))
+    }
+
+    /// Compiles one unit now (on the calling thread), stores it and maps it.
+    pub fn compile_store(&self, key: Option<&str>, url: &str, source: &[u8]) -> Result<Slice, JsError> {
+        let bytes = crate::compile(source, url, self.optimize)?;
+        self.store(key, source, &bytes)?;
+        self.find(key, source).ok_or_else(|| JsError::new("bytecode cache write vanished"))
     }
 
     /// Compiles one missing unit on the shared background compiler and stores it. Never blocks.

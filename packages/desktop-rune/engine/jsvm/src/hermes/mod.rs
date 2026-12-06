@@ -147,7 +147,14 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
         _ => args.bytes(2)?,
     };
     let curl = CString::new(url.as_str()).unwrap_or_default();
-    let found = b.cache.as_ref().and_then(|c| c.find(key.as_deref(), source));
+    let mut found = b.cache.as_ref().and_then(|c| c.find(key.as_deref(), source));
+    if found.is_none()
+        && !source.is_empty()
+        && source.len() <= LAZY_ABOVE
+        && let Some(cache) = &b.cache
+    {
+        found = Some(cache.compile_store(key.as_deref(), &url, source)?);
+    }
     if found.is_none() && source.is_empty() {
         return Err(JsError::new(format!("no cached bytecode for {url}")).with("code", "ENOUNIT"));
     }
@@ -744,7 +751,6 @@ unsafe extern "C-unwind" fn free_owned(data: *const u8, size: usize, hint: *mut 
 }
 
 enum Owned {
-    Map(#[allow(dead_code)] Arc<memmap2::Mmap>),
     Slice(#[allow(dead_code)] crate::cache::Slice),
 }
 
@@ -908,9 +914,9 @@ impl Vm for Hermes {
             let mut result = null_mut();
             let status = match code {
                 Code::Source(src) => unsafe { sth_run_source(s.env, src.as_ptr(), src.len(), url.as_ptr(), (src.len() > LAZY_ABOVE) as i32, &mut result) },
-                Code::Bytecode(map) => {
-                    let (ptr, len) = (map.as_ptr(), map.len());
-                    let hint = Box::into_raw(Box::new(Owned::Map(map))) as *mut c_void;
+                Code::Bytecode(slice) => {
+                    let (ptr, len) = (slice.bytes().as_ptr(), slice.len);
+                    let hint = Box::into_raw(Box::new(Owned::Slice(slice))) as *mut c_void;
                     let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false };
                     unsafe { hermes_run_bytecode(s.env, ptr, len, Some(free_owned), hint, url.as_ptr(), &flags, &mut result) }
                 }
