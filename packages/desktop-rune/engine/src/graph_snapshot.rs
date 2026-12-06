@@ -315,16 +315,26 @@ pub fn remember_config(dir: &Path, name: &str, config: &Config) {
     let Some(rel) = relative(config) else { return };
     let file = dir.join(CONFIGS).join(recorded_name(kind, config));
     let Ok(text) = serde_json::to_vec_pretty(&rel) else { return };
-    if std::fs::read(&file).is_ok_and(|old| old == text) {
+    let old = std::fs::read(&file).ok();
+    if old.as_deref() == Some(text.as_slice()) {
         return;
+    }
+    if let Some(old) = old.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o).ok())
+        && let Ok(serde_json::Value::Object(new)) = serde_json::to_value(&rel)
+    {
+        let changed: Vec<&str> = new.iter().filter(|(k, v)| old.get(k.as_str()) != Some(v)).map(|(k, _)| k.as_str()).collect();
+        if !changed.is_empty() {
+            eprintln!("[graphs] {kind} boot config changed since it was recorded ({}): a prewarm made from the old record built other units", changed.join(", "));
+        }
     }
     let _ = publish(&file, &text);
 }
 
 /// The graph configs to warm for `target` under `repo_root`, by kind: this checkout's recorded boots, and for a kind
 /// none recorded, the release's `<rune root>/engine/boot-graphs.json` (made by `scripts/build-boot-graphs.ts`). Every
-/// path is rebased onto `repo_root`.
-pub fn remembered_configs(dir: &Path, rune_root: &Path, repo_root: &Path, target: &str) -> Vec<(String, Config)> {
+/// path is rebased onto `repo_root`. Records this target can't use (unreadable, not a config, not named `<kind>@<target>.json`)
+/// come back as errors, so a prewarm never silently skips a graph a boot recorded.
+pub fn remembered_configs(dir: &Path, rune_root: &Path, repo_root: &Path, target: &str) -> (Vec<(String, Config)>, Vec<String>) {
     let mut all: std::collections::BTreeMap<String, Config> = std::collections::BTreeMap::new();
     let release = read_bounded(&rune_root.join("engine/boot-graphs.json")).ok().and_then(|t| serde_json::from_str::<std::collections::BTreeMap<String, Config>>(&t).ok());
     for (key, config) in release.into_iter().flatten() {
@@ -332,15 +342,23 @@ pub fn remembered_configs(dir: &Path, rune_root: &Path, repo_root: &Path, target
             all.insert(kind.to_string(), config);
         }
     }
+    let mut unusable = Vec::new();
     for entry in std::fs::read_dir(dir.join(CONFIGS)).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some((kind, t)) = name.strip_suffix(".json").and_then(|n| n.split_once('@')) else { continue };
+        let Some(stem) = name.strip_suffix(".json") else { continue };
+        let Some((kind, t)) = stem.split_once('@') else {
+            unusable.push(format!("{name}: not named <kind>@<target>.json"));
+            continue;
+        };
         if t != target {
             continue;
         }
-        if let Some(config) = read_bounded(&entry.path()).ok().and_then(|b| serde_json::from_str::<Config>(&b).ok()) {
-            all.insert(kind.to_string(), config);
+        match read_bounded(&entry.path()).and_then(|b| serde_json::from_str::<Config>(&b).map_err(|e| e.to_string())) {
+            Ok(config) => {
+                all.insert(kind.to_string(), config);
+            }
+            Err(why) => unusable.push(format!("{name}: {why}")),
         }
     }
-    all.into_iter().map(|(kind, config)| (kind, rebased(&config, repo_root))).collect()
+    (all.into_iter().map(|(kind, config)| (kind, rebased(&config, repo_root))).collect(), unusable)
 }
