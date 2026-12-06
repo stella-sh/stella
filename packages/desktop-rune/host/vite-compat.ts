@@ -93,7 +93,7 @@ export function resolveSpecifier(spec: string, importer: string): string | undef
 function viteEnv(): Record<string, unknown> {
   const mode = uiBuildMode();
   const env: Record<string, unknown> = { MODE: mode, DEV: mode === "development", PROD: mode === "production", SSR: false, BASE_URL: process.env.STELLA_UI_BASE_URL ?? "/" };
-  for (const [k, v] of Object.entries(process.env)) if (k.startsWith("VITE_")) env[k] = v;
+  for (const k of Object.keys(process.env).filter((k) => k.startsWith("VITE_")).sort()) env[k] = process.env[k];
   return env;
 }
 

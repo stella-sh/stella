@@ -222,12 +222,15 @@ pub fn warm_units(rune_root: &Path) -> i32 {
         return 1;
     }
     let wanted = target().unwrap_or("esnext");
-    let configs = crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, wanted);
+    let (configs, unusable) = crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, wanted);
+    for why in &unusable {
+        eprintln!("[warm-units] recorded boot config not warmed: {why}");
+    }
     if configs.is_empty() {
         eprintln!("[warm-units] no {wanted} graph configs under {} or in the release's engine/boot-graphs.json", graphs.display());
         return 2;
     }
-    let mut failed = 0;
+    let mut failed = unusable.len();
     for (kind, config) in configs {
         let t = std::time::Instant::now();
         let warm = || build_as(&rune_root, &kind, &config, &ModulesRequest { omit_cached: true, ..Default::default() }, true).and_then(|reply| outside_tree(&reply, &repo).map(|units| (reply.len(), units)));
@@ -262,8 +265,12 @@ pub fn graph_status(rune_root: &Path) -> i32 {
     let repo = rune_root.join("../..").canonicalize().unwrap_or_else(|_| rune_root.join("../.."));
     let graphs = crate::graph_snapshot::dir(&rune_root);
     let cache = units(&rune_root);
-    let mut misses = 0;
-    for (kind, config) in crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, target().unwrap_or("esnext")) {
+    let (configs, unusable) = crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, target().unwrap_or("esnext"));
+    for why in &unusable {
+        println!("unusable record: {why}");
+    }
+    let mut misses = unusable.len();
+    for (kind, config) in configs {
         let t = std::time::Instant::now();
         match crate::graph_snapshot::check(&graphs, &config, cache) {
             Ok(_) => println!("{kind}: hit ({:.1} ms)", t.elapsed().as_secs_f64() * 1000.0),
