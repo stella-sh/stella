@@ -233,6 +233,9 @@ async function standInCopy() {
     if (!dormant) throw new Error("the Host was not hibernated before the click");
     const env = wlEnv(name);
     const vp = spawn(vptr, [], { env, stdio: ["ignore", "pipe", "ignore"] });
+    // On sway every client drops the first key of a newly created virtual keyboard: one long-lived wtype keyboard is
+    // created before the click, so the typed text and the Enter reuse its keymap.
+    const kbd = spawn("wtype", ["-s", "3000000", "-k", "F24"], { env, stdio: "ignore" });
     try {
       await sleep(500);
       const [x, y] = [composerRect[0] + composerRect[2] / 2, composerRect[1] + composerRect[3] / 2];
@@ -245,8 +248,9 @@ async function standInCopy() {
       if (!row) { const box = await composer(c); throw new Error(`typed text did not arrive whole; composer holds ${JSON.stringify(box?.text ?? null)}`); }
       const reply = row && (await has(c, /Parity reply: the stand-in answered/, 30_000));
       return row && reply ? "click + typed text + Enter reached the dormant window whole; the stand-in replied" : false;
-    } finally { vp.kill(); }
-  });  await step("attachment", name, async () => {
+    } finally { vp.kill(); kbd.kill(); }
+  });
+  await step("attachment", name, async () => {
     const home = readRun(name).homeDir;
     writeFileSync(path.join(home, "Downloads", "parity-attach.png"), readFileSync(path.join(FIX, "blob-01.png")));
     session(arm, name, ["desktop", "file-dialog", path.join(COPY_HOME, "Downloads", "parity-attach.png")], { env: GPU_ENV });

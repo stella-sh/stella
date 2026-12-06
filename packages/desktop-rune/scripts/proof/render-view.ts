@@ -39,7 +39,7 @@ try {
     if (seg && os !== "Linux") { await c.tap(seg); await c.waitFor((e) => /^\d+ MB$/.test(`${e.text ?? ""}`.trim()) && e.rect[3] > 20, 3000); await sleep(1500); shot(`view-${os.toLowerCase()}.png`); }
     else if (seg) { await c.tap(seg); await sleep(600); }
   }
-  for (const title of [/^Everything still works/, /^Memory detail$/, /^How this was measured$/]) {
+  for (const title of [/^What the in-engine Host buys$/, /^Everything still works/, /^Memory detail$/, /^How this was measured$/]) {
     const d = (await c.elements()).filter((e) => title.test(`${e.text ?? e.label ?? ""}`.trim())).sort((x, y) => y.rect[3] - x.rect[3])[0];
     if (d) { await c.tap(d); await sleep(600); }
   }
