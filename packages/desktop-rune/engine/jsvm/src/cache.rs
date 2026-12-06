@@ -273,8 +273,8 @@ impl BytecodeCache {
         let next = std::sync::atomic::AtomicUsize::new(0);
         let failed: Mutex<Option<JsError>> = Mutex::new(None);
         std::thread::scope(|s| {
-            for _ in 0..workers {
-                s.spawn(|| {
+            for i in 0..workers {
+                let _ = std::thread::Builder::new().name(format!("js-warm-{i}")).spawn_scoped(s, || {
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some((key, url, source)) = todo.get(i) else { break };
