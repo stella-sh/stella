@@ -181,17 +181,52 @@ class CryptoHasher {
   digest(enc?: string) { return this.h.digest(enc); }
   copy() { return Object.assign(Object.create(CryptoHasher.prototype), { algorithm: this.algorithm, h: this.h.copy() }); }
 }
+const SIGNALS: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGABRT: 6, SIGKILL: 9, SIGUSR1: 10, SIGSEGV: 11, SIGUSR2: 12, SIGPIPE: 13, SIGALRM: 14, SIGTERM: 15 };
+type NodeOut = { on(n: string, f: (...a: any[]) => void): void; pause(): void; resume(): void; destroy(): void } | null;
+/** A Node child stream as a Web stream that pulls: the child stops being read while the stream holds a full queue. */
+const webStream = (r: NodeOut) => {
+  if (!r) return undefined;
+  return new ReadableStream<Uint8Array>({
+    start(c) {
+      r.on("data", (d: Uint8Array) => { c.enqueue(new Uint8Array(d)); if ((c.desiredSize ?? 1) <= 0) r.pause(); });
+      r.on("end", () => c.close());
+      r.on("error", (e: unknown) => c.error(e));
+    },
+    pull() { r.resume(); },
+    cancel() { r.destroy(); },
+  }, { highWaterMark: 64 << 10, size: (chunk?: Uint8Array) => chunk?.byteLength ?? 0 });
+};
+/** Bun.spawn: a Subprocess facade over a Node child, which keeps its own Node streams. */
 function spawn(cmdOrOpts: string[] | { cmd: string[] }, maybe: Record<string, any> = {}) {
   const o: Record<string, any> = Array.isArray(cmdOrOpts) ? { ...maybe, cmd: cmdOrOpts } : { ...cmdOrOpts, ...maybe };
   const io = (s: unknown, d: string) => (s === undefined ? d : s === null ? "ignore" : s);
   const child = cpSpawn(o.cmd[0], o.cmd.slice(1), { cwd: o.cwd, env: o.env, stdio: [io(o.stdin ?? o.stdio?.[0], "ignore"), io(o.stdout ?? o.stdio?.[1], "pipe"), io(o.stderr ?? o.stdio?.[2], "inherit"), ...(o.ipc ? ["ipc"] : [])] as never, windowsHide: o.windowsHide });
   if (child.spawnError) throw child.spawnError;
-  if (o.ipc) child.on("message", (m: unknown) => o.ipc(m, child));
-  const exited = new Promise<number>((resolve) => child.on("exit", (code: number | null) => { resolve(code ?? 1); o.onExit?.(child, code, null); }));
-  const toWeb = (r: { on(n: string, f: (...a: any[]) => void): void } | null) => r && new ReadableStream<Uint8Array>({ start(c) { r.on("data", (d: Uint8Array) => c.enqueue(d)); r.on("end", () => c.close()); } });
-  return Object.assign(child, { exited, stdout: toWeb(child.stdout), stderr: toWeb(child.stderr), stdin: child.stdin && { write: (d: string | Uint8Array) => child.stdin!.write(d), end: () => child.stdin!.end(), flush() {} }, get exitCode() { return child.exitCode; } });
-}
-function spawnSync(cmdOrOpts: string[] | { cmd: string[] }, maybe: Record<string, any> = {}) {
+  const stdin = child.stdin;
+  const stdout = webStream(child.stdout), stderr = webStream(child.stderr);
+  const sink = stdin && {
+    write: (d: string | ArrayBufferView | ArrayBuffer) => { const bytes = typeof d === "string" ? utf8(d) : view(d); stdin.write(bytes); return bytes.byteLength; },
+    end: () => { stdin.end(); return 0; },
+    flush: () => 0,
+    ref() {}, unref() {},
+  };
+  let settle!: (code: number) => void;
+  const exited = new Promise<number>((resolve) => (settle = resolve));
+  const subprocess = {
+    pid: child.pid!, exited, stdin: sink ?? undefined, stdout, stderr, readable: stdout, stdio: [sink ?? null, stdout ?? null, stderr ?? null],
+    get exitCode() { return child.exitCode; }, get signalCode() { return child.signalCode; }, get killed() { return child.killed; }, get connected() { return child.connected; },
+    kill: (signal?: string | number) => void child.kill(signal),
+    send: (message: unknown) => child.send(message), disconnect: () => child.disconnect(),
+    ref() {}, unref() {}, resourceUsage: () => undefined,
+  };
+  if (o.ipc) child.on("message", (m: unknown) => o.ipc(m, subprocess));
+  child.on("exit", (code: number | null, signal: string | null) => {
+    const signo = signal ? SIGNALS[signal] ?? 0 : null;
+    settle(code ?? (signo !== null ? 128 + signo : 1));
+    try { o.onExit?.(subprocess, code, signo, undefined); } catch (error) { queueMicrotask(() => { throw error; }); }
+  });
+  return subprocess;
+}function spawnSync(cmdOrOpts: string[] | { cmd: string[] }, maybe: Record<string, any> = {}) {
   const o: Record<string, any> = Array.isArray(cmdOrOpts) ? { ...maybe, cmd: cmdOrOpts } : { ...cmdOrOpts, ...maybe };
   const r = cpSpawnSync(o.cmd[0], o.cmd.slice(1), { cwd: o.cwd, env: o.env, input: o.stdin instanceof Uint8Array || typeof o.stdin === "string" ? o.stdin : undefined, stdio: ["pipe", o.stdout === "inherit" ? "inherit" : "pipe", o.stderr === "inherit" ? "inherit" : "pipe"] });
   return { exitCode: r.status ?? 1, success: r.status === 0, signalCode: r.signal, stdout: r.stdout, stderr: r.stderr, pid: r.pid };
