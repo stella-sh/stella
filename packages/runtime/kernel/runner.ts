@@ -451,6 +451,7 @@ export const createStellaHostRunner = (
     pushedDevices: () =>
       context.state.authToken?.trim() ? pushedDevices(context.backend.client()) : undefined,
     loadExecutionContext: async () => await context.loadExecutionContext?.(),
+    loadAccountStanding: async () => await context.loadAccountStanding?.(),
     killAllShells: () => context.toolHost.killAllShells(),
     runningTaskShells: () => context.toolHost.listRunningTaskShells(),
     untoldTaskExits: async () => await redactSecureValues(context.toolHost.listUntoldTaskExits()),

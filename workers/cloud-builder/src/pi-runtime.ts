@@ -136,6 +136,7 @@ export { journalSeqOf } from "@stella/agent/stella/journal-sync";
 import type { AgentModelReasoningEffort, CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import { deviceModelRefusal, type ExecutionContextSnapshot } from "@stella/contracts/execution-context";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import {
   mergePiEntries,
   piEntriesForClients,
@@ -264,6 +265,7 @@ type PiAgentState = {
   tools?: StellaToolSpec[];
   agentTools?: StellaToolSpec[];
   locale?: string;
+  standing?: AccountStanding;
   memoryEnabled?: true;
   lastTurnId?: string;
 };
@@ -358,6 +360,7 @@ export type PiTurnSources = {
   executionContext: ExecutionContextSnapshot;
   locale?: string;
   history?: boolean;
+  standing?: AccountStanding;
 };
 
 export type PiTurnBinding = {
@@ -934,7 +937,10 @@ export class PiConversationRuntime {
       executionContext: async () =>
         this.#binding?.sources.executionContext ?? (await this.#agentState()).executionContext,
       locale: async () => (this.#binding ? this.#binding.sources.locale : (await this.#agentState()).locale),
-      account: async () => "signed_in",
+      account: async () => {
+        const standing = this.#binding ? this.#binding.sources.standing : (await this.#agentState()).standing;
+        return standing ? { signedIn: true, standing } : { signedIn: true };
+      },
       codeHistory: async () => true,
       workerGuidance: async () => generalAgentWorldGuidance(),
     };
@@ -2351,6 +2357,7 @@ export class PiConversationRuntime {
       tools,
       agentTools,
       ...(binding.sources.locale ? { locale: binding.sources.locale } : {}),
+      ...(binding.sources.standing ? { standing: binding.sources.standing } : {}),
       ...(binding.sources.memory.enabled ? { memoryEnabled: true as const } : {}),
       lastTurnId: binding.turnId,
     };

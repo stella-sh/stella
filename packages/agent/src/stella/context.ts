@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ExecutionContextSnapshot } from "@stella/contracts/execution-context";
 import type { StellaPromptEnvironment } from "@stella/contracts/stella-prompts";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { StellaAgentRole } from "./agent-doc.ts";
 
@@ -12,7 +13,7 @@ export type StellaMemory = {
   rules?: string;
 };
 
-export type StellaAccountState = "signed_in" | "signed_out";
+export type StellaAccount = { signedIn: false } | { signedIn: true; standing?: AccountStanding };
 
 export type StellaContextSources = {
   readonly env: StellaPromptEnvironment;
@@ -24,7 +25,7 @@ export type StellaContextSources = {
   skillsCatalog(context: Context): Promise<string | undefined>;
   executionContext(conversationId: ConversationId, context: Context): Promise<ExecutionContextSnapshot | undefined>;
   placement?(context: Context): Promise<string | undefined>;
-  account?(context: Context): Promise<StellaAccountState | undefined>;
+  account?(context: Context): Promise<StellaAccount | undefined>;
   locale?(context: Context): Promise<string | undefined>;
   codeHistory?(agentType: StellaAgentRole["agentType"], context: Context): Promise<boolean>;
   workerGuidance?(context: Context): Promise<string | undefined>;

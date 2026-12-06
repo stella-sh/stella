@@ -29,7 +29,8 @@ import {
   runsOn,
 } from "./resident-context.ts";
 import type { ExecutionContextSnapshot } from "@stella/contracts/execution-context";
-import type { StellaAccountState, StellaAgentPromptId, StellaContextSources, StellaMemory } from "./context.ts";
+import { accountStandingLines } from "@stella/contracts/account-standing";
+import type { StellaAgentPromptId, StellaContextSources, StellaMemory } from "./context.ts";
 import { WORKER_PROMPT, WORKER_PROMPT_TOOLS } from "./worker-prompt.ts";
 import { rulesDoc, standingRulesSection, startupDoc } from "./standing-rules.ts";
 
@@ -135,10 +136,10 @@ const agentIdentity: PromptSection["render"] = async (input, context) => {
   });
 };
 
-const ACCOUNT_TEXT: Record<StellaAccountState, string> = {
-  signed_in:
+const ACCOUNT_TEXT = {
+  signedIn:
     "The user is signed in to their Stella account: conversations, memory, views, Drive and settings sync across their devices, and schedules run in the cloud while their computers are off.",
-  signed_out: [
+  signedOut: [
     "The user hasn't signed in to a Stella account, so everything stays on this computer: no sync, phone, web chat, Stella Drive or other devices, and schedules and tasks run only while Stella runs here.",
     "Don't describe or promise any of those as theirs. When one is what they want, say a free sign-in adds it (Sign in, top right).",
   ].join("\n"),
@@ -246,13 +247,13 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       const placement = snapshot.placement ?? (await sources.placement?.(context).catch(() => undefined));
       return renderExecutionDestination(placement ? { ...snapshot, placement } : snapshot, "orchestrator");
     }),
-    section(
-      "account",
-      async (_input, context) => {
-        const state = await sources.account?.(context);
-        return state && ACCOUNT_TEXT[state];
-      },
-    ),
+    section("account", async (input, context) => {
+      const account = await sources.account?.(context);
+      if (!account) return undefined;
+      if (!account.signedIn) return ACCOUNT_TEXT.signedOut;
+      if (!account.standing || (await role(input, context)).agentType !== "orchestrator") return ACCOUNT_TEXT.signedIn;
+      return [ACCOUNT_TEXT.signedIn, ...accountStandingLines(account.standing)].join("\n");
+    }),
     section(ENGINE_MODEL_SECTION, async (input) =>
       input.agent.model ? engineModelText(runsOn(input.agent.model.provider, input.agent.model.modelId, input.agent.thinkingLevel)) : undefined,
     ),

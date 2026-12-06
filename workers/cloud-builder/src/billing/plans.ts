@@ -102,6 +102,14 @@ const loadBillingConfig = (env: Cloudflare.Env): BillingConfig => {
 
 let cached: { env: Cloudflare.Env; config: BillingConfig } | undefined;
 
+export const billingMetered = (env: Cloudflare.Env): boolean => {
+  try {
+    return billingConfig(env).enabled;
+  } catch {
+    return false;
+  }
+};
+
 export const billingConfig = (env: Cloudflare.Env): BillingConfig => {
   if (cached?.env === env) return cached.config;
   const config = loadBillingConfig(env);

@@ -127,6 +127,7 @@ export type RunnerState = {
 
 export type RunnerContext = {
   loadExecutionContext?: () => Promise<import("@stella/contracts/execution-context").ExecutionContextSnapshot>;
+  loadAccountStanding?: () => Promise<import("@stella/contracts/account-standing").AccountStanding | undefined>;
   backend: import("./backend-session.js").BackendSession;
   deviceId: string;
   stellaAppDir: string;
@@ -311,6 +312,7 @@ export type RunnerPublicApi = {
   loadExecutionContext: () => Promise<
     import("@stella/contracts/execution-context").ExecutionContextSnapshot | undefined
   >;
+  loadAccountStanding: () => Promise<import("@stella/contracts/account-standing").AccountStanding | undefined>;
   killAllShells: () => Promise<void>;
   runningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
   untoldTaskExits: () => Promise<import("../tools/shell.js").ShellExitSnapshot[]>;

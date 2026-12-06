@@ -50,6 +50,7 @@ const isStripeError = (error: unknown): error is Error & { status: number } =>
   typeof (error as { status?: unknown }).status === "number";
 import { costExportJobs, purgeCostExport, scheduleCostExport } from "./billing-costs.js";
 import { freeAllowanceWithheld, type FreeComputerStanding } from "./free-computer.js";
+import { accountUsageLevel, type AccountStanding } from "@stella/contracts/account-standing";
 import { log } from "../../build-session/shared/keys.js";
 import { empty, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
@@ -651,10 +652,24 @@ export const cloudSandboxAccess = (ctx: {
   return config.plans[subscribedPlan(row)].cloudSandbox;
 };
 
+const standingOf = (config: BillingConfig, row: AccountRow, now: number, access: BillingAccess, withheld: boolean): AccountStanding | undefined => {
+  if (!config.enabled) return undefined;
+  if (access.unlimited) return { plan: access.plan };
+  const snapshot = usageSnapshot(config, row, now, withheld);
+  const windows = snapshot.lifetime ? [snapshot.lifetime] : [snapshot.rolling, snapshot.weekly, snapshot.monthly];
+  const usage = accountUsageLevel(windows, Math.max(0, row.credit_balance), !access.allowed);
+  return usage ? { plan: access.plan, usage } : { plan: access.plan };
+};
+
 export const turnAllowance = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }) => {
-  const access = modelAccess(ctx);
+  const config = billingConfig(ctx.env);
+  const row = readAccount(ctx.db, ctx.now);
+  const withheld = freeAllowanceWithheld(ctx.db);
+  const access = accessFor(config, row, ctx.now, reservedGrants(ctx.db, ctx.now), MIN_MODEL_REQUEST_MICRO_CENTS, withheld);
+  const standing = standingOf(config, row, ctx.now, access, withheld);
   return {
     plan: access.plan,
+    ...(standing ? { standing } : {}),
     identityLevel: access.identityLevel,
     ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}),
     allowance: {
@@ -2361,11 +2376,13 @@ const status = (ctx: {
   const withheld = freeAllowanceWithheld(ctx.db);
   const snapshot = usageSnapshot(config, row, ctx.now, withheld);
   const access = accessFor(config, row, ctx.now, reservedGrants(ctx.db, ctx.now), MIN_MODEL_REQUEST_MICRO_CENTS, withheld);
+  const standing = standingOf(config, row, ctx.now, access, withheld);
   return {
     authenticated: true,
     isAnonymous: false,
     identityLevel: identityLevel(row),
     plan: config.enabled ? plan(row) : "max",
+    ...(standing ? { standing } : {}),
     cloudSandbox: cloudSandboxAccess(ctx),
     ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}),
     subscriptionStatus: row.subscription_status,
@@ -2458,6 +2475,9 @@ export const billingDomain = {
       parse: empty(),
       read: (ctx) => status(ctx),
     },
+  },
+  internal: {
+    "billing.status": (ctx: OwnerContext) => status(ctx),
   },
   jobs: {
     ...costExportJobs,

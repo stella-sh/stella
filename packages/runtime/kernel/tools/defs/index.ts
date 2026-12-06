@@ -28,6 +28,7 @@ import { createScheduleTool } from "./schedule-manage.js";
 import { createEmailTool } from "./email-tool.js";
 import { createConnectorStatusTool } from "./connector-status.js";
 import { connectPlanTool } from "./connect-plan.js";
+import { createStellaUsageTool } from "./stella-usage.js";
 import { createWebTool } from "./web.js";
 import { writeTool } from "./write.js";
 import { createWriteStdinTool } from "./write-stdin.js";
@@ -211,6 +212,13 @@ export const buildBuiltinTools = (
   );
 
   tools.push(connectPlanTool);
+  if (process.env.VITE_STELLA_SELF_HOSTED !== "1") {
+    tools.push(
+      createStellaUsageTool({
+        ...(options.getCloudBackendAuth ? { getCloudBackendAuth: options.getCloudBackendAuth } : {}),
+      }),
+    );
+  }
 
   tools.push(readTool);
   tools.push(grepTool);

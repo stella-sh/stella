@@ -2,6 +2,7 @@ import type { IdentityLevel } from "../gateway/api.js";
 
 import type { BillingPlan, PaidBillingPlan } from "../billing-plans.js";
 import type { StellaUsageLimit } from "../stella-usage-limit.js";
+import type { AccountStanding } from "../account-standing.js";
 
 export type { BillingPlan, PaidBillingPlan } from "../billing-plans.js";
 
@@ -47,6 +48,7 @@ export type BillingStatus = {
   isAnonymous: boolean;
   identityLevel: IdentityLevel;
   plan: BillingPlan;
+  standing?: AccountStanding;
   cloudSandbox?: CloudSandboxAccess;
   usageLimit?: StellaUsageLimit;
   subscriptionStatus: string;

@@ -1045,6 +1045,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             skillsCatalog: buildCloudSkillsBlock(skillCatalog) || undefined,
             executionContext,
             locale,
+            ...(turn.standing ? { standing: turn.standing } : {}),
           };
     const modelSpec = (
       agentType: "orchestrator" | "general",

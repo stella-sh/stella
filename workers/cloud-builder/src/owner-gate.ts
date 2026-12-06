@@ -1407,6 +1407,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       return {
         ...owned,
         plan: billing.plan,
+        ...(billing.standing ? { standing: billing.standing } : {}),
         cloudSandbox: sandboxAccess,
         identityLevel: billing.identityLevel,
         allowance: billing.allowance,

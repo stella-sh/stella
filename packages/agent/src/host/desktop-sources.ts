@@ -12,6 +12,7 @@ import {
 } from "@stella/contracts/execution-context";
 import { STELLA_PROMPTS_PATH } from "@stella/contracts/stella-api";
 import type { UserPresence } from "@stella/contracts/backend/presence";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import { BackendClient } from "@stella/contracts/backend/client";
 import { readOrSeedPersonality } from "@stella/runtime/kernel/personality/personality";
 import { resolveRuntimeSourceAsset } from "@stella/runtime/kernel/shared/runtime-paths";
@@ -153,6 +154,7 @@ export type DesktopSourcesOptions = {
   executionContext?: () => Promise<ExecutionContextSnapshot | undefined>;
   placement?: () => Promise<string | undefined>;
   signedIn?: () => boolean;
+  standing?: () => Promise<AccountStanding | undefined>;
 };
 
 export function desktopContextSources(options: DesktopSourcesOptions): StellaContextSources {
@@ -186,7 +188,15 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
       });
     },
     locale: async () => options.locale?.(),
-    ...(options.signedIn ? { account: async () => (options.signedIn!() ? "signed_in" : "signed_out") } : {}),
+    ...(options.signedIn
+      ? {
+          account: async () => {
+            if (!options.signedIn!()) return { signedIn: false };
+            const standing = await options.standing?.().catch(() => undefined);
+            return standing ? { signedIn: true, standing } : { signedIn: true };
+          },
+        }
+      : {}),
     codeHistory: async (agentType) => agentType !== "orchestrator" || options.cloudStored === true,
   };
 }

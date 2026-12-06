@@ -17,6 +17,7 @@ import { SYSTEM_REMINDER_TAG, wrapSystemReminder } from "@stella/contracts/syste
 import { ANTIGRAVITY_CLI_PROVIDER_ID, CLAUDE_CODE_PROVIDER_ID } from "../engine/selection.ts";
 import { accountProviderOfRegistryId } from "../provider/account-byok-ids.ts";
 import { CHATGPT_PROVIDER_ID } from "../provider/chatgpt.ts";
+import { LOCAL_MODEL_PROVIDER_ID } from "@stella/contracts/local-model";
 import { parseStellaModelId, STELLA_PROVIDER_ID } from "../provider/stella.ts";
 
 export const RESIDENT_SECTION_KEYS: ReadonlySet<string> = new Set([
@@ -85,9 +86,22 @@ const replyRunsOn = (message: Message): RunsOn | undefined => {
   return runsOn(message.provider, message.model);
 };
 
+const LOCAL_PREFIX = `${LOCAL_MODEL_PROVIDER_ID}/`;
+
+const localRoute = (model: string): string => {
+  const rest = model.slice(LOCAL_PREFIX.length);
+  const slash = rest.indexOf("/");
+  if (slash <= 0 || !/^https?%3A/i.test(rest.slice(0, slash))) return model;
+  return `${LOCAL_PREFIX}${rest.slice(slash + 1)}`;
+};
+
 // A ChatGPT-plan reply is stamped with pi-ai's own "openai" provider: the plan adapter calls the model as OpenAI.
 const routeOf = (model: string): string =>
-  model.startsWith(`${CHATGPT_PROVIDER_ID}/`) ? `openai/${model.slice(CHATGPT_PROVIDER_ID.length + 1)}` : model;
+  model.startsWith(`${CHATGPT_PROVIDER_ID}/`)
+    ? `openai/${model.slice(CHATGPT_PROVIDER_ID.length + 1)}`
+    : model.startsWith(LOCAL_PREFIX)
+      ? localRoute(model)
+      : model;
 
 const sameRun = (a: RunsOn, b: RunsOn): boolean => {
   if (a.engine !== b.engine) return false;

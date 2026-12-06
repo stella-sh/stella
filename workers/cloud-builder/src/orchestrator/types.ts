@@ -1,6 +1,7 @@
 import type { AgentActivityEntry } from "@stella/contracts/conversation-agent-activity";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import type {
   CloudTurnContext,
   CloudTurnLane,
@@ -57,6 +58,7 @@ export type ChatTurnRequest = {
   audience: ManagedModelAudience;
   budgetMicroCents: number;
   lighterUntil?: number;
+  standing?: AccountStanding;
   lane: CloudTurnLane;
   source?: CloudTurnSource;
   title?: string;

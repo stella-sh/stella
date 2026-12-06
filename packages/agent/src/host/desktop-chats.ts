@@ -39,6 +39,7 @@ import { agentStopMissText, type AgentMessageDelivery, type AgentStopResult } fr
 import { agentReportReceipt, parseAgentReportId } from "@stella/contracts/backend/agent-reports";
 import { agentInputAction, agentInputSender, isAutomaticInputId, isOwnWakeId, type AgentInputSender } from "@stella/contracts/agent-rules";
 import { deviceEngineSignIns, deviceModelRefusal, type ExecutionContextSnapshot, type ExecutionDestination } from "@stella/contracts/execution-context";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import {
@@ -303,6 +304,7 @@ export type DesktopChatsOptions = {
   getDeviceSigner(): Promise<DeviceSigner> | DeviceSigner;
   memoryEnabled?(): boolean;
   executionContext?(): Promise<ExecutionContextSnapshot | undefined>;
+  accountStanding?(): Promise<AccountStanding | undefined>;
   stellaModel?(): string | undefined;
   credentials?: StellaCredentialAccess;
   chatGptSignIn?: () => "signed_in" | "ended" | "none";
@@ -2166,6 +2168,7 @@ export function desktopChats(options: DesktopChatsOptions) {
               stellaHome: options.dataDir,
               backendUrl: options.siteAuth()?.baseUrl,
               signedIn: () => options.siteAuth() !== null,
+              ...(options.accountStanding ? { standing: options.accountStanding } : {}),
               ...(options.memoryEnabled ? { memoryEnabled: options.memoryEnabled } : {}),
               destination,
               ...(options.executionContext ? { executionContext: sharedExecutionContext } : {}),

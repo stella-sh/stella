@@ -655,6 +655,7 @@ export const piChatsFor = (
       trialSite: () => session.runnerCell.get()?.getStellaTrialSite() ?? null,
       memoryEnabled: () => loadLocalPreferences(session.config.get().stellaDataDirPath).memoryEnabled,
       executionContext: async () => await session.runnerCell.get()?.loadExecutionContext(),
+      accountStanding: async () => await session.runnerCell.get()?.loadAccountStanding(),
       stellaModel: () => {
         const dataDir = session.config.get().stellaDataDirPath;
         return getAgentRuntimeEngine(dataDir) === "claude_code_local"

@@ -27,6 +27,8 @@ import {
 import { worldRelativeToolPath } from "../world/path.js";
 import { createCloudScheduleTools } from "../cloud-schedule-tools.js";
 import { createCloudEmailTools } from "../cloud-email-tools.js";
+import { createCloudStellaUsageTool } from "../cloud-stella-usage-tool.js";
+import { billingMetered } from "../billing/plans.js";
 import {
   CloudConnectorDirectory,
   ownerMcpSource,
@@ -265,6 +267,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       }),
       ...createCloudScheduleTools(toolContext),
       ...createCloudEmailTools(toolContext),
+      ...(billingMetered(this.env as unknown as Cloudflare.Env) ? [createCloudStellaUsageTool(toolContext)] : []),
       createCloudConnectorStatusTool({
         directory: connectors,
         finishConnect: async (connectCode) =>

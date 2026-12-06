@@ -901,6 +901,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         ...(snapshot.allowance.lighterUntil !== undefined
           ? { lighterUntil: snapshot.allowance.lighterUntil }
           : {}),
+        ...(snapshot.standing ? { standing: snapshot.standing } : {}),
         lane,
         clientMsgId: start.clientMsgId,
         ...(start.originUserMessageId

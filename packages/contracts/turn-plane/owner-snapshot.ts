@@ -7,6 +7,7 @@ import type { CloudSandboxAccess } from "../backend/billing.js";
 import type { ExecutionCapability } from "./placement.js";
 import type { StellaUsageLimit } from "../stella-usage-limit.js";
 import type { PairingHmacKey } from "./pairing-proof.js";
+import type { AccountStanding } from "../account-standing.js";
 
 export const OWNER_SNAPSHOT_VERSION = 1 as const;
 
@@ -22,6 +23,7 @@ export type OwnerSnapshot = {
   identityLevel: IdentityLevel;
   enforcement?: OwnerEnforcement;
   plan: CloudPlanId;
+  standing?: AccountStanding;
   cloudSandbox?: CloudSandboxAccess;
   allowance: {
     audience: ManagedModelAudience;

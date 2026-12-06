@@ -15,6 +15,8 @@ import { hasAccessibleLocalLlmApiKey } from "../storage/local-llm-credential-acc
 import { DEVICES_PATH, type DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { EMOTES_PATH, emoteAccessOf, readEmoteList, type EmoteAccess, type EmoteList } from "@stella/contracts/emotes";
 import { forgetGatewaySessionCapabilities } from "../gateway-session.js";
+import type { BillingStatus } from "@stella/contracts/backend/billing";
+import type { AccountStanding } from "@stella/contracts/account-standing";
 
 const MAX_CATALOG_BYTES = 128 * 1024;
 const FALLBACK_READ_TIMEOUT_MS = 1_000;
@@ -82,36 +84,22 @@ const readCatalog = async (response: Response): Promise<unknown> => {
   }
 };
 
-const readMediaPlan = async (
-  client: BackendClient | null,
-): Promise<MediaAccess["stella"] | null> => {
-  if (!client) return null;
+const readBillingStatus = async (client: BackendClient): Promise<BillingStatus | null> => {
   const held = holdView(client, "billing.status", {}, (now, before) => {
     if (before && before.plan !== now.plan) forgetGatewaySessionCapabilities();
   });
-  if (held.value) {
-    if (!held.value.authenticated) return null;
-    return held.value.isAnonymous ? "sign_in" : mediaAccessForAudience(held.value.plan);
-  }
+  if (held.value) return held.value;
   return await Effect.runPromise(
-    Effect.callback<MediaAccess["stella"] | null>((resume) => {
+    Effect.callback<BillingStatus | null>((resume) => {
       let stop: (() => void) | null = null;
       let settled = false;
-      const settle = (value: MediaAccess["stella"] | null) => {
+      const settle = (value: BillingStatus | null) => {
         if (settled) return;
         settled = true;
         resume(Effect.succeed(value));
         queueMicrotask(() => stop?.());
       };
-      stop = client.watch(
-        "billing.status",
-        {},
-        (status) => {
-          if (!status.authenticated) return settle(null);
-          settle(status.isAnonymous ? "sign_in" : mediaAccessForAudience(status.plan));
-        },
-        () => settle(null),
-      );
+      stop = client.watch("billing.status", {}, settle, () => settle(null));
       return Effect.sync(() => {
         settled = true;
         stop?.();
@@ -123,6 +111,19 @@ const readMediaPlan = async (
       }),
     ),
   );
+};
+
+const readMediaPlan = async (
+  client: BackendClient | null,
+): Promise<MediaAccess["stella"] | null> => {
+  const status = client ? await readBillingStatus(client) : null;
+  if (!status?.authenticated) return null;
+  return status.isAnonymous ? "sign_in" : mediaAccessForAudience(status.plan);
+};
+
+export const loadAccountStanding = async (client: BackendClient | null): Promise<AccountStanding | undefined> => {
+  const status = client ? await readBillingStatus(client) : null;
+  return status?.authenticated && !status.isAnonymous ? status.standing : undefined;
 };
 
 export const loadMediaAccess = async (args: {
