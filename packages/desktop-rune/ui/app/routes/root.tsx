@@ -50,7 +50,6 @@ import { SignedOutLocalSync } from "../../global/local-mode/SignedOutLocalSync";
 import { SignOutDialog } from "../../global/auth/SignOutDialog";
 import { TelemetryOptInDialog } from "../../global/telemetry/TelemetryOptInDialog";
 import { UpkeepOptInDialog } from "../../features/upkeep/UpkeepOptInDialog";
-import { AlwaysOnOptInDialog } from "../../features/always-on/AlwaysOnOptInDialog";
 import { AccountSwitchGuard } from "../../global/local-mode/AccountSwitchGuard";
 import { FullShellDialogs } from "../../shell/full-shell-dialogs";
 import { SettingsDialogHost } from "@/settings/SettingsDialogHost";
@@ -414,7 +413,6 @@ export function RootLayout() {
       <SignOutDialog />
       <TelemetryOptInDialog />
       <UpkeepOptInDialog />
-      <AlwaysOnOptInDialog />
       <AccountSwitchGuard />
       <SignedOutLocalSync
         signedIn={authBootstrapStatus === "ready"}

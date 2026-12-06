@@ -25,14 +25,6 @@ const STANDARD_SEAT_TIERS: ReadonlySet<string> = new Set([
 
 const lower = (value: string | null | undefined) => value?.trim().toLowerCase() || undefined;
 
-const PREMIUM_SEAT = /(?:^|_)(?:premium|tier_1)(?:_|$)/u;
-
-/** Premium Team and Enterprise seats, by Claude Code's premium seat tiers (team_tier_1, *_premium); an unknown seat is not premium. */
-export const claudeSeatIsPremium = (seatTier: string | null | undefined): boolean => {
-  const seat = lower(seatTier);
-  return seat !== undefined && !STANDARD_SEAT_TIERS.has(seat) && PREMIUM_SEAT.test(seat);
-};
-
 /**
  * Whether Fable runs on paid usage credits on this login rather than on the plan itself: Pro, and standard seats of
  * Team and seat-based Enterprise ("Claude Fable models on your plan", support.claude.com/en/articles/15424964). Max,

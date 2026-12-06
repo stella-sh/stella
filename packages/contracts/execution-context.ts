@@ -11,7 +11,6 @@ import {
   type DeviceDestination,
 } from "./turn-plane/placement.js";
 import { readEmoteAccess, renderEmoteAccess, type EmoteAccess } from "./emotes.js";
-import { ALWAYS_ON_ORCHESTRATOR_GUIDANCE } from "./always-on.js";
 
 export type ExecutionDestination =
   | { kind: "cloud" }
@@ -91,8 +90,6 @@ export type ExecutionContextSnapshot = {
   media?: MediaAccess;
   email?: EmailAccess;
   emotes?: EmoteAccess;
-  /** The account's Always-on Stella is on and a top-tier plan is connected. */
-  alwaysOn?: true;
   placement?: string;
 };
 
@@ -109,7 +106,6 @@ export const createExecutionContextSnapshot = (args: {
   media?: MediaAccess | undefined;
   email?: EmailAccess | undefined;
   emotes?: EmoteAccess | undefined;
-  alwaysOn?: boolean | undefined;
 }): ExecutionContextSnapshot => ({
   destination:
     args.destination.kind === "cloud"
@@ -160,7 +156,6 @@ export const createExecutionContextSnapshot = (args: {
     const emotes = args.emotes && readEmoteAccess(args.emotes);
     return emotes ? { emotes } : {};
   })(),
-  ...(args.alwaysOn === true ? { alwaysOn: true as const } : {}),
 });
 
 const readEmailAccess = (value: unknown): EmailAccess | undefined => {
@@ -261,12 +256,8 @@ export const readExecutionContextSnapshot = (
     media: readMediaAccess(snapshot.media),
     email: readEmailAccess(snapshot.email),
     emotes: readEmoteAccess(snapshot.emotes),
-    alwaysOn: snapshot.alwaysOn === true,
   });
 };
-
-export const renderAlwaysOn = (snapshot: ExecutionContextSnapshot): string | undefined =>
-  snapshot.alwaysOn ? ALWAYS_ON_ORCHESTRATOR_GUIDANCE : undefined;
 
 export const renderEmotesAccess = (snapshot: ExecutionContextSnapshot): string | undefined => renderEmoteAccess(snapshot.emotes);
 

@@ -1,7 +1,5 @@
 import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { friendlyDeviceName } from "@stella/contracts/device-files";
-import type { AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
-import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
 import type { UpdateFailureCause, UpdateWaitCause } from "@stella/contracts/telemetry/anonymous-counts";
 import {
   LEGACY_UPSTREAM_BRANCH,
@@ -2564,22 +2562,6 @@ export class AppSourceService {
   private async recordApplied(cwd: string, from: string, to: string, facts: AppliedFacts | undefined, took: StellaUpdateTook) {
     const record = await this.describeApplied(cwd, from, to, facts, took);
     if (record) await this.writeApplied(record);
-    if (record?.kind === "draft" && facts?.draft) this.noteDraftOutcome({ event: "draftApplied", draft: facts.draft, sha: to });
-    if (record?.kind === "undo" && facts?.undone) {
-      this.noteDraftOutcome({ event: "draftUndone", sha: facts.undone });
-    }
-  }
-
-  private noteDraftOutcome(note: AlwaysOnOutcomeNote) {
-    const baseUrl = this.backendUrl();
-    if (!baseUrl || !this.options.hasConnectedAccount()) return;
-    const client = this.backendClient(baseUrl);
-    void client
-      .read("alwaysOn.status", {}, { timeoutMs: 10_000 })
-      .then(async (status) => {
-        if (alwaysOnIsActive(status)) await client.call("alwaysOn.noteOutcome", note);
-      })
-      .catch((error) => this.options.log("app-source.outcome-note-failed", { event: note.event, message: errorMessage(error) }));
   }
 
   private async writeApplied(record: StellaUpdateRecord) {

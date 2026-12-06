@@ -411,7 +411,6 @@ export type RuntimeLocalAgentRequest = {
   attachments?: RuntimeAttachmentRef[];
   inputId?: string;
   ownPlan?: true;
-  topTier?: true;
 };
 
 export type RuntimeLocalAgentSteerRequest = {

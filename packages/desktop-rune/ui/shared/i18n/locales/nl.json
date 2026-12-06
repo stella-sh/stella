@@ -1227,12 +1227,6 @@
       "title": "Mag Stella automatisch opruimen?",
       "turnOn": "Inschakelen"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella volgt openstaande zaken dan zelf op en kijkt één keer per dag naar je week. Ze verstuurt, betaalt of boekt nooit iets zonder jou. Je kunt dit wijzigen in Instellingen › Privacy.",
-      "notNow": "Niet nu",
-      "title": "Always-on Stella aanzetten?",
-      "turnOn": "Aanzetten"
-    },
     "multiPlanTip": {
       "title": "Gebruik je AI's samen",
       "body": "Vraag elk bij naam, of typ @ in het chatvak om er een te kiezen.",
@@ -2912,16 +2906,6 @@
       "description": "Stella gebruikt geanimeerde emotes in plaats van emoji, in berichten en reacties. Emotes van 7TV en BetterTTV.",
       "error": "Kan de emote-instelling niet bijwerken.",
       "title": "Emotes"
-    },
-    "alwaysOn": {
-      "aComputer": "een computer",
-      "description": "Stella volgt openstaande zaken zelf op en kijkt één keer per dag naar je week. Ze verstuurt, betaalt of boekt nooit iets zonder jou.",
-      "error": "Deze instelling kon niet worden opgeslagen.",
-      "gated": "Vereist Claude Max of Google AI Ultra, gekoppeld aan Stella.",
-      "planInCloud": "{plan} in de cloud",
-      "planOnComputer": "{plan} op {computer}",
-      "title": "Always-on Stella",
-      "uses": "Gebruikt {plans}."
     }
   },
   "shell": {

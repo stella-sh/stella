@@ -334,7 +334,6 @@ export const runsHandlers: WorkerRpcHandlers = {
         description: payload.description,
         prompt: payload.prompt,
         ...(payload.ownPlan ? { ownPlan: true as const } : {}),
-        ...(payload.ownPlan && payload.topTier ? { topTier: true as const } : {}),
         ...(payload.scheduled ? { scheduled: true as const } : {}),
       },
     );

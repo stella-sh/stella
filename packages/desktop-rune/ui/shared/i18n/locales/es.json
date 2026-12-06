@@ -1237,12 +1237,6 @@
       "title": "¿Dejas que Stella ordene automáticamente?",
       "turnOn": "Activar"
     },
-    "alwaysOnOptIn": {
-      "body": "Stella dará seguimiento por su cuenta a lo que queda pendiente y repasará tu semana una vez al día. Nunca envía, gasta ni reserva sin ti. Puedes cambiarlo en Ajustes › Privacidad.",
-      "notNow": "Ahora no",
-      "title": "¿Activar Always-on Stella?",
-      "turnOn": "Activar"
-    },
     "multiPlanTip": {
       "title": "Usa tus IA juntas",
       "body": "Pide a cada una por su nombre o escribe @ en el chat para elegir una.",
@@ -2922,16 +2916,6 @@
       "description": "Stella usa emotes animados en lugar de emojis, en sus mensajes y reacciones. Emotes de 7TV y BetterTTV.",
       "error": "No se pudo actualizar el ajuste de emotes.",
       "title": "Emotes"
-    },
-    "alwaysOn": {
-      "aComputer": "un ordenador",
-      "description": "Stella da seguimiento por su cuenta a lo que queda pendiente y repasa tu semana una vez al día. Nunca envía, gasta ni reserva sin ti.",
-      "error": "No se pudo guardar este ajuste.",
-      "gated": "Requiere Claude Max o Google AI Ultra conectado a Stella.",
-      "planInCloud": "{plan} en la nube",
-      "planOnComputer": "{plan} en {computer}",
-      "title": "Always-on Stella",
-      "uses": "Usa {plans}."
     }
   },
   "shell": {
