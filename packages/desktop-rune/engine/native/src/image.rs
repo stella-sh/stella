@@ -43,6 +43,8 @@ pub struct Ops {
     pub flip_x: bool,
     pub flip_y: bool,
     pub crop: Option<(u32, u32, u32, u32)>,
+    /// (pad, min height, tolerance): cut the rows below the last one that differs from pixel (0,0).
+    pub trim_bottom: Option<(u32, u32, u32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -226,9 +228,59 @@ fn fit_size(w: u32, h: u32, tw: u32, th: u32, fit: Fit) -> (u32, u32) {
     )
 }
 
-pub fn transform(src: &Source, ops: &Ops, format: OutFormat, quality: u8) -> Result<Vec<u8>> {
+/// The first row (counted from the top, plus one) below which every pixel matches pixel (0,0) within
+/// `tolerance` (sum of the RGB channel differences; alpha ignored); 0 when the whole image does.
+pub fn drawn_bottom(img: &DynamicImage, tolerance: u32) -> u32 {
+    let rgba;
+    let px = match img.as_rgba8() {
+        Some(p) => p,
+        None => {
+            rgba = img.to_rgba8();
+            &rgba
+        }
+    };
+    let (w, h) = px.dimensions();
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    let raw = px.as_raw();
+    let bg = [raw[0] as i32, raw[1] as i32, raw[2] as i32];
+    let stride = w as usize * 4;
+    for y in (0..h as usize).rev() {
+        let row = &raw[y * stride..(y + 1) * stride];
+        let drawn = row.as_chunks::<4>().0.iter().any(|p| {
+            ((p[0] as i32 - bg[0]).abs()
+                + (p[1] as i32 - bg[1]).abs()
+                + (p[2] as i32 - bg[2]).abs()) as u32
+                > tolerance
+        });
+        if drawn {
+            return y as u32 + 1;
+        }
+    }
+    0
+}
+
+pub struct Transformed {
+    pub bytes: Vec<u8>,
+    pub drawn: Option<u32>,
+}
+
+pub fn transform(src: &Source, ops: &Ops, format: OutFormat, quality: u8) -> Result<Transformed> {
     let bytes = read_source(src)?;
     let mut img = decode_oriented(&bytes)?;
+    let mut drawn = None;
+    if let Some((pad, min_height, tolerance)) = ops.trim_bottom {
+        let d = drawn_bottom(&img, tolerance);
+        drawn = Some(d);
+        let keep = min_height
+            .max(d.saturating_add(pad))
+            .min(img.height())
+            .max(1);
+        if keep < img.height() {
+            img = img.crop_imm(0, 0, img.width(), keep);
+        }
+    }
     if let Some((x, y, w, h)) = ops.crop {
         img = img.crop_imm(x, y, w, h);
     }
@@ -275,7 +327,10 @@ pub fn transform(src: &Source, ops: &Ops, format: OutFormat, quality: u8) -> Res
             }
         };
     }
-    encode(&img, format, quality)
+    Ok(Transformed {
+        bytes: encode(&img, format, quality)?,
+        drawn,
+    })
 }
 
 #[derive(Clone, Copy)]

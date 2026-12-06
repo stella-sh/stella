@@ -174,7 +174,7 @@ pub(crate) fn open_raw(path: &str, flags: c_int) -> Result<*mut ffi::sqlite3> {
     Ok(db)
 }
 
-fn raw(db: u32) -> Result<*mut ffi::sqlite3> {
+pub(crate) fn raw(db: u32) -> Result<*mut ffi::sqlite3> {
     DBS.with(db, |d| d.0).ok_or_else(closed)
 }
 

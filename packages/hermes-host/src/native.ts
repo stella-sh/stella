@@ -363,6 +363,9 @@ export interface ZlibNative {
 
 export type SqlValue = null | number | bigint | string | Uint8Array;
 
+export type TransformOps = { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } };
+export type TransformOutput = { format: "png" | "jpeg" | "webp"; quality?: number };
+
 export interface SqliteNative {
   open(path: string, readonly: boolean, create: boolean): Handle;
   close(db: Handle): void;
@@ -382,13 +385,19 @@ export interface SqliteNative {
   laneRequest(lane: Handle, dbId: number, op: "open" | "close" | "exec" | "run" | "runCounted" | "get" | "all", text: string | null, params: SqlValue[] | null, autoCheckpointPages: number | null): Promise<unknown>;
   /** Ends the thread; connections close without a checkpoint and queued requests reject. */
   laneClose(lane: Handle): void;
+  /** Moves an open connection's WAL checkpoints off the JS thread: SQLite's in-COMMIT autocheckpoint is replaced by PASSIVE checkpoints on a native thread with its own connection (at 1,000 frames, or after 10 s without commits); nothing runs while the WAL is clean. */
+  checkpointOffThread(db: Handle): Handle;
+  /** Hands the connection's checkpoints back to SQLite (wal_autocheckpoint 1000). */
+  checkpointRelease(handle: Handle): void;
 }
 
 export interface ImageNative {
   /** Header-only probe: no pixel decode. */
   probe(source: Bytes | string): { width: number; height: number; format: string; orientation: number } | null;
-  /** Decode (EXIF-oriented), resize, encode, off the JS thread. Source is bytes or a file path. `quality` 1–100 (default 80) for jpeg and webp; webp at 100 is lossless. */
-  transformAsync(source: Bytes | string, ops: { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } }, output: { format: "png" | "jpeg" | "webp"; quality?: number }): Promise<ArrayBuffer>;
+  /** Decode (EXIF-oriented), resize, encode, off the JS thread. Source is bytes or a file path. `quality` 1–100 (default 80) for jpeg and webp; webp at 100 is lossless.
+   * `trimBottom` runs first: the rows below the last one that differs from pixel (0,0) by more than `tolerance` (sum of |dR|+|dG|+|dB|, default 18) are cut, keeping max(minHeight, drawn + pad); the result is then `{ data, drawn }`. */
+  transformAsync(source: Bytes | string, ops: TransformOps & { trimBottom: { pad?: number; minHeight?: number; tolerance?: number } }, output: TransformOutput): Promise<{ data: ArrayBuffer; drawn: number }>;
+  transformAsync(source: Bytes | string, ops: TransformOps, output: TransformOutput): Promise<ArrayBuffer>;
   decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
   encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;
   /**
