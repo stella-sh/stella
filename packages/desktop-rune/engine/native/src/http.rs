@@ -42,8 +42,8 @@ struct Pending {
 struct Listening {
     /// Path, host and port it serves, for a later generation to adopt it.
     bound: (Option<String>, String, u16),
-    /// Kept through a hibernation until the next generation serves the same target.
-    carried: bool,
+    /// Closed unadopted after a hibernation: requests still arriving on its connections are answered 503.
+    refused: bool,
     accept: AbortHandle,
     stop: Option<tokio::sync::watch::Sender<()>>,
     kill: tokio::sync::watch::Sender<bool>,
@@ -80,6 +80,21 @@ impl Drop for Unanswered {
 
 fn full(b: impl Into<Bytes>) -> Body {
     Full::new(b.into()).map_err(|e| match e {}).boxed()
+}
+
+/// Bytes of request bodies collected and not yet run by JS, across every server. A body that would go past it is
+/// answered 503 with Retry-After at once, so a slow upload can't hold other requests waiting.
+const BODY_BUDGET: usize = 32 << 20;
+
+fn bodies() -> &'static Arc<tokio::sync::Semaphore> {
+    static S: std::sync::OnceLock<Arc<tokio::sync::Semaphore>> = std::sync::OnceLock::new();
+    S.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(BODY_BUDGET)))
+}
+
+fn busy() -> Response<Body> {
+    let mut r = status_only(503);
+    r.headers_mut().insert(hyper::header::RETRY_AFTER, hyper::header::HeaderValue::from_static("1"));
+    r
 }
 
 fn status_only(code: u16) -> Response<Body> {
@@ -143,7 +158,7 @@ impl Http {
                 )
             }
         };
-        let handle = self.servers.insert(Listening { bound: (o.path.clone(), o.host.clone(), port), carried: false, accept: task.abort_handle(), stop: Some(stop_tx), kill: kill_tx, live: Some(live_tx), drained: Some(drained) });
+        let handle = self.servers.insert(Listening { bound: (o.path.clone(), o.host.clone(), port), refused: false, accept: task.abort_handle(), stop: Some(stop_tx), kill: kill_tx, live: Some(live_tx), drained: Some(drained) });
         let _ = handle_slot.set(handle);
         Ok((handle, port))
     }
@@ -211,18 +226,21 @@ impl Http {
         }
         let method = req.method().to_string();
         let url = req.uri().path_and_query().map_or_else(|| "/".to_owned(), |p| p.to_string());
+        let mut admit = crate::custody::admit(&self.sink, server, url.len() + headers.iter().map(String::len).sum::<usize>()).await;
+        let mut held = Vec::new();
         let body = if is_upgrade || method == "GET" || method == "HEAD" {
             None
         } else {
-            match collect_body(req.into_body(), max_body.max(1), idle).await {
+            match collect_body(req.into_body(), max_body.max(1), idle, admit.as_mut(), &mut held).await {
                 Ok(b) => Some(b),
+                Err(503) => return busy(),
                 Err(status) => return status_only(status),
             }
         };
         let (tx, rx) = oneshot::channel();
         {
             let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            if self.servers.with(server, |_| ()).is_none() {
+            if self.servers.with(server, |l| l.refused) != Some(false) {
                 return status_only(503);
             }
             pending.insert(id, Pending { server, reply: tx, upgrade, kill: kill.clone() });
@@ -237,7 +255,7 @@ impl Http {
             ("remoteAddress", Val::Str(remote)),
             ("upgrade", Val::Bool(is_upgrade)),
         ]);
-        self.sink.emit(server, "request", vec![event]);
+        self.sink.send_for(server, crate::events::Event { handle: server, kind: "request", args: vec![event], credit: Some(crate::events::Credit::of(held)) }, admit);
         match rx.await {
             Ok(response) => response,
             Err(_) => {
@@ -353,7 +371,7 @@ impl Http {
             crate::rt::spawn(async move {
                 while drained.recv().await.is_some() {}
                 servers.remove(server);
-                sink.emit(server, "closed", vec![]);
+                sink.emit_for(server, server, "closed", vec![]);
             });
         }
     }
@@ -361,23 +379,30 @@ impl Http {
     /// Keeps a listening server and its unanswered requests through the next generation reset; `serve` on the same
     /// path, or host and port, adopts it. Released unadopted ones close.
     pub fn carry(&self, server: u32) -> bool {
-        self.servers.with(server, |l| l.carried = true).is_some()
+        let listening = self.servers.with(server, |_| ()).is_some();
+        if listening {
+            crate::custody::carry(&self.sink, server);
+        }
+        listening
     }
 
+    fn carried(&self, server: u32) -> bool {
+        crate::custody::is_held(&self.sink, server)
+    }
+
+    /// Takes back a carried server serving the same target, with its held requests, in order (to the sink set now).
     fn adopt_carried(&self, o: &ServeOptions) -> Option<(u32, u16)> {
-        self.servers.keys().into_iter().find_map(|h| {
+        let found = self.servers.keys().into_iter().filter(|h| self.carried(*h)).find_map(|h| {
             self.servers.with(h, |l| {
                 let same = match &o.path {
                     Some(p) => l.bound.0.as_deref() == Some(p.as_str()),
                     None => l.bound.0.is_none() && o.port != 0 && o.port == l.bound.2 && o.host == l.bound.1,
                 };
-                if !l.carried || !same {
-                    return None;
-                }
-                l.carried = false;
-                Some((h, l.bound.2))
+                same.then_some((h, l.bound.2))
             })?
-        })
+        })?;
+        crate::custody::adopt(&self.sink, found.0);
+        Some(found)
     }
 
     /// Requests not answered yet.
@@ -389,10 +414,20 @@ impl Http {
         self.servers.keys().into_iter().filter(|h| self.carry(*h)).count()
     }
 
+    /// Closes the carried servers no generation adopted: requests held for them are answered 503, then their connections close.
     pub fn close_carried(&self) {
         for h in self.servers.keys() {
-            if self.servers.with(h, |l| std::mem::take(&mut l.carried)) == Some(true) {
-                self.close(h, true);
+            if crate::custody::drop_owner(&self.sink, h) {
+                self.servers.with(h, |l| l.refused = true);
+                let refused: Vec<Pending> = {
+                    let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+                    let ids: Vec<u32> = pending.iter().filter(|(_, p)| p.server == h).map(|(id, _)| *id).collect();
+                    ids.into_iter().filter_map(|id| pending.remove(&id)).collect()
+                };
+                for p in refused {
+                    let _ = p.reply.send(status_only(503));
+                }
+                self.close(h, false);
             }
         }
     }
@@ -400,7 +435,7 @@ impl Http {
     pub fn close_all(&self) {
         let mut kept = std::collections::HashSet::new();
         for h in self.servers.keys() {
-            if self.servers.with(h, |l| l.carried) == Some(true) {
+            if self.carried(h) {
                 kept.insert(h);
             } else {
                 self.close(h, true);
@@ -412,7 +447,10 @@ impl Http {
 }
 
 /// A request body up to `max` bytes (413 past it, 400 when the client breaks off), with at most `idle` between frames (408).
-async fn collect_body(mut body: Incoming, max: usize, idle: Option<Duration>) -> std::result::Result<Bytes, u16> {
+/// Every frame takes its share of `BODY_BUDGET` into `held` (one body never takes more than the whole budget, so a large
+/// upload alone still completes; 503 when there is no room) and, while its server is carried, room in custody (`admit`),
+/// so held bodies stay within that budget too.
+async fn collect_body(mut body: Incoming, max: usize, idle: Option<Duration>, mut admit: Option<&mut crate::custody::Admit>, held: &mut Vec<tokio::sync::OwnedSemaphorePermit>) -> std::result::Result<Bytes, u16> {
     let mut out = bytes::BytesMut::new();
     loop {
         let next = body.frame();
@@ -427,6 +465,14 @@ async fn collect_body(mut body: Incoming, max: usize, idle: Option<Duration>) ->
                 if let Ok(data) = f.into_data() {
                     if out.len() + data.len() > max {
                         return Err(413);
+                    }
+                    let taken: usize = held.iter().map(|p| p.num_permits()).sum();
+                    let want = data.len().min(BODY_BUDGET - taken);
+                    if want > 0 {
+                        held.push(bodies().clone().try_acquire_many_owned(want as u32).map_err(|_| 503u16)?);
+                    }
+                    if let Some(a) = admit.as_deref_mut() {
+                        a.grow(data.len()).await;
                     }
                     out.extend_from_slice(&data);
                 }

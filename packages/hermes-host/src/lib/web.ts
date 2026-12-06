@@ -893,10 +893,10 @@ class WebSocketPoly extends EventTargetPoly {
   /** @internal */ readonly _id: number;
   /** An open connection a hibernated generation carried (`ws.carry`), taken back by this one; null when it is gone. */
   static adopt(handle: number, url: string, protocol = ""): WebSocketPoly | null {
+    ensureWsSink();
     if (!Native.ws.adopt?.(handle)) return null;
     const ws = Object.create(WebSocketPoly.prototype) as WebSocketPoly & { url: string; _id: number };
     Object.assign(ws, { _listeners: new Map(), CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, readyState: 1, protocol, extensions: "", binaryType: "blob", onopen: null, onmessage: null, onclose: null, onerror: null, _onSilent: null, url, _id: handle });
-    ensureWsSink();
     sockets.set(handle, ws);
     return ws;
   }

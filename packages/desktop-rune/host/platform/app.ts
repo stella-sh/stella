@@ -190,13 +190,13 @@ class App extends EventEmitter {
     // instance can't start either, and says so (bootstrap reports it to the launcher).
     // Atomic in-process probe: FILE_FLAG_FIRST_PIPE_INSTANCE succeeds iff no other instance
     // owns this pipe (zero GetLastError dependency, zero timeout, zero connection to a live server).
-    let pipeAbsent = false;
     const native = engineNative();
-    if (native) {
+    let pipeAbsent = native?.net.carries?.(lockPath) === true;
+    if (!pipeAbsent && native) {
       try {
         pipeAbsent = native.platform.firstPipeInstance(lockPath);
       } catch {}
-    } else {
+    } else if (!pipeAbsent) {
       try {
         const ffi = require("bun:ffi") as {
           dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => bigint | number> };

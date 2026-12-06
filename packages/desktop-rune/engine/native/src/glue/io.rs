@@ -45,7 +45,21 @@ pub fn modules() -> Vec<Module> {
     let ws = ws::Ws::default();
     let fds = fs::fd::Fds::default();
     let sockets = net::Net::default();
-    vec![core_module(), fs_module(fds.clone()), proc_module(fds.clone(), sockets.clone()), net_module(fds, sockets), http_module(ws.clone()), fetch_module(), ws_module(ws)]
+    vec![core_module(), fs_module(fds.clone()), proc_module(fds.clone(), sockets.clone()), net_module(fds, sockets), http_module(ws.clone()), fetch_module(), ws_module(ws), custody_module()]
+}
+
+/// `custody`: what carried handles hold through a hibernation (see `crate::custody`).
+fn custody_module() -> Module {
+    Module::new("custody")
+        .sync("abort", |_, _| {
+            crate::custody::abort();
+            Ok(Value::Undefined)
+        })
+        .sync("held", |_, _| Ok(Value::Number(crate::custody::held() as f64)))
+        .sync("stats", |_, _| {
+            let (events, bytes, most_events, most_bytes) = crate::custody::stats();
+            Ok(Value::Object(vec![("events".into(), Value::Number(events as f64)), ("bytes".into(), Value::Number(bytes as f64)), ("mostEvents".into(), Value::Number(most_events as f64)), ("mostBytes".into(), Value::Number(most_bytes as f64))]))
+        })
 }
 
 fn info_value() -> Value {
@@ -629,6 +643,10 @@ fn net_module(fds: fs::fd::Fds, n: net::Net) -> Module {
         .sync("carry", {
             let n = n11.clone();
             move |_, a| Ok(Value::Bool(n.carry(a.u32(0)?)))
+        })
+        .sync("carries", {
+            let n = n11.clone();
+            move |_, a| Ok(Value::Bool(n.carries(&a.string(0)?)))
         })
         .sync("closeCarried", {
             let n = n11.clone();

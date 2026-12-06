@@ -9,6 +9,8 @@ export type EngineNative = {
   rune?: { ready?(): void; keep?(key: string, value: string | null): void; kept?(key: string): string | null };
   net: {
     requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
+    /** Whether this process carries a listener on `path` through a hibernation that no generation adopted yet; `listen` on it takes it back. */
+    carries?(path: string): boolean;
   };
   image: {
     transformAsync(source: Bytes | string, ops: ImageOps & { trimBottom: { pad: number; minHeight: number; tolerance: number } }, output: ImageOutput): Promise<{ data: ArrayBuffer; drawn: number }>;
