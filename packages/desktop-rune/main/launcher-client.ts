@@ -9,6 +9,7 @@ import path from "node:path";
 import net from "node:net";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import { hybridVerify } from "@stella/contracts/pq-hybrid";
+import { getMainLogger } from "./observability/main-logger.js";
 
 export const LAUNCHER_RELAUNCH_EXIT_CODE = 75;
 const SIGNED_NOTES_REF = "stella-signed";
@@ -145,10 +146,23 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
           if (launcherVault.readySent || window.isDestroyed() || (!window.isVisible() && !launcherVault.readyWhileHidden)) return;
           launcherVault.readySent = true;
           launcherVault.paintedHidden = null;
-          send({ op: "ready" });
+          const written = send({ op: "ready" });
+          getMainLogger()?.process("startup.launcher-ready", {
+            written,
+            visible: window.isVisible(),
+            whileHidden: launcherVault.readyWhileHidden === true,
+            elapsedMs: Math.round(process.uptime() * 1000),
+          });
         };
         window.once("ready-to-show", () => {
-          if (!launcherVault.readySent) reportStartupPhase("window-painted");
+          if (!launcherVault.readySent) {
+            reportStartupPhase("window-painted");
+            getMainLogger()?.process("startup.launcher-window-painted", {
+              visible: window.isVisible(),
+              whileHidden: launcherVault.readyWhileHidden === true,
+              elapsedMs: Math.round(process.uptime() * 1000),
+            });
+          }
           if (window.isVisible() || launcherVault.readyWhileHidden) ready();
           else {
             launcherVault.paintedHidden = ready;

@@ -265,11 +265,12 @@ export class WindowManager {
             if (window.isDestroyed() || this.paintedWindows.has(window))
                 return;
             this.paintedWindows.add(window);
+            const pending = this.pendingPresentation.get(window);
             getMainLogger()?.process("startup.window-painted", {
                 shownWith,
+                presented: pending ?? null,
                 elapsedMs: Math.round(process.uptime() * 1000),
             });
-            const pending = this.pendingPresentation.get(window);
             this.pendingPresentation.delete(window);
             const activation = this.pendingActivation.get(window);
             this.pendingActivation.delete(window);
