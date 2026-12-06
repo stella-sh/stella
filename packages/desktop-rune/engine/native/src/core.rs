@@ -265,6 +265,11 @@ pub type SignalSink = Arc<dyn Fn(&'static str) + Send + Sync>;
 static SIGNAL_SINKS: Mutex<Vec<(&'static str, SignalSink, u64)>> = Mutex::new(Vec::new());
 static SIGNAL_WATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// How many signal watches were registered so far; a sink stamp above it was set later.
+pub fn signal_watches() -> u64 {
+    SIGNAL_WATCHES.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// Which watch last set the sink for `name` (changes each time a host registers it), or None while nothing listens.
 pub fn signal_sink_stamp(name: &str) -> Option<u64> {
     SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, ..)| *n == name).map(|(.., stamp)| *stamp)

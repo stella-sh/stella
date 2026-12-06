@@ -2,6 +2,9 @@ export const UI_STATE_FILE_NAME = "ui-state.json";
 
 export const VIEW_STATE_KEY_PREFIX = "view.";
 
+/** Dispatched on `window` once the chat shell drew its active conversation (also after a host reboot in place). */
+export const CHAT_RESTORED_EVENT = "stella:chat-restored";
+
 export type UiStateSnapshot = Record<string, string>;
 
 export type UiStateChanges = Record<string, string | null>;

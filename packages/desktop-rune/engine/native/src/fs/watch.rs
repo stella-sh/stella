@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use notify::event::{EventKind, ModifyKind};
 use notify::{RecursiveMode, Watcher};
@@ -15,6 +15,22 @@ struct Entry {
     root: PathBuf,
     recursive: bool,
     file: bool,
+    wakes: bool,
+}
+
+impl Entry {
+    fn key(&self) -> (PathBuf, bool) {
+        (self.root.clone(), self.recursive && !self.file)
+    }
+}
+
+type Wake = Box<dyn Fn(&'static str) + Send + Sync>;
+
+static WAKE: OnceLock<Wake> = OnceLock::new();
+
+/// What a change under a watch kept past its generation's reset calls: the engine's host wake.
+pub fn set_wake(f: impl Fn(&'static str) + Send + Sync + 'static) {
+    let _ = WAKE.set(Box::new(f));
 }
 
 #[derive(Default)]
@@ -23,6 +39,9 @@ struct State {
     /// Kernel watches per (path, recursive), shared by handles on the same path.
     roots: HashMap<(PathBuf, bool), u32>,
     next: u32,
+    /// Watches marked `wake_on_change` that outlived their generation: a change under one wakes the host, once.
+    dormant: Vec<Entry>,
+    dormant_fired: bool,
 }
 
 #[derive(Clone, Default)]
@@ -60,8 +79,23 @@ impl Watches {
         *s.roots.entry(key).or_insert(0) += 1;
         s.next += 1;
         let handle = s.next;
-        s.entries.insert(handle, Entry { root, recursive, file: meta.is_file() });
+        s.entries.insert(handle, Entry { root, recursive, file: meta.is_file(), wakes: false });
+        let dormant = std::mem::take(&mut s.dormant);
+        let gone = release_roots(&mut s, &dormant);
+        drop(s);
+        if let Some(w) = w.as_mut() {
+            for root in gone {
+                let _ = w.unwatch(&root);
+            }
+        }
         Ok(handle)
+    }
+
+    /// Keeps `handle`'s kernel watch across a reset of its generation so a change under it wakes the host.
+    pub fn wake_on_change(&self, handle: u32) {
+        if let Some(e) = self.lock().entries.get_mut(&handle) {
+            e.wakes = true;
+        }
     }
 
     pub fn unwatch(&self, handle: u32) {
@@ -69,7 +103,7 @@ impl Watches {
         let (root, last_for_root, none_left) = {
             let mut s = self.lock();
             let Some(e) = s.entries.remove(&handle) else { return };
-            let key = (e.root.clone(), e.recursive && !e.file);
+            let key = e.key();
             let left = s.roots.get_mut(&key).map(|n| {
                 *n -= 1;
                 *n
@@ -77,7 +111,7 @@ impl Watches {
             if left == Some(0) {
                 s.roots.remove(&key);
             }
-            (e.root, left == Some(0), s.entries.is_empty())
+            (e.root, left == Some(0), s.entries.is_empty() && s.dormant.is_empty())
         };
         if last_for_root && let Some(w) = w.as_mut() {
             let _ = w.unwatch(&root);
@@ -89,12 +123,26 @@ impl Watches {
 
     pub fn close_all(&self) {
         let mut w = self.watcher();
-        {
+        let (gone, keep) = {
             let mut s = self.lock();
-            s.entries.clear();
-            s.roots.clear();
+            let (kept, dropped): (Vec<Entry>, Vec<Entry>) = s.entries.drain().map(|(_, e)| e).partition(|e| e.wakes);
+            let mut gone = release_roots(&mut s, &dropped);
+            let stale = std::mem::take(&mut s.dormant);
+            gone.extend(release_roots(&mut s, &stale));
+            for e in &kept {
+                *s.roots.entry(e.key()).or_insert(0) += 1;
+            }
+            s.dormant_fired = false;
+            s.dormant = kept;
+            (gone, !s.dormant.is_empty())
+        };
+        if !keep {
+            *w = None;
+        } else if let Some(w) = w.as_mut() {
+            for root in gone {
+                let _ = w.unwatch(&root);
+            }
         }
-        *w = None;
     }
 }
 
@@ -114,7 +162,7 @@ fn deliver(state: &Mutex<State>, sink: &SinkSlot, r: notify::Result<notify::Even
             EventKind::Modify(_) | EventKind::Any => "change",
             EventKind::Access(_) | EventKind::Other => return,
         };
-        let s = state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
         for path in &event.paths {
             for (&h, e) in s.entries.iter() {
                 if let Some(name) = relative(e, path) {
@@ -122,7 +170,31 @@ fn deliver(state: &Mutex<State>, sink: &SinkSlot, r: notify::Result<notify::Even
                 }
             }
         }
+        let wake = !s.dormant_fired && event.paths.iter().any(|path| s.dormant.iter().any(|e| relative(e, path).is_some()));
+        if wake {
+            s.dormant_fired = true;
+            drop(s);
+            if let Some(w) = WAKE.get() {
+                w("source");
+            }
+        }
     }
+
+/// Drops `entries`' counts from the shared kernel watches; returns the roots no handle uses any more.
+fn release_roots(s: &mut State, entries: &[Entry]) -> Vec<PathBuf> {
+    let mut gone = Vec::new();
+    for e in entries {
+        let key = e.key();
+        if let Some(n) = s.roots.get_mut(&key) {
+            *n -= 1;
+            if *n == 0 {
+                s.roots.remove(&key);
+                gone.push(key.0);
+            }
+        }
+    }
+    gone
+}
 
 /// The filename Node reports for `path` under a watch, or None when the watch doesn't cover it.
 fn relative(e: &Entry, path: &Path) -> Option<Option<String>> {

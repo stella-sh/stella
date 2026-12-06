@@ -46,6 +46,10 @@ export class MacHelperMicrophoneCapture {
 
   constructor(private readonly isAllowed: () => boolean) {}
 
+  get capturing(): boolean {
+    return this.current !== null;
+  }
+
   prepare(): boolean {
     return this.isAllowed() && this.ensureChild() !== null;
   }

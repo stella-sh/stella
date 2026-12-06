@@ -5,6 +5,7 @@ mod audio;
 mod backdrop;
 mod boot_probe;
 mod capture;
+mod dormant_input;
 mod inputhook;
 mod commands;
 mod control;
@@ -392,15 +393,18 @@ fn quit_vm_host() -> ! {
     }
 }
 
-/// Hands a quit to the host's own listeners; a hibernated host is woken first and `serve` runs until its fresh generation
-/// listens, so its quit cleanup runs. False when nothing listens or the host did not come back in time.
+/// Hands a quit to the host's own listeners. While the host is hibernated, being disposed or booting again, the quit is
+/// latched: the host is woken and `serve` runs until a generation booted after the hibernation listens for `name`, so its
+/// quit cleanup runs. False when nothing listens or the host did not come back in time.
 #[cfg(feature = "js-vm")]
 fn deliver_quit(name: &'static str, serve: impl Fn()) -> bool {
-    if js_host::dormant() {
-        let before = stella_native::core::signal_sink_stamp(name);
-        js_host::wake("quit");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(6);
-        while js_host::dormant() || stella_native::core::signal_sink_stamp(name) == before {
+    if js_host::quit_must_wait() {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        loop {
+            js_host::wake("quit");
+            if !js_host::quit_must_wait() && js_host::quit_sink_current(name) {
+                break;
+            }
             if std::time::Instant::now() >= until {
                 eprintln!("stella-engine: the hibernated host did not wake to quit in time");
                 return false;
@@ -861,7 +865,7 @@ fn main() {
     windows::main_opened(&p, min);
     let mut spec = windows::app_spec(&p);
     spec.min_size = Some(min);
-    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts();
+    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
         None => app,
