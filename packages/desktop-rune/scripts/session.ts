@@ -1126,6 +1126,7 @@ async function startRun() {
   for (const [key, value] of Object.entries(process.env)) if (/^(BUN_OPTIONS$|WAYLAND_DEBUG$|GDK_DEBUG$|GDK_GL$|WEBKIT_|PULSE_SOURCE$|MIMALLOC_|STELLA_LOW_MEMORY_WINDOWS$|BUN_JSC_|GST_|RUNE_|STELLA_CHAT_FIXTURE_|STELLA_RUNE_(VOICE_HOST|CHROMIUM|UI_MODE|UI_MODULES|SWAP_FX|SWAP_FX_DEBUG|SWAP_HOLD_MS|TRACE|TRACE_WATCH|BOOT_TRACE|RELEASE_GPU_AFTER_S)$|STELLA_RUNTIME_(AOT|BYTECODE|FROM_SOURCE)$|STELLA_AOT_HOST(_EXCLUDE)?$|STELLA_RUNE_HOST_EXE$|STELLA_DICTATION_(MODEL_URL|DEBUG_WAV)$|STELLA_WAKE_MODEL_BASE_URL$|STELLA_HANDOFF_AT_TOKENS$|STELLA_MEETING_(MIC|SYSTEM)_TARGET$|STELLA_ANTIGRAVITY_CLI_(BIN|HOME)$|STELLA_APP_RELEASE_PUBLIC_KEY$)/.test(key) && value) env[key] = value;
   const launcherChannel = (() => { try { return process.env.STELLA_LAUNCHER === "1" && fstatSync(3).isSocket(); } catch { return false; } })();
   if (launcherChannel) env.STELLA_LAUNCHER = "1";
+  if (launcherChannel && process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") env.STELLA_LAUNCHER_STARTUP_INFO = "1";
   if (has("--installed")) env.STELLA_APP_SOURCE_INSTALLED = "1";
   env.RUNE_TEST_MIC = testMic();
   const pids: Record<string, number> = {};
