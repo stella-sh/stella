@@ -4,6 +4,7 @@ import { DirectoryLinkError, linkDirectory, removeScratchDir } from "@stella/nod
 import { git, gitRaw, run } from "@stella/node-shared/app-source/git.js";
 import { classifyDepsStatic, inspectStagedPackages, type DepTarget } from "./dep-classify.js";
 import { installs } from "./update-plan.js";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 export type GateResult = { ok: true; bootBundles?: string } | { ok: false; output: string };
 
@@ -228,9 +229,9 @@ const keepBootBundlesFrom = async (
   const startedAt = Date.now();
   const script = path.join(scratch, BOOT_BUNDLES);
   if (!(await isFile(script))) return undefined;
-  const bun = keep.bun ?? process.execPath;
+  const bun = keep.bun ?? bunExecutable();
   try {
-    const result = await run(bun, [script, ...(bun === process.execPath ? ["--ui-only"] : []), "--record"], {
+    const result = await run(bun, [script, ...(bun === bunExecutable() ? ["--ui-only"] : []), "--record"], {
       cwd: scratch,
       env: keep.env,
       timeoutMs: BOOT_BUNDLES_TIMEOUT_MS,
@@ -269,7 +270,7 @@ export const adoptBootBundles = async (cwd: string, kept: string, log: Log): Pro
   const script = path.join(cwd, ADOPT_BOOT_BUNDLES);
   try {
     if (!(await isFile(script))) return false;
-    const result = await run(process.execPath, [script, kept], { cwd, timeoutMs: 60_000 });
+    const result = await run(bunExecutable(), [script, kept], { cwd, timeoutMs: 60_000 });
     const line = result.stdout.trim().split("\n").pop() ?? "";
     type Detail = { checkMs?: number; moveMs?: number; recordMs?: number; read?: number; vouched?: number; moved?: boolean };
     let outcome: Record<string, { adopted: boolean; why?: string; detail?: Detail }> = {};
@@ -333,7 +334,7 @@ export const buildOnScratch = async (args: {
     }
     await copyEnvFiles(cwd, scratch);
     const builder = path.join(scratch, RUNE_HOST_BUILDER);
-    const result = await run(process.execPath, [builder], {
+    const result = await run(bunExecutable(), [builder], {
       cwd: path.dirname(builder),
       timeoutMs: BUILD_TIMEOUT_MS,
       ...options,

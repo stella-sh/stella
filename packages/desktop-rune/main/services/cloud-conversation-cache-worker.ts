@@ -1,55 +1,10 @@
-import { DatabaseSync } from "node:sqlite";
 import { parentPort, workerData } from "node:worker_threads";
-import { applyConnectionPragmas } from "@stella/node-shared/storage/schema";
-import { SqliteConnection } from "@stella/node-shared/storage/shared";
-import { CloudConversationCacheStore } from "./cloud-conversation-cache-store.js";
+import { openCloudConversationCache, type CloudCacheRequest } from "./cloud-conversation-cache-handler.js";
 
 const port = parentPort;
 if (!port) throw new Error("Cloud cache worker requires a parent port.");
-const db = new SqliteConnection(new DatabaseSync(workerData.databasePath));
-applyConnectionPragmas(db);
-const store = new CloudConversationCacheStore(db);
-port.on("message", ({ id, operation, payload }) => {
-  try {
-    let result: unknown;
-    switch (operation) {
-      case "retain":
-        result = store.retainAccountScope(payload);
-        break;
-      case "activate":
-        result = store.activateAuthority(payload);
-        break;
-      case "read":
-        result = store.read(payload);
-        break;
-      case "read-serialized":
-        result = store.readSerialized(payload);
-        break;
-      case "peek":
-        result = store.readSerialized(payload, false);
-        break;
-      case "replace":
-        result = store.replace(payload);
-        break;
-      case "purge":
-        result = store.purgeConversation(payload);
-        break;
-      case "close":
-        db.close();
-        port.postMessage({ id, result: null, authority: null });
-        port.close();
-        return;
-      default:
-        throw new Error("Unknown cloud cache operation.");
-    }
-    port.postMessage({ id, result, authority: store.getActiveAuthority() });
-  } catch (error) {
-    port.postMessage({
-      id,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Cloud cache operation failed.",
-    });
-  }
+const answer = openCloudConversationCache(workerData.databasePath);
+port.on("message", (request: CloudCacheRequest) => {
+  port.postMessage(answer(request));
+  if (request.operation === "close") port.close();
 });

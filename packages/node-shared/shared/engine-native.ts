@@ -1,0 +1,38 @@
+type Bytes = Uint8Array | ArrayBuffer;
+type MediaKind = "camera" | "microphone" | "screen" | "accessibility";
+
+/** The engine's natives the shared host code calls directly (the full ABI is packages/hermes-host/src/native.ts). */
+export type EngineNative = {
+  core: { sleepSync(ms: number): void };
+  image: {
+    transformAsync(
+      source: Bytes | string,
+      ops: { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } },
+      output: { format: "png" | "jpeg" | "webp"; quality?: number },
+    ): Promise<ArrayBuffer>;
+    probe(source: Bytes | string): { width: number; height: number; format: string; orientation: number } | null;
+    decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
+    encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;
+  };
+  platform: {
+    systemIdleSeconds(): number;
+    mediaAccess(kind: MediaKind): "granted" | "denied" | "not-determined" | "restricted" | "unknown";
+    requestMediaAccess(kind: MediaKind): Promise<boolean>;
+    defaultAudioOutput(): { name: string; uid: string } | null;
+    protectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
+    unprotectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
+    registryString(hive: "HKCU" | "HKLM", key: string, value: string): string | null;
+    workArea(): { x: number; y: number; width: number; height: number; dpi: number };
+    isProcessorFeaturePresent(feature: number): boolean;
+    processImagePath(pid: number): string | null;
+  };
+};
+
+/** The engine's natives when this code runs on the engine's embedded JS VM (Hermes or JSC); undefined on Bun or Node. */
+export const engineNative = (): EngineNative | undefined => {
+  const native = (globalThis as { __stellaNative?: { core?: unknown } }).__stellaNative;
+  return typeof native?.core === "object" ? (native as unknown as EngineNative) : undefined;
+};
+
+/** True on the engine's VM, where `process.execPath` is the engine and Bun-only APIs (bun:ffi, Workers, HTMLRewriter) are absent. */
+export const hostRunsInEngine = (): boolean => engineNative() !== undefined;

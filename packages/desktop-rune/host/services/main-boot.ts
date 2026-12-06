@@ -11,6 +11,7 @@ import { bootMark } from "./boot-trace";
 import { resetBootstrapReady, waitMainEntryReady } from "./main-context";
 import { currentHostScope, runInHostScope } from "../kernel/host-scope";
 import type { HostHandover } from "../kernel/handover";
+import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 export const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 
@@ -51,7 +52,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
       if (useCached && cached) {
         nativeTheme.setSystemAppearance(cached.appearance);
       }
-      if (!useCached && process.platform === "win32") {
+      if (!useCached && process.platform === "win32" && !hostRunsInEngine()) {
         try {
           const ffi = require("bun:ffi") as {
             dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => number> };
