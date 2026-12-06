@@ -250,6 +250,7 @@ export const testDouble: StellaNative = {
       if (op === "get") return db.query(text!).get(...args) ?? undefined;
       return db.query(text!).all(...args);
     },
+    checkpointOffThread: () => handles++, checkpointRelease: () => {},
     laneClose: (lane) => { for (const db of lanes.get(lane)?.values() ?? []) db.close(); lanes.delete(lane); },
   },
   image: { probe: () => null, transformAsync: async () => { throw new Error("test double: image not implemented"); }, decodeRgba: () => { throw new Error("test double"); }, encodeRgba: () => { throw new Error("test double"); }, renderGradientAsync: async () => { throw new Error("test double: gradient not implemented"); } },

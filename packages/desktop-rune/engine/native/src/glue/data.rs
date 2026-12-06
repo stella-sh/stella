@@ -3,7 +3,7 @@ use stella_jsvm::{Args, JsError, Module, Value};
 use crate::error::NodeError;
 #[cfg(feature = "intl")]
 use crate::intl;
-use crate::{crypto, image, markdown, pq, sqlite, sqlite_lane, zlib};
+use crate::{crypto, image, markdown, pq, sqlite, sqlite_checkpoint, sqlite_lane, zlib};
 
 type R<T> = Result<T, JsError>;
 
@@ -558,6 +558,15 @@ pub fn sqlite_module() -> Module {
             });
             Ok(())
         })
+        .sync("checkpointOffThread", |_, a| {
+            sqlite_checkpoint::checkpoint_off_thread(a.u32(0)?)
+                .map(|h| Value::Number(h.into()))
+                .map_err(js)
+        })
+        .sync("checkpointRelease", |_, a| {
+            sqlite_checkpoint::release(a.u32(0)?);
+            Ok(Value::Undefined)
+        })
         .sync("laneClose", |_, a| {
             sqlite_lane::lane_close(a.u32(0)?);
             Ok(Value::Undefined)
@@ -629,13 +638,22 @@ pub fn image_module() -> Module {
                 let g = |k| num(field(c, k)).unwrap_or(0.0) as u32;
                 ops.crop = Some((g("x"), g("y"), g("width"), g("height")));
             }
+            if let Some(t) = field(&o, "trimBottom") {
+                let g = |k, d| num(field(t, k)).unwrap_or(d).max(0.0) as u32;
+                ops.trim_bottom = Some((g("pad", 0.0), g("minHeight", 1.0), g("tolerance", 18.0)));
+            }
             let format = image::OutFormat::parse(text(field(&out, "format")).unwrap_or("png"))
                 .map_err(js)?;
             let quality = num(field(&out, "quality")).unwrap_or(80.0) as u8;
             Ok(Box::new(move || {
-                image::transform(&src.get(), &ops, format, quality)
-                    .map(Value::Bytes)
-                    .map_err(js)
+                let t = image::transform(&src.get(), &ops, format, quality).map_err(js)?;
+                Ok(match t.drawn {
+                    Some(d) => obj(vec![
+                        ("data", Value::Bytes(t.bytes)),
+                        ("drawn", Value::Number(d.into())),
+                    ]),
+                    None => Value::Bytes(t.bytes),
+                })
             }))
         })
         .sync("decodeRgba", |_, a| {

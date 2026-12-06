@@ -21,6 +21,7 @@ pub mod pq;
 pub mod zlib;
 pub mod sqlite;
 pub mod sqlite_lane;
+pub mod sqlite_checkpoint;
 pub mod markdown;
 pub mod image;
 #[cfg(feature = "intl")]
