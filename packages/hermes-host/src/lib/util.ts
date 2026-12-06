@@ -13,7 +13,7 @@ export function inspect(value: unknown, options: { depth?: number } | boolean = 
     if (v === null || typeof v !== "object") return String(v);
     const custom = (v as Record<symbol, unknown>)[kCustom];
     if (typeof custom === "function") return String(custom.call(v, d, {}, inspect));
-    if (v instanceof Error) return v.stack ?? `${v.name}: ${v.message}`;
+    if (v instanceof Error) return typeof v.stack === "string" && v.stack ? v.stack : v.message ? `${v.name}: ${v.message}` : String(v.name);
     if (v instanceof Date) return v.toISOString();
     if (v instanceof RegExp) return String(v);
     if (seen.has(v)) return "[Circular]";
