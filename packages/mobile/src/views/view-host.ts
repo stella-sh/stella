@@ -34,6 +34,8 @@ let scope = "";
 let generation = 0;
 /** Views opened from Apps, by view id (see "apps" below). */
 const appEntries = new Map<string, Entry>();
+const builtInEntries = new Map<string, Entry>();
+const BUILT_IN_PREFIX = "builtin:";
 let newest = new Map<string, Newest>();
 let lastMessages: readonly ChatMessage[] | null = null;
 const newestListeners = new Set<() => void>();
@@ -282,11 +284,16 @@ const connectSync = () => {
       if (state === "active") sync.retryNow();
     });
   }
-  if (sync.connect(account, remote) && entries.size + appEntries.size > 0) {
+  const inlineKeys = [...builtInEntries.keys()].filter((key) => isInlineViewPath(key.slice(BUILT_IN_PREFIX.length)));
+  if (sync.connect(account, remote) && entries.size + appEntries.size + inlineKeys.length > 0) {
     for (const entry of entries.values()) entry.dispose();
     entries.clear();
     for (const entry of appEntries.values()) entry.dispose();
     appEntries.clear();
+    for (const key of inlineKeys) {
+      builtInEntries.get(key)?.dispose();
+      builtInEntries.delete(key);
+    }
     generation += 1;
     for (const listener of newestListeners) listener();
   }
@@ -551,7 +558,6 @@ export const useAppView = () => useSyncExternalStore(subscribeAppView, () => app
 
 // ------------------------------------------------------------------ built-in views
 
-const builtInEntries = new Map<string, Entry>();
 
 /** A built-in view bundled with the app (e.g. Meet Stella): runs locally, signed-out and offline. */
 export function useBuiltInViewSession(
@@ -564,8 +570,9 @@ export function useBuiltInViewSession(
   const [snapshot, setSnapshot] = useState<ViewSnapshot | null>(null);
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  const scopeGeneration = useSyncExternalStore(subscribeNewest, () => generation);
   useEffect(() => {
-    const key = `builtin:${filePath}`;
+    const key = `${BUILT_IN_PREFIX}${filePath}`;
     let entry = builtInEntries.get(key);
     const ref: ChatViewRef = {
       filePath,
@@ -577,7 +584,7 @@ export function useBuiltInViewSession(
     };
     if (!entry) {
       entry = new Entry(key, filePath, ref, themeRef.current, {
-        storage: phoneStorage(filePath),
+        storage: isInlineViewPath(filePath) ? viewStorage(filePath, ref) : phoneStorage(filePath),
         onClosed: () => builtInEntries.delete(key),
       });
       builtInEntries.set(key, entry);
@@ -593,7 +600,7 @@ export function useBuiltInViewSession(
       off();
       held.release();
     };
-  }, [filePath, title, source]);
+  }, [filePath, title, source, scopeGeneration]);
   useEffect(() => {
     session?.setTheme(theme);
   }, [session, theme]);
