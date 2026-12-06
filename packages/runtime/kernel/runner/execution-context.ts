@@ -85,32 +85,12 @@ const readCatalog = async (response: Response): Promise<unknown> => {
 };
 
 const readBillingStatus = async (client: BackendClient): Promise<BillingStatus | null> => {
-  const held = holdView(client, "billing.status", {}, (now, before) => {
+  holdView(client, "billing.status", {}, (now, before) => {
     if (before && before.plan !== now.plan) forgetGatewaySessionCapabilities();
   });
-  if (held.value) return held.value;
-  return await Effect.runPromise(
-    Effect.callback<BillingStatus | null>((resume) => {
-      let stop: (() => void) | null = null;
-      let settled = false;
-      const settle = (value: BillingStatus | null) => {
-        if (settled) return;
-        settled = true;
-        resume(Effect.succeed(value));
-        queueMicrotask(() => stop?.());
-      };
-      stop = client.watch("billing.status", {}, settle, () => settle(null));
-      return Effect.sync(() => {
-        settled = true;
-        stop?.();
-      });
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: FALLBACK_READ_TIMEOUT_MS,
-        orElse: () => Effect.succeed(null),
-      }),
-    ),
-  );
+  const held = client.peek("billing.status", {});
+  if (held) return held.value;
+  return await client.read("billing.status", {}, { timeoutMs: FALLBACK_READ_TIMEOUT_MS }).catch(() => null);
 };
 
 const readMediaPlan = async (

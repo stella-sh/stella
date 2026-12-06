@@ -57,7 +57,9 @@ export const accountStandingLines = (standing: AccountStanding): string[] => {
     );
   } else if (standing.usage === "exhausted") {
     lines.push(
-      `Their Stella usage is used up until a usage window resets or they add credit, so Stella's own AI and media generation are paused. \`${STELLA_USAGE_TOOL_NAME}\` in code has the reset times.`,
+      standing.plan === "free"
+        ? `Their free Stella allowance is used up, so Stella's own AI refuses requests until they add credit or upgrade (it doesn't reset).`
+        : `Their Stella usage is used up, so Stella's own AI refuses requests until a usage window resets or they add credit. \`${STELLA_USAGE_TOOL_NAME}\` in code has the reset times.`,
     );
   }
   return lines;
@@ -79,14 +81,27 @@ const resetIn = (at: number, now: number): string => {
 
 const usd = (value: number): string => `$${value.toFixed(2)}`;
 
+const usageLevelOf = (usage: NonNullable<BillingStatus["usage"]>, status: BillingStatus): AccountUsageLevel | undefined =>
+  accountUsageLevel(
+    usage.lifetimeLimitUsd !== null
+      ? [{ used: usage.lifetimeUsedUsd, limit: usage.lifetimeLimitUsd }]
+      : [
+          { used: usage.rollingUsedUsd, limit: usage.rollingLimitUsd },
+          { used: usage.weeklyUsedUsd, limit: usage.weeklyLimitUsd },
+          { used: usage.monthlyUsedUsd, limit: usage.monthlyLimitUsd },
+        ],
+    status.credits.balanceUsd,
+    status.usageLimit !== undefined,
+  );
+
 export const stellaUsageText = (status: BillingStatus, now: number): string => {
   if (!status.authenticated || status.isAnonymous) return "The user isn't signed in to a Stella account, so there is no Stella plan or usage.";
-  const standing = status.standing;
-  if (!standing) return "This Stella server doesn't meter usage, so there is no plan limit to report.";
-  const plan = PLAN_CATALOG[normalizeBillingPlan(standing.plan)];
-  const state = standing.usage === "exhausted" ? "used up" : standing.usage === "low" ? "low" : "ok";
-  const lines = [`Plan: ${plan.label} (usage ${state})`];
   const usage = status.usage;
+  if (!status.standing && (!usage || usage.availableUsd === null)) return "This Stella server doesn't meter usage for this account, so there is no plan limit to report.";
+  const plan = PLAN_CATALOG[normalizeBillingPlan(status.standing?.plan ?? status.plan)];
+  const level = status.standing ? status.standing.usage : usage ? usageLevelOf(usage, status) : undefined;
+  const state = level === "exhausted" ? "used up" : level === "low" ? "low" : "ok";
+  const lines = [`Plan: ${plan.label} (usage ${state})`];
   if (!usage || usage.availableUsd === null) {
     lines.push("Usage: unmetered on this account (no limits apply).");
   } else if (usage.lifetimeLimitUsd !== null) {
