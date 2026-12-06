@@ -839,6 +839,31 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
 thread_local! {
     static HELD: std::cell::Cell<Vec<Msg>> = const { std::cell::Cell::new(Vec::new()) };
     static BRIDGE_CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static RETIRE_BELOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// After a VM death the dead host's windows keep their last frame until the fresh host's UI binds a main window;
+/// then they leave in the same pass, so every OS window the new UI asks for again is rebound instead of reopened.
+fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
+    let below = RETIRE_BELOW.get();
+    if below == 0 {
+        return;
+    }
+    let binds_main = engine::read(|e| added.iter().any(|n| *n >= below && e.tree.get(*n).is_some_and(|x| matches!(x.props.kind.as_deref(), None | Some("main")))));
+    if !binds_main {
+        return;
+    }
+    RETIRE_BELOW.set(0);
+    if let Some(after) = crate::js_host::took_over() {
+        eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the VM died", after.as_secs_f64() * 1000.0);
+    }
+    engine::with(|e| {
+        let dead: Vec<u32> = e.tree.get(0).map(|root| root.children.iter().copied().filter(|c| *c < below && !crate::last_frame::is_ours(*c)).collect()).unwrap_or_default();
+        for child in dead {
+            e.tree.apply(Op::Remove { parent: 0, child });
+            gone.push(child);
+        }
+    });
 }
 
 const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
@@ -863,6 +888,10 @@ fn drain_bridge(polling: u32) -> bool {
             }
         }
     });
+    if let Some(base) = crate::js_host::take_reset() {
+        RETIRE_BELOW.set(base);
+        crate::services::host_reset();
+    }
     let host_left = disconnected && !BRIDGE_CLOSED.replace(true);
     if host_left {
         engine::with(|e| e.ts_dead = true);
@@ -953,6 +982,7 @@ fn drain_bridge(polling: u32) -> bool {
         added.retain(|a| *a != live);
         added.push(live);
     }
+    retire_dead_host(&added, &mut gone);
     engine::with(|e| e.tree.settle());
     windows_changed(added, gone);
     if let Some((_, live)) = handed {

@@ -3,7 +3,7 @@ type MediaKind = "camera" | "microphone" | "screen" | "accessibility";
 
 /** The engine's natives the shared host code calls directly (the full ABI is packages/hermes-host/src/native.ts). */
 export type EngineNative = {
-  core: { sleepSync(ms: number): void };
+  core: { sleepSync(ms: number): void; generation?(): number; reloadVm?(reason?: string): boolean };
   net: {
     requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
   };
@@ -40,3 +40,5 @@ export const engineNative = (): EngineNative | undefined => {
 
 /** True on the engine's VM, where `process.execPath` is the engine and Bun-only APIs (bun:ffi, Workers, HTMLRewriter) are absent. */
 export const hostRunsInEngine = (): boolean => engineNative() !== undefined;
+/** The engine VM's generation: 1 on a first boot (and on Bun), above 1 when the engine booted this host again in place after its VM died. */
+export const engineVmGeneration = (): number => engineNative()?.core.generation?.() ?? 1;

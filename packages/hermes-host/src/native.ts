@@ -94,6 +94,10 @@ export interface CoreNative {
   utf8Decode(bytes: Bytes, fatal?: boolean): string;
   /** Blocks the JS thread for `ms` (Atomics.wait / Bun.sleepSync). */
   sleepSync(ms: number): void;
+  /** This VM's generation: 1 on first boot, +1 for each fresh VM the engine started after a reload, OOM or fatal. */
+  generation?(): number;
+  /** Replaces this VM with a fresh generation; with a reason, as a fatal VM death (Event::Dead, counted toward giving up). */
+  reloadVm?(reason?: string): boolean;
 }
 
 /** Stat as 14 numbers: dev, ino, mode, nlink, uid, gid, rdev, size, blksize, blocks, atimeMs, mtimeMs, ctimeMs, birthtimeMs. */
@@ -495,6 +499,8 @@ export interface RuneNative {
   send(frame: Bytes): void;
   /** Engine → host NDJSON batches; chunks held before the first listener are delivered to it. */
   listen(fn: (chunk: Uint8Array | ArrayBuffer) => void): void;
+  /** First node, text, blob and request id for this VM generation's host: above everything a dead generation sent. */
+  idBase?(): number;
 }
 
 /** The engine's oxc module pipeline (engine/transpile), the same call as the `stella-transpile` JSON-lines server. */

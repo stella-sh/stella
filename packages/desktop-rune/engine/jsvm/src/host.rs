@@ -124,7 +124,7 @@ pub(crate) enum Msg {
     Release(FnId),
     Run(Box<dyn FnOnce(&mut Control) + Send>),
     Collect,
-    Reload,
+    Reload(Option<String>),
     Stop,
 }
 
@@ -203,8 +203,12 @@ impl HostHandle {
     pub fn collect(&self) -> bool {
         self.send(Msg::Collect)
     }
+    /// Replaces the VM with a fresh generation: `None` disposes it cleanly; `Some(reason)` treats it as a fatal death (leaked, counted toward giving up).
     pub fn reload(&self) -> bool {
-        self.send(Msg::Reload)
+        self.send(Msg::Reload(None))
+    }
+    pub fn kill(&self, reason: impl Into<String>) -> bool {
+        self.send(Msg::Reload(Some(reason.into())))
     }
     pub fn generation(&self) -> u32 {
         self.0.generation.load(Ordering::Acquire)
@@ -337,7 +341,17 @@ fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: O
     let report = on_event.clone();
     let h2 = handle.clone();
     let gen_handle = handle.clone();
-    let mut core = Module::new("core").constant("engine", engine.name()).sync("generation", move |_, _| Ok(Value::Number(gen_handle.generation().into())));
+    let reload_handle = handle.clone();
+    let mut core = Module::new("core")
+        .constant("engine", engine.name())
+        .sync("generation", move |_, _| Ok(Value::Number(gen_handle.generation().into())))
+        .sync("reloadVm", move |_, a| {
+            let sent = match a.opt_string(0)?.filter(|r| !r.is_empty()) {
+                Some(reason) => reload_handle.kill(reason),
+                None => reload_handle.reload(),
+            };
+            Ok(Value::Bool(sent))
+        });
     if let Some(cache) = cache {
         let pack_cache = cache.clone();
         let has_cache = cache.clone();
@@ -430,6 +444,10 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
         handle.0.generation.store(generation, Ordering::Release);
         WAKE.with_borrow_mut(|w| *w = Wake::default());
         let mut vm = create_vm(&config, generation, cache.clone())?;
+        if generation > 1 {
+            // A JSC generation is a fresh global in the same heap: collect the dead one's objects before the new host allocates.
+            vm.collect();
+        }
         vm.install(&config.modules, cx.clone()).map_err(describe)?;
         vm.eval(Code::Source(PRELUDE.as_bytes()), "stella:prelude").map_err(describe)?;
         Ok(vm)
@@ -539,7 +557,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     idle.swept = true;
                     Ok(())
                 }
-                Msg::Reload => Err(Failure::Dead(String::new())),
+                Msg::Reload(reason) => Err(Failure::Dead(reason.unwrap_or_default())),
             };
             idle.busy += started.elapsed();
         }

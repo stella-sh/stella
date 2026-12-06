@@ -229,7 +229,10 @@ export function command(v: Record<string, unknown>) {
   flushFrame(false);
 }
 
-export const ID_BASE = (globalThis as { __runeIdBase?: number }).__runeIdBase ?? 1;
+export const ID_BASE =
+  (globalThis as { __runeIdBase?: number }).__runeIdBase ??
+  (globalThis as { __stellaNative?: { rune?: { idBase?: () => number } } }).__stellaNative?.rune?.idBase?.() ??
+  1;
 
 let nextRid = ID_BASE;
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
