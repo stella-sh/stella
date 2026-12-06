@@ -9,6 +9,7 @@ import {
   answerOwnHistoryWith,
   historyMessageText,
   historyQueryStatement,
+  historyQuotedPhrases,
   historyRecordTokens,
   historySearchPlan,
   historyTermIdf,
@@ -16,6 +17,7 @@ import {
   OWN_READ_RECORDS_MAX,
   pageHistoryStems,
   rankHistoryMatches,
+  type HistoryCorpus,
   type HistoryRecord,
   type HistorySearchKind,
   type HistorySearchPlan,
@@ -23,6 +25,7 @@ import {
   type OwnHistoryRow,
 } from "@stella/contracts/history-search";
 import { historyEntryEffect, removedHistoryTargets, type HistoryEntriesAfter, type OwnHistoryIndex } from "../stella/own-history.ts";
+import { HISTORY_ADDITIVE_SOURCE } from "./history-additive.ts";
 
 const FORMAT = 1;
 const RESULT_MAX_BYTES = 1024 * 1024;
@@ -31,6 +34,10 @@ const SWEEP_EVERY_MS = 24 * 60 * 60_000;
 const UTIMES_THROTTLE_MS = 60_000;
 const MAX_OPEN_INDEXES = 16;
 const IDLE_INDEX_CLOSE_MS = 60_000;
+// The relevance layer holds RAM per index (about 80 MB for 30k messages); only the most recently
+// searched indexes keep one, and none past this many messages (those rank on FTS5 alone).
+const MAX_ADDITIVE_INDEXES = 2;
+const ADDITIVE_MAX_DOCUMENTS = 250_000;
 const EMPTY_STEM = "";
 
 const SCHEMA = [
@@ -77,6 +84,8 @@ type ExtractedEntry = {
 };
 
 type SerializedSearchPlan = {
+  text: string;
+  phrases: string[][];
   terms: string[][];
   kinds: HistorySearchKind[];
   limit: number;
@@ -86,7 +95,11 @@ type SerializedSearchPlan = {
 
 type WorkerSearchResult = {
   winners: HistoryRecord[];
-  corpus: { documents: number; tokens: number; matching?: number };
+  corpus: HistoryCorpus;
+  /** Set when the relevance layer ranked the winners: their order is final. */
+  ranked?: boolean;
+  /** The lowercased words the relevance layer matched for the query (synonyms, compound parts). */
+  words?: string[];
 };
 
 const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
@@ -130,7 +143,8 @@ const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { Database } = require("bun:sqlite");
-const { format, resultMaxBytes, emptyStem, maxOpenIndexes, idleCloseMs, schema, ownReadMax } = workerData;
+const { format, resultMaxBytes, emptyStem, maxOpenIndexes, idleCloseMs, schema, ownReadMax, maxAdditiveIndexes, additiveMaxDocuments } = workerData;
+${HISTORY_ADDITIVE_SOURCE}
 
 const HISTORY_WORDS = /[\\p{L}\\p{N}]+/gu;
 const COMBINING_MARKS = /\\p{M}/gu;
@@ -218,6 +232,7 @@ const prepareHandle = (db, isStage) => {
     after,
     removed,
     corpusByKind,
+    additive: null,
     lastUsedAt: Date.now(),
     stemsOf: isStage ? makeStemCache() : null,
     stmts: {
@@ -239,6 +254,9 @@ const prepareHandle = (db, isStage) => {
       termFreqs: isStage ? null : db.query("SELECT v.doc AS seq, COUNT(*) AS frequency FROM word_positions v WHERE v.term = ? GROUP BY v.doc"),
       termWithLen: isStage ? null : db.query("SELECT v.doc AS seq, r.token_count AS length, COUNT(*) AS frequency FROM word_positions v JOIN history_records r ON r.seq = v.doc WHERE v.term = ? GROUP BY v.doc"),
       termOffsets: isStage ? null : db.query("SELECT v.doc AS seq, v.offset AS pos FROM word_positions v WHERE v.term = ?"),
+      matchSeqs: isStage ? null : db.query("SELECT rowid AS seq FROM history_terms WHERE history_terms MATCH ?"),
+      matchCount: isStage ? null : db.query("SELECT COUNT(*) AS n FROM history_terms WHERE history_terms MATCH ?"),
+      additiveRows: isStage ? null : db.query("SELECT r.seq AS seq, r.kind AS kind, f.text AS text FROM history_records r JOIN journal_fts f ON f.rowid = r.seq ORDER BY r.seq"),
     },
   };
 };
@@ -246,7 +264,36 @@ const prepareHandle = (db, isStage) => {
 const openHandles = new Map();
 const stageHandles = new Map();
 
+const additiveHandles = new Set();
+
+const dropAdditive = (handle) => {
+  handle.additive = null;
+  additiveHandles.delete(handle);
+};
+
+// The relevance layer for an open index, built on first relevance search and kept until the index
+// closes, the delta outgrows it, or a more recently searched index needs the room.
+const ensureAdditive = (handle) => {
+  if (handle.additive) {
+    additiveHandles.delete(handle);
+    additiveHandles.add(handle);
+    return handle.additive;
+  }
+  let documents = 0;
+  for (const bucket of handle.corpusByKind.values()) documents += bucket.documents;
+  if (documents === 0 || documents > additiveMaxDocuments) return null;
+  handle.additive = additiveBuild(handle.stmts.additiveRows.iterate());
+  additiveHandles.add(handle);
+  while (additiveHandles.size > maxAdditiveIndexes) {
+    const oldest = additiveHandles.values().next().value;
+    if (oldest === undefined) break;
+    dropAdditive(oldest);
+  }
+  return handle.additive;
+};
+
 const closeHandle = (handle) => {
+  dropAdditive(handle);
   try {
     handle.db.close();
   } catch {}
@@ -325,6 +372,7 @@ const applyBatch = (handle, entries, inOuterTx) => {
           if (!handle.isStage) {
             const prev = stmts.getRecordMeta.get(target);
             if (prev) adjustCorpus(handle, prev.kind, -1, -prev.token_count);
+            if (handle.additive && !additiveRemove(handle.additive, target)) dropAdditive(handle);
           }
           for (let d = 0; d < stmts.drops.length; d += 1) stmts.drops[d].run(target);
         }
@@ -337,6 +385,7 @@ const applyBatch = (handle, entries, inOuterTx) => {
       const tokens = stemsOf(row.text);
       stmts.insertRecord.run(row.seq, row.searchKind, tokens.length);
       adjustCorpus(handle, row.searchKind, 1, tokens.length);
+      if (handle.additive && !additiveAppend(handle.additive, row.seq, row.searchKind, row.text)) dropAdditive(handle);
       let joined = "";
       for (let t = 0; t < tokens.length; t += 1) {
         if (t > 0) joined += " ";
@@ -349,7 +398,15 @@ const applyBatch = (handle, entries, inOuterTx) => {
     if (!inOuterTx) stmts.setAfter.run(lastId);
   };
   if (inOuterTx) run();
-  else handle.db.transaction(run)();
+  else {
+    try {
+      handle.db.transaction(run)();
+    } catch (error) {
+      // The relevance layer may hold rows SQLite just rolled back.
+      if (handle.additive) dropAdditive(handle);
+      throw error;
+    }
+  }
   return handle.after;
 };
 
@@ -466,6 +523,15 @@ const runSearch = (handle, plan) => {
     return { winners, corpus };
   }
 
+  let additive = null;
+  try {
+    additive = ensureAdditive(handle);
+  } catch {
+    dropAdditive(handle);
+  }
+  if (additive) return runAdditiveSearch(handle, additive, plan, corpus);
+
+  // FTS5 alone: every term required, BM25 with each term's own IDF.
   const allSingleWord = plan.terms.every((phrase) => phrase.length === 1);
   if (allSingleWord) {
     const uniqueIndex = new Map();
@@ -494,6 +560,7 @@ const runSearch = (handle, plan) => {
         ).all(uniqueTerms[0].word, ...filter.params);
     if (firstRows.length === 0) return { winners: [], corpus };
 
+    const termDocuments = plan.terms.map((phrase) => uniqueTerms[wordToSortedIdx.get(phrase[0])].docCount);
     if (uniqueTerms.length === 1) {
       const matching = firstRows.length;
       const idf = historyTermIdf(corpus.documents, matching);
@@ -509,7 +576,7 @@ const runSearch = (handle, plan) => {
       }
       scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
       const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
-      return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+      return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching, termDocuments: plan.terms.map(() => matching) } };
     }
 
     let candidates = new Map();
@@ -532,20 +599,21 @@ const runSearch = (handle, plan) => {
     }
 
     const matching = candidates.size;
-    const idf = historyTermIdf(corpus.documents, matching);
+    const idfs = termDocuments.map((containing) =>
+      historyTermIdf(corpus.documents, Math.min(Math.max(1, corpus.documents), containing)));
     const average = corpus.tokens / Math.max(1, corpus.documents);
     const scored = new Array(matching);
     let idx = 0;
     for (const [seq, info] of candidates) {
       let score = 0;
       for (let j = 0; j < planTermSortedIdx.length; j += 1) {
-        score += historyTermScore(idf, info.freqs[planTermSortedIdx[j]], info.length, average);
+        score += historyTermScore(idfs[j], info.freqs[planTermSortedIdx[j]], info.length, average);
       }
       scored[idx++] = { seq, score };
     }
     scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
     const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
-    return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+    return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching, termDocuments } };
   }
 
   // Phrase or mixed phrase + word relevance query: get exact matching seqs without reading texts first.
@@ -557,8 +625,9 @@ const runSearch = (handle, plan) => {
   ).all(phrases, ...filter.params);
   const matching = matched.length;
   if (matching === 0) return { winners: [], corpus };
+  const termDocuments = plan.terms.map((phrase) => stmts.matchCount.get('"' + phrase.join(" ") + '"').n);
   if (matching <= plan.limit * 2) {
-    return { winners: fetchWinners(db, matched.map((m) => m.seq)), corpus: { ...corpus, matching } };
+    return { winners: fetchWinners(db, matched.map((m) => m.seq)), corpus: { ...corpus, matching, termDocuments } };
   }
 
   const matchedSet = new Set();
@@ -588,7 +657,8 @@ const runSearch = (handle, plan) => {
     termCounts[i] = counts;
   }
 
-  const idf = historyTermIdf(corpus.documents, matching);
+  const idfs = termDocuments.map((containing) =>
+    historyTermIdf(corpus.documents, Math.min(Math.max(1, corpus.documents), containing)));
   const average = corpus.tokens / Math.max(1, corpus.documents);
   const scored = new Array(matching);
   for (let i = 0; i < matching; i += 1) {
@@ -597,13 +667,54 @@ const runSearch = (handle, plan) => {
     let score = 0;
     for (let t = 0; t < termCounts.length; t += 1) {
       const freq = termCounts[t].get(seq) || 0;
-      if (freq > 0) score += historyTermScore(idf, freq, len, average);
+      if (freq > 0) score += historyTermScore(idfs[t], freq, len, average);
     }
     scored[i] = { seq, score };
   }
   scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
   const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
-  return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+  return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching, termDocuments } };
+};
+
+const ftsExpression = (phrases) => phrases.map((phrase) => '"' + phrase.join(" ") + '"').join(" AND ");
+
+// Relevance through the additive layer. SQLite FTS5 still decides the exact tier: messages with
+// every term (and every quoted phrase), the whole query as one phrase above those, and with quoted
+// phrases nothing outside them. The layer ranks inside that tier and fills below it.
+const runAdditiveSearch = (handle, additive, plan, corpus) => {
+  const { db, stmts } = handle;
+  const seqsOf = (expression) => {
+    const rows = stmts.matchSeqs.all(expression);
+    const seqs = new Array(rows.length);
+    for (let i = 0; i < rows.length; i += 1) seqs[i] = rows[i].seq;
+    return seqs;
+  };
+  const exact = seqsOf(ftsExpression(plan.terms));
+  const words = plan.terms.flat();
+  // The whole query as one phrase can only be among the exact matches.
+  const contiguous = words.length > 1 && exact.length > 0
+    ? (plan.terms.length === 1 ? exact : seqsOf(ftsExpression([words])))
+    : null;
+  const pool = plan.phrases && plan.phrases.length > 0 ? seqsOf(ftsExpression(plan.phrases)) : null;
+  const { seqs, highlight } = additiveSearch(additive, {
+    text: plan.text,
+    limit: plan.limit,
+    kindMask: additiveKindMask(plan.kinds),
+    beforeSeq: plan.beforeSeq,
+    exact,
+    contiguous,
+    pool,
+    exactTier: true,
+  });
+  if (seqs.length === 0) return { winners: [], corpus: { ...corpus, matching: exact.length } };
+  const bySeq = new Map();
+  for (const row of fetchWinners(db, seqs)) bySeq.set(row.seq, row);
+  const winners = [];
+  for (let i = 0; i < seqs.length; i += 1) {
+    const row = bySeq.get(seqs[i]);
+    if (row) winners.push(row);
+  }
+  return { winners, corpus: { ...corpus, matching: exact.length }, ranked: true, words: additiveMarks(additive, highlight) };
 };
 
 const runRead = (handle, fromSeq, toSeq) => {
@@ -762,6 +873,8 @@ class HistoryIndexWorkerClient {
         idleCloseMs: IDLE_INDEX_CLOSE_MS,
         schema: SCHEMA,
         ownReadMax: OWN_READ_RECORDS_MAX,
+        maxAdditiveIndexes: MAX_ADDITIVE_INDEXES,
+        additiveMaxDocuments: ADDITIVE_MAX_DOCUMENTS,
       },
     });
     worker.unref();
@@ -936,7 +1049,15 @@ const indexEngineSync = (db: Database): OwnHistoryEngine => ({
       ).all(phrases, ...filter.params, ...(newest ? [plan.limit] : []));
     }
     const tokenized = found.map((record) => ({ record, ...historyRecordTokens(record.text) }));
-    return rankHistoryMatches(plan, tokenized, { ...corpus, matching });
+    const termDocuments = newest
+      ? undefined
+      : plan.terms.map(
+          (phrase) =>
+            db
+              .query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM history_terms WHERE history_terms MATCH ?")
+              .get(`"${phrase.join(" ")}"`)!.n,
+        );
+    return rankHistoryMatches(plan, tokenized, { ...corpus, matching, ...(termDocuments ? { termDocuments } : {}) });
   },
   read: (fromSeq, toSeq) => {
     const rows = db
@@ -1213,6 +1334,8 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
           const plan = historySearchPlan(text, options);
           if (!plan.limit) return [];
           const serialized: SerializedSearchPlan = {
+            text,
+            phrases: historyQuotedPhrases(text),
             terms: plan.terms,
             kinds: [...plan.kinds],
             limit: plan.limit,
@@ -1221,10 +1344,10 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
           };
           action = worker
             .request<WorkerSearchResult>({ op: "search", file, plan: serialized })
-            .then(({ winners, corpus }) => {
+            .then(({ winners, corpus, ranked, words }) => {
               if (winners.length === 0) return [];
               const tokenized = winners.map((record) => ({ record, ...historyRecordTokens(record.text) }));
-              return rankHistoryMatches(plan, tokenized, corpus);
+              return rankHistoryMatches(plan, tokenized, corpus, ranked ? { ranked: true, ...(words ? { words } : {}) } : undefined);
             });
           return undefined;
         },
