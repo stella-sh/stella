@@ -11,9 +11,7 @@ import {
   BACKGROUND_UPKEEP_PREFERENCE_KEY,
   backgroundUpkeepChoiceOf,
 } from "@stella/contracts/upkeep";
-import { ALWAYS_ON_PREFERENCE_KEY, ALWAYS_ON_GATE_TEXT } from "@stella/contracts/always-on";
 import { boolean, empty, literal, object, optional } from "../args.js";
-import { alwaysOnActive, alwaysOnChoice, alwaysOnStatus } from "./always-on-eligibility.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
@@ -38,8 +36,6 @@ const emotesAvailableFor = (env: Cloudflare.Env, ownerId: string): boolean => {
 };
 
 export const backgroundUpkeepTurnedOnHooks: ((ctx: OwnerContext) => void)[] = [];
-export const alwaysOnTurnedOnHooks: ((ctx: OwnerContext) => void)[] = [];
-export const alwaysOnTurnedOffHooks: ((ctx: OwnerContext) => void)[] = [];
 
 export const accountBackgroundUpkeep = (db: OwnerDbReader, stored: string | null | undefined) => {
   const choice = backgroundUpkeepChoiceOf(stored);
@@ -109,7 +105,6 @@ const readPreferences = (db: OwnerDbReader, emotesAvailable = false): Preference
       Number.isSafeInteger(untilRaw) && untilRaw > Date.now() ? untilRaw : null,
     supportAccessLog,
     backgroundUpkeep: accountBackgroundUpkeep(db, values.get(BACKGROUND_UPKEEP_PREFERENCE_KEY)),
-    alwaysOn: alwaysOnChoice(db),
   };
 };
 
@@ -185,10 +180,6 @@ const setPreferences = (
   let telemetrySet = current.telemetrySet;
   let emotesEnabled = current.emotesEnabled;
   let backgroundUpkeep = current.backgroundUpkeep ?? null;
-  let alwaysOn = current.alwaysOn ?? null;
-  if (args.alwaysOn === "on" && current.alwaysOn !== "on" && !alwaysOnStatus(ctx.db, ctx.now).eligible) {
-    throw new RpcError("FORBIDDEN", ALWAYS_ON_GATE_TEXT, { reason: "always_on_not_eligible", retryable: false });
-  }
   if (args.locale !== undefined && args.locale !== current.locale) {
     write(LOCALE_KEY, args.locale);
     locale = args.locale;
@@ -221,12 +212,6 @@ const setPreferences = (
     changed = true;
     if (args.backgroundUpkeep === "on") for (const hook of backgroundUpkeepTurnedOnHooks) hook(ctx);
   }
-  if (args.alwaysOn !== undefined && args.alwaysOn !== current.alwaysOn) {
-    write(ALWAYS_ON_PREFERENCE_KEY, args.alwaysOn);
-    alwaysOn = args.alwaysOn;
-    changed = true;
-    for (const hook of args.alwaysOn === "on" ? alwaysOnTurnedOnHooks : alwaysOnTurnedOffHooks) hook(ctx);
-  }
   if (!changed) return current;
   return {
     ...current,
@@ -236,7 +221,6 @@ const setPreferences = (
     telemetrySet,
     emotesEnabled,
     backgroundUpkeep,
-    alwaysOn,
   };
 };
 
@@ -249,10 +233,6 @@ export const preferencesDomain = {
       tables: ["preferences"],
       read: (ctx) => readPreferences(ctx.db, emotesAvailableFor(ctx.env, ctx.ownerId)),
     },
-    "alwaysOn.status": {
-      parse: empty(),
-      read: (ctx) => alwaysOnStatus(ctx.db, ctx.now),
-    },
   },
   calls: {
     "preferences.set": {
@@ -264,7 +244,6 @@ export const preferencesDomain = {
         emotesEnabled: optional(boolean()),
         backgroundUpkeep: optional(literal("on", "off")),
         backgroundUpkeepIfUndecided: optional(boolean()),
-        alwaysOn: optional(literal("on", "off")),
       }),
       handler: (ctx: OwnerContext, args: PreferenceCalls["preferences.set"]["args"]) =>
         setPreferences(ctx, args),
@@ -281,7 +260,6 @@ export const preferencesDomain = {
     },
   },
   internal: {
-    "alwaysOn.active": (ctx) => alwaysOnActive(ctx.db, ctx.now),
     "preferences.telemetryEnabled": (ctx) => readPreferenceValue(ctx.db, TELEMETRY_ENABLED_KEY) !== "0",
     "preferences.emotesEnabled": (ctx) =>
       emotesAvailableFor(ctx.env, ctx.ownerId) && readPreferenceValue(ctx.db, EMOTES_ENABLED_KEY) === "1",

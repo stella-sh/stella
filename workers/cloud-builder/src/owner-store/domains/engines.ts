@@ -6,8 +6,7 @@ import {
   type LegacyCloudExecutionSelection,
 } from "@stella/contracts/agent-engine";
 import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
-import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
-import { chatGptPlanTypeOfIdToken } from "@stella/contracts/always-on";
+import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel } from "@stella/contracts/claude-plan";
 import { CHATGPT_REPLACED_MODELS } from "@stella/contracts/engine-model-catalog";
 import {
   DEFAULT_REASONING_EFFORT,
@@ -1026,24 +1025,6 @@ const resolveClaudePlace = (
   return first ? { accountId: first.account_id, reason: "other_login" } : null;
 };
 
-/** The plan of the Claude login the cloud runs, unless that login has ended. */
-export const cloudClaudeLoginPlan = (db: OwnerDbReader): ClaudeLoginPlan | null => {
-  const accountId = claudeActiveByPlace(db).get(CLOUD_PLACE);
-  if (!accountId) return null;
-  const row = db.one<{ plan: string | null; seat_tier: string | null; login_ended: number }>(
-    `SELECT a.plan AS plan, a.seat_tier AS seat_tier, p.login_ended AS login_ended
-       FROM engine_accounts a JOIN engine_claude_places p ON p.account_id = a.account_id AND p.place = ?
-       WHERE a.account_id = ?`,
-    CLOUD_PLACE,
-    accountId,
-  );
-  return row && row.login_ended !== 1 ? { plan: row.plan, seatTier: row.seat_tier } : null;
-};
-
-/** `chatgpt_plan_type` of the cloud's active ChatGPT connection, from its latest id token. */
-export const cloudChatGptPlanType = (db: OwnerDbReader): string | null =>
-  activeAccountOf(accountsOf(db, "chatgpt"), providerSettings(db, "chatgpt"))?.plan ?? null;
-
 const claudeActiveByPlace = (db: OwnerDbReader): Map<string, string> => {
   const chosen = chosenClaudeAccount(db);
   const active = new Map<string, string>();
@@ -1656,7 +1637,6 @@ const finishConnect = async (
       identity: registration.clientId,
       ...(registration.email ? { email: registration.email } : {}),
       ...(registration.name ? { name: registration.name } : {}),
-      ...((plan) => (plan ? { plan } : {}))(chatGptPlanTypeOfIdToken(registration.idToken)),
     },
   );
   shareRegistration(ctx, {
@@ -2007,10 +1987,9 @@ const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => 
   );
   if (current?.payload !== row.payload) return null;
   ctx.db.run(
-    "UPDATE engine_accounts SET payload = ?, plan_usage = ?, plan = COALESCE(?, plan), updated_at = ? WHERE account_id = ?",
+    "UPDATE engine_accounts SET payload = ?, plan_usage = ?, updated_at = ? WHERE account_id = ?",
     encrypted,
     hasChatGptPlanUsage(refreshed.scopes) ? 1 : 0,
-    chatGptPlanTypeOfIdToken(refreshed.idToken) ?? null,
     Date.now(),
     row.account_id,
   );

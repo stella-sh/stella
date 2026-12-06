@@ -656,15 +656,6 @@ export const piChatsFor = (
       memoryEnabled: () => loadLocalPreferences(session.config.get().stellaDataDirPath).memoryEnabled,
       executionContext: async () => await session.runnerCell.get()?.loadExecutionContext(),
       accountStanding: async () => await session.runnerCell.get()?.loadAccountStanding(),
-      topTierPlans: async () => {
-        const [{ topTierPlansOnThisComputer }, { getClaudeCodeConfig }] = await Promise.all([
-          import("../../kernel/always-on/top-tier-plans.js"),
-          import("../../kernel/storage/local-llm-credential-access.js"),
-        ]);
-        const claude = await getClaudeCodeConfig({ cached: true });
-        return topTierPlansOnThisComputer(session.config.get().stellaDataDirPath, claude.signedIn ? claude : null);
-      },
-      alwaysOn: async () => (await session.runnerCell.get()?.loadExecutionContext())?.alwaysOn === true,
       stellaModel: () => {
         const dataDir = session.config.get().stellaDataDirPath;
         return getAgentRuntimeEngine(dataDir) === "claude_code_local"

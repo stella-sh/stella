@@ -16,7 +16,6 @@ import {
 } from "@stella/node-shared/storage/llm-oauth-credentials.js";
 import {
   getChatGptAccessToken,
-  activeChatGptPlanType,
   hasUsableChatGptProfile,
 } from "@stella/node-shared/storage/chatgpt-profiles.js";
 import {
@@ -109,7 +108,6 @@ export const createHeadlessHostHandlers = (
             ),
             ...(hasUsableChatGptProfile(logins) ? ["chatgpt"] : []),
           ],
-          chatGptPlanType: await activeChatGptPlanType(logins).catch(() => undefined),
         };
       }
       if (request.operation === "claude-config") {

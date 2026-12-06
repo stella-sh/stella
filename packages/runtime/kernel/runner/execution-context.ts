@@ -17,7 +17,6 @@ import { EMOTES_PATH, emoteAccessOf, readEmoteList, type EmoteAccess, type Emote
 import { forgetGatewaySessionCapabilities } from "../gateway-session.js";
 import type { BillingStatus } from "@stella/contracts/backend/billing";
 import type { AccountStanding } from "@stella/contracts/account-standing";
-import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
 
 const MAX_CATALOG_BYTES = 128 * 1024;
 const FALLBACK_READ_TIMEOUT_MS = 1_000;
@@ -200,16 +199,6 @@ export const loadEmoteAccess = async (
   return list ? emoteAccessOf(list) : undefined;
 };
 
-/** Always-on Stella is on for this account, held live so turning it off takes the guidance out at the next turn. */
-export const loadAlwaysOn = async (client: BackendClient | null): Promise<boolean> => {
-  if (!client) return false;
-  const held = holdView(client, "alwaysOn.status", {});
-  if (held.failed) return false;
-  if (held.value) return alwaysOnIsActive(held.value);
-  const status = await client.read("alwaysOn.status", {}, { timeoutMs: FALLBACK_READ_TIMEOUT_MS }).catch(() => null);
-  return alwaysOnIsActive(status);
-};
-
 export const loadDeviceExecutionContext = async (args: {
   deviceId: string;
   baseUrl: string | null;
@@ -219,22 +208,14 @@ export const loadDeviceExecutionContext = async (args: {
   loadMedia?: () => Promise<MediaAccess | undefined>;
   loadEmail?: () => Promise<EmailAccess | undefined>;
   loadEmotes?: () => Promise<EmoteAccess | undefined>;
-  loadAlwaysOn?: () => Promise<boolean>;
 }): Promise<ExecutionContextSnapshot> => {
-  const [snapshot, media, email, emotes, alwaysOn] = await Promise.all([
+  const [snapshot, media, email, emotes] = await Promise.all([
     loadDevices(args),
     args.loadMedia?.().catch(() => undefined),
     args.loadEmail?.().catch(() => undefined),
     args.loadEmotes?.().catch(() => undefined),
-    args.loadAlwaysOn?.().catch(() => false),
   ]);
-  return {
-    ...snapshot,
-    ...(media ? { media } : {}),
-    ...(email ? { email } : {}),
-    ...(emotes ? { emotes } : {}),
-    ...(alwaysOn ? { alwaysOn: true as const } : {}),
-  };
+  return { ...snapshot, ...(media ? { media } : {}), ...(email ? { email } : {}), ...(emotes ? { emotes } : {}) };
 };
 
 const fetchDevices = async (args: {

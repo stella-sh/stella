@@ -1,6 +1,4 @@
 import type { BackgroundUpkeepAnswer, BackgroundUpkeepChoice } from "../upkeep.js";
-import type { AlwaysOnChoice } from "../always-on.js";
-import type { AlwaysOnStatus } from "../always-on-status.js";
 export const PREFERENCE_LOCALES = [
   "en",
   "es",
@@ -59,7 +57,6 @@ export type Preferences = {
   supportAccessUntil: number | null;
   supportAccessLog: SupportAccessEntry[];
   backgroundUpkeep?: BackgroundUpkeepChoice | null;
-  alwaysOn?: AlwaysOnChoice | null;
 };
 
 export type SupportAccessEntry = {
@@ -77,7 +74,6 @@ export type PreferenceCalls = {
       emotesEnabled?: boolean;
       backgroundUpkeep?: BackgroundUpkeepAnswer;
       backgroundUpkeepIfUndecided?: boolean;
-      alwaysOn?: AlwaysOnChoice;
     };
     result: Preferences;
   };
@@ -96,5 +92,4 @@ export type PreferenceCalls = {
 
 export type PreferenceViews = {
   "preferences.get": { args: Record<string, never>; result: Preferences };
-  "alwaysOn.status": { args: Record<string, never>; result: AlwaysOnStatus };
 };

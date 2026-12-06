@@ -1226,12 +1226,6 @@
       "notNow": "Şimdi değil",
       "title": "Stella otomatik olarak toparlasın mı?",
       "turnOn": "Aç"
-    },
-    "alwaysOnOptIn": {
-      "body": "Stella yarım kalan işleri kendi takip edecek ve günde bir kez haftana göz atacak. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz. Bunu Ayarlar › Gizlilik bölümünden değiştirebilirsin.",
-      "notNow": "Şimdi değil",
-      "title": "Always-on Stella açılsın mı?",
-      "turnOn": "Aç"
     }
   },
   "mobile": {
@@ -2871,16 +2865,6 @@
       "description": "Stella mesajlarında ve tepkilerinde emoji yerine hareketli emote'lar kullanır. Emote'lar 7TV ve BetterTTV'den.",
       "error": "Emote ayarı güncellenemedi.",
       "title": "Emote'lar"
-    },
-    "alwaysOn": {
-      "aComputer": "bir bilgisayar",
-      "description": "Stella yarım kalan işleri kendi takip eder ve günde bir kez haftana göz atar. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz.",
-      "error": "Bu ayar kaydedilemedi.",
-      "gated": "Stella'ya bağlı Claude Max veya Google AI Ultra gerekir.",
-      "planInCloud": "Bulutta {plan}",
-      "planOnComputer": "{computer} üzerinde {plan}",
-      "title": "Always-on Stella",
-      "uses": "{plans} kullanır."
     }
   },
   "shell": {

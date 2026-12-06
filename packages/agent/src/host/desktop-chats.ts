@@ -183,7 +183,6 @@ import { agentMoveModel } from "../stella/agent-move-model.ts";
 import { moveEnds, movedAgentBrief, switchedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
 import { fetchWithDeadline, REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
 import { UPKEEP_MODELS, UPKEEP_REASONING } from "@stella/contracts/upkeep";
-import { ALWAYS_ON_PLAN_ORDER, TOP_TIER_PLAN_NAMES, type TopTierPlan } from "@stella/contracts/always-on";
 import { boundedReplay } from "../stella/doc-checkpoint.ts";
 import { applyViewRestore } from "@stella/runtime/kernel/tools/view-restore";
 import { endTaskProcesses } from "@stella/runtime/kernel/shared/task-processes";
@@ -307,9 +306,6 @@ export type DesktopChatsOptions = {
   executionContext?(): Promise<ExecutionContextSnapshot | undefined>;
   accountStanding?(): Promise<AccountStanding | undefined>;
   stellaModel?(): string | undefined;
-  topTierPlans?(): Promise<TopTierPlan[]>;
-  /** The account's Always-on Stella is on and it has a top-tier plan connected. */
-  alwaysOn?(): Promise<boolean>;
   credentials?: StellaCredentialAccess;
   chatGptSignIn?: () => "signed_in" | "ended" | "none";
   resolveDirectModel?: DirectModelResolver;
@@ -1343,11 +1339,6 @@ export function desktopChats(options: DesktopChatsOptions) {
     return route.credentialless === true || Boolean((await route.getApiKey())?.trim());
   };
 
-  const chatGptCredentialKind = async (): Promise<"plan" | "api-key" | undefined> => {
-    if ((await options.credentials?.apiKey(CHATGPT_PROVIDER_ID))?.trim()) return "api-key";
-    return (await options.credentials?.oauthToken(CHATGPT_PROVIDER_ID).catch(() => null))?.trim() ? "plan" : undefined;
-  };
-
   let chatGptListed: { token: string; models: Promise<readonly { id: string }[]> } | undefined;
   const chatGptModelFor = async (modelId: string): Promise<string> => {
     if (standInActive()) return modelId;
@@ -1496,7 +1487,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     const picked = parseModelPick(options.stellaModel?.());
     const ownPlan =
       picked?.kind === "engine" ||
-      (picked?.kind === "direct" && picked.provider === CHATGPT_PROVIDER_ID && (await chatGptCredentialKind()) !== "api-key");
+      (picked?.kind === "direct" && picked.provider === CHATGPT_PROVIDER_ID && !(await hasOwnKey(picked.provider, picked.modelId)));
     if (!picked || !ownPlan) return { refused: "Stella isn't on the user's own Claude, ChatGPT or Gemini plan on this computer." };
     const pick =
       picked.kind === "engine"
@@ -1507,43 +1498,6 @@ export function desktopChats(options: DesktopChatsOptions) {
     const problem = await pickProblem(pick);
     if (problem) return { refused: problem };
     return { model: await modelOfPick(pick, "general"), thinkingLevel: UPKEEP_REASONING };
-  };
-
-  const TOP_TIER_PICKS: Readonly<Record<TopTierPlan, ModelPick>> = {
-    "claude-max": { kind: "engine", engine: CLAUDE_CODE_PROVIDER_ID, modelId: UPKEEP_MODELS["claude-code"] ?? "opus" },
-    "chatgpt-pro": { kind: "direct", provider: CHATGPT_PROVIDER_ID, modelId: UPKEEP_MODELS.chatgpt ?? DEFAULT_CODEX_MODEL },
-    "google-ai-ultra": { kind: "engine", engine: ANTIGRAVITY_CLI_PROVIDER_ID, modelId: UPKEEP_MODELS.antigravity ?? "default" },
-  };
-
-  const topTierModel = async (): Promise<{ model: ModelRef; thinkingLevel: ModelThinkingLevel } | { refused: string }> => {
-    const plans = (await options.topTierPlans?.().catch(() => [])) ?? [];
-    const picked = parseModelPick(options.stellaModel?.());
-    const pickedPlan = ALWAYS_ON_PLAN_ORDER.find((plan) => {
-      const pick = TOP_TIER_PICKS[plan];
-      return pick.kind === "engine"
-        ? picked?.kind === "engine" && picked.engine === pick.engine
-        : picked?.kind === "direct" && pick.kind === "direct" && picked.provider === pick.provider;
-    });
-    const ordered = [...plans].sort((a, b) => Number(b === pickedPlan) - Number(a === pickedPlan));
-    const problems: string[] = [];
-    for (const plan of ordered) {
-      const pick = TOP_TIER_PICKS[plan];
-      if (pick.kind === "direct" && (await chatGptCredentialKind()) === "api-key") {
-        problems.push(`${TOP_TIER_PLAN_NAMES[plan]}: this computer runs ChatGPT on an API key`);
-        continue;
-      }
-      const problem = await pickProblem(pick);
-      if (problem) {
-        problems.push(`${TOP_TIER_PLAN_NAMES[plan]}: ${problem}`);
-        continue;
-      }
-      return { model: await modelOfPick(pick, "general"), thinkingLevel: UPKEEP_REASONING };
-    }
-    return {
-      refused: problems.length
-        ? `No top-tier plan can run here (${problems.join("; ")}).`
-        : "This computer has no Claude Max, ChatGPT Pro or Google AI Ultra plan signed in to Stella.",
-    };
   };
 
   const agentModel = async (
@@ -3776,11 +3730,10 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; scheduled?: true },
   ): Promise<{ threadId: string }> => {
-    const { ownPlan, topTier, ...start } = agent;
-    if (topTier && !(await options.alwaysOn?.().catch(() => false))) throw new OwnPlanRefused("Always-on Stella is off.");
-    const plan = topTier ? await topTierModel() : ownPlan ? await ownPlanModel() : undefined;
+    const { ownPlan, ...start } = agent;
+    const plan = ownPlan ? await ownPlanModel() : undefined;
     if (plan && "refused" in plan) throw new OwnPlanRefused(plan.refused);
     const chat = await ready(conversationId);
     const { threadId } = await chat.startAgent(

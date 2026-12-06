@@ -7,7 +7,6 @@ import {
 import { createViewIndex } from "@stella/owner-store/domains/view-index";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { withScopedDb, withWriteScope } from "../store.js";
-import { noteAppLeft, noteAppMade } from "./always-on.js";
 import { refreshViewShare } from "./shares.js";
 
 export {
@@ -29,12 +28,11 @@ const scopedContext = (ctx: OwnerContext, keys: readonly string[]): OwnerContext
   db: withScopedDb(ctx.db, [{ table: "view_index", keys }]),
 });
 
-export const recordViewVersion: typeof viewIndex.recordViewVersion = async (ctx, args) => {
-  const id = viewIndexId(args.conversationId, args.slug);
-  const recorded = await viewIndex.recordViewVersion(scopedContext(ctx, ["list", `view:${id}`]), args);
-  noteAppMade(ctx, id);
-  return recorded;
-};
+export const recordViewVersion: typeof viewIndex.recordViewVersion = (ctx, args) =>
+  viewIndex.recordViewVersion(
+    scopedContext(ctx, ["list", `view:${viewIndexId(args.conversationId, args.slug)}`]),
+    args,
+  );
 
 export const setViewData: typeof viewIndex.setViewData = (ctx, args) =>
   viewIndex.setViewData(
@@ -67,32 +65,22 @@ export const viewIndexDomain = {
     ...baseDomain.calls,
     "viewIndex.record": {
       ...baseRecord,
-      handler: async (ctx: OwnerContext, args: ViewIndexRecordArgs) => {
-        const id = viewIndexId(args.conversationId, args.slug);
-        const recorded = await baseRecord.handler(scopedContext(ctx, ["list", `view:${id}`]), args);
-        noteAppMade(ctx, id);
-        return recorded;
-      },
+      handler: (ctx: OwnerContext, args: ViewIndexRecordArgs) =>
+        baseRecord.handler(scopedContext(ctx, ["list", `view:${viewIndexId(args.conversationId, args.slug)}`]), args),
     },
     "viewIndex.remove": {
       ...baseRemove,
-      handler: (ctx: OwnerContext, args: { id: string }) => {
-        noteAppLeft(ctx, args.id);
-        return withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${args.id}`] }], () =>
+      handler: (ctx: OwnerContext, args: { id: string }) =>
+        withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${args.id}`] }], () =>
           baseRemove.handler(ctx, args),
-        );
-      },
+        ),
     },
     "viewIndex.setKind": {
       ...baseSetKind,
-      handler: (ctx: OwnerContext, args: { id: string; kind: ViewKind }) => {
-        if (args.kind === "view") noteAppLeft(ctx, args.id);
-        const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${args.id}`] }], () =>
+      handler: (ctx: OwnerContext, args: { id: string; kind: ViewKind }) =>
+        withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${args.id}`] }], () =>
           baseSetKind.handler(ctx, args),
-        );
-        if (args.kind === "app") noteAppMade(ctx, args.id, true);
-        return changed;
-      },
+        ),
     },
     "viewIndex.setData": {
       ...baseSetData,
@@ -102,11 +90,9 @@ export const viewIndexDomain = {
   },
   internal: {
     ...baseDomain.internal,
-    "viewIndex.record": async (ctx, args) => {
+    "viewIndex.record": (ctx, args) => {
       const id = idFromRecordArgs(args);
-      const recorded = await baseInternalRecord(id ? scopedContext(ctx, ["list", `view:${id}`]) : ctx, args);
-      if (id) noteAppMade(ctx, id);
-      return recorded;
+      return baseInternalRecord(id ? scopedContext(ctx, ["list", `view:${id}`]) : ctx, args);
     },
     "viewIndex.setData": (ctx, args) => {
       const id = idFromRecordArgs(args);
@@ -114,14 +100,11 @@ export const viewIndexDomain = {
     },
     "viewIndex.setKind": (ctx, args) => {
       const id = typeof (args as { id?: unknown } | null)?.id === "string" ? (args as { id: string }).id : null;
-      if (!id) return baseInternalSetKind(ctx, args);
-      const kind = (args as { kind?: unknown }).kind;
-      if (kind === "view") noteAppLeft(ctx, id);
-      const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${id}`] }], () =>
-        baseInternalSetKind(ctx, args),
-      );
-      if (kind === "app") noteAppMade(ctx, id, true);
-      return changed;
+      return id
+        ? withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${id}`] }], () =>
+            baseInternalSetKind(ctx, args),
+          )
+        : baseInternalSetKind(ctx, args);
     },
   },
   views: {
