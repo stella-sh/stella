@@ -726,6 +726,17 @@ fn dx12_pipeline_store() {
 }
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("--version" | "-V") => {
+            println!("stella-engine {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        Some("--help" | "-h") => {
+            println!("stella-engine {}: Stella's desktop engine, started by Stella's launcher.\n\n  --version  print the version\n  --help     print this", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        _ => {}
+    }
     if std::env::args().nth(1).as_deref() == Some("--transpile-server") {
         stella_transpile::serve_stdio();
         return;
