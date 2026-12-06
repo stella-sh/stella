@@ -430,6 +430,8 @@ public:
             recording_ = true;
             paused_ = false;
             stopFlag_ = false;
+            systemLost_.clear();
+            micLost_.clear();
             sessionId_ = id;
             sessionDir_ = dir;
             startedAtMs_ = nowMs();
@@ -530,6 +532,10 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         std::string out = "{";
         out += "\"running\":true,";
+        out += "\"lost\":[";
+        if (!systemLost_.empty()) out += "\"system\"";
+        if (!micLost_.empty()) out += std::string(systemLost_.empty() ? "" : ",") + "\"mic\"";
+        out += "],";
         out += "\"recording\":" + std::string(recording_ ? "true" : "false") + ",";
         out += "\"paused\":" + std::string(paused_ ? "true" : "false") + ",";
         out += "\"sessionId\":\"" + sessionId_ + "\",";
@@ -584,6 +590,38 @@ private:
         if (!recording_ || paused_) return;
         StreamSegmenter* seg = system ? systemSeg_.get() : micSeg_.get();
         if (seg) seg->ingest(samples, count, sr, ch, now);
+    }
+
+    static std::string captureErrorName(HRESULT hr)
+    {
+        switch (hr) {
+            case AUDCLNT_E_DEVICE_INVALIDATED: return "device-invalidated";
+            case AUDCLNT_E_SERVICE_NOT_RUNNING: return "audio-service-stopped";
+            case AUDCLNT_E_RESOURCES_INVALIDATED: return "resources-invalidated";
+            default: return "capture-failed";
+        }
+    }
+
+    void sourceLost(bool system, HRESULT hr)
+    {
+        int64_t now = nowMs();
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!recording_) return;
+        StreamSegmenter* seg = system ? systemSeg_.get() : micSeg_.get();
+        std::string& lost = system ? systemLost_ : micLost_;
+        lost = captureErrorName(hr);
+        if (!seg) return;
+        seg->finalizeCurrent(now);
+        char code[16];
+        snprintf(code, sizeof(code), "0x%08lx", (unsigned long)hr);
+        std::string entry = "{";
+        entry += "\"stream\":\"" + seg->streamName + "\",";
+        entry += "\"event\":\"lost\",";
+        entry += "\"error\":\"" + lost + "\",";
+        entry += "\"hresult\":\"" + std::string(code) + "\",";
+        entry += "\"atMs\":" + std::to_string((long long)now);
+        entry += "}\n";
+        appendFileW(seg->segmentsLogPath, entry);
     }
 
     void captureLoop(bool loopback, std::promise<bool> initPromise)
@@ -645,15 +683,16 @@ private:
         announce(true);
 
         std::vector<int16_t> scratch;
-        while (!stopFlag_) {
+        HRESULT failure = S_OK;
+        while (!stopFlag_ && SUCCEEDED(failure)) {
             UINT32 packetLength = 0;
-            if (FAILED(captureClient->GetNextPacketSize(&packetLength))) break;
-            while (packetLength != 0 && !stopFlag_) {
+            failure = captureClient->GetNextPacketSize(&packetLength);
+            while (SUCCEEDED(failure) && packetLength != 0 && !stopFlag_) {
                 BYTE* pData = nullptr;
                 UINT32 numFrames = 0;
                 DWORD flags = 0;
-                hr = captureClient->GetBuffer(&pData, &numFrames, &flags, NULL, NULL);
-                if (FAILED(hr)) break;
+                failure = captureClient->GetBuffer(&pData, &numFrames, &flags, NULL, NULL);
+                if (FAILED(failure)) break;
                 if (numFrames > 0) {
                     if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
                         scratch.assign((size_t)numFrames * fmt.channels, 0);
@@ -662,13 +701,14 @@ private:
                     }
                     ingest(loopback, scratch.data(), scratch.size(), fmt.sampleRate, fmt.channels);
                 }
-                captureClient->ReleaseBuffer(numFrames);
-                if (FAILED(captureClient->GetNextPacketSize(&packetLength))) { packetLength = 0; }
+                failure = captureClient->ReleaseBuffer(numFrames);
+                if (SUCCEEDED(failure)) failure = captureClient->GetNextPacketSize(&packetLength);
             }
-            Sleep(10);
+            if (SUCCEEDED(failure)) Sleep(10);
         }
 
         cleanup();
+        if (FAILED(failure) && !stopFlag_) sourceLost(loopback, failure);
     }
 
     void writeSessionJson(bool ended)
@@ -683,18 +723,19 @@ private:
             dir = utf8(sessionDir_);
             started = startedAtMs_;
             segSeconds = segmentSeconds_;
-            auto meta = [](StreamSegmenter* s) -> std::string {
+            auto meta = [](StreamSegmenter* s, const std::string& lost) -> std::string {
                 if (!s) return "{\"available\":false}";
                 std::string m = "{";
                 m += "\"available\":" + std::string(s->sampleRate > 0 ? "true" : "false") + ",";
+                if (!lost.empty()) m += "\"lost\":\"" + lost + "\",";
                 m += "\"sampleRate\":" + std::to_string((unsigned)s->sampleRate) + ",";
                 m += "\"channels\":" + std::to_string((unsigned)s->channels) + ",";
                 m += "\"segments\":" + std::to_string(s->segmentCount);
                 m += "}";
                 return m;
             };
-            sysMeta = meta(systemSeg_.get());
-            micMeta = meta(micSeg_.get());
+            sysMeta = meta(systemSeg_.get(), systemLost_);
+            micMeta = meta(micSeg_.get(), micLost_);
         }
         if (dir.empty()) return;
 
@@ -729,6 +770,8 @@ private:
     int segmentSeconds_ = 30;
     std::unique_ptr<StreamSegmenter> systemSeg_;
     std::unique_ptr<StreamSegmenter> micSeg_;
+    std::string systemLost_;
+    std::string micLost_;
     std::thread systemThread_;
     std::thread micThread_;
 };
@@ -769,8 +812,9 @@ static std::vector<std::string> splitTokens(const std::string& s)
 
 static MeetingPaths* g_paths = nullptr;
 static Recorder* g_recorder = nullptr;
+static std::mutex g_daemonMutex;
 
-static void daemonCleanup()
+static void daemonCleanupLocked()
 {
     if (g_recorder && g_recorder->isRecording()) g_recorder->stop();
     if (g_paths) {
@@ -781,12 +825,27 @@ static void daemonCleanup()
 
 static BOOL WINAPI consoleCtrlHandler(DWORD)
 {
-    daemonCleanup();
+    std::lock_guard<std::mutex> lock(g_daemonMutex);
+    daemonCleanupLocked();
     return FALSE; // allow default termination
 }
 
-// Stella starts the daemon with STELLA_PARENT_PID; when that process ends (a crash, a
-// forced quit) the recording is closed out and the daemon exits instead of recording on.
+static void endWithParent()
+{
+    std::lock_guard<std::mutex> lock(g_daemonMutex);
+    daemonCleanupLocked();
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+
+static uint64_t createdAt(HANDLE process)
+{
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(process, &created, &exited, &kernel, &user)) return 0;
+    return ((uint64_t)created.dwHighDateTime << 32) | created.dwLowDateTime;
+}
+
+// Windows has no parent-death signal and reuses process IDs, so the parent is held by a
+// handle, and a process created after this one under the same ID is not the parent.
 static void watchParentExit()
 {
     wchar_t raw[32] = {0};
@@ -794,20 +853,21 @@ static void watchParentExit()
     if (len == 0 || len >= 32) return;
     unsigned long pid = wcstoul(raw, nullptr, 10);
     if (pid == 0 || pid == GetCurrentProcessId()) return;
-    HANDLE parent = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+    HANDLE parent = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
     if (!parent) {
-        // Already gone (or never ours to watch): only an ended process is a reason to quit.
-        if (GetLastError() == ERROR_INVALID_PARAMETER) {
-            daemonCleanup();
-            ExitProcess(0);
-        }
+        if (GetLastError() == ERROR_INVALID_PARAMETER) endWithParent();
         return;
+    }
+    uint64_t parentCreated = createdAt(parent);
+    uint64_t selfCreated = createdAt(GetCurrentProcess());
+    if (parentCreated != 0 && selfCreated != 0 && parentCreated > selfCreated) {
+        CloseHandle(parent);
+        endWithParent();
     }
     std::thread([parent]() {
         WaitForSingleObject(parent, INFINITE);
         CloseHandle(parent);
-        daemonCleanup();
-        ExitProcess(0);
+        endWithParent();
     }).detach();
 }
 
@@ -859,6 +919,7 @@ static int runDaemon(const MeetingPaths& paths, int defaultSegmentSeconds)
 
         std::vector<std::string> parts = splitTokens(line);
         std::string command = parts.empty() ? "" : parts[0];
+        std::lock_guard<std::mutex> lock(g_daemonMutex);
 
         if (command == "ping") {
             writePipe(pipe, "pong");
@@ -888,7 +949,7 @@ static int runDaemon(const MeetingPaths& paths, int defaultSegmentSeconds)
             writePipe(pipe, "{\"ok\":true}");
             DisconnectNamedPipe(pipe);
             CloseHandle(pipe);
-            daemonCleanup();
+            daemonCleanupLocked();
             return 0;
         } else {
             writePipe(pipe, "{\"ok\":false,\"error\":\"unknown-command\"}");
