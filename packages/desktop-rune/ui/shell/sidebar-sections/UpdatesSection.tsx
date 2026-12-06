@@ -184,7 +184,7 @@ export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) 
             </row>
           ) : (
             <col id="updates-waiting" role="list" gap={2}>
-              {state.waiting.map((offer) => (
+              {state.waiting.filter((offer) => offer.kind !== "draft" || !offer.includedIn).map((offer) => (
                 <WaitingItem key={offer.key} offer={offer} pending={pending === offer.key} blocked={blocked} bordered quiet={false} onAdd={() => void run(offer.key, () => addOffer(offer))} onSkip={offer.kind === "draft" ? () => void run(`skip:${offer.key}`, () => api.skip(offer.key)) : undefined} />
               ))}
             </col>

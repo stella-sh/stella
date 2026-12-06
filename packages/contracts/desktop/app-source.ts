@@ -35,6 +35,12 @@ export type AppSourceWaiting =
       interfaceOnly: boolean;
       problem?: string;
       userApplies?: boolean;
+      /** Automatic updates will put it in by itself: nothing for the user to do unless that gives up. */
+      byItself?: true;
+      /** Another ready draft already holds it (built on top of it): that one's Update brings this one too. */
+      includedIn?: string;
+      /** The task that made it is still running, so it may change yet. */
+      taskRunning?: true;
     };
 
 export type AppSourceDraftOffer = Extract<AppSourceWaiting, { kind: "draft" }>;

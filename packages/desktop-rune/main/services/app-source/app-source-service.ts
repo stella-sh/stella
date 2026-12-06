@@ -923,10 +923,18 @@ export class AppSourceService {
     return this.state;
   }
 
-  applyDraft(name: string) {
-    return this.exclusive((cwd) =>
+  async applyDraft(name: string): Promise<AppSourceActionResult> {
+    const result = await this.exclusive((cwd) =>
       this.takeDraft(cwd, name, isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined),
     );
+    // Update was pressed while something passing held it (a reply, a swap finishing, the draft just changed): keep
+    // the wish and put it in as soon as it can go, rather than refusing a press the user can only repeat.
+    if (result.ok || result.reason !== "in-progress" || !this.options.installed) return result;
+    const kept = await this.want({ kind: "draft", name, at: Date.now() }).catch(() => "unsaved" as const);
+    if (kept !== "saved") return result;
+    this.options.log("app-source.draft-wanted", { draft: name, why: result.error.slice(0, 200) });
+    void this.refresh();
+    return { ok: true, background: true };
   }
 
   private async isAncestorCached(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
@@ -1883,6 +1891,19 @@ export class AppSourceService {
     }
   }
 
+  // Another ready draft that already holds this one (a draft built on top of it): putting that one in brings this
+  // one too, so this one isn't offered on its own. Equal tips: the first name keeps the offer.
+  private async includingDraft(cwd: string, draft: FoundDraft, drafts: FoundDraft[]) {
+    if (draft.stale) return undefined;
+    for (const other of drafts) {
+      if (other.name === draft.name || other.stale || other.problem || other.userApplies) continue;
+      if (other.sha === draft.sha ? other.name < draft.name : await this.isAncestorCached(cwd, draft.sha, other.sha)) {
+        return other.name;
+      }
+    }
+    return undefined;
+  }
+
   private async pruneKeptDrafts(cwd: string, now: number) {
     const refs = (await gitRaw(cwd, ["for-each-ref", "--format=%(refname)", KEPT_DRAFTS_PREFIX])).stdout
       .split("\n")
@@ -2033,9 +2054,13 @@ export class AppSourceService {
       } finally {
         this.timeline = null;
         if (!this.disposed) {
-          this.setBusy(false);
+          // Not busy any more only together with what is on offer now: publishing the old offers first would show
+          // the one that just went in, with its Update, until the refresh lands.
+          this.busy = false;
           this.preparer.resume();
-          void this.refresh();
+          void this.refresh().finally(() => {
+            if (!this.disposed && !this.busy && this.state.busy) this.publish({ ...this.state, busy: false });
+          });
         }
       }
     });
@@ -2882,7 +2907,8 @@ export class AppSourceService {
       !entry.stale &&
       !entry.adding &&
       !entry.problem &&
-      !entry.userApplies;
+      !entry.userApplies &&
+      !entry.includedIn;
     return state.waiting
       .filter((entry): entry is AppSourceDraftOffer => offered(entry) && !this.auto.isDone(`draft:${entry.sha}`))
       .map((offer) => this.draftCandidate(offer, offered));
@@ -2928,8 +2954,11 @@ export class AppSourceService {
         if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
           const { failures, inMs } = this.auto.retry(key);
           this.options.log("app-source.auto-apply-retry", { draft: offer.name, failures, inMs });
+          // From here on it waits for the user too, so it is offered as theirs to put in.
+          if (failures === AUTO_SHOWN_AFTER_FAILURES) void this.refresh();
         } else {
           this.auto.finish(key);
+          if (!result.ok) void this.refresh();
         }
       },
     };
@@ -3361,13 +3390,41 @@ export class AppSourceService {
     timer.unref?.();
   }
 
-  private publish(next: AppSourceState) {
+  private publish(published: AppSourceState) {
+    const next = this.options.installed ? this.withOwners(published) : published;
     this.state = next;
     if (this.relaunching) return;
     const json = JSON.stringify(next);
     if (json === this.publishedState) return;
     this.publishedState = json;
     this.options.broadcast(next);
+  }
+
+  // Whether Automatic updates will put a draft in by itself is decided here, as the state goes out, so it can never
+  // disagree with the autoUpdate it is published with.
+  private autoOwns(draft: AppSourceDraftOffer) {
+    return (
+      this.autoUpdateOn() &&
+      !draft.stale &&
+      !draft.problem &&
+      !draft.userApplies &&
+      !this.auto.isDone(`draft:${draft.sha}`) &&
+      this.auto.failures(`draft:${draft.sha}`) < AUTO_SHOWN_AFTER_FAILURES
+    );
+  }
+
+  private withOwners(state: AppSourceState): AppSourceState {
+    const autoUpdate = this.autoUpdateOn();
+    let changed = state.autoUpdate !== autoUpdate;
+    const waiting = state.waiting.map((offer) => {
+      if (offer.kind !== "draft") return offer;
+      const owned = this.autoOwns(offer);
+      if (owned === (offer.byItself === true)) return offer;
+      changed = true;
+      const { byItself: _byItself, ...rest } = offer;
+      return owned ? { ...rest, byItself: true as const } : rest;
+    });
+    return changed ? { ...state, autoUpdate, waiting } : state;
   }
 
   refresh(): Promise<void> {
@@ -3642,6 +3699,10 @@ export class AppSourceService {
     for (const draft of shown) {
       if (isStellaDraft(draft.name)) continue;
       const { subject, ...rest } = draft;
+      const includedIn = await this.includingDraft(cwd, draft, shown);
+      const taskRunning =
+        draft.agentId !== undefined &&
+        (await this.agentRunning({ conversationId: "", threadId: draft.agentId })) === true;
       offered.push({
         kind: "draft",
         key: `draft:${draft.sha}`,
@@ -3651,6 +3712,8 @@ export class AppSourceService {
             intent.wanted.some((entry) => entry.kind === "draft" && entry.name === draft.name)),
         summary: subject || draft.name,
         ...rest,
+        ...(includedIn ? { includedIn } : {}),
+        ...(taskRunning ? { taskRunning: true as const } : {}),
       });
     }
     if (

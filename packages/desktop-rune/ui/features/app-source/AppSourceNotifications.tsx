@@ -122,7 +122,7 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
     const version = state.waiting.find(
       (offer): offer is Extract<AppSourceWaiting, { kind: "version" }> => offer.kind === "version",
     );
-    if (version?.conflicts && !version.adding && !version.draft && !version.byItself) {
+    if (version?.conflicts && !state.busy && !merging && !version.adding && !version.draft && !version.byItself) {
       items.push({
         id: `app-source:conflicts:${version.key}`,
         kind: "update",
@@ -143,10 +143,15 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       });
     }
 
+    // Only what waits on the user, one row per change: what Automatic updates will take, what a task is still making,
+    // what is being merged or put in right now (unless the user just pressed its Update here), and a draft another
+    // ready draft already holds are Stella's to finish, and an Update on them would only be refused.
     for (const offer of state.waiting) {
       if (offer.kind === "version") continue;
-      if (merging && !offer.adding) continue;
-      const adding = offer.adding || pending === offer.key;
+      const mine = pending === offer.key;
+      if (offer.includedIn) continue;
+      if (!mine && (state.busy || merging || offer.adding || offer.byItself || offer.taskRunning)) continue;
+      const adding = offer.adding || mine;
       if (offer.agentId && relayed.has(offer.agentId)) continue;
       const shape = offer.restart
         ? t("shell.appSource.restarts")
@@ -159,7 +164,6 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
         detail:
           offer.problem ??
           (offer.stale ? t("shell.appSource.outdated") : `${t("shell.appSource.title")} · ${shape}`),
-        toast: !state.autoUpdate || offer.stale || Boolean(offer.problem) || Boolean(offer.userApplies),
         busy: adding,
         busyLabel: t("shell.appSource.updating"),
         actions: [
