@@ -1345,8 +1345,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         "code": "exiftool -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-TestName<DateTimeOriginal\" ."
       },
       {
-        "text": "Apply the names. Each run saves its list of old and new names in a new `renamed-` file with the date and time, so an earlier list is never overwritten. Photos from the same second get a suffix like `-1`; photos without a capture timestamp keep their names.",
-        "code": "exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(date +%Y%m%d-%H%M%S).txt\""
+        "text": "Apply the names. Each run saves its list of old and new names in a new `renamed-` file with a unique ID in its name, so an earlier list is never overwritten. Photos from the same second get a suffix like `-1`; photos without a capture timestamp keep their names.",
+        "code": "exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(uuidgen).txt\""
       }
     ],
     "windows": [
@@ -1362,8 +1362,8 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         "code": "exiftool -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-TestName<DateTimeOriginal\" ."
       },
       {
-        "text": "Apply the names. Each run saves its list of old and new names in a new `renamed-` file with the date and time, so an earlier list is never overwritten. Photos from the same second get a suffix like `-1`; photos without a capture timestamp keep their names.",
-        "code": "exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(Get-Date -Format yyyyMMdd-HHmmss).txt\""
+        "text": "Apply the names. Each run saves its list of old and new names in a new `renamed-` file with a unique ID in its name, so an earlier list is never overwritten. Photos from the same second get a suffix like `-1`; photos without a capture timestamp keep their names.",
+        "code": "exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$([guid]::NewGuid()).txt\""
       }
     ],
     "common": [],
@@ -1374,7 +1374,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         {
           "name": "rename-photos-by-date-taken.txt",
           "href": "/how-files/rename-photos-by-date-taken/rename-photos-by-date-taken.txt",
-          "bytes": 2240,
+          "bytes": 2526,
           "kind": "Text"
         }
       ],
@@ -1382,7 +1382,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
         {
           "kind": "text",
           "name": "rename-photos-by-date-taken.txt",
-          "text": "Rename JPEGs by capture date — native macOS 26.7.3 (x86_64), zsh 5.9, ExifTool 13.65\n\n# check: sample photos and their capture dates\nDSC_4021.JPG\t2024:09:18 14:32:05\nDSC_4027.jpeg\t2024:09:18 14:45:12\nIMG_0008.jpg\t2024:09:18 14:32:05\nundated.jpg\t-\n\n$ exiftool -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-TestName<DateTimeOriginal\" .\nWarning: No writable tags set from ./undated.jpg\n'./DSC_4021.JPG' --> './2024-09-18_14-32-05.jpg'\n'./DSC_4027.jpeg' --> './2024-09-18_14-45-12.jpeg'\n'./IMG_0008.jpg' --> './2024-09-18_14-32-05-1.jpg'\n    1 directories scanned\n    0 image files updated\n    4 image files unchanged\n\n$ exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(date +%Y%m%d-%H%M%S).txt\"\nWarning: No writable tags set from ./undated.jpg\n\n# check: folder after the first run\n2024-09-18_14-32-05-1.jpg\n2024-09-18_14-32-05.jpg\n2024-09-18_14-45-12.jpeg\nrenamed-20261205-232315.txt\nundated.jpg\n\n# check: renamed-20261205-232315.txt\n======== ./DSC_4021.JPG\n'./DSC_4021.JPG' --> './2024-09-18_14-32-05.jpg'\n======== ./DSC_4027.jpeg\n'./DSC_4027.jpeg' --> './2024-09-18_14-45-12.jpeg'\n======== ./IMG_0008.jpg\n'./IMG_0008.jpg' --> './2024-09-18_14-32-05-1.jpg'\n======== ./undated.jpg\nNothing changed in ./undated.jpg\n    1 directories scanned\n    3 image files updated\n    1 image files unchanged\n\n# Running the same apply command again:\n$ exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(date +%Y%m%d-%H%M%S).txt\"\nWarning: No writable tags set from ./undated.jpg\n\n# check: folder after the second run\n2024-09-18_14-32-05-1.jpg\n2024-09-18_14-32-05.jpg\n2024-09-18_14-45-12.jpeg\nrenamed-20261205-232315.txt\nrenamed-20261205-232316.txt\nundated.jpg\n\n# check: renamed-20261205-232316.txt\n======== ./2024-09-18_14-32-05-1.jpg\n======== ./2024-09-18_14-45-12.jpeg\n======== ./undated.jpg\nNothing changed in ./undated.jpg\n======== ./2024-09-18_14-32-05.jpg\n    1 directories scanned\n    0 image files updated\n    4 image files unchanged\n\n# check: renamed-20261205-232315.txt is unchanged after the second run (SHA-256 95607b8f59ef44e23dc210d08f959f0219a3a066ba18f7ab7cdf3d089dfb3349)\n# check: all four photo hashes are unchanged",
+          "text": "Rename JPEGs by capture date — native macOS 26.7.3 (x86_64), zsh 5.9, ExifTool 13.65\n\n# check: sample photos and their capture dates\nDSC_4021.JPG\t2024:09:18 14:32:05\nDSC_4027.jpeg\t2024:09:18 14:45:12\nIMG_0008.jpg\t2024:09:18 14:32:05\nundated.jpg\t-\n\n$ exiftool -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-TestName<DateTimeOriginal\" .\nWarning: No writable tags set from ./undated.jpg\n'./DSC_4021.JPG' --> './2024-09-18_14-32-05.jpg'\n'./DSC_4027.jpeg' --> './2024-09-18_14-45-12.jpeg'\n'./IMG_0008.jpg' --> './2024-09-18_14-32-05-1.jpg'\n    1 directories scanned\n    0 image files updated\n    4 image files unchanged\n\n$ exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(uuidgen).txt\"\nWarning: No writable tags set from ./undated.jpg\n\n# check: folder after the first run\n2024-09-18_14-32-05-1.jpg\n2024-09-18_14-32-05.jpg\n2024-09-18_14-45-12.jpeg\nrenamed-47FFD431-789B-47EE-B03F-2CB82B487B1A.txt\nundated.jpg\n\n# check: renamed-47FFD431-789B-47EE-B03F-2CB82B487B1A.txt\n======== ./DSC_4021.JPG\n'./DSC_4021.JPG' --> './2024-09-18_14-32-05.jpg'\n======== ./DSC_4027.jpeg\n'./DSC_4027.jpeg' --> './2024-09-18_14-45-12.jpeg'\n======== ./IMG_0008.jpg\n'./IMG_0008.jpg' --> './2024-09-18_14-32-05-1.jpg'\n======== ./undated.jpg\nNothing changed in ./undated.jpg\n    1 directories scanned\n    3 image files updated\n    1 image files unchanged\n\n# Running the same apply command again, straight away (no pause):\n$ exiftool -v0 -ext jpg -ext jpeg -d \"%Y-%m-%d_%H-%M-%S%%-c.%%le\" \"-FileName<DateTimeOriginal\" . > \"renamed-$(uuidgen).txt\"\nWarning: No writable tags set from ./undated.jpg\n\n# check: first run finished at 23:36:29, second at 23:36:29\n# check: folder after the second run\n2024-09-18_14-32-05-1.jpg\n2024-09-18_14-32-05.jpg\n2024-09-18_14-45-12.jpeg\nrenamed-47FFD431-789B-47EE-B03F-2CB82B487B1A.txt\nrenamed-5FCDFCB5-D413-49A8-BA05-33B53F327DB1.txt\nundated.jpg\n\n# check: renamed-5FCDFCB5-D413-49A8-BA05-33B53F327DB1.txt\n======== ./2024-09-18_14-32-05-1.jpg\n======== ./2024-09-18_14-45-12.jpeg\n======== ./undated.jpg\nNothing changed in ./undated.jpg\n======== ./2024-09-18_14-32-05.jpg\n    1 directories scanned\n    0 image files updated\n    4 image files unchanged\n\n# check: renamed-47FFD431-789B-47EE-B03F-2CB82B487B1A.txt is unchanged after the second run (SHA-256 95607b8f59ef44e23dc210d08f959f0219a3a066ba18f7ab7cdf3d089dfb3349)\n# check: all four photo hashes are unchanged\n# check: 1,000 list names made back to back (23:36:29 to 23:36:37) are all different: 1000 unique",
           "log": true
         }
       ]
