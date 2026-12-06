@@ -269,8 +269,13 @@ export interface FetchStart {
 }
 
 export interface FetchNative {
-  /** Events (h, "head", status, statusText, headers[], finalUrl), (h, "body", ArrayBuffer), (h, "end"), (h, "error", code, message). */
+  /**
+   * Events (h, "head", status, statusText, headers[], finalUrl), (h, "body", ArrayBuffer), (h, "whole", ArrayBuffer, gap), (h, "end"), (h, "error", code, message).
+   * After `collect`, the rest of the body arrives as one "whole" buffer; its first `gap` bytes are zeros standing for the "body" bytes already sent (gap is 0 when the length isn't known in advance, and the earlier chunks come first).
+   */
   start(request: FetchStart): Handle;
+  /** The caller will read the whole body (Response.arrayBuffer/bytes/text): read it into one buffer instead of chunk events. */
+  collect(handle: Handle): void;
   sendBody(handle: Handle, data: Bytes | string): Promise<void>;
   endBody(handle: Handle): void;
   /** Flow control for a body read through a ReadableStream: no "body" events while paused. */
