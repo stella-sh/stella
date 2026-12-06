@@ -103,14 +103,6 @@ fn spawn_host(cmd: &mut Command) -> std::io::Result<(Child, Box<dyn std::io::Rea
             libc::close(hi_out);
             libc::close(hi_in);
             libc::setpgid(0, 0);
-            // A forked child keeps this thread's mask: without this the host never sees the
-            // SIGTERM a quit sends it (`end_host`), so main's quit never runs and it is killed.
-            let mut quit: libc::sigset_t = std::mem::zeroed();
-            libc::sigemptyset(&mut quit);
-            for sig in QUIT_SIGNALS {
-                libc::sigaddset(&mut quit, sig);
-            }
-            libc::sigprocmask(libc::SIG_UNBLOCK, &quit, std::ptr::null_mut());
             #[cfg(target_os = "linux")]
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
             Ok(())
@@ -265,15 +257,59 @@ fn exit_now(code: i32) -> ! {
 }
 
 #[cfg(unix)]
-fn block_quit_signals() {
-    // SAFETY: plain sigset calls on a local set, then the calling thread's mask.
+static QUIT_PIPE_READ: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+#[cfg(unix)]
+static QUIT_PIPE_WRITE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+unsafe fn errno_slot() -> *mut libc::c_int {
+    // SAFETY: the calling thread's errno.
+    unsafe { libc::__errno_location() }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
+unsafe fn errno_slot() -> *mut libc::c_int {
+    // SAFETY: the calling thread's errno.
+    unsafe { libc::__error() }
+}
+
+#[cfg(unix)]
+extern "C" fn note_quit_signal(sig: libc::c_int) {
+    // SAFETY: only async-signal-safe calls (write on a non-blocking pipe); errno is restored for the interrupted code.
     unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        for sig in QUIT_SIGNALS {
-            libc::sigaddset(&mut set, sig);
+        let slot = errno_slot();
+        let saved = *slot;
+        let byte = sig as u8;
+        libc::write(QUIT_PIPE_WRITE.load(std::sync::atomic::Ordering::Relaxed), (&raw const byte).cast(), 1);
+        *slot = saved;
+    }
+}
+
+/// Quit signals are caught by a handler that writes them to a pipe the quit-signal threads read, never blocked: a blocked
+/// mask would be inherited by every child the engine starts (exec keeps it), while caught signals reset to default on exec.
+#[cfg(unix)]
+fn catch_quit_signals() {
+    let mut fds = [-1 as libc::c_int; 2];
+    // SAFETY: a fresh pipe whose descriptors are made close-on-exec (the write end non-blocking), then sigaction with a
+    // handler that only writes to it; runs before the engine starts any thread or child.
+    unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            eprintln!("stella-engine: no quit-signal pipe: {}", std::io::Error::last_os_error());
+            return;
         }
-        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
+        for fd in fds {
+            libc::fcntl(fd, libc::F_SETFD, libc::fcntl(fd, libc::F_GETFD) | libc::FD_CLOEXEC);
+        }
+        libc::fcntl(fds[1], libc::F_SETFL, libc::fcntl(fds[1], libc::F_GETFL) | libc::O_NONBLOCK);
+        QUIT_PIPE_READ.store(fds[0], std::sync::atomic::Ordering::Relaxed);
+        QUIT_PIPE_WRITE.store(fds[1], std::sync::atomic::Ordering::Relaxed);
+        for sig in QUIT_SIGNALS {
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = note_quit_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            action.sa_flags = libc::SA_RESTART;
+            libc::sigemptyset(&mut action.sa_mask);
+            libc::sigaction(sig, &action, std::ptr::null_mut());
+        }
     }
 }
 
@@ -340,16 +376,20 @@ fn end_vm_host_on_signals() {
 
 #[cfg(unix)]
 fn wait_quit_signal() -> libc::c_int {
-    // SAFETY: sigwait on a local set of the signals every thread blocks.
-    unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        for sig in QUIT_SIGNALS {
-            libc::sigaddset(&mut set, sig);
+    let fd = QUIT_PIPE_READ.load(std::sync::atomic::Ordering::Relaxed);
+    loop {
+        let mut byte = 0u8;
+        // SAFETY: reads one byte into a local from the quit pipe's read end.
+        let n = unsafe { libc::read(fd, (&raw mut byte).cast(), 1) };
+        if n == 1 {
+            return byte.into();
         }
-        let mut sig: libc::c_int = 0;
-        libc::sigwait(&set, &mut sig);
-        sig
+        if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        }
+        loop {
+            std::thread::park();
+        }
     }
 }
 
@@ -688,7 +728,7 @@ fn main() {
         export_host_env();
     }
     #[cfg(unix)]
-    block_quit_signals();
+    catch_quit_signals();
     // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
     // them with FXC on the window thread; Rune's own come with Rune.
     #[cfg(windows)]
