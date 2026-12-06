@@ -24,6 +24,7 @@ pub type UnitSource = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 
 #[derive(Default)]
 struct Used {
+    #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     seen: std::collections::HashSet<String>,
     pending: Vec<(String, String)>,
     running: bool,
@@ -64,6 +65,7 @@ impl BytecodeCache {
     }
 
     /// Records that this session ran keyed unit `key`, in first-use order.
+    #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     pub(crate) fn note_use(&self, key: Option<&str>, url: &str) {
         let Some(key) = key.filter(|_| !self.optimize && self.source.is_some()) else { return };
         let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());

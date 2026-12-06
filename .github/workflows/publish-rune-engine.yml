@@ -207,9 +207,9 @@ jobs:
           PLIST
             plutil -lint "$app/Contents/Info.plist"
             if [[ "$identity" == "-" ]]; then
-              codesign --force --deep --sign - "$app"
+              codesign --force --deep --entitlements packages/desktop/build/engine.entitlements.plist --sign - "$app"
             else
-              codesign --force --deep --timestamp --keychain "$keychain_path" --sign "$identity" "$app"
+              codesign --force --deep --timestamp --entitlements packages/desktop/build/engine.entitlements.plist --keychain "$keychain_path" --sign "$identity" "$app"
               codesign --verify --deep --strict --verbose=2 -R="$requirement" "$app"
             fi
             ditto -c -k --keepParent "$app" "out/stella-engine-$platform.zip"
