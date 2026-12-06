@@ -560,8 +560,13 @@ impl fmt::Write for Parts {
 
 /// Splits a pattern affix into its literal whitespace and the symbol (currency, percent sign).
 fn affix(sink: &mut Parts, s: &str, kind: &'static str) {
-    let lead = s.len() - s.trim_start().len();
-    let trail = s.len() - s.trim_end().len();
+    let filler = |c: char| c.is_whitespace() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}');
+    let lead = s.len() - s.trim_start_matches(filler).len();
+    let trail = s.len() - s.trim_end_matches(filler).len();
+    if lead == s.len() {
+        sink.push("literal", s);
+        return;
+    }
     let core = &s[lead..s.len() - trail];
     sink.push("literal", &s[..lead]);
     sink.push(if core == "%" { "percentSign" } else { kind }, core);
@@ -616,8 +621,140 @@ impl PartsWrite for Parts {
     }
 }
 
+#[path = "intl_dates.rs"]
+mod dates;
+
+enum DateEngine {
+    Fields(Box<DateTimeFormatter<CompositeFieldSet>>),
+    Pattern {
+        names: PatternNames,
+        pattern: icu_datetime::pattern::DateTimePattern,
+    },
+}
+
+enum PatternNames {
+    Gregorian(Box<icu_datetime::pattern::FixedCalendarDateTimeNames<icu_calendar::Gregorian>>),
+    Buddhist(Box<icu_datetime::pattern::FixedCalendarDateTimeNames<icu_calendar::cal::Buddhist>>),
+}
+
+/// ICU's pattern for these options, from the table generated off ICU (`gen/intl-dates.ts`), when the locale and option
+/// set are in it.
+fn table_pattern(locale: &Locale, o: &Map<String, Value>) -> Option<(&'static str, &'static str)> {
+    if ["era", "dayPeriod", "fractionalSecondDigits", "timeZoneName"]
+        .iter()
+        .any(|k| o.contains_key(*k))
+        || !locale.extensions.is_empty()
+    {
+        return None;
+    }
+    let hc = match (
+        opt(o, "hourCycle"),
+        o.get("hour12").and_then(Value::as_bool),
+    ) {
+        (_, Some(true)) | (Some("h12"), None) => Some("h12"),
+        (_, Some(false)) | (Some("h23"), None) => Some("h23"),
+        (None, None) => None,
+        _ => return None,
+    };
+    let mut key = String::new();
+    for k in [
+        "dateStyle",
+        "timeStyle",
+        "weekday",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "minute",
+        "second",
+    ] {
+        if let Some(v) = opt(o, k) {
+            if !key.is_empty() {
+                key.push(',');
+            }
+            key.push_str(k);
+            key.push('=');
+            key.push_str(v);
+        }
+    }
+    if let Some(hc) = hc.filter(|_| o.contains_key("hour") || o.contains_key("timeStyle")) {
+        key.push_str(",hc=");
+        key.push_str(hc);
+    }
+    let set = dates::OPTION_SETS.iter().position(|s| *s == key)?;
+    let row = table_locales(locale)
+        .iter()
+        .find_map(|c| dates::LOCALE_PATTERNS.iter().find(|(l, _)| l == c))?;
+    match row.1.get(set) {
+        Some(&i) if i != u16::MAX => dates::PATTERNS.get(i as usize).map(|p| (row.0, *p)),
+        _ => None,
+    }
+}
+
+/// Keys to look a locale up in the tables generated off ICU, most specific first.
+fn table_locales(locale: &Locale) -> Vec<String> {
+    let id = &locale.id;
+    let lang = id.language.as_str();
+    let mut candidates = vec![id.to_string()];
+    if let Some(r) = id.region {
+        candidates.push(format!("{lang}-{}", r.as_str()));
+    }
+    if let Some(s) = id.script {
+        candidates.push(format!("{lang}-{}", s.as_str()));
+    }
+    candidates.push(
+        match lang {
+            "zh" if id.script.is_some_and(|s| s.as_str() == "Hant")
+                || id
+                    .region
+                    .is_some_and(|r| matches!(r.as_str(), "TW" | "HK" | "MO")) =>
+            {
+                "zh-Hant"
+            }
+            "zh" => "zh-Hans",
+            "no" | "nn" => "nb",
+            other => other,
+        }
+        .to_string(),
+    );
+    candidates
+}
+
+#[path = "intl_currency.rs"]
+mod currency_symbols;
+
+fn currency_symbol(locale: &Locale, code: &str, narrow: bool) -> Option<&'static str> {
+    table_locales(locale).iter().find_map(|l| {
+        currency_symbols::CURRENCY_SYMBOLS
+            .iter()
+            .find(|(tl, c, n, _)| tl == l && *c == code && *n == narrow)
+            .map(|e| e.3)
+    })
+}
+
+fn pattern_engine(
+    prefs: DateTimeFormatterPreferences,
+    (table_locale, source): (&str, &str),
+) -> Option<DateEngine> {
+    use icu_datetime::pattern::FixedCalendarDateTimeNames;
+    let pattern: icu_datetime::pattern::DateTimePattern = source.parse().ok()?;
+    let names = if dates::BUDDHIST_LOCALES.contains(&table_locale) {
+        let mut n = Box::new(
+            FixedCalendarDateTimeNames::<icu_calendar::cal::Buddhist>::try_new(prefs).ok()?,
+        );
+        n.include_for_pattern(&pattern).ok()?;
+        PatternNames::Buddhist(n)
+    } else {
+        let mut n =
+            Box::new(FixedCalendarDateTimeNames::<icu_calendar::Gregorian>::try_new(prefs).ok()?);
+        n.include_for_pattern(&pattern).ok()?;
+        PatternNames::Gregorian(n)
+    };
+    Some(DateEngine::Pattern { names, pattern })
+}
+
 pub struct DateFmt {
-    formatter: DateTimeFormatter<CompositeFieldSet>,
+    engine: DateEngine,
     zone: Option<(String, Arc<tz::TimeZone>)>,
     numeric_fields: Vec<&'static str>,
     resolved: String,
@@ -745,12 +882,23 @@ impl DateFmt {
             } else {
                 None
             };
+            let observes_dst = || {
+                let z = zone_name
+                    .as_ref()
+                    .map(|(_, z)| z.clone())
+                    .or_else(|| load_zone(&system_time_zone()));
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0.0, |d| d.as_millis() as f64);
+                z.is_none_or(|z| offset_secs(&z, now) != offset_secs(&z, now + 182.0 * 864e5))
+            };
             b.zone_style = opt(&o, "timeZoneName").map(|n| match n {
                 "short" => ZoneStyle::SpecificShort,
                 "shortOffset" => ZoneStyle::LocalizedOffsetShort,
                 "longOffset" => ZoneStyle::LocalizedOffsetLong,
-                "shortGeneric" => ZoneStyle::GenericShort,
-                "longGeneric" => ZoneStyle::GenericLong,
+                "shortGeneric" if observes_dst() => ZoneStyle::GenericShort,
+                "shortGeneric" => ZoneStyle::SpecificShort,
+                "longGeneric" if observes_dst() => ZoneStyle::GenericLong,
                 _ => ZoneStyle::SpecificLong,
             });
             if let Some(df) = b.date_fields
@@ -776,11 +924,17 @@ impl DateFmt {
                 _ => None,
             };
         }
-        let fset = b
-            .build_composite()
-            .map_err(|e| range(format!("Invalid option combination: {e:?}")))?;
-        let formatter =
-            DateTimeFormatter::try_new(prefs, fset).map_err(|e| range(e.to_string()))?;
+        let engine = match table_pattern(&locale, &o).and_then(|p| pattern_engine(prefs, p)) {
+            Some(e) => e,
+            None => {
+                let fset = b
+                    .build_composite()
+                    .map_err(|e| range(format!("Invalid option combination: {e:?}")))?;
+                DateEngine::Fields(Box::new(
+                    DateTimeFormatter::try_new(prefs, fset).map_err(|e| range(e.to_string()))?,
+                ))
+            }
+        };
         let time_zone = zone_name
             .as_ref()
             .map(|(n, _)| n.clone())
@@ -824,7 +978,7 @@ impl DateFmt {
             }
         }
         Ok(DateFmt {
-            formatter,
+            engine,
             zone: zone_name,
             numeric_fields: [("hour", "hour"), ("day", "day"), ("month", "month")]
                 .into_iter()
@@ -872,10 +1026,35 @@ impl DateFmt {
 
     fn parts(&self, t: f64) -> Result<Vec<(&'static str, String)>> {
         let mut sink = Parts::default();
-        let _ = self
-            .formatter
-            .format(&self.input(t)?)
-            .write_to_parts(&mut sink);
+        let input = self.input(t)?;
+        let formatter = match &self.engine {
+            DateEngine::Fields(f) => f,
+            DateEngine::Pattern { names, pattern } => {
+                use writeable::TryWriteable;
+                let _ = match names {
+                    PatternNames::Gregorian(n) => {
+                        let dt = icu_datetime::input::DateTime {
+                            date: input.date.to_calendar(icu_calendar::Gregorian),
+                            time: input.time,
+                        };
+                        n.with_pattern_unchecked(pattern)
+                            .format(&dt)
+                            .try_write_to_parts(&mut sink)
+                    }
+                    PatternNames::Buddhist(n) => {
+                        let dt = icu_datetime::input::DateTime {
+                            date: input.date.to_calendar(icu_calendar::cal::Buddhist),
+                            time: input.time,
+                        };
+                        n.with_pattern_unchecked(pattern)
+                            .format(&dt)
+                            .try_write_to_parts(&mut sink)
+                    }
+                };
+                return Ok(sink.done());
+            }
+        };
+        let _ = formatter.format(&input).write_to_parts(&mut sink);
         let strip = &self.numeric_fields;
         Ok(sink
             .done()
@@ -950,6 +1129,7 @@ pub struct NumberFmt {
             icu_decimal::DecimalFormatter,
         >,
     >,
+    currency_symbol: Option<&'static str>,
     unit: Option<UnitFmt>,
     min_int: i16,
     min_frac: i16,
@@ -1125,6 +1305,16 @@ impl NumberFmt {
             }
             _ => None,
         };
+        let currency_symbol = match (
+            style,
+            code.as_deref(),
+            opt(o, "currencyDisplay").unwrap_or("symbol"),
+        ) {
+            (Style::Currency, Some(c), d @ ("symbol" | "narrowSymbol")) => {
+                currency_symbol(&locale, &c.to_ascii_uppercase(), d == "narrowSymbol")
+            }
+            _ => None,
+        };
         let unit = match (style, opt(o, "unit")) {
             (Style::Unit, Some(u)) => Some(UnitFmt::new(
                 &locale,
@@ -1185,6 +1375,7 @@ impl NumberFmt {
             decimal,
             percent,
             currency,
+            currency_symbol,
             unit,
             min_int,
             min_frac: min,
@@ -1273,8 +1464,18 @@ impl NumberFmt {
                     }
                     for ch in s.chars() {
                         if matches!(ch, '-' | '\u{2212}' | '+') && !signs.is_empty() && !sign_done {
+                            let marked = lit.ends_with(['\u{200e}', '\u{200f}']);
                             flush(&mut sink, &mut lit);
-                            signs.iter().for_each(|p| sink.push(p.0, &p.1));
+                            signs.iter().for_each(|p| {
+                                sink.push(
+                                    p.0,
+                                    if marked {
+                                        p.1.trim_start_matches(['\u{200e}', '\u{200f}'])
+                                    } else {
+                                        &p.1
+                                    },
+                                )
+                            });
                             sign_done = true;
                         } else {
                             lit.push(ch);
@@ -1282,6 +1483,11 @@ impl NumberFmt {
                     }
                 }
                 flush(&mut sink, &mut lit);
+                if let Some(sym) = self.currency_symbol {
+                    for p in sink.out.iter_mut().filter(|p| p.0 == "currency") {
+                        p.1 = sym.to_string();
+                    }
+                }
                 r
             }
             (_, _, Some(u)) => {
