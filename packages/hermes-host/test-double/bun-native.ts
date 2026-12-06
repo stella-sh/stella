@@ -156,6 +156,13 @@ export const testDouble: StellaNative = {
     closeStdin: (h) => void children.get(h)?.stdin?.end(), sendIpc: (h, j) => void children.get(h)?.send(JSON.parse(j)), kill: (h, s) => children.get(h)?.kill(s as NodeJS.Signals) ?? false, setSink: (s) => void (sinks.proc = s),
   },
   net: {
+    requestSync: (target, message, timeoutMs, until) => {
+      const b64 = (d: Uint8Array | ArrayBuffer | string) => realBuffer.from(typeof d === "string" ? realBuffer.from(d) : u8(d)).toString("base64");
+      const script = 'const s=require("node:net").connect(process.argv[1]);let c=false;const r=[];const u=process.argv[3]?Buffer.from(process.argv[3],"base64"):null;const done=(closed,to)=>{process.stdout.write(JSON.stringify({c,r:Buffer.concat(r).toString("base64"),closed,to}));process.exit(0)};setTimeout(()=>done(false,true),Number(process.argv[4]));s.on("connect",()=>{c=true;s.end(Buffer.from(process.argv[2],"base64"))});s.on("data",(d)=>{r.push(d);if(u&&Buffer.concat(r).includes(u))done(false,false)});s.on("close",()=>done(c,false));s.on("error",()=>{});';
+      const out = realBun.spawnSync([realProcess.execPath, "-e", script, target, b64(message), until ? b64(until) : "", String(timeoutMs)], { env: { ...realProcess.env, BUN_BE_BUN: "1" } }).stdout.toString();
+      const o = JSON.parse(out || '{"c":false,"r":"","closed":false,"to":true}') as { c: boolean; r: string; closed: boolean; to: boolean };
+      return { connected: o.c, reply: ab(realBuffer.from(o.r, "base64")), closed: o.closed, timedOut: o.to };
+    },
     connect: (t) => new Promise((res, rej) => { const s = t.path ? nnet.createConnection(t.path) : nnet.createConnection(t.port!, t.host); s.once("connect", () => res(attach(s))); s.once("error", rej); }),
     listen: (t) => { const h = handles++; const srv = nnet.createServer((s) => emit("net", h, "connection", attach(s), s.remoteAddress, s.remotePort)); servers.set(h, srv); if (t.path) srv.listen(t.path); else srv.listen(t.port ?? 0, t.host); const a = srv.address(); return { handle: h, port: typeof a === "object" && a ? a.port : 0, address: typeof a === "string" ? a : a?.address ?? "" }; },
     adopt: (fd) => attach(new nnet.Socket({ fd })),
@@ -239,7 +246,7 @@ export const testDouble: StellaNative = {
     zoneOffset: () => 0, free: (h) => void intls.delete(h),
   },
   worker: { spawn: () => { throw new Error("test double: workers not implemented"); }, post: () => {}, terminate: () => {}, setSink: (s) => void (sinks.worker = s) },
-  platform: { systemFontFamily: () => null, systemIdleSeconds: () => 0, mediaAccess: () => "unknown", requestMediaAccess: async () => false, defaultAudioOutput: () => null, protectData: () => { throw new Error("windows only"); }, unprotectData: () => { throw new Error("windows only"); }, registryString: () => null, workArea: () => ({ x: 0, y: 0, width: 0, height: 0, dpi: 96 }), isProcessorFeaturePresent: () => false, processImagePath: () => null },
+  platform: { systemFontFamily: () => null, systemIdleSeconds: () => 0, mediaAccess: () => "unknown", requestMediaAccess: async () => false, defaultAudioOutput: () => null, protectData: () => { throw new Error("windows only"); }, unprotectData: () => { throw new Error("windows only"); }, registryString: () => null, workArea: () => ({ x: 0, y: 0, width: 0, height: 0, dpi: 96, screenWidth: 0, screenHeight: 0 }), firstPipeInstance: () => { throw new Error("windows only"); }, isProcessorFeaturePresent: () => false, processImagePath: () => null },
 };
 const watchers = new Map<number, nfs.FSWatcher>();
 const children = new Map<number, ncp.ChildProcess>();

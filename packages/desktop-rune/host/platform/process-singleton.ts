@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { decodeV8Value, encodeV8Value } from "./v8-value";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { engineNative } from "@stella/node-shared/shared/engine-native";
 
 const LOCK = "SingletonLock";
 const SOCKET = "SingletonSocket";
@@ -62,6 +63,14 @@ function notifySocket(userData: string, message: Buffer): number {
   if (socketTarget === null) return 3;
   const cookie = readLink(path.join(userData, COOKIE));
   if (!cookie || readLink(path.join(path.dirname(socketTarget), COOKIE)) !== cookie) return 3;
+  const native = engineNative();
+  if (native) {
+    const r = native.net.requestSync(socketTarget, message, TIMEOUT_MS);
+    if (!r.connected) return 3;
+    if (!r.closed) return 5;
+    const reply = Buffer.from(r.reply).toString("latin1");
+    return reply === "ACK" ? 0 : reply === "SHUTDOWN" ? 4 : reply ? 6 : 5;
+  }
   const result = spawnSync(bunExecutable(), ["-e", CLIENT, socketTarget, message.toString("base64"), String(TIMEOUT_MS)], {
     stdio: "ignore",
     timeout: TIMEOUT_MS + 2000,
