@@ -56,6 +56,16 @@ pub fn window_gone(window: u32) {
     a.1.retain(|w| *w != window);
 }
 
+/// A woken generation's UI took window `old` over as `now` (`window_gone` already dropped `old`): a window that had
+/// keyboard focus keeps counting as attended under its new node, so the blur that later arrives for `now` clears it.
+pub fn focus_carried(now: u32, focused: bool) {
+    let mut a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
+    a.0.retain(|w| *w != now);
+    if focused {
+        a.0.push(now);
+    }
+}
+
 /// Whether a quit must wait for the host: it is hibernated, being disposed, or a woken generation is still booting.
 pub fn quit_must_wait() -> bool {
     DORMANT.load(Ordering::Acquire) || PREPARING.load(Ordering::Acquire) || BOOTING.load(Ordering::Acquire)
