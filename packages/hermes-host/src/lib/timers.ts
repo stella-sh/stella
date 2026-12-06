@@ -121,11 +121,17 @@ export function installLoop() {
   N.core.setLoopSink((kind) => (kind === 3 ? runTicks() : kind === 2 ? onTick() : onTimer()));
 }
 
-export function setTimeout(fn: Callback, ms = 0, ...args: unknown[]): Timeout {
-  return new Timeout(fn, Math.max(1, Number(ms) || 0), args, false);
+const TIMEOUT_MAX = 2 ** 31 - 1;
+function delayOf(ms: unknown): number {
+  const after = 1 * (ms as number);
+  return after >= 1 && after <= TIMEOUT_MAX ? after : 1;
 }
-export function setInterval(fn: Callback, ms = 0, ...args: unknown[]): Timeout {
-  return new Timeout(fn, Math.max(1, Number(ms) || 0), args, true);
+
+export function setTimeout(fn: Callback, ms: unknown = 0, ...args: unknown[]): Timeout {
+  return new Timeout(fn, delayOf(ms), args, false);
+}
+export function setInterval(fn: Callback, ms: unknown = 0, ...args: unknown[]): Timeout {
+  return new Timeout(fn, delayOf(ms), args, true);
 }
 export function clearTimeout(t: Scheduled | number | string | undefined | null): void {
   if (t == null) return;

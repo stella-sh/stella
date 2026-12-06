@@ -726,10 +726,10 @@ fn ws_module(w: ws::Ws) -> Module {
         .sync("bufferedAmount", move |_, a| Ok(Value::Number(w4.buffered_amount(a.u32(0)?) as f64)))
         .sync("keepalive", move |_, a| {
             let keepalive = ws::Keepalive {
-                interval_ms: a.f64(1)?.max(0.0) as u64,
+                interval_ms: a.f64(1)?.clamp(0.0, 2_147_483_647.0) as u64,
                 text: a.opt_string(2)?.unwrap_or_default(),
                 pong: a.opt_string(3)?,
-                silence_ms: if a.kind(4) == "number" { a.f64(4)?.max(0.0) as u64 } else { 0 },
+                silence_ms: if a.kind(4) == "number" { a.f64(4)?.clamp(0.0, 2_147_483_647.0) as u64 } else { 0 },
             };
             w5.keepalive(a.u32(0)?, keepalive);
             ok()

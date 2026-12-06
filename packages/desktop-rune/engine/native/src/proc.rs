@@ -3,7 +3,6 @@
 use std::io::{Read, Write};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 #[cfg(unix)]
 use tokio::io::AsyncBufReadExt;
@@ -472,7 +471,7 @@ pub fn spawn_sync(o: SpawnSyncOptions) -> SpawnSyncResult {
     let mut timed_out = false;
     let kill_sig = o.kill_signal.as_deref().and_then(crate::core::signal_number).unwrap_or(term);
     let status = match o.timeout_ms.filter(|t| *t > 0.0) {
-        Some(ms) => match rx.recv_timeout(Duration::from_secs_f64(ms / 1000.0)) {
+        Some(ms) => match rx.recv_timeout(stella_jsvm::duration_from_ms(ms)) {
             Ok(s) => s,
             Err(_) => {
                 timed_out = true;

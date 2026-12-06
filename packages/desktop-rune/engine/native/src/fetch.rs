@@ -165,7 +165,7 @@ impl Fetch {
             req = req.header("accept-encoding", "gzip, deflate, br");
         }
         if let Some(ms) = s.timeout_ms.filter(|m| *m > 0.0) {
-            req = req.timeout(Duration::from_secs_f64(ms / 1000.0));
+            req = req.timeout(stella_jsvm::duration_from_ms(ms));
         }
         let mut body_tx = None;
         if s.streaming_body {
