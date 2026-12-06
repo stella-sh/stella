@@ -562,7 +562,7 @@ mod imp {
                         std::thread::sleep(std::time::Duration::from_secs(2));
                         if super::dormant() {
                             let kb = crate::trim::release_cold_pages_now() / 1024;
-                            eprintln!("[js-host] hibernated: released {kb} KiB of cold code and read-only data");
+                            eprintln!("[js-host] hibernated: released {kb} KiB of cold pages");
                         }
                     });
                 }

@@ -461,13 +461,93 @@ pub fn active() {
     imp::active();
 }
 
-/// Drops the present clean file pages now (the host VM just went away, so its code stays cold); bytes released.
+/// The host VM just went away, so its code and memory stay cold: drops the present clean file pages (Linux), returns the
+/// free pages every malloc zone holds (macOS), or compacts the process heaps and empties the working set (Windows); bytes
+/// released.
 pub fn release_cold_pages_now() -> usize {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     if cold_pages::enabled() {
         return cold_pages::release();
     }
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: libc::size_t) -> libc::size_t;
+        }
+        // SAFETY: a null zone with goal 0 asks every malloc zone to return all the free pages it can.
+        return unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+    }
+    #[cfg(windows)]
+    return windows_release::release();
+    #[allow(unreachable_code)]
     0
+}
+
+#[cfg(windows)]
+mod windows_release {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set: usize,
+        working_set: usize,
+        quota_peak_paged_pool: usize,
+        quota_paged_pool: usize,
+        quota_peak_non_paged_pool: usize,
+        quota_non_paged_pool: usize,
+        pagefile: usize,
+        peak_pagefile: usize,
+        private: usize,
+    }
+
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn GetProcessHeaps(count: u32, heaps: *mut *mut c_void) -> u32;
+        fn HeapCompact(heap: *mut c_void, flags: u32) -> usize;
+        fn SetProcessWorkingSetSizeEx(process: *mut c_void, min: usize, max: usize, flags: u32) -> i32;
+        fn K32GetProcessMemoryInfo(process: *mut c_void, counters: *mut Counters, size: u32) -> i32;
+    }
+
+    fn counters() -> Counters {
+        let mut c = Counters { cb: std::mem::size_of::<Counters>() as u32, ..Default::default() };
+        // SAFETY: `c` is a PROCESS_MEMORY_COUNTERS_EX of the size it declares, for the current process's pseudo-handle.
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
+        c
+    }
+
+    /// Bytes the working set shrank by. HeapCompact coalesces each heap's free blocks and decommits the large ones (the
+    /// commit a freed VM left in the CRT heap); a working set size of -1/-1 removes every page of the process from it
+    /// (soft faults bring back what the next wake touches).
+    pub fn release() -> usize {
+        let before = counters();
+        let mut heaps: Vec<*mut c_void> = vec![std::ptr::null_mut(); 64];
+        // SAFETY: GetProcessHeaps writes at most `len` heap handles and returns how many exist.
+        let mut n = unsafe { GetProcessHeaps(heaps.len() as u32, heaps.as_mut_ptr()) } as usize;
+        if n > heaps.len() {
+            heaps.resize(n, std::ptr::null_mut());
+            // SAFETY: as above, with room for every heap.
+            n = unsafe { GetProcessHeaps(heaps.len() as u32, heaps.as_mut_ptr()) } as usize;
+        }
+        for &heap in heaps.iter().take(n.min(heaps.len())) {
+            // SAFETY: a heap handle of this process; HeapCompact only coalesces and decommits free blocks.
+            unsafe { HeapCompact(heap, 0) };
+        }
+        // SAFETY: (SIZE_T)-1 for both sizes asks the system to trim the current process's working set.
+        unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), usize::MAX, usize::MAX, 0) };
+        let after = counters();
+        let mib = |b: usize| b as f64 / 1048576.0;
+        eprintln!(
+            "[trim] hibernate release: commit {:.1} -> {:.1} MiB, working set {:.1} -> {:.1} MiB, {n} heaps compacted",
+            mib(before.private),
+            mib(after.private),
+            mib(before.working_set),
+            mib(after.working_set)
+        );
+        before.working_set.saturating_sub(after.working_set)
+    }
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

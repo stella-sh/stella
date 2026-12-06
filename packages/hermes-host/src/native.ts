@@ -254,6 +254,13 @@ export interface NetNative {
   carryAll?(): number;
   /** Whether this process carries a listener on `path` no generation adopted yet (`listen` on it takes it back). */
   carries?(path: string): boolean;
+  /**
+   * Keeps connection `handle` open across VM generations under `name`: not counted by `live`, left open by a reset, its events held
+   * meanwhile (one arriving while the host hibernates wakes it). False when it is gone.
+   */
+  keep?(handle: Handle, name: string): boolean;
+  /** The connection kept under `name`, taken back by this generation with the events held for it; 0 when there is none. */
+  kept?(name: string): Handle;
   /** Closes carried servers no generation adopted, with the connections they accepted meanwhile. */
   closeCarried?(): void;
   /** Socket events: (h, "data", ArrayBuffer), (h, "end"), (h, "close", hadError), (h, "error", code, message). */

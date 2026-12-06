@@ -20,6 +20,10 @@ type PendingSign = {
   timer: NodeJS.Timeout;
 };
 
+/** The launcher serves one connection per run: the in-engine host keeps it across VM generations (and hibernation) by this name. */
+const LAUNCHER_CHANNEL = "launcher";
+type KeepingSocket = typeof net.Socket & { kept?: (name: string) => net.Socket | null };
+
 let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
 
@@ -101,10 +105,13 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
   launcherVault.setHandler(handleMessage);
   if (!launcherVault.channel) {
     runAsKernel(() => {
+      const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
       const socket =
-        process.platform === "win32"
+        kept ??
+        (process.platform === "win32"
           ? net.connect(process.env.STELLA_LAUNCHER_PIPE!.trim())
-          : new net.Socket({ fd: 3, readable: true, writable: true });
+          : new net.Socket({ fd: 3, readable: true, writable: true }));
+      if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
       launcherVault.channel = socket;
       socket.setEncoding("utf8");
       socket.on("data", (chunk: string) => {
