@@ -69,6 +69,20 @@ pub(crate) fn create_vm(config: &Config, generation: u32, cache: Option<std::syn
     }
 }
 
+impl Config {
+    /// Whether VMs made from this config run the JIT: requested, and allowed by the OS.
+    pub fn jit_enabled(&self) -> bool {
+        #[cfg(feature = "hermes")]
+        {
+            self.jit && hermes::jit_available()
+        }
+        #[cfg(not(feature = "hermes"))]
+        {
+            false
+        }
+    }
+}
+
 /// Compiles source to Hermes bytecode without a VM; safe on any thread.
 pub fn compile(source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsError> {
     #[cfg(feature = "hermes")]
