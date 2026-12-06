@@ -54,7 +54,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   const recycleAboveMb = options.recycleAboveMb ?? 400;
   const envModules = process.env.STELLA_RUNE_UI_MODULES;
   const oxc = uiTranspiler() === "oxc" ? createOxcBuilder() : null;
-  const modulesFrom = oxc ? "boot" : envModules === "0" ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
+  const modulesFrom = envModules === "0" && !oxc ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
   const bootModules = modulesFrom === "boot";
   const bundleNext = () => modulesFrom === "never" || (modulesFrom === "swap" && loads <= 1 && !registry);
   const hostRequire = createRequire(options.requireFrom ?? options.entry);
