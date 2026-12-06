@@ -147,6 +147,7 @@ impl Watches {
             let _ = w.unwatch(&root);
         }
         if none_left {
+            self.lock().roots.clear();
             *w = None;
         }
     }
@@ -159,14 +160,12 @@ impl Watches {
             let mut gone = release_roots(&mut s, &dropped);
             let stale = std::mem::take(&mut s.dormant);
             gone.extend(release_roots(&mut s, &stale));
-            for e in &kept {
-                *s.roots.entry(e.key()).or_insert(0) += 1;
-            }
             s.dormant_fired = false;
             s.dormant = kept;
             (gone, !s.dormant.is_empty())
         };
         if !keep {
+            self.lock().roots.clear();
             *w = None;
         } else if let Some(w) = w.as_mut() {
             for root in gone {
