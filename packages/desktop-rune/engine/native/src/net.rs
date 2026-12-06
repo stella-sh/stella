@@ -1,6 +1,7 @@
 //! `net`: TCP, Unix domain sockets and Windows named pipes on the io runtime.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -108,12 +109,16 @@ struct Socket {
     tasks: Vec<AbortHandle>,
     writer_task: Option<AbortHandle>,
     gone: tokio::sync::watch::Sender<bool>,
+    /// The carried server that accepted it while held, until a generation adopts that server (0: none). Its events are
+    /// held with the server's, and closing the server unadopted closes it.
+    owner: Arc<AtomicU32>,
 }
 
 /// A socket's write queue and its destroyed signal, handed from reserve() to start().
 struct Queue {
     rx: mpsc::UnboundedReceiver<Write>,
     gone: tokio::sync::watch::Receiver<bool>,
+    owner: Arc<AtomicU32>,
 }
 
 /// Runs `op` until the socket is destroyed; once it is, `op` gets a single poll (None when that does not finish it).
@@ -131,16 +136,15 @@ struct Server {
     path: Option<String>,
     /// What it listens on, for a later generation to adopt it.
     bound: (Option<String>, Option<String>, u16, String),
-    /// Kept through a hibernation until the next generation listens on the same target.
-    carried: bool,
 }
 
 #[derive(Clone)]
 pub struct Net {
     sockets: Arc<Handles<Socket>>,
     servers: Arc<Handles<Server>>,
-    /// Bumped by `close_all`: an accept that finishes after its VM generation ended drops the connection.
-    epoch: Arc<std::sync::Mutex<u64>>,
+    /// Taken by an accept and by `close_all`, so a connection is either accepted for a server still registered or
+    /// dropped, never left over from a generation that ended.
+    gate: Arc<std::sync::Mutex<()>>,
     /// Sockets over inherited descriptors (stdio and pipes the process was given), which every generation adopts again.
     inherited: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
     pub sink: SinkSlot,
@@ -150,7 +154,7 @@ impl Default for Net {
     fn default() -> Self {
         let sockets = Handles::default();
         let servers = Handles::sharing(&sockets);
-        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), epoch: Arc::default(), inherited: Arc::default(), sink: SinkSlot::default() }
+        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), gate: Arc::default(), inherited: Arc::default(), sink: SinkSlot::default() }
     }
 }
 
@@ -170,40 +174,52 @@ fn connect_error(e: &std::io::Error, at: &str) -> NodeError {
 
 impl Net {
     /// A socket handle whose stream arrives later (`start`); writes and end() made before then wait in its queue.
-    fn reserve(&self) -> (u32, Queue, Arc<Flow>) {
-        let flow = Arc::new(Flow::default());
+    fn reserve(&self, owner: u32) -> (u32, Queue, Arc<Flow>) {
+        let flow = Arc::new(Flow::ingress());
         let (tx, rx) = mpsc::unbounded_channel::<Write>();
         let (gone, gone_rx) = tokio::sync::watch::channel(false);
-        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay: None, tasks: Vec::new(), writer_task: None, gone });
-        (handle, Queue { rx, gone: gone_rx }, flow)
+        let owner = Arc::new(AtomicU32::new(owner));
+        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay: None, tasks: Vec::new(), writer_task: None, gone, owner: owner.clone() });
+        (handle, Queue { rx, gone: gone_rx, owner }, flow)
     }
 
     /// Registers a connected stream as a socket handle; data, end, close and errors go to the net sink.
     pub fn attach(&self, stream: impl Stream) -> u32 {
-        let (handle, rx, flow) = self.reserve();
+        let (handle, rx, flow) = self.reserve(0);
         self.start(handle, stream, rx, flow, || {});
         handle
     }
 
-    /// Accepts `stream` for a server of generation `epoch`: announced as a "connection" before any of its data, or
-    /// dropped when the generation has ended.
-    fn accepted(&self, epoch: u64, server: u32, stream: impl Stream, peer: Option<std::net::SocketAddr>) {
-        let current = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
-        if *current != epoch && self.servers.with(server, |s| s.carried) != Some(true) {
+    /// Room in custody for the next connection on `server` while it is carried; waits while custody is full, so the
+    /// accept loop stops accepting and the backlog pushes back on clients.
+    async fn admit_connection(&self, server: u32) -> Option<crate::custody::Admit> {
+        crate::custody::admit(&self.sink, server, 256).await
+    }
+
+    /// Accepts `stream` for `server` while it is registered: announced as a "connection" before any of its data (held
+    /// with the server's events while it is carried), or dropped when the server was closed.
+    fn accepted(&self, server: u32, stream: impl Stream, peer: Option<std::net::SocketAddr>, admit: Option<crate::custody::Admit>) {
+        let _gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        if self.servers.with(server, |_| ()).is_none() {
             return;
         }
-        let (handle, rx, flow) = self.reserve();
+        let owner = if crate::custody::is_held(&self.sink, server) { server } else { 0 };
+        let (handle, rx, flow) = self.reserve(owner);
         let sink = self.sink.clone();
         self.start(handle, stream, rx, flow, move || {
             let (address, port) = peer.map_or((Val::Undefined, Val::Undefined), |p| (Val::Str(p.ip().to_string()), Val::Num(p.port().into())));
-            sink.emit(server, "connection", vec![Val::Num(handle.into()), address, port]);
+            sink.send_for(server, Event { handle: server, kind: "connection", args: vec![Val::Num(handle.into()), address, port], credit: None }, admit);
         });
     }
 
     /// Runs the reserved socket `handle` over `stream` unless it was destroyed meanwhile; `announce` runs first.
     /// False when the handle is gone (the stream is dropped).
     fn start(&self, handle: u32, stream: impl Stream, queue: Queue, flow: Arc<Flow>, announce: impl FnOnce()) -> bool {
-        let Queue { mut rx, mut gone } = queue;
+        let Queue { mut rx, mut gone, owner } = queue;
+        let key = move || match owner.load(Ordering::Acquire) {
+            0 => handle,
+            o => o,
+        };
         let no_delay = stream.no_delay();
         #[cfg(windows)]
         let pipe = stream.pipe_handle();
@@ -215,7 +231,7 @@ impl Net {
         let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let sink = self.sink.clone();
         let writer = {
-            let (sink, failed) = (sink.clone(), failed.clone());
+            let (sink, failed, key) = (sink.clone(), failed.clone(), key.clone());
             crate::rt::spawn(async move {
                 while let Some(m) = rx.recv().await {
                     match m {
@@ -225,7 +241,7 @@ impl Net {
                                 let err = NodeError::io(&e, "write", None, None);
                                 failed.store(true, std::sync::atomic::Ordering::Release);
                                 if !*gone.borrow() {
-                                    sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("write {}", err.code))]);
+                                    sink.emit_for(key(), handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("write {}", err.code))]);
                                 }
                                 done(Err(err));
                                 return;
@@ -250,6 +266,7 @@ impl Net {
         let sockets = self.sockets.clone();
         let reader = async move {
             loop {
+                let admit = crate::custody::admit(&sink, key(), READ_CHUNK).await;
                 let credit = flow.ready(READ_CHUNK).await;
                 let mut buf = vec![0u8; READ_CHUNK];
                 let read = if pipe.is_some() {
@@ -268,17 +285,17 @@ impl Net {
                 };
                 match read {
                     Ok(0) => {
-                        sink.emit(handle, "end", vec![]);
+                        sink.emit_for(key(), handle, "end", vec![]);
                         break;
                     }
                     Ok(n) => {
                         buf.truncate(n);
-                        sink.get().emit(Event { handle, kind: "data", args: vec![Val::Bytes(buf)], credit });
+                        sink.send_for(key(), Event { handle, kind: "data", args: vec![Val::Bytes(buf)], credit }, admit);
                     }
                     Err(e) => {
                         let err = NodeError::io(&e, "read", None, None);
                         failed.store(true, std::sync::atomic::Ordering::Release);
-                        sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("read {}", err.code))]);
+                        sink.emit_for(key(), handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("read {}", err.code))]);
                         break;
                     }
                 }
@@ -289,7 +306,7 @@ impl Net {
                 let _ = writer.await;
             }
             if sockets.remove(handle).is_some() {
-                sink.emit(handle, "close", vec![Val::Bool(failed.load(std::sync::atomic::Ordering::Acquire))]);
+                sink.emit_for(key(), handle, "close", vec![Val::Bool(failed.load(std::sync::atomic::Ordering::Acquire))]);
             }
         };
         let started = self.sockets.with(handle, |s| {
@@ -312,7 +329,7 @@ impl Net {
             return Err(NodeError::type_error("ERR_MISSING_ARGS", "The \"options\" or \"port\" or \"path\" argument must be specified"));
         }
         let carried_paths = self.carried_paths();
-        let (handle, rx, flow) = self.reserve();
+        let (handle, rx, flow) = self.reserve(0);
         let me = self.clone();
         let dial = crate::rt::spawn(async move {
             let dialed = match (&t.path, &t.host, t.port) {
@@ -366,7 +383,7 @@ impl Net {
             let file = Some(path.clone());
             #[cfg(windows)]
             let file = (!is_pipe_name(&path)).then(|| path.clone());
-            let handle = self.servers.insert(Server { accept: None, path: file, bound: (Some(path.clone()), None, 0, path.clone()), carried: false });
+            let handle = self.servers.insert(Server { accept: None, path: file, bound: (Some(path.clone()), None, 0, path.clone()) });
             let task = accept_path(listener, self.clone(), handle);
             self.servers.with(handle, |s| s.accept = Some(task));
             return Ok((handle, 0, path));
@@ -384,13 +401,13 @@ impl Net {
         std_listener.set_nonblocking(true).map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let local = std_listener.local_addr().map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let listener = tokio::net::TcpListener::from_std(std_listener).map_err(|e| NodeError::io(&e, "listen", None, None))?;
-        let handle = self.servers.insert(Server { accept: None, path: None, bound: (None, t.host.clone(), port_in, local.ip().to_string()), carried: false });
+        let handle = self.servers.insert(Server { accept: None, path: None, bound: (None, t.host.clone(), port_in, local.ip().to_string()) });
         let me = self.clone();
-        let epoch = self.current_epoch();
         let task = crate::rt::spawn(async move {
             loop {
+                let admit = me.admit_connection(handle).await;
                 match listener.accept().await {
-                    Ok((s, peer)) => me.accepted(epoch, handle, s, Some(peer)),
+                    Ok((s, peer)) => me.accepted(handle, s, Some(peer), admit),
                     Err(e) => {
                         let err = NodeError::io(&e, "accept", None, None);
                         me.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
@@ -405,25 +422,43 @@ impl Net {
         Ok((handle, local.port(), local.ip().to_string()))
     }
 
-    /// Keeps a listening server (and the connections it accepts meanwhile) through the next generation reset;
-    /// `listen` on the same path, or host and port, adopts it. Released unadopted ones close.
+    /// Keeps a listening server (and the connections it accepts meanwhile) through the next generation reset, holding
+    /// their events from now on; `listen` on the same path, or host and port, adopts it. Released unadopted ones close.
     pub fn carry(&self, handle: u32) -> bool {
-        self.servers.with(handle, |s| s.carried = true).is_some()
+        let listening = self.servers.with(handle, |_| ()).is_some();
+        if listening {
+            crate::custody::carry(&self.sink, handle);
+        }
+        listening
+    }
+
+    fn carried(&self, handle: u32) -> bool {
+        crate::custody::is_held(&self.sink, handle)
     }
 
     /// Paths of carried servers no generation adopted yet: this process reaching one is a probe of its own old socket, refused.
     fn carried_paths(&self) -> Vec<String> {
-        self.servers.keys().into_iter().filter_map(|h| self.servers.with(h, |s| s.carried.then(|| s.bound.0.clone()).flatten()).flatten()).collect()
+        self.servers.keys().into_iter().filter(|h| self.carried(*h)).filter_map(|h| self.servers.with(h, |s| s.bound.0.clone()).flatten()).collect()
+    }
+
+    /// Whether this process carries a listener on `path` that no generation adopted yet (`listen` on it takes it back).
+    pub fn carries(&self, path: &str) -> bool {
+        self.carried_paths().iter().any(|p| p == path)
     }
 
     fn adopt_carried(&self, t: &Target) -> Option<(u32, u16, String)> {
-        if let Some(path) = &t.path
+        #[cfg(windows)]
+        let file_backed = t.path.as_deref().is_some_and(|p| !is_pipe_name(p));
+        #[cfg(not(windows))]
+        let file_backed = t.path.is_some();
+        if file_backed
+            && let Some(path) = &t.path
             && std::fs::symlink_metadata(path).is_err()
         {
             for h in self.servers.keys() {
-                if self.servers.with(h, |s| s.carried && s.bound.0.as_deref() == Some(path.as_str())) == Some(true) {
+                if self.carried(h) && self.servers.with(h, |s| s.bound.0.as_deref() == Some(path.as_str())) == Some(true) {
                     self.servers.with(h, |s| s.path = None);
-                    self.close_server(h);
+                    self.close_unadopted(h);
                 }
             }
             return None;
@@ -432,15 +467,14 @@ impl Net {
             Some(path) => s.bound.0.as_deref() == Some(path.as_str()),
             None => s.bound.0.is_none() && t.port.is_some_and(|p| p != 0 && p == s.bound.2) && t.host.as_deref().unwrap_or("::") == s.bound.1.as_deref().unwrap_or("::"),
         };
-        self.servers.keys().into_iter().find_map(|h| {
-            self.servers.with(h, |s| {
-                if !s.carried || !wanted(s) {
-                    return None;
-                }
-                s.carried = false;
-                Some((h, s.bound.2, s.bound.3.clone()))
-            })?
-        })
+        let (h, port, address) = self.servers.keys().into_iter().filter(|h| self.carried(*h)).find_map(|h| self.servers.with(h, |s| wanted(s).then(|| (h, s.bound.2, s.bound.3.clone()))).flatten())?;
+        crate::custody::adopt(&self.sink, h);
+        for c in self.sockets.keys() {
+            self.sockets.with(c, |s| {
+                let _ = s.owner.compare_exchange(h, 0, Ordering::AcqRel, Ordering::Acquire);
+            });
+        }
+        Some((h, port, address))
     }
 
     /// Connected or dialing sockets, not counting servers or sockets over inherited descriptors.
@@ -454,11 +488,26 @@ impl Net {
         self.servers.keys().into_iter().filter(|h| self.carry(*h)).count()
     }
 
-    /// Closes the carried servers no generation adopted.
+    /// Closes the carried servers no generation adopted, with the connections they accepted meanwhile and their held events.
     pub fn close_carried(&self) {
         for h in self.servers.keys() {
-            if self.servers.with(h, |s| s.carried) == Some(true) {
-                self.close_server(h);
+            if self.carried(h) {
+                self.close_unadopted(h);
+            }
+        }
+    }
+
+    fn close_unadopted(&self, server: u32) {
+        crate::custody::drop_owner(&self.sink, server);
+        self.close_server(server);
+    }
+
+    /// Ends sockets no generation will hear of: no events, the peer sees the connection close.
+    fn discard(&self, handle: u32) {
+        if let Some(s) = self.sockets.remove(handle) {
+            let _ = s.gone.send(true);
+            for t in s.tasks.iter().chain(&s.writer_task) {
+                t.abort();
             }
         }
     }
@@ -514,7 +563,13 @@ impl Net {
         }
     }
 
+    /// Stops a server; connections it accepted while carried that no generation took over (its adoption) close with it.
     pub fn close_server(&self, handle: u32) {
+        for c in self.sockets.keys() {
+            if self.sockets.with(c, |s| s.owner.load(Ordering::Acquire) == handle) == Some(true) {
+                self.discard(c);
+            }
+        }
         if let Some(s) = self.servers.remove(handle) {
             if let Some(a) = s.accept {
                 a.abort();
@@ -525,26 +580,22 @@ impl Net {
         }
     }
 
-    fn current_epoch(&self) -> u64 {
-        *self.epoch.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// Ends the VM generation: servers stop accepting, and every socket (dialing, connected or just accepted) closes.
+    /// Ends the VM generation: servers stop accepting, and every socket (dialing, connected or just accepted) closes,
+    /// except carried servers and the connections they accepted for the next generation.
     pub fn close_all(&self) {
-        let mut epoch = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
-        *epoch += 1;
+        let _gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         for h in self.servers.keys() {
-            if self.servers.with(h, |s| s.carried) != Some(true) {
+            if !self.carried(h) {
                 self.close_server(h);
             }
         }
         for h in self.sockets.keys() {
-            if let Some(s) = self.sockets.remove(h) {
-                for t in s.tasks.iter().chain(&s.writer_task) {
-                    t.abort();
-                }
+            let pending = self.sockets.with(h, |s| s.owner.load(Ordering::Acquire)).is_some_and(|o| o != 0 && self.carried(o));
+            if !pending {
+                self.discard(h);
             }
         }
+        self.inherited.lock().unwrap_or_else(|e| e.into_inner()).retain(|h| self.sockets.with(*h, |_| ()).is_some());
     }
 }
 
@@ -642,11 +693,11 @@ fn bind_path(path: &str) -> Result<tokio::net::UnixListener> {
 
 #[cfg(unix)]
 fn accept_path(listener: tokio::net::UnixListener, net: Net, server: u32) -> AbortHandle {
-    let epoch = net.current_epoch();
     crate::rt::spawn(async move {
         loop {
+            let admit = net.admit_connection(server).await;
             match listener.accept().await {
-                Ok((s, _)) => net.accepted(epoch, server, s, None),
+                Ok((s, _)) => net.accepted(server, s, None, admit),
                 Err(e) => {
                     let err = NodeError::io(&e, "accept", None, None);
                     net.sink.emit(server, "error", vec![Val::Str(err.code.clone())]);
@@ -698,9 +749,9 @@ fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
         WinListener::Pipe(path, server) => (path, server),
         WinListener::Unix(sock) => return accept_unix(sock, net, handle),
     };
-    let epoch = net.current_epoch();
     crate::rt::spawn(async move {
         loop {
+            let admit = net.admit_connection(handle).await;
             if let Err(e) = server.connect().await {
                 let err = NodeError::io(&e, "accept", None, None);
                 net.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
@@ -715,7 +766,7 @@ fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
                 }
             };
             let connected = std::mem::replace(&mut server, next);
-            net.accepted(epoch, handle, connected, None);
+            net.accepted(handle, connected, None, admit);
         }
     })
     .abort_handle()
@@ -724,10 +775,10 @@ fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
 #[cfg(windows)]
 fn accept_unix(listener: tokio::net::TcpStream, net: Net, handle: u32) -> AbortHandle {
     use std::os::windows::io::AsRawSocket;
-    let epoch = net.current_epoch();
     crate::rt::spawn(async move {
         let raw = listener.as_raw_socket();
         loop {
+            let admit = net.admit_connection(handle).await;
             if listener.readable().await.is_err() {
                 return;
             }
@@ -737,7 +788,7 @@ fn accept_unix(listener: tokio::net::TcpStream, net: Net, handle: u32) -> AbortH
                 socket2::SockRef::from(&borrowed).accept()
             });
             match accepted.and_then(|(s, _)| WinUnixStream::adopt(s)) {
-                Ok(s) => net.accepted(epoch, handle, s, None),
+                Ok(s) => net.accepted(handle, s, None, admit),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(e) => {
                     let err = NodeError::io(&e, "accept", None, None);
