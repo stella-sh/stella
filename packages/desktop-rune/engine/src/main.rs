@@ -704,6 +704,8 @@ fn main() {
     // without the GPU (RUNE_LAND_LOOPS_AFTER_S / RUNE_VISIBLE_GPU_SLEEP_AFTER_S override, 0 = never).
     #[cfg(target_os = "macos")]
     let app = app.land_loops_after(std::time::Duration::from_secs(20)).visible_gpu_sleep_after(std::time::Duration::from_secs(10));
+    #[cfg(target_os = "linux")]
+    let app = app.land_loops_after(std::time::Duration::from_secs(30)).visible_gpu_sleep_after(std::time::Duration::from_secs(120));
     let mut options = windows::options(&p);
     if let Some(at) = made_at {
         options.position = Some(at);
