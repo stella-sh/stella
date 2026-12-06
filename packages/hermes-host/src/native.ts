@@ -261,16 +261,22 @@ export interface HttpRequestEvent {
 }
 
 export interface HttpNative {
-  /** An HTTP/1.1 server; events (server, "request", HttpRequestEvent), (server, "error", code). */
+  /** An HTTP/1.1 server; events (server, "request", HttpRequestEvent), (server, "error", code), (server, "closed") once a closed server's last connection ended. */
   serve(options: { host: string; port: number; path?: string; maxBodyBytes?: number; idleTimeoutS?: number }): { handle: Handle; port: number };
   respond(requestId: number, status: number, headers: string[], body: Bytes | string | null): void;
   /** Streaming response: head now, then chunks, then end. */
   respondHead(requestId: number, status: number, headers: string[]): void;
   respondChunk(requestId: number, data: Bytes | string): Promise<void>;
   respondEnd(requestId: number): void;
-  /** Completes a WebSocket upgrade on a request whose `upgrade` was set; the socket's events go to the ws sink (no "open" event: it is open on return). `maxPayloadBytes` caps one message. */
+  /**
+   * Completes a WebSocket upgrade on a request whose `upgrade` was set; the socket's events go to the ws sink (no "open" event: it is open on return;
+   * a handoff that fails closes it with 1006). `maxPayloadBytes` caps one message.
+   */
   upgrade(requestId: number, protocol: string | null, maxPayloadBytes?: number): Handle;
-  close(server: Handle): void;
+  /** Stops accepting; graceful still answers in-flight requests, `force` drops every connection now (a later forced call upgrades a graceful one). */
+  close(server: Handle, force?: boolean): void;
+  /** Drops a pending request's connection unanswered (a refused upgrade). */
+  destroy(requestId: number): void;
   setSink(sink: EventSink): void;
 }
 
@@ -316,7 +322,10 @@ export interface WsNative {
   /** Events (h, "open", protocol, extensions), (h, "message", string | ArrayBuffer), (h, "close", code, reason, wasClean), (h, "error", message), (h, "silent"). */
   open(url: string, protocols: string[], headers: string[]): Handle;
   send(handle: Handle, data: Bytes | string): void;
+  /** Graceful close; the peer gets 30 s to answer. While connecting it cancels the attempt (then "error" and "close" 1006). Handshakes time out after 30 s. */
   close(handle: Handle, code: number, reason: string): void;
+  /** Drops the connection at once; one "close" (1006) follows. */
+  terminate(handle: Handle): void;
   bufferedAmount(handle: Handle): number;
   /**
    * Sends `text` every `intervalMs` from the native side; 0 stops. Text frames equal to `pong` are consumed there, except the first one after JS itself sent `text` or after "silent" (a JS probe sees its answer). With `silenceMs` > 0,

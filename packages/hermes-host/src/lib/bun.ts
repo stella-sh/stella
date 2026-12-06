@@ -34,9 +34,18 @@ class ServerWebSocket {
     this.readyState = 2;
     N.ws.close(this._id, code, reason);
   }
-  terminate() { this.close(1006, ""); }
+  terminate() { if (this.readyState >= 3) return; this.readyState = 2; N.ws.terminate(this._id); }
   getBufferedAmount() { return N.ws.bufferedAmount(this._id); }
 }
+
+/** Routes a server's events until its "closed", which settles `onClosed`. */
+function routeServer(handle: number, onRequest: (ev: HttpRequestEvent) => void, onClosed: () => void) {
+  httpRoutes.on(handle, (kind, a) => {
+    if (kind === "request") onRequest(a as HttpRequestEvent);
+    else if (kind === "closed") { httpRoutes.off(handle); onClosed(); }
+  });
+}
+type HttpRequestEvent = { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null; upgrade: boolean; remoteAddress?: string };
 
 export function serve(options: ServeOptions) {
   if (!httpSink) { N.http.setSink(httpRoutes.sink); httpSink = true; }
@@ -45,26 +54,25 @@ export function serve(options: ServeOptions) {
   const handlers = options.websocket;
   const server = {
     port: started.port, hostname: options.hostname ?? "127.0.0.1", url: new URL(`http://${options.hostname ?? "127.0.0.1"}:${started.port}/`),
-    stop() { N.http.close(started.handle); httpRoutes.off(started.handle); },
+    stop(closeActiveConnections = false) { N.http.close(started.handle, closeActiveConnections); return closed; },
     ref() {}, unref() {},
     upgrade(req: Request, o: UpgradeOptions = {}): boolean {
       const id = upgradable.get(req);
       if (id === undefined || !handlers) return false;
       upgradable.delete(req);
       const protocol = o.headers ? new Headers(o.headers).get("sec-websocket-protocol") : null;
-      const handle = N.http.upgrade(id, protocol, handlers.maxPayloadLength);
-      const ws = new ServerWebSocket(handle, o.data, "127.0.0.1");
-      routeServerSocket(handle, (kind, a, b) => {
+      const handle = routeServerSocket(() => N.http.upgrade(id, protocol, handlers.maxPayloadLength), (kind, a, b) => {
         if (kind === "message") handlers.message?.(ws, typeof a === "string" ? a : Buffer.from(a as ArrayBuffer));
         else if (kind === "close") { ws.readyState = 3; handlers.close?.(ws, a ?? 1006, b ?? ""); }
       });
+      const ws = new ServerWebSocket(handle, o.data, "127.0.0.1");
       if (handlers.open) queueMicrotask(() => handlers.open!(ws));
       return true;
     },
   };
-  httpRoutes.on(started.handle, async (kind, a) => {
-    if (kind !== "request") return;
-    const ev = a as { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null; upgrade: boolean };
+  let settleClosed!: () => void;
+  const closed = new Promise<void>((resolve) => (settleClosed = resolve));
+  routeServer(started.handle, async (ev) => {
     const headers = new Headers();
     for (let i = 0; i < ev.headers.length; i += 2) headers.append(ev.headers[i]!, ev.headers[i + 1]!);
     const host = headers.get("host") ?? `127.0.0.1:${started.port}`;
@@ -78,7 +86,7 @@ export function serve(options: ServeOptions) {
     const flat: string[] = [];
     res.headers.forEach((v, k) => flat.push(k, v));
     N.http.respond(ev.id, res.status, flat, new Uint8Array(await res.arrayBuffer()));
-  });
+  }, () => settleClosed());
   return server;
 }
 
@@ -104,8 +112,27 @@ class ServerResponse extends EventEmitter {
     this.emit("finish");
   }
 }
+/** The connection of an "upgrade" request: handed to a WebSocketServer's handleUpgrade, or destroyed to refuse it. */
+class UpgradeSocket extends EventEmitter {
+  destroyed = false;
+  /** @internal */ claimed = false;
+  constructor(/** @internal */ readonly requestId: number, readonly remoteAddress: string | undefined) { super(); }
+  destroy() {
+    if (this.destroyed) return this;
+    this.destroyed = true;
+    if (!this.claimed) N.http.destroy(this.requestId);
+    queueMicrotask(() => this.emit("close", false));
+    return this;
+  }
+  end() { return this.destroy(); }
+  write() { return false; }
+  setTimeout() { return this; }
+  setNoDelay() { return this; }
+  setKeepAlive() { return this; }
+}
 export class HttpServer extends EventEmitter {
   private handle = 0;
+  private closed: Promise<void> | null = null;
   constructor(listener?: (req: IncomingMessage, res: ServerResponse) => void) { super(); if (listener) this.on("request", listener); }
   listen(port?: number, host?: string | (() => void), cb?: () => void) {
     if (!httpSink) { N.http.setSink(httpRoutes.sink); httpSink = true; }
@@ -113,20 +140,82 @@ export class HttpServer extends EventEmitter {
     const r = N.http.serve({ host: typeof host === "string" ? host : "127.0.0.1", port: port ?? 0 });
     this.handle = r.handle;
     (this as unknown as { _port: number })._port = r.port;
-    httpRoutes.on(r.handle, (kind, a) => {
-      if (kind !== "request") return;
-      const ev = a as { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null; upgrade: boolean };
+    let settle!: () => void;
+    this.closed = new Promise<void>((resolve) => (settle = resolve));
+    routeServer(r.handle, (ev) => {
       const headers: Record<string, string> = {};
       for (let i = 0; i < ev.headers.length; i += 2) headers[ev.headers[i]!] = ev.headers[i + 1]!;
       const req = new IncomingMessage(ev.method, ev.url, headers, ev.body);
-      if (ev.upgrade) this.emit("upgrade", Object.assign(req, { requestId: ev.id }), null, Buffer.alloc(0));
-      else this.emit("request", req, new ServerResponse(ev.id));
-    });
+      if (!ev.upgrade) { this.emit("request", req, new ServerResponse(ev.id)); return; }
+      const socket = new UpgradeSocket(ev.id, ev.remoteAddress);
+      if (!this.emit("upgrade", req, socket, Buffer.alloc(0))) socket.destroy();
+    }, () => { settle(); this.emit("close"); });
     queueMicrotask(() => { this.emit("listening"); done?.(); });
     return this;
   }
   address() { return { port: (this as unknown as { _port: number })._port, address: "127.0.0.1", family: "IPv4" }; }
-  close(cb?: () => void) { N.http.close(this.handle); httpRoutes.off(this.handle); queueMicrotask(() => cb?.()); return this; }
+  /** Stops accepting; `cb` runs once the open connections have ended (idle ones close now), as in Node. */
+  close(cb?: (error?: Error) => void) {
+    if (!this.closed) { queueMicrotask(() => cb?.(Object.assign(new Error("Server is not running."), { code: "ERR_SERVER_NOT_RUNNING" }))); return this; }
+    N.http.close(this.handle, false);
+    if (cb) void this.closed.then(() => cb());
+    return this;
+  }
+  closeAllConnections() { if (this.handle) N.http.close(this.handle, true); }
+  closeIdleConnections() {}
+}
+
+const wsStates = { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 } as const;
+/** The `ws` package's server-side WebSocket over a native ws handle. */
+class NodeWebSocket extends EventEmitter {
+  static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
+  readonly CONNECTING = 0; readonly OPEN = 1; readonly CLOSING = 2; readonly CLOSED = 3;
+  readyState: number = wsStates.OPEN;
+  binaryType = "nodebuffer";
+  /** @internal */ readonly _id: number;
+  constructor(open: () => number, readonly protocol: string) {
+    super();
+    this._id = routeServerSocket(open, (kind, a, b) => {
+      if (kind === "message") this.emit("message", typeof a === "string" ? Buffer.from(a) : Buffer.from(a as ArrayBuffer), typeof a !== "string");
+      else if (kind === "error") this.emit("error", new Error(String(a ?? "WebSocket error")));
+      else if (kind === "close") { this.readyState = wsStates.CLOSED; this.emit("close", a ?? 1006, Buffer.from(String(b ?? ""))); }
+    });
+  }
+  get bufferedAmount() { return this.readyState === wsStates.OPEN ? N.ws.bufferedAmount(this._id) : 0; }
+  send(data: string | ArrayBufferView | ArrayBuffer, options?: { binary?: boolean } | ((e?: Error) => void), cb?: (e?: Error) => void) {
+    const done = typeof options === "function" ? options : cb;
+    if (this.readyState !== wsStates.OPEN) { const e = new Error(`WebSocket is not open: readyState ${this.readyState}`); if (done) queueMicrotask(() => done(e)); else throw e; return; }
+    const binary = typeof options === "object" && options?.binary !== undefined ? options.binary : typeof data !== "string";
+    const bytes = typeof data === "string" ? data : data instanceof ArrayBuffer ? new Uint8Array(data) : view(data);
+    N.ws.send(this._id, binary ? (typeof bytes === "string" ? utf8(bytes) : bytes) : typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
+    if (done) queueMicrotask(() => done());
+  }
+  close(code = 1000, reason: string | Uint8Array = "") {
+    if (this.readyState >= wsStates.CLOSING) return;
+    this.readyState = wsStates.CLOSING;
+    N.ws.close(this._id, code, typeof reason === "string" ? reason : new TextDecoder().decode(reason));
+  }
+  terminate() { if (this.readyState === wsStates.CLOSED) return; this.readyState = wsStates.CLOSING; N.ws.terminate(this._id); }
+  ping() {}
+  pong() {}
+}
+/** The `ws` package's WebSocketServer in `noServer` mode: `handleUpgrade` completes an "upgrade" from node:http natively. */
+export class WebSocketServer extends EventEmitter {
+  readonly clients = new Set<NodeWebSocket>();
+  constructor(private readonly options: { noServer?: boolean; maxPayload?: number; handleProtocols?: (protocols: Set<string>, req: IncomingMessage) => string | false; clientTracking?: boolean } = {}) {
+    super();
+    if (!options.noServer) throw new Error("WebSocketServer in the Hermes host supports only { noServer: true } with handleUpgrade");
+  }
+  handleUpgrade(req: IncomingMessage, socket: UpgradeSocket, _head: unknown, cb: (ws: NodeWebSocket, req: IncomingMessage) => void) {
+    if (!(socket instanceof UpgradeSocket) || socket.destroyed || socket.claimed) throw new Error("handleUpgrade needs the socket of a pending node:http upgrade");
+    const offered = new Set(String(req.headers["sec-websocket-protocol"] ?? "").split(",").map((p) => p.trim()).filter(Boolean));
+    const chosen = offered.size ? (this.options.handleProtocols ? this.options.handleProtocols(offered, req) : offered.values().next().value) : false;
+    socket.claimed = true;
+    const ws = new NodeWebSocket(() => N.http.upgrade(socket.requestId, chosen || null, this.options.maxPayload), chosen || "");
+    if (this.options.clientTracking !== false) { this.clients.add(ws); ws.once("close", () => this.clients.delete(ws)); }
+    cb(ws, req);
+  }
+  close(cb?: () => void) { queueMicrotask(() => { this.emit("close"); cb?.(); }); }
 }
 export const http = {
   createServer: (optsOrListener?: unknown, listener?: (req: IncomingMessage, res: ServerResponse) => void) => new HttpServer(typeof optsOrListener === "function" ? (optsOrListener as (req: IncomingMessage, res: ServerResponse) => void) : listener),
