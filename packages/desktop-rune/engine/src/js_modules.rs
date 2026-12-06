@@ -105,20 +105,22 @@ fn build_as(root: &Path, name: &str, config: &Config, request: &ModulesRequest, 
 /// the VM loads each unit by key. A unit that doesn't compile keeps its code, so loading it reports the error.
 fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) -> Result<(), JsError> {
     let packages = Path::new(&out.entry).parent().unwrap_or(Path::new("")).join("ui-packages.js");
+    let root = out.root.clone();
+    let url = |path: &str| path.strip_prefix(root.as_str()).unwrap_or(path).to_string();
     let mut units: Vec<Unit> = Vec::new();
     for (file, code) in &out.code {
         if let Some(node) = out.graph.get(file) {
-            units.push((Some(node.hash.clone()), file.clone(), code.as_bytes().to_vec()));
+            units.push((Some(node.hash.clone()), url(file), code.as_bytes().to_vec()));
         }
     }
     if let Some(code) = &out.helpers.code {
-        units.push((Some(out.helpers.key()), packages.with_file_name("helpers.js").to_string_lossy().into_owned(), code.as_bytes().to_vec()));
+        units.push((Some(out.helpers.key()), url(&packages.with_file_name("helpers.js").to_string_lossy()), code.as_bytes().to_vec()));
     }
     if let Some(code) = &out.deps.code {
-        units.push((Some(format!("deps~{}", out.deps.hash)), packages.to_string_lossy().into_owned(), code.as_bytes().to_vec()));
+        units.push((Some(format!("deps~{}", out.deps.hash)), url(&packages.to_string_lossy()), code.as_bytes().to_vec()));
     }
     for (name, code) in out.deps.chunks.iter().flatten() {
-        units.push((Some(format!("deps~{}:{name}", out.deps.hash)), packages.join(name).to_string_lossy().into_owned(), code.as_bytes().to_vec()));
+        units.push((Some(format!("deps~{}:{name}", out.deps.hash)), url(&packages.join(name).to_string_lossy()), code.as_bytes().to_vec()));
     }
     if units.is_empty() {
         return Ok(());
