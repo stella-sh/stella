@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { onPhoneEvent } from "../native/app";
 import { useT } from "@/shared/i18n";
 import { DisplayFileSourceContext } from "@/shared/hooks/display-file-source";
-import { mediaDock, useMediaDock } from "../../../desktop-rune/ui/shell/display/media-tab/media-dock";
+import { mediaDock, useMediaDock, usePictureInPicture } from "../../../desktop-rune/ui/shell/display/media-tab/media-dock";
 import { VideoPoster } from "../../../desktop-rune/ui/shell/display/media-tab/MediaTabContent";
 import { formatTime } from "../../../desktop-rune/ui/shell/display/media-tab/MediaControls";
 import { GlassSheen } from "../../../desktop-rune/ui/shell/glass";
@@ -42,7 +43,23 @@ export function useMiniPlayerSpace(): number {
   return useMediaDock().clip ? MINI_PLAYER_H + MINI_PLAYER_GAP : 0;
 }
 
+type PipEvent = { kind: string; target?: string | null; active?: boolean };
+
+/** The app's Picture in Picture: which clip its window shows, and a tap back into the app from it. */
+function usePictureInPictureEvents() {
+  useEffect(
+    () =>
+      onPhoneEvent<PipEvent>("media", (e) => {
+        if (e.kind === "restore" && typeof e.target === "string") mediaDock.restore(e.target);
+        else if (e.kind === "pip") mediaDock.notePictureInPicture(e.active && typeof e.target === "string" ? e.target : null);
+      }),
+    [],
+  );
+}
+
 export function MiniPlayer({ insets, st, hidden }: { insets: PhoneInsets; st: Stage; hidden: boolean }) {
+  usePictureInPictureEvents();
+  const pip = usePictureInPicture();
   const t = useTokens();
   const tr = useT();
   const m = phoneGlass(t);
@@ -68,7 +85,7 @@ export function MiniPlayer({ insets, st, hidden }: { insets: PhoneInsets; st: St
       origin={follow.origin}
       motion={INSTANT}
       fadeThrough
-      hidden={hidden || covered}
+      hidden={hidden || covered || pip === clip.id}
       inert={st.live}
     >
       <row

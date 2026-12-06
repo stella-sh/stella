@@ -24,6 +24,8 @@ declare const __native: {
     locale: string;
     /** Android: the user agent the app sends on its own HTTP requests (navigator.userAgent matches it). */
     userAgent?: string;
+    /** iOS: the app plays `<video>` itself (ios/StellaRune/Playback.swift, with Picture in Picture), as Android always does; absent on binaries before it. */
+    appVideo?: boolean;
     args: string[];
     env: Record<string, string>;
   };

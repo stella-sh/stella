@@ -109,6 +109,15 @@ const undock = () => {
   emit(EMPTY);
 };
 
+/**
+ * The app's player carries a playing video on in Picture in Picture when Stella goes to the
+ * background (iOS Playback.swift, Android Videos.kt) and says so as `phone.media {kind: "pip",
+ * target, active}`; asked to go back to the app from there it sends `{kind: "restore", target}`.
+ * The phone hears those (mobile-rune ui/phone/MiniPlayer.tsx) and tells this module.
+ */
+let pipTarget: string | null = null;
+const pipListeners = new Set<() => void>();
+
 let arbiterInstalled = false;
 
 /** One thing plays at a time, across the app's player, the video player and Music. */
@@ -197,6 +206,21 @@ export const mediaDock = {
     if (clip) fileViewer.open(clip.fileId);
   },
 
+  /** Back from Picture in Picture: the viewer opens on that clip, where it is now. */
+  restore(target: string): void {
+    const clip = clips.get(target);
+    if (!clip) return;
+    if (state.clip?.id === target) this.reopen();
+    else fileViewer.open(clip.fileId);
+  },
+
+  /** The clip the system's Picture in Picture window shows now, or none. */
+  notePictureInPicture(target: string | null): void {
+    if (target === pipTarget) return;
+    pipTarget = target;
+    for (const listener of pipListeners) listener();
+  },
+
   /** The viewer item the phone keeps warm while it plays docked. */
   dockedFileId(): string | null {
     return state.clip?.fileId ?? null;
@@ -211,5 +235,16 @@ export const mediaDock = {
     return state;
   },
 };
+
+/** The clip the system's Picture in Picture window is showing now, if any. */
+export const usePictureInPicture = (): string | null =>
+  useSyncExternalStore(
+    (listener) => {
+      pipListeners.add(listener);
+      return () => pipListeners.delete(listener);
+    },
+    () => pipTarget,
+    () => pipTarget,
+  );
 
 export const useMediaDock = (): DockState => useSyncExternalStore(mediaDock.subscribe, mediaDock.getSnapshot, mediaDock.getSnapshot);
