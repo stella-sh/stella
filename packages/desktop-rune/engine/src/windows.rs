@@ -135,20 +135,21 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
         if s.node == 0 {
             return;
         }
-        let (w, h, changed) = engine::with(|e| {
+        let (w, h, changed, initial) = engine::with(|e| {
             let k = e.tree.get(s.node).and_then(|n| n.props.zoom).unwrap_or(1.0);
             let (w, h) = (r[2] * k, r[3] * k);
             let slot = e.windows.entry(s.node).or_default();
             let size = Some((w, h));
             let changed = slot.size != size;
-            if changed && slot.size.is_some() {
+            let initial = slot.size.is_none();
+            if changed && !initial {
                 slot.resized_at = Some(std::time::Instant::now());
             }
             slot.size = size;
-            (w, h, changed)
+            (w, h, changed, initial)
         });
         if changed {
-            window_event(s.node, "resize", json!({ "w": w, "h": h }));
+            window_event(s.node, "resize", if initial { json!({ "w": w, "h": h, "initial": true }) } else { json!({ "w": w, "h": h }) });
         }
     })
 }

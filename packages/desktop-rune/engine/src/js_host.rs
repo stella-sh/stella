@@ -210,9 +210,14 @@ mod imp {
     }
 
     /// While the host is hibernated, a line from the engine for it wakes it; the line waits for the next generation.
+    /// The first engine line in `chunk` a dormant host must wake for, by kind. A window's first size report after it was
+    /// built or taken over (`initial`) is the engine's own layout, not something a person did, and waits for the next wake.
     fn wakes_host(chunk: &[u8]) -> Option<String> {
         chunk.split(|b| *b == b'\n').filter(|l| !l.is_empty() && !is_global_input(l)).find_map(|line| {
             let v: serde_json::Value = serde_json::from_slice(line).ok()?;
+            if v.get("initial").and_then(|i| i.as_bool()) == Some(true) {
+                return None;
+            }
             Some(v.get("t").and_then(|t| t.as_str()).unwrap_or("message").to_string())
         })
     }
