@@ -77,6 +77,43 @@ export const finishedBefore = (newestFirst: Iterable<unknown>): "report" | "remi
   return undefined;
 };
 
+/**
+ * Whether an earlier turn of this thread took a message from its starter that is still unanswered, read
+ * from its transcript (newest first), for a run whose turns don't share state, like a cloud agent's
+ * attempts. A send_message to the starter's thread or an accepted done report answers it; so does a quiet
+ * end after the idle-stop reminder (that turn ended and reported its silent end to the starter).
+ */
+export const starterOwedBefore = (newestFirst: Iterable<unknown>): boolean => {
+  const accepted = new Set<string>();
+  const sentTo = new Set<string>();
+  let callsSinceInput = false;
+  for (const raw of newestFirst) {
+    const message = raw as { role?: string; content?: unknown; toolCallId?: unknown } | undefined;
+    if (message?.role === "toolResult") {
+      if (typeof message.toolCallId === "string" && transcriptMessageText(message).trim() === DONE_ACCEPTED_TEXT) accepted.add(message.toolCallId);
+      continue;
+    }
+    if (message?.role === "user") {
+      const text = transcriptMessageText(message);
+      const starter = starterMessageSender([text]);
+      if (starter) return !sentTo.has(starter.threadId.trim().toLowerCase());
+      if (isIdleStopNudge(text) && !callsSinceInput) return false;
+      callsSinceInput = false;
+      continue;
+    }
+    if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
+    for (const part of message.content as Array<{ type?: string; id?: unknown; name?: string; arguments?: unknown }>) {
+      if (part.type !== "toolCall") continue;
+      callsSinceInput = true;
+      if (part.name !== "send_message") continue;
+      const args = part.arguments as { done?: unknown; thread_id?: unknown } | undefined;
+      if (args?.done === true && typeof part.id === "string" && accepted.has(part.id)) return false;
+      if (typeof args?.thread_id === "string") sentTo.add(args.thread_id.trim().toLowerCase());
+    }
+  }
+  return false;
+};
+
 export const completedResultJson = (ended: {
   result?: string | undefined;
   waitingFor?: string | undefined;

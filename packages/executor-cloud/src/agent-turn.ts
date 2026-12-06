@@ -71,6 +71,7 @@ import { WAKERS_MAX, quietEndVerdict, starterMessageSender, transcriptPeers } fr
 import {
   finishedBefore,
   IDLE_STOP_NUDGE,
+  starterOwedBefore,
   idleWaitingFor,
   STARTER_REPLY_WAKER,
   silentEndReport,
@@ -403,6 +404,8 @@ export const runAgentTurn = (
       let wakersUnknown = false;
       let owedHelpers = false;
       let finishedAgain = false;
+      const owedEarlier = input.scheduled === true && starterOwedBefore(earlierHistory());
+      const owesStarter = (): boolean => starterMessageSender(turnInputs) !== undefined || owedEarlier;
       const handoff = createCloudAgentHandoff({
         model: nativeExecution.model,
         atTokens: input.handoffAtTokens ?? process.env.STELLA_HANDOFF_AT_TOKENS,
@@ -657,7 +660,7 @@ export const runAgentTurn = (
                     if (!live) await lookup();
                     return undefined;
                   }
-                  if (live && !starterMessageSender(turnInputs)) return undefined;
+                  if (live && !owesStarter()) return undefined;
                   const { standing, working } = await lookup();
                   const prior =
                     !live && !standing.startedWork && working.length === 0 && input.resultFields?.includes("finished") === true
@@ -665,7 +668,7 @@ export const runAgentTurn = (
                       : undefined;
                   const verdict = quietEndVerdict({
                     quiet: true,
-                    owesStarter: starterMessageSender(turnInputs) !== undefined,
+                    owesStarter: owesStarter(),
                     nudged: false,
                     backstop: false,
                     finished:
@@ -931,7 +934,7 @@ export const runAgentTurn = (
               wakersUnknown,
               owedHelpers,
               lastWords: lastAssistantText(produced) || execution.finalText,
-              ...(input.scheduled ? { scheduled: true, owesStarter: starterMessageSender(turnInputs) !== undefined } : {}),
+              ...(input.scheduled ? { scheduled: true, owesStarter: owesStarter() } : {}),
             });
       if (forceBuilderFallback || shutdownFailures.length > 0) {
         const shutdownReason = shutdownFailures[0]?.message;
