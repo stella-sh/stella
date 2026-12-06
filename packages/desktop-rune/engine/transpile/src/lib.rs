@@ -201,11 +201,26 @@ pub struct Input {
     pub digest: Option<u64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub link: bool,
+    /// For a directory: `listing_of` it when the build read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing: Option<u64>,
 }
 
 impl Input {
     fn stat(path: String, stamp: Option<Stamp>) -> Self {
-        Input { path, stamp, digest: None, link: false }
+        Input { path, stamp, digest: None, link: false, listing: None }
+    }
+
+    /// The input, with its listing when it is a directory.
+    fn listed(mut self) -> Self {
+        self.listing = listing_of(Path::new(&self.path));
+        self
+    }
+
+    /// Whether a directory still holds the names the build resolved through, for when its stamp no longer matches
+    /// (a mount laid over it on each run gives it a new inode and times).
+    pub fn same_listing(&self) -> bool {
+        self.listing.is_some_and(|l| listing_of(Path::new(&self.path)) == Some(l))
     }
 
     /// The stamp the input has now.
@@ -252,6 +267,30 @@ fn absent_dir_stamp(dir: &Path) -> (String, Option<Stamp>) {
         return (path_id(dir), None);
     }
     (path_id(ancestor), Some(stamp))
+}
+
+/// A directory's entries, each a name and whether it is a directory, a file, a link or something else, as one digest:
+/// what resolving through it depends on. `None` for anything that isn't a directory (a link to one included).
+pub fn listing_of(path: &Path) -> Option<u64> {
+    if !std::fs::symlink_metadata(path).ok()?.is_dir() {
+        return None;
+    }
+    let mut entries = std::fs::read_dir(path)
+        .ok()?
+        .map(|e| {
+            let e = e.ok()?;
+            let t = e.file_type().ok()?;
+            let kind = if t.is_symlink() { b'l' } else if t.is_dir() { b'd' } else if t.is_file() { b'f' } else { b'o' };
+            Some((e.file_name(), kind))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    entries.sort_unstable();
+    let mut hash = xxhash_rust::xxh3::Xxh3::new();
+    for (name, kind) in &entries {
+        hash.update(name.as_encoded_bytes());
+        hash.update(&[0, *kind]);
+    }
+    Some(hash.digest())
 }
 
 pub fn stamp_of(path: &Path) -> Option<Stamp> {
@@ -895,14 +934,14 @@ impl Pipeline {
         let mut out: Vec<Input> = Vec::with_capacity(self.files.len() + self.dir_stamps.len());
         for (id, f) in &self.files {
             let digest = (f.kind != FileKind::Asset).then_some(f.content_hash);
-            out.push(Input { path: file_of(id).to_string(), stamp: f.stamp, digest, link: false });
+            out.push(Input { path: file_of(id).to_string(), stamp: f.stamp, digest, link: false, listing: None });
         }
         for (dir, stamp) in &self.dir_stamps {
             let (path, stamp) = match stamp {
                 Some(_) => (path_id(dir), *stamp),
                 None => absent_dir_stamp(dir),
             };
-            out.push(Input::stat(path, stamp));
+            out.push(Input::stat(path, stamp).listed());
         }
         if let (Some(config), Some(deps)) = (&self.config, &self.deps) {
             out.push(Input::stat(path_id(&config.root.join("bun.lock")), self.lock_stamp));
@@ -918,10 +957,10 @@ impl Pipeline {
                     continue;
                 }
                 out.push(match link_stamp_of(&path) {
-                    Some(stamp) => Input { path: path_id(&path), stamp: Some(stamp), digest: None, link: true },
+                    Some(stamp) => Input { path: path_id(&path), stamp: Some(stamp), digest: None, link: true, listing: None }.listed(),
                     None => {
                         let (path, stamp) = absent_dir_stamp(&path);
-                        Input::stat(path, stamp)
+                        Input::stat(path, stamp).listed()
                     }
                 });
             }
