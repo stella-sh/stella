@@ -1,0 +1,17 @@
+Restore from Trash — synthetic text file, isolated Linux Trash
+
+2.90.1
+trash-restore 0.26.9.29
+
+$ sha256sum workshop-notes.txt   # before placing in Trash
+77c17295005f8aee54ebcc59b8b8db8842acd63b59018f00ce3022b6031ad159  workshop-notes.txt
+
+$ gio trash workshop-notes.txt
+Absent from Documents; present in the isolated Trash.
+
+$ trash-restore .   # selected entry 0
+   0 2026-12-06 06:26:50 Documents/workshop-notes.txt
+What file to restore [0..0]: 
+$ sha256sum workshop-notes.txt   # after restore
+77c17295005f8aee54ebcc59b8b8db8842acd63b59018f00ce3022b6031ad159  workshop-notes.txt
+Restored to Documents; contents match.

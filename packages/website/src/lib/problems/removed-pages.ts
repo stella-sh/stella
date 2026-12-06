@@ -16,7 +16,6 @@ export const REMOVED_GUIDES = [
   "audio/trim-silence-from-recordings",
   "chats-data-exports/export-whatsapp-chat-to-pdf",
   "contacts-calendar-email/convert-eml-to-pdf",
-  "contacts-calendar-email/convert-vcf-to-excel",
   "contacts-calendar-email/open-mbox-file",
   "files-folders/compare-two-folders",
   "files-folders/convert-gpx-to-kml",
@@ -92,4 +91,5 @@ export const MERGED_PAGES: Record<string, string> = {
   "/how/money-household/make-a-budget-from-bank-statement": "/how/planning/make-a-notion-budget-from-your-bank-statement",
   "/how/pdf-excel/find-subscriptions-in-bank-statement": "/how/money-household/cancel-forgotten-subscriptions",
   "/how/pdf-excel/merge-pdf-files": "/how/files-folders/merge-pdf-files",
+  "/how/contacts-calendar-email/convert-vcf-to-excel": "/how/contacts-calendar-email/convert-vcf-to-csv",
 };

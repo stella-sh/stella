@@ -86,48 +86,6 @@ export const VIDEO_PAGES: ProblemPage[] = [
     lastChecked: "2026-12-04",
   }),
   shortGuide({
-    slug: "convert-mkv-to-mp4",
-    niche: "video",
-    searchPhrases: [
-      "convert mkv to mp4",
-      "mkv won't play on tv",
-      "convert mkv to mp4 without losing quality",
-      "convert mkv to mp4 with subtitles",
-      "tv says format not supported mkv",
-    ],
-    title: "Convert MKV to MP4 so your TV plays it (keep subtitles)",
-    description:
-      "TV says the format isn't supported? Ask Stella (stella.sh) to convert your MKV movies to MP4, changing only what the TV can't play, subtitles kept.",
-    h1: "Convert MKV to MP4 so your TV plays it",
-    short: "Convert MKV to MP4 for your TV",
-    lede: "Movies your TV plays, with the sound and subtitles still there.",
-    answer:
-      "To convert MKV to MP4 for your TV, copy the picture and sound into an MP4 and convert only the part the TV can't play. Stella (stella.sh) checks each movie and does just that, often in seconds.",
-    gets: ["MP4s that play on your TV", "No quality lost where nothing needed changing", "Subtitles carried over"],
-    prompt:
-      "My TV won't play the MKV movies in my Movies folder. Convert them to MP4 so they work.",
-    demo: {
-      ack: "On it. Checking each movie first.",
-      task: "Converting your movies for the TV",
-      rows: ["Checking what's inside each movie", "Copying what the TV already plays", "Converting only what it can't"],
-      reply:
-        "Done. All 3 movies are MP4s now.\n- One only needed repacking\n- One had its sound converted\n- One had its picture converted, surround sound kept",
-    },
-    faq: [
-      ["How do I check the codec of an MP4 or MKV file?", "Open it in VLC and choose Tools, Codec Information (Window, Media Information on a Mac). It lists the video, sound and subtitle formats."],
-      ["Does converting MKV to MP4 lose quality?", "Not when it only repackages. Quality changes only when something must be converted, and you won't see it."],
-      ["Why does my TV play the picture but not the sound?", "The sound is often Dolby Digital or DTS, which some TVs won't play from an MP4. Converting the sound fixes it."],
-    ],
-    byHand: [
-      "In VLC, Tools, Codec Information shows what's inside the MKV.",
-      "In the free HandBrake, open the movie, pick Fast 1080p30, keep MP4 and press Start.",
-      "If the TV ignores the subtitles, save them as a .srt with the same name as the movie.",
-    ],
-    related: ["video/reverse-video", "video/auto-reframe-video"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "make-gif-from-video",
     niche: "video",
     searchPhrases: ["make a gif from a video", "video to gif", "make gif", "how to make a gif", "make gif under 5mb"],

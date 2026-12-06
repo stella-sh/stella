@@ -197,6 +197,16 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: REVALIDATING_ASSET_CACHE }],
       },
       {
+        source: "/how-files/:path*",
+        headers: [
+          { key: "Cache-Control", value: REVALIDATING_ASSET_CACHE },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Robots-Tag", value: "noindex" },
+          { key: "Content-Disposition", value: "attachment" },
+          { key: "Content-Security-Policy", value: "default-src 'none'; sandbox; frame-ancestors 'none'" },
+        ],
+      },
+      {
         source: "/landing/redesign-fonts/:path*",
         headers: [{ key: "Cache-Control", value: REVALIDATING_FONT_CACHE }],
       },

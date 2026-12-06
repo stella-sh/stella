@@ -1,11 +1,12 @@
 import type { InstallGuide } from "@stella/contracts/install-source";
-import { getNiche, getProblemPage, publishedProblemPages } from "@/lib/problems";
+import { getChore } from "@/lib/chores";
+import { getNiche, getProblemPage, publishedEntries } from "@/lib/problems";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return publishedProblemPages().map((page) => ({ niche: page.niche, problem: page.slug }));
+  return publishedEntries().map((entry) => ({ niche: entry.niche, problem: entry.slug }));
 }
 
 export async function GET(
@@ -13,13 +14,14 @@ export async function GET(
   { params }: { params: Promise<{ niche: string; problem: string }> },
 ): Promise<Response> {
   const { niche: nicheSlug, problem } = await params;
-  const page = getProblemPage(nicheSlug, problem);
-  const niche = page ? getNiche(page.niche) : undefined;
-  if (!page || !niche) return new Response("Not found", { status: 404 });
+  const chore = getChore(nicheSlug, problem);
+  const page = chore ? undefined : getProblemPage(nicheSlug, problem);
+  const niche = getNiche(nicheSlug);
+  if ((!page && !chore) || !niche) return new Response("Not found", { status: 404 });
   const guide: InstallGuide = {
-    id: `${niche.slug}/${page.slug}`,
-    title: page.short,
-    prompt: page.prompt,
+    id: `${niche.slug}/${problem}`,
+    title: chore ? chore.title : page!.short,
+    prompt: chore ? chore.prompt : page!.prompt,
     needsTopModel: niche.needsTopModel === true,
     ...(niche.recommended ? { recommended: niche.recommended } : {}),
   };

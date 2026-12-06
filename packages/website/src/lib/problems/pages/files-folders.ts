@@ -3,49 +3,6 @@ import type { ProblemPage } from "../types";
 
 export const FILES_FOLDERS_PAGES: ProblemPage[] = [
   shortGuide({
-    slug: "extract-multiple-zip-files-at-once",
-    niche: "files-folders",
-    searchPhrases: [
-      "extract multiple zip files at once",
-      "unzip multiple files at once",
-      "extract multiple zip files at once windows 11",
-      "extract multiple zip files at once mac",
-      "how to extract all zip files at once",
-    ],
-    title: "How to extract multiple zip files at once on Windows 11 or Mac",
-    description:
-      "Windows 11's Extract All does one zip at a time. 7-Zip does a whole selection: Extract to \"*\\\". On a Mac, select all and open. Or Stella (stella.sh) does it.",
-    h1: "Extract multiple zip files at once, each into its own folder",
-    short: "Extract many zip files at once",
-    lede: "A whole pile of zip files opened in one go, each in its own folder.",
-    answer:
-      "Windows 11's Extract All opens one zip at a time; 7-Zip can open a whole selection, each into its own folder. Or ask Stella (stella.sh): it unzips every one and tidies up as it goes.",
-    gets: ["Every zip opened into a folder named after it", "No doubled folders or Mac leftovers"],
-    prompt:
-      "Unzip all the zip files in my Downloads at once, one for each week of my course, each into its own folder.",
-    demo: {
-      ack: "On it. Unzipping all 12 now.",
-      task: "Unzipping your course files",
-      rows: ["Finding the 12 zips in Downloads", "Giving each zip its own folder"],
-      reply:
-        "All 12 are unzipped, each into its own folder from **Week 01** to **Week 12**. The zips are still in Downloads.",
-      files: ["Week 01", "Week 02", "Week 03"],
-    },
-    faq: [
-      ["How do I extract multiple zip files at once on Windows 11?", "Install the free 7-Zip, select the zips, right-click, Show more options, 7-Zip, Extract to \"*\\\". Each zip gets its own folder."],
-      ["Can I extract multiple zip files into one folder?", "Yes. In 7-Zip, select them all and choose Extract Here."],
-      ["How do I extract multiple zip files at once on a Mac?", "Select them all in Finder and double-click one."],
-      ["How do I open a zip split into parts with 7-Zip?", "Keep the parts together and open the .001 file. 7-Zip reads the rest."],
-    ],
-    byHand: [
-      "Install the free [7-Zip](https://www.7-zip.org/download.html), select every zip and right-click, 7-Zip, Extract to \"*\\\".",
-      "Delete any __MACOSX folders afterwards. They hold Mac leftovers, not your files.",
-    ],
-    related: ["files-folders/open-rar-file", "files-folders/zip-file-too-large-to-email"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "find-files-containing-text",
     niche: "files-folders",
     searchPhrases: [
@@ -269,47 +226,6 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "merge-pdf-files",
-    niche: "files-folders",
-    searchPhrases: [
-      "merge pdf files",
-      "combine pdf files into one",
-      "merge pdf files in order",
-      "combine pdfs for rental application",
-      "merge pdf without uploading",
-    ],
-    title: "Merge PDF files into one, in the order you need",
-    description:
-      "Merge PDF files into one, in the order you ask for. Stella (stella.sh) combines them on your computer, keeps the text selectable and leaves the originals alone.",
-    h1: "Merge PDF files into one, in the right order",
-    short: "Merge PDF files",
-    lede: "Several PDFs in one file, in the order the landlord, lender or school asked for.",
-    answer:
-      "To merge PDF files, put them in order and save them as one document. Stella (stella.sh) does it on your computer from a plain sentence, checks each page landed where you said, and keeps the text sharp and selectable.",
-    gets: ["One PDF, pages in your order", "Text still selectable, nothing blurred", "Your original files untouched"],
-    prompt:
-      "Combine the PDFs in my Downloads Apartment folder into one file for the landlord: application first, then the pay stubs, bank statement and reference letter.",
-    demo: {
-      ack: "On it. Combining them in that order.",
-      task: "Combining your apartment PDFs",
-      rows: ["Reading what each PDF is", "Putting them in the order you gave", "Checking every page landed right"],
-      reply:
-        "It's **5 pages** in this order: the application, the October and November pay stubs, the bank statement, then the reference letter. Your original files are still in the folder.",
-      files: ["Maya Chen - Rental application packet.pdf"],
-    },
-    faq: [
-      ["How do I merge PDFs without uploading them to a website?", "Preview on a Mac, PDF24 Creator on Windows and Stella all merge on your own computer, so the files never leave it."],
-      ["Will it notice something missing?", "In the recording above it pointed out that both pay stubs covered only half a month, in case the landlord wanted full months."],
-    ],
-    byHand: [
-      "Mac: open the first PDF in Preview, choose View, Thumbnails, and drag the other files into the sidebar in order. Save with File, Export as PDF.",
-      "Windows: drop the files into Merge PDF in the free PDF24 Creator, drag them into order and save.",
-    ],
-    related: ["files-folders/zip-file-too-large-to-email", "files-folders/rename-multiple-files-at-once"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-12-04",
   }),
   shortGuide({
     slug: "combine-gpx-files",

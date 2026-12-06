@@ -1,4 +1,17 @@
 import { PRICE_LINE } from "@/lib/answers";
+import {
+  LEARN_DESCRIPTION,
+  LEARN_GROUPS,
+  LEARN_PATH,
+  LEARN_TITLE,
+  choreSteps,
+  chorePath,
+  formatBytes,
+  getChoreById,
+  sourceLabel,
+  type ChoreGuide,
+  type ChoreStep,
+} from "@/lib/chores";
 import { demoText } from "@/lib/demo";
 import { runResultMarkdown } from "@/lib/run-results";
 import { getSiteUrl } from "@/lib/site-url";
@@ -8,13 +21,14 @@ import {
   PLATFORM_NAMES,
   getNiche,
   neighbours,
-  nichePages,
+  nicheEntries,
   nicheSections,
   nichePath,
   pageDemo,
   problemPath,
   publishedNiches,
   sharedFaq,
+  type GuideEntry,
   type ProblemPage,
 } from ".";
 
@@ -31,7 +45,7 @@ export function problemBody(page: ProblemPage, level = 2): string {
   for (const item of [...page.faq, ...sharedFaq(page)]) lines.push(`**${item.q}**`, item.a, "");
   if (page.byHand?.length) lines.push(`${h} By hand`, "", ...page.byHand.map((line, i) => `${i + 1}. ${line}`), "");
   const near = neighbours(page, 3);
-  if (near.length) lines.push(`${h} Related`, "", ...near.map((other) => `- [${other.h1}](${abs(`${problemPath(other)}.md`)})`), "");
+  if (near.length) lines.push(`${h} Related`, "", ...near.map((other) => `- [${other.h1}](${abs(`${other.path}.md`)})`), "");
   return absLinks(lines.join("\n"));
 }
 
@@ -43,7 +57,7 @@ export function renderProblemMarkdown(page: ProblemPage): string {
   return `${header(page.h1, problemPath(page), page.description)}\n${problemBody(page).trimEnd()}\n\nGet Stella: ${abs("/download")}. ${PRICE_LINE}\n`;
 }
 
-const listLine = (page: ProblemPage) => `- [${page.h1}](${abs(`${problemPath(page)}.md`)}): ${page.description}`;
+const listLine = (entry: GuideEntry) => `- [${entry.h1}](${abs(`${entry.path}.md`)}): ${entry.description}`;
 
 export function renderNicheMarkdown(slug: string): string {
   const niche = getNiche(slug)!;
@@ -62,7 +76,7 @@ export function renderHowIndexMarkdown(): string {
     ),
   ];
   for (const niche of publishedNiches()) {
-    parts.push(`## ${niche.name}`, "", ...nichePages(niche.slug).map(listLine), "");
+    parts.push(`## ${niche.name}`, "", ...nicheEntries(niche.slug).map(listLine), "");
   }
   return `${parts.join("\n").trimEnd()}\n`;
 }
@@ -70,7 +84,7 @@ export function renderHowIndexMarkdown(): string {
 export function howLlmsSections(): string[] {
   const lines: string[] = [];
   for (const niche of publishedNiches()) {
-    lines.push("", `## How-to: ${niche.name}`, ...nichePages(niche.slug).map(listLine));
+    lines.push("", `## How-to: ${niche.name}`, ...nicheEntries(niche.slug).map(listLine));
   }
   return lines;
 }
@@ -78,9 +92,58 @@ export function howLlmsSections(): string[] {
 export function howLlmsFull(): string[] {
   const parts = ["# How-to guides", ""];
   for (const niche of publishedNiches()) {
-    for (const page of nichePages(niche.slug)) {
-      parts.push(`## ${page.h1}`, "", `Source: ${abs(problemPath(page))}`, "", problemBody(page, 3), "");
+    for (const entry of nicheEntries(niche.slug)) {
+      const body = entry.kind === "chat" ? problemBody(entry.page, 3) : choreBody(entry.chore, 3);
+      parts.push(`## ${entry.h1}`, "", `Source: ${abs(entry.path)}`, "", body, "");
     }
   }
   return parts;
+}
+
+const LANG = { mac: "sh", windows: "powershell" } as const;
+
+function stepLines(steps: ChoreStep[], lang: string): string[] {
+  return steps.flatMap((step, i) => [
+    `${i + 1}. ${step.text}`,
+    ...(step.code ? ["", `   \`\`\`${lang}`, ...step.code.split("\n").map((line) => `   ${line}`), "   \`\`\`", ""] : []),
+  ]);
+}
+
+export function choreBody(chore: ChoreGuide, level = 2): string {
+  const h = "#".repeat(level);
+  const lines = [chore.answer, ""];
+  for (const os of ["mac", "windows"] as const) {
+    lines.push(`${h} ${os === "mac" ? "On a Mac" : "On Windows"}`, "", ...stepLines(choreSteps(chore, os), LANG[os]), "");
+  }
+  lines.push(`${h} Sample output`, "", chore.proof.text, "");
+  for (const file of chore.proof.files) lines.push(`- Download [${file.name}](${file.href}) (${file.kind}, ${formatBytes(file.bytes)})`);
+  lines.push("");
+  for (const preview of chore.proof.previews) {
+    if (preview.kind === "text" && !preview.log) lines.push(`\`${preview.name}\`${preview.sheet ? " (as text)" : ""}:`, "", "\`\`\`", preview.text, "\`\`\`", "");
+    if (preview.kind === "list") lines.push(`Inside \`${preview.name}\`:`, "", ...preview.items.map((item) => `- ${item.name} (${formatBytes(item.bytes)})`), "");
+  }
+  lines.push(`${h} Or ask Stella`, "", `> ${chore.prompt}`, "", `Paste it into Stella (${abs("/download")}).`, "");
+  lines.push(`${h} Sources`, "", ...chore.sources.map((href) => `- [${sourceLabel(href)}](${href})`), "");
+  const near = neighbours(chore, 3);
+  if (near.length) lines.push(`${h} Related`, "", ...near.map((other) => `- [${other.h1}](${abs(`${other.path}.md`)})`), "");
+  lines.push(`More chores, step by step: ${abs(`${LEARN_PATH}.md`)}`, "");
+  return absLinks(lines.join("\n"));
+}
+
+export function renderChoreMarkdown(chore: ChoreGuide): string {
+  return `${header(chore.title, chorePath(chore), chore.description)}\n${choreBody(chore).trimEnd()}\n`;
+}
+
+export function renderLearnMarkdown(): string {
+  const parts = [header(LEARN_TITLE, LEARN_PATH, LEARN_DESCRIPTION)];
+  for (const group of LEARN_GROUPS) {
+    parts.push(`## ${group.title.replace(/\.$/, "")}`, "");
+    for (const id of group.ids) {
+      const chore = getChoreById(id)!;
+      parts.push(`- [${chore.title}](${abs(`${chorePath(chore)}.md`)}): ${chore.answer}`);
+    }
+    parts.push("");
+  }
+  parts.push(`All how-to guides: ${abs(`${HOW_INDEX_PATH}.md`)}`);
+  return `${parts.join("\n").trimEnd()}\n`;
 }

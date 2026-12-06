@@ -16,6 +16,8 @@ import { guideClips, guideRun, hasGuideClip } from "@/lib/task-clips";
 import { RunResult } from "@/components/run-result";
 import { GuideGrid, HeroCta, HowTitle, PromptCard } from "@/components/problems/how-ui";
 import { StellaDemo } from "@/components/stella-demo/stella-demo";
+import { ChorePage, choreJsonLd } from "@/components/chores/chore-page";
+import { chorePath, getChore } from "@/lib/chores";
 import {
   PLATFORM_NAMES,
   getNiche,
@@ -25,7 +27,7 @@ import {
   pageDemo,
   problemJsonLd,
   problemPath,
-  publishedProblemPages,
+  publishedEntries,
   sharedFaq,
   type ProblemPage,
 } from "@/lib/problems";
@@ -36,11 +38,22 @@ export const dynamicParams = false;
 type Params = { params: Promise<{ niche: string; problem: string }> };
 
 export function generateStaticParams() {
-  return publishedProblemPages().map((page) => ({ niche: page.niche, problem: page.slug }));
+  return publishedEntries().map((entry) => ({ niche: entry.niche, problem: entry.slug }));
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { niche, problem } = await params;
+  const chore = getChore(niche, problem);
+  if (chore) {
+    const path = chorePath(chore);
+    return {
+      title: { absolute: `${chore.title} | Stella` },
+      description: chore.description,
+      alternates: { canonical: path, types: { "text/markdown": `${path}.md` } },
+      openGraph: { title: chore.title, description: chore.description, url: path, type: "article" },
+      twitter: { card: "summary_large_image", title: chore.title, description: chore.description },
+    };
+  }
   const page = getProblemPage(niche, problem);
   if (!page) return {};
   const path = problemPath(page);
@@ -84,6 +97,20 @@ function Stage({ page }: { page: ProblemPage }) {
 
 export default async function ProblemPageRoute({ params }: Params) {
   const { niche: nicheSlug, problem } = await params;
+  const chore = getChore(nicheSlug, problem);
+  if (chore) {
+    return (
+      <div className={`${l.root} ${landingFontVars}`} data-landing-root="" data-native-scroll="">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(choreJsonLd(chore, getSiteUrl())) }} />
+        <Backdrop />
+        <LandingHeader />
+        <main>
+          <ChorePage chore={chore} />
+        </main>
+        <LandingFooter />
+      </div>
+    );
+  }
   const page = getProblemPage(nicheSlug, problem);
   const niche = getNiche(nicheSlug);
   if (!page || !niche) notFound();

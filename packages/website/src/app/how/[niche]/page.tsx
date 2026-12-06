@@ -14,10 +14,9 @@ import { GuideGrid, HeroCta, HowTitle } from "@/components/problems/how-ui";
 import {
   HOW_INDEX_PATH,
   getNiche,
-  nichePages,
+  nicheEntries,
   nichePath,
   nicheSections,
-  problemPath,
   publishedNiches,
 } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
@@ -48,7 +47,7 @@ export default async function NicheHub({ params }: Params) {
   const { niche: slug } = await params;
   const niche = getNiche(slug);
   if (!niche) notFound();
-  const pages = nichePages(niche.slug);
+  const pages = nicheEntries(niche.slug);
   const others = publishedNiches().filter((other) => other.slug !== niche.slug);
   const site = getSiteUrl();
   const url = new URL(nichePath(niche), site).href;
@@ -65,7 +64,7 @@ export default async function NicheHub({ params }: Params) {
           "@type": "ListItem",
           position: i + 1,
           name: page.title,
-          url: new URL(problemPath(page), site).href,
+          url: new URL(page.path, site).href,
         })),
       },
     },

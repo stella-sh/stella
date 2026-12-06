@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { ANSWER_PAGES } from "@/lib/answers";
-import { nichePath, problemPath, publishedNiches, publishedProblemPages } from "@/lib/problems";
+import { LEARN_PATH } from "@/lib/chores";
+import { nichePath, publishedEntries, publishedNiches } from "@/lib/problems";
 import { PRODUCT_DOCS } from "@/lib/product-docs";
 import { getSiteUrl } from "@/lib/site-url";
 
@@ -44,14 +45,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const howEntries: MetadataRoute.Sitemap = [
     { url: new URL("/how", base).href, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
+    { url: new URL(LEARN_PATH, base).href, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
     ...publishedNiches().map((niche) => ({
       url: new URL(nichePath(niche), base).href,
       lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
-    ...publishedProblemPages().map((page) => ({
-      url: new URL(problemPath(page), base).href,
+    ...publishedEntries().map((page) => ({
+      url: new URL(page.path, base).href,
       lastModified: new Date(`${page.lastChecked}T12:00:00Z`),
       changeFrequency: "monthly" as const,
       priority: 0.8,
