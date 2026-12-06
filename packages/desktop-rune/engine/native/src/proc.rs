@@ -63,6 +63,8 @@ struct Child {
     stdin: Option<mpsc::UnboundedSender<StdinMsg>>,
     ipc: Option<mpsc::UnboundedSender<String>>,
     exited: Arc<Mutex<bool>>,
+    detached: bool,
+    flow: Arc<Flow>,
     #[cfg(windows)]
     process: isize,
 }
@@ -158,7 +160,39 @@ fn exit_of(status: std::process::ExitStatus) -> (Option<i32>, Option<&'static st
     (status.code(), None)
 }
 
+/// Reads into a fresh buffer each time so a large read reaches JS without a copy; small reads are trimmed so a
+/// short line doesn't pin a whole read buffer in the JS heap.
+async fn pump(mut from: impl tokio::io::AsyncRead + Unpin, sink: SinkSlot, flow: Arc<Flow>, handle: u32, kind: &'static str) {
+    const READ: usize = 64 << 10;
+    loop {
+        let mut buf = Vec::with_capacity(READ);
+        match from.read_buf(&mut buf).await {
+            Ok(1..) => {
+                if buf.len() < READ / 4 {
+                    buf.shrink_to_fit();
+                }
+                emit_data(&sink, &flow, handle, kind, buf).await;
+            }
+            _ => break,
+        }
+    }
+}
+
 impl Procs {
+    /// Lets go of every child the JS side can no longer reach: output keeps draining so no child blocks on a
+    /// full pipe, stdin and IPC close for attached children, and detached ones keep their channels.
+    pub fn release_all(&self) {
+        for h in self.children.keys() {
+            let detached = self.children.with(h, |c| {
+                c.flow.resume();
+                c.detached
+            });
+            if detached == Some(false) {
+                self.children.remove(h);
+            }
+        }
+    }
+
     /// Starts a child; its stdio, IPC messages and exit arrive as events on the proc sink.
     pub fn spawn(&self, o: &SpawnOptions) -> Result<(u32, u32)> {
         let syscall = format!("spawn {}", o.file);
@@ -194,34 +228,24 @@ impl Procs {
             }
             None => (None, None),
         };
+        let flow = Arc::new(Flow::default());
         let handle = self.children.insert(Child {
             pid,
             stdin,
             ipc: ipc_tx,
             exited: exited.clone(),
+            detached: o.detached,
+            flow: flow.clone(),
             #[cfg(windows)]
             process: child.raw_handle().map_or(0, |h| h as isize),
         });
         let sink = self.sink.clone();
-        let flow = Arc::new(Flow::default());
         let mut readers = Vec::new();
-        if let Some(mut out) = child.stdout.take() {
-            let (sink, flow) = (sink.clone(), flow.clone());
-            readers.push(crate::rt::spawn(async move {
-                let mut buf = vec![0u8; 64 << 10];
-                while let Ok(n @ 1..) = out.read(&mut buf).await {
-                    emit_data(&sink, &flow, handle, "stdout", buf[..n].to_vec()).await;
-                }
-            }));
+        if let Some(out) = child.stdout.take() {
+            readers.push(crate::rt::spawn(pump(out, sink.clone(), flow.clone(), handle, "stdout")));
         }
-        if let Some(mut err) = child.stderr.take() {
-            let (sink, flow) = (sink.clone(), flow.clone());
-            readers.push(crate::rt::spawn(async move {
-                let mut buf = vec![0u8; 64 << 10];
-                while let Ok(n @ 1..) = err.read(&mut buf).await {
-                    emit_data(&sink, &flow, handle, "stderr", buf[..n].to_vec()).await;
-                }
-            }));
+        if let Some(err) = child.stderr.take() {
+            readers.push(crate::rt::spawn(pump(err, sink.clone(), flow.clone(), handle, "stderr")));
         }
         if let Some((sock, rx)) = ipc_rx {
             readers.push(ipc::run(sock, rx, sink.clone(), handle));
