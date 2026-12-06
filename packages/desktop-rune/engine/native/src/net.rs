@@ -118,6 +118,8 @@ struct Server {
 pub struct Net {
     sockets: Arc<Handles<Socket>>,
     servers: Arc<Handles<Server>>,
+    /// Bumped by `close_all`: an accept that finishes after its VM generation ended drops the connection.
+    epoch: Arc<std::sync::Mutex<u64>>,
     pub sink: SinkSlot,
 }
 
@@ -125,7 +127,7 @@ impl Default for Net {
     fn default() -> Self {
         let sockets = Handles::default();
         let servers = Handles::sharing(&sockets);
-        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), sink: SinkSlot::default() }
+        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), epoch: Arc::default(), sink: SinkSlot::default() }
     }
 }
 
@@ -144,8 +146,39 @@ fn connect_error(e: &std::io::Error, at: &str) -> NodeError {
 }
 
 impl Net {
+    /// A socket handle whose stream arrives later (`start`); writes and end() made before then wait in its queue.
+    fn reserve(&self) -> (u32, mpsc::UnboundedReceiver<Write>, Arc<Flow>) {
+        let flow = Arc::new(Flow::default());
+        let (tx, rx) = mpsc::unbounded_channel::<Write>();
+        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay: None, tasks: Vec::new() });
+        (handle, rx, flow)
+    }
+
     /// Registers a connected stream as a socket handle; data, end, close and errors go to the net sink.
     pub fn attach(&self, stream: impl Stream) -> u32 {
+        let (handle, rx, flow) = self.reserve();
+        self.start(handle, stream, rx, flow, || {});
+        handle
+    }
+
+    /// Accepts `stream` for a server of generation `epoch`: announced as a "connection" before any of its data, or
+    /// dropped when the generation has ended.
+    fn accepted(&self, epoch: u64, server: u32, stream: impl Stream, peer: Option<std::net::SocketAddr>) {
+        let current = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
+        if *current != epoch {
+            return;
+        }
+        let (handle, rx, flow) = self.reserve();
+        let sink = self.sink.clone();
+        self.start(handle, stream, rx, flow, move || {
+            let (address, port) = peer.map_or((Val::Undefined, Val::Undefined), |p| (Val::Str(p.ip().to_string()), Val::Num(p.port().into())));
+            sink.emit(server, "connection", vec![Val::Num(handle.into()), address, port]);
+        });
+    }
+
+    /// Runs the reserved socket `handle` over `stream` unless it was destroyed meanwhile; `announce` runs first.
+    /// False when the handle is gone (the stream is dropped).
+    fn start(&self, handle: u32, stream: impl Stream, mut rx: mpsc::UnboundedReceiver<Write>, flow: Arc<Flow>, announce: impl FnOnce()) -> bool {
         let no_delay = stream.no_delay();
         #[cfg(windows)]
         let pipe = stream.pipe_handle();
@@ -154,9 +187,6 @@ impl Net {
         // Set once end() has flushed a named pipe: the reader then takes 50 ms without data as EOF and drops the pipe.
         let (ended_tx, ended_rx) = tokio::sync::watch::channel(false);
         let (mut r, mut w) = tokio::io::split(stream);
-        let flow = Arc::new(Flow::default());
-        let (tx, mut rx) = mpsc::unbounded_channel::<Write>();
-        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay, tasks: Vec::new() });
         let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let sink = self.sink.clone();
         let writer = {
@@ -190,7 +220,7 @@ impl Net {
         };
         let writer_abort = writer.abort_handle();
         let sockets = self.sockets.clone();
-        let reader = crate::rt::spawn(async move {
+        let reader = async move {
             loop {
                 let credit = flow.ready(READ_CHUNK).await;
                 let mut buf = vec![0u8; READ_CHUNK];
@@ -233,27 +263,60 @@ impl Net {
             if sockets.remove(handle).is_some() {
                 sink.emit(handle, "close", vec![Val::Bool(failed.load(std::sync::atomic::Ordering::Acquire))]);
             }
+        };
+        let started = self.sockets.with(handle, |s| {
+            s.no_delay = no_delay;
+            announce();
+            s.tasks.extend([crate::rt::spawn(reader).abort_handle(), writer_abort.clone()]);
         });
-        self.sockets.with(handle, |s| s.tasks = vec![reader.abort_handle(), writer_abort]);
-        handle
+        if started.is_none() {
+            writer_abort.abort();
+        }
+        started.is_some()
     }
 
-    pub fn connect(&self, t: Target, done: Done<u32>) {
+    /// Reserves a socket handle and dials on the io runtime: (h, "connect", remoteAddress, remotePort) once connected, or
+    /// (h, "error", code, message, errno) and (h, "close", true). destroy() and a VM reset cancel the dial; a stream that
+    /// connects after that is dropped.
+    pub fn connect(&self, t: Target) -> Result<u32> {
+        if t.path.is_none() && t.port.is_none() {
+            return Err(NodeError::type_error("ERR_MISSING_ARGS", "The \"options\" or \"port\" or \"path\" argument must be specified"));
+        }
+        let (handle, rx, flow) = self.reserve();
         let me = self.clone();
-        crate::rt::spawn(async move {
-            let r = match (&t.path, &t.host, t.port) {
-                (Some(path), ..) => connect_path(path).await.map(|s| me.attach_boxed(s)).map_err(|e| connect_error(&e, path)),
-                (None, host, Some(port)) => {
+        let dial = crate::rt::spawn(async move {
+            let dialed = match (&t.path, &t.host, t.port) {
+                (Some(path), ..) => connect_path(path).await.map(|s| (BoxStream(s), None)).map_err(|e| connect_error(&e, path)),
+                (None, host, port) => {
                     let host = host.clone().unwrap_or_else(|| "localhost".into());
+                    let port = port.unwrap_or(0);
                     match tokio::net::TcpStream::connect((host.as_str(), port)).await {
-                        Ok(s) => Ok(me.attach(s)),
+                        Ok(s) => {
+                            let peer = s.peer_addr().ok();
+                            Ok((BoxStream(Box::new(s)), peer))
+                        }
                         Err(e) => Err(connect_error(&e, &format!("{host}:{port}"))),
                     }
                 }
-                _ => Err(NodeError::type_error("ERR_MISSING_ARGS", "The \"options\" or \"port\" or \"path\" argument must be specified")),
             };
-            done(r);
+            match dialed {
+                Ok((stream, peer)) => {
+                    let sink = me.sink.clone();
+                    me.start(handle, stream, rx, flow, move || {
+                        let (address, port) = peer.map_or((Val::Undefined, Val::Undefined), |p| (Val::Str(p.ip().to_string()), Val::Num(p.port().into())));
+                        sink.emit(handle, "connect", vec![address, port]);
+                    });
+                }
+                Err(err) => {
+                    if me.sockets.remove(handle).is_some() {
+                        me.sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(err.message.clone()), err.errno.map_or(Val::Undefined, |n| Val::Num(n.into()))]);
+                        me.sink.emit(handle, "close", vec![Val::Bool(true)]);
+                    }
+                }
+            }
         });
+        self.sockets.with(handle, |s| s.tasks.push(dial.abort_handle()));
+        Ok(handle)
     }
 
     fn attach_boxed(&self, s: Box<dyn Stream>) -> u32 {
@@ -289,13 +352,11 @@ impl Net {
         let listener = tokio::net::TcpListener::from_std(std_listener).map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let handle = self.servers.insert(Server { accept: None, path: None });
         let me = self.clone();
+        let epoch = self.current_epoch();
         let task = crate::rt::spawn(async move {
             loop {
                 match listener.accept().await {
-                    Ok((s, peer)) => {
-                        let h = me.attach(s);
-                        me.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Str(peer.ip().to_string()), Val::Num(peer.port().into())]);
-                    }
+                    Ok((s, peer)) => me.accepted(epoch, handle, s, Some(peer)),
                     Err(e) => {
                         let err = NodeError::io(&e, "accept", None, None);
                         me.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
@@ -364,16 +425,23 @@ impl Net {
         }
     }
 
+    fn current_epoch(&self) -> u64 {
+        *self.epoch.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Ends the VM generation: servers stop accepting, and every socket (dialing, connected or just accepted) closes.
     pub fn close_all(&self) {
+        let mut epoch = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
+        *epoch += 1;
+        for h in self.servers.keys() {
+            self.close_server(h);
+        }
         for h in self.sockets.keys() {
             if let Some(s) = self.sockets.remove(h) {
                 for t in &s.tasks {
                     t.abort();
                 }
             }
-        }
-        for h in self.servers.keys() {
-            self.close_server(h);
         }
     }
 }
@@ -472,13 +540,11 @@ fn bind_path(path: &str) -> Result<tokio::net::UnixListener> {
 
 #[cfg(unix)]
 fn accept_path(listener: tokio::net::UnixListener, net: Net, server: u32) -> AbortHandle {
+    let epoch = net.current_epoch();
     crate::rt::spawn(async move {
         loop {
             match listener.accept().await {
-                Ok((s, _)) => {
-                    let h = net.attach(s);
-                    net.sink.emit(server, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
-                }
+                Ok((s, _)) => net.accepted(epoch, server, s, None),
                 Err(e) => {
                     let err = NodeError::io(&e, "accept", None, None);
                     net.sink.emit(server, "error", vec![Val::Str(err.code.clone())]);
@@ -530,6 +596,7 @@ fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
         WinListener::Pipe(path, server) => (path, server),
         WinListener::Unix(sock) => return accept_unix(sock, net, handle),
     };
+    let epoch = net.current_epoch();
     crate::rt::spawn(async move {
         loop {
             if let Err(e) = server.connect().await {
@@ -546,8 +613,7 @@ fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
                 }
             };
             let connected = std::mem::replace(&mut server, next);
-            let h = net.attach(connected);
-            net.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
+            net.accepted(epoch, handle, connected, None);
         }
     })
     .abort_handle()
@@ -556,6 +622,7 @@ fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
 #[cfg(windows)]
 fn accept_unix(listener: tokio::net::TcpStream, net: Net, handle: u32) -> AbortHandle {
     use std::os::windows::io::AsRawSocket;
+    let epoch = net.current_epoch();
     crate::rt::spawn(async move {
         let raw = listener.as_raw_socket();
         loop {
@@ -568,10 +635,7 @@ fn accept_unix(listener: tokio::net::TcpStream, net: Net, handle: u32) -> AbortH
                 socket2::SockRef::from(&borrowed).accept()
             });
             match accepted.and_then(|(s, _)| WinUnixStream::adopt(s)) {
-                Ok(s) => {
-                    let h = net.attach(s);
-                    net.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
-                }
+                Ok(s) => net.accepted(epoch, handle, s, None),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(e) => {
                     let err = NodeError::io(&e, "accept", None, None);
