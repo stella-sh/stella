@@ -73,8 +73,14 @@ export type UiRegistryOptions = {
   lazy?: (file: string) => { code: { [file: string]: ModuleCode }; names: { [file: string]: string[] } } | null;
 };
 
+type UnitCache = {
+  loadUnit?: (key: string | null, url: string, code: string) => unknown;
+  hasUnit?: (key: string) => boolean;
+  warmUnits?: (...keyUrlCode: string[]) => Promise<number>;
+};
 /** The engine's bytecode cache when the UI runs inside the engine's VM (INTERFACES.md "T2a hermes-core"). */
-const loadUnit = (globalThis as { __stellaNative?: { core?: { loadUnit?: (key: string | null, url: string, code: string) => unknown } } }).__stellaNative?.core?.loadUnit;
+const unitCache = (globalThis as { __stellaNative?: { core?: UnitCache } }).__stellaNative?.core;
+const loadUnit = unitCache?.loadUnit;
 
 export function createUiRegistry(options: UiRegistryOptions) {
   const React = options.hostRequire("react") as React;
@@ -557,6 +563,18 @@ export function createUiRegistry(options: UiRegistryOptions) {
   };
 
   const unitsSeen = new Set<string>();
+  const warmUncached = (build: RegistryBuild) => {
+    if (!loadUnit || !unitCache?.warmUnits || !unitCache.hasUnit || options.globals?.()) return;
+    const args: string[] = [];
+    const add = (key: string, url: string, code: ModuleCode | undefined) => {
+      if (typeof code === "string" && !unitCache.hasUnit!(key)) args.push(key, url, code);
+    };
+    const packages = path.join(path.dirname(build.entry), "ui-packages.js");
+    for (const [name, chunk] of Object.entries(build.deps.chunks ?? {})) add(`deps~${build.deps.hash}:${name}`, `${packages}/${name}`, chunk);
+    for (const [file, node] of Object.entries(build.graph)) add(node.hash, file, build.code[file]);
+    if (args.length) void unitCache.warmUnits(...args).catch(() => {});
+  };
+
   const noteUnit = (key: string) => {
     unitsSeen.add(key);
   };
@@ -705,6 +723,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
         for (const u of edgeUpdates) updateImportersFor(u.entry.file, u.prev, u.next);
       }
       entryFile = build.entry;
+      if (booting) warmUncached(build);
       if (booting || !t) {
         ensure(entries.get(entryFile)!);
         return { kind: "boot", evaluated: entries.size, changed: 0 };
