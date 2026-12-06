@@ -168,6 +168,7 @@ export type PlacementSleepResume = {
   ownerGeneration: string;
   builderOrigin: string;
   presenceSessionId: string;
+  redialAttempt?: number;
   socket?: {
     id: string;
     token: string;
@@ -515,7 +516,11 @@ export class ExecutionPlacementBridge {
       presenceSessionId: session.presenceSessionId,
     };
     const socket = this.socket;
-    if (!socket) return { quiescent: false, reason: "socket-closed" };
+    if (!socket) {
+      const redialAt = this.leases.pendingReconnectAt;
+      if (redialAt === null) return { quiescent: false, reason: "socket-closed" };
+      return { quiescent: true, wakeAt: redialAt, resume: { ...base, redialAttempt: this.leases.reconnectAttempts } };
+    }
     const heldId = (socket as Partial<HeldPlacementSocket>).heldId;
     if (!heldId || !this.socketProven || socket.readyState !== 1 || !this.socketToken) {
       return { quiescent: false, reason: "socket" };
@@ -1631,6 +1636,7 @@ export class ExecutionPlacementBridge {
       throw new Error("Execution placement stopped while registering.");
     }
     this.markRegistered();
+    if (resume?.redialAttempt) this.leases.resumeReconnectBackoff(resume.redialAttempt);
     const adopted =
       resume?.socket && resume.presenceSessionId === session.presenceSessionId
         ? this.adoptHeldSocket(resume.socket, session.presenceSessionId)
