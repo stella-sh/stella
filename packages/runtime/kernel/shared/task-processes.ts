@@ -160,17 +160,22 @@ type GroupEntry = { pgid: number; startedMs: number; endedMs: number };
 
 const run = (file: string, args: string[]): Promise<string | null> =>
   new Promise((resolve) => {
-    execFile(
-      file,
-      args,
-      {
-        timeout: LIST_TIMEOUT_MS,
-        windowsHide: true,
-        maxBuffer: 256 * 1024 * 1024,
-        env: { ...process.env, LC_ALL: "C", LANG: "C" },
-      },
-      (error, stdout) => resolve(error ? null : String(stdout ?? "")),
-    );
+    // Bun throws a failed posix_spawn instead of reporting it to the callback.
+    try {
+      execFile(
+        file,
+        args,
+        {
+          timeout: LIST_TIMEOUT_MS,
+          windowsHide: true,
+          maxBuffer: 256 * 1024 * 1024,
+          env: { ...process.env, LC_ALL: "C", LANG: "C" },
+        },
+        (error, stdout) => resolve(error ? null : String(stdout ?? "")),
+      );
+    } catch {
+      resolve(null);
+    }
   });
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
