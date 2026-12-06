@@ -1334,6 +1334,9 @@ impl Compositor<Win> for Comp {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
         }
+        if !crate::swapfx::active() && !crate::swapfx::legacy_keep() {
+            self.swap.settle();
+        }
     }
 
     fn give_back(&mut self, device: &wgpu::Device) {
