@@ -93,14 +93,19 @@ mod imp {
         }
     }
 
-    fn rune_module(tx: mpsc::Sender<protocol::Msg>, waker: Arc<Mutex<Option<Waker>>>) -> Module {
+    /// The host's end of the bridge; dropped when the VM host gives up, so the engine sees the host leave as with a Bun host.
+    type Bridge = Arc<Mutex<Option<mpsc::Sender<protocol::Msg>>>>;
+
+    fn rune_module(bridge: Bridge, waker: Arc<Mutex<Option<Waker>>>) -> Module {
         Module::new("rune")
             .sync("send", move |_, a| {
                 let frame = a.bytes(0)?;
                 let body = frame.get(4..).unwrap_or_default();
                 crate::windows::HOST_SPOKE.store(true, std::sync::atomic::Ordering::Release);
                 crate::trim::active();
-                protocol::deliver(body, &tx, &waker, &|ops: &mut Vec<protocol::Op>| crate::views::take_fast(ops));
+                if let Some(tx) = bridge.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                    protocol::deliver(body, tx, &waker, &|ops: &mut Vec<protocol::Op>| crate::views::take_fast(ops));
+                }
                 Ok(Value::Undefined)
             })
             .sync("listen", |cx, a| {
@@ -151,7 +156,9 @@ mod imp {
     pub fn boot(root: &str) -> Booted {
         let entry = super::entry_override();
         let (tx, rx) = mpsc::channel();
+        let bridge: Bridge = Arc::new(Mutex::new(Some(tx)));
         let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
+        let (gone_bridge, gone_waker) = (bridge.clone(), waker.clone());
         let entry_for_boot = entry.clone();
         let root_for_boot = root.to_string();
         let cache_dir = crate::js_modules::unit_cache_dir(std::path::Path::new(root));
@@ -164,14 +171,20 @@ mod imp {
             cache_dir: Some(cache_dir),
             optimize: false,
             unit_source: Some(Arc::new(|key: &str| crate::js_modules::unit_source(key).map(String::into_bytes))),
-            modules: [rune_module(tx, waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),
+            modules: [rune_module(bridge, waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),
             on_event: Arc::new(move |h, e| match e {
                 Event::Error { error, kind } => eprintln!("[js-host] {kind}: {error}"),
                 Event::Dead { reason } => {
                     super::note_death();
                     eprintln!("[js-host] the VM died ({reason}); reloading the UI");
                 }
-                Event::GaveUp { reason } => eprintln!("[js-host] the VM keeps dying ({reason}); the window stays as it is"),
+                Event::GaveUp { reason } => {
+                    eprintln!("[js-host] the VM host gave up ({reason}); ending the engine so the launcher restarts it");
+                    gone_bridge.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if let Some(w) = gone_waker.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                        w();
+                    }
+                }
                 Event::Fresh { generation } => {
                     *LISTENER.lock().unwrap_or_else(|e| e.into_inner()) = (None, Vec::new());
                     if generation > 1 {

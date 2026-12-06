@@ -40,6 +40,15 @@ pub(crate) enum Failure {
     Dead(String),
 }
 
+impl Failure {
+    pub(crate) fn reason(&self) -> &str {
+        match self {
+            Failure::Js(e) => &e.message,
+            Failure::Oom(r) | Failure::Dead(r) => r,
+        }
+    }
+}
+
 impl From<JsError> for Failure {
     fn from(e: JsError) -> Self {
         Failure::Js(e)
@@ -55,7 +64,7 @@ pub(crate) trait Vm {
     fn release(&mut self, f: FnId);
     fn settle(&mut self, d: DeferredId, r: Result<Value, JsError>) -> Result<(), Failure>;
     fn drain(&mut self) -> Result<(), Failure>;
-    fn collect(&mut self);
+    fn collect(&mut self) -> Result<(), Failure>;
     /// Returns the free memory inside the allocator pages this thread still uses, without a collection; true while the
     /// allocator held some back that a later call can return. For when the JS thread is about to wait a while.
     fn trim(&mut self) -> bool {
@@ -63,8 +72,8 @@ pub(crate) trait Vm {
     }
     fn heap(&mut self) -> HeapStats;
     /// Live GC cells by kind plus the largest cells, as JSON (after a full collection).
-    fn census(&mut self) -> String {
-        String::new()
+    fn census(&mut self) -> Result<String, Failure> {
+        Ok(String::new())
     }
     fn dispose(self: Box<Self>, dead: bool);
     /// Time until the VM's own timers (GC, sweeper, deferred work) are due, if any are armed.

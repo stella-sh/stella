@@ -837,7 +837,7 @@ impl Vm for Jsc {
         })
     }
 
-    fn collect(&mut self) {
+    fn collect(&mut self) -> Result<(), Failure> {
         let vm = self.vm;
         note(c"gc", "");
         unsafe {
@@ -847,6 +847,7 @@ impl Vm for Jsc {
         }
         crate::trim_malloc();
         page_out_text();
+        Ok(())
     }
 
     fn trim(&mut self) -> bool {
