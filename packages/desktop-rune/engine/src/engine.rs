@@ -61,7 +61,7 @@ pub struct Engine {
     pub main_handle: Option<WindowHandle>,
     pub main_waker: Arc<Mutex<Option<Waker>>>,
     pub blobs: HashMap<u32, Arc<[u8]>>,
-    pub fonts: Vec<Arc<[u8]>>,
+    pub fonts: Vec<rune::text::FontBytes>,
     pub font_files: HashMap<String, (u64, Option<std::time::SystemTime>)>,
     pub families: Option<(String, String)>,
     pub families_gen: u64,
