@@ -1022,12 +1022,36 @@ const reconciler = Reconciler(config) as ReturnType<typeof Reconciler> & {
 };
 traceRenders(reconciler);
 const container: Container = { id: 0, scope: "" };
-const root = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "", console.error, console.error, console.error, () => {}, null);
+let renderFailures: Array<{ error: unknown }> | null = null;
+const componentError = (error: unknown, info?: { componentStack?: string | null }) => {
+  renderFailures?.push({ error });
+  console.error(error, info?.componentStack ?? "");
+};
+const root = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "", componentError, componentError, console.error, () => {}, null);
 
 export function render(el: ReactNode, ctx?: Partial<typeof commitCtx>) {
   if (ctx) Object.assign(commitCtx, ctx);
   reconciler.updateContainerSync(el, root, null, null);
   reconciler.flushSyncWork();
+}
+
+/**
+ * Renders and commits like `render`, and returns the first error a component threw on the way (caught by an error
+ * boundary or not), or null when the tree rendered and committed cleanly.
+ */
+export function renderChecked(el: ReactNode, ctx?: Partial<typeof commitCtx>): { error: unknown } | null {
+  const outer = renderFailures;
+  const failures: Array<{ error: unknown }> = [];
+  renderFailures = failures;
+  try {
+    render(el, ctx);
+  } catch (error) {
+    failures.push({ error });
+  } finally {
+    renderFailures = outer;
+  }
+  outer?.push(...failures);
+  return failures[0] ?? null;
 }
 
 export const batched = (fn: () => void) => reconciler.batchedUpdates(fn, null);
@@ -1058,18 +1082,37 @@ const prefixed = (prefix: string, id: unknown) => {
 
 export type ScopedRoot = {
   render(el: ReactNode): void;
+  /** Renders and commits, returning the first error a component threw (caught by a boundary or not), or null. */
+  renderChecked(el: ReactNode): { error: unknown } | null;
   windowPortal(children: ReactNode, key?: string | null): ReactNode;
   unmount(): void;
 };
 
 export function createScopedRoot(scope: string, window: Record<string, unknown>, windowPrefix: string, onError: (error: unknown) => void): ScopedRoot {
   const own: Container = { id: 0, scope, window, windowPrefix };
-  const report = (error: unknown) => onError(error);
+  let failures: Array<{ error: unknown }> | null = null;
+  const report = (error: unknown) => {
+    if (failures) failures.push({ error });
+    else onError(error);
+  };
   const r = reconciler.createContainer(own, ConcurrentRoot, null, false, null, `${scope}:`, report, report, console.error, () => {}, null);
   return {
     render(el) {
       reconciler.updateContainerSync(el, r, null, null);
       reconciler.flushSyncWork();
+    },
+    renderChecked(el) {
+      const seen: Array<{ error: unknown }> = [];
+      failures = seen;
+      try {
+        reconciler.updateContainerSync(el, r, null, null);
+        reconciler.flushSyncWork();
+      } catch (error) {
+        seen.push({ error });
+      } finally {
+        failures = null;
+      }
+      return seen[0] ?? null;
     },
     windowPortal(children, key) {
       return reconciler.createPortal(children, own, null, key ?? null) as unknown as ReactNode;

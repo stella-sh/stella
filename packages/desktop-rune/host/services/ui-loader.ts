@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -22,8 +22,8 @@ import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
 const UI_PACK = "ui";
-/** The unit list the engine's `ui` pack was last written with (`js_modules.rs` `unit_cache_dir`). */
-const UI_PACK_KEYS = path.resolve(import.meta.dir, "../../.cache", (globalThis as { __stellaNative?: { core?: { engine?: string } } }).__stellaNative?.core?.engine === "jsc" ? "js-source" : "js-bytecode", "packs/ui.keys");
+/** The `ui` pack's pointer (`js_modules.rs` `unit_cache_dir`, jsvm `write_pack`): its pack file, then the unit keys it was written with. */
+const UI_PACK_POINTER = path.resolve(import.meta.dir, "../../.cache", (globalThis as { __stellaNative?: { core?: { engine?: string } } }).__stellaNative?.core?.engine === "jsc" ? "js-source" : "js-bytecode", "packs/ui.pack");
 const STARTUP_TIMEOUT_MS = 60_000;
 
 export type UiModule = Record<string, any>;
@@ -47,6 +47,9 @@ export type UiLoaderOptions = {
 
 export type UiLoadKind = "fresh" | SwapResult["kind"];
 
+/** A load that finished after its loader was retired or disposed: nothing it built was evaluated. */
+export class UiLoaderClosed extends Error {}
+
 type Child = { proc: Subprocess; ready: Promise<void>; builds: number; pending: Map<number, (reply: UiBuildReply) => void> };
 
 export function createUiLoader(loaderOptions: UiLoaderOptions) {
@@ -66,6 +69,12 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let synced: { child: Child | null; token: string } | null = null;
   let lastInputs: string[] = [];
+  let disposed = false;
+  let epoch = 0;
+  const stillCurrent = (at: number) => {
+    if (disposed) throw new UiLoaderClosed("the UI loader was disposed");
+    if (at !== epoch) throw new UiLoaderClosed("the UI loader was retired while this load was in flight");
+  };
 
   const spawnChild = (onGone: (c: Child) => void = (c) => { if (child === c) child = null; }): Child => {
     let resolveReady!: () => void;
@@ -159,12 +168,13 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let oxcRequests = 0;
   const oxcSpec = () => ({ entry: options.entry, tsconfig: options.tsconfig, external: options.external, ...(options.confinedTo ? { readRoots: options.confinedTo } : {}) });
   const primeOxc = () => {
-    if (!oxc || !registry || synced) return;
+    if (!oxc || !registry || synced || disposed) return;
     const started = ++oxcRequests;
+    const at = epoch;
     void oxc
       .build(oxcSpec(), { ...registry.have(), syncToken: null })
       .then((modules) => {
-        if (oxcRequests !== started || synced || !modules.syncToken || modules.deps.code || Object.keys(modules.code).length > 0) return;
+        if (disposed || at !== epoch || oxcRequests !== started || synced || !modules.syncToken || modules.deps.code || Object.keys(modules.code).length > 0) return;
         synced = { child: null, token: modules.syncToken };
       })
       .catch(() => {});
@@ -179,12 +189,14 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       ? { ...current.have(), syncToken: synced?.token ?? null, omitCached }
       : { have: {}, deps: null, omitCached };
     let modules: ModulesBuild;
+    const at = epoch;
     try {
       modules = await builder.build(oxcSpec(), request);
     } catch (error) {
       synced = null;
       throw error;
     }
+    stillCurrent(at);
     if (modules.inputs.length > 0) lastInputs = modules.inputs;
     if (options.bootCache && lastInputs.length > 0) scheduleCache(lastInputs);
     return { code: "", modules, builder: null };
@@ -195,8 +207,10 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     if (options.confinedTo) throw new Error("This engine has no oxc transpiler (--transpile-server), which a confined build needs.");
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     cancelCache();
+    const at = epoch;
     const c = (child ??= spawnChild());
     await c.ready;
+    stillCurrent(at);
     const id = ++nextId;
     const canSync = !startFresh && registry !== null && synced !== null && synced.child === c;
     const modules = bundleNext()
@@ -208,6 +222,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       c.pending.set(id, resolve);
       c.proc.send({ id, entry: options.entry, tsconfig: options.tsconfig, external: options.external, cache: options.bootCache, modules } satisfies UiBuildRequest);
     });
+    stillCurrent(at);
     c.builds++;
     if (c.builds >= recycleAfter || reply.rssMb > recycleAboveMb) retire(c);
     else stopWhenIdle();
@@ -260,13 +275,16 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let lastSwap: SwapResult | null = null;
   let bootFrom: "boot file" | "built" | null = null;
   let prefetched: ReturnType<typeof build> | null = null;
+  /** What the last load replaced, until its render commits (`commit`) or fails (`revert`). */
+  let staged: { registry: UiRegistry | null; built: UiRegistry | null; liveScope: UiScope | null; startFresh: boolean } | null = null;
 
   const newRegistry = (lazy?: (file: string) => ReturnType<NonNullable<Parameters<typeof createUiRegistry>[0]["lazy"]>>) =>
     createUiRegistry({ hostRequire, globals: options.globals, nextGeneration: () => ++generation, lazy });
 
-  const loadBootModules = async (file: string): Promise<UiRegistry> => {
+  const loadBootModules = async (file: string, at: number): Promise<UiRegistry> => {
     const dir = path.dirname(file);
     const lines = (await Bun.file(path.join(dir, MODULES_LINES)).json()) as ModulesLines;
+    stillCurrent(at);
     const boot = loadBootBundle(file) as unknown as ModulesBootFile;
     if (Object.keys(boot.lazy).length > 0) holdBuild(file);
     const opened = new Set<string>();
@@ -295,6 +313,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     let previous: UiRegistry | null = null;
     const startingOver = startFresh;
     startFresh = false;
+    const before = registry;
     if (registry && (startingOver || !registry.accepts(modules))) {
       replacedRegistries.push(registry);
       track(registry.entry());
@@ -306,6 +325,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       registry = newRegistry();
       if (previous) registry.adoptHelpers(previous);
     }
+    if (loads > 1) staged = { registry: before, built: registry, liveScope, startFresh: startingOver };
     lastSwap = registry.apply(modules);
     lastKind = fresh ? "fresh" : lastSwap.kind === "boot" ? "fresh" : lastSwap.kind;
     return registry.entry();
@@ -328,16 +348,14 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     if (options.globals || !registry || !bytecodeUnits()) return;
     const keys = registry.unitOrder();
     let written = "";
-    try { written = readFileSync(UI_PACK_KEYS, "utf8"); } catch {}
-    const packed = new Set(written.split("\n"));
-    if (keys.length === 0 || keys.every((key) => packed.has(key))) return;
-    const list = keys.join("\n");
-    void writeUnitPack(UI_PACK, keys)
-      .then(() => { mkdirSync(path.dirname(UI_PACK_KEYS), { recursive: true }); writeFileSync(UI_PACK_KEYS, list); })
-      .catch((error) => console.error("[ui] bytecode pack:", error instanceof Error ? error.message : error));
+    try { written = readFileSync(UI_PACK_POINTER, "utf8"); } catch {}
+    const packed = new Set(written.split("\n").slice(1));
+    if (keys.length === 0 || (keys.length === packed.size && keys.every((key) => packed.has(key)))) return;
+    void writeUnitPack(UI_PACK, keys).catch((error) => console.error("[ui] bytecode pack:", error instanceof Error ? error.message : error));
   };
 
   const settle = () => {
+    if (disposed) return;
     if (settleTimer) clearTimeout(settleTimer);
     settleTimer = setTimeout(() => {
       settleTimer = null;
@@ -348,7 +366,8 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     }, options.settleMs ?? 2000);
     settleTimer.unref();
   };
-  process.once("exit", () => { child?.proc.kill(); cacheChild?.proc.kill(); oxc?.dispose(); });
+  const onExit = () => { child?.proc.kill(); cacheChild?.proc.kill(); oxc?.dispose(); };
+  process.once("exit", onExit);
 
   return {
     warm() {
@@ -367,20 +386,25 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       return Boolean(found && found.key === uiCacheKey({ ...options, modules: bootModules }));
     },
     async load(): Promise<UiModule> {
+      const at = epoch;
+      stillCurrent(at);
+      this.commit();
       if (loads === 0 && !bootBundle) this.warm();
       const booting = loads++ === 0;
       if (!booting) invalidateBootVerifiedHead();
       const found = booting ? await bootBundle : null;
+      stillCurrent(at);
       const boot = found && found.key === uiCacheKey({ ...options, modules: bootModules }) ? found.file : null;
       if (boot && bootModules) {
         try {
-          registry = await loadBootModules(boot);
+          registry = await loadBootModules(boot, at);
           lastKind = "fresh";
           bootFrom = "boot file";
           bootMark("ui-boot-bundle");
           settle();
           return registry.entry();
         } catch (error) {
+          if (error instanceof UiLoaderClosed) throw error;
           registry?.retireAll();
           registry = null;
           console.error("[ui] boot file failed, building the UI:", error);
@@ -409,6 +433,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
           try {
             value = applyModules(modules);
           } catch (error) {
+            this.revert();
             synced = null;
             throw error;
           }
@@ -418,6 +443,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
           return value;
         }
         synced = null;
+        if (!booting) staged = { registry, built: null, liveScope, startFresh };
         startFresh = false;
         if (registry) {
           replacedRegistries.push(registry);
@@ -444,12 +470,53 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     wrap(node: ReactNode): ReactNode {
       return registry ? registry.wrap(node) : node;
     },
+    /** Keeps what the last load built once its render committed; what it replaced is retired by `retireReplaced`. */
+    commit() {
+      staged = null;
+      registry?.commit();
+    },
+    /**
+     * Takes the last load back after its render failed: the modules (or the bundle) it replaced become current again,
+     * what it built is retired, and the next render remounts. False when there is nothing to take back.
+     */
+    revert(): boolean {
+      const s = staged;
+      staged = null;
+      if (!s) return false;
+      synced = null;
+      oxcRequests++;
+      lastSwap = null;
+      lastKind = "fresh";
+      if (s.built && s.built === s.registry) return s.built.revert();
+      const failed = registry;
+      registry = s.registry;
+      if (failed && failed !== s.registry) failed.retireAll();
+      if (s.registry) {
+        const at = replacedRegistries.indexOf(s.registry);
+        if (at >= 0) replacedRegistries.splice(at, 1);
+        s.registry.remount();
+      }
+      if (liveScope !== s.liveScope) {
+        liveScope?.dispose();
+        const at = s.liveScope ? replaced.indexOf(s.liveScope) : -1;
+        if (at >= 0) replaced.splice(at, 1);
+        liveScope = s.liveScope;
+      }
+      startFresh = s.startFresh;
+      return true;
+    },
     retireReplaced() {
+      this.commit();
       for (const scope of replaced.splice(0)) scope.dispose();
       registry?.retireReplaced();
       for (const old of replacedRegistries.splice(0)) old.retireAll();
     },
     retireAll() {
+      epoch++;
+      staged = null;
+      if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+      oxcRequests++;
+      synced = null;
       this.retireReplaced();
       liveScope?.dispose();
       liveScope = null;
@@ -468,10 +535,16 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (child) retire(child);
     },
     dispose() {
-      if (idleTimer) clearTimeout(idleTimer);
+      if (disposed) return;
+      disposed = true;
+      epoch++;
+      process.off("exit", onExit);
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
       cancelCache();
       oxc?.dispose();
       if (child) retire(child);
+      synced = null;
     },
   };
 }
