@@ -7,6 +7,7 @@ import { Socket, isIP } from "./net";
 import { Readable } from "./stream";
 import { FileBlob, routeServerSocket } from "./web";
 import { fileURLToPath } from "./url";
+import { EngineImage } from "./image";
 
 const httpRoutes = sinkRouter();
 let httpSink = false;
@@ -486,7 +487,7 @@ export function createBun() {
     build: () => { throw new Error("Bun.build is not available in the Hermes host: the engine's oxc pipeline (T2c) builds modules"); },
     Transpiler: class { constructor() { throw new Error("Bun.Transpiler is not available in the Hermes host: use the engine's oxc pipeline (T2c)"); } },
     markdown: { render() { throw new Error("Bun.markdown is not available in the Hermes host: use __stellaNative.markdown.inlineText / plainText"); } },
-    Image: class { constructor() { throw new Error("Bun.Image is not available in the Hermes host: use __stellaNative.image"); } },
+    Image: EngineImage,
     isMainThread: true, enableANSIColors: false, peek: <T>(p: T) => p, deepEquals: (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b),
     inspect: (v: unknown) => String(v), escapeHTML: (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`),
   };
