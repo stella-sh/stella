@@ -160,7 +160,9 @@ int sth_drain(void *h) {
 }
 
 void sth_collect(void *h) {
-  static_cast<Holder *>(h)->rt->collect("stella-idle");
+  auto &rt = *static_cast<Holder *>(h)->rt;
+  rt.collect("stella-idle");
+  rt.getHeap().returnFreeMemory();
 }
 
 void sth_heap_info(void *h, sth_heap *out) {
