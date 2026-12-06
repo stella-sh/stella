@@ -12,6 +12,17 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub use mac::active;
+#[cfg(windows)]
+pub use win::active;
+
+/// Whether a recording runs.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub fn active() -> bool {
+    false
+}
+
 /// Stops and finalizes every recording, and any start still on its way, after the host generation that owned them died.
 pub fn revoke() {
     #[cfg(target_os = "macos")]
@@ -409,6 +420,10 @@ mod mac {
     }
 
     static RECORDINGS: LazyLock<Mutex<HashMap<String, Shared<Recording>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    pub fn active() -> bool {
+        !RECORDINGS.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
 
     fn any<T: Message>(object: Retained<T>) -> Retained<AnyObject> {
         unsafe { Retained::cast_unchecked(object) }
@@ -1325,6 +1340,10 @@ mod win {
     unsafe impl Send for Recording {}
 
     static RECORDINGS: LazyLock<Mutex<HashMap<String, Recording>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    pub fn active() -> bool {
+        !RECORDINGS.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
 
     fn microphone(pcm: Arc<Mutex<Pcm>>, writer: Arc<Mutex<Writer>>, t0: Instant, stopped: Arc<AtomicBool>) -> Option<std::thread::JoinHandle<()>> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};

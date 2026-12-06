@@ -1,5 +1,16 @@
 use serde_json::Value;
 
+#[cfg(target_os = "macos")]
+pub use mac::active;
+#[cfg(windows)]
+pub use win::active;
+
+/// Whether the global input listener runs.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub fn active() -> bool {
+    false
+}
+
 /// Ends the global input listener a dead host generation started.
 pub fn revoke() {
     #[cfg(target_os = "macos")]
@@ -46,6 +57,10 @@ mod win {
     const LLKHF_EXTENDED: u32 = 0x01;
 
     static THREAD: AtomicU32 = AtomicU32::new(0);
+
+    pub fn active() -> bool {
+        THREAD.load(Ordering::SeqCst) != 0
+    }
 
     #[derive(Default)]
     struct State {
@@ -334,6 +349,10 @@ mod mac {
     }
 
     static TAP: Mutex<Option<Tap>> = Mutex::new(None);
+
+    pub fn active() -> bool {
+        TAP.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
     static PORT: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
     fn mask(kinds: &[u32]) -> u64 {

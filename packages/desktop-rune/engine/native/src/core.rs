@@ -262,26 +262,34 @@ pub fn exit(code: i32) {
 
 pub type SignalSink = Arc<dyn Fn(&'static str) + Send + Sync>;
 
-static SIGNAL_SINKS: Mutex<Vec<(&'static str, SignalSink)>> = Mutex::new(Vec::new());
+static SIGNAL_SINKS: Mutex<Vec<(&'static str, SignalSink, u64)>> = Mutex::new(Vec::new());
+static SIGNAL_WATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Which watch last set the sink for `name` (changes each time a host registers it), or None while nothing listens.
+pub fn signal_sink_stamp(name: &str) -> Option<u64> {
+    SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, ..)| *n == name).map(|(.., stamp)| *stamp)
+}
 
 /// Delivers each named signal to `sink` (replacing an earlier sink for that name) from the io runtime.
 pub fn watch_signals(names: &[String], sink: SignalSink) -> Result<()> {
     let mut sinks = SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner());
+    let stamp = SIGNAL_WATCHES.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
     for name in names {
         let Some((name, _)) = crate::sys::SIGNALS.iter().find(|(n, _)| n == name) else {
             return Err(NodeError::type_error("ERR_UNKNOWN_SIGNAL", format!("Unknown signal: {name}")));
         };
         let name: &'static str = name;
-        if let Some(slot) = sinks.iter_mut().find(|(n, _)| *n == name) {
+        if let Some(slot) = sinks.iter_mut().find(|(n, ..)| *n == name) {
             slot.1 = sink.clone();
+            slot.2 = stamp;
             continue;
         }
-        sinks.push((name, sink.clone()));
+        sinks.push((name, sink.clone(), stamp));
         let _guard = crate::rt::handle().enter();
         let mut stream = crate::sys::signal_stream(name).map_err(|e| NodeError::io(&e, "uv_signal_start", None, None))?;
         crate::rt::spawn(async move {
             while stream.recv().await.is_some() {
-                let sink = SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, _)| *n == name).map(|(_, s)| s.clone());
+                let sink = SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, ..)| *n == name).map(|(_, s, _)| s.clone());
                 if let Some(sink) = sink {
                     sink(name);
                 }
@@ -293,7 +301,7 @@ pub fn watch_signals(names: &[String], sink: SignalSink) -> Result<()> {
 
 /// Hands a signal the embedder caught itself (its own sigwait thread) to the JS listeners of `process.on(name)`; false when none listens.
 pub fn deliver_signal(name: &'static str) -> bool {
-    let sink = SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, _)| *n == name).map(|(_, s)| s.clone());
+    let sink = SIGNAL_SINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, ..)| *n == name).map(|(_, s, _)| s.clone());
     match sink {
         Some(sink) => {
             sink(name);
