@@ -37,6 +37,7 @@ struct Fatal {
 
 struct Holder {
   std::shared_ptr<vm::Runtime> rt;
+  unsigned finalizedAtGC = 0;
 };
 
 void (*fatalHook)(const char *) = nullptr;
@@ -256,8 +257,20 @@ int sth_drain(void *h) {
   if (escaped)
     return 2;
   try {
-    auto &rt = *static_cast<Holder *>(h)->rt;
+    auto &holder = *static_cast<Holder *>(h);
+    auto &rt = *holder.rt;
     if (rt.drainJobs() == vm::ExecutionStatus::EXCEPTION) {
+      rt.clearThrownValue();
+      return 1;
+    }
+    // End of the job: WeakRef targets deref'd during it may be collected again (ES ClearKeptObjects).
+    rt.clearKeptObjects();
+    // A FinalizationRegistry target can only have died in a collection, so registries are scanned once per collection.
+    unsigned gcs = rt.getHeap().getNumGCs();
+    if (gcs == holder.finalizedAtGC)
+      return 0;
+    holder.finalizedAtGC = gcs;
+    if (rt.cleanUpFinalizationCallbacks() == vm::ExecutionStatus::EXCEPTION || rt.drainJobs() == vm::ExecutionStatus::EXCEPTION) {
       rt.clearThrownValue();
       return 1;
     }
