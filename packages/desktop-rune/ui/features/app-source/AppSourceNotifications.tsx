@@ -3,6 +3,7 @@ import { releaseKey, releaseSummary } from "@stella/contracts/stella-releases";
 import type {
   AppSourceActionResult,
   AppSourceConflicts,
+  AppSourceDraftOffer,
   AppSourceWaiting,
 } from "@stella/contracts/desktop/app-source";
 import { useT, useTPlural } from "@/shared/i18n";
@@ -15,12 +16,16 @@ import {
   useAppSourceState,
   usePendingAppSourceAction,
   useRelayedAgents,
+  versionOffer,
 } from "./app-source-store";
-import { addOffer, describeChange, deviceLabel, useAppSourceAction, useNow } from "./AppSourceCards";
+import { describeChange, deviceLabel, useAppSourceAction, useNow } from "./AppSourceCards";
 import { releaseNewIn } from "@/features/whats-new/release-news";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
 
 const ARRIVED_SHOWN_MS = 12 * 60 * 60_000;
+const UPDATE_ALL_KEY = "update-all";
+
+type VersionOffer = Extract<AppSourceWaiting, { kind: "version" }>;
 
 type Translate = ReturnType<typeof useT>;
 
@@ -119,60 +124,59 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       });
     }
 
-    const version = state.waiting.find(
-      (offer): offer is Extract<AppSourceWaiting, { kind: "version" }> => offer.kind === "version",
+    // One row and one Update for everything waiting, shown only once it is ready: while a task still makes a draft,
+    // a merge runs or anything is being prepared or put in, there is nothing to press yet. Automatic updates still puts
+    // it all in by itself at the next quiet moment; the row lets someone at the keyboard have it now.
+    const version = versionOffer(state);
+    const drafts = state.waiting.filter(
+      (offer): offer is AppSourceDraftOffer =>
+        offer.kind === "draft" && !offer.includedIn && !(offer.agentId && relayed.has(offer.agentId)),
     );
-    if (version?.conflicts && !state.busy && !merging && !version.adding && !version.draft && !version.byItself) {
+    const shownVersion = version && !version.adding && !version.byItself ? version : null;
+    const updating = pending === UPDATE_ALL_KEY;
+    const inProgress =
+      state.busy ||
+      merging ||
+      state.preparing !== undefined ||
+      state.waiting.some((offer) => offer.adding || (offer.kind === "draft" && offer.taskRunning));
+    const count = drafts.length + (shownVersion ? 1 : 0);
+    if (count > 0 && (updating || !inProgress)) {
+      const onlyDraft = count === 1 ? (drafts[0] ?? null) : null;
+      const onlyVersion = count === 1 && !onlyDraft ? shownVersion : null;
+      const shape = (offer: AppSourceDraftOffer) =>
+        offer.problem ??
+        (offer.stale
+          ? t("shell.appSource.outdated")
+          : `${t("shell.appSource.title")} · ${offer.restart ? t("shell.appSource.restarts") : tPlural("shell.appSource.files", offer.files)}`);
+      const versionTitle = (offer: VersionOffer) =>
+        offer.conflicts ? t("shell.appSource.conflicts.title") : t("shell.appSource.updates.newVersion");
+      const versionDetail = (offer: VersionOffer) =>
+        offer.conflicts ? conflictDetail(t, offer.conflicts) : t("shell.appSource.updates.newVersionDetail");
+      const keys = [...drafts.map((offer) => offer.key), ...(shownVersion ? [shownVersion.key] : [])];
       items.push({
-        id: `app-source:conflicts:${version.key}`,
+        id: `app-source:ready:${keys.join(",")}`,
         kind: "update",
         offer: true,
-        title: t("shell.appSource.conflicts.title"),
-        detail: conflictDetail(t, version.conflicts),
-        busy: pending === version.key,
+        title: onlyDraft
+          ? onlyDraft.summary
+          : onlyVersion
+            ? versionTitle(onlyVersion)
+            : t("shell.appSource.title"),
+        detail: onlyDraft
+          ? shape(onlyDraft)
+          : onlyVersion
+            ? versionDetail(onlyVersion)
+            : [...drafts.map((offer) => offer.summary), ...(shownVersion ? [versionTitle(shownVersion)] : [])].join(" · "),
+        toast: !state.autoUpdate || drafts.some((offer) => !offer.byItself) || shownVersion !== null,
+        busy: updating,
         busyLabel: t("shell.appSource.updating"),
         actions: [
           {
             label: t("shell.appSource.update"),
             primary: true,
             keep: true,
-            disabled: blocked,
-            run: act(version.key, () => addOffer(version)),
-          },
-        ],
-      });
-    }
-
-    // Only what waits on the user, one row per change: what Automatic updates will take, what a task is still making,
-    // what is being merged or put in right now (unless the user just pressed its Update here), and a draft another
-    // ready draft already holds are Stella's to finish, and an Update on them would only be refused.
-    for (const offer of state.waiting) {
-      if (offer.kind === "version") continue;
-      const mine = pending === offer.key;
-      if (offer.includedIn) continue;
-      if (!mine && (state.busy || merging || offer.adding || offer.byItself || offer.taskRunning)) continue;
-      const adding = offer.adding || mine;
-      if (offer.agentId && relayed.has(offer.agentId)) continue;
-      const shape = offer.restart
-        ? t("shell.appSource.restarts")
-        : tPlural("shell.appSource.files", offer.files);
-      items.push({
-        id: `app-source:draft:${offer.name}:${offer.sha}`,
-        kind: "update",
-        offer: true,
-        title: offer.summary,
-        detail:
-          offer.problem ??
-          (offer.stale ? t("shell.appSource.outdated") : `${t("shell.appSource.title")} · ${shape}`),
-        busy: adding,
-        busyLabel: t("shell.appSource.updating"),
-        actions: [
-          {
-            label: t("shell.appSource.update"),
-            primary: true,
-            keep: true,
-            disabled: blocked && !adding,
-            run: act(offer.key, () => addOffer(offer)),
+            disabled: updating || state.busy || pending !== null || merging,
+            run: act(UPDATE_ALL_KEY, () => api.applyAll()),
           },
         ],
       });

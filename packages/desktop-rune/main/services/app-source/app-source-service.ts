@@ -923,6 +923,38 @@ export class AppSourceService {
     return this.state;
   }
 
+  // One Update for everything waiting: every draft no other draft already holds, interface changes first and those
+  // that restart Stella last (a restart ends this run of the loop; what is left is offered again), then a waiting
+  // version. A draft made stale by one before it is rebased by its task, as its own Update would, and then goes in.
+  async applyAll(): Promise<AppSourceActionResult> {
+    const waiting = this.state.waiting;
+    const weight = (offer: AppSourceDraftOffer) =>
+      (offer.stale ? 4 : 0) + (offer.restart ? 2 : 0) + (offer.interfaceOnly ? 0 : 1);
+    const drafts = waiting
+      .filter(
+        (offer): offer is AppSourceDraftOffer =>
+          offer.kind === "draft" && !offer.includedIn && !offer.adding && !offer.taskRunning && !offer.problem,
+      )
+      .sort((a, b) => weight(a) - weight(b));
+    const version = waiting.find(
+      (offer): offer is Extract<AppSourceWaiting, { kind: "version" }> => offer.kind === "version" && !offer.adding,
+    );
+    if (drafts.length === 0 && !version) return { ok: false, error: "Nothing is waiting.", reason: "nothing" };
+    let background = false;
+    for (const draft of drafts) {
+      if (this.disposed) return { ok: true, background: true };
+      const result = await this.applyDraft(draft.name);
+      if (!result.ok && result.reason !== "nothing") return result;
+      if (result.ok && result.background) background = true;
+    }
+    if (version && !this.disposed) {
+      const result = version.draft ? await this.applyDraft(version.draft) : await this.applyUpstream();
+      if (!result.ok && result.reason !== "nothing") return result;
+      if (result.ok && result.background) background = true;
+    }
+    return { ok: true, ...(background ? { background: true } : {}) };
+  }
+
   async applyDraft(name: string): Promise<AppSourceActionResult> {
     const result = await this.exclusive((cwd) =>
       this.takeDraft(cwd, name, isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined),

@@ -33,6 +33,9 @@ export const createAppSourceApi = (options: {
           ? (service(caller)?.undo(sha) ?? unavailable)
           : unavailable,
       ),
+      applyAll: fromWindow((caller): AppSourceActionResult | Promise<AppSourceActionResult> =>
+        service(caller)?.applyAll() ?? unavailable,
+      ),
       applyUpstream: fromWindow((caller): AppSourceActionResult | Promise<AppSourceActionResult> =>
         service(caller)?.applyUpstream() ?? unavailable,
       ),
