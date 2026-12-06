@@ -196,6 +196,7 @@ export const testDouble: StellaNative = {
     ecdh: (a, b) => ab(ncrypto.diffieHellman({ privateKey: keys.get(a)!, publicKey: keys.get(b)! })), hkdf: (d, ikm, salt, info, l) => ncrypto.hkdfSync(d, u8(ikm), u8(salt), u8(info), l) as ArrayBuffer,
     mldsaKeygen: () => { throw new Error("test double: ML-DSA lives in @noble under Bun"); }, mldsaSign: () => { throw new Error("test double"); }, mldsaVerify: () => { throw new Error("test double"); },
     mlkemKeygen: () => { throw new Error("test double"); }, mlkemEncapsulate: () => { throw new Error("test double"); }, mlkemDecapsulate: () => { throw new Error("test double"); },
+    xwingKeygen: () => { throw new Error("test double"); }, xwingEncapsulate: () => { throw new Error("test double"); }, xwingDecapsulate: () => { throw new Error("test double"); },
   },
   zlib: {
     process: (k, d, level) => ab(zlibSync[k](u8(d), level < 0 ? {} : { level })), processAsync: async (k, d, level) => ab(zlibSync[k](u8(d), level < 0 ? {} : { level })),
