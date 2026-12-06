@@ -6,6 +6,8 @@ import { EventEmitter } from "./events";
 const routes = sinkRouter();
 let sinkSet = false;
 const ensureSink = () => { if (!sinkSet) { N.net.setSink(routes.sink); sinkSet = true; } };
+/** Routes net events before a native call that creates sockets outside this module (a child's extra pipes). */
+export const ensureNetSink = ensureSink;
 
 export class Socket extends Duplex {
   /** @internal */ handle = 0;

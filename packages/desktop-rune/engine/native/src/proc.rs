@@ -26,6 +26,8 @@ pub enum StdioSpec {
     Std(i32),
     /// A file the VM owns, duplicated for the child.
     File(Arc<crate::fs::fd::Owned>),
+    /// Node's IPC channel (descriptor 3 and up only); the child finds it through NODE_CHANNEL_FD.
+    Ipc,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -35,11 +37,18 @@ pub struct SpawnOptions {
     pub cwd: Option<String>,
     pub env: Option<Vec<String>>,
     pub stdio: [Option<StdioSpec>; 3],
-    pub ipc: bool,
+    /// Descriptors 3 and up: a pipe is a duplex socket (a named pipe on Windows), "ignore" and "inherit" leave the descriptor closed.
+    pub extra: Vec<Option<StdioSpec>>,
     pub detached: bool,
     pub windows_hide: bool,
     pub windows_verbatim_arguments: bool,
     pub argv0: Option<String>,
+}
+
+impl SpawnOptions {
+    pub fn ipc_fd(&self) -> Option<usize> {
+        self.extra.iter().position(|s| matches!(s, Some(StdioSpec::Ipc))).map(|i| i + 3)
+    }
 }
 
 pub struct SpawnSyncOptions {
@@ -96,6 +105,7 @@ fn stdio(spec: &Option<StdioSpec>) -> std::io::Result<Stdio> {
         #[cfg(unix)]
         Some(StdioSpec::Std(fd)) => Stdio::from(crate::fs::fd::dup_std(*fd)?),
         Some(StdioSpec::File(owned)) => Stdio::from(owned.try_clone()?),
+        Some(StdioSpec::Ipc) => return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
     })
 }
 
@@ -341,30 +351,101 @@ struct Started {
     stdout: Option<BoxRead>,
     stderr: Option<BoxRead>,
     ipc: Option<ipc::Sock>,
+    /// The parent ends of the extra pipes, by descriptor from 3.
+    extra: Vec<Option<ExtraPipe>>,
     detached: bool,
+}
+
+#[cfg(unix)]
+pub type ExtraPipe = std::os::unix::net::UnixStream;
+#[cfg(windows)]
+pub type ExtraPipe = tokio::net::windows::named_pipe::NamedPipeServer;
+
+/// Puts the extra descriptors in place for `c`: the child ends of new socket pairs (pipes and the IPC channel), duplicates
+/// of the given files, nothing for "ignore". Returns the parent ends of the IPC channel and of each pipe.
+#[cfg(unix)]
+fn attach_extra(c: &mut std::process::Command, o: &SpawnOptions) -> std::io::Result<(Option<ipc::Sock>, Vec<Option<ExtraPipe>>)> {
+    use std::os::fd::{AsRawFd, OwnedFd};
+    use std::os::unix::net::UnixStream;
+    use std::os::unix::process::CommandExt;
+    let mut ipc = None;
+    let mut parents = Vec::with_capacity(o.extra.len());
+    let mut sources: Vec<(OwnedFd, i32)> = Vec::new();
+    for (i, spec) in o.extra.iter().enumerate() {
+        let target = i32::try_from(i + 3).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+        let (parent, source): (Option<ExtraPipe>, Option<OwnedFd>) = match spec {
+            Some(StdioSpec::Pipe) => {
+                let (parent, child) = UnixStream::pair()?;
+                parent.set_nonblocking(true)?;
+                (Some(parent), Some(child.into()))
+            }
+            Some(StdioSpec::Ipc) => {
+                let (parent, child) = UnixStream::pair()?;
+                parent.set_nonblocking(true)?;
+                ipc = Some(parent);
+                (None, Some(child.into()))
+            }
+            Some(StdioSpec::Std(fd)) => (None, Some(crate::fs::fd::dup_std(*fd)?)),
+            Some(StdioSpec::File(owned)) => (None, Some(owned.try_clone()?)),
+            None | Some(StdioSpec::Ignore) | Some(StdioSpec::Inherit) => (None, None),
+        };
+        parents.push(parent);
+        if let Some(s) = source {
+            sources.push((s, target));
+        }
+    }
+    if let Some(fd) = o.ipc_fd() {
+        c.env("NODE_CHANNEL_FD", fd.to_string()).env("NODE_CHANNEL_SERIALIZATION_MODE", "json");
+    }
+    if !sources.is_empty() {
+        let base = i32::try_from(3 + o.extra.len()).unwrap_or(i32::MAX);
+        let mut moved = vec![-1i32; sources.len()];
+        // SAFETY: only fcntl and dup2 (async-signal-safe) run between fork and exec, on descriptors `sources` keeps open;
+        // `moved` is allocated before the fork. Every source first moves above the highest target so no dup2 overwrites
+        // a source still to be placed; the moved copies are close-on-exec, the placed targets are not.
+        unsafe {
+            c.pre_exec(move || {
+                for (k, (src, _)) in sources.iter().enumerate() {
+                    let fd = libc::fcntl(src.as_raw_fd(), libc::F_DUPFD_CLOEXEC, base);
+                    if fd < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    moved[k] = fd;
+                }
+                for (k, (_, target)) in sources.iter().enumerate() {
+                    if libc::dup2(moved[k], *target) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+    }
+    Ok((ipc, parents))
 }
 
 fn start(o: &SpawnOptions) -> std::io::Result<Started> {
     #[cfg(windows)]
-    if o.ipc {
+    if !o.extra.is_empty() {
         let s = win::spawn(o, true)?;
         return Ok(Started {
             owned: Arc::new(Owned::from_handle(s.pid, s.process)),
             stdin: s.stdin.map(|p| Box::new(p) as BoxWrite),
             stdout: s.stdout.map(|p| Box::new(p) as BoxRead),
             stderr: s.stderr.map(|p| Box::new(p) as BoxRead),
-            ipc: Some(s.ipc),
+            ipc: s.ipc,
+            extra: s.extra,
             detached: o.detached,
         });
     }
     #[cfg(unix)]
-    let (mut c, ipc_parent) = {
+    let (mut c, ipc_parent, extra) = {
         let mut c = command(o, true)?;
-        let ipc = if o.ipc { Some(ipc::attach(&mut c)?) } else { None };
-        (c, ipc)
+        let (ipc, extra) = attach_extra(&mut c, o)?;
+        (c, ipc, extra)
     };
     #[cfg(windows)]
-    let (mut c, ipc_parent): (_, Option<ipc::Sock>) = (command(o, true)?, None);
+    let (mut c, ipc_parent, extra): (_, Option<ipc::Sock>, Vec<Option<ExtraPipe>>) = (command(o, true)?, None, Vec::new());
     let mut child = match c.spawn() {
         Err(e) if cfg!(windows) && o.detached && e.kind() == std::io::ErrorKind::PermissionDenied => command(o, false)?.spawn()?,
         other => other?,
@@ -378,6 +459,7 @@ fn start(o: &SpawnOptions) -> std::io::Result<Started> {
         stdout: stdout.map(|p| Box::new(p) as BoxRead),
         stderr: stderr.map(|p| Box::new(p) as BoxRead),
         ipc: ipc_parent,
+        extra,
         detached: o.detached,
     })
 }
@@ -405,15 +487,18 @@ impl Procs {
 
     /// Starts a child. Its stdio data and EOF, IPC messages and disconnect, exit (as soon as the child dies) and
     /// close (once its stdio and IPC have also ended) arrive as events on the proc sink.
-    pub fn spawn(&self, o: &SpawnOptions) -> Result<(u32, u32)> {
+    /// Also returns the parent ends of the extra pipes (descriptor 3 and up), for the caller to adopt as sockets.
+    pub fn spawn(&self, o: &SpawnOptions) -> Result<(u32, u32, Vec<Option<ExtraPipe>>)> {
         let syscall = format!("spawn {}", o.file);
         let _rt = crate::rt::handle().enter();
-        let started = start(o).map_err(|e| spawn_error(&e, &syscall, &o.file))?;
-        Ok(self.track(started))
+        let mut started = start(o).map_err(|e| spawn_error(&e, &syscall, &o.file))?;
+        let extra = std::mem::take(&mut started.extra);
+        let (handle, pid) = self.track(started);
+        Ok((handle, pid, extra))
     }
 
     fn track(&self, started: Started) -> (u32, u32) {
-        let Started { owned, stdin, stdout, stderr, ipc: ipc_parent, detached } = started;
+        let Started { owned, stdin, stdout, stderr, ipc: ipc_parent, extra: _, detached } = started;
         let pid = owned.pid;
         let stdin = stdin.map(|mut w| {
             let (tx, mut rx) = mpsc::unbounded_channel::<StdinMsg>();
@@ -605,36 +690,14 @@ pub fn spawn_sync(o: SpawnSyncOptions) -> SpawnSyncResult {
     let stderr = stderr.or_else(|| matches!(o.spawn.stdio[2], None | Some(StdioSpec::Pipe)).then(Vec::new));
     SpawnSyncResult { pid, status, signal, stdout, stderr, error }
 }
-/// Node's IPC channel: a socket on the child's fd 3 named by NODE_CHANNEL_FD, one JSON value per line.
+/// Node's IPC channel: a socket on the child's descriptor named by NODE_CHANNEL_FD, one JSON value per line.
 #[cfg(unix)]
 mod ipc {
-    use std::os::fd::{AsRawFd, OwnedFd};
     use std::os::unix::net::UnixStream;
-    use std::os::unix::process::CommandExt;
 
     use super::*;
 
     pub type Sock = UnixStream;
-
-    pub fn attach(c: &mut std::process::Command) -> std::io::Result<UnixStream> {
-        let (parent, child) = UnixStream::pair()?;
-        let child: OwnedFd = child.into();
-        let raw = child.as_raw_fd();
-        c.env("NODE_CHANNEL_FD", "3").env("NODE_CHANNEL_SERIALIZATION_MODE", "json");
-        // SAFETY: only async-signal-safe calls between fork and exec.
-        unsafe {
-            c.pre_exec(move || {
-                let _keep = &child;
-                let r = if raw == 3 { libc::fcntl(3, libc::F_SETFD, 0) } else { libc::dup2(raw, 3) };
-                if r < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        parent.set_nonblocking(true)?;
-        Ok(parent)
-    }
 
     /// The reader (it ends with the channel, emitting "disconnect") and the writer; aborting both closes the channel.
     pub fn run(sock: UnixStream, mut outgoing: mpsc::UnboundedReceiver<String>, sink: SinkSlot, handle: u32) -> (tokio::task::JoinHandle<()>, tokio::task::AbortHandle) {
