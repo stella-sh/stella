@@ -113,7 +113,6 @@ const zstd = only(unpack(pin.zstd.url, pin.zstd.sha256));
 const jscSrc = join(javaScriptCoreSources(), "Source", "JavaScriptCore");
 
 const staging = `${out}.tmp-${process.pid}`;
-for (const stale of readdirSync(cacheRoot).filter((e) => e.startsWith(`${target}-`) && e !== basename(out))) rmSync(join(cacheRoot, stale), { recursive: true, force: true });
 process.on("exit", () => rmSync(staging, { recursive: true, force: true }));
 const objDir = join(staging, "obj");
 mkdirSync(objDir, { recursive: true });

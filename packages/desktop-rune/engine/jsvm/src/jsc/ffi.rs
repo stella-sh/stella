@@ -35,8 +35,10 @@ pub const TYPED_F64: i32 = 2;
 
 unsafe extern "C" {
     pub fn sj_init(options: *const c_char) -> bool;
-    pub fn sj_set_heap_limit(bytes: usize);
-    pub fn sj_take_over_limit() -> bool;
+    pub fn sj_set_heap_limit(vm: *mut SjVm, bytes: usize);
+    pub fn sj_take_over_limit(vm: *mut SjVm) -> bool;
+    pub fn sj_terminating(vm: *mut SjVm) -> bool;
+    pub fn sj_thread_exit();
     pub fn sj_note(phase: *const c_char, detail: *const u8, len: usize);
     pub fn sj_create() -> *mut SjVm;
     pub fn sj_set_wake(wake: Option<unsafe extern "C" fn(*mut c_void)>, ctx: *mut c_void);
@@ -57,7 +59,8 @@ unsafe extern "C" {
     pub fn sj_as_bool(v: Enc, out: *mut bool) -> bool;
     pub fn sj_to_utf8(vm: *mut SjVm, v: Enc, sink: SjSink, ctx: *mut c_void) -> i32;
     pub fn sj_string(vm: *mut SjVm, p: *const u8, len: usize) -> Enc;
-    pub fn sj_bytes(v: Enc, ptr: *mut *mut u8, len: *mut usize) -> bool;
+    pub fn sj_bytes(v: Enc, ptr: *mut *mut u8, len: *mut usize, pinned: *mut *mut c_void) -> bool;
+    pub fn sj_unpin(pinned: *mut c_void);
     pub fn sj_bigint_i64(v: Enc, out: *mut i64) -> bool;
     pub fn sj_bigint(vm: *mut SjVm, n: i64) -> Enc;
     pub fn sj_object(vm: *mut SjVm) -> Enc;
