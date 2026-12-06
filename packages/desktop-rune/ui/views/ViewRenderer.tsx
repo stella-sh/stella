@@ -5,7 +5,7 @@
 import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
-import { viewHrefUrl } from "@stella/views/links";
+import { markdownWithoutDriveLinks, viewHrefTarget } from "@stella/views/links";
 import { isContainedSource, markdownContained } from "@stella/views/call-policy";
 import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, ImageLightbox, Markdown, Select, Switch, Tabs, TextField, type IconData } from "../kit";
 import { parseColor } from "@stella/theme";
@@ -33,8 +33,10 @@ type Dispatch = (handler: number, value?: unknown) => void;
  *   or the window: no Modal, no autofocus, no autoplay, no zoom.
  */
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean };
-const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false });
+/** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
+export type OpenViewDrive = (drivePath: string) => void;
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
+const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false, openLink: () => {}, driveLinks: false });
 /** The source a sealed surface may load: data: URIs only (`""` for anything else). */
 const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
 /** Whether this surface is the one that moves the view's List windows (view-front.ts); its own context, so a change re-renders only Lists. */
@@ -178,7 +180,7 @@ const TextScale = createContext<{ variants: TextVariants; color?: string }>(PAGE
 
 type Run = { t: string; w?: number; c?: string; m?: boolean; i?: boolean; u?: string; st?: boolean; s?: number; href?: string };
 
-function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Omit<Run, "t">, out: Run[]) {
+function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Omit<Run, "t">, out: Run[], driveLinks: boolean) {
   for (const child of children ?? []) {
     if (typeof child === "string") {
       out.push({ t: child, ...inherited });
@@ -194,17 +196,19 @@ function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Om
     if (p.italic) run.i = true;
     if (p.strike) run.st = true;
     if (typeof p.size === "number") run.s = p.size;
-    if (typeof p.href === "string" && viewHrefUrl(p.href)) {
-      run.href = p.href;
+    const target = typeof p.href === "string" ? viewHrefTarget(p.href) : null;
+    if (target && (target.kind === "web" || driveLinks)) {
+      run.href = p.href as string;
       run.u = run.c ?? paint("accent");
       run.c = run.c ?? paint("accent");
     } else if (p.underline) run.u = run.c ?? paint("text");
-    textRuns(child.c, paint, run, out);
+    textRuns(child.c, paint, run, out, driveLinks);
   }
 }
 
 function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens }) {
   const { variants, color: bodyColor } = useContext(TextScale);
+  const { openLink, driveLinks } = useContext(RenderCtx);
   const p = node.p ?? {};
   const variant = variants[(p.variant as keyof typeof TEXT_VARIANTS) ?? "body"] ?? variants.body;
   const color = paint(p.color) ?? (p.variant === "caption" ? t.c.textWeak : (bodyColor ?? t.c.foreground));
@@ -233,16 +237,27 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   };
   if (nested || typeof p.href === "string") {
     const runs: Run[] = [];
-    textRuns([node], paint, {}, runs);
-    return <text {...style} spans={runs} onLink={openViewLink} />;
+    textRuns([node], paint, {}, runs, driveLinks);
+    // The engine names a pressed run `l<n>` (the n-th run with an href); the web host gives the href itself.
+    const onLink = (link: string) => {
+      const href = /^l\d+$/u.test(link) ? runs.filter((run) => run.href)[Number(link.slice(1))]?.href : link;
+      if (href) openLink(href);
+    };
+    return <text {...style} spans={runs} onLink={onLink} />;
   }
   return <text {...style}>{singleString ? (c[0] as string) : c ? c.join("") : ""}</text>;
 }
 
-/** A web link in a view: the engine opens it where there is one, a page alone (a shared view) in a new tab. */
-function openViewLink(href: string): void {
-  const url = viewHrefUrl(href);
-  if (!url) return;
+// A pressed link: web pages open where the engine opens them (a page alone, a shared view, in a new tab);
+// Drive files only where the surface gave an opener.
+function openViewLink(href: string, openDrive: OpenViewDrive | undefined): void {
+  const target = viewHrefTarget(href);
+  if (!target) return;
+  if (target.kind === "drive") {
+    openDrive?.(target.path);
+    return;
+  }
+  const url = target.url;
   const engine = (globalThis as { stella?: { engine?: { shell: { openExternal(u: string): Promise<void> } } } }).stella?.engine;
   if (engine) {
     void engine.shell.openExternal(url.toString());
@@ -341,7 +356,7 @@ function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: strin
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas, sealed, still } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
   const { variants, color: bodyColor } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
@@ -418,8 +433,9 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Text":
       return <ViewText node={node} paint={paint} t={t} />;
     case "Markdown": {
-      const text = (node.c ?? []).filter((c) => typeof c === "string").join("");
-      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openViewLink} />;
+      const raw = (node.c ?? []).filter((c) => typeof c === "string").join("");
+      const text = driveLinks ? raw : markdownWithoutDriveLinks(raw);
+      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openLink} />;
     }
     case "Image":
       return <ViewImage id={id} p={p} t={t} />;
@@ -1164,13 +1180,14 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
 /** The whole view: the tree, scrolled when taller than its room, with the dispatch context. */
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, scrollFade = true }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead, avoiding per-element offscreen fade isolation). */ scrollFade?: boolean; mode?: ViewRenderMode }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, scrollFade = true, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; /** Whether to apply soft scroll-edge fading on the scroller itself (set false when an opaque surface renders gradient edge feathers instead, avoiding per-element offscreen fade isolation). */ scrollFade?: boolean; mode?: ViewRenderMode; openDrive?: OpenViewDrive }) {
   useEffect(loadIconCatalog, []);
   // The catalog arriving re-renders every node through the context, past their memo.
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
   const sealed = Boolean(mode?.sealed);
   const still = Boolean(mode?.still);
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still }), [dispatch, scope, icons, subscribeCanvas, sealed, still]);
+  const openLink = useCallback((href: string) => openViewLink(href, openDrive), [openDrive]);
+  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, openDrive]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
   // In the panel the view fills its room; elsewhere (a chat card) it is as tall as its content
   // up to maxHeight, then scrolls.

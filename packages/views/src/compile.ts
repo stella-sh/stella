@@ -7,6 +7,7 @@ import { VIEW_INTL, VIEW_RUNTIME } from "./runtime.gen";
 import { VIEW_LIMITS, VIEW_MODULE_EXPORTS, VIEW_REACT_EXTRAS } from "./protocol";
 import { nearIconNames, viewIconName } from "./icons";
 import { CLASS_NAME_EXPORTS, CLASS_NAME_MODULES, LUCIDE_MODULES, isViewModule, lucideIconImports, viewImports } from "./imports";
+import { markdownLinkProblems, viewHrefProblem } from "./links";
 
 export type CompiledView = {
   /** The whole program: runtime, then the view's module. */
@@ -437,8 +438,27 @@ export function lintView(source: string): ViewCompileError[] {
       if (/(?<![\w$.])globalThis\b/u.test(code)) problems.push({ message: "Views have no globalThis: use stella, fetch and the other globals by name (e.g. `await stella.helper()`).", line: i + 1 });
     });
   }
+  problems.push(...linkProblems(source));
   if (!/export\s+default\b/u.test(source) && !/export\s+(?:async\s+)?(?:function|const|let|class)\s+[A-Z]/u.test(source)) {
     problems.push({ message: "A view must `export default` its root component." });
   }
   return problems;
+}
+
+// A literal JSX `href` (`href="…"`, `href={"…"}`, a template with no ${}) or a Markdown link a view
+// can't open would paint as a link and do nothing when pressed: refuse it at save time.
+const LITERAL_HREF = /(?<=\s)(?<!(?:const|let|var)\s+)href=\s*(?:"([^"\n]*)"|'([^'\n]*)'|\{\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`$]*)`)\s*\})/gu;
+
+function linkProblems(source: string): ViewCompileError[] {
+  const out: ViewCompileError[] = [];
+  const lineAt = (at: number) => countNewlines(source.slice(0, at)) + 1;
+  if (source.indexOf("href") >= 0) {
+    for (const match of source.matchAll(LITERAL_HREF)) {
+      const href = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? "";
+      const problem = viewHrefProblem(href);
+      if (problem) out.push({ message: problem, line: lineAt(match.index!) });
+    }
+  }
+  for (const problem of markdownLinkProblems(source)) out.push({ message: problem.message, line: lineAt(problem.at) });
+  return out;
 }

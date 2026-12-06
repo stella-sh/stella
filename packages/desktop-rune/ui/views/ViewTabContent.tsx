@@ -17,6 +17,7 @@ import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
 import { onPhone, phoneViewerKeyboardPad, usePhoneFocusedField, useViewerInsets } from "../shell/phone";
+import { openOwnViewDriveLink } from "./view-drive-links";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 
@@ -163,7 +164,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
       <col grow={1} minH={0} w="full" pad={20}>
         {/* Solid background lets edge gradients replace scroller `scrollFade` with zero offscreen `Rgba16Float` layer passes while scrolling. */}
-        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} />
+        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} openDrive={openOwnViewDriveLink} />
         <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />
         {typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
       </col>

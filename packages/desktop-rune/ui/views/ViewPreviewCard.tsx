@@ -16,6 +16,7 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
+import { openOwnViewDriveLink } from "./view-drive-links";
 
 /** The tile is a page tile's size, so it sits in the reply's media row like one. */
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
@@ -240,7 +241,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         {still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
             <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} />
+              <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
             </col>
           </box>
         ) : (
