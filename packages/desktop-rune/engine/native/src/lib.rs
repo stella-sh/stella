@@ -12,7 +12,6 @@ pub mod fs;
 pub mod proc;
 pub mod net;
 pub mod tls;
-mod decode;
 pub mod fetch;
 pub mod ws;
 pub mod http;
