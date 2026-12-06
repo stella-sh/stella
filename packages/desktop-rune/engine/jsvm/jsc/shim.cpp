@@ -52,8 +52,13 @@
 #include <windows.h>
 #else
 #include <signal.h>
+#if OS(DARWIN)
+// <ucontext.h> refuses to compile on Darwin without _XOPEN_SOURCE; the signal-handler context lives in <sys/ucontext.h>.
+#include <sys/ucontext.h>
+#else
 #include <ucontext.h>
-#if defined(__GLIBC__)
+#endif
+#if defined(__GLIBC__) || OS(DARWIN)
 #include <execinfo.h>
 #endif
 #include <unistd.h>
@@ -332,10 +337,16 @@ static void crashSignal(int sig, siginfo_t* info, void* context)
 #elif OS(LINUX) && CPU(ARM64)
     if (context)
         writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.pc));
+#elif OS(DARWIN) && CPU(ARM64)
+    if (context)
+        writeHex("[js]   pc ", static_cast<uintptr_t>(__darwin_arm_thread_state64_get_pc(static_cast<ucontext_t*>(context)->uc_mcontext->__ss)));
+#elif OS(DARWIN) && CPU(X86_64)
+    if (context)
+        writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext->__ss.__rip));
 #else
     UNUSED_PARAM(context);
 #endif
-#if defined(__GLIBC__)
+#if defined(__GLIBC__) || OS(DARWIN)
     void* frames[48];
     int count = backtrace(frames, 48);
     backtrace_symbols_fd(frames, count, 2);
@@ -350,7 +361,7 @@ static void crashSignal(int sig, siginfo_t* info, void* context)
 
 static void installCrashNote()
 {
-#if defined(__GLIBC__)
+#if defined(__GLIBC__) || OS(DARWIN)
     void* warm[1];
     backtrace(warm, 1);
 #endif
