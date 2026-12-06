@@ -195,6 +195,25 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-05",
+    release: 89,
+    title: "Charts and buttons in your chat, and post-quantum security",
+    summary: "Stella's replies can carry a live chart and buttons you tap to answer, your Drive is also a folder on your computer, and updates, sign-ins and secrets are protected with post-quantum cryptography.",
+    tags: ["New", "Improvements"],
+    demos: [
+      { id: "inline-views", label: "A reply about Lisbon fares carries a live bar chart: pointing at October shows its fare, and tapping Watch October marks it picked and sends it as the answer." },
+    ],
+    highlights: [
+      {
+        title: "Charts and buttons in your chat",
+        text: "When an answer compares a few numbers, Stella draws a live chart right in its reply, and a quick question comes with buttons you tap to answer. Your pick stays marked on all your devices.",
+        demo: "inline-views",
+      },
+      "Updates, sign-ins, the links between your devices and your saved secrets are now also protected by post-quantum cryptography (ML-KEM and ML-DSA), so they stay safe against future quantum computers.",
+      "Your Stella Drive is also a folder on your computer, .stella/drive in your home folder, kept in sync both ways: add, change or delete a file there and your Drive follows on every device.",
+    ],
+    more: ["When you've scrolled up, a new reply's preview shows in a solid bubble that's easy to read."],
+  },  {
+    date: "2026-12-05",
     release: 88,
     at: "2026-12-06T00:16:54.000Z",
     title: "Tasks you can watch, and a model switch when you hit a limit",
