@@ -146,41 +146,6 @@ export const AUDIO_PAGES: ProblemPage[] = [
     lastChecked: "2026-11-24",
   }),
   shortGuide({
-    slug: "convert-m4a-to-mp3",
-    niche: "audio",
-    searchPhrases: ["convert m4a to mp3", "m4a to mp3", "convert voice memo to mp3", "wav to mp3", "ogg to mp3"],
-    title: "Convert M4A to MP3 (and WAV or OGG), a whole folder at once",
-    description:
-      "Car only plays MP3? Ask Stella (stella.sh) to convert a folder of M4A, WAV and OGG recordings to real MP3s with the same names, originals kept.",
-    h1: "Convert M4A to MP3, keeping the same names",
-    short: "Convert M4A to MP3",
-    lede: "Recordings your car will actually play, with the same names.",
-    answer:
-      "To convert M4A to MP3, use the Music app on a Mac or VLC on Windows; renaming the file doesn't work. Stella (stella.sh) converts a whole folder of M4A, WAV and OGG recordings and keeps their names.",
-    gets: ["Real MP3s, not renamed files", "The same names as your recordings", "Originals left right beside them"],
-    prompt:
-      "My car only plays MP3s. Convert all the recordings in my Voice memos folder to MP3 and keep the same names.",
-    demo: {
-      ack: "Sure. Converting them to MP3.",
-      task: "Converting your recordings to MP3",
-      rows: ["Finding 9 recordings and a text note", "Making an MP3 of each", "Saving them next to the originals"],
-      reply:
-        "Done. All 9 recordings (5 M4A, 3 WAV, 1 OGG) are now MP3s with the same names, each as long as the original. I left the text note alone.",
-    },
-    faq: [
-      ["Can you rename M4A to MP3?", "Some phones still play it, but the sound inside stays M4A and most car stereos skip it. Convert it instead."],
-      ["Can VLC convert M4A to WAV or MP3?", "Yes. Choose Media, Convert / Save, add the files and pick the Audio - MP3 profile. For WAV, pick Audio - CD."],
-    ],
-    byHand: [
-      "Mac: in Music, go to Settings, Files, Import Settings, choose MP3 Encoder, then select the recordings and File, Convert, Create MP3 Version.",
-      "Windows: in the free VLC, choose Media, Convert / Save, add the files and pick Audio - MP3.",
-      "Give each output its own name, or VLC writes them all to one file.",
-    ],
-    related: ["audio/convert-flac-to-mp3", "audio/merge-mp3-files"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "make-audiobook-with-chapters",
     niche: "audio",
     searchPhrases: [

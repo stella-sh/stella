@@ -63,6 +63,19 @@
 /clips/*
   Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
 
+# Sample outputs and helper scripts for the step-by-step guides: always downloaded, never run or indexed here.
+/how-files/*
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+  Content-Disposition: attachment
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'none'
+
+/how-files/*.py
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
+
 /proof/*
   Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
 

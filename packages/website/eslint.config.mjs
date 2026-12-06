@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     ".wrangler/**",
     "public/chat-app/**",
   ]),
+  // eslint-plugin-react's version "detect" calls an API ESLint 10 removed; pin it to the installed React.
+  { settings: { react: { version: "19.3" } } },
 ]);
 
 export default eslintConfig;

@@ -30,10 +30,14 @@ async function copyText(text: string) {
 export function CopyPromptButton({
   text,
   className,
+  what = "prompt",
 }: {
   text: string;
   className?: string;
+  /** What is being copied, for screen readers: "prompt" or "command". */
+  what?: "prompt" | "command";
 }) {
+  const noun = what === "command" ? "Command" : "Prompt";
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -60,7 +64,7 @@ export function CopyPromptButton({
         type="button"
         className={className}
         onClick={handleCopy}
-        aria-label={copied ? "Prompt copied" : "Copy prompt"}
+        aria-label={copied ? `${noun} copied` : `Copy ${noun.toLowerCase()}`}
       >
         {copied ? (
           <Check size={14} strokeWidth={2.4} aria-hidden="true" />
@@ -70,7 +74,7 @@ export function CopyPromptButton({
         <span>{copied ? "Copied" : "Copy"}</span>
       </button>
       <span className="visually-hidden" aria-live="polite">
-        {copied ? "Prompt copied to clipboard" : ""}
+        {copied ? `${noun} copied to clipboard` : ""}
       </span>
     </span>
   );

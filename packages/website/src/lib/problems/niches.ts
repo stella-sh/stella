@@ -40,6 +40,7 @@ export const NICHES: Niche[] = [
       { title: "Finished TikToks, Reels and Shorts.", slugs: ["turn-long-video-into-shorts", "make-instagram-reel", "make-travel-video-from-clips", "twitch-clips-to-tiktok", "word-by-word-captions", "auto-reframe-video", "sync-video-to-music-beat"] },
       { title: "YouTube videos.", slugs: ["edit-raw-footage-into-youtube-video", "remove-filler-words-from-video", "add-b-roll-to-video", "make-youtube-intro", "make-gaming-montage", "color-match-clips"] },
       { title: "Weddings, years and memories.", slugs: ["make-wedding-video-from-phone-clips", "make-recap-video"] },
+      { title: "Convert, trim and join video files.", slugs: ["convert-mkv-to-mp4", "extract-audio-from-mp4", "trim-video-without-reencoding", "join-mp4-without-reencoding", "burn-subtitles-into-video", "convert-hdr-video-to-sdr"] },
       { title: "Cuts, captions and sound.", slugs: ["cut-silences-from-video", "add-music-to-video", "crop-video-to-vertical", "cut-out-part-of-video", "speed-up-video", "reverse-video"] },
       { title: "Fix, shrink and convert.", slugs: ["compress-video-for-discord", "stabilize-shaky-video", "convert-mkv-to-mp4", "make-gif-from-video"] },
     ],
@@ -257,9 +258,9 @@ export const NICHES: Niche[] = [
     intro:
       "Paste the link or say what you want to keep. Stella (stella.sh) saves it in a format that plays.",
     sections: [
-      { title: "YouTube.", slugs: ["download-youtube-videos", "download-youtube-playlist", "youtube-to-mp3"] },
+      { title: "YouTube.", slugs: ["download-youtube-videos", "download-youtube-playlist", "youtube-to-mp3", "download-youtube-subtitles-as-srt", "export-youtube-playlist-to-csv", "archive-your-youtube-uploads"] },
       { title: "TikTok, Instagram, Twitch and other sites.", slugs: ["download-tiktok-without-watermark", "download-instagram-reels", "download-twitch-vods", "download-video-from-website"] },
-      { title: "Music and podcasts.", slugs: ["spotify-playlist-to-mp3", "download-all-podcast-episodes", "separate-song-into-stems"] },
+      { title: "Music and podcasts.", slugs: ["spotify-playlist-to-mp3", "download-all-podcast-episodes", "export-podcast-subscriptions-opml", "separate-song-into-stems"] },
       { title: "CDs, DVDs and Blu-rays.", slugs: ["rip-cd-to-flac-or-mp3", "rip-dvd-to-mp4"] },
       { title: "Files that won't play right.", slugs: ["hevc-video-wont-play", "fix-audio-out-of-sync-with-video"] },
     ],
@@ -380,7 +381,7 @@ export const NICHES: Niche[] = [
     sections: [
       { title: "Mac running out of space.", slugs: ["free-up-space-on-mac", "mac-system-data-too-large"] },
       { title: "Windows and a full C drive.", slugs: ["system-and-reserved-storage-huge", "onedrive-taking-up-space"] },
-      { title: "Big files, duplicates and old apps.", slugs: ["find-large-files-taking-up-space", "remove-leftover-files-after-uninstall"] },
+      { title: "Big files, duplicates and old apps.", slugs: ["check-free-disk-space", "find-large-files-taking-up-space", "remove-leftover-files-after-uninstall"] },
       { title: "iCloud, Google and phone storage.", slugs: ["icloud-storage-full", "download-all-photos-from-icloud", "google-photos-storage-full", "whatsapp-media-taking-up-space"] },
       { title: "Photo library cleanup.", slugs: ["delete-duplicate-photos-in-icloud", "delete-blurry-photos", "transfer-photos-from-old-laptop"] },
     ],
@@ -418,7 +419,7 @@ export const NICHES: Niche[] = [
     sections: [
       { title: "Subscriptions.", slugs: ["find-subscriptions-in-gmail", "cancel-forgotten-subscriptions"] },
       { title: "Your inbox.", slugs: ["bulk-unsubscribe-from-emails", "gmail-storage-full", "email-receipts-to-spreadsheet", "return-deadline-tracker"] },
-      { title: "Budgets, bills and net worth.", slugs: ["bill-due-date-tracker", "net-worth-spreadsheet", "find-unclaimed-money", "convert-ofx-to-excel"] },
+      { title: "Budgets, bills and net worth.", slugs: ["bill-due-date-tracker", "net-worth-spreadsheet", "find-unclaimed-money", "convert-ofx-to-excel", "bank-statement-pdf-to-csv"] },
       { title: "Splitting costs.", slugs: ["splitwise-alternative", "split-bill-by-item"] },
       { title: "Taxes and work.", slugs: ["organize-tax-documents"] },
     ],
@@ -437,6 +438,7 @@ export const NICHES: Niche[] = [
       { title: "Podcasts and voice-overs.", slugs: ["edit-podcast-episode", "mix-two-person-podcast", "master-podcast-loudness", "zoom-recording-to-podcast", "make-voice-over-sound-better", "background-music-for-voice-over"] },
       { title: "Clean up a recording.", slugs: ["remove-background-noise-from-audio", "remove-echo-from-audio", "fix-distorted-audio", "remove-background-music-from-video"] },
       { title: "Remixes, mashups and karaoke.", slugs: ["make-karaoke-version-of-song", "make-mashup-of-two-songs", "make-extended-mix"] },
+      { title: "Convert, split and join audio files.", slugs: ["convert-m4a-to-mp3", "transcribe-audio-with-timestamps", "split-audio-into-equal-parts", "join-audio-with-crossfade", "match-voice-volume-across-recordings"] },
       { title: "Convert and tag music files.", slugs: ["convert-flac-to-mp3", "convert-m4a-to-mp3", "edit-mp3-tags-in-bulk"] },
       { title: "Split, join, ringtones and audiobooks.", slugs: ["merge-mp3-files", "split-audio-into-tracks", "make-audiobook-with-chapters", "transcribe-voice-memos-to-text"] },
     ],

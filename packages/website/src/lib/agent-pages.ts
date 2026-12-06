@@ -546,6 +546,7 @@ export function renderLlmsTxt(): string {
     "",
     "## How-to guides",
     `- [All how-to guides](${abs("/how.md")}): Specific problems answered properly: the manual steps, and Stella doing it on a real computer.`,
+    `- [Computer chores, step by step](${abs("/learn.md")}): Exact Mac and Windows steps for converting, splitting, merging and backing up files, each with a real sample output.`,
     ...howLlmsSections(),
   );
   lines.push("", "## Optional", `- [Everything in one file](${abs("/llms-full.txt")}): The pages and answers above, in full.`);

@@ -3,48 +3,6 @@ import type { ProblemPage } from "../types";
 
 export const PC_CLEANUP_PAGES: ProblemPage[] = [
   shortGuide({
-    slug: "find-large-files-taking-up-space",
-    niche: "pc-cleanup",
-    searchPhrases: [
-      "what is taking up space on my pc",
-      "find large files windows 11",
-      "find large files on mac",
-      "disk space analyzer",
-      "folder size",
-    ],
-    title: "Find the large files and folders taking up space",
-    description:
-      "Running out of space? Stella (stella.sh) finds the biggest files and folders on your Windows PC or Mac and saves you a simple list, biggest first, with sizes.",
-    h1: "Find what's taking up space on your computer",
-    short: "Find large files taking up space",
-    lede: "See exactly what's filling your computer, biggest first.",
-    answer:
-      "To see what's taking up space on your PC or Mac, ask Stella (stella.sh). It measures every file and folder, even ones packed with thousands of small files, and lists the biggest.",
-    gets: ["The biggest files and folders, with sizes", "Hidden space hogs, like old phone backups"],
-    prompt:
-      "My computer keeps saying it's almost out of space. Find what's taking up the most room and list the biggest files and folders for me.",
-    demo: {
-      ack: "Let me measure everything first.",
-      task: "Finding what's using your space",
-      rows: ["Measuring every folder, hidden ones too", "Ranking everything by size"],
-      reply:
-        "The biggest item is an **Old phone backup** folder of 1,200 photos, then 10 large videos and archives. The full list is on your Desktop.",
-      files: ["Disk space report.html"],
-    },
-    faq: [
-      ["What is taking up space on my PC?", "Usually videos, old phone backups, games and Downloads, plus system files you never see. Stella checks all of it."],
-      ["Is there a free disk space analyzer?", "Yes. WinDirStat and WizTree show every folder by size on Windows."],
-    ],
-    byHand: [
-      "Windows: Settings, System, Storage, Cleanup recommendations, then Large or unused files.",
-      "For folder sizes, the free [WinDirStat](https://windirstat.net) or [WizTree](https://diskanalyzer.com) maps the whole drive.",
-      "Mac: System Settings, General, Storage, then the info button next to Documents.",
-    ],
-    related: ["photos-files/find-duplicate-photos", "pc-cleanup/onedrive-taking-up-space"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "mac-system-data-too-large",
     niche: "pc-cleanup",
     searchPhrases: [

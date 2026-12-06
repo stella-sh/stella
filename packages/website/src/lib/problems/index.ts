@@ -1,4 +1,5 @@
 import { PRICE_LINE, plainText, softwareApplicationJsonLd } from "@/lib/answers";
+import { CHORE_GUIDES, choreId, chorePath, type ChoreGuide } from "@/lib/chores";
 import { demoFrom, type DemoStep } from "@/lib/demo";
 import { assertProblemPages } from "./gate";
 import { NICHES, getNiche } from "./niches";
@@ -16,27 +17,92 @@ let checked: ProblemPage[] | null = null;
 
 export function publishedProblemPages(): ProblemPage[] {
   if (!checked) {
-    assertProblemPages(ALL_PAGES, NICHES);
+    assertProblemPages(ALL_PAGES, NICHES, CHORE_GUIDES);
     checked = ALL_PAGES.filter((page) => !page.draft);
   }
   return checked;
 }
 
+/** Step-by-step chore guides (Mac and Windows steps plus a real sample output), checked with the chat guides. */
+export function publishedChores(): ChoreGuide[] {
+  publishedProblemPages();
+  return CHORE_GUIDES;
+}
+
+type EntryBase = {
+  id: string;
+  niche: string;
+  slug: string;
+  path: string;
+  h1: string;
+  title: string;
+  description: string;
+  lede: string;
+  searchPhrases: string[];
+  lastChecked: string;
+};
+
+/** Anything listed under /how: a chat guide (`page`) or a step-by-step chore guide (`chore`). */
+export type GuideEntry = (EntryBase & { kind: "chat"; page: ProblemPage }) | (EntryBase & { kind: "steps"; chore: ChoreGuide });
+
+const pageEntry = (page: ProblemPage): GuideEntry => ({
+  kind: "chat",
+  id: `${page.niche}/${page.slug}`,
+  niche: page.niche,
+  slug: page.slug,
+  path: problemPath(page),
+  h1: page.h1,
+  title: page.title,
+  description: page.description,
+  lede: page.lede,
+  searchPhrases: page.searchPhrases,
+  lastChecked: page.lastChecked,
+  page,
+});
+
+const choreEntry = (chore: ChoreGuide): GuideEntry => ({
+  kind: "steps",
+  id: choreId(chore),
+  niche: chore.niche,
+  slug: chore.slug,
+  path: chorePath(chore),
+  h1: chore.title,
+  title: chore.title,
+  description: chore.description,
+  lede: chore.description,
+  searchPhrases: chore.searchPhrases,
+  lastChecked: chore.lastChecked,
+  chore,
+});
+
+let entries: GuideEntry[] | null = null;
+
+export function publishedEntries(): GuideEntry[] {
+  entries ??= [...publishedProblemPages().map(pageEntry), ...publishedChores().map(choreEntry)];
+  return entries;
+}
+
+export const getEntryById = (id: string) => publishedEntries().find((entry) => entry.id === id);
+
 export function publishedNiches(): Niche[] {
-  const pages = publishedProblemPages();
-  return NICHES.filter((niche) => pages.some((page) => page.niche === niche.slug));
+  const all = publishedEntries();
+  return NICHES.filter((niche) => all.some((entry) => entry.niche === niche.slug));
 }
 
 export function nichePages(niche: string): ProblemPage[] {
   return publishedProblemPages().filter((page) => page.niche === niche);
 }
 
-export function nicheSections(niche: Niche): { title?: string; pages: ProblemPage[] }[] {
-  const pages = nichePages(niche.slug);
+export function nicheEntries(niche: string): GuideEntry[] {
+  return publishedEntries().filter((entry) => entry.niche === niche);
+}
+
+export function nicheSections(niche: Niche): { title?: string; pages: GuideEntry[] }[] {
+  const pages = nicheEntries(niche.slug);
   if (!niche.sections?.length) return [{ pages }];
   const bySlug = new Map(pages.map((page) => [page.slug, page]));
   const placed = new Set<string>();
-  const groups: { title?: string; pages: ProblemPage[] }[] = niche.sections.map((section) => ({
+  const groups: { title?: string; pages: GuideEntry[] }[] = niche.sections.map((section) => ({
     title: section.title,
     pages: section.slugs.flatMap((slug) => {
       const page = bySlug.get(slug);
@@ -67,13 +133,15 @@ export function getProblemById(id: string) {
   return getProblemPage(niche, slug);
 }
 
-export function neighbours(page: ProblemPage, limit = 6): ProblemPage[] {
-  const out: ProblemPage[] = [];
-  const add = (other: ProblemPage | undefined) => {
-    if (other && other !== page && !out.includes(other)) out.push(other);
+/** Related guides first (in the order given), then the rest of the hub. */
+export function neighbours(page: { niche: string; slug: string; related: string[] }, limit = 6): GuideEntry[] {
+  const self = `${page.niche}/${page.slug}`;
+  const out: GuideEntry[] = [];
+  const add = (other: GuideEntry | undefined) => {
+    if (other && other.id !== self && !out.includes(other)) out.push(other);
   };
-  page.related.forEach((id) => add(getProblemById(id)));
-  nichePages(page.niche).forEach(add);
+  page.related.forEach((id) => add(getEntryById(id)));
+  nicheEntries(page.niche).forEach(add);
   return out.slice(0, limit);
 }
 
