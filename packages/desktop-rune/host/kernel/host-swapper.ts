@@ -5,7 +5,7 @@ import type { Subprocess } from "bun";
 import type { HostSwapBuildReply, HostSwapBuildRequest } from "../services/host-swap-child";
 import type { HostRuntimeStartOptions, HostRuntimeStarted } from "../services/host-runtime";
 import { bridgeListenerCounts } from "./bridge-io";
-import { takeBackMove, type CheckoutGit } from "./checkout-move";
+import { commonGitDir, refuseMove, takeBackMove, type CheckoutGit } from "./checkout-move";
 import {
   currentHostScope,
   HostGenerationScope,
@@ -687,6 +687,16 @@ async function recoverLastGood(
   }
 }
 
+async function refuseSwappedMove(spec: KernelRollbackSpec | null | undefined, why: string): Promise<void> {
+  if (!spec) return;
+  const git: CheckoutGit = (args, options) => runKernelCmd("git", args, { cwd: spec.cwd, ...options });
+  try {
+    await refuseMove(await commonGitDir(git), spec.from, spec.to, why);
+  } catch (error) {
+    console.error(`[host-swap] could not record that ${spec.to.slice(0, 12)} is being taken back`, error);
+  }
+}
+
 async function rollbackAndRecover(args: {
   failedGen?: { id: number; scope: HostGenerationScope; mod: HostRuntimeExports | null } | null;
   handover: HostHandover;
@@ -700,6 +710,7 @@ async function rollbackAndRecover(args: {
   const { failedGen, handover, req, reason, zodUpdated, uiNeedsRestore, uiReloaded } = args;
   rollbacksCount++;
   console.error(`[host-swap] rolling back (${reason})`);
+  await refuseSwappedMove(req.rollbackSpec, reason);
 
   let rollbackHandover = handover;
   if (failedGen) {
@@ -1042,6 +1053,7 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
         }
 
         if (uiFailedReason) {
+          await refuseSwappedMove(req.rollbackSpec, uiFailedReason);
           await inFlightGate.beginSwap(2_000);
           return await rollbackAndRecover({
             failedGen: { id: nextId, scope: nextScope, mod: nextMod },

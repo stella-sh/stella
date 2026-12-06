@@ -785,6 +785,11 @@ export class AppSourceService {
           this.options.log("app-source.apply-settle-failed", { message: errorMessage(error) }),
         ),
       );
+      this.queue = this.queue.then(() =>
+        this.settleRefusal(this.options.stellaAppDir).catch((error: unknown) =>
+          this.options.log("app-source.refusal-settle-failed", { message: errorMessage(error) }),
+        ),
+      );
       this.queue = this.queue.then(() => this.noteRunning(this.options.stellaAppDir));
     }
     this.syncNotBefore = steadyNow() + LAUNCH_SYNC_DELAY_MS;
@@ -1629,6 +1634,7 @@ export class AppSourceService {
       if (!this.disposed && error instanceof RendererRejected) {
         await this.rememberRejection(cwd, tip, error.message);
         if (source.kind === "draft") await this.tellItsTask(cwd, source.pendingDraft, tip, error.detail);
+        await this.forgetRefusal(cwd);
       }
       throw error;
     }
@@ -2717,6 +2723,7 @@ export class AppSourceService {
         );
       }
     }
+    await this.forgetRefusal(cwd);
     this.start({ skipLaunchSettle: true });
     void this.refresh();
   }
@@ -2726,9 +2733,14 @@ export class AppSourceService {
     const named = spec.wanted as Partial<Wanted> | undefined;
     const versions = new Set<string>();
     if (named?.kind === "version" && named.auto && typeof named.version === "string") versions.add(named.version);
-    for (const entry of (await this.loadIntent()).wanted) {
+    const intent = await this.loadIntent();
+    for (const entry of intent.wanted) {
       if (entry.kind !== "version" || !entry.auto || versions.has(entry.version)) continue;
       if (await isAncestor(cwd, entry.version, spec.to)) versions.add(entry.version);
+    }
+    for (const version of [intent.autoTaking, intent.autoCutShort?.version]) {
+      if (!version || versions.has(version) || !(await isAncestor(cwd, version, spec.to))) continue;
+      if (!(await isAncestor(cwd, version, spec.from))) versions.add(version);
     }
     if (versions.size === 0) return;
     const saved = await this.saveIntent((intent) => {
@@ -2903,6 +2915,7 @@ export class AppSourceService {
     failure: Extract<RendererApplyOutcome, { mode: "failed" }>,
   ) {
     const why = `the window refused it: ${failure.error}`;
+    await this.refuseMove(cwd, from, to, why);
     await this.logRestore("restore", cwd, from, to, why);
     const taken = await this.takeBackMove(cwd, from, to, why, false).catch(
       (error: unknown) => ({ ok: false, reason: errorMessage(error) }) as const,
@@ -3174,6 +3187,38 @@ export class AppSourceService {
     await this.writeApplyJournal(cwd, journal);
   }
 
+  private async refuseMove(cwd: string, from: string, to: string, why: string) {
+    this.assertLive("record a refused change");
+    this.applyGen += 1;
+    this.applyJournal = undefined;
+    await checkoutMove.refuseMove(await this.commonDir(cwd), from, to, why);
+  }
+
+  private async forgetRefusal(cwd: string) {
+    await checkoutMove.clearMoveRefusal(await this.commonDir(cwd)).catch((error: unknown) =>
+      this.options.log("app-source.refusal-clear-failed", { message: errorMessage(error) }),
+    );
+  }
+
+  private async movesRefused(cwd: string, from: string, to: string) {
+    const refusal = await checkoutMove.readMoveRefusal(await this.commonDir(cwd)).catch(() => null);
+    return refusal?.from === from && refusal.to === to;
+  }
+
+  private async settleRefusal(cwd: string) {
+    const commonDir = await this.commonDir(cwd);
+    const refusal = await checkoutMove.readMoveRefusal(commonDir);
+    if (!refusal || (await git(cwd, ["rev-parse", "HEAD"])) === refusal.to) return;
+    const receipt = validReceipt(refusal.receipt);
+    this.options.log("app-source.refusal-settled", { from: refusal.from.slice(0, 12), to: refusal.to.slice(0, 12) });
+    await this.refuseTakenBackAuto(cwd, { from: refusal.from, to: refusal.to } as ApplySettleSpec);
+    if (receipt?.draftTip) {
+      await this.rememberRejection(cwd, receipt.draftTip, "This change stopped Stella from running, so it was taken back.");
+      if (receipt.draft) await this.tellItsTask(cwd, receipt.draft, receipt.draftTip, refusal.why);
+    }
+    await checkoutMove.clearMoveRefusal(commonDir);
+  }
+
   private async journalPhase(cwd: string, phase: ApplyJournal["phase"]) {
     const journal = await this.readApplyJournal(cwd);
     if (journal && journal.phase !== phase) await this.writeApplyJournal(cwd, { ...journal, phase });
@@ -3269,7 +3314,8 @@ export class AppSourceService {
     const head = await git(cwd, ["rev-parse", "HEAD"]);
     const { from, to, phase } = journal;
     const accepted = this.acceptedMove?.from === from && this.acceptedMove.to === to && head === to;
-    if (phase === "kept" || (head === to && (launch || accepted) && phase !== "taking-back")) {
+    const refused = phase !== "kept" && head === to && (await this.movesRefused(cwd, from, to));
+    if (phase === "kept" || (head === to && (launch || accepted) && phase !== "taking-back" && !refused)) {
       const written = head === to ? await this.settleReceipt(cwd, from, to, journal.receipt) : true;
       if (written) await this.endApply(cwd);
       this.options.log("app-source.apply-settled", {
@@ -3295,6 +3341,11 @@ export class AppSourceService {
       ).catch(errorMessage);
       if (!left) {
         await this.endApply(cwd);
+        if (launch && refused) {
+          this.options.log("app-source.refused-move-taken-back-at-launch", { from: from.slice(0, 12), to: to.slice(0, 12) });
+          this.options.relaunch();
+          return false;
+        }
         const paths = (await git(cwd, ["diff", "--name-only", from, to])).split("\n").filter(Boolean);
         if (!launch && paths.length > 0) {
           await Promise.resolve()

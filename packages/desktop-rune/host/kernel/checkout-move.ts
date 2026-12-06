@@ -27,6 +27,15 @@
 //     unchanged HEAD while the record still carries the `at` read before that install.
 //   - Its own file, not a journal field: launchers settle and remove the journal at start, which would lose it.
 //
+// ── A refused move: `<git common dir>/stella-apply-refusal.json` ─────────────────────────────────────────────────
+//   {"from": sha, "to": sha, "why": text, "at": ms [, "receipt": {…}]}
+//   - Written by refuseMove, then the journal set "taking-back", the moment the Kernel or the window refuses a move,
+//     before any teardown or take-back: a stop in between settles on `from`, and Stella's next start records the
+//     refusal from this file (a launcher settling on `from` removes the journal). Launchers never read it, so a stop
+//     between the two writes leaves "moved" at `to`: Stella's start then takes the move back itself because this
+//     file names it, and restarts on `from`.
+//   - Removed by Stella once the refusal is recorded.
+//
 // ── Write order (each step durable before the next starts) ──────────────────────────────────────────────────────
 //   Move (app-source-service.ts moveHead; the launchers' own fast-forwards journal the same way):
 //     sign `to` → journal "moving" (with dirty) → git merge --ff-only → "moved" → [arm packages owed → install]
@@ -57,6 +66,7 @@ import { nativeSetTimeout } from "./native-timers";
 
 export const APPLY_JOURNAL_FILE = "stella-apply-journal.json";
 export const DEPS_REPAIR_FILE = "stella-deps-repair.json";
+export const APPLY_REFUSAL_FILE = "stella-apply-refusal.json";
 
 export type JournalPhase = "moving" | "moved" | "kept" | "taking-back";
 
@@ -68,6 +78,8 @@ export type ApplyJournal<R = unknown> = {
   at: number;
   receipt?: R;
 };
+
+export type MoveRefusal = { from: string; to: string; why: string; at: number; receipt?: unknown };
 
 export type DepsRepair = { at: number; why: string; from?: string; to?: string };
 
@@ -204,6 +216,49 @@ export async function writeApplyJournal<R>(commonDir: string, journal: ApplyJour
   }
   const { from, to, phase, dirty, at, receipt } = journal;
   await writeWhole(file, { from, to, phase, dirty, at, ...(receipt ? { receipt } : {}) });
+}
+
+export async function refuseMove(commonDir: string, from: string, to: string, why: string): Promise<boolean> {
+  const file = path.join(commonDir, APPLY_JOURNAL_FILE);
+  const raw = await readRecord(file);
+  if (raw === null) return false;
+  const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+  if (!parsed || typeof parsed !== "object" || parsed.from !== from || parsed.to !== to) return false;
+  const refusal: MoveRefusal = {
+    from,
+    to,
+    why: why.slice(0, 2_000),
+    at: Date.now(),
+    ...(parsed.receipt !== undefined ? { receipt: parsed.receipt } : {}),
+  };
+  await writeWhole(path.join(commonDir, APPLY_REFUSAL_FILE), refusal);
+  if (parsed.phase !== "taking-back") await writeWhole(file, { ...parsed, phase: "taking-back" });
+  return true;
+}
+
+export async function readMoveRefusal(commonDir: string): Promise<MoveRefusal | null> {
+  const raw = await readRecord(path.join(commonDir, APPLY_REFUSAL_FILE));
+  if (raw === null) return null;
+  let saved: Partial<MoveRefusal> | null;
+  try {
+    saved = JSON.parse(raw) as Partial<MoveRefusal> | null;
+  } catch {
+    return null;
+  }
+  if (!saved || typeof saved.from !== "string" || !SHA.test(saved.from) || typeof saved.to !== "string" || !SHA.test(saved.to)) {
+    return null;
+  }
+  return {
+    from: saved.from,
+    to: saved.to,
+    why: typeof saved.why === "string" ? saved.why : "",
+    at: typeof saved.at === "number" ? saved.at : 0,
+    ...(saved.receipt !== undefined ? { receipt: saved.receipt } : {}),
+  };
+}
+
+export async function clearMoveRefusal(commonDir: string) {
+  await fs.rm(path.join(commonDir, APPLY_REFUSAL_FILE), { force: true });
 }
 
 export async function setJournalPhase(commonDir: string, phase: JournalPhase) {
