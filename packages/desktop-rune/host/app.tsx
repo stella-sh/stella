@@ -301,7 +301,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (pending) clearTimeout(pending);
       pending = setTimeout(swap, 4);
     });
-    wakeHostOnChange(appDirWatcher);
+    wakeHostOnChange(appDirWatcher, { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts"], skipHidden: true });
     // Catch any UI file saved between initial load and deferred watcher attach.
     void reconcileEarlySaves();
   };

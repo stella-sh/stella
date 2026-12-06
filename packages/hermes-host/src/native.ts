@@ -171,7 +171,7 @@ export interface FsNative {
   watch(path: string, recursive: boolean): Handle;
   unwatch(handle: Handle): void;
   /** Keeps the watch past this VM's reset: a change under it wakes a hibernated host. */
-  wakeOnChange?(handle: Handle): void;
+  wakeOnChange?(handle: Handle, names?: string, suffixes?: string, skipSuffixes?: string, skipHidden?: boolean): void;
   setSink(sink: EventSink): void;
 }
 

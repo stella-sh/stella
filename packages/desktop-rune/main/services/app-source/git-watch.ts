@@ -1,6 +1,6 @@
 import { readdirSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
-import { wakeHostOnChange } from "@stella/node-shared/shared/hibernate-holds";
+import { wakeHostOnChange, type WakeFilter } from "@stella/node-shared/shared/hibernate-holds";
 import { DRAFT_AGENTS_DIR } from "./checkout-guard.js";
 
 export function watchGitState(
@@ -27,7 +27,7 @@ export function watchGitState(
     timer.unref?.();
   };
 
-  const add = (dir: string, accept: (name: string) => boolean, onEvent?: (name: string) => void) => {
+  const add = (dir: string, accept: (name: string) => boolean, onEvent?: (name: string) => void, wake: WakeFilter = { skipSuffixes: [".lock"] }) => {
     if (closed || watchers.has(dir)) return;
     let watcher: FSWatcher;
     try {
@@ -44,7 +44,7 @@ export function watchGitState(
       watcher.close();
       if (watchers.get(dir) === watcher) watchers.delete(dir);
     });
-    watchers.set(dir, wakeHostOnChange(watcher));
+    watchers.set(dir, wakeHostOnChange(watcher, wake));
   };
 
   const stellaRefs = path.join(refs, "stella");
@@ -58,6 +58,7 @@ export function watchGitState(
         if (name && watchers.has(path.join(dir, name))) return;
         scanRefs(dir);
       },
+      { skipSuffixes: isStellaRefs ? [".lock", "incoming"] : [".lock"] },
     );
     scanRefs(dir);
   };
@@ -79,8 +80,8 @@ export function watchGitState(
     if (name === "worktrees") add(worktrees, () => true);
     else if (name === DRAFT_AGENTS_DIR) add(drafts, () => true);
     else if (name === "refs") addRefs(refs);
-  });
-  if (path.resolve(gitDir) !== path.resolve(commonDir)) add(gitDir, (name) => name === "HEAD");
+  }, { names: [...root] });
+  if (path.resolve(gitDir) !== path.resolve(commonDir)) add(gitDir, (name) => name === "HEAD", undefined, { names: ["HEAD"] });
   add(worktrees, () => true);
   add(drafts, () => true);
   addRefs(refs);

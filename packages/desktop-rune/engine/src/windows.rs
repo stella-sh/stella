@@ -1353,7 +1353,11 @@ fn sync_inputs(s: &mut Win) {
     for (id, value) in fields {
         let Some(value) = value else { continue };
         match s.inputs.get_mut(&id) {
-            Some(st) => st.control(value.as_deref()),
+            Some(st) => {
+                if st.control(value.as_deref()) {
+                    crate::swap_view::typed(s.node, id, &st.edit.text);
+                }
+            }
             None => {
                 s.inputs.insert(id, InputState::new(value.as_deref().unwrap_or("")));
             }
