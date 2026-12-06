@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const SCRIPT_VERSION = 3;
+const SCRIPT_VERSION = 2;
 const here = import.meta.dir;
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -28,7 +28,8 @@ const cacheRoot = resolve(flag("--cache") ?? process.env.STELLA_HERMES_CACHE ?? 
 export function cacheKey(target: string): string {
   const h = createHash("sha256");
   for (const f of ["pin.json", "shim.cpp", "cmake/CMakeLists.txt"]) h.update(readFileSync(join(here, f)));
-  h.update(`${SCRIPT_VERSION}\0${target}\0${mimallocPin.url}\0${mimallocPin.sha256}`);
+  h.update(`${SCRIPT_VERSION}\0${target}`);
+  if (target.includes("linux")) h.update(`\0${mimallocPin.url}\0${mimallocPin.sha256}`);
   return h.digest("hex").slice(0, 16);
 }
 

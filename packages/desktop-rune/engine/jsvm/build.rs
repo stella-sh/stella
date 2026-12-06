@@ -113,6 +113,9 @@ fn key(here: &Path, target: &str) -> String {
     let version = script.lines().find_map(|l| l.strip_prefix("const SCRIPT_VERSION = ")).and_then(|v| v.trim_end_matches(';').parse::<u32>().ok()).expect("SCRIPT_VERSION");
     let jsc_pin: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(here.join("..").join("jsc").join("pin.json")).unwrap()).unwrap();
     let mimalloc = &jsc_pin["mimalloc"];
-    h.update(format!("{version}\0{target}\0{}\0{}", mimalloc["url"].as_str().unwrap(), mimalloc["sha256"].as_str().unwrap()));
+    h.update(format!("{version}\0{target}"));
+    if target.contains("linux") {
+        h.update(format!("\0{}\0{}", mimalloc["url"].as_str().unwrap(), mimalloc["sha256"].as_str().unwrap()));
+    }
     h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
 }

@@ -37,6 +37,18 @@ unsafe extern "C" {
     fn mi_heap_theap(heap: *mut MiHeap) -> *mut MiTheap;
     fn mi_theap_set_default(theap: *mut MiTheap) -> *mut MiTheap;
     fn mi_heap_visit_blocks(heap: *mut MiHeap, visit_blocks: bool, visitor: Visitor, arg: *mut c_void) -> bool;
+    fn mi_heap_visit_abandoned_blocks(heap: *mut MiHeap, visit_blocks: bool, visitor: Visitor, arg: *mut c_void) -> bool;
+    fn mi_heap_main() -> *mut MiHeap;
+    fn mi_process_info(
+        elapsed: *mut usize,
+        user: *mut usize,
+        system: *mut usize,
+        rss: *mut usize,
+        peak_rss: *mut usize,
+        commit: *mut usize,
+        peak_commit: *mut usize,
+        faults: *mut usize,
+    );
     fn mi_malloc(size: usize) -> *mut c_void;
     fn mi_calloc(count: usize, size: usize) -> *mut c_void;
     fn mi_realloc(p: *mut c_void, size: usize) -> *mut c_void;
@@ -144,6 +156,21 @@ impl Generation {
         }
         census.then_some(outlived)
     }
+}
+
+/// What mimalloc holds while no generation runs: (the main heap's pages in use by threads, its abandoned pages, the bytes
+/// mimalloc has committed). Walks pages other threads own, so only for a census while they are idle.
+pub fn dormant_census() -> (Outlived, Outlived, usize) {
+    let (mut owned, mut abandoned) = (Outlived::default(), Outlived::default());
+    let mut commit = 0usize;
+    let mut unused = 0usize;
+    // SAFETY: a census on the dormant JS thread; the visitors only read the areas mimalloc hands them.
+    unsafe {
+        mi_heap_visit_blocks(mi_heap_main(), false, count_area, (&mut owned as *mut Outlived).cast());
+        mi_heap_visit_abandoned_blocks(mi_heap_main(), false, count_area, (&mut abandoned as *mut Outlived).cast());
+        mi_process_info(&mut unused, &mut unused, &mut unused, &mut unused, &mut unused, &mut commit, &mut unused, &mut unused);
+    }
+    (owned, abandoned, commit)
 }
 
 /// Discards the free memory around blocks that outlived their generation, in the pages they keep (also pages the heap's
