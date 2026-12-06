@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
@@ -95,6 +95,8 @@ pub struct Fetch {
 }
 
 const MAX_REDIRECTS: usize = 20;
+/// Body bytes already buffered by the connection are coalesced into one event up to this size.
+const BODY_BATCH: usize = 256 << 10;
 
 impl Fetch {
     fn client(&self, redirect: Redirect, proxy: &Proxy, public_only: bool) -> Result<(reqwest::Client, InUse)> {
@@ -230,6 +232,11 @@ impl Fetch {
                 t.abort();
             }
         }
+        for (_, p) in self.clients.lock().unwrap_or_else(|e| e.into_inner()).drain() {
+            if let Some(t) = p.expiry {
+                t.abort();
+            }
+        }
     }
 }
 
@@ -246,13 +253,36 @@ async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink
     sink.emit(handle, "head", vec![Val::Num(status.as_u16().into()), Val::Str(status.canonical_reason().unwrap_or("").into()), Val::Strs(headers), final_url.map_or(Val::Null, Val::Str)]);
     let mut decoder = if decompress { encoding.as_deref().and_then(crate::decode::Decoder::for_encoding) } else { None };
     let mut stream = res.bytes_stream();
-    loop {
-        let credit = flow.ready(64 << 10).await;
-        let Some(chunk) = stream.next().await else { break };
-        let chunk = chunk.map_err(classify)?;
+    let mut ended = false;
+    while !ended {
+        let credit = flow.ready(BODY_BATCH).await;
+        let Some(first) = stream.next().await else { break };
+        let mut chunks = vec![first.map_err(classify)?];
+        let mut len = chunks[0].len();
+        while len < BODY_BATCH {
+            match stream.next().now_or_never() {
+                Some(Some(c)) => {
+                    let c = c.map_err(classify)?;
+                    len += c.len();
+                    chunks.push(c);
+                }
+                Some(None) => {
+                    ended = true;
+                    break;
+                }
+                None => break,
+            }
+        }
         let data = match decoder.as_mut() {
-            Some(d) => d.push(&chunk).map_err(|e| ("Z_DATA_ERROR".to_owned(), e.to_string()))?,
-            None => chunk.to_vec(),
+            Some(d) => {
+                let mut out = Vec::new();
+                for c in &chunks {
+                    out.extend(d.push(c).map_err(|e| ("Z_DATA_ERROR".to_owned(), e.to_string()))?);
+                }
+                out
+            }
+            None if chunks.len() == 1 => chunks.pop().map(Vec::from).unwrap_or_default(),
+            None => chunks.concat(),
         };
         if !data.is_empty() {
             sink.get().emit(Event { handle, kind: "body", args: vec![Val::Bytes(data)], credit });
