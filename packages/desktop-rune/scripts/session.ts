@@ -190,6 +190,15 @@ const readRun = (): Run => {
   if (!existsSync(POINTER)) fail(`no run named ${runName} (${POINTER}); start one first, or pass --name / STELLA_RUNE_RUN.`);
   return JSON.parse(readFileSync(POINTER, "utf8"));
 };
+const processState = (pid: number): string => {
+  if (WIN || MAC) return "?";
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    let wchan = "";
+    try { wchan = readFileSync(`/proc/${pid}/wchan`, "utf8").trim(); } catch {}
+    return `${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0]}${wchan && wchan !== "0" ? ` ${wchan}` : ""}`;
+  } catch { return "gone"; }
+};
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const cmdline = (pid: number): string[] => {
   if (WIN) {
@@ -1683,7 +1692,8 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   signal("SIGTERM");
   for (let i = 0; i < 50 && anyAlive(); i++) await Bun.sleep(100);
   if (remaining().length) signal("SIGKILL");
-  for (let i = 0; i < 20 && anyAlive(); i++) await Bun.sleep(100);
+  // SIGKILL lands only once a process leaves uninterruptible sleep (GPU driver teardown, overlay unmount), which can take seconds.
+  for (let i = 0; i < 150 && remaining().length; i++) await Bun.sleep(100);
   // Windows home jail: the copy's processes are the test account's, which this user can't signal (alive() can't see
   // them either). They all sit in the run's job: ended here, from this side, and waited for until it is empty (a job
   // already gone ended with its broker). Anything short of that throws, and the run's record stays for another stop.
@@ -1693,11 +1703,11 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   for (const sig of ["SIGTERM", "SIGKILL"] as const) {
     const live = () => { const now = processTable(); return strays.filter((p) => same(now, p)); };
     for (const p of live()) try { process.kill(p.pid, sig); } catch {}
-    for (let i = 0; i < 30 && live().length; i++) await Bun.sleep(100);
+    for (let i = 0; i < (sig === "SIGKILL" ? 150 : 30) && live().length; i++) await Bun.sleep(100);
   }
   const left = [...remaining(), ...strays.filter((p) => same(processTable(), p))];
   releaseSlot(run.slot);
-  if (left.length) throw new Error(`Run ${runName} did not stop: ${left.map((p) => p.pid).join(", ")}`);
+  if (left.length) throw new Error(`Run ${runName} did not stop: ${left.map((p) => `${p.pid} [${processState(p.pid)}] ${p.command.slice(0, 120)}`).join("; ")}`);
   if (!releaseRunSink(RUN_DIR, run.sink)) throw new Error(`Run ${runName} stopped, but its private audio sink ${run.sink?.name} (module ${run.sink?.module}) could not be unloaded; run stop again.`);
   if (WIN && run.winJail) {
     const revokeFailed = winRevoke({ user: "", sid: run.winJail.account, password: "" }, run.winJail.granted);
