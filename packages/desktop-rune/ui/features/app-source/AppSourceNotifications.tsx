@@ -98,6 +98,9 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
               },
             }
           : {}),
+        // A Stella release toasts only when taking it relaunched Stella, to say why it restarted; one that swapped in
+        // place is just here in Notifications. A change from another computer toasts as before.
+        toast: change !== undefined || arrived.relaunched,
         createdAt: arrived.date,
         busy: pending === key,
         busyLabel: arrived.undone ? t("shell.appSource.updating") : t("shell.appSource.updates.undoing"),

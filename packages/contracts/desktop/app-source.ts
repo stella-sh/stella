@@ -98,6 +98,8 @@ export type AppSourceState = {
     date: number;
     undone: boolean;
     flip: string;
+    /** Taking it relaunched Stella. A Stella release only shows its toast then; one that swapped in place stays in Notifications. */
+    relaunched: boolean;
   };
 };
 

@@ -226,7 +226,7 @@ type TakeSource = {
   ) => AgentBrief;
   pendingDraft: string;
   pendingDraftExists: boolean;
-  settle?: (to: string) => Promise<void>;
+  settle?: (to: string, relaunched: boolean) => Promise<void>;
   wanted?: Wanted;
   wantedFrom?: Wanted;
   recheck?: Recheck;
@@ -965,7 +965,7 @@ export class AppSourceService {
 
   async applyDraft(name: string): Promise<AppSourceActionResult> {
     const result = await this.exclusive((cwd) =>
-      this.takeDraft(cwd, name, isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined),
+      this.takeDraft(cwd, name, isUpdateDraft(name) ? (to, relaunched) => this.noteVersionIn(cwd, to, relaunched) : undefined),
     );
     // Update was pressed while something passing held it (a reply, a swap finishing, the draft just changed): keep
     // the wish and put it in as soon as it can go, rather than refusing a press the user can only repeat.
@@ -1011,7 +1011,7 @@ export class AppSourceService {
   private async takeDraft(
     cwd: string,
     name: string,
-    after?: (to: string) => Promise<void>,
+    after?: (to: string, relaunched: boolean) => Promise<void>,
     checked?: string,
     recheck?: Recheck,
     automatic?: Wanted,
@@ -1060,9 +1060,9 @@ export class AppSourceService {
       ...(recheck ? { recheck } : {}),
       ...(unasked ? { withoutTask: true, automatic: { kind: "draft" as const, name, at: Date.now(), auto: true as const } } : {}),
       receipt: { draft: name, draftTip: tip, ...(named ? { change: named } : {}) },
-      settle: async (to) => {
+      settle: async (to, relaunched) => {
         await this.shareTaskMerge(name, to);
-        await after?.(to);
+        await after?.(to, relaunched);
       },
       wanted: { kind: "draft", name, at: Date.now() },
       ...(automatic ? { automatic } : {}),
@@ -1416,10 +1416,14 @@ export class AppSourceService {
             ) {
               return;
             }
-            if (arrived.sha === sha && arrived.revert === undefined) arrived.revert = revert;
-            else if (arrived.revert === sha) {
+            // Undo and its Update are pressed in Notifications: neither brings a release toast back.
+            if (arrived.sha === sha && arrived.revert === undefined) {
+              arrived.revert = revert;
+              arrived.relaunched = false;
+            } else if (arrived.revert === sha) {
               arrived.sha = revert;
               delete arrived.revert;
+              arrived.relaunched = false;
             }
           });
         },
@@ -1610,7 +1614,7 @@ export class AppSourceService {
         cwd,
         head,
         to,
-        source.settle && (() => source.settle!(to)),
+        source.settle && ((relaunched: boolean) => source.settle!(to, relaunched)),
         prepared,
         source.recheck,
         source.receipt,
@@ -2199,7 +2203,7 @@ export class AppSourceService {
     cwd: string,
     from: string,
     to: string,
-    settle?: () => Promise<void>,
+    settle?: (relaunched: boolean) => Promise<void>,
     prepared?: PreparedUpdate | null,
     recheck?: Recheck,
     receipt?: Receipt,
@@ -2355,9 +2359,9 @@ export class AppSourceService {
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic));
       phase = "moved";
       this.mark("sign");
-      const settled = async () => {
+      const settled = async (relaunched: boolean) => {
         const written = await this.settleReceipt(cwd, from, to, receipt);
-        await (settle?.() ?? Promise.resolve()).catch((error: unknown) =>
+        await (settle?.(relaunched) ?? Promise.resolve()).catch((error: unknown) =>
           this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
         );
         if (written) await this.endApply(cwd);
@@ -2464,7 +2468,7 @@ export class AppSourceService {
           ...(restartReason ? { reason: restartReason } : {}),
         });
         await this.recordApplied(cwd, from, to, meta?.applied, "relaunch");
-        const settling = settled();
+        const settling = settled(true);
         const adopting = bootBundles ? adoptBootBundles(cwd, bootBundles, this.options.log) : null;
         const setUp = this.options.launcherPreparesOnRelaunch
           ? await prepareInstallAhead(cwd, this.options.log)
@@ -2530,7 +2534,7 @@ export class AppSourceService {
         );
       }
       if (outcome.mode === "swap" && outcome.swaps >= SWAPS_BEFORE_RELOAD) this.reloadWhenAway();
-      await settled();
+      await settled(false);
     } catch (error) {
       this.options.log("app-source.apply-stopped", { phase, message: errorMessage(error) });
       if (phase === "moved" || phase === "installing" || phase === "swapping") {
@@ -2801,10 +2805,14 @@ export class AppSourceService {
           ) {
             return;
           }
-          if (arrived.sha === sha && arrived.revert === undefined) arrived.revert = revert;
-          else if (arrived.revert === sha) {
+          // Undo and its Update are pressed in Notifications: neither brings a release toast back.
+          if (arrived.sha === sha && arrived.revert === undefined) {
+            arrived.revert = revert;
+            arrived.relaunched = false;
+          } else if (arrived.revert === sha) {
             arrived.sha = revert;
             delete arrived.revert;
+            arrived.relaunched = false;
           }
         });
       }
@@ -3056,7 +3064,7 @@ export class AppSourceService {
           this.takeDraft(
             cwd,
             name,
-            isUpdateDraft(name) ? (to) => this.noteVersionIn(cwd, to) : undefined,
+            isUpdateDraft(name) ? (to, relaunched) => this.noteVersionIn(cwd, to, relaunched) : undefined,
             offer.sha,
             "moment",
           ),
@@ -3923,6 +3931,8 @@ export class AppSourceService {
               date: arrived.at,
               undone: Boolean(arrived.revert),
               flip: arrived.revert ?? arrived.sha,
+              // Written before releases said whether they relaunched: keep the toast they always had.
+              relaunched: arrived.relaunched ?? true,
             },
           }
         : {}),
@@ -4136,6 +4146,7 @@ export class AppSourceService {
             version: arrived.version,
             from: arrived.from?.device ?? null,
             at: Date.now(),
+            relaunched: false,
           };
         }
       });
@@ -4755,7 +4766,7 @@ export class AppSourceService {
     return true;
   }
 
-  private async noteArrived(entry: Wanted | undefined, to: string) {
+  private async noteArrived(entry: Wanted | undefined, to: string, relaunched = false) {
     const cwd = this.options.stellaAppDir;
     const held: Wanted[] = [];
     for (const other of (await this.loadIntent()).wanted) {
@@ -4763,7 +4774,13 @@ export class AppSourceService {
     }
     await this.saveIntent((intent) => {
       if (entry?.kind === "version") {
-        intent.arrived = { sha: to, version: entry.version, from: entry.from?.device ?? null, at: Date.now() };
+        intent.arrived = {
+          sha: to,
+          version: entry.version,
+          from: entry.from?.device ?? null,
+          at: Date.now(),
+          relaunched,
+        };
       }
       intent.wanted = intent.wanted.filter(
         (other) =>
@@ -4773,10 +4790,10 @@ export class AppSourceService {
     });
   }
 
-  private async noteVersionIn(cwd: string, to: string) {
+  private async noteVersionIn(cwd: string, to: string, relaunched = false) {
     const version = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`])).stdout.trim();
     if (!version || !(await isAncestor(cwd, version, to))) return;
-    await this.noteArrived({ kind: "version", version, from: null, at: Date.now() }, to);
+    await this.noteArrived({ kind: "version", version, from: null, at: Date.now() }, to, relaunched);
   }
 
   updateWait(): { version: string; cause: UpdateWaitCause } | null {
@@ -5336,7 +5353,7 @@ export class AppSourceService {
       this.takeDraft(
         cwd,
         name,
-        (to) => this.noteArrived(entry, to),
+        (to, relaunched) => this.noteArrived(entry, to, relaunched),
         checked ?? undefined,
         checked === undefined ? undefined : "moment",
         entry,
@@ -5370,7 +5387,7 @@ export class AppSourceService {
       brief: upstreamMergeBrief,
       pendingDraft: mergeDraftName(version),
       pendingDraftExists: false,
-      settle: (to: string) => this.noteArrived(entry, to),
+      settle: (to: string, relaunched: boolean) => this.noteArrived(entry, to, relaunched),
       wanted: { ...entry, task: true },
       ...(options.saved && options.wanted ? { wantedFrom: options.wanted } : {}),
     });

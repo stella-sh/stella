@@ -25,6 +25,8 @@ export type Arrived = {
   change?: string;
   at: number;
   revert?: string;
+  /** Taking this release relaunched Stella (not a swap in place or a runtime restart); absent on older records. */
+  relaunched?: boolean;
 };
 
 export type Announce = { version: string; at: number; owner: string };
