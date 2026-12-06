@@ -57,10 +57,36 @@ export function nodeError(code: string, syscall: string, path?: string, message?
   if (path !== undefined) error.path = path;
   return error;
 }
+const tickQueue: (() => void)[] = [];
+let macrotaskDepth = 0;
+let drainRequested = false;
+let reportTickError: (error: unknown) => void = (error) => console.error(error);
+export const setTickErrorReporter = (report: (error: unknown) => void) => { reportTickError = report; };
+/** Runs Node's nextTick queue, including ticks queued while it runs. */
+export function runTicks() {
+  drainRequested = false;
+  for (let i = 0; i < tickQueue.length; i++) {
+    try { tickQueue[i]!(); } catch (error) { reportTickError(error); }
+  }
+  tickQueue.length = 0;
+}
+/** Runs one macrotask callback (timer, immediate, native event) and then the ticks it queued, before the VM's microtask checkpoint. */
+export function macrotask(fn: () => void) {
+  macrotaskDepth++;
+  try { fn(); } finally { if (--macrotaskDepth === 0 && tickQueue.length) runTicks(); }
+}
+/** process.nextTick: inside a macrotask the queue runs when it returns; from a microtask, after the microtask queue drains. */
+export function queueTick(fn: () => void) {
+  tickQueue.push(fn);
+  if (macrotaskDepth > 0 || drainRequested) return;
+  drainRequested = true;
+  if (N.core.requestDrain) N.core.requestDrain();
+  else queueMicrotask(runTicks);
+}
 export function sinkRouter(): { sink: (h: number, kind: string, a?: unknown, b?: unknown, c?: unknown, d?: unknown) => void; on: (h: number, fn: (kind: string, a?: any, b?: any, c?: any, d?: any) => void) => void; off: (h: number) => void } {
   const routes = new Map<number, (kind: string, a?: unknown, b?: unknown, c?: unknown, d?: unknown) => void>();
   return {
-    sink: (h, kind, a, b, c, d) => routes.get(h)?.(kind, a, b, c, d),
+    sink: (h, kind, a, b, c, d) => { const route = routes.get(h); if (route) macrotask(() => route(kind, a, b, c, d)); },
     on: (h, fn) => void routes.set(h, fn),
     off: (h) => void routes.delete(h),
   };

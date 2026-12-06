@@ -4,6 +4,7 @@ import ncrypto from "node:crypto";
 import nos from "node:os";
 import ncp from "node:child_process";
 import nnet from "node:net";
+import ndns from "node:dns";
 import nzlib from "node:zlib";
 import { Database } from "bun:sqlite";
 import type { StellaNative, StatArray, EventSink } from "../src/native";
@@ -22,7 +23,7 @@ const sinks: Record<string, EventSink> = {};
 const emit = (ns: string, h: number, kind: string, ...a: unknown[]) => sinks[ns]?.(h, kind, ...a);
 const t0 = realPerformance.now(), origin = realPerformance.timeOrigin;
 let timer: ReturnType<typeof setTimeout> | undefined;
-let onTimer = () => {}, onTick = () => {};
+let onTimer = () => {}, onTick = () => {}, onDrain = () => {};
 const P = fs_promises();
 function fs_promises() { return nfs.promises; }
 
@@ -95,7 +96,8 @@ export const testDouble: StellaNative = {
     cwd: () => realProcess.cwd(), chdir: (d) => realProcess.chdir(d),
     setTimer: (ms) => { if (timer) realClearTimeout(timer); timer = ms < 0 ? undefined : realSetTimeout(() => { timer = undefined; onTimer(); }, ms); },
     requestTick: () => void realSetImmediate(() => onTick()),
-    setLoopSink: (sink) => { onTimer = () => sink(1); onTick = () => sink(2); },
+    setLoopSink: (sink) => { onTimer = () => sink(1); onTick = () => sink(2); onDrain = () => sink(3); },
+    requestDrain: () => realProcess.nextTick(() => onDrain()),
     writeStd: (fd, d) => void (fd === 1 ? realProcess.stdout : realProcess.stderr).write(typeof d === "string" ? d : u8(d)),
     memoryUsage: () => realProcess.memoryUsage(), cpuUsage: () => { const c = realProcess.cpuUsage(); return [c.user, c.system]; }, resourceUsage: () => realProcess.resourceUsage() as unknown as Record<string, number>,
     hrtime: () => realProcess.hrtime() as [number, number], kill: (pid, s) => void realProcess.kill(pid, s), exit: (c) => realProcess.exit(c),
@@ -131,6 +133,7 @@ export const testDouble: StellaNative = {
   proc: {
     spawn: (o) => {
       const child = ncp.spawn(o.file, o.args, { cwd: o.cwd, env: o.env ? Object.fromEntries(o.env.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) : realProcess.env, stdio: [...o.stdio, ...(o.ipc ? ["ipc" as const] : [])] as never, detached: o.detached, windowsHide: o.windowsHide });
+      child.on("error", () => {});
       const h = handles++;
       if (child.pid === undefined) { const e = Object.assign(new Error(`spawn ${o.file} ENOENT`), { code: "ENOENT", errno: -2, syscall: `spawn ${o.file}`, path: o.file }); throw e; }
       children.set(h, child);
@@ -155,7 +158,7 @@ export const testDouble: StellaNative = {
     write: (h, d) => new Promise((res, rej) => sockets.get(h)!.write(u8(d), (e) => (e ? rej(e) : res()))), end: (h) => void sockets.get(h)?.end(), destroy: (h) => void sockets.get(h)?.destroy(),
     pause: (h) => void sockets.get(h)?.pause(), resume: (h) => void sockets.get(h)?.resume(), setNoDelay: (h, on) => void sockets.get(h)?.setNoDelay(on),
     closeServer: (h) => { servers.get(h)?.close(); servers.delete(h); }, setSink: (s) => void (sinks.net = s),
-    lookup: async (host, family) => (await import("node:dns")).promises.lookup(host, { family, all: true }) as Promise<Array<{ address: string; family: 4 | 6 }>>,
+    lookup: (host, family) => ndns.promises.lookup(host, { family, all: true }) as Promise<Array<{ address: string; family: 4 | 6 }>>,
   },
   http: {
     serve: (o) => { const h = handles++; const srv = realBun.serve({ hostname: o.host, port: o.port, fetch: (req) => new Promise<Response>(async (resolve) => { const id = handles++; pendingHttp.set(id, resolve); const headers: string[] = []; req.headers.forEach((v, k) => headers.push(k, v)); emit("http", h, "request", { id, method: req.method, url: new realURL(req.url).pathname + new realURL(req.url).search, headers, body: req.body ? await req.arrayBuffer() : null, remoteAddress: "127.0.0.1", upgrade: false }); }) }); httpServers.set(h, srv); return { handle: h, port: srv.port! }; },

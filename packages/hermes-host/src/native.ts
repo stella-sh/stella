@@ -66,8 +66,10 @@ export interface CoreNative {
   setTimer(ms: number): void;
   /** Runs `onTick` once at the next loop turn, after pending I/O events (setImmediate). */
   requestTick(): void;
-  /** The loop's callback: kind 1 = the armed deadline passed, 2 = a requested tick. */
-  setLoopSink(sink: (kind: 1 | 2) => void): void;
+  /** The loop's callback: kind 1 = the armed deadline passed, 2 = a requested tick, 3 = the drain `requestDrain` asked for. */
+  setLoopSink(sink: (kind: 1 | 2 | 3) => void): void;
+  /** Once the VM's current microtask checkpoint has drained, calls the loop sink with kind 3 and drains microtasks again (Node's nextTick queue runs there). */
+  requestDrain?(): void;
   /** Evaluates a script or module factory through the engine's bytecode cache (key = content hash, null = uncached); returns its completion value. */
   loadUnit?(key: string | null, url: string, code: string | Uint8Array): unknown;
   /** A line or chunk to the process's stdout (1) or stderr (2). */
