@@ -38,9 +38,12 @@ fn jsc() {
     for s in manifest["link"]["search"].as_array().unwrap() {
         println!("cargo:rustc-link-search=native={}", s.as_str().unwrap());
     }
+    let mut archives = Vec::new();
     for l in manifest["link"]["libs"].as_array().unwrap() {
         println!("cargo:rustc-link-lib=static:-bundle={}", l.as_str().unwrap());
+        archives.push(format!("lib{}.a", l.as_str().unwrap()));
     }
+    println!("cargo:archives={}", archives.join(":"));
     for l in manifest["system"].as_array().unwrap() {
         println!("cargo:rustc-link-lib={}", l.as_str().unwrap());
     }
