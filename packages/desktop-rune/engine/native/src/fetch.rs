@@ -41,6 +41,8 @@ pub struct Start {
     pub proxy: Proxy,
     pub decompress: bool,
     pub public_only: bool,
+    /// Connect only to these addresses (already resolved and vetted by the caller): a fresh client, no proxy.
+    pub pin: Option<Vec<IpAddr>>,
 }
 
 struct Request {
@@ -100,8 +102,14 @@ const MAX_REDIRECTS: usize = 20;
 /// Body bytes already buffered by the connection are coalesced into one event up to this size.
 const BODY_BATCH: usize = 64 << 10;
 
+/// Room reserved up front for a whole body; past it the buffer grows as bytes arrive.
+const WHOLE_PREALLOC: usize = 8 << 20;
+
+/// The largest body delivered in one piece (a JS ArrayBuffer stays below 2 GiB on both VMs).
+const WHOLE_MAX: usize = i32::MAX as usize;
+
 impl Fetch {
-    fn client(&self, redirect: Redirect, proxy: &Proxy, public_only: bool) -> Result<(reqwest::Client, InUse)> {
+    fn client(&self, redirect: Redirect, proxy: &Proxy, public_only: bool) -> Result<(reqwest::Client, Option<InUse>)> {
         let proxy_key = match proxy {
             Proxy::Env => Proxy::Url(env_proxy_key()),
             p => p.clone(),
@@ -113,28 +121,9 @@ impl Fetch {
             if let Some(t) = p.expiry.take() {
                 t.abort();
             }
-            return Ok((p.client.clone(), InUse { clients: self.clients.clone(), key }));
+            return Ok((p.client.clone(), Some(InUse { clients: self.clients.clone(), key })));
         }
-        let tls = crate::tls::client_config().map_err(|e| NodeError::new("ERR_TLS_INIT", e))?;
-        let policy = match redirect {
-            Redirect::Manual => reqwest::redirect::Policy::none(),
-            Redirect::Error => reqwest::redirect::Policy::custom(|a| a.error("unexpected redirect")),
-            Redirect::Follow => reqwest::redirect::Policy::custom(move |a| {
-                if a.previous().len() >= MAX_REDIRECTS {
-                    a.error("too many redirects")
-                } else if public_only && literal_private(a.url()) {
-                    a.error("redirect to a private address")
-                } else {
-                    a.follow()
-                }
-            }),
-        };
-        let mut b = reqwest::Client::builder()
-            .tls_backend_preconfigured((*tls).clone())
-            .redirect(policy)
-            .no_proxy()
-            .pool_idle_timeout(None)
-            .connect_timeout(Duration::from_secs(30));
+        let mut b = builder(redirect, public_only)?.pool_idle_timeout(None);
         if public_only {
             b = b.dns_resolver(Arc::new(PublicOnly));
         } else {
@@ -144,8 +133,20 @@ impl Fetch {
         }
         let c = b.build().map_err(|e| NodeError::new("ERR_INVALID_ARG_VALUE", e.to_string()))?;
         clients.insert(key.clone(), Pooled { client: c.clone(), active: 1, expiry: None });
-        Ok((c, InUse { clients: self.clients.clone(), key }))
+        Ok((c, Some(InUse { clients: self.clients.clone(), key })))
     }
+
+    /// A one-request client that reaches `url`'s host only at `pin`.
+    fn pinned(redirect: Redirect, url: &reqwest::Url, pin: &[IpAddr]) -> Result<reqwest::Client> {
+        let host = url.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']');
+        let addrs: Vec<SocketAddr> = pin.iter().map(|ip| SocketAddr::new(*ip, 0)).collect();
+        builder(redirect, false)?
+            .pool_max_idle_per_host(0)
+            .resolve_to_addrs(host, &addrs)
+            .build()
+            .map_err(|e| NodeError::new("ERR_INVALID_ARG_VALUE", e.to_string()))
+    }
+
 
     /// Starts a request; its head, body chunks, end or error arrive as events on the fetch sink.
     pub fn start(&self, s: Start) -> Result<u32> {
@@ -153,7 +154,10 @@ impl Fetch {
         if s.public_only && literal_private(&url) {
             return Err(NodeError::new("ERR_PRIVATE_ADDRESS", format!("{} resolves to a private address", url.host_str().unwrap_or(""))));
         }
-        let (client, in_use) = self.client(s.redirect, &s.proxy, s.public_only)?;
+        let (client, in_use) = match &s.pin {
+            Some(pin) => (Self::pinned(s.redirect, &url, pin)?, None),
+            None => self.client(s.redirect, &s.proxy, s.public_only)?,
+        };
         let method = reqwest::Method::from_bytes(s.method.as_bytes()).map_err(|_| NodeError::type_error("ERR_INVALID_HTTP_TOKEN", format!("Invalid method: {}", s.method)))?;
         let mut req = client.request(method, url.clone());
         let mut has_encoding = false;
@@ -184,14 +188,12 @@ impl Fetch {
         let requests = self.requests.clone();
         let decompress = s.decompress;
         let task = crate::rt::spawn(async move {
-            let outcome = run(req, &url, handle, &sink, &flow, &collect, decompress).await;
+            let settle = Unsettled { requests, sink, handle };
+            let outcome = run(req, &url, handle, &settle.sink, &flow, &collect, decompress).await;
             drop(in_use);
-            if requests.remove(handle).is_none() {
-                return;
-            }
             match outcome {
-                Ok(()) => sink.emit(handle, "end", vec![]),
-                Err((code, message)) => sink.emit(handle, "error", vec![Val::Str(code), Val::Str(message)]),
+                Ok(()) => settle.finish("end", vec![]),
+                Err((code, message)) => settle.finish("error", vec![Val::Str(code), Val::Str(message)]),
             }
         });
         self.requests.with(handle, |r| r.task = Some(task.abort_handle()));
@@ -252,6 +254,55 @@ impl Fetch {
     }
 }
 
+/// Ends a request exactly once: with its outcome, or with an error when its task stops without one (a panic).
+struct Unsettled {
+    requests: Arc<Handles<Request>>,
+    sink: SinkSlot,
+    handle: u32,
+}
+
+impl Unsettled {
+    fn finish(self, kind: &'static str, args: Vec<Val>) {
+        if self.requests.remove(self.handle).is_some() {
+            self.sink.emit(self.handle, kind, args);
+        }
+    }
+}
+
+impl Drop for Unsettled {
+    fn drop(&mut self) {
+        if self.requests.remove(self.handle).is_some() {
+            self.sink.emit(self.handle, "error", vec![Val::from("ERR_INTERNAL_ASSERTION"), Val::from("the request ended without a response")]);
+        }
+    }
+}
+
+fn body_error(e: std::io::Error) -> (String, String) {
+    ("Z_DATA_ERROR".to_owned(), e.to_string())
+}
+
+/// The next network batch: one chunk plus whatever the connection already holds, up to BODY_BATCH; None at the end.
+async fn next_batch<S>(stream: &mut S) -> std::result::Result<Option<(Vec<Bytes>, bool)>, (String, String)>
+where
+    S: futures_util::Stream<Item = reqwest::Result<Bytes>> + Unpin,
+{
+    let Some(first) = stream.next().await else { return Ok(None) };
+    let mut chunks = vec![first.map_err(classify)?];
+    let mut len = chunks[0].len();
+    while len < BODY_BATCH {
+        match stream.next().now_or_never() {
+            Some(Some(c)) => {
+                let c = c.map_err(classify)?;
+                len += c.len();
+                chunks.push(c);
+            }
+            Some(None) => return Ok(Some((chunks, true))),
+            None => break,
+        }
+    }
+    Ok(Some((chunks, false)))
+}
+
 async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink: &SinkSlot, flow: &Flow, collect: &AtomicBool, decompress: bool) -> std::result::Result<(), (String, String)> {
     let res = req.send().await.map_err(classify)?;
     let status = res.status();
@@ -264,68 +315,102 @@ async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink
     let encoding = res.headers().get("content-encoding").and_then(|v| v.to_str().ok()).map(|v| v.trim().to_ascii_lowercase());
     sink.emit(handle, "head", vec![Val::Num(status.as_u16().into()), Val::Str(status.canonical_reason().unwrap_or("").into()), Val::Strs(headers), final_url.map_or(Val::Null, Val::Str)]);
     let length = res.content_length().filter(|_| encoding.is_none() || !decompress);
-    let mut decoder = if decompress { encoding.as_deref().and_then(crate::decode::Decoder::for_encoding) } else { None };
+    let mut inflater = if decompress { encoding.as_deref().and_then(crate::zlib::Inflater::for_encoding) } else { None };
     let mut stream = res.bytes_stream();
-    let mut ended = false;
+    let mut net_done = false;
     let mut sent = 0usize;
     let mut whole: Option<(Vec<u8>, usize)> = None;
-    while !ended {
+    loop {
         let credit = if whole.is_none() { flow.ready(BODY_BATCH).await } else { None };
-        let Some(first) = stream.next().await else { break };
-        let mut chunks = vec![first.map_err(classify)?];
-        let mut len = chunks[0].len();
-        while len < BODY_BATCH {
-            match stream.next().now_or_never() {
-                Some(Some(c)) => {
-                    let c = c.map_err(classify)?;
-                    len += c.len();
-                    chunks.push(c);
+        let data = match inflater.as_mut() {
+            Some(inf) => loop {
+                let out = inf.pull(BODY_BATCH).map_err(body_error)?;
+                if !out.is_empty() || net_done {
+                    break out;
                 }
-                Some(None) => {
-                    ended = true;
-                    break;
+                match next_batch(&mut stream).await? {
+                    Some((chunks, ended)) => {
+                        for c in &chunks {
+                            inf.push(c);
+                        }
+                        if ended {
+                            net_done = true;
+                            inf.finish();
+                        }
+                    }
+                    None => {
+                        net_done = true;
+                        inf.finish();
+                    }
                 }
-                None => break,
-            }
-        }
-        let data = match decoder.as_mut() {
-            Some(d) => {
-                let mut out = Vec::new();
-                for c in &chunks {
-                    out.extend(d.push(c).map_err(|e| ("Z_DATA_ERROR".to_owned(), e.to_string()))?);
+            },
+            None if net_done => Vec::new(),
+            None => match next_batch(&mut stream).await? {
+                Some((mut chunks, ended)) => {
+                    net_done = ended;
+                    if chunks.len() == 1 { chunks.pop().map(Vec::from).unwrap_or_default() } else { chunks.concat() }
                 }
-                out
-            }
-            None if chunks.len() == 1 => chunks.pop().map(Vec::from).unwrap_or_default(),
-            None => chunks.concat(),
+                None => {
+                    net_done = true;
+                    Vec::new()
+                }
+            },
         };
+        if data.is_empty() {
+            if net_done {
+                break;
+            }
+            continue;
+        }
         if whole.is_none() && collect.load(Ordering::Acquire) {
             let gap = if length.is_some() { sent } else { 0 };
-            let mut buf = Vec::with_capacity(length.map_or(data.len(), |l| (l as usize).max(sent + data.len())));
+            let expected = length.map_or(0, |l| usize::try_from(l).unwrap_or(usize::MAX)).max(gap + data.len());
+            let mut buf = Vec::new();
+            buf.try_reserve_exact(expected.min(WHOLE_PREALLOC)).map_err(|_| too_large())?;
             buf.resize(gap, 0);
             whole = Some((buf, gap));
         }
         match whole.as_mut() {
-            Some((buf, _)) => buf.extend_from_slice(&data),
-            None if !data.is_empty() => {
+            Some((buf, _)) => {
+                if buf.len() + data.len() > WHOLE_MAX {
+                    return Err(too_large());
+                }
+                buf.try_reserve(data.len()).map_err(|_| too_large())?;
+                buf.extend_from_slice(&data);
+            }
+            None => {
                 sent += data.len();
                 sink.get().emit(Event { handle, kind: "body", args: vec![Val::Bytes(data)], credit });
             }
-            None => {}
-        }
-    }
-    if let Some(d) = decoder.as_mut() {
-        let tail = d.finish().map_err(|e| ("Z_DATA_ERROR".to_owned(), e.to_string()))?;
-        match whole.as_mut() {
-            Some((buf, _)) => buf.extend_from_slice(&tail),
-            None if !tail.is_empty() => sink.emit(handle, "body", vec![Val::Bytes(tail)]),
-            None => {}
         }
     }
     if let Some((buf, gap)) = whole {
         sink.emit(handle, "whole", vec![Val::Bytes(buf), Val::Num(gap as f64)]);
     }
     Ok(())
+}
+
+/// The shared client settings: TLS roots, redirect policy (refusing private hops when public-only), no ambient proxy.
+fn builder(redirect: Redirect, public_only: bool) -> Result<reqwest::ClientBuilder> {
+    let tls = crate::tls::client_config().map_err(|e| NodeError::new("ERR_TLS_INIT", e))?;
+    let policy = match redirect {
+        Redirect::Manual => reqwest::redirect::Policy::none(),
+        Redirect::Error => reqwest::redirect::Policy::custom(|a| a.error("unexpected redirect")),
+        Redirect::Follow => reqwest::redirect::Policy::custom(move |a| {
+            if a.previous().len() >= MAX_REDIRECTS {
+                a.error("too many redirects")
+            } else if public_only && literal_private(a.url()) {
+                a.error("redirect to a private address")
+            } else {
+                a.follow()
+            }
+        }),
+    };
+    Ok(reqwest::Client::builder().tls_backend_preconfigured((*tls).clone()).redirect(policy).no_proxy().connect_timeout(Duration::from_secs(30)))
+}
+
+fn too_large() -> (String, String) {
+    ("ERR_BUFFER_TOO_LARGE".to_owned(), format!("The response body is larger than {WHOLE_MAX} bytes, the most one buffer holds"))
 }
 
 /// Node's code for a TLS failure (OpenSSL verify names for certificates).

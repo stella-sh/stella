@@ -684,6 +684,10 @@ fn fetch_module() -> Module {
                 },
                 decompress: !matches!(field(&r, "decompress"), Some(Value::Bool(false))),
                 public_only: field_str(&r, "reach").as_deref() == Some("public"),
+                pin: match field(&r, "pin") {
+                    Some(v @ Value::Array(_)) => Some(strings(v).iter().map(|s| s.parse()).collect::<std::result::Result<Vec<std::net::IpAddr>, _>>().map_err(|_| JsError::type_error("pin holds an address that is not an IP"))?),
+                    _ => None,
+                },
             };
             f1.start(start).map(|h| Value::Number(h.into())).map_err(err)
         })
