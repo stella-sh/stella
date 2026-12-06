@@ -259,26 +259,77 @@ function decodeMessage(json: string, buffers: ArrayBuffer[] = []): unknown {
   };
   return walk(JSON.parse(json));
 }
+type WorkerOptions = { workerData?: unknown; env?: Record<string, string>; eval?: boolean; resourceLimits?: { maxOldGenerationSizeMb?: number } };
+type EntryBuilder = (file: string) => Promise<string>;
+const MODULE_ENTRY = /\.(m|c)?tsx?$|\.mjs$/;
+const ESM_SYNTAX = /^\s*(import\s*[\w{*"']|export\s)/m;
+function entryFile(entry: string | URL): string {
+  if (entry instanceof URL) return fileURLToPath(entry);
+  const text = String(entry);
+  return text.startsWith("file:") ? fileURLToPath(text) : text;
+}
+function needsModuleFormat(file: string): boolean {
+  if (MODULE_ENTRY.test(file)) return true;
+  if (!/\.js$/.test(file)) return false;
+  try { return ESM_SYNTAX.test(N.fs.readFileUtf8(file)); } catch { return false; }
+}
 export class Worker extends EventEmitter {
-  private readonly handle: number;
-  constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string>; eval?: boolean; resourceLimits?: { maxOldGenerationSizeMb?: number } } = {}) {
+  private handle: number | undefined;
+  private readonly outbox: [string, ArrayBuffer[]][] = [];
+  private exitCode: number | undefined;
+  private terminating = false;
+  private readonly exitWaiters: ((code: number) => void)[] = [];
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onerror: ((e: Error) => void) | null = null;
+  constructor(entry: string | URL, options: WorkerOptions = {}) {
     super();
     if (!workerSink) { N.worker.setSink(workerRoutes.sink); workerSink = true; }
-    this.handle = N.worker.spawn(String(entry instanceof URL ? fileURLToPath(entry) : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval, options.resourceLimits?.maxOldGenerationSizeMb);
-    workerRoutes.on(this.handle, (kind, a, b) => {
-      if (kind === "message") { const data = decodeMessage(a as string, b as ArrayBuffer[] | undefined); this.emit("message", data); (this as unknown as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data }); }
-      else if (kind === "error") this.emit("error", new Error(String(a)));
-      else if (kind === "exit") { workerRoutes.off(this.handle); this.exitCode = a as number; for (const r of this.exitWaiters.splice(0)) r(a as number); this.emit("exit", a); }
-    });
+    const file = options.eval ? String(entry) : entryFile(entry);
+    if (options.eval || !needsModuleFormat(file)) { this.start(file, !!options.eval, options); return; }
+    const builder = (globalThis as { __stellaWorkerEntryBuild?: EntryBuilder }).__stellaWorkerEntryBuild;
+    if (!builder) throw Object.assign(new Error(`Worker entry ${file} is a module, and this VM has no module pipeline to build it`), { code: "ERR_WORKER_INIT_FAILED" });
+    builder(file).then(
+      (build) => {
+        if (this.terminating) return this.exited(1);
+        this.start(`globalThis.__stellaLinker.runEntry(${JSON.stringify(build)}, ${JSON.stringify(file)});`, true, options);
+      },
+      (error: unknown) => {
+        this.fail(Object.assign(new Error(`Worker entry ${file} failed to build: ${error instanceof Error ? error.message : String(error)}`), { code: "ERR_WORKER_INIT_FAILED" }));
+        this.exited(1);
+      },
+    );
   }
-  private exitCode: number | undefined;
-  private readonly exitWaiters: ((code: number) => void)[] = [];
-  postMessage(message: unknown, transfer: unknown[] = []) { const [json, buffers] = encodeMessage(message, transfer); N.worker.post(this.handle, json, buffers); }
+  private start(entry: string, isSource: boolean, options: WorkerOptions) {
+    const handle = N.worker.spawn(entry, JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, isSource, options.resourceLimits?.maxOldGenerationSizeMb);
+    this.handle = handle;
+    workerRoutes.on(handle, (kind, a, b) => {
+      if (kind === "message") { const data = decodeMessage(a as string, b as ArrayBuffer[] | undefined); this.emit("message", data); this.onmessage?.({ data }); }
+      else if (kind === "error") this.fail(new Error(String(a)));
+      else if (kind === "exit") { workerRoutes.off(handle); this.exited(a as number); }
+    });
+    for (const [json, buffers] of this.outbox.splice(0)) N.worker.post(handle, json, buffers);
+    if (this.terminating) N.worker.terminate(handle);
+  }
+  private fail(error: Error) {
+    this.onerror?.(error);
+    if (this.listenerCount("error") > 0 || !this.onerror) this.emit("error", error);
+  }
+  private exited(code: number) {
+    if (this.exitCode !== undefined) return;
+    this.exitCode = code;
+    for (const r of this.exitWaiters.splice(0)) r(code);
+    this.emit("exit", code);
+  }
+  postMessage(message: unknown, transfer: unknown[] = []) {
+    const [json, buffers] = encodeMessage(message, transfer);
+    if (this.handle === undefined) this.outbox.push([json, buffers]);
+    else N.worker.post(this.handle, json, buffers);
+  }
   /** Resolves with the exit code once the worker VM has stopped and its resources are released. */
   terminate(): Promise<number> {
     if (this.exitCode !== undefined) return Promise.resolve(this.exitCode);
     const exited = new Promise<number>((resolve) => this.exitWaiters.push(resolve));
-    N.worker.terminate(this.handle);
+    if (!this.terminating) { this.terminating = true; if (this.handle !== undefined) N.worker.terminate(this.handle); }
     return exited;
   }
   addEventListener(name: string, fn: (e: unknown) => void) { this.on(name, name === "message" ? (data: unknown) => fn({ data }) : fn); }
@@ -299,7 +350,24 @@ class ParentPort extends EventEmitter {
   close() {}
 }
 const inWorker = !!N.worker.isWorker;
-export const workerThreads = { Worker, isMainThread: !inWorker, workerData: inWorker && N.worker.workerData ? JSON.parse(N.worker.workerData) : null, parentPort: inWorker ? new ParentPort() : null, threadId: 0 };
+const parentPort = inWorker ? new ParentPort() : null;
+export const workerThreads = { Worker, isMainThread: !inWorker, workerData: inWorker && N.worker.workerData ? JSON.parse(N.worker.workerData) : null, parentPort, threadId: 0 };
+if (parentPort) {
+  let onmessage: ((e: { data: unknown }) => void) | null = null;
+  let listening = false;
+  Object.defineProperty(globalThis, "onmessage", {
+    configurable: true,
+    get: () => onmessage,
+    set(fn: ((e: { data: unknown }) => void) | null) {
+      onmessage = fn;
+      if (fn && !listening) { listening = true; parentPort.on("message", (data: unknown) => onmessage?.({ data })); }
+    },
+  });
+  Object.assign(globalThis, {
+    postMessage: (message: unknown, transfer?: unknown[]) => parentPort.postMessage(message, transfer),
+    close: () => (globalThis as { process?: { exit(code?: number): void } }).process?.exit(0),
+  });
+}
 
 export const ffi = new Proxy({} as Record<string, unknown>, {
   get(_t, key) {

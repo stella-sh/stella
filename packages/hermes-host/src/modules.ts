@@ -31,7 +31,16 @@ export const builtinModules: Record<string, unknown> = {
   sqlite: withDefault({ DatabaseSync }), "bun:sqlite": withDefault({ Database }, Database), async_hooks: withDefault({ AsyncLocalStorage, AsyncResource }),
   dns: withDefault(dns), "dns/promises": withDefault(dns.promises), readline: withDefault({ createInterface }), worker_threads: withDefault(workerThreads),
   "bun:ffi": ffi, string_decoder: withDefault({ StringDecoder }), console: withDefault({ Console: class { constructor() { return globalThis.console; } } }),
-  module: withDefault({ createRequire: (from: string) => (globalThis as unknown as { __stellaCreateRequire: (f: string) => unknown }).__stellaCreateRequire(String(from)), builtinModules: [] as string[], syncBuiltinESMExports() {} }),
+  module: withDefault({ createRequire: (from: string) => {
+    const made = (globalThis as { __stellaCreateRequire?: (f: string) => unknown }).__stellaCreateRequire;
+    if (made) return made(String(from));
+    return (spec: string) => {
+      const builtins = (globalThis as { __stellaBuiltins?: Record<string, unknown> }).__stellaBuiltins ?? {};
+      const found = builtins[spec] ?? builtins[String(spec).replace(/^node:/, "")];
+      if (found !== undefined) return found;
+      throw Object.assign(new Error(`Cannot find module '${spec}' from '${from}': a worker VM loads only builtins and what its entry imports statically`), { code: "MODULE_NOT_FOUND" });
+    };
+  }, builtinModules: [] as string[], syncBuiltinESMExports() {} }),
 };
 const late: Record<string, () => unknown> = {
   bun: () => withDefault((globalThis as unknown as { __stellaBun?: object; Bun: object }).__stellaBun ?? (globalThis as unknown as { Bun: object }).Bun),
