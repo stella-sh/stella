@@ -21,7 +21,7 @@ pub use serve::{serve, serve_stdio};
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
-pub const PIPELINE_VERSION: &str = "stella-transpile-7";
+pub const PIPELINE_VERSION: &str = "stella-transpile-8";
 
 /// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
 pub fn embedded_vm(target: &str) -> bool {
@@ -56,6 +56,8 @@ pub enum SpecKind {
 pub struct Spec {
     pub value: String,
     pub kind: SpecKind,
+    /// The names a static import or re-export takes from it; None when it may read any (namespace, `export *`, dynamic, require).
+    pub names: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Hash, PartialEq, Eq)]
@@ -476,7 +478,7 @@ impl Pipeline {
                 .into_par_iter()
                 .map(|(id, specs)| {
                     let importer = PathBuf::from(file_of(&id));
-                    let targets = specs.iter().map(|s| resolver.resolve(&s.value, &importer, s.kind)).collect::<Result<Vec<_>, _>>();
+                    let targets = specs.iter().map(|s| resolver.resolve(&s.value, &importer, s.kind, s.names.as_deref())).collect::<Result<Vec<_>, _>>();
                     (id, targets)
                 })
                 .collect();

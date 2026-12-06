@@ -22,21 +22,24 @@ pub struct Resolver {
     native_modules: bool,
 }
 
-/// `@noble/*` entry points an engine VM provides from its natives (packages/hermes-host/src/lib/noble.ts); Stella's
-/// own imports of them stay external there, so the JS implementations and their tables are never evaluated.
-const NATIVE_MODULES: &[&str] = &[
-    "@noble/hashes/utils",
-    "@noble/hashes/sha2",
-    "@noble/hashes/hkdf",
-    "@noble/ciphers/aes",
-    "@noble/curves/ed25519",
-    "@noble/curves/nist",
-    "@noble/post-quantum/ml-dsa",
-    "@noble/post-quantum/hybrid",
+/// `@noble/*` entry points an engine VM provides from its natives, with the names it serves (packages/hermes-host/src/lib/noble.ts
+/// `nobleModules`). Stella's own imports of them stay external there, so the JS implementations and their tables are never
+/// evaluated; an import that may read anything else bundles the real module instead.
+const NATIVE_MODULES: &[(&str, &[&str])] = &[
+    ("@noble/hashes/utils", &["isBytes", "abytes", "randomBytes", "bytesToHex", "hexToBytes", "utf8ToBytes", "bytesToUtf8", "concatBytes"]),
+    ("@noble/hashes/sha2", &["sha256", "sha384", "sha512"]),
+    ("@noble/hashes/hkdf", &["hkdf", "extract", "expand"]),
+    ("@noble/ciphers/aes", &["gcm"]),
+    ("@noble/curves/ed25519", &["ed25519", "x25519"]),
+    ("@noble/curves/nist", &["p256"]),
+    ("@noble/post-quantum/ml-dsa", &["ml_dsa44", "ml_dsa65"]),
+    ("@noble/post-quantum/hybrid", &["ml_kem768_x25519"]),
 ];
 
-fn is_native_module(spec: &str, importer: &Path) -> bool {
-    NATIVE_MODULES.contains(&spec.strip_suffix(".js").unwrap_or(spec)) && !importer.components().any(|c| c.as_os_str() == "node_modules")
+fn is_native_module(spec: &str, importer: &Path, names: Option<&[String]>) -> bool {
+    let spec = spec.strip_suffix(".js").unwrap_or(spec);
+    let Some((_, served)) = NATIVE_MODULES.iter().find(|(s, _)| *s == spec) else { return false };
+    names.is_some_and(|names| names.iter().all(|n| served.contains(&n.as_str()))) && !importer.components().any(|c| c.as_os_str() == "node_modules")
 }
 
 const NODE_BUILTINS: &[&str] = &[
@@ -85,8 +88,8 @@ impl Resolver {
         is_external_spec(&self.external, spec)
     }
 
-    pub fn resolve(&self, spec: &str, importer: &Path, kind: SpecKind) -> Result<Target, String> {
-        if self.is_external(spec) || (self.native_modules && is_native_module(spec, importer)) {
+    pub fn resolve(&self, spec: &str, importer: &Path, kind: SpecKind, names: Option<&[String]>) -> Result<Target, String> {
+        if self.is_external(spec) || (self.native_modules && is_native_module(spec, importer, names)) {
             return Ok(Target::External(spec.to_string()));
         }
         let (bare, query) = match spec.split_once('?') {
