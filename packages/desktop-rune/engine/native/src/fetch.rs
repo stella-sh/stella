@@ -48,7 +48,44 @@ struct Request {
     flow: Arc<Flow>,
 }
 
-type Clients = HashMap<(Redirect, Proxy, bool), reqwest::Client>;
+type ClientKey = (Redirect, Proxy, bool);
+
+struct Pooled {
+    client: reqwest::Client,
+    active: usize,
+    expiry: Option<AbortHandle>,
+}
+
+type Clients = HashMap<ClientKey, Pooled>;
+
+/// Idle pooled connections close this long after a client's last request ends: one timer per quiet period
+/// instead of hyper's pool interval, which wakes the process forever.
+const IDLE_CLOSE: Duration = Duration::from_secs(30);
+
+/// Holds a client busy while a request runs; the last one out arms the idle close.
+struct InUse {
+    clients: Arc<Mutex<Clients>>,
+    key: ClientKey,
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(p) = clients.get_mut(&self.key) else { return };
+        p.active -= 1;
+        if p.active > 0 {
+            return;
+        }
+        let (all, key) = (self.clients.clone(), self.key.clone());
+        p.expiry = Some(crate::rt::spawn(async move {
+            tokio::time::sleep(IDLE_CLOSE).await;
+            let mut clients = all.lock().unwrap_or_else(|e| e.into_inner());
+            if clients.get(&key).is_some_and(|p| p.active == 0) {
+                clients.remove(&key);
+            }
+        }).abort_handle());
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct Fetch {
@@ -60,15 +97,19 @@ pub struct Fetch {
 const MAX_REDIRECTS: usize = 20;
 
 impl Fetch {
-    fn client(&self, redirect: Redirect, proxy: &Proxy, public_only: bool) -> Result<reqwest::Client> {
+    fn client(&self, redirect: Redirect, proxy: &Proxy, public_only: bool) -> Result<(reqwest::Client, InUse)> {
         let proxy_key = match proxy {
             Proxy::Env => Proxy::Url(env_proxy_key()),
             p => p.clone(),
         };
         let key = (redirect, proxy_key, public_only);
         let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(c) = clients.get(&key) {
-            return Ok(c.clone());
+        if let Some(p) = clients.get_mut(&key) {
+            p.active += 1;
+            if let Some(t) = p.expiry.take() {
+                t.abort();
+            }
+            return Ok((p.client.clone(), InUse { clients: self.clients.clone(), key }));
         }
         let tls = crate::tls::client_config().map_err(|e| NodeError::new("ERR_TLS_INIT", e))?;
         let policy = match redirect {
@@ -88,7 +129,7 @@ impl Fetch {
             .tls_backend_preconfigured((*tls).clone())
             .redirect(policy)
             .no_proxy()
-            .pool_idle_timeout(Duration::from_secs(30))
+            .pool_idle_timeout(None)
             .connect_timeout(Duration::from_secs(30));
         if public_only {
             b = b.dns_resolver(Arc::new(PublicOnly));
@@ -98,8 +139,8 @@ impl Fetch {
             }
         }
         let c = b.build().map_err(|e| NodeError::new("ERR_INVALID_ARG_VALUE", e.to_string()))?;
-        clients.insert(key, c.clone());
-        Ok(c)
+        clients.insert(key.clone(), Pooled { client: c.clone(), active: 1, expiry: None });
+        Ok((c, InUse { clients: self.clients.clone(), key }))
     }
 
     /// Starts a request; its head, body chunks, end or error arrive as events on the fetch sink.
@@ -108,7 +149,7 @@ impl Fetch {
         if s.public_only && literal_private(&url) {
             return Err(NodeError::new("ERR_PRIVATE_ADDRESS", format!("{} resolves to a private address", url.host_str().unwrap_or(""))));
         }
-        let client = self.client(s.redirect, &s.proxy, s.public_only)?;
+        let (client, in_use) = self.client(s.redirect, &s.proxy, s.public_only)?;
         let method = reqwest::Method::from_bytes(s.method.as_bytes()).map_err(|_| NodeError::type_error("ERR_INVALID_HTTP_TOKEN", format!("Invalid method: {}", s.method)))?;
         let mut req = client.request(method, url.clone());
         let mut has_encoding = false;
@@ -139,6 +180,7 @@ impl Fetch {
         let decompress = s.decompress;
         let task = crate::rt::spawn(async move {
             let outcome = run(req, &url, handle, &sink, &flow, decompress).await;
+            drop(in_use);
             if requests.remove(handle).is_none() {
                 return;
             }
