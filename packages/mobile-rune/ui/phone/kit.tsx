@@ -5,7 +5,7 @@ import { alpha, derive, font, fontSize, look, mix, radius, readableFill, readabl
 import { chromeGlass, GlassSheen } from "../../../desktop-rune/ui/shell/glass";
 import { glyph } from "./icons";
 import { phoneMenu, usePhoneMenuSource } from "./ask";
-import type { PhoneInsets } from "./insets";
+import { keyboardInset, type PhoneInsets } from "./insets";
 
 // The phone's one kit: its colours (the theme's tokens under packages/mobile's names), its text
 // styles, and every shared part its drawers, pages, sheets and onboarding are built from. Buttons
@@ -726,8 +726,10 @@ export function DrawerPage({ id, insets, enter, hidden, children }: { id: string
       absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
       enter={enter ? { opacity: 0, x: enter === "right" ? 25 : -25, dur: 0.24, bounce: 0 } : undefined}
       exit={{ opacity: 0, dur: 0.12, bounce: 0 }}
+      // The scroll ends above the keyboard (not its padding: that scrolls), so a field can be scrolled into view over it.
+      keyboard={keyboardInset(0, insets.keyboard > 0)}
     >
-      <col id={id} w="full" grow={1} minH={0} scrollY pt={insets.top + BRAND_TOP} px={GUTTER} pb={32 + insets.bottom} keyboard={{ pad: [insets.bottom, 24] }}>
+      <col id={id} w="full" grow={1} minH={0} scrollY pt={insets.top + BRAND_TOP} px={GUTTER} pb={32 + insets.bottom}>
         {children}
       </col>
       {insets.bottom > 0 ? <box absolute={{ left: 0, right: 0, bottom: 0 }} h={fade} inert gradient={{ angle: 180, stops: [[0, alpha(bg, 0)], [HOME_FADE / fade, bg], [1, bg]] }} /> : null}

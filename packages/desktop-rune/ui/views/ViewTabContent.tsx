@@ -16,7 +16,7 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
-import { onPhone, useViewerInsets } from "../shell/phone";
+import { onPhone, phoneViewerKeyboardPad, usePhoneFocusedField, useViewerInsets } from "../shell/phone";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 
@@ -116,6 +116,13 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const shareTarget = useMemo(() => (!shareable ? null : { kind: "view" as const, filePath }), [shareable, filePath]);
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
+  // On the phone, while one of this view's own fields has the keyboard (its ids start with the
+  // scope), the view's frame ends above the viewer's bottom chrome as that rides the keyboard up,
+  // so the field can be scrolled into view over it. It keeps that until another field takes the
+  // keyboard (the chat's composer), so the frame settles back with the keyboard as it goes down.
+  const focusedField = usePhoneFocusedField();
+  const keyboardHere = useRef(false);
+  if (phone && focusedField) keyboardHere.current = focusedField.id === scope || focusedField.id?.startsWith(`${scope}.`) === true;
   const topFeather = useMemo(
     () => ({ angle: 180, stops: [[0, tk.c.background], [1, alpha(tk.c.background, 0)]] as [number, string][] }),
     [tk.c.background],
@@ -133,7 +140,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   // controls where History was chosen, so the top stays clear like every other screen.
   const bar = preview ? <ViewPreviewBar filePath={filePath} title={title} version={preview} snapshot={snapshot} scope={scope} edge={phone ? "bottom" : "top"} /> : null;
   const frame = (body: ReactNode) => (
-    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom}>
+    <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current ? phoneViewerKeyboardPad(insets) : undefined}>
       {phone ? null : (bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null))}
       {body}
       {phone ? bar : null}

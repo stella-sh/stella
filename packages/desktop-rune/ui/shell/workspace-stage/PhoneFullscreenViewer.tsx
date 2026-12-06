@@ -1153,8 +1153,8 @@ export function PhoneFullscreenViewer({ item, bodies, onContextMenu }: { item: D
   // Media (images/videos) fit cleanly above the resting 3-piece row with 10 pt breathing room so 100% is visible by default.
   const mediaBottom = rowBottom + BAR_CONTROL_H + 10;
   const viewerInsets = useMemo(
-    () => ({ top: topInset, bottom: bottomInset, safeTop, mediaBottom }),
-    [topInset, bottomInset, safeTop, mediaBottom],
+    () => ({ top: topInset, bottom: bottomInset, safeTop, mediaBottom, keyboardBase: barBase }),
+    [topInset, bottomInset, safeTop, mediaBottom, barBase],
   );
   const nativeScrollFeather = Boolean(shown && shown.kind !== "image" && shown.kind !== "video" && shown.kind !== "canvas" && shown.kind !== "url" && safeTop > 0);
   const featherH = safeTop + 12;
