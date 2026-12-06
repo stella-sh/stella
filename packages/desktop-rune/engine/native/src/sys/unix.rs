@@ -251,6 +251,3 @@ pub fn trim_heap() {
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn trim_heap() {}
-pub fn kill_pid(pid: u32, sig: i32) {
-    let _ = kill(pid as i32, sig);
-}
