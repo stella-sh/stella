@@ -53,6 +53,18 @@ impl Cur<'_> {
 }
 
 static TEXTS: Mutex<Option<std::collections::HashMap<u32, Arc<str>>>> = Mutex::new(None);
+static HIGHEST_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The highest node, text, blob or request id a host has sent.
+pub fn highest_host_id() -> u32 {
+    HIGHEST_ID.load(std::sync::atomic::Ordering::Acquire)
+}
+
+fn saw_id(id: u32) {
+    if !crate::last_frame::is_ours(id) {
+        HIGHEST_ID.fetch_max(id, std::sync::atomic::Ordering::AcqRel);
+    }
+}
 
 const TEXT_REF: &[u8] = b"{\"$text\":";
 const JSON_REF: &[u8] = b"{\"$json\":";
@@ -226,6 +238,9 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
             1 => {
                 let (Some(id), Some(n)) = (c.u32(), c.u8()) else { break };
                 let Some(t) = c.bytes(n as usize) else { break };
+                if !strict {
+                    saw_id(id);
+                }
                 Op::Create { id, kind: Kind::parse(std::str::from_utf8(t).unwrap_or("col")) }
             }
             2 => {
@@ -265,8 +280,13 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
             10 => {
                 let Some(n) = c.u32() else { break };
                 let Some(j) = c.bytes(n as usize) else { break };
-                match serde_json::from_slice(j) {
-                    Ok(v) => Op::Cmd(v),
+                match serde_json::from_slice::<serde_json::Value>(j) {
+                    Ok(v) => {
+                        if let Some(rid) = v.get("rid").and_then(serde_json::Value::as_u64) {
+                            saw_id(rid.min(u32::MAX.into()) as u32);
+                        }
+                        Op::Cmd(v)
+                    }
                     Err(e) => {
                         eprintln!("stella-engine: bad command: {e}");
                         continue;
@@ -276,6 +296,9 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
             11 => {
                 let (Some(id), Some(n)) = (c.u32(), c.u32()) else { break };
                 let Some(b) = c.bytes(n as usize) else { break };
+                if !strict {
+                    saw_id(id);
+                }
                 Op::Blob { id, bytes: b.into() }
             }
             12 => {
@@ -285,6 +308,7 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
             13 => {
                 let (Some(id), Some(n)) = (c.u32(), c.u32()) else { break };
                 let Some(b) = c.bytes(n as usize) else { break };
+                saw_id(id);
                 let text: Arc<str> = Arc::from(String::from_utf8_lossy(b));
                 TEXTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(id, text);
                 continue;

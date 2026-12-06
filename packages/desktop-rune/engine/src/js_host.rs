@@ -1,7 +1,7 @@
 //! `STELLA_JS_HOST=hermes|jsc`: the host JavaScript runs on a VM inside the engine instead of a Bun
 //! process, with the bridge as an in-process queue. Default (unset) is the Bun host process.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -12,6 +12,38 @@ pub fn active() -> bool {
 #[cfg(feature = "js-vm")]
 pub fn wanted() -> bool {
     std::env::var("STELLA_JS_HOST").is_ok_and(|v| (v == "hermes" && cfg!(feature = "hermes")) || (v == "jsc" && cfg!(feature = "jsc")))
+}
+
+static ID_BASE: AtomicU32 = AtomicU32::new(1);
+static RESET_PENDING: AtomicBool = AtomicBool::new(false);
+static DIED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// When the VM the current host replaced died, taken once: the fresh host's UI took over its windows now.
+pub fn took_over() -> Option<std::time::Duration> {
+    DIED_AT.lock().unwrap_or_else(|e| e.into_inner()).take().map(|at| at.elapsed())
+}
+
+#[cfg(feature = "js-vm")]
+fn note_death() {
+    DIED_AT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(std::time::Instant::now);
+}
+
+/// Where a fresh VM generation's host numbers its nodes, texts, blobs and requests from: above every id the dead one used.
+pub fn id_base() -> u32 {
+    ID_BASE.load(Ordering::Acquire)
+}
+
+/// A fresh VM generation replaced a dead host since the last call; its windows are retired once the new UI binds the main window.
+pub fn take_reset() -> Option<u32> {
+    RESET_PENDING.swap(false, Ordering::AcqRel).then(id_base)
+}
+
+#[cfg(feature = "js-vm")]
+fn begin_generation() {
+    note_death();
+    let base = (crate::protocol::highest_host_id().saturating_add(1) | 0xFFFF).saturating_add(1);
+    ID_BASE.store(base, Ordering::Release);
+    RESET_PENDING.store(true, Ordering::Release);
 }
 
 pub fn entry_override() -> Option<String> {
@@ -82,6 +114,7 @@ mod imp {
                 Ok(Value::Undefined)
             })
             .sync("env", |_, a| Ok(std::env::var(a.string(0)?).ok().into()))
+            .sync("idBase", |_, _| Ok(Value::Number(super::id_base().into())))
             .sync("exit", |_, a| {
                 let code = a.f64(0).unwrap_or(0.0) as i32;
                 crate::to_host::flush(std::time::Duration::from_millis(50));
@@ -125,18 +158,23 @@ mod imp {
         stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
         let config = Config {
             name: "host".into(),
+            max_heap_mb: std::env::var("STELLA_JS_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(512),
             cache_dir: Some(cache_dir),
             optimize: false,
-            max_heap_mb: 512,
             unit_source: Some(Arc::new(|key: &str| crate::js_modules::unit_source(key).map(String::into_bytes))),
             modules: [rune_module(tx, waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),
             on_event: Arc::new(move |h, e| match e {
                 Event::Error { error, kind } => eprintln!("[js-host] {kind}: {error}"),
-                Event::Dead { reason } => eprintln!("[js-host] the VM died ({reason}); reloading the UI"),
+                Event::Dead { reason } => {
+                    super::note_death();
+                    eprintln!("[js-host] the VM died ({reason}); reloading the UI");
+                }
                 Event::GaveUp { reason } => eprintln!("[js-host] the VM keeps dying ({reason}); the window stays as it is"),
                 Event::Fresh { generation } => {
-                    LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
+                    *LISTENER.lock().unwrap_or_else(|e| e.into_inner()) = (None, Vec::new());
                     if generation > 1 {
+                        super::begin_generation();
+                        eprintln!("[js-host] VM generation {generation} boots the host in place (ids from {})", super::id_base());
                         start(h, &entry_for_boot, &root_for_boot);
                     }
                 }
