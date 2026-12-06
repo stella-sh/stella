@@ -25,6 +25,7 @@ import { AppsPage } from "./pages/AppsPage";
 import { FilesPage } from "./pages/FilesPage";
 import { topBarOverride, useTopBarOverride } from "./topbar-override";
 import { FilesTopBarAccessory } from "./pages/files/top-bar";
+import { MiniPlayer, useMiniPlayerSpace } from "./MiniPlayer";
 
 // The phone's navigation over the shared Stella UI, in place of the desktop's top bar (the phone
 // build swaps `ui/shell/ShellTopBarFull` for this), laid out as packages/mobile's main layout:
@@ -214,7 +215,8 @@ function TabPages({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st:
   const t = useTokens();
   const [visited, setVisited] = useState<ReadonlySet<PhoneTab>>(() => new Set([tab]));
   useEffect(() => setVisited((v) => (v.has(tab) ? v : new Set([...v, tab]))), [tab]);
-  const top = insets.top + PHONE_TOPBAR_H + 4;
+  // A docked sound or video's bar sits under the top bar's buttons: the page starts below it.
+  const top = insets.top + PHONE_TOPBAR_H + 4 + useMiniPlayerSpace();
   const bottom = tabBottomInset(insets);
   const covered = usePhoneViewerCovers();
   const follow = useMemo(() => {
@@ -464,6 +466,7 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
   const host = useDrawerHost();
   const st = useStage();
   const bg = useTokens().c.background;
+  const focused = usePhoneFocusOpen();
   useDropUnaskedViews();
   useEffect(() => setStageBackground(bg), [bg]);
   // A tab page is opaque over the chat: the chat isn't drawn under it.
@@ -479,6 +482,7 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
       <TabPages insets={insets} tab={tab} st={st} />
       <TopTaper insets={insets} tab={tab} st={st} />
       <TopBar width={size.w} insets={insets} tab={tab} shown={shown} st={st} />
+      <MiniPlayer insets={insets} st={st} hidden={focused} />
       <BottomBar insets={insets} tab={tab} st={st} />
       <StageVeil st={st} />
       {host ? elementPortal(<Drawers insets={insets} />, host, "phone-drawers") : null}

@@ -22,6 +22,7 @@ import { onPhone, useViewerInsets } from "../../phone";
 import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
 import { useDriveStripThumbnail, useStripThumbnail } from "../../workspace-stage/strip-thumbnails";
+import { mediaDock, type DockClip } from "./media-dock";
 
 const filenameOf = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
 
@@ -365,12 +366,29 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
 }
 
 
-/** A video or audio whose surface is hidden stops playing, as the viewer pauses its media when it isn't shown. */
-function usePauseWhenHidden(id: string) {
+/**
+ * A video or audio whose surface is hidden stops playing, as the viewer pauses its media when it isn't shown.
+ * On the phone, one still playing as the viewer closes docks into the mini player instead and plays on
+ * (media-dock.ts); paging to another file still pauses it.
+ */
+function usePauseWhenHidden(id: string, kind: DockClip["kind"], filePath: string) {
   const active = useRetainedSurfaceActive();
+  const fileId = useContext(ViewerItemContext);
+  const source = useContext(DisplayFileSourceContext);
+  const clip = useMemo<DockClip | null>(
+    () => (onPhone() && fileId ? { id, kind, fileId, filePath, title: clipTitleOf(filePath), source: null } : null),
+    [id, kind, fileId, filePath],
+  );
+  if (clip) clip.source = source;
+  useEffect(() => (clip ? mediaDock.register(clip) : undefined), [clip]);
   useEffect(() => {
+    if (clip) {
+      if (active) mediaDock.shown(clip);
+      else mediaDock.hidden(clip);
+      return;
+    }
     if (!active) void stella.engine.media.pause(id).catch(() => {});
-  }, [active, id]);
+  }, [active, clip, id]);
 }
 
 /** Why the engine couldn't play `url`, kept until the clip changes. */
@@ -400,7 +418,7 @@ function VideoView({ filePath }: { filePath: string }) {
   }, [onPlayError]);
   const failure = noVideoPlayer ?? loadFailure ?? playFailure;
   const id = `media-video-${filePath}`;
-  usePauseWhenHidden(id);
+  usePauseWhenHidden(id, "video", filePath);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
   // A Drive video (opened through CloudFileSource) is saved from the Drive; a computer's is copied.
   const source = useContext(DisplayFileSourceContext);
@@ -436,8 +454,8 @@ function VideoView({ filePath }: { filePath: string }) {
   );
 }
 
-/** What the system's media controls show for a clip: its name as the person gave it (a chat upload's stored name drops its hash prefix), without the extension. */
-const audioTitleOf = (filePath: string): string => {
+/** What the system's media controls (and the phone's mini player) show for a clip: its name as the person gave it (a chat upload's stored name drops its hash prefix), without the extension. */
+const clipTitleOf = (filePath: string): string => {
   const name = chatAttachmentDisplayName(filePath.replace(/\\/gu, "/"));
   return name.replace(/\.[^.]+$/u, "") || name;
 };
@@ -448,14 +466,14 @@ function AudioView({ filePath }: { filePath: string }) {
   const [playFailure, onError] = usePlaybackFailure(url);
   const failure = loadFailure ?? playFailure;
   const id = `media-audio-${filePath}`;
-  usePauseWhenHidden(id);
+  usePauseWhenHidden(id, "audio", filePath);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
   return (
     <col w="full" py={4} px={2}>
       {failure ? (
         <EmptyState motif="unavailable" size="compact" title={t("shell.display.media.audioUnavailable")} body={failure} />
       ) : url ? (
-        <AudioPlayer key={url} id={id} src={remote ?? filePath} onError={onError} nowPlaying={{ title: audioTitleOf(filePath) }} />
+        <AudioPlayer key={url} id={id} src={remote ?? filePath} onError={onError} nowPlaying={{ title: clipTitleOf(filePath) }} />
       ) : null}
     </col>
   );
@@ -550,7 +568,7 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
 }
 
 /** A video's poster frame (the Files tab's and filmstrip's thumbnail), fitted as the player fits the clip. */
-function VideoPoster({ filePath }: { filePath: string }) {
+export function VideoPoster({ filePath }: { filePath: string }) {
   const source = useContext(DisplayFileSourceContext);
   const drivePath = source?.drivePath ?? null;
   const local = useStripThumbnail("video", filePath, !drivePath);
