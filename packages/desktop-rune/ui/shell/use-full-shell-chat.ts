@@ -703,10 +703,6 @@ export function useFullShellChat({
       (isPrivateChat
         ? localMessageFeed.isInitialLoading
         : cloudChat.isInitialLoading));
-  const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages;
-  useEffect(() => {
-    if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
-  }, [chatDrawn]);
   const loadOlderMessages = isPrivateChat
     ? localMessageFeed.loadOlder
     : cloudChat.conversation.loadOlder;
@@ -764,6 +760,10 @@ export function useFullShellChat({
     persistedMessages,
     optimisticEvents: shownOptimisticEvents,
   });
+  const chatDrawn = !sessionIsLoading && !isInitialLoadingMessages && displayMessages.length > 0;
+  useEffect(() => {
+    if (chatDrawn) window.dispatchEvent(new Event(CHAT_RESTORED_EVENT));
+  }, [chatDrawn]);
   useEffect(() => {
     if (!isOnChatRoute) return;
     if (
