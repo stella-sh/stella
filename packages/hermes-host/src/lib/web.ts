@@ -746,11 +746,30 @@ class ResponsePoly {
     if (this.bodyUsed) throw new TypeError("Body already used");
     this.bodyUsed = true;
     if (!this._stream) return new Uint8Array();
+    const id = (this as { _fetchId?: number })._fetchId;
+    const pending = id === undefined ? undefined : fetches.get(id);
+    let whole: [ArrayBuffer, number] | undefined;
+    if (pending) {
+      pending.whole = (buffer, gap) => { whole = [buffer, gap]; };
+      Native.fetch.collect(id!);
+    }
     const chunks: Uint8Array[] = [];
     for await (const c of this._stream) chunks.push(toBytes(c));
-    return concat(chunks);
+    if (whole) {
+      const out = new Uint8Array(whole[0]);
+      if (whole[1] > 0) {
+        let at = 0;
+        for (const c of chunks) { out.set(c, at); at += c.length; }
+        return out;
+      }
+      chunks.push(out);
+    }
+    return chunks.length === 1 ? chunks[0]! : concat(chunks);
   }
-  async arrayBuffer() { const b = await this.bytes(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
+  async arrayBuffer() {
+    const b = await this.bytes();
+    return b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? (b.buffer as ArrayBuffer) : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  }
   async text() { return new TextDecoderPoly().decode(await this.bytes()); }
   async json() { return JSON.parse(await this.text()); }
   async blob() { return new BlobPoly([await this.bytes()], { type: this.headers.get("content-type") ?? "" }); }
@@ -793,7 +812,7 @@ class RequestPoly {
   async arrayBuffer() { const b = await bodyBytes(this._body, this.headers); return (typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()).slice().buffer; }
 }
 
-type Pending = { resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; controller?: any; response?: ResponsePoly; aborted?: boolean };
+type Pending = { resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; controller?: any; response?: ResponsePoly; aborted?: boolean; whole?: (buffer: ArrayBuffer, gap: number) => void };
 const fetches = new Map<number, Pending>();
 let fetchSink = false;
 const onFetch = (id: number, kind: string, a?: any, b?: any, c?: any, d?: any) => {
@@ -807,10 +826,12 @@ const onFetch = (id: number, kind: string, a?: any, b?: any, c?: any, d?: any) =
     const r = new ResponsePoly(stream, { status: a, statusText: b, headers });
     r.url = d ?? "";
     (r as any).redirected = !!d;
+    (r as { _fetchId?: number })._fetchId = id;
     p.controller = controller;
     p.response = r;
     p.resolve(r);
   } else if (kind === "body") p.controller?.enqueue(new Uint8Array(a));
+  else if (kind === "whole") { if (p.whole) p.whole(a, b); else p.controller?.enqueue(new Uint8Array(a, b)); }
   else if (kind === "end") { p.controller?.close(); fetches.delete(id); }
   else if (kind === "error") {
     const err = Object.assign(new TypeError(`fetch failed: ${b ?? a}`), { cause: Object.assign(new Error(String(b ?? a)), { code: a }) });
