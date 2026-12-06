@@ -34,7 +34,9 @@
 #include <wtf/MonotonicTime.h>
 #include <wtf/RunLoop.h>
 #include <wtf/SHA1.h>
+#include <wtf/text/StringBuilder.h>
 #include <wtf/text/WTFString.h>
+#include <JavaScriptCore/StackFrame.h>
 #include <bmalloc/mimalloc.h>
 #if !defined(__APPLE__)
 #define ZSTD_STATIC_LINKING_ONLY
@@ -50,6 +52,10 @@
 #include <windows.h>
 #else
 #include <signal.h>
+#include <ucontext.h>
+#if defined(__GLIBC__)
+#include <execinfo.h>
+#endif
 #include <unistd.h>
 #endif
 #include <thread>
@@ -61,6 +67,11 @@ using Enc = uint64_t;
 
 static inline Enc enc(JSValue v) { return static_cast<Enc>(JSValue::encode(v)); }
 static inline JSValue dec(Enc v) { return JSValue::decode(static_cast<EncodedJSValue>(v)); }
+static inline JSObject* objectOf(Enc e)
+{
+    JSValue v = dec(e);
+    return v && v.isObject() ? asObject(v) : nullptr;
+}
 
 // Hooks Bun's WebKit fork expects from its embedder.
 extern "C" const JSC::RemovableFeatureState Bun__removableFeatureState {};
@@ -292,9 +303,43 @@ static void installCrashNote()
 #else
 static struct sigaction g_previousActions[NSIG];
 
-static void crashSignal(int sig, siginfo_t* info, void*)
+static void writeHex(const char* label, uintptr_t v)
+{
+    char line[64];
+    size_t n = appendText(line, 0, sizeof(line), label, strlen(label));
+    char digits[16];
+    size_t d = 0;
+    do {
+        digits[d++] = "0123456789abcdef"[v & 15];
+        v >>= 4;
+    } while (v && d < sizeof(digits));
+    n = appendText(line, n, sizeof(line), "0x", 2);
+    while (d && n < sizeof(line) - 1)
+        line[n++] = digits[--d];
+    line[n++] = '\n';
+    ssize_t ignored = write(2, line, n);
+    (void)ignored;
+}
+
+static void crashSignal(int sig, siginfo_t* info, void* context)
 {
     writeCrashNote("signal ", static_cast<unsigned long long>(sig));
+    if (info)
+        writeHex("[js]   fault address ", reinterpret_cast<uintptr_t>(info->si_addr));
+#if OS(LINUX) && CPU(X86_64)
+    if (context)
+        writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]));
+#elif OS(LINUX) && CPU(ARM64)
+    if (context)
+        writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.pc));
+#else
+    UNUSED_PARAM(context);
+#endif
+#if defined(__GLIBC__)
+    void* frames[48];
+    int count = backtrace(frames, 48);
+    backtrace_symbols_fd(frames, count, 2);
+#endif
     sigaction(sig, &g_previousActions[sig], nullptr);
     raise(sig);
     if (info && info->si_code <= 0) {
@@ -305,6 +350,10 @@ static void crashSignal(int sig, siginfo_t* info, void*)
 
 static void installCrashNote()
 {
+#if defined(__GLIBC__)
+    void* warm[1];
+    backtrace(warm, 1);
+#endif
     for (int sig : { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP }) {
         struct sigaction action = { };
         action.sa_sigaction = crashSignal;
@@ -334,6 +383,37 @@ extern "C" void sj_set_wake(void (*wake)(void*), void* wakeContext)
     std::lock_guard<std::mutex> guard(t_loop->lock);
     t_loop->wake = wake;
     t_loop->wakeContext = wakeContext;
+}
+
+static String v8StackFrames(VM& vm, Vector<StackFrame>& frames, unsigned& line, unsigned& column, String& sourceURL)
+{
+    StringBuilder out;
+    bool positioned = false;
+    for (auto& frame : frames) {
+        out.append("\n    at "_s);
+        if (frame.isAsyncFrame())
+            out.append("async "_s);
+        String name = frame.functionName(vm);
+        if (!frame.hasLineAndColumnInfo()) {
+            out.append(name.isEmpty() ? "<anonymous>"_s : StringView(name), " (native)"_s);
+            continue;
+        }
+        String url = frame.sourceURL(vm);
+        LineColumn position = frame.computeLineAndColumn();
+        if (!positioned) {
+            line = position.line;
+            column = position.column;
+            sourceURL = url;
+            positioned = true;
+        }
+        bool topLevel = name.isEmpty() || name == "global code"_s || name == "eval code"_s || name == "module code"_s;
+        if (!topLevel)
+            out.append(name, " ("_s);
+        out.append(url.isEmpty() ? "<anonymous>"_s : StringView(url), ':', position.line, ':', position.column);
+        if (!topLevel)
+            out.append(')');
+    }
+    return out.toString();
 }
 
 static std::atomic<size_t> g_heapLimit;
@@ -390,6 +470,7 @@ extern "C" SjVm* sj_create()
         guard = new SjHeapGuard(vm);
         vm.heap.addObserver(guard);
         vm.ensureTerminationException();
+        vm.setOnComputeErrorInfo(v8StackFrames);
     }
     vm.clearHasTerminationRequest();
     g_overLimit = false;
@@ -667,7 +748,7 @@ extern "C" int sj_set(SjVm* s, Enc obj, const char* key, size_t len, Enc value)
 {
     VM& vm = *s->vm;
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-    JSObject* o = dec(obj).getObject();
+    JSObject* o = objectOf(obj);
     if (!o)
         return 0;
     PutPropertySlot slot(o);
@@ -690,7 +771,7 @@ extern "C" int sj_set_index(SjVm* s, Enc obj, unsigned i, Enc value)
 {
     VM& vm = *s->vm;
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-    JSObject* o = dec(obj).getObject();
+    JSObject* o = objectOf(obj);
     if (!o)
         return 0;
     o->putDirectIndex(s->global, i, dec(value));
@@ -717,7 +798,7 @@ extern "C" int sj_keys(SjVm* s, Enc obj, Enc* out)
 {
     VM& vm = *s->vm;
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-    JSObject* o = dec(obj).getObject();
+    JSObject* o = objectOf(obj);
     if (!o) {
         *out = enc(constructEmptyArray(s->global, nullptr, 0));
         return 0;
@@ -811,7 +892,9 @@ extern "C" Enc sj_function(SjVm* s, const char* name, size_t len, SjNative callb
         if (status) {
             JSValue thrown = status == 2 ? s->pending.get() : dec(out);
             s->pending.clear();
-            throwException(globalObject, scope, thrown);
+            if (scope.exception() || vm.hasTerminationRequest())
+                return { };
+            throwException(globalObject, scope, thrown ? thrown : jsUndefined());
             return { };
         }
         return JSValue::encode(dec(out));

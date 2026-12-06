@@ -51,14 +51,7 @@
   g.clearImmediate = function (id) { var t = byId.get(+id); if (t) { t.dead = true; byId.delete(t.id); } };
   g.performance = { now: N.now, timeOrigin: N.timeOrigin, mark: function () {}, measure: function () {} };
   function stackOf(e) {
-    var s = e && e.stack ? String(e.stack) : "";
-    if (!s || /(^|\n)\s+at /.test(s)) return s || undefined;
-    var lines = s.split("\n"), out = String(e.name || "Error") + ": " + String(e.message);
-    for (var i = 0; i < lines.length; i++) {
-      var l = lines[i].trim(), at = l.indexOf("@");
-      if (l) out += "\n    at " + (at < 0 ? l : at === 0 ? l.slice(1) : l.slice(0, at) + " (" + l.slice(at + 1) + ")");
-    }
-    return out;
+    return e && e.stack ? String(e.stack) : undefined;
   }
   function fmt(v) {
     if (typeof v === "string") return v;
