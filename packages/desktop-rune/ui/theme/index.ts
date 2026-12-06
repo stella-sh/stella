@@ -1,4 +1,4 @@
-export { hex, mix, mixOklch, alpha } from "./color";
+export { hex, mix, mixOklch, alpha, over } from "./color";
 export { contrastOf, readableFill, readableInk, readableMuted, readablePlaceholder } from "./readable";
 export { font, fontSize, layer, lineHeight, look, radius, radiusUnset, space, weight, type TextLook } from "./scale";
 export { sheet, type BoxHandlers, type Style } from "./sheet";
