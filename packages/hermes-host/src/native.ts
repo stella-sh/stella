@@ -244,8 +244,8 @@ export interface HttpNative {
   respondHead(requestId: number, status: number, headers: string[]): void;
   respondChunk(requestId: number, data: Bytes | string): Promise<void>;
   respondEnd(requestId: number): void;
-  /** Completes a WebSocket upgrade on a request whose `upgrade` was set; the socket's events go to the ws sink. */
-  upgrade(requestId: number, protocol: string | null): Handle;
+  /** Completes a WebSocket upgrade on a request whose `upgrade` was set; the socket's events go to the ws sink (no "open" event: it is open on return). `maxPayloadBytes` caps one message. */
+  upgrade(requestId: number, protocol: string | null, maxPayloadBytes?: number): Handle;
   close(server: Handle): void;
   setSink(sink: EventSink): void;
 }
