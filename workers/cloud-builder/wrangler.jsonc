@@ -80,6 +80,8 @@
     "APP_BUNDLE_MANIFEST_URL_RUNE": "https://dl.stella.sh/app-bundles/stella-app-dev/app-bundle-rune.json",
     "MODEL_GATEWAY_URL": "https://stella-v2-model-gateway-dev.fromyou.workers.dev",
     "CAPABILITY_SIGNING_KID": "builder-1",
+    "SESSION_JWT_HYBRID_KID": "session-pq-1",
+    "SESSION_JWT_HYBRID_ROLLOUT": "publish",
     "CLOUD_BUILDER_PUBLIC_URL": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev",
     "R2_S3_ENDPOINT": "https://f34b91c9c7dc22f0aef0ba855a9f026f.r2.cloudflarestorage.com",
     "R2_DRIVE_BUCKET": "stella-v2-drive-dev",
