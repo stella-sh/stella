@@ -11,7 +11,10 @@ export type HibernateHold = {
   aborted?: () => void;
 };
 
-type Registry = { holds: Set<HibernateHold>; carried: Record<string, unknown> };
+/** What a hold registered inside a reloadable generation ends with (the Kernel's host generation scope). */
+export type HibernateHoldOwner = { onDispose(dispose: () => void): () => void };
+
+type Registry = { holds: Set<HibernateHold>; carried: Record<string, unknown>; owner?: () => HibernateHoldOwner | null };
 
 const REGISTRY = Symbol.for("stella.host.hibernate-holds");
 
@@ -20,11 +23,22 @@ const registry = (): Registry => {
   return (scope[REGISTRY] ??= { holds: new Set(), carried: {} });
 };
 
+/** Names the owner of holds registered from now on (the Kernel: the calling host generation, or none for its own). */
+export const setHibernateHoldOwner = (owner: () => HibernateHoldOwner | null): void => {
+  registry().owner = owner;
+};
+
+/** Adds `hold` until the returned function runs or the generation that registered it ends. */
 export const registerHibernateHold = (hold: HibernateHold): (() => void) => {
-  registry().holds.add(hold);
-  return () => {
+  const reg = registry();
+  reg.holds.add(hold);
+  let untrack: (() => void) | undefined;
+  const drop = () => {
     registry().holds.delete(hold);
+    untrack?.();
   };
+  untrack = reg.owner?.()?.onDispose(drop);
+  return drop;
 };
 
 export const hibernateBlockers = (): string[] =>
