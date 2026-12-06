@@ -1046,18 +1046,20 @@ impl Vm for Hermes {
         }
     }
 
-    fn collect(&mut self) {
+    fn collect(&mut self) -> Result<(), Failure> {
         let rt = self.rt;
-        let _ = guard(|| unsafe { sth_collect(rt) });
+        guard(|| unsafe { sth_collect(rt) })?;
         crate::trim_malloc();
+        Ok(())
     }
 
     fn heap(&mut self) -> HeapStats {
         heap_stats(self.rt)
     }
 
-    fn census(&mut self) -> String {
-        census(self.rt)
+    fn census(&mut self) -> Result<String, Failure> {
+        let rt = self.rt;
+        guard(|| census(rt))
     }
 
     fn dispose(self: Box<Self>, leak: bool) {

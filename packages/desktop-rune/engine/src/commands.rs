@@ -191,7 +191,12 @@ pub fn route(v: Value) {
 }
 
 pub fn host_gone() {
-    let Some(mut c) = engine::with(|e| e.child.take()) else { return };
+    let Some(mut c) = engine::with(|e| e.child.take()) else {
+        if crate::js_host::active() {
+            vm_host_gone();
+        }
+        return;
+    };
     crate::exit_deadline(crate::EXIT_DEADLINE, 1);
     let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
     let status = loop {
@@ -214,6 +219,16 @@ pub fn host_gone() {
     crate::p2p::close();
     let _ = rune::render::shutdown_gpu();
     std::process::exit(code);
+}
+
+/// The in-engine VM host gave up (it kept dying, or its thread ended): exit non-zero like a crashed Bun host, so the
+/// launcher restarts the engine and the last frame repaints.
+fn vm_host_gone() {
+    crate::exit_deadline(crate::EXIT_DEADLINE, 1);
+    eprintln!("stella-engine: the in-engine JS host ended; exiting with status 1");
+    crate::p2p::close();
+    let _ = rune::render::shutdown_gpu();
+    std::process::exit(1);
 }
 
 fn exit_code(status: std::process::ExitStatus) -> i32 {
