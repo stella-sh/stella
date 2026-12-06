@@ -30,7 +30,7 @@ export function AppShot({ app, className, eager = false }: { app: CatalogAppEntr
     );
   }
   return (
-    <div className={[c.shot, className].filter(Boolean).join(" ")}>
+    <div className={[c.shot, className].filter(Boolean).join(" ")} style={{ aspectRatio: `${app.shot.width} / ${app.shot.height}` }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- screenshots are served as they are */}
       <img
         src={app.shot.src}

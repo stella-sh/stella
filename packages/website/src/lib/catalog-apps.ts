@@ -46,18 +46,20 @@ const FREE_FAQ = (what: string): Faq => ({
   a: `Yes. Download Stella and ${what} opens on its own, ready to use. No account, no sign-in and no AI plan needed.`,
 });
 
+const shot = (id: string, alt: string) => ({ src: `/apps/${id}.webp`, width: 910, height: 648, alt });
+
 const PAGES: CatalogAppPage[] = [
   {
     id: "youtube-playlist-downloader",
-    line: "Paste a YouTube playlist link. Every video lands in a folder on your computer.",
+    line: "Paste a YouTube playlist, channel or video link. The videos land in a folder on your computer.",
     metaTitle: "Free YouTube Playlist Downloader for your computer",
     metaDescription:
-      "Download a whole YouTube playlist as MP4 or MP3 to a folder on your computer. Free, no account, and it picks up where it left off.",
+      "Download a whole YouTube playlist, a channel’s videos or one video as MP4 up to 4K or MP3 to a folder on your computer. Free, no account, and it skips what you already have.",
     platforms: ["windows", "mac", "linux"],
     facts: [
-      { title: "Whole playlists.", body: "One link saves every video in the playlist. A single video works too." },
-      { title: "MP4 or MP3.", body: "Video from 360p up to 4K, or just the audio as MP3, at the quality you pick." },
-      { title: "Picks up where it left off.", body: "Run the same playlist again and only the new videos download." },
+      { title: "Whole playlists.", body: "One link lists every video, numbered in playlist order. Untick the ones you don’t want. A channel link gives its Videos tab, and a single video works too." },
+      { title: "MP4 or MP3.", body: "Video up to 4K, or MP3 audio with the title and cover art. Videos download one at a time." },
+      { title: "Picks up where it left off.", body: "Videos already in the folder are skipped, so running a playlist again only gets what’s new." },
     ],
     compare: {
       line: "4K Video Downloader Plus sells its main features for $15 a year or $25 once, for personal use. This one is free.",
@@ -65,21 +67,31 @@ const PAGES: CatalogAppPage[] = [
     },
     faq: [
       FREE_FAQ("YouTube Playlist Downloader"),
+      { q: "Which videos can I download?", a: "Videos you have the right to download: your own, or ones shared under a Creative Commons or public-domain license." },
       { q: "Where do the files go?", a: "Into the folder you choose on your computer. Nothing is uploaded anywhere." },
+      {
+        q: "What does it need the first time?",
+        a: "An internet connection, to get the downloader it uses (about 40 MB). If your computer has no video converter, it also gets one (about 92 MB on Windows, 65 MB on Linux). Both stay on your computer.",
+      },
+      {
+        q: "What can’t it download?",
+        a: "Age-restricted, members-only, private and YouTube Premium videos, and live streams. It doesn’t save subtitles; ask Stella in the chat beside it to add that.",
+      },
       STELLA_FAQ,
     ],
+    shot: shot("youtube-playlist-downloader", "YouTube Playlist Downloader with a 32-video playlist listed, every video ticked, MP3 at the best quality chosen, and a Download 32 as MP3 button."),
   },
   {
     id: "silence-cutter",
-    line: "Cut the silent pauses out of a recording and save a tighter video.",
+    line: "Cut the silent pauses out of a recording and save a tighter copy.",
     metaTitle: "Free Silence Cutter: remove pauses from a video",
     metaDescription:
-      "Remove the silent pauses from a talking-head video or screen recording, on your computer. Free, no account, and your original file is left as it is.",
+      "Remove the silent pauses from a talking-head video, screen recording or audio file, on your computer. Free, no account, and your original file is left as it is.",
     platforms: ["windows", "mac", "linux"],
     facts: [
-      { title: "Finds the pauses.", body: "It reads the sound and cuts every pause longer than the length you set." },
-      { title: "Keeps a breath.", body: "A little room stays around speech, so nothing sounds clipped." },
-      { title: "Saved next to the original.", body: "A new video or audio file, or a cut list for Premiere, Resolve and other editors. Your original is never changed." },
+      { title: "Finds the pauses.", body: "It sets the silence level from your recording. Three sliders change how quiet counts as silence, how long a pause must be and how much room stays around speech." },
+      { title: "Sound and picture in sync.", body: "A new “(cut)” copy is saved next to the original, re-encoded so every cut lines up. Your original is never changed." },
+      { title: "A cut list for your editor.", body: "Save the cuts as an EDL for Premiere, Resolve and other editors instead." },
     ],
     compare: {
       line: "TimeBolt Pro is $17 a month, $97 a year or $347 once, and its free version watermarks exports. This one is free, with no watermark.",
@@ -88,42 +100,56 @@ const PAGES: CatalogAppPage[] = [
     faq: [
       FREE_FAQ("Silence Cutter"),
       { q: "Does my video get uploaded?", a: "No. It’s cut on your computer, so long recordings don’t wait on an upload." },
+      {
+        q: "What does it save?",
+        a: "The same kind of file as the original. Video is re-encoded as H.264 with AAC sound, or VP9 for WebM. It uses ffmpeg, the free video engine; if your computer doesn’t have it, Silence Cutter downloads it once on first use.",
+      },
+      {
+        q: "What can’t it do?",
+        a: "It cuts one file at a time, cuts silences but not filler words like “um”, and doesn’t play a preview inside the App. Ask Stella in the chat beside it to change the App, for example to cut a whole folder.",
+      },
       STELLA_FAQ,
     ],
+    shot: shot("silence-cutter", "Silence Cutter showing it removes 22 seconds of a 1 minute 19 second interview, with the kept and cut parts on a timeline, three sliders and an Export video button."),
   },
   {
     id: "sims-4-mod-checker",
-    line: "Find duplicate CC and broken mods in your Sims 4 Mods folder.",
+    line: "Find duplicate CC, broken mods and misplaced files in your Sims 4 Mods folder.",
     metaTitle: "Free Sims 4 Mod Checker: duplicate CC and broken mods",
     metaDescription:
-      "Scan your Sims 4 Mods folder for duplicate custom content and broken mods in one go. Free, no account, and it runs on your own computer.",
+      "Scan your Sims 4 Mods folder for duplicate CC, broken packages, zipped mods and mods too deep to load, then fix them with Undo. Free, no account, on your own computer.",
     platforms: ["windows", "mac"],
     facts: [
-      { title: "One scan.", body: "It reads your whole Mods folder at once, however many files you have." },
-      { title: "Duplicates and broken files.", body: "The same CC saved twice and mod files that can’t load are listed together." },
-      { title: "You decide.", body: "Nothing is removed until you choose what goes." },
+      { title: "One scan.", body: "Duplicate CC, broken or empty packages, mods still in a .zip, scripts and packages in folders too deep to load, same-name files, files that aren’t mods, and the thumbnail cache." },
+      { title: "Nothing deleted.", body: "Problem files move to “Mods (removed by checker)” beside your Mods folder, and Undo puts them back. Mods that are too deep move up with one button." },
+      { title: "A guided 50/50 test.", body: "For a problem the scan can’t see, it moves half your mods out each round until the one behind it is left. It carries on after a restart." },
     ],
     compare: {
-      line: "The usual fix is the 50/50 method: move half your mods out, start the game, and repeat until the problem goes. This finds them in one scan.",
+      line: "The usual fix is the 50/50 method by hand: move half your mods out, start the game, and repeat until the problem goes. This finds the common problems in one scan and keeps track of the 50/50 test for you.",
       sources: "",
     },
     faq: [
       FREE_FAQ("Sims 4 Mod Checker"),
-      { q: "Do I need to close the game?", a: "Yes, close The Sims 4 before you move or remove mods, then start it again." },
+      { q: "Do I need to close the game?", a: "Yes. Close The Sims 4 before it moves mods and before each 50/50 round, then start it again." },
+      {
+        q: "What doesn’t it check?",
+        a: "It doesn’t open .zip, .rar or .7z downloads, check whether mods are outdated after a patch, or find mods that conflict with each other. Files over 16 MB aren’t checked.",
+      },
       STELLA_FAQ,
     ],
+    shot: shot("sims-4-mod-checker", "Sims 4 Mod Checker listing 7 things to fix: 3 broken files, 2 downloads that aren’t unzipped and 1 script mod that is too deep, each with a button to move them."),
   },
   {
     id: "duplicate-file-finder",
     line: "Find exact duplicate files and free up space, without losing a thing.",
     metaTitle: "Free Duplicate File Finder for Windows, Mac and Linux",
     metaDescription:
-      "Find files that are exact copies, choose which to keep, and move the rest to the Recycle Bin or Trash. Free, no account, on your own computer.",
+      "Find files that are exact copies across your folders, choose which to keep, and move the rest to the Recycle Bin or Trash. Free, no account, on your own computer.",
     platforms: ["windows", "mac", "linux"],
     facts: [
-      { title: "Byte for byte.", body: "Files only count as duplicates when every byte matches, whatever their names." },
-      { title: "You pick what stays.", body: "Keep the oldest, the newest or the shortest path, or keep the copies in a folder you choose." },
-      { title: "Nothing gone for good.", body: "Copies go to the Recycle Bin or Trash, so you can put them back." },
+      { title: "Byte for byte.", body: "Files only count as duplicates when every byte matches, whatever their names or sizes. Search several folders or drives at once." },
+      { title: "You pick what stays.", body: "Keep the oldest, the newest or the shortest path, or keep the copies in a folder you choose. Photos show a preview." },
+      { title: "Never every copy.", body: "Extra copies go to the Recycle Bin or Trash, so you can put them back, and one copy of every file stays where it is." },
     ],
     compare: {
       line: "Duplicate Cleaner Pro 5 is $59.40 for one Windows user (with sales tax, as shown to us). This one is free.",
@@ -131,21 +157,23 @@ const PAGES: CatalogAppPage[] = [
     },
     faq: [
       FREE_FAQ("Duplicate File Finder"),
-      { q: "Does it find similar photos?", a: "It finds exact copies. Ask Stella in the chat beside it and it can change the App to look for similar photos too." },
+      { q: "Does it find similar photos?", a: "It finds exact copies only. Ask Stella in the chat beside it and it can change the App to look for similar photos too." },
+      { q: "What does it skip?", a: "Empty files and system files." },
       STELLA_FAQ,
     ],
+    shot: shot("duplicate-file-finder", "Duplicate File Finder showing 39.6 MB in extra copies: a video and two photos, each with its copies listed, the oldest kept and the rest marked to remove."),
   },
   {
     id: "disk-space-analyzer",
     line: "See what’s filling your disk, folder by folder.",
     metaTitle: "Free Disk Space Analyzer: see what’s using your disk",
     metaDescription:
-      "See which folders and files take up your disk, sorted by size and kind, and clear space safely. Free, no account, on Windows, Mac and Linux.",
+      "See which folders and files take up space, on a map drawn to scale and by file type, and clear space safely. Free, no account, on Windows, Mac and Linux.",
     platforms: ["windows", "mac", "linux"],
     facts: [
-      { title: "Fast on big drives.", body: "Made for folders with hundreds of thousands of files. Sizes fill in as it scans." },
-      { title: "By kind.", body: "Videos, games, installers, pictures and the rest, each in its own colour." },
-      { title: "Nothing gone for good.", body: "What you remove goes to the Recycle Bin or Trash, so it can be put back." },
+      { title: "Fast on big folders.", body: "500,000 files in about 12 seconds on our test PC. Sizes fill in as it scans, and you can stop and carry on." },
+      { title: "A map to scale.", body: "Every folder is drawn by its size; press one to open it. Or list the largest files, or see what each type of file takes up." },
+      { title: "Nothing gone for good.", body: "What you remove goes to the Recycle Bin or Trash after you confirm, so it can be put back." },
     ],
     compare: {
       line: "DaisyDisk is $9.99 on Mac and TreeSize Personal is $25.20 a year on Windows. This one is free on both, and on Linux.",
@@ -154,20 +182,25 @@ const PAGES: CatalogAppPage[] = [
     faq: [
       FREE_FAQ("Disk Space Analyzer"),
       { q: "Does it work offline?", a: "Yes. It reads your disk on your computer and needs no internet connection." },
+      {
+        q: "Can it scan a whole drive?",
+        a: "Pick a folder on it, such as your user folder or a games library; it doesn’t scan a whole drive from the top. Sizes are the files’ own sizes, not the space they take on disk.",
+      },
       STELLA_FAQ,
     ],
+    shot: shot("disk-space-analyzer", "Disk Space Analyzer showing a 41 GB folder as a map drawn to scale, with Games, Videos and Downloads as the largest blocks and a list of folders by size beside it."),
   },
   {
     id: "bulk-file-renamer",
     line: "Rename a whole folder of files at once, by rules you set.",
     metaTitle: "Free Bulk File Renamer for Windows, Mac and Linux",
     metaDescription:
-      "Rename many files at once with rules you set, and see the new names before anything changes. Free, no account, on your own computer.",
+      "Rename up to 10,000 files at once with rules you set, see every new name before anything changes, and undo the whole batch. Free, no account, on your own computer.",
     platforms: ["windows", "mac", "linux"],
     facts: [
-      { title: "Rules, not retyping.", body: "Replace words, add numbers or change case across every file in one go." },
-      { title: "See it first.", body: "The new names show beside the old ones before anything is renamed." },
-      { title: "Your files stay put.", body: "Only the names change. Nothing is moved or uploaded." },
+      { title: "Stack rules.", body: "Replace, add text or numbers, change case, remove characters, add the date a file was modified or created, or change the extension. Use as many as you like." },
+      { title: "See it first.", body: "Every new name shows beside the old one. Names Windows won’t accept and names that clash are flagged before anything is renamed." },
+      { title: "Undo the whole batch.", body: "Even after a restart. Only the names change: nothing is moved or uploaded." },
     ],
     compare: {
       line: "A Better Finder Rename is $29.95 on Mac. This one is free, on Windows and Linux too.",
@@ -175,21 +208,26 @@ const PAGES: CatalogAppPage[] = [
     },
     faq: [
       FREE_FAQ("Bulk File Renamer"),
-      { q: "Can it name photos by the date they were taken?", a: "Ask Stella in the chat beside it and it can change the App to do that." },
+      { q: "How many files can it rename at once?", a: "Up to 10,000 in one batch. Hidden files whose names start with a dot are left alone." },
+      {
+        q: "Can it name photos by the date they were taken?",
+        a: "It uses the date a file was modified or created, not the date stored in the photo. Ask Stella in the chat beside it and it can change the App to do that.",
+      },
       STELLA_FAQ,
     ],
+    shot: shot("bulk-file-renamer", "Bulk File Renamer with three rules stacked (replace text, change case, extension) and a preview showing 5 of 9 files with their old and new names."),
   },
   {
     id: "subtitle-sync-fixer",
-    line: "Fix subtitles that drift out of sync and save a corrected .srt.",
-    metaTitle: "Free Subtitle Sync Fixer: fix SRT subtitles out of sync",
+    line: "Fix subtitles that are out of sync and save a corrected copy.",
+    metaTitle: "Free Subtitle Sync Fixer: fix SRT, VTT and ASS subtitles out of sync",
     metaDescription:
-      "Line up SRT subtitles that start late or drift further out of sync as the video plays, and save a corrected file. Free, no account, on your computer.",
+      "Line up subtitles that start late, drift further out of sync, or were made for another frame rate, and save a fixed copy. SRT, VTT, ASS and SSA. Free, no account, on your computer.",
     platforms: ["windows", "mac", "linux"],
     facts: [
-      { title: "Two times are enough.", body: "Set the right time for an early line and a late one, and every line between follows." },
-      { title: "Late or drifting.", body: "It fixes subtitles that are off by the same amount and ones that slip further as the video goes on." },
-      { title: "A new file.", body: "The corrected subtitles are saved as a new .srt beside the old one." },
+      { title: "Three ways to fix.", body: "Shift every line, match two lines to move and stretch the rest, or fix a frame-rate mismatch between 23.976, 24, 25, 29.97 and 30 fps." },
+      { title: "SRT, VTT, ASS and SSA.", body: "In any text encoding. You see every new time beside the old one before saving." },
+      { title: "A new file.", body: "Saved beside the original with “.fixed” in its name, like Movie.fixed.srt. Only the timestamps change." },
     ],
     compare: {
       line: "Kapwing Pro, which includes SRT downloads, is $24 a month, or $16 a month billed yearly. This one is free.",
@@ -197,9 +235,14 @@ const PAGES: CatalogAppPage[] = [
     },
     faq: [
       FREE_FAQ("Subtitle Sync Fixer"),
-      { q: "Does it work with .vtt files?", a: "It reads and saves .srt. Ask Stella in the chat beside it and it can change the App to save .vtt too." },
+      {
+        q: "Does it work with .sub files?",
+        a: "No. It reads text subtitles (.srt, .vtt, .ass and .ssa), not .sub files or subtitles stored as pictures.",
+      },
+      { q: "Does it look at the video?", a: "No. You tell it how far off the subtitles are, or when two lines should start, and it works out the rest." },
       STELLA_FAQ,
     ],
+    shot: shot("subtitle-sync-fixer", "Subtitle Sync Fixer shifting every line of Movie.srt 1.5 seconds earlier, with the new times beside the old ones and a Save fixed copy button."),
   },
 ];
 
