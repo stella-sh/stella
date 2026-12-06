@@ -164,20 +164,93 @@ export function createInterface(options: { input: Readable; crlfDelay?: number }
 
 const workerRoutes = sinkRouter();
 let workerSink = false;
+const TAG = "\u0000";
+const cloneError = (what: string) => Object.assign(new Error(`${what} could not be cloned.`), { name: "DataCloneError" });
+const VIEWS: Record<string, new (b: ArrayBuffer) => ArrayBufferView> = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array, DataView };
+/** Structured-clone framing for worker messages: a JSON tree with tagged nodes plus the binary parts, in order. */
+function encodeMessage(value: unknown, transfer: readonly unknown[]): [string, ArrayBuffer[]] {
+  const buffers: ArrayBuffer[] = [];
+  const open = new Set<object>();
+  const bytesOf = (b: ArrayBuffer) => { buffers.push(transfer.includes(b) ? b : b.slice(0)); return buffers.length - 1; };
+  const walk = (v: unknown): unknown => {
+    if (v === null || typeof v === "boolean" || typeof v === "string") return v;
+    if (typeof v === "number") return Number.isFinite(v) && !Object.is(v, -0) ? v : { [TAG]: "n", v: Object.is(v, -0) ? "-0" : String(v) };
+    if (v === undefined) return { [TAG]: "u" };
+    if (typeof v === "bigint") return { [TAG]: "bi", v: v.toString() };
+    if (typeof v !== "object") throw cloneError(String(v));
+    if (v instanceof ArrayBuffer) return { [TAG]: "ab", i: bytesOf(v) };
+    if (ArrayBuffer.isView(v)) {
+      const name = v instanceof DataView ? "DataView" : (Object.getPrototypeOf(Object.getPrototypeOf(v)) === Uint8Array.prototype ? "Uint8Array" : v.constructor.name);
+      if (!VIEWS[name]) throw cloneError(name);
+      const whole = v.byteOffset === 0 && v.byteLength === v.buffer.byteLength && transfer.includes(v.buffer);
+      buffers.push(whole ? (v.buffer as ArrayBuffer) : (v.buffer as ArrayBuffer).slice(v.byteOffset, v.byteOffset + v.byteLength));
+      return { [TAG]: "tv", t: name, i: buffers.length - 1 };
+    }
+    if (v instanceof Date) return { [TAG]: "d", v: v.getTime() };
+    if (v instanceof RegExp) return { [TAG]: "re", s: v.source, f: v.flags };
+    if (open.has(v)) throw cloneError("A cyclic object");
+    open.add(v);
+    try {
+      if (Array.isArray(v)) return v.map(walk);
+      if (v instanceof Map) return { [TAG]: "m", v: [...v].map(([k, x]) => [walk(k), walk(x)]) };
+      if (v instanceof Set) return { [TAG]: "s", v: [...v].map(walk) };
+      if (v instanceof Error) return { [TAG]: "e", n: v.name, m: v.message, s: v.stack ?? "" };
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(v)) {
+        const x = (v as Record<string, unknown>)[k];
+        if (typeof x === "function" || typeof x === "symbol") throw cloneError(typeof x === "function" ? "A function" : "A symbol");
+        out[k] = walk(x);
+      }
+      return TAG in out ? { [TAG]: "o", v: out } : out;
+    } finally { open.delete(v); }
+  };
+  return [JSON.stringify(walk(value)), buffers];
+}
+function decodeMessage(json: string, buffers: ArrayBuffer[] = []): unknown {
+  const walk = (v: unknown): unknown => {
+    if (v === null || typeof v !== "object") return v;
+    if (Array.isArray(v)) return v.map(walk);
+    const o = v as Record<string, any>;
+    switch (o[TAG]) {
+      case undefined: { const out: Record<string, unknown> = {}; for (const k of Object.keys(o)) out[k] = walk(o[k]); return out; }
+      case "o": { const out: Record<string, unknown> = {}; for (const k of Object.keys(o.v)) out[k] = walk(o.v[k]); return out; }
+      case "n": return o.v === "-0" ? -0 : Number(o.v);
+      case "u": return undefined;
+      case "bi": return BigInt(o.v);
+      case "ab": return buffers[o.i];
+      case "tv": return new VIEWS[o.t]!(buffers[o.i]!);
+      case "d": return new Date(o.v);
+      case "re": return new RegExp(o.s, o.f);
+      case "m": return new Map(o.v.map(([k, x]: [unknown, unknown]) => [walk(k), walk(x)]));
+      case "s": return new Set(o.v.map(walk));
+      case "e": { const ctor = (globalThis as Record<string, any>)[o.n]; const e = typeof ctor === "function" && ctor.prototype instanceof Error ? new ctor(o.m) : new Error(o.m); if (!(e.name === o.n)) e.name = o.n; e.stack = o.s; return e; }
+      default: return o;
+    }
+  };
+  return walk(JSON.parse(json));
+}
 export class Worker extends EventEmitter {
   private readonly handle: number;
   constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string>; eval?: boolean } = {}) {
     super();
     if (!workerSink) { N.worker.setSink(workerRoutes.sink); workerSink = true; }
     this.handle = N.worker.spawn(String(entry instanceof URL ? fileURLToPath(entry) : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval);
-    workerRoutes.on(this.handle, (kind, a) => {
-      if (kind === "message") { const data = JSON.parse(a as string); this.emit("message", data); (this as unknown as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data }); }
+    workerRoutes.on(this.handle, (kind, a, b) => {
+      if (kind === "message") { const data = decodeMessage(a as string, b as ArrayBuffer[] | undefined); this.emit("message", data); (this as unknown as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data }); }
       else if (kind === "error") this.emit("error", new Error(String(a)));
-      else if (kind === "exit") { workerRoutes.off(this.handle); this.emit("exit", a); }
+      else if (kind === "exit") { workerRoutes.off(this.handle); this.exitCode = a as number; for (const r of this.exitWaiters.splice(0)) r(a as number); this.emit("exit", a); }
     });
   }
-  postMessage(message: unknown, transfer: ArrayBuffer[] = []) { N.worker.post(this.handle, JSON.stringify(message), transfer); }
-  terminate() { N.worker.terminate(this.handle); return Promise.resolve(0); }
+  private exitCode: number | undefined;
+  private readonly exitWaiters: ((code: number) => void)[] = [];
+  postMessage(message: unknown, transfer: unknown[] = []) { const [json, buffers] = encodeMessage(message, transfer); N.worker.post(this.handle, json, buffers); }
+  /** Resolves with the exit code once the worker VM has stopped and its resources are released. */
+  terminate(): Promise<number> {
+    if (this.exitCode !== undefined) return Promise.resolve(this.exitCode);
+    const exited = new Promise<number>((resolve) => this.exitWaiters.push(resolve));
+    N.worker.terminate(this.handle);
+    return exited;
+  }
   addEventListener(name: string, fn: (e: unknown) => void) { this.on(name, name === "message" ? (data: unknown) => fn({ data }) : fn); }
   removeEventListener(name: string, fn: (e: unknown) => void) { this.off(name, fn); }
   ref() { return this; }
@@ -185,9 +258,9 @@ export class Worker extends EventEmitter {
 }
 class ParentPort extends EventEmitter {
   private listening = false;
-  postMessage(message: unknown, transfer: ArrayBuffer[] = []) { N.worker.parentPost!(JSON.stringify(message), transfer); }
+  postMessage(message: unknown, transfer: unknown[] = []) { const [json, buffers] = encodeMessage(message, transfer); N.worker.parentPost!(json, buffers); }
   protected override _add(name: string | symbol, fn: (...args: any[]) => void, once: boolean, prepend: boolean) {
-    if (name === "message" && !this.listening) { this.listening = true; N.worker.setParentSink!((json: string) => this.emit("message", JSON.parse(json))); }
+    if (name === "message" && !this.listening) { this.listening = true; N.worker.setParentSink!((json: string, buffers?: ArrayBuffer[]) => this.emit("message", decodeMessage(json, buffers))); }
     return super._add(name, fn, once, prepend);
   }
   addEventListener(name: string, fn: (e: unknown) => void) { this.on(name, name === "message" ? (data: unknown) => fn({ data }) : fn); }

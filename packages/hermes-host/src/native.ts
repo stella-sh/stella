@@ -449,7 +449,8 @@ export interface WorkerNative {
    * Events (h, "message", json, ArrayBuffer[]), (h, "error", message), (h, "exit", code).
    */
   spawn(entry: string, workerData: string, env: string[] | null, isSource?: boolean): Handle;
-  post(handle: Handle, json: string, transfer: ArrayBuffer[]): void;
+  /** `json` is the shim's structured-clone tree; `buffers` are its binary parts in order, delivered as the "message" event's second argument. */
+  post(handle: Handle, json: string, buffers: ArrayBuffer[]): void;
   terminate(handle: Handle): void;
   setSink(sink: EventSink): void;
   /** The script every worker runs before its entry (the shims and module linker the main host booted with); null clears it. */
@@ -459,8 +460,8 @@ export interface WorkerNative {
   workerData?: string | null;
   env?: string[];
   /** Inside a worker: a message to the parent, and the parent's messages (JSON text). */
-  parentPost?(json: string, transfer: ArrayBuffer[]): void;
-  setParentSink?(fn: (json: string) => void): void;
+  parentPost?(json: string, buffers: ArrayBuffer[]): void;
+  setParentSink?(fn: (json: string, buffers: ArrayBuffer[]) => void): void;
 }
 
 /** OS services the host reached through bun:ffi; each is one native function instead of a dlopen. */
