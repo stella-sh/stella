@@ -1,5 +1,19 @@
 use serde_json::Value;
 
+#[cfg(any(target_os = "macos", windows))]
+mod lifecycle;
+
+#[cfg(any(target_os = "macos", windows))]
+fn send(replies: lifecycle::Replies, any_thread: bool) {
+    for (rid, result) in replies {
+        if any_thread {
+            crate::engine::reply_any_thread(rid, result);
+        } else {
+            crate::engine::reply(rid, result);
+        }
+    }
+}
+
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     let _ = v;
     #[cfg(target_os = "macos")]
@@ -21,15 +35,15 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
 #[cfg(windows)]
 mod win {
     use serde_json::{Value, json};
+    use super::lifecycle::{Lifecycle, Start};
     use std::cell::RefCell;
-    use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetMessageW, GetSystemMetrics, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PostThreadMessageW,
-        SM_CXDOUBLECLK, SM_CYDOUBLECLK, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
+        CallNextHookEx, GetMessageW, GetSystemMetrics, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW,
+        PostThreadMessageW, SM_CXDOUBLECLK, SM_CYDOUBLECLK, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
         WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT,
         WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
     };
@@ -37,7 +51,7 @@ mod win {
     const WHEEL_DELTA: f64 = 120.0;
     const LLKHF_EXTENDED: u32 = 0x01;
 
-    static THREAD: AtomicU32 = AtomicU32::new(0);
+    static HOOK: Lifecycle<u32> = Lifecycle::new();
 
     #[derive(Default)]
     struct State {
@@ -55,42 +69,65 @@ mod win {
     }
 
     pub fn start(rid: Option<u64>) {
-        if THREAD.load(Ordering::SeqCst) != 0 {
-            return crate::engine::reply(rid, Ok(json!({ "started": true })));
+        let generation = match HOOK.start(rid) {
+            Start::Spawn(generation) => generation,
+            Start::Pending => return,
+            Start::Replies(replies) => return super::send(replies, false),
+        };
+        if let Err(e) = std::thread::Builder::new().name("inputhook".into()).spawn(move || work(generation)) {
+            super::send(HOOK.fail(generation, &format!("inputhook thread: {e}")), false);
         }
-        std::thread::Builder::new()
-            .name("inputhook".into())
-            .spawn(move || unsafe {
-                let module = GetModuleHandleW(None).ok().map(|m| HINSTANCE(m.0));
-                let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), module, 0);
-                let keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), module, 0);
-                let (mouse, keyboard) = match (mouse, keyboard) {
-                    (Ok(m), Ok(k)) => (m, k),
-                    (m, k) => {
-                        let error = m.as_ref().err().or(k.as_ref().err()).map(|e| e.message()).unwrap_or_default();
-                        for hook in [m.ok(), k.ok()].into_iter().flatten() {
-                            let _ = UnhookWindowsHookEx(hook);
-                        }
-                        return crate::engine::reply_any_thread(rid, Err(format!("the system refused a low-level input hook: {error}")));
-                    }
-                };
-                THREAD.store(GetCurrentThreadId(), Ordering::SeqCst);
-                crate::engine::reply_any_thread(rid, Ok(json!({ "started": true })));
-                let mut msg = MSG::default();
-                while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
-                let _ = UnhookWindowsHookEx(mouse);
-                let _ = UnhookWindowsHookEx(keyboard);
-            })
-            .map(|_| ())
-            .unwrap_or_else(|e| crate::engine::reply(rid, Err(format!("inputhook thread: {e}"))));
+    }
+
+    fn work(mut generation: u64) {
+        loop {
+            if HOOK.wanted(generation) {
+                match unsafe { listen(generation) } {
+                    Ok(()) => {}
+                    Err(error) => return super::send(HOOK.fail(generation, &error), true),
+                }
+            }
+            let (next, replies) = HOOK.finish(generation);
+            super::send(replies, true);
+            match next {
+                Some(next) => generation = next,
+                None => return,
+            }
+        }
+    }
+
+    unsafe fn listen(generation: u64) -> Result<(), String> {
+        STATE.with_borrow_mut(|state| *state = State::default());
+        let module = unsafe { GetModuleHandleW(None) }.ok().map(|m| HINSTANCE(m.0));
+        let mouse = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), module, 0) };
+        let keyboard = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), module, 0) };
+        let (mouse, keyboard) = match (mouse, keyboard) {
+            (Ok(m), Ok(k)) => (m, k),
+            (m, k) => {
+                let error = m.as_ref().err().or(k.as_ref().err()).map(|e| e.message()).unwrap_or_default();
+                for hook in [m.ok(), k.ok()].into_iter().flatten() {
+                    let _ = unsafe { UnhookWindowsHookEx(hook) };
+                }
+                return Err(format!("the system refused a low-level input hook: {error}"));
+            }
+        };
+        let mut msg = MSG::default();
+        // PostThreadMessageW fails until this thread has a message queue.
+        let _ = unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE) };
+        if let Some(replies) = HOOK.publish(generation, unsafe { GetCurrentThreadId() }) {
+            super::send(replies, true);
+            while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {}
+        }
+        let _ = unsafe { UnhookWindowsHookEx(mouse) };
+        let _ = unsafe { UnhookWindowsHookEx(keyboard) };
+        Ok(())
     }
 
     pub fn stop(rid: Option<u64>) {
-        let thread = THREAD.swap(0, Ordering::SeqCst);
-        if thread != 0 {
+        let replies = HOOK.stop(rid, |&thread| {
             let _ = unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)) };
-        }
-        crate::engine::reply(rid, Ok(json!({ "stopped": true })));
+        });
+        super::send(replies, false);
     }
 
     unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -251,10 +288,10 @@ mod win {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use super::lifecycle::{Lifecycle, Start};
     use serde_json::json;
     use std::ffi::c_void;
     use std::ptr::null_mut;
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicPtr, Ordering};
 
     type CFRef = *mut c_void;
@@ -279,12 +316,15 @@ mod mac {
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
         static kCFRunLoopCommonModes: CFRef;
+        static kCFRunLoopDefaultMode: CFRef;
         fn CFMachPortCreateRunLoopSource(allocator: CFRef, port: CFRef, order: isize) -> CFRef;
         fn CFMachPortInvalidate(port: CFRef);
         fn CFRunLoopGetCurrent() -> CFRef;
         fn CFRunLoopAddSource(rl: CFRef, source: CFRef, mode: CFRef);
-        fn CFRunLoopRun();
+        fn CFRunLoopRunInMode(mode: CFRef, seconds: f64, return_after_source_handled: u8) -> i32;
         fn CFRunLoopStop(rl: CFRef);
+        fn CFRunLoopPerformBlock(rl: CFRef, mode: CFRef, block: &block2::Block<dyn Fn()>);
+        fn CFRunLoopWakeUp(rl: CFRef);
         fn CFRelease(cf: CFRef);
     }
 
@@ -325,7 +365,7 @@ mod mac {
         port: usize,
     }
 
-    static TAP: Mutex<Option<Tap>> = Mutex::new(None);
+    static HOOK: Lifecycle<Tap> = Lifecycle::new();
     static PORT: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
     fn mask(kinds: &[u32]) -> u64 {
@@ -333,48 +373,72 @@ mod mac {
     }
 
     pub fn start(rid: Option<u64>) {
-        if TAP.lock().unwrap().is_some() {
-            return crate::engine::reply(rid, Ok(json!({ "started": true })));
+        let generation = match HOOK.start(rid) {
+            Start::Spawn(generation) => generation,
+            Start::Pending => return,
+            Start::Replies(replies) => return super::send(replies, false),
+        };
+        if let Err(e) = std::thread::Builder::new().name("inputhook".into()).spawn(move || work(generation)) {
+            super::send(HOOK.fail(generation, &format!("inputhook thread: {e}")), false);
         }
-        std::thread::Builder::new()
-            .name("inputhook".into())
-            .spawn(move || unsafe {
-                let events = mask(&[
-                    LEFT_DOWN, LEFT_UP, RIGHT_DOWN, RIGHT_UP, MOVED, LEFT_DRAGGED, RIGHT_DRAGGED, KEY_DOWN, KEY_UP,
-                    FLAGS_CHANGED, SCROLL, OTHER_DOWN, OTHER_UP, OTHER_DRAGGED,
-                ]);
-                let port = CGEventTapCreate(SESSION_TAP, HEAD_INSERT, LISTEN_ONLY, events, callback, null_mut());
-                if port.is_null() {
-                    return crate::engine::reply_any_thread(
-                        rid,
-                        Err("the system refused to listen to input (Input Monitoring is not allowed)".into()),
-                    );
+    }
+
+    fn work(mut generation: u64) {
+        loop {
+            if HOOK.wanted(generation) {
+                match unsafe { listen(generation) } {
+                    Ok(()) => {}
+                    Err(error) => return super::send(HOOK.fail(generation, &error), true),
                 }
-                let source = CFMachPortCreateRunLoopSource(null_mut(), port, 0);
-                let run_loop = CFRunLoopGetCurrent();
-                CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
-                CGEventTapEnable(port, true);
-                PORT.store(port, Ordering::SeqCst);
-                *TAP.lock().unwrap() = Some(Tap { run_loop: run_loop as usize, port: port as usize });
-                crate::engine::reply_any_thread(rid, Ok(json!({ "started": true })));
-                CFRunLoopRun();
-                PORT.store(null_mut(), Ordering::SeqCst);
-                CFMachPortInvalidate(port);
-                CFRelease(source);
-                CFRelease(port);
-            })
-            .map(|_| ())
-            .unwrap_or_else(|e| crate::engine::reply(rid, Err(format!("inputhook thread: {e}"))));
+            }
+            let (next, replies) = HOOK.finish(generation);
+            super::send(replies, true);
+            match next {
+                Some(next) => generation = next,
+                None => return,
+            }
+        }
+    }
+
+    unsafe fn listen(generation: u64) -> Result<(), String> {
+        let events = mask(&[
+            LEFT_DOWN, LEFT_UP, RIGHT_DOWN, RIGHT_UP, MOVED, LEFT_DRAGGED, RIGHT_DRAGGED, KEY_DOWN, KEY_UP, FLAGS_CHANGED, SCROLL,
+            OTHER_DOWN, OTHER_UP, OTHER_DRAGGED,
+        ]);
+        let port = unsafe { CGEventTapCreate(SESSION_TAP, HEAD_INSERT, LISTEN_ONLY, events, callback, null_mut()) };
+        if port.is_null() {
+            return Err("the system refused to listen to input (Input Monitoring is not allowed)".into());
+        }
+        let source = unsafe { CFMachPortCreateRunLoopSource(null_mut(), port, 0) };
+        let run_loop = unsafe { CFRunLoopGetCurrent() };
+        unsafe { CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes) };
+        PORT.store(port, Ordering::SeqCst);
+        if let Some(replies) = HOOK.publish(generation, Tap { run_loop: run_loop as usize, port: port as usize }) {
+            unsafe { CGEventTapEnable(port, true) };
+            super::send(replies, true);
+            while HOOK.wanted(generation) {
+                unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0e10, 0) };
+            }
+        }
+        PORT.store(null_mut(), Ordering::SeqCst);
+        unsafe {
+            CGEventTapEnable(port, false);
+            CFMachPortInvalidate(port);
+            CFRelease(source);
+            CFRelease(port);
+        }
+        Ok(())
     }
 
     pub fn stop(rid: Option<u64>) {
-        if let Some(tap) = TAP.lock().unwrap().take() {
-            unsafe {
-                CGEventTapEnable(tap.port as CFRef, false);
-                CFRunLoopStop(tap.run_loop as CFRef);
-            }
-        }
-        crate::engine::reply(rid, Ok(json!({ "stopped": true })));
+        let replies = HOOK.stop(rid, |tap| unsafe {
+            CGEventTapEnable(tap.port as CFRef, false);
+            // A CFRunLoopStop sent before the worker's loop runs is lost; a queued block runs once it does.
+            let quit = block2::RcBlock::new(|| CFRunLoopStop(CFRunLoopGetCurrent()));
+            CFRunLoopPerformBlock(tap.run_loop as CFRef, kCFRunLoopDefaultMode, &quit);
+            CFRunLoopWakeUp(tap.run_loop as CFRef);
+        });
+        super::send(replies, false);
     }
 
     extern "C" fn callback(_proxy: CFRef, kind: u32, event: CFRef, _user: *mut c_void) -> CFRef {
