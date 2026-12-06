@@ -36,6 +36,7 @@ pub struct Rusage {
 }
 
 /// "en_US.UTF-8" → "en-US"; "C" and "POSIX" → "en-US".
+#[cfg(unix)]
 pub fn bcp47(posix: &str) -> String {
     let base = posix.split(['.', '@']).next().unwrap_or("");
     if base.is_empty() || base == "C" || base == "POSIX" {
