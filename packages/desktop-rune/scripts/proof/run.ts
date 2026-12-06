@@ -177,7 +177,8 @@ async function memory() {
       }
       return opened;
     };
-    const closeViewer = async () => { for (let i = 0; i < 6; i++) { const x = await c.find((e) => e.key === "file-viewer-docked-close"); if (!x) break; await c.tap(x); await sleep(500); } };    marks.preview6 = await previews(1, 6);
+    const closeViewer = async () => { for (let i = 0; i < 6; i++) { const x = await c.find((e) => e.key === "file-viewer-docked-close"); if (!x) break; await c.tap(x); await sleep(500); } };
+    marks.preview6 = await previews(1, 6);
     await sleep(1500);
     active.push(await sample(c, "active_preview6"));
     await closeViewer();
@@ -224,14 +225,15 @@ const recFrames = (rec: any, hz: number) => {
   return { idle_gaps: all.length - gaps.length, frames: rec?.frames ?? list.length, fps: r1(rec?.fps), interval_p50: r2(pct(gaps, 50)), interval_p95: r2(pct(gaps, 95)), interval_max: r2(pct(gaps, 100)), missed_vsyncs: missed, frame_cpu_p50: r2(pct(cpu, 50)), frame_cpu_p95: r2(pct(cpu, 95)), frame_cpu_max: r2(pct(cpu, 100)), process_cpu_ms: r1(rec?.process_cpu_ms) };
 };
 const BENCH = process.platform !== "win32" && !process.env.SWARM_BENCH_LEASE && !!Bun.which("swarm-bench");
+const BENCH_RUN = BENCH && /swarm-bench run\b/.test(Bun.spawnSync(["swarm-bench", "--help"]).stdout.toString()) ? ["run", "--"] : ["--"];
 let benchDepth = 0;
 const bench = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
   if (!BENCH || benchDepth) return fn();
   const t0 = Date.now();
-  // swarm-bench (macOS) reads its own Python from stdin, so the held command gets no usable stdin: it waits for a
-  // release file instead (and gives the slot back if this process dies).
+  // swarm-bench takes `run --` on macOS and `--` on Linux, and on macOS feeds its own Python through stdin, so the held
+  // command waits for a release file (and gives the slot back if this process dies).
   const release = path.join(os.tmpdir(), `proof-bench-${process.pid}-${Date.now()}`);
-  const holder = Bun.spawn(["swarm-bench", "run", "--", "sh", "-c", 'echo held; while [ ! -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 0.1; done; rm -f "$1"', `proof ${NAME} ${label}`, release, String(process.pid)], { stdout: "pipe", stderr: "ignore" });
+  const holder = Bun.spawn(["swarm-bench", ...BENCH_RUN, "sh", "-c", 'echo held; while [ ! -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 0.1; done; rm -f "$1"', `proof ${NAME} ${label}`, release, String(process.pid)], { stdout: "pipe", stderr: "ignore" });
   const reader = holder.stdout.getReader();
   for (let got = ""; !got.includes("held"); ) { const { value, done } = await reader.read(); if (done) throw new Error("swarm-bench ended before granting the slot"); got += new TextDecoder().decode(value); }
   if (Date.now() - t0 > 2000) log(`${label}: waited ${Math.round((Date.now() - t0) / 1000)} s for swarm-bench`);
