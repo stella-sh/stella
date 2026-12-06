@@ -641,72 +641,139 @@ g.FileReader ??= FileReaderPoly;
 
 // ------------------------------------------------------------------ streams (the reader slice fetch bodies need)
 
+type ReadRequest = { resolve: (r: IteratorResult<any>) => void; reject: (e: unknown) => void };
+type StreamSource = { start?: (c: any) => void | Promise<void>; pull?: (c: any) => void | Promise<void>; cancel?: (r?: unknown) => void | Promise<void> };
+type QueuingStrategy = { highWaterMark?: number; size?: (chunk: any) => number };
+
+/** The WHATWG ReadableStream default controller semantics: a sized queue, pull while desiredSize > 0 or a read waits. */
 class ReadableStreamPoly {
-  private queue: unknown[] = [];
-  private closed = false;
-  private error: unknown = null;
-  private waiters: ((r: IteratorResult<unknown>) => void)[] = [];
-  private failers: ((e: unknown) => void)[] = [];
+  private queue: { value: unknown; size: number }[] = [];
+  private queueSize = 0;
+  private state: "readable" | "closed" | "errored" = "readable";
+  private closeRequested = false;
+  private storedError: unknown = undefined;
+  private requests: ReadRequest[] = [];
+  private started = false;
+  private pulling = false;
+  private pullAgain = false;
+  private readonly highWaterMark: number;
+  private readonly sizeOf: (chunk: unknown) => number;
+  private readonly source: StreamSource;
+  private readonly controller: { enqueue(v: unknown): void; close(): void; error(e: unknown): void; readonly desiredSize: number | null };
+  private closedSettle: { resolve: () => void; reject: (e: unknown) => void } | null = null;
+  private readonly closedPromise: Promise<void>;
   locked = false;
-  constructor(source: { start?: (c: any) => void; pull?: (c: any) => void | Promise<void>; cancel?: (r?: unknown) => void } = {}) {
+  constructor(source: StreamSource = {}, strategy: QueuingStrategy = {}) {
+    this.source = source;
+    this.highWaterMark = strategy.highWaterMark ?? 1;
+    this.sizeOf = strategy.size ?? (() => 1);
+    this.closedPromise = new Promise<void>((resolve, reject) => (this.closedSettle = { resolve, reject }));
+    this.closedPromise.catch(() => {});
     const self = this;
-    const controller = {
-      enqueue(v: unknown) { if (self.waiters.length) { self.failers.shift(); self.waiters.shift()!({ value: v, done: false }); } else self.queue.push(v); },
-      close() { self.closed = true; while (self.waiters.length) { self.failers.shift(); self.waiters.shift()!({ value: undefined, done: true }); } },
-      error(e: unknown) { self.error = e; while (self.failers.length) { self.waiters.shift(); self.failers.shift()!(e); } },
-      desiredSize: 1,
+    this.controller = {
+      enqueue(v: unknown) { self.enqueue(v); },
+      close() { self.close(); },
+      error(e: unknown) { self.fail(e); },
+      get desiredSize() { return self.desiredSize; },
     };
-    this._cancel = source.cancel;
-    this._controller = controller;
-    this._pull = source.pull;
-    // A source with `pull` is asked for chunks while readers wait, once its `start` has settled.
-    this._started = Promise.resolve(source.start?.(controller)).then(() => undefined, (e) => controller.error(e));
+    let starting: unknown;
+    try { starting = source.start?.(this.controller); } catch (e) { starting = Promise.reject(e); }
+    Promise.resolve(starting).then(() => { this.started = true; this.pullIfNeeded(); }, (e) => this.fail(e));
   }
-  private _cancel?: (r?: unknown) => void;
-  private _controller: unknown;
-  private _pull?: (c: any) => void | Promise<void>;
-  private _started: Promise<void>;
-  private _pulling = false;
-  /** Calls the source's `pull` while a read waits and nothing is queued, one call at a time. */
-  private _demand() {
-    if (!this._pull || this._pulling) return;
-    this._pulling = true;
-    void this._started
-      .then(() => {
-        if (this.closed || this.error || this.queue.length || !this.waiters.length) return;
-        return this._pull!(this._controller);
-      })
+  private get desiredSize(): number | null {
+    return this.state === "errored" ? null : this.state === "closed" ? 0 : this.highWaterMark - this.queueSize;
+  }
+  private enqueue(value: unknown) {
+    if (this.closeRequested || this.state !== "readable") throw new TypeError("Cannot enqueue a chunk into a closed or errored stream");
+    const waiting = this.requests.shift();
+    if (waiting) waiting.resolve({ value, done: false });
+    else {
+      const size = this.sizeOf(value);
+      this.queue.push({ value, size });
+      this.queueSize += size;
+    }
+    this.pullIfNeeded();
+  }
+  private close() {
+    if (this.closeRequested || this.state !== "readable") return;
+    this.closeRequested = true;
+    if (!this.queue.length) this.finish();
+  }
+  private finish() {
+    this.state = "closed";
+    for (const r of this.requests.splice(0)) r.resolve({ value: undefined, done: true });
+    this.closedSettle?.resolve();
+  }
+  private fail(e: unknown) {
+    if (this.state !== "readable") return;
+    this.state = "errored";
+    this.storedError = e;
+    this.queue = [];
+    this.queueSize = 0;
+    for (const r of this.requests.splice(0)) r.reject(e);
+    this.closedSettle?.reject(e);
+  }
+  private pullIfNeeded() {
+    if (!this.started || this.state !== "readable" || this.closeRequested || !this.source.pull) return;
+    if (!this.requests.length && (this.desiredSize ?? 0) <= 0) return;
+    if (this.pulling) { this.pullAgain = true; return; }
+    this.pulling = true;
+    Promise.resolve()
+      .then(() => this.source.pull!(this.controller))
       .then(
-        () => {
-          this._pulling = false;
-          if (this.waiters.length && !this.queue.length && !this.closed && !this.error) this._demand();
-        },
-        (e) => {
-          this._pulling = false;
-          (this._controller as { error(e: unknown): void }).error(e);
-        },
+        () => { this.pulling = false; if (this.pullAgain) { this.pullAgain = false; this.pullIfNeeded(); } },
+        (e) => this.fail(e),
       );
   }
+  private read(): Promise<IteratorResult<any>> {
+    const head = this.queue.shift();
+    if (head) {
+      this.queueSize -= head.size;
+      if (this.closeRequested && !this.queue.length) this.finish();
+      else this.pullIfNeeded();
+      return Promise.resolve({ value: head.value, done: false });
+    }
+    if (this.state === "closed") return Promise.resolve({ value: undefined, done: true });
+    if (this.state === "errored") return Promise.reject(this.storedError);
+    const waiting = new Promise<IteratorResult<any>>((resolve, reject) => this.requests.push({ resolve, reject }));
+    this.pullIfNeeded();
+    return waiting;
+  }
   getReader() {
+    if (this.locked) throw new TypeError("ReadableStream is locked");
     this.locked = true;
     return {
-      read: (): Promise<IteratorResult<any>> => {
-        if (this.queue.length) return Promise.resolve({ value: this.queue.shift(), done: false });
-        if (this.error) return Promise.reject(this.error);
-        if (this.closed) return Promise.resolve({ value: undefined, done: true });
-        const waiting = new Promise<IteratorResult<any>>((res, rej) => { this.waiters.push(res); this.failers.push(rej); });
-        this._demand();
-        return waiting;
-      },
+      read: () => this.read(),
       releaseLock: () => { this.locked = false; },
-      cancel: async (r?: unknown) => { this.closed = true; this._cancel?.(r); },
-      closed: Promise.resolve(),
+      cancel: (r?: unknown) => this.cancelStream(r),
+      closed: this.closedPromise,
     };
   }
-  async cancel(r?: unknown) { this.closed = true; this._cancel?.(r); }
+  /** Drops the queue, ends every pending read with done, and tells the source once. */
+  private cancelStream(reason?: unknown): Promise<void> {
+    if (this.state === "closed") return Promise.resolve();
+    if (this.state === "errored") return Promise.reject(this.storedError);
+    this.queue = [];
+    this.queueSize = 0;
+    this.finish();
+    return Promise.resolve(this.source.cancel?.(reason)).then(() => undefined);
+  }
+  cancel(reason?: unknown) {
+    if (this.locked) return Promise.reject(new TypeError("Cannot cancel a locked ReadableStream"));
+    return this.cancelStream(reason);
+  }
   async *[Symbol.asyncIterator]() {
     const r = this.getReader();
-    while (true) { const { value, done } = await r.read(); if (done) return; yield value; }
+    let done = false;
+    try {
+      while (true) { const step = await r.read(); if (step.done) { done = true; return; } yield step.value; }
+    } catch (e) {
+      done = true;
+      throw e;
+    } finally {
+      if (!done) await r.cancel();
+      r.releaseLock();
+    }
   }
   pipeThrough(t: { writable: any; readable: any }) { void this.pipeTo(t.writable); return t.readable; }
   async pipeTo(w: { getWriter(): any }) {
@@ -881,7 +948,9 @@ class RequestPoly {
   async blob() { return new BlobPoly([await this.consume()], { type: this.headers.get("content-type") ?? "" }); }
 }
 
-type Pending = { resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; controller?: any; response?: ResponsePoly; aborted?: boolean; whole?: (buffer: ArrayBuffer, gap: number) => void };
+type Pending = { resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; detach: () => void; controller?: any; response?: ResponsePoly; whole?: (buffer: ArrayBuffer, gap: number) => void };
+/** Decoded body bytes a response may hold unread before the native read pauses. */
+const BODY_HIGH_WATER = 1 << 20;
 const fetches = new Map<number, Pending>();
 let fetchSink = false;
 const onFetch = (id: number, kind: string, a?: any, b?: any, c?: any, d?: any) => {
@@ -889,7 +958,10 @@ const onFetch = (id: number, kind: string, a?: any, b?: any, c?: any, d?: any) =
   if (!p) return;
   if (kind === "head") {
     let controller: any;
-    const stream = new ReadableStreamPoly({ start: (ctl: any) => { controller = ctl; }, cancel: () => { Native.fetch.abort(id); fetches.delete(id); } });
+    const stream = new ReadableStreamPoly(
+      { start: (ctl: any) => { controller = ctl; }, pull: () => { if (fetches.has(id)) Native.fetch.resume(id); }, cancel: () => { const q = fetches.get(id); if (!q) return; fetches.delete(id); q.detach(); Native.fetch.abort(id); } },
+      { highWaterMark: BODY_HIGH_WATER, size: (chunk?: Uint8Array) => chunk?.byteLength ?? 0 },
+    );
     const headers = new HeadersPoly();
     for (let i = 0; i < (c as string[]).length; i += 2) headers.append(c[i], c[i + 1]);
     const r = new ResponsePoly(stream, { status: a, statusText: b, headers });
@@ -899,13 +971,16 @@ const onFetch = (id: number, kind: string, a?: any, b?: any, c?: any, d?: any) =
     p.controller = controller;
     p.response = r;
     p.resolve(r);
-  } else if (kind === "body") p.controller?.enqueue(new Uint8Array(a));
-  else if (kind === "whole") { if (p.whole) p.whole(a, b); else p.controller?.enqueue(new Uint8Array(a, b)); }
-  else if (kind === "end") { p.controller?.close(); fetches.delete(id); }
+  } else if (kind === "body") {
+    p.controller?.enqueue(new Uint8Array(a));
+    if (!p.whole && (p.controller?.desiredSize ?? 1) <= 0) Native.fetch.pause(id);
+  } else if (kind === "whole") { if (p.whole) p.whole(a, b); else p.controller?.enqueue(new Uint8Array(a, b)); }
+  else if (kind === "end") { fetches.delete(id); p.detach(); p.controller?.close(); }
   else if (kind === "error") {
+    fetches.delete(id);
+    p.detach();
     const err = Object.assign(new TypeError(`fetch failed: ${b ?? a}`), { cause: Object.assign(new Error(String(b ?? a)), { code: a }) });
     if (p.response) p.controller?.error(err); else p.reject(err);
-    fetches.delete(id);
   }
 };
 const flatHeaders = (h: HeadersPoly) => { const out: string[] = []; h.forEach((v: string, k: string) => out.push(k, v)); return out; };
@@ -928,31 +1003,37 @@ g.fetch = async (input: string | URL | RequestPoly, init: any = {}): Promise<Res
     const path = fileURLToPath(url);
     try { return new ResponsePoly(new Uint8Array(await Native.fs.readFileAsync(path, false) as ArrayBuffer)); } catch { return new ResponsePoly(null, { status: 404 }); }
   }
-  if (req.signal?.aborted) throw req.signal.reason;
+  const signal = req.signal;
+  if (signal?.aborted) throw signal.reason;
   if (!fetchSink) { Native.fetch.setSink(onFetch); fetchSink = true; }
-  const bodyFile = req._body instanceof BlobPoly ? req._body._file : null;
-  const streaming = req._body instanceof ReadableStreamPoly;
-  const body = bodyFile || streaming ? undefined : await bodyBytes(req._body, req.headers);
-  const id = Native.fetch.start({ url, method: req.method, headers: flatHeaders(req.headers), body: body ?? null, bodyFile: bodyFile ?? undefined, streamingBody: streaming, redirect: (req.redirect ?? "follow") as "follow" | "manual" | "error", proxy: "env", decompress: init.decompress !== false, reach: init.reach, timeoutMs: init.timeout });
-  if (streaming) {
-    void (async () => {
-      const reader = (req._body as any).getReader();
-      for (;;) { const { value, done } = await reader.read(); if (done) break; await Native.fetch.sendBody(id, typeof value === "string" ? value : value); }
-      Native.fetch.endBody(id);
-    })().catch(() => Native.fetch.abort(id));
-  }
   return new Promise<ResponsePoly>((resolve, reject) => {
-    fetches.set(id, { resolve, reject });
-    req.signal?.addEventListener("abort", () => {
-      const p = fetches.get(id);
-      fetches.delete(id);
-      Native.fetch.abort(id);
-      const reason = req.signal!.reason;
+    let id = -1;
+    const onAbort = () => {
+      const reason = signal!.reason;
+      const p = id >= 0 ? fetches.get(id) : undefined;
+      if (id >= 0) { fetches.delete(id); Native.fetch.abort(id); }
       if (p?.response) p.controller?.error(reason); else reject(reason);
-    }, { once: true });
+    };
+    const detach = () => signal?.removeEventListener("abort", onAbort);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    void (async () => {
+      const bodyFile = req._body instanceof BlobPoly ? req._body._file : null;
+      const streaming = req._body instanceof ReadableStreamPoly;
+      const body = bodyFile || streaming ? undefined : await bodyBytes(req._body, req.headers);
+      if (signal?.aborted) return;
+      id = Native.fetch.start({ url, method: req.method, headers: flatHeaders(req.headers), body: body ?? null, bodyFile: bodyFile ?? undefined, streamingBody: streaming, redirect: (req.redirect ?? "follow") as "follow" | "manual" | "error", proxy: "env", decompress: init.decompress !== false, reach: init.reach, timeoutMs: init.timeout, pin: init.pin });
+      fetches.set(id, { resolve, reject, detach });
+      if (streaming) {
+        const started = id;
+        void (async () => {
+          const reader = (req._body as any).getReader();
+          for (;;) { const { value, done } = await reader.read(); if (done) break; await Native.fetch.sendBody(started, typeof value === "string" ? value : value); }
+          Native.fetch.endBody(started);
+        })().catch(() => Native.fetch.abort(started));
+      }
+    })().catch((error) => { detach(); reject(error); });
   });
-};
-g.Headers = HeadersPoly;
+};g.Headers = HeadersPoly;
 g.Request = RequestPoly;
 g.Response = ResponsePoly;
 
