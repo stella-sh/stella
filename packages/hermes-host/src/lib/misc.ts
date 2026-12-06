@@ -291,13 +291,22 @@ export class Worker extends EventEmitter {
     builder(file).then(
       (build) => {
         if (this.terminating) return this.exited(1);
-        this.start(`globalThis.__stellaLinker.runEntry(${JSON.stringify(build)}, ${JSON.stringify(file)});`, true, options);
+        try {
+          this.start(`globalThis.__stellaLinker.runEntry(${JSON.stringify(build)}, ${JSON.stringify(file)});`, true, options);
+        } catch (error) {
+          this.failStart(error instanceof Error ? error : new Error(String(error)));
+        }
       },
-      (error: unknown) => {
-        this.fail(Object.assign(new Error(`Worker entry ${file} failed to build: ${error instanceof Error ? error.message : String(error)}`), { code: "ERR_WORKER_INIT_FAILED" }));
-        this.exited(1);
-      },
+      (error: unknown) => this.failStart(Object.assign(new Error(`Worker entry ${file} failed to build: ${error instanceof Error ? error.message : String(error)}`), { code: "ERR_WORKER_INIT_FAILED" })),
     );
+  }
+  /** A worker that never started: `error` (thrown when nothing listens, as Node does), then always `exit` 1. */
+  private failStart(error: Error) {
+    try {
+      this.fail(error);
+    } finally {
+      this.exited(1);
+    }
   }
   private start(entry: string, isSource: boolean, options: WorkerOptions) {
     const handle = N.worker.spawn(entry, JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, isSource, options.resourceLimits?.maxOldGenerationSizeMb);
