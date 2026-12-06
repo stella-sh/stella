@@ -42,6 +42,8 @@ object Pip {
   private val TALLEST = Rational(100, 239)
 
   private var frame: PipFrame? = null
+  /** The activity this Picture in Picture belongs to (its window, its cover), from cover or entry until it ends. */
+  private var owner: MainActivity? = null
   /** The window is in Picture in Picture now. */
   private var active = false
   /** It just left Picture in Picture: the next resume is a return to the app, the next stop a dismissal. */
@@ -62,11 +64,27 @@ object Pip {
     }
   }
 
-  /** The activity is new (recreated or first): its params are set afresh. */
-  fun attach() {
+  /**
+   * The activity is new (first, or recreated after the one before was destroyed): its params are set
+   * afresh, so auto-enter is on again for a clip that plays. Born inside the Picture in Picture window
+   * (recreated while in it), it covers itself and the clip draws into its new surface; otherwise the
+   * clips draw for the engine again while the app is on screen.
+   */
+  fun attach(a: MainActivity) {
     setKey = null
+    if (a.isInPictureInPictureMode) {
+      owner = a
+      exiting = false
+      active = true
+      if (cover(a, again = true)) Videos.pipShown()
+    } else if (App.onScreen) {
+      Videos.appReturned()
+    }
     changed()
   }
+
+  /** The cover is up over this activity (its Rune view stays without a surface until it comes down). */
+  fun covers(a: MainActivity) = frame?.context === a
 
   private fun params(a: Activity): Pair<PictureInPictureParams, String>? {
     val front = Videos.front()
@@ -146,6 +164,7 @@ object Pip {
     if (inPip) {
       exiting = false
       active = true
+      owner = a
       if (!cover(a)) return
       Videos.pipShown()
       changed()
@@ -184,22 +203,36 @@ object Pip {
     }
   }
 
-  /** The activity is going: its cover goes with it. */
+  /**
+   * The activity is going (recreated, or destroyed for good): its Picture in Picture ends with it. Its
+   * cover and the SurfaceView in it go, the clip's decoder lets that surface go (sound plays on), and
+   * the UI hears the window ended. A recreated activity that is still in the window starts it again
+   * ([attach]); one that isn't draws the clip in the app.
+   */
   fun detach(a: MainActivity) {
-    val f = frame ?: return
-    if (f.context !== a) return
-    (f.parent as? ViewGroup)?.removeView(f)
-    frame = null
+    val f = frame?.takeIf { it.context === a }
+    if (f == null && owner !== a) return
+    if (f != null) {
+      (f.parent as? ViewGroup)?.removeView(f)
+      frame = null
+    }
+    val had = active || exiting || f != null
+    owner = null
+    active = false
+    exiting = false
+    setKey = null
+    if (had) Videos.exitPip(Videos.PipEnd.GONE)
   }
 
   /** The clip's own surface over the app, black around it; the Rune view lets its surface go. */
-  private fun cover(a: MainActivity): Boolean {
+  private fun cover(a: MainActivity, again: Boolean = false): Boolean {
     if (frame != null) return true
     val front = Videos.front() ?: return false
     val f = PipFrame(a)
     f.size(front.width, front.height)
-    if (!Videos.enterPip(f.surface)) return false
+    if (!Videos.enterPip(f.surface, again)) return false
     frame = f
+    owner = a
     a.root.addView(f, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     f.bringToFront()
     a.rune.enterBackground()
@@ -208,6 +241,7 @@ object Pip {
   }
 
   private fun uncover(a: MainActivity) {
+    if (owner === a) owner = null
     val f = frame ?: return
     frame = null
     a.rune.visibility = View.VISIBLE

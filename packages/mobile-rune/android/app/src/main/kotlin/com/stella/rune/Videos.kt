@@ -206,9 +206,12 @@ object Videos {
     }
   }
 
-  /** The app is on screen again: clips draw for the engine again (Picture in Picture's hands its clip back itself). */
+  /**
+   * The app is on screen again (or its activity is new): every clip but the one Picture in Picture
+   * shows draws for the engine again, whatever it drew into before (nothing, or a window gone with its activity).
+   */
   fun appReturned() {
-    for (item in items.values) if (item.output == Output.NONE && item !== pip) output(item, Output.ENGINE)
+    for (item in items.values) if (item.output != Output.ENGINE && item !== pip) output(item, Output.ENGINE)
   }
 
   /** What Picture in Picture would show now: the front clip's displayed size and whether it plays. */
@@ -224,9 +227,13 @@ object Videos {
     return Front(w, h, item.playing)
   }
 
-  /** Picture in Picture is starting: the front clip's decoder draws into its surface. False when nothing plays. */
-  fun enterPip(view: SurfaceView): Boolean {
-    val item = pip ?: front?.takeIf { it.playing && it.player != null } ?: return false
+  /**
+   * Picture in Picture is starting: the front clip's decoder draws into its surface. False when nothing
+   * plays. `again`: a recreated activity is already in the window, which goes on with the front clip
+   * playing or paused.
+   */
+  fun enterPip(view: SurfaceView, again: Boolean = false): Boolean {
+    val item = pip ?: front?.takeIf { it.player != null && !it.released && (again || it.playing) } ?: return false
     pip = item
     output(item, Output.PIP, view)
     return true
@@ -240,12 +247,13 @@ object Videos {
     pipEvent(item, true)
   }
 
-  enum class PipEnd { RESTORE, DISMISS, LEAVE }
+  enum class PipEnd { RESTORE, DISMISS, LEAVE, GONE }
 
   /**
    * Picture in Picture ended: back to the app (`restore`: the UI opens the clip's viewer where it
-   * is), the window was dismissed (the clip pauses), or it never became a window (it plays on, sound
-   * only). Its decoder draws for the engine again once the app is on screen.
+   * is), the window was dismissed (the clip pauses), it never became a window (it plays on, sound
+   * only), or its activity was destroyed (`GONE`: its surface is let go and it plays on, sound only,
+   * until an activity shows it). Its decoder draws for the engine again once the app is on screen.
    */
   fun exitPip(how: PipEnd) {
     val item = pip ?: return

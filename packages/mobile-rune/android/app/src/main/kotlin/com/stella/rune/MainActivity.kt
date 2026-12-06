@@ -617,7 +617,7 @@ class MainActivity : ComponentActivity() {
       }
     })
     if (BuildConfig.STELLA_DEV) DebugDriver.start(this)
-    Pip.attach()
+    Pip.attach(this)
   }
 
   // Picture in Picture for a playing video (Pip.kt).
@@ -652,7 +652,8 @@ class MainActivity : ComponentActivity() {
 
   override fun onStart() {
     super.onStart()
-    rune.enterForeground()
+    // Recreated inside Picture in Picture, the cover is up and the view stays in the background.
+    if (!Pip.covers(this)) rune.enterForeground()
     App.setVisible(true)
   }
 
