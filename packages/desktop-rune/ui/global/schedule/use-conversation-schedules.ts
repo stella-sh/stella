@@ -4,6 +4,7 @@ import type {
   LocalHeartbeatConfigRecord,
 } from "@stella/contracts/scheduling";
 import { useT } from "@/shared/i18n";
+import { useCloudScheduleRevision } from "./use-cloud-schedule-revision";
 
 export type ScheduleEntry =
   | {
@@ -76,6 +77,7 @@ export function useConversationSchedules(
 ): ScheduleEntry[] {
   const t = useT();
   const [entries, setEntries] = useState<ScheduleEntry[]>(EMPTY);
+  const cloudRevision = useCloudScheduleRevision(Boolean(conversationId));
 
   useEffect(() => {
     if (!conversationId || !window.desktop?.schedule) {
@@ -132,7 +134,7 @@ export function useConversationSchedules(
       cancelled = true;
       unsubscribe();
     };
-  }, [conversationId, t]);
+  }, [conversationId, t, cloudRevision]);
 
   return useMemo(() => (conversationId ? entries : EMPTY), [conversationId, entries]);
 }
