@@ -57,6 +57,8 @@ object NativeFields {
   private class Field(val n: Int, val view: StellaEditText) {
     var look: JSONObject = JSONObject()
     var lastHeight = -1f
+    /** The text's scroll offset (dp) as last reported, which Rune's stand-in for the field follows. */
+    var lastScroll = 0f
     var applying = false
     var multiline = false
     var secure = false
@@ -78,6 +80,13 @@ object NativeFields {
    */
   class StellaEditText(context: Context) : EditText(context) {
     var onSelection: ((Int, Int) -> Unit)? = null
+    /** The text scrolled (px): a field taller than its box. */
+    var onScroll: ((Int) -> Unit)? = null
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+      super.onScrollChanged(l, t, oldl, oldt)
+      if (t != oldt) onScroll?.invoke(t)
+    }
 
     /**
      * The field's Paste / Select all bar while it shows. Android takes it down when the text
@@ -376,6 +385,15 @@ object NativeFields {
       made.multiline = multiline && !secure
       made.secure = secure
       fields[n] = made
+      // Rune's stand-in for the field (drawn while something covers it) is laid out from the top,
+      // so it shifts by the text's scroll to show the lines this view shows, where it shows them.
+      et.onScroll = { px ->
+        val y = maxOf(0f, px / density)
+        if (kotlin.math.abs(y - made.lastScroll) >= 0.25f) {
+          made.lastScroll = y
+          send(n, JSONObject().put("e", "scroll").put("y", y.toDouble()))
+        }
+      }
       container?.addView(et, FrameLayout.LayoutParams(0, 0))
       if (m.has("value")) {
         made.applying = true

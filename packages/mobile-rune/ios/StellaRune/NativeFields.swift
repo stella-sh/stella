@@ -22,6 +22,8 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     var look: [String: Any] = [:]
     var placeholder = UILabel()
     var lastHeight: CGFloat = -1
+    /// The text's scroll offset as last reported, which Rune's stand-in for the field follows.
+    var lastScroll: CGFloat = 0
     var lastEmittedSelection: NSRange?
     var applying = false
     init(n: UInt32, view: UIView) { self.n = n; self.view = view }
@@ -62,6 +64,7 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
       guard let f = fields[n], let r = m["rect"] as? [NSNumber], r.count == 4 else { return }
       let frame = CGRect(x: CGFloat(r[0].doubleValue), y: CGFloat(r[1].doubleValue), width: CGFloat(r[2].doubleValue), height: CGFloat(r[3].doubleValue))
       if f.view.frame != frame {
+        let rewraps = abs(f.view.frame.width - frame.width) > 0.5
         // Exactly where this frame drew the box, with no implicit animation of its own (a place
         // can land inside the keyboard's animation block).
         UIView.performWithoutAnimation {
@@ -69,6 +72,9 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
           layoutPlaceholder(f)
           if let tv = f.textView { settleOffset(tv) }
         }
+        // A new width rewraps the text (a control coming or going beside the field): its box
+        // follows the lines it takes now, not the ones it took at the old width.
+        if rewraps { reportHeight(f) }
       }
       f.view.isHidden = false
     case "hideField":
@@ -397,6 +403,17 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
   }
 
   // MARK: UITextViewDelegate
+
+  /// A text view taller than its box scrolls its text: Rune's stand-in (drawn while something covers
+  /// the field) is laid out from the top, so it shifts by the same offset to show the lines this view
+  /// shows, where it shows them.
+  func scrollViewDidScroll(_ sv: UIScrollView) {
+    guard let tv = sv as? UITextView, let f = field(for: tv) else { return }
+    let y = max(0, tv.contentOffset.y)
+    if abs(y - f.lastScroll) < 0.25 { return }
+    f.lastScroll = y
+    send(f.n, ["e": "scroll", "y": y])
+  }
 
   func textViewDidChange(_ tv: UITextView) {
     if let f = field(for: tv) { reportInput(f) }

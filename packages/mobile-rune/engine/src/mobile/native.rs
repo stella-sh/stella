@@ -45,6 +45,9 @@ thread_local! {
     /// The opacity of each field's stand-in: its text (or placeholder) drawn by Rune, shown while
     /// the text view is hidden under something Rune draws (`input::build`).
     static STANDINS: RefCell<HashMap<u32, rune::Live<f32>>> = RefCell::new(HashMap::new());
+    /// How far each field's stand-in is shifted: up by the text view's scroll offset, so it draws
+    /// the lines the text view shows (`input::build`).
+    static SCROLLS: RefCell<HashMap<u32, rune::Live<[f32; 2]>>> = RefCell::new(HashMap::new());
     /// Hand-offs between a text view and its stand-in, each done at the sync after the frame
     /// numbered with it: the one taking over shows first and the other goes a frame later, so
     /// the text overlaps itself for a frame rather than blinking out.
@@ -71,6 +74,17 @@ enum Handoff {
 /// The opacity of field `n`'s stand-in, which its box draws (`input::build`).
 pub fn standin(n: u32) -> rune::Live<f32> {
     STANDINS.with(|m| m.borrow_mut().entry(n).or_insert_with(|| rune::Live::new(0.0)).clone())
+}
+
+/// The shift of field `n`'s stand-in: its text view's scroll offset, upward.
+pub fn standin_shift(n: u32) -> rune::Live<[f32; 2]> {
+    SCROLLS.with(|m| m.borrow_mut().entry(n).or_insert_with(|| rune::Live::new([0.0, 0.0])).clone())
+}
+
+/// Field `n`'s text view scrolled its text to `y` points.
+pub fn set_scroll(n: u32, y: f32) {
+    let y = if y.is_finite() { y.max(0.0) } else { 0.0 };
+    standin_shift(n).set([0.0, -y]);
 }
 
 fn hand_off(h: Handoff) {
@@ -559,6 +573,7 @@ pub fn forget(n: u32) {
     HIDING.with(|h| h.borrow_mut().remove(&n));
     DRAWN.with(|d| d.borrow_mut().remove(&n));
     STANDINS.with(|m| m.borrow_mut().remove(&n));
+    SCROLLS.with(|m| m.borrow_mut().remove(&n));
     if had {
         send(json!({ "t": verb(n, "fieldGone"), "n": n }));
     }

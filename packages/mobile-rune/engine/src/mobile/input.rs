@@ -162,13 +162,26 @@ fn standin(n: u32, p: &Props, value: &str) -> El {
     } else {
         (value.to_owned(), p.color)
     };
+    // Every line of a multi-line field, as the text view lays them out: the box (`maxLines` sets
+    // its height) clips them, and the text view's scroll shifts them.
     let look = Props {
         color,
-        max_lines: if p.multiline { p.max_lines } else { None },
+        max_lines: None,
         truncate: if p.multiline { None } else { Some(crate::props::TruncateP::On(true)) },
         selectable: false,
         ..p.clone()
     };
     let len = content.len();
-    text::apply(rune::text(content), &look, len).key(native::STANDIN_KEY).w_full().inert().live_opacity(&native::standin(n))
+    let text = text::apply(rune::text(content), &look, len).w_full().live_offset(&native::standin_shift(n));
+    // Over the field's box, out of flow (the box's height is the text view's, `build`), clipped
+    // where the text view clips: a UITextView draws scrolled lines into its insets, up to its
+    // bounds; Android's EditText only inside its padding.
+    let [pt, pr, pb, pl] = native::pads(p);
+    let standin = el().key(native::STANDIN_KEY).inert().live_opacity(&native::standin(n));
+    let standin = if cfg!(target_os = "android") {
+        standin.pin(Some(pl), Some(pt), Some(pr), Some(pb)).clip_rounded(0.0)
+    } else {
+        standin.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).pt(pt).pr(pr).pb(pb).pl(pl).clip_rounded(p.radius.unwrap_or(0.0))
+    };
+    standin.child(text)
 }

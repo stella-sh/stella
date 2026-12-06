@@ -474,7 +474,7 @@ pub unsafe extern "C" fn sme_web_event(node: u32, json: *const u8, len: usize) {
 
 /// A native text field's event, as JSON: `{"e":"input","value":…,"start":…,"end":…}`,
 /// `{"e":"focus","focused":bool}`, `{"e":"submit"}`, `{"e":"key","key":"Enter",…}`,
-/// `{"e":"height","height":pt}`, `{"e":"paste","files":[path…],"text":…}`.
+/// `{"e":"height","height":pt}`, `{"e":"scroll","y":pt}`, `{"e":"paste","files":[path…],"text":…}`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sme_field_event(node: u32, json: *const u8, len: usize) {
     if json.is_null() {
@@ -524,6 +524,10 @@ fn field_event(s: &mut Win, tx: &mut rune::Tx, n: u32, v: serde_json::Value) {
                 o.remove("e");
             }
             engine::element_event(n, "key", extra, Some(tx));
+        }
+        "scroll" => {
+            let y = v.get("y").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+            crate::native::set_scroll(n, y);
         }
         "height" => {
             let h = v.get("height").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
