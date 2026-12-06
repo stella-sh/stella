@@ -1,7 +1,9 @@
 //! TypeScript/TSX → the factory format consumed by `host/services/ui-registry.ts`, incrementally, with oxc.
 
 mod deps;
+mod hooks;
 mod resolve;
+mod serve;
 mod transform;
 mod vite;
 
@@ -13,11 +15,13 @@ use std::time::Instant;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+pub use hooks::Hooks;
 pub use resolve::Target;
+pub use serve::{serve, serve_stdio};
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
-pub const PIPELINE_VERSION: &str = "stella-transpile-4";
+pub const PIPELINE_VERSION: &str = "stella-transpile-5";
 
 /// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
 pub fn embedded_vm(target: &str) -> bool {
@@ -87,6 +91,9 @@ pub struct ModulesRequest {
     pub helpers: Option<HashMap<String, String>>,
     #[serde(default)]
     pub sync_token: Option<String>,
+    /// Leaves out the code of every unit the caller's bytecode cache already holds (`build_with`'s `cached`).
+    #[serde(default)]
+    pub omit_cached: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -146,6 +153,7 @@ pub struct ModulesBuild {
     pub exports: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub maps: BTreeMap<String, String>,
+    pub hooks: BTreeMap<String, Hooks>,
     pub helpers: HelpersOut,
     pub deps: DepsOut,
     pub inputs: Vec<String>,
@@ -185,13 +193,11 @@ pub fn hash36(bytes: &[u8]) -> String {
 
 struct Meta {
     specs: Vec<Spec>,
-    exports: Vec<String>,
-    names: Vec<String>,
 }
 
 impl Meta {
     fn of(out: &ModuleOut) -> Arc<Self> {
-        Arc::new(Self { specs: out.specs.clone(), exports: out.exports.clone(), names: out.names.clone() })
+        Arc::new(Self { specs: out.specs.clone() })
     }
 }
 
@@ -221,7 +227,8 @@ struct SyncState {
     token: String,
     graph_id: u64,
     deps_hash: String,
-    hashes: HashMap<String, ModuleNode>,
+    /// Each module's hash and a hash of its import list, as the client last received them.
+    hashes: HashMap<String, (String, u64)>,
 }
 
 pub struct Pipeline {
@@ -251,6 +258,20 @@ impl std::fmt::Display for BuildError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
+}
+
+/// The pipeline's own workers: a few threads keep the stacks and malloc arenas a build leaves resident small, at the
+/// same cold-build time as one per core.
+fn pool() -> &'static rayon::ThreadPool {
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(4);
+        rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("oxc-{i}")).build().expect("the transpile thread pool")
+    })
+}
+
+fn imports_key(imports: &[String]) -> u64 {
+    xxhash_rust::xxh3::xxh3_64(imports.join("\n").as_bytes())
 }
 
 pub(crate) fn path_id(path: &Path) -> String {
@@ -290,6 +311,17 @@ impl Pipeline {
     }
 
     pub fn build(&mut self, config: &Config, request: &ModulesRequest) -> Result<ModulesBuild, BuildError> {
+        self.build_with(config, request, &|_| false)
+    }
+
+    /// `build`, where `cached(key)` says the caller already holds a unit's bytecode: with `omit_cached`, its code is
+    /// left out (graph, names, exports and hooks still come).
+    pub fn build_with(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<ModulesBuild, BuildError> {
+        pool().install(|| self.build_on_pool(config, request, cached))
+    }
+
+    fn build_on_pool(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<ModulesBuild, BuildError> {
+        let cached = |key: &str| request.omit_cached && cached(key);
         let started = Instant::now();
         self.reset(config);
         let config = self.config.clone().unwrap();
@@ -409,7 +441,8 @@ impl Pipeline {
         let entry_list: Vec<&String> = entries.keys().collect();
         let deps_hash = hash36(format!("{PIPELINE_VERSION}\n{}\n{:?}\n{:?}\n{}", config.mode.as_str(), lock, config.target, entry_list.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")).as_bytes());
         let deps_stale = self.deps.as_ref().is_none_or(|d| d.hash != deps_hash) || lock != self.lock_stamp;
-        if deps_stale {
+        let wants_bundle = request.deps.as_ref() != Some(&deps_hash) && !cached(&format!("deps~{deps_hash}"));
+        if deps_stale || (wants_bundle && self.deps.as_ref().is_some_and(|d| d.bundle.is_none())) {
             let built = deps::build_deps(&config, &entries, deps_hash.clone()).map_err(BuildError)?;
             self.deps = Some(built);
             self.lock_stamp = lock;
@@ -476,15 +509,23 @@ impl Pipeline {
         let mut names = BTreeMap::new();
         let mut exports = BTreeMap::new();
         let mut maps = BTreeMap::new();
+        let mut hooks = BTreeMap::new();
         let mut emit = |id: &String, f: &FileNode, code: &mut BTreeMap<String, String>| {
-            code.insert(id.clone(), f.linked.as_deref().unwrap().to_string());
-            if !f.meta.names.is_empty() {
-                names.insert(id.clone(), f.meta.names.clone());
+            let linked = f.linked.as_deref().unwrap();
+            if !cached(&f.node.as_ref().unwrap().hash) {
+                code.insert(id.clone(), linked.to_string());
             }
-            if !f.meta.exports.is_empty() {
-                exports.insert(id.clone(), f.meta.exports.clone());
+            if let Some(h) = hooks::hooks_of(linked) {
+                hooks.insert(id.clone(), h);
             }
-            if let Some(m) = f.out.as_ref().and_then(|o| o.map.as_ref()) {
+            let out = f.out.as_ref().unwrap();
+            if !out.names.is_empty() {
+                names.insert(id.clone(), out.names.clone());
+            }
+            if !out.exports.is_empty() {
+                exports.insert(id.clone(), out.exports.clone());
+            }
+            if let Some(m) = out.map.as_ref() {
                 maps.insert(id.clone(), m.clone());
             }
         };
@@ -496,10 +537,11 @@ impl Pipeline {
             for id in &self.reachable {
                 let f = &self.files[id];
                 let node = f.node.as_ref().unwrap();
+                let sent = (node.hash.clone(), imports_key(&node.imports));
                 match sync.hashes.get(id) {
-                    Some(prev) if prev.hash == node.hash => continue,
+                    Some(prev) if prev.0 == sent.0 => continue,
                     Some(prev) => {
-                        if prev.imports != node.imports {
+                        if prev.1 != sent.1 {
                             edges_changed = true;
                         }
                     }
@@ -509,7 +551,7 @@ impl Pipeline {
                 if f.linked.is_some() {
                     emit(id, f, &mut code);
                 }
-                sync.hashes.insert(id.clone(), node.clone());
+                sync.hashes.insert(id.clone(), sent);
             }
             for id in &removed {
                 sync.hashes.remove(id);
@@ -526,6 +568,7 @@ impl Pipeline {
                 names,
                 exports,
                 maps,
+                hooks,
                 helpers,
                 deps: DepsOut { hash: deps_state.hash.clone(), entries: if edges_changed { deps_state.entries.clone() } else { BTreeMap::new() }, code: None, chunks: None },
                 inputs: if edges_changed { self.inputs() } else { Vec::new() },
@@ -537,7 +580,7 @@ impl Pipeline {
                 let f = &self.files[id];
                 let node = f.node.as_ref().unwrap();
                 graph.insert(id.clone(), node.clone());
-                hashes.insert(id.clone(), node.clone());
+                hashes.insert(id.clone(), (node.hash.clone(), imports_key(&node.imports)));
                 if f.linked.is_some() && request.have.get(id) != Some(&node.hash) {
                     emit(id, f, &mut code);
                 }
@@ -554,18 +597,24 @@ impl Pipeline {
                 names,
                 exports,
                 maps,
+                hooks,
                 helpers,
                 deps: DepsOut {
                     hash: deps_state.hash.clone(),
                     entries: deps_state.entries.clone(),
-                    code: (request.deps.as_ref() != Some(&deps_state.hash)).then(|| deps_state.code.to_string()),
-                    chunks: (request.deps.as_ref() != Some(&deps_state.hash)).then(|| deps_state.chunks.iter().map(|(k, v)| (k.clone(), v.to_string())).collect()),
+                    code: deps_state.bundle.as_ref().filter(|_| wants_bundle).map(|b| b.code.to_string()),
+                    chunks: (request.deps.as_ref() != Some(&deps_state.hash)).then(|| {
+                        deps_state.bundle.iter().flat_map(|b| &b.chunks).filter(|(k, _)| !cached(&format!("deps~{}:{k}", deps_state.hash))).map(|(k, v)| (k.clone(), v.to_string())).collect()
+                    }),
                 },
                 inputs: self.inputs(),
                 timings: Timings::default(),
             }
         };
         let mut result = result;
+        if let Some(d) = self.deps.as_mut() {
+            d.bundle = None;
+        }
         for f in self.files.values_mut() {
             f.out = None;
             f.linked = None;
@@ -574,6 +623,35 @@ impl Pipeline {
         timings.total_ms = ms(started);
         result.timings = timings;
         Ok(result)
+    }
+
+    /// The code of one unit this pipeline last built, by its key (graph hash, `deps~<hash>` or
+    /// `deps~<hash>:<chunk>`), made again from disk; `None` once the file no longer builds to that key.
+    pub fn unit_source(&self, key: &str) -> Option<String> {
+        pool().install(|| self.unit_source_on_pool(key))
+    }
+
+    fn unit_source_on_pool(&self, key: &str) -> Option<String> {
+        let deps = self.deps.as_ref()?;
+        let config = self.config.as_ref()?;
+        if let Some(rest) = key.strip_prefix("deps~") {
+            let (hash, chunk) = rest.split_once(':').map_or((rest, None), |(h, c)| (h, Some(c)));
+            if hash != deps.hash {
+                return None;
+            }
+            let bundle = deps::build_deps(config, &deps.inputs, deps.hash.clone()).ok()?.bundle?;
+            return match chunk {
+                Some(name) => bundle.chunks.get(name).map(|c| c.to_string()),
+                None => Some(bundle.code.to_string()),
+            };
+        }
+        let (id, f) = self.files.iter().find(|(_, f)| f.node.as_ref().is_some_and(|n| n.hash == key))?;
+        let fresh = load_file(config, id, Some(f), true).ok()??;
+        let out = fresh.out.as_ref()?;
+        let code = link_app(out, &f.targets);
+        let imports = imports_of(out, &f.targets);
+        let hash = format!("{}~{}", hash36(format!("{}\n{}\n{}", code, imports.join("\n"), deps.hash).as_bytes()), short(&deps.hash));
+        (hash == key).then_some(code)
     }
 
     fn inputs(&self) -> Vec<String> {

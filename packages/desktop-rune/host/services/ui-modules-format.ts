@@ -10,6 +10,8 @@ export type ModulesRequest = {
   deps: string | null;
   helpers?: Record<string, string> | null;
   syncToken?: string | null;
+  /** Leave out the code of units the engine's bytecode cache holds, compiling the rest there (`js_modules.rs`). */
+  omitCached?: boolean;
 };
 export type ModulesBuild = {
   entry: string;
@@ -21,6 +23,7 @@ export type ModulesBuild = {
   code: Record<string, string>;
   names: Record<string, string[]>;
   exports?: Record<string, string[]>;
+  hooks?: Record<string, { all: string; decls: Array<[string, string]> }>;
   helpers?: HelpersInfo;
   deps: DepsInfo & { code?: string; chunks?: Record<string, string> };
   inputs: string[];
