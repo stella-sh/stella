@@ -12,7 +12,7 @@ mod value;
 #[cfg(feature = "hermes")]
 mod hermes;
 
-pub use cache::{BytecodeCache, Unit};
+pub use cache::{BytecodeCache, Unit, UnitSource};
 pub use host::{Config, Control, Event, EventHook, Host, HostHandle};
 pub use value::{Args, Callback, Cx, Job, JsError, Module, NativeFn, PromiseFn, Resolver, SyncFn, TaskFn, Value};
 

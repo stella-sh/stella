@@ -1,8 +1,8 @@
 {
   "repo": "https://github.com/1missthesun/hermes",
   "branch": "stella-sub100",
-  "rev": "ad93edd92",
-  "fullRev": "ad93edd928308a89637f8d0b7f849bea7f29b1ff",
+  "rev": "9698de828",
+  "fullRev": "9698de828cdaf3293cee741cd28a565a3af3bf79",
   "cmake": {
     "CMAKE_BUILD_TYPE": "Release",
     "HERMES_ENABLE_NAPI": "ON",

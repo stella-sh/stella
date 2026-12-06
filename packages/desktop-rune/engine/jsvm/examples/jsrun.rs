@@ -111,6 +111,11 @@ fn main() {
         name: "jsrun".into(),
         cache_dir: std::env::var_os("JSRUN_CACHE").map(Into::into),
         optimize: std::env::var_os("JSRUN_O0").is_none(),
+        unit_source: std::env::var_os("JSRUN_UNITS").map(|dir| {
+            let dir = std::path::PathBuf::from(dir);
+            Arc::new(move |key: &str| std::fs::read(dir.join(format!("{key}.js"))).ok()) as stella_jsvm::UnitSource
+        }),
+        idle_gc_after: std::env::var("JSRUN_IDLE_MS").ok().and_then(|v| v.parse().ok()).map(Duration::from_millis).or(Config::default().idle_gc_after),
         modules: vec![Arc::new(example_module()), Arc::new(example_extras()), Arc::new(finish)],
         ..Config::default()
     };
