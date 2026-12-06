@@ -541,6 +541,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     };
     (config.on_event)(&handle, Event::Fresh { generation });
     let mut restarts = Restarts(Vec::new());
+    let mut damaged = Restarts(Vec::new());
     let mut idle = IdleWindow::new();
     let mut trim = Trim::new();
     let born = Instant::now();
@@ -554,6 +555,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 if let Some(c) = &cache {
                     c.release_pages();
                     c.upgrade();
+                    c.sweep_disk();
                 }
                 if let Some(dir) = std::env::var_os("STELLA_JS_HEAP_CENSUS") {
                     let path = std::path::Path::new(&dir).join(format!("{}-census-{}.json", config.name, now.duration_since(born).as_secs()));
@@ -648,6 +650,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     if let Some(c) = &cache {
                         c.release_pages();
                         c.upgrade();
+                        c.sweep_disk();
                     }
                     idle.swept = true;
                 }),
@@ -655,6 +658,20 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             };
             idle.busy += started.elapsed();
             trim.worked = true;
+        }
+        if matches!(outcome, Ok(()) | Err(Failure::Js(_)))
+            && let Some(c) = &cache
+            && c.take_damaged()
+        {
+            if let Err(Failure::Js(e)) = &outcome {
+                (config.on_event)(&handle, Event::Error { error: e, kind: "uncaught exception" });
+            }
+            damaged.0.retain(|t| t.elapsed() < Duration::from_secs(60));
+            damaged.0.push(Instant::now());
+            if damaged.0.len() > 2 {
+                c.clear();
+            }
+            outcome = Err(Failure::Dead(if damaged.0.len() > 4 { "cached units keep failing to load".into() } else { String::new() }));
         }
         match outcome {
             Ok(()) => {}
@@ -684,6 +701,11 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 if restarts.0.len() > 3 {
                     give_up(&reason);
                     return;
+                }
+                if restarts.0.len() > 1
+                    && let Some(c) = &cache
+                {
+                    c.clear();
                 }
                 generation += 1;
                 vm = match fresh(generation) {
@@ -725,7 +747,7 @@ fn eval(vm: &mut dyn Vm, cache: &Option<Arc<BytecodeCache>>, url: &str, code: Ev
                 // SAFETY: bytecode files are written once (atomic rename) and never modified in place.
                 let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| Failure::Js(e.into()))?;
                 let len = map.len();
-                return vm.eval(Code::Bytecode(crate::cache::Slice { map: Arc::new(map), offset: 0, len }), url).map(|_| ());
+                return vm.eval(Code::Bytecode(crate::cache::Slice { map: Arc::new(map), offset: 0, len, sum: [0; crate::cache::SUM_LEN] }), url).map(|_| ());
             }
             std::fs::read(&p).map_err(|e| Failure::Js(e.into()))?
         }

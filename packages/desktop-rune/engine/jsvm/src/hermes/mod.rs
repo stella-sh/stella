@@ -172,6 +172,12 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
     {
         found = Some(cache.compile_store(key.as_deref(), &url, source)?);
     }
+    if found.is_none()
+        && source.is_empty()
+        && let Some(cache) = &b.cache
+    {
+        found = cache.recover(key.as_deref(), &url);
+    }
     if found.is_some()
         && let Some(cache) = &b.cache
     {
