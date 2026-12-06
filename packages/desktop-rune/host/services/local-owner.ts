@@ -111,16 +111,13 @@ const refreshOffer = (force: boolean): void => {
 type Watcher = LocalOwnerWatcher;
 const watchers = localOwnerServerVault.watchers;
 
-const watchStore = (view: string, args: unknown, send: (frame: LocalLiveFrame) => void): (() => void) => {
-  const watcher: Watcher = { view, args, send, release: () => undefined };
-  watchers.add(watcher);
-  if (!resetting) watcher.release = storeOf().watch(view, args, send);
-  if (MODEL_VIEWS.has(view)) refreshOffer(false);
-  return () => {
-    if (!watchers.delete(watcher)) return;
-    watcher.release();
-  };
+const attachWatcher = (watcher: Watcher): void => {
+  if (!resetting) watcher.release = storeOf().watch(watcher.view, watcher.args, watcher.send);
+  if (MODEL_VIEWS.has(watcher.view)) refreshOffer(false);
 };
+
+const watchStore = (view: string, args: unknown, send: (frame: LocalLiveFrame) => void): (() => void) =>
+  localOwnerServerVault.watch(view, args, send, attachWatcher);
 
 export const closeLocalOwnerForReset = (): void => {
   if (!resetting) {
@@ -255,10 +252,7 @@ const writeEndpoint = (value: LocalOwnerEndpoint) => {
 
 export function disposeLocalOwnerForSwap(): void {
   localOwnerServerVault.setBackend(null, null);
-  for (const watcher of watchers) {
-    try { watcher.release(); } catch {}
-    watcher.release = () => undefined;
-  }
+  localOwnerServerVault.detachWatchers();
   runnerUnsub?.();
   runnerUnsub = null;
   routes.length = 0;
@@ -337,12 +331,7 @@ export function startLocalOwner(): void {
         else if (frame.t === "sub" && typeof frame.id === "string" && typeof frame.view === "string") {
           watches.get(frame.id)?.();
           const id = frame.id;
-          watches.set(
-            id,
-            watchStore(frame.view, frame.args, (live) =>
-              sendFrame(socket, live.t === "value" ? { t: "value", id, value: live.value } : { t: "error", id, error: live.error }),
-            ),
-          );
+          watches.set(id, watchStore(frame.view, frame.args, localOwnerServerVault.liveSender(socket, id)));
         } else if (frame.t === "unsub") {
           watches.get(String(frame.id))?.();
           watches.delete(String(frame.id));

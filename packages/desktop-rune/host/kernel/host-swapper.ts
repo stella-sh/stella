@@ -553,6 +553,12 @@ function schedulePostSwapHousekeeping(): void {
   cacheRebuildTimer.unref?.();
 }
 
+export async function checkActiveCanTeardown(): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const gen = activeGen;
+  if (!gen) return { ok: false, reason: "no host generation is running" };
+  return await runInHostScope(gen.scope, () => gen.mod.checkCanTeardown());
+}
+
 export function getHostSwapStats(): HostSwapStats {
   return {
     generation: activeGen?.id ?? 0,
