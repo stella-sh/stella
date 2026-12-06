@@ -486,6 +486,17 @@ export const agentLogMirrorPending = (sql: SqlStorage): { count: number; dueAt?:
   return row.count > 0 && row.due_at !== null ? { count: row.count, dueAt: row.due_at } : { count: row.count };
 };
 
+const failureText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const owedOrUnknown = (sql: SqlStorage): number => {
+  try {
+    return agentLogMirrorPending(sql).count;
+  } catch (error) {
+    log("error", "agent_log_mirror_count_failed", { message: failureText(error) });
+    return 1;
+  }
+};
+
 const drainOnce = async (bridge: Bridge): Promise<number> => {
   const sql = bridge.ctx.storage.sql;
   if (!mirrorTableExists(sql)) return 0;
@@ -501,6 +512,7 @@ const drainOnce = async (bridge: Bridge): Promise<number> => {
     if (!head) return 0;
     const batch: MirrorRow[] = [];
     const drafts: AgentLogRecordDraft[] = [];
+    const unreadable: string[] = [];
     let bytes = 0;
     for (const row of rows) {
       if (
@@ -511,31 +523,50 @@ const drainOnce = async (bridge: Bridge): Promise<number> => {
       ) {
         break;
       }
-      const payloadJson = openThreadText(sql, row.payload_json);
+      let payloadJson: string;
+      try {
+        payloadJson = openThreadText(sql, row.payload_json);
+      } catch (error) {
+        unreadable.push(row.record_key);
+        log("error", "agent_log_mirror_dropped", { threadId: row.thread_id, key: row.record_key, reason: "unreadable", message: failureText(error) });
+        continue;
+      }
       const size = agentLogWireBytes(payloadJson);
       if (batch.length > 0 && bytes + size > APPEND_BATCH_BYTES) break;
       batch.push(row);
       drafts.push({ key: row.record_key, role: row.role, payloadJson });
       bytes += size;
     }
+    if (unreadable.length > 0) settleMirrorRows(sql, unreadable);
+    if (batch.length === 0) continue;
     const keys = batch.map((row) => row.record_key);
-    const internal = internalOf(bridge.env, { ownerId: head.owner_id, ownerGeneration: head.owner_generation } as TurnRequest);
+    const attempts = Math.max(...batch.map((row) => row.attempts)) + 1;
+    let settled = false;
     try {
-      await internal("agentLogs.cloudAppend", { threadId: head.thread_id, conversationId: head.conversation_id, records: drafts });
+      const internal = internalOf(bridge.env, { ownerId: head.owner_id, ownerGeneration: head.owner_generation } as TurnRequest);
+      try {
+        await internal("agentLogs.cloudAppend", { threadId: head.thread_id, conversationId: head.conversation_id, records: drafts });
+      } catch (error) {
+        const reason = (error as { reason?: unknown }).reason;
+        const code = (error as { code?: unknown }).code;
+        if (!MIRROR_SETTLED_REASONS.has(reason) && code !== "BAD_REQUEST") throw error;
+        settleMirrorRows(sql, keys);
+        settled = true;
+        log("error", "agent_log_mirror_dropped", { threadId: head.thread_id, records: keys.length, attempts, reason, code, message: failureText(error) });
+        continue;
+      }
       settleMirrorRows(sql, keys);
+      settled = true;
       log("info", "agent_log_appended", { threadId: head.thread_id, records: drafts.length, bytes, mirror: true });
     } catch (error) {
-      const reason = (error as { reason?: unknown }).reason;
-      const code = (error as { code?: unknown }).code;
-      const attempts = Math.max(...batch.map((row) => row.attempts)) + 1;
-      const message = error instanceof Error ? error.message : String(error);
-      if (MIRROR_SETTLED_REASONS.has(reason) || code === "BAD_REQUEST" || attempts >= MIRROR_MAX_ATTEMPTS) {
+      if (settled) throw error;
+      if (attempts >= MIRROR_MAX_ATTEMPTS) {
         settleMirrorRows(sql, keys);
-        log("error", "agent_log_mirror_dropped", { threadId: head.thread_id, records: keys.length, attempts, reason, code, message });
+        log("error", "agent_log_mirror_dropped", { threadId: head.thread_id, records: keys.length, attempts, message: failureText(error) });
         continue;
       }
       deferMirrorRows(sql, keys, attempts, Date.now());
-      log("error", "agent_log_mirror_deferred", { threadId: head.thread_id, records: keys.length, attempts, message });
+      log("error", "agent_log_mirror_deferred", { threadId: head.thread_id, records: keys.length, attempts, message: failureText(error) });
       return agentLogMirrorPending(sql).count;
     }
   }
@@ -544,7 +575,13 @@ const drainOnce = async (bridge: Bridge): Promise<number> => {
 export const drainAgentLogMirror = async (bridge: Bridge): Promise<number> => {
   const key = bridge.ctx as object;
   const previous = mirrorDrains.get(key);
-  const next = (previous ?? Promise.resolve(0)).catch(() => 0).then(() => drainOnce(bridge));
+  const next = (previous ?? Promise.resolve(0))
+    .catch(() => 0)
+    .then(() => drainOnce(bridge))
+    .catch((error: unknown) => {
+      log("error", "agent_log_mirror_drain_failed", { message: failureText(error) });
+      return owedOrUnknown(bridge.ctx.storage.sql);
+    });
   mirrorDrains.set(key, next);
   try {
     return await next;

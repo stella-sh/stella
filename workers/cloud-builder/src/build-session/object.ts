@@ -102,7 +102,7 @@ export class BuildSessionObject extends DurableObject<Env> {
     }
     if (url.pathname === "/agent-log/settle") {
       const pending = await drainAgentLogMirror(this.host);
-      if (pending > 0) await this.host.scheduleDurabilityAlarm();
+      if (pending > 0) await this.host.scheduleDurabilityAlarm().catch(() => undefined);
       return json({ pending });
     }
     if (url.pathname === "/owner-purge-cancel") {

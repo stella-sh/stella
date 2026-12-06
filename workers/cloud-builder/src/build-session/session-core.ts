@@ -310,7 +310,11 @@ export const appendThreadTranscript = async (
     return enqueueAgentLogMirror(sql, turn, messages, now);
   });
   if (owed === 0) return;
-  if ((await drainAgentLogMirror(host)) > 0) await armAgentLogMirrorAlarm(host);
+  try {
+    if ((await drainAgentLogMirror(host)) > 0) await armAgentLogMirrorAlarm(host);
+  } catch (error) {
+    log("error", "agent_log_mirror_arm_failed", { turnId: turn.turnId, message: errorMessage(error) });
+  }
 };
 
 export const armAgentLogMirrorAlarm = async (host: Pick<SessionCoreHost, "ctx">): Promise<void> => {
