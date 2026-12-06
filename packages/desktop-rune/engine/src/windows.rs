@@ -120,15 +120,17 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
     settle_rect(node, cx);
     let root = root.motion(rune::Spring::NONE);
     root.on_window_focus(move |s: &mut Win, focused: bool, _tx: &mut Tx| {
-        if s.node != 0 {
-            engine::with(|e| e.windows.entry(s.node).or_default().focused = focused);
-            crate::js_host::note_attention(s.node, true, focused);
-            window_event(s.node, if focused { "focus" } else { "blur" }, json!({}));
+        let node = node_now(s);
+        if node != 0 {
+            engine::with(|e| e.windows.entry(node).or_default().focused = focused);
+            crate::js_host::note_attention(node, true, focused);
+            window_event(node, if focused { "focus" } else { "blur" }, json!({}));
         }
     })
     .on_hover_change(move |s: &mut Win, hovered: bool, _tx: &mut Tx| {
-        if s.node != 0 {
-            crate::js_host::note_attention(s.node, false, hovered);
+        let node = node_now(s);
+        if node != 0 {
+            crate::js_host::note_attention(node, false, hovered);
         }
     })
     .on_layout(move |s: &mut Win, r: [f32; 4]| {
@@ -324,6 +326,12 @@ fn intern_title(s: &str) -> (&'static str, bool) {
         return (leaked, true);
     }
     ("Stella", false)
+}
+
+/// The node a native window shows now: a woken host generation rebinds windows to fresh nodes, and a focus or hover
+/// change can arrive before the window's next frame catches `s.node` up (noted under the gone node, it stayed attended).
+fn node_now(s: &Win) -> u32 {
+    engine::read(|e| if s.main { e.main_node.unwrap_or(s.node) } else { e.window_now(s.node) })
 }
 
 fn forget_window_locals(node: u32) {
@@ -804,6 +812,7 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
                 }
                 e.windows.insert(node, slot);
             });
+            crate::js_host::focus_carried(node, focused);
             forget_window_locals(old);
             cancel_pending_cmds(dropped_cmds);
             if focused {
