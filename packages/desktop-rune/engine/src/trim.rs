@@ -417,7 +417,6 @@ mod cold_pages {
     }
 
     struct Walk {
-        random: bool,
         pagemap: File,
         entries: Vec<u64>,
         released: usize,
@@ -425,7 +424,7 @@ mod cold_pages {
 
     pub fn release() -> usize {
         let Ok(pagemap) = File::open("/proc/self/pagemap") else { return 0 };
-        let mut walk = Walk { random: std::env::var_os("STELLA_COLD_PAGES").is_some_and(|v| v == "random"), pagemap, entries: Vec::new(), released: 0 };
+        let mut walk = Walk { pagemap, entries: Vec::new(), released: 0 };
         // SAFETY: the callback only reads the loader's program headers for the duration of the call;
         // dl_iterate_phdr holds the loader lock, so no object is unmapped while its segments are released.
         unsafe { libc::dl_iterate_phdr(Some(each_object), (&raw mut walk).cast()) };
@@ -448,10 +447,6 @@ mod cold_pages {
             let end = (info.dlpi_addr as usize + h.p_vaddr as usize + h.p_memsz as usize) / PAGE * PAGE;
             if end > start {
                 walk.release_range(start, end);
-                if walk.random {
-                    // SAFETY: advisory only, over a mapped segment.
-                    unsafe { libc::madvise(start as *mut libc::c_void, end - start, libc::MADV_RANDOM) };
-                }
             }
         }
         0
