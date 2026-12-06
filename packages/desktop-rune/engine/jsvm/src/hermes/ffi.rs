@@ -30,6 +30,8 @@ pub struct hermes_bytecode_flags {
     pub persistent: bool,
     pub hides_epilogue: bool,
     pub funcs_are_builtins: bool,
+    pub names_frames_by_source_url: bool,
+    pub reserved: [u8; 8],
 }
 
 #[repr(C)]
