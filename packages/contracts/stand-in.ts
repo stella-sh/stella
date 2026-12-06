@@ -6,8 +6,12 @@ export const STAND_IN_SCRIPT_PARTS = ["stand-in.json"] as const;
 export const STAND_IN_LOG_PREFIX = "[stand-in]";
 
 export type StandInTool = { name: string; args?: Record<string, unknown> };
-/** `failure` ends the turn the way the engine reports a failed one (Antigravity: its own "⚠ <failure>" line). */
-export type StandInStep = { text?: string; thinking?: string; tools?: StandInTool[]; failure?: string };
+/**
+ * `failure` ends the turn the way the engine reports a failed one (Antigravity: its own "⚠ <failure>" line).
+ * `delayMs`: the Antigravity stand-in keeps thinking that long before the step (a model thinking for minutes), so a
+ * proof can send, stop or fail while the model call is still open.
+ */
+export type StandInStep = { text?: string; thinking?: string; tools?: StandInTool[]; failure?: string; delayMs?: number };
 export type StandInRule = { when?: string; system?: string; steps: StandInStep[] };
 /** `tier` is the Google plan id the stand-in reports from session/new, e.g. `g1-ultra-tier`. */
 export type StandInAntigravity = { models?: string[]; exhausted?: string[]; tier?: string };
@@ -38,6 +42,7 @@ const asStep = (value: unknown): StandInStep | null => {
     ...(typeof step.thinking === "string" ? { thinking: step.thinking } : {}),
     ...(tools.length ? { tools } : {}),
     ...(typeof step.failure === "string" && step.failure ? { failure: step.failure } : {}),
+    ...(typeof step.delayMs === "number" && Number.isFinite(step.delayMs) && step.delayMs > 0 ? { delayMs: step.delayMs } : {}),
   };
 };
 

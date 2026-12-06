@@ -1620,6 +1620,7 @@ export const piChatRequest = async (
     content[0] = { ...first!, stella: { ...first!.stella, clientMsgId: request.requestId } };
   }
   return await chats.submit(request.conversationId, request.requestId, content, {
+    tellUnplaced: true,
     ...(payload.locale ? { locale: payload.locale } : {}),
     ...(payload.timezone ? { timezone: payload.timezone } : {}),
     ...(request.send.followSender ? { followSender: true } : {}),

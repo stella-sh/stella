@@ -442,6 +442,25 @@ const stream = (session: Session, kind: "agent_message_chunk" | "agent_thought_c
   session.used += Math.ceil(text.length / 4);
 };
 
+const THINKING_BEAT_MS = 1_000;
+
+// A long think, as a slow model gives: a thought chunk a second, so the engine sees it working, until `ms` or a stop.
+const thinkFor = async (session: Session, ms: number, signal: AbortSignal) => {
+  const until = Date.now() + ms;
+  while (!signal.aborted && Date.now() < until) {
+    update(session.id, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Thinking. " } });
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, Math.min(THINKING_BEAT_MS, Math.max(0, until - Date.now())));
+      signal.addEventListener("abort", done, { once: true });
+    });
+  }
+};
+
 type Called = { text: string; isError: boolean };
 
 const callTool = async (session: Session, tool: StandInTool, known: McpTool[], native: string[], signal: AbortSignal): Promise<Called> => {
@@ -543,6 +562,8 @@ const run = async (session: Session) => {
         log(
           `${STAND_IN_LOG_PREFIX} engine=antigravity model=${session.model} rule=${answer.rule ?? "fallback"} step=${step} tools=${tools.map((tool) => tool.name).join(",") || "-"} session=${session.id}`,
         );
+        if (answer.step.delayMs) await thinkFor(session, answer.step.delayMs, signal);
+        if (signal.aborted) break trigger;
         if (answer.step.failure) {
           // agy 1.5.25 ends a failed turn (its model call, network or executor gave up) with its own warning line
           // and an end_turn that carries no usage.
