@@ -11,7 +11,7 @@ import * as stream from "./lib/stream";
 import events from "./lib/events";
 import * as timers from "./lib/timers";
 import { process } from "./lib/process";
-import { http, WebSocketServer } from "./lib/bun";
+import { http, https, WebSocketServer } from "./lib/bun";
 import { zlib, Database, DatabaseSync, AsyncLocalStorage, AsyncResource, dns, createInterface, workerThreads, ffi, StringDecoder } from "./lib/misc";
 
 const withDefault = <T extends object>(ns: T, def?: unknown) => ({ ...ns, default: def ?? ns });
@@ -26,7 +26,7 @@ export const builtinModules: Record<string, unknown> = {
   os: withDefault(os, os.default), util: withDefault(util, util.default), url: withDefault(url, url.default), buffer: withDefault(buffer, buffer.default),
   crypto: withDefault(crypto, crypto.default), child_process: withDefault(cp, cp.default), net: withDefault(net, net.default), stream: withDefault(stream, stream.default),
   "stream/promises": withDefault(stream.promises), events: Object.assign(events, { default: events }), timers: withDefault(timersNs), "timers/promises": withDefault(timers.promises),
-  process: withDefault(process), http: withDefault(http), https: withDefault(http), zlib: withDefault(zlib),
+  process: withDefault(process), http: withDefault(http), https: withDefault(https), zlib: withDefault(zlib),
   sqlite: withDefault({ DatabaseSync }), "bun:sqlite": withDefault({ Database }, Database), async_hooks: withDefault({ AsyncLocalStorage, AsyncResource }),
   dns: withDefault(dns), "dns/promises": withDefault(dns.promises), readline: withDefault({ createInterface }), worker_threads: withDefault(workerThreads),
   "bun:ffi": ffi, string_decoder: withDefault({ StringDecoder }), console: withDefault({ Console: class { constructor() { return globalThis.console; } } }),
