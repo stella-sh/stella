@@ -16,6 +16,7 @@ use crate::{Code, Failure, HeapStats, Vm};
 struct State {
     vm: *mut SjVm,
     generation: u32,
+    cache: Option<std::sync::Arc<crate::cache::BytecodeCache>>,
     fns: RefCell<Slots>,
     deferreds: RefCell<HashMap<u32, Enc>>,
     next_deferred: RefCell<u32>,
@@ -613,19 +614,35 @@ unsafe extern "C" fn builtin(data: *mut c_void, _vm: *mut SjVm, argc: usize, arg
     }
 }
 
-/// Evaluates one unit from source; `Ok(None)` leaves the unit's own exception pending so it is rethrown as is.
+/// Evaluates one unit from source: the source given, or the one the unit cache holds under its key (mapped, read
+/// once into the VM's own string); `Ok(None)` leaves the unit's own exception pending so it is rethrown as is.
 fn load_unit(state: &State, args: &JscArgs) -> Result<Option<Enc>, JsError> {
+    let key = args.opt_string(0)?;
     let url = args.string(1)?;
     note(c"load", &url);
     let owned;
-    let source: &[u8] = match args.kind(2) {
+    let given: &[u8] = match args.kind(2) {
         "string" => {
             owned = args.string(2)?;
             owned.as_bytes()
         }
-        "undefined" | "null" => return Err(JsError::new(format!("no source for {url}")).with("code", "ENOUNIT")),
+        "undefined" | "null" => &[],
         _ => args.bytes(2)?,
     };
+    let cached = match (&state.cache, &key) {
+        (Some(cache), Some(key)) if given.is_empty() => cache.find(Some(key), &[]),
+        _ => None,
+    };
+    let source = match &cached {
+        Some(slice) => slice.bytes(),
+        None if given.is_empty() => return Err(JsError::new(format!("no source for {url}")).with("code", "ENOUNIT")),
+        None => given,
+    };
+    if cached.is_none()
+        && let (Some(cache), Some(_)) = (&state.cache, &key)
+    {
+        cache.fill_later((key.clone(), url.clone(), given.to_vec()));
+    }
     let mut result = 0;
     if unsafe { sj_eval(state.vm, source.as_ptr(), source.len(), url.as_ptr(), url.len(), &mut result) } != 0 {
         return Ok(None);
@@ -659,7 +676,7 @@ fn page_out_text() {
 }
 
 impl Jsc {
-    pub fn create(config: &Config, generation: u32) -> Result<Jsc, String> {
+    pub fn create(config: &Config, generation: u32, cache: Option<std::sync::Arc<crate::cache::BytecodeCache>>) -> Result<Jsc, String> {
         let opts = CString::new(options(config)).unwrap_or_default();
         let mut ok = true;
         INIT.call_once(|| ok = unsafe { sj_init(opts.as_ptr()) });
@@ -675,6 +692,7 @@ impl Jsc {
         let state = Rc::new(State {
             vm,
             generation,
+            cache,
             fns: RefCell::new(Slots::default()),
             deferreds: RefCell::new(HashMap::new()),
             next_deferred: RefCell::new(0),

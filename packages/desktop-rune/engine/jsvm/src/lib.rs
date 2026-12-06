@@ -77,7 +77,7 @@ pub(crate) fn create_vm(config: &Config, generation: u32, cache: Option<std::syn
         #[cfg(feature = "hermes")]
         Engine::Hermes => hermes::Hermes::create(config, generation, cache).map(|v| Box::new(v) as Box<dyn Vm>),
         #[cfg(feature = "jsc")]
-        Engine::Jsc => jsc::Jsc::create(config, generation).map(|v| Box::new(v) as Box<dyn Vm>),
+        Engine::Jsc => jsc::Jsc::create(config, generation, cache).map(|v| Box::new(v) as Box<dyn Vm>),
         #[allow(unreachable_patterns)]
         e => Err(format!("this build has no {} VM (enable its cargo feature)", e.name())),
     }
