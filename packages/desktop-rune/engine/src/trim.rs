@@ -269,10 +269,10 @@ mod imp {
         for line in content.lines() {
             if let Some(rest) = line.strip_prefix("some ") {
                 for field in rest.split_whitespace() {
-                    if let Some(val) = field.strip_prefix("avg10=") {
-                        if let Ok(avg10) = val.parse::<f64>() {
-                            return avg10 >= PRESSURE_SOME_AVG10_THRESHOLD;
-                        }
+                    if let Some(val) = field.strip_prefix("avg10=")
+                        && let Ok(avg10) = val.parse::<f64>()
+                    {
+                        return avg10 >= PRESSURE_SOME_AVG10_THRESHOLD;
                     }
                 }
             }
