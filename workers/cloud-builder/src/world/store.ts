@@ -17,6 +17,7 @@ import {
   WORLD_BLOB_BATCH_MAX_WIRE_BYTES,
   WORLD_BLOB_FRAME_HEADER_BYTES,
   WORLD_CHUNK_BYTES,
+  WORLD_CHANGE_LOG_KEEP_ROWS,
   WORLD_CHANGE_LOG_MAX_ROWS,
   WORLD_FILE_LIMIT_BYTES,
   WORLD_STAGED_FILE_LIMIT_BYTES,
@@ -255,6 +256,7 @@ const LEGACY_SAVE_META = "legacy_save";
 const UPLOAD_PART_META = "upload_part:";
 /** R2 multipart parts other than the last must all be one size of at least 5 MiB. */
 export const WORLD_R2_MIN_PART_BYTES = 5 * 1024 * 1024;
+const WORLD_EXPORT_GC_FENCE_MS = 15 * 60_000;
 export const WORLD_R2_MAX_PART_BYTES = 96 * 1024 * 1024;
 const WORLD_R2_UPLOAD_TTL_MS = 7 * 86_400_000;
 
@@ -428,7 +430,8 @@ export class WorldSqlStore implements WorldToolFileApi {
     entries: Map<string, string>;
   } | null = null;
   private verifiedDirs: Set<string> | null = null;
-  private liveMutationSeq = 0;
+  /** Exports still streaming, by start time. Garbage collection waits for them (see collectGarbage). */
+  private readonly streamingExports = new Map<symbol, number>();
   private r2ScopeCache: string | null = null;
   private durableGcDirtyCache: boolean | null = null;
   private earliestPinExpiryCache: number | null | undefined = undefined;
@@ -680,6 +683,35 @@ export class WorldSqlStore implements WorldToolFileApi {
     return row;
   }
 
+  /**
+   * Drops the oldest revisions until the log is back to WORLD_CHANGE_LOG_KEEP_ROWS, and raises the floor to the last
+   * revision dropped. A sandbox at or past the floor still pulls just its changes; only one further behind
+   * re-downloads the whole world. (Clearing the whole log here sent every sandbox of the owner into that full
+   * download at once whenever one big save crossed the cap.) The newest revision always stays.
+   */
+  private trimChangeLog(forkId: string, revision: number): number {
+    const cut = this.sql
+      .exec<{ revision: number }>(
+        "SELECT revision FROM world_changes WHERE fork_id = ? ORDER BY revision DESC LIMIT 1 OFFSET ?",
+        forkId,
+        WORLD_CHANGE_LOG_KEEP_ROWS,
+      )
+      .toArray()[0];
+    const floor = cut ? Math.min(cut.revision, revision - 1) : 0;
+    if (floor > this.changeFloor(forkId)) {
+      this.sql.exec("DELETE FROM world_changes WHERE fork_id = ? AND revision <= ?", forkId, floor);
+      this.sql.exec(
+        "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        `change_floor:${forkId}`,
+        String(floor),
+      );
+      this.changeFloorCache.set(forkId, floor);
+    }
+    return this.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM world_changes WHERE fork_id = ?", forkId)
+      .one().count;
+  }
+
   private changeFloor(forkId: string): number {
     const cached = this.changeFloorCache.get(forkId);
     if (cached !== undefined) return cached;
@@ -794,7 +826,6 @@ export class WorldSqlStore implements WorldToolFileApi {
       if (changes.size === 0) return { value, revision: this.revision(forkId) };
       const forkRow = this.forkRow(forkId);
       const revision = forkRow.revision + 1;
-      this.liveMutationSeq += 1;
       this.sql.exec(
         "UPDATE world_forks SET revision = ? WHERE fork_id = ?",
         revision,
@@ -834,18 +865,8 @@ export class WorldSqlStore implements WorldToolFileApi {
       } else {
         count += changes.size;
       }
-      if (count > WORLD_CHANGE_LOG_MAX_ROWS) {
-        this.sql.exec("DELETE FROM world_changes WHERE fork_id = ?", forkId);
-        this.sql.exec(
-          "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-          `change_floor:${forkId}`,
-          String(revision),
-        );
-        this.changeFloorCache.set(forkId, revision);
-        this.changeCounts.set(forkId, 0);
-      } else {
-        this.changeCounts.set(forkId, count);
-      }
+      if (count > WORLD_CHANGE_LOG_MAX_ROWS) count = this.trimChangeLog(forkId, revision);
+      this.changeCounts.set(forkId, count);
       return { value, revision };
     } catch (error) {
       if (outer) this.invalidateCaches();
@@ -3381,24 +3402,18 @@ export class WorldSqlStore implements WorldToolFileApi {
       throw new Error("World live manifest changed before export.");
     }
     const store = this;
-    const startSeq = this.liveMutationSeq;
-    const assertLiveUnchanged = (verifySql = false): void => {
-      if (!live) return;
-      if (store.pendingChanges || store.liveMutationSeq !== startSeq) {
-        throw new Error("World changed while exporting its live manifest.");
-      }
-      if (!verifySql) return;
-      const currentFork = store.forkRow(forkId);
-      const currentManifest = store.manifestRow(exportedManifestId);
-      if (
-        currentFork.head_manifest_id !== exportedManifestId ||
-        currentFork.revision !== revision ||
-        !currentManifest ||
-        currentManifest.sealed === 1 ||
-        currentManifest.revision !== revision
-      ) {
-        throw new Error("World changed while exporting its live manifest.");
-      }
+    /*
+     * A live export no longer stops when the world changes under it. Its revision header is the revision it started
+     * at, and every reader goes on to pull the changes since that revision, so a path saved mid-export (sent in its
+     * old or its new form, or not at all) is set right by that pull. Aborting instead meant that with many sandboxes
+     * saving every few seconds an export of a large world almost never finished, and each sandbox started it over.
+     * What the export does rely on is that a row it read still has its blob and chunks, so garbage collection waits
+     * while exports stream.
+     */
+    const exportToken = Symbol("export");
+    store.streamingExports.set(exportToken, store.now());
+    const finishExport = (): void => {
+      store.streamingExports.delete(exportToken);
     };
     const zeroPad = new Uint8Array(512);
     const deferred: Array<{ path: string; sha256: string; size: number; mode: number; mtime: number }> = [];
@@ -3471,13 +3486,10 @@ export class WorldSqlStore implements WorldToolFileApi {
               } else if (row.blob_storage === "r2") {
                 const pre = flushParts();
                 if (pre) {
-                  assertLiveUnchanged();
                   yield pre;
-                  assertLiveUnchanged();
                 }
                 const r2Key = row.blob_r2_key ?? `blobs/${entry.sha256}`;
                 const object = await store.bucket.get(r2Key);
-                assertLiveUnchanged();
                 if (!object) {
                   throw new Error(`Missing world R2 blob ${entry.sha256}.`);
                 }
@@ -3488,11 +3500,9 @@ export class WorldSqlStore implements WorldToolFileApi {
                 try {
                   for (;;) {
                     const next = await reader.read();
-                    assertLiveUnchanged();
                     if (next.done) break;
                     seen += next.value.byteLength;
                     yield next.value;
-                    assertLiveUnchanged();
                   }
                 } finally {
                   reader.releaseLock();
@@ -3520,9 +3530,7 @@ export class WorldSqlStore implements WorldToolFileApi {
                   }
                   pushPart(byteView(chunkRow.bytes));
                   if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) {
-                    assertLiveUnchanged();
                     yield flushParts()!;
-                    assertLiveUnchanged();
                   }
                 }
               }
@@ -3530,9 +3538,7 @@ export class WorldSqlStore implements WorldToolFileApi {
               if (padding) pushPart(zeroPad.subarray(0, padding));
             }
             if (pendingBytes >= TAR_OUTPUT_COALESCE_BYTES) {
-              assertLiveUnchanged();
               yield flushParts()!;
-              assertLiveUnchanged();
             }
           }
         } finally {
@@ -3575,12 +3581,10 @@ export class WorldSqlStore implements WorldToolFileApi {
         }
       };
 
-      assertLiveUnchanged(true);
       for (const range of view ? store.viewTarRanges(view) : [{ from: "", to: null }]) {
         let cursor = range.from;
         let includeCursor = true;
         for (;;) {
-          assertLiveUnchanged();
           const rows = store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
           if (rows.length === 0) break;
           cursor = rows.at(-1)!.path;
@@ -3608,10 +3612,8 @@ export class WorldSqlStore implements WorldToolFileApi {
         if (listPadding) pushPart(zeroPad.subarray(0, listPadding));
       }
       pushPart(new Uint8Array(1024));
-      assertLiveUnchanged(true);
       const tail = flushParts();
       if (tail) yield tail;
-      assertLiveUnchanged(true);
     }
     const iterator = generate();
     return {
@@ -3619,15 +3621,42 @@ export class WorldSqlStore implements WorldToolFileApi {
       revision,
       body: new ReadableStream<Uint8Array>({
         async pull(controller) {
-          const next = await iterator.next();
-          if (next.done) controller.close();
-          else controller.enqueue(next.value);
+          try {
+            const next = await iterator.next();
+            if (next.done) {
+              finishExport();
+              controller.close();
+            } else controller.enqueue(next.value);
+          } catch (error) {
+            finishExport();
+            throw error;
+          }
+        },
+        async cancel() {
+          finishExport();
+          await iterator.return(undefined);
         },
       }),
     };
   }
 
+  /**
+   * True while an export started within WORLD_EXPORT_GC_FENCE_MS is still streaming. An export nobody finishes or
+   * cancels stops holding collection back after that long.
+   */
+  private exportsStreaming(): boolean {
+    const oldest = this.now() - WORLD_EXPORT_GC_FENCE_MS;
+    for (const [token, startedAt] of this.streamingExports) {
+      if (startedAt < oldest) this.streamingExports.delete(token);
+    }
+    return this.streamingExports.size > 0;
+  }
+
   async collectGarbage(limit: number): Promise<boolean> {
+    if (this.exportsStreaming()) {
+      this.markGcDirty();
+      return false;
+    }
     if (this.earliestPinExpiry() !== null) {
       this.sql.exec(
         "DELETE FROM world_blob_pins WHERE expires_at <= ?",
