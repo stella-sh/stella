@@ -18,6 +18,7 @@ import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBo
 import { createOxcBuilder, transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 import { inEngineVm } from "./hermes-modules";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { TRACE, traceRender } from "./trace";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
@@ -279,7 +280,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let staged: { registry: UiRegistry | null; built: UiRegistry | null; liveScope: UiScope | null; startFresh: boolean } | null = null;
 
   const newRegistry = (lazy?: (file: string) => ReturnType<NonNullable<Parameters<typeof createUiRegistry>[0]["lazy"]>>) =>
-    createUiRegistry({ hostRequire, globals: options.globals, nextGeneration: () => ++generation, lazy });
+    createUiRegistry({ hostRequire, globals: options.globals, nextGeneration: () => ++generation, lazy, ...(TRACE ? { onRender: traceRender } : {}) });
 
   const loadBootModules = async (file: string, at: number): Promise<UiRegistry> => {
     const dir = path.dirname(file);

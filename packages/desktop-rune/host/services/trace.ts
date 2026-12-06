@@ -137,6 +137,10 @@ export const traceUpdate = (label: string, changed: boolean) => {
 let renders = new Map<string, number>();
 let triggers = new Map<string, number>();
 let selfMs = new Map<string, number>();
+let renderMs = new Map<string, number>();
+export const traceRender = (component: string, ms: number) => {
+  addNumber(renderMs, component.slice(component.lastIndexOf("/") + 1), ms);
+};
 type Fiber = { tag: number; type: any; flags: number; memoizedProps: unknown; alternate: Fiber | null; child: Fiber | null; sibling: Fiber | null; actualDuration?: number };
 // Fiber tags for FunctionComponent (0), ClassComponent (1), ForwardRef (11), MemoComponent (14), SimpleMemoComponent (15).
 const COMPONENT_TAG_MASK = (1 << 0) | (1 << 1) | (1 << 11) | (1 << 14) | (1 << 15);
@@ -171,6 +175,7 @@ export function traceRoute(q: URLSearchParams) {
   const topRenders = [...renders].sort((a, b) => b[1] - a[1]).slice(0, Number(q.get("renders") ?? 40));
   const topTriggers = [...triggers].sort((a, b) => b[1] - a[1]).slice(0, 25);
   const topSelf = [...selfMs].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => [k, Math.round(v * 10) / 10]);
+  const topRenderMs = [...renderMs].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => [k, Math.round(v * 10) / 10]);
   let renderCount = 0;
   for (const n of renders.values()) renderCount += n;
   let updateCalls = 0;
@@ -179,7 +184,7 @@ export function traceRoute(q: URLSearchParams) {
     updateCalls += u[0];
     updateChanged += u[1];
   }
-  const out = { enabled: true, rows: orderedRows(), renders: Object.fromEntries(topRenders), triggers: Object.fromEntries(topTriggers), selfMs: Object.fromEntries(topSelf), renderCount, updates: Object.fromEntries(top), updateCalls, updateChanged };
+  const out = { enabled: true, rows: orderedRows(), renders: Object.fromEntries(topRenders), triggers: Object.fromEntries(topTriggers), selfMs: Object.fromEntries(topSelf), renderMs: Object.fromEntries(topRenderMs), renderCount, updates: Object.fromEntries(top), updateCalls, updateChanged };
   if (q.get("reset") === "1") {
     rows = [];
     rowHead = 0;
@@ -189,6 +194,7 @@ export function traceRoute(q: URLSearchParams) {
     renders = new Map();
     triggers = new Map();
     selfMs = new Map();
+    renderMs = new Map();
     if (q.get("watch") !== null) setWatch(q.get("watch")!.split(","));
     else setWatch(defaultWatchAll());
   } else if (q.get("watch") !== null) {
