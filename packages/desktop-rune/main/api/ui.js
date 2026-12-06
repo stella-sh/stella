@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from "../../host/platform/index.ts";
 import { restartApp } from "../launcher-client.js";
 import { isShellRecoverySurface } from "../windows/shell-window-factory.js";
-import { fromWindow, notify, notifyFromWindow, subscribe } from "./define.js";
+import { fromWindow, notify, notifyFromWindow, subscribe, syncCall } from "./define.js";
 import { uiStateUpdated } from "./events.js";
 /** @typedef {import("./define.js").Caller} Caller */
 /** @typedef {import("@stella/contracts/desktop/ui").UiState} UiState */
@@ -16,6 +16,7 @@ export const createUiApi = (options) => {
             ),
             /** @type {() => UiState | Promise<UiState>} */
             getState: () => options.uiState,
+            peekState: syncCall(/** @type {() => UiState} */ (() => options.uiState)),
             /** @type {(partial: Partial<UiState>) => UiState | Promise<UiState>} */
             setState: (partial) => {
                 const { isVoiceRtcActive, ...rest } = partial;

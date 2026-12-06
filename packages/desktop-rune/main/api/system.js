@@ -33,7 +33,7 @@ import { waitForConnectedRunner } from "./runtime-availability.js";
 import { setGlobalShortcutsSuspended, } from "./global-shortcuts.js";
 import { createRequire } from "node:module";
 import { t } from "../services/i18n-service.js";
-import { fromWindow, notify, notifyFromWindow, subscribe } from "./define.js";
+import { fromWindow, notify, notifyFromWindow, subscribe, syncCall } from "./define.js";
 import {
   antigravitySignInProgress,
   authSessionInvalidated,
@@ -619,6 +619,8 @@ export const createSystemApi = (options) => {
                 }
                 return { deviceId: options.getDeviceId() };
             },
+            /** What getAuthSession({ allowCached: true }) would answer without a network check, or null when only the network can answer. */
+            peekAuthSession: syncCall(() => options.authService.peekAuthSessionSnapshot()),
             /** @type {(payload?: { allowCached?: boolean }) => AuthSessionSnapshot | Promise<AuthSessionSnapshot>} */
             getAuthSession: async (payload) => {
                 return await options.authService.getAuthSessionSnapshot({

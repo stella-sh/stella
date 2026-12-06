@@ -59,6 +59,20 @@ class Locale {
   maximize() { return this; }
   minimize() { return this; }
 }
+const cached = <T>(make: (l?: string | string[], o?: object) => T) => {
+  const made = new Map<string, T>();
+  return (l?: string | string[], o?: object): T => {
+    const key = o === undefined ? String(l ?? "") : JSON.stringify([l ?? null, o]);
+    let value = made.get(key);
+    if (value === undefined) {
+      if (made.size >= 64) made.clear();
+      value = make(l, o);
+      made.set(key, value);
+    }
+    return value;
+  };
+};
+
 export function installIntl() {
   const g = globalThis as { Intl?: unknown };
   if (g.Intl) return;
@@ -66,6 +80,8 @@ export function installIntl() {
   Date.prototype.toLocaleString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { if (Number.isNaN(this.getTime())) return "Invalid Date"; return new DateTimeFormat(l, o ?? { dateStyle: "short", timeStyle: "medium" }).format(this); };
   Date.prototype.toLocaleDateString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { if (Number.isNaN(this.getTime())) return "Invalid Date"; return new DateTimeFormat(l, o ?? { dateStyle: "short" }).format(this); };
   Date.prototype.toLocaleTimeString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { if (Number.isNaN(this.getTime())) return "Invalid Date"; return new DateTimeFormat(l, o ?? { timeStyle: "medium" }).format(this); };
-  Number.prototype.toLocaleString = function (this: number, l?: string | string[], o?: Intl.NumberFormatOptions) { return new NumberFormat(l, o).format(Number(this)); };
-  String.prototype.localeCompare = function (this: string, other: string, l?: string | string[], o?: Intl.CollatorOptions) { return new Collator(l, o).compare(String(this), other); };
+  const numberFormat = cached((l, o) => new NumberFormat(l, o as Intl.NumberFormatOptions | undefined));
+  const collator = cached((l, o) => new Collator(l, o as Intl.CollatorOptions | undefined));
+  Number.prototype.toLocaleString = function (this: number, l?: string | string[], o?: Intl.NumberFormatOptions) { return numberFormat(l, o).format(Number(this)); };
+  String.prototype.localeCompare = function (this: string, other: string, l?: string | string[], o?: Intl.CollatorOptions) { return collator(l, o).compare(String(this), other); };
 }

@@ -66,6 +66,42 @@ export function useAuthState() {
   );
 }
 
+export const authBootstrapStateFor = (
+  snapshot: ReturnType<typeof getAuthSessionSnapshot>,
+): AuthBootstrapState => {
+  if (snapshot.isPending && !snapshot.data) {
+    return { status: "loading_session", error: null };
+  }
+  if (snapshot.status === "reauth_required") {
+    return { status: "reauth_required", error: null };
+  }
+  if (snapshot.data) {
+    const snapshotUserId = (
+      snapshot.data as { user?: { id?: string | null } }
+    ).user?.id?.trim();
+    return snapshotUserId
+      ? { status: "ready", error: null }
+      : {
+          status: "failed",
+          error: "Stella could not verify the signed-in identity.",
+        };
+  }
+  if (snapshot.status !== "signed_out") {
+    return { status: "loading_session", error: null };
+  }
+  return {
+    status: isSelfHostedServer() ? "needs_pairing" : "signed_out",
+    error: null,
+  };
+};
+
+const initialAuthBootstrapState = (): AuthBootstrapState => {
+  if (!window.desktop) return { status: "loading_session", error: null };
+  const state = authBootstrapStateFor(getAuthSessionSnapshot());
+  if (state.status === "signed_out") enterSignedOutLocalMode();
+  return state;
+};
+
 function DesktopAuthRuntimeEffects({
   retryAttempt,
   setAuthBootstrapState,
@@ -89,41 +125,9 @@ function DesktopAuthRuntimeEffects({
         });
       }
 
-      const snapshot = getAuthSessionSnapshot();
-      if (snapshot.isPending && !snapshot.data) {
-        setAuthBootstrapState({ status: "loading_session", error: null });
-        return;
-      }
-      if (snapshot.status === "reauth_required") {
-        setAuthBootstrapState({ status: "reauth_required", error: null });
-        return;
-      }
-      if (snapshot.data) {
-        const snapshotUserId = (
-          snapshot.data as { user?: { id?: string | null } }
-        ).user?.id?.trim();
-        if (!snapshotUserId) {
-          setAuthBootstrapState({
-            status: "failed",
-            error: "Stella could not verify the signed-in identity.",
-          });
-          return;
-        }
-        setAuthBootstrapState({ status: "ready", error: null });
-        return;
-      }
-
-      if (snapshot.status !== "signed_out") {
-        setAuthBootstrapState({ status: "loading_session", error: null });
-        return;
-      }
-
-      const selfHosted = isSelfHostedServer();
-      if (!selfHosted) enterSignedOutLocalMode();
-      setAuthBootstrapState({
-        status: selfHosted ? "needs_pairing" : "signed_out",
-        error: null,
-      });
+      const state = authBootstrapStateFor(getAuthSessionSnapshot());
+      if (state.status === "signed_out") enterSignedOutLocalMode();
+      setAuthBootstrapState(state);
     });
 
     return () => {
@@ -186,18 +190,24 @@ export function BackendAuthProvider({
   children: ReactNode;
   enableRuntimeEffects?: boolean;
 }) {
-  const [authBootstrapState, setAuthBootstrapState] =
+  const [authBootstrapState, setAuthBootstrapStateRaw] =
     useState<AuthBootstrapState>(() =>
       enableRuntimeEffects
-        ? {
-            status: "loading_session",
-            error: null,
-          }
+        ? initialAuthBootstrapState()
         : {
             status: "ready",
             error: null,
           },
     );
+  const setAuthBootstrapState = useCallback(
+    (next: AuthBootstrapState) =>
+      setAuthBootstrapStateRaw((previous) =>
+        previous.status === next.status && previous.error === next.error
+          ? previous
+          : next,
+      ),
+    [],
+  );
   const [retryAttempt, setRetryAttempt] = useState(0);
   const retryAuthBootstrap = useCallback(() => {
     clearCachedToken();
