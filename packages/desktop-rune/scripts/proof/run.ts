@@ -150,6 +150,8 @@ async function idleSignedIn() {
   const name = `${NAME}-si`;
   start(name, "signed-in");
   const c = control(name);
+  // macOS/Windows: unfocus right after the copy is up, before Rune's landing mark (~20 s), so its one freeze attempt never meets an attended window.
+  if (process.platform !== "linux") await away(c);
   try {
     const phases: any = { boot_peak: await bootPeak(c) };
     await composer(c);
@@ -168,6 +170,8 @@ async function memory() {
   const name = `${NAME}-mo`;
   start(name, "signed-out");
   const c = control(name);
+  // macOS/Windows: unfocus right after the copy is up, before Rune's landing mark (~20 s), so its one freeze attempt never meets an attended window.
+  if (process.platform !== "linux") await away(c);
   const fixDir = path.join(c.rec.dataDir, "proof-fixtures");
   mkdirSync(fixDir, { recursive: true });
   for (const f of ["blob", "preview"]) for (let i = 1; i <= (f === "blob" ? 12 : 10); i++) { const n = `${f}-${String(i).padStart(2, "0")}.png`; writeFileSync(path.join(fixDir, n), readFileSync(path.join(FIX, n))); }
@@ -498,6 +502,8 @@ async function wakeSuite(cycles = Number(process.env.PROOF_WAKE_CYCLES ?? 2)) {
   live = name;
   session(arm, name, ["start", "--ai", "stand-in", "--stand-in", script, ...engineArgs(arm)], { env: ENV });
   const c = control(name);
+  // macOS/Windows: unfocus right after the copy is up, before Rune's landing mark (~20 s), so its one freeze attempt never meets an attended window.
+  if (process.platform !== "linux") await away(c);
   const rows: any[] = [];
   try {
     const box = await composer(c);
