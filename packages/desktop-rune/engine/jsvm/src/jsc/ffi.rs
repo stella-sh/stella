@@ -81,6 +81,7 @@ unsafe extern "C" {
     pub fn sj_settle(vm: *mut SjVm, promise: Enc, v: Enc, reject: bool) -> i32;
     pub fn sj_on_unhandled_rejection(vm: *mut SjVm, f: Enc) -> i32;
     pub fn sj_collect(vm: *mut SjVm, shrink: bool);
+    pub fn sj_trim() -> bool;
     pub fn sj_heap(vm: *mut SjVm, out: *mut f64);
     pub fn sj_timers_next_ms() -> f64;
     pub fn sj_timers_run() -> i32;

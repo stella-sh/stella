@@ -56,6 +56,11 @@ pub(crate) trait Vm {
     fn settle(&mut self, d: DeferredId, r: Result<Value, JsError>) -> Result<(), Failure>;
     fn drain(&mut self) -> Result<(), Failure>;
     fn collect(&mut self);
+    /// Returns the free memory inside the allocator pages this thread still uses, without a collection; true while the
+    /// allocator held some back that a later call can return. For when the JS thread is about to wait a while.
+    fn trim(&mut self) -> bool {
+        false
+    }
     fn heap(&mut self) -> HeapStats;
     /// Live GC cells by kind plus the largest cells, as JSON (after a full collection).
     fn census(&mut self) -> String {
