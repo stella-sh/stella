@@ -687,6 +687,7 @@ async function recoverLastGood(
     }
     return { ok: true, gen: { id: recId, scope: recScope, mod: recMod, started: recStarted } };
   } catch (error) {
+    recScope.revoke();
     if (recMod) {
       try {
         await withKernelTimeout(
@@ -714,6 +715,7 @@ async function rollbackAndRecover(args: {
   onEmergencyRelaunch: (reason: string) => void;
 }): Promise<HostSwapOutcome> {
   const { failedGen, handover, req, reason, zodUpdated, uiNeedsRestore, uiReloaded } = args;
+  failedGen?.scope.revoke();
   rollbacksCount++;
   console.error(`[host-swap] rolling back (${reason})`);
 
@@ -1029,8 +1031,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
       }
     }
 
-    inFlightGate.endSwap();
-
     let uiSwapped = false;
     if (req.hasUiChanges || req.hasDepChanges || zodUpdated) {
       if (req.hasDepChanges || zodUpdated) {
@@ -1058,7 +1058,6 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
         }
 
         if (uiFailedReason) {
-          await inFlightGate.beginSwap(2_000);
           return await rollbackAndRecover({
             failedGen: { id: nextId, scope: nextScope, mod: nextMod },
             handover: validated.handover,
@@ -1076,6 +1075,7 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
     if (req.hasDepChanges || zodUpdated) depSwappedSinceBoot = true;
     lastGoodSource = { kind: "code", code: built.code };
     swapsCount++;
+    inFlightGate.endSwap();
 
     try {
       await withKernelTimeout(
