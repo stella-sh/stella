@@ -37,6 +37,7 @@ import {
   type MessageSoundPreferences,
 } from "@stella/contracts/message-sound";
 import { sleepSync } from "../shared/sleep-sync";
+import { tryHoldKernelLock } from "../shared/kernel-lock.js";
 
 type AgentEngine = AgentRuntimeEngine;
 export const DEFAULT_CLAUDE_CODE_MODEL = "default";
@@ -419,27 +420,23 @@ class UnreadablePreferencesError extends Error {}
 const LOCK_WAIT_MS = 2_000;
 const LOCK_POLL_MS = 5;
 const UNREADABLE_RETRIES = 3;
+
+class PreferencesBusyError extends Error {}
+
 const withFileLock = <A>(filePath: string, run: () => A): A => {
-  const lockPath = `${filePath}.lock`;
   const deadline = performance.now() + LOCK_WAIT_MS;
-  let fd: number | null = null;
-  while (fd === null) {
-    try {
-      fd = fs.openSync(lockPath, "wx", 0o600);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (performance.now() >= deadline) {
-        fs.rmSync(lockPath, { force: true });
-        continue;
-      }
-      sleepSync(LOCK_POLL_MS);
+  let hold = tryHoldKernelLock(`${filePath}.lock`);
+  while (!hold) {
+    if (performance.now() >= deadline) {
+      throw new PreferencesBusyError(`${filePath} stayed locked by another live Stella process for ${LOCK_WAIT_MS} ms; this change was not saved.`);
     }
+    sleepSync(LOCK_POLL_MS);
+    hold = tryHoldKernelLock(`${filePath}.lock`);
   }
   try {
     return run();
   } finally {
-    fs.closeSync(fd);
-    fs.rmSync(lockPath, { force: true });
+    hold.release();
   }
 };
 
