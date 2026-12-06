@@ -1002,6 +1002,9 @@ fn drain_bridge(polling: u32) -> bool {
     }
     retire_dead_host(&added, &mut gone);
     engine::with(|e| e.tree.settle());
+    if crate::boot_probe::enabled() {
+        engine::with(|e| crate::boot_probe::after_batch(e));
+    }
     windows_changed(added, gone);
     if let Some((_, live)) = handed {
         self::queue(live, None, json!({ "cmd": "view.restore" }));
