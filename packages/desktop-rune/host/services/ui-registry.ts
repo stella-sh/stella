@@ -15,6 +15,8 @@ const CACHED: unique symbol = Symbol("cached unit");
 type Code = ModuleCode | typeof CACHED;
 const NO_HOOKS: ModuleHooks = { all: "", decls: [] };
 export type RegistryBuild = {
+  root?: string;
+  packages?: string;
   entry: string;
   graph: { [file: string]: ModuleNode };
   delta?: boolean;
@@ -103,12 +105,18 @@ export const writeUnitPack = async (name: string, keys: string[]): Promise<numbe
 /** Whether UI modules can load from the engine's bytecode cache by key alone. */
 export const bytecodeUnits = () => !!(loadUnit && unitCache?.hasUnit);
 
+type Roots = { root?: string; packages?: string };
+/** A module id as unit code writes it, as the build's graph and packages key it: under the root it is relative, under the root's real node_modules it is `node_modules<sep><rest>`. */
+const fullId = (roots: Roots, id: string) =>
+  !roots.root || id[0] === "/" || id[0] === "\\" || /^[A-Za-z]:[\\/]/.test(id) ? id : /^node_modules[\\/]/.test(id) ? (roots.packages ?? "") + id.slice(13) : roots.root + id;
+
 export function createUiRegistry(options: UiRegistryOptions) {
   const React = options.hostRequire("react") as React;
   const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as { H: any } | undefined;
   const entries = new Map<string, Entry>();
   let importers = new Map<string, Set<string>>();
   let entryFile = "";
+  let roots: Roots = {};
   let deps: { info: DepsInfo; exports: any; scope: UiScope | null; gen: number } | null = null;
   let helpers: { hashes: { [name: string]: string }; value: object } | null = null;
   const depValues = new Map<string, unknown>();
@@ -578,8 +586,8 @@ export function createUiRegistry(options: UiRegistryOptions) {
     const raw = id.charCodeAt(0) === 0 ? id.slice(1) : id;
     if (raw[1] !== ":") return host(raw);
     const tag = raw[0];
-    const target = raw.slice(2);
-    if (tag === "x") return host(target);
+    if (tag === "x") return host(raw.slice(2));
+    const target = fullId(roots, raw.slice(2));
     if (tag === "d" || tag === "r") return depValue(target, tag);
     const entry = entries.get(target);
     if (!entry) throw new Error(`UI module ${target} isn't in the build`);
@@ -805,6 +813,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       helpers ??= other.sharedHelpers();
     },
     apply(build: RegistryBuild): SwapResult {
+      roots = { root: build.root, packages: build.packages };
       const booting = !deps;
       if (booting) {
         const depsCode = build.deps.code ?? (unitCached(`deps~${build.deps.hash}`) ? CACHED : undefined);

@@ -875,6 +875,8 @@ export async function writeModulesFiles(build: ModulesBuild, outdir: string): Pr
   const depsChunks = Object.entries(build.deps.chunks ?? {}).map(([name, code]) => [`${DEPS_CHUNK_PREFIX}${name}`, code] as const);
   const bootSource = [
     `module.exports = {`,
+    `root: ${JSON.stringify(build.root ?? "")},`,
+    `packages: ${JSON.stringify(build.packages ?? "")},`,
     `entry: ${JSON.stringify(build.entry)},`,
     `graph: ${JSON.stringify(build.graph)},`,
     `deps: ${JSON.stringify({ hash: build.deps.hash, entries: build.deps.entries })},`,

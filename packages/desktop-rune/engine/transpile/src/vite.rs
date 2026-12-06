@@ -13,31 +13,25 @@ fn rel(config: &Config, path: &Path) -> String {
     path.strip_prefix(&config.root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| path.to_string_lossy().into_owned())
 }
 
-fn file_url(path: &Path) -> String {
-    let mut out = String::from("file://");
-    for b in path.to_string_lossy().replace('\\', "/").bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~/!$&'()*+,;=:@".contains(&b) {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
+pub fn app_rel(config: &Config, path: &Path) -> String {
+    rel(config, path)
 }
 
-pub fn app_path_expr(config: &Config, path: &Path) -> String {
-    let r = rel(config, path);
-    format!("(globalThis.__stellaAppPath ? globalThis.__stellaAppPath({}) : {})", json(&r), json(&path.to_string_lossy()))
+/// A module's own file at runtime: relocated when a host sets `__stellaAppPath` (a draft), else the `__filename` its
+/// linker passes, without the loader query.
+fn own_file_at_runtime(config: &Config, path: &Path) -> String {
+    format!("(globalThis.__stellaAppPath ? globalThis.__stellaAppPath({}) : __filename.replace(/\\?[^\\/\\\\]*$/, \"\"))", json(&rel(config, path)))
 }
 
-pub fn app_url_expr(config: &Config, path: &Path) -> String {
-    let r = rel(config, path);
-    format!("(globalThis.__stellaAppUrl ? globalThis.__stellaAppUrl({}) : {})", json(&r), json(&file_url(path)))
-}
-
-fn app_file_at_runtime(config: &Config, path: &Path) -> String {
-    let root = format!("{}/", config.root.to_string_lossy());
-    format!("(globalThis.__stellaAppPath ?? ((relative) => {} + relative))({})", json(&root), json(&rel(config, path)))
+/// Another app file at runtime, from inside `importer`: relocated by `__stellaAppPath`, else the root `import.meta.path`
+/// lies under (its id less its root-relative part) joined with the file's root-relative path.
+fn app_file_at_runtime(config: &Config, importer: &Path, path: &Path) -> String {
+    let root = std::fs::canonicalize(&config.root).unwrap_or_else(|_| config.root.clone());
+    let fallback = match importer.strip_prefix(&root) {
+        Ok(own) => format!("((p) => p.slice(0, p.length - {}))(import.meta.path) + {}", own.to_string_lossy().encode_utf16().count(), json(&rel(config, path))),
+        Err(_) => json(&path.to_string_lossy()),
+    };
+    format!("(globalThis.__stellaAppPath ? globalThis.__stellaAppPath({}) : {fallback})", json(&rel(config, path)))
 }
 
 fn json(s: &str) -> String {
@@ -54,7 +48,7 @@ fn default_module(stem: &str, expr: &str) -> ModuleOut {
 pub fn asset_module(config: &Config, path: &Path) -> ModuleOut {
     let stem = module_stem(path);
     let r = rel(config, path);
-    let expr = format!("globalThis.__stellaAppUrl ? globalThis.__stellaAppUrl({}) : {}", json(&r), json(&file_url(path)));
+    let expr = format!("globalThis.__stellaAppUrl ? globalThis.__stellaAppUrl({}) : {}", json(&r), crate::transform::file_url_at_runtime("__filename.replace(/\\?[^\\/\\\\]*$/, \"\")"));
     default_module(&stem, &expr)
 }
 
@@ -129,7 +123,7 @@ pub fn lazy_prose_stub(config: &Config, path: &Path, source: &str, eager: &[Stri
     let mut body = vec![
         "let _m;".to_string(),
         "const _l = () => (_m ??= (() => {".to_string(),
-        format!("  const file = {};", app_file_at_runtime(config, path)),
+        format!("  const file = {};", own_file_at_runtime(config, path)),
         "  const loaded = (globalThis.__stellaLazyAppModules ??= new Map());".to_string(),
         "  let stamp = \"\";".to_string(),
         "  try { const s = require(\"node:fs\").statSync(file); stamp = s.mtimeMs + \":\" + s.size; } catch {}".to_string(),
@@ -337,7 +331,7 @@ pub fn rewrite_globs(config: &Config, file: &Path, src: &str) -> Result<(String,
                     Some(i) if i != "*" => format!(".then((m) => m[{}])", json(i)),
                     _ => String::new(),
                 };
-                let target = if path.ends_with(".json") && suffix.is_empty() { app_file_at_runtime(config, Path::new(path)) } else { spec };
+                let target = if path.ends_with(".json") && suffix.is_empty() { app_file_at_runtime(config, file, Path::new(path)) } else { spec };
                 entries.push(format!("{}: () => import({target}){pick}", json(key)));
             }
         }
