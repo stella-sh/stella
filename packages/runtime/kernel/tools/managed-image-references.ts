@@ -205,7 +205,7 @@ export const prepareManagedImageReferences = async (args: {
   const itemCount = args.paths.length + args.urls.length;
   if (itemCount > MAX_MANAGED_IMAGE_REFERENCE_ITEMS) {
     throw new Error(
-      `image_gen accepts at most ${MAX_MANAGED_IMAGE_REFERENCE_ITEMS} reference images`,
+      `media_image accepts at most ${MAX_MANAGED_IMAGE_REFERENCE_ITEMS} reference images`,
     );
   }
   const inlineCount =

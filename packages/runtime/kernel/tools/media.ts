@@ -17,12 +17,13 @@ import {
 import { runLocalImageGeneration } from "./local-image-generation.js";
 import { pruneImageOperationLedger } from "./image-operation-store.js";
 import { stellaImageRequest } from "@stella/contracts/media-models";
+import { MEDIA_IMAGE_TOOL } from "@stella/contracts/native-api-tools";
+import { runMediaJob, type NativeApiToolOptions } from "./defs/native-api.js";
 import { isStandInActive, standInRefusedMessage } from "@stella/contracts/stand-in";
-
-export const IMAGE_GEN_TOOL_NAME = "image_gen";
 
 type MediaToolOptions = {
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  native?: NativeApiToolOptions;
   managedImageJob?: Partial<
     Pick<
       ManagedImageJobOptions,
@@ -113,7 +114,7 @@ const createImageGenHandler =
         height < 1
       ) {
         return {
-          error: "image_gen size requires positive integer width and height.",
+          error: "media_image size requires positive integer width and height.",
         };
       }
       const maxEdge = Math.max(width, height);
@@ -121,17 +122,17 @@ const createImageGenHandler =
       const pixelArea = width * height;
       if (maxEdge > 3840) {
         return {
-          error: `image_gen size max edge ${maxEdge} exceeds 3840.`,
+          error: `media_image size max edge ${maxEdge} exceeds 3840.`,
         };
       }
       if (pixelArea < 655_360 || pixelArea > 8_294_400) {
         return {
-          error: `image_gen size pixel area ${pixelArea} is outside 655,360–8,294,400.`,
+          error: `media_image size pixel area ${pixelArea} is outside 655,360–8,294,400.`,
         };
       }
       if (maxEdge > minEdge * 3) {
         return {
-          error: `image_gen size aspect ratio ${maxEdge}:${minEdge} is steeper than 3:1.`,
+          error: `media_image size aspect ratio ${maxEdge}:${minEdge} is steeper than 3:1.`,
         };
       }
       size = { width, height };
@@ -144,7 +145,7 @@ const createImageGenHandler =
       MAX_MANAGED_IMAGE_REFERENCE_ITEMS
     ) {
       return {
-        error: `image_gen accepts at most ${MAX_MANAGED_IMAGE_REFERENCE_ITEMS} reference images.`,
+        error: `media_image accepts at most ${MAX_MANAGED_IMAGE_REFERENCE_ITEMS} reference images.`,
         details: {
           status: "failed",
           error: { code: "managed_reference_count_exceeded" },
@@ -206,7 +207,7 @@ const createImageGenHandler =
       });
     } catch (error) {
       return {
-        error: `image_gen failed to prepare managed reference image: ${(error as Error).message}`,
+        error: `media_image failed to prepare managed reference image: ${(error as Error).message}`,
         details: {
           status: "failed",
           error: { code: "managed_reference_envelope_exceeded" },
@@ -214,21 +215,7 @@ const createImageGenHandler =
       };
     }
 
-    if (!options.getCloudBackendAuth) {
-      return {
-        error:
-          "image_gen is not available because Stella media auth is not configured in this runtime.",
-      };
-    }
-
-    const backendAuth = options.getCloudBackendAuth();
-    if (!backendAuth) {
-      return {
-        error:
-          "image_gen requires Stella sign-in. Open Stella and finish signing in, then retry.",
-      };
-    }
-
+    const backendAuth = options.getCloudBackendAuth?.() ?? null;
     const requestBody = stellaImageRequest({
       prompt,
       aspectRatio,
@@ -238,12 +225,43 @@ const createImageGenHandler =
       outputFormat,
       imageUrls,
     });
+    if (!backendAuth && options.native?.requestMedia) {
+      const outcome = await runMediaJob(options.native, requestBody, context, 15 * 60, extras?.signal);
+      if (outcome.status !== "succeeded") {
+        const error =
+          outcome.status === "failed"
+            ? outcome.error
+            : `The image job ${outcome.jobId} was accepted${outcome.problem ? ` but checking it failed (${outcome.problem})` : " and is still running"}; check it with tools.media_job({ jobId: "${outcome.jobId}" }), never resubmit it.`;
+        return { error, details: { status: outcome.status, ...(outcome.jobId ? { jobId: outcome.jobId } : {}) } };
+      }
+      const filePaths = outcome.files.filter((file) => file.kind === "image").map((file) => file.path);
+      const links = outcome.files.flatMap((file) => (file.link ? [file.link] : []));
+      return {
+        result: `Generated ${filePaths.length} image${filePaths.length === 1 ? "" : "s"}: ${(links.length > 0 ? links : filePaths).join(", ")}.`,
+        details: {
+          jobId: outcome.jobId,
+          model: outcome.model,
+          prompt,
+          ...(aspectRatio ? { aspectRatio } : {}),
+          ...(size ? { requestedSize: size } : {}),
+          status: "succeeded",
+          filePaths,
+          ...(links.length > 0 ? { links } : {}),
+        },
+      };
+    }
+    if (!backendAuth) {
+      return {
+        error: "media_image requires Stella sign-in. Open Stella and finish signing in, then retry.",
+      };
+    }
+
     if (
       Buffer.byteLength(JSON.stringify(requestBody), "utf8") >
       MAX_MANAGED_IMAGE_REQUEST_BYTES
     ) {
       return {
-        error: `image_gen managed request exceeds the ${MAX_MANAGED_IMAGE_REQUEST_BYTES} byte ingress limit.`,
+        error: `media_image managed request exceeds the ${MAX_MANAGED_IMAGE_REQUEST_BYTES} byte ingress limit.`,
         details: {
           status: "failed",
           error: { code: "managed_request_envelope_exceeded" },
@@ -297,5 +315,5 @@ const createImageGenHandler =
 export const createMediaToolHandlers = (
   options: MediaToolOptions,
 ): Record<string, ToolHandler> => ({
-  [IMAGE_GEN_TOOL_NAME]: createImageGenHandler(options),
+  [MEDIA_IMAGE_TOOL]: createImageGenHandler(options),
 });

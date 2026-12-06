@@ -173,6 +173,7 @@ import {
   serveTurnSearchRequest,
   serveTurnUserAskRequest,
 } from "./build-session/turn-broker.js";
+import { serveNativeApiRequest } from "./native-api-route.js";
 import { serveAgentActivityRequest } from "./build-session/agent-activity.js";
 import { serveAgentBrowserRequest } from "./build-session/agent-browser.js";
 import { serveAgentCodeConnectRequest } from "./build-session/agent-connect.js";
@@ -555,6 +556,7 @@ const PI_BROKER_TARGETS: ReadonlySet<string> = new Set([
   "code-connect",
   "cloud-browser",
   "agent-tool",
+  "native-api",
 ]);
 
 const KEEPER_OWN_TOOLS: ReadonlySet<string> = new Set(["code", "web"]);
@@ -2075,6 +2077,7 @@ export class PiConversationRuntime {
       if (target.kind === "thread-history") return await this.#serveOwnHistory(held.threadId, payload);
       if (target.kind === "activity") return await serveAgentActivityRequest(this.#options.env, turn, payload);
       if (target.kind === "code-connect") return await serveAgentCodeConnectRequest(this.#options.env, turn, payload);
+      if (target.kind === "native-api") return await serveNativeApiRequest(this.#options.env, turn, payload);
       if (target.kind === "cloud-browser") {
         return await serveAgentBrowserRequest(this.#options.env, undefined, turn, payload, request.signal);
       }

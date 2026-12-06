@@ -49,6 +49,7 @@ import {
   issueWorldCapability,
   WORLD_CAPABILITY_TTL_MS,
 } from "../world-capability.js";
+import { serveNativeApiRequest, type NativeApiTurn } from "../native-api-route.js";
 import { builderServiceSecret } from "../secret-rotation.js";
 import type { CloudWorldCapabilityResponse } from "@stella/executor-cloud/cloud-world-capability-protocol";
 import type { BuildSessionInternals } from "./host.js";
@@ -1049,6 +1050,13 @@ const livenessWrite = (
     : { [AGENT_WATCHDOG_DEADLINE_KEY]: next };
 };
 
+const nativeApiTurn = (turn: TurnRequest): NativeApiTurn => ({
+  ownerId: turn.ownerId,
+  ownerGeneration: turn.ownerGeneration,
+  turnId: turn.turnId,
+  conversationId: turn.conversationId ?? turn.originConversationId,
+});
+
 const handleBrokerLocalRequest = async (
   host: TurnBrokerHost,
   turn: TurnRequest,
@@ -1082,6 +1090,9 @@ const handleBrokerLocalRequest = async (
     }
     if (target.kind === "user-ask") {
       return await serveTurnUserAskRequest(host.env, turn, body);
+    }
+    if (target.kind === "native-api") {
+      return await serveNativeApiRequest(host.env, nativeApiTurn(turn), body);
     }
     if (target.kind === "agent-move") {
       return await serveAgentMoveRequest(host.ctx.storage, host.env, turn, body);
@@ -1367,6 +1378,7 @@ export const handleTurnBroker = async (
       claimed.target.kind === "cloud-browser" ||
       claimed.target.kind === "claude-login" ||
       claimed.target.kind === "world-capability" ||
+      claimed.target.kind === "native-api" ||
       claimed.target.kind === "orchestrator-tool" ||
       claimed.target.kind === "orchestrator-events"
     ) {

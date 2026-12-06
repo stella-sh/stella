@@ -11,11 +11,9 @@ import f9 from "../../../packages/home-seed/skills/skill-creator/scripts/quick_v
 import f10 from "../../../packages/home-seed/skills/stella-browser/SKILL.md" with { type: "text" };
 import f11 from "../../../packages/home-seed/skills/stella-browser/reference.md" with { type: "text" };
 import f12 from "../../../packages/home-seed/skills/stella-llm/SKILL.md" with { type: "text" };
-import f13 from "../../../packages/home-seed/skills/stella-media/SKILL.md" with { type: "text" };
 import f14 from "../../../packages/home-seed/skills/stella-office/SKILL.md" with { type: "text" };
 import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with { type: "text" };
 import f16 from "../../../packages/home-seed/skills/visual-craft/SKILL.md" with { type: "text" };
-import f17 from "../../../packages/home-seed/skills/x-api/SKILL.md" with { type: "text" };
 
 export const BUNDLED_SKILL_FILES = {
   "derive-site-api": {
@@ -41,9 +39,6 @@ export const BUNDLED_SKILL_FILES = {
   "stella-llm": {
     "SKILL.md": f12,
   },
-  "stella-media": {
-    "SKILL.md": f13,
-  },
   "stella-office": {
     "SKILL.md": f14,
   },
@@ -52,8 +47,5 @@ export const BUNDLED_SKILL_FILES = {
   },
   "visual-craft": {
     "SKILL.md": f16,
-  },
-  "x-api": {
-    "SKILL.md": f17,
   },
 };

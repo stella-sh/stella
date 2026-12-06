@@ -3,9 +3,10 @@ import { generatedImageFileName } from "@stella/contracts/generated-image-name";
 import { primaryOutputFiles, stellaImageRequest } from "@stella/contracts/media-models";
 import type { MediaJob } from "@stella/contracts/backend/media";
 import { asNonEmptyString, type CloudMediaArtifact, type CloudMediaFailure, type CloudMediaToolContext, type GeneratedFile, generatedDrivePath, openArtifact, runCloudMediaJob, saveGeneratedFiles, savedFilesText, throwIfAborted } from "./cloud-media-job.js";
-import type { ReplayableAgentTool } from "./tool-replay.js";
+import { MEDIA_IMAGE_SEARCH_TERMS, MEDIA_IMAGE_TOOL } from "@stella/contracts/native-api-tools";
+import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
 
-export const CLOUD_IMAGE_GEN_TOOL_NAME = "image_gen";
+export const CLOUD_IMAGE_GEN_TOOL_NAME = MEDIA_IMAGE_TOOL;
 
 const MAX_REFERENCE_ITEMS = 4;
 const INLINE_LIMIT_BYTES = 8 * 1024 * 1024;
@@ -49,8 +50,6 @@ export type CloudImageGenDetails =
 export const CLOUD_IMAGE_GEN_TOOL_DESCRIPTION =
   "Generate a still image with Stella's managed image provider. The call stays pending until the job settles: on success the image is saved into the user's drive and shown in the chat, and the result lists its drive path(s); don't link or describe a path unless asked. Never retry or parallel-submit a pending call; Stella reattaches to the same job on a lost response. Do not poll, download, or open the result yourself. Required: prompt.";
 
-const CLOUD_AGENT_IMAGE_GEN_TOOL_DESCRIPTION =
-  "Generate a still image with Stella's managed image provider (billed to the user's plan). The call stays pending until the job settles: on success the image is saved into the user's drive and attached to your report automatically, and the result lists its drive path and a short-lived download URL in case your shell needs the bytes. Never retry or parallel-submit a pending call. Use this instead of drawing images by hand or calling image providers directly. Required: prompt.";
 
 export const CLOUD_IMAGE_GEN_TOOL_PARAMETERS = {
   type: "object",
@@ -115,19 +114,19 @@ const validateSize = (value: unknown): { width: number; height: number } | null 
   const width = typeof record.width === "number" ? Math.floor(record.width) : NaN;
   const height = typeof record.height === "number" ? Math.floor(record.height) : NaN;
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
-    throw new Error("image_gen size requires positive integer width and height.");
+    throw new Error("media_image size requires positive integer width and height.");
   }
   const maxEdge = Math.max(width, height);
   const minEdge = Math.min(width, height);
   const pixelArea = width * height;
   if (maxEdge > 3840) {
-    throw new Error(`image_gen size max edge ${maxEdge} exceeds 3840.`);
+    throw new Error(`media_image size max edge ${maxEdge} exceeds 3840.`);
   }
   if (pixelArea < 655_360 || pixelArea > 8_294_400) {
-    throw new Error(`image_gen size pixel area ${pixelArea} is outside 655,360–8,294,400.`);
+    throw new Error(`media_image size pixel area ${pixelArea} is outside 655,360–8,294,400.`);
   }
   if (maxEdge > minEdge * 3) {
-    throw new Error(`image_gen size aspect ratio ${maxEdge}:${minEdge} is steeper than 3:1.`);
+    throw new Error(`media_image size aspect ratio ${maxEdge}:${minEdge} is steeper than 3:1.`);
   }
   return { width, height };
 };
@@ -188,12 +187,13 @@ const statusText = (status: MediaJob["status"]): string =>
 
 export const createCloudImageGenTool = (
   context: CloudImageGenToolContext,
-): ReplayableAgentTool => ({
+): CloudCodeSourceAgentTool => ({
   name: CLOUD_IMAGE_GEN_TOOL_NAME,
   replay: "keyed",
+  demoted: { searchTerms: MEDIA_IMAGE_SEARCH_TERMS, namespace: "media" },
   label: "Generate image",
   workingText: "Generating image",
-  description: context.downloadLinks ? CLOUD_AGENT_IMAGE_GEN_TOOL_DESCRIPTION : CLOUD_IMAGE_GEN_TOOL_DESCRIPTION,
+  description: CLOUD_IMAGE_GEN_TOOL_DESCRIPTION,
   parameters: CLOUD_IMAGE_GEN_TOOL_PARAMETERS as unknown as TSchema,
   execute: async (toolCallId, params, signal, onUpdate) => {
     const args = params as CloudImageGenArgs;
@@ -206,7 +206,7 @@ export const createCloudImageGenTool = (
     const referenceUrls = collectStringList(args.referenceImageUrls);
     const referenceDrivePaths = collectStringList(args.referenceDrivePaths);
     if (referenceUrls.length + referenceDrivePaths.length > MAX_REFERENCE_ITEMS) {
-      throw new Error(`image_gen accepts at most ${MAX_REFERENCE_ITEMS} reference images.`);
+      throw new Error(`media_image accepts at most ${MAX_REFERENCE_ITEMS} reference images.`);
     }
     for (const url of referenceUrls) {
       if (!HTTP_URL_RE.test(url)) {

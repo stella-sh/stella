@@ -1,3 +1,4 @@
+import { IMAGE_CARD_TOOLS } from "@stella/contracts/native-api-tools";
 import crypto from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import http from "node:http";
@@ -511,7 +512,7 @@ export const createClaudeCodeToolMcpHost = async (
       turn?.nativeToolCallIds === true && turn.claimNativeToolUseId
         ? turn.claimNativeToolUseId
         : undefined;
-    const durableImageGen = toolName === "image_gen" && !claimNativeId;
+    const durableImageGen = IMAGE_CARD_TOOLS.has(toolName) && !claimNativeId;
     const nativeToolUseId =
       durableImageGen && turn?.claimNativeToolUseId
         ? await awaitWithAbort(
@@ -526,7 +527,7 @@ export const createClaudeCodeToolMcpHost = async (
     if (durableImageGen && !nativeToolUseId) {
       throw new McpError(
         ErrorCode.InternalError,
-        "Claude did not expose a durable tool_use identity for image_gen; refusing an unsafe submission.",
+        "Claude did not expose a durable tool_use identity for media_image; refusing an unsafe submission.",
       );
     }
     let toolCallId = nativeToolUseId
@@ -536,7 +537,7 @@ export const createClaudeCodeToolMcpHost = async (
       ? `${durableScope}:${nativeToolUseId}:${toolName}:${canonicalRequestHash}`
       : `${clientSessionId}:${String(extra.requestId)}:${toolName}`;
     const registerDeliveryAcknowledgement = () => {
-      if (toolName !== "image_gen") return;
+      if (!IMAGE_CARD_TOOLS.has(toolName)) return;
       const acknowledgement = turn?.onToolResponseWritten;
       const delivery = responseDelivery.getStore();
       if (!acknowledgement || !delivery) return;

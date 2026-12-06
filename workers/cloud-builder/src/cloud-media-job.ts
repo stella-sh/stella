@@ -6,6 +6,7 @@ import { RpcError } from "./owner-store/errors.js";
 import type { OwnerInternalCall } from "./owner-store/registry.js";
 import type { DriveTurnFilesResult } from "./owner-store/domains/drive.js";
 import { driveBatchKey } from "@stella/contracts/backend/drive";
+import type { MediaOutputKind } from "@stella/contracts/native-api-tools";
 
 export type CloudMediaDriveFile = {
   path: string;
@@ -29,7 +30,7 @@ export type CloudMediaToolContext = {
 };
 
 export type CloudMediaArtifact = {
-  kind: "image" | "video";
+  kind: MediaOutputKind;
   index: number;
   path: string;
   mimeType: string;

@@ -1,3 +1,4 @@
+import { BUILTIN_NAMESPACE_SUMMARIES, type BuiltinNamespace } from "@stella/contracts/native-api-tools";
 import { rankTools } from "./tool-search-rank.js";
 
 export type DemotedToolCatalogEntry = {
@@ -15,6 +16,7 @@ export type DemotedToolCatalogEntry = {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
 };
 
@@ -243,6 +245,14 @@ const deferredLines = (namespace: string, tools: readonly DemotedToolCatalogEntr
   });
 };
 
+const builtinNamespaceLine = (tools: readonly DemotedToolCatalogEntry[]): string[] => {
+  const present = new Set(tools.flatMap((tool) => (tool.demoted?.namespace ? [tool.demoted.namespace] : [])));
+  const families = (Object.keys(BUILTIN_NAMESPACE_SUMMARIES) as BuiltinNamespace[])
+    .filter((namespace) => present.has(namespace))
+    .map((namespace) => `${namespace}_* (${BUILTIN_NAMESPACE_SUMMARIES[namespace]})`);
+  return families.length > 0 ? [`- ${families.join(", ")}: find them with tools.$search`] : [];
+};
+
 export const buildCatalogSection = (
   demoted: readonly DemotedToolCatalogEntry[],
   budgetTokens = DEFAULT_CATALOG_TOKEN_BUDGET,
@@ -258,7 +268,7 @@ export const buildCatalogSection = (
     const signed = valid.filter((tool) => CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name)).sort(byName);
     const namespaces = new Map<string, DemotedToolCatalogEntry[]>();
     for (const tool of valid) {
-      if (CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name)) continue;
+      if (CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name) || tool.demoted?.namespace) continue;
       const namespace = namespaceOf(tool);
       let group = namespaces.get(namespace);
       if (!group) {
@@ -267,7 +277,11 @@ export const buildCatalogSection = (
       }
       group.push(tool);
     }
-    const lines = [`## Tools in code (all ${valid.length})`, ...signed.map(renderToolBlock)];
+    const lines = [
+      `## Tools in code (all ${valid.length})`,
+      ...signed.map(renderToolBlock),
+      ...builtinNamespaceLine(valid),
+    ];
     let remaining = Number.isFinite(budgetTokens) ? Math.max(0, budgetTokens) : DEFAULT_CATALOG_TOKEN_BUDGET;
     remaining -= estimateTokens(lines.join("\n"));
     let left = 0;

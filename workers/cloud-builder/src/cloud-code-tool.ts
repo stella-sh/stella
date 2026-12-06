@@ -62,6 +62,7 @@ import type {
 } from "./cloud-browser.js";
 import type { ToolReplayPolicy } from "./tool-replay.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
+import type { BuiltinNamespace } from "@stella/contracts/native-api-tools";
 import { CHAT_SHOWN_TOOLS, shownCallParts, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { cloudBrowserCodeSentence } from "@stella/contracts/cloud-browser";
 
@@ -123,6 +124,7 @@ export type CloudCodeSourceAgentTool = AgentTool & {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
   replay?: ToolReplayPolicy;
 };

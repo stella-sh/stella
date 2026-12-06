@@ -49,6 +49,9 @@ const CALL_LIMITS_MS: Readonly<Record<string, number>> = {
   request_secure_input: Number.POSITIVE_INFINITY,
   code: Number.POSITIVE_INFINITY,
   image_gen: 15 * 60_000,
+  media_image: 15 * 60_000,
+  media_generate: 16 * 60_000,
+  media_job: 16 * 60_000,
 };
 
 const AGENT_CALLS = ["spawn_agent", "send_message", "stop_agent", "switch_to", "switch_destination"] as const;

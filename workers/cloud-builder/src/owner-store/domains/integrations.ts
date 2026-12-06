@@ -1530,7 +1530,7 @@ const xRefreshing = new Map<string, Promise<string>>();
 
 const readXTokens = (ctx: OwnerContext): XTokenRow => {
   const row = ctx.db.one<XTokenRow>("SELECT * FROM x_tokens WHERE id = 1");
-  if (!row) throw new RpcError("FORBIDDEN", "X is not connected. Run `stella-x-api connect` first.");
+  if (!row) throw new RpcError("FORBIDDEN", "X is not connected.");
   return row;
 };
 
@@ -1581,6 +1581,7 @@ const refreshXAccess = async (ctx: OwnerContext, row: XTokenRow): Promise<string
 };
 
 const X_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
 
 const xRequest = async (
   ctx: OwnerContext,
@@ -1692,6 +1693,15 @@ const parseRun = object({
   input: jsonObject(512 * 1024),
   requestId: string({ min: 8, max: 128, pattern: SAFE_REQUEST_ID }),
   account: optional(string({ min: 1, max: 320 })),
+});
+
+const parseXFinishConnect = object({ connectCode: string({ min: 1, max: 64 }) });
+
+const parseXRequest = object({
+  method: optional(string({ max: 10 })),
+  path: string({ min: 1, max: 2_048 }),
+  query: optional(jsonObject(64 * 1024)),
+  body: optional(json({ maxBytes: 512 * 1024 })),
 });
 
 const parseAccountChange = object({
@@ -1858,7 +1868,7 @@ export const integrationsDomain = {
     },
     "x.finishConnect": {
       scope: "owner",
-      parse: object({ connectCode: string({ min: 1, max: 64 }) }),
+      parse: parseXFinishConnect,
       handler: xFinishConnect,
     },
     "slack.redeemInstallClaim": {
@@ -1873,12 +1883,7 @@ export const integrationsDomain = {
     },
     "x.request": {
       scope: "owner",
-      parse: object({
-        method: optional(string({ max: 10 })),
-        path: string({ min: 1, max: 2_048 }),
-        query: optional(jsonObject(64 * 1024)),
-        body: optional(json({ maxBytes: 512 * 1024 })),
-      }),
+      parse: parseXRequest,
       handler: xRequest,
     },
   },
@@ -1903,6 +1908,10 @@ export const integrationsDomain = {
     "integrations.connections": (ctx) => listConnections(ctx),
     "integrations.run": (ctx, raw) => runAction(ctx, parseRun(raw)),
     "x.completeOAuth": completeXOAuth,
+    "x.connectUrl": (ctx) => xConnectUrl(ctx),
+    "x.finishConnect": (ctx, raw) => xFinishConnect(ctx, parseXFinishConnect(raw)),
+    "x.connections": (ctx) => xConnections(ctx.db),
+    "x.request": (ctx, raw) => xRequest(ctx, parseXRequest(raw)),
     "google.completeOAuth": completeStellaGoogleOAuth,
     "integrations.finishConnect": (ctx, raw) =>
       finishStellaGoogleConnect(ctx, object({ connectCode: string({ min: 1, max: 64 }) })(raw).connectCode),

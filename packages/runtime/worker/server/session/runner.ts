@@ -229,6 +229,8 @@ export const make = (args: {
     ...(cliBridge.socketPath
       ? { cliBridgeSocketPath: cliBridge.socketPath }
       : {}),
+    requestMedia: cliBridge.requestMedia,
+    requestXApi: cliBridge.requestXApi,
   };
 
   let runnerReadyError: string | null = null;

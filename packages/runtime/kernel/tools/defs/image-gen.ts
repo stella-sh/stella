@@ -1,23 +1,28 @@
-import { AGENT_IDS } from "@stella/contracts/agent-runtime";
+import {
+  MEDIA_IMAGE_DESCRIPTION,
+  MEDIA_IMAGE_SEARCH_TERMS,
+  MEDIA_IMAGE_TOOL,
+} from "@stella/contracts/native-api-tools";
 import { MAX_MANAGED_IMAGE_REFERENCE_ITEMS } from "../managed-image-references.js";
 import { createMediaToolHandlers } from "../media.js";
 import type { ToolDefinition, ToolHandler } from "../types.js";
+import type { NativeApiToolOptions } from "./native-api.js";
 
 export type ImageGenToolOptions = {
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  native?: NativeApiToolOptions;
 };
 
 export const createImageGenTool = (
   options: ImageGenToolOptions,
 ): ToolDefinition => {
   const handlers = createMediaToolHandlers(options);
-  const handler = handlers.image_gen as ToolHandler;
+  const handler = handlers[MEDIA_IMAGE_TOOL] as ToolHandler;
   return {
-    name: "image_gen",
+    name: MEDIA_IMAGE_TOOL,
     replay: "keyed",
-    agentTypes: [AGENT_IDS.ORCHESTRATOR],
-    description:
-      "Generate a still image with the provider chosen in Models → Image (Stella managed, or the user's OpenAI, OpenRouter or Fal key). The call waits for the final outcome and the image shows as a card under your reply, so don't describe or link its path unless asked. Never resubmit, poll or open it: a pending call is reattached after interruptions.",
+    demoted: { searchTerms: MEDIA_IMAGE_SEARCH_TERMS, namespace: "media" },
+    description: MEDIA_IMAGE_DESCRIPTION,
     parameters: {
       type: "object",
       properties: {

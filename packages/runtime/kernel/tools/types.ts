@@ -1,3 +1,9 @@
+import type {
+  BuiltinNamespace,
+  MediaOperation,
+  NativeApiHttpResult,
+  XApiOperation,
+} from "@stella/contracts/native-api-tools";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import type {
   AgentModelConfigSnapshot,
@@ -105,6 +111,7 @@ export type ToolMetadata = {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
   agentTypes?: readonly string[];
   awaitsUser?: boolean;
@@ -171,6 +178,10 @@ export type ToolHostOptions = {
   }>;
   getStellaSiteAuth?: () => { baseUrl: string; authToken: string } | null;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  requestMedia?: (operation: MediaOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
+  requestXApi?: (operation: XApiOperation, signal?: AbortSignal) => Promise<NativeApiHttpResult>;
+  mediaOutputDir?: string;
+  mediaFileRoots?: { drive?: string };
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;
   publishView?: import("./defs/view.js").ViewPublisher;
   setViewData?: import("./defs/view.js").ViewDataSetter;
@@ -243,6 +254,7 @@ export type ToolDefinition = {
   demoted?: {
     searchTerms?: readonly string[];
     requiredConnectorProvider?: string;
+    namespace?: BuiltinNamespace;
   };
   execute: ToolHandler;
 };

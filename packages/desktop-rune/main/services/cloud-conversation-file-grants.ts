@@ -1,3 +1,4 @@
+import { LEGACY_IMAGE_TOOL, MEDIA_GENERATE_TOOL, MEDIA_IMAGE_TOOL } from "@stella/contracts/native-api-tools";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import { codeShownCalls } from "@stella/contracts/code-nested-tools";
@@ -6,7 +7,7 @@ const READ_BATCH = 200;
 const MAX_RECORDS = 4_000;
 const CACHE_TTL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 10_000;
-const DISPLAY_TOOLS = new Set(["html", "image_gen"]);
+const DISPLAY_TOOLS = new Set(["html", MEDIA_IMAGE_TOOL, MEDIA_GENERATE_TOOL, LEGACY_IMAGE_TOOL]);
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)

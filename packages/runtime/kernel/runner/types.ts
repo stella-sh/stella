@@ -31,6 +31,8 @@ export type StellaHostRunnerOptions = {
   stellaMediaCliPath?: string;
   stellaXApiCliPath?: string;
   cliBridgeSocketPath?: string;
+  requestMedia?: import("../tools/types.js").ToolHostOptions["requestMedia"];
+  requestXApi?: import("../tools/types.js").ToolHostOptions["requestXApi"];
   askUser?: import("../tools/user.js").UserToolsConfig["askUser"];
   requestSecureInput?: import("../tools/user.js").UserToolsConfig["requestSecureInput"];
   useSecureValue?: import("../tools/user.js").UserToolsConfig["useSecureValue"];
@@ -135,6 +137,8 @@ export type RunnerContext = {
   stellaMediaCliPath?: string;
   stellaXApiCliPath?: string;
   cliBridgeSocketPath?: string;
+  requestMedia?: import("../tools/types.js").ToolHostOptions["requestMedia"];
+  requestXApi?: import("../tools/types.js").ToolHostOptions["requestXApi"];
   askUser?: StellaHostRunnerOptions["askUser"];
   requestSecureInput?: StellaHostRunnerOptions["requestSecureInput"];
   useSecureValue?: StellaHostRunnerOptions["useSecureValue"];

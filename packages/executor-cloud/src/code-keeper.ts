@@ -20,6 +20,11 @@ import path from "node:path";
 import { CLOUD_BROWSER_HANDOFF_METHODS, CLOUD_BROWSER_METHODS } from "@stella/contracts/cloud-browser";
 import { CLOUD_TOOL_HOME } from "@stella/contracts/cloud-tool-home";
 import { registerCodeAgentToolBridge } from "@stella/contracts/worker-code-mode";
+import {
+  NATIVE_API_PATH,
+  type NativeApiHttpResult,
+  type NativeApiRequest,
+} from "@stella/contracts/native-api-tools";
 import type { ReplConnectClient } from "@stella/runtime/kernel/connectors/connect-service.js";
 import {
   createBackgroundExitWake,
@@ -149,6 +154,21 @@ const delegatingConnect: ReplConnectClient = {
   callTool: async (name, args) => await live(`tools.${name}`).connect.callTool(name, args),
 };
 
+const nativeApi =
+  (api: NativeApiRequest["api"]) =>
+  async (operation: NativeApiRequest["operation"]): Promise<NativeApiHttpResult> => {
+    const turn = live(api === "media" ? "Media generation" : "X");
+    const response = await postThrough(turn)(NATIVE_API_PATH, { turnId: turn.turnId, api, operation });
+    const text = await response.text();
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = { error: text };
+    }
+    return { status: response.status, body };
+  };
+
 const createHost = (): ToolHost => {
   const officeBinPath = resolveOfficeBinPath();
   return createToolHost({
@@ -172,6 +192,10 @@ const createHost = (): ToolHost => {
       return await handler(...args);
     },
     viewConversationId: conversationId!,
+    requestMedia: nativeApi("media"),
+    requestXApi: nativeApi("x"),
+    mediaOutputDir: path.join(WORLD_ROOT, "drive", "media"),
+    mediaFileRoots: { drive: path.join(WORLD_ROOT, "drive") },
     publishView: async (view) => {
       const turn = live("view");
       const request: CloudViewRequest = { turnId: turn.turnId, ...view };

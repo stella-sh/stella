@@ -10,7 +10,8 @@ import {
   createCloudCodeAgentTool,
 } from "../cloud-code-tool.js";
 import { createCloudImageGenTool } from "../cloud-image-gen-tool.js";
-import { createCloudVideoGenTool } from "../cloud-video-gen-tool.js";
+import { createCloudMediaTools } from "../cloud-media-tools.js";
+import { createCloudXTools } from "../cloud-x-tools.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
 import { createCloudHtmlTool } from "../cloud-html-tool.js";
 import { createCloudViewTool } from "../cloud-view-tool.js";
@@ -60,6 +61,8 @@ import {
 } from "../slack/workspace.js";
 import { createSlackRepoTool } from "../slack/repo-tool.js";
 import { conversationWorldName, crewScopeForConversation } from "../slack/scope.js";
+
+const ORCHESTRATOR_MEDIA_WAIT_MS = 3.5 * 60_000;
 
 export abstract class OrchestratorTools extends OrchestratorPi {
   protected async createTools(
@@ -168,12 +171,13 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           publishFiles: (writerKey, files) =>
             this.publishTurnFilesCard(turn.turnId, writerKey, files),
         }),
-        createCloudVideoGenTool({
+        ...createCloudMediaTools({
           ownerGeneration: turn.ownerGeneration,
           conversationId: turn.conversationId,
           turnId: turn.turnId,
           ownerInternal: toolContext.ownerInternal,
           ...(crewScope ? { driveRoot: crewScope.home } : {}),
+          maxWaitMs: ORCHESTRATOR_MEDIA_WAIT_MS,
           publishFiles: (writerKey, files) =>
             this.publishTurnFilesCard(turn.turnId, writerKey, files),
         }),
@@ -228,14 +232,16 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         publishFiles: (writerKey, files) =>
           this.publishTurnFilesCard(turn.turnId, writerKey, files),
       }),
-      createCloudVideoGenTool({
+      ...createCloudMediaTools({
         ownerGeneration: turn.ownerGeneration,
         conversationId: turn.conversationId,
         turnId: turn.turnId,
         ownerInternal: toolContext.ownerInternal,
+        maxWaitMs: ORCHESTRATOR_MEDIA_WAIT_MS,
         publishFiles: (writerKey, files) =>
           this.publishTurnFilesCard(turn.turnId, writerKey, files),
       }),
+      ...createCloudXTools(toolContext.ownerInternal),
       createCloudViewTool({
         turnId: turn.turnId,
         conversationId: turn.conversationId,

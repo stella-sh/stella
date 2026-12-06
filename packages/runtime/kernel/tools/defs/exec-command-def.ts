@@ -4,7 +4,7 @@ export const EXEC_COMMAND_TOOL_NAME = "Bash";
 export const LEGACY_EXEC_COMMAND_TOOL_NAME = "exec_command";
 
 export const EXEC_COMMAND_TOOL_DESCRIPTION =
-  "Run a shell command and return its output. A command still running at timeout_ms keeps running, and the result carries a session_id for write_stdin. Node.js and Stella CLIs (stella-browser, stella-office, stella-computer, stella-media, stella-x-api) are on PATH.";
+  "Run a shell command and return its output. A command still running at timeout_ms keeps running, and the result carries a session_id for write_stdin. Node.js and Stella CLIs (stella-browser, stella-office, stella-computer) are on PATH.";
 
 
 export const EXEC_COMMAND_TOOL_PARAMETERS: Record<string, unknown> = {

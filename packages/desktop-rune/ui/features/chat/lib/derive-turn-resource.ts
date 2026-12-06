@@ -1,3 +1,4 @@
+import { showsImageCard } from "@stella/contracts/native-api-tools";
 import {
   isOfficePreviewRef,
   type OfficePreviewRef,
@@ -57,7 +58,7 @@ const imageGenPayloadsByPath = (
   const byPath = new Map<string, MediaPayload>();
   for (const event of toolEvents) {
     if (!isToolResult(event)) continue;
-    if (event.payload.toolName !== "image_gen" || event.payload.error) continue;
+    if (!showsImageCard(event.payload.toolName, event.payload.result) || event.payload.error) continue;
     const result = event.payload.result;
     if (!result || typeof result !== "object") continue;
     const record = result as Record<string, unknown>;
@@ -184,7 +185,10 @@ const orchestratorImageGenRecord = (
   event: EventRecord,
 ): Record<string, unknown> | null => {
   if (!isToolResult(event)) return null;
-  if (event.payload.toolName !== "image_gen" || event.payload.error)
+  if (
+    !showsImageCard(event.payload.toolName, event.payload.details ?? event.payload.result) ||
+    event.payload.error
+  )
     return null;
   if (event.payload.agentType !== "orchestrator") {
     return null;

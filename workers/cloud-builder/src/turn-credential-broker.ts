@@ -22,6 +22,7 @@ import {
   CLOUD_ORCHESTRATOR_EVENTS_REQUEST_MAX_BYTES,
   CLOUD_ORCHESTRATOR_TOOL_REQUEST_MAX_BYTES,
 } from "@stella/contracts/cloud-orchestrator-cli";
+import { NATIVE_API_PATH } from "@stella/contracts/native-api-tools";
 import { sha256Hex } from "./hash.js";
 
 export const TURN_BROKER_MAX_TTL_MS = 30 * 60_000;
@@ -117,7 +118,8 @@ export type TurnBrokerTarget = {
     | "orchestrator-tool"
     | "orchestrator-events"
     | "claude-login"
-    | "world-capability";
+    | "world-capability"
+    | "native-api";
   method: "POST";
   path: string;
   maxBodyBytes: number;
@@ -541,6 +543,14 @@ export const validateTurnBrokerTarget = (
       method: "POST",
       path: parsed.pathname,
       maxBodyBytes: MAX_CONTROL_BODY_BYTES,
+    };
+  }
+  if (parsed.pathname === NATIVE_API_PATH) {
+    return {
+      kind: "native-api",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
     };
   }
   if (parsed.pathname === TURN_BROKER_CODE_CONNECT_PATH) {

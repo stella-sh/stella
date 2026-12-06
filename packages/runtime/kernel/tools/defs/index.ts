@@ -14,6 +14,7 @@ import { grepTool } from "./grep.js";
 import { createHtmlTool } from "./html.js";
 import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKindSetter, cloudSessionViewLookup, cloudSessionViewPublisher, createViewTool, hostRendersViews } from "./view.js";
 import { createImageGenTool } from "./image-gen.js";
+import { createMediaJobTools, createXTools, type NativeApiToolOptions } from "./native-api.js";
 import { createMapTool } from "./map.js";
 import { createMultiToolUseParallelTool } from "./multi-tool-use-parallel.js";
 import { createCodeTool } from "./code.js";
@@ -85,11 +86,22 @@ export const buildBuiltinTools = (
       getRegistry: getNodeReplRegistry,
     }),
   );
+  const native: NativeApiToolOptions = {
+    stellaDataDir: options.stellaDataDir,
+    ...(options.requestMedia ? { requestMedia: options.requestMedia } : {}),
+    ...(options.requestXApi ? { requestXApi: options.requestXApi } : {}),
+    ...(options.getCloudBackendAuth ? { getCloudBackendAuth: options.getCloudBackendAuth } : {}),
+    ...(options.getStellaSiteAuth ? { getStellaSiteAuth: options.getStellaSiteAuth } : {}),
+    ...(options.mediaOutputDir ? { mediaOutputDir: options.mediaOutputDir } : {}),
+    ...(options.mediaFileRoots ? { mediaFileRoots: options.mediaFileRoots } : {}),
+  };
   tools.push(
     createImageGenTool({
       getCloudBackendAuth: options.getCloudBackendAuth,
+      native,
     }),
   );
+  tools.push(...createMediaJobTools(native), ...createXTools(native));
   tools.push(
     createMultiToolUseParallelTool({
       executeTool: options.executeTool,

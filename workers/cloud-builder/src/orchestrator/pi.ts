@@ -87,8 +87,6 @@ import type { CloudBrowserClient } from "../cloud-browser.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
 import { ownerMemoryWorld, readWorldStellaText } from "../world-memory.js";
 import { RULES_MEMORY_RELATIVE_PATH } from "@stella/node-shared/memory/memory-layout.js";
-import { createCloudImageGenTool } from "../cloud-image-gen-tool.js";
-import { createCloudVideoGenTool } from "../cloud-video-gen-tool.js";
 import { createCloudScheduleTools } from "../cloud-schedule-tools.js";
 import { unwrapRpc } from "../owner-store/errors.js";
 import { sha256Hex } from "../hash.js";
@@ -2394,22 +2392,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         throw new Error("code runs in this task's workspace.");
       },
     };
-    const media = {
-      ownerGeneration: authority.ownerGeneration,
-      conversationId: authority.conversationId,
-      turnId: `pi-agent:${delivery?.threadId ?? "unbound"}`,
-      ownerInternal,
-      ...(crewScope ? { driveRoot: crewScope.home } : {}),
-      downloadLinks: true,
-      publishFiles: async (
-        _writerKey: string,
-        files: import("../pi-runtime.js").PiDeliveredFile[],
-      ) => {
-        if (!delivery) throw new Error("Media generation is only available while this agent is running.");
-        await delivery.deliver(files);
-      },
-    };
-    return [code, web, createCloudImageGenTool(media), createCloudVideoGenTool(media), ...schedules];
+    return [code, web, ...schedules];
   }
 
   protected async awaitPiBrowserHandoff(

@@ -1,15 +1,28 @@
 import type { JournalMessageRecord, JournalRecord } from "./conversation-protocol";
+import {
+  LEGACY_IMAGE_TOOL,
+  LEGACY_VIDEO_TOOL,
+  MEDIA_GENERATE_TOOL,
+  MEDIA_IMAGE_TOOL,
+  NATIVE_API_TOOL_NAMES,
+} from "./native-api-tools";
 
 export const ORCHESTRATOR_CODE_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "ask_user",
   "email",
   "html",
-  "image_gen",
-  "video_gen",
   "view",
+  ...NATIVE_API_TOOL_NAMES,
 ]);
 
-export const CHAT_SHOWN_TOOLS: ReadonlySet<string> = new Set(["html", "image_gen", "video_gen", "view"]);
+export const CHAT_SHOWN_TOOLS: ReadonlySet<string> = new Set([
+  "html",
+  MEDIA_IMAGE_TOOL,
+  MEDIA_GENERATE_TOOL,
+  "view",
+  LEGACY_IMAGE_TOOL,
+  LEGACY_VIDEO_TOOL,
+]);
 
 const CODE_TOOL_NAMES: ReadonlySet<string> = new Set(["code", "node_repl"]);
 

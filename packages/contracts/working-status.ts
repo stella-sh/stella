@@ -33,7 +33,22 @@ const CODE_VARIATIONS: readonly string[] = [
   "Just a sec",
 ];
 
+const IMAGE_STATUSES = [
+  "Sketching",
+  "Drawing",
+  "Sketching it out",
+  "Drawing it up",
+  "Mocking it up",
+  "Painting a picture",
+  "Whipping up a visual",
+  "Making an image",
+  "Heading over",
+] as const;
+
 const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
+  media_image: IMAGE_STATUSES,
+  media_generate: ["Making it", "Generating it", "Starting the render", "Cooking it up"],
+  x: ["Checking X", "Looking on X", "Searching X"],
   image_gen: [
     "Sketching",
     "Drawing",
@@ -427,6 +442,9 @@ const CODE_ACTIVITY_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bmemory\s*\.\s*(?:write|edit|append|update|remove|delete)\s*\(/, "remember"],
   [/\bmemory\s*\.\s*(?:read|list|search)\s*\(/, "memory"],
   [/\bhistory\s*\.\s*(?:search|read|sql)\s*\(/, "history"],
+  [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_image\b/, "media_image"],
+  [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_(?:generate|job)\b/, "media_generate"],
+  [/\btools\s*(?:\.\s*|\[\s*\\?["'])x_[a-z]+\b/, "x"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])image_gen\b/, "image_gen"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])video_gen\b/, "video_gen"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])web\b/, "web"],
@@ -586,6 +604,9 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   grep: "Still searching",
   glob: "Still looking for files",
   image_gen: "Still drawing",
+  media_image: "Still drawing",
+  media_generate: "Still generating",
+  x: "Still on X",
   bash: "Still running it",
   exec_command: "Still running it",
   code: "Still working on it",
