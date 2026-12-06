@@ -195,6 +195,24 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-05",
+    release: 89,
+    title: "Answers you can use, and post-quantum security",
+    summary: "Stella can answer with a small interactive view right in the chat, its own encryption and signatures are now post-quantum, and the new-reply preview is easier to read.",
+    tags: ["New", "Improvements"],
+    highlights: [
+      {
+        title: "Answers you can use",
+        text: "When a reply compares or tracks a few numbers, Stella can show it as a small interactive view right in the chat, and what you pick or change in it stays put.",
+      },
+      {
+        title: "Post-quantum security",
+        text: "App updates, sign-ins, linked devices and saved secrets now pair today's cryptography with post-quantum ML-KEM and ML-DSA, so they stay safe against future quantum computers.",
+      },
+    ],
+    more: ["The preview of a new reply now matches Stella's reply bubbles, so it's easier to read."],
+  },
+  {
+    date: "2026-12-05",
     release: 88,
     at: "2026-12-06T00:16:54.000Z",
     title: "Tasks you can watch, and a model switch when you hit a limit",
