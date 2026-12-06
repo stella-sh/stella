@@ -357,6 +357,10 @@ fn get(h: u32) -> Result<Arc<Formatter>> {
         .ok_or_else(|| NodeError::type_error("ERR_INVALID_ARG_VALUE", "Intl formatter was freed"))
 }
 
+pub fn reset_owner(owner: u32) {
+    drop(FORMATTERS.drain_owner(owner));
+}
+
 pub fn free(h: u32) {
     FORMATTERS.remove(h);
 }

@@ -1,4 +1,4 @@
-import { N as Native } from "./natives";
+import { N as Native, collector, fromUtf8, utf8 } from "./natives";
 import { fileURLToPath } from "./url";
 
 const g = globalThis as any;
@@ -50,71 +50,6 @@ function utf8Into(s: string, dest: Uint8Array, at: number): { read: number; writ
   return { read: i, written: o - at };
 }
 
-class TextEncoderPoly {
-  readonly encoding = "utf-8";
-  encode(input = ""): Uint8Array {
-    const s = String(input);
-    const out = new Uint8Array(s.length * 3);
-    return out.slice(0, utf8Into(s, out, 0).written);
-  }
-  encodeInto(s: string, dest: Uint8Array) {
-    return utf8Into(String(s), dest, 0);
-  }
-}
-
-class TextDecoderPoly {
-  readonly encoding: string;
-  readonly fatal = false;
-  readonly ignoreBOM = false;
-  private pending: number[] = [];
-  constructor(label = "utf-8") { this.encoding = label.toLowerCase(); }
-  decode(input?: ArrayBufferView | ArrayBuffer, opts?: { stream?: boolean }): string {
-    let bytes: Uint8Array = input === undefined ? new Uint8Array(0) : input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-    if (this.encoding === "latin1" || this.encoding === "iso-8859-1" || this.encoding === "ascii") {
-      let s = "";
-      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]!);
-      return s;
-    }
-    if (this.pending.length) {
-      const merged = new Uint8Array(this.pending.length + bytes.length);
-      merged.set(this.pending);
-      merged.set(bytes, this.pending.length);
-      bytes = merged;
-      this.pending = [];
-    }
-    let end = bytes.length;
-    if (opts?.stream) {
-      // Keep a trailing incomplete sequence for the next chunk.
-      let i = end - 1, back = 0;
-      while (i >= 0 && back < 4 && (bytes[i]! & 0xc0) === 0x80) { i--; back++; }
-      if (i >= 0) {
-        const b = bytes[i]!;
-        const need = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1;
-        if (need > back + 1) { this.pending = Array.from(bytes.subarray(i)); end = i; }
-      }
-    }
-    const parts: string[] = [];
-    let chunk: number[] = [];
-    for (let i = 0; i < end; ) {
-      const b = bytes[i]!;
-      let c = 0xfffd, n = 1;
-      if (b < 0x80) { c = b; }
-      else if (b >= 0xc2 && b < 0xe0 && i + 1 < end) { c = ((b & 31) << 6) | (bytes[i + 1]! & 63); n = 2; }
-      else if (b >= 0xe0 && b < 0xf0 && i + 2 < end) { c = ((b & 15) << 12) | ((bytes[i + 1]! & 63) << 6) | (bytes[i + 2]! & 63); n = 3; }
-      else if (b >= 0xf0 && b < 0xf5 && i + 3 < end) { c = ((b & 7) << 18) | ((bytes[i + 1]! & 63) << 12) | ((bytes[i + 2]! & 63) << 6) | (bytes[i + 3]! & 63); n = 4; }
-      i += n;
-      if (c > 0xffff) { c -= 0x10000; chunk.push(0xd800 + (c >> 10), 0xdc00 + (c & 1023)); }
-      else chunk.push(c);
-      if (chunk.length > 8000) { parts.push(String.fromCharCode(...chunk)); chunk = []; }
-    }
-    parts.push(String.fromCharCode(...chunk));
-    let s = parts.join("");
-    if (s.charCodeAt(0) === 0xfeff) s = s.slice(1);
-    return s;
-  }
-}
-g.TextEncoder ??= TextEncoderPoly;
-g.TextDecoder ??= TextDecoderPoly;
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 g.btoa ??= (s: string) => {
@@ -443,7 +378,7 @@ const toBytes = (part: unknown): Uint8Array => {
   if (part instanceof ArrayBuffer) return new Uint8Array(part);
   if (ArrayBuffer.isView(part)) return new Uint8Array(part.buffer, part.byteOffset, part.byteLength);
   if (part instanceof BlobPoly) return part._bytes;
-  return new TextEncoderPoly().encode(String(part));
+  return utf8(String(part));
 };
 const concat = (parts: Uint8Array[]) => {
   const n = parts.reduce((a, p) => a + p.length, 0);
@@ -538,7 +473,7 @@ class BlobPoly {
   }
   async arrayBuffer() { const b = await this._readAsync(true); return b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer; }
   async bytes() { return this._readAsync(true); }
-  async text() { return new TextDecoderPoly().decode(await this._readAsync(false)); }
+  async text() { return fromUtf8(await this._readAsync(false)); }
   slice(start = 0, end?: number, type = "") {
     const parts = this._parts;
     const size = parts.reduce((a, p) => a + partSize(p), 0);
@@ -604,7 +539,7 @@ class FileSinkPoly {
   write(chunk: string | ArrayBuffer | ArrayBufferView): number | Promise<number> {
     if (this.closed) throw new TypeError("FileSink is closed");
     if (this.failure) throw this.failure;
-    const bytes = typeof chunk === "string" ? new TextEncoderPoly().encode(chunk) : toBytes(chunk).slice();
+    const bytes = typeof chunk === "string" ? utf8(chunk) : toBytes(chunk).slice();
     this.buffered.push(bytes);
     this.bufferedBytes += bytes.length;
     if (this.bufferedBytes < this.highWaterMark) return bytes.length;
@@ -816,7 +751,7 @@ async function bodyBytes(body: BodyInit, headers: HeadersPoly): Promise<Uint8Arr
   if (body instanceof BlobPoly) { if (body.type && !headers.has("content-type")) headers.set("content-type", body.type); return body._readAsync(false); }
   if (body instanceof FormDataPoly) {
     const boundary = `----stellarune${Math.random().toString(16).slice(2)}`;
-    const enc = new TextEncoderPoly();
+    const enc = { encode: utf8 };
     const parts: Uint8Array[] = [];
     for (const [k, v] of body._list) {
       if (typeof v === "string") parts.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
@@ -847,7 +782,7 @@ class ResponsePoly {
     this.url = "";
     if (body instanceof ReadableStreamPoly) this._stream = body;
     else if (body instanceof BlobPoly) { if (body.type && !this.headers.has("content-type")) this.headers.set("content-type", body.type); this._stream = body.stream(); }
-    else if (body != null) { const s = body; this._stream = new ReadableStreamPoly({ start: async (c: any) => { const b = await bodyBytes(s, this.headers); c.enqueue(typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()); c.close(); } }); }
+    else if (body != null) { const s = body; this._stream = new ReadableStreamPoly({ start: async (c: any) => { const b = await bodyBytes(s, this.headers); c.enqueue(typeof b === "string" ? utf8(b) : b ?? new Uint8Array()); c.close(); } }); }
   }
   get ok() { return this.status >= 200 && this.status < 300; }
   get body() { return this._stream; }
@@ -882,7 +817,7 @@ class ResponsePoly {
     const b = await this.bytes();
     return b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? (b.buffer as ArrayBuffer) : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   }
-  async text() { return new TextDecoderPoly().decode(await this.bytes()); }
+  async text() { return fromUtf8(await this.bytes()); }
   async json() { return JSON.parse(await this.text()); }
   async blob() { return new BlobPoly([await this.bytes()], { type: this.headers.get("content-type") ?? "" }); }
   async formData(): Promise<FormDataPoly> { throw new TypeError("formData() is not supported"); }
@@ -927,7 +862,7 @@ class RequestPoly {
     if (!this._stream) {
       const source = this._body;
       const headers = this.headers;
-      this._stream = source instanceof BlobPoly ? source.stream() : new ReadableStreamPoly({ start: async (c: any) => { const b = await bodyBytes(source, headers); c.enqueue(typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()); c.close(); } });
+      this._stream = source instanceof BlobPoly ? source.stream() : new ReadableStreamPoly({ start: async (c: any) => { const b = await bodyBytes(source, headers); c.enqueue(typeof b === "string" ? utf8(b) : b ?? new Uint8Array()); c.close(); } });
     }
     return this._stream;
   }
@@ -937,10 +872,10 @@ class RequestPoly {
     this.bodyUsed = true;
     if (this._stream) { const chunks: Uint8Array[] = []; for await (const c of this._stream) chunks.push(toBytes(c)); return concat(chunks); }
     const b = await bodyBytes(this._body, this.headers);
-    return typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array();
+    return typeof b === "string" ? utf8(b) : b ?? new Uint8Array();
   }
   async bytes() { return (await this.consume()).slice(); }
-  async text() { return new TextDecoderPoly().decode(await this.consume()); }
+  async text() { return fromUtf8(await this.consume()); }
   async json() { return JSON.parse(await this.text()); }
   async arrayBuffer() { return (await this.consume()).slice().buffer; }
   async blob() { return new BlobPoly([await this.consume()], { type: this.headers.get("content-type") ?? "" }); }
@@ -1092,7 +1027,8 @@ g.WebSocket = WebSocketPoly;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const hashName = (alg: any) => String(typeof alg === "string" ? alg : alg?.name ?? alg?.hash?.name ?? alg?.hash ?? "SHA-256").toLowerCase().replace("-", "") as any;
 type Key = { type: string; algorithm: any; extractable: boolean; usages: string[]; _handle: number };
-const keyOf = (algorithm: any, type: string, handle: number, extractable: boolean, usages: string[]): Key => ({ type, algorithm, extractable, usages, _handle: handle });
+const cryptoKeys = collector((h) => Native.crypto.keyFree(h));
+const keyOf = (algorithm: any, type: string, handle: number, extractable: boolean, usages: string[]): Key => { const key = { type, algorithm, extractable, usages, _handle: handle }; cryptoKeys.track(key, handle); return key; };
 g.crypto = {
   getRandomValues<T extends ArrayBufferView>(arr: T): T { Native.crypto.fillRandom(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength)); return arr; },
   randomUUID() {
