@@ -21,9 +21,9 @@ mod imp {
     static ACTIVE_AT_MS: AtomicU64 = AtomicU64::new(0);
     static COLD_RELEASED_FOR_MS: AtomicU64 = AtomicU64::new(u64::MAX);
     static COLD_RELEASED_MS: AtomicU64 = AtomicU64::new(0);
-    /// Releases for the current quiet spell: the first, and one more `COLD_PAGES_AGAIN` later for
-    /// what the window still ran meanwhile (loops landing); `gpu_released` allows one more.
     static COLD_RELEASES: AtomicU64 = AtomicU64::new(0);
+    static COLD_FILE_PAGES_AFTER: AtomicU64 = AtomicU64::new(0);
+    const COLD_REGROWN_BYTES: u64 = 4 << 20;
     /// The worker found nothing left to do for the current quiet spell and waits, without
     /// probing, for host traffic (`active`), a released GPU or a trim request.
     static PARKED: AtomicBool = AtomicBool::new(false);
@@ -55,6 +55,16 @@ mod imp {
         }
     }
 
+    fn resident_file_pages() -> Option<u64> {
+        std::fs::read_to_string("/proc/self/statm").ok()?.split_ascii_whitespace().nth(2)?.parse().ok()
+    }
+
+    fn regrown() -> bool {
+        // SAFETY: sysconf only reads a system constant.
+        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(1) as u64;
+        resident_file_pages().is_some_and(|now| now.saturating_sub(COLD_FILE_PAGES_AFTER.load(Ordering::Relaxed)) * page > COLD_REGROWN_BYTES)
+    }
+
     fn quiet_due() -> Option<u64> {
         let now = ms_since_start();
         let at = ACTIVE_AT_MS.load(Ordering::Relaxed);
@@ -62,7 +72,7 @@ mod imp {
             return None;
         }
         let again = now.saturating_sub(COLD_RELEASED_MS.load(Ordering::Relaxed)) >= COLD_PAGES_AGAIN.as_millis() as u64
-            && COLD_RELEASES.load(Ordering::Relaxed) < 2;
+            && (COLD_RELEASES.load(Ordering::Relaxed) < 2 || regrown());
         (COLD_RELEASED_FOR_MS.load(Ordering::SeqCst) != at || again).then_some(at)
     }
 
@@ -263,7 +273,11 @@ mod imp {
 
             let seen = ACTIVE_AT_MS.load(Ordering::SeqCst);
             let due = if idle_probe { quiet_due() } else { None };
-            let settled = idle_probe && !should_trim && due.is_none() && COLD_RELEASED_FOR_MS.load(Ordering::SeqCst) == seen;
+            let settled = idle_probe
+                && !should_trim
+                && due.is_none()
+                && COLD_RELEASED_FOR_MS.load(Ordering::SeqCst) == seen
+                && ms_since_start().saturating_sub(COLD_RELEASED_MS.load(Ordering::Relaxed)) >= COLD_PAGES_AGAIN.as_millis() as u64;
             if let Some(at) = due {
                 let first = COLD_RELEASED_FOR_MS.swap(at, Ordering::SeqCst) != at;
                 COLD_RELEASES.store(if first { 1 } else { COLD_RELEASES.load(Ordering::Relaxed) + 1 }, Ordering::Relaxed);
@@ -275,6 +289,7 @@ mod imp {
                     }
                 }
                 let released = if super::cold_pages::enabled() { super::cold_pages::release() } else { 0 };
+                COLD_FILE_PAGES_AFTER.store(resident_file_pages().unwrap_or(0), Ordering::Relaxed);
                 if std::env::var_os("STELLA_RUNE_METRICS").is_some() {
                     eprintln!("stella-engine: released {} KiB of idle code and read-only data and the IR of {shaders} shader modules", released >> 10);
                 }
