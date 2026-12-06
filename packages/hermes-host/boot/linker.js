@@ -230,5 +230,10 @@
     return createLinker({ label: "kernel", host: kernelHost }).load(build).entry();
   }
 
-  g.__stellaLinker = { createLinker: createLinker, bootKernel: bootKernel };
+  /** Runs a worker's entry graph (JSON text built by the host's module pipeline) against this worker VM's shims. */
+  function runEntry(json, label) {
+    return createLinker({ label: label, host: kernelHost }).load(JSON.parse(json)).entry();
+  }
+
+  g.__stellaLinker = { createLinker: createLinker, bootKernel: bootKernel, runEntry: runEntry };
 })(globalThis);
