@@ -65,10 +65,17 @@ fn racy(input: &Input, built_ns: i128) -> bool {
 }
 
 /// Whether an input still is what the build read: an equal stamp, and equal content for a file whose stamp could
-/// hide an edit (a racy one, or any on Windows, which has no change time).
+/// hide an edit (a racy one, or any on Windows, which has no change time); a directory whose stamp moved still holds
+/// while it lists the same entries.
 fn holds(input: &Input, built_ns: i128) -> bool {
+    if input.stamp.is_none() {
+        return false;
+    }
+    if input.current() != input.stamp {
+        return input.same_listing();
+    }
     let by_content = input.digest.is_some() && (cfg!(not(unix)) || racy(input, built_ns));
-    input.stamp.is_some() && input.current() == input.stamp && (!by_content || input.same_content() == Some(true))
+    !by_content || input.same_content() == Some(true)
 }
 
 /// The first input that no longer holds.
