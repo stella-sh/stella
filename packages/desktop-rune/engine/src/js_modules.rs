@@ -272,7 +272,7 @@ pub fn graph_status(rune_root: &Path) -> i32 {
     let mut misses = unusable.len();
     for (kind, config) in configs {
         let t = std::time::Instant::now();
-        match crate::graph_snapshot::check(&graphs, &config, cache) {
+        match stella_jsvm::outside_generation(|| crate::graph_snapshot::check(&graphs, &config, cache)) {
             Ok(_) => println!("{kind}: hit ({:.1} ms)", t.elapsed().as_secs_f64() * 1000.0),
             Err(why) => {
                 misses += 1;

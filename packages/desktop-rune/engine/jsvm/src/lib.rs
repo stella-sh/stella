@@ -14,12 +14,53 @@ mod value;
 mod hermes;
 #[cfg(feature = "jsc")]
 mod jsc;
+#[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
+pub mod vmheap;
 
 pub use cache::{BytecodeCache, Unit, UnitSource};
 pub use host::{Config, Control, Engine, Event, EventHook, Host, HostHandle};
 pub use value::{Args, Callback, Cx, Job, JsError, Module, NativeFn, PromiseFn, Resolver, SyncFn, TaskFn, Value};
 
 pub use host::{DeferredId, FnId};
+
+/// The calling thread works for the VM in bursts (see `vmheap`); elsewhere nothing.
+pub fn vm_worker() {
+    #[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
+    vmheap::worker();
+}
+
+/// A `vm_worker` thread is about to wait for its next job: it gives up its memory, including what other threads free
+/// into it later (see `vmheap::idle`).
+pub fn idle_vm_worker() {
+    #[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
+    vmheap::idle();
+}
+
+/// How long a `vm_worker` thread waits for more work before it goes idle (`idle_vm_worker`): a burst of jobs keeps its memory.
+pub(crate) const WORKER_IDLE_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The next item of a queue a `vm_worker` pool shares; when none comes within `WORKER_IDLE_AFTER`, the thread goes idle
+/// (`idle_vm_worker`) and waits on.
+pub(crate) fn recv_idle<T>(rx: &std::sync::Mutex<std::sync::mpsc::Receiver<T>>) -> Option<T> {
+    let soon = rx.lock().unwrap_or_else(|e| e.into_inner()).recv_timeout(WORKER_IDLE_AFTER);
+    match soon {
+        Ok(item) => Some(item),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            idle_vm_worker();
+            rx.lock().unwrap_or_else(|e| e.into_inner()).recv().ok()
+        }
+    }
+}
+
+/// Runs `f` with the calling thread's allocations outside the VM generation's heap (see `vmheap`), for data that outlives
+/// the generation; elsewhere it just runs `f`.
+pub fn outside_generation<R>(f: impl FnOnce() -> R) -> R {
+    #[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
+    return vmheap::outside(f);
+    #[cfg(not(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc"))))]
+    f()
+}
 
 pub struct HeapStats {
     pub allocated: u64,
