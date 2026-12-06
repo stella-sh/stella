@@ -357,6 +357,27 @@ try {
   }
   if (fetched) git(["reset", "-q", "--soft", "FETCH_HEAD"]);
   git(["add", "-A"]);
+  // Installs before #90.2 check an update that needs a restart by building it against the packages they
+  // already have, so a version that adds an npm package fails there and they refuse every release that
+  // carries it (#89 added one and stranded #86 to #87.1 until #90.2 vendored it). A new package going to
+  // prod is a decision: vendor the code instead, or pass --new-packages knowing installs older than #90.2
+  // that still update won't take this release.
+  if (fetched && production) {
+    const lockPackages = (text) => new Set([...text.matchAll(/^ {4}"((?:[^"\\]|\\.)+)": \[/gm)].map((match) => match[1]));
+    const before = spawnSync("git", ["show", "FETCH_HEAD:bun.lock"], { cwd: workDir, encoding: "utf8", maxBuffer: 1 << 28 });
+    const lockFile = path.join(workDir, "bun.lock");
+    if (before.status === 0 && existsSync(lockFile)) {
+      const had = lockPackages(before.stdout);
+      const added = [...lockPackages(readFileSync(lockFile, "utf8"))].filter((name) => !had.has(name));
+      if (added.length > 0 && !args.includes("--new-packages")) {
+        throw new Error(
+          `This release adds ${added.length} package(s) the live ${branch} doesn't have: ${added.slice(0, 10).join(", ")}${added.length > 10 ? ", …" : ""}.\n` +
+            "Installs before #90.2 build an update against the packages they already have and refuse one that adds any. Vendor the code, or pass --new-packages to publish anyway.",
+        );
+      }
+      if (added.length > 0) console.log(`New packages over the live ${branch} (--new-packages): ${added.join(", ")}`);
+    }
+  }
   git(["add", "-f", "AGENTS.md"]);
   const sourceTrees = ENGINE_SOURCE_DIRS.map((dir) => [dir, treeAt(repoRoot, sourceSha, dir)]).filter(([, tree]) => tree);
   if (sourceTrees.length) {
