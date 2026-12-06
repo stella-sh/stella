@@ -17,6 +17,7 @@ pub mod ws;
 pub mod http;
 pub mod crypto;
 pub mod pq;
+pub mod curves;
 pub mod zlib;
 pub mod sqlite;
 pub mod sqlite_lane;

@@ -368,9 +368,21 @@ export interface CryptoNative {
   verify(digest: HashAlgorithm | null, key: KeyHandle, data: Bytes, signature: Bytes, dsaEncoding: "der" | "ieee-p1363"): boolean;
   ecdh(privateKey: KeyHandle, publicKey: KeyHandle): ArrayBuffer;
   hkdf(digest: HashAlgorithm, ikm: Bytes, salt: Bytes, info: Bytes, length: number): ArrayBuffer;
+  /** @noble/curves semantics: a 32-byte Ed25519 seed's public key, and its RFC 8032 signature. */
+  ed25519Public(seed: Bytes): ArrayBuffer;
+  ed25519Sign(seed: Bytes, message: Bytes): ArrayBuffer;
+  /** Cofactored equation over the exact bytes; `zip215` accepts unreduced encodings, otherwise encodings must be canonical and a small-order key is refused. */
+  ed25519Verify(signature: Bytes, message: Bytes, publicKey: Bytes, zip215: boolean): boolean;
+  /** The public key of `secret`, or with `publicKey` the shared secret; throws on an all-zero result. */
+  x25519(secret: Bytes, publicKey: Bytes | null): ArrayBuffer;
+  p256Public(secret: Bytes, compressed: boolean): ArrayBuffer;
+  /** RFC 6979 ECDSA, low-S, 64-byte r || s; `prehash` hashes `message` with SHA-256, otherwise it is the digest. */
+  p256Sign(secret: Bytes, message: Bytes, prehash: boolean): ArrayBuffer;
+  p256Verify(signature: Bytes, message: Bytes, publicKey: Bytes, prehash: boolean, lowS: boolean): boolean;
   /** Post-quantum (FIPS 204 / 203), the hybrid pieces in packages/contracts/pq-hybrid.ts. */
   mldsaKeygen(level: 44 | 65, seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
-  mldsaSign(level: 44 | 65, secretKey: Bytes, message: Bytes, context: Bytes | null): ArrayBuffer;
+  /** `rnd`: the 32 signing-randomness bytes (FIPS 204 hedged signing draws them when null). */
+  mldsaSign(level: 44 | 65, secretKey: Bytes, message: Bytes, context: Bytes | null, rnd?: Bytes | null): ArrayBuffer;
   mldsaVerify(level: 44 | 65, publicKey: Bytes, message: Bytes, signature: Bytes, context: Bytes | null): boolean;
   mlkemKeygen(seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
   mlkemEncapsulate(publicKey: Bytes): { cipherText: ArrayBuffer; sharedSecret: ArrayBuffer };
