@@ -41,3 +41,15 @@ export const takeSleepCarry = (key: string): unknown => {
   return value;
 };
 export const CODE_RUNTIME_PROCESS_ARG = "--stella-code-runtime=";
+
+const codeRuntimePids = new Set<number>();
+
+export const noteCodeRuntimeProcess = (pid: number | undefined): (() => void) => {
+  if (!pid) return () => undefined;
+  codeRuntimePids.add(pid);
+  return () => {
+    codeRuntimePids.delete(pid);
+  };
+};
+
+export const isCodeRuntimeProcess = (pid: number): boolean => codeRuntimePids.has(pid);
