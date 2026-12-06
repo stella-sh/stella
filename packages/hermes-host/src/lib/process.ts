@@ -4,8 +4,9 @@ import { nextTick } from "./timers";
 
 const info = N.core.info;
 const env: Record<string, string> = {};
-for (const line of N.core.env()) { const at = line.indexOf("="); if (at > 0) env[line.slice(0, at)] = line.slice(at + 1); }
-const envProxy = new Proxy(env, {
+const workerEnv = N.worker.isWorker ? N.worker.env : undefined;
+for (const line of workerEnv ?? N.core.env()) { const at = line.indexOf("="); if (at > 0) env[line.slice(0, at)] = line.slice(at + 1); }
+const envProxy = workerEnv ? env : new Proxy(env, {
   set(target, key, value) { if (typeof key === "string") { target[key] = String(value); N.core.setEnv(key, String(value)); } return true; },
   deleteProperty(target, key) { if (typeof key === "string") { delete target[key]; N.core.setEnv(key, null); } return true; },
 });

@@ -165,10 +165,10 @@ const workerRoutes = sinkRouter();
 let workerSink = false;
 export class Worker extends EventEmitter {
   private readonly handle: number;
-  constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string> } = {}) {
+  constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string>; eval?: boolean } = {}) {
     super();
     if (!workerSink) { N.worker.setSink(workerRoutes.sink); workerSink = true; }
-    this.handle = N.worker.spawn(String(entry instanceof URL ? entry.pathname : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null);
+    this.handle = N.worker.spawn(String(entry instanceof URL ? entry.pathname : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval);
     workerRoutes.on(this.handle, (kind, a) => {
       if (kind === "message") { const data = JSON.parse(a as string); this.emit("message", data); (this as unknown as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data }); }
       else if (kind === "error") this.emit("error", new Error(String(a)));
@@ -182,7 +182,20 @@ export class Worker extends EventEmitter {
   ref() { return this; }
   unref() { return this; }
 }
-export const workerThreads = { Worker, isMainThread: !(globalThis as { __stellaWorkerData?: unknown }).__stellaWorkerData, workerData: (globalThis as { __stellaWorkerData?: unknown }).__stellaWorkerData ?? null, parentPort: (globalThis as { __stellaParentPort?: unknown }).__stellaParentPort ?? null, threadId: 0 };
+class ParentPort extends EventEmitter {
+  private listening = false;
+  postMessage(message: unknown, transfer: ArrayBuffer[] = []) { N.worker.parentPost!(JSON.stringify(message), transfer); }
+  override on(name: string | symbol, fn: (...args: any[]) => void) {
+    if (name === "message" && !this.listening) { this.listening = true; N.worker.setParentSink!((json: string) => this.emit("message", JSON.parse(json))); }
+    return super.on(name, fn);
+  }
+  addEventListener(name: string, fn: (e: unknown) => void) { this.on(name, name === "message" ? (data: unknown) => fn({ data }) : fn); }
+  ref() { return this; }
+  unref() { return this; }
+  close() {}
+}
+const inWorker = !!N.worker.isWorker;
+export const workerThreads = { Worker, isMainThread: !inWorker, workerData: inWorker && N.worker.workerData ? JSON.parse(N.worker.workerData) : null, parentPort: inWorker ? new ParentPort() : null, threadId: 0 };
 
 export const ffi = new Proxy({} as Record<string, unknown>, {
   get(_t, key) {
