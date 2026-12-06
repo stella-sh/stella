@@ -86,17 +86,25 @@ export async function start(options: HostRuntimeStartOptions): Promise<HostRunti
   const scope = currentHostScope();
   wireKernelDomHooks();
 
+  const stillAuthorized = () => {
+    if (tornDown || activeGeneration !== options.generation || scope?.revoked) {
+      throw new Error(`Host generation ${options.generation} was replaced while it started.`);
+    }
+  };
+
   await bootMain({
     bridge: options.withEngine ? bridge : undefined,
     exit: options.exit,
     handover: options.handover ?? null,
   });
+  stillAuthorized();
   installQuitHandling();
 
   const ctx = mainContext();
   const win =
     (ctx?.state.windowManager?.getFullWindow() as BrowserWindow | null | undefined) ??
     (await firstAppWindow());
+  stillAuthorized();
 
   if (options.withEngine && !hostWindows.isMain(win)) {
     hostWindows.bindMain(win);
