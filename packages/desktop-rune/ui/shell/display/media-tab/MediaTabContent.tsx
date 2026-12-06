@@ -448,6 +448,7 @@ function VideoView({ filePath }: { filePath: string }) {
           // On the phone the poster holds the frame until the clip loads: a video paged in or opened
           // never shows as an empty stage under its play button.
           underlay={phoneViewer ? <VideoPoster filePath={filePath} /> : undefined}
+          nowPlaying={{ title: clipTitleOf(filePath) }}
         />
       )}
     </col>

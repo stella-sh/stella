@@ -447,7 +447,7 @@ export type MarkdownProps = BoxProps & {
   onImage?: (e: { src: string; alt: string }) => void;
 };
 
-export type MediaProps = BoxProps & { src: string; fit?: "cover" | "contain"; autoplay?: boolean; muted?: boolean; loopMedia?: boolean; /** 0–1, default 1. */ volume?: number; /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none"; /** `<audio>`: what the system's media controls (lock screen, Control Center, notification) show for it; see ui/shell/media-session.ts. Desktop ignores it. */ nowPlaying?: { title: string; artist?: string; album?: string; artwork?: string } };
+export type MediaProps = BoxProps & { src: string; fit?: "cover" | "contain"; autoplay?: boolean; muted?: boolean; loopMedia?: boolean; /** 0–1, default 1. */ volume?: number; /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none"; /** `<audio>` (and a phone `<video>` the app's player plays): what the system's media controls (lock screen, Control Center, notification) show for it; see ui/shell/media-session.ts. Desktop ignores it. */ nowPlaying?: { title: string; artist?: string; album?: string; artwork?: string } };
 
 export type LinkPaint = { color?: string; bg?: string; underline?: string; ring?: [string, number] };
 export type LinkStyle = { prefix: string; color?: string; weight?: number; bg?: string; pad?: number; underline?: string; ring?: [string, number]; hover?: LinkPaint; help?: string };

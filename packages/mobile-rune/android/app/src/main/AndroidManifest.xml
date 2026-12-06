@@ -31,6 +31,7 @@
       android:name=".MainActivity"
       android:exported="true"
       android:launchMode="singleTask"
+      android:supportsPictureInPicture="true"
       android:windowSoftInputMode="adjustNothing|stateHidden"
       android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale">
       <intent-filter>
@@ -98,6 +99,10 @@
     </service>
     <receiver
       android:name=".PushActionReceiver"
+      android:exported="false" />
+    <!-- Picture in Picture's play / pause button (Pip.kt). -->
+    <receiver
+      android:name=".PipActionReceiver"
       android:exported="false" />
     <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_stella" />
     <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default" />

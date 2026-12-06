@@ -1,6 +1,8 @@
 package com.stella.rune
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Bitmap.CompressFormat
 import android.graphics.ImageFormat
 import android.media.Image
 import android.media.ImageReader
@@ -10,20 +12,31 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.SurfaceView
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Every `<video>` element on Android plays here: Rune's media engine has no Android player, so the
@@ -40,10 +53,16 @@ import java.util.concurrent.Executors
  * - sound: audio focus like [Playback]'s, so a call or another app's sound pauses it and unplugged
  *   headphones pause it; one clip plays at a time across sound and video, and a recording or a live
  *   call keeps it from playing. A muted clip never takes audio focus.
- * - leaving the app pauses every video and lets its decoder go (the picture stays).
+ * - the clip with sound that plays (the [front] one) goes on with the app in the background: its
+ *   decoder stops drawing for the engine and keeps the sound, the system's media controls (shade, lock
+ *   screen, headphones) show and drive it through [Playback]'s session service, and Picture in
+ *   Picture ([Pip]) shows its pictures in a window of their own over the other apps. Every other
+ *   video pauses and lets its decoder go when the app leaves the screen (the picture stays).
  *
  * Main thread throughout, but for the frame thread ([frames]) and the first-frame reads ([probes]).
  */
+// Media3's video size, renderer and session-player hooks are marked unstable; this pins Media3's version.
+@OptIn(UnstableApi::class)
 object Videos {
   private class Item(n: Int, val src: String) {
     /** This player, to the engine: a node shows only the pictures of the player that last claimed it. */
@@ -55,6 +74,14 @@ object Videos {
     var reader: ImageReader? = null
     var looping = false
     var muted = false
+    /** What the system's media controls show for it (the element's `nowPlaying`), if the UI said. */
+    var now: JSONObject? = null
+    /** Its first frame as a small JPEG, the media controls' artwork. */
+    var artwork: ByteArray? = null
+    /** Where the decoder draws: the engine's reader, Picture in Picture's own surface, or nowhere (sound only). */
+    var output = Output.ENGINE
+    /** The player as the system's media session sees it, while it has one. */
+    var session: SessionPlayer? = null
     var volume = 1f
     /** Where a clip with no decoder is. */
     var positionMs = 0L
@@ -94,7 +121,15 @@ object Videos {
     } ?: false
   }
 
+  enum class Output { ENGINE, PIP, NONE }
+
   private val items = HashMap<Int, Item>()
+  /** The clip with sound that started playing last: the media controls and Picture in Picture follow it. */
+  private var front: Item? = null
+  /** The clip Picture in Picture shows now (from just before its window opens). */
+  private var pip: Item? = null
+  /** The UI has heard Picture in Picture started (`phone.media` `pip` active). */
+  private var pipShown = false
   private var lastId = 0L
   private val main = Handler(Looper.getMainLooper())
   private val frames: Handler by lazy { Handler(HandlerThread("stella-video-frames").apply { start() }.looper) }
@@ -109,6 +144,9 @@ object Videos {
   private const val DEFAULT_H = 720
   /** The longest side of a first-frame still, in pixels. */
   private const val STILL_MAX = 1920
+  /** The longest side of the media controls' artwork. */
+  private const val ARTWORK_MAX = 512
+  private const val SKIP_MS = 15_000L
   private val tick = object : Runnable {
     override fun run() {
       var any = false
@@ -150,10 +188,129 @@ object Videos {
     }
   }
 
-  /** The app left the screen: videos pause and let their decoders go; their pictures stay. */
+  /**
+   * The app left the screen. The front clip plays on (sound only, its controls in the shade), or
+   * keeps its paused decoder while it holds the media controls; every other video pauses and lets
+   * its decoder go. Their pictures stay.
+   */
   fun appLeft() {
-    pauseAll()
-    for (item in items.values) park(item)
+    val keep = front?.takeIf { it.player != null && !it.released && (it.playing || it.session != null) }
+    pauseWhere { it !== keep }
+    for (item in items.values) {
+      if (item === keep) {
+        // Picture in Picture keeps its own surface until it closes.
+        if (item.output == Output.ENGINE) output(item, Output.NONE)
+      } else {
+        park(item)
+      }
+    }
+  }
+
+  /** The app is on screen again: clips draw for the engine again (Picture in Picture's hands its clip back itself). */
+  fun appReturned() {
+    for (item in items.values) if (item.output == Output.NONE && item !== pip) output(item, Output.ENGINE)
+  }
+
+  /** What Picture in Picture would show now: the front clip's displayed size and whether it plays. */
+  class Front(val width: Int, val height: Int, val playing: Boolean)
+
+  fun front(): Front? {
+    val item = pip ?: front ?: return null
+    if (item.released || (item.player == null && item !== pip)) return null
+    val turned = item.rotation == 90 || item.rotation == 270
+    val par = item.player?.videoSize?.pixelWidthHeightRatio?.takeIf { it > 0f } ?: 1f
+    val w = ((if (turned) item.height else item.width) * par).toInt()
+    val h = if (turned) item.width else item.height
+    return Front(w, h, item.playing)
+  }
+
+  /** Picture in Picture is starting: the front clip's decoder draws into its surface. False when nothing plays. */
+  fun enterPip(view: SurfaceView): Boolean {
+    val item = pip ?: front?.takeIf { it.playing && it.player != null } ?: return false
+    pip = item
+    output(item, Output.PIP, view)
+    return true
+  }
+
+  /** The window is in Picture in Picture now: the UI hears which clip it shows. */
+  fun pipShown() {
+    val item = pip ?: return
+    if (pipShown) return
+    pipShown = true
+    pipEvent(item, true)
+  }
+
+  enum class PipEnd { RESTORE, DISMISS, LEAVE }
+
+  /**
+   * Picture in Picture ended: back to the app (`restore`: the UI opens the clip's viewer where it
+   * is), the window was dismissed (the clip pauses), or it never became a window (it plays on, sound
+   * only). Its decoder draws for the engine again once the app is on screen.
+   */
+  fun exitPip(how: PipEnd) {
+    val item = pip ?: return
+    pip = null
+    if (how == PipEnd.DISMISS) {
+      pause(item)
+      report(item)
+    }
+    if (item.player != null) output(item, if (how == PipEnd.RESTORE || App.onScreen) Output.ENGINE else Output.NONE)
+    if (pipShown) {
+      pipShown = false
+      pipEvent(item, false)
+    }
+    if (how == PipEnd.RESTORE) App.js?.deliver(JSONObject().put("t", "phone.media").put("kind", "restore").put("n", item.node).put("target", item.target ?: JSONObject.NULL).toString())
+    Pip.changed()
+  }
+
+  /** Picture in Picture's play / pause button. */
+  fun togglePip() {
+    val item = pip ?: return
+    if (item.player?.playWhenReady == true) {
+      pause(item)
+      event("pause", item)
+      report(item)
+    } else {
+      play(item)
+      event("play", item)
+    }
+  }
+
+  private fun pipEvent(item: Item, active: Boolean) {
+    App.js?.deliver(JSONObject().put("t", "phone.media").put("kind", "pip").put("n", item.node).put("target", item.target ?: JSONObject.NULL).put("active", active).toString())
+  }
+
+  /**
+   * Moves the clip's decoder to another output, same decoder, same place: the engine's reader (a new
+   * one, and a paused clip draws its frame again), Picture in Picture's surface, or none (sound only).
+   */
+  private fun output(item: Item, to: Output, view: SurfaceView? = null) {
+    val p = item.player
+    val from = item.output
+    item.output = to
+    if (p == null) return
+    if (to == Output.ENGINE && item.reader != null && from == Output.ENGINE) return
+    if (to != Output.NONE) {
+      // The decoder opened afresh for the new output ([Renderers]) reads on from where the old one
+      // stopped, which is ahead of the picture shown and past a key frame: a seek to where the clip
+      // is first takes the stream back to the key frame before it, so the new decoder's first picture
+      // is the one at this moment, playing or paused.
+      reshow(p)
+    }
+    when (to) {
+      Output.ENGINE -> {
+        dropReader(item)
+        attachReader(item, p)
+      }
+      Output.PIP -> {
+        if (view != null) p.setVideoSurfaceView(view) else p.clearVideoSurface()
+        dropReader(item)
+      }
+      Output.NONE -> {
+        p.clearVideoSurface()
+        dropReader(item)
+      }
+    }
   }
 
   private fun load(n: Int, m: JSONObject) {
@@ -173,7 +330,7 @@ object Videos {
       apply(kept, m)
       // The new node has no picture yet: a paused clip shows its frame again.
       val p = kept.player
-      if (p != null) p.seekTo(p.currentPosition) else probe(kept)
+      if (p != null) reshow(p) else probe(kept)
       if (kept.resumeOnAdopt) play(kept)
       kept.resumeOnAdopt = false
       report(kept)
@@ -197,6 +354,11 @@ object Videos {
     item.muted = muted
     item.volume = m.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f)
     item.looping = m.optBoolean("loop")
+    val now = m.optJSONObject("now")
+    if (now?.toString() != item.now?.toString()) {
+      item.now = now
+      item.player?.let { p -> if (p.mediaItemCount > 0) p.replaceMediaItem(0, mediaItem(item)) }
+    }
     item.player?.let { p ->
       p.volume = if (item.muted) 0f else item.volume
       p.repeatMode = if (item.looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -232,6 +394,13 @@ object Videos {
     if (p.playbackState == Player.STATE_IDLE) p.prepare()
     item.error = null
     p.play()
+    // A clip with sound takes the media controls (and Picture in Picture) from whatever had them.
+    if (!item.muted) {
+      if (front !== item) front?.let { drop(it) }
+      front = item
+      val s = item.session ?: SessionPlayer(p, item).also { item.session = it }
+      Playback.videoStarted(s)
+    }
     report(item)
   }
 
@@ -261,6 +430,8 @@ object Videos {
     item.releaseGen++
     if (items[item.node] === item) items.remove(item.node)
     park(item)
+    if (front === item) front = null
+    Pip.changed()
     val node = item.node
     val id = item.id
     frames.post { Engine.nativeVideoClear(node, id) }
@@ -286,12 +457,15 @@ object Videos {
       park(victim)
       report(victim)
     }
-    val p = ExoPlayer.Builder(App.appContext)
+    val p = ExoPlayer.Builder(App.appContext, Renderers(App.appContext))
       .setAudioAttributes(attributes, !item.muted)
       .setHandleAudioBecomingNoisy(true)
       .setWakeMode(C.WAKE_MODE_NETWORK)
+      .setSeekBackIncrementMs(SKIP_MS)
+      .setSeekForwardIncrementMs(SKIP_MS)
       .build()
     item.player = p
+    item.output = Output.ENGINE
     p.volume = if (item.muted) 0f else item.volume
     p.repeatMode = if (item.looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     p.addListener(object : Player.Listener {
@@ -335,6 +509,10 @@ object Videos {
         track(item, f.width, f.height, f.rotationDegrees, f.colorInfo?.colorSpace, f.colorInfo?.colorRange)
         item.known = true
       }
+      override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        // A seek from the media controls or Picture in Picture: the UI's clock follows.
+        report(item)
+      }
       override fun onPlayerError(error: PlaybackException) {
         item.error = "This video can't be played (${error.errorCodeName})."
         report(item)
@@ -344,7 +522,7 @@ object Videos {
     // (a play before the probe knew the size) and handed one later can write pictures the reader
     // misreads, and Media3 reports no size until it has a surface to draw to.
     attachReader(item, p)
-    p.setMediaItem(MediaItem.fromUri(uriOf(item.src)), item.positionMs)
+    p.setMediaItem(mediaItem(item), item.positionMs)
     p.prepare()
     return p
   }
@@ -454,20 +632,92 @@ object Videos {
     item.fullRange = range == C.COLOR_RANGE_FULL
   }
 
+  /**
+   * Seeks to where the clip is, so its decoder draws the picture there again. ExoPlayer skips a seek
+   * to the millisecond it is at, so this one is a millisecond off (back from the very end).
+   */
+  private fun reshow(p: ExoPlayer) {
+    val at = p.currentPosition
+    val end = p.duration.takeIf { it != C.TIME_UNSET && it > 0 }
+    p.seekTo(if (end != null && at + 1 >= end) (at - 1).coerceAtLeast(0) else at + 1)
+  }
+
   /** Lets the clip's decoder go, keeping its place; its last picture stays on screen. */
   private fun park(item: Item) {
     val p = item.player ?: return
     item.positionMs = p.currentPosition
+    // The media controls let it go before its player does.
+    drop(item)
+    if (pip === item) {
+      // Its window stays (the system's), black: the UI hears it ended.
+      pip = null
+      if (pipShown) pipEvent(item, false)
+      pipShown = false
+    }
     item.player = null
+    item.output = Output.ENGINE
     p.release()
+    dropReader(item, decoded = false)
+  }
+
+  /** The clip no longer holds the system's media controls. */
+  private fun drop(item: Item) {
+    val s = item.session ?: return
+    item.session = null
+    Playback.videoGone(s)
+  }
+
+  /** Closes the clip's reader on the frame thread, with the pictures waiting in it. */
+  private fun dropReader(item: Item, decoded: Boolean = true) {
     val reader = item.reader ?: return
     item.reader = null
+    try { reader.setOnImageAvailableListener(null, null) } catch (_: Throwable) {}
     frames.post {
       frames.removeCallbacks(item.drain)
       while (item.pending.isNotEmpty()) item.pending.removeFirst().close()
       reader.close()
-      item.decoded = false
+      if (!decoded) item.decoded = false
       item.broken = false
+    }
+  }
+
+  private fun mediaItem(item: Item): MediaItem {
+    val now = item.now
+    val meta = MediaMetadata.Builder()
+      .setTitle(now?.optString("title")?.ifEmpty { null } ?: nameOf(item.src))
+      .setArtist(now?.optString("artist")?.ifEmpty { null } ?: "Stella")
+      .setAlbumTitle(now?.optString("album")?.ifEmpty { null })
+      .setMediaType(MediaMetadata.MEDIA_TYPE_VIDEO)
+    val art = now?.optString("artwork")?.ifEmpty { null }
+    if (art != null) meta.setArtworkUri(uriOf(art)) else item.artwork?.let { meta.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
+    return MediaItem.Builder().setUri(uriOf(item.src)).setMediaMetadata(meta.build()).build()
+  }
+
+  private fun nameOf(src: String): String {
+    val last = Uri.decode(uriOf(src).lastPathSegment ?: src)
+    return last.substringBeforeLast('.').ifEmpty { "Video" }
+  }
+
+  /**
+   * The front clip as the system's media session shows it (the shade, the lock screen, headphones):
+   * play and pause go through here, so the one-at-a-time rules and the UI follow; ±15 s skips.
+   */
+  private class SessionPlayer(player: ExoPlayer, private val item: Item) : ForwardingPlayer(player) {
+    override fun getAvailableCommands(): Player.Commands =
+      super.getAvailableCommands().buildUpon()
+        .removeAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        .build()
+    override fun isCommandAvailable(command: Int) = availableCommands.contains(command)
+    override fun play() {
+      if (item.player !== wrappedPlayer) return
+      Videos.play(item)
+      Videos.event("play", item)
+    }
+    override fun pause() {
+      if (item.player !== wrappedPlayer) return
+      Videos.pause(item)
+      Videos.event("pause", item)
+      Videos.report(item)
     }
   }
 
@@ -513,6 +763,7 @@ object Videos {
       } finally {
         retriever.release()
       }
+      still?.let { b -> artwork(item, b) }
       val frame = still?.takeIf { it.config == Bitmap.Config.ARGB_8888 } ?: still?.copy(Bitmap.Config.ARGB_8888, false)
       if (frame != null) {
         val bytes = ByteBuffer.allocateDirect(frame.rowBytes * frame.height)
@@ -525,7 +776,56 @@ object Videos {
     }
   }
 
+  /** Probe thread: the first frame, small, as the media controls' artwork. */
+  private fun artwork(item: Item, still: Bitmap) {
+    val bytes = try {
+      val scale = ARTWORK_MAX.toFloat() / maxOf(still.width, still.height)
+      val small = if (scale < 1f) Bitmap.createScaledBitmap(still, (still.width * scale).toInt().coerceAtLeast(1), (still.height * scale).toInt().coerceAtLeast(1), true) else still
+      java.io.ByteArrayOutputStream().also { small.compress(CompressFormat.JPEG, 85, it) }.toByteArray()
+    } catch (_: Throwable) { return }
+    main.post {
+      if (item.artwork != null) return@post
+      item.artwork = bytes
+      // Shown at once when it already has the media controls.
+      val p = item.player
+      if (p != null && item.session != null && item.now?.optString("artwork").isNullOrEmpty() && p.mediaItemCount > 0) p.replaceMediaItem(0, mediaItem(item))
+    }
+  }
+
+  /**
+   * The players' renderers, but for the video decoder's output: a new output (the engine's reader,
+   * Picture in Picture's surface) opens the decoder afresh rather than moving its buffers over
+   * (`setOutputSurface`). Buffers made for the reader are for the CPU to read, and some decoders
+   * keep making them so for a display surface, which then shows nothing (the emulator's does). No
+   * output at all (the app in the background, sound only): no decoder, the pictures are skipped.
+   */
+  private class Renderers(context: Context) : DefaultRenderersFactory(context) {
+    override fun buildVideoRenderers(
+      context: Context,
+      extensionRendererMode: Int,
+      mediaCodecSelector: MediaCodecSelector,
+      enableDecoderFallback: Boolean,
+      eventHandler: Handler,
+      eventListener: VideoRendererEventListener,
+      allowedVideoJoiningTimeMs: Long,
+      out: ArrayList<Renderer>,
+    ) {
+      val builder = MediaCodecVideoRenderer.Builder(context)
+        .setMediaCodecSelector(mediaCodecSelector)
+        .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+        .setEnableDecoderFallback(enableDecoderFallback)
+        .setEventHandler(eventHandler)
+        .setEventListener(eventListener)
+        .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
+      out.add(object : MediaCodecVideoRenderer(builder) {
+        override fun codecNeedsSetOutputSurfaceWorkaround(name: String) = true
+        override fun shouldUseDetachedSurface(codecInfo: MediaCodecInfo) = false
+      })
+    }
+  }
+
   private fun report(item: Item, ended: Boolean = false) {
+    Pip.changed()
     val p = item.player
     val dur = (p?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: item.probedDurationMs)?.let { it / 1000.0 }
     val time = if (ended && dur != null) dur else (p?.currentPosition ?: item.positionMs) / 1000.0

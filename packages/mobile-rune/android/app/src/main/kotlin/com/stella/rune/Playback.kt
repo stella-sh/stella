@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -12,6 +13,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -39,6 +41,8 @@ import java.io.File
  * half second while it plays), `ended`, `next`, `previous`, and `play` / `pause` when something
  * outside the app changed it. Main thread throughout.
  */
+// The session player (a ForwardingPlayer) uses Media3 APIs marked unstable; this pins Media3's version.
+@OptIn(UnstableApi::class)
 object Playback {
   private class Item(var n: Int, var target: String?, val src: String, val player: ExoPlayer) {
     var looping = false
@@ -67,6 +71,25 @@ object Playback {
 
   /** The service's session, while it runs. */
   internal var session: MediaSession? = null
+
+  /**
+   * A video with sound that holds the session (Videos.kt): the shade and lock screen show it until a
+   * sound plays here or the video lets its player go.
+   */
+  private var video: Player? = null
+
+  /** A video with sound started playing: it takes the media controls. */
+  fun videoStarted(player: Player) {
+    video = player
+    attachSession()
+  }
+
+  /** The video let its player go: the controls go back to the current sound, if any. */
+  fun videoGone(player: Player) {
+    if (video !== player) return
+    video = null
+    attachSession()
+  }
 
   fun handle(m: JSONObject): Boolean {
     when (m.optString("cmd")) {
@@ -230,6 +253,8 @@ object Playback {
       event("pause", other)
     }
     Videos.pauseAudible()
+    // The session comes back from a video to this sound.
+    video = null
     val p = item.player
     if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
     if (p.playbackState == Player.STATE_IDLE) p.prepare()
@@ -250,11 +275,15 @@ object Playback {
 
   /** The service's session follows the current clip; with none left the service goes. */
   private fun attachSession() {
+    video?.let { v ->
+      if (session?.player !== v) PlaybackService.show(v)
+      return
+    }
     val item = current ?: items.values.firstOrNull { !it.released }
     current = item
     if (item == null) {
       // Not at once: a clip often replaces another in the same moment (the next song).
-      main.post { if (current == null && items.values.none { !it.released }) PlaybackService.stop() }
+      main.post { if (current == null && video == null && items.values.none { !it.released }) PlaybackService.stop() }
       return
     }
     val wired = item.target?.let { actions[it] }
@@ -331,11 +360,12 @@ object Playback {
 }
 
 /**
- * Keeps [Playback]'s clips going while Stella isn't on screen: Media3 runs it in the foreground
+ * Keeps [Playback]'s clips (and the playing video with sound, [Videos]) going while Stella isn't on screen: Media3 runs it in the foreground
  * (type `mediaPlayback`, the media notification) while a clip plays, and lets it drop back when it
  * pauses, so Android may end it after a long pause as it does other players. It stays up across a
  * change of clip (the next song) and goes only when no clip is left.
  */
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
   companion object {
     private var pending: Player? = null

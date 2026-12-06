@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import android.app.PictureInPictureUiState
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
@@ -235,8 +236,9 @@ object App : Engine.Callbacks {
     if (on == visible) return
     visible = on
     visibilityEpoch += 1
-    // A video doesn't play on behind the app (sound does: Playback.kt).
-    if (!on) Videos.appLeft()
+    // Only the video with sound that plays goes on behind the app, sound only (Videos.kt).
+    if (on) Videos.appReturned() else Videos.appLeft()
+    Pip.changed()
     js?.deliver(JSONObject().put("t", "app.visible").put("visible", on).toString())
     Ota.setOnScreen(on)
   }
@@ -453,8 +455,9 @@ object App : Engine.Callbacks {
 }
 
 class MainActivity : ComponentActivity() {
-  private lateinit var root: FrameLayout
-  private lateinit var rune: RuneView
+  /** The activity's content: the Rune view, the native fields and web views, and Picture in Picture's cover (Pip.kt). */
+  internal lateinit var root: FrameLayout
+  internal lateinit var rune: RuneView
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -614,6 +617,24 @@ class MainActivity : ComponentActivity() {
       }
     })
     if (BuildConfig.STELLA_DEV) DebugDriver.start(this)
+    Pip.attach()
+  }
+
+  // Picture in Picture for a playing video (Pip.kt).
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    Pip.userLeaving(this)
+  }
+
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+  override fun onPictureInPictureUiStateChanged(pipState: PictureInPictureUiState) {
+    super.onPictureInPictureUiStateChanged(pipState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && pipState.isTransitioningToPip) Pip.transitioning(this)
+  }
+
+  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    Pip.modeChanged(this, isInPictureInPictureMode)
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -639,6 +660,8 @@ class MainActivity : ComponentActivity() {
   private fun isStaleCallback(u: Uri) = u.scheme == "stella-mobile" && u.host == "turnstile"
 
   override fun onStop() {
+    // A Picture in Picture window that just closed was dismissed (before the app hears it left).
+    Pip.stopped(this)
     // An activity being recreated comes straight back: the app never left the screen.
     if (!isChangingConfigurations) {
       WebSession.appLeft()
@@ -670,6 +693,7 @@ class MainActivity : ComponentActivity() {
     super.onResume()
     App.pushAccessibility()
     WebSession.appReturned()
+    Pip.resumed(this)
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -691,6 +715,7 @@ class MainActivity : ComponentActivity() {
     NativeFields.detach(root)
     NativeWebViews.detach(root)
     VoicePeer.detach(root)
+    Pip.detach(this)
     super.onDestroy()
   }
 
