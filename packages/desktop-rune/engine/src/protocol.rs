@@ -20,6 +20,8 @@ pub enum Op {
 
 pub enum Msg {
     Batch(Vec<Op>, f64),
+    /// A fresh VM generation's host starts here, numbering from this id: everything before it came from the dead one.
+    Reset(u32),
 }
 
 struct Cur<'a> {
@@ -54,6 +56,14 @@ impl Cur<'_> {
 
 static TEXTS: Mutex<Option<std::collections::HashMap<u32, Arc<str>>>> = Mutex::new(None);
 static HIGHEST_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Drops the shared texts a dead host generation sent (ids below `base`); the fresh host numbers its own from `base`.
+pub fn forget_texts_below(base: u32) {
+    if let Some(t) = TEXTS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        t.retain(|id, _| *id >= base || crate::last_frame::is_ours(*id));
+        t.shrink_to_fit();
+    }
+}
 
 /// The highest node, text, blob or request id a host has sent.
 pub fn highest_host_id() -> u32 {
