@@ -175,6 +175,7 @@ type PlacedChatPayload = RuntimeChatPayload & {
 type PlacedChatTarget =
   | { mode: "cloud" }
   | { mode: "device"; deviceId: string };
+const STOPPED_BEFORE_READ = "It was stopped before Stella read it.";
 type PlacedDispatch = {
   dispatchId: string;
   runId: string;
@@ -1817,7 +1818,7 @@ export class StellaRuntimeHost {
       if (isDispatchEnded(status)) {
         this.placements.ended(status.dispatchId);
         finish();
-        if (status.state === "failed" || status.state === "blocked") {
+        if (status.state === "failed" || status.state === "blocked" || status.state === "canceled") {
           onUntaken?.(status);
         }
         return;
@@ -2052,6 +2053,10 @@ export class StellaRuntimeHost {
         message,
       }).catch(() => undefined);
     };
+    if (status.state === "canceled") {
+      if ((await this.piSendJournaled(request.conversationId, request.requestId)) === false) await tell(STOPPED_BEFORE_READ);
+      return;
+    }
     if (status.state === "reconciliation_required") {
       await tell(
         "Your message reached the computer Stella runs on, but it went offline before answering. It answers once that computer is back; send it again to have it answered now.",
@@ -2059,12 +2064,7 @@ export class StellaRuntimeHost {
       return;
     }
     try {
-      const known = (await pi({
-        op: "journaled",
-        conversationId: request.conversationId,
-        requestId: request.requestId,
-      }).catch(() => undefined)) as { journaled?: boolean } | undefined;
-      if (known?.journaled) return;
+      if ((await this.piSendJournaled(request.conversationId, request.requestId)) === true) return;
       const here = await this.brainTarget(request.conversationId, send.storageMode);
       if (!here) {
         await this.requestWorker(
@@ -2106,9 +2106,13 @@ export class StellaRuntimeHost {
         },
         { mode: "cloud" },
         (ended) =>
-          void tell(
-            `Your message wasn't delivered: ${reason} Stella's cloud couldn't answer it either (${ended.errorMessage?.trim() || ended.state}).`,
-          ),
+          void (ended.state === "canceled"
+            ? this.piSendJournaled(request.conversationId, request.requestId).then((journaled) => {
+                if (journaled === false) return tell(STOPPED_BEFORE_READ);
+              })
+            : tell(
+                `Your message wasn't delivered: ${reason} Stella's cloud couldn't answer it either (${ended.errorMessage?.trim() || ended.state}).`,
+              )),
       );
       await pi({
         op: "sendMoved",
@@ -2202,20 +2206,50 @@ export class StellaRuntimeHost {
       },
     );
   }
-  async cancelPiPlacements(conversationId: string, dispatchIds: unknown) {
-    const ids = new Set(
-      Array.isArray(dispatchIds)
-        ? dispatchIds.filter(
-            (id): id is string =>
-              typeof id === "string" && /^(dsp|exec):/.test(id),
-          )
+  async cancelPiPlacements(conversationId: string, remoteTurnIds: unknown) {
+    const running = new Set(
+      Array.isArray(remoteTurnIds)
+        ? remoteTurnIds.filter((id): id is string => typeof id === "string" && id.length > 0)
         : [],
     );
-    for (const id of this.placements.stop(conversationId)) ids.add(id);
-    for (const placed of this.placedDispatchByRunId.values()) {
-      if (placed.conversationId === conversationId) ids.add(placed.dispatchId);
+    const ids = new Set([...running].filter((id) => /^(dsp|exec):/.test(id)));
+    const placedHere = [...this.placedDispatchByRunId.values()].filter(
+      (placed) => placed.conversationId === conversationId,
+    );
+    const placedAtStop = this.placements.stop(conversationId);
+    const queuedBehindRun = new Set<string>();
+    if (running.size > 0) {
+      await Promise.all(
+        placedHere.map(async (placed) => {
+          if (
+            running.has(placed.dispatchId) ||
+            running.has(placed.userMessageId) ||
+            (placed.requestId !== undefined && running.has(placed.requestId))
+          ) {
+            return;
+          }
+          if (placed.requestId && (await this.piSendJournaled(conversationId, placed.requestId)) === true) return;
+          queuedBehindRun.add(placed.dispatchId);
+        }),
+      );
+    }
+    for (const id of placedAtStop) {
+      if (!queuedBehindRun.has(id)) ids.add(id);
+    }
+    for (const placed of placedHere) {
+      if (!queuedBehindRun.has(placed.dispatchId)) ids.add(placed.dispatchId);
     }
     await this.stopPlacedDispatches([...ids]);
+  }
+  private async piSendJournaled(conversationId: string, requestId: string | undefined): Promise<boolean | undefined> {
+    if (!requestId) return false;
+    const known = (await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+      { op: "journaled", conversationId, requestId },
+      { ensureWorker: true, recordActivity: false },
+    ).catch(() => undefined)) as { journaled?: boolean; settled?: boolean } | undefined;
+    if (known?.journaled === true) return true;
+    return known?.journaled === false && known.settled !== false ? false : undefined;
   }
   private async stopPlacedDispatches(dispatchIds: readonly string[]) {
     const bridge = this.hostExecutionPlacementBridge;

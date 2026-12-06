@@ -3034,17 +3034,28 @@ export function desktopChats(options: DesktopChatsOptions) {
     await ensurePromptIndex(chat);
     return chat.promptIds.has(clientMsgId);
   };
-  const caughtUp = async (chat: Chat): Promise<void> => {
-    await chat.localLog?.importNow().catch((error: unknown) => options.report(error));
-    if (!chat.mirror || !chat.sharedJournal) return;
+  const caughtUp = async (chat: Chat): Promise<boolean> => {
+    let whole = true;
+    await chat.localLog?.importNow().catch((error: unknown) => {
+      whole = false;
+      options.report(error);
+    });
+    if (!chat.mirror || !chat.sharedJournal) return whole;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      chat.mirror.importNow().catch((error: unknown) => options.report(error)),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, JOURNAL_CATCH_UP_MS);
+    const imported = await Promise.race([
+      chat.mirror.importNow().then(
+        () => true,
+        (error: unknown) => {
+          options.report(error);
+          return false;
+        },
+      ),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), JOURNAL_CATCH_UP_MS);
       }),
     ]);
     clearTimeout(timer);
+    return whole && imported;
   };
 
   const answerKept = async (conversationId: string, chat: Pick<Chat, "harness" | "root">, all = false): Promise<void> => {
@@ -3604,6 +3615,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       (turn.visible ? turn.prompt : [{ type: "text", text: turn.prompt, stella: { hidden: true } } as TextContent]);
     const stamped = await withClockStamp(chat.root, content, undefined, turn.background === true);
     const input = turn.steers && turn.visible && !turn.background ? await withQueuedPlace(chat, stamped) : stamped;
+    const keptOnStop = turn.placementRunId !== undefined && turn.steers === true && turn.visible && !turn.background;
     try {
       submission = await chat.root.submit(
         {
@@ -3611,6 +3623,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           content: input,
           requestId: turn.requestId,
           whenBusy: turn.rejectIfBusy ? "reject" : turn.steers ? "steer" : "followUp",
+          ...(keptOnStop ? { onAbort: "keep" as const } : {}),
         },
         context,
       );
@@ -4377,8 +4390,9 @@ export function desktopChats(options: DesktopChatsOptions) {
           return await resolveSafeguard(request.conversationId, request.action);
         case "journaled": {
           const chat = await open(request.conversationId);
-          await caughtUp(chat);
-          return { journaled: await transcriptHasPrompt(chat, request.requestId) };
+          const settled = await caughtUp(chat);
+          const journaled = await transcriptHasPrompt(chat, request.requestId);
+          return { journaled, settled: journaled || settled };
         }
         case "sendFailed":
           options.emit({
