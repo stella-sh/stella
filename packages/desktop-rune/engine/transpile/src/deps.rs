@@ -36,9 +36,16 @@ pub fn helpers_out(known: Option<&std::collections::HashMap<String, String>>) ->
 pub struct DepsState {
     pub hash: String,
     pub entries: BTreeMap<String, DepEntry>,
+    /// What `build_deps` was given, to make the bundle again after it was dropped.
+    pub inputs: BTreeMap<String, bool>,
+    /// The bundle, kept only until the build that made it has replied.
+    pub bundle: Option<DepsBundle>,
+    pub files: Vec<String>,
+}
+
+pub struct DepsBundle {
     pub code: Arc<str>,
     pub chunks: BTreeMap<String, Arc<str>>,
-    pub files: Vec<String>,
 }
 
 fn is_esm(path: &Path) -> bool {
@@ -114,7 +121,7 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: Strin
     code.push_str("})");
     files.sort();
     files.dedup();
-    Ok(DepsState { hash, entries: out_entries, code: code.into(), chunks: out_chunks, files })
+    Ok(DepsState { hash, entries: out_entries, inputs: entries.clone(), bundle: Some(DepsBundle { code: code.into(), chunks: out_chunks }), files })
 }
 
 const DEPS_RUNTIME: &str = r#"var __cache = new Map();

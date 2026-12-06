@@ -46,7 +46,7 @@ fn json(s: &str) -> String {
 
 fn default_module(stem: &str, expr: &str) -> ModuleOut {
     let code = format!(
-        "{FACTORY_HEAD}{HELPERS_LINE}\nvar exports_{stem} = {{}};\n__export(exports_{stem}, {{\n  default: () => {stem}_default\n}});\nmodule.exports = __toCommonJS(exports_{stem});\nvar {stem}_default = {expr};\n}})"
+        "{FACTORY_HEAD}{HELPERS_LINE}\nvar exports_{stem} = {{}};\n__export(exports_{stem}, {{\n  default: () => {stem}_default\n}});\nObject.defineProperty(exports_{stem}, \"__esModule\", {{ value: true }});\nmodule.exports = exports_{stem};\nvar {stem}_default = {expr};\n}})"
     );
     ModuleOut { code, exports: vec!["default".into()], esm: true, ..ModuleOut::default() }
 }

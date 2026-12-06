@@ -472,7 +472,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
             header.push_str(&lines.join(",\n"));
             header.push_str("\n});\n");
         }
-        header.push_str(&format!("{p_module}.exports = __toCommonJS({exports_var});\n"));
+        header.push_str(&format!("Object.defineProperty({exports_var}, \"__esModule\", {{ value: true }});\n{p_module}.exports = {exports_var};\n"));
     }
     if meta_used {
         let path = (input.app_path_expr)(input.path);

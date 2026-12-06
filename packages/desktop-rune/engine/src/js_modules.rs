@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use stella_jsvm::{JsError, Module, Value};
-use stella_transpile::{Config, Mode, ModulesRequest, Pipeline};
+use stella_jsvm::{BytecodeCache, JsError, Module, Unit, Value};
+use stella_transpile::{Config, Mode, ModulesBuild, ModulesRequest, Pipeline};
 
 type Shared = Arc<Mutex<Pipeline>>;
 
@@ -16,30 +16,91 @@ fn pipelines() -> &'static Mutex<HashMap<String, Shared>> {
 }
 
 fn pipeline(name: &str) -> Shared {
-    pipelines().lock().unwrap_or_else(|e| e.into_inner()).entry(name.to_string()).or_insert_with(|| Arc::new(Mutex::new(Pipeline::new()))).clone()
+    pipelines()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(name.to_string())
+        .or_insert_with(|| Arc::new(Mutex::new(Pipeline::new())))
+        .clone()
 }
 
-fn build(name: &str, config: &Config, request: &ModulesRequest) -> Result<String, JsError> {
+/// The JS host's bytecode cache (`js_host.rs` `cache_dir`), asked only which units it already holds.
+fn units(root: &Path) -> &'static BytecodeCache {
+    static C: OnceLock<BytecodeCache> = OnceLock::new();
+    C.get_or_init(|| BytecodeCache::new(root.join(".cache/js-bytecode"), stella_jsvm::engine_rev(), false))
+}
+
+fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> Result<String, JsError> {
     let shared = pipeline(name);
     let mut p = shared.lock().unwrap_or_else(|e| e.into_inner());
-    let out = p.build(config, request).map_err(|e| JsError::new(e.0))?;
-    serde_json::to_string(&out).map_err(|e| JsError::new(e.to_string()))
+    let cache = units(root);
+    let mut out = p.build_with(config, request, &|key| cache.contains(Some(key), &[])).map_err(|e| JsError::new(e.0))?;
+    if request.omit_cached {
+        compile_misses(cache, &mut out);
+    }
+    let json = serde_json::to_string(&out).map_err(|e| JsError::new(e.to_string()));
+    drop(out);
+    drop(p);
+    stella_transpile::release_freed_memory();
+    json
+}
+
+/// Compiles every unit a build still carries code for into the bytecode cache (all cores), then drops that code, so
+/// the VM loads each unit by key. A unit that doesn't compile keeps its code, so loading it reports the error.
+fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) {
+    let packages = Path::new(&out.entry).parent().unwrap_or(Path::new("")).join("ui-packages.js");
+    let mut units: Vec<Unit> = Vec::new();
+    for (file, code) in &out.code {
+        if let Some(node) = out.graph.get(file) {
+            units.push((Some(node.hash.clone()), file.clone(), code.as_bytes().to_vec()));
+        }
+    }
+    if let Some(code) = &out.deps.code {
+        units.push((Some(format!("deps~{}", out.deps.hash)), packages.to_string_lossy().into_owned(), code.as_bytes().to_vec()));
+    }
+    for (name, code) in out.deps.chunks.iter().flatten() {
+        units.push((Some(format!("deps~{}:{name}", out.deps.hash)), packages.join(name).to_string_lossy().into_owned(), code.as_bytes().to_vec()));
+    }
+    if units.is_empty() {
+        return;
+    }
+    let all = cache.warm(units).is_ok();
+    let done = |key: &str| all || cache.contains(Some(key), &[]);
+    let graph = &out.graph;
+    out.code.retain(|file, _| graph.get(file).is_none_or(|node| !done(&node.hash)));
+    let hash = out.deps.hash.clone();
+    if done(&format!("deps~{hash}")) {
+        out.deps.code = None;
+    }
+    if let Some(chunks) = out.deps.chunks.as_mut() {
+        chunks.retain(|name, _| !done(&format!("deps~{hash}:{name}")));
+    }
 }
 
 pub fn transpile_module(root: PathBuf) -> Module {
     Module::new("transpile")
-        .task("buildAsync", |_, a| {
-            let name = a.string(0)?;
-            let config: Config = serde_json::from_str(&a.string(1)?).map_err(|e| JsError::type_error(format!("bad pipeline config: {e}")))?;
-            let request: ModulesRequest = serde_json::from_str(&a.string(2)?).map_err(|e| JsError::type_error(format!("bad modules request: {e}")))?;
-            Ok(Box::new(move || build(&name, &config, &request).map(Value::String)))
+        .task("buildAsync", {
+            let root = root.clone();
+            move |_, a| {
+                let name = a.string(0)?;
+                let config: Config = serde_json::from_str(&a.string(1)?).map_err(|e| JsError::type_error(format!("bad pipeline config: {e}")))?;
+                let request: ModulesRequest = serde_json::from_str(&a.string(2)?).map_err(|e| JsError::type_error(format!("bad modules request: {e}")))?;
+                let root = root.clone();
+                Ok(Box::new(move || build(&root, &name, &config, &request).map(Value::String)))
+            }
         })
         .sync("dispose", |_, a| {
             pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(&a.string(0)?);
             Ok(Value::Undefined)
         })
-        .sync("kernel", move |_, _| build("kernel", &kernel_config(&root), &ModulesRequest::default()).map(Value::String))
+        .sync("kernel", move |_, _| build(&root, "kernel", &kernel_config(&root), &ModulesRequest::default()).map(Value::String))
         .sync("target", |_, _| Ok(Value::String(target().unwrap_or("esnext").into())))
+}
+
+/// A unit's code made again by whichever pipeline built it (for the idle -O recompile, `stella_jsvm::Config::unit_source`).
+pub fn unit_source(key: &str) -> Option<String> {
+    let all: Vec<Shared> = pipelines().lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
+    all.iter().find_map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).unit_source(key))
 }
 
 /// The `stella-transpile` target for the VM behind `STELLA_JS_HOST` (INTERFACES.md "T2c module format").
