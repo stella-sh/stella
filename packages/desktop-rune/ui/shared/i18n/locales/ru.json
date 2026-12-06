@@ -2937,7 +2937,7 @@
       "aComputer": "компьютере",
       "description": "Стелла сама доводит до конца незакрытые дела и раз в день просматривает вашу неделю. Она никогда ничего не отправляет, не оплачивает и не бронирует без вас.",
       "error": "Не удалось сохранить настройку.",
-      "gated": "Нужен Claude Max, платный тариф ChatGPT или Google AI Ultra, подключённый к Стелле.",
+      "gated": "Нужен Claude Max или Google AI Ultra, подключённый к Стелле.",
       "planInCloud": "{plan} в облаке",
       "planOnComputer": "{plan} на {computer}",
       "title": "Always-on Stella",

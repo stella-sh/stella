@@ -2927,7 +2927,7 @@
       "aComputer": "un ordinateur",
       "description": "Stella relance d’elle-même ce qui reste en suspens et passe votre semaine en revue une fois par jour. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous.",
       "error": "Impossible d’enregistrer ce réglage.",
-      "gated": "Nécessite Claude Max, un forfait ChatGPT payant ou Google AI Ultra connecté à Stella.",
+      "gated": "Nécessite Claude Max ou Google AI Ultra connecté à Stella.",
       "planInCloud": "{plan} dans le cloud",
       "planOnComputer": "{plan} sur {computer}",
       "title": "Always-on Stella",

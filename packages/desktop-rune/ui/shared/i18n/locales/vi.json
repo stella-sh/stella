@@ -2907,7 +2907,7 @@
       "aComputer": "một máy tính",
       "description": "Stella tự theo dõi những việc còn dang dở và xem qua tuần của bạn mỗi ngày một lần. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn.",
       "error": "Không thể lưu cài đặt này.",
-      "gated": "Cần Claude Max, gói ChatGPT trả phí hoặc Google AI Ultra được kết nối với Stella.",
+      "gated": "Cần Claude Max hoặc Google AI Ultra được kết nối với Stella.",
       "planInCloud": "{plan} trên đám mây",
       "planOnComputer": "{plan} trên {computer}",
       "title": "Always-on Stella",

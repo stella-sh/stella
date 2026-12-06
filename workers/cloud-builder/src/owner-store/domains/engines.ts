@@ -7,7 +7,7 @@ import {
 } from "@stella/contracts/agent-engine";
 import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
 import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
-import { chatGptPlanTypeOfIdToken, chatGptTierOfModels } from "@stella/contracts/always-on";
+import { chatGptPlanTypeOfIdToken } from "@stella/contracts/always-on";
 import { CHATGPT_REPLACED_MODELS } from "@stella/contracts/engine-model-catalog";
 import {
   DEFAULT_REASONING_EFFORT,
@@ -1040,10 +1040,7 @@ export const cloudClaudeLoginPlan = (db: OwnerDbReader): ClaudeLoginPlan | null 
   return row && row.login_ended !== 1 ? { plan: row.plan, seatTier: row.seat_tier } : null;
 };
 
-/**
- * The plan of the cloud's active ChatGPT connection: `chatgpt_plan_type` from its latest id token, else "paid" or
- * "free" as its model list last showed (`noteChatGptModelsTier`).
- */
+/** `chatgpt_plan_type` of the cloud's active ChatGPT connection, from its latest id token. */
 export const cloudChatGptPlanType = (db: OwnerDbReader): string | null =>
   activeAccountOf(accountsOf(db, "chatgpt"), providerSettings(db, "chatgpt"))?.plan ?? null;
 
@@ -1667,9 +1664,6 @@ const finishConnect = async (
     ...(registration.email ? { email: registration.email } : {}),
     ...(registration.name ? { name: registration.name } : {}),
   });
-  if (!chatGptPlanTypeOfIdToken(registration.idToken)) {
-    noteChatGptModelsTier(ctx, await listChatGptModels(registration.tokens.access).catch(() => []));
-  }
   return { accountId, planUsage: registration.planUsage };
 };
 
@@ -1687,9 +1681,7 @@ const listModels = async (
   const access = await sharedAccess(ctx);
   if (!access || "needsSignIn" in access) return null;
   try {
-    const models = await listChatGptModels(access.accessToken);
-    noteChatGptModelsTier(ctx, models);
-    return { models };
+    return { models: await listChatGptModels(access.accessToken) };
   } catch (error) {
     throw chatGptRpcError(error);
   }
@@ -2022,7 +2014,6 @@ const resolveAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => 
     Date.now(),
     row.account_id,
   );
-  if (!row.plan) noteChatGptModelsTier(ctx, await listChatGptModels(next.access).catch(() => []));
   return toAccess(next, row.account_id);
 };
 
@@ -2035,21 +2026,10 @@ const sharedAccess = async (ctx: OwnerContext): Promise<EngineAccessResult> => {
   return await run;
 };
 
-const DERIVED_CHATGPT_TIERS: ReadonlySet<string> = new Set(["paid", "free"]);
-
-const noteChatGptModelsTier = (ctx: OwnerContext, listed: readonly { id: string }[]): void => {
-  const tier = chatGptTierOfModels(listed);
-  const account = activeAccountOf(accountsOf(ctx.db, "chatgpt"), providerSettings(ctx.db, "chatgpt"));
-  if (!tier || !account || (account.plan && !DERIVED_CHATGPT_TIERS.has(account.plan)) || account.plan === tier) return;
-  ctx.db.run("UPDATE engine_accounts SET plan = ? WHERE account_id = ?", tier, account.account_id);
-};
-
 export const chatGptPlanModels = async (ctx: OwnerContext): Promise<readonly { id: string }[]> => {
   try {
     const access = await sharedAccess(ctx);
-    const listed = access && !("needsSignIn" in access) ? await listChatGptModels(access.accessToken) : [];
-    noteChatGptModelsTier(ctx, listed);
-    return listed;
+    return access && !("needsSignIn" in access) ? await listChatGptModels(access.accessToken) : [];
   } catch {
     return [];
   }

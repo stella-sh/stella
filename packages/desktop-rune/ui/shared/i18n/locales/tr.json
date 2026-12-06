@@ -2917,7 +2917,7 @@
       "aComputer": "bir bilgisayar",
       "description": "Stella yarım kalan işleri kendi takip eder ve günde bir kez haftana göz atar. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz.",
       "error": "Bu ayar kaydedilemedi.",
-      "gated": "Stella'ya bağlı Claude Max, ücretli bir ChatGPT planı veya Google AI Ultra gerekir.",
+      "gated": "Stella'ya bağlı Claude Max veya Google AI Ultra gerekir.",
       "planInCloud": "Bulutta {plan}",
       "planOnComputer": "{computer} üzerinde {plan}",
       "title": "Always-on Stella",
