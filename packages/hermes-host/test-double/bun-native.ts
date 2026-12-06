@@ -173,7 +173,7 @@ export const testDouble: StellaNative = {
       const o = JSON.parse(out || '{"c":false,"r":"","closed":false,"to":true}') as { c: boolean; r: string; closed: boolean; to: boolean };
       return { connected: o.c, reply: ab(realBuffer.from(o.r, "base64")), closed: o.closed, timedOut: o.to };
     },
-    connect: (t) => new Promise((res, rej) => { const s = t.path ? nnet.createConnection(t.path) : nnet.createConnection(t.port!, t.host); s.once("connect", () => res(attach(s))); s.once("error", rej); }),
+    connect: (t) => { const s = t.path ? nnet.createConnection(t.path) : nnet.createConnection(t.port!, t.host!); const h = attach(s); s.once("connect", () => emit("net", h, "connect", s.remoteAddress, s.remotePort)); return h; },
     listen: (t) => { const h = handles++; const srv = nnet.createServer((s) => emit("net", h, "connection", attach(s), s.remoteAddress, s.remotePort)); servers.set(h, srv); if (t.path) srv.listen(t.path); else srv.listen(t.port ?? 0, t.host); const a = srv.address(); return { handle: h, port: typeof a === "object" && a ? a.port : 0, address: typeof a === "string" ? a : a?.address ?? "" }; },
     adopt: (fd) => attach(new nnet.Socket({ fd })),
     write: (h, d) => new Promise((res, rej) => sockets.get(h)!.write(u8(d), (e) => (e ? rej(e) : res()))), end: (h) => void sockets.get(h)?.end(), destroy: (h) => void sockets.get(h)?.destroy(),

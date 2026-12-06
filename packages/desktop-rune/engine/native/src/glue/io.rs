@@ -547,10 +547,7 @@ fn net_module(fds: fs::fd::Fds) -> Module {
                 ("timedOut".into(), Value::Bool(r.timed_out)),
             ]))
         })
-        .promise("connect", move |_, a, resolver| {
-            n1.connect(target(&a.value(0)?), settle(resolver, |h: u32| Value::Number(h.into())));
-            Ok(())
-        })
+        .sync("connect", move |_, a| n1.connect(target(&a.value(0)?)).map(|h| Value::Number(h.into())).map_err(err))
         .sync("listen", move |_, a| {
             let (h, port, address) = n2.listen(target(&a.value(0)?)).map_err(err)?;
             Ok(Value::Object(vec![("handle".into(), h.into()), ("port".into(), u32::from(port).into()), ("address".into(), address.into())]))

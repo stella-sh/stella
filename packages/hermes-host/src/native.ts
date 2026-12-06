@@ -201,14 +201,23 @@ export interface SpawnSyncResult {
 }
 
 export interface ProcNative {
-  /** Starts a child; events (h, "stdout" | "stderr", ArrayBuffer), (h, "message", json), (h, "exit", code | null, signal | null). */
+  /**
+   * Starts a child; events (h, "stdout" | "stderr", ArrayBuffer), (h, "end", "stdout" | "stderr"), (h, "message", json), (h, "disconnect"),
+   * (h, "exit", code | null, signal | null) as soon as the child dies, then (h, "close") once its stdio and IPC have ended too.
+   */
   spawn(options: SpawnOptions): { handle: Handle; pid: number };
   spawnSync(options: SpawnOptions & { input?: Bytes | string; timeoutMs?: number; maxBuffer?: number; killSignal?: string }): SpawnSyncResult;
   /** Resolves once the bytes reached the child's stdin pipe. */
   writeStdin(handle: Handle, data: Bytes | string): Promise<void>;
   closeStdin(handle: Handle): void;
   sendIpc(handle: Handle, json: string): void;
+  /** Signals the child through its owner: never once it is reaped. False when it is gone. */
   kill(handle: Handle, signal: string | number): boolean;
+  /** Stops reading stdout (1) or stderr (2) until resume: the child blocks on a full pipe. */
+  pause(handle: Handle, fd: 1 | 2): void;
+  resume(handle: Handle, fd: 1 | 2): void;
+  /** Closes the IPC channel; idempotent. */
+  disconnect(handle: Handle): void;
   setSink(sink: EventSink): void;
 }
 
@@ -218,8 +227,11 @@ export interface NetNative {
    * `until` appears, within `timeoutMs`. For startup handshakes (single-instance lock) that must finish before the host goes on.
    */
   requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
-  /** Unix socket / Windows named pipe (`path`) or TCP; resolves when connected. */
-  connect(target: { path?: string; host?: string; port?: number }): Promise<Handle>;
+  /**
+   * Unix socket / Windows named pipe (`path`) or TCP: a socket handle at once, dialing in the background; then (h, "connect", remoteAddress?, remotePort?)
+   * or (h, "error", code, message, errno) and (h, "close", true). Writes and end() before the connection wait for it; destroy() cancels the dial.
+   */
+  connect(target: { path?: string; host?: string; port?: number }): Handle;
   /** Events (server, "connection", socketHandle, remoteAddress, remotePort), (server, "error", code). */
   listen(target: { path?: string; host?: string; port?: number; backlog?: number; exclusive?: boolean }): { handle: Handle; port: number; address: string };
   /** Adopts an inherited descriptor (pipe or socket) as a socket handle. */
@@ -278,11 +290,14 @@ export interface FetchStart {
   decompress: boolean;
   /** "public": resolve, then refuse private, loopback and link-local addresses, and connect to the vetted address. */
   reach?: "any" | "public";
+  /** Connect only to these addresses (the caller already resolved and vetted the URL's host); no proxy, no pooled connection. */
+  pin?: string[];
 }
 
 export interface FetchNative {
   /**
-   * Events (h, "head", status, statusText, headers[], finalUrl), (h, "body", ArrayBuffer), (h, "whole", ArrayBuffer, gap), (h, "end"), (h, "error", code, message).
+   * Events (h, "head", status, statusText, headers[], finalUrl), (h, "body", ArrayBuffer) (a decoded piece of at most 64 KiB; reading continues
+   * after the JS sink ran it, and stops while `pause`d), (h, "whole", ArrayBuffer, gap), (h, "end"), (h, "error", code, message).
    * After `collect`, the rest of the body arrives as one "whole" buffer; its first `gap` bytes are zeros standing for the "body" bytes already sent (gap is 0 when the length isn't known in advance, and the earlier chunks come first).
    */
   start(request: FetchStart): Handle;
