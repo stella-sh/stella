@@ -15,10 +15,12 @@ mod imp {
     const PRESSURE_FORDBLKS_THRESHOLD: usize = 512 << 10;
     const PRESSURE_SOME_AVG10_THRESHOLD: f64 = 5.0;
     const COLD_PAGES_QUIET: Duration = Duration::from_secs(30);
+    const COLD_PAGES_AGAIN: Duration = Duration::from_secs(60);
 
     static STARTED: OnceLock<Instant> = OnceLock::new();
     static ACTIVE_AT_MS: AtomicU64 = AtomicU64::new(0);
-    static COLD_RELEASED_AT_MS: AtomicU64 = AtomicU64::new(u64::MAX);
+    static COLD_RELEASED_FOR_MS: AtomicU64 = AtomicU64::new(u64::MAX);
+    static COLD_RELEASED_MS: AtomicU64 = AtomicU64::new(0);
 
     fn ms_since_start() -> u64 {
         STARTED.get_or_init(Instant::now).elapsed().as_millis() as u64
@@ -29,9 +31,13 @@ mod imp {
     }
 
     fn quiet_due() -> Option<u64> {
+        let now = ms_since_start();
         let at = ACTIVE_AT_MS.load(Ordering::Relaxed);
-        let quiet = ms_since_start().saturating_sub(at) >= COLD_PAGES_QUIET.as_millis() as u64;
-        (quiet && COLD_RELEASED_AT_MS.load(Ordering::Relaxed) != at).then_some(at)
+        if now.saturating_sub(at) < COLD_PAGES_QUIET.as_millis() as u64 {
+            return None;
+        }
+        let again = now.saturating_sub(COLD_RELEASED_MS.load(Ordering::Relaxed)) >= COLD_PAGES_AGAIN.as_millis() as u64;
+        (COLD_RELEASED_FOR_MS.load(Ordering::Relaxed) != at || again).then_some(at)
     }
 
     #[repr(C)]
@@ -228,7 +234,8 @@ mod imp {
             }
 
             if idle_probe && let Some(at) = quiet_due() {
-                COLD_RELEASED_AT_MS.store(at, Ordering::Relaxed);
+                COLD_RELEASED_FOR_MS.store(at, Ordering::Relaxed);
+                COLD_RELEASED_MS.store(ms_since_start(), Ordering::Relaxed);
                 let shaders = wgpu::hal::vulkan::shader_store::release();
                 if shaders > 0 {
                     unsafe {
