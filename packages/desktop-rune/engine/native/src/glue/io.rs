@@ -175,6 +175,7 @@ fn fs_module() -> Module {
         })
         .sync("fstat", |_, a| fs::fstat(a.f64(0)? as i32).map(stat_value).map_err(err))
         .sync("access", |_, a| Ok(Value::Bool(fs::access(&a.string(0)?, opt_flags(a, 1, 0)))))
+        .sync("accessCheck", |_, a| fs::access_check(&a.string(0)?, opt_flags(a, 1, 0)).map(|_| Value::Undefined).map_err(err))
         .task("accessAsync", |_, a| {
             let (path, mode) = (a.string(0)?, opt_flags(a, 1, 0));
             job(move || fs::access_check(&path, mode))

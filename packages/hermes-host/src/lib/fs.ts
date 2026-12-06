@@ -4,12 +4,13 @@ import { Buffer } from "./buffer";
 import { Readable, Writable } from "./stream";
 import { setInterval, clearInterval } from "./timers";
 import { join } from "./path";
+import { fileURLToPath } from "./url";
 
 type PathLike = string | URL | Uint8Array;
 type Data = string | ArrayBufferView | ArrayBuffer;
 type Enc = { encoding?: string | null; flag?: string; mode?: number } | string | null | undefined;
 
-const p = (path: PathLike): string => (typeof path === "string" ? path : path instanceof URL ? decodeURIComponent(path.pathname) : fromUtf8(path));
+const p = (path: PathLike): string => (typeof path === "string" ? path : path instanceof URL ? fileURLToPath(path) : fromUtf8(path));
 const encOf = (o: Enc) => (typeof o === "string" ? o : o?.encoding ?? null);
 const bytes = (d: Data): Uint8Array | string => (typeof d === "string" ? d : view(d as ArrayBufferView));
 
@@ -83,7 +84,7 @@ const decode = (buf: ArrayBuffer, enc: string | null) => (enc ? Buffer.from(buf)
 const dirents = (dir: string, [names, kinds]: [string[], Uint8Array | null]) => names.map((n, i) => new Dirent(n, kinds![i]!, dir));
 
 export const existsSync = (path: PathLike) => { try { return N.fs.access(p(path), 0); } catch { return false; } };
-export const accessSync = (path: PathLike, mode = 0) => { if (!N.fs.access(p(path), mode)) N.fs.stat(p(path), true, true); };
+export const accessSync = (path: PathLike, mode = 0) => { if (!N.fs.access(p(path), mode)) N.fs.accessCheck(p(path), mode); };
 export function statSync<O extends { throwIfNoEntry?: boolean; bigint?: boolean } | undefined = undefined>(path: PathLike, options?: O) {
   const s = N.fs.stat(p(path), true, options?.throwIfNoEntry !== false);
   return s ? statsOf(s, options) : undefined;

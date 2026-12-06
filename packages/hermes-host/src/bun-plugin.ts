@@ -1,4 +1,5 @@
 import type { BunPlugin } from "bun";
+import { fileURLToPath } from "node:url";
 
 const BUILTIN = /^(node:)?(fs|fs\/promises|path|path\/posix|path\/win32|os|util|url|buffer|crypto|child_process|net|stream|stream\/promises|events|timers|timers\/promises|process|http|https|zlib|sqlite|async_hooks|dns|dns\/promises|readline|worker_threads|string_decoder|perf_hooks|console|module)$|^(bun|bun:sqlite|bun:ffi|ws|undici)$/;
 const IDENT = /^[A-Za-z_$][\w$]*$/;
@@ -10,7 +11,7 @@ const IDENT = /^[A-Za-z_$][\w$]*$/;
  * `keep` lists importer path fragments whose builtin imports stay external (the Bun test double).
  */
 export function hermesHostPlugin(options: { keep?: string[] } = {}): BunPlugin {
-  const modulesPath = new URL("./modules.ts", import.meta.url).pathname;
+  const modulesPath = fileURLToPath(new URL("./modules.ts", import.meta.url));
   return {
     name: "stella-hermes-host",
     setup(build) {

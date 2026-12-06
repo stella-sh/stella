@@ -1,6 +1,7 @@
 import { Buffer } from "./buffer";
 import { N, sinkRouter, view } from "./natives";
 import { EventEmitter } from "./events";
+import { fileURLToPath } from "./url";
 import { Readable, Transform } from "./stream";
 import type { SqlValue, ZlibKind } from "../native";
 
@@ -168,7 +169,7 @@ export class Worker extends EventEmitter {
   constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string>; eval?: boolean } = {}) {
     super();
     if (!workerSink) { N.worker.setSink(workerRoutes.sink); workerSink = true; }
-    this.handle = N.worker.spawn(String(entry instanceof URL ? entry.pathname : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval);
+    this.handle = N.worker.spawn(String(entry instanceof URL ? fileURLToPath(entry) : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval);
     workerRoutes.on(this.handle, (kind, a) => {
       if (kind === "message") { const data = JSON.parse(a as string); this.emit("message", data); (this as unknown as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data }); }
       else if (kind === "error") this.emit("error", new Error(String(a)));
