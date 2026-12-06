@@ -88,6 +88,7 @@ impl BytecodeCache {
         };
         let cache = self.clone();
         let spawned = std::thread::Builder::new().name("js-optimize".into()).spawn(move || {
+            let mut upgraded = std::collections::HashSet::new();
             for (key, url) in todo {
                 let hashed = cache.key_at(key.as_bytes(), true);
                 if cache.slice_for(&hashed).is_some() {
@@ -95,9 +96,13 @@ impl BytecodeCache {
                 }
                 if let Some(src) = source(&key)
                     && let Ok(bytes) = crate::compile(&src, &url, true)
+                    && cache.write_file(&hashed, &bytes).is_ok()
                 {
-                    let _ = cache.write_file(&hashed, &bytes);
+                    upgraded.insert(key);
                 }
+            }
+            if !upgraded.is_empty() {
+                cache.repack(&upgraded);
             }
             crate::trim_malloc();
             cache.used.lock().unwrap_or_else(|e| e.into_inner()).running = false;
@@ -178,12 +183,31 @@ impl BytecodeCache {
         }
         let dir = self.packs_dir();
         std::fs::create_dir_all(&dir)?;
+        let listed = dir.join(format!("{name}.units"));
+        let listed_tmp = dir.join(format!("{name}.units.tmp{}", std::process::id()));
+        std::fs::write(&listed_tmp, keys.join("\n"))?;
+        std::fs::rename(&listed_tmp, &listed)?;
         let path = dir.join(format!("{name}.hbp"));
         let tmp = dir.join(format!("{name}.tmp{}", std::process::id()));
         std::fs::write(&tmp, &out)?;
         std::fs::rename(&tmp, &path)?;
         self.with_packs(|p| read_pack(&path, p));
         Ok(units.len())
+    }
+
+    /// Rewrites every pack that lists one of `keys`, so it holds their current (preferred) build.
+    fn repack(&self, keys: &std::collections::HashSet<String>) {
+        for entry in std::fs::read_dir(self.packs_dir()).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "units") {
+                continue;
+            }
+            let (Some(name), Ok(list)) = (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path)) else { continue };
+            let listed: Vec<String> = list.lines().map(str::to_owned).collect();
+            if listed.iter().any(|k| keys.contains(k)) {
+                let _ = self.write_pack(name, &listed);
+            }
+        }
     }
 
     /// Drops every mapped bytecode page from this process; pages fault back in from the page cache when run again.
