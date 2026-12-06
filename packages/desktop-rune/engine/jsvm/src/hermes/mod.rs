@@ -96,6 +96,8 @@ struct Builtin {
     kind: u8,
 }
 
+/// Byte results up to this size are copied into a VM-owned ArrayBuffer: cheaper than an external buffer's finalizer.
+const COPY_BELOW: usize = 4096;
 const LOAD_UNIT: u8 = 0;
 /// Hermes compiles files under 64 KB eagerly even when lazy compilation is requested.
 const LAZY_ABOVE: usize = 1 << 16;
@@ -351,6 +353,20 @@ impl State {
             Value::I32Array(b) => return self.typed(BytesOwner::I32(b), NAPI_INT32_ARRAY, 4),
             Value::F64Array(b) => return self.typed(BytesOwner::F64(b), NAPI_FLOAT64_ARRAY, 8),
             Value::BigInt(n) => unsafe { napi_create_bigint_int64(env, n, &mut out) },
+            Value::Rows { columns, rows } => {
+                let keys = columns.iter().map(|c| self.string(c)).collect::<Result<Vec<_>, _>>()?;
+                self.check(unsafe { napi_create_array_with_length(env, rows.len(), &mut out) })?;
+                for (i, row) in rows.into_iter().enumerate() {
+                    let mut obj = null_mut();
+                    self.check(unsafe { napi_create_object(env, &mut obj) })?;
+                    for (key, v) in keys.iter().zip(row) {
+                        let v = self.to_js(v)?;
+                        self.check(unsafe { napi_set_property(env, obj, *key, v) })?;
+                    }
+                    self.check(unsafe { napi_set_element(env, out, i as u32, obj) })?;
+                }
+                return Ok(out);
+            }
             Value::Object(props) => {
                 self.check(unsafe { napi_create_object(env, &mut out) })?;
                 for (k, v) in props {
@@ -396,9 +412,13 @@ impl State {
     fn buffer(&self, owner: BytesOwner) -> Result<napi_value, JsError> {
         let len = owner.len();
         let mut ab = null_mut();
-        if len == 0 {
+        if len <= COPY_BELOW {
             let mut data = null_mut();
-            self.check(unsafe { napi_create_arraybuffer(self.env, 0, &mut data, &mut ab) })?;
+            self.check(unsafe { napi_create_arraybuffer(self.env, len, &mut data, &mut ab) })?;
+            if len > 0 {
+                // SAFETY: Hermes just allocated `len` writable bytes at `data`.
+                unsafe { std::ptr::copy_nonoverlapping(owner.ptr(), data as *mut u8, len) };
+            }
         } else {
             let boxed = Box::new(owner);
             let ptr = boxed.ptr() as *mut c_void;
