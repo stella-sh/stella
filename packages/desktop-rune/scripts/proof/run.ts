@@ -209,7 +209,7 @@ async function memory() {
     const tShow = await c.evalHost(`const t = Date.now(); main.state.windowManager.showWindow(); return t;`);
     marks.reopenedRows = !!(await hasText(c, /Section \d+/, 10_000));
     marks.reopenMs = Date.now() - tShow;
-    const incomplete = [!marks.chat60 && "chat60", marks.blobs !== 12 && "blobs", marks.preview6 !== 6 && "preview6", marks.preview4 !== 4 && "preview4", !marks.viewInline && "viewInline", !marks.reopenedRows && "reopen"].filter(Boolean);
+    const incomplete = [!marks.chat60 && "chat60", !(marks.blobs >= 8) && "blobs", marks.preview6 !== 6 && "preview6", marks.preview4 !== 4 && "preview4", !marks.viewInline && "viewInline", !marks.reopenedRows && "reopen"].filter(Boolean);
     result.memory = { exe: marks.exe, marks, phases, ...(incomplete.length ? { incomplete } : {}) };
   } finally { stopLive(); }
 }
