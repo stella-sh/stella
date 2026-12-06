@@ -26,13 +26,16 @@ pub struct BytecodeCache {
     damaged: AtomicBool,
     live: Mutex<Vec<Weak<memmap2::Mmap>>>,
     source: Option<UnitSource>,
+    /// The source `recover` made units with since the last `upgrade` pass, which takes it over and drops it at its end.
+    recovery: Mutex<Option<Box<dyn FnMut(&str) -> Option<Vec<u8>> + Send>>>,
     used: Mutex<Used>,
     source_only: bool,
     vm_bytecode: bool,
 }
 
-/// Source of a keyed unit, for recompiling it later without keeping it in the VM.
-pub type UnitSource = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
+/// Source of keyed units, for recompiling them later without keeping them in the VM: called once per `upgrade` pass, and
+/// what it returns, with anything it built to answer, is dropped when the pass ends.
+pub type UnitSource = Arc<dyn Fn() -> Box<dyn FnMut(&str) -> Option<Vec<u8>> + Send> + Send + Sync>;
 
 #[derive(Default)]
 struct Used {
@@ -172,7 +175,7 @@ enum Job {
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
         let shared = shared_for(&dir);
-        BytecodeCache { dir: shared.root.clone(), shared, damaged: AtomicBool::new(false), rev: engine_rev.to_owned(), optimize, live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()), source_only: false, vm_bytecode: false }
+        BytecodeCache { dir: shared.root.clone(), shared, damaged: AtomicBool::new(false), rev: engine_rev.to_owned(), optimize, live: Mutex::new(Vec::new()), source: None, recovery: Mutex::new(None), used: Mutex::new(Used::default()), source_only: false, vm_bytecode: false }
     }
 
     /// The unit cache for `engine`'s VM: Hermes bytecode, or for a VM that evaluates source (JSC) the units' source
@@ -219,7 +222,7 @@ impl BytecodeCache {
     /// On one background thread, recompiles at -O every unit used since the last call that only has -O0
     /// bytecode; later loads (a swap, the next boot) pick the -O build. Never blocks.
     pub fn upgrade(self: &Arc<Self>) {
-        let Some(source) = self.source.clone() else { return };
+        let Some(sources) = self.source.clone() else { return };
         if self.disk_off() {
             return;
         }
@@ -234,18 +237,28 @@ impl BytecodeCache {
         let cache = self.clone();
         let spawned = std::thread::Builder::new().name("js-optimize".into()).spawn(move || {
             let mut upgraded = std::collections::HashSet::new();
+            let (mut had, mut unmade) = (0usize, 0usize);
+            let started = std::time::Instant::now();
+            let mut source = cache.recovery.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_else(|| sources());
             for (key, url) in todo {
                 let hashed = cache.key_at(key.as_bytes(), true);
                 if cache.slice_for(&hashed).is_some() {
+                    had += 1;
                     continue;
                 }
-                if let Some(src) = source(&key)
-                    && let Ok(bytes) = crate::compile(&src, &url, true)
-                    && cache.write_file(&hashed, &bytes).is_ok()
-                {
-                    upgraded.insert(key);
+                match source(&key) {
+                    Some(src) => {
+                        if let Ok(bytes) = crate::compile(&src, &url, true)
+                            && cache.write_file(&hashed, &bytes).is_ok()
+                        {
+                            upgraded.insert(key);
+                        }
+                    }
+                    None => unmade += 1,
                 }
             }
+            drop(source);
+            eprintln!("stella-jsvm: -O pass: {} upgraded, {had} already optimized, {unmade} with no source, in {} ms", upgraded.len(), started.elapsed().as_millis());
             if !upgraded.is_empty() {
                 cache.repack(&upgraded);
             }
@@ -480,7 +493,7 @@ impl BytecodeCache {
     /// when it can still make it; otherwise the host reloads (`take_damaged`) and that boot ships the unit's source,
     /// since `contains` no longer reports it.
     pub fn recover(&self, key: Option<&str>, url: &str) -> Option<Slice> {
-        let source = key.zip(self.source.as_ref()).and_then(|(k, source)| source(k));
+        let source = key.zip(self.source.as_ref()).and_then(|(k, sources)| self.recovery.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| sources())(k));
         let slice = source.and_then(|src| self.compile_store(key, url, &src).ok());
         if slice.is_none() {
             self.damaged.store(true, Ordering::Relaxed);

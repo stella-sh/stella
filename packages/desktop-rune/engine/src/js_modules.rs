@@ -290,17 +290,27 @@ fn outside_tree(reply: &str, repo: &Path) -> Result<usize, JsError> {
         None => Ok(units),
     }
 }
-/// A unit's code made again by whichever pipeline built it (for the idle -O recompile and for a unit that went missing
-/// from the cache, `stella_jsvm::Config::unit_source`). A unit a snapshot promised, whose pipeline never built anything,
-/// is made by building that graph again from source once (`regenerated`).
-pub fn unit_source(key: &str) -> Option<String> {
-    let all: Vec<Shared> = pipelines().lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
-    if let Some(code) = all.iter().find_map(|p| p.try_lock().ok().and_then(|p| p.unit_source(key))) {
-        return Some(code);
+/// Units' code made again for one idle -O pass (`stella_jsvm::UnitSource`): by whichever pipeline built them, or for a
+/// unit a snapshot promised, whose pipeline never built anything, by building that graph again from source once in the
+/// pass. What the pass rebuilt goes when it ends.
+#[derive(Default)]
+pub struct UnitSources {
+    rebuilt: HashMap<String, Option<Pipeline>>,
+}
+
+impl UnitSources {
+    pub fn get(&mut self, key: &str) -> Option<String> {
+        if let Some(code) = stella_transpile::helpers_source(key) {
+            return Some(code);
+        }
+        let all: Vec<Shared> = pipelines().lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
+        if let Some(code) = all.iter().find_map(|p| p.try_lock().ok().and_then(|p| p.unit_source(key))) {
+            return Some(code);
+        }
+        let promiser = promised().lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(_, (_, units))| units.iter().any(|u| u == key)).map(|(name, (config, _))| (name.clone(), config.clone()));
+        let (name, config) = promiser?;
+        self.rebuilt.entry(name.clone()).or_insert_with(|| rebuild(&name, &config)).as_ref()?.unit_source(key)
     }
-    let promiser = promised().lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(_, (_, units))| units.iter().any(|u| u == key)).map(|(name, (config, _))| (name.clone(), config.clone()));
-    let (name, config) = promiser?;
-    regenerated(&name, &config)?.lock().unwrap_or_else(|e| e.into_inner()).unit_source(key)
 }
 
 /// A graph this process answered from a snapshot: its config and the unit keys the reply promised.
@@ -312,23 +322,16 @@ fn promised() -> &'static Mutex<HashMap<String, Promise>> {
     P.get_or_init(Default::default)
 }
 
-/// A pipeline that built `name`'s graph from source (once per name), so it can make any of its units again.
-fn regenerated(name: &str, config: &Config) -> Option<Shared> {
-    static R: OnceLock<Mutex<HashMap<String, Option<Shared>>>> = OnceLock::new();
-    let mut all = R.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    all.entry(name.to_string())
-        .or_insert_with(|| {
-            let mut p = Pipeline::new();
-            let built = p.build_with(config, &ModulesRequest { omit_cached: true, ..Default::default() }, &|_| true);
-            match built {
-                Ok(_) => Some(Arc::new(Mutex::new(p))),
-                Err(e) => {
-                    eprintln!("[js-modules] could not rebuild {name} from source: {}", e.0);
-                    None
-                }
-            }
-        })
-        .clone()
+/// A pipeline that built `name`'s graph from source, so it can make any of its units again.
+fn rebuild(name: &str, config: &Config) -> Option<Pipeline> {
+    let mut p = Pipeline::new();
+    match p.build_with(config, &ModulesRequest { omit_cached: true, ..Default::default() }, &|_| true) {
+        Ok(_) => Some(p),
+        Err(e) => {
+            eprintln!("[js-modules] could not rebuild {name} from source: {}", e.0);
+            None
+        }
+    }
 }
 
 /// Forgets the snapshot pipeline `name` was last answered from (its reply failed to load), so the next build of
