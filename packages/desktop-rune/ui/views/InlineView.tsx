@@ -10,7 +10,7 @@ import type { ViewChild } from "@stella/views/protocol";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
-import { fontSize, look, mix, useTokens } from "../theme";
+import { assistantBubbleSurface, fontSize, look, mix, SurfaceScope, useTokens } from "../theme";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
@@ -126,7 +126,9 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
-      <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} />
+      <SurfaceScope fill={assistantBubbleSurface(tk)}>
+        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} />
+      </SurfaceScope>
       {problem ? <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} /> : null}
     </col>
   );

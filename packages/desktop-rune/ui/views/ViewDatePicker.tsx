@@ -24,7 +24,7 @@ import {
   type Ymd,
 } from "@stella/views/dates";
 import { Icon, Icons, Popover, type IconData } from "../kit";
-import { font, fontSize, look, mix, radius as radii, useTokens, type Tokens } from "../theme";
+import { font, fontSize, look, mix, OffSurface, radius as radii, useTokens, type Tokens } from "../theme";
 import { iconNamed } from "./ViewRenderer";
 
 const TEXT = look(fontSize.sm, 400, { lh: 1.5 });
@@ -111,10 +111,16 @@ export function ViewDatePicker({ id, p, onChange, fill }: { id: string; p: Recor
           </row>
         )}
       >
-        <Calendar id={`${id}-cal`} p={p} state={state} t={t} disabled={disabled} onPick={choose} />
+        <OffSurface>
+          <PopoverCalendar id={`${id}-cal`} p={p} state={state} disabled={disabled} onPick={choose} />
+        </OffSurface>
       </Popover>
     </col>
   );
+}
+
+function PopoverCalendar(props: { id: string; p: Record<string, unknown>; state: Picked; disabled: boolean; onPick: (value: unknown, done: boolean) => void }) {
+  return <Calendar {...props} t={useTokens()} />;
 }
 
 function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record<string, unknown>; state: Picked; t: Tokens; disabled: boolean; onPick: (value: unknown, done: boolean) => void }) {

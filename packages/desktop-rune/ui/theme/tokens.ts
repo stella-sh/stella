@@ -1,6 +1,6 @@
 import { onPhone } from "../shell/phone";
 import { deriveTokens, THEME_CSS_VARS, type ThemeColors, type ThemeTokens } from "@stella/theme";
-import { hex, mix, over } from "./color";
+import { hex, mix, mixOklch, over } from "./color";
 import type { LookDefinition } from "../looks/types";
 
 export type Shadow = { x: number; y: number; blur: number; spread?: number; color: string; inset?: boolean };
@@ -292,4 +292,54 @@ export function derive<T>(t: Tokens, key: string, make: (t: Tokens) => T): T {
   if (!m) derived.set(t, (m = new Map()));
   if (!m.has(key)) m.set(key, make(t));
   return m.get(key) as T;
+}
+
+/** The page tone a surface shows: its fill laid over the page, as the eye sees it. */
+export function assistantBubbleSurface(t: Tokens): string {
+  return derive(t, "assistant-bubble-surface", (k) => over(k.c.chatAssistantBubbleFillTop, hex(k.c.background).slice(0, 7)));
+}
+
+// Steps from the surface, in percent of the text colour (or of white/black where named). They match the page's own
+// steps from its canvas, a little firmer, because a surface already sits one step off the page.
+const SURFACE_STEPS = {
+  dark: { card: 6, inset: 20, muted: 8, borderWeak: 10, border: 16, borderStrong: 24, button: 13, buttonHover: 19 },
+  light: { card: 72, inset: 6, muted: 5, borderWeak: 8, border: 13, borderStrong: 21, button: 8, buttonHover: 12 },
+} as const;
+
+/**
+ * Tokens for controls drawn on a surface (an assistant bubble) instead of the page. The page's control fills are
+ * one small step from the page canvas, which is about the bubble's own tone, so a secondary button, a card or a
+ * border would vanish on it. Here every such fill steps from the surface itself; overlays (menus, dialogs) keep
+ * the page tokens through `OffSurface`.
+ */
+export function tokensOnSurface(t: Tokens, surface: string): Tokens {
+  const fill = hex(surface).slice(0, 7);
+  return derive(t, `on-surface:${fill}`, (base) => {
+    const c = base.c;
+    const fg = c.textStrong;
+    const s = base.dark ? SURFACE_STEPS.dark : SURFACE_STEPS.light;
+    const card = base.dark ? mix(fg, s.card, fill) : mix("#ffffff", s.card, fill);
+    const border = mix(fg, s.border, fill);
+    const on: Partial<ColorTokens> = {
+      background: fill,
+      surfaceBase: fill,
+      card,
+      surfaceRaised: card,
+      surfaceRaisedHover: mix(fg, base.dark ? 6 : 4, card),
+      surfaceInset: base.dark ? mix("#000000", s.inset, fill) : mix(fg, s.inset, fill),
+      muted: mix(fg, s.muted, fill),
+      secondary: mix(fg, s.muted, fill),
+      border,
+      input: border,
+      borderWeak: mix(fg, s.borderWeak, fill),
+      borderBase: border,
+      borderStrong: mix(fg, s.borderStrong, fill),
+      buttonSecondaryBase: mix(fg, s.button, fill),
+      buttonSecondaryHover: mix(fg, s.buttonHover, fill),
+      selectFill: mixOklch(c.primary, 15, card),
+    };
+    const vars = { ...base.vars };
+    for (const k in on) vars[camelToVar(k)] = on[k as keyof ColorTokens]!;
+    return { ...base, c: { ...c, ...on }, vars };
+  });
 }
