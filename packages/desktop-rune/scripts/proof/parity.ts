@@ -11,6 +11,7 @@
 // - signed-out + this computer's Claude Code on Haiku: one real local turn, streamed;
 // - signed-in dev test account: signed in, one real cloud turn on Stella's own model, Email and pairing signed in.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { appProcs, type Arm, control, type Control, engineArgs, gitHead, machine, readRun, runDir, session, sleep } from "./lib";
 
@@ -61,7 +62,20 @@ const standIn = { rules: [
   { when: "parity view", steps: [{ tools: [{ name: "code", args: { code: `await tools.view({ slug: "parity-live", title: "Parity live", source: ${JSON.stringify(tick60)} }); "shown"` } }] }, { text: "Shown above." }] },
 ], fallback: "Parity fallback reply." };
 
+// Liveness and the app's real engine without /proc on macOS (ps; a zombie counts as gone).
+const alive = (pid: number) => {
+  if (process.platform === "linux") return existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z";
+  try { process.kill(pid, 0); } catch (e: any) { if (e?.code !== "EPERM") return false; }
+  const st = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+  return st !== "" && !st.startsWith("Z");
+};
 const realEngine = (name: string): number | undefined => {
+  if (process.platform !== "linux") {
+    for (const line of spawnSync("ps", ["-axwwEo", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 27 }).stdout.split("\n")) {
+      if (/\/stella-engine(\.exe)?( |$)/.test(line) && line.includes(`sr-${name}/`)) return Number(line.trim().split(/\s+/)[0]);
+    }
+    try { return readRun(name).pids.engine as number; } catch { return undefined; }
+  }
   for (const pid of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
     try {
       if (readFileSync(`/proc/${pid}/comm`, "utf8").trim() !== "stella-engine") continue;
@@ -70,8 +84,18 @@ const realEngine = (name: string): number | undefined => {
   }
   return undefined;
 };
+// macOS: WKWebView's WebContent processes are XPC services (parent launchd), so they are not in the app's process
+// tree; the kernel's "responsible process" names the app that asked for them.
+const macWebContent = await (async () => {
+  if (process.platform !== "darwin") return null;
+  const { dlopen, FFIType } = await import("bun:ffi");
+  const lib = dlopen("/usr/lib/libSystem.B.dylib", { responsibility_get_pid_responsible_for_pid: { args: [FFIType.i32], returns: FFIType.i32 } });
+  return (owners: Set<number>) => spawnSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n")
+    .filter((l) => /com\.apple\.WebKit\.WebContent/.test(l)).map((l) => Number(l.trim().split(/\s+/)[0]))
+    .filter((pid) => owners.has(lib.symbols.responsibility_get_pid_responsible_for_pid(pid)));
+})();
 const fatalSignals = (name: string) => { try { return (readFileSync(path.join(runDir(name), "host.log"), "utf8").match(/fatal signal \d+/g) ?? []).length; } catch { return 0; } };
-const exitAfter = async (pid: number, ms: number) => { const t0 = Date.now(); while (existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z" && Date.now() - t0 < ms) await sleep(20); return existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z" ? -1 : Date.now() - t0; };
+const exitAfter = async (pid: number, ms: number) => { const t0 = Date.now(); while (alive(pid) && Date.now() - t0 < ms) await sleep(20); return alive(pid) ? -1 : Date.now() - t0; };
 const isHermes = () => Boolean(arm.env?.STELLA_JS_HOST && arm.env.STELLA_JS_HOST !== "bun");
 const engineOf = (name: string) => readRun(name).pids.engine as number;
 const roleOf = (name: string, role: string) => appProcs(engineOf(name), false).find((p) => p.role === role)?.pid ?? null;
@@ -143,7 +167,7 @@ async function standInCopy() {
     await send(c, "parity hello");
     let after = before;
     for (let i = 0; i < 120 && after <= before; i++) { await sleep(250); after = await replies(); }
-    const answered = after > before && existsSync(`/proc/${engine}`);
+    const answered = after > before && alive(engine);
     return answered ? `host generation ${r.generation} in ${r.swapMs} ms (build ${r.buildMs} ms), chat answers after, same engine` : false;
   });
   await step("chat_stand_in", name, async () => { await send(c, "parity hello"); return (await has(c, /Parity reply: the stand-in answered/, 60_000)) ? "scripted reply drawn" : false; });
@@ -250,6 +274,9 @@ async function standInCopy() {
     const start = await c.waitFor((e) => e.role === "button" && /^Start dictation$/.test(e.label ?? ""), 5000);
     if (!start) return false;
     await c.tap(start);
+    // A build without bundled dictation asks for an OpenRouter key instead of listening (seen on macOS).
+    const ask = await c.waitFor((e) => /doesn.t include dictation/.test(textOf(e)), 1500);
+    if (ask) { await c.input([{ type: "key", name: "Escape" }]); throw new Error(`no dictation in this build: "${textOf(ask).trim().slice(0, 120)}"`); }
     const stop = await c.waitFor((e) => e.role === "button" && /^(Stop|Finish|Done)/.test(e.label ?? ""), 8000);
     await sleep(11_000);
     if (stop) { const s2 = await c.waitFor((e) => e.role === "button" && /^(Stop|Finish|Done)/.test(e.label ?? ""), 2000); if (s2) await c.tap(s2); }
@@ -270,7 +297,8 @@ async function standInCopy() {
     if (!demo) return false;
     for (let i = 0; i < 30; i++) {
       await sleep(300);
-      const web = appProcs(engineOf(name), false).filter((p) => /WebKitWebProcess|msedgewebview2|com\.apple\.WebKit\.WebContent/.test(p.cmd));
+      const tree = appProcs(engineOf(name), false);
+      const web = macWebContent ? macWebContent(new Set(tree.map((p) => p.pid))) : tree.filter((p) => /WebKitWebProcess|msedgewebview2|com\.apple\.WebKit\.WebContent/.test(p.cmd));
       if (web.length) return `What's new demo in a WebView (${web.length} web process${web.length === 1 ? "" : "es"})`;
     }
     return false;
@@ -333,14 +361,14 @@ async function standInCopy() {
     const deadline = Date.now() + 180_000;
     let composerMs = -1;
     while (Date.now() < deadline) {
-      if (!existsSync(`/proc/${engine}`)) return false;
+      if (!alive(engine)) return false;
       try { if (await control(name).find((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""))) { composerMs = Date.now() - t0; break; } } catch {}
       await sleep(100);
     }
     const sameWorker = roleOf(name, "runtime") === worker;
     const back = await has(control(name), /Parity reply: the stand-in answered/, 20_000);
     const finished = await has(control(name), /Parity slow reply: the turn outlived the host VM/, 30_000);
-    if (!back || !existsSync(`/proc/${engine}`)) return false;
+    if (!back || !alive(engine)) return false;
     await send(control(name), "parity hello after the reboot");
     const sentRow = await control(name).waitFor((e) => e.role !== "textbox" && (e.text ?? "").includes("parity hello after the reboot"), 10_000, 100);
     let answered = false;
