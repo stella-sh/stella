@@ -50,12 +50,15 @@ const initializeWindowShell = (context) => {
     const handover = state.handover ?? null;
     const claim = handover ? null : claimRelaunchHold(app.getPath("userData"));
     state.pendingUpdateHold = claim?.hold ?? null;
-    state.relaunchWindow = handover ? null : takeRelaunchWindow(app.getPath("userData"));
-    if (claim) {
+    const intent = handover ? null : takeRelaunchWindow(app.getPath("userData"));
+    state.relaunchWindow = intent?.shown ?? null;
+    if (claim && intent) {
         getMainLogger()?.process("startup.update-hold", {
             verdict: claim.verdict,
             ...(claim.ageMs === null ? {} : { age: holdAgeBucket(claim.ageMs), ageMs: claim.ageMs }),
             intent: state.relaunchWindow ?? "focused",
+            intentVerdict: intent.verdict,
+            ...(intent.ageMs === undefined ? {} : { intentAge: holdAgeBucket(intent.ageMs), intentAgeMs: intent.ageMs }),
             elapsedMs: elapsedMs(),
         });
     }

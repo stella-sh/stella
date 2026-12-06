@@ -45,6 +45,7 @@ enum RecoveryChoice: String {
 
 final class Launcher {
     static let relaunchExitCode: Int32 = 75
+    static let instance = "\(getpid())-\(Int64(Date().timeIntervalSince1970 * 1000))"
     static let knownGoodRef = "refs/stella/known-good"
     static let returnedFromRef = "refs/stella/returned-from"
 
@@ -1221,6 +1222,7 @@ final class Launcher {
         env["STELLA_LAUNCHER_DATA_DIR"] = paths.root.path
         env["STELLA_LAUNCHER_VERSION"] = String(LauncherUpdater.ownVersion)
         env["STELLA_LAUNCHER_PUBLISHED"] = Deployment.published ? "1" : "0"
+        env["STELLA_LAUNCHER_INSTANCE"] = Launcher.instance
         env["STELLA_LAUNCHER_STARTUP_INFO"] = "1"
         env["STELLA_LAUNCHER_HANDOVER"] = "1"
         env["STELLA_LAUNCHER_SIGN_COMMIT"] = "1"

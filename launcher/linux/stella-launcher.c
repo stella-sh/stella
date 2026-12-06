@@ -3100,6 +3100,7 @@ static int g_bundle_stage;
 
 static const char *upstream_branch(void);
 static const char *followable_upstream_branch(void);
+static long long wall_ms(void);
 
 static StrList electron_environment(void) {
     StrList env = base_environment();
@@ -3110,6 +3111,9 @@ static StrList electron_environment(void) {
     snprintf(version, sizeof version, "%d", LAUNCHER_VERSION);
     env_set(&env, "STELLA_LAUNCHER_VERSION", version);
     env_set(&env, "STELLA_LAUNCHER_PUBLISHED", LAUNCHER_PUBLISHED ? "1" : "0");
+    static char instance[48];
+    if (!instance[0]) snprintf(instance, sizeof instance, "%d-%lld", (int)getpid(), wall_ms());
+    env_set(&env, "STELLA_LAUNCHER_INSTANCE", instance);
     env_set(&env, "STELLA_LAUNCHER_STARTUP_INFO", "1");
     env_set(&env, "STELLA_LAUNCHER_HANDOVER", "1");
     env_set(&env, "STELLA_LAUNCHER_SIGN_COMMIT", "1");
