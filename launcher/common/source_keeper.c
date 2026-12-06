@@ -1219,18 +1219,24 @@ out:
     sl_clear(&ours); sl_clear(&ours_restore); sl_clear(&ours_remove); sl_clear(&theirs_restore); sl_clear(&kept);
 }
 
-int sk_advance_head(const SkHost *h, const char *to) {
+static int sk_move_head(const SkHost *h, const char *to, int forward, int replace) {
     SkJournal earlier;
     char *from = NULL, *presigned, *signed_head;
+    const char *verb = forward ? "merge" : "reset";
     int read;
     SkRun moved;
     if (h->kind == SK_HOST_LINUX && !(from = SK_GIT(h, "rev-parse", "HEAD"))) return -1;
     read = sk_read_journal(h, &earlier);
     if (read > 0) {
+        if (!replace) {
+            sk_journal_free(&earlier);
+            free(from);
+            sk_failf(h, "An earlier move of Stella's files is still being finished.");
+            return -1;
+        }
+        sk_logf(h, "recovery: the move %.12s -> %.12s (%s) Stella left unfinished gives way to this one", earlier.from,
+                earlier.to, earlier.phase);
         sk_journal_free(&earlier);
-        free(from);
-        sk_failf(h, "An earlier move of Stella's files is still being finished.");
-        return -1;
     }
     if (read < 0 && h->kind != SK_HOST_LINUX) return -1;
     if (!from && !(from = SK_GIT(h, "rev-parse", "HEAD"))) return -1;
@@ -1238,19 +1244,20 @@ int sk_advance_head(const SkHost *h, const char *to) {
     free(presigned);
     if (sk_write_journal(h, from, to) != 0) { free(from); return -1; }
     free(from);
-    if (sk_git_raw(h, SK_ARGS("merge", "--ff-only", "--quiet", to), NULL, &moved) != 0) {
+    if ((forward ? sk_git_raw(h, SK_ARGS("merge", "--ff-only", "--quiet", to), NULL, &moved)
+                 : sk_git_raw(h, SK_ARGS("reset", "--hard", "--quiet", to), NULL, &moved)) != 0) {
         if (h->kind == SK_HOST_LINUX) sk_settle_interrupted_move(h);
         return -1;
     }
     if (moved.code != 0) {
         /* git refused before or after writing files: put back what it wrote. */
         if (h->kind == SK_HOST_LINUX) {
-            sk_git_failed(h, "merge", &moved);
+            sk_git_failed(h, verb, &moved);
             sk_settle_interrupted_move(h);
         } else {
             char *detail = sk_trimmed(moved.err);
             sk_settle_interrupted_move(h);
-            sk_failf(h, "git merge failed: %s", detail);
+            sk_failf(h, "git %s failed: %s", verb, detail);
             free(detail);
         }
         sk_run_free(&moved);
@@ -1262,6 +1269,8 @@ int sk_advance_head(const SkHost *h, const char *to) {
     sk_remove_journal(h);
     return 0;
 }
+
+int sk_advance_head(const SkHost *h, const char *to) { return sk_move_head(h, to, 1, 0); }
 
 static const char *sk_err(const SkHost *h) {
     const char *e = h->error(h);
@@ -1693,6 +1702,7 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
     int on_linux = h->kind == SK_HOST_LINUX, rc = -1, n, a;
     char *known = NULL, *at = NULL, *replayed = NULL, *head = NULL, *known_tree = NULL, *head_tree = NULL, *made = NULL,
          *stamp, *message, **dirty;
+    sk_settle_interrupted_move(h);
     known = SK_GIT(h, "rev-parse", SK_KNOWN_GOOD_REF "^{commit}");
     if (!known && !on_linux) goto out;
     if (known) {
@@ -1765,10 +1775,12 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
     if (!(known_tree = SK_GIT(h, "rev-parse", SK_KNOWN_GOOD_REF "^{tree}")) && !on_linux) goto out;
     if (!(head_tree = SK_GIT(h, "rev-parse", "HEAD^{tree}")) && !on_linux) goto out;
     if (!head || !known_tree || !head_tree) goto out;
+    h->forget_deps(h);
     if (strcmp(known_tree, head_tree) != 0) {
         if (!(known = SK_GIT(h, "rev-parse", SK_KNOWN_GOOD_REF "^{commit}")) && !on_linux) goto out;
         if ((a = known ? sk_is_ancestor(h, known, head) : 0) < 0) goto out;
         if (a) {
+            int own_back = 0;
             {
                 char *before = NULL, *kept_ref;
                 if (sk_ref_commit(h, SK_RETURNED_FROM_REF, &before) == 0 && before && strcmp(before, head) != 0 &&
@@ -1785,30 +1797,22 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
             free(made);
             made = NULL;
             h->note_returned_from(h, head);
-            if (!(made = SK_GIT(h, "reset", "--hard", "--quiet", known))) goto out;
-            free(made);
-            made = NULL;
+            if (replayed && strcmp(replayed, known) != 0 && !(own_back = sk_move_head(h, replayed, 0, 1) == 0))
+                sk_logf(h, "recovery: putting this install's own changes back failed: %s", sk_err(h));
+            if (!own_back && sk_move_head(h, known, 0, 1) != 0) goto out;
             sk_logf(h, "recovery: went back from %.12s to the last working version %.12s", head, known);
-            if (replayed && strcmp(replayed, known) != 0) {
-                if ((made = SK_GIT(h, "merge", "--ff-only", "--quiet", replayed)))
-                    sk_logf(h, "recovery: this install's own changes are back on top: %.12s", replayed);
-                else
-                    sk_logf(h, "recovery: putting this install's own changes back failed: %s", sk_err(h));
-                free(made);
-                made = NULL;
-            }
+            if (own_back) sk_logf(h, "recovery: this install's own changes are back on top: %.12s", replayed);
         } else {
-            char *merged;
             if (!(made = sk_git(h, SK_ARGS("commit-tree", known_tree, "-p", head, "-m", SK_RETURN_SUBJECT), SK_IDENTITY_ENV)))
                 goto out;
-            if (!(merged = SK_GIT(h, "merge", "--ff-only", made))) goto out;
-            free(merged);
+            if (sk_move_head(h, made, 1, 1) != 0) goto out;
             sk_logf(h, "recovery: returned to known-good tree %.12s as %.12s", known_tree, made);
             free(made);
             made = NULL;
         }
+        rc = 0;
+        goto out;
     }
-    h->forget_deps(h);
     if (!(made = sk_sign_head(h, NULL))) goto out;
     rc = 0;
 out:

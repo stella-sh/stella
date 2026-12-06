@@ -37,7 +37,8 @@
 //   - Removed by Stella once the refusal is recorded.
 //
 // ── Write order (each step durable before the next starts) ──────────────────────────────────────────────────────
-//   Move (app-source-service.ts moveHead; the launchers' own fast-forwards journal the same way):
+//   Move (app-source-service.ts moveHead; every move a launcher makes journals the same way, its return to the last
+//   working version with git reset --hard where it doesn't fast-forward):
 //     sign `to` → journal "moving" (with dirty) → git merge --ff-only → "moved" → [arm packages owed → install]
 //     → "kept" → (packages owed cleared once kept on them) → receipt written → journal removed.
 //   Take back (takeBackMove, both callers):
@@ -54,8 +55,10 @@
 // ── Who may clear what ──────────────────────────────────────────────────────────────────────────────────────────
 //   Journal: Stella once a kept move's receipt is written or a take-back is complete; the Kernel after its own
 //   take-back is complete; a launcher once it settled a cut-short move (never a "kept" one, never while a receipt is
-//   owed). Packages owed: whoever installed at an unchanged HEAD over the same record, or Stella once a move is kept
-//   on the packages its apply installed.
+//   owed) or finished its own. A launcher's return to the last working version (Stella not running) settles first,
+//   then writes its own journal over whatever is left: a receipt still owed then goes, as at Stella's start once HEAD
+//   is no longer its `to`. Packages owed: whoever installed at an unchanged HEAD over the same record, or Stella once
+//   a move is kept on the packages its apply installed.
 //
 // Nothing here holds state: the Kernel loads it once (KERNEL_MODULE_REL_PATHS) and every host generation binds to
 // that copy.
