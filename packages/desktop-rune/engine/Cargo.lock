@@ -8916,6 +8916,7 @@ dependencies = [
  "wgpu",
  "windows 0.62.2",
  "wry",
+ "xxhash-rust",
  "zbus",
 ]
 
@@ -8927,6 +8928,7 @@ dependencies = [
  "memmap2",
  "serde_json",
  "sha2",
+ "windows 0.62.2",
  "xxhash-rust",
 ]
 
