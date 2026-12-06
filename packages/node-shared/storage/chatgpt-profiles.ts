@@ -13,12 +13,11 @@ import {
   type ChatGptRegistration,
 } from "@stella/contracts/chatgpt-siwc";
 import {
-  listChatGptModels,
   refreshChatGptTokens,
   revokeChatGptRefreshToken,
 } from "@stella/contracts/chatgpt-siwc-flows";
 import type { ChatGptSavedRegistration } from "@stella/contracts/chatgpt-siwc";
-import { chatGptPlanTypeOfIdToken, chatGptTierOfModels } from "@stella/contracts/always-on";
+import { chatGptPlanTypeOfIdToken } from "@stella/contracts/always-on";
 import { protectValue, readProtectedValue } from "../shared/protected-storage.js";
 import { readPrivateJsonFileSync, writePrivateFileSync } from "../shared/private-fs.js";
 import { withFileMutex } from "../shared/file-mutex.js";
@@ -40,9 +39,6 @@ type StoredProfile = {
   planUsage: boolean;
   /** `chatgpt_plan_type` from the latest id token; null when it carried none, absent before Stella kept it. */
   planType?: string | null;
-  /** The tier read from the account's model list when its id token names no plan (`chatGptTierOfModels`). */
-  modelsTier?: "paid" | "free";
-  modelsTierAt?: number;
   secretsProtected?: string;
   createdAt: number;
   updatedAt: number;
@@ -455,44 +451,15 @@ export const getChatGptAccessToken = async (
 export const storedChatGptPlanType = (stellaAppDir: string): string | undefined => {
   try {
     const profile = activeProfile(readFile(stellaAppDir));
-    return profile?.status === "signed_in" ? (profile.planType ?? profile.modelsTier ?? undefined) : undefined;
+    return profile?.status === "signed_in" ? (profile.planType ?? undefined) : undefined;
   } catch {
     return undefined;
   }
 };
 
-const MODELS_TIER_FRESH_MS = 24 * 60 * 60_000;
-const MODELS_TIER_RETRY_MS = 60 * 60_000;
-const readingTier = new Map<string, Promise<"paid" | "free" | undefined>>();
-
-const readModelsTier = (stellaAppDir: string, profile: StoredProfile): Promise<"paid" | "free" | undefined> => {
-  const key = `${stellaAppDir}\0${profile.id}`;
-  const pending = readingTier.get(key);
-  if (pending) return pending;
-  const run = (async () => {
-    const token = await getChatGptAccessToken(stellaAppDir).catch(() => null);
-    const tier = token
-      ? chatGptTierOfModels(await listChatGptModels(token, { signal: AbortSignal.timeout(10_000) }).catch(() => []))
-      : undefined;
-    const { id, secretsProtected: basedOn } = profile;
-    await mutate(stellaAppDir, () => {
-      const file = readFile(stellaAppDir);
-      const current = file.profiles.find((entry) => entry.id === id);
-      if (!current || current.secretsProtected !== basedOn) return;
-      if (tier) current.modelsTier = tier;
-      current.modelsTierAt = tier ? Date.now() : Date.now() - MODELS_TIER_FRESH_MS + MODELS_TIER_RETRY_MS;
-      writeFile(stellaAppDir, file);
-    }).catch(() => undefined);
-    return tier ?? profile.modelsTier;
-  })().finally(() => readingTier.delete(key));
-  readingTier.set(key, run);
-  return run;
-};
-
 /**
- * The plan type of the ChatGPT sign-in Stella uses on this computer: OpenAI's `chatgpt_plan_type` from its id token
- * (Sign in with ChatGPT tokens carry none today), else "paid" or "free" from the account's model list, read at most
- * daily. Reading tokens needs the protected storage of Stella's main process.
+ * The plan type of the ChatGPT sign-in Stella uses on this computer. A sign-in saved before Stella kept it gets it
+ * from its saved id token once, which needs the protected storage of Stella's main process.
  */
 export const activeChatGptPlanType = async (stellaAppDir: string): Promise<string | undefined> => {
   let profile: StoredProfile | undefined;
@@ -502,27 +469,19 @@ export const activeChatGptPlanType = async (stellaAppDir: string): Promise<strin
     return undefined;
   }
   if (!profile || profile.status !== "signed_in") return undefined;
-  if (profile.planType) return profile.planType;
-  if (profile.planType === undefined) {
-    const read = currentSecrets(stellaAppDir, profile);
-    if (!("secrets" in read)) return undefined;
-    const planType = chatGptPlanTypeOfIdToken(read.secrets.idToken) ?? null;
-    const { id, secretsProtected: basedOn } = profile;
-    await mutate(stellaAppDir, () => {
-      const file = readFile(stellaAppDir);
-      const current = file.profiles.find((entry) => entry.id === id);
-      if (!current || current.secretsProtected !== basedOn || current.planType !== undefined) return;
-      current.planType = planType;
-      writeFile(stellaAppDir, file);
-    }).catch(() => undefined);
-    if (planType) return planType;
-  }
-  const fresh = profile.modelsTierAt !== undefined && Date.now() - profile.modelsTierAt < MODELS_TIER_FRESH_MS;
-  if (!fresh) {
-    const reading = readModelsTier(stellaAppDir, profile);
-    if (profile.modelsTier === undefined) return await reading;
-  }
-  return profile.modelsTier;
+  if (profile.planType !== undefined) return profile.planType ?? undefined;
+  const read = currentSecrets(stellaAppDir, profile);
+  if (!("secrets" in read)) return undefined;
+  const planType = chatGptPlanTypeOfIdToken(read.secrets.idToken) ?? null;
+  const { id, secretsProtected: basedOn } = profile;
+  await mutate(stellaAppDir, () => {
+    const file = readFile(stellaAppDir);
+    const current = file.profiles.find((entry) => entry.id === id);
+    if (!current || current.secretsProtected !== basedOn || current.planType !== undefined) return;
+    current.planType = planType;
+    writeFile(stellaAppDir, file);
+  }).catch(() => undefined);
+  return planType ?? undefined;
 };
 
 export const chatGptSignInState = (stellaAppDir: string): "signed_in" | "ended" | "none" => {

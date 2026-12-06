@@ -2908,7 +2908,7 @@
       "aComputer": "컴퓨터",
       "description": "Stella가 마무리되지 않은 일을 스스로 챙기고 하루에 한 번 한 주를 살펴봐요. 당신 없이 보내거나 결제하거나 예약하지 않아요.",
       "error": "이 설정을 저장하지 못했어요.",
-      "gated": "Claude Max, 유료 ChatGPT 요금제 또는 Google AI Ultra를 Stella에 연결해야 해요.",
+      "gated": "Claude Max 또는 Google AI Ultra를 Stella에 연결해야 해요.",
       "planInCloud": "클라우드의 {plan}",
       "planOnComputer": "{computer}의 {plan}",
       "title": "Always-on Stella",

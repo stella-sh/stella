@@ -2918,7 +2918,7 @@
       "aComputer": "tietokone",
       "description": "Stella hoitaa itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi kerran päivässä. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua.",
       "error": "Asetusta ei voitu tallentaa.",
-      "gated": "Edellyttää Stellaan yhdistettyä Claude Maxia, maksullista ChatGPT-tilausta tai Google AI Ultraa.",
+      "gated": "Edellyttää Stellaan yhdistettyä Claude Maxia tai Google AI Ultraa.",
       "planInCloud": "{plan} pilvessä",
       "planOnComputer": "{plan} laitteessa {computer}",
       "title": "Always-on Stella",
