@@ -14,7 +14,11 @@ export class Socket extends Duplex {
   remotePort: number | undefined;
   bytesWritten = 0;
   allowHalfOpen = false;
-  constructor(_options?: unknown) { super({ read: () => { if (this.handle) N.net.resume(this.handle); } }); }
+  constructor(options?: { fd?: number; allowHalfOpen?: boolean }) {
+    super({ read: () => { if (this.handle) N.net.resume(this.handle); } });
+    if (options?.allowHalfOpen) this.allowHalfOpen = true;
+    if (typeof options?.fd === "number") this.attach(N.net.adopt(options.fd));
+  }
   /** @internal */ attach(handle: number) {
     ensureSink();
     this.handle = handle;
