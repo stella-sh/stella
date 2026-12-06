@@ -21,7 +21,9 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
   let waitingSince: number | undefined;
   let chain: Promise<void> = Promise.resolve();
   let closed = false;
-  const sent = new Set<string>();
+  const sent = new Map<string, number>();
+  const revisionOf = (message: AgentMessage): number =>
+    message.role === "assistant" && Array.isArray(message.content) ? message.content.length : 0;
 
   const flush = (quiet: boolean): Promise<void> => {
     cancelTimer?.();
@@ -32,7 +34,9 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
         const fresh = (read?.({ openCall: quiet }) ?? []).flatMap((message, ordinal) => {
           const row = { ordinal, role: message.role, payloadJson: JSON.stringify(message) };
           const id = stepKey(row);
-          return sent.has(id) ? [] : [{ id, row }];
+          const revision = revisionOf(message);
+          const previous = sent.get(id);
+          return previous !== undefined && previous >= revision ? [] : [{ id, revision, row }];
         });
         let batch: typeof fresh = [];
         let bytes = 0;
@@ -41,7 +45,7 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
           const request: CloudStepsRequest = { conversationId: threadId, messages: batch.map((step) => step.row) };
           const response = await post(CLOUD_STEPS_PATH, request);
           if (!response.ok) return false;
-          for (const step of batch) sent.add(step.id);
+          for (const step of batch) sent.set(step.id, step.revision);
           batch = [];
           bytes = 0;
           return true;
