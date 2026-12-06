@@ -62,9 +62,20 @@
     return function () { var parts = []; for (var i = 0; i < arguments.length; i++) parts.push(fmt(arguments[i])); N.print(level, parts.join(" ")); };
   }
   g.console = { log: printer("log"), info: printer("info"), debug: printer("debug"), warn: printer("warn"), error: printer("error"), trace: printer("error") };
-  function report(e, kind) {
+  function reportNative(e, kind) {
     var isError = e !== null && typeof e === "object" && "message" in e;
     N.reportError(isError ? String(e.name || "Error") : "Error", isError ? String(e.message) : fmt(e), isError ? stackOf(e) : undefined, kind);
+  }
+  function report(e, kind, promise) {
+    var hook = g.__stellaUncaught;
+    if (typeof hook === "function") {
+      try {
+        if (hook(e, kind, promise) === true) return;
+      } catch (failed) {
+        reportNative(failed, "error");
+      }
+    }
+    reportNative(e, kind);
   }
   g.reportError = function (e) { report(e, "error"); };
   if (typeof g.queueMicrotask !== "function") {
@@ -75,7 +86,7 @@
     var qm = g.queueMicrotask;
     g.queueMicrotask = function (fn) { qm(function () { try { fn(); } catch (e) { report(e, "error"); } }); };
   }
-  if (typeof N.onUnhandledRejection === "function") N.onUnhandledRejection(function (p, e) { report(e, "unhandledrejection"); });
+  if (typeof N.onUnhandledRejection === "function") N.onUnhandledRejection(function (p, e) { report(e, "unhandledrejection", p); });
   var HI = g.HermesInternal;
   if (HI && typeof HI.enablePromiseRejectionTracker === "function") {
     HI.enablePromiseRejectionTracker({ allRejections: true, onUnhandled: function (id, e) { report(e, "unhandledrejection"); }, onHandled: function () {} });
