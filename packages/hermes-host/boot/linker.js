@@ -173,8 +173,30 @@
   }
 
   /** Boots the host kernel from its build (JSON text): builtins come from the shims the kernel's first module installs. */
+  /** The shims' own module graph out of the kernel build: what every worker VM evaluates before its entry. */
+  function workerBootBuild(build) {
+    var bootFile = Object.keys(build.graph).filter(function (f) { return /[\/\\]hermes-host[\/\\]src[\/\\]boot\.ts$/.test(f); })[0];
+    if (!bootFile) return null;
+    var keep = {}, stack = [bootFile], packages = false;
+    while (stack.length) {
+      var file = stack.pop();
+      if (keep[file] || !build.graph[file]) continue;
+      keep[file] = true;
+      (build.graph[file].imports || []).forEach(function (id) {
+        var raw = id.charCodeAt(0) === 0 ? id.slice(1) : id;
+        if (raw[0] === "m" && raw[1] === ":") stack.push(raw.slice(2));
+        else if ((raw[0] === "d" || raw[0] === "r") && raw[1] === ":") packages = true;
+      });
+    }
+    var sub = { entry: bootFile, graph: {}, code: {}, helpers: build.helpers, deps: packages ? build.deps : undefined };
+    Object.keys(keep).forEach(function (file) { sub.graph[file] = build.graph[file]; sub.code[file] = build.code[file]; });
+    return JSON.stringify(sub);
+  }
+
   function bootKernel(json) {
     var build = typeof json === "string" ? JSON.parse(json) : json;
+    var worker = g.__stellaNative && g.__stellaNative.worker;
+    if (worker && worker.setBoot && !worker.isWorker) g.__stellaWorkerBootBuild = workerBootBuild(build);
     var linker = createLinker({
       label: "kernel",
       host: function (spec) {
