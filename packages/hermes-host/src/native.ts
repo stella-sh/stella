@@ -376,12 +376,18 @@ export interface SqliteNative {
   all(statement: Handle, params: SqlValue[] | Record<string, SqlValue> | null, asArrays: boolean, safeIntegers: boolean): unknown[];
   get(statement: Handle, params: SqlValue[] | Record<string, SqlValue> | null, asArrays: boolean, safeIntegers: boolean): unknown;
   inTransaction(db: Handle): boolean;
+  /** A SQLite thread answering `packages/agent/src/storage/bun-sqlite.ts`'s database-worker requests in order, off the JS thread. */
+  laneOpen(config: { busyTimeoutMs: number; autoCheckpointPages: number; journalSizeLimitBytes: number; pageCacheKiB: number; cacheSize: number }): Handle;
+  /** `text` is the path for "open" and the SQL otherwise; a single object in `params` binds by name. "get" resolves a row object or undefined, "all" row objects, "runCounted" the change count. */
+  laneRequest(lane: Handle, dbId: number, op: "open" | "close" | "exec" | "run" | "runCounted" | "get" | "all", text: string | null, params: SqlValue[] | null, autoCheckpointPages: number | null): Promise<unknown>;
+  /** Ends the thread; connections close without a checkpoint and queued requests reject. */
+  laneClose(lane: Handle): void;
 }
 
 export interface ImageNative {
   /** Header-only probe: no pixel decode. */
   probe(source: Bytes | string): { width: number; height: number; format: string; orientation: number } | null;
-  /** Decode (EXIF-oriented), resize, encode, off the JS thread. Source is bytes or a file path. */
+  /** Decode (EXIF-oriented), resize, encode, off the JS thread. Source is bytes or a file path. `quality` 1–100 (default 80) for jpeg and webp; webp at 100 is lossless. */
   transformAsync(source: Bytes | string, ops: { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } }, output: { format: "png" | "jpeg" | "webp"; quality?: number }): Promise<ArrayBuffer>;
   decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
   encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;

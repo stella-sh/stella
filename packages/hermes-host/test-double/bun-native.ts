@@ -235,6 +235,22 @@ export const testDouble: StellaNative = {
     exec: (h, sql) => void dbs.get(h)!.run(sql), prepare: (h, sql) => { const s = handles++; stmts.set(s, dbs.get(h)!.prepare(sql)); return s; }, finalize: (s) => { stmts.get(s)?.finalize(); stmts.delete(s); },
     columns: (s) => stmts.get(s)!.columnNames, run: (s, p) => { const r = stmts.get(s)!.run(...bind(p)); return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }; },
     all: (s, p, arrays) => (arrays ? stmts.get(s)!.values(...bind(p)) : stmts.get(s)!.all(...bind(p))), get: (s, p, arrays) => (arrays ? stmts.get(s)!.values(...bind(p))[0] : stmts.get(s)!.get(...bind(p))), inTransaction: (h) => dbs.get(h)!.inTransaction,
+    laneOpen: () => { const h = handles++; lanes.set(h, new Map()); return h; },
+    laneRequest: async (lane, dbId, op, text, params, acp) => {
+      const conns = lanes.get(lane);
+      if (!conns) throw new Error("SQLite database is closed");
+      if (op === "open") { conns.get(dbId)?.close(); const db = new Database(text!, { create: true, strict: true }); db.run("PRAGMA journal_mode = WAL"); if (acp !== null) db.run(`PRAGMA wal_autocheckpoint = ${acp}`); conns.set(dbId, db); return undefined; }
+      if (op === "close") { conns.get(dbId)?.close(); conns.delete(dbId); return undefined; }
+      const db = conns.get(dbId);
+      if (!db) throw new Error("SQLite database is closed");
+      const args = (params ?? []) as never[];
+      if (op === "exec") return void db.run(text!);
+      if (op === "run") return void db.query(text!).run(...args);
+      if (op === "runCounted") return Number(db.query(text!).run(...args).changes);
+      if (op === "get") return db.query(text!).get(...args) ?? undefined;
+      return db.query(text!).all(...args);
+    },
+    laneClose: (lane) => { for (const db of lanes.get(lane)?.values() ?? []) db.close(); lanes.delete(lane); },
   },
   image: { probe: () => null, transformAsync: async () => { throw new Error("test double: image not implemented"); }, decodeRgba: () => { throw new Error("test double"); }, encodeRgba: () => { throw new Error("test double"); }, renderGradientAsync: async () => { throw new Error("test double: gradient not implemented"); } },
   markdown: { inlineText: () => { throw new Error("test double: markdown not implemented"); }, plainText: () => { throw new Error("test double: markdown not implemented"); } },
@@ -265,6 +281,7 @@ const hashes = new Map<number, ncrypto.Hash | ncrypto.Hmac>();
 const keys = new Map<number, ncrypto.KeyObject>();
 const zstreams = new Map<number, { s: nzlib.Inflate & { flush?: () => void }; out: Buffer[] }>();
 const dbs = new Map<number, Database>();
+const lanes = new Map<number, Map<number, Database>>();
 const stmts = new Map<number, ReturnType<Database["prepare"]>>();
 const intls = new Map<number, unknown>();
 const bind = (p: unknown): never[] => (p === null ? [] : Array.isArray(p) ? (p as never[]) : [Object.fromEntries(Object.entries(p as object).map(([k, v]) => [/^[$:@]/.test(k) ? k : `$${k}`, v]))] as never[]);
