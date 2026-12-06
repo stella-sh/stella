@@ -32,6 +32,7 @@ export type HeldSocketEvent =
 
 export type RuntimeSleepResume = {
   placement?: unknown;
+  carry?: Record<string, unknown>;
 };
 
 export type RuntimeSleepRequest = {

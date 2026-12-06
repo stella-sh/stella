@@ -24,6 +24,9 @@ export const createAgentApi = (options) => {
         },
         piChat: {
             onEvents: subscribe(piChatEvents),
+            prewarm: () => {
+                options.getStellaHostRunner()?.prewarmRuntime?.();
+            },
             /** @type {(request: PiChatRequest) => unknown | Promise<unknown>} */
             request: async (request) => {
                 const op = request?.op;
