@@ -27,7 +27,21 @@ function command(file: string, args: string[], o: Opts): { file: string; args: s
   }
   return { file: typeof o.shell === "string" ? o.shell : "/bin/sh", args: ["-c", line] };
 }
+const MAX_BUFFER = 1024 * 1024;
+/** Node refuses NUL inside any string it would hand to the OS, before spawning. */
+function withoutNul(value: unknown, name: string) {
+  if (typeof value === "string" && value.includes("\u0000")) throw Object.assign(new TypeError(`The argument '${name}' must be a string without null bytes. Received ${JSON.stringify(value)}`), { code: "ERR_INVALID_ARG_VALUE" });
+}
+function validate(file: string, args: string[], o: Opts) {
+  withoutNul(file, "file");
+  args.forEach((a, i) => withoutNul(a, `args[${i}]`));
+  withoutNul(o.argv0, "options.argv0");
+  if (typeof o.cwd === "string") withoutNul(o.cwd, "options.cwd");
+  if (typeof o.shell === "string") withoutNul(o.shell, "options.shell");
+  for (const [k, v] of Object.entries(o.env ?? {})) { withoutNul(k, `options.env['${k}']`); if (v !== undefined) withoutNul(String(v), `options.env['${k}']`); }
+}
 function nativeOptions(file: string, args: string[], o: Opts): SpawnOptions {
+  validate(file, args, o);
   const c = command(file, args, o);
   const { slots, ipc } = stdioOf(o.stdio);
   return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? fileURLToPath(o.cwd) : o.cwd), env: envList(o.env ?? workerEnv()), stdio: slots, ipc, detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: c.verbatim || o.windowsVerbatimArguments, argv0: o.argv0 };
@@ -47,7 +61,12 @@ export class ChildProcess extends EventEmitter {
   /** @internal */ handle = 0;
   kill(signal: string | number = "SIGTERM") { if (!this.handle || this.exitCode !== null) return false; this.killed = N.proc.kill(this.handle, signal); return this.killed; }
   send(message: unknown, cb?: (e: Error | null) => void) { N.proc.sendIpc(this.handle, JSON.stringify(message)); cb?.(null); return true; }
-  disconnect() { this.connected = false; this.emit("disconnect"); }
+  disconnect() {
+    if (!this.connected) return;
+    this.connected = false;
+    N.proc.disconnect(this.handle);
+    queueMicrotask(() => this.emit("disconnect"));
+  }
   ref() { return this; }
   unref() { return this; }
 }
@@ -65,22 +84,25 @@ export function spawn(file: string, argsOrOpts?: readonly string[] | Opts, maybe
   child.pid = started.pid;
   child.connected = !!options.ipc;
   if (options.stdio[0] === "pipe") child.stdin = new Writable({ write: (chunk, _e, cb) => void N.proc.writeStdin(started.handle, typeof chunk === "string" ? chunk : chunk).then(() => cb(), cb), final: (cb) => { N.proc.closeStdin(started.handle); cb(); } });
-  if (options.stdio[1] === "pipe") child.stdout = new Readable({ read() {} });
-  if (options.stdio[2] === "pipe") child.stderr = new Readable({ read() {} });
+  const output = (fd: 1 | 2) => new Readable({ read() { N.proc.resume(started.handle, fd); }, destroy(error, cb) { N.proc.resume(started.handle, fd); cb(error); } });
+  if (options.stdio[1] === "pipe") child.stdout = output(1);
+  if (options.stdio[2] === "pipe") child.stderr = output(2);
   child.stdio = [child.stdin, child.stdout, child.stderr];
   queueMicrotask(() => child.emit("spawn"));
   routes.on(started.handle, (kind, a, b) => {
-    if (kind === "stdout") child.stdout?.push(Buffer.from(a as ArrayBuffer));
-    else if (kind === "stderr") child.stderr?.push(Buffer.from(a as ArrayBuffer));
+    if (kind === "stdout" || kind === "stderr") {
+      const stream = kind === "stdout" ? child.stdout : child.stderr;
+      if (stream && !stream.destroyed && !stream.push(Buffer.from(a as ArrayBuffer))) N.proc.pause(started.handle, kind === "stdout" ? 1 : 2);
+    } else if (kind === "end") (a === "stdout" ? child.stdout : child.stderr)?.push(null);
     else if (kind === "message") child.emit("message", JSON.parse(a as string));
+    else if (kind === "disconnect") { if (child.connected) { child.connected = false; child.emit("disconnect"); } }
     else if (kind === "exit") {
-      routes.off(started.handle);
       child.exitCode = (a as number | null) ?? null;
       child.signalCode = (b as string | null) ?? null;
-      child.stdout?.push(null);
-      child.stderr?.push(null);
-      if (child.connected) { child.connected = false; child.emit("disconnect"); }
       child.emit("exit", child.exitCode, child.signalCode);
+    } else if (kind === "close") {
+      routes.off(started.handle);
+      if (child.connected) { child.connected = false; child.emit("disconnect"); }
       queueMicrotask(() => child.emit("close", child.exitCode, child.signalCode));
     }
   });
@@ -96,17 +118,35 @@ export function execFile(file: string, argsOrOpts?: readonly string[] | Opts | E
   const o = (rest.find((x) => typeof x === "object") ?? {}) as Opts;
   const child = spawn(file, args, { ...o, stdio: ["pipe", "pipe", "pipe"] });
   const out: Buffer[] = [], err: Buffer[] = [];
-  child.stdout?.on("data", (c: Buffer) => out.push(c));
-  child.stderr?.on("data", (c: Buffer) => err.push(c));
-  const timer = o.timeout ? setTimeout(() => child.kill((o as Opts).killSignal ?? "SIGTERM"), o.timeout) : null;
+  const maxBuffer = o.maxBuffer ?? MAX_BUFFER;
+  let overflow: (RangeError & { code: string }) | null = null;
+  let killed = false;
+  const kill = () => { killed = true; child.kill((o as Opts).killSignal ?? "SIGTERM"); };
+  const collect = (name: "stdout" | "stderr", into: Buffer[]) => {
+    let length = 0;
+    return (c: Buffer) => {
+      if (overflow) return;
+      length += c.length;
+      if (length <= maxBuffer) { into.push(c); return; }
+      into.push(c.subarray(0, maxBuffer - (length - c.length)));
+      overflow = Object.assign(new RangeError(`${name} maxBuffer length exceeded`), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      kill();
+    };
+  };
+  child.stdout?.on("data", collect("stdout", out));
+  child.stderr?.on("data", collect("stderr", err));
+  const timer = o.timeout ? setTimeout(kill, o.timeout) : null;
   const enc = o.encoding === "buffer" ? null : o.encoding ?? "utf8";
   const text = (b: Buffer[]) => (enc ? Buffer.concat(b).toString(enc) : Buffer.concat(b));
   child.on("error", (e: Error) => { if (timer) clearTimeout(timer); cb?.(e, text(out), text(err)); });
   child.on("close", (code: number | null, signal: string | null) => {
     if (timer) clearTimeout(timer);
     const stdout = text(out), stderr = text(err);
-    if (code === 0) return cb?.(null, stdout, stderr);
-    const e = Object.assign(new Error(`Command failed: ${[file, ...args].join(" ")}\n${stderr}`), { code: code ?? undefined, killed: child.killed, signal, cmd: [file, ...args].join(" "), stdout, stderr });
+    if (overflow) return cb?.(Object.assign(overflow, { cmd: [file, ...args].join(" ") }), stdout, stderr);
+    if (code === 0 && signal === null) return cb?.(null, stdout, stderr);
+    const e = Object.assign(new Error(`Command failed: ${[file, ...args].join(" ")}\n${stderr}`), { code: code ?? undefined, killed: child.killed || killed, signal, cmd: [file, ...args].join(" "), stdout, stderr });
     cb?.(e, stdout, stderr);
   });
   if (o.input !== undefined) child.stdin?.end(o.input); else child.stdin?.end();
@@ -122,7 +162,7 @@ export const exec = (cmd: string, optsOrCb?: Opts | ExecCb, cb?: ExecCb) =>
 export function spawnSync(file: string, argsOrOpts?: readonly string[] | Opts, maybeOpts?: Opts) {
   const args = Array.isArray(argsOrOpts) ? [...argsOrOpts] : [];
   const o = ((Array.isArray(argsOrOpts) ? maybeOpts : argsOrOpts) ?? {}) as Opts;
-  const r = N.proc.spawnSync({ ...nativeOptions(file, args, o), input: o.input, timeoutMs: o.timeout, maxBuffer: o.maxBuffer, killSignal: o.killSignal });
+  const r = N.proc.spawnSync({ ...nativeOptions(file, args, o), input: o.input, timeoutMs: o.timeout, maxBuffer: o.maxBuffer ?? MAX_BUFFER, killSignal: o.killSignal });
   const enc = o.encoding && o.encoding !== "buffer" ? o.encoding : null;
   const text = (b: ArrayBuffer | null) => (b === null ? null : enc ? Buffer.from(b).toString(enc) : Buffer.from(b));
   const stdout = text(r.stdout), stderr = text(r.stderr);

@@ -456,6 +456,7 @@ fn proc_module(fds: fs::fd::Fds) -> Module {
     let procs = proc::Procs::default();
     let fds2 = fds.clone();
     let (p1, p2, p3, p4, p5, p6) = (procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs);
+    let (p7, p8, p9) = (p6.clone(), p6.clone(), p6.clone());
     Module::new("proc")
         .sync("spawn", move |_, a| {
             let o = spawn_options(&fds, &a.value(0)?)?;
@@ -501,6 +502,18 @@ fn proc_module(fds: fs::fd::Fds) -> Module {
         .sync("kill", move |_, a| {
             let sig = signal_arg(a, 1)?;
             p5.kill(a.u32(0)?, sig.arg()).map(Value::Bool).map_err(err)
+        })
+        .sync("pause", move |_, a| {
+            p7.pause(a.u32(0)?, a.u32(1)?);
+            ok()
+        })
+        .sync("resume", move |_, a| {
+            p8.resume(a.u32(0)?, a.u32(1)?);
+            ok()
+        })
+        .sync("disconnect", move |_, a| {
+            p9.disconnect(a.u32(0)?);
+            ok()
         })
         .on_reset({
             let all = p6.clone();

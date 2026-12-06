@@ -16,8 +16,8 @@ use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_IN
 use windows_sys::Win32::System::Pipes::{CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT};
 use windows_sys::Win32::System::Threading::{
     CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
-    GetCurrentProcess, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
-    STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
+    GetCurrentProcess, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
+    STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
@@ -209,6 +209,11 @@ fn resolve(file: &str, env: &[(String, String)]) -> io::Result<std::path::PathBu
 
 /// Starts `o` with stdio on named pipes and the IPC pipe on CRT descriptor 3.
 pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
+    // NUL would end a field early in the NUL-terminated command line, cwd and environment block built below.
+    let fields = [Some(o.file.as_str()), o.argv0.as_deref(), o.cwd.as_deref()].into_iter().flatten().chain(o.args.iter().map(String::as_str)).chain(o.env.iter().flatten().map(String::as_str));
+    if fields.into_iter().any(|f| f.contains('\0')) {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
     let env = env_of(o);
     let exe = resolve(&o.file, &env)?;
     let mut parent_ends: [Option<NamedPipeServer>; 3] = [None, None, None];
@@ -333,22 +338,4 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
         let [stdin, stdout, stderr] = parent_ends;
         Ok(Spawned { pid: pi.dwProcessId, process, stdin, stdout, stderr, ipc })
     }
-}
-
-/// The child's exit code once it ends (a blocking wait on the io runtime's blocking pool).
-pub async fn wait(process: Arc<OwnedHandle>) -> io::Result<i32> {
-    tokio::task::spawn_blocking(move || {
-        let h = process.as_raw_handle() as HANDLE;
-        // SAFETY: the process handle stays open while the Arc is held.
-        unsafe {
-            WaitForSingleObject(h, INFINITE);
-            let mut code = 0u32;
-            if GetExitCodeProcess(h, &mut code) == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(code as i32)
-        }
-    })
-    .await
-    .map_err(io::Error::other)?
 }

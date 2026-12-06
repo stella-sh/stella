@@ -148,8 +148,12 @@ export const testDouble: StellaNative = {
       children.set(h, child);
       child.stdout?.on("data", (d: Buffer) => emit("proc", h, "stdout", ab(d)));
       child.stderr?.on("data", (d: Buffer) => emit("proc", h, "stderr", ab(d)));
+      child.stdout?.on("end", () => emit("proc", h, "end", "stdout"));
+      child.stderr?.on("end", () => emit("proc", h, "end", "stderr"));
       child.on("message", (m) => emit("proc", h, "message", JSON.stringify(m)));
-      child.on("close", (code, sig) => { children.delete(h); emit("proc", h, "exit", code, sig); });
+      child.on("disconnect", () => emit("proc", h, "disconnect"));
+      child.on("exit", (code, sig) => emit("proc", h, "exit", code, sig));
+      child.on("close", () => { children.delete(h); emit("proc", h, "close"); });
       return { handle: h, pid: child.pid };
     },
     spawnSync: (o) => {
@@ -159,6 +163,7 @@ export const testDouble: StellaNative = {
     },
     writeStdin: (h, d) => new Promise((res, rej) => children.get(h)!.stdin!.write(u8(d), (e) => (e ? rej(e) : res()))),
     closeStdin: (h) => void children.get(h)?.stdin?.end(), sendIpc: (h, j) => void children.get(h)?.send(JSON.parse(j)), kill: (h, s) => children.get(h)?.kill(s as NodeJS.Signals) ?? false, setSink: (s) => void (sinks.proc = s),
+    pause: (h, fd) => void (fd === 1 ? children.get(h)?.stdout : children.get(h)?.stderr)?.pause(), resume: (h, fd) => void (fd === 1 ? children.get(h)?.stdout : children.get(h)?.stderr)?.resume(), disconnect: (h) => { const c = children.get(h); if (c?.connected) c.disconnect(); },
   },
   net: {
     requestSync: (target, message, timeoutMs, until) => {
