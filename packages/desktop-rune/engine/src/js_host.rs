@@ -74,6 +74,7 @@ pub fn unattended() -> bool {
 }
 
 /// What the engine runs natively for the host that a hibernation would stop (the woken generation starts afresh), or None.
+/// The global input listener is not here: a hibernation carries it (inputhook.rs).
 pub fn engine_holds() -> Option<String> {
     let holds = [
         ("microphone", crate::mic::active()),
@@ -81,7 +82,6 @@ pub fn engine_holds() -> Option<String> {
         ("media", crate::media::playing()),
         ("wake-word", crate::wake::active()),
         ("capture", crate::capture::active()),
-        ("input-hook", crate::inputhook::active()),
         ("power-block", crate::sleep_block::active()),
     ];
     let on: Vec<&str> = holds.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();
@@ -210,10 +210,22 @@ mod imp {
 
     /// While the host is hibernated, a line from the engine for it wakes it; the line waits for the next generation.
     fn wakes_host(chunk: &[u8]) -> Option<String> {
-        chunk.split(|b| *b == b'\n').filter(|l| !l.is_empty()).find_map(|line| {
+        chunk.split(|b| *b == b'\n').filter(|l| !l.is_empty() && !is_global_input(l)).find_map(|line| {
             let v: serde_json::Value = serde_json::from_slice(line).ok()?;
             Some(v.get("t").and_then(|t| t.as_str()).unwrap_or("message").to_string())
         })
+    }
+
+    /// A line from the global input listener (inputhook.rs): input in other apps. It neither wakes a hibernated host
+    /// (the carried listener wakes it for the Option tap itself) nor counts as activity.
+    fn is_global_input(line: &[u8]) -> bool {
+        const TAG: &[u8] = br#""t":"inputhook""#;
+        line.windows(TAG.len()).any(|w| w == TAG)
+    }
+
+    fn only_global_input(chunk: &[u8]) -> bool {
+        let mut lines = chunk.split(|b| *b == b'\n').filter(|l| !l.is_empty()).peekable();
+        lines.peek().is_some() && lines.all(is_global_input)
     }
     static LISTENER: Mutex<(Option<Callback>, Vec<u8>)> = Mutex::new((None, Vec::new()));
     /// Engine lines held for a host that is not listening (hibernated, being disposed or booting). Past this the writer
@@ -249,7 +261,10 @@ mod imp {
                 return Ok(());
             }
             let chunk = std::mem::take(&mut self.pending);
-            LAST_TO_HOST.store(crate::metrics::epoch_ms() as u64, Ordering::Release);
+            // What the global input listener hears in other apps is not activity of this host's.
+            if !only_global_input(&chunk) {
+                LAST_TO_HOST.store(crate::metrics::epoch_ms() as u64, Ordering::Release);
+            }
             let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());
             match l.0.as_ref() {
                 Some(cb) => {
@@ -378,6 +393,7 @@ mod imp {
                 *super::FENCED_WAKE.lock().unwrap_or_else(|e| e.into_inner()) = raced.then(|| "activity at the fence".to_owned());
                 super::PREPARING.store(true, Ordering::Release);
                 crate::dormant_input::begin();
+                crate::inputhook::carry();
                 let listener = l.0.take();
                 drop(l);
                 *CARRY.lock().unwrap_or_else(|e| e.into_inner()) = carry;
@@ -386,6 +402,7 @@ mod imp {
                 let sent = h.handle().hibernate();
                 if !sent {
                     super::PREPARING.store(false, Ordering::Release);
+                    crate::inputhook::uncarry();
                     crate::dormant_input::replay();
                     stella_native::custody::abort();
                     let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());

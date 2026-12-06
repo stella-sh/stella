@@ -78,6 +78,7 @@ pub fn replay() {
     if !HOLDING.swap(false, Ordering::AcqRel) {
         return;
     }
+    crate::inputhook::ui_owned();
     TAKEN_OVER.store(false, Ordering::Release);
     HOST_READY.store(false, Ordering::Release);
     DEADLINE_ARMED.store(false, Ordering::Release);
