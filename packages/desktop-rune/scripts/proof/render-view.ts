@@ -24,11 +24,13 @@ try {
   const box = await c.waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 60_000);
   if (!box) throw new Error("no composer");
   await c.tap(box); await c.input([{ type: "paste", text: "show proof" }]); await sleep(250); await c.input([{ type: "key", name: "Enter" }]);
-  const ready = await c.waitFor((e) => /Memory by process|No measurements yet/.test(`${e.text ?? ""} ${e.label ?? ""}`), 90_000, 100);
+  const ready = await c.waitFor((e) => /Memory by process|No measurements yet|^\d+ MB → \d+ MB$/.test(`${e.text ?? e.label ?? ""}`.trim()), 90_000, 100);
   if (!ready) throw new Error("the View did not draw");
   await sleep(1500);
-  const card = await c.find((e) => /Memory by process|No measurements yet/.test(`${e.text ?? ""} ${e.label ?? ""}`));
-  if (card) await c.tap({ ...card, rect: [card.rect[0], card.rect[1], 40, 40] } as typeof card);
+  const els = await c.elements();
+  const headline = els.find((e) => /Memory by process|No measurements yet|^\d+ MB → \d+ MB$/.test(`${e.text ?? e.label ?? ""}`.trim()) && e.rect[2] > 0 && e.rect[3] > 0);
+  console.error(`headline ${JSON.stringify(headline && { key: headline.key, rect: headline.rect })}`);
+  if (headline) await c.tap(headline);
   await c.waitFor((e) => /^How this was measured$/.test(`${e.text ?? e.label ?? ""}`.trim()) && e.rect[2] > 200, 10_000, 100);
   await sleep(1500);
   shot("view-collapsed.png");

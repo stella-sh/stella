@@ -49,6 +49,7 @@ t("launch", "cold.uiReady", "Cold launch: → UI ready (composer drawn)", (j) =>
 t("launch", "cold.keyAccepted", "Cold launch: → composer echoes a key", (j) => j.launch?.cold?.median?.keyAccepted);
 t("launch", "warm.firstFrame", "Warm launch: closed window → first frame", (j) => j.launch?.warm?.median?.firstFrame);
 t("hotswap", "hotswap.frameMs", "UI self-modification: file write → engine frame", (j) => j.hotswap?.median?.frameMs);
+t("load", "load.timing", "CPU load (1 min) at the start of the timed windows, median", (j) => { const v = (j.benchLoads ?? []).map((x: any) => x.load1).sort((p: number, q: number) => p - q); return v.length ? v[v.length >> 1] : undefined; }, "");
 t("hostswap", "hostswap.swapMs", "Host swap (new VM generation)", (j) => j.hostSwap?.median?.swapMs);
 t("wake", "wake.replyMs", "Wake: send → reply drawn", (j) => j.wake?.median?.replyMs);
 t("wake", "wake.takeoverMs", "Wake: UI takes over its windows", (j) => j.wake?.median?.takeoverMs);

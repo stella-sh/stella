@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // One proof run of one arm: a real isolated test copy (packages/desktop-rune/scripts/session.ts) driven through the
 // suites asked for, written as one JSON.
-//   bun run.ts --arm '<Arm JSON>' --suites memory|timing|wake|memory,timing (timing includes wake) --out <file.json> [--name <run>] [--hidden-long 330]
+//   bun run.ts --arm '<Arm JSON>' --suites memory|timing|wake|hostswap|memory,timing (timing includes wake) --out <file.json> [--name <run>] [--hidden-long 330]
 // Arm: { label, checkout, engine: "pinned" | <path>, env?: {…mode switches…} }.
 // memory: signed-in idle copy (window visible 60 s, closed 60 s), then a signed-out copy (local chat) through
 //   idle_visible → active workload (60-message markdown chat, 12×512² PNGs mounted then freed, 6+4 1024² image
@@ -111,12 +111,48 @@ const swaymsg = (c: Control, ...a: string[]) => {
 // Rune freezes and the Host hibernates only for a window that is unfocused with the pointer outside it: on Linux a second
 // headless output takes focus with a dummy client and the cursor moves there. macOS/Windows: the operator makes another
 // app frontmost and moves the pointer away through PROOF_AWAY_CMD (see the platform brief).
+const swayTree = (c: Control) => {
+  const wl = path.join(c.rec.runDir, "wl");
+  const sock = existsSync(wl) ? readdirSync(wl).find((f) => /^sway-ipc\..*\.sock$/.test(f)) : undefined;
+  if (!sock) return null;
+  const sway = path.join(os.homedir(), ".cache/stella-verify/sway/usr");
+  const r = spawnSync(path.join(sway, "bin/swaymsg"), ["-r", "-t", "get_tree"], { env: { ...process.env, SWAYSOCK: path.join(wl, sock), LD_LIBRARY_PATH: path.join(sway, "lib") }, encoding: "utf8" });
+  const out: any[] = [];
+  const walk = (n: any, output: string) => { const o = n.type === "output" ? n.name : output; if ((n.type === "con" || n.type === "floating_con") && (n.app_id || n.name) && !(n.nodes?.length)) out.push({ output: o, app: n.app_id ?? n.window_properties?.class, name: n.name, rect: n.rect, focused: n.focused, visible: n.visible }); for (const k of [...(n.nodes ?? []), ...(n.floating_nodes ?? [])]) walk(k, o); };
+  try { walk(JSON.parse(r.stdout), ""); } catch { return r.stderr; }
+  return out;
+};
 const awayReady = new Set<string>();
+const swayGet = (c: Control, type: string): any => {
+  const wl = path.join(c.rec.runDir, "wl");
+  const sock = existsSync(wl) ? readdirSync(wl).find((f) => /^sway-ipc\..*\.sock$/.test(f)) : undefined;
+  if (!sock) return null;
+  const sway = path.join(os.homedir(), ".cache/stella-verify/sway/usr");
+  const r = spawnSync(path.join(sway, "bin/swaymsg"), ["-r", "-t", type], { env: { ...process.env, SWAYSOCK: path.join(wl, sock), LD_LIBRARY_PATH: path.join(sway, "lib") }, encoding: "utf8" });
+  try { return JSON.parse(r.stdout); } catch { return null; }
+};
+// Away = keyboard focus on a terminal on a second output and the pointer parked in the middle of that output, so
+// Stella's window gets real leave events. Taps and keys from the test control reach Stella without the compositor's
+// focus or pointer moving, so it is handed both first.
 const away = async (c: Control) => {
   if (process.platform !== "linux") return awayElsewhere();
-  if (!awayReady.has(c.rec.runDir)) { swaymsg(c, "create_output"); swaymsg(c, "exec", "foot -a proof-away sleep 100000"); awayReady.add(c.rec.runDir); await sleep(1500); }
-  const ok = swaymsg(c, "focus", "output", "HEADLESS-2") && swaymsg(c, '[app_id="proof-away"]', "focus");
-  swaymsg(c, "seat", "-", "cursor", "set", "2500", "500");
+  const stellaOut = () => (swayGet(c, "get_outputs") ?? []).find((o: any) => o.name === "HEADLESS-1") ?? (swayGet(c, "get_outputs") ?? [])[0];
+  const otherOut = () => (swayGet(c, "get_outputs") ?? []).find((o: any) => o.active && o.name !== stellaOut()?.name);
+  if (!awayReady.has(c.rec.runDir)) {
+    if (!otherOut()) swaymsg(c, "create_output");
+    swaymsg(c, "exec", "foot -a proof-away sleep 100000");
+    for (let t = Date.now(); Date.now() - t < 10_000 && !JSON.stringify(swayGet(c, "get_tree") ?? {}).includes('"proof-away"'); ) await sleep(200);
+    awayReady.add(c.rec.runDir);
+  }
+  const home = stellaOut(), there = otherOut();
+  if (!home || !there) { log(`away: outputs ${JSON.stringify((swayGet(c, "get_outputs") ?? []).map((o: any) => o.name))}`); return false; }
+  swaymsg(c, '[app_id="proof-away"]', "move", "container", "to", "output", there.name);
+  const mid = (o: any) => [String(Math.round(o.rect.x + o.rect.width / 2)), String(Math.round(o.rect.y + o.rect.height / 2))];
+  swaymsg(c, "focus", "output", home.name);
+  swaymsg(c, "seat", "-", "cursor", "set", ...mid(home));
+  await sleep(300);
+  const ok = swaymsg(c, '[app_id="proof-away"]', "focus");
+  swaymsg(c, "seat", "-", "cursor", "set", ...mid(there));
   activity.at = Date.now();
   return ok;
 };
@@ -312,7 +348,8 @@ const bench = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
   for (let got = ""; !got.includes("held"); ) { const { value, done } = await reader.read(); if (done) throw new Error("swarm-bench ended before granting the slot"); got += new TextDecoder().decode(value); }
   if (Date.now() - t0 > 2000) log(`${label}: waited ${Math.round((Date.now() - t0) / 1000)} s for swarm-bench`);
   benchDepth++;
-  try { return await fn(); } finally { benchDepth--; writeFileSync(release, ""); await holder.exited; }
+  const load1 = os.loadavg()[0];
+  try { return await fn(); } finally { benchDepth--; (result.benchLoads ??= []).push({ label, load1: r2(load1), load1After: r2(os.loadavg()[0]) }); writeFileSync(release, ""); await holder.exited; }
 };
 const recorded = async (c: Control, label: string, during: () => Promise<unknown>) => bench(label, async () => {
   const before = cpuByRole(c.rec.pids.engine!);
@@ -486,7 +523,7 @@ const graphStatus = (c: Control) => {
 };
 async function hostSwap(name: string, n = 5) {
   if (!vmArm()) return;
-  const port = /\[ui\] bench control on 127\.0\.0\.1:(\d+)/.exec(readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8"))?.[1];
+  const port = [...readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8").matchAll(/\[ui\] bench control on 127\.0\.0\.1:(\d+)/g)].at(-1)?.[1];
   if (!port) { result.hostSwap = { error: "no bench control port in host.log" }; return; }
   const res: any = await bench("host_swap", async () => (await fetch(`http://127.0.0.1:${port}/host-swap?n=${n}&reason=proof`, { signal: AbortSignal.timeout(300_000) })).json());
   const ms = (res?.results ?? []).filter((x: any) => x.ok).map((x: any) => x.swapMs);
@@ -510,6 +547,7 @@ async function wakeSuite(cycles = Number(process.env.PROOF_WAKE_CYCLES ?? 2)) {
     await quiet(c);
     for (let i = 0; i < cycles; i++) {
       await away(c);
+      if (process.env.PROOF_DEBUG_TREE) log(`cycle ${i + 1} after away: ${JSON.stringify(swayTree(c))} outputs ${JSON.stringify((swayGet(c, "get_outputs") ?? []).map((o: any) => ({ n: o.name, r: o.rect, f: o.focused })))} seats ${JSON.stringify((swayGet(c, "get_seats") ?? []).map((x: any) => x.focus))}`);
       const t = Date.now();
       const h0 = hibernations(c).slept;
       const done = () => { const st = idleState(c); return st.worker === "asleep" && (!expectHibernate() || hibernations(c).slept > h0 && st.hostHibernated); };
@@ -530,6 +568,7 @@ async function wakeSuite(cycles = Number(process.env.PROOF_WAKE_CYCLES ?? 2)) {
         return { before, waitedS: Math.round((t0 - t) / 1000), replyMs, workerBackMs, takeoverMs: Number(/took over its windows (\d+) ms/.exec(seg)?.[1]) || null, woke: /waking the hibernated host \(([^)]*)\)/.exec(seg)?.[1] ?? null };
       });
       rows.push(row);
+      if (process.env.PROOF_DEBUG_TREE) log(`wake ${i + 1} after reply: ${JSON.stringify(swayTree(c))}`);
       log(`wake ${i + 1}`, JSON.stringify(row));
       await sleep(3000);
     }
@@ -537,6 +576,18 @@ async function wakeSuite(cycles = Number(process.env.PROOF_WAKE_CYCLES ?? 2)) {
   result.wake = { runs: rows, median: { replyMs: r1(median(rows.map((r) => r.replyMs))), workerBackMs: r1(median(rows.map((r) => r.workerBackMs))), takeoverMs: r1(median(rows.map((r) => r.takeoverMs))) } };
 }
 
+async function hostSwapOnly() {
+  const name = `${NAME}-hs`;
+  start(name, "signed-out");
+  try {
+    const c = control(name);
+    await composer(c);
+    result.timing_exe = exeKinds(c);
+    await quiet(c);
+    await sleep(5000);
+    try { await hostSwap(name); } catch (e) { result.errors.push(`host swap: ${e}`); log("host swap failed", e); }
+  } finally { stopLive(); }
+}
 async function timing() {
   const name = `${NAME}-tm`;
   start(name, "signed-out");
@@ -563,7 +614,8 @@ try {
     save();
   }
   if (suites.has("timing")) { await timing(); save(); }
-  if (suites.has("timing") || suites.has("wake")) { try { await wakeSuite(); } catch (e) { result.errors.push(`wake: ${e}`); log("wake failed", e); } save(); }
+  if (suites.has("hostswap")) { await hostSwapOnly(); save(); }
+  if (suites.has("wake") || (suites.has("timing") && expectHibernate())) { try { await wakeSuite(); } catch (e) { result.errors.push(`wake: ${e}`); log("wake failed", e); } save(); }
 } finally {
   stopLive();
   result.finishedAt = new Date().toISOString();
