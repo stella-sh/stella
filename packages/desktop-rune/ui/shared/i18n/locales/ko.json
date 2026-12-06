@@ -1216,6 +1216,12 @@
       "notNow": "나중에",
       "title": "Stella가 자동으로 정리하도록 할까요?",
       "turnOn": "켜기"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella가 마무리되지 않은 일을 스스로 챙기고 하루에 한 번 한 주를 살펴봐요. 당신 없이 보내거나 결제하거나 예약하지 않아요. 설정 › 개인정보 보호에서 바꿀 수 있어요.",
+      "notNow": "나중에",
+      "title": "Always-on Stella를 켤까요?",
+      "turnOn": "켜기"
     }
   },
   "mobile": {
@@ -2855,6 +2861,16 @@
       "description": "Stella가 메시지와 반응에서 이모지 대신 움직이는 이모트를 사용합니다. 이모트 제공: 7TV, BetterTTV.",
       "error": "이모트 설정을 업데이트하지 못했습니다.",
       "title": "이모트"
+    },
+    "alwaysOn": {
+      "aComputer": "컴퓨터",
+      "description": "Stella가 마무리되지 않은 일을 스스로 챙기고 하루에 한 번 한 주를 살펴봐요. 당신 없이 보내거나 결제하거나 예약하지 않아요.",
+      "error": "이 설정을 저장하지 못했어요.",
+      "gated": "Claude Max 또는 Google AI Ultra를 Stella에 연결해야 해요.",
+      "planInCloud": "클라우드의 {plan}",
+      "planOnComputer": "{computer}의 {plan}",
+      "title": "Always-on Stella",
+      "uses": "{plans} 사용."
     }
   },
   "shell": {

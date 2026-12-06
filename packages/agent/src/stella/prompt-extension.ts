@@ -4,6 +4,7 @@ import {
   renderExecutionDestination,
   renderExecutionDevices,
   renderEmailAccess,
+  renderAlwaysOn,
   renderEmotesAccess,
   renderMediaAccess,
 } from "@stella/contracts/execution-context";
@@ -287,6 +288,13 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       orchestratorOnly(async (input, context) => {
         const snapshot = await executionContext(input, context);
         return snapshot && renderEmotesAccess(snapshot);
+      }),
+    ),
+    section(
+      "always-on",
+      orchestratorOnly(async (input, context) => {
+        const snapshot = await executionContext(input, context);
+        return snapshot && renderAlwaysOn(snapshot);
       }),
     ),
     section(

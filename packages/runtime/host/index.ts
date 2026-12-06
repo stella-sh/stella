@@ -1,4 +1,7 @@
 import { claudeFableUsesCredits, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
+import { ALWAYS_ON_CAPABILITY, type AlwaysOnChoice } from "@stella/contracts/always-on";
+import { topTierPlansFrom } from "@stella/contracts/always-on-status";
+import type { BackendClient } from "@stella/contracts/backend/client";
 import { deviceEngineOfModel } from "@stella/contracts/execution-context";
 import { getAgentRuntimeEngine, getModelOverride } from "@stella/node-shared/preferences/local-preferences.js";
 import { steadyNow } from "@stella/contracts/server-clock";
@@ -280,8 +283,9 @@ export class StellaRuntimeHost {
   hostExecutionPlacementOffReason: string | null = null;
   placedDispatchByRunId = new Map<string, PlacedDispatch>();
   placements = new ConversationPlacements();
-  claudeCodeLogin: { fableUsesCredits?: boolean; signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
-  planLogins: { providers: string[]; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
+  claudeCodeLogin: { fableUsesCredits?: boolean; plan?: ClaudeLoginPlan; signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
+  planLogins: { providers: string[]; chatGptPlanType?: string; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
+  alwaysOnChoice: { client: BackendClient; choice: AlwaysOnChoice | null; stop(): void } | null = null;
   pendingDestinationHandoffs = new Map<string, { canceled: boolean }>();
   hostDatabase: SqliteConnection | null = null;
   constructor(options: StellaRuntimeHostOptions) {
@@ -618,6 +622,8 @@ export class StellaRuntimeHost {
     return /^https?:\/\//.test(value) ? value : null;
   }
   disposeHostBackendClient() {
+    this.alwaysOnChoice?.stop();
+    this.alwaysOnChoice = null;
     this.hostBackendClient?.release();
     this.hostBackendClient = null;
     this.hostBackendClientUrl = null;
@@ -962,6 +968,12 @@ export class StellaRuntimeHost {
           this.chatGptSignedIn(),
           this.antigravityHere(),
         ]);
+        const topTierPlans = topTierPlansFrom({
+          claude: claudeCode ? this.claudeCodeLogin.plan : null,
+          chatGptPlanType: chatGpt ? this.planLogins.chatGptPlanType : null,
+          googleTier: antigravity?.tier,
+        });
+        const alwaysOn = topTierPlans.length > 0 && this.accountAlwaysOnChoice() === "on";
         return {
           ready: Boolean(
             this.started &&
@@ -984,8 +996,10 @@ export class StellaRuntimeHost {
             ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),
             ...(chatGpt ? (["chatgpt"] as const) : []),
             ...(antigravity ? (["antigravity"] as const) : []),
+            ...(alwaysOn ? ([ALWAYS_ON_CAPABILITY] as const) : []),
           ],
           ...(antigravity && antigravity.models.length > 0 ? { antigravityModels: antigravity.models } : {}),
+          ...(topTierPlans.length > 0 ? { topTierPlans } : {}),
         };
       },
       runExecution: async ({ dispatch, payload, ownerGeneration, returnable }) => {
@@ -1109,7 +1123,7 @@ export class StellaRuntimeHost {
           payload.scheduledAgent &&
           typeof payload.scheduledAgent === "object" &&
           typeof (payload.scheduledAgent as { description?: unknown }).description === "string"
-            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown })
+            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown })
             : null;
         if (scheduledAgent) {
           try {
@@ -1120,6 +1134,7 @@ export class StellaRuntimeHost {
               prompt,
               scheduled: true,
               ...(scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
+              ...(scheduledAgent.ownPlan === true && scheduledAgent.topTier === true ? { topTier: true } : {}),
             });
           } catch (error) {
             if (scheduledAgent.ownPlan !== true) throw error;
@@ -1605,12 +1620,41 @@ export class StellaRuntimeHost {
     return await this.oauthSignedIn("chatgpt");
   }
 
-  private async antigravityHere(): Promise<{ models: string[] } | null> {
-    const { antigravityHomeFor, knownAntigravityModels, knownAntigravitySignIn } = await import(
-      "../kernel/integrations/antigravity-cli-status.js"
-    );
+  private async antigravityHere(): Promise<{ models: string[]; tier?: string } | null> {
+    const { antigravityHomeFor, knownAntigravityModels, knownAntigravitySignIn, knownAntigravityTier, revalidateAntigravityTier } =
+      await import("../kernel/integrations/antigravity-cli-status.js");
     const home = antigravityHomeFor(this.options.initializeParams.stellaDataDirPath);
-    return knownAntigravitySignIn(home) ? { models: knownAntigravityModels(home) } : null;
+    if (!knownAntigravitySignIn(home)) return null;
+    const { antigravityCliExecutable } = await import("../kernel/integrations/antigravity-cli-install.js");
+    revalidateAntigravityTier(home, antigravityCliExecutable);
+    const tier = knownAntigravityTier(home);
+    return { models: knownAntigravityModels(home), ...(tier ? { tier } : {}) };
+  }
+
+  /** The account's Always-on choice, held live from the backend so a change reaches this computer's capabilities at once. */
+  private accountAlwaysOnChoice(): AlwaysOnChoice | null {
+    const client = this.ensureHostBackendClient();
+    if (!client) return null;
+    if (this.alwaysOnChoice?.client === client) return this.alwaysOnChoice.choice;
+    this.alwaysOnChoice?.stop();
+    const held: NonNullable<typeof this.alwaysOnChoice> = { client, choice: null, stop: () => {} };
+    this.alwaysOnChoice = held;
+    held.stop = client.watch(
+      "preferences.get",
+      {},
+      (value) => {
+        const choice = value.alwaysOn ?? null;
+        if (choice === held.choice) return;
+        held.choice = choice;
+        this.hostExecutionPlacementBridge?.availabilityChanged();
+      },
+      () => {
+        if (held.choice === null) return;
+        held.choice = null;
+        this.hostExecutionPlacementBridge?.availabilityChanged();
+      },
+    );
+    return held.choice;
   }
 
   private async oauthSignedIn(provider: string): Promise<boolean> {
@@ -1619,12 +1663,13 @@ export class StellaRuntimeHost {
       known.pending = (async () => {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "list" })
-          .catch(() => undefined)) as { ok?: boolean; oauthProviders?: unknown } | undefined;
+          .catch(() => undefined)) as { ok?: boolean; oauthProviders?: unknown; chatGptPlanType?: unknown } | undefined;
         this.planLogins = {
           providers:
             answer?.ok === true && Array.isArray(answer.oauthProviders)
               ? answer.oauthProviders.filter((entry): entry is string => typeof entry === "string")
               : [],
+          ...(answer?.ok === true && typeof answer.chatGptPlanType === "string" ? { chatGptPlanType: answer.chatGptPlanType } : {}),
           at: steadyNow(),
         };
       })();
@@ -1640,7 +1685,12 @@ export class StellaRuntimeHost {
         const answer = (await this.options.hostHandlers
           .requestLlmCredentials?.({ operation: "claude-config", cached: true })
           .catch(() => undefined)) as ({ ok?: boolean; signedIn?: boolean } & ClaudeLoginPlan) | undefined;
-        this.claudeCodeLogin = { fableUsesCredits: claudeFableUsesCredits(answer), signedIn: answer?.ok === true && answer.signedIn === true, at: steadyNow() };
+        this.claudeCodeLogin = {
+          fableUsesCredits: claudeFableUsesCredits(answer),
+          ...(answer ? { plan: { plan: answer.plan ?? null, seatTier: answer.seatTier ?? null } } : {}),
+          signedIn: answer?.ok === true && answer.signedIn === true,
+          at: steadyNow(),
+        };
       })();
       if (known.at === 0) await known.pending;
     }

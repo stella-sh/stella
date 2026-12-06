@@ -52,7 +52,7 @@ const startOnDesktop = async (
       targetDeviceId: input.targetDeviceId,
       ...(input.computerOnly?.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
       conversationId: input.conversationId,
-      requiredCapabilities: ["chat"],
+      requiredCapabilities: ["chat", ...(input.requiredCapabilities ?? [])],
       payload: {
         schemaVersion: 1,
         prompt: input.prompt,
@@ -63,6 +63,7 @@ const startOnDesktop = async (
               scheduledAgent: {
                 description: input.agent.description,
                 ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
+                ...(input.agent.topTier ? { topTier: true as const } : {}),
               },
             }
           : {}),
@@ -96,6 +97,7 @@ const startInCloud = async (
     lane: "schedule",
     source: "schedule",
     hiddenMessage: true,
+    ...(input.execution ? { execution: input.execution } : {}),
     ...(input.title.trim() ? { title: input.title.trim().slice(0, TURN_TITLE_MAX_CHARS) } : {}),
     ...(input.agent && agentThreadId
       ? {

@@ -30,6 +30,7 @@ import type { ViewCalls } from "./views.js";
 import type { ViewIndexCalls, ViewIndexViews } from "./view-index.js";
 import type { ActivityCalls, ActivityViews } from "./activity.js";
 import type { PresenceCalls, PresenceViews } from "./presence.js";
+import type { AlwaysOnOutcomeCalls } from "./always-on-outcomes.js";
 
 type SystemCalls = {
   "system.ping": { args: Record<string, never>; result: { now: number } };
@@ -65,7 +66,8 @@ export type BackendCalls = SystemCalls &
   ViewCalls &
   ViewIndexCalls &
   ActivityCalls &
-  PresenceCalls;
+  PresenceCalls &
+  AlwaysOnOutcomeCalls;
 export type BackendViews = ConversationViews &
   AccountViews &
   AppSourceViews &

@@ -17,7 +17,7 @@ import { deliverConnectorSignIn } from "../services/integration-flows.js";
 import { deliverAppServiceProgress, resolveLlmOAuthApiKeyInRuntime, } from "../services/runtime-app-services.js";
 import { getLocalLlmCredential, listLocalLlmCredentials, } from "@stella/node-shared/storage/llm-credentials";
 import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/node-shared/storage/llm-oauth-credentials";
-import { getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
+import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
 import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, upkeepChoiceChanged } from "../api/events.js";
 export const loadStellaDeviceIdentity = async (context) => {
     const { state } = context;
@@ -184,6 +184,7 @@ export const createHostRunnerHandlers = (context, options) => ({
                     ...listLocalLlmOAuthCredentials(stellaDataDir).map(({ provider }) => provider),
                     ...(hasUsableChatGptProfile(stellaDataDir) ? ["chatgpt"] : []),
                 ],
+                chatGptPlanType: await activeChatGptPlanType(stellaDataDir).catch(() => undefined),
             };
         }
         if (request.operation === "claude-config") {

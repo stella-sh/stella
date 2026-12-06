@@ -334,6 +334,7 @@ export const canonicalDispatchPayloadJson = (
           scheduledAgent: {
             description: payload.scheduledAgent.description,
             ...(payload.scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
+            ...(payload.scheduledAgent.topTier === true ? { topTier: true } : {}),
           },
         }
       : {}),

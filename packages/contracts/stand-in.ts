@@ -8,8 +8,11 @@ export const STAND_IN_LOG_PREFIX = "[stand-in]";
 export type StandInTool = { name: string; args?: Record<string, unknown> };
 export type StandInStep = { text?: string; thinking?: string; tools?: StandInTool[] };
 export type StandInRule = { when?: string; system?: string; steps: StandInStep[] };
-export type StandInAntigravity = { models?: string[]; exhausted?: string[] };
-export type StandInScript = { rules: StandInRule[]; fallback?: string; antigravity?: StandInAntigravity };
+/** `tier` is the Google plan id the stand-in reports from session/new, e.g. `g1-ultra-tier`. */
+export type StandInAntigravity = { models?: string[]; exhausted?: string[]; tier?: string };
+/** The Claude plan the stand-in login reports (`subscriptionType`, `seatTier`); Max when absent. */
+export type StandInClaude = { plan?: string; seatTier?: string };
+export type StandInScript = { rules: StandInRule[]; fallback?: string; antigravity?: StandInAntigravity; claude?: StandInClaude };
 
 type Env = Record<string, string | undefined>;
 
@@ -44,7 +47,7 @@ export const parseStandInScript = (text: string): StandInScript | null => {
     return null;
   }
   if (!value || typeof value !== "object") return null;
-  const raw = value as { rules?: unknown; fallback?: unknown; antigravity?: unknown };
+  const raw = value as { rules?: unknown; fallback?: unknown; antigravity?: unknown; claude?: unknown };
   const rules = (Array.isArray(raw.rules) ? raw.rules : []).flatMap((rule): StandInRule[] => {
     if (!rule || typeof rule !== "object") return [];
     const r = rule as Record<string, unknown>;
@@ -56,10 +59,17 @@ export const parseStandInScript = (text: string): StandInScript | null => {
   const plan = raw.antigravity && typeof raw.antigravity === "object" ? (raw.antigravity as Record<string, unknown>) : undefined;
   const models = strings(plan?.models);
   const exhausted = strings(plan?.exhausted);
+  const tier = typeof plan?.tier === "string" && plan.tier ? plan.tier : undefined;
+  const claudeRaw = raw.claude && typeof raw.claude === "object" ? (raw.claude as Record<string, unknown>) : undefined;
+  const claude: StandInClaude | undefined = claudeRaw && {
+    ...(typeof claudeRaw.plan === "string" && claudeRaw.plan ? { plan: claudeRaw.plan } : {}),
+    ...(typeof claudeRaw.seatTier === "string" && claudeRaw.seatTier ? { seatTier: claudeRaw.seatTier } : {}),
+  };
   return {
     rules,
     ...(typeof raw.fallback === "string" ? { fallback: raw.fallback } : {}),
-    ...(plan ? { antigravity: { ...(models ? { models } : {}), ...(exhausted ? { exhausted } : {}) } } : {}),
+    ...(plan ? { antigravity: { ...(models ? { models } : {}), ...(exhausted ? { exhausted } : {}), ...(tier ? { tier } : {}) } } : {}),
+    ...(claude ? { claude } : {}),
   };
 };
 

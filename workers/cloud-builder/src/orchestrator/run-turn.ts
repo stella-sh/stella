@@ -959,7 +959,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     const { turn, turnCancellation, executionSignal, assertExactTurnActive } =
       args;
     const slackTurn = isSlackConversationId(turn.conversationId);
-    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence] = await Promise.all([
+    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence, alwaysOn] = await Promise.all([
       args.homeWork,
       args.canonicalPromptsWork,
       args.destinationsWork,
@@ -989,6 +989,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             .ownerInternal({ name: "presence.get", args: {}, ownerGeneration: turn.ownerGeneration })
             .then((response) => unwrapRpc(response) as UserPresence | null)
             .catch(() => undefined),
+      slackTurn
+        ? false
+        : this.ownerGate(turn.ownerId)
+            .ownerInternal({ name: "alwaysOn.active", args: {}, ownerGeneration: turn.ownerGeneration })
+            .then((response) => unwrapRpc(response) === true)
+            .catch(() => false),
     ]);
     await assertExactTurnActive();
     const slack = isSlackConversationId(turn.conversationId);
@@ -1011,6 +1017,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       slack ? null : destinations,
       emailAccounts,
       emotes,
+      alwaysOn,
     );
     const brain = slack ? null : ((await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null);
     const placement =
@@ -1109,7 +1116,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       void this.index
         .flush({ activity: "running", updatedAt: Date.now() })
         .catch(() => undefined);
-      await runtime.configureRoot(binding, context);
+      if (!(turn.piAgent?.ownPlan && turn.piAgent.model)) await runtime.configureRoot(binding, context);
       let persistError: string | undefined;
       const produce = (entryId: number, message: AgentMessage) => {
         const appended = this.appendProduced(turn, message, {

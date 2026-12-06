@@ -504,6 +504,17 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
         "INSERT INTO gate_schema_state (id, version) VALUES (1, 4) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
       );
     }
+    if (currentVersion < 5) {
+      const presenceColumns = sql
+        .exec<{ name: string }>("PRAGMA table_info(device_presence)")
+        .toArray();
+      if (!presenceColumns.some((column) => column.name === "top_tier_plans")) {
+        sql.exec("ALTER TABLE device_presence ADD COLUMN top_tier_plans TEXT");
+      }
+      sql.exec(
+        "INSERT INTO gate_schema_state (id, version) VALUES (1, 5) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
+      );
+    }
     this.schemaReady = true;
     const schemaMs = Math.round(performance.now() - startedAt);
     if (schemaMs >= 50) {

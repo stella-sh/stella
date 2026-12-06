@@ -1236,6 +1236,12 @@
       "notNow": "Pas maintenant",
       "title": "Laisser Stella faire le ménage automatiquement ?",
       "turnOn": "Activer"
+    },
+    "alwaysOnOptIn": {
+      "body": "Stella relancera d’elle-même ce qui reste en suspens et passera votre semaine en revue une fois par jour. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous. Vous pouvez changer cela dans Réglages › Confidentialité.",
+      "notNow": "Pas maintenant",
+      "title": "Activer Always-on Stella ?",
+      "turnOn": "Activer"
     }
   },
   "mobile": {
@@ -2875,6 +2881,16 @@
       "description": "Stella utilise des emotes animées au lieu des emoji, dans ses messages et ses réactions. Emotes de 7TV et BetterTTV.",
       "error": "Impossible de mettre à jour le réglage des emotes.",
       "title": "Emotes"
+    },
+    "alwaysOn": {
+      "aComputer": "un ordinateur",
+      "description": "Stella relance d’elle-même ce qui reste en suspens et passe votre semaine en revue une fois par jour. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous.",
+      "error": "Impossible d’enregistrer ce réglage.",
+      "gated": "Nécessite Claude Max ou Google AI Ultra connecté à Stella.",
+      "planInCloud": "{plan} dans le cloud",
+      "planOnComputer": "{plan} sur {computer}",
+      "title": "Always-on Stella",
+      "uses": "Utilise {plans}."
     }
   },
   "shell": {
