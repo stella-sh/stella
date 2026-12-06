@@ -54,6 +54,9 @@ pub struct DepsState {
     /// The bundle, kept only until the build that made it has replied.
     pub bundle: Option<DepsBundle>,
     pub files: Vec<String>,
+    /// The `package.json` of every package a bundled file belongs to, with its stamp after bundling: they select
+    /// the entries and conditions the bundler resolved through.
+    pub manifests: Vec<(String, Option<crate::Stamp>)>,
 }
 
 pub struct DepsBundle {
@@ -113,12 +116,33 @@ impl DepsState {
     pub fn inputs_changed(&self) -> bool {
         use rayon::prelude::*;
         self.files.par_iter().zip(self.stamps.par_iter()).any(|(f, s)| crate::stamp_of(Path::new(f)) != *s)
+            || self.manifests.par_iter().any(|(m, s)| crate::stamp_of(Path::new(m)) != *s)
     }
+}
+
+/// The nearest `package.json` above each file, once each.
+fn package_manifests(files: &[String]) -> Vec<String> {
+    let mut dirs: std::collections::HashSet<&Path> = std::collections::HashSet::new();
+    let mut out = std::collections::BTreeSet::new();
+    for f in files {
+        for dir in Path::new(f).ancestors().skip(1) {
+            if !dirs.insert(dir) {
+                break;
+            }
+            let manifest = dir.join("package.json");
+            if manifest.is_file() {
+                out.insert(manifest.to_string_lossy().into_owned());
+                break;
+            }
+        }
+    }
+    out.into_iter().collect()
 }
 
 pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, input_key: String) -> Result<DepsState, String> {
     let names: Vec<(String, String)> = entries.keys().enumerate().map(|(n, id)| (id.clone(), format!("d{n}"))).collect();
     let inputs = names.iter().map(|(id, name)| InputItem { name: Some(name.clone()), import: id.clone() }).collect();
+    let began_ns = crate::now_ns();
     let chunks = if names.is_empty() { Vec::new() } else { bundle(config, inputs)? };
     let lowered = config.target.as_deref().is_some_and(|t| !t.is_empty() && !matches!(t, "esnext" | "hermes" | "jsc"));
 
@@ -149,7 +173,11 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, input_key: 
     code.push_str("})");
     files.sort();
     files.dedup();
-    let stamps = files.iter().map(|f| crate::stamp_of(Path::new(f))).collect();
+    let stamps = files.iter().map(|f| crate::settled_stamp(crate::stamp_of(Path::new(f)), began_ns)).collect();
+    let manifests = package_manifests(&files).into_iter().map(|m| {
+        let stamp = crate::settled_stamp(crate::stamp_of(Path::new(&m)), began_ns);
+        (m, stamp)
+    }).collect();
     let mut identity = xxhash_rust::xxh3::Xxh3::new();
     identity.update(code.as_bytes());
     for (name, chunk) in &out_chunks {
@@ -160,7 +188,7 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, input_key: 
     }
     let hash = crate::hash36_of(identity.digest());
     let chunk_names = out_chunks.keys().cloned().collect();
-    Ok(DepsState { hash, input_key, chunk_names, stamps, entries: out_entries, inputs: entries.clone(), bundle: Some(DepsBundle { code: code.into(), chunks: out_chunks }), files })
+    Ok(DepsState { hash, input_key, chunk_names, stamps, entries: out_entries, inputs: entries.clone(), bundle: Some(DepsBundle { code: code.into(), chunks: out_chunks }), files, manifests })
 }
 
 const DEPS_RUNTIME: &str = r#"var __cache = new Map();

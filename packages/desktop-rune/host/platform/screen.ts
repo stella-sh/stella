@@ -2,6 +2,10 @@
 // cached and refreshed from the engine (at boot, on display events, and after each read).
 
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths";
 import { engine, onEngine, type EngineDisplay } from "./engine";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
 import { engineNative } from "@stella/node-shared/shared/engine-native";
@@ -89,7 +93,35 @@ const complete = (d: EngineDisplay) => ({
 
 export type Display = ReturnType<typeof complete>;
 
-let displays: Display[] = [complete(fallbackDisplay())];
+const displaysFile = () => join(resolveRuntimeStatePath(), "displays.json");
+
+/** The displays the engine reported last run: the boot then needs no answer from the engine, which comes once its window is up. */
+const lastRunDisplays = (): EngineDisplay[] | null => {
+  if (process.platform === "win32") return null;
+  try {
+    const list = JSON.parse(readFileSync(displaysFile(), "utf8")) as EngineDisplay[];
+    const valid = Array.isArray(list) && list.length > 0 && list.every((d) => d?.bounds && d.workArea && typeof d.scaleFactor === "number");
+    return valid ? list : null;
+  } catch {
+    return null;
+  }
+};
+
+const seeded = lastRunDisplays();
+let persisted = seeded ? JSON.stringify(seeded) : "";
+let displays: Display[] = seeded ? seeded.map(complete) : [complete(fallbackDisplay())];
+
+/** Whether the displays are known before the engine answers (last run's list). */
+export const displaysSeeded = () => seeded !== null;
+
+const persistDisplays = (list: EngineDisplay[]) => {
+  const text = JSON.stringify(list);
+  if (text === persisted) return;
+  persisted = text;
+  const file = displaysFile();
+  const tmp = `${file}.${process.pid}.tmp`;
+  void writeFile(tmp, text).then(() => rename(tmp, file)).catch(() => {});
+};
 let displaysFetchedAt = 0;
 let cursor: Point = { x: 0, y: 0 };
 let refreshing: Promise<void> | null = null;
@@ -194,8 +226,10 @@ export async function refreshDisplays(): Promise<void> {
   if (!e || refreshing) return refreshing ?? undefined;
   refreshing = (async () => {
     try {
-      const next = (await e.screen.displays()).map(complete);
-      if (next.length === 0) return;
+      const reported = await e.screen.displays();
+      if (reported.length === 0) return;
+      if (process.platform !== "win32") persistDisplays(reported);
+      const next = reported.map(complete);
       displaysFetchedAt = Date.now();
       if (sameDisplays(next, displays)) return;
       const before = new Map(displays.map((d) => [d.id, d]));

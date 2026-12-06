@@ -22,6 +22,8 @@ use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
 pub const PIPELINE_VERSION: &str = "stella-transpile-9";
+/// A digest of this crate's sources and pinned dependencies (`build.rs`): what produced a cached build.
+pub const FINGERPRINT: &str = env!("STELLA_TRANSPILE_FINGERPRINT");
 
 /// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
 pub fn embedded_vm(target: &str) -> bool {
@@ -174,10 +176,69 @@ pub struct ModulesBuild {
     pub timings: Timings,
 }
 
+/// A file's identity as `stat` reports it. On Unix the change time and inode are part of it: unlike the modification
+/// time, user code can't set the change time back, so a same-size edit that restores the old modification time still
+/// changes the stamp. The device number isn't: btrfs subvolumes and bind mounts report different ones for the same
+/// file across mounts and reboots. Windows has no change time.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Stamp {
     mtime_ns: i128,
     size: u64,
+    #[serde(default)]
+    ctime_ns: i128,
+    #[serde(default)]
+    ino: u64,
+}
+
+/// One thing a build depended on, as it was when the build read it: a file (with the digest of the bytes the build
+/// consumed, where it has them), a directory it listed or resolved through, or a path a resolution looked at (`link`:
+/// stamped without following a link, so retargeting one shows).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Input {
+    pub path: String,
+    pub stamp: Option<Stamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub link: bool,
+}
+
+impl Input {
+    fn stat(path: String, stamp: Option<Stamp>) -> Self {
+        Input { path, stamp, digest: None, link: false }
+    }
+
+    /// The stamp the input has now.
+    pub fn current(&self) -> Option<Stamp> {
+        if self.link { link_stamp_of(Path::new(&self.path)) } else { stamp_of(Path::new(&self.path)) }
+    }
+
+    /// Whether the input still has the content the build read: `None` without a digest.
+    pub fn same_content(&self) -> Option<bool> {
+        let digest = self.digest?;
+        Some(std::fs::read(&self.path).is_ok_and(|bytes| xxhash_rust::xxh3::xxh3_64(&bytes) == digest))
+    }
+}
+
+/// Changes within this long before a build started may share a timestamp tick with a later write (file times come
+/// from a coarse kernel clock, and some file systems keep whole seconds), so their stamps can't vouch for content.
+pub const RACY_NS: i128 = 2_000_000_000;
+
+pub fn now_ns() -> i128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i128)
+}
+
+/// A stamp taken after reading, kept only when it predates the read by a safe margin; otherwise the next build
+/// looks again.
+pub fn settled_stamp(stamp: Option<Stamp>, began_ns: i128) -> Option<Stamp> {
+    stamp.filter(|s| s.changed_ns() + RACY_NS < began_ns)
+}
+
+impl Stamp {
+    /// The latest time the file's content or metadata is known to have changed.
+    pub fn changed_ns(&self) -> i128 {
+        self.mtime_ns.max(self.ctime_ns)
+    }
 }
 
 /// A directory the build found missing is current while its nearest existing ancestor is unchanged (creating it
@@ -194,13 +255,28 @@ fn absent_dir_stamp(dir: &Path) -> (String, Option<Stamp>) {
 }
 
 pub fn stamp_of(path: &Path) -> Option<Stamp> {
-    let meta = std::fs::metadata(path).ok()?;
+    stamp_from(&std::fs::metadata(path).ok()?)
+}
+
+/// The stamp of `path` itself, not of what a link at `path` points to.
+pub fn link_stamp_of(path: &Path) -> Option<Stamp> {
+    stamp_from(&std::fs::symlink_metadata(path).ok()?)
+}
+
+fn stamp_from(meta: &std::fs::Metadata) -> Option<Stamp> {
     let mtime = meta.modified().ok()?;
     let mtime_ns = match mtime.duration_since(std::time::UNIX_EPOCH) {
         Ok(d) => d.as_nanos() as i128,
         Err(e) => -(e.duration().as_nanos() as i128),
     };
-    Some(Stamp { mtime_ns, size: meta.len() })
+    #[cfg(unix)]
+    let (ctime_ns, ino) = {
+        use std::os::unix::fs::MetadataExt;
+        (i128::from(meta.ctime()) * 1_000_000_000 + i128::from(meta.ctime_nsec()), meta.ino())
+    };
+    #[cfg(not(unix))]
+    let (ctime_ns, ino) = (0, 0);
+    Some(Stamp { mtime_ns, size: meta.len(), ctime_ns, ino })
 }
 
 pub fn hash36(bytes: &[u8]) -> String {
@@ -428,6 +504,7 @@ impl Pipeline {
     fn build_once(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<Result<ModulesBuild, BuildError>, Restart> {
         let cached = |key: &str| request.omit_cached && cached(key);
         let started = Instant::now();
+        let began_ns = now_ns();
         self.reset(config);
         let config = self.config.clone().unwrap();
         let mut timings = Timings::default();
@@ -539,7 +616,7 @@ impl Pipeline {
                 }
             }
             let stamped: Vec<(PathBuf, Option<Stamp>)> = dirs.into_par_iter().map(|(d, _)| {
-                let s = stamp_of(&d);
+                let s = settled_stamp(stamp_of(&d), began_ns);
                 (d, s)
             }).collect();
             self.dir_stamps = stamped.into_iter().collect();
@@ -811,23 +888,41 @@ impl Pipeline {
 
     /// Every path the last build depended on, with the stamp it had when the build read it: reachable files, their
     /// directories (resolution), the packages' files and `bun.lock`. A build is reproducible while all of them still match.
-    pub fn input_stamps(&self) -> Vec<(String, Option<Stamp>)> {
-        let mut out: Vec<(String, Option<Stamp>)> = Vec::with_capacity(self.files.len() + self.dir_stamps.len());
+    pub fn snapshot_inputs(&self) -> Vec<Input> {
+        let mut out: Vec<Input> = Vec::with_capacity(self.files.len() + self.dir_stamps.len());
         for (id, f) in &self.files {
-            out.push((file_of(id).to_string(), f.stamp));
+            let digest = (f.kind != FileKind::Asset).then_some(f.content_hash);
+            out.push(Input { path: file_of(id).to_string(), stamp: f.stamp, digest, link: false });
         }
         for (dir, stamp) in &self.dir_stamps {
-            out.push(match stamp {
+            let (path, stamp) = match stamp {
                 Some(_) => (path_id(dir), *stamp),
                 None => absent_dir_stamp(dir),
-            });
+            };
+            out.push(Input::stat(path, stamp));
         }
         if let (Some(config), Some(deps)) = (&self.config, &self.deps) {
-            out.push((path_id(&config.root.join("bun.lock")), self.lock_stamp));
-            out.extend(deps.files.iter().zip(&deps.stamps).map(|(f, s)| (f.clone(), *s)));
+            out.push(Input::stat(path_id(&config.root.join("bun.lock")), self.lock_stamp));
+            out.extend(deps.files.iter().zip(&deps.stamps).map(|(f, s)| Input::stat(f.clone(), *s)));
+            out.extend(deps.manifests.iter().map(|(f, s)| Input::stat(f.clone(), *s)));
         }
-        out.sort_by(|a, b| a.0.cmp(&b.0));
-        out.dedup_by(|a, b| a.0 == b.0);
+        if let Some(resolver) = &self.resolver {
+            let read: HashSet<&str> = self.files.keys().map(|id| file_of(id)).collect();
+            for path in resolver.probed() {
+                if read.contains(path_id(&path).as_str()) && !path.is_symlink() {
+                    continue;
+                }
+                out.push(match link_stamp_of(&path) {
+                    Some(stamp) => Input { path: path_id(&path), stamp: Some(stamp), digest: None, link: true },
+                    None => {
+                        let (path, stamp) = absent_dir_stamp(&path);
+                        Input::stat(path, stamp)
+                    }
+                });
+            }
+        }
+        out.sort_by(|a, b| (&a.path, a.link).cmp(&(&b.path, b.link)));
+        out.dedup_by(|a, b| a.path == b.path && a.link == b.link);
         out
     }
 
