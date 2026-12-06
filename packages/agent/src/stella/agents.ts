@@ -157,7 +157,11 @@ type AgentRecord = {
   placedAs?: string;
   catchUp?: true;
   waiting?: { waitingFor: string; at: number; wakers?: string[]; told?: true };
+  /** A debt to the starter carried in from where the agent ran before (or an older record's): owed until any reply. */
   owesStarter?: true;
+  /** The newest starter input it consumed (its entry id), and the newest entry its replies or reports answered. */
+  starterInput?: number;
+  starterAck?: number;
   finished?: true;
   toldWaitingAt?: number;
   scheduled?: true;
@@ -433,6 +437,8 @@ export type PlacedAgentRun = {
   runsOn?: RunsOn;
   signal?: AbortSignal;
   scheduled?: true;
+  /** It still owed its starter an answer where it ran before (Stella's cloud's ledger). */
+  owesStarter?: true;
 };
 
 export type PlacedAgentResult = { threadId: string } & (
@@ -1415,7 +1421,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               end = { answer: result, finished: true };
               if (agent) {
                 delete agent.waiting;
-                delete agent.owesStarter;
+                answerStarterThrough(agent, answered);
                 agent.finished = true;
                 if (answered !== undefined && !agent.reported.includes(answered)) agent.reported.push(answered);
               }
@@ -1443,7 +1449,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               end = { answer: "", error };
               if (agent.reported.includes(settled.answer)) return next();
               agent.reported.push(settled.answer);
-              delete agent.owesStarter;
+              answerStarterThrough(agent, settled.answer);
               return next(failedReport({ threadId, description, error }), "failed");
             }
             if (answer?.stopReason === "error") {
@@ -1451,7 +1457,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               end = { answer: "", error };
               if (agent.reported.includes(settled.answer)) return next();
               agent.reported.push(settled.answer);
-              delete agent.owesStarter;
+              answerStarterThrough(agent, settled.answer);
               return next(failedReport({ threadId, description, error: withNote(error) }), "failed");
             }
             const idle = (extraWakers: string[] = []): { status: "running"; checkpoint: ReporterState } => {
@@ -1473,11 +1479,10 @@ export function stellaAgents(host: StellaAgentsHost) {
             if (agent.reported.includes(settled.answer)) return agent.finished === true ? finishedAgain() : idle();
             agent.reported.push(settled.answer);
             const said = turn as Awaited<ReturnType<typeof turnToStarter>> | undefined;
-            const owes = said !== undefined && (said.tookStarter || agent.owesStarter === true);
+            const owes = said !== undefined && (said.tookStarter || owesStarterOf(agent));
             if (startedWork) delete agent.finished;
             const finished = agent.finished === true && !owes;
-            if (said?.sent) delete agent.owesStarter;
-            else if (said?.tookStarter) agent.owesStarter = true;
+            if (said) noteStarterTurn(agent, said);
             const coming = await inputComing(
               tx,
               runtime.conversationId,
@@ -1515,7 +1520,7 @@ export function stellaAgents(host: StellaAgentsHost) {
               const result = withNote(silentEndReport(said?.lastWords));
               end = { answer: result, finished: true };
               delete agent.waiting;
-              delete agent.owesStarter;
+              answerStarterThrough(agent, settled.answer);
               agent.finished = true;
               return next(completedReport({ threadId, description, result, toParentAgent }), "completed");
             }
@@ -2156,6 +2161,33 @@ export function stellaAgents(host: StellaAgentsHost) {
   const STELLA_UNREACHABLE =
     "The Stella you work for runs on another host, which a message can't reach from here. Your finished report (send_message with done: true) still reaches her.";
 
+  /**
+   * What an agent owes its starter, as an ordered ledger on its record: the newest starter input it consumed and
+   * the newest entry its delivered replies or reports answered, both entry ids of its own conversation that only
+   * ever rise. It owes while the input is past the answer, so a reply settles only what came before it and a later
+   * question stays owed however the settling is replayed.
+   */
+  const owesStarterOf = (record: { owesStarter?: true; starterInput?: number; starterAck?: number }): boolean =>
+    record.owesStarter === true || (record.starterInput ?? -1) > (record.starterAck ?? -1);
+  const answerStarterThrough = (record: { owesStarter?: true; starterInput?: number; starterAck?: number }, at: number | undefined): void => {
+    if (at === undefined) {
+      if (record.starterInput !== undefined) record.starterAck = Math.max(record.starterAck ?? -1, record.starterInput);
+      delete record.owesStarter;
+      return;
+    }
+    // A carried debt arrived after every answer already counted, so only an answer past those settles it.
+    if (at <= (record.starterAck ?? -1)) return;
+    record.starterAck = at;
+    delete record.owesStarter;
+  };
+  const noteStarterTurn = (
+    record: { owesStarter?: true; starterInput?: number; starterAck?: number },
+    turn: { starterInputAt?: number; starterAckAt?: number },
+  ): void => {
+    if (turn.starterInputAt !== undefined) record.starterInput = Math.max(record.starterInput ?? -1, turn.starterInputAt);
+    if (turn.starterAckAt !== undefined) answerStarterThrough(record, turn.starterAckAt);
+  };
+
   const isStarterTarget = (self: StellaAgentRole, to: string, stellaThread: string | undefined): boolean => {
     const lead = self.startedBy?.threadId;
     if (lead !== undefined && to === lead) return true;
@@ -2503,8 +2535,9 @@ export function stellaAgents(host: StellaAgentsHost) {
     requestId: string,
     answer: EntryId,
     stellaThread: string | undefined,
-  ): Promise<{ tookStarter: boolean; sent: boolean; lastWords: string; messaged: string[] }> => {
+  ): Promise<{ tookStarter: boolean; sent: boolean; lastWords: string; messaged: string[]; starterInputAt?: number; starterAckAt?: number }> => {
     const role = await tx.doc(StellaAgentDoc, conversationId);
+    let starterInputAt: number | undefined;
     const from = (await tx.submissionByRequest(conversationId, requestId))?.entry;
     const inputs: string[] = [];
     const targets: string[] = [];
@@ -2515,7 +2548,11 @@ export function stellaAgents(host: StellaAgentsHost) {
       for (const entry of page.items) {
         if (from !== undefined && entry.id < from) break scan;
         const message = entry.model?.[0] as { role?: string; content?: unknown } | undefined;
-        if (entry.kind === "pi.user") inputs.push(messageText(message));
+        if (entry.kind === "pi.user") {
+          const text = messageText(message);
+          inputs.push(text);
+          if (starterInputAt === undefined && starterMessageSender([text]) !== undefined) starterInputAt = Number(entry.id);
+        }
         if (entry.kind !== "pi.assistant") continue;
         const assistant = message as AssistantMessage | undefined;
         if (!lastWords) lastWords = textOf(assistant);
@@ -2535,7 +2572,14 @@ export function stellaAgents(host: StellaAgentsHost) {
     const sent = targets.some((to) => to.toLowerCase() === STELLA_MESSAGE_TARGET || starters.has(to));
     if (sent && !role.done) role.awaitingStarter = true;
     else if (starter !== undefined) delete role.awaitingStarter;
-    return { tookStarter: starter !== undefined, sent, lastWords, messaged: [...new Set(targets)] };
+    return {
+      tookStarter: starter !== undefined,
+      sent,
+      lastWords,
+      messaged: [...new Set(targets)],
+      ...(starterInputAt !== undefined ? { starterInputAt } : {}),
+      ...(role.starterAckAt !== undefined ? { starterAckAt: role.starterAckAt } : {}),
+    };
   };
 
   const sendMessage = defineTool({
@@ -2638,6 +2682,22 @@ export function stellaAgents(host: StellaAgentsHost) {
     },
   }));
 
+  /** The assistant entry that made tool call `callId`: what the model had read when it made it. */
+  const callEntryOf = async (tx: Tx, conversationId: ConversationId, callId: string): Promise<number | undefined> => {
+    let cursor: Parameters<Tx["scanEntries"]>[2];
+    for (let pages = 0; pages < 8; pages += 1) {
+      const page = await tx.scanEntries({ conversationId, order: "descending" }, 50, cursor);
+      for (const entry of page.items) {
+        if (entry.kind !== "pi.assistant") continue;
+        const message = entry.model?.[0] as AssistantMessage | undefined;
+        if ((message?.content ?? []).some((part) => part.type === "toolCall" && part.id === callId)) return Number(entry.id);
+      }
+      cursor = page.next;
+      if (cursor === undefined) break;
+    }
+    return undefined;
+  };
+
   const noteSent = (api: ToolExecutionApi, to: string, stellaThread: string | undefined, context: Context) =>
     api.commit(async (tx) => {
       const role = await tx.doc(StellaAgentDoc, api.conversationId);
@@ -2645,6 +2705,10 @@ export function stellaAgents(host: StellaAgentsHost) {
       role.messaged = [...(role.messaged ?? []), to].slice(-SENT_TRACKED_MAX);
       const helper = (await tx.doc(StellaAgentsDoc, api.conversationId)).agents[to];
       const stella = to.toLowerCase() === STELLA_MESSAGE_TARGET || to === stellaThread;
+      if (stella || isStarterTarget(role, to, stellaThread)) {
+        const at = await callEntryOf(tx, api.conversationId, api.callId);
+        if (at !== undefined) role.starterAckAt = Math.max(role.starterAckAt ?? -1, at);
+      }
       if (!helper && !stella && !isStarterTarget(role, to, stellaThread)) role.peers = [to, ...(role.peers ?? []).filter((peer) => peer !== to)].slice(0, PEERS_TRACKED_MAX);
       return undefined;
     }, context);
@@ -3355,7 +3419,7 @@ export function stellaAgents(host: StellaAgentsHost) {
           record.stopped = true;
           record.stops = (record.stops ?? 0) + 1;
           stop = record.stops;
-          delete record.owesStarter;
+          answerStarterThrough(record, undefined);
         }
         if (own < 0) return { children: [] as TreeAgent[], spawning: [] as Array<[string, PendingSpawn]> };
         const state = await tx.doc(StellaAgentsDoc, own);
@@ -3988,6 +4052,12 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (!current) return [];
       await noteReportInput(tx, current.conversationId as ConversationId, args.inputId, args.prompt);
       if (args.scheduled) current.scheduled = true;
+      if (args.owesStarter && !owesStarterOf(current)) {
+        // Fold in the answers it had already sent here, so the debt it carries in is cleared only by a newer one.
+        const sentAt = (await tx.doc(StellaAgentDoc, current.conversationId as ConversationId)).starterAckAt;
+        if (sentAt !== undefined) current.starterAck = Math.max(current.starterAck ?? -1, sentAt);
+        current.owesStarter = true;
+      }
       delete current.away;
       delete current.waiting;
       if (current.carried?.runKey === args.runKey) return [...current.carried.messages];
@@ -4024,19 +4094,18 @@ export function stellaAgents(host: StellaAgentsHost) {
         } else if (current) delete current.finished;
         return undefined;
       }, context);
-    const reported = () =>
+    const reported = (through?: number) =>
       harness.commit(async (tx) => {
         const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
-        if (current) delete current.owesStarter;
+        if (current) answerStarterThrough(current, through);
         return undefined;
       }, context);
-    const settleDebt = (turn: { tookStarter: boolean; sent: boolean }) =>
+    const settleDebt = (turn: { starterInputAt?: number; starterAckAt?: number }) =>
       harness.commit(async (tx) => {
         const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
         if (!current) return false;
-        if (turn.sent) delete current.owesStarter;
-        else if (turn.tookStarter) current.owesStarter = true;
-        return current.owesStarter === true;
+        noteStarterTurn(current, turn);
+        return owesStarterOf(current);
       }, context);
     let content = [...carried, args.prompt].join("\n\n");
     let requestId = `placed:${args.runKey}`;
@@ -4156,7 +4225,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const done = await takeDone();
       if (done !== undefined) {
         await markFinished(true);
-        await reported();
+        await reported(Number(settled.answer));
         return { threadId, status: "ok", finalText: done };
       }
       const answer = await harness.commit(async (tx) => tx.entry(AssistantEntry, settled.answer), context);
@@ -4192,7 +4261,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         owesStarter: owes,
         nudged,
         backstop,
-        finished: !tookStarter && (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.finished === true,
+        finished: !tookStarter && !owes && (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.finished === true,
         wakers,
         owedHelpers,
         scheduled: (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.scheduled === true,
@@ -4209,7 +4278,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       }
       if (verdict.kind === "silent-end") {
         await markFinished(true);
-        await reported();
+        await reported(Number(settled.answer));
         return { threadId, status: "ok", finalText: silentEndReport(turn.lastWords) };
       }
       if (verdict.kind === "finished") {
@@ -4402,8 +4471,8 @@ export function stellaAgents(host: StellaAgentsHost) {
     if (!current) return undefined;
     const agent = await store.snapshot(AgentDoc, agentConversationId, context);
     const home = (await store.snapshot(StellaAgentDoc, agentConversationId, context))?.parentConversationId;
-    const scheduled =
-      home !== undefined && (await store.snapshot(StellaAgentsDoc, home as ConversationId, context))?.agents[threadId]?.scheduled === true;
+    const record = home !== undefined ? (await store.snapshot(StellaAgentsDoc, home as ConversationId, context))?.agents[threadId] : undefined;
+    const scheduled = record?.scheduled === true;
     const request = {
       threadId,
       agentConversationId,
@@ -4416,6 +4485,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       ...(move.model ? { pick: move.model } : {}),
       ...(agent?.cwd ? { cwd: agent.cwd } : {}),
       ...(scheduled ? { scheduled: true as const } : {}),
+      ...(record ? { starterDebt: owesStarterOf(record) ? ("owed" as const) : ("settled" as const) } : {}),
     };
     const movedThere = (where?: string) => ({
       moved: where ?? (move.deviceId === AGENT_MOVE_CLOUD ? "in Stella's cloud" : `on ${move.name}`),

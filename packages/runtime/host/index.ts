@@ -1079,6 +1079,7 @@ export class StellaRuntimeHost {
                   }),
               ...(attachments.length > 0 ? { attachments } : {}),
               ...(payload.scheduled === true ? { scheduled: true as const } : {}),
+              ...(payload.owesStarter === true ? { owesStarter: true as const } : {}),
               ...(typeof payload.clientMsgId === "string" &&
               payload.clientMsgId.trim()
                 ? { inputId: payload.clientMsgId.trim() }

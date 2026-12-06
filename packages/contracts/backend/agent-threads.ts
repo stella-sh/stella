@@ -292,6 +292,8 @@ export type AgentThreadCalls = {
       cwd?: string;
       execution?: CloudExecutionSelection;
       scheduled?: true;
+      /** What the computer it leaves knows it owes its starter (its own ordered ledger), carried to where it goes. */
+      starterDebt?: "owed" | "settled";
     };
     result: AgentThreadControl & { where: string };
   };

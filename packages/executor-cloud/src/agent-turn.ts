@@ -388,7 +388,8 @@ export const runAgentTurn = (
       });
       const turnInputs: string[] = [input.prompt];
       const turnLog: unknown[] = [{ role: "user", content: input.prompt }];
-      const messenger = createCloudAgentMessenger(postJson, input.turnId, turnLog);
+      let consumedInputs: () => readonly string[] = () => [];
+      const messenger = createCloudAgentMessenger(postJson, input.turnId, turnLog, () => consumedInputs());
       const earlierHistory = (): unknown[] =>
         (input.history ?? []).toReversed().flatMap((row) => {
           try {
@@ -536,6 +537,7 @@ export const runAgentTurn = (
 
       markTurnStep("inboxOpened");
       const admitted = new Set<string>();
+      consumedInputs = () => [...admitted];
       const unconfirmed = new Set<string>();
       let backgroundWork: AgentBackgroundWork | undefined;
       const receipted = <T extends AgentTurnResult>(result: T): T => {
@@ -669,14 +671,10 @@ export const runAgentTurn = (
                     !live && !standing.startedWork && working.length === 0 && input.resultFields?.includes("finished") === true
                       ? finishedBefore([...turnLog].reverse().concat(earlierHistory()))
                       : undefined;
-                  const verdict = quietEndVerdict({
-                    quiet: true,
+                  const verdict = stopHookVerdict({
                     owesStarter: owesStarter(),
-                    nudged: false,
-                    backstop: false,
-                    finished:
-                      prior === "report" ||
-                      (prior === "reminded" && standing.wakers?.length === 0),
+                    prior,
+                    lookedUpWakers: standing.wakers,
                     wakers: wakersUnknown ? undefined : wakers,
                     owedHelpers,
                     scheduled: input.scheduled === true,
@@ -1028,6 +1026,29 @@ export const runAgentTurn = (
       } satisfies AgentTurnResult);
     }),
   );
+
+/**
+ * What the stop hook decides when the agent first stops quietly: an outstanding debt to its starter outranks any
+ * earlier finish read from its transcript (a report or a quiet end after the reminder), so it is reminded instead.
+ */
+export const stopHookVerdict = (stop: {
+  owesStarter: boolean;
+  prior: "report" | "reminded" | undefined;
+  lookedUpWakers: readonly string[] | undefined;
+  wakers: readonly string[] | undefined;
+  owedHelpers: boolean;
+  scheduled: boolean;
+}) =>
+  quietEndVerdict({
+    quiet: true,
+    owesStarter: stop.owesStarter,
+    nudged: false,
+    backstop: false,
+    finished: !stop.owesStarter && (stop.prior === "report" || (stop.prior === "reminded" && stop.lookedUpWakers?.length === 0)),
+    wakers: stop.wakers,
+    owedHelpers: stop.owedHelpers,
+    scheduled: stop.scheduled,
+  });
 
 export const explicitEnding = (turn: {
   report: string | undefined;

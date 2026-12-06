@@ -41,6 +41,7 @@ export const createCloudAgentMessenger = (
   post: (route: string, body: unknown) => Promise<Response>,
   turnId: string,
   turnLog?: unknown[],
+  consumed?: () => readonly string[],
 ): CloudAgentMessenger => {
   let report: string | undefined;
   let toStarter = false;
@@ -60,6 +61,7 @@ export const createCloudAgentMessenger = (
         callId,
         to,
         ...(done ? { done: true } : { message }),
+        ...(consumed ? { consumed: [...consumed()].slice(-200) } : {}),
       };
       const response = await post(CLOUD_AGENT_MESSAGE_PATH, request);
       const body = (await response.json().catch(() => null)) as CloudAgentMessageResponse | null;

@@ -395,6 +395,7 @@ export type RuntimeLocalAgentRequest = {
   description: string;
   prompt: string;
   scheduled?: true;
+  owesStarter?: true;
   agentType?: string;
   threadId?: string;
   executionId?: string;

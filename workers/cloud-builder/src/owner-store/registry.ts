@@ -207,6 +207,7 @@ export type DeviceAgentTurnDispatch = {
   attachments?: readonly string[];
   requeue?: number;
   scheduled?: true;
+  owesStarter?: true;
 };
 
 export type AgentCompletionDelivery = {

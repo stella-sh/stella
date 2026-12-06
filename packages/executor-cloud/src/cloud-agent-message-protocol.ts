@@ -8,6 +8,8 @@ export type CloudAgentMessageRequest =
       to: string;
       message?: string;
       done?: boolean;
+      /** The inputs this attempt had admitted when it sent this, so a reply settles only what it had seen. */
+      consumed?: string[];
     }
   | { turnId: string; wakers: true; teammates: string[] }
   | { turnId: string; admitted: string[] };

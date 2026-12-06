@@ -171,6 +171,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       ...(payload.lineage ? { lineage: payload.lineage } : {}),
       ...(payload.inputId ? { inputId: payload.inputId } : {}),
       ...(payload.scheduled ? { scheduled: true as const } : {}),
+      ...(payload.owesStarter ? { owesStarter: true as const } : {}),
       description: payload.description,
       prompt: withAttachedFiles(payload.prompt, attachments),
       ...(pickedModel ? { model: pickedModel } : {}),

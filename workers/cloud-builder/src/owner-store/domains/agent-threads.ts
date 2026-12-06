@@ -141,6 +141,17 @@ import {
   type OwnerJobs,
 } from "../registry.js";
 import { isSlackConversationId, NOT_SLACK_CONVERSATION_SQL } from "../../slack/conversation-id.js";
+import {
+  ackAllStarter,
+  ackStarter,
+  attemptStartedAt,
+  noteCarriedStarterDebt,
+  noteStarterInput,
+  owesStarter,
+  STARTER_DEBT_MIGRATION,
+  starterFrontier,
+  turnStartedAt,
+} from "./starter-debt.js";
 
 type ThreadRow = {
   thread_id: string;
@@ -167,7 +178,6 @@ type ThreadRow = {
   hold_until: number | null;
   workspace: string | null;
   scheduled?: number | null;
-  owes_starter?: number | null;
   created_at: number;
   updated_at: number;
 };
@@ -303,12 +313,7 @@ export const AGENT_THREADS_SCHEDULED_MIGRATION = {
   statements: ["ALTER TABLE agent_threads ADD COLUMN scheduled INTEGER"],
 };
 
-/**
- * What a thread owes its starter, kept by the cloud across the thread's attempts: set when a message from its
- * starter is accepted for it, settled when the cloud accepts its message to the starter, files a report from it
- * (see agent-reports.ts fileReport) or it is stopped. A cloud attempt reads it with its wakers, so a scheduled run
- * that took a question in one attempt still reports when a later one ends quietly.
- */
+/** Superseded by the ordered starter ledger (starter-debt.ts); the column stays unused. */
 export const AGENT_THREADS_OWES_STARTER_MIGRATION = {
   id: "agent-threads.29-owes-starter",
   statements: ["ALTER TABLE agent_threads ADD COLUMN owes_starter INTEGER"],
@@ -880,6 +885,7 @@ const runDeviceDispatch = async (
       ...(job.availabilityRetries ? { requeue: job.availabilityRetries } : {}),
       lineage: threadLineage(ctx.db, thread),
       ...(thread.scheduled ? { scheduled: true as const } : {}),
+      ...(owesStarter(ctx.db, thread.thread_id) ? { owesStarter: true as const } : {}),
     });
     recordAgentChange(
       ctx.db,
@@ -1698,6 +1704,8 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
   });
   target.sql();
   markScheduled(ctx.db, thread.thread_id, args.scheduled);
+  if ("starterDebt" in args && args.starterDebt === "owed") noteCarriedStarterDebt(ctx.db, thread.thread_id, args.handoffId, ctx.now);
+  else if ("starterDebt" in args && args.starterDebt === "settled") ackStarter(ctx.db, thread.thread_id, starterFrontier(ctx.db, thread.thread_id, ctx.now));
   const continued = beginNextAttempt(ctx, readThread(ctx.db, thread.thread_id)!, {
     clientMsgId: args.handoffId,
     fingerprint,
@@ -2130,7 +2138,10 @@ const agentDirectory = async (
 type MessageArgs = AgentThreadCalls["agentThreads.message"]["args"];
 type MessageDelivery = AgentThreadCalls["agentThreads.message"]["result"];
 
-const messageAgent = async (ctx: OwnerContext, args: MessageArgs): Promise<MessageDelivery> => {
+/** What the sending attempt had consumed when it sent a message: its turn, and the inputs it had admitted. */
+type SentFrom = { turnId?: string | undefined; consumed?: readonly string[] | undefined };
+
+const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: SentFrom): Promise<MessageDelivery> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.messageId)) {
     throw new RpcError("BAD_REQUEST", "That message could not be sent. Try again.");
   }
@@ -2191,6 +2202,14 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs): Promise<Messa
       refuseOffline: true,
     }),
   );
+  const sender = senderThread(ctx, args.from);
+  const target = isPlacementThreadId(to) ? (placementAliasThreadId(ctx.db, to) ?? to) : to;
+  if (sender && isStarterOf(sender, target)) {
+    const through = sentFrom?.turnId
+      ? turnStartedAt(ctx.db, sender.thread_id, sentFrom.turnId)
+      : attemptStartedAt(ctx.db, sender.thread_id, sender.attempt_generation);
+    ackStarter(ctx.db, sender.thread_id, starterFrontier(ctx.db, sender.thread_id, through ?? 0, sentFrom?.consumed ?? []));
+  }
   ctx.db.run(
     "DELETE FROM agent_message_receipts WHERE created_at < ?",
     ctx.now - AGENT_MESSAGE_RECEIPT_TTL_MS,
@@ -2316,6 +2335,8 @@ type TaskMessageArgs = {
   to: string;
   text?: string | undefined;
   done?: boolean | undefined;
+  turnId?: string | undefined;
+  consumed?: string[] | undefined;
 };
 
 const taskMessage = async (ctx: OwnerContext, args: TaskMessageArgs): Promise<AgentTaskMessageResult> => {
@@ -2345,14 +2366,17 @@ const taskMessage = async (ctx: OwnerContext, args: TaskMessageArgs): Promise<Ag
   }
   const text = args.text?.trim() ?? "";
   if (!text) throw new RpcError("BAD_REQUEST", "message is required.");
-  const delivery = await messageAgent(ctx, {
-    ownerGeneration: args.ownerGeneration,
-    messageId: args.messageId,
-    to: args.to.trim(),
-    text,
-    from,
-  });
-  if (starter) ctx.db.run("UPDATE agent_threads SET owes_starter = NULL WHERE thread_id = ?", sender.thread_id);
+  const delivery = await messageAgent(
+    ctx,
+    {
+      ownerGeneration: args.ownerGeneration,
+      messageId: args.messageId,
+      to: args.to.trim(),
+      text,
+      from,
+    },
+    { turnId: args.turnId, consumed: args.consumed },
+  );
   const toStella = conversationOfThread(ctx, delivery.threadId) === delivery.threadId;
   const how =
     delivery.outcome === "queued"
@@ -2433,7 +2457,7 @@ const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersRes
     wakers: wakers.slice(0, WAKERS_MAX),
     ...(startedWork ? { startedWork: true } : {}),
     ...(owedHelpers ? { owedHelpers: true } : {}),
-    ...(thread.owes_starter ? { owesStarter: true } : {}),
+    ...(owesStarter(ctx.db, thread.thread_id) ? { owesStarter: true } : {}),
   };
 };
 
@@ -2600,7 +2624,9 @@ const deliverAgentMessage = async (
   }
   if (args.model) {
     if (!sentByStarter(thread, args.from)) throw notSwitchable("an agent you didn't start");
-    return await switchAgentModel(ctx, { ...args, model: args.model, thread, text: framed(true) });
+    const switched = await switchAgentModel(ctx, { ...args, model: args.model, thread, text: framed(true) });
+    noteStarterInput(ctx.db, thread.thread_id, args.commandId, ctx.now);
+    return switched;
   }
   if (args.kind === "message" && senderThread(ctx, args.from)?.parent_thread_id === thread.thread_id) {
     queueAgentNote(ctx, {
@@ -2627,7 +2653,7 @@ const deliverAgentMessage = async (
       ...(args.refuseOffline ? { refuseOffline: true as const } : {}),
     })
   ).result;
-  if (args.kind === "message" && fromStarter) ctx.db.run("UPDATE agent_threads SET owes_starter = 1 WHERE thread_id = ?", thread.thread_id);
+  if (args.kind === "message" && fromStarter) noteStarterInput(ctx.db, thread.thread_id, args.commandId, ctx.now);
   return controlled;
 };
 
@@ -6603,6 +6629,7 @@ export const agentThreadsDomain = {
     },
     AGENT_THREADS_SCHEDULED_MIGRATION,
     AGENT_THREADS_OWES_STARTER_MIGRATION,
+    STARTER_DEBT_MIGRATION,
   ],
   calls: {
     "agentThreads.directory": {
@@ -6659,6 +6686,7 @@ export const agentThreadsDomain = {
         cwd: optional(string({ max: 4_096 })),
         execution: optional(executionParser),
         scheduled: optional(literal(true)),
+        starterDebt: optional(literal("owed", "settled")),
       }),
       handler: handoffThread,
     },
@@ -6855,6 +6883,8 @@ export const agentThreadsDomain = {
           to: id(256),
           text: optional(string({ max: AGENT_MESSAGE_MAX_CHARS * 2 })),
           done: optional(boolean()),
+          turnId: optional(id(256)),
+          consumed: optional(array(string({ min: 1, max: 256 }), { max: 200 })),
         })(raw),
       ),
     "agentThreads.taskWakers": async (ctx, raw) =>

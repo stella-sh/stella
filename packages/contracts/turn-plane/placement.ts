@@ -220,6 +220,8 @@ export type DispatchPayload = {
   scheduledAgent?: { description: string; ownPlan?: true; topTier?: true };
   /** The agent's thread is a scheduled run (Stella's cloud keeps that on the thread); only its own dispatches set it. */
   scheduled?: true;
+  /** The agent's thread still owes its starter an answer (Stella's cloud's ordered ledger); only its own dispatches set it. */
+  owesStarter?: true;
 };
 
 export type DispatchSubmitRequest = {

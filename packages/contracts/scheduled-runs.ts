@@ -1,18 +1,28 @@
 /**
- * A scheduled run (one a schedule started, which owes nobody a report unless its starter messages it)
- * keeps that fact wherever it runs: the computer or cloud that holds it tells Stella's cloud when it
- * registers or hands it off, the cloud keeps it on the agent's thread, and every run of that thread it
- * dispatches carries it, so the device or container running it next records it too.
+ * Fields newer clients add to requests Stella's cloud took before them: `scheduled` (a scheduled run keeps that
+ * fact wherever it runs; the cloud keeps it on the agent's thread and every dispatch of it carries it) and
+ * `starterDebt` (what the computer an agent leaves knows it still owes its starter, from its ordered ledger).
  *
- * Requests send `scheduled` only for scheduled runs. A cloud from before the field refuses it ("scheduled
- * is not allowed"), and then the same request goes again without it: the run carries on as before.
+ * A cloud from before a field refuses it ("<field> is not allowed"); the same request then goes again without
+ * that field, so the request does what it did before the field existed.
  */
-export const sendScheduledField = async <A extends { scheduled?: true }, R>(args: A, call: (args: A) => Promise<R>): Promise<R> => {
-  try {
-    return await call(args);
-  } catch (error) {
-    if (args.scheduled !== true || !/\bscheduled is not allowed\b/u.test(error instanceof Error ? error.message : String(error))) throw error;
-    const { scheduled: _scheduled, ...rest } = args;
-    return await call(rest as A);
+const NEWER_FIELDS = ["scheduled", "starterDebt"] as const;
+type NewerFields = { scheduled?: true; starterDebt?: "owed" | "settled" };
+
+export const sendNewerFields = async <A extends NewerFields, R>(args: A, call: (args: A) => Promise<R>): Promise<R> => {
+  let sent: A = args;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await call(sent);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      const refused = NEWER_FIELDS.find((field) => sent[field] !== undefined && new RegExp(`\\b${field} is not allowed\\b`, "u").test(text));
+      if (!refused || attempt >= NEWER_FIELDS.length) throw error;
+      const { [refused]: _refused, ...rest } = sent;
+      sent = rest as A;
+    }
   }
 };
+
+/** @deprecated name kept for callers from before `starterDebt`. */
+export const sendScheduledField = sendNewerFields;

@@ -16,6 +16,8 @@ export type StellaAgentRole = {
   waiting?: { waitingFor: string; afterEntry?: number };
   done?: { text: string; callIds: string[] };
   messaged?: string[];
+  /** The newest entry whose message to the starter was delivered: it answers every starter input before it. */
+  starterAckAt?: number;
   awaitingStarter?: true;
   peers?: string[];
   notes?: StellaPendingNote[];

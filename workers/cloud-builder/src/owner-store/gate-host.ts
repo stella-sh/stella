@@ -133,6 +133,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
             ? { attachments: [...input.attachments] }
             : {}),
           ...(input.scheduled ? { scheduled: true } : {}),
+          ...(input.owesStarter ? { owesStarter: true } : {}),
         },
       },
       expectedGeneration: input.ownerGeneration,

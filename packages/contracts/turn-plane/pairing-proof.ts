@@ -279,6 +279,7 @@ export const DISPATCH_PAYLOAD_WIRE_FIELDS = {
   scheduledAgent: true,
   lineage: true,
   scheduled: true,
+  owesStarter: true,
 } as const satisfies Record<keyof DispatchPayload, boolean>;
 
 const wireLineage = (payload: DispatchPayload) => {
@@ -340,18 +341,32 @@ export const canonicalDispatchPayloadJson = (
       : {}),
     ...(lineage ? { lineage } : {}),
     ...(payload.scheduled === true ? { scheduled: true } : {}),
+    ...(payload.owesStarter === true ? { owesStarter: true } : {}),
   });
 };
 
 /** The canonical bytes the same payload had before the wire carried its lineage or its scheduled flag. */
 export const legacyDispatchPayloadJsons = (payload: DispatchPayload): string[] => {
-  const forms: DispatchPayload[] = [];
-  const { scheduled: _scheduled, ...unscheduled } = payload;
-  if (payload.scheduled === true) forms.push(unscheduled);
-  for (const form of [payload, unscheduled]) {
-    if (!wireLineage(form)) continue;
-    const { lineage: _lineage, ...rest } = form;
-    forms.push(rest);
+  // Every combination of the fields added since (lineage, scheduled, owesStarter) left out.
+  let forms: DispatchPayload[] = [payload];
+  for (const strip of [
+    (form: DispatchPayload): DispatchPayload | undefined => {
+      if (!wireLineage(form)) return undefined;
+      const { lineage: _lineage, ...rest } = form;
+      return rest;
+    },
+    (form: DispatchPayload): DispatchPayload | undefined => {
+      if (form.scheduled !== true) return undefined;
+      const { scheduled: _scheduled, ...rest } = form;
+      return rest;
+    },
+    (form: DispatchPayload): DispatchPayload | undefined => {
+      if (form.owesStarter !== true) return undefined;
+      const { owesStarter: _owesStarter, ...rest } = form;
+      return rest;
+    },
+  ]) {
+    forms = [...forms, ...forms.flatMap((form) => strip(form) ?? [])];
   }
   return [...new Set(forms.map(canonicalDispatchPayloadJson))].filter((json) => json !== canonicalDispatchPayloadJson(payload));
 };

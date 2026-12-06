@@ -2674,8 +2674,13 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       };
     }
     if (existing) {
+      // A replay matches the bytes first stored without the fields added since, and with or without the
+      // starter-debt mark, which follows the thread's ledger and may have changed between the two sends.
+      const marked = request.payload.owesStarter === true ? request.payload : { ...request.payload, owesStarter: true as const };
       const legacy = await Promise.all(
-        legacyDispatchPayloadJsons(request.payload).map(async (json) => fingerprintOf(await sha256Hex(json))),
+        [...new Set([...legacyDispatchPayloadJsons(request.payload), canonicalDispatchPayloadJson(marked), ...legacyDispatchPayloadJsons(marked)])].map(
+          async (json) => fingerprintOf(await sha256Hex(json)),
+        ),
       );
       if (existing.routing_fingerprint !== fingerprint && !legacy.includes(existing.routing_fingerprint)) {
         return fail(

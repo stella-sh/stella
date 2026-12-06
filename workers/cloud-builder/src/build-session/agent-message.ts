@@ -60,6 +60,14 @@ export const serveAgentMessageRequest = async (
       messageId,
       to,
       ...(done ? { done: true } : { text: message }),
+      ...(turn.turnId ? { turnId: turn.turnId } : {}),
+      ...(Array.isArray(body.consumed)
+        ? {
+            consumed: body.consumed
+              .filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256)
+              .slice(-200),
+          }
+        : {}),
     },
     ownerGeneration: turn.ownerGeneration,
   })) as RpcResponse<AgentTaskMessageResult>;
