@@ -46,6 +46,20 @@ pub fn unattended() -> bool {
     a.0.is_empty() && a.1.is_empty()
 }
 
+/// What the engine runs natively for the host that a hibernation would stop (the woken generation starts afresh), or None.
+pub fn engine_holds() -> Option<String> {
+    let holds = [
+        ("microphone", crate::mic::active()),
+        ("audio", crate::audio::active()),
+        ("wake-word", crate::wake::active()),
+        ("capture", crate::capture::active()),
+        ("input-hook", crate::inputhook::active()),
+        ("power-block", crate::sleep_block::active()),
+    ];
+    let on: Vec<&str> = holds.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();
+    (!on.is_empty()).then(|| on.join(","))
+}
+
 /// Whether the host VM is hibernated (disposed, natives' carried handles held, no generation running).
 pub fn dormant() -> bool {
     DORMANT.load(Ordering::Acquire)
@@ -99,7 +113,7 @@ pub fn entry_override() -> Option<String> {
 }
 
 #[cfg(feature = "js-vm")]
-pub use imp::boot;
+pub use imp::{boot, wake};
 
 #[cfg(feature = "js-vm")]
 mod imp {
@@ -320,6 +334,7 @@ mod imp {
                 Ok(Value::Number(if last > 0.0 { (crate::metrics::epoch_ms() - last).max(0.0) } else { 0.0 }))
             })
             .sync("unattended", |_, _| Ok(Value::Bool(super::unattended())))
+            .sync("engineHolds", |_, _| Ok(super::engine_holds().into()))
             .sync("woke", |_, _| Ok(Value::Bool(super::WOKE_FROM_DORMANT.load(Ordering::Acquire))))
             .sync("releaseCustody", |_, _| {
                 let held = stella_native::custody::held();

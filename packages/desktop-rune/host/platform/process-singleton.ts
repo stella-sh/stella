@@ -142,7 +142,6 @@ export class ProcessSingleton {
   get held() { return this.server !== null; }
 
   acquire(argv: string[], cwd: string, data: unknown, lockPid: number): boolean {
-    if (engineWokeFromHibernation() && this.adoptFromHibernation(lockPid)) return true;
     if (engineVmGeneration() > 1 && this.adoptFromDeadGeneration(lockPid)) return true;
     const message = messageFor(argv, cwd, data);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -154,24 +153,11 @@ export class ProcessSingleton {
   }
 
   /** The engine kept this process's single-instance socket listening through a hibernation: serve it again, socket file untouched. */
-  private adoptFromHibernation(lockPid: number): boolean {
-    const lock = parseLock(this.lockPath);
-    const socketTarget = readLink(this.socketPath);
-    if (!lock || lock.hostname !== os.hostname() || lock.pid !== lockPid || !socketTarget) return false;
-    this.lockContent = `${os.hostname()}-${lockPid}`;
-    this.socketDir = path.dirname(socketTarget);
-    this.server = net.createServer((socket) => this.serve(socket));
-    this.server.on("error", (error) => console.error("[app] single-instance socket failed:", error));
-    this.server.listen(socketTarget);
-    this.server.unref();
-    process.once("exit", () => this.release());
-    return true;
-  }
-
   /**
    * The engine booted this host again in place: the claim its dead VM generation recorded in the engine is still this
    * process's, so it keeps the lock (a second launch meanwhile waits on this live pid, never takes over) and listens again
-   * on the exact socket of the private folder it made, after checking every link, the folder and the socket.
+   * on the exact socket of the private folder it made, after checking every link, the folder and the socket. After a
+   * hibernation the engine still holds that socket's listener, and listening on its path takes it back with what queued.
    */
   private adoptFromDeadGeneration(lockPid: number): boolean {
     const claim = readClaim();
@@ -193,7 +179,7 @@ export class ProcessSingleton {
       if (!dir.isDirectory() || (process.getuid && dir.uid !== process.getuid())) throw new Error(`${claim.dir} is not this user's folder`);
       const socket = lstatSync(socketTarget, { throwIfNoEntry: false });
       if (socket && !socket.isSocket()) throw new Error(`${socketTarget} is not a socket`);
-      if (socket) unlinkSync(socketTarget);
+      if (socket && !engineWokeFromHibernation()) unlinkSync(socketTarget);
       this.lockContent = lockContent;
       this.socketDir = claim.dir;
       this.listen(socketTarget);

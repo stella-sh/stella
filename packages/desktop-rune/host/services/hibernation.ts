@@ -14,6 +14,7 @@ type HibernateNatives = {
     woke?(): boolean;
     unattended?(): boolean;
     quietMs?(): number;
+    engineHolds?(): string | null;
     releaseCustody?(): number;
   };
   net: Live;
@@ -72,11 +73,15 @@ const carriedSocketHandles = (carry: Record<string, unknown>): number[] =>
 
 const attempt = (n: HibernateNatives): boolean => {
   const quiet = n.rune.quietMs?.() ?? 0;
-  const why =
-    (quiet < AFTER_MS ? `quiet ${Math.round(quiet / 1000)} s` : null) ??
-    (n.rune.unattended?.() === false ? "window attended" : null) ??
-    nativeBusy(n) ??
-    (hibernateBlockers().join(" ") || null);
+  const checks: Array<() => string | null> = [
+    () => (quiet < AFTER_MS ? `quiet ${Math.round(quiet / 1000)} s` : null),
+    () => (n.rune.unattended?.() === false ? "window attended" : null),
+    () => nativeBusy(n),
+    () => n.rune.engineHolds?.() ?? null,
+    () => hibernateBlockers().join(" ") || null,
+  ];
+  let why: string | null = null;
+  for (const check of checks) if ((why = check())) break;
   if (why) {
     if (why !== lastBlocked && !why.startsWith("quiet")) console.error(`[hibernate] held: ${why}`);
     lastBlocked = why;

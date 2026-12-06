@@ -1,5 +1,14 @@
 use serde_json::Value;
 
+#[cfg(not(target_os = "macos"))]
+pub use imp::active;
+
+/// Whether any player is loaded.
+#[cfg(target_os = "macos")]
+pub fn active() -> bool {
+    false
+}
+
 /// Stops every player a dead host generation started.
 pub fn revoke() {
     #[cfg(not(target_os = "macos"))]
@@ -66,6 +75,10 @@ mod imp {
     }
 
     static PLAYERS: Mutex<Option<HashMap<String, Player>>> = Mutex::new(None);
+
+    pub fn active() -> bool {
+        PLAYERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|p| !p.is_empty())
+    }
     static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
     pub fn revoke() {
