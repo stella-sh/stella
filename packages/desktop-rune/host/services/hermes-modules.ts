@@ -25,6 +25,17 @@ export type HostRequire = ((id: string) => any) & { cache: Record<string, { expo
 
 const g = globalThis as HermesGlobals;
 
+/** Gives every engine worker VM the shims the kernel booted with: the linker plus the shims' module graph, evaluated before the worker's entry. */
+export function installWorkerBoot(): void {
+  const scope = globalThis as { __stellaWorkerBootBuild?: string | null; __stellaNative?: { worker?: { setBoot?(source: string | null): void } } };
+  const build = scope.__stellaWorkerBootBuild;
+  delete scope.__stellaWorkerBootBuild;
+  const setBoot = scope.__stellaNative?.worker?.setBoot;
+  if (!build || !setBoot) return;
+  const linker = readFileSync(path.join(REPO_ROOT, "packages/hermes-host/boot/linker.js"), "utf8");
+  setBoot(`${linker}\n__stellaLinker.bootKernel(${JSON.stringify(build)});\n`);
+}
+
 /** True when this host runs inside the engine's JS VM rather than as a Bun process. */
 export const inEngineVm = (): boolean => typeof g.__stellaLinker?.createLinker === "function" && typeof g.__stellaBuiltins === "object";
 
