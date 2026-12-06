@@ -58,12 +58,20 @@
    *            factoryArgs?: unknown[] (values for the build's `factoryParams`, after the five CommonJS ones) }
    * A module, the helpers, the packages bundle or a chunk without code loads its bytecode by key (the build's `omitCached`).
    */
+  /** A module id as unit code writes it, as the build's graph and packages key it: under the root it is relative, under the root's real node_modules it is `node_modules<sep><rest>`. */
+  function fullId(build, id) {
+    if (!build.root || id[0] === "/" || id[0] === "\\" || /^[A-Za-z]:[\\/]/.test(id)) return id;
+    if (/^node_modules[\\/]/.test(id)) return build.packages + id.slice(13);
+    return build.root + id;
+  }
+
   function createLinker(options) {
     var entries = new Map();
     var helpers = null;
     var deps = null;
     var depValues = new Map();
     var entryFile = null;
+    var roots = { root: "", packages: "" };
     var factoryArgs = options.factoryArgs || [];
 
     function run(factory, module, req, file) {
@@ -95,6 +103,7 @@
       if (raw[1] !== ":") return options.host(raw);
       var tag = raw[0], target = raw.slice(2);
       if (tag === "x") return options.host(target);
+      target = fullId(roots, target);
       if (tag === "d" || tag === "r") return depValue(target, tag);
       var entry = entries.get(target);
       if (!entry) throw new Error("module " + target + " isn't in the " + options.label + " build");
@@ -161,6 +170,7 @@
       /** Takes a build (graph, plus code for the modules not already cached); modules evaluate on first require. */
       load: function (build) {
         entryFile = build.entry;
+        roots = { root: build.root || "", packages: build.packages || "" };
         loadHelpers(build);
         loadDeps(build);
         var code = build.code || {};
@@ -197,7 +207,7 @@
         else if ((raw[0] === "d" || raw[0] === "r") && raw[1] === ":") packages = true;
       });
     }
-    var sub = { entry: bootFile, graph: {}, code: {}, helpers: build.helpers, deps: packages ? build.deps : undefined };
+    var sub = { root: build.root, packages: build.packages, entry: bootFile, graph: {}, code: {}, helpers: build.helpers, deps: packages ? build.deps : undefined };
     Object.keys(keep).forEach(function (file) {
       sub.graph[file] = build.graph[file];
       if (build.code && build.code[file] != null) sub.code[file] = build.code[file];

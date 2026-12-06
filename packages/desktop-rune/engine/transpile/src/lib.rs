@@ -21,7 +21,7 @@ pub use serve::{serve, serve_stdio};
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
-pub const PIPELINE_VERSION: &str = "stella-transpile-8";
+pub const PIPELINE_VERSION: &str = "stella-transpile-9";
 
 /// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
 pub fn embedded_vm(target: &str) -> bool {
@@ -147,6 +147,12 @@ pub struct Timings {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModulesBuild {
+    /// The tree's root in wire-id spelling with a trailing separator. Unit code names modules under it by the rest of
+    /// their id (`\0m:packages/…`), and a reader joins `root + rest` to get the graph or package id.
+    pub root: String,
+    /// The real folder of the root's `node_modules` (a draft's links to the installed tree's), with a trailing separator.
+    /// Unit code names a package file under it `node_modules<sep><rest>`, joined as `packages + rest`.
+    pub packages: String,
     pub entry: String,
     pub graph: BTreeMap<String, ModuleNode>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -266,6 +272,7 @@ struct SyncState {
 }
 
 pub struct Pipeline {
+    roots: Roots,
     config: Option<Config>,
     config_key: u64,
     resolver: Option<Resolver>,
@@ -340,6 +347,7 @@ fn file_of(id: &str) -> &str {
 impl Pipeline {
     pub fn new() -> Self {
         Self {
+            roots: Roots::default(),
             config: None,
             config_key: 0,
             resolver: None,
@@ -366,6 +374,7 @@ impl Pipeline {
             config.mode = Mode::Production;
         }
         config.read_roots = config.read_roots.iter().map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone())).collect();
+        self.roots = Roots::of(&config.root);
         self.resolver = Some(Resolver::new(&config));
         self.config = Some(config);
     }
@@ -613,15 +622,16 @@ impl Pipeline {
             return Err(Restart);
         }
         let deps_hash_ref = &deps_state.hash;
+        let root = &self.roots;
         let to_link: Vec<&String> = stale.iter().chain(full_emit.iter()).collect();
         let linked: Vec<(String, Arc<str>, ModuleNode)> = to_link
             .par_iter()
             .map(|id| {
                 let f = &self.files[*id];
                 let out = f.out.as_ref().unwrap();
-                let code: Arc<str> = with_params(link_app(out, &f.targets), &config.factory_params).into();
+                let code: Arc<str> = with_params(link_app(out, &f.targets, root), &config.factory_params).into();
                 let imports = imports_of(out, &f.targets);
-                let hash = format!("{}{}", hash36(format!("{}\n{}\n{}", code, imports.join("\n"), deps_hash_ref).as_bytes()), suffix);
+                let hash = unit_key(root, id, &code, &imports, deps_hash_ref);
                 ((*id).clone(), code, ModuleNode { hash, imports })
             })
             .collect();
@@ -692,6 +702,8 @@ impl Pipeline {
             }
             sync.token = sync_token.clone();
             ModulesBuild {
+                root: self.roots.root.clone(),
+                packages: self.roots.packages.clone(),
                 entry: entry.clone(),
                 graph,
                 delta: Some(true),
@@ -721,6 +733,8 @@ impl Pipeline {
             }
             self.sync = Some(SyncState { token: sync_token.clone(), graph_id: self.graph_id, deps_hash: deps_state.hash.clone(), hashes });
             ModulesBuild {
+                root: self.roots.root.clone(),
+                packages: self.roots.packages.clone(),
                 entry: entry.clone(),
                 graph,
                 delta: None,
@@ -789,9 +803,9 @@ impl Pipeline {
             return None;
         }
         let out = fresh.out.as_ref()?;
-        let code = with_params(link_app(out, &f.targets), &config.factory_params);
+        let code = with_params(link_app(out, &f.targets, &self.roots), &config.factory_params);
         let imports = imports_of(out, &f.targets);
-        let hash = format!("{}~{}", hash36(format!("{}\n{}\n{}", code, imports.join("\n"), deps.hash).as_bytes()), short(&deps.hash));
+        let hash = unit_key(&self.roots, id, &code, &imports, &deps.hash);
         (hash == key).then_some(code)
     }
 
@@ -1013,16 +1027,14 @@ pub(crate) fn script_module(config: &Config, path: &Path, source: &str, package:
     } else {
         source
     };
-    let path_expr = |p: &Path| vite::app_path_expr(config, p);
-    let url_expr = |p: &Path| vite::app_url_expr(config, p);
+    let app_rel = |p: &Path| vite::app_rel(config, p);
     transform::transform_module(&transform::TransformInput {
         path,
         source,
         package,
         mode: config.mode,
         env_expr: &config.env_expr,
-        app_path_expr: &path_expr,
-        app_url_expr: &url_expr,
+        app_rel: &app_rel,
         target: config.target.as_deref(),
         source_map: config.source_maps && !package,
     })
@@ -1091,13 +1103,67 @@ fn with_params(code: String, params: &[String]) -> String {
     }
 }
 
-fn link_app(out: &ModuleOut, targets: &[Target]) -> String {
+/// The wire-id prefixes unit code writes module ids relative to, each with a trailing separator.
+#[derive(Default)]
+struct Roots {
+    root: String,
+    packages: String,
+}
+
+impl Roots {
+    fn of(root: &Path) -> Self {
+        let real = |p: &Path| {
+            let mut prefix = path_id(&std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()));
+            if !prefix.ends_with(std::path::MAIN_SEPARATOR) {
+                prefix.push(std::path::MAIN_SEPARATOR);
+            }
+            prefix
+        };
+        Self { root: real(root), packages: real(&root.join("node_modules")) }
+    }
+
+    /// A module id as unit code names it: under the packages folder as `node_modules<sep><rest>`, under the root as
+    /// the rest, anywhere else unchanged.
+    fn rel<'a>(&self, id: &'a str) -> std::borrow::Cow<'a, str> {
+        if let Some(rest) = id.strip_prefix(self.packages.as_str()).filter(|r| !r.is_empty()) {
+            return format!("node_modules{}{rest}", std::path::MAIN_SEPARATOR).into();
+        }
+        id.strip_prefix(self.root.as_str()).filter(|r| !r.is_empty()).unwrap_or(id).into()
+    }
+}
+
+fn path_tag(tag: char) -> bool {
+    matches!(tag, 'm' | 'i' | 'd' | 'r')
+}
+
+/// A unit's cache key: the pipeline version, its root-relative path, its code (which names modules relative to the
+/// root), its imports likewise, and the packages it runs against. Nothing in it depends on where the tree is.
+fn unit_key(roots: &Roots, id: &str, code: &str, imports: &[String], deps_hash: &str) -> String {
+    let mut text = format!("{PIPELINE_VERSION}\n{}\n{code}\n", roots.rel(id));
+    for import in imports {
+        let (tag, target) = import.split_at(2);
+        text.push_str(tag);
+        if path_tag(tag.chars().next().unwrap_or(' ')) {
+            text.push_str(&roots.rel(target));
+        } else {
+            text.push_str(target);
+        }
+        text.push('\n');
+    }
+    text.push_str(deps_hash);
+    format!("{}~{}", hash36(text.as_bytes()), short(deps_hash))
+}
+
+fn link_app(out: &ModuleOut, targets: &[Target], roots: &Roots) -> String {
     let ids: Vec<String> = out
         .specs
         .iter()
         .zip(targets)
         .map(|(spec, target)| match tag_of(spec.kind, target) {
-            Some((tag, id)) => serde_json::to_string(&format!("\u{0}{tag}:{id}")).unwrap().replace("\\u0000", "\\x00"),
+            Some((tag, id)) => {
+                let id = if path_tag(tag) { roots.rel(id) } else { id.into() };
+                serde_json::to_string(&format!("\u{0}{tag}:{id}")).unwrap().replace("\\u0000", "\\x00")
+            }
             None => serde_json::to_string(&spec.value).unwrap(),
         })
         .collect();
