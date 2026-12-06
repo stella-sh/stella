@@ -24,6 +24,9 @@ export type ResolveLevel = "none" | "rerere" | "model";
 const LEVELS: ResolveLevel[] = ["none", "rerere", "model"];
 const rank = (level: ResolveLevel | undefined) => LEVELS.indexOf(level ?? "none");
 
+/** Versions from Stella's own release line: the only candidates whose build scripts run before the user applies them. */
+const UPSTREAM_REF_PREFIX = "refs/remotes/stella-upstream/";
+
 export type PrepareJob = {
   head: string;
   tip: string;
@@ -172,7 +175,7 @@ async function prewarmStagedEngine(
 ): Promise<void> {
   const target = enginePrewarmTarget();
   if (!target || parentSignal.aborted) return;
-  if (!ref.startsWith("refs/remotes/stella-upstream/")) return;
+  if (!ref.startsWith(UPSTREAM_REF_PREFIX)) return;
   const launcherRoot = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
   if (!launcherRoot) return;
   const started = Date.now();
@@ -332,7 +335,7 @@ export async function nextVersionBun(
   if (existsSync(bin)) {
     return memberSha256 && (await fileSha256(bin)) === memberSha256 ? bin : skip("the cached bun isn't the pinned build", version);
   }
-  if (!ref?.startsWith("refs/remotes/stella-upstream/")) return skip(ref ? "not an upstream version" : "not fetched while applying", version);
+  if (!ref?.startsWith(UPSTREAM_REF_PREFIX)) return skip(ref ? "not an upstream version" : "not fetched while applying", version);
   if (!asset?.url || !/^[0-9a-f]{64}$/i.test(asset.sha256 ?? "") || !BUN_ORIGINS.some((origin) => asset.url!.startsWith(origin))) {
     return skip(`no trusted bun archive for ${key ?? "this computer"}`, version);
   }
@@ -772,9 +775,11 @@ export class UpdatePreparer {
     ]);
     const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
     const install = cls.hasDeps;
-    const needsHostBuild = cls.mode === "restart" || cls.mode === "host-swap";
+    const runsCandidateBuild = job.ref.startsWith(UPSTREAM_REF_PREFIX);
+    const needsHostBuild = runsCandidateBuild && (cls.mode === "restart" || cls.mode === "host-swap");
     const checked =
-      plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical));
+      runsCandidateBuild &&
+      (plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical)));
     steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
     let gate: GateResult | null = null;
     let bundles = false;
@@ -804,6 +809,9 @@ export class UpdatePreparer {
           gate = await checkMergedUpdate(cwd, to, scratch, this.log, options);
           bundles = gate.ok;
         }
+      } else if (!needsHostBuild) {
+        depsPureJs = true;
+        await staged.cleanup();
       } else {
         depsPureJs = true;
         try {
@@ -830,7 +838,7 @@ export class UpdatePreparer {
         }
       }
     } else {
-      const nextBun = cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
+      const nextBun = needsHostBuild && cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
       const keepBootBundles: KeepBootBundles | undefined = nextBun && !hostRunsInEngine()
         ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
         : undefined;

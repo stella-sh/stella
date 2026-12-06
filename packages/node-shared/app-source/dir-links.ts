@@ -145,22 +145,102 @@ export const removeScratchDir = async (dir: string) => {
   await removeTree(dir);
 };
 
-export const removeWorktree = async (cwd: string, dir: string, options: { keepChanges?: boolean } = {}) => {
-  if (options.keepChanges && fs.existsSync(dir)) {
-    // A linked node_modules shows as untracked (a link isn't the ignored folder).
-    const changes = (await git(dir, ["status", "--porcelain"]))
-      .split("\n")
-      .filter((line) => line.trim() && !/^\?\? (.*\/)?node_modules\/?$/.test(line));
-    if (changes.length > 0) {
-      throw new Error(`${dir} has changes that aren't committed:\n${changes.slice(0, 20).join("\n")}`);
-    }
+const realPath = (dir: string) => {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    return null;
   }
-  await removeModuleLinks(dir);
+};
+
+const samePath = (a: string, b: string) =>
+  process.platform === "win32" || process.platform === "darwin" ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+type RegisteredWorktree = { path: string; branch: string | null; prunable: boolean };
+
+const registeredWorktrees = async (cwd: string): Promise<RegisteredWorktree[]> =>
+  (await git(cwd, ["worktree", "list", "--porcelain"]))
+    .split(/\n\n+/)
+    .map((block) => {
+      const fields = new Map<string, string>();
+      for (const line of block.split("\n")) {
+        const space = line.indexOf(" ");
+        fields.set(space < 0 ? line : line.slice(0, space), space < 0 ? "" : line.slice(space + 1));
+      }
+      return { path: fields.get("worktree") ?? "", branch: fields.get("branch") ?? null, prunable: fields.has("prunable") };
+    })
+    .filter((tree) => tree.path);
+
+export class NotAWorktreeError extends Error {
+  constructor(dir: string, why: string) {
+    super(`${dir} ${why}, so nothing was removed.`);
+    this.name = "NotAWorktreeError";
+  }
+}
+
+/**
+ * The linked worktree of `cwd`'s repository that `dir` names, by canonical path.
+ * Never the primary checkout, never a folder git doesn't list as a worktree of this repository.
+ */
+export const linkedWorktree = async (
+  cwd: string,
+  dir: string,
+  options: { branchPrefix?: string } = {},
+): Promise<RegisteredWorktree> => {
+  if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new NotAWorktreeError(dir, "is a link");
+  const wanted = realPath(dir) ?? path.resolve(dir);
+  const trees = await registeredWorktrees(cwd);
+  const index = trees.findIndex((tree) => samePath(realPath(tree.path) ?? path.resolve(tree.path), wanted));
+  if (index < 0) throw new NotAWorktreeError(dir, "isn't a worktree of the app's repository");
+  if (index === 0) throw new NotAWorktreeError(dir, "is the app's own checkout");
+  const tree = trees[index]!;
+  if (options.branchPrefix && !tree.branch?.startsWith(options.branchPrefix)) {
+    throw new NotAWorktreeError(dir, `isn't on a ${options.branchPrefix.replace(/^refs\/heads\//, "")}* branch`);
+  }
+  return { ...tree, path: realPath(tree.path) ?? tree.path };
+};
+
+const uncommitted = async (dir: string) =>
+  // A linked node_modules shows as untracked (a link isn't the ignored folder).
+  (await git(dir, ["status", "--porcelain"]))
+    .split("\n")
+    .filter((line) => line.trim() && !/^\?\? (.*\/)?node_modules\/?$/.test(line));
+
+const refuseChanges = async (dir: string) => {
+  const changes = await uncommitted(dir);
+  if (changes.length > 0) {
+    throw new Error(`${dir} has changes that aren't committed:\n${changes.slice(0, 20).join("\n")}`);
+  }
+};
+
+/**
+ * Removes a linked worktree of `cwd`'s repository. `keepChanges` leaves it in
+ * place when it has uncommitted or untracked files, and lets git make the final
+ * call on Unix (a refusal is final: nothing is deleted after it).
+ */
+export const removeWorktree = async (
+  cwd: string,
+  dir: string,
+  options: { keepChanges?: boolean; branchPrefix?: string } = {},
+) => {
+  const tree = await linkedWorktree(cwd, dir, options.branchPrefix ? { branchPrefix: options.branchPrefix } : {});
+  if (tree.prunable || !fs.existsSync(tree.path)) {
+    await gitRaw(cwd, ["worktree", "prune"]);
+    return;
+  }
+  if (options.keepChanges) await refuseChanges(tree.path);
+  await removeModuleLinks(tree.path);
   if (process.platform === "win32") {
-    await removeTree(dir);
-  } else {
-    await gitRaw(cwd, ["worktree", "remove", "--force", dir]);
-    await fsp.rm(dir, { recursive: true, force: true });
+    if (options.keepChanges) await refuseChanges(tree.path);
+    await removeTree(tree.path);
+    await gitRaw(cwd, ["worktree", "prune"]);
+    return;
   }
-  await gitRaw(cwd, ["worktree", "prune"]);
+  const removed = await gitRaw(cwd, ["worktree", "remove", ...(options.keepChanges ? [] : ["--force"]), tree.path]);
+  if (removed.code !== 0) {
+    throw new Error(
+      `git didn't remove ${tree.path}: ${removed.stderr.trim() || removed.stdout.trim() || `exit ${removed.code}`}` +
+        " Its package links were taken out; bun packages/desktop/scripts/draft-deps.ts puts them back.",
+    );
+  }
 };

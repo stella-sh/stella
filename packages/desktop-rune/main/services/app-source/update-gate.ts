@@ -5,6 +5,7 @@ import { git, gitRaw, run } from "@stella/node-shared/app-source/git.js";
 import { classifyDepsStatic, inspectStagedPackages, type DepTarget } from "./dep-classify.js";
 import { installs } from "./update-plan.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { manifestEscapes } from "@stella/node-shared/app-source/draft-deps.js";
 
 export type GateResult = { ok: true; bootBundles?: string } | { ok: false; output: string };
 
@@ -389,12 +390,7 @@ export const stageAndClassifyDependencies = async (args: {
   };
   try {
     await writeManifests(cwd, to, scratch, signal);
-    const bun = process.env.STELLA_BUN_PATH?.trim() || "bun";
-    const install = await run(
-      bun,
-      ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary", "--filter", "!./"],
-      { cwd: scratch, timeoutMs: 10 * 60_000, background: background ?? true, signal },
-    );
+    const install = await installPackagesIn(scratch, signal, background ?? true);
     if (install.code !== 0) {
       await cleanup();
       const output = `${install.stdout}\n${install.stderr}`.trim().slice(-OUTPUT_LIMIT);
@@ -516,13 +512,18 @@ const lockedPackages = (text: string) => {
   return found;
 };
 
-const installPackagesIn = (dir: string, signal?: AbortSignal) =>
-  run(process.env.STELLA_BUN_PATH?.trim() || "bun", ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary", "--filter", "!./"], {
+const installPackagesIn = async (dir: string, signal?: AbortSignal, background = true) => {
+  const escapes = manifestEscapes(dir);
+  if (escapes.length > 0) {
+    return { code: 1, stdout: "", stderr: `The change's package manifests name paths outside it or through a link: ${escapes.slice(0, 5).join(", ")}` };
+  }
+  return run(process.env.STELLA_BUN_PATH?.trim() || "bun", ["install", "--frozen-lockfile", "--ignore-scripts", "--no-summary", "--filter", "!./"], {
     cwd: dir,
     timeoutMs: 10 * 60_000,
-    background: true,
+    background,
     signal,
   });
+};
 
 const installManifests = async (cwd: string, to: string, scratch: string, signal?: AbortSignal) => {
   await writeManifests(cwd, to, scratch, signal);

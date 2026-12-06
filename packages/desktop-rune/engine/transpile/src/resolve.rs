@@ -18,6 +18,7 @@ pub struct Resolver {
     ui_src: PathBuf,
     external: Vec<String>,
     host_files: std::collections::BTreeMap<String, String>,
+    read_roots: Vec<PathBuf>,
 }
 
 const NODE_BUILTINS: &[&str] = &[
@@ -52,6 +53,7 @@ impl Resolver {
             ui_src: config.ui_src.clone(),
             external: config.external.clone(),
             host_files: config.host_files.clone(),
+            read_roots: config.read_roots.clone(),
         }
     }
 
@@ -89,6 +91,9 @@ impl Resolver {
                 }
             }
         };
+        if !crate::readable(&self.read_roots, &resolved) {
+            return Err(format!("{}: \"{spec}\" resolves to {}, outside the folders this build may read", importer.display(), resolved.display()));
+        }
         let id = crate::path_id(&resolved);
         let id = match query {
             Some(q) if q != "url" || !is_plain_asset(&resolved) => format!("{id}?{q}"),
