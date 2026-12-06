@@ -1,16 +1,25 @@
 type Hunk = { start: number; end: number; lines: readonly string[]; side: 0 | 1 };
 
-type SplitText = { lines: string[]; eol: string; terminated: boolean };
+type SplitText = { lines: string[]; eol: string; terminated: boolean; empty: boolean };
 
 const MAX_EDITS = 4_000;
 
+/**
+ * Lines keep their terminator, and an unterminated last line gets the file's own line ending so it still
+ * matches the same line elsewhere. Each line is prefixed with the length of its terminator ("1" or "2"), so
+ * when the merged file ends without one, exactly the bytes that line's source ended it with are cut: a last
+ * line "b\r" in an LF file is "b\r" plus a synthetic "\n", never a CRLF line "b".
+ */
 const split = (text: string): SplitText => {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const lines = text.match(/[^\n]*\n|[^\n]+$/gu) ?? [];
+  const raw = text.match(/[^\n]*\n|[^\n]+$/gu) ?? [];
   const terminated = text.length === 0 || text.endsWith("\n");
-  if (!terminated) lines[lines.length - 1] += eol;
-  return { lines, eol, terminated };
+  if (!terminated) raw[raw.length - 1] += eol;
+  const lines = raw.map((line) => (eol === "\r\n" && line.endsWith("\r\n") ? "2" : "1") + line);
+  return { lines, eol, terminated, empty: text.length === 0 };
 };
+
+const textOf = (line: string): string => line.slice(1);
 
 const matchedPairs = (a: Int32Array, b: Int32Array): Array<[number, number]> | null => {
   const n = a.length;
@@ -126,7 +135,7 @@ const append = (out: string[], lines: readonly string[], from = 0, to = lines.le
 
 const counts = (lines: readonly string[]): Map<string, number> => {
   const found = new Map<string, number>();
-  for (const line of lines) if (line.trim()) found.set(line, (found.get(line) ?? 0) + 1);
+  for (const line of lines) if (textOf(line).trim()) found.set(line, (found.get(line) ?? 0) + 1);
   return found;
 };
 
@@ -224,8 +233,12 @@ export const mergeLines = (base: string, first: string, second: string): string 
   for (const [line, count] of counts(out)) {
     if (count > Math.max(leftCounts.get(line) ?? 0, rightCounts.get(line) ?? 0)) return null;
   }
-  const terminated = left.terminated === original.terminated ? right.terminated : left.terminated;
-  const text = out.join("");
-  if (terminated) return text;
-  return text.endsWith("\r\n") ? text.slice(0, -2) : text.replace(/\n$/u, "");
+  // An empty side has no last line, so it says nothing about how the file ends.
+  const leftEnd = left.empty ? original.terminated : left.terminated;
+  const rightEnd = right.empty ? original.terminated : right.terminated;
+  const terminated = leftEnd === original.terminated ? rightEnd : leftEnd;
+  const text = out.map(textOf).join("");
+  const last = out[out.length - 1];
+  if (terminated || last === undefined) return text;
+  return text.slice(0, -Number(last[0]));
 };

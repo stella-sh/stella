@@ -9,7 +9,9 @@ export type MemorySyncAction =
   | { kind: "deleteLocal"; path: string; expectLocal: string }
   | { kind: "record"; path: string; pair: SyncedPair }
   | { kind: "forget"; path: string }
-  | { kind: "conflict"; path: string; localSha: string };
+  | { kind: "conflict"; path: string; localSha: string }
+  /** Not planned here: a journaled cloud write whose outcome can't be known and matters (memory-sync-service). */
+  | { kind: "unresolved"; path: string };
 
 export const planMemorySync = (
   base: SyncBase,

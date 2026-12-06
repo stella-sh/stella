@@ -4,16 +4,23 @@ import path from "node:path";
 
 import { isSyncedMemoryPath } from "@stella/node-shared/memory/memory-client.js";
 import {
+  MEMORY_INTENT_PATTERN,
+  MEMORY_INTENT_SETTLE_MS,
+  memoryIntentMadeAt,
+  memoryIntentPath,
+  restoreHeldMemoryFile,
+  settleMemoryIntents,
+  writeMemoryFileCas,
+  type MemoryIntent,
+  type MemoryIntentKind,
+} from "@stella/node-shared/memory/memory-file-cas.js";
+import {
   MEMORIES_DIR,
   PERSONALITY_FILE,
 } from "@stella/node-shared/memory/memory-layout.js";
 
 const MAX_WALK_ENTRIES = 5_000;
 const ROOT_MARKER = ".stella-sync-root";
-const INTENT_TAG = "stella-sync";
-const NO_SHA = "0".repeat(32);
-type IntentKind = "staged" | "hold" | "deleting";
-const INTENT_PATTERN = /^\.(.+)\.stella-sync\.([0-9a-f]{32})\.[0-9a-f-]{36}\.(staged|hold|deleting)$/u;
 
 export type MemoriesRoot = { dev: string; ino: string; generation: string | null };
 
@@ -249,114 +256,32 @@ export class LocalMemoryFiles {
     return bytes === null ? null : sha256Hex(bytes);
   }
 
-  private intent(relative: string, expectSha: string | null, kind: IntentKind): string {
-    const file = this.absolute(relative);
-    return path.join(
-      path.dirname(file),
-      `.${path.basename(file)}.${INTENT_TAG}.${(expectSha ?? NO_SHA).slice(0, 32)}.${randomUUID()}.${kind}`,
-    );
+  private intent(relative: string, expectSha: string | null, kind: MemoryIntentKind): string {
+    return memoryIntentPath(this.absolute(relative), expectSha, kind);
+  }
+
+  private keep(relative: string): (bytes: Uint8Array) => Promise<void> {
+    return async (bytes) => await this.preserve(relative, bytes);
   }
 
   private async restore(relative: string, held: string, bytes: Uint8Array): Promise<boolean> {
-    try {
-      await fs.link(held, this.absolute(relative));
-    } catch (error) {
-      if (errorCode(error) !== "EEXIST") throw error;
-      await this.preserve(relative, bytes);
-      await fs.rm(held, { force: true });
-      return true;
-    }
-    await fs.rm(held, { force: true });
-    return false;
-  }
-
-  private async retire(relative: string, held: string, expectSha: string): Promise<boolean> {
-    const bytes = new Uint8Array(await fs.readFile(held));
-    const displaced = sha256Hex(bytes) !== expectSha;
-    if (displaced) await this.preserve(relative, bytes);
-    await fs.rm(held, { force: true });
-    return displaced;
+    return await restoreHeldMemoryFile(this.absolute(relative), held, bytes, this.keep(relative));
   }
 
   /**
-   * Replaces `relative` with `bytes` only while it still holds `expectSha` (null: only while absent).
-   *
-   * The live file is first moved aside and the new bytes then linked in, which never replaces a name:
-   * a writer that saves the same file meanwhile (an atomic rename onto the path) keeps its file, and the
-   * write reports "moved" so the next pass reconciles both. Overwriting the path instead would let a
-   * concurrent save vanish with no conflict copy.
+   * Replaces `relative` with `bytes` only while it still holds `expectSha` (null: only while absent), through the
+   * memory CAS every memory writer shares (see memory-file-cas.ts): the live file is moved aside and the new
+   * bytes linked in, which never replaces a name, so a concurrent writer's file is never overwritten unseen.
    */
   async write(
     relative: string,
     bytes: Uint8Array,
     expectSha: string | null,
   ): Promise<LocalMutation> {
-    if ((await this.currentSha(relative)) !== expectSha) {
-      return { status: "moved" };
-    }
-    const file = this.absolute(relative);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const mode =
-      expectSha === null
-        ? 0o644
-        : ((await fs.stat(file).catch(() => null))?.mode ?? 0o644) & 0o777;
-    const staged = this.intent(relative, expectSha, "staged");
     try {
-      const handle = await fs.open(staged, "wx", mode);
-      try {
-        await handle.writeFile(bytes);
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      if (expectSha === null) {
-        try {
-          await fs.link(staged, file);
-        } catch (error) {
-          if (errorCode(error) === "EEXIST") return { status: "moved" };
-          throw error;
-        }
-        this.hashes.delete(relative);
-        return { status: "done" };
-      }
-      const held = this.intent(relative, expectSha, "hold");
-      try {
-        await fs.rename(file, held);
-      } catch (error) {
-        if (errorCode(error) === "ENOENT") return { status: "moved" };
-        throw error;
-      }
-      this.hashes.delete(relative);
-      let original: Uint8Array;
-      try {
-        original = new Uint8Array(await fs.readFile(held));
-      } catch (error) {
-        await fs.link(held, file).then(
-          () => fs.rm(held, { force: true }),
-          () => undefined,
-        );
-        throw error;
-      }
-      if (sha256Hex(original) !== expectSha) {
-        return (await this.restore(relative, held, original))
-          ? { status: "displaced" }
-          : { status: "moved" };
-      }
-      try {
-        await fs.link(staged, file);
-      } catch (error) {
-        if (errorCode(error) === "EEXIST") {
-          await this.retire(relative, held, expectSha);
-          return { status: "moved" };
-        }
-        await this.restore(relative, held, original);
-        throw error;
-      }
-      return (await this.retire(relative, held, expectSha))
-        ? { status: "displaced" }
-        : { status: "done" };
+      return await writeMemoryFileCas(this.absolute(relative), bytes, expectSha, this.keep(relative));
     } finally {
-      await fs.rm(staged, { force: true }).catch(() => undefined);
+      this.hashes.delete(relative);
     }
   }
 
@@ -386,15 +311,14 @@ export class LocalMemoryFiles {
       await fs.rm(held, { force: true });
       return { status: "done" };
     }
-    return (await this.restore(relative, held, original))
-      ? { status: "displaced" }
-      : { status: "moved" };
+    await this.restore(relative, held, original);
+    return { status: "moved" };
   }
 
   private async intents(): Promise<
-    Array<{ intent: string; relative: string; expected: string; kind: IntentKind }>
+    Array<{ intent: string; relative: string; expected: string; id: string; kind: MemoryIntentKind }>
   > {
-    const found: Array<{ intent: string; relative: string; expected: string; kind: IntentKind }> = [];
+    const found: Array<{ intent: string; relative: string; expected: string; id: string; kind: MemoryIntentKind }> = [];
     let visited = 0;
     const visit = async (relativeDir: string | null, recurse: boolean): Promise<void> => {
       const directory = relativeDir === null ? this.stellaDataDir : this.absolute(relativeDir);
@@ -412,12 +336,12 @@ export class LocalMemoryFiles {
           await visit(`${relativeDir}/${entry.name}`, true);
           continue;
         }
-        const match = INTENT_PATTERN.exec(entry.name);
+        const match = MEMORY_INTENT_PATTERN.exec(entry.name);
         if (!match || !entry.isFile()) continue;
-        const [, base, expected, kind] = match as unknown as [string, string, string, IntentKind];
+        const [, base, expected, id, kind] = match as unknown as [string, string, string, string, MemoryIntentKind];
         const relative = relativeDir === null ? base : `${relativeDir}/${base}`;
         if (!isSyncedMemoryPath(relative)) continue;
-        found.push({ intent: path.join(directory, entry.name), relative, expected, kind });
+        found.push({ intent: path.join(directory, entry.name), relative, expected, id, kind });
       }
     };
     await visit(null, false);
@@ -425,34 +349,28 @@ export class LocalMemoryFiles {
     return found;
   }
 
-  async recover(): Promise<number> {
-    let recovered = 0;
-    for (const { intent, relative, expected, kind } of await this.intents()) {
-      if (kind === "staged") {
-        await fs.rm(intent, { force: true });
-        recovered += 1;
+  /**
+   * Settles intents a stopped writer (this app or the runtime's memory tool) left behind; see memory-file-cas.ts.
+   * Files with a younger intent may be mid-write in another process: they come back as `busy`, to be left alone.
+   */
+  async recover(now = Date.now()): Promise<{ recovered: number; busy: Set<string> }> {
+    const busy = new Set<string>();
+    const byFile = new Map<string, MemoryIntent[]>();
+    for (const { relative, ...intent } of await this.intents()) {
+      const madeAt = memoryIntentMadeAt(intent.id);
+      if (madeAt !== null && now - madeAt < MEMORY_INTENT_SETTLE_MS) {
+        busy.add(relative);
         continue;
       }
-      let bytes: Uint8Array;
-      try {
-        bytes = new Uint8Array(await fs.readFile(intent));
-      } catch {
-        continue;
-      }
-      const asExpected = sha256Hex(bytes).startsWith(expected);
-      const live = (await this.read(relative)) !== null;
-      if (asExpected && (kind === "deleting" || live)) {
-        await fs.rm(intent, { force: true });
-      } else if (live) {
-        await this.preserve(relative, bytes);
-        await fs.rm(intent, { force: true });
-      } else {
-        await this.restore(relative, intent, bytes);
-      }
-      this.hashes.delete(relative);
-      recovered += 1;
+      byFile.set(relative, [...(byFile.get(relative) ?? []), intent]);
     }
-    return recovered;
+    let recovered = 0;
+    for (const [relative, intents] of byFile) {
+      if (busy.has(relative)) continue;
+      recovered += await settleMemoryIntents(this.absolute(relative), intents, this.keep(relative));
+      this.hashes.delete(relative);
+    }
+    return { recovered, busy };
   }
 
   async erase(): Promise<number> {
