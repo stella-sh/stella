@@ -63,7 +63,7 @@ import {
   assistantScrollFollowKey,
   type AgentResponseTarget,
 } from "@/features/chat/streaming/streaming-types";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 const sendFailureOf = (payload: unknown): string | undefined => {
   const value =

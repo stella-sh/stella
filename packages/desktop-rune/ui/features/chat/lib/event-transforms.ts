@@ -688,4 +688,4 @@ export function updateSeenRunningTaskIds(
   return changed ? next : seen
 }
 
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";

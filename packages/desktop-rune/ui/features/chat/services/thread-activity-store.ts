@@ -5,7 +5,7 @@ import {
   piChatAgents,
   piChatAvailable,
 } from "@/features/chat/pi/pi-chat-store";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 const EMPTY_RECORDS: ThreadActivityRecord[] = [];
 

@@ -15,7 +15,7 @@ import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conve
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { cloudConversationBelongsToOwnerSubject } from "./cloud-conversation-selection";
 import type { CloudAgentThread } from "./cloud-api";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export const cloudPlacementLabel = (placement: string): string =>
   placement === "computer" ? "Computer" : "Cloud";
