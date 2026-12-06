@@ -92,6 +92,7 @@ const INERT_TIMER = (() => {
   return handle;
 })();
 const GENERATION_FRAME = /\?swap=(\d+)/;
+const STACK_FRAME = /^\s+at |@/;
 const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
 const fileLines = new Map<string, (line: number) => number | undefined>();
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
@@ -133,10 +134,12 @@ function callerGeneration(fn: Function): Generation | null {
   }
   const stack = holder.stack ?? "";
   holder.stack = undefined;
-  let start = stack.indexOf("\n");
-  while (start >= 0) {
-    const end = stack.indexOf("\n", start + 1);
-    const line = stack.slice(start + 1, end < 0 ? undefined : end);
+  // V8 and Hermes put an "Error" line before the frames; JavaScriptCore's captureStackTrace starts at the first frame (fn@url:line:col).
+  const firstEnd = stack.indexOf("\n");
+  let at = STACK_FRAME.test(firstEnd < 0 ? stack : stack.slice(0, firstEnd)) ? 0 : firstEnd < 0 ? stack.length : firstEnd + 1;
+  while (at < stack.length) {
+    const end = stack.indexOf("\n", at);
+    const line = stack.slice(at, end < 0 ? undefined : end);
     const owner = GENERATION_FRAME.exec(line);
     if (owner) return lookupGeneration(Number(owner[1]));
     const inFile = fileLines.size > 0 ? FILE_FRAME.exec(line) : null;
@@ -145,7 +148,7 @@ function callerGeneration(fn: Function): Generation | null {
       return id === undefined ? null : lookupGeneration(id);
     }
     if (!isTransparentFrame(line)) return null;
-    start = end;
+    at = end < 0 ? stack.length : end + 1;
   }
   return null;
 }
