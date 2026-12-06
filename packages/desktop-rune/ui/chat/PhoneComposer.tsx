@@ -30,7 +30,7 @@ import { ComposerContextRow } from "./ComposerContextRow";
 import { ComposerLeadRow } from "./ComposerLeadRow";
 import type { AssistantReplyPeekProps } from "./AssistantReplyPeek";
 import { ComposerAddMenu } from "./ComposerAddMenu";
-import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea, PHONE_HIT_PAD } from "./ComposerPrimitives";
+import { ComposerMicButton, ComposerRealtimeVoiceButton, ComposerSubmitButton, ComposerTextarea, PHONE_BUTTON, PHONE_HIT_PAD } from "./ComposerPrimitives";
 import { ScreenshotPreviewOverlay, useScreenshotPreview } from "./ScreenshotPreview";
 import { BrowserAttachmentTray } from "./BrowserAttachmentTray";
 import { panelSurface } from "./surfaces";
@@ -49,7 +49,7 @@ const MemoComposerSubmitButton = memo(ComposerSubmitButton);
 
 const COMPOSER_MAX_W = 800;
 const MIN_COMPOSER_SHELL_HEIGHT = 46;
-const PHONE_PILL_H = 56;
+const PHONE_PILL_H = 62;
 /** A press that only keeps the tap from reaching the chat under the composer. */
 const NO_PRESS = () => {};
 /** How far the phone's composer text follows a larger system text size. */
@@ -58,8 +58,17 @@ const EXPANDED_RADIUS = 20;
 /** The shell resizes on the timeline's growth spring, so the chat above glides in lockstep with it. */
 const SHELL_SPRING = CHAT_GLIDE;
 const LINE = fontSize.md * 1.5;
-/** packages/mobile's composer TextInput: Manrope 16, -0.2 tracking, a 22 pt line in the pill and 24 once expanded. */
-const PHONE_TEXT = { size: 16, tracking: -0.2, pillLine: 22, expandedLine: 24 } as const;
+/**
+ * The phone's composer text: Manrope at the chat's 17 pt (chat-text.ts PHONE_TEXT, weight 400 as there), -0.2
+ * tracking, on Manrope's own line height ((ascender 2132 + descender 600) / 2000 em = 23.22 pt at 17).
+ * The field is a native text view, which lays its lines out at the font's own line (its text set
+ * from Rune, a dictation's transcript among it, drops the fixed line height) while Rune's stand-in
+ * for it (drawn while something covers the field, the viewer among them) keeps the line it is
+ * given: any other line height drew the two copies a little apart, line by line, at each hand-off.
+ */
+const PHONE_FONT_SIZE = 17;
+const PHONE_LINE = Math.round(((PHONE_FONT_SIZE * (2132 + 600)) / 2000) * 1000) / 1000;
+const PHONE_TEXT = { size: PHONE_FONT_SIZE, tracking: -0.2, pillLine: PHONE_LINE, expandedLine: PHONE_LINE } as const;
 const PHONE_PILL_TEXT = { size: PHONE_TEXT.size, lineHeight: PHONE_TEXT.pillLine, tracking: PHONE_TEXT.tracking } as const;
 const DESKTOP_PILL_TEXT = { size: fontSize.md, lineHeight: LINE, tracking: APP_TRACKING } as const;
 const PHONE_EXPANDED_TEXT = { size: PHONE_TEXT.size, lineHeight: PHONE_TEXT.expandedLine, tracking: PHONE_TEXT.tracking } as const;
@@ -252,8 +261,18 @@ const WRAP_AHEAD = "MM";
 /** The expanded field's text inset (`px`) and the room above and below its lines (`pt`, `pb`). */
 const FIELD_PAD_X = 16;
 const FIELD_PAD_TOP = 10;
+/** The phone's expanded field opens a little more room above its first line. */
+const PHONE_FIELD_PAD_TOP = 12;
 const FIELD_PAD_BOTTOM = 2;
 const FIELD_MIN_H = 36;
+/**
+ * While dictating on the phone the field shares its row with the + (PhoneAddMenu, the dictation bar's
+ * control size), which sits right above the bar's ×: the field is a 54 pt row, its text inset
+ * from the + as from the shell's edge.
+ */
+const DICTATION_FIELD = { padTop: 16, padBottom: 14, padX: 12, rowPl: 12 } as const;
+/** Lifts the + so it centres on a one-line field and stays by the last line of a longer one. */
+const dictationAddLift = (line: number) => Math.max(0, (DICTATION_FIELD.padTop + line + DICTATION_FIELD.padBottom - PHONE_BUTTON) / 2);
 /** The expanded field's text: the desktop's 14/1.5, or the phone's 16/24. */
 const expandedText = () => (onPhone() ? PHONE_EXPANDED_TEXT : DESKTOP_PILL_TEXT);
 
@@ -297,11 +316,11 @@ function analyzeExpandedLines(
  * opens that line while the word is still being typed: the composer's top glides up with the
  * text, and the wrap lands in a line that is already there, with nothing moving.
  */
-function useWrapReserve(message: string, expanded: boolean) {
+function useWrapReserve(message: string, expanded: boolean, padX: number) {
   const [fieldW, setFieldW] = useState(0);
   const [measuredLines, setMeasuredLines] = useState(1);
   const active = expanded && message.length > 0;
-  const textW = fieldW - FIELD_PAD_X * 2;
+  const textW = fieldW - padX * 2;
   const text = expandedText();
   const maxTextSize = onPhone() ? text.size * PHONE_TEXT_SCALE : text.size;
   const maxLines = Math.floor((INPUT_MAX_H - FIELD_PAD_TOP - FIELD_PAD_BOTTOM) / text.lineHeight);
@@ -453,7 +472,10 @@ function ComposerImpl({
   // dictation, it is the empty pill from the press on, whatever the transcript's length: the text
   // goes straight to the sent bubble and never opens the composer.
   const isExpanded = sentFromDictation ? modelPinned : pill.expanded || dictationBelow || transcribingShown || modelPinned;
-  const wrap = useWrapReserve(message, isExpanded);
+  // The phone keeps its + while dictating: beside the field, over the dictation bar.
+  const dictationField = onPhone() && isExpanded && dictationBelow;
+  const fieldPadX = isExpanded ? (dictationField ? DICTATION_FIELD.padX : FIELD_PAD_X) : PILL_INPUT_PAD_X;
+  const wrap = useWrapReserve(message, isExpanded, fieldPadX);
 
   const focusedRequest = useRef(0);
   useEffect(() => {
@@ -584,7 +606,10 @@ function ComposerImpl({
     [column.pb],
   );
   const field = (
-    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} onSize={onFieldSize}>
+    // `clip`: Rune's stand-in for the native text (drawn while something covers the field, as the
+    // viewer does) lays out every line of the draft; clipped here it stays inside the field's box,
+    // as the native view's text does, and never draws over the dictation bar or the toolbar.
+    <box key="field" grow={1} minW={0} w={isExpanded ? "full" : undefined} selfAlign={isExpanded ? "stretch" : "center"} clip={0} onSize={onFieldSize}>
       {pill.measure}
       {wrap.measure}
       {inputHidden ? null : (
@@ -596,9 +621,9 @@ function ComposerImpl({
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}
           minH={isExpanded ? FIELD_MIN_H : sidebar ? 26 : 28}
           minLines={isExpanded ? wrap.minLines : undefined}
-          pt={isExpanded ? FIELD_PAD_TOP : sidebar ? 2 : phone ? 3 : 3.5}
-          pb={isExpanded ? FIELD_PAD_BOTTOM : sidebar ? 2 : phone ? 3 : 3.5}
-          px={isExpanded ? FIELD_PAD_X : PILL_INPUT_PAD_X}
+          pt={isExpanded ? (dictationField ? DICTATION_FIELD.padTop : phone ? PHONE_FIELD_PAD_TOP : FIELD_PAD_TOP) : sidebar ? 2 : phone ? 3 : 3.5}
+          pb={isExpanded ? (dictationField ? DICTATION_FIELD.padBottom : FIELD_PAD_BOTTOM) : sidebar ? 2 : phone ? 3 : 3.5}
+          px={fieldPadX}
           maxH={INPUT_MAX_H}
           marks={mentionMarks}
           pasteAsEvent={PASTE_AS_ATTACHMENT}
@@ -684,24 +709,34 @@ function ComposerImpl({
             carries each from where it was drawn on the shell's spring, so it never jumps a frame
             ahead of the glass or fades out under a shell that has already changed. */}
         <col w="full" gap={isExpanded ? 8 : 0} role="form" label="chat-composer">
-          <row
-            w="full"
-            align="center"
-            gap={8}
-            minH={isExpanded ? undefined : pillH - 2}
-            py={isExpanded ? 0 : phone ? 11 : insetGlassAdd ? 5 : 6}
-            pl={isExpanded ? 0 : insetGlassAdd ? 5 : sidebar ? 6 : 8}
-            pr={isExpanded ? 0 : sidebar ? 6 : 8}
-          >
-            {isExpanded ? hiddenFileInput : (
-              <box key="add" matched={`${inputId}-add`} matchedInPlace motion={SHELL_SPRING}>
+          {/* While dictating, the + sits over the field row's left edge rather than in it: Rune's
+              paint reuse leaves the groups in the row that holds an unfocused native field
+              without a drawn rect, so a + inside that row is drawn but never takes a tap. */}
+          <box key="field-row" w="full">
+            <row
+              w="full"
+              align="center"
+              gap={dictationField ? 0 : 8}
+              minH={isExpanded ? undefined : pillH - 2}
+              py={isExpanded ? 0 : phone ? 11 : insetGlassAdd ? 5 : 6}
+              pl={dictationField ? DICTATION_FIELD.rowPl + PHONE_BUTTON : isExpanded ? 0 : insetGlassAdd ? 5 : sidebar ? 6 : 8}
+              pr={isExpanded ? 0 : sidebar ? 6 : 8}
+            >
+              {isExpanded ? (dictationField ? null : hiddenFileInput) : (
+                <box key="add" matched={`${inputId}-add`} matchedInPlace motion={SHELL_SPRING}>
+                  {addMenu}
+                </box>
+              )}
+              {field}
+              {isExpanded ? null : hiddenFileInput}
+              {isExpanded ? null : rightControls}
+            </row>
+            {dictationField ? (
+              <box key="add-dictation" absolute={{ left: DICTATION_FIELD.rowPl, bottom: dictationAddLift(PHONE_LINE) }}>
                 {addMenu}
               </box>
-            )}
-            {field}
-            {isExpanded ? null : hiddenFileInput}
-            {isExpanded ? null : rightControls}
-          </row>
+            ) : null}
+          </box>
           {/* packages/mobile's dictation takes the toolbar's place: no plus, its own controls in one row. */}
           {/* `enter="none"`: this row mounts as the composer expands, and Rune's default fade-in
               would carry the matched + and send buttons in it from nothing. */}
