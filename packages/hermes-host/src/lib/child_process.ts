@@ -8,6 +8,7 @@ const routes = sinkRouter();
 let sinkSet = false;
 type Opts = { cwd?: string | URL; env?: Record<string, string | undefined>; stdio?: string | Array<string | number | null | undefined>; detached?: boolean; windowsHide?: boolean; shell?: boolean | string; input?: string | Uint8Array; encoding?: string; timeout?: number; maxBuffer?: number; killSignal?: string; windowsVerbatimArguments?: boolean; argv0?: string; signal?: AbortSignal };
 
+const workerEnv = (): Record<string, string | undefined> | undefined => (N.worker.isWorker && N.worker.env ? (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env : undefined);
 const envList = (env?: Record<string, string | undefined>) => (env ? Object.entries(env).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`) : undefined);
 const slot = (s: string | number | null | undefined, fallback: StdioSpec): StdioSpec => (s === null || s === undefined ? fallback : s === "overlapped" ? "pipe" : (s as StdioSpec));
 function stdioOf(stdio: Opts["stdio"]): { slots: [StdioSpec, StdioSpec, StdioSpec]; ipc: boolean } {
@@ -24,7 +25,7 @@ function command(file: string, args: string[], o: Opts): { file: string; args: s
 function nativeOptions(file: string, args: string[], o: Opts): SpawnOptions {
   const c = command(file, args, o);
   const { slots, ipc } = stdioOf(o.stdio);
-  return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? o.cwd.pathname : o.cwd), env: envList(o.env), stdio: slots, ipc, detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: o.windowsVerbatimArguments, argv0: o.argv0 };
+  return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? o.cwd.pathname : o.cwd), env: envList(o.env ?? workerEnv()), stdio: slots, ipc, detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: o.windowsVerbatimArguments, argv0: o.argv0 };
 }
 
 export class ChildProcess extends EventEmitter {
