@@ -210,7 +210,8 @@ export type PiChatRequest =
   | { op: "sendFailed"; conversationId: string; requestId: string; message: string }
   | { op: "sendMoved"; conversationId: string; requestId: string; userMessageId: string }
   | { op: "journaled"; conversationId: string; requestId: string }
-  | { op: "sendStatus"; conversationId: string; requestId: string; dispatchId?: string }
+  | { op: "sendStatus"; conversationId: string; requestId: string; dispatchId?: string; wake?: boolean }
+  | { op: "sendFence"; conversationId: string; requestId: string; dispatchId?: string }
   | { op: "files"; conversationId: string }
   | { op: "journal"; conversationId: string }
   | { op: "safeguard"; conversationId: string; action: SafeguardAction }
@@ -241,10 +242,13 @@ export type PiJournalRequest =
       timezone?: string;
     };
 
+export const PI_CHAT_UNCONFIRMED_SEND = "Stella couldn't confirm this message was delivered.";
+
 export type PiChatSendStatus =
   | { status: "pending" | "journaled" }
   | { status: "unknown"; settled?: boolean }
-  | { status: "unplaced"; message: string };
+  | { status: "unplaced"; message: string }
+  | { status: "gone" };
 
 export type PiChatWelcomeResult = { seeded: boolean };
 

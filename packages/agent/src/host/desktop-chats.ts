@@ -64,6 +64,7 @@ import {
   type PiChatRequest,
   type PiChatSendStatus,
   type PiChatWatchResult,
+  PI_CHAT_UNCONFIRMED_SEND,
   type PiEntry,
   type PiPartMarks,
   type PiUserMessage,
@@ -3210,7 +3211,11 @@ export function desktopChats(options: DesktopChatsOptions) {
     }, context);
   };
 
+  const chatGone = async (conversationId: string): Promise<boolean> =>
+    !chats.has(conversationId) && !(await stat(path.join(directory, fileName(conversationId))).catch(() => undefined));
+
   const sendStatus = async (conversationId: string, requestId: string): Promise<PiChatSendStatus> => {
+    if (await chatGone(conversationId)) return { status: "gone" };
     const chat = await open(conversationId);
     const settled = await caughtUp(chat);
     if (await transcriptHasPrompt(chat, requestId)) return { status: "journaled" };
@@ -3219,6 +3224,15 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (record.status === "queued") return { status: "pending" };
     if (withdrawnInput(record)) return { status: "unplaced", message: unplacedMessage(record) };
     return { status: "journaled" };
+  };
+
+  // A send no one can account for is shut out here before it can be sent again: once this record stands, the original
+  // can't be admitted under its id, and the window may offer it under a new one.
+  const sendFence = async (conversationId: string, requestId: string): Promise<PiChatSendStatus> => {
+    const known = await sendStatus(conversationId, requestId);
+    if (known.status !== "unknown" || known.settled !== true) return known;
+    await recordNotTaken(conversationId, requestId, PI_CHAT_UNCONFIRMED_SEND);
+    return await sendStatus(conversationId, requestId);
   };
 
   // This computer no longer runs the chat: a send it still holds can't be answered here, and the computer that runs it
@@ -4441,6 +4455,8 @@ export function desktopChats(options: DesktopChatsOptions) {
         }
         case "sendStatus":
           return await sendStatus(request.conversationId, request.requestId);
+        case "sendFence":
+          return await sendFence(request.conversationId, request.requestId);
         case "sendFailed":
           await recordNotTaken(request.conversationId, request.requestId, request.message).catch((error: unknown) =>
             options.report(error),
