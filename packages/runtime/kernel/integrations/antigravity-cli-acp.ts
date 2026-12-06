@@ -93,14 +93,32 @@ const isAgyTurnFailure = (error: unknown): error is Error & { code: string } => 
 const isAntigravityTurnRetryable = (error: unknown): error is Error & { code: string } =>
   isAgyTurnFailure(error) && !isAntigravityUsageLimit(error) && !isAntigravityAuthRequired(error) && !AGY_LASTING_FAILURE.test(error.message);
 // Failures that another try won't fix: the account, its plan or the request itself.
-const AGY_LASTING_FAILURE = /credits balance|PERMISSION_DENIED|Verify your account|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
+// agy's ACP failure line carries only Google's sentence, without the status, e.g. "This service has been disabled in this
+// account for violation of Terms of Service. Please submit an appeal …".
+const AGY_LASTING_FAILURE =
+  /credits balance|PERMISSION_DENIED|Verify your account|disabled in this account|violation of Terms of Service|submit an appeal|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
 const AGY_NETWORK_FAILURE = /network issue|network error|connection|unreachable|DNS/iu;
 const AGY_RETRY_PROMPT =
   "[Stella: your last response attempt was dropped on Google's side before it finished. Carry on from where you were with the last message, without redoing finished steps.]";
-const agyFailureForPeople = (detail: string) =>
-  AGY_NETWORK_FAILURE.test(detail)
-    ? "Gemini couldn't reach Google's servers. Check the connection, then send your message again."
-    : "Gemini stopped before finishing because of a problem on Google's side. Send your message again to pick up where it left off.";
+// Google's own words out of agy's failure line. Over ACP it is the reason itself ("This service has been disabled in
+// this account for violation of Terms of Service. Please submit an appeal to continue using this product.\n\nSubmit
+// Appeal: https://antigravity.google.com/appeal"); other agy surfaces wrap it in the executor chain ("agent executor
+// error: generating and executing: transport error (PermissionDenied, HTTP 403): <reason>: PERMISSION_DENIED (code 403):
+// <reason>").
+const googleReason = (detail: string) => {
+  const reason = (detail.split(/HTTP \d{3}\):\s*/u).pop() ?? detail)
+    .replace(/:\s*[A-Z_]+ \(code \d+\)[\s\S]*$/u, "")
+    .replace(/^(?:(?:agent executor error|generating and executing|transport error)[^:]*:\s*)+/iu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return /[.!?]$|https?:\/\/\S+$/u.test(reason) ? reason : `${reason}.`;
+};
+const agyFailureForPeople = (detail: string) => {
+  if (AGY_NETWORK_FAILURE.test(detail)) return "Gemini couldn't reach Google's servers. Check the connection, then send your message again.";
+  // The account, its plan or the request: sending it again gets the same answer, so say what Google said.
+  if (AGY_LASTING_FAILURE.test(detail)) return `Google refused this Gemini request for the signed-in account: ${googleReason(detail)}`;
+  return "Gemini stopped before finishing because of a problem on Google's side. Send your message again to pick up where it left off.";
+};
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
   "This computer isn't signed in to Gemini. Sign in with Google in Settings › AI plans.";
 
