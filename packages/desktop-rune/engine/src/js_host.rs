@@ -26,6 +26,7 @@ static FENCED_WAKE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(Non
 /// From a wake until the fresh generation said it is ready.
 static BOOTING: AtomicBool = AtomicBool::new(false);
 /// The signal-watch stamp when the host last hibernated: a quit sink newer than this belongs to a woken generation.
+#[cfg(feature = "js-vm")]
 static SIGNALS_AT_HIBERNATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HIBERNATED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
@@ -61,6 +62,7 @@ pub fn quit_must_wait() -> bool {
 }
 
 /// A quit sink for `name` registered by a generation that booted after the last hibernation.
+#[cfg(feature = "js-vm")]
 pub fn quit_sink_current(name: &str) -> bool {
     stella_native::core::signal_sink_stamp(name).is_some_and(|s| s > SIGNALS_AT_HIBERNATE.load(Ordering::Acquire))
 }
