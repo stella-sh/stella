@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
+import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths";
 import path from "node:path";
 import { app } from "../platform/app";
 import { installFdSockets } from "../platform/fd-socket";
-import { refreshDisplays } from "../platform/screen";
+import { displaysSeeded, refreshDisplays } from "../platform/screen";
 import { attachEngine, engine } from "../platform/engine";
 import { nativeTheme } from "../platform/native";
 import { applyUiEnv } from "./ui-env";
@@ -11,7 +13,29 @@ import { bootMark } from "./boot-trace";
 import { resetBootstrapReady, waitMainEntryReady } from "./main-context";
 import { currentHostScope, runInHostScope } from "../kernel/host-scope";
 import type { HostHandover } from "../kernel/handover";
+import type { Appearance as EngineAppearance } from "../kernel/bridge-io";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+
+type Appearance = EngineAppearance;
+const appearanceFile = () => path.join(resolveRuntimeStatePath(), "appearance.json");
+
+/** The system appearance the engine reported last run, for booting before it answers (it does once its window is up). */
+function lastRunAppearance(): Appearance | null {
+  try {
+    const a = JSON.parse(readFileSync(appearanceFile(), "utf8")) as Appearance;
+    return typeof a?.dark === "boolean" && typeof a.reduceTransparency === "boolean" ? a : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepAppearance(a: Appearance, last: Appearance | null) {
+  const text = JSON.stringify(a);
+  if (last && JSON.stringify(last) === text) return;
+  const file = appearanceFile();
+  const tmp = `${file}.${process.pid}.tmp`;
+  void writeFile(tmp, text).then(() => rename(tmp, file)).catch(() => {});
+}
 
 export const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 
@@ -37,6 +61,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
   }
 
   let engineSettled: Promise<boolean> | null = null;
+  let settledKnown = process.platform === "win32";
   if (!isSwap) {
     const live = engine();
     if (live) {
@@ -52,6 +77,10 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
       if (useCached && cached) {
         nativeTheme.setSystemAppearance(cached.appearance);
       }
+      const lastAppearance = process.platform === "win32" ? null : lastRunAppearance();
+      if (useCached && cached) keepAppearance(cached.appearance as Appearance, lastAppearance);
+      else if (lastAppearance) nativeTheme.setSystemAppearance(lastAppearance);
+      if ((useCached || lastAppearance) && displaysSeeded()) settledKnown = true;
       if (!useCached && process.platform === "win32" && !hostRunsInEngine()) {
         try {
           const ffi = require("bun:ffi") as {
@@ -81,6 +110,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
             live.appearance
               .get()
               .then((a) => {
+                if (process.platform !== "win32") keepAppearance(a, lastAppearance);
                 if (Number(g[appearanceRevSymbol] ?? 0) === currentRev) {
                   nativeTheme.setSystemAppearance(a);
                 }
@@ -96,10 +126,11 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
   if (!isSwap) bootMark("main-entry-imported");
 
   if (engineSettled) {
-    if (process.platform === "win32") {
+    if (settledKnown) {
       void engineSettled.then((timedOut) => {
         if (timedOut) console.error("[host] the engine did not answer displays/appearance within 3 s; booting with defaults");
       });
+      (globalThis as Record<symbol, unknown>)[Symbol.for("stella.rune.engineSettling")] = engineSettled;
       bootMark("engine-settled-async");
     } else {
       const timedOut = await engineSettled;

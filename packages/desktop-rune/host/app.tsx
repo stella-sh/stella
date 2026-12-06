@@ -18,7 +18,7 @@ import { launchFrame } from "./services/launch-frame";
 import { holdDeliveries, releaseDeliveries, UiEventListeners } from "./platform/ui-events";
 import { installDom } from "./dom";
 import { openWindowFrom, type BrowserWindow } from "./platform/browser-window";
-import { primaryDisplaySync } from "./platform/screen";
+import { primaryDisplaySync, screen } from "./platform/screen";
 import { WebContents } from "./platform/web-contents";
 import { app as platformApp } from "./platform/app";
 import { runAsKernel } from "./kernel/host-scope";
@@ -83,6 +83,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
 
   const APPEARANCE_REV_SYMBOL = Symbol.for("stella.rune.appearanceRev");
   const gSym = globalThis as Record<symbol, unknown>;
+  const ENGINE_SETTLING_SYMBOL = Symbol.for("stella.rune.engineSettling");
   gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0);
   const stopAppearanceRevWatch = onEngineEvent("appearance", () => {
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
@@ -159,6 +160,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       win.on("restore", () => dom.setVisible(true));
       win.on("resize", () => dom.setViewport(viewportOf(win)));
       win.on("move", () => dom.setViewport(viewportOf(win)));
+      for (const change of ["display-added", "display-removed", "display-metrics-changed"] as const) screen.on(change, () => dom.setViewport(viewportOf(win)));
     });
 
     servicesBooted = true;
@@ -203,6 +205,12 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
 
   const root = () => ui.wrap(app.Root ? createElement(app.Root) : createElement("window", { id: "main" }, createElement(app.App)));
   const t_loaded = now();
+  const settling = gSym[ENGINE_SETTLING_SYMBOL] as Promise<boolean> | undefined;
+  if (settling) {
+    delete gSym[ENGINE_SETTLING_SYMBOL];
+    await settling;
+    bootMark("ui-settled");
+  }
   render(root(), { t0: t_boot });
   bootMark("ui-rendered");
   sharedExeStarted();
@@ -226,7 +234,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     try {
       const entries = await readdir(APP_DIR, { recursive: true, withFileTypes: true });
       let newestFile = "";
-      let newestMtime = uiLoadedAt;
+      let newestMtime = Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
       for (const entry of entries) {
         if (!entry.isFile()) continue;
         const parent = entry.parentPath ?? APP_DIR;
