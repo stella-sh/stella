@@ -310,9 +310,7 @@ pub fn get_priority(pid: i32) -> Result<i32> {
 }
 
 pub fn sleep_sync(ms: f64) {
-    if ms > 0.0 {
-        std::thread::sleep(Duration::from_secs_f64(ms / 1000.0));
-    }
+    std::thread::sleep(stella_jsvm::duration_from_ms(ms));
 }
 
 /// Returns freed native heap pages to the OS after a JS collection (Bun.shrink).

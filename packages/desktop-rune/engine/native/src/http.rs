@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::BoxBody};
@@ -125,7 +124,7 @@ impl Http {
             let mut b = hyper::server::conn::http1::Builder::new();
             b.timer(TokioTimer::new());
             if idle > 0.0 {
-                b.header_read_timeout(Duration::from_secs_f64(idle));
+                b.header_read_timeout(stella_jsvm::duration_from_ms(idle * 1000.0));
             }
             let conn = b.serve_connection(TokioIo::new(stream), svc).with_upgrades();
             tokio::pin!(conn);
