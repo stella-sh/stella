@@ -306,7 +306,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (key.startsWith(DEPS_CHUNK_PREFIX)) chunks[key.slice(DEPS_CHUNK_PREFIX.length)] = factory;
       else code[key] = factory;
     }
-    lastSwap = reg.apply({ entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
+    lastSwap = reg.apply({ root: boot.root, packages: boot.packages, entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
     return reg;
   };
 

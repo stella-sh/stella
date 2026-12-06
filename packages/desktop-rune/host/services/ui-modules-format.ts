@@ -14,6 +14,9 @@ export type ModulesRequest = {
   omitCached?: boolean;
 };
 export type ModulesBuild = {
+  /** Unit code names app modules under this root relative to it; graph keys are full ids. */
+  root?: string;
+  packages?: string;
   entry: string;
   graph: Record<string, ModuleNode>;
   delta?: boolean;
@@ -30,6 +33,8 @@ export type ModulesBuild = {
 };
 
 export type ModulesBootFile = {
+  root?: string;
+  packages?: string;
   entry: string;
   graph: Record<string, ModuleNode>;
   deps: DepsInfo;

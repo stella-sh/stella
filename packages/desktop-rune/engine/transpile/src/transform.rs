@@ -30,8 +30,8 @@ pub struct TransformInput<'s> {
     pub package: bool,
     pub mode: Mode,
     pub env_expr: &'s str,
-    pub app_path_expr: &'s dyn Fn(&Path) -> String,
-    pub app_url_expr: &'s dyn Fn(&Path) -> String,
+    /// A file's path relative to the app root, for `__stellaAppPath`/`__stellaAppUrl` relocation.
+    pub app_rel: &'s dyn Fn(&Path) -> String,
     pub target: Option<&'s str>,
     pub source_map: bool,
 }
@@ -146,7 +146,7 @@ fn lower(input: &TransformInput) -> Result<(String, Option<String>), String> {
 
 pub fn lower_script(path: &Path, source: &str, mode: Mode, target: Option<&str>) -> Result<String, String> {
     let no_path = |_: &Path| String::new();
-    let input = TransformInput { path, source, package: true, mode, env_expr: "", app_path_expr: &no_path, app_url_expr: &no_path, target, source_map: false };
+    let input = TransformInput { path, source, package: true, mode, env_expr: "", app_rel: &no_path, target, source_map: false };
     lower(&input).map(|(code, _)| code)
 }
 
@@ -206,7 +206,10 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
     let param = |name: &str| if scoping.get_root_binding(name.into()).is_some() { format!("{name}$stella") } else { name.to_string() };
     let p_require = param("require");
     let p_module = param("module");
-    let head = format!("(function({}, {p_require}, {p_module}, {}, {}) {{", param("exports"), param("__filename"), param("__dirname"));
+    let p_filename = param("__filename");
+    let p_dirname = param("__dirname");
+    let head = format!("(function({}, {p_require}, {p_module}, {p_filename}, {p_dirname}) {{", param("exports"));
+    let meta = MetaExprs::new(input, &p_filename, &p_dirname);
     let hooks = crate::hooks::collect(&program, &scoping);
     let esm = program.body.iter().any(|s| s.is_module_declaration()) || has_import_meta(&program) || !input.package && !looks_commonjs(&program, &scoping);
     let stem = module_stem(input.path);
@@ -430,6 +433,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
         require_calls: Vec::new(),
         input,
         env_expr: input.env_expr,
+        meta: &meta,
         meta_used: false,
         _a: std::marker::PhantomData,
     };
@@ -499,9 +503,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
         header.push_str(&format!("Object.defineProperty({exports_var}, \"__esModule\", {{ value: true }});\n{p_module}.exports = {exports_var};\n"));
     }
     if meta_used {
-        let path = (input.app_path_expr)(input.path);
-        let dir = (input.app_path_expr)(input.path.parent().unwrap_or(input.path));
-        let url = (input.app_url_expr)(input.path);
+        let MetaExprs { path, dir, url } = &meta;
         header.push_str(&format!(
             "var __stellaImportMeta = {{ url: {url}, dir: {dir}, dirname: {dir}, path: {path}, filename: {path}, env: {}, main: false }};\n",
             input.env_expr
@@ -640,6 +642,32 @@ fn collect_component_names(stmt: &Statement, names: &mut Vec<String>) {
     }
 }
 
+/// `import.meta.path`, `dir` and `url` of a module: relocated by `__stellaAppPath`/`__stellaAppUrl` when a host sets
+/// them (a draft), otherwise the module's own `__filename`/`__dirname` as its linker passes them, so no build path is in the code.
+struct MetaExprs {
+    path: String,
+    dir: String,
+    url: String,
+}
+
+impl MetaExprs {
+    fn new(input: &TransformInput, p_filename: &str, p_dirname: &str) -> Self {
+        let json = |s: String| serde_json::to_string(&s).unwrap();
+        let file = json((input.app_rel)(input.path));
+        let dir = json((input.app_rel)(input.path.parent().unwrap_or(input.path)));
+        Self {
+            path: format!("globalThis.__stellaAppPath ? globalThis.__stellaAppPath({file}) : {p_filename}"),
+            dir: format!("globalThis.__stellaAppPath ? globalThis.__stellaAppPath({dir}) : {p_dirname}"),
+            url: format!("globalThis.__stellaAppUrl ? globalThis.__stellaAppUrl({file}) : {}", file_url_at_runtime(p_filename)),
+        }
+    }
+}
+
+/// The `file://` URL of the path `path_var` holds at runtime: separators as `/`, bytes outside the URL path set as `%XX`.
+pub(crate) fn file_url_at_runtime(path_var: &str) -> String {
+    format!("\"file://\" + encodeURIComponent({path_var}.replace(/\\\\/g, \"/\")).replace(/%(?:24|26|2B|2C|3B|3D|3A|40|2F)/g, decodeURIComponent)")
+}
+
 struct BodyVisitor<'s, 'a> {
     require_name: &'s str,
     scoping: &'s Scoping,
@@ -651,6 +679,7 @@ struct BodyVisitor<'s, 'a> {
     require_calls: Vec<(Span, String, SpecKind)>,
     input: &'s TransformInput<'s>,
     env_expr: &'s str,
+    meta: &'s MetaExprs,
     meta_used: bool,
     #[allow(dead_code)]
     _a: std::marker::PhantomData<&'a ()>,
@@ -804,12 +833,11 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
         if let Expression::StaticMemberExpression(m) = it
             && matches!(m.object, Expression::ImportMeta(_))
         {
-            let p = self.input.path;
             let text = match m.property.name.as_str() {
                 "env" => Some(format!("({})", self.env_expr)),
-                "dir" | "dirname" => Some(format!("({})", (self.input.app_path_expr)(p.parent().unwrap_or(p)))),
-                "path" | "filename" => Some(format!("({})", (self.input.app_path_expr)(p))),
-                "url" => Some(format!("({})", (self.input.app_url_expr)(p))),
+                "dir" | "dirname" => Some(format!("({})", self.meta.dir)),
+                "path" | "filename" => Some(format!("({})", self.meta.path)),
+                "url" => Some(format!("({})", self.meta.url)),
                 _ => None,
             };
             if let Some(text) = text {
