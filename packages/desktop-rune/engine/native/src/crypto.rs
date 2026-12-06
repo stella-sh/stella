@@ -401,6 +401,10 @@ pub enum Key {
         secret: Option<p256::SecretKey>,
         public: p256::PublicKey,
     },
+    RsaPublic {
+        n: Vec<u8>,
+        e: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -464,6 +468,7 @@ pub struct KeyInfo {
     pub kind: &'static str,
     pub asymmetric_key_type: Option<&'static str>,
     pub named_curve: Option<&'static str>,
+    pub modulus_bits: Option<u32>,
     pub size: usize,
 }
 
@@ -473,6 +478,7 @@ const OID_ED25519: &[u8] = &[0x2b, 0x65, 0x70];
 const OID_X25519: &[u8] = &[0x2b, 0x65, 0x6e];
 const OID_EC: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 const OID_P256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+const OID_RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
 
 fn bad_key(what: &str) -> NodeError {
     NodeError::new(
@@ -488,6 +494,7 @@ impl Key {
             Key::Ed25519 { seed, .. } => seed.is_some(),
             Key::X25519 { secret, .. } => secret.is_some(),
             Key::P256 { secret, .. } => secret.is_some(),
+            Key::RsaPublic { .. } => false,
         }
     }
     pub fn info(&self) -> KeyInfo {
@@ -496,6 +503,13 @@ impl Key {
             Key::Ed25519 { .. } => ("", Some("ed25519"), None, 0),
             Key::X25519 { .. } => ("", Some("x25519"), None, 0),
             Key::P256 { .. } => ("", Some("ec"), Some("prime256v1"), 0),
+            Key::RsaPublic { .. } => ("", Some("rsa"), None, 0),
+        };
+        let modulus_bits = match self {
+            Key::RsaPublic { n, .. } => n
+                .first()
+                .map(|&top| (n.len() as u32 - 1) * 8 + (8 - top.leading_zeros())),
+            _ => None,
         };
         let kind = if kind == "secret" {
             kind
@@ -508,6 +522,7 @@ impl Key {
             kind,
             asymmetric_key_type: t,
             named_curve: c,
+            modulus_bits,
             size,
         }
     }
@@ -531,6 +546,7 @@ impl Key {
                 secret: None,
                 public: *public,
             },
+            Key::RsaPublic { .. } => self.clone(),
         })
     }
     fn ed25519(seed: [u8; 32]) -> Key {
@@ -600,6 +616,7 @@ impl Key {
                             Ok(k)
                         }
                     }),
+                    "RSA PUBLIC KEY" if kind != KeyKind::Private => Key::rsa_pkcs1(&der),
                     "EC PRIVATE KEY" => Key::from_sec1(&der, None).and_then(|k| {
                         if kind == KeyKind::Public {
                             k.public()
@@ -677,6 +694,7 @@ impl Key {
                             Key::p256_public(&point)?
                         }
                     },
+                    ("RSA", _) if !private => Key::rsa(b64url(v.get("n"))?, b64url(v.get("e"))?)?,
                     ("oct", _) => Key::Secret(b64url(v.get("k"))?),
                     (kty, crv) => {
                         return Err(NodeError::new(
@@ -688,6 +706,26 @@ impl Key {
                 Ok(key)
             }
         }
+    }
+
+    fn rsa(n: Vec<u8>, e: Vec<u8>) -> Result<Key> {
+        let strip = |mut v: Vec<u8>| {
+            let lead = v.iter().take_while(|&&b| b == 0).count();
+            v.drain(..lead);
+            v
+        };
+        let (n, e) = (strip(n), strip(e));
+        if n.len() < 128 || e.is_empty() {
+            return Err(bad_key("rsa key"));
+        }
+        Ok(Key::RsaPublic { n, e })
+    }
+
+    fn rsa_pkcs1(der: &[u8]) -> Result<Key> {
+        let mut seq = Der::new(der).seq()?;
+        let n = seq.tlv(0x02)?.to_vec();
+        let e = seq.tlv(0x02)?.to_vec();
+        Key::rsa(n, e)
     }
 
     fn from_spki(der: &[u8]) -> Result<Key> {
@@ -713,6 +751,7 @@ impl Key {
                 }
                 Key::p256_public(bits)
             }
+            OID_RSA => Key::rsa_pkcs1(bits),
             _ => Err(bad_key("spki algorithm")),
         }
     }
@@ -788,6 +827,21 @@ impl Key {
                 ]
                 .concat()
             }
+            Key::RsaPublic { n, e } => {
+                let int = |v: &[u8]| {
+                    let mut body = Vec::with_capacity(v.len() + 1);
+                    if v.first().is_some_and(|&b| b & 0x80 != 0) {
+                        body.push(0);
+                    }
+                    body.extend_from_slice(v);
+                    der_tlv(0x02, &body)
+                };
+                let pkcs1 = der_tlv(0x30, &[int(n), int(e)].concat());
+                let mut bits = vec![0u8];
+                bits.extend(pkcs1);
+                let alg = der_tlv(0x30, &[der_tlv(0x06, OID_RSA), vec![0x05, 0x00]].concat());
+                der_tlv(0x30, &[alg, der_tlv(0x03, &bits)].concat())
+            }
             Key::Secret(_) => return Err(secret_export()),
         })
     }
@@ -849,6 +903,7 @@ impl Key {
                 Key::Secret(b) => b.clone(),
                 Key::Ed25519 { public, .. } | Key::X25519 { public, .. } => public.to_vec(),
                 Key::P256 { public, .. } => sec1(public),
+                Key::RsaPublic { .. } => return Err(bad_key("raw export of an rsa key")),
             }),
             KeyFormat::Spki => Exported::Bytes(self.spki()?),
             KeyFormat::Pkcs8 => Exported::Bytes(self.pkcs8()?),
@@ -866,6 +921,11 @@ impl Key {
         let e = |b: &[u8]| URL_SAFE_NO_PAD.encode(b);
         match self {
             Key::Secret(b) => format!("{{\"kty\":\"oct\",\"k\":\"{}\"}}", e(b)),
+            Key::RsaPublic { n, e: exp } => format!(
+                "{{\"kty\":\"RSA\",\"n\":\"{}\",\"e\":\"{}\"}}",
+                e(n),
+                e(exp)
+            ),
             Key::Ed25519 {
                 seed: Some(s),
                 public,
@@ -986,6 +1046,27 @@ impl Key {
                     .verify_prehash(&prehash, &sig)
                     .is_ok())
             }
+            Key::RsaPublic { n, e } => {
+                use ring::signature as rs;
+                let alg: &rs::RsaParameters = match digest.unwrap_or(HashAlg::Sha256) {
+                    HashAlg::Sha256 => &rs::RSA_PKCS1_2048_8192_SHA256,
+                    HashAlg::Sha384 => &rs::RSA_PKCS1_2048_8192_SHA384,
+                    HashAlg::Sha512 => &rs::RSA_PKCS1_2048_8192_SHA512,
+                    HashAlg::Sha1 => &rs::RSA_PKCS1_1024_8192_SHA1_FOR_LEGACY_USE_ONLY,
+                    HashAlg::Md5 | HashAlg::Blake3 => {
+                        return Err(NodeError::new(
+                            "ERR_OSSL_EVP_INVALID_DIGEST",
+                            "Invalid digest",
+                        ));
+                    }
+                };
+                Ok(rs::RsaPublicKeyComponents {
+                    n: n.as_slice(),
+                    e: e.as_slice(),
+                }
+                .verify(alg, data, signature)
+                .is_ok())
+            }
             _ => Err(NodeError::type_error(
                 "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE",
                 "Invalid key object type, expected a verifying key.",
@@ -1077,6 +1158,21 @@ fn pem_encode(label: &str, der: &[u8]) -> String {
         out.push('\n');
     }
     out.push_str(&format!("-----END {label}-----\n"));
+    out
+}
+
+fn der_tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    let len = body.len();
+    if len < 0x80 {
+        out.push(len as u8);
+    } else {
+        let bytes = len.to_be_bytes();
+        let skip = bytes.iter().take_while(|&&b| b == 0).count();
+        out.push(0x80 | (bytes.len() - skip) as u8);
+        out.extend_from_slice(&bytes[skip..]);
+    }
+    out.extend_from_slice(body);
     out
 }
 
