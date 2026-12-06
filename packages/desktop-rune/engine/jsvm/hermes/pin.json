@@ -1,8 +1,8 @@
 {
   "repo": "https://github.com/1missthesun/hermes",
   "branch": "stella-sub100",
-  "rev": "9698de828",
-  "fullRev": "9698de828cdaf3293cee741cd28a565a3af3bf79",
+  "rev": "b9a012cc4",
+  "fullRev": "b9a012cc4586d0a36ad545c3413cca1717ca5fa7",
   "cmake": {
     "CMAKE_BUILD_TYPE": "Release",
     "HERMES_ENABLE_NAPI": "ON",
@@ -27,7 +27,7 @@
       "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"
     },
     "x86_64-pc-windows-msvc": {
-      "HERMESVM_ALLOW_JIT": "0",
+      "HERMESVM_ALLOW_JIT": "1",
       "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
     },
     "aarch64-pc-windows-msvc": {

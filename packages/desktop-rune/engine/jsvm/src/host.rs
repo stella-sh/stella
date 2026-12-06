@@ -437,6 +437,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     (config.on_event)(&handle, Event::Fresh { generation });
     let mut restarts = Restarts(Vec::new());
     let mut idle = IdleWindow::new();
+    let born = Instant::now();
     loop {
         let now = Instant::now();
         if let Some(after) = config.idle_gc_after
@@ -446,6 +447,10 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             if let Some(c) = &cache {
                 c.release_pages();
                 c.upgrade();
+            }
+            if let Some(dir) = std::env::var_os("STELLA_JS_HEAP_CENSUS") {
+                let path = std::path::Path::new(&dir).join(format!("{}-census-{}.json", config.name, now.duration_since(born).as_secs()));
+                let _ = std::fs::write(path, vm.census());
             }
         }
         let mut outcome: Result<(), Failure> = Ok(());

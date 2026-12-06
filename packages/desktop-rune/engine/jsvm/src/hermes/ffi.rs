@@ -63,6 +63,7 @@ unsafe extern "C-unwind" {
     pub fn sth_drain(rt: *mut c_void) -> i32;
     pub fn sth_collect(rt: *mut c_void);
     pub fn sth_heap_info(rt: *mut c_void, out: *mut sth_heap);
+    pub fn sth_heap_census(rt: *mut c_void, out: *mut c_char, cap: usize) -> usize;
 
     pub fn hermes_run_bytecode(env: napi_env, data: *const u8, size: usize, finalize: buffer_finalize, hint: *mut c_void, url: *const c_char, flags: *const hermes_bytecode_flags, result: *mut napi_value) -> napi_status;
     pub fn sth_free_bytecode(b: *mut u8);

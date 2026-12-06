@@ -103,6 +103,7 @@ const LOAD_UNIT: u8 = 0;
 const LAZY_ABOVE: usize = 1 << 16;
 const GC: u8 = 1;
 const HEAP_STATS: u8 = 2;
+const HEAP_CENSUS: u8 = 3;
 
 unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> napi_value {
     let mut argc = 3usize;
@@ -125,6 +126,7 @@ unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> 
             unsafe { sth_heap_info(b.rt, &mut h) };
             state.to_js(Value::Json(format!("{{\"allocated\":{},\"heapSize\":{},\"va\":{},\"malloc\":{},\"external\":{},\"collections\":{}}}", h.allocated, h.heap_size, h.va, h.malloc_estimate, h.external, h.collections)))
         }
+        HEAP_CENSUS => state.to_js(Value::Json(census(b.rt))),
         _ => load_unit(state, b, &args),
     };
     match r {
@@ -191,6 +193,17 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
     }
     state.check(status)?;
     Ok(result)
+}
+
+fn census(rt: *mut c_void) -> String {
+    let mut buf = vec![0u8; 1 << 16];
+    let need = unsafe { sth_heap_census(rt, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+    if need > buf.len() {
+        buf = vec![0u8; need];
+        unsafe { sth_heap_census(rt, buf.as_mut_ptr() as *mut c_char, buf.len()) };
+    }
+    buf.truncate(need.saturating_sub(1));
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 pub(crate) fn compile_free(src: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsError> {
@@ -889,7 +902,7 @@ impl Vm for Hermes {
         *self.state.cx.borrow_mut() = Some(cx);
         let state_ptr = Rc::as_ptr(&self.state);
         let mut entries = Vec::new();
-        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS].into_iter().map(|kind| Box::new(Builtin { state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
+        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS].into_iter().map(|kind| Box::new(Builtin { state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
         for m in modules {
             for index in 0..m.functions.len() {
                 entries.push(Box::new(Entry { state: state_ptr, rt: self.rt, module: m.clone(), index }));
@@ -927,7 +940,7 @@ impl Vm for Hermes {
                     s.check(unsafe { napi_set_property(env, obj, key, f) })?;
                 }
                 if m.name == "core" {
-                    for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats"]) {
+                    for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats", "heapCensus"]) {
                         let mut f = null_mut();
                         s.check(unsafe { napi_create_function(env, name.as_ptr() as *const c_char, name.len(), Some(builtin), &**b as *const Builtin as *mut c_void, &mut f) })?;
                         let key = s.string(name)?;
@@ -1016,6 +1029,10 @@ impl Vm for Hermes {
 
     fn heap(&mut self) -> HeapStats {
         heap_stats(self.rt)
+    }
+
+    fn census(&mut self) -> String {
+        census(self.rt)
     }
 
     fn dispose(self: Box<Self>, leak: bool) {

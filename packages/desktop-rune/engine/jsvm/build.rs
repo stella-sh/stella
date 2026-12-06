@@ -90,6 +90,8 @@ fn hermes() {
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
     } else if target.contains("linux") {
         println!("cargo:rustc-link-lib=dylib=stdc++");
+    } else if target.contains("windows") {
+        println!("cargo:rustc-link-lib=dylib=winmm");
     }
     println!("cargo:rustc-env=STELLA_HERMES_REV={}", manifest["srcHead"].as_str().unwrap_or("unknown"));
 }
