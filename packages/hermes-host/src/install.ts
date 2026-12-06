@@ -1,6 +1,6 @@
 import "./lib/natives";
 import { installLoop, setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate, setContextWrapper } from "./lib/timers";
-import { bindContext } from "./lib/misc";
+import { bindContext, Worker } from "./lib/misc";
 import { process } from "./lib/process";
 import { Buffer } from "./lib/buffer";
 import "./lib/web";
@@ -19,7 +19,7 @@ export function installHostGlobals() {
   installLoop();
   g.__stellaUncaught = dispatchUncaught;
   setContextWrapper(bindContext);
-  Object.assign(g, { setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate, process, Buffer, global: g, self: g });
+  Object.assign(g, { setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate, process, Buffer, Worker, global: g, self: g });
   const write = (fd: 1 | 2) => (...args: unknown[]) => N.core.writeStd(fd, `${format(...args)}\n`);
   const counts = new Map<string, number>();
   g.console = {
