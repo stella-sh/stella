@@ -133,8 +133,14 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
       const settled = useCached
         ? refreshDisplays()
         : Promise.all([refreshDisplays(), live.appearance.get().then(takeAppearance).catch(() => {})]);
-      engineSettled = Promise.race([settled.then(() => false), Bun.sleep(3000).then(() => true)]);
       let settledNow: Settled | null = null;
+      engineSettled = Promise.race([
+        settled.then(() => {
+          settledNow ??= "changed";
+          return false;
+        }),
+        Bun.sleep(3000).then(() => true),
+      ]);
       settleNow = () => {
         if (settledNow || engineVmGeneration() > 1) return settledNow;
         const state = engineWindowState();
