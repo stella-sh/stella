@@ -6,7 +6,7 @@ import { dismissClaudeLoginHeld, presentClaudeLoginHeld } from "@/features/claud
 import { presentAllowanceConnectPlan } from "@/features/chat/connect-plan/connect-plan";
 import { notify } from "@/features/notifications/notification-store";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { desktopSendOutbox, runtimeUnavailable, type SendHolder } from "./desktop-send-outbox";
+import { desktopSendOutbox, runtimeUnavailable, type QueuedSend, type SendHolder } from "./desktop-send-outbox";
 import {
   dismissUsageLimitCard,
   presentUsageLimitPaused,
@@ -410,17 +410,21 @@ desktopSendOutbox.setRecheck(async (entry) => {
   return false;
 });
 
-desktopSendOutbox.setStatus(async (entry) => {
+const askSend = async (op: "sendStatus" | "sendFence", entry: QueuedSend, wake = true): Promise<PiChatSendStatus> => {
   const chat = api();
   if (!chat) return { status: "unknown" };
   const answer = (await chat.request({
-    op: "sendStatus",
+    op,
     conversationId: entry.conversationId,
     requestId: entry.requestId,
     ...(entry.taken?.dispatchId ? { dispatchId: entry.taken.dispatchId } : {}),
+    ...(op === "sendStatus" && !wake ? { wake: false } : {}),
   })) as PiChatSendStatus | undefined;
   return answer?.status ? answer : { status: "unknown" };
-});
+};
+
+desktopSendOutbox.setStatus(async (entry, wake) => await askSend("sendStatus", entry, wake));
+desktopSendOutbox.setFence(async (entry) => await askSend("sendFence", entry));
 
 desktopSendOutbox.setDeliver(async (entry) => {
   const chat = api();

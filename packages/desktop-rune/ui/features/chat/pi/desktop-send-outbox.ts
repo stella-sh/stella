@@ -1,4 +1,4 @@
-import type { PiChatSend, PiChatSendStatus } from "@stella/contracts/pi-chat";
+import { PI_CHAT_UNCONFIRMED_SEND, type PiChatSend, type PiChatSendStatus } from "@stella/contracts/pi-chat";
 
 export type SendHolder = { dispatchId?: string; userMessageId?: string };
 
@@ -13,13 +13,15 @@ export type QueuedSend = {
   failed?: string;
   offered?: boolean;
   lateFailure?: boolean;
+  unconfirmed?: boolean;
   predecessors?: string[];
   taken?: SendHolder & { at: number };
 };
 
 type Deliver = (entry: QueuedSend) => Promise<SendHolder>;
 type Recheck = (entry: QueuedSend) => Promise<boolean>;
-type Status = (entry: QueuedSend) => Promise<PiChatSendStatus>;
+type Status = (entry: QueuedSend, wake: boolean) => Promise<PiChatSendStatus>;
+type Fence = (entry: QueuedSend) => Promise<PiChatSendStatus>;
 
 const PREFIX = "stella:desktop-send-outbox:v1:";
 const MAX_ENTRY_CHARS = 1_000_000;
@@ -27,6 +29,7 @@ const MAX_QUEUED = 64;
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000];
 const RECONCILE_MS = [1_000, 3_000, 10_000, 30_000, 60_000, 300_000];
 const GIVE_UP_MS = 30_000;
+const UNCONFIRMED_MS = 24 * 60 * 60 * 1000;
 const NOT_TAKEN = "Stella's runtime on this computer isn't responding.";
 
 const RUNTIME_GONE =
@@ -65,6 +68,9 @@ const delivering = new Set<string>();
 let deliver: Deliver | null = null;
 let recheck: Recheck | null = null;
 let status: Status | null = null;
+let fence: Fence | null = null;
+const fencing = new Set<string>();
+let wakeNext = false;
 let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
 let reconcileRound = 0;
 let reconcilingNow = false;
@@ -170,16 +176,17 @@ const unsent = (entry: QueuedSend) => !entry.failed && !entry.taken;
 
 const isWaiting = (requestId: string) => entries.some((entry) => entry.requestId === requestId && unsent(entry));
 
-const markFailed = (requestId: string, reason: string, late = false) => {
+const markFailed = (requestId: string, reason: string, late = false, unconfirmed = false) => {
   disarmDeadline(requestId);
   overdue.delete(requestId);
   const entry = entries.find((queued) => queued.requestId === requestId);
   if (!entry) return;
-  const { lateFailure: _late, ...rest } = entry;
+  const { lateFailure: _late, unconfirmed: _unconfirmed, ...rest } = entry;
   const failed: QueuedSend = {
     ...rest,
     failed: reason.slice(0, 500) || "Not sent.",
     ...(late ? { lateFailure: true } : {}),
+    ...(unconfirmed ? { unconfirmed: true } : {}),
   };
   write(failed);
   emit(entries.map((queued) => (queued.requestId === requestId ? failed : queued)));
@@ -239,13 +246,42 @@ const acknowledged = (requestId: string, holder: SendHolder) => {
   reconcileSoon();
 };
 
-const awaitingAnswer = () => entries.filter((entry) => entry.taken && !entry.failed);
+const awaitingAnswer = () => entries.filter((entry) => entry.taken && (!entry.failed || entry.unconfirmed));
+
+const unfail = (requestId: string) =>
+  update(requestId, ({ failed: _failed, lateFailure: _late, unconfirmed: _unconfirmed, ...rest }) => rest);
 
 const settle = (requestId: string, answer: PiChatSendStatus) => {
   const entry = entries.find((queued) => queued.requestId === requestId);
-  if (!entry?.taken) return;
-  if (answer.status === "journaled") erase(requestId);
-  else if (answer.status === "unplaced" && !entry.failed) markFailed(requestId, answer.message, true);
+  if (!entry?.taken || fencing.has(requestId)) return;
+  if (answer.status === "journaled" || answer.status === "gone") erase(requestId);
+  else if (answer.status === "unplaced" && (!entry.failed || entry.unconfirmed)) markFailed(requestId, answer.message, true);
+  else if (answer.status === "pending" && entry.unconfirmed) unfail(requestId);
+  else if (answer.status === "unknown" && answer.settled === true && !entry.failed && Date.now() - entry.taken.at > UNCONFIRMED_MS) {
+    markFailed(requestId, PI_CHAT_UNCONFIRMED_SEND, true, true);
+  }
+};
+
+const fenceThenRetry = async (requestId: string): Promise<void> => {
+  const entry = entries.find((queued) => queued.requestId === requestId);
+  if (!entry?.unconfirmed || fencing.has(requestId)) return;
+  fencing.add(requestId);
+  let answer: PiChatSendStatus = { status: "unknown" };
+  try {
+    if (fence) answer = await fence(entry).catch((): PiChatSendStatus => ({ status: "unknown" }));
+  } finally {
+    fencing.delete(requestId);
+  }
+  const now = entries.find((queued) => queued.requestId === requestId);
+  if (!now) return;
+  if (answer.status === "journaled" || answer.status === "gone") erase(requestId);
+  else if (answer.status === "pending" && now.unconfirmed) {
+    unfail(requestId);
+    reconcileSoon();
+  } else if (answer.status === "unplaced") {
+    if (now.unconfirmed || !now.lateFailure) markFailed(requestId, answer.message, true);
+    desktopSendOutbox.retry(requestId);
+  }
 };
 
 const scheduleReconcile = (delay: number) => {
@@ -258,6 +294,7 @@ const scheduleReconcile = (delay: number) => {
 
 const reconcileSoon = () => {
   reconcileRound = 0;
+  wakeNext = true;
   scheduleReconcile(RECONCILE_MS[0]!);
 };
 
@@ -272,8 +309,10 @@ const reconcile = async (): Promise<void> => {
   try {
     do {
       reconcileAgain = false;
+      const wake = wakeNext;
+      wakeNext = false;
       for (const entry of awaitingAnswer()) {
-        const answer = await ask(entry).catch((): PiChatSendStatus => ({ status: "unknown" }));
+        const answer = await ask(entry, wake).catch((): PiChatSendStatus => ({ status: "unknown" }));
         settle(entry.requestId, answer);
       }
     } while (reconcileAgain);
@@ -324,6 +363,9 @@ export const desktopSendOutbox = {
   },
   setStatus(next: Status): void {
     status = next;
+  },
+  setFence(next: Fence): void {
+    fence = next;
   },
   wake(): void {
     load();
@@ -399,6 +441,10 @@ export const desktopSendOutbox = {
     const id = currentId(requestId);
     const entry = entries.find((queued) => queued.requestId === id);
     if (!entry) return;
+    if (entry.unconfirmed) {
+      void fenceThenRetry(id);
+      return;
+    }
     const { failed: _failed, lateFailure, taken: _taken, ...rest } = entry;
     disarmDeadline(id);
     if (!lateFailure) {
