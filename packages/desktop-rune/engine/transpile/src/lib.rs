@@ -201,20 +201,26 @@ pub struct Input {
     pub digest: Option<u64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub link: bool,
-    /// For a directory: `listing_of` it when the build read it.
+    /// For a directory: `listing_of` it, taken after the build while its stamp still held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listing: Option<u64>,
+    /// For a file read without `digest`: the digest of its bytes taken after the build while its stamp still held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<u64>,
 }
 
 impl Input {
     fn stat(path: String, stamp: Option<Stamp>) -> Self {
-        Input { path, stamp, digest: None, link: false, listing: None }
+        Input { path, stamp, digest: None, link: false, listing: None, settled: None }
     }
 
-    /// The input, with its listing when it is a directory.
-    fn listed(mut self) -> Self {
+    /// The input, with its listing when it is a directory, else `settle`d.
+    fn with_fallback(mut self) -> Self {
+        if self.digest.is_some() {
+            return self;
+        }
         self.listing = listing_of(Path::new(&self.path));
-        self
+        if self.listing.is_some() { self } else { self.settle() }
     }
 
     /// Whether a directory still holds the names the build resolved through, for when its stamp no longer matches
@@ -228,9 +234,21 @@ impl Input {
         if self.link { link_stamp_of(Path::new(&self.path)) } else { stamp_of(Path::new(&self.path)) }
     }
 
-    /// Whether the input still has the content the build read: `None` without a digest.
+    /// The input, with `settled` when it is a file without a digest whose stamp holds before and after reading it.
+    fn settle(mut self) -> Self {
+        let path = Path::new(&self.path);
+        if self.digest.is_none() && self.stamp.is_some() && stamp_of(path) == self.stamp {
+            let bytes = std::fs::read(path).ok();
+            if stamp_of(path) == self.stamp {
+                self.settled = bytes.map(|b| xxhash_rust::xxh3::xxh3_64(&b));
+            }
+        }
+        self
+    }
+
+    /// Whether the input still has the content the build read: `None` without `digest` or `settled`.
     pub fn same_content(&self) -> Option<bool> {
-        let digest = self.digest?;
+        let digest = self.digest.or(self.settled)?;
         Some(std::fs::read(&self.path).is_ok_and(|bytes| xxhash_rust::xxh3::xxh3_64(&bytes) == digest))
     }
 }
@@ -254,6 +272,11 @@ impl Stamp {
     pub fn changed_ns(&self) -> i128 {
         self.mtime_ns.max(self.ctime_ns)
     }
+
+    /// Equal but for the change time: what another hard link to the same file, or a permission change, does.
+    pub fn same_but_ctime(&self, other: &Stamp) -> bool {
+        self.mtime_ns == other.mtime_ns && self.size == other.size && self.ino == other.ino
+    }
 }
 
 /// A directory the build found missing is current while its nearest existing ancestor is unchanged (creating it
@@ -267,6 +290,12 @@ fn absent_dir_stamp(dir: &Path) -> (String, Option<Stamp>) {
         return (path_id(dir), None);
     }
     (path_id(ancestor), Some(stamp))
+}
+
+/// `inputs` with what decides a stamp that moved without a change (`Input::with_fallback`). Reads directories and files,
+/// so it belongs off the boot path, before the stamps are checked once more.
+pub fn with_fallbacks(inputs: Vec<Input>) -> Vec<Input> {
+    inputs.into_par_iter().map(Input::with_fallback).collect()
 }
 
 /// A directory's entries, each a name and whether it is a directory, a file, a link or something else, as one digest:
@@ -934,14 +963,14 @@ impl Pipeline {
         let mut out: Vec<Input> = Vec::with_capacity(self.files.len() + self.dir_stamps.len());
         for (id, f) in &self.files {
             let digest = (f.kind != FileKind::Asset).then_some(f.content_hash);
-            out.push(Input { path: file_of(id).to_string(), stamp: f.stamp, digest, link: false, listing: None });
+            out.push(Input { path: file_of(id).to_string(), stamp: f.stamp, digest, link: false, listing: None, settled: None });
         }
         for (dir, stamp) in &self.dir_stamps {
             let (path, stamp) = match stamp {
                 Some(_) => (path_id(dir), *stamp),
                 None => absent_dir_stamp(dir),
             };
-            out.push(Input::stat(path, stamp).listed());
+            out.push(Input::stat(path, stamp));
         }
         if let (Some(config), Some(deps)) = (&self.config, &self.deps) {
             out.push(Input::stat(path_id(&config.root.join("bun.lock")), self.lock_stamp));
@@ -957,10 +986,10 @@ impl Pipeline {
                     continue;
                 }
                 out.push(match link_stamp_of(&path) {
-                    Some(stamp) => Input { path: path_id(&path), stamp: Some(stamp), digest: None, link: true, listing: None }.listed(),
+                    Some(stamp) => Input { path: path_id(&path), stamp: Some(stamp), digest: None, link: true, listing: None, settled: None },
                     None => {
                         let (path, stamp) = absent_dir_stamp(&path);
-                        Input::stat(path, stamp).listed()
+                        Input::stat(path, stamp)
                     }
                 });
             }
