@@ -14,6 +14,14 @@ fn send(replies: lifecycle::Replies, any_thread: bool) {
     }
 }
 
+/// Ends the global input listener a dead host generation started.
+pub fn revoke() {
+    #[cfg(target_os = "macos")]
+    mac::stop(None);
+    #[cfg(windows)]
+    win::stop(None);
+}
+
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     let _ = v;
     #[cfg(target_os = "macos")]

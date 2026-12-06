@@ -1,5 +1,11 @@
 use serde_json::Value;
 
+/// Stops every player a dead host generation started.
+pub fn revoke() {
+    #[cfg(not(target_os = "macos"))]
+    imp::revoke();
+}
+
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     #[cfg(not(target_os = "macos"))]
     imp::command(cmd, rid, v);
@@ -61,6 +67,12 @@ mod imp {
 
     static PLAYERS: Mutex<Option<HashMap<String, Player>>> = Mutex::new(None);
     static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
+
+    pub fn revoke() {
+        for (_, player) in players(std::mem::take) {
+            player.stop();
+        }
+    }
 
     fn players<R>(f: impl FnOnce(&mut HashMap<String, Player>) -> R) -> R {
         let mut guard = PLAYERS.lock().unwrap_or_else(|e| e.into_inner());

@@ -875,13 +875,25 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     if let Some(after) = crate::js_host::took_over() {
         eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the VM died", after.as_secs_f64() * 1000.0);
     }
-    engine::with(|e| {
+    let dead_blobs = engine::with(|e| {
         let dead: Vec<u32> = e.tree.get(0).map(|root| root.children.iter().copied().filter(|c| *c < below && !crate::last_frame::is_ours(*c)).collect()).unwrap_or_default();
         for child in dead {
             e.tree.apply(Op::Remove { parent: 0, child });
             gone.push(child);
         }
+        let blobs: Vec<u32> = e.blobs.keys().copied().filter(|id| *id < below && !crate::last_frame::is_ours(*id)).collect();
+        for id in &blobs {
+            e.blobs.remove(id);
+        }
+        e.blobs.shrink_to_fit();
+        blobs
     });
+    for id in &dead_blobs {
+        crate::media::forget_blob(*id);
+    }
+    crate::protocol::forget_texts_below(below);
+    eprintln!("stella-engine: released {} blobs of the dead host", dead_blobs.len());
+    crate::trim::schedule();
 }
 
 const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
@@ -906,10 +918,6 @@ fn drain_bridge(polling: u32) -> bool {
             }
         }
     });
-    if let Some(base) = crate::js_host::take_reset() {
-        RETIRE_BELOW.set(base);
-        crate::services::host_reset();
-    }
     let host_left = disconnected && !BRIDGE_CLOSED.replace(true);
     if host_left {
         engine::with(|e| e.ts_dead = true);
@@ -920,6 +928,18 @@ fn drain_bridge(polling: u32) -> bool {
         return host_left;
     }
     held.extend(batches);
+    if let Some(at) = held.iter().rposition(|m| matches!(m, Msg::Reset(_))) {
+        for m in &mut held[..at] {
+            if let Msg::Batch(ops, _) = m {
+                ops.retain(|op| !matches!(op, Op::Cmd(_)));
+            }
+        }
+        if let Msg::Reset(base) = held.remove(at) {
+            RETIRE_BELOW.set(base);
+            crate::js_host::end_dead_generation();
+        }
+        held.retain(|m| !matches!(m, Msg::Reset(_)));
+    }
     let mut cmds: Vec<serde_json::Value> = Vec::new();
     let mut added = Vec::new();
     let mut gone = Vec::new();
