@@ -8901,6 +8901,7 @@ dependencies = [
  "rune-notify",
  "serde",
  "serde_json",
+ "sha2",
  "stella-jsvm",
  "stella-native",
  "stella-p2p",
