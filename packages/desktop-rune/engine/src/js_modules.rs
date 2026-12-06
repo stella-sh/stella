@@ -59,9 +59,12 @@ fn build_as(root: &Path, name: &str, config: &Config, request: &ModulesRequest, 
     let shared = pipeline(name);
     let mut p = shared.lock().unwrap_or_else(|e| e.into_inner());
     let cache = units(root);
-    let graphs = root.join(".cache/js-graphs");
+    let graphs = crate::graph_snapshot::dir(root);
+    sweep_graphs_later(&graphs);
     let boot = crate::graph_snapshot::answers(request) && p.is_fresh();
-    if boot && !strict && let Some(reply) = crate::graph_snapshot::load(&graphs, config, cache) {
+    if boot && !strict && let Some((reply, units)) = crate::graph_snapshot::load(&graphs, config, cache) {
+        cache.pin(&units);
+        promised().lock().unwrap_or_else(|e| e.into_inner()).insert(name.to_string(), (config.clone(), units));
         crate::graph_snapshot::remember_config(&graphs, name, config);
         if crate::boot_probe::enabled() {
             let end = crate::metrics::epoch_ms();
@@ -91,9 +94,16 @@ fn build_as(root: &Path, name: &str, config: &Config, request: &ModulesRequest, 
         let mut units = named.into_inner().unwrap_or_else(|e| e.into_inner());
         units.sort();
         units.dedup();
-        let kept = crate::graph_snapshot::store(&graphs, config, units, p.snapshot_inputs(), started_ns, reply);
         if strict {
-            kept.map_err(|why| JsError::new(format!("snapshot not kept: {why}")))?;
+            cache.flush().map_err(|e| JsError::new(format!("units not kept: {e}")))?;
+            crate::graph_snapshot::store(&graphs, config, units, p.snapshot_inputs(), started_ns, reply).map_err(|why| JsError::new(format!("snapshot not kept: {why}")))?;
+        } else {
+            let (graphs, config, inputs, reply) = (graphs.clone(), config.clone(), p.snapshot_inputs(), reply.clone());
+            cache.when_durable(units.clone(), move |durable| {
+                if durable {
+                    let _ = crate::graph_snapshot::store(&graphs, &config, units, inputs, started_ns, &reply);
+                }
+            });
         }
     } else if strict && json.is_ok() {
         return Err(JsError::new("units left uncompiled"));
@@ -173,6 +183,10 @@ pub fn transpile_module(root: PathBuf) -> Module {
                 build(&root, &a.string(0)?, &config, &request).map(Value::String)
             }
         })
+        .sync("quarantine", {
+            let root = root.clone();
+            move |_, a| Ok(Value::Bool(quarantine(&root, &a.string(0)?)))
+        })
         .sync("dispose", |_, a| {
             pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(&a.string(0)?);
             Ok(Value::Undefined)
@@ -195,6 +209,10 @@ pub fn warm_units(rune_root: &Path) -> i32 {
     let rune_root = rune_root.canonicalize().unwrap_or_else(|_| rune_root.to_path_buf());
     let repo = rune_root.join("../..").canonicalize().unwrap_or_else(|_| rune_root.join("../.."));
     let graphs = rune_root.join(".cache/js-graphs");
+    if crate::graph_snapshot::dir(&rune_root) != graphs || units(&rune_root).root() != unit_cache_dir(&rune_root) {
+        eprintln!("[warm-units] {} or its unit cache is not this user's alone; nothing warmed", graphs.display());
+        return 1;
+    }
     let wanted = target().unwrap_or("esnext");
     let configs = crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, wanted);
     if configs.is_empty() {
@@ -219,6 +237,12 @@ pub fn warm_units(rune_root: &Path) -> i32 {
             }
         }
     }
+    if failed == 0
+        && let Err(e) = units(&rune_root).mark_warm()
+    {
+        eprintln!("[warm-units] could not mark the prewarm: {e}");
+        failed += 1;
+    }
     eprintln!("[warm-units] done in {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
     i32::from(failed > 0)
 }
@@ -228,7 +252,7 @@ pub fn warm_units(rune_root: &Path) -> i32 {
 pub fn graph_status(rune_root: &Path) -> i32 {
     let rune_root = rune_root.canonicalize().unwrap_or_else(|_| rune_root.to_path_buf());
     let repo = rune_root.join("../..").canonicalize().unwrap_or_else(|_| rune_root.join("../.."));
-    let graphs = rune_root.join(".cache/js-graphs");
+    let graphs = crate::graph_snapshot::dir(&rune_root);
     let cache = units(&rune_root);
     let mut misses = 0;
     for (kind, config) in crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, target().unwrap_or("esnext")) {
@@ -261,10 +285,67 @@ fn outside_tree(reply: &str, repo: &Path) -> Result<usize, JsError> {
         None => Ok(units),
     }
 }
-/// A unit's code made again by whichever pipeline built it (for the idle -O recompile, `stella_jsvm::Config::unit_source`).
+/// A unit's code made again by whichever pipeline built it (for the idle -O recompile and for a unit that went missing
+/// from the cache, `stella_jsvm::Config::unit_source`). A unit a snapshot promised, whose pipeline never built anything,
+/// is made by building that graph again from source once (`regenerated`).
 pub fn unit_source(key: &str) -> Option<String> {
     let all: Vec<Shared> = pipelines().lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
-    all.iter().find_map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).unit_source(key))
+    if let Some(code) = all.iter().find_map(|p| p.try_lock().ok().and_then(|p| p.unit_source(key))) {
+        return Some(code);
+    }
+    let promiser = promised().lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(_, (_, units))| units.iter().any(|u| u == key)).map(|(name, (config, _))| (name.clone(), config.clone()));
+    let (name, config) = promiser?;
+    regenerated(&name, &config)?.lock().unwrap_or_else(|e| e.into_inner()).unit_source(key)
+}
+
+/// A graph this process answered from a snapshot: its config and the unit keys the reply promised.
+type Promise = (Config, Vec<String>);
+
+/// The graphs this process answered from a snapshot, by pipeline name.
+fn promised() -> &'static Mutex<HashMap<String, Promise>> {
+    static P: OnceLock<Mutex<HashMap<String, Promise>>> = OnceLock::new();
+    P.get_or_init(Default::default)
+}
+
+/// A pipeline that built `name`'s graph from source (once per name), so it can make any of its units again.
+fn regenerated(name: &str, config: &Config) -> Option<Shared> {
+    static R: OnceLock<Mutex<HashMap<String, Option<Shared>>>> = OnceLock::new();
+    let mut all = R.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    all.entry(name.to_string())
+        .or_insert_with(|| {
+            let mut p = Pipeline::new();
+            let built = p.build_with(config, &ModulesRequest { omit_cached: true, ..Default::default() }, &|_| true);
+            match built {
+                Ok(_) => Some(Arc::new(Mutex::new(p))),
+                Err(e) => {
+                    eprintln!("[js-modules] could not rebuild {name} from source: {}", e.0);
+                    None
+                }
+            }
+        })
+        .clone()
+}
+
+/// Forgets the snapshot pipeline `name` was last answered from (its reply failed to load), so the next build of
+/// `name` builds from source. True when there was one.
+fn quarantine(root: &Path, name: &str) -> bool {
+    let Some((config, _)) = promised().lock().unwrap_or_else(|e| e.into_inner()).remove(name) else { return false };
+    crate::graph_snapshot::quarantine(&crate::graph_snapshot::dir(root), &config);
+    pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(name);
+    true
+}
+
+/// Sweeps the graph snapshot directory once per process, a minute after the first boot build.
+fn sweep_graphs_later(graphs: &Path) {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let graphs = graphs.to_path_buf();
+    let _ = std::thread::Builder::new().name("js-graph-sweep".into()).spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        crate::graph_snapshot::sweep(&graphs);
+    });
 }
 
 /// The `stella-transpile` target for the VM behind `STELLA_JS_HOST` (INTERFACES.md "T2c module format").

@@ -13,7 +13,7 @@ type Linker = {
   have(): Record<string, string>;
 };
 type LinkerOptions = { label: string; host(spec: string): unknown; factoryArgs?: unknown[] };
-type Transpile = { buildAsync(pipeline: string, config: string, request: string): Promise<string>; build(pipeline: string, config: string, request: string): string; dispose(pipeline: string): void; target?(): string };
+type Transpile = { buildAsync(pipeline: string, config: string, request: string): Promise<string>; build(pipeline: string, config: string, request: string): string; dispose(pipeline: string): void; target?(): string; quarantine?(pipeline: string): boolean };
 type HermesGlobals = {
   __stellaNative?: { transpile?: Transpile; core?: { loadUnit?(key: string | null, url: string, code: string | null): unknown; hasUnit?(key: string): boolean } };
   __stellaLinker?: { createLinker(options: LinkerOptions): Linker };
@@ -147,8 +147,14 @@ export async function buildGraph(
   config: GraphConfig,
   request: { have: Record<string, string>; deps: string | null; syncToken?: string | null; omitCached?: boolean } = { have: {}, deps: null },
 ): Promise<ModulesBuild> {
-  const reply = await transpiler().buildAsync(pipeline, JSON.stringify(config), JSON.stringify(request));
-  return JSON.parse(reply) as ModulesBuild;
+  const t = transpiler();
+  const reply = await t.buildAsync(pipeline, JSON.stringify(config), JSON.stringify(request));
+  try {
+    return JSON.parse(reply) as ModulesBuild;
+  } catch (error) {
+    if (!t.quarantine?.(pipeline)) throw error;
+    return JSON.parse(await t.buildAsync(pipeline, JSON.stringify(config), JSON.stringify(request))) as ModulesBuild;
+  }
 }
 
 /** Installs `createRequire` and non-literal `import()` for code running in the engine's VM. */

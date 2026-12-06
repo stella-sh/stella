@@ -12,24 +12,46 @@ use serde::{Deserialize, Serialize};
 use stella_jsvm::BytecodeCache;
 use stella_transpile::{Config, Input, ModulesRequest};
 
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+/// Larger than any graph reply; a bigger file is damage, never read.
+const MAX_BYTES: u64 = 256 << 20;
 
 use stella_transpile::RACY_NS;
 
 #[derive(Serialize, Deserialize)]
 struct Header {
     v: u32,
+    /// The snapshot's own name (`key_for`): a file copied or renamed onto another config's name is not its reply.
+    key: String,
     units: Vec<String>,
     inputs: Vec<Input>,
     built_ns: i128,
+    /// Length and XXH3-128 (hex) of the reply that follows the header line.
+    len: usize,
+    digest: String,
+}
+
+fn digest_of(reply: &str) -> String {
+    format!("{:032x}", xxhash_rust::xxh3::xxh3_128(reply.as_bytes()))
+}
+
+/// The directory graph snapshots and recorded configs live in, under the same trust rule as the unit cache
+/// (`stella_jsvm::fsafe`): this user's and writable by nobody else, else a private one for this run.
+pub fn dir(rune_root: &Path) -> PathBuf {
+    static DIRS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, PathBuf>>> = std::sync::OnceLock::new();
+    let wanted = rune_root.join(".cache/js-graphs");
+    DIRS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).entry(wanted.clone()).or_insert_with(|| stella_jsvm::fsafe::trusted_root(&wanted)).clone()
 }
 
 pub use stella_transpile::now_ns;
 
-fn file_for(dir: &Path, config: &Config) -> PathBuf {
+fn key_for(config: &Config) -> String {
     let config = serde_json::to_string(config).unwrap_or_default();
-    let key = stella_transpile::hash36(format!("{VERSION}\n{}\n{}\n{config}", stella_transpile::PIPELINE_VERSION, stella_transpile::FINGERPRINT).as_bytes());
-    dir.join(format!("{key}.graph"))
+    stella_transpile::hash36(format!("{VERSION}\n{}\n{}\n{config}", stella_transpile::PIPELINE_VERSION, stella_transpile::FINGERPRINT).as_bytes())
+}
+
+fn file_for(dir: &Path, config: &Config) -> PathBuf {
+    dir.join(format!("{}.graph", key_for(config)))
 }
 
 /// Whether `request` asks for a whole graph from nothing (a boot), the only build a snapshot answers.
@@ -59,20 +81,38 @@ fn changed(inputs: &[Input], built_ns: i128) -> Option<String> {
     })
 }
 
-/// The stored reply for `config`, when everything the build depended on still holds and every unit is still cached.
-pub fn load(dir: &Path, config: &Config, cache: &BytecodeCache) -> Option<String> {
+/// The stored reply for `config` and the unit keys it names, when everything the build depended on still holds and
+/// every unit is still cached.
+pub fn load(dir: &Path, config: &Config, cache: &BytecodeCache) -> Option<(String, Vec<String>)> {
     check(dir, config, cache).ok()
 }
 
-/// `load`, or why there is no stored reply to give.
-pub fn check(dir: &Path, config: &Config, cache: &BytecodeCache) -> Result<String, String> {
-    let t0 = std::time::Instant::now();
-    let text = std::fs::read_to_string(file_for(dir, config)).map_err(|_| "no snapshot".to_string())?;
-    let (head, reply) = text.split_once('\n').ok_or("no header")?;
-    let header: Header = serde_json::from_str(head).map_err(|e| e.to_string())?;
-    if header.v != VERSION {
-        return Err("other version".into());
+/// The snapshot file's text, read only when it is a regular file inside `dir` within `MAX_BYTES`.
+fn read_bounded(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let file = stella_jsvm::fsafe::open_file(path).map_err(|_| "no snapshot".to_string())?;
+    let size = file.metadata().map_err(|e| e.to_string())?.len();
+    if size > MAX_BYTES {
+        return Err(format!("{size} bytes is larger than any graph"));
     }
+    let mut text = String::new();
+    file.take(MAX_BYTES + 1).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    Ok(text)
+}
+
+/// `load`, or why there is no stored reply to give. A snapshot whose envelope doesn't hold (truncated, damaged, another
+/// config's, unparsable) is removed, so no later boot reads it again.
+pub fn check(dir: &Path, config: &Config, cache: &BytecodeCache) -> Result<(String, Vec<String>), String> {
+    let t0 = std::time::Instant::now();
+    let path = file_for(dir, config);
+    let mut text = read_bounded(&path)?;
+    let header = match envelope(&text, config) {
+        Ok(header) => header,
+        Err(why) => {
+            quarantine_file(&path);
+            return Err(format!("quarantined: {why}"));
+        }
+    };
     let t1 = std::time::Instant::now();
     if let Some(k) = header.units.iter().find(|k| !cache.contains(Some(k), &[])) {
         return Err(format!("unit {k} isn't cached"));
@@ -86,7 +126,77 @@ pub fn check(dir: &Path, config: &Config, cache: &BytecodeCache) -> Result<Strin
         let extra = serde_json::json!({ "readMs": ms(t0, t1), "unitsMs": ms(t1, t2), "stampsMs": ms(t2, std::time::Instant::now()), "stamps": header.inputs.len() });
         crate::boot_probe::mark_at("snapshot-load", crate::metrics::epoch_ms(), extra);
     }
-    Ok(reply.to_string())
+    touch(&path);
+    let at = text.find('\n').map_or(text.len(), |n| n + 1);
+    text.drain(..at);
+    Ok((text, header.units))
+}
+
+/// The header of a snapshot whose envelope holds: this version, this config's key, and a reply of the recorded length
+/// and digest.
+fn envelope(text: &str, config: &Config) -> Result<Header, String> {
+    let (head, reply) = text.split_once('\n').ok_or("no header")?;
+    let header: Header = serde_json::from_str(head).map_err(|e| format!("header: {e}"))?;
+    if header.v != VERSION {
+        return Err("other version".into());
+    }
+    if header.key != key_for(config) {
+        return Err("another config's snapshot".into());
+    }
+    if header.len != reply.len() || header.digest != digest_of(reply) {
+        return Err("the reply is not the one recorded".into());
+    }
+    Ok(header)
+}
+
+/// Removes `config`'s snapshot (a reply that failed to load); true when there was one.
+pub fn quarantine(dir: &Path, config: &Config) -> bool {
+    quarantine_file(&file_for(dir, config))
+}
+
+fn quarantine_file(path: &Path) -> bool {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return false };
+    stella_jsvm::fsafe::Dir::open(parent).is_ok_and(|d| d.remove_file(name))
+}
+
+fn touch(path: &Path) {
+    if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
+        && let Ok(d) = stella_jsvm::fsafe::Dir::open(parent)
+    {
+        d.touch(name);
+    }
+}
+
+/// Once per process, off the boot path: deletes abandoned temps, snapshots unused for `UNUSED_FOR` (other engine or
+/// pipeline builds, other configs, dynamic import graphs), and while the directory holds more than `HIGH`, the least
+/// recently used ones unused for `IDLE_FOR`. Every graph a boot or import uses is touched on each hit, so live ones
+/// stay young. Only regular `*.graph` and temp files directly in the directory are deleted.
+pub fn sweep(dir: &Path) {
+    const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 3600);
+    const IDLE_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+    const ABANDONED: std::time::Duration = std::time::Duration::from_secs(600);
+    const HIGH: u64 = 32 << 20;
+    let Ok(listing) = stella_jsvm::fsafe::Dir::open(dir) else { return };
+    let mut graphs = Vec::new();
+    for name in listing.names() {
+        let Some(text) = name.to_str() else { continue };
+        let Some(st) = listing.stat(&name).filter(|s| s.kind == stella_jsvm::fsafe::Kind::File) else { continue };
+        let age = st.modified.elapsed().unwrap_or_default();
+        if text.contains(".tmp") {
+            if age > ABANDONED {
+                listing.remove_file(&name);
+            }
+        } else if text.ends_with(".graph") {
+            graphs.push((age, st.len, name));
+        }
+    }
+    graphs.sort_by_key(|g| std::cmp::Reverse(g.0));
+    let mut total: u64 = graphs.iter().map(|g| g.1).sum();
+    for (age, len, name) in graphs {
+        if (age > UNUSED_FOR || (total > HIGH && age > IDLE_FOR)) && listing.remove_file(&name) {
+            total -= len;
+        }
+    }
 }
 
 /// Why a build can't be kept, if it can't: an input it read is unknown, changed since, or (without a digest of the
@@ -107,7 +217,7 @@ pub fn store(dir: &Path, config: &Config, units: Vec<String>, inputs: Vec<Input>
     if let Some(why) = unfit(&inputs, built_ns) {
         return Err(why);
     }
-    let head = serde_json::to_string(&Header { v: VERSION, units, inputs, built_ns }).map_err(|e| e.to_string())?;
+    let head = serde_json::to_string(&Header { v: VERSION, key: key_for(config), units, inputs, built_ns, len: reply.len(), digest: digest_of(reply) }).map_err(|e| e.to_string())?;
     let mut body = String::with_capacity(head.len() + reply.len() + 1);
     body.push_str(&head);
     body.push('\n');
@@ -115,19 +225,35 @@ pub fn store(dir: &Path, config: &Config, units: Vec<String>, inputs: Vec<Input>
     publish(&file_for(dir, config), body.as_bytes())
 }
 
-/// Writes `path` whole through a temporary file no other writer shares, then renames it into place.
+/// Writes `path` whole through a temporary file no other writer shares, makes it durable, then renames it into place
+/// and syncs the directory.
 fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let dir = path.parent().ok_or("no directory")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    stella_jsvm::fsafe::create_private(dir).map_err(|e| e.to_string())?;
+    if !stella_jsvm::fsafe::real_dir(dir) {
+        return Err(format!("{} is a link", dir.display()));
+    }
     let tmp = path.with_extension(format!("tmp{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
-    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| {
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    let written = open.open(&tmp).and_then(|mut f| {
         use std::io::Write;
-        f.write_all(bytes)
+        f.write_all(bytes)?;
+        f.sync_all()
     });
     if let Err(e) = written.and_then(|_| std::fs::rename(&tmp, path)) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.to_string());
+    }
+    #[cfg(unix)]
+    if let Ok(d) = std::fs::File::open(dir) {
+        let _ = d.sync_all();
     }
     Ok(())
 }
@@ -189,7 +315,7 @@ pub fn remember_config(dir: &Path, name: &str, config: &Config) {
 /// path is rebased onto `repo_root`.
 pub fn remembered_configs(dir: &Path, rune_root: &Path, repo_root: &Path, target: &str) -> Vec<(String, Config)> {
     let mut all: std::collections::BTreeMap<String, Config> = std::collections::BTreeMap::new();
-    let release = std::fs::read_to_string(rune_root.join("engine/boot-graphs.json")).ok().and_then(|t| serde_json::from_str::<std::collections::BTreeMap<String, Config>>(&t).ok());
+    let release = read_bounded(&rune_root.join("engine/boot-graphs.json")).ok().and_then(|t| serde_json::from_str::<std::collections::BTreeMap<String, Config>>(&t).ok());
     for (key, config) in release.into_iter().flatten() {
         if let Some((kind, t)) = key.split_once('@') && t == target {
             all.insert(kind.to_string(), config);
@@ -201,7 +327,7 @@ pub fn remembered_configs(dir: &Path, rune_root: &Path, repo_root: &Path, target
         if t != target {
             continue;
         }
-        if let Some(config) = std::fs::read(entry.path()).ok().and_then(|b| serde_json::from_slice::<Config>(&b).ok()) {
+        if let Some(config) = read_bounded(&entry.path()).ok().and_then(|b| serde_json::from_str::<Config>(&b).ok()) {
             all.insert(kind.to_string(), config);
         }
     }
