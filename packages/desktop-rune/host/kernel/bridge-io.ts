@@ -10,7 +10,8 @@ const HAS_BUFFER = typeof Buffer === "function";
 const enc = HAS_BUFFER ? null : new TextEncoder();
 const allocBytes = (size: number): Uint8Array => (HAS_BUFFER ? Buffer.allocUnsafe(size) : new Uint8Array(size));
 
-let buf: Uint8Array = allocBytes(1 << 16);
+const BASE_BUF = 1 << 16;
+let buf: Uint8Array = allocBytes(BASE_BUF);
 let view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 let len = 4;
 let accountedLen = 4;
@@ -110,12 +111,22 @@ let heldAt = 0;
 let taskScheduled = false;
 let pendingDirectCommit = false;
 
+let shrinkTimer: ReturnType<typeof setTimeout> | null = null;
+
+function shrinkBuf() {
+  shrinkTimer = null;
+  if (len !== 4 || buf.length <= BASE_BUF) return;
+  buf = allocBytes(BASE_BUF);
+  view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
 function resetBuf() {
   len = 4;
   accountedLen = 4;
-  if (buf.length > (1 << 20)) {
-    buf = allocBytes(1 << 16);
-    view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (buf.length > (1 << 20)) shrinkBuf();
+  else if (buf.length > BASE_BUF && !shrinkTimer) {
+    shrinkTimer = setTimeout(shrinkBuf, 5000);
+    (shrinkTimer as { unref?: () => void }).unref?.();
   }
 }
 
