@@ -1,6 +1,6 @@
 import { command } from "../../../desktop-rune/host/kernel/bridge-io";
 import { scrollsVertically, watchFields } from "../../../desktop-rune/host/reconciler";
-import { setPhoneFocusedField } from "../../../desktop-rune/ui/shell/phone";
+import { phoneScrollHiddenTop, setPhoneFocusedField } from "../../../desktop-rune/ui/shell/phone";
 import { readPhoneInsets, subscribePhoneInsets } from "./insets";
 
 /**
@@ -123,15 +123,17 @@ async function settle(tries = 0, last = "") {
     if (!viewport) return;
     const vTop = viewport.rect[1];
     const vBottom = vTop + viewport.rect[3];
+    // What of the viewport shows: the chat's scroll runs up under the status bar, which hides that strip.
+    const seenTop = vTop + phoneScrollHiddenTop(s.key);
     const h = bottom - top;
     let shift = 0;
-    if (h + 2 * MARGIN <= vBottom - vTop) {
+    if (h + 2 * MARGIN <= vBottom - seenTop) {
       if (bottom > vBottom - MARGIN) shift = vBottom - MARGIN - bottom;
-      else if (top < vTop + MARGIN) shift = vTop + MARGIN - top;
+      else if (top < seenTop + MARGIN) shift = seenTop + MARGIN - top;
     }
     // `moved` is what sits directly in this scroll's content: the box, then each inner scroll.
     if (Math.abs(shift) >= 0.5) command({ cmd: "scrollKeyTo", key: moved, at: movedTop + shift - vTop });
-    top = Math.max(top + shift, vTop);
+    top = Math.max(top + shift, seenTop);
     bottom = Math.min(bottom + shift, vBottom);
     if (bottom <= top) return;
     moved = s.key;

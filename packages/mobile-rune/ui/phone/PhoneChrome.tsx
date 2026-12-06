@@ -45,9 +45,10 @@ const PILL_H = 38;
 const SHEET_RAISE = 40;
 /** Above tab pages (40), top bar (41) and the full-bleed viewer of files and views (44/45/46), below dialogs (50) and drawer veil (60). */
 const BOTTOM_BAR_RAISE = 48;
-const TAPER_TAIL = 24;
-/** How far past the bar's foot the top taper stays solid: the row's glass rims, shadows and Stella's halo. */
-const TAPER_PAST_ROW = 6;
+/** How much of the status bar the top taper keeps solid, so the clock and status icons always read. */
+const TAPER_SOLID = 0.7;
+/** How far past the status bar the taper's fade ends: just into the top of the button row's glass. */
+const TAPER_PAST_STATUS = 4;
 /** How far under the top bar's buttons its tap shield reaches over the chat. */
 const TOPBAR_SHIELD_BELOW = 6;
 /** The floating chevron that a drawer's button becomes: over the page's veil (PhoneRoot) and its chrome. */
@@ -125,19 +126,19 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   );
 }
 
-/** The app's background behind the top bar: solid through the status bar and the whole button row
- * (Stella's status and the round buttons, with their glass and halo), then easing out below it. What
- * scrolls up (the day's time stamp, a reply's first lines) is faded away before it reaches the row,
- * so nothing ever reads behind Stella's status or the buttons. */
+/** A short fade at the very top of the chat, behind the status bar: solid behind the clock and
+ * status icons so they always read, gone by the top of the button row. The chat stays visible
+ * behind and between the floating buttons and Stella's status, whose glass carries them. */
 function TopTaper({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st: Stage }) {
   const bg = useTokens().c.background;
-  const solid = insets.top + PHONE_TOPBAR_H + TAPER_PAST_ROW;
-  const h = solid + TAPER_TAIL;
+  const solid = Math.round(insets.top * TAPER_SOLID);
+  const h = insets.top + TAPER_PAST_STATUS;
+  const fade = h - solid;
   // Eased (1 - smoothstep) rather than linear, so the fade has no visible edge where it starts.
-  const at = (f: number): [number, string] => [(solid + TAPER_TAIL * f) / h, alpha(bg, 1 - f * f * (3 - 2 * f))];
+  const at = (f: number): [number, string] => [(solid + fade * f) / h, alpha(bg, 1 - f * f * (3 - 2 * f))];
   const covered = usePhoneViewerCovers();
   const follow = useMemo(() => stageFollow(st, 0, h), [st.travel, st.size.h, h]);
-  return <box id="phone-top-taper" fixed absolute={{ left: 0, top: 0, right: 0 }} h={h} {...follow} raise={SHEET_RAISE - 1} motion={INSTANT} hidden={tab !== "chat" || covered} inert gradient={{ angle: 180, stops: [[0, bg], at(0), at(1 / 3), at(2 / 3), at(1)] }} />;
+  return <box id="phone-top-taper" fixed absolute={{ left: 0, top: 0, right: 0 }} h={h} {...follow} raise={SHEET_RAISE - 1} motion={INSTANT} hidden={tab !== "chat" || covered || insets.top <= 0} inert gradient={{ angle: 180, stops: [[0, bg], at(0), at(1 / 3), at(2 / 3), at(1)] }} />;
 }
 
 function BottomBar({ insets, tab, st }: { insets: PhoneInsets; tab: PhoneTab; st: Stage }) {
