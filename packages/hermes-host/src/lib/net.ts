@@ -19,35 +19,63 @@ export class Socket extends Duplex {
     if (options?.allowHalfOpen) this.allowHalfOpen = true;
     if (typeof options?.fd === "number") this.attach(N.net.adopt(options.fd));
   }
+  private idleMs = 0;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   /** @internal */ attach(handle: number) {
     ensureSink();
     this.handle = handle;
-    routes.on(handle, (kind, a, b) => {
-      if (kind === "data") { if (!this.push(Buffer.from(a as ArrayBuffer))) N.net.pause(handle); }
+    routes.on(handle, (kind, a, b, c) => {
+      if (kind === "data") { this.touch(); if (!this.push(Buffer.from(a as ArrayBuffer))) N.net.pause(handle); }
+      else if (kind === "connect") {
+        this.connecting = false;
+        if (typeof a === "string") { this.remoteAddress = a; this.remotePort = b as number; }
+        this.touch();
+        this.emit("connect");
+        this.emit("ready");
+      }
       else if (kind === "end") { this.push(null); if (!this.allowHalfOpen) this.once("end", () => queueMicrotask(() => { if (!this.writableEnded) this.end(); })); }
-      else if (kind === "close") { routes.off(handle); this.emit("close", !!a); }
-      else if (kind === "error") { this.emit("error", Object.assign(new Error(String(b ?? a)), { code: a })); }
+      else if (kind === "close") { routes.off(handle); this.connecting = false; this.clearIdle(); this.emit("close", !!a); }
+      else if (kind === "error") { this.emit("error", Object.assign(new Error(String(b ?? a)), { code: a, ...(typeof c === "number" ? { errno: c } : {}), ...(this.connecting ? { syscall: "connect" } : {}) })); }
     });
     return this;
   }
   connect(target: { path?: string; host?: string; port?: number } | string | number, hostOrCb?: string | (() => void), cb?: () => void) {
     const t = typeof target === "string" ? { path: target } : typeof target === "number" ? { port: target, host: typeof hostOrCb === "string" ? hostOrCb : "127.0.0.1" } : target;
     const done = typeof hostOrCb === "function" ? hostOrCb : cb;
+    if (done) this.once("connect", done);
     this.connecting = true;
-    N.net.connect(t).then((h) => { this.connecting = false; this.attach(h); this.emit("connect"); this.emit("ready"); done?.(); }, (e) => { this.connecting = false; this.emit("error", e); this.emit("close", true); });
+    try { this.attach(N.net.connect(t)); }
+    catch (error) { this.connecting = false; queueMicrotask(() => { this.emit("error", error); this.emit("close", true); }); }
     return this;
   }
+  private touch() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = this.idleMs > 0 && !this.destroyed ? setTimeout(() => { this.idleTimer = null; this.emit("timeout"); }, this.idleMs) : null;
+  }
+  private clearIdle() { if (this.idleTimer) clearTimeout(this.idleTimer); this.idleTimer = null; }
   override _write(chunk: unknown, enc: string, cb: (e?: Error | null) => void) {
     if (!this.handle) { this.once("connect", () => this._write(chunk, enc, cb)); return; }
+    this.touch();
     const data = typeof chunk === "string" ? chunk : (chunk as Uint8Array);
     this.bytesWritten += typeof data === "string" ? data.length : data.length;
     N.net.write(this.handle, data).then(() => cb(), cb);
   }
   override _final(cb: (e?: Error | null) => void) { if (!this.handle && this.connecting) { this.once("connect", () => this._final(cb)); return; } if (this.handle) N.net.end(this.handle); cb(); }
-  override destroy(error?: Error | null) { if (this.handle) N.net.destroy(this.handle); return super.destroy(error); }
+  override destroy(error?: Error | null) {
+    this.clearIdle();
+    if (this.handle) { routes.off(this.handle); N.net.destroy(this.handle); }
+    this.connecting = false;
+    return super.destroy(error);
+  }
   setNoDelay(on = true) { if (this.handle) N.net.setNoDelay(this.handle, on); return this; }
   setKeepAlive() { return this; }
-  setTimeout(_ms: number, _cb?: () => void) { return this; }
+  /** Emits "timeout" after `ms` without reads or writes (0 turns it off); the socket stays open, as in Node. */
+  setTimeout(ms: number, cb?: () => void) {
+    this.idleMs = ms;
+    if (cb) { if (ms === 0) this.off("timeout", cb); else this.once("timeout", cb); }
+    this.touch();
+    return this;
+  }
   ref() { return this; }
   unref() { return this; }
   address() { return { address: this.remoteAddress ?? "", port: this.remotePort ?? 0 }; }
