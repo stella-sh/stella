@@ -318,9 +318,9 @@ let watchSinkSet = false;
 export class FSWatcher extends EventEmitter {
   constructor(private readonly handle: number) { super(); }
   close() { N.fs.unwatch(this.handle); watchRoutes.off(this.handle); this.emit("close"); }
-  wakesHost(filter: { names?: string[]; suffixes?: string[]; skipSuffixes?: string[]; skipHidden?: boolean } = {}) {
+  wakesHost(filter: { names?: string[]; suffixes?: string[]; skipSuffixes?: string[]; skipDirs?: string[] } = {}) {
     const list = (v?: string[]) => (v ?? []).join("\n");
-    N.fs.wakeOnChange?.(this.handle, list(filter.names), list(filter.suffixes), list(filter.skipSuffixes), filter.skipHidden ?? false);
+    N.fs.wakeOnChange?.(this.handle, list(filter.names), list(filter.suffixes), list(filter.skipSuffixes), list(filter.skipDirs));
     return this;
   }
   ref() { return this; }

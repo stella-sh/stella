@@ -169,6 +169,14 @@ impl Flow {
     }
     /// Waits until the stream isn't paused and `len` bytes of budget are free; the permits ride on the event.
     pub async fn ready(&self, len: usize) -> Option<Credit> {
+        let stream = self.ready_own(len).await?;
+        let mut permits = vec![stream];
+        permits.extend(self.shared_room(len).await);
+        Some(Credit::of(permits))
+    }
+
+    /// Waits until the stream isn't paused and `len` bytes of its own budget are free. Only this stream waits on it.
+    pub async fn ready_own(&self, len: usize) -> Option<OwnedSemaphorePermit> {
         loop {
             let notified = self.resumed.notified();
             if !self.is_paused() {
@@ -176,15 +184,24 @@ impl Flow {
             }
             notified.await;
         }
-        let n = len.clamp(1, FLOW_BUDGET) as u32;
-        let stream = self.budget.clone().acquire_many_owned(n).await.ok()?;
-        let mut permits = vec![stream];
-        if self.shared
-            && let Ok(p) = ingress().clone().acquire_many_owned(n).await
-        {
-            permits.push(p);
+        self.budget.clone().acquire_many_owned(len.clamp(1, FLOW_BUDGET) as u32).await.ok()
+    }
+
+    /// `len` bytes of the process-wide ingress share, for data this stream has in hand; None for a stream outside it.
+    /// Take it only once data is readable: an idle stream holding it would stall every other.
+    pub async fn shared_room(&self, len: usize) -> Option<OwnedSemaphorePermit> {
+        if !self.shared {
+            return None;
         }
-        Some(Credit::of(permits))
+        ingress().clone().acquire_many_owned(len.clamp(1, FLOW_BUDGET) as u32).await.ok()
+    }
+}
+
+/// Gives back what `permit` holds beyond `keep` permits.
+pub fn fit_permit(permit: &mut OwnedSemaphorePermit, keep: usize) {
+    let extra = permit.num_permits().saturating_sub(keep);
+    if extra > 0 {
+        drop(permit.split(extra));
     }
 }
 

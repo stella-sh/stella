@@ -157,6 +157,10 @@ export const createBackendLiveApi = (options: BackendLiveApiOptions) => {
   const dropHibernateHold = registerHibernateHold({
     key: "backend-live",
     blocker: () => (sharedBackendClients().some((client) => client.liveSocketConnecting) ? "connecting" : null),
+    wakeAt: () => {
+      const due = sharedBackendClients().flatMap((client) => client.liveReconnectDueAt ?? []);
+      return due.length ? Math.min(...due) : null;
+    },
     carry: () => {
       for (const client of sharedBackendClients()) client.carryLiveSocket();
       return undefined;

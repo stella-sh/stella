@@ -416,7 +416,7 @@ fn fs_module(fds: fs::fd::Fds) -> Module {
             let list = |i: usize| -> Result<Vec<String>, JsError> {
                 Ok(a.opt_string(i)?.map(|s| s.split('\n').filter(|x| !x.is_empty()).map(str::to_owned).collect()).unwrap_or_default())
             };
-            let filter = fs::watch::WakeFilter { names: list(1)?, suffixes: list(2)?, skip_suffixes: list(3)?, skip_hidden: a.bool(4).unwrap_or(false) };
+            let filter = fs::watch::WakeFilter { names: list(1)?, suffixes: list(2)?, skip_suffixes: list(3)?, skip_dirs: list(4)? };
             w4.wake_on_change(a.u32(0)?, filter);
             ok()
         })

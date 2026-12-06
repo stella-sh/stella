@@ -25,7 +25,7 @@ import { app as platformApp } from "./platform/app";
 import { runAsKernel } from "./kernel/host-scope";
 import { requestSharedExeBuild, sharedExeStarted } from "./services/shared-exe";
 import { restoreHibernation, startHibernation } from "./services/hibernation";
-import { wakeHostOnChange } from "@stella/node-shared/shared/hibernate-holds";
+import { wakeFilterAccepts, wakeHostOnChange, type WakeFilter } from "@stella/node-shared/shared/hibernate-holds";
 import { engineUiRestored } from "@stella/node-shared/shared/engine-native";
 import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
 import {
@@ -269,21 +269,27 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   let t_seen = 0;
   const builtMtime = new Map<string, number>();
   let appDirWatcher: FSWatcher | null = null;
+  const UI_SOURCE: WakeFilter = { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts", ".view.jsx", ".view.js"], skipDirs: ["node_modules"] };
+  const loadedSince = () => Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
   let reconciledEarlySaves = false;
-  const reconcileEarlySaves = async () => {
+  const reconcileEarlySaves = () => {
     if (reconciledEarlySaves || watcherPaused) return;
     reconciledEarlySaves = true;
+    void reconcileSaves();
+  };
+  const reconcileSaves = async () => {
+    if (watcherPaused) return;
     try {
       const entries = await readdir(APP_DIR, { recursive: true, withFileTypes: true });
       let newestFile = "";
-      let newestMtime = Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
+      let newestMtime = loadedSince();
       for (const entry of entries) {
         if (!entry.isFile()) continue;
         const parent = entry.parentPath ?? APP_DIR;
         const rel = parent === APP_DIR ? entry.name : join(parent.slice(APP_DIR.length + 1), entry.name);
-        if (!/\.(tsx?|json)$/.test(rel) || /\.view\.(tsx|ts|jsx|js)$/i.test(rel)) continue;
+        if (!wakeFilterAccepts(UI_SOURCE, rel)) continue;
         const info = await stat(join(APP_DIR, rel)).catch(() => null);
-        if (!info || info.mtimeMs <= newestMtime) continue;
+        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs) continue;
         newestMtime = info.mtimeMs;
         newestFile = rel;
       }
@@ -298,12 +304,15 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const startUiWatcher = () => {
     if (appDirWatcher || watcherPaused) return;
     appDirWatcher = watch(APP_DIR, { recursive: true }, (_ev, file) => {
-      if (!file || !/\.(tsx?|json)$/.test(file)) return;
+      if (!file) {
+        if (!watcherPaused) void reconcileSaves();
+        return;
+      }
+      if (!wakeFilterAccepts(UI_SOURCE, file)) return;
       if (watcherPaused) {
         if (heldWhilePaused++ === 0) console.error(`[ui] hot swap held while an update moves the checkout (${file})`);
         return;
       }
-      if (/\.view\.(tsx|ts|jsx|js)$/i.test(file)) return;
       let mtime = -1;
       try { mtime = statSync(join(APP_DIR, file)).mtimeMs; } catch {}
       if (!pending && builtMtime.get(file) === mtime) return;
@@ -313,9 +322,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (pending) clearTimeout(pending);
       pending = setTimeout(swap, 4);
     });
-    wakeHostOnChange(appDirWatcher, { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts"], skipHidden: true });
+    wakeHostOnChange(appDirWatcher, UI_SOURCE);
     // Catch any UI file saved between initial load and deferred watcher attach.
-    void reconcileEarlySaves();
+    reconcileEarlySaves();
   };
   // Defer recursive directory watching (150+ inotify watches on Linux) off the initial paint & first-key path.
   const uiWatcherTimer = setTimeout(startUiWatcher, 1_500);

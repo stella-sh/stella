@@ -532,6 +532,7 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 let window = window_node(st);
                 let state = st.inputs.get_mut(&n).ok_or("no such input")?;
                 let value = state.paste(s(&v, "text"));
+                crate::unsaved_input::note(n, state);
                 crate::swap_view::typed(window, n, &value);
                 engine::element_event(n, "input", json!({ "value": value }), None);
                 let (a, b) = crate::view::selection16(&state.edit);

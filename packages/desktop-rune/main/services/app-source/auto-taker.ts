@@ -78,6 +78,16 @@ export class AutoTaker {
 
   stop() {
     this.schedule(null);
+    this.dropHibernateHold?.();
+    this.dropHibernateHold = null;
+  }
+
+  private holdHibernation() {
+    this.dropHibernateHold ??= registerHibernateHold({
+      key: "auto-apply",
+      blocker: () => (this.taking ? "applying" : null),
+      wakeAt: () => (this.timer && !this.signal.aborted ? this.dueAt : null),
+    });
   }
 
   private schedule(ms: number | null) {
@@ -85,11 +95,7 @@ export class AutoTaker {
     this.timer = null;
     if (ms === null || this.signal.aborted) return;
     this.dueAt = Date.now() + ms;
-    this.dropHibernateHold ??= registerHibernateHold({
-      key: "auto-apply",
-      blocker: () => (this.taking ? "applying" : null),
-      wakeAt: () => (this.timer && !this.signal.aborted ? this.dueAt : null),
-    });
+    this.holdHibernation();
     this.timer = setTimeout(() => {
       this.timer = null;
       this.consider();
@@ -102,6 +108,7 @@ export class AutoTaker {
   }
 
   private start(candidate: AutoCandidate) {
+    this.holdHibernation();
     this.taking = candidate.key;
     this.settled = false;
     this.schedule(null);
