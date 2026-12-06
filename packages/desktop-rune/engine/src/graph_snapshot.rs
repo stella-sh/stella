@@ -294,11 +294,11 @@ fn rebased(config: &Config, root: &Path) -> Config {
 }
 
 /// Records the config a boot built `name`'s graph with, for `stella-engine --warm-units`: one file per kind and
-/// target, written whole, so recorders of different graphs never overwrite each other. Graphs built for an import
-/// or require, and configs with paths outside their root, aren't recorded.
+/// target, written whole, so recorders of different graphs never overwrite each other. Graphs built for one file (an
+/// import, a require or a worker entry, named `<how>:<file>`), and configs with paths outside their root, aren't recorded.
 pub fn remember_config(dir: &Path, name: &str, config: &Config) {
     let kind = kind_of(name);
-    if kind.starts_with("import:") || kind.starts_with("require:") {
+    if kind.contains([':', '/', '\\']) {
         return;
     }
     let Some(rel) = relative(config) else { return };
