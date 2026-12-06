@@ -304,9 +304,20 @@ const recordOf = (row: FileRow): DriveFileRecord => ({
   updatedAt: row.updated_at,
 });
 
-const listFiles = (db: OwnerDbReader, args: { prefix?: string; limit?: number; after?: string }): DriveFile[] => listPage(db, args, 0).files;
+const listFiles = (db: OwnerDbReader, args: { prefix?: string; limit?: number; after?: string }, now: number): DriveFile[] => listPage(db, args, 0, now).files;
 
-const listPage = (db: OwnerDbReader, args: { prefix?: string; limit?: number; after?: string; order?: "path" }, extra: 0 | 1): { files: DriveFile[]; more: boolean } => {
+const TRANSFERS_RANGE = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT}/`));
+// Every row isDriveTransferPath() counts as a transfer, the bare ".transfers" path included.
+const TRANSFER_ROWS = { sql: `(path = ? OR (${TRANSFERS_RANGE.sql}))`, values: [DRIVE_TRANSFERS_ROOT, ...TRANSFERS_RANGE.values] };
+
+// This store has no timer to expire transfers on the dot (the sweep runs on writes), so a listing leaves out
+// transfers past their 14 days itself: a synced folder then removes its copy on the next pass.
+const listPage = (
+  db: OwnerDbReader,
+  args: { prefix?: string; limit?: number; after?: string; order?: "path" },
+  extra: 0 | 1,
+  now: number,
+): { files: DriveFile[]; more: boolean } => {
   const prefix = normalizePrefix(args.prefix);
   const byPath = Boolean(prefix) || args.after !== undefined || args.order === "path";
   const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? DEFAULT_LIST_LIMIT)));
@@ -314,13 +325,22 @@ const listPage = (db: OwnerDbReader, args: { prefix?: string; limit?: number; af
   const range = driveListRangeSql(driveListRange(prefix, args.after));
   const hideInternal = listingHidesInternalFiles(prefix);
   const hidden = hideInternal ? ` AND ${NOT_HIDDEN_DRIVE_PATH_SQL}` : "";
+  const live = `NOT (${TRANSFER_ROWS.sql} AND updated_at <= ?)`;
+  const cutoff = now - DRIVE_TRANSFER_RETENTION_MS;
   const rows = byPath
     ? db.all<FileRow>(
-        `SELECT * FROM local_drive_files WHERE ${range.sql}${hidden} ORDER BY path LIMIT ?`,
+        `SELECT * FROM local_drive_files WHERE ${range.sql}${hidden} AND ${live} ORDER BY path LIMIT ?`,
         ...range.values,
+        ...TRANSFER_ROWS.values,
+        cutoff,
         limit,
       )
-    : db.all<FileRow>(`SELECT * FROM local_drive_files${hideInternal ? ` WHERE ${NOT_HIDDEN_DRIVE_PATH_SQL}` : ""} ORDER BY updated_at DESC, path LIMIT ?`, limit);
+    : db.all<FileRow>(
+        `SELECT * FROM local_drive_files WHERE ${live}${hidden} ORDER BY updated_at DESC, path LIMIT ?`,
+        ...TRANSFER_ROWS.values,
+        cutoff,
+        limit,
+      );
   return { files: rows.slice(0, pageLimit).map(fileOf), more: rows.length > pageLimit };
 };
 
@@ -364,7 +384,7 @@ const trashPath = (
   now: number,
   kind: "file" | "folder" | "any",
   expectedUpdatedAt?: number,
-): DriveTrashEntry | null =>
+): DriveTrashEntry | { dropped: string[] } | null =>
   inTransaction(ctx, () => {
     const file = kind === "folder" ? null : ctx.db.one<FileRow>("SELECT * FROM local_drive_files WHERE path = ?", path);
     if (kind === "file" && !file) return null;
@@ -374,6 +394,14 @@ const trashPath = (
     const range = driveListRangeSql(driveListRange(`${path}/`));
     const rows = file ? { sql: "path = ?", values: [path] } : range;
     if (!file && !ctx.db.one(`SELECT 1 AS found FROM local_drive_files WHERE ${range.sql} LIMIT 1`, ...range.values)) return null;
+    if (isDriveTransferPath(path)) {
+      // Transfers never show in Recently deleted: once the checks above pass, they are simply gone. Only one
+      // named file at a time, never a whole folder: that could take a transfer written after the caller looked.
+      if (!file) return null;
+      const dropped = ctx.db.all<{ blob: string }>(`SELECT blob FROM local_drive_files WHERE ${rows.sql}`, ...rows.values).map((row) => row.blob);
+      ctx.db.run(`DELETE FROM local_drive_files WHERE ${rows.sql}`, ...rows.values);
+      return { dropped };
+    }
     const id = `trash-${crypto.randomUUID()}`;
     ctx.db.run(
       `INSERT INTO local_drive_trash (entry, ${TRASH_COLUMNS}) SELECT ?, ${TRASH_COLUMNS} FROM local_drive_files WHERE ${rows.sql}`,
@@ -436,10 +464,9 @@ const purgeTrashEntry = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, id: stri
 };
 
 const sweepTransfers = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
-  const range = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT}/`));
   const due = ctx.db.all<{ path: string; blob: string }>(
-    `SELECT path, blob FROM local_drive_files WHERE ${range.sql} AND updated_at <= ? LIMIT 200`,
-    ...range.values,
+    `SELECT path, blob FROM local_drive_files WHERE ${TRANSFER_ROWS.sql} AND updated_at <= ? LIMIT 200`,
+    ...TRANSFER_ROWS.values,
     ctx.now - DRIVE_TRANSFER_RETENTION_MS,
   );
   for (const row of due) {
@@ -450,7 +477,12 @@ const sweepTransfers = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => 
 
 const sweepTrash = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs): void => {
   sweepTransfers(ctx, blobs);
-  for (const row of ctx.db.all<{ id: string }>("SELECT id FROM local_drive_trash_entries WHERE purge_at <= ? LIMIT 200", ctx.now)) {
+  // Transfers deleted before they stopped going to Recently deleted are hidden there and go with the next sweep.
+  for (const row of ctx.db.all<{ id: string }>(
+    `SELECT id FROM local_drive_trash_entries WHERE purge_at <= ? OR ${TRANSFER_ROWS.sql} LIMIT 200`,
+    ctx.now,
+    ...TRANSFER_ROWS.values,
+  )) {
     purgeTrashEntry(ctx, blobs, row.id);
   }
 };
@@ -479,7 +511,8 @@ const moveToTrash = (
     if (seen.has(`${kind}:${path}`)) continue;
     seen.add(`${kind}:${path}`);
     const entry = trashPath(ctx, path, now, kind, expectedUpdatedAt);
-    if (entry) entries.push(entry);
+    if (entry && "dropped" in entry) for (const blob of entry.dropped) releaseBlob(ctx, blobs, blob);
+    else if (entry) entries.push(entry);
     else missing.push(raw);
   }
   return { entries, missing };
@@ -566,11 +599,13 @@ const restoreEntries = (ctx: OwnerCoreContext, blobs: LocalDriveBlobs, ids: read
 const listTrash = (db: OwnerDbReader, args: { limit?: number }): DriveTrashListing => {
   const limit = Math.min(TRASH_LIST_MAX, Math.max(1, Math.floor(args.limit ?? TRASH_LIST_DEFAULT)));
   const rows = db.all<TrashEntryRow>(
-    "SELECT * FROM local_drive_trash_entries ORDER BY deleted_at DESC, id LIMIT ?",
+    `SELECT * FROM local_drive_trash_entries WHERE NOT ${TRANSFER_ROWS.sql} ORDER BY deleted_at DESC, id LIMIT ?`,
+    ...TRANSFER_ROWS.values,
     limit + 1,
   );
   const totals = db.one<{ files: number | null; bytes: number | null }>(
-    "SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM local_drive_trash_entries",
+    `SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM local_drive_trash_entries WHERE NOT ${TRANSFER_ROWS.sql}`,
+    ...TRANSFER_ROWS.values,
   );
   return { entries: rows.slice(0, limit).map(trashEntryOf), files: totals?.files ?? 0, sizeBytes: totals?.bytes ?? 0, more: rows.length > limit };
 };
@@ -820,13 +855,18 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
     "drive.list": {
       scope: "owner",
       parse: object({ prefix: optional(string({ max: 4_000 })), limit: optional(number({ min: 1, max: MAX_LIST_LIMIT })), after: optional(string({ max: 4_000 })), order: optional(literal("path")) }),
-      handler: (ctx, args) => listPage(ctx.db, args, 1),
+      handler: (ctx, args) => {
+        // The synced folders list every few minutes; that is this store's clock for retiring expired transfers
+        // and Recently deleted (both bounded per call), as it has no job runner of its own.
+        sweepTrash(ctx, blobs);
+        return listPage(ctx.db, args, 1, ctx.now);
+      },
     },
   },
   views: {
     "drive.files": {
       parse: object({ prefix: optional(string({ max: 4_000 })), limit: optional(number({ min: 1, max: MAX_LIST_LIMIT })) }),
-      read: (ctx, args) => listFiles(ctx.db, args),
+      read: (ctx, args) => listFiles(ctx.db, args, ctx.now),
     },
     "drive.versions": {
       parse: object({ paths: array(string({ min: 1, max: 4_000 }), { max: DRIVE_VERSIONS_MAX_PATHS }) }),

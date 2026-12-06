@@ -45,6 +45,7 @@ const DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const FOLDER_TRASH_LIMIT = 50;
+const DRIVE_PATH_MAX = 400;
 
 const JUNK_NAME = /^(?:~\$.*|thumbs\.db|desktop\.ini|.*\.(?:crdownload|part|partial|download))$/i;
 const WINDOWS_INVALID = /[<>:"|?*\\]|[. ]$/;
@@ -62,14 +63,26 @@ const openDatabase = (file: string): SqliteConnection => {
 
 const ownerKeyOf = (owner: string): string => createHash("sha256").update(owner).digest("hex").slice(0, 24);
 
-const relSegmentsUsable = (rel: string): boolean => {
-  if (!safeDriveRelativePath(rel) || rel.length > 1_024) return false;
-  return rel.split("/").every((segment) => {
-    if (segment.length > 255 || /[\u0000-\u001f\u007f]/.test(segment)) return false;
-    if (process.platform === "win32" && WINDOWS_INVALID.test(segment)) return false;
-    return !JUNK_NAME.test(segment);
-  });
+const segmentUsable = (segment: string): boolean => {
+  if (!segment || segment.length > 255 || /[\u0000-\u001f\u007f\\]/.test(segment)) return false;
+  if (process.platform === "win32" && WINDOWS_INVALID.test(segment)) return false;
+  return !JUNK_NAME.test(segment);
 };
+
+// The Drive stores a path the way it was sent after trimming it, turning "\" into "/", dropping empty
+// segments and refusing a drive-letter start. A local name that would come back from the Drive under a
+// different path (" a.txt", "a\b.txt", "C:") is an alias: syncing it would upload one path and then see
+// another, so only paths the Drive keeps byte-for-byte are synced, on every system. The length limit is the
+// cloud Drive's (the local one allows more), so a folder holds the same set of files whichever one it syncs to.
+const canonicalDrivePath = (rel: string): boolean =>
+  rel.length > 0 &&
+  rel.length <= DRIVE_PATH_MAX &&
+  safeDriveRelativePath(rel) === rel &&
+  rel.trim() === rel &&
+  !rel.includes("\\") &&
+  !/^[a-zA-Z]:/.test(rel);
+
+const relSegmentsUsable = (rel: string): boolean => canonicalDrivePath(rel) && rel.split("/").every(segmentUsable);
 
 const syncable = (rel: string): boolean => isSyncedDrivePath(rel) && relSegmentsUsable(rel);
 
@@ -134,6 +147,7 @@ export const startDriveSync = (deps: {
   let localTimer: (() => void) | null = null;
   let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0 };
   let remoteTimer: (() => void) | null = null;
+  let heldDeletions = 0;
 
   const later = (ms: number, fn: () => void): (() => void) => {
     const cancel = forkDelayedCall(ms, () => {
@@ -258,38 +272,146 @@ export const startDriveSync = (deps: {
     remoteDirty = true;
   };
 
+  // Only ENOENT is absence; anything that is there but not a plain directory (a link, a junction, a file)
+  // or that can't be looked at stops the pass, so a transient error can't pass for "no folder here".
+  const probeDir = async (target: string): Promise<{ ino: string } | "absent" | "other"> => {
+    const stat = await fs.lstat(target).catch((error: unknown) => {
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    });
+    if (!stat) return "absent";
+    // Not the device number: it can change across reboots (btrfs subvolumes, LVM).
+    return stat.isDirectory() ? { ino: String(stat.ino) } : "other";
+  };
+  const notRealFolder = (target: string) => new Error(`${target} is not a real folder, so Drive sync waits until it is one`);
+
+  // A folder is the one the bases describe only if both its inode and the generation written into it match
+  // what was recorded: a new folder can reuse a freed inode (ext4), and a copy of the folder carries the marker
+  // but not the inode. The marker is hidden, so it is never synced.
+  const markerPath = path.join(folder, ".stella-folder-id");
+  const readMarker = async (): Promise<string | null> => {
+    const stat = await fs.lstat(markerPath).catch((error: unknown) => {
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    });
+    if (!stat) return null;
+    if (!stat.isFile() || stat.size > 200) throw new Error(`${markerPath} is not Stella's folder marker, so Drive sync waits until it is removed`);
+    return (await fs.readFile(markerPath, "utf8")).trim() || null;
+  };
+  const writeMarker = async (): Promise<string> => {
+    const generation = randomUUID();
+    await fs.writeFile(markerPath, `${generation}\n`, { flag: "wx", mode: 0o644 });
+    return generation;
+  };
+  const identityOf = (ino: string, generation: string) => `${ino}/${generation}`;
+
+  // The folder adoptOwner vouched for this pass. Everything that reads the folder against the bases checks it is
+  // still that one, so a folder swapped in mid-pass is left for the next pass's adoptOwner to notice.
+  let rootId: string | null = null;
+  const sameRoot = async (): Promise<boolean> => {
+    try {
+      const now = await probeDir(folder);
+      if (typeof now !== "object" || rootId === null) return false;
+      const generation = await readMarker();
+      return generation !== null && identityOf(now.ino, generation) === rootId;
+    } catch {
+      return false;
+    }
+  };
+  const rootChanged = () => new Error(`${folder} changed during this pass, so it is looked at again first`);
+
+  // The newest folder always takes the plain slot, which is the one restoring reads; an older one already there
+  // moves to a dated name beside it.
   const moveAside = async (from: string, to: string) => {
-    const taken = await fs.lstat(to).catch(() => null);
-    await fs.rename(from, taken ? `${to}-${Date.now()}` : to);
+    const taken = await fs.lstat(to).then(
+      () => true,
+      (error: unknown) => {
+        if (errorCode(error) === "ENOENT") return false;
+        throw error;
+      },
+    );
+    if (taken) await fs.rename(to, `${to}-${Date.now()}`);
+    await fs.rename(from, to);
   };
 
+  const closeWatcher = () => {
+    watcher?.close();
+    watcher = null;
+  };
+
+  // Whether a folder with no proven identity is still the one the bases describe: some file it holds is the very
+  // file a base recorded (same inode, size and time). Without that, its missing files prove nothing.
+  const continuous = async (key: string): Promise<boolean> => {
+    for (const [rel, base] of allBases(key)) {
+      const stat = await fs.lstat(localPath(rel)).catch(() => null);
+      if (stat?.isFile() && sameLocal(localOf(stat), base)) return true;
+    }
+    return false;
+  };
+
+  // The bases describe what the folder held at the last pass. A folder that is new (made here, or put back
+  // by someone as a different directory) holds none of it, and keeping the bases would read every missing
+  // file as deleted by the user and trash it from the Drive. So the bases go first, durably, and only then
+  // does an empty folder appear; a crash in between leaves no folder, never an empty one with old bases.
   const adoptOwner = async (key: string) => {
+    rootId = null;
     const current = meta("folder_owner");
-    const exists = async (target: string) => Boolean(await fs.lstat(target).catch(() => null));
+    const idKey = `folder_id:${key}`;
     if (current !== key) {
-      watcher?.close();
-      watcher = null;
+      closeWatcher();
       await fs.mkdir(parkedDir, { recursive: true });
-      if (current && (await exists(folder))) {
+      if (current && (await fs.lstat(folder).then(() => true, (error: unknown) => {
+        if (errorCode(error) === "ENOENT") return false;
+        throw error;
+      }))) {
         await moveAside(folder, path.join(parkedDir, current));
         log("folder-parked", { owner: current });
       }
       setMeta("folder_owner", key);
       retryAt.clear();
     }
-    if (await exists(folder)) return;
-    watcher?.close();
-    watcher = null;
-    const parked = path.join(parkedDir, key);
-    if (await exists(parked)) {
-      await fs.rename(parked, folder);
-      log("folder-restored", { owner: key });
+    const root = await probeDir(folder);
+    if (root === "other") throw notRealFolder(folder);
+    if (root !== "absent") {
+      const generation = await readMarker();
+      const known = meta(idKey);
+      if (generation !== null && known === identityOf(root.ino, generation)) {
+        rootId = known;
+        return;
+      }
+      // Unproven: first sight of this folder (or after an update), a new folder, a copy, or a lost marker.
+      if (!(await continuous(key))) {
+        closeWatcher();
+        retryAt.clear();
+        if (clearBases(key) > 0) log(known === null ? "folder-unproven" : "folder-replaced", { owner: key });
+      }
+      const mark = generation ?? (await writeMarker());
+      setMeta(idKey, identityOf(root.ino, mark));
+      rootId = identityOf(root.ino, mark);
       return;
     }
-    await fs.mkdir(folder, { recursive: true });
+    closeWatcher();
+    const parked = path.join(parkedDir, key);
+    const parkedRoot = await probeDir(parked);
+    if (parkedRoot === "other") {
+      await fs.rename(parked, `${parked}-${Date.now()}`);
+      log("parked-not-a-folder", { owner: key });
+    } else if (parkedRoot !== "absent") {
+      await fs.rename(parked, folder);
+      log("folder-restored", { owner: key });
+      return adoptOwner(key);
+    }
     if (clearBases(key) > 0) log("folder-recreated", { owner: key });
+    retryAt.clear();
+    await fs.mkdir(folder).catch((error: unknown) => {
+      if (errorCode(error) !== "EEXIST") throw error;
+    });
+    const made = await probeDir(folder);
+    if (made === "absent" || made === "other") throw notRealFolder(folder);
+    const mark = (await readMarker()) ?? (await writeMarker());
+    setMeta(idKey, identityOf(made.ino, mark));
+    rootId = identityOf(made.ino, mark);
   };
-
   const ensureSession = async (): Promise<{ key: string; client: BackendClient } | null> => {
     const auth = deps.getAuth();
     if (!auth) return null;
@@ -349,27 +471,38 @@ export const startDriveSync = (deps: {
     return files;
   };
 
+  // A scan only reports what it saw. Where it couldn't look (an unreadable folder) or wouldn't (hidden,
+  // junk or unsyncable names, links) it reports nothing, and nothing is concluded from that: a path is only
+  // ever taken as deleted after localGap() finds it genuinely missing.
   const listLocal = async (): Promise<Map<string, LocalEntry>> => {
     const files = new Map<string, LocalEntry>();
+    const skipped = (rel: string, error: unknown) => log("scan-skipped", { path: rel, error: describe(error) });
     const walk = async (dir: string, rel: string): Promise<void> => {
-      const entries = await fs.readdir(dir, { withFileTypes: true }).catch((error: unknown) => {
-        if (rel && errorCode(error) === "ENOENT") return [];
-        throw error;
-      });
+      let entries;
+      try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+      } catch (error) {
+        if (!rel) throw error;
+        if (errorCode(error) !== "ENOENT") skipped(rel, error);
+        return;
+      }
       for (const entry of entries) {
         const childRel = rel ? `${rel}/${entry.name}` : entry.name;
         if (entry.isDirectory()) {
-          if (entry.name.startsWith(".") && !(rel === "" && entry.name === DRIVE_TRANSFERS_ROOT)) continue;
+          const transfers = rel === "" && entry.name === DRIVE_TRANSFERS_ROOT;
+          // A folder is walked only if paths inside it can be synced (the "/-" stands for anything under it).
+          if (!transfers && (entry.name.startsWith(".") || !segmentUsable(entry.name) || !canonicalDrivePath(`${childRel}/-`))) continue;
           await walk(path.join(dir, entry.name), childRel);
         } else if (entry.isFile() && syncable(childRel)) {
           const stat = await fs.lstat(path.join(dir, entry.name)).catch((error: unknown) => {
-            if (errorCode(error) === "ENOENT") return null;
-            throw error;
+            if (errorCode(error) !== "ENOENT") skipped(childRel, error);
+            return null;
           });
           if (stat?.isFile()) files.set(childRel, localOf(stat));
         }
       }
     };
+    if (!(await sameRoot())) throw rootChanged();
     await walk(folder, "");
     return files;
   };
@@ -377,6 +510,7 @@ export const startDriveSync = (deps: {
   const localPath = (rel: string) => path.join(folder, ...rel.split("/"));
 
   const realParent = async (rel: string, create: boolean): Promise<boolean> => {
+    if (!(await sameRoot())) throw rootChanged();
     let dir = folder;
     for (const segment of rel.split("/").slice(0, -1)) {
       dir = path.join(dir, segment);
@@ -395,11 +529,38 @@ export const startDriveSync = (deps: {
     return true;
   };
 
+  // A regular file, or null only when nothing at all is at the path. Anything else there (a folder, a link,
+  // a device) or an error looking throws, so no caller writes over it or takes it for an empty spot.
   const statLocal = async (rel: string): Promise<LocalEntry | null> => {
-    const stat = await fs.lstat(localPath(rel)).catch(() => null);
-    return stat?.isFile() ? localOf(stat) : null;
+    const stat = await fs.lstat(localPath(rel)).catch((error: unknown) => {
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    });
+    if (!stat) return null;
+    if (!stat.isFile()) throw new Error(`${rel} in the Drive folder is not a regular file, so it was left alone`);
+    return localOf(stat);
   };
 
+  // Whether rel is genuinely gone from the folder: every ancestor that is there is a real folder and the
+  // first missing piece is missing for certain (ENOENT). Returns that shallowest missing prefix, or null when
+  // anything is in the way (a link or file where a folder was, an unreadable folder, an error, or something
+  // at rel itself), since none of those mean the user deleted the file.
+  const localGap = async (rel: string): Promise<{ top: string } | null> => {
+    if (!(await sameRoot())) return null;
+    const segments = rel.split("/");
+    let dir = folder;
+    for (let depth = 1; depth <= segments.length; depth += 1) {
+      dir = path.join(dir, segments[depth - 1]!);
+      const stat = await fs.lstat(dir).then(
+        (found) => found,
+        (error: unknown) => (errorCode(error) === "ENOENT" ? null : undefined),
+      );
+      if (stat === undefined) return null;
+      if (stat === null) return { top: segments.slice(0, depth).join("/") };
+      if (depth === segments.length || !stat.isDirectory()) return null;
+    }
+    return null;
+  };
   const hashFile = async (file: string): Promise<string> => {
     const hash = createHash("sha256");
     await pipeline(createReadStream(file, { highWaterMark: 256 * 1024 }), hash);
@@ -639,9 +800,9 @@ export const startDriveSync = (deps: {
     for (const rel of deletions) {
       const segments = rel.split("/");
       let top: string | null = null;
-      for (let depth = 1; depth < segments.length; depth += 1) {
+      // Transfers go one checked file at a time: a folder delete there would be final for files never looked at.
+      for (let depth = 1; depth < segments.length && segments[0] !== DRIVE_TRANSFERS_ROOT; depth += 1) {
         const dir = segments.slice(0, depth).join("/");
-        if (dir === DRIVE_TRANSFERS_ROOT) continue;
         if (!(await dirExists(dir))) {
           top = dir;
           break;
@@ -716,10 +877,18 @@ export const startDriveSync = (deps: {
     const uploads: Array<{ rel: string; local: LocalEntry; base: BaseEntry | null; replace: boolean }> = [];
     const localRemovals: Array<{ rel: string; base: BaseEntry }> = [];
     const remoteDeletions: string[] = [];
+    // Gone from the Drive and not seen here: the base is the only record that this file was ever synced, so it
+    // goes only once the file is genuinely missing. Kept while the scan merely couldn't see it, the next scan
+    // that does finds it unchanged and removes it, instead of uploading it again as new.
+    const forgotten: string[] = [];
     let unsettled = false;
     const now = Date.now();
 
     for (const rel of [...paths].sort()) {
+      if (!syncable(rel)) {
+        dropBase(owner, rel);
+        continue;
+      }
       const folded = caseKey(rel);
       const holder = seenCase.get(folded);
       if (holder !== undefined && holder !== rel) continue;
@@ -735,7 +904,7 @@ export const startDriveSync = (deps: {
         continue;
       }
       if (!remoteMoved && !localMoved) {
-        if (b && !r && !l) dropBase(owner, rel);
+        if (b && !r && !l) forgotten.push(rel);
         continue;
       }
       if (remoteMoved && !localMoved) {
@@ -746,13 +915,23 @@ export const startDriveSync = (deps: {
       if (!remoteMoved && localMoved) {
         if (l) uploads.push({ rel, local: l, base: b, replace: Boolean(b && r) });
         else if (b && r) remoteDeletions.push(rel);
-        else if (b) dropBase(owner, rel);
+        else if (b) forgotten.push(rel);
         continue;
       }
       if (r) downloads.push({ rel, entry: r, expected: null });
       else if (l) uploads.push({ rel, local: l, base: null, replace: false });
-      else dropBase(owner, rel);
+      else forgotten.push(rel);
     }
+
+    const forgottenGaps = await Promise.all(forgotten.map((rel) => localGap(rel)));
+    forgotten.forEach((rel, index) => {
+      if (forgottenGaps[index]) dropBase(owner, rel);
+    });
+    const gaps = await Promise.all(remoteDeletions.map((rel) => localGap(rel)));
+    const held = remoteDeletions.filter((_, index) => gaps[index] === null);
+    remoteDeletions.splice(0, remoteDeletions.length, ...remoteDeletions.filter((_, index) => gaps[index] !== null));
+    if (held.length !== heldDeletions) log("deletions-held", { count: held.length, sample: held.slice(0, 5) });
+    heldDeletions = held.length;
 
     downloads.sort((a, b) => a.entry.size - b.entry.size);
     const jobs: Array<() => Promise<void>> = [];

@@ -909,7 +909,7 @@ const trashPath = (
   now: number,
   kind: "file" | "folder" | "any",
   expectedUpdatedAt?: number,
-): DriveTrashEntry | null => {
+): DriveTrashEntry | { dropped: number } | null => {
   const file = kind === "folder" ? null : getFile(ctx.db, space, path);
   if (kind === "file" && !file) return null;
   if (file && expectedUpdatedAt !== undefined && file.updated_at !== expectedUpdatedAt) {
@@ -925,6 +925,22 @@ const trashPath = (
       ...driveListRangeSql(driveListRange(`${path}/`)).values,
     );
     if (!any) return null;
+  }
+  if (isDriveTransferPath(path)) {
+    // Transfers never show in Recently deleted: once the checks above pass, they go the way an expired one does.
+    // Only one named file at a time, never a whole folder: that could take a transfer written after the caller looked.
+    if (!file) return null;
+    const own = { sql: "path = ?", values: [path] };
+    return atomically(ctx, () => {
+      const due = ctx.db.all<{ path: string; r2_key: string }>(
+        `SELECT path, r2_key FROM drive_files WHERE space = ? AND ${own.sql}`,
+        space,
+        ...own.values,
+      );
+      let stamp = now;
+      for (const row of due) stamp = dropHiddenRow(ctx, space, row.path, row.r2_key, now, stamp);
+      return { dropped: due.length };
+    });
   }
   const id = `trash-${crypto.randomUUID()}`;
   return atomically(ctx, () => {
@@ -1002,7 +1018,10 @@ const purgeTrashEntry = (ctx: OwnerContext, id: string, now: number): boolean =>
   });
 
 const nextTrashPurgeAt = (ctx: OwnerContext): number | null =>
-  ctx.db.one<{ at: number | null }>("SELECT MIN(purge_at) AS at FROM drive_trash_entries")?.at ?? null;
+  ctx.db.one<{ at: number | null }>(
+    `SELECT MIN(CASE WHEN ${TRANSFER_ROWS.sql} THEN deleted_at ELSE purge_at END) AS at FROM drive_trash_entries`,
+    ...TRANSFER_ROWS.values,
+  )?.at ?? null;
 
 const armTrashPurge = (ctx: OwnerContext): void => {
   const next = nextTrashPurgeAt(ctx);
@@ -1027,8 +1046,9 @@ const capTrash = (ctx: OwnerContext, now: number): void => {
 const runTrashPurge = (ctx: OwnerContext): void => {
   const now = ctx.now;
   const due = ctx.db.all<{ id: string }>(
-    "SELECT id FROM drive_trash_entries WHERE purge_at <= ? ORDER BY purge_at LIMIT ?",
+    `SELECT id FROM drive_trash_entries WHERE purge_at <= ? OR ${TRANSFER_ROWS.sql} ORDER BY purge_at LIMIT ?`,
     now,
+    ...TRANSFER_ROWS.values,
     TRASH_PURGE_PER_RUN,
   );
   for (const row of due) purgeTrashEntry(ctx, row.id, now);
@@ -1041,6 +1061,9 @@ const runTrashPurge = (ctx: OwnerContext): void => {
 export const DRIVE_TRANSFERS_JOB = "drive.expireTransfers";
 const TRANSFER_EXPIRE_PER_RUN = 200;
 const TRANSFERS_RANGE = driveListRangeSql(driveListRange(`${DRIVE_TRANSFERS_ROOT}/`));
+// Every row isDriveTransferPath() counts as a transfer, the bare ".transfers" path included. Transfers stopped
+// going to Recently deleted; ones deleted before that are hidden there and purged at once.
+const TRANSFER_ROWS = { sql: `(path = ? OR (${TRANSFERS_RANGE.sql}))`, values: [DRIVE_TRANSFERS_ROOT, ...TRANSFERS_RANGE.values] };
 
 const armTransferExpiry = (ctx: OwnerContext, writtenAt: number): void =>
   armJob(ctx, DRIVE_TRANSFERS_JOB, writtenAt + DRIVE_TRANSFER_RETENTION_MS);
@@ -1069,9 +1092,9 @@ const runTransferExpiry = (ctx: OwnerContext): void => {
   for (const space of driveSpaces(ctx.db)) {
     if (expired < TRANSFER_EXPIRE_PER_RUN) {
       const due = ctx.db.all<{ path: string; r2_key: string }>(
-        `SELECT path, r2_key FROM drive_files WHERE space = ? AND ${TRANSFERS_RANGE.sql} AND updated_at <= ? ORDER BY updated_at LIMIT ?`,
+        `SELECT path, r2_key FROM drive_files WHERE space = ? AND ${TRANSFER_ROWS.sql} AND updated_at <= ? ORDER BY updated_at LIMIT ?`,
         space,
-        ...TRANSFERS_RANGE.values,
+        ...TRANSFER_ROWS.values,
         cutoff,
         TRANSFER_EXPIRE_PER_RUN - expired,
       );
@@ -1083,15 +1106,16 @@ const runTransferExpiry = (ctx: OwnerContext): void => {
       }
     }
     const oldest = ctx.db.one<{ at: number | null }>(
-      `SELECT MIN(updated_at) AS at FROM drive_files WHERE space = ? AND ${TRANSFERS_RANGE.sql}`,
+      `SELECT MIN(updated_at) AS at FROM drive_files WHERE space = ? AND ${TRANSFER_ROWS.sql}`,
       space,
-      ...TRANSFERS_RANGE.values,
+      ...TRANSFER_ROWS.values,
     )?.at;
     if (typeof oldest === "number") next = Math.min(next ?? Infinity, oldest + DRIVE_TRANSFER_RETENTION_MS);
   }
   if (next !== null) {
     ctx.jobs.schedule(DRIVE_TRANSFERS_JOB, Math.max(next, now + CLEANUP_CONTINUE_MS), null, { id: DRIVE_TRANSFERS_JOB });
   }
+  armTrashPurge(ctx);
 };
 
 export const DRIVE_MARK_DEVICE_COPIES_JOB = "drive.markDeviceCopies";
@@ -1162,6 +1186,7 @@ const moveToTrash = async (
   const entries: DriveTrashEntry[] = [];
   const missing: string[] = [];
   const seen = new Set<string>();
+  let droppedTransfers = false;
   for (const raw of rawPaths) {
     let path: string;
     try {
@@ -1174,9 +1199,11 @@ const moveToTrash = async (
     if (seen.has(`${kind}:${path}`)) continue;
     seen.add(`${kind}:${path}`);
     const entry = trashPath(ctx, space, path, now, kind, expectedUpdatedAt);
-    if (entry) entries.push(entry);
+    if (entry && "dropped" in entry) droppedTransfers = true;
+    else if (entry) entries.push(entry);
     else missing.push(raw);
   }
+  if (droppedTransfers) armTrashPurge(ctx);
   if (entries.length === 0) return { entries, missing };
   armJob(ctx, DRIVE_PRUNE_JOB, now + TOMBSTONE_TTL_MS);
   armTrashPurge(ctx);
@@ -1327,13 +1354,15 @@ const deleteForever = (ctx: OwnerContext, args: { ids?: string[]; all?: boolean 
 const listTrash = (db: OwnerDbReader, space: string, args: { limit?: number }): DriveTrashListing => {
   const limit = Math.min(TRASH_LIST_MAX, Math.max(1, Math.floor(args.limit ?? TRASH_LIST_DEFAULT)));
   const rows = db.all<TrashEntryRow>(
-    "SELECT * FROM drive_trash_entries WHERE space = ? ORDER BY deleted_at DESC, id LIMIT ?",
+    `SELECT * FROM drive_trash_entries WHERE space = ? AND NOT ${TRANSFER_ROWS.sql} ORDER BY deleted_at DESC, id LIMIT ?`,
     space,
+    ...TRANSFER_ROWS.values,
     limit + 1,
   );
   const totals = db.one<{ files: number | null; bytes: number | null }>(
-    "SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM drive_trash_entries WHERE space = ?",
+    `SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM drive_trash_entries WHERE space = ? AND NOT ${TRANSFER_ROWS.sql}`,
     space,
+    ...TRANSFER_ROWS.values,
   );
   return {
     entries: rows.slice(0, limit).map(trashEntryOf),
