@@ -11,7 +11,7 @@ import { ProcessSingleton } from "./process-singleton";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
 import { noteSharedExeStale } from "../services/shared-exe";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineNative } from "@stella/node-shared/shared/engine-native";
+import { engineNative, enginePid } from "@stella/node-shared/shared/engine-native";
 
 const home = os.homedir();
 
@@ -179,8 +179,7 @@ class App extends EventEmitter {
         this.emit("second-instance", preventable(), m.argv, m.cwd, m.data);
         return true;
       });
-      const lockPid = process.env.STELLA_RUNE_BRIDGE_OUT_FD ? process.ppid : process.pid;
-      if (!singleton.acquire(process.argv, process.cwd(), additionalData, lockPid)) return false;
+      if (!singleton.acquire(process.argv, process.cwd(), additionalData, enginePid())) return false;
       this.singleton = singleton;
       return true;
     }
