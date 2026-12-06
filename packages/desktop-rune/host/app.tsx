@@ -23,6 +23,7 @@ import { WebContents } from "./platform/web-contents";
 import { app as platformApp } from "./platform/app";
 import { runAsKernel } from "./kernel/host-scope";
 import { requestSharedExeBuild, sharedExeStarted } from "./services/shared-exe";
+import { restoreHibernation, startHibernation } from "./services/hibernation";
 import {
   desktopApiVault,
   domActionHooks,
@@ -90,6 +91,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   });
 
   const rebootedInPlace = engineVmGeneration() > 1;
+  restoreHibernation();
   const opensOnContent =
     process.platform === "win32" ||
     (process.platform === "linux" && (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
@@ -166,6 +168,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     servicesBooted = true;
     engineHostReady();
     bootMark("services-booted");
+    startHibernation();
   } else {
     const { dark, reducedMotion } = await engine.appearance.get().catch(() => ({ dark: true, reducedMotion: false }));
     installDom({

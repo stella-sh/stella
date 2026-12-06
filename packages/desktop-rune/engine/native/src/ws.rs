@@ -39,6 +39,8 @@ struct Conn {
     connecting: Option<Arc<tokio::sync::Notify>>,
     /// Set (under the table lock) by close() while connecting, so a connection finishing at that moment is dropped.
     cancelled: bool,
+    /// Kept open through a hibernation until a later generation adopts it.
+    carried: bool,
 }
 
 /// TCP, TLS and the upgrade must finish within this; the `ws` package and browsers give up on a stalled handshake too.
@@ -63,7 +65,7 @@ impl Ws {
     pub fn reserve(&self) -> Reserved {
         let (tx, rx) = mpsc::unbounded_channel();
         let buffered = Arc::new(AtomicUsize::new(0));
-        let handle = self.conns.insert(Conn { tx, buffered: buffered.clone(), task: None, connecting: None, cancelled: false });
+        let handle = self.conns.insert(Conn { tx, buffered: buffered.clone(), task: None, connecting: None, cancelled: false, carried: false });
         Reserved { handle, rx, buffered }
     }
 
@@ -373,8 +375,42 @@ impl Ws {
         self.command(handle, Cmd::AutoReply(request, response), 0);
     }
 
+    /// Keeps an open connection through the next generation reset (its keepalive keeps running here); `adopt` takes it back.
+    pub fn carry(&self, handle: u32) -> bool {
+        self.conns
+            .with(handle, |c| {
+                c.carried = c.connecting.is_none();
+                c.carried
+            })
+            .unwrap_or(false)
+    }
+
+    /// Open connections that are not carried.
+    pub fn live(&self) -> usize {
+        self.conns.keys().into_iter().filter(|h| self.conns.with(*h, |c| !c.carried) == Some(true)).count()
+    }
+
+    /// A later generation takes a carried connection back; false when it is gone or was never carried.
+    pub fn adopt(&self, handle: u32) -> bool {
+        self.conns.with(handle, |c| std::mem::take(&mut c.carried)).unwrap_or(false)
+    }
+
+    /// Drops the carried connections no generation adopted.
+    pub fn close_carried(&self) {
+        for h in self.conns.keys() {
+            if self.conns.with(h, |c| c.carried) == Some(true)
+                && let Some(Some(t)) = self.conns.remove(h).map(|c| c.task)
+            {
+                t.abort();
+            }
+        }
+    }
+
     pub fn close_all(&self) {
         for h in self.conns.keys() {
+            if self.conns.with(h, |c| c.carried) == Some(true) {
+                continue;
+            }
             if let Some(Some(t)) = self.conns.remove(h).map(|c| c.task) {
                 t.abort();
             }

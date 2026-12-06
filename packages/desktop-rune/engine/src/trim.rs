@@ -446,6 +446,15 @@ pub fn active() {
     imp::active();
 }
 
+/// Drops the present clean file pages now (the host VM just went away, so its code stays cold); bytes released.
+pub fn release_cold_pages_now() -> usize {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    if cold_pages::enabled() {
+        return cold_pages::release();
+    }
+    0
+}
+
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn gpu_released() {
     imp::gpu_released();

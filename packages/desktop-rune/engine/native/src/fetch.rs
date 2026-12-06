@@ -98,6 +98,13 @@ pub struct Fetch {
     pub sink: SinkSlot,
 }
 
+impl Fetch {
+    /// Requests in flight.
+    pub fn live(&self) -> usize {
+        self.requests.len()
+    }
+}
+
 const MAX_REDIRECTS: usize = 20;
 /// Body bytes already buffered by the connection are coalesced into one event up to this size.
 const BODY_BATCH: usize = 64 << 10;

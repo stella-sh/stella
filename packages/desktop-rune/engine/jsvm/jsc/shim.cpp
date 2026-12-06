@@ -1345,6 +1345,12 @@ extern "C" void sj_thread_idle() { mi_on_thread_idle(); }
 // The JS thread is about to wait a while after it worked: sweep its mimalloc heaps (pending cross-thread frees, and the free
 // runs inside pages that still hold live blocks go back to the OS: MADV_FREE_REUSABLE on Darwin, MADV_DONTNEED on Linux).
 // True while some runs were held back because their pages were allocated from since the previous sweep.
+extern "C" void sj_release_free()
+{
+    mi_collect(true);
+    mi_on_thread_idle();
+}
+
 extern "C" bool sj_trim()
 {
     static const bool log = getenv("STELLA_JSC_MEMDEBUG");

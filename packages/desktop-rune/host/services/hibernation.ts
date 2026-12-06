@@ -1,0 +1,122 @@
+import { engineWokeFromHibernation } from "@stella/node-shared/shared/engine-native";
+import {
+  collectHibernateCarry,
+  hibernateBlockers,
+  hibernateWakeAt,
+  restoreHibernateCarry,
+} from "@stella/node-shared/shared/hibernate-holds";
+
+type Live = { live?(): number; carryAll?(): number; closeCarried?(): void };
+type HibernateNatives = {
+  rune: {
+    hibernate?(wakeAtMs: number | null, carry: string | null): boolean;
+    carried?(): string | null;
+    woke?(): boolean;
+    unattended?(): boolean;
+    quietMs?(): number;
+    releaseCustody?(): number;
+  };
+  net: Live;
+  http: Live;
+  ws: Live & { adopt?(handle: number): boolean; keepalive?(handle: number, intervalMs: number, text: string): void };
+  fetch: Live;
+  proc: Live;
+};
+
+const natives = (): HibernateNatives | null => {
+  const n = (globalThis as { __stellaNative?: HibernateNatives }).__stellaNative;
+  return n?.rune?.hibernate ? n : null;
+};
+
+const enabled = (): boolean => process.env.STELLA_HOST_HIBERNATE === "1" && natives() !== null;
+
+const AFTER_MS = (() => {
+  const v = Number(process.env.STELLA_HOST_HIBERNATE_AFTER_MS);
+  return Number.isFinite(v) && v > 0 ? v : 180_000;
+})();
+const CHECK_MS = Math.min(15_000, Math.max(1_000, Math.floor(AFTER_MS / 4)));
+const UNADOPTED_GRACE_MS = 5_000;
+
+
+/** Before any service starts: what the hibernated generation carried goes back to its holds. */
+export const restoreHibernation = (): void => {
+  const n = natives();
+  const carried = n?.rune.carried?.();
+  if (!carried) return;
+  try {
+    restoreHibernateCarry(JSON.parse(carried) as Record<string, unknown>);
+  } catch (error) {
+    console.error("[hibernate] the carried state could not be read:", error);
+  }
+};
+
+/** Native work in flight that a disposed VM could not finish. */
+const nativeBusy = (n: HibernateNatives): string | null => {
+  const counts: Array<[string, number]> = [
+    ["fetch", n.fetch.live?.() ?? 0],
+    ["sockets", n.net.live?.() ?? 0],
+    ["http-requests", n.http.live?.() ?? 0],
+    ["children", n.proc.live?.() ?? 0],
+  ];
+  const busy = counts.filter(([, c]) => c > 0).map(([k, c]) => `${k}=${c}`);
+  return busy.length ? busy.join(",") : null;
+};
+
+let lastBlocked = "";
+
+const carriedSocketHandles = (carry: Record<string, unknown>): number[] =>
+  Object.values(carry).flatMap((value) => {
+    const sockets = (value as { sockets?: Array<{ handle?: unknown }> } | null)?.sockets;
+    return Array.isArray(sockets) ? sockets.flatMap((s) => (typeof s?.handle === "number" ? [s.handle] : [])) : [];
+  });
+
+const attempt = (n: HibernateNatives): boolean => {
+  const quiet = n.rune.quietMs?.() ?? 0;
+  const why =
+    (quiet < AFTER_MS ? `quiet ${Math.round(quiet / 1000)} s` : null) ??
+    (n.rune.unattended?.() === false ? "window attended" : null) ??
+    nativeBusy(n) ??
+    (hibernateBlockers().join(" ") || null);
+  if (why) {
+    if (why !== lastBlocked && !why.startsWith("quiet")) console.error(`[hibernate] held: ${why}`);
+    lastBlocked = why;
+    return false;
+  }
+  const carry = collectHibernateCarry();
+  const openSockets = n.ws.live?.() ?? 0;
+  if (openSockets > 0) {
+    for (const handle of carriedSocketHandles(carry)) {
+      n.ws.adopt?.(handle);
+      n.ws.keepalive?.(handle, 0, "");
+    }
+    console.error(`[hibernate] held: websockets=${openSockets}`);
+    lastBlocked = "websockets";
+    return false;
+  }
+  const servers = (n.net.carryAll?.() ?? 0) + (n.http.carryAll?.() ?? 0);
+  const wakeAt = hibernateWakeAt();
+  console.error(`[hibernate] hibernating the host VM (carried servers ${servers}, wake ${wakeAt === null ? "on demand" : `in ${Math.round((wakeAt - Date.now()) / 1000)} s`})`);
+  return n.rune.hibernate?.(wakeAt, JSON.stringify(carry)) === true;
+};
+
+/**
+ * After services booted: a woken generation takes the held events and drops what it did not adopt; then, with
+ * STELLA_HOST_HIBERNATE=1, the host checks every few seconds whether it may hibernate.
+ */
+export const startHibernation = (): void => {
+  const n = natives();
+  if (!n) return;
+  if (engineWokeFromHibernation()) {
+    const held = n.rune.releaseCustody?.() ?? 0;
+    console.error(`[hibernate] woke: ${held} held events delivered`);
+    setTimeout(() => {
+      n.net.closeCarried?.();
+      n.http.closeCarried?.();
+      n.ws.closeCarried?.();
+    }, UNADOPTED_GRACE_MS);
+  }
+  if (!enabled()) return;
+  const timer = setInterval(() => {
+    if (attempt(n)) clearInterval(timer);
+  }, CHECK_MS);
+};
