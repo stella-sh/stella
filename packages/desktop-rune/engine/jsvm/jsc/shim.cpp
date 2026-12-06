@@ -375,11 +375,25 @@ static void crashSignal(int sig, siginfo_t* info, void* context)
     int count = backtrace(frames, 48);
     backtrace_symbols_fd(frames, count, 2);
 #endif
+#if OS(DARWIN)
+    // Darwin gives a sent SIGSEGV/SIGBUS (kill) a fault's si_code and no sender pid, so the two can't be told apart, and
+    // returning from a sent one runs nothing again: the process lived on after its note. Run the previous handler here
+    // instead (Rust's stack-guard handler reports a guard-page hit and aborts; for anything else it resets the action and
+    // returns), then end with the default action either way.
+    const struct sigaction& previous = g_previousActions[sig];
+    if ((previous.sa_flags & SA_SIGINFO) && previous.sa_sigaction)
+        previous.sa_sigaction(sig, info, context);
+    else if (!(previous.sa_flags & SA_SIGINFO) && previous.sa_handler != SIG_DFL && previous.sa_handler != SIG_IGN && previous.sa_handler)
+        previous.sa_handler(sig);
+#else
+    // A fault the kernel raised (si_code > 0 on Linux): returning runs the faulting instruction again, into the previous
+    // handler. A sent signal (si_code <= 0) does not fault again, so it ends with the default action below.
     sigaction(sig, &g_previousActions[sig], nullptr);
     if (info && info->si_code > 0) {
         raise(sig);
         return;
     }
+#endif
     signal(sig, SIG_DFL);
     sigset_t only;
     sigemptyset(&only);
