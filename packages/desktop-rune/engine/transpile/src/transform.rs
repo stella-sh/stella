@@ -346,7 +346,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                     let name = fresh(&format!("import_{stem}"));
                     vars.push(ImportVar { name: name.clone(), spec, wrap: if has_default { Wrap::ToEsm } else { Wrap::Plain }, namespace_local: false });
                     let taken: Vec<String> = live.iter().map(|s| s.local.name().to_string()).collect();
-                    specs[spec].names = Some(taken.clone());
+                    specs[spec].names = Some(taken.iter().cloned().chain(taken.iter().map(|n| format!("{n}.*"))).collect());
                     imported_names.push((spec, taken));
                     for s in live {
                         exports.push((s.exported.name().to_string(), member(&name, s.local.name().as_str())));
@@ -436,6 +436,8 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
         env_expr: input.env_expr,
         meta: &meta,
         meta_used: false,
+        uses: Vec::new(),
+        chained: HashSet::new(),
         _a: std::marker::PhantomData,
     };
     for stmt in &program.body {
@@ -444,7 +446,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
             _ => visitor.visit_statement(stmt),
         }
     }
-    let BodyVisitor { edits: body_edits, dynamic, require_calls, meta_used, .. } = visitor;
+    let BodyVisitor { edits: body_edits, dynamic, require_calls, meta_used, mut uses, .. } = visitor;
     for (span, value, kind) in dynamic.into_iter().chain(require_calls) {
         let spec = spec_index(&mut specs, &value, kind);
         edits.push(Edit { start: span.start, end: span.end, text: placeholder(spec) });
@@ -459,6 +461,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                 .and_then(|id| bindings.get(&id).map(|b| (id, b.clone())));
             *expr = match resolved {
                 Some((_, b)) => {
+                    uses.push((b.clone(), ".*".into()));
                     let var = &vars[b.var];
                     match &b.property {
                         Some(p) if !var.namespace_local => member(&var.name, p),
@@ -472,6 +475,16 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                 }
             };
             let _ = name;
+        }
+    }
+
+    for (b, chain) in uses {
+        let Some(property) = &b.property else { continue };
+        if let Some(names) = specs[vars[b.var].spec].names.as_mut() {
+            let used = format!("{property}{chain}");
+            if !names.contains(&used) {
+                names.push(used);
+            }
         }
     }
 
@@ -682,6 +695,8 @@ struct BodyVisitor<'s, 'a> {
     env_expr: &'s str,
     meta: &'s MetaExprs,
     meta_used: bool,
+    uses: Vec<(ImportBinding, String)>,
+    chained: HashSet<u32>,
     #[allow(dead_code)]
     _a: std::marker::PhantomData<&'a ()>,
 }
@@ -691,6 +706,21 @@ impl<'s, 'a> BodyVisitor<'s, 'a> {
         let reference = ident.reference_id.get()?;
         let symbol = self.scoping.get_reference(reference).symbol_id()?;
         self.bindings.get(&symbol)
+    }
+
+    /// The import binding a static member chain (`a.b.c`) starts from, with the chain after it (`.b.c`).
+    fn member_chain<'e>(&self, mut e: &'e Expression<'a>) -> Option<(&'e IdentifierReference<'a>, ImportBinding, String)> {
+        let mut parts: Vec<String> = Vec::new();
+        while let Expression::StaticMemberExpression(m) = e {
+            parts.push(m.property.name.to_string());
+            e = &m.object;
+        }
+        let Expression::Identifier(id) = e else { return None };
+        if parts.is_empty() {
+            return None;
+        }
+        let b = self.binding_of(id)?.clone();
+        Some((id, b, parts.iter().rev().map(|p| format!(".{p}")).collect()))
     }
 
     fn replacement(&self, b: &ImportBinding) -> String {
@@ -782,6 +812,9 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
         if let Some(b) = self.binding_of(it) {
             let text = self.replacement(b);
+            if !self.chained.contains(&it.span.start) {
+                self.uses.push((b.clone(), ".*".into()));
+            }
             self.edits.push(Edit { start: it.span.start, end: it.span.end, text });
         }
     }
@@ -792,6 +825,7 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
             && let Some(b) = self.binding_of(id)
         {
             let text = format!("{}: {}", id.name, self.replacement(b));
+            self.uses.push((b.clone(), ".*".into()));
             self.edits.push(Edit { start: it.span.start, end: it.span.end, text });
             return;
         }
@@ -827,6 +861,11 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
     }
 
     fn visit_expression(&mut self, it: &Expression<'a>) {
+        if let Some((id, b, chain)) = self.member_chain(it)
+            && self.chained.insert(id.span.start)
+        {
+            self.uses.push((b, chain));
+        }
         if self.is_node_env(it) {
             self.edits.push(Edit { start: it.span().start, end: it.span().end, text: format!("\"{}\"", self.input.mode.as_str()) });
             return;
