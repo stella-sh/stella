@@ -248,6 +248,36 @@ const SINK_TIMER: f64 = 1.0;
 const SINK_TICK: f64 = 2.0;
 const SINK_DRAINED: f64 = 3.0;
 
+/// The VM counts as idle over a window of `idle_gc_after` when JS ran for under 1/50 of it, so periodic timers
+/// don't keep it from collecting; one collection per idle stretch, re-armed by a busy window.
+struct IdleWindow {
+    start: Instant,
+    busy: Duration,
+    swept: bool,
+}
+
+impl IdleWindow {
+    fn new() -> Self {
+        IdleWindow { start: Instant::now(), busy: Duration::ZERO, swept: false }
+    }
+
+    fn due(&mut self, now: Instant, after: Duration) -> bool {
+        if now.duration_since(self.start) < after {
+            return false;
+        }
+        let quiet = self.busy * 50 < after;
+        let sweep = quiet && !self.swept;
+        self.swept = quiet && (self.swept || sweep);
+        self.start = now;
+        self.busy = Duration::ZERO;
+        sweep
+    }
+
+    fn next_check(&self, after: Duration) -> Option<Instant> {
+        (!self.swept || !self.busy.is_zero()).then_some(self.start + after)
+    }
+}
+
 /// Drains microtasks; then, while JS asked for it with `core.requestDrain()`, calls the loop sink with kind 3 and drains again.
 fn drain_all(vm: &mut dyn Vm) -> Result<(), Failure> {
     vm.drain()?;
@@ -363,10 +393,18 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     };
     (config.on_event)(&handle, Event::Fresh { generation });
     let mut restarts = Restarts(Vec::new());
-    let mut last_work = Instant::now();
-    let mut collected_since_work = true;
+    let mut idle = IdleWindow::new();
     loop {
         let now = Instant::now();
+        if let Some(after) = config.idle_gc_after
+            && idle.due(now, after)
+        {
+            vm.collect();
+            if let Some(c) = &cache {
+                c.release_pages();
+                c.upgrade();
+            }
+        }
         let mut outcome: Result<(), Failure> = Ok(());
         let (fire, sinks) = WAKE.with_borrow_mut(|w| {
             let timer = w.deadline.is_some_and(|d| d <= now);
@@ -381,14 +419,14 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 && due
                 && outcome.is_ok()
             {
+                let started = Instant::now();
                 outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| drain_all(&mut *vm));
-                last_work = Instant::now();
-                collected_since_work = false;
+                idle.busy += started.elapsed();
             }
         }
         if outcome.is_ok() {
             let wait = WAKE.with_borrow(|w| if w.tick { Some(Duration::ZERO) } else { w.deadline.map(|at| at.saturating_duration_since(Instant::now())) });
-            let idle_gc = config.idle_gc_after.filter(|_| !collected_since_work).map(|after| (last_work + after).saturating_duration_since(Instant::now()));
+            let idle_gc = config.idle_gc_after.and_then(|after| idle.next_check(after)).map(|at| at.saturating_duration_since(Instant::now()));
             let timeout = match (wait, idle_gc) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
@@ -401,19 +439,8 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 },
                 None => Some(rx.recv().unwrap_or(Msg::Stop)),
             };
-            let Some(msg) = msg else {
-                if !collected_since_work && config.idle_gc_after.is_some_and(|after| last_work.elapsed() >= after) {
-                    vm.collect();
-                    if let Some(c) = &cache {
-                        c.release_pages();
-                        c.upgrade();
-                    }
-                    collected_since_work = true;
-                }
-                continue;
-            };
-            last_work = Instant::now();
-            collected_since_work = false;
+            let Some(msg) = msg else { continue };
+            let started = Instant::now();
             outcome = match msg {
                 Msg::Stop => break,
                 Msg::Eval { url, code } => eval(&mut *vm, &cache, &url, code, config.optimize).and_then(|_| drain_all(&mut *vm)),
@@ -441,12 +468,14 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     vm.collect();
                     if let Some(c) = &cache {
                         c.release_pages();
+                        c.upgrade();
                     }
-                    collected_since_work = true;
+                    idle.swept = true;
                     Ok(())
                 }
                 Msg::Reload => Err(Failure::Dead(String::new())),
             };
+            idle.busy += started.elapsed();
         }
         match outcome {
             Ok(()) => {}
