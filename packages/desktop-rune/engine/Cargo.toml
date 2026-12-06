@@ -11,11 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0", features = ["tooling", "native-file-dialog"] }
-rune-kit = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-rune-fx = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-rune-light = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
+rune = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d", features = ["tooling", "native-file-dialog"] }
+rune-kit = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+rune-fx = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+rune-light = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -102,16 +102,17 @@ webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayl
 [patch.crates-io]
 # wry as published plus `vendor/wry.patch` (IPC from data: and about:blank pages); re-made by `scripts/vendor-wry.sh`.
 wry = { path = "vendor/wry" }
-wgpu-hal = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-naga = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-winit = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-sctk-adwaita = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-parley_engine = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-accesskit_windows = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-accesskit_atspi_common = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
+wgpu-hal = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+wgpu-core = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+naga = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+winit = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+sctk-adwaita = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+parley_engine = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+accesskit_windows = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+accesskit_atspi_common = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
 # accesskit_unix serves the TableCell interface accesskit_atspi_common lists (Linux a11y tables).
-accesskit_unix = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
-accesskit_macos = { git = "https://github.com/1missthesun/rune", rev = "e448a316f29ea0f2e26055930005fd6cb23969f0" }
+accesskit_unix = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
+accesskit_macos = { git = "https://github.com/1missthesun/rune", rev = "b16e42279ca6ab0431eea1c09d4103add2f0576d" }
 
 [profile.release]
 codegen-units = 16

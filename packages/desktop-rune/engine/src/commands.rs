@@ -258,10 +258,10 @@ pub(crate) fn fonts(v: &Value) -> Result<Value, String> {
             count += 1;
             continue;
         }
-        match std::fs::read(&path) {
+        match crate::font_files::load(&path) {
             Ok(bytes) => {
                 count += 1;
-                loaded.push((path, stamp.ok(), std::sync::Arc::<[u8]>::from(bytes)));
+                loaded.push((path, stamp.ok(), bytes));
             }
             Err(e) => errors.push(format!("{path}: {e}")),
         }

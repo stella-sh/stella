@@ -28,10 +28,10 @@ mod imp {
         ACTIVE_AT_MS.store(ms_since_start(), Ordering::Relaxed);
     }
 
-    fn cold_pages_due() -> Option<u64> {
+    fn quiet_due() -> Option<u64> {
         let at = ACTIVE_AT_MS.load(Ordering::Relaxed);
         let quiet = ms_since_start().saturating_sub(at) >= COLD_PAGES_QUIET.as_millis() as u64;
-        (quiet && COLD_RELEASED_AT_MS.load(Ordering::Relaxed) != at && super::cold_pages::enabled()).then_some(at)
+        (quiet && COLD_RELEASED_AT_MS.load(Ordering::Relaxed) != at).then_some(at)
     }
 
     #[repr(C)]
@@ -227,11 +227,17 @@ mod imp {
                 wgpu::hal::vulkan::pipeline_store::save();
             }
 
-            if idle_probe && let Some(at) = cold_pages_due() {
-                let released = super::cold_pages::release();
+            if idle_probe && let Some(at) = quiet_due() {
                 COLD_RELEASED_AT_MS.store(at, Ordering::Relaxed);
+                let shaders = wgpu::hal::vulkan::shader_store::release();
+                if shaders > 0 {
+                    unsafe {
+                        libc::malloc_trim(0);
+                    }
+                }
+                let released = if super::cold_pages::enabled() { super::cold_pages::release() } else { 0 };
                 if std::env::var_os("STELLA_RUNE_METRICS").is_some() {
-                    eprintln!("stella-engine: released {} KiB of idle code and read-only data", released >> 10);
+                    eprintln!("stella-engine: released {} KiB of idle code and read-only data and the IR of {shaders} shader modules", released >> 10);
                 }
             }
         }
@@ -399,8 +405,8 @@ pub fn active() {
 
 /// Linux counts a process's resident clean code and read-only data in its PSS until the kernel
 /// needs the memory; macOS footprint and Windows private bytes leave them out. Once the app has
-/// been quiet a while, the pages of the engine's and its libraries' non-writable segments are
-/// unmapped (MADV_DONTNEED): they stay in the page cache, reclaimable, and the next touch maps
+/// been quiet a while, the pages of the engine's and its libraries' non-writable segments, and of
+/// the font files it maps, are unmapped (MADV_DONTNEED): they stay in the page cache, reclaimable, and the next touch maps
 /// them again as minor faults. Pages a segment holds privately (text relocations) or in swap are
 /// never touched: only present file pages are released.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -428,6 +434,7 @@ mod cold_pages {
         // SAFETY: the callback only reads the loader's program headers for the duration of the call;
         // dl_iterate_phdr holds the loader lock, so no object is unmapped while its segments are released.
         unsafe { libc::dl_iterate_phdr(Some(each_object), (&raw mut walk).cast()) };
+        crate::font_files::each_range(|start, end| walk.release_range(start, end / PAGE * PAGE));
         walk.released
     }
 
