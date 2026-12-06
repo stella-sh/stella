@@ -1,7 +1,7 @@
 // Shared pieces of the sub-100 MB proof harness: the app's process tree, per-process memory on Linux/macOS/Windows,
 // session.ts driving, the control port and the engine's metrics stream.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -168,6 +168,7 @@ const keepLogs = (name: string) => {
   mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().slice(11, 19).replaceAll(":", "");
   for (const f of ["host.log", "metrics.jsonl"]) { try { copyFileSync(path.join(runDir(name), f), path.join(dir, `${name}-${stamp}-${f}`)); } catch {} }
+  try { const data = readRun(name).dataDir; if (data && existsSync(path.join(data, "logs"))) cpSync(path.join(data, "logs"), path.join(dir, `${name}-${stamp}-data-logs`), { recursive: true }); } catch {}
 };
 export const session = (arm: Arm, name: string, args: string[], { allowFail = false, env = {} as Record<string, string>, timeoutMs = 600_000 } = {}) => {
   if (args[0] === "stop" || args[0] === "restart") keepLogs(name);

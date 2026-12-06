@@ -45,7 +45,8 @@ export async function stagedUpdate(arm: Arm, out: string, name: string, env: Rec
   try {
     let c = control(name);
     if (!(await c.waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 60_000))) return false;
-    await sleep(5000);
+    // An installed Stella has run a while before an update reaches it (PROOF_STAGED_SETTLE_S; 0 = right after its first boot).
+    await sleep(Number(process.env.PROOF_STAGED_SETTLE_S ?? 120) * 1000);
     git(base, "clone", "-q", "-b", "proof-base", bare, work);
     const stamp = Date.now();
     const contracts = existsSync(path.join(work, "packages/contracts/server-clock.ts")) ? path.join(work, "packages/contracts/server-clock.ts") : firstFile(path.join(work, "packages/contracts"), () => true);
@@ -57,13 +58,28 @@ export async function stagedUpdate(arm: Arm, out: string, name: string, env: Rec
     git(work, "push", "-q", "origin", "proof-base");
     const target = git(work, "rev-parse", "HEAD");
     git(clone, "fetch", "-q", bare, "+refs/heads/proof-base:refs/remotes/stella-upstream/main");
+    // As an installed Stella meets an update: the service sees the newer release, prepares it in the background (the
+    // update gate warms its units), and only then is it applied.
+    const tPrep = Date.now();
+    let prepared = false;
+    while (!prepared && Date.now() - tPrep < 300_000) {
+      prepared = await c.evalHost(`const s = main.state.appSourceService; s.upstreamTracked = true; await s.refresh(); return Boolean(await s.preparer.recordFor(${JSON.stringify(sha)}, ${JSON.stringify(target)}));`).catch(() => false);
+      if (!prepared) await sleep(3000);
+    }
+    log(`staged: ${prepared ? "prepared" : "not prepared"} after ${Math.round((Date.now() - tPrep) / 1000)} s`);
     const hostLog = () => readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8");
     const logAt = hostLog().length;
     const marks = readMetrics(name).length;
     const ctl = readRun(name).ctlPort;
     const applied = await c.evalHost(`const s = main.state.appSourceService; s.upstreamTracked = true; return await s.applyUpstream();`, 300_000).catch((e) => ({ error: String(e) }));
     log("staged: apply", JSON.stringify(applied).slice(0, 300));
-    if (applied && typeof applied === "object" && "ok" in applied && applied.ok === false) throw new Error(`applyUpstream refused: ${JSON.stringify(applied).slice(0, 300)}`);
+    let how = "applied with Update";
+    if (applied && typeof applied === "object" && "ok" in applied && applied.ok === false) {
+      // A prepared release an installed Stella follows installs itself: by now it may be in already.
+      await sleep(5000);
+      if (applied.reason !== "nothing" || (git(clone, "rev-parse", "HEAD") !== target && !hostLog().slice(logAt).match(/relaunch|restart|handover/i))) throw new Error(`applyUpstream refused: ${JSON.stringify(applied).slice(0, 300)}`);
+      how = "installed by itself once prepared";
+    }
     const warmed = () => (hostLog().slice(logAt).match(/[^\n]*(units-warmed|warm-units)[^\n]*/g) ?? []).slice(-3);    const t2 = Date.now();
     let back = false;
     while (Date.now() - t2 < 180_000 && !back) {
@@ -76,9 +92,10 @@ export async function stagedUpdate(arm: Arm, out: string, name: string, env: Rec
     const vm = !!arm.env?.STELLA_JS_HOST && arm.env.STELLA_JS_HOST !== "bun";
     const compiled = builds.reduce((s, m) => s + m.uncached, 0);
     const detail = builds.map((m) => `${m.name ?? m.kind ?? "?"} ${m.uncached}`).join(", ");
-    if (!vm) return `update applied with a restart, UI back on ${head.slice(0, 10)} (Bun host: no unit cache)`;
+    const prep = `${prepared ? `prepared in ${Math.round((Date.now() - tPrep) / 1000)} s` : "no finished preparation"}, ${how}`;
+    if (!vm) return `${prep}; update applied with a restart, UI back on ${head.slice(0, 10)} (Bun host: no unit cache)`;
     if (!builds.length) throw new Error("no boot build marks after the restart");
-    return compiled === 0 ? `first boot after the update compiled 0 units (${detail}); prewarm: ${warmed().join(" | ").slice(0, 200)}` : (() => { throw new Error(`first boot after the update compiled ${compiled} units (${detail})`); })();
+    return compiled === 0 ? `${prep}; first boot after the update compiled 0 units (${detail}); prewarm: ${warmed().join(" | ").slice(0, 200)}` : (() => { throw new Error(`${prep}; first boot after the update compiled ${compiled} units (${detail})`); })();
   } finally {
     session(cArm, name, ["shot", path.join(out, "shots", `${arm.label}-staged_update-after.png`)], { allowFail: true, env });
     session(cArm, name, ["stop"], { allowFail: true, env });
