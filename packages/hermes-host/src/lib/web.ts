@@ -561,21 +561,28 @@ class BlobPoly {
     const parts = this._parts;
     let i = 0, at = 0;
     let fd = -1;
+    let cancelled = false;
     const closeFile = async () => { if (fd >= 0) { const f = fd; fd = -1; await Native.fs.closeAsync(f); } };
     return new ReadableStreamPoly({
       async pull(c: any) {
         while (i < parts.length && at >= partSize(parts[i]!)) { await closeFile(); i++; at = 0; }
+        if (cancelled) return;
         if (i >= parts.length) { c.close(); return; }
         const p = parts[i]!;
         const end = Math.min(partSize(p), at + READ_CHUNK);
         if (p instanceof Uint8Array) { c.enqueue(p.subarray(at, end)); at = end; return; }
-        if (fd < 0) fd = await Native.fs.openAsync(p.path, 0, 0).catch(() => { throw notReadable(p); });
+        if (fd < 0) {
+          const opened = await Native.fs.openAsync(p.path, 0, 0).catch(() => { throw notReadable(p); });
+          if (cancelled) { await Native.fs.closeAsync(opened); return; }
+          fd = opened;
+        }
         const bytes = await readFully(fd, p.start + at, end - at);
+        if (cancelled) return;
         if (bytes.length !== end - at) { await closeFile(); throw notReadable(p); }
         c.enqueue(bytes);
         at = end;
       },
-      cancel: () => { void closeFile(); },
+      cancel: async () => { cancelled = true; await closeFile(); },
     });
   }
 }
