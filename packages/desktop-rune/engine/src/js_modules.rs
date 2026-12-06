@@ -55,6 +55,9 @@ fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) {
             units.push((Some(node.hash.clone()), file.clone(), code.as_bytes().to_vec()));
         }
     }
+    if let Some(code) = &out.helpers.code {
+        units.push((Some(out.helpers.key()), packages.with_file_name("helpers.js").to_string_lossy().into_owned(), code.as_bytes().to_vec()));
+    }
     if let Some(code) = &out.deps.code {
         units.push((Some(format!("deps~{}", out.deps.hash)), packages.to_string_lossy().into_owned(), code.as_bytes().to_vec()));
     }
@@ -68,6 +71,9 @@ fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) {
     let done = |key: &str| all || cache.contains(Some(key), &[]);
     let graph = &out.graph;
     out.code.retain(|file, _| graph.get(file).is_none_or(|node| !done(&node.hash)));
+    if done(&out.helpers.key()) {
+        out.helpers.code = None;
+    }
     let hash = out.deps.hash.clone();
     if done(&format!("deps~{hash}")) {
         out.deps.code = None;
@@ -136,6 +142,7 @@ fn kernel_config(rune_root: &Path) -> Config {
         lazy_prose: Default::default(),
         target: target().map(Into::into),
         source_maps: false,
+        factory_params: Vec::new(),
     }
 }
 
