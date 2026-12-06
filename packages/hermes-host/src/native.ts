@@ -446,6 +446,8 @@ export interface ImageNative {
    * `trimBottom` runs first: the rows below the last one that differs from pixel (0,0) by more than `tolerance` (sum of |dR|+|dG|+|dB|, default 18) are cut, keeping max(minHeight, drawn + pad); the result is then `{ data, drawn }`. */
   transformAsync(source: Bytes | string, ops: TransformOps & { trimBottom: { pad?: number; minHeight?: number; tolerance?: number } }, output: TransformOutput): Promise<{ data: ArrayBuffer; drawn: number }>;
   transformAsync(source: Bytes | string, ops: TransformOps, output: TransformOutput): Promise<ArrayBuffer>;
+  /** transformAsync on the JS thread, for callers with a synchronous contract (Electron's nativeImage). */
+  transform(source: Bytes | string, ops: TransformOps, output: TransformOutput): ArrayBuffer;
   decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
   encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;
   /**
