@@ -11,7 +11,9 @@ import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { parseAuthoritativeAgentHistory } from "@stella/executor-cloud/agent-history";
 import { stepKey, TRIMMED_TURN_NOTE } from "@stella/executor-cloud/cloud-activity-protocol";
 import { ownerGateStub } from "../rpc-release.js";
+import { sleepWithAbort } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { appendThreadMessages, type ThreadMessageInput } from "../thread-transcript.js";
+import { AgentTurnError } from "./shared/errors.js";
 import { log } from "./shared/keys.js";
 import type { TurnRequest } from "./shared/types.js";
 
@@ -26,7 +28,7 @@ const IMPORTED_SUMMARY_TURN = "agent-log-summary";
 const CLOUD_RECORD_PREFIX = "cloud:";
 
 const APPEND_BATCH_BYTES = 768 * 1024;
-const IMPORT_MAX_PAGES = 50;
+const IMPORT_PAGES_PER_YIELD = 50;
 
 type Bridge = { ctx: DurableObjectState; env: Cloudflare.Env };
 
@@ -39,8 +41,9 @@ const internalOf = (env: Cloudflare.Env, turn: TurnRequest): Internal => async (
     ownerGeneration: turn.ownerGeneration,
   })) as RpcResponse;
   if (!response.ok) {
-    const error = new Error(response.error.message) as Error & { reason?: unknown };
+    const error = new Error(response.error.message) as Error & { reason?: unknown; code?: unknown };
     error.reason = response.error.reason;
+    error.code = response.error.code;
     throw error;
   }
   return response.value;
@@ -166,6 +169,19 @@ const summaryRow = (summary: string): string =>
     timestamp: Date.now(),
   });
 
+const IMPORT_RETRY_MAX_MS = 5_000;
+const IMPORT_DEADLINE_MS = 2 * 60_000;
+const IMPORT_PERMANENT_CODES = new Set(["BAD_REQUEST", "FORBIDDEN", "NOT_FOUND"]);
+
+export class AgentLogImportIncompleteError extends AgentTurnError {
+  constructor() {
+    super("This agent's earlier conversation couldn't be loaded from Stella's cloud, so it didn't run without it. Try again shortly.");
+    this.name = "AgentLogImportIncompleteError";
+  }
+}
+
+const aborted = (signal?: AbortSignal) => () => (signal?.reason instanceof Error ? signal.reason : new Error("Agent log import aborted."));
+
 export const importAgentLogIntoThread = async (
   bridge: Bridge,
   turn: TurnRequest,
@@ -174,44 +190,69 @@ export const importAgentLogIntoThread = async (
   if (turn.kind !== "agent" || !turn.threadId || turn.agentRole === "orchestrator") return 0;
   const sql = bridge.ctx.storage.sql;
   const internal = internalOf(bridge.env, turn);
+  const deadline = Date.now() + IMPORT_DEADLINE_MS;
   let after = importedSeq(sql) ?? -1;
   let imported = 0;
-  try {
-    for (let page = 0; page < IMPORT_MAX_PAGES; page += 1) {
-      signal?.throwIfAborted();
-      const read = (await internal("agentLogs.cloudRead", {
+  let failures = 0;
+  let pages = 0;
+  for (;;) {
+    signal?.throwIfAborted();
+    let read: AgentLogCalls["agentLogs.read"]["result"];
+    try {
+      read = (await internal("agentLogs.cloudRead", {
         threadId: turn.threadId,
         afterSeq: after,
       })) as AgentLogCalls["agentLogs.read"]["result"];
-      const messages: ThreadMessageInput[] = [];
-      if (after < 0 && read.checkpoint) {
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const code = (error as { code?: unknown }).code;
+      failures += 1;
+      log("error", "agent_log_import_failed", {
+        threadId: turn.threadId,
+        afterSeq: after,
+        failures,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      if ((typeof code === "string" && IMPORT_PERMANENT_CODES.has(code)) || Date.now() >= deadline) {
+        throw new AgentLogImportIncompleteError();
+      }
+      await sleepWithAbort(Math.min(IMPORT_RETRY_MAX_MS, 250 * 2 ** failures), signal, aborted(signal));
+      after = importedSeq(sql) ?? -1;
+      continue;
+    }
+    failures = 0;
+    const messages: ThreadMessageInput[] = [];
+    let through = after;
+    const summary = after < 0 && read.checkpoint ? read.checkpoint : undefined;
+    if (summary) through = Math.max(through, summary.throughSeq);
+    for (const record of read.records) {
+      through = Math.max(through, record.seq);
+      if (record.key.startsWith(CLOUD_RECORD_PREFIX) || record.role === "checkpoint") continue;
+      const payloadJson = historyPayload(record.role, record.payloadJson);
+      if (!payloadJson) continue;
+      messages.push({ ordinal: record.seq, role: record.role, payloadJson });
+    }
+    bridge.ctx.storage.transactionSync(() => {
+      if (summary) {
         appendThreadMessages(sql, {
           turnId: IMPORTED_SUMMARY_TURN,
           attemptGeneration: 1,
-          messages: [{ ordinal: Math.max(0, read.checkpoint.throughSeq), role: "user", payloadJson: summaryRow(read.checkpoint.summary) }],
+          messages: [{ ordinal: Math.max(0, summary.throughSeq), role: "user", payloadJson: summaryRow(summary.summary) }],
           now: Date.now(),
         });
       }
-      for (const record of read.records) {
-        after = Math.max(after, record.seq);
-        if (record.key.startsWith(CLOUD_RECORD_PREFIX) || record.role === "checkpoint") continue;
-        const payloadJson = historyPayload(record.role, record.payloadJson);
-        if (!payloadJson) continue;
-        messages.push({ ordinal: record.seq, role: record.role, payloadJson });
-      }
       if (messages.length > 0) {
         appendThreadMessages(sql, { turnId: IMPORTED_TURN, attemptGeneration: 1, messages, now: Date.now() });
-        imported += messages.length;
       }
-      if (read.records.length > 0) recordImported(sql, after);
-      if (read.complete || read.records.length === 0) break;
-    }
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    log("error", "agent_log_import_failed", {
-      threadId: turn.threadId,
-      message: error instanceof Error ? error.message : String(error),
+      if (through > after) recordImported(sql, through);
     });
+    imported += messages.length;
+    after = Math.max(after, through);
+    if (read.complete || read.records.length === 0) break;
+    pages += 1;
+    if (pages % IMPORT_PAGES_PER_YIELD === 0) {
+      await sleepWithAbort(0, signal, aborted(signal));
+    }
   }
   if (imported > 0) log("info", "agent_log_imported", { threadId: turn.threadId, records: imported, throughSeq: after });
   return imported;
