@@ -12,7 +12,7 @@ import {
   getSpawnedDescriptions,
   getSpawnedThreadIds,
 } from "../hooks/use-event-rows";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export const LINEAGE_PAGE_SIZE = 80;
 const REFRESH_DEBOUNCE_MS = 250;

@@ -1,3 +1,4 @@
+import { compareIds } from "@stella/contracts/compare-ids";
 import {
   type LocalChatEventRecord,
 } from "./shared.js";
@@ -34,10 +35,10 @@ export const compareTimelineCursor = (a: Cursor, b: Cursor): number => {
     Number.isFinite(b.sequence)
   ) {
     if (a.sequence !== b.sequence) return a.sequence - b.sequence;
-    return a.id.localeCompare(b.id);
+    return compareIds(a.id, b.id);
   }
   if (a.timestamp !== b.timestamp) return a.timestamp - b.timestamp;
-  return a.id.localeCompare(b.id);
+  return compareIds(a.id, b.id);
 };
 
 type ProjectionLimits = {
