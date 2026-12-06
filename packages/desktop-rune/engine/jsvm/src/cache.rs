@@ -556,6 +556,17 @@ impl BytecodeCache {
             // SAFETY: read-only file mappings; MADV_DONTNEED only drops clean pages that re-fault from the file.
             let _ = unsafe { m.unchecked_advise(memmap2::UncheckedAdvice::DontNeed) };
         }
+        #[cfg(windows)]
+        for m in maps {
+            unsafe extern "system" {
+                fn VirtualUnlock(address: *const std::ffi::c_void, size: usize) -> i32;
+            }
+            // SAFETY: VirtualUnlock on pages that are not locked removes them from the working set (documented, and it
+            // reports ERROR_NOT_LOCKED); these are clean read-only file pages that fault back from the file cache.
+            unsafe { VirtualUnlock(m.as_ptr().cast(), m.len()) };
+        }
+        #[cfg(not(any(unix, windows)))]
+        drop(maps);
     }
 
     /// Cache key of a unit compiled at `self.optimize`; lookups also accept the other level.

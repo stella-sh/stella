@@ -142,6 +142,23 @@ pub(crate) fn trim_malloc() {
         // SAFETY: glibc's malloc_trim only releases free memory.
         unsafe { malloc_trim(0) };
     }
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        // SAFETY: a null zone with goal 0 asks every malloc zone to return all the free pages it can.
+        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+    }
+    #[cfg(windows)]
+    {
+        unsafe extern "system" {
+            fn GetProcessHeap() -> *mut std::ffi::c_void;
+            fn HeapCompact(heap: *mut std::ffi::c_void, flags: u32) -> usize;
+        }
+        // SAFETY: HeapCompact coalesces free blocks of the process heap (the CRT's malloc heap) and decommits large ones.
+        unsafe { HeapCompact(GetProcessHeap(), 0) };
+    }
 }
 
 pub fn engine_rev() -> &'static str {
