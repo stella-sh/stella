@@ -9,7 +9,7 @@ import {
   sameJournalWindow,
   type JournalWindowStamp,
 } from "@stella/contracts/journal-index";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
