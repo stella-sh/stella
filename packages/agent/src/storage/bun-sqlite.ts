@@ -756,8 +756,10 @@ export async function openBunSqliteDatabase(path: string): Promise<SqliteDatabas
   try {
     await adapter.open();
     return adapter;
-  } catch {
+  } catch (error) {
     await adapter.close().catch(ignore);
+    const lane = sqliteLane ? "engine sqlite lane" : "database worker";
+    console.error(`[bun-sqlite] ${path}: the ${lane} failed to open (${error instanceof Error ? error.message : String(error)}); SQLite now runs on the calling thread`);
     return openInThread(path);
   }
 }
