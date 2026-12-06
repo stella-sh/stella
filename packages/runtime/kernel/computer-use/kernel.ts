@@ -1053,7 +1053,7 @@ class NodeReplKernel {
   private tail: Promise<void> = Promise.resolve();
   private cancelIdleTimer: (() => void) | null = null;
   private pending = 0;
-  private lastUsedAt = Date.now();
+  private lastUsedAt = performance.now();
   private skyTail: Promise<void> = Promise.resolve();
   private browserTail: Promise<void> = Promise.resolve();
   private connectTail: Promise<void> = Promise.resolve();
@@ -1370,7 +1370,7 @@ class NodeReplKernel {
       );
     }
     this.pending += 1;
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = performance.now();
     this.worker.ref();
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
@@ -1406,7 +1406,7 @@ class NodeReplKernel {
     );
     const finish = () => {
       this.pending -= 1;
-      this.lastUsedAt = Date.now();
+      this.lastUsedAt = performance.now();
       if (!this.closed && this.pending === 0) {
         this.worker.unref();
         this.scheduleIdle(defaults.idleTimeoutMs, onIdle);
@@ -3811,7 +3811,7 @@ export class NodeReplKernelRegistry {
 
   private sleepBlocker(): string | null {
     if (this.runningCellByOwner.size > 0 || this.listRunningJobs().length > 0) return "code-running";
-    const now = Date.now();
+    const now = performance.now();
     for (const kernel of [...this.kernels.values(), ...this.detachedKernels]) {
       if (kernel.heldForSleep(now)) return "code-recent";
     }
