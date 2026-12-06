@@ -196,6 +196,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-05",
     release: 88,
+    at: "2026-12-06T00:16:54.000Z",
     title: "Tasks you can watch, and a model switch when you hit a limit",
     summary: "Each running task draws its work as a stroke of ink in Activity, Stella offers to switch models when a Claude or Gemini model reaches its limit, and ChatGPT plan sign-ins renew on their own.",
     tags: ["New", "Improvements", "Fixes"],
