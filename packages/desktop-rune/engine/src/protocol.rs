@@ -232,7 +232,10 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
                 let (Some(id), Some(n)) = (c.u32(), c.u32()) else { break };
                 let Some(j) = c.bytes(n as usize) else { break };
                 let mut props = Box::new(decode_props(id, j).unwrap_or_else(|e| {
-                    eprintln!("stella-engine: bad props for node {id}: {e}");
+                    let at = e.column().saturating_sub(1).min(j.len());
+                    let window = if j.len() <= 800 { j } else { &j[at.saturating_sub(400)..(at + 400).min(j.len())] };
+                    let near = String::from_utf8_lossy(window);
+                    eprintln!("stella-engine: bad props for node {id}: {e} near: {near}");
                     Props::default()
                 }));
                 if props.drawing_rest == 0 && (props.svg.is_some() || props.paths.is_some()) {
