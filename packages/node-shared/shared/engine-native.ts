@@ -1,4 +1,6 @@
 type Bytes = Uint8Array | ArrayBuffer;
+type ImageOps = { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } };
+type ImageOutput = { format: "png" | "jpeg" | "webp"; quality?: number };
 type MediaKind = "camera" | "microphone" | "screen" | "accessibility";
 
 /** The engine's natives the shared host code calls directly (the full ABI is packages/hermes-host/src/native.ts). */
@@ -8,11 +10,8 @@ export type EngineNative = {
     requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
   };
   image: {
-    transformAsync(
-      source: Bytes | string,
-      ops: { resize?: { width: number; height: number; fit: "fill" | "contain" | "cover" | "inside" }; rotate?: number; flipX?: boolean; flipY?: boolean; crop?: { x: number; y: number; width: number; height: number } },
-      output: { format: "png" | "jpeg" | "webp"; quality?: number },
-    ): Promise<ArrayBuffer>;
+    transformAsync(source: Bytes | string, ops: ImageOps & { trimBottom: { pad: number; minHeight: number; tolerance: number } }, output: ImageOutput): Promise<{ data: ArrayBuffer; drawn: number }>;
+    transformAsync(source: Bytes | string, ops: ImageOps, output: ImageOutput): Promise<ArrayBuffer>;
     probe(source: Bytes | string): { width: number; height: number; format: string; orientation: number } | null;
     decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
     encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;

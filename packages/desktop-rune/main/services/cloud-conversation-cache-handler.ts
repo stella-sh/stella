@@ -1,6 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { applyConnectionPragmas } from "@stella/node-shared/storage/schema";
 import { SqliteConnection } from "@stella/node-shared/storage/shared";
+import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints";
+import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import type { CloudConversationCacheLifecycleAuthority } from "@stella/contracts/cloud-conversation-cache";
 import { CloudConversationCacheStore } from "./cloud-conversation-cache-store.js";
 
@@ -13,6 +15,7 @@ export type CloudCacheReply =
 export function openCloudConversationCache(databasePath: string): (request: CloudCacheRequest) => CloudCacheReply {
   const db = new SqliteConnection(new DatabaseSync(databasePath));
   applyConnectionPragmas(db);
+  if (hostRunsInEngine()) checkpointConnectionOffThread(db, databasePath);
   const store = new CloudConversationCacheStore(db);
   return ({ id, operation, payload }) => {
     try {

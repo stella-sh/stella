@@ -46,21 +46,20 @@ export const drawnBottom = (rgba: Uint8Array, width: number, height: number): nu
 
 /** The worker's job on the engine's image natives (decode, crop, resize and encode off the JS thread). */
 export async function shrinkOnEngine(image: EngineNative["image"], job: Omit<ImageJob, "id">): Promise<ImageShrunk | null> {
-  const source: string | Uint8Array = job.path ?? Buffer.from(job.base64 ?? "", "base64");
+  let source: string | Uint8Array = job.path ?? Buffer.from(job.base64 ?? "", "base64");
+  let drawn: number | undefined;
+  if (job.trim) {
+    const trimmed = await image.transformAsync(source, { trimBottom: { pad: job.trim.pad, minHeight: job.trim.minHeight, tolerance: 18 } }, { format: "png" });
+    drawn = trimmed.drawn;
+    source = new Uint8Array(trimmed.data);
+  }
   const size = typeof source === "string" ? statSync(source).size : source.length;
   const info = image.probe(source);
   if (!info) return null;
   const turned = info.orientation >= 5 && info.orientation <= 8;
   const w = turned ? info.height : info.width;
   const h = turned ? info.width : info.height;
-  let drawn: number | undefined;
-  let cropHeight = job.cropHeight;
-  if (job.trim) {
-    const rgba = image.decodeRgba(source);
-    drawn = drawnBottom(new Uint8Array(rgba.data), rgba.width, rgba.height);
-    const keep = Math.max(job.trim.minHeight, drawn + job.trim.pad);
-    cropHeight = Math.min(cropHeight ?? keep, keep);
-  }
+  const cropHeight = job.cropHeight;
   const cropped = cropHeight && cropHeight < h ? Math.max(1, Math.round(cropHeight)) : h;
   const scale = Math.min(1, job.fitWidth ? job.fitWidth / Math.max(w, 1) : job.longEdge / Math.max(w, cropped, 1));
   const width = scale < 1 ? Math.max(1, Math.round(w * scale)) : w;

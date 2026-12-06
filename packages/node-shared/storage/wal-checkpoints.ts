@@ -408,6 +408,14 @@ export const checkpointConnectionOffThread = (
   db: SqliteConnection,
   file: string,
 ): void => {
+  if (hostRunsInEngine()) {
+    if (!file || file === ":memory:") return;
+    const release = db.checkpointOffThread();
+    if (!release) return;
+    db.exec(`PRAGMA journal_size_limit = ${64 * 1024 * 1024};`);
+    db.beforeClose(release);
+    return;
+  }
   let closed = false;
   const checkpoints = checkpointWalOffThread(file, (frames) => {
     if (!closed) db.exec(`PRAGMA wal_autocheckpoint = ${frames};`);
