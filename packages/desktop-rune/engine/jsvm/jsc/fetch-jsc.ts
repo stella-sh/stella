@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const SCRIPT_VERSION = 1;
+const SCRIPT_VERSION = 2;
 const here = dirname(new URL(import.meta.url).pathname);
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -113,7 +113,8 @@ const zstd = only(unpack(pin.zstd.url, pin.zstd.sha256));
 const jscSrc = join(javaScriptCoreSources(), "Source", "JavaScriptCore");
 
 const staging = `${out}.tmp-${process.pid}`;
-rmSync(staging, { recursive: true, force: true });
+for (const stale of readdirSync(cacheRoot).filter((e) => e.startsWith(`${target}-`) && e !== basename(out))) rmSync(join(cacheRoot, stale), { recursive: true, force: true });
+process.on("exit", () => rmSync(staging, { recursive: true, force: true }));
 const objDir = join(staging, "obj");
 mkdirSync(objDir, { recursive: true });
 const aot = join(staging, "aot");
@@ -127,7 +128,7 @@ const jscDefines = [
   "-DNDEBUG=1", "-DU_STATIC_IMPLEMENTATION=1", "-DPAS_BMALLOC=1", "-DUSE_MIMALLOC=1", "-DUSE_EXTERNAL_MIMALLOC=1",
   "-DSTATICALLY_LINKED_WITH_JavaScriptCore=1", "-DSTATICALLY_LINKED_WITH_WTF=1", "-DSTATICALLY_LINKED_WITH_bmalloc=1",
   "-DBUILDING_WITH_CMAKE=1", "-DHAVE_CONFIG_H=1",
-  ...(isMac ? ["-DBUILDING_JSCONLY__=1", "-DJSC_OBJC_API_ENABLED=0", "-DJSC_GLIB_API_ENABLED=0"] : []),
+  ...(isMac || isWindows ? ["-DBUILDING_JSCONLY__=1", "-DJSC_OBJC_API_ENABLED=0"] : []),
   ...(isWindows ? ["-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN", "-D_HAS_EXCEPTIONS=0", "-DUNICODE", "-D_UNICODE"] : []),
 ];
 const includes = [inc, join(inc, "JavaScriptCore"), join(inc, "wtf"), join(inc, "bmalloc"), join(zstd, "lib")];
@@ -195,20 +196,13 @@ const libs = isWindows
     ? ["JavaScriptCore", "WTF", "bmalloc"].map(lib)
     : ["JavaScriptCore", "WTF", "bmalloc", "icui18n", "icuuc", "icudata"].map(lib);
 for (const l of libs) if (!existsSync(l)) throw new Error(`missing ${l}`);
-// One thin archive on Linux so GNU ld resolves the cycles between JSC, WTF, ICU and the shim without --start-group.
-let link: { search: string[]; libs: string[] };
-if (!isWindows && !isMac) {
-  const thin = join(staging, "lib", "libstella_jsc.a");
-  run("ar", ["crsT", thin, shimLib, ...libs]);
-  link = { search: [join(out, "lib")], libs: ["stella_jsc"] };
-} else {
-  link = { search: [join(out, "lib"), join(wk, "lib")], libs: ["stella_jsc_shim", ...libs.map((l) => basename(l).replace(/^lib/, "").replace(/\.(a|lib)$/, ""))] };
-}
 const system = isWindows
   ? ["advapi32", "user32", "ws2_32", "winmm", "ole32", "shell32", "dbghelp", "bcrypt", "ntdll", "synchronization"]
   : isMac
     ? ["dylib=icucore", "dylib=c++", "framework=CoreFoundation", "framework=Foundation", "framework=Security"]
     : ["stdc++", "dl", "pthread", "m", "atomic"];
+// Linkers that resolve across archives (lld, ld64, link.exe) take the libraries in any order.
+const link = { search: [join(out, "lib"), join(wk, "lib")], libs: ["stella_jsc_shim", ...libs.map((l) => basename(l).replace(/^lib/, "").replace(/\.(a|lib)$/, ""))] };
 writeFileSync(
   join(staging, "manifest.json"),
   JSON.stringify(

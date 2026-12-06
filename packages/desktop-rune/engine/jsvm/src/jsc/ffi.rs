@@ -35,6 +35,9 @@ pub const TYPED_F64: i32 = 2;
 
 unsafe extern "C" {
     pub fn sj_init(options: *const c_char) -> bool;
+    pub fn sj_set_heap_limit(bytes: usize);
+    pub fn sj_take_over_limit() -> bool;
+    pub fn sj_note(phase: *const c_char, detail: *const u8, len: usize);
     pub fn sj_create() -> *mut SjVm;
     pub fn sj_set_wake(wake: Option<unsafe extern "C" fn(*mut c_void)>, ctx: *mut c_void);
     pub fn sj_destroy(vm: *mut SjVm);

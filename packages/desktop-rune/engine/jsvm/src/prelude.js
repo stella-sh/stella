@@ -1,7 +1,7 @@
 (function (N) {
   "use strict";
   var g = globalThis;
-  var AC = g.HermesAsyncContext;
+  var AC = g.HermesAsyncContext || N.asyncContext;
   if (AC) N.asyncContext = AC;
   function invoke(t) {
     if (!AC) return t.fn.apply(undefined, t.args);
@@ -50,9 +50,19 @@
   g.setImmediate = function (fn) { var t = { id: nextId++, fn: fn, args: Array.prototype.slice.call(arguments, 1), dead: false, ctx: AC ? AC.get() : undefined }; byId.set(t.id, t); immediates.push(t); N.requestTick(); return t.id; };
   g.clearImmediate = function (id) { var t = byId.get(+id); if (t) { t.dead = true; byId.delete(t.id); } };
   g.performance = { now: N.now, timeOrigin: N.timeOrigin, mark: function () {}, measure: function () {} };
+  function stackOf(e) {
+    var s = e && e.stack ? String(e.stack) : "";
+    if (!s || /(^|\n)\s+at /.test(s)) return s || undefined;
+    var lines = s.split("\n"), out = String(e.name || "Error") + ": " + String(e.message);
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim(), at = l.indexOf("@");
+      if (l) out += "\n    at " + (at < 0 ? l : at === 0 ? l.slice(1) : l.slice(0, at) + " (" + l.slice(at + 1) + ")");
+    }
+    return out;
+  }
   function fmt(v) {
     if (typeof v === "string") return v;
-    if (v instanceof Error) return v.stack || String(v);
+    if (v instanceof Error) return stackOf(v) || String(v);
     try { var s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); }
   }
   function printer(level) {
@@ -61,13 +71,18 @@
   g.console = { log: printer("log"), info: printer("info"), debug: printer("debug"), warn: printer("warn"), error: printer("error"), trace: printer("error") };
   function report(e, kind) {
     var isError = e !== null && typeof e === "object" && "message" in e;
-    N.reportError(isError ? String(e.name || "Error") : "Error", isError ? String(e.message) : fmt(e), isError && e.stack ? String(e.stack) : undefined, kind);
+    N.reportError(isError ? String(e.name || "Error") : "Error", isError ? String(e.message) : fmt(e), isError ? stackOf(e) : undefined, kind);
   }
   g.reportError = function (e) { report(e, "error"); };
+  if (typeof g.queueMicrotask !== "function") {
+    var settled = Promise.resolve();
+    g.queueMicrotask = function (fn) { settled.then(function () { fn(); }); };
+  }
   if (typeof g.queueMicrotask === "function") {
     var qm = g.queueMicrotask;
     g.queueMicrotask = function (fn) { qm(function () { try { fn(); } catch (e) { report(e, "error"); } }); };
   }
+  if (typeof N.onUnhandledRejection === "function") N.onUnhandledRejection(function (p, e) { report(e, "unhandledrejection"); });
   var HI = g.HermesInternal;
   if (HI && typeof HI.enablePromiseRejectionTracker === "function") {
     HI.enablePromiseRejectionTracker({ allRejections: true, onUnhandled: function (id, e) { report(e, "unhandledrejection"); }, onHandled: function () {} });
