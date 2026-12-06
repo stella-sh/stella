@@ -1,6 +1,7 @@
 import { loadSucraseTransform } from "./sucrase-loader";
 import { markRowSites } from "./rows";
-import { VIEW_INTL_HEAD, VIEW_PLAIN_HEAD } from "./runtime.gen";
+import { VIEW_INTL_HEAD, VIEW_INTL_HEAD_MEASURE, VIEW_PLAIN_HEAD, VIEW_PLAIN_HEAD_MEASURE } from "./runtime.gen";
+import { countNewlines, hashStep, utf8Length } from "./head-measure";
 import { VIEW_LIMITS, VIEW_MODULE_EXPORTS, VIEW_REACT_EXTRAS } from "./protocol";
 import { nearIconNames, viewIconName } from "./icons";
 import { CLASS_NAME_EXPORTS, CLASS_NAME_MODULES, LUCIDE_MODULES, isViewModule, lucideIconImports, viewImports } from "./imports";
@@ -25,41 +26,15 @@ export type ViewCompileError = { message: string; line?: number; column?: number
 
 const plainHead = VIEW_PLAIN_HEAD;
 const intlHead = VIEW_INTL_HEAD;
-const countNewlines = (text: string): number => {
-  let n = 0;
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) n++;
-  return n;
-};
-/** UTF-8 length of a string (what a VM counts a program's size in), without TextEncoder (not every host has it). */
-const utf8Length = (text: string): number => {
-  let n = text.length;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
-      n += 2;
-      i++;
-    } else if (c >= 0x800) n += 2;
-    else if (c >= 0x80) n += 1;
-  }
-  return n;
-};
 const overBytes = (text: string, max: number): boolean => text.length > max || (text.length * 3 > max && utf8Length(text) > max);
-const PLAIN_HEAD_BYTES = utf8Length(plainHead);
-const INTL_HEAD_BYTES = utf8Length(intlHead);
-const PLAIN_HEAD_LINES = countNewlines(plainHead);
-const INTL_HEAD_LINES = countNewlines(intlHead);
+const PLAIN_HEAD_BYTES = VIEW_PLAIN_HEAD_MEASURE.bytes;
+const INTL_HEAD_BYTES = VIEW_INTL_HEAD_MEASURE.bytes;
+const PLAIN_HEAD_LINES = VIEW_PLAIN_HEAD_MEASURE.lines;
+const INTL_HEAD_LINES = VIEW_INTL_HEAD_MEASURE.lines;
 const USES_INTL_RE = /\bIntl\b|\btoLocale(?:Date|Time)?String\b/u;
 
-const hashStep = (text: string, a = 0x811c9dc5, b = 0x01000193): [number, number] => {
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c, 0x5bd1e995);
-  }
-  return [a, b];
-};
-const PLAIN_HEAD_HASH = hashStep(plainHead);
-const INTL_HEAD_HASH = hashStep(intlHead);
+const PLAIN_HEAD_HASH = VIEW_PLAIN_HEAD_MEASURE.hash;
+const INTL_HEAD_HASH = VIEW_INTL_HEAD_MEASURE.hash;
 const headKeyOf = (hash: readonly [number, number], bytes: number): string => `${(hash[0] >>> 0).toString(36)}${(hash[1] >>> 0).toString(36)}-${bytes}`;
 const PLAIN_HEAD_KEY = headKeyOf(PLAIN_HEAD_HASH, PLAIN_HEAD_BYTES);
 const INTL_HEAD_KEY = headKeyOf(INTL_HEAD_HASH, INTL_HEAD_BYTES);
