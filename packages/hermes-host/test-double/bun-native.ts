@@ -116,7 +116,7 @@ export const testDouble: StellaNative = {
   fs: {
     stat: (p, follow, thr) => { try { return statArr(follow ? nfs.statSync(p) : nfs.lstatSync(p)); } catch (e) { if (!thr && (e as { code?: string }).code === "ENOENT") return undefined; throw e; } },
     statAsync: async (p, follow) => statArr(follow ? await P.stat(p) : await P.lstat(p)), fstat: (fd) => statArr(nfs.fstatSync(fd)),
-    access: (p, m) => { try { nfs.accessSync(p, m); return true; } catch { return false; } }, accessAsync: (p, m) => P.access(p, m),
+    access: (p, m) => { try { nfs.accessSync(p, m); return true; } catch { return false; } }, accessCheck: (p, m) => nfs.accessSync(p, m), accessAsync: (p, m) => P.access(p, m),
     readFile: (p) => ab(nfs.readFileSync(p)), readFileUtf8: (p) => nfs.readFileSync(p, "utf8"),
     readFileAsync: async (p, utf8) => (utf8 ? P.readFile(p, "utf8") : ab(await P.readFile(p))),
     writeFile: (p, d, flags, mode) => nfs.writeFileSync(p, u8(d), { flag: flags as never, mode }), writeFileAsync: (p, d, flags, mode) => P.writeFile(p, u8(d), { flag: flags as never, mode }),

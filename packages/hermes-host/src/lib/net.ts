@@ -57,6 +57,7 @@ export class Server extends EventEmitter {
   /** @internal */ handle = 0;
   listening = false;
   private bound = { port: 0, address: "" };
+  private pathBound = false;
   constructor(private readonly onConnection?: (socket: Socket) => void) { super(); if (onConnection) this.on("connection", onConnection); }
   listen(...args: unknown[]) {
     ensureSink();
@@ -67,6 +68,7 @@ export class Server extends EventEmitter {
       const r = N.net.listen(target);
       this.handle = r.handle;
       this.bound = { port: r.port, address: r.address };
+      this.pathBound = typeof target.path === "string";
       this.listening = true;
       routes.on(r.handle, (kind, a, b, c) => {
         if (kind === "connection") { const s = new Socket().attach(a as number); s.remoteAddress = b as string; s.remotePort = c as number; this.emit("connection", s); }
@@ -76,7 +78,7 @@ export class Server extends EventEmitter {
     } catch (error) { queueMicrotask(() => this.emit("error", error)); }
     return this;
   }
-  address() { return this.bound.address.startsWith("/") || this.bound.address.startsWith("\\\\") ? this.bound.address : { port: this.bound.port, address: this.bound.address, family: "IPv4" }; }
+  address() { return this.pathBound ? this.bound.address : { port: this.bound.port, address: this.bound.address, family: "IPv4" }; }
   close(cb?: (e?: Error) => void) { if (this.handle) { N.net.closeServer(this.handle); routes.off(this.handle); } this.listening = false; queueMicrotask(() => { this.emit("close"); cb?.(); }); return this; }
   ref() { return this; }
   unref() { return this; }

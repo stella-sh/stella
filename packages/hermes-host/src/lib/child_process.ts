@@ -2,6 +2,7 @@ import { EventEmitter } from "./events";
 import { Buffer } from "./buffer";
 import { N, nodeError, sinkRouter } from "./natives";
 import { Readable, Writable } from "./stream";
+import { fileURLToPath } from "./url";
 import type { SpawnOptions, StdioSpec } from "../native";
 
 const routes = sinkRouter();
@@ -16,16 +17,20 @@ function stdioOf(stdio: Opts["stdio"]): { slots: [StdioSpec, StdioSpec, StdioSpe
   const s = stdio ?? [];
   return { slots: [slot(s[0], "pipe"), slot(s[1], "pipe"), slot(s[2], "pipe")], ipc: s.includes("ipc") };
 }
-function command(file: string, args: string[], o: Opts): { file: string; args: string[] } {
+function command(file: string, args: string[], o: Opts): { file: string; args: string[]; verbatim?: boolean } {
   if (!o.shell) return { file, args };
   const line = [file, ...args].join(" ");
-  if (N.core.info.platform === "win32") return { file: typeof o.shell === "string" ? o.shell : "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`] };
+  if (N.core.info.platform === "win32") {
+    const shell = typeof o.shell === "string" ? o.shell : ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.ComSpec ?? "cmd.exe");
+    // As Node: cmd.exe gets /d /s /c "line" verbatim (its own quoting rules); any other shell gets -c line.
+    return /^(?:.*\\)?cmd(?:\.exe)?$/i.test(shell) ? { file: shell, args: ["/d", "/s", "/c", `"${line}"`], verbatim: true } : { file: shell, args: ["-c", line] };
+  }
   return { file: typeof o.shell === "string" ? o.shell : "/bin/sh", args: ["-c", line] };
 }
 function nativeOptions(file: string, args: string[], o: Opts): SpawnOptions {
   const c = command(file, args, o);
   const { slots, ipc } = stdioOf(o.stdio);
-  return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? o.cwd.pathname : o.cwd), env: envList(o.env ?? workerEnv()), stdio: slots, ipc, detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: o.windowsVerbatimArguments, argv0: o.argv0 };
+  return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? fileURLToPath(o.cwd) : o.cwd), env: envList(o.env ?? workerEnv()), stdio: slots, ipc, detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: c.verbatim || o.windowsVerbatimArguments, argv0: o.argv0 };
 }
 
 export class ChildProcess extends EventEmitter {
@@ -74,6 +79,7 @@ export function spawn(file: string, argsOrOpts?: readonly string[] | Opts, maybe
       child.signalCode = (b as string | null) ?? null;
       child.stdout?.push(null);
       child.stderr?.push(null);
+      if (child.connected) { child.connected = false; child.emit("disconnect"); }
       child.emit("exit", child.exitCode, child.signalCode);
       queueMicrotask(() => child.emit("close", child.exitCode, child.signalCode));
     }

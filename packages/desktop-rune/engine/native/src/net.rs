@@ -16,6 +16,11 @@ pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send + 'static {
     fn no_delay(&self) -> Option<NoDelay> {
         None
     }
+    /// A named pipe's handle: pipes cannot half-close, so end() flushes and then closes the pipe (as libuv does).
+    #[cfg(windows)]
+    fn pipe_handle(&self) -> Option<isize> {
+        None
+    }
 }
 impl Stream for tokio::net::TcpStream {
     fn no_delay(&self) -> Option<NoDelay> {
@@ -37,9 +42,59 @@ impl Stream for tokio::net::TcpStream {
 #[cfg(unix)]
 impl Stream for tokio::net::UnixStream {}
 #[cfg(windows)]
-impl Stream for tokio::net::windows::named_pipe::NamedPipeClient {}
+impl Stream for tokio::net::windows::named_pipe::NamedPipeClient {
+    fn pipe_handle(&self) -> Option<isize> {
+        Some(std::os::windows::io::AsRawHandle::as_raw_handle(self) as isize)
+    }
+}
 #[cfg(windows)]
-impl Stream for tokio::net::windows::named_pipe::NamedPipeServer {}
+impl Stream for tokio::net::windows::named_pipe::NamedPipeServer {
+    fn pipe_handle(&self) -> Option<isize> {
+        Some(std::os::windows::io::AsRawHandle::as_raw_handle(self) as isize)
+    }
+}
+
+/// An AF_UNIX stream socket on Windows. tokio has no Windows AF_UNIX type, so the socket rides a TcpStream for
+/// IOCP readiness and plain reads and writes (no TCP-only calls are made on it).
+#[cfg(windows)]
+struct WinUnixStream(tokio::net::TcpStream);
+#[cfg(windows)]
+impl WinUnixStream {
+    fn adopt(sock: socket2::Socket) -> std::io::Result<Self> {
+        use std::os::windows::io::{FromRawSocket, IntoRawSocket};
+        sock.set_nonblocking(true)?;
+        // SAFETY: the raw socket is owned by `sock` and moves into the TcpStream.
+        let std = unsafe { std::net::TcpStream::from_raw_socket(sock.into_raw_socket()) };
+        Ok(Self(tokio::net::TcpStream::from_std(std)?))
+    }
+}
+#[cfg(windows)]
+impl AsyncRead for WinUnixStream {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_read(cx, buf)
+    }
+}
+#[cfg(windows)]
+impl AsyncWrite for WinUnixStream {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+}
+#[cfg(windows)]
+impl Stream for WinUnixStream {}
+
+/// `\\.\pipe\…` and `\\?\pipe\…` name named pipes; any other path is an AF_UNIX socket file, as in Bun.
+#[cfg(windows)]
+fn is_pipe_name(path: &str) -> bool {
+    let p = path.as_bytes();
+    p.len() > 9 && (p.starts_with(br"\\.\") || p.starts_with(br"\\?\")) && p[4..9].eq_ignore_ascii_case(br"pipe\")
+}
 
 enum Write {
     Data(Vec<u8>, Done<()>),
@@ -55,7 +110,7 @@ struct Socket {
 
 struct Server {
     accept: Option<AbortHandle>,
-    #[cfg(unix)]
+    /// A socket file the server created, removed when it closes.
     path: Option<String>,
 }
 
@@ -92,6 +147,12 @@ impl Net {
     /// Registers a connected stream as a socket handle; data, end, close and errors go to the net sink.
     pub fn attach(&self, stream: impl Stream) -> u32 {
         let no_delay = stream.no_delay();
+        #[cfg(windows)]
+        let pipe = stream.pipe_handle();
+        #[cfg(not(windows))]
+        let pipe: Option<isize> = None;
+        // Set once end() has flushed a named pipe: the reader then takes 50 ms without data as EOF and drops the pipe.
+        let (ended_tx, ended_rx) = tokio::sync::watch::channel(false);
         let (mut r, mut w) = tokio::io::split(stream);
         let flow = Arc::new(Flow::default());
         let (tx, mut rx) = mpsc::unbounded_channel::<Write>();
@@ -115,6 +176,12 @@ impl Net {
                         },
                         Write::End => {
                             let _ = w.shutdown().await;
+                            #[cfg(windows)]
+                            if let Some(h) = pipe {
+                                // SAFETY: the pipe stays open while `w` is held; FlushFileBuffers waits for the peer to read what was written.
+                                let _ = tokio::task::spawn_blocking(move || unsafe { windows_sys::Win32::Storage::FileSystem::FlushFileBuffers(h as _) }).await;
+                            }
+                            let _ = ended_tx.send(true);
                             return;
                         }
                     }
@@ -127,7 +194,21 @@ impl Net {
             loop {
                 let credit = flow.ready(READ_CHUNK).await;
                 let mut buf = vec![0u8; READ_CHUNK];
-                match r.read(&mut buf).await {
+                let read = if pipe.is_some() {
+                    let mut ended = ended_rx.clone();
+                    tokio::select! {
+                        res = r.read(&mut buf) => res,
+                        _ = async move {
+                            if ended.wait_for(|e| *e).await.is_err() {
+                                std::future::pending::<()>().await;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        } => Ok(0),
+                    }
+                } else {
+                    r.read(&mut buf).await
+                };
+                match read {
                     Ok(0) => {
                         sink.emit(handle, "end", vec![]);
                         break;
@@ -184,11 +265,11 @@ impl Net {
         let _rt = crate::rt::handle().enter();
         if let Some(path) = t.path.clone() {
             let listener = bind_path(&path)?;
-            let handle = self.servers.insert(Server {
-                accept: None,
-                #[cfg(unix)]
-                path: Some(path.clone()),
-            });
+            #[cfg(unix)]
+            let file = Some(path.clone());
+            #[cfg(windows)]
+            let file = (!is_pipe_name(&path)).then(|| path.clone());
+            let handle = self.servers.insert(Server { accept: None, path: file });
             let task = accept_path(listener, self.clone(), handle);
             self.servers.with(handle, |s| s.accept = Some(task));
             return Ok((handle, 0, path));
@@ -206,11 +287,7 @@ impl Net {
         std_listener.set_nonblocking(true).map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let local = std_listener.local_addr().map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let listener = tokio::net::TcpListener::from_std(std_listener).map_err(|e| NodeError::io(&e, "listen", None, None))?;
-        let handle = self.servers.insert(Server {
-            accept: None,
-            #[cfg(unix)]
-            path: None,
-        });
+        let handle = self.servers.insert(Server { accept: None, path: None });
         let me = self.clone();
         let task = crate::rt::spawn(async move {
             loop {
@@ -281,7 +358,6 @@ impl Net {
             if let Some(a) = s.accept {
                 a.abort();
             }
-            #[cfg(unix)]
             if let Some(path) = s.path {
                 let _ = std::fs::remove_file(path);
             }
@@ -350,6 +426,10 @@ impl Stream for BoxStream {
     fn no_delay(&self) -> Option<NoDelay> {
         self.0.no_delay()
     }
+    #[cfg(windows)]
+    fn pipe_handle(&self) -> Option<isize> {
+        self.0.pipe_handle()
+    }
 }
 
 #[cfg(unix)]
@@ -360,6 +440,14 @@ async fn connect_path(path: &str) -> std::io::Result<Box<dyn Stream>> {
 #[cfg(windows)]
 async fn connect_path(path: &str) -> std::io::Result<Box<dyn Stream>> {
     use tokio::net::windows::named_pipe::ClientOptions;
+    if !is_pipe_name(path) {
+        let sock = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
+        if let Err(e) = sock.connect(&socket2::SockAddr::unix(path)?) {
+            // A missing socket file refuses the connection on Windows; Node and Bun report ENOENT.
+            return Err(if e.kind() == std::io::ErrorKind::ConnectionRefused && !std::path::Path::new(path).exists() { std::io::Error::from_raw_os_error(2) } else { e });
+        }
+        return Ok(Box::new(WinUnixStream::adopt(sock)?));
+    }
     const ERROR_PIPE_BUSY: i32 = 231;
     let mut tries = 0;
     loop {
@@ -402,17 +490,46 @@ fn accept_path(listener: tokio::net::UnixListener, net: Net, server: u32) -> Abo
 }
 
 #[cfg(windows)]
-fn bind_path(path: &str) -> Result<(String, tokio::net::windows::named_pipe::NamedPipeServer)> {
-    let first = tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).create(path).map_err(|e| {
-        let mut err = NodeError::io(&e, "listen", None, None);
-        err.message = format!("listen {} {path}", err.code);
-        err
-    })?;
-    Ok((path.to_owned(), first))
+enum WinListener {
+    Pipe(String, tokio::net::windows::named_pipe::NamedPipeServer),
+    /// The listening AF_UNIX socket, registered as a TcpStream only for accept readiness.
+    Unix(tokio::net::TcpStream),
 }
 
 #[cfg(windows)]
-fn accept_path((path, mut server): (String, tokio::net::windows::named_pipe::NamedPipeServer), net: Net, handle: u32) -> AbortHandle {
+fn bind_path(path: &str) -> Result<WinListener> {
+    let listen_error = |e: std::io::Error| {
+        let mut err = NodeError::io(&e, "listen", None, None);
+        err.message = format!("listen {} {path}", err.code);
+        err
+    };
+    if !is_pipe_name(path) {
+        let bind = || -> std::io::Result<WinListener> {
+            use std::os::windows::io::{FromRawSocket, IntoRawSocket};
+            let sock = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
+            sock.bind(&socket2::SockAddr::unix(path)?)?;
+            sock.listen(511)?;
+            sock.set_nonblocking(true)?;
+            // SAFETY: the raw socket is owned by `sock` and moves into the TcpStream.
+            let std = unsafe { std::net::TcpStream::from_raw_socket(sock.into_raw_socket()) };
+            Ok(WinListener::Unix(tokio::net::TcpStream::from_std(std)?))
+        };
+        return bind().map_err(listen_error);
+    }
+    // Another process owning the name refuses the first instance with access denied: Node reports EADDRINUSE.
+    let first = tokio::net::windows::named_pipe::ServerOptions::new()
+        .first_pipe_instance(true)
+        .create(path)
+        .map_err(|e| listen_error(if e.raw_os_error() == Some(5) { std::io::Error::from_raw_os_error(10048) } else { e }))?;
+    Ok(WinListener::Pipe(path.to_owned(), first))
+}
+
+#[cfg(windows)]
+fn accept_path(listener: WinListener, net: Net, handle: u32) -> AbortHandle {
+    let (path, mut server) = match listener {
+        WinListener::Pipe(path, server) => (path, server),
+        WinListener::Unix(sock) => return accept_unix(sock, net, handle),
+    };
     crate::rt::spawn(async move {
         loop {
             if let Err(e) = server.connect().await {
@@ -431,6 +548,36 @@ fn accept_path((path, mut server): (String, tokio::net::windows::named_pipe::Nam
             let connected = std::mem::replace(&mut server, next);
             let h = net.attach(connected);
             net.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
+        }
+    })
+    .abort_handle()
+}
+
+#[cfg(windows)]
+fn accept_unix(listener: tokio::net::TcpStream, net: Net, handle: u32) -> AbortHandle {
+    use std::os::windows::io::AsRawSocket;
+    crate::rt::spawn(async move {
+        let raw = listener.as_raw_socket();
+        loop {
+            if listener.readable().await.is_err() {
+                return;
+            }
+            let accepted = listener.try_io(tokio::io::Interest::READABLE, || {
+                // SAFETY: the listening socket stays open for the whole loop (`listener` owns it).
+                let borrowed = unsafe { std::os::windows::io::BorrowedSocket::borrow_raw(raw) };
+                socket2::SockRef::from(&borrowed).accept()
+            });
+            match accepted.and_then(|(s, _)| WinUnixStream::adopt(s)) {
+                Ok(s) => {
+                    let h = net.attach(s);
+                    net.sink.emit(handle, "connection", vec![Val::Num(h.into()), Val::Undefined, Val::Undefined]);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => {
+                    let err = NodeError::io(&e, "accept", None, None);
+                    net.sink.emit(handle, "error", vec![Val::Str(err.code.clone())]);
+                }
+            }
         }
     })
     .abort_handle()
