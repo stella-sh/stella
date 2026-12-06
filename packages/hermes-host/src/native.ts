@@ -300,6 +300,7 @@ export interface CryptoNative {
   pbkdf2Async(password: Bytes | string, salt: Bytes | string, iterations: number, length: number, digest: HashAlgorithm): Promise<ArrayBuffer>;
   /** One-shot symmetric cipher: aes-128-cbc, aes-256-cbc, aes-128-gcm, aes-256-gcm, chacha20-poly1305. */
   cipher(algorithm: string, encrypt: boolean, key: Bytes, iv: Bytes, data: Bytes, aad: Bytes | null, tag: Bytes | null, padding: boolean): { data: ArrayBuffer; tag: ArrayBuffer | null };
+  /** `raw` + `private` takes the 32-byte private scalar or seed for algorithm "ED25519", "X25519" or "P-256". */
   keyImport(format: "pem" | "der" | "jwk" | "raw" | "spki" | "pkcs8", kind: "public" | "private" | "secret", data: Bytes | string, algorithm: string | null): KeyHandle;
   keyExport(key: KeyHandle, format: "pem" | "der" | "jwk" | "raw" | "spki" | "pkcs8"): ArrayBuffer | string;
   keyInfo(key: KeyHandle): { type: "public" | "private" | "secret"; asymmetricKeyType: string | null; namedCurve: string | null; modulusLength: number | null; size: number };
@@ -319,6 +320,10 @@ export interface CryptoNative {
   mlkemKeygen(seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
   mlkemEncapsulate(publicKey: Bytes): { cipherText: ArrayBuffer; sharedSecret: ArrayBuffer };
   mlkemDecapsulate(secretKey: Bytes, cipherText: Bytes): ArrayBuffer;
+  /** X-Wing as @noble/post-quantum `ml_kem768_x25519`: 32-byte secret key (seed), 1216-byte public key, 1120-byte cipher text. */
+  xwingKeygen(seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
+  xwingEncapsulate(publicKey: Bytes): { cipherText: ArrayBuffer; sharedSecret: ArrayBuffer };
+  xwingDecapsulate(secretKey: Bytes, cipherText: Bytes): ArrayBuffer;
 }
 
 export type ZlibKind = "deflate" | "deflateRaw" | "gzip" | "inflate" | "inflateRaw" | "gunzip" | "brotliCompress" | "brotliDecompress";
@@ -371,7 +376,7 @@ export type GradientRgb = { r: number; g: number; b: number };
  * would cross the VM boundary thousands of times per reply.
  */
 export interface MarkdownNative {
-  /** Replaces `Bun.markdown.render(asInline(raw), INLINE_CALLBACKS, { strikethrough: true })`: emphasis/strong/code/link markers stripped, images and html dropped, softbreak → "\n", hardbreak → "". */
+  /** Replaces `Bun.markdown.render(asInline(raw), INLINE_CALLBACKS, { strikethrough: true })`; applies `asInline` itself (idempotent, so raw or escaped source both work): emphasis/strong/code/link markers stripped, images dropped, inline html kept as text, soft and hard breaks → "\n". */
   inlineText(source: string, options?: { strikethrough?: boolean }): string;
   /** Replaces `markdownPlainText`: paragraphs joined by a blank line, other blocks by "\n", table rows by "\n" with tab-separated cells, images and html dropped. */
   plainText(source: string, options?: { tables?: boolean; strikethrough?: boolean; tasklists?: boolean }): string;
