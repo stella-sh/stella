@@ -63,6 +63,219 @@ pub fn forget_size(n: u32) {
     SIZES.with_borrow_mut(|m| m.remove(&n));
 }
 
+// Transforms a host moves frame by frame on its own: a pinch's zoom, a pull, a swipe's pages. Each
+// set of them would otherwise build the window's view again and lay it out (the path down to the
+// element, then Rune's commit), a few milliseconds a frame on a phone. Bound to `Live`s instead,
+// a move publishes the new values and the window only draws them.
+
+const LIVE_OFFSET: u8 = 1;
+const LIVE_SCALE: u8 = 2;
+const LIVE_OPACITY: u8 = 4;
+
+struct LiveTransform {
+    offset: rune::Live<[f32; 2]>,
+    scale: rune::Live<f32>,
+    opacity: rune::Live<f32>,
+    /// What the next build binds: what has moved at once (a finger's move) since it started.
+    want: u8,
+    /// What the last build bound, and the spring it smooths them with (none: they land at once).
+    bound: u8,
+    bound_motion: Option<rune::Spring>,
+    /// The spring the next build smooths them with: the last one a move glided with.
+    motion: Option<rune::Spring>,
+}
+
+thread_local! {
+    static LIVE: std::cell::RefCell<std::collections::HashMap<u32, LiveTransform>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Which of the transform props differ.
+fn transform_moved(old: &Props, new: &Props) -> u8 {
+    let mut m = 0;
+    if old.x != new.x || old.y != new.y {
+        m |= LIVE_OFFSET;
+    }
+    if old.scale != new.scale {
+        m |= LIVE_SCALE;
+    }
+    if old.opacity != new.opacity {
+        m |= LIVE_OPACITY;
+    }
+    m
+}
+
+/// The spring an element's own props give its changes, as `style::motion` builds it (`layout` after
+/// `motion`): `Some(None)` when they land at once, `None` when it names none and inherits one.
+pub fn own_motion(p: &Props) -> Option<Option<rune::Spring>> {
+    if p.instant {
+        return Some(None);
+    }
+    let s = match (p.layout, p.motion) {
+        (Some(d), _) => style::spring(d, 0.0),
+        (None, Some(m)) => style::spring(m.dur, m.bounce),
+        (None, None) => return None,
+    };
+    Some((s.duration > 0.001).then_some(s))
+}
+
+/// The spring a set moves under, none when it lands at once: its own, else the one it inherits
+/// (`inherited`, as the built tree hands it down).
+fn transform_motion(p: &Props, inherited: &dyn Fn() -> Option<rune::Spring>) -> Option<rune::Spring> {
+    own_motion(p).unwrap_or_else(inherited)
+}
+
+/// Whether two props give their element's changes different springs: a change of it is built, so
+/// the element and what it holds lay out under the new one.
+fn motion_differs(old: &Props, new: &Props) -> bool {
+    old.instant != new.instant
+        || old.layout != new.layout
+        || old.motion.map(|m| (m.dur, m.bounce)) != new.motion.map(|m| (m.dur, m.bounce))
+}
+
+/// Kinds whose transform props only place what they draw. An image's `scale` also picks the size
+/// it decodes at; inputs, media and web views keep native state the window moves with them.
+fn transform_kind(kind: Kind) -> bool {
+    matches!(kind, Kind::Row | Kind::Col | Kind::Box | Kind::Text | Kind::Icon | Kind::Vector | Kind::Markdown | Kind::List)
+}
+
+/// Shows node `id`'s props change through its live transform, if it has one; true when that is all
+/// the change needs, so its window needn't build again: `only_transform` (nothing but `x`, `y`,
+/// `scale`, `opacity` and `motion` changed), every moved one bound by the last build, landing at
+/// once or under the spring they're bound with, and opacity not going to or from 0 (which changes
+/// what the element is: unseen ones take no presses). A node starts one when the host first moves
+/// only those at once; the build that follows binds them. Called for every props change of a node,
+/// so the bound values always follow the props, whoever sets them.
+pub fn live_props(id: u32, kind: Kind, old: &Props, new: &Props, only_transform: bool, inherited: &dyn Fn() -> Option<rune::Spring>) -> bool {
+    let moved = transform_moved(old, new);
+    let crosses = (old.opacity == Some(0.0)) != (new.opacity == Some(0.0));
+    LIVE.with_borrow_mut(|m| {
+        let motion = if m.contains_key(&id) || (only_transform && moved != 0) { transform_motion(new, inherited) } else { None };
+        let Some(l) = m.get_mut(&id) else {
+            if only_transform && motion.is_none() && moved != 0 && transform_kind(kind) {
+                m.insert(
+                    id,
+                    LiveTransform {
+                        offset: rune::Live::new([new.x.unwrap_or(0.0), new.y.unwrap_or(0.0)]),
+                        scale: rune::Live::new(new.scale.unwrap_or(1.0)),
+                        opacity: rune::Live::new(new.opacity.unwrap_or(1.0)),
+                        want: moved,
+                        bound: 0,
+                        bound_motion: None,
+                        motion: None,
+                    },
+                );
+            }
+            return false;
+        };
+        // Only what moved: publishing a value that stayed would cut short the glide it is on.
+        let offset = [new.x.unwrap_or(0.0), new.y.unwrap_or(0.0)];
+        let (scale, opacity) = (new.scale.unwrap_or(1.0), new.opacity.unwrap_or(1.0));
+        if motion.is_none() {
+            if moved & LIVE_OFFSET != 0 {
+                l.offset.snap(offset);
+            }
+            if moved & LIVE_SCALE != 0 {
+                l.scale.snap(scale);
+            }
+            if moved & LIVE_OPACITY != 0 {
+                l.opacity.snap(opacity);
+            }
+            if only_transform {
+                l.want |= moved;
+            }
+        } else {
+            if moved & LIVE_OFFSET != 0 {
+                l.offset.set(offset);
+            }
+            if moved & LIVE_SCALE != 0 {
+                l.scale.set(scale);
+            }
+            if moved & LIVE_OPACITY != 0 {
+                l.opacity.set(opacity);
+            }
+            if moved != 0 {
+                l.motion = motion;
+            }
+        }
+        let bound = moved & !l.bound == 0;
+        let smoothed = motion.is_none() || moved == 0 || l.bound_motion == motion;
+        only_transform && moved != 0 && !crosses && bound && smoothed && !motion_differs(old, new)
+    })
+}
+
+/// Binds node `id`'s live transform to its element, if it has one and nothing else of the
+/// element's moves the same properties (`free`).
+fn attach_live(e: El, id: u32, kind: Kind, p: &Props, free: bool) -> El {
+    LIVE.with_borrow_mut(|m| {
+        let Some(l) = m.get_mut(&id) else { return e };
+        if !free || !transform_kind(kind) || p.loop_.is_some() {
+            l.bound = 0;
+            return e;
+        }
+        // What its presence moves as it comes and goes stays the presence's; a hidden element's
+        // opacity is its `hidden`'s, and a scroll indicator's is the indicator's.
+        let mut owned = presence_moves(p.enter.as_ref()) | presence_moves(p.exit.as_ref());
+        if p.hidden || p.scroll_indicator.is_some() {
+            owned |= LIVE_OPACITY;
+        }
+        l.bound = l.want & !owned;
+        l.bound_motion = l.motion;
+        // A live scale multiplies the element's own, which it takes over: the built one stays 1.
+        let mut e = if l.bound & LIVE_SCALE != 0 { e.scale(1.0) } else { e };
+        match l.motion {
+            Some(s) => {
+                if l.bound & LIVE_OFFSET != 0 {
+                    e = e.live_offset(l.offset.smooth(s));
+                }
+                if l.bound & LIVE_SCALE != 0 {
+                    e = e.live_scale(l.scale.smooth(s));
+                }
+                if l.bound & LIVE_OPACITY != 0 {
+                    e = e.live_opacity(l.opacity.smooth(s));
+                }
+            }
+            None => {
+                if l.bound & LIVE_OFFSET != 0 {
+                    e = e.live_offset(&l.offset);
+                }
+                if l.bound & LIVE_SCALE != 0 {
+                    e = e.live_scale(&l.scale);
+                }
+                if l.bound & LIVE_OPACITY != 0 {
+                    e = e.live_opacity(&l.opacity);
+                }
+            }
+        }
+        e
+    })
+}
+
+/// Which transform props an `enter` or `exit` presence animates: none for an identity effect (as
+/// `{ opacity: 1 }`, a presence that only keeps the element whole) or the `none` preset.
+fn presence_moves(p: Option<&crate::props::PresenceP>) -> u8 {
+    match p {
+        None => 0,
+        Some(crate::props::PresenceP::Preset(name)) if name == "none" => 0,
+        Some(crate::props::PresenceP::Preset(_)) => LIVE_OFFSET | LIVE_SCALE | LIVE_OPACITY,
+        Some(crate::props::PresenceP::Effect(fx)) => {
+            let mut m = 0;
+            if fx.x.is_some_and(|x| x != 0.0) || fx.y.is_some_and(|y| y != 0.0) {
+                m |= LIVE_OFFSET;
+            }
+            if fx.scale.is_some_and(|s| s != 1.0) {
+                m |= LIVE_SCALE;
+            }
+            if fx.opacity.is_some_and(|o| o != 1.0) {
+                m |= LIVE_OPACITY;
+            }
+            m
+        }
+    }
+}
+
+pub fn forget_live(n: u32) {
+    LIVE.with_borrow_mut(|m| m.remove(&n));
+}
 /// Whether `r`'s size differs from what node `n` last reported; records it.
 fn size_changed(n: u32, r: [f32; 4]) -> bool {
     SIZES.with_borrow_mut(|m| m.insert(n, [r[2], r[3]]) != Some([r[2], r[3]]))
@@ -467,6 +680,11 @@ fn build_node_scaled(s: &Win, eng: &Engine, id: u32, n: &Node) -> El {
             e = e.child_exit(rune::Transition::opacity().springs(rune::SpringPair::new(CONTENT_OUT, CONTENT_OUT)));
         }
     }
+    // Free when nothing else moves it: no morph, ride, keyboard or stage of its own, and no parent
+    // that restyles its children (a riding or morphing menu's content, an absorbed trigger's).
+    let parent_moves = eng.tree.get(n.parent).is_some_and(|q| rides(eng, &q.props) || crate::fx::morph_spring(&q.props).is_some() || eng.tree.morph_absorbed.contains(&n.parent));
+    let free = !closing && !absorbed && !parent_moves && n.props.keyboard.is_none() && n.props.stage.is_none() && !rides(eng, &n.props) && !crate::fx::morphs(p) && !eng.tree.fx.contains(&id);
+    let e = attach_live(e, id, n.kind, p, free);
     e.key(rune_key(id, p))
 }
 
@@ -643,6 +861,10 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
                             }
                             _ => {}
                         }
+                        // Only tells TS, whose answer comes back as ops: nothing here changes what the
+                        // view builds, and building it again after each finger move cost the window a
+                        // build and a commit every frame of a gesture.
+                        tx.live_only();
                         let phase = match d.phase {
                             rune::Phase::Down => "start",
                             rune::Phase::Move => "move",
@@ -654,6 +876,8 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
                 e
             }
             "magnify" => e.on_magnify(move |_s: &mut Win, m: rune::MagnifyEvent, tx: &mut Tx| {
+                // Only tells TS (as `drag` does).
+                tx.live_only();
                 let phase = match m.phase {
                     rune::GesturePhase::Began => "start",
                     rune::GesturePhase::Moved => "move",
@@ -673,6 +897,9 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
                 #[cfg(any(target_os = "ios", target_os = "android"))]
                 let e = e.data(OwnDrag { key: rune_key(n, p) });
                 e.on_drag(move |_s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
+                    // Only tells TS, whose answer comes back as ops (`live_only`): built again after
+                    // each move, the window paid a build and a commit every frame of a drag.
+                    tx.live_only();
                     let phase = match d.phase {
                         rune::Phase::Down => "start",
                         rune::Phase::Move => "move",

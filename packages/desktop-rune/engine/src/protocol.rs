@@ -256,6 +256,57 @@ fn drawing_rest_hash(j: &[u8]) -> u64 {
     h.finish().max(1)
 }
 
+/// Hashes a props object's members but the ones a host moves frame by frame (`x`, `y`, `scale`,
+/// `opacity`, `motion`), in any order (each member hashed alone, the hashes summed: a set made
+/// by `HostElement.set` lists its keys in another order than React's), so two sets that differ
+/// only in those hash the same. 0 when `j` isn't an object.
+fn transform_rest_hash(j: &[u8]) -> u64 {
+    use std::hash::Hasher;
+    const MOVED: [&[u8]; 5] = [b"\"x\"", b"\"y\"", b"\"scale\"", b"\"opacity\"", b"\"motion\""];
+    let skip = |mut i: usize, also: u8| {
+        while j.get(i).is_some_and(|b| b.is_ascii_whitespace() || *b == also) {
+            i += 1;
+        }
+        i
+    };
+    let mut i = skip(0, b' ');
+    if j.get(i) != Some(&b'{') {
+        return 0;
+    }
+    i += 1;
+    let mut sum: u64 = 1;
+    loop {
+        i = skip(i, b',');
+        match j.get(i) {
+            Some(b'"') => {}
+            Some(b'}') => return sum.max(1),
+            _ => return 0,
+        }
+        let key = i;
+        let Some(key_end) = string_end(j, i + 1) else { return 0 };
+        i = skip(key_end + 1, b':');
+        let Some(end) = value_end(j, i) else { return 0 };
+        if !MOVED.contains(&&j[key..=key_end]) {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            h.write(&j[key..end]);
+            sum = sum.wrapping_add(h.finish());
+        }
+        i = end;
+    }
+}
+
+/// The index just past the JSON value starting at `i`.
+fn value_end(j: &[u8], i: usize) -> Option<usize> {
+    match *j.get(i)? {
+        b'"' => string_end(j, i + 1).map(|e| e + 1),
+        b'[' | b'{' => array_end(j, i + 1).map(|e| e + 1),
+        _ => {
+            let n = j[i..].iter().take_while(|b| !matches!(b, b',' | b'}' | b']') && !b.is_ascii_whitespace()).count();
+            (n > 0).then_some(i + n)
+        }
+    }
+}
+
 /// The index of the quote closing the JSON string whose contents start at `i`.
 fn string_end(j: &[u8], mut i: usize) -> Option<usize> {
     while i < j.len() {
@@ -306,6 +357,7 @@ fn decode(frame: &[u8]) -> Vec<Op> {
                 if props.drawing_rest == 0 && (props.svg.is_some() || props.paths.is_some()) {
                     props.drawing_rest = drawing_rest_hash(j);
                 }
+                props.transform_rest = transform_rest_hash(splice_json(j).as_deref().unwrap_or(j));
                 Op::Props { id, props }
             }
             4 => {

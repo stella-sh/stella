@@ -878,6 +878,12 @@ pub struct Props {
     /// the window (`media::redraw_vector`). 0 when it has neither.
     #[serde(skip)]
     pub drawing_rest: u64,
+    /// A hash of every prop but the ones a host moves frame by frame on its own (`x`, `y`,
+    /// `scale`, `opacity`, `motion`) as it sent them: two sets with the same one differ only in
+    /// where and how the element is drawn, which its live transform shows without building its
+    /// window again (`view::live_props`). 0 when the props weren't an object.
+    #[serde(skip)]
+    pub transform_rest: u64,
     pub name: Option<String>,
     pub view: Option<f32>,
     pub view_box: Option<[f32; 2]>,

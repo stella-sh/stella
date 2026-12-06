@@ -218,6 +218,23 @@ impl Tree {
         }
     }
 
+    /// The spring an element under `id` moves with when it names none, as the built tree hands it
+    /// down: the nearest one above it that names one (`instant` included), none past a lifted
+    /// element (built at its window's root) or at the window, whose root lands changes at once.
+    fn inherited_motion(&self, mut id: u32) -> Option<rune::Spring> {
+        for _ in 0..4096 {
+            let Some(n) = self.nodes.get(&id) else { break };
+            if let Some(m) = crate::view::own_motion(&n.props) {
+                return m;
+            }
+            if id == 0 || n.kind == Kind::Window || n.props.lifted() {
+                break;
+            }
+            id = n.parent;
+        }
+        None
+    }
+
     fn clippers_above(&self, id: u32) -> Vec<u32> {
         let mut out = Vec::new();
         let Some(mut id) = self.nodes.get(&id).map(|n| n.parent) else { return out };
@@ -260,6 +277,7 @@ impl Tree {
     fn destroy(&mut self, id: u32) {
         if let Some(n) = self.nodes.remove(&id) {
             crate::view::forget_size(id);
+            crate::view::forget_live(id);
             crate::scroll_indicator::forget(id);
             self.closing.remove(&id);
             self.morph_absorbed.remove(&id);
@@ -360,6 +378,18 @@ impl Tree {
                 {
                     n.props = props;
                     return;
+                }
+                // One whose transform alone moved, and is bound live, draws it where it is without
+                // building its window again (`view::live_props`).
+                if let Some(n) = self.nodes.get(&id) {
+                    let only_transform = props.transform_rest != 0 && n.props.transform_rest == props.transform_rest && !self.web_above.contains(&id);
+                    let inherited = || self.inherited_motion(n.parent);
+                    if crate::view::live_props(id, n.kind, &n.props, &props, only_transform, &inherited) {
+                        if let Some(n) = self.nodes.get_mut(&id) {
+                            n.props = props;
+                        }
+                        return;
+                    }
                 }
                 if self.web_above.contains(&id) {
                     self.live_moved = true;
