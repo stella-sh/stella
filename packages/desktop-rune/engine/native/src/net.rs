@@ -506,3 +506,51 @@ fn adopt_fd(fd: i32) -> std::io::Result<Box<dyn Stream>> {
 fn adopt_fd(_fd: i32) -> std::io::Result<Box<dyn Stream>> {
     Err(std::io::Error::other(NodeError::sys("ENOTSUP", "adopt", None, None)))
 }
+
+/// What a synchronous request over a local socket or named pipe saw.
+pub struct SyncReply {
+    pub connected: bool,
+    pub reply: Vec<u8>,
+    pub closed: bool,
+    pub timed_out: bool,
+}
+
+/// Connects to a unix socket path or Windows named pipe, writes \`message\` (then half-closes on unix), and reads until EOF or \`until\` appears,
+/// within \`timeout\`; blocks the caller. For startup handshakes such as the single-instance lock.
+pub fn request_sync(target: &str, message: Vec<u8>, timeout: std::time::Duration, until: Option<Vec<u8>>) -> SyncReply {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let connected = Arc::new(AtomicBool::new(false));
+    let reply = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (path, c, r) = (target.to_owned(), connected.clone(), reply.clone());
+    let task = crate::rt::spawn(async move {
+        let Ok(mut s) = connect_path(&path).await else { return };
+        c.store(true, Ordering::Release);
+        if s.write_all(&message).await.is_err() {
+            return;
+        }
+        #[cfg(unix)]
+        let _ = s.shutdown().await;
+        let mut buf = vec![0u8; 4096];
+        loop {
+            match s.read(&mut buf).await {
+                Ok(0) | Err(_) => {
+                    let _ = tx.send(true);
+                    return;
+                }
+                Ok(n) => {
+                    let mut all = r.lock().unwrap_or_else(|e| e.into_inner());
+                    all.extend_from_slice(&buf[..n]);
+                    if until.as_ref().is_some_and(|u| all.windows(u.len()).any(|w| w == u.as_slice())) {
+                        let _ = tx.send(false);
+                        return;
+                    }
+                }
+            }
+        }
+    });
+    let outcome = rx.recv_timeout(timeout);
+    task.abort();
+    let reply = std::mem::take(&mut *reply.lock().unwrap_or_else(|e| e.into_inner()));
+    SyncReply { connected: connected.load(Ordering::Acquire), reply, closed: outcome == Ok(true), timed_out: outcome == Err(std::sync::mpsc::RecvTimeoutError::Timeout) }
+}
