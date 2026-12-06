@@ -359,7 +359,7 @@ mod imp {
                 crate::windows::HOST_SPOKE.store(true, std::sync::atomic::Ordering::Release);
                 crate::trim::active();
                 if let Some(tx) = bridge.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-                    protocol::deliver(body, tx, &waker, &|ops: &mut Vec<protocol::Op>| crate::views::take_fast(ops));
+                    stella_jsvm::outside_generation(|| protocol::deliver(body, tx, &waker, &|ops: &mut Vec<protocol::Op>| crate::views::take_fast(ops)));
                 }
                 Ok(Value::Undefined)
             })
@@ -394,20 +394,23 @@ mod imp {
                 Ok(Value::Undefined)
             })
             .sync("keep", |_, a| {
-                let key = a.string(0)?;
-                let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
-                let kept = kept.get_or_insert_with(Default::default);
-                match a.string(1) {
-                    Ok(value) => kept.insert(key, value),
-                    Err(_) => kept.remove(&key),
-                };
+                let (key, value) = (a.string(0)?, a.string(1).ok());
+                stella_jsvm::outside_generation(|| {
+                    let (key, value) = (key.as_str().to_owned(), value.map(|v| v.as_str().to_owned()));
+                    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+                    let kept = kept.get_or_insert_with(Default::default);
+                    match value {
+                        Some(value) => kept.insert(key, value),
+                        None => kept.remove(&key),
+                    };
+                });
                 Ok(Value::Undefined)
             })
             .sync("kept", |_, a| {
                 let key = a.string(0)?;
                 Ok(KEPT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|k| k.get(&key).cloned()).into())
             })
-            .sync("hibernate", |_, a| {
+            .sync("hibernate", |_, a| stella_jsvm::outside_generation(|| {
                 let carry = a.opt_string(1)?;
                 let wake_at = if a.kind(0) == "number" { Some(std::time::UNIX_EPOCH + stella_jsvm::duration_from_ms(a.f64(0)?)) } else { None };
                 let quiet_ms = if a.kind(2) == "number" { a.f64(2)? } else { 0.0 };
@@ -449,7 +452,7 @@ mod imp {
                     DRAINED.notify_all();
                 }
                 Ok(Value::Bool(sent))
-            })
+            }))
             .sync("carried", |_, _| Ok(CARRY.lock().unwrap_or_else(|e| e.into_inner()).take().into()))
             .sync("quietMs", |_, _| {
                 let last = LAST_TO_HOST.load(Ordering::Acquire).max(stella_native::fs::watch::last_change_ms()) as f64;
@@ -503,6 +506,7 @@ mod imp {
         let (first_bridge, first_waker) = (bridge.clone(), waker.clone());
         let entry_for_boot = entry.clone();
         let root_for_boot = root.to_string();
+        stella_transpile::on_worker_start(stella_jsvm::vm_worker);
         let cache_dir = crate::js_modules::unit_cache_dir(std::path::Path::new(root));
         stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
         let max_heap_mb = std::env::var("STELLA_JS_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
@@ -546,6 +550,7 @@ mod imp {
                     LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
                     super::SIGNALS_AT_HIBERNATE.store(stella_native::core::signal_watches(), Ordering::Release);
                     crate::js_modules::drop_pipelines();
+                    stella_transpile::on_each_worker(stella_jsvm::idle_vm_worker);
                     if let Some(app) = crate::services::APP.get() {
                         app.rest();
                     }
