@@ -320,6 +320,15 @@ const windowsBackend = (userData: string): Backend | null => {
 
 const basicText = { prefix: "v10", ...cbc(pbkdf2Sync("peanuts", SALT, 1, 16, "sha1")) };
 
+// A test copy (STELLA_DEV_HARNESS) keys safeStorage from its run's own key file: the Keychain and the Secret
+// Service are the user's, and macOS raises a dialog when a copy reaches for them.
+const testCopyBackend = (): Backend | null | undefined => {
+  if (process.env.STELLA_DEV_HARNESS?.trim() !== "1") return undefined;
+  const file = process.env.STELLA_DEV_HARNESS_STORAGE_KEY_FILE?.trim();
+  const key = file ? readFileSync(file, "utf8").trim() : "";
+  return key ? { prefix: "v11", ...cbc(pbkdf2Sync(key, SALT, 1, 16, "sha1")) } : null;
+};
+
 export const createOsCryptSafeStorage = (identity: OsCryptIdentity): OsCryptSafeStorage => {
   let backend: Backend | null | undefined;
   let backendName = "";
@@ -330,8 +339,11 @@ export const createOsCryptSafeStorage = (identity: OsCryptIdentity): OsCryptSafe
     if (backend !== undefined && backendName === name && !retry) return backend;
     backendName = name;
     try {
+      const testCopy = testCopyBackend();
       backend =
-        process.platform === "darwin"
+        testCopy !== undefined
+          ? testCopy
+          : process.platform === "darwin"
           ? macBackend(name)
           : process.platform === "win32"
             ? windowsBackend(identity.getUserData())
