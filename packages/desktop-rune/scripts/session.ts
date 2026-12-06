@@ -1127,6 +1127,7 @@ async function startRun() {
   const launcherChannel = (() => { try { return process.env.STELLA_LAUNCHER === "1" && fstatSync(3).isSocket(); } catch { return false; } })();
   if (launcherChannel) env.STELLA_LAUNCHER = "1";
   if (launcherChannel && process.env.STELLA_LAUNCHER_STARTUP_INFO === "1") env.STELLA_LAUNCHER_STARTUP_INFO = "1";
+  if (launcherChannel && process.env.STELLA_LAUNCHER_INSTANCE) env.STELLA_LAUNCHER_INSTANCE = process.env.STELLA_LAUNCHER_INSTANCE;
   if (has("--installed")) env.STELLA_APP_SOURCE_INSTALLED = "1";
   env.RUNE_TEST_MIC = testMic();
   const pids: Record<string, number> = {};
