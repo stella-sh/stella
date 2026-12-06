@@ -543,6 +543,15 @@ const run = async (session: Session) => {
         log(
           `${STAND_IN_LOG_PREFIX} engine=antigravity model=${session.model} rule=${answer.rule ?? "fallback"} step=${step} tools=${tools.map((tool) => tool.name).join(",") || "-"} session=${session.id}`,
         );
+        if (answer.step.failure) {
+          // agy 1.5.25 ends a failed turn (its model call, network or executor gave up) with its own warning line
+          // and an end_turn that carries no usage.
+          update(session.id, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n⚠ ${answer.step.failure}\n` } });
+          session.store.note("agent", `⚠ ${answer.step.failure}`);
+          for (const id of open) reply(id, { stopReason: "end_turn" });
+          open = [];
+          break trigger;
+        }
         if (answer.step.thinking) stream(session, "agent_thought_chunk", answer.step.thinking);
         if (answer.step.text) stream(session, "agent_message_chunk", answer.step.text);
         if (answer.step.text || tools.length) session.store.note("agent", [answer.step.text ?? "", ...tools.map((tool) => `[${tool.name}]`)].filter(Boolean).join("\n"));

@@ -79,6 +79,28 @@ const CLI_RESTARTED =
 
 export const ANTIGRAVITY_LOGIN_REQUIRED = "ANTIGRAVITY_CLI_LOGIN_REQUIRED";
 export const ANTIGRAVITY_USAGE_LIMIT = "ANTIGRAVITY_CLI_USAGE_LIMIT";
+export const ANTIGRAVITY_TURN_FAILED = "ANTIGRAVITY_CLI_TURN_FAILED";
+
+// agy ends a failed turn (its model call, network or executor gave up) with one text chunk "\n⚠ <reason>\n" and a
+// plain end_turn that carries no usage, instead of an error reply. Seen on 1.5.25: "⚠ agent executor error:
+// generating and executing: A response attempt was discarded due to an unspecified provider stop reason …",
+// "⚠ There was a network issue connecting to the server, please try again."
+// The CLI frames its line exactly so ("\n⚠ " … "\n", one chunk); a model's own warning arrives as prose inside a turn
+// that reports usage, so it is shown as it is.
+const AGY_FAILURE_NOTICE = /^\n\u26a0\ufe0f? \S[\s\S]*\n$/u;
+const agyFailureText = (notice: string) => notice.replace(/^\s*\u26a0\ufe0f?\s*/u, "").trim();
+const isAgyTurnFailure = (error: unknown): error is Error & { code: string } => (error as { code?: unknown })?.code === ANTIGRAVITY_TURN_FAILED;
+const isAntigravityTurnRetryable = (error: unknown): error is Error & { code: string } =>
+  isAgyTurnFailure(error) && !isAntigravityUsageLimit(error) && !isAntigravityAuthRequired(error) && !AGY_LASTING_FAILURE.test(error.message);
+// Failures that another try won't fix: the account, its plan or the request itself.
+const AGY_LASTING_FAILURE = /credits balance|PERMISSION_DENIED|Verify your account|NOT_FOUND|INVALID_ARGUMENT|UNAUTHENTICATED|HTTP 4\d\d|sign in|log ?in/iu;
+const AGY_NETWORK_FAILURE = /network issue|network error|connection|unreachable|DNS/iu;
+const AGY_RETRY_PROMPT =
+  "[Stella: your last response attempt was dropped on Google's side before it finished. Carry on from where you were with the last message, without redoing finished steps.]";
+const agyFailureForPeople = (detail: string) =>
+  AGY_NETWORK_FAILURE.test(detail)
+    ? "Gemini couldn't reach Google's servers. Check the connection, then send your message again."
+    : "Gemini stopped before finishing because of a problem on Google's side. Send your message again to pick up where it left off.";
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
   "This computer isn't signed in to Gemini. Sign in with Google in Settings › AI plans.";
 
@@ -178,6 +200,8 @@ type TurnState = {
   given: Set<AntigravityMessage>;
   taking?: Promise<void>;
   context?: { used: number; size: number };
+  /** A text chunk shaped like the CLI's own failure line, held until we know whether the turn ended on it. */
+  notice?: string;
 };
 
 type Proc = {
@@ -552,6 +576,14 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     if (kind === "text") turn.finalText += text;
   };
 
+  /** A held warning-shaped chunk that more output followed was the model's own text after all. */
+  const releaseNotice = (proc: Proc, turn: TurnState) => {
+    const held = turn.notice;
+    if (held === undefined) return;
+    turn.notice = undefined;
+    chunk(proc, turn, "text", held);
+  };
+
   const toolCall = (proc: Proc, turn: TurnState, update: Record<string, any>) => {
     const id = typeof update.toolCallId === "string" ? update.toolCallId : undefined;
     if (!id || turn.calls.has(id)) return;
@@ -882,17 +914,28 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const turn = proc.turn;
     if (proc.networkLost && steadyNow() - proc.networkLost.at > NETWORK_LOSS_DRAIN_MS) networkKept(proc);
     switch (update.sessionUpdate) {
-      case "agent_message_chunk":
+      case "agent_message_chunk": {
         if (turn && update.content?.type !== "text") turn.worked = true;
         if (!turn) return endStray(proc);
-        if ( update.content?.type === "text") chunk(proc, turn, "text", update.content.text ?? "");
+        if (update.content?.type !== "text") {
+          releaseNotice(proc, turn);
+          return;
+        }
+        const text = String(update.content.text ?? "");
+        if (!text) return;
+        releaseNotice(proc, turn);
+        if (AGY_FAILURE_NOTICE.test(text)) turn.notice = text;
+        else chunk(proc, turn, "text", text);
         return;
+      }
       case "agent_thought_chunk":
         if (!turn) return endStray(proc);
+        if (update.content?.type === "text" && update.content.text) releaseNotice(proc, turn);
         if ( update.content?.type === "text") chunk(proc, turn, "thinking", update.content.text ?? "");
         return;
       case "tool_call":
         if (!turn) return endStray(proc);
+        releaseNotice(proc, turn);
         toolCall(proc, turn, update);
         return;
       case "tool_call_update":
@@ -1079,7 +1122,8 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const said = opened === "restarted" && !text.startsWith("/") ? `${CLI_RESTARTED}\n\n${text}` : text;
     const fallbackImages = request.resumeFallbackImages ?? request.images;
     const images = opened === "new" && request.resumeSessionId ? fallbackImages : request.images;
-    let prompts = promptsOf(said || (images.length > 0 ? "" : "Continue."), images);
+    const asked = promptsOf(said || (images.length > 0 ? "" : "Continue."), images);
+    let prompts = asked;
     const turn: TurnState & { reject?: (error: Error) => void } = {
       request,
       worked: false,
@@ -1112,7 +1156,15 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
             (reply) => {
               open -= 1;
               taken?.();
-              if (open === 0) resolve(reply);
+              if (open !== 0) return;
+              const notice = turn.notice;
+              turn.notice = undefined;
+              if (notice !== undefined && reply?.stopReason === "end_turn" && !reply?.usage) {
+                reject(errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureText(notice)));
+                return;
+              }
+              if (notice !== undefined) chunk(live, turn, "text", notice);
+              resolve(reply);
             },
             (error: unknown) => {
               open -= 1;
@@ -1156,11 +1208,29 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     try {
       let result: any;
       const attempted = new Set<string>();
+      let retried = false;
       for (;;) {
         try {
           result = await attempt();
           break;
         } catch (error) {
+          // Google drops a response now and then ("unspecified provider stop reason", a lost connection). Ask once
+          // more in the same CLI session, whose history already has the message and every finished step, as long as
+          // no text was being written when it broke off, so the person never sees the hiccup.
+          if (
+            isAntigravityTurnRetryable(error) &&
+            !retried &&
+            turn.blockKind !== "text" &&
+            !text.startsWith("/") &&
+            !request.signal.aborted &&
+            live.turn === turn &&
+            !live.exited
+          ) {
+            retried = true;
+            console.warn("[antigravity-cli] the turn failed on Google's side; asking once more", { model: wire, detail: error.message });
+            prompts = promptsOf(AGY_RETRY_PROMPT, []);
+            continue;
+          }
           // Google's quota is per model: when it ran out before Gemini said or did anything, the turn runs again on
           // another model the account has. Once any answer or tool call came, it fails as it is.
           if (!wire || !isAntigravityUsageLimit(error) || !isAntigravityModelQuota(error) || request.signal.aborted || live.turn !== turn || live.exited) throw error;
@@ -1197,7 +1267,8 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           request.onSessionId(sessionId);
           delete turn.context;
           if (unsafe()) throw error;
-          if (opened !== "new") prompts = promptsOf(request.resumeFallbackPrompt || (fallbackImages.length ? "" : "Continue."), fallbackImages);
+          // A fresh session holds nothing yet: send the message itself again, never a retry's "carry on".
+          prompts = opened !== "new" ? promptsOf(request.resumeFallbackPrompt || (fallbackImages.length ? "" : "Continue."), fallbackImages) : asked;
           wire = next;
           await useModel(wire);
           if (unsafe()) throw error;
@@ -1237,6 +1308,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       }
       if (isAntigravityUsageLimit(error)) {
         throw errorWith(ANTIGRAVITY_USAGE_LIMIT, error instanceof Error ? error.message : String(error));
+      }
+      if (isAgyTurnFailure(error)) {
+        if (request.signal.aborted) throw new Error("Stopped.");
+        console.warn("[antigravity-cli] the turn failed", { model: wire, detail: error.message });
+        throw errorWith(ANTIGRAVITY_TURN_FAILED, agyFailureForPeople(error.message));
       }
       throw error;
     } finally {

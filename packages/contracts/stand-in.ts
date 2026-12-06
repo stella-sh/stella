@@ -6,7 +6,8 @@ export const STAND_IN_SCRIPT_PARTS = ["stand-in.json"] as const;
 export const STAND_IN_LOG_PREFIX = "[stand-in]";
 
 export type StandInTool = { name: string; args?: Record<string, unknown> };
-export type StandInStep = { text?: string; thinking?: string; tools?: StandInTool[] };
+/** `failure` ends the turn the way the engine reports a failed one (Antigravity: its own "⚠ <failure>" line). */
+export type StandInStep = { text?: string; thinking?: string; tools?: StandInTool[]; failure?: string };
 export type StandInRule = { when?: string; system?: string; steps: StandInStep[] };
 /** `tier` is the Google plan id the stand-in reports from session/new, e.g. `g1-ultra-tier`. */
 export type StandInAntigravity = { models?: string[]; exhausted?: string[]; tier?: string };
@@ -36,6 +37,7 @@ const asStep = (value: unknown): StandInStep | null => {
     ...(typeof step.text === "string" ? { text: step.text } : {}),
     ...(typeof step.thinking === "string" ? { thinking: step.thinking } : {}),
     ...(tools.length ? { tools } : {}),
+    ...(typeof step.failure === "string" && step.failure ? { failure: step.failure } : {}),
   };
 };
 
