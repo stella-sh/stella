@@ -342,8 +342,9 @@ const resolveFile = async (args: {
   head: string;
   tip: string;
   model: ModelResolve;
+  signal?: AbortSignal;
 }): Promise<{ ok: true } | { ok: false; why: string }> => {
-  const { scratch, file, base, head, tip, model } = args;
+  const { scratch, file, base, head, tip, model, signal } = args;
   const conflict = (await conflicts(scratch)).get(file);
   const stages = conflict?.stages ?? new Map<string, string>();
   if (!stages.has("1") || !stages.has("2") || !stages.has("3")) {
@@ -402,8 +403,13 @@ ${numbered.join("\n")}
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("The model took too long.")), MODEL_TIMEOUT_MS).unref?.(),
       ),
+      ...(signal ? [new Promise<never>((_, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      })] : []),
     ]);
   } catch (error) {
+    if (signal?.aborted) throw error;
     return { ok: false, why: errorText(error) };
   }
   const json = /\{[\s\S]*\}/.exec(answer.replace(/^```(?:json)?|```$/gm, ""))?.[0];
@@ -580,7 +586,7 @@ export const mergeInBackground = async (args: {
     }
     for (const file of remaining) {
       if (!(await scratch.g(["ls-files", "-u", "--", file]))) continue;
-      const outcome = await resolveFile({ scratch, file, base, head, tip, model: model! });
+      const outcome = await resolveFile({ scratch, file, base, head, tip, model: model!, signal });
       if (!outcome.ok) {
         unresolved.push(file);
         reasons.push(`${file}: ${outcome.why}`);
