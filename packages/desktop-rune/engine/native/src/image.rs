@@ -431,7 +431,7 @@ pub fn render_gradient_file(
     let mut f = opts
         .open(&tmp)
         .map_err(|e| NodeError::io(&e, "open", Some(&tmp_s), None))?;
-    if let Err(e) = f.write_all(&png).and_then(|_| f.sync_data()) {
+    if let Err(e) = f.write_all(&png) {
         let _ = std::fs::remove_file(&tmp);
         return Err(NodeError::io(&e, "write", Some(&tmp_s), None));
     }

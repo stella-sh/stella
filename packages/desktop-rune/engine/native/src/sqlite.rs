@@ -41,7 +41,7 @@ unsafe impl Send for Db {}
 struct Stmt {
     raw: *mut ffi::sqlite3_stmt,
     db: u32,
-    columns: Vec<String>,
+    columns: std::sync::Arc<[String]>,
 }
 // SAFETY: as for Db; a statement is only stepped under the table's mutex.
 unsafe impl Send for Stmt {}
@@ -250,7 +250,7 @@ pub fn finalize(statement: u32) {
     }
 }
 
-pub fn columns(statement: u32) -> Result<Vec<String>> {
+pub fn columns(statement: u32) -> Result<std::sync::Arc<[String]>> {
     STMTS
         .with(statement, |s| s.columns.clone())
         .ok_or_else(finalized)
