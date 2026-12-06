@@ -51,9 +51,12 @@ t("launch", "warm.firstFrame", "Warm launch: closed window → first frame", (j)
 t("hotswap", "hotswap.frameMs", "UI self-modification: file write → engine frame", (j) => j.hotswap?.median?.frameMs);
 t("load", "load.timing", "CPU load (1 min) at the start of the timed windows, median", (j) => { const v = (j.benchLoads ?? []).map((x: any) => x.load1).sort((p: number, q: number) => p - q); return v.length ? v[v.length >> 1] : undefined; }, "");
 t("hostswap", "hostswap.swapMs", "Host swap (new VM generation)", (j) => j.hostSwap?.median?.swapMs);
-t("wake", "wake.replyMs", "Wake: send → reply drawn", (j) => j.wake?.median?.replyMs);
-t("wake", "wake.takeoverMs", "Wake: UI takes over its windows", (j) => j.wake?.median?.takeoverMs);
-t("wake", "wake.workerBackMs", "Wake: Runtime worker back", (j) => j.wake?.median?.workerBackMs);
+const woken = (j: any) => ((j.wake?.runs ?? []) as any[]).filter((r) => r?.before?.hostHibernated && r.replyMs != null);
+const mid = (xs: number[]) => { const v = xs.filter((x) => typeof x === "number").sort((a, b) => a - b); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2]! : (v[v.length / 2 - 1]! + v[v.length / 2]!) / 2) : null; };
+t("wake", "wake.replyMs", "Wake: send → reply drawn, first wake", (j) => woken(j)[0]?.replyMs ?? j.wake?.median?.replyMs);
+t("wake", "wake.laterReplyMs", "Wake: send → reply drawn, later wakes", (j) => mid(woken(j).slice(1).map((r) => r.replyMs)));
+t("wake", "wake.takeoverMs", "Wake: UI takes over its windows", (j) => mid(woken(j).map((r) => r.takeoverMs)) ?? j.wake?.median?.takeoverMs);
+t("wake", "wake.workerBackMs", "Wake: Runtime worker back", (j) => mid(woken(j).map((r) => r.workerBackMs)) ?? j.wake?.median?.workerBackMs);
 t("launch", "cold.graphMisses", "Boot-graph snapshot misses before launch", (j) => j.launch?.cold?.runs?.reduce((s: number, r: any) => s + (r.graph?.misses ?? 0), 0), "");
 t("hotswap", "hotswap.firstFrameMs", "UI self-modification: first after launch", (j) => j.hotswap?.first?.frameMs);
 t("hotswap", "hotswap.elementMs", "UI self-modification: file write → element committed", (j) => j.hotswap?.median?.elementMs);
