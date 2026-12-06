@@ -141,8 +141,43 @@ const hasLiveWindowsChildProcesses = (): boolean => {
   });
 };
 
+type Libproc = { listChildPids: (ppid: number, buffer: Int32Array, bytes: number) => number; children: Int32Array };
+
+let libproc: Libproc | null | undefined;
+
+const loadLibproc = (): Libproc | null => {
+  if (libproc !== undefined) return libproc;
+  libproc = null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { dlopen, FFIType } = require("bun:ffi") as typeof import("bun:ffi");
+    const { symbols } = dlopen("/usr/lib/libproc.dylib", {
+      proc_listchildpids: { args: [FFIType.i32, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+    });
+    libproc = {
+      listChildPids: symbols.proc_listchildpids as unknown as Libproc["listChildPids"],
+      children: new Int32Array(512),
+    };
+  } catch (error) {
+    console.warn("[runtime-sleep] Child processes cannot be listed on this Mac:", error instanceof Error ? error.message : error);
+  }
+  return libproc;
+};
+
+const hasLiveDarwinChildProcesses = (): boolean => {
+  const lib = loadLibproc();
+  if (!lib) return false;
+  // proc_listchildpids returns a pid count (not bytes), truncated to the buffer.
+  const count = lib.listChildPids(process.pid, lib.children, lib.children.byteLength);
+  if (count <= 0) return false;
+  return Array.from(lib.children.subarray(0, Math.min(count, lib.children.length))).some(
+    (pid) => pid > 0 && !isCodeRuntimeProcess(pid),
+  );
+};
+
 export const hasLiveChildProcesses = (): boolean => {
   if (process.platform === "linux") return hasLiveLinuxChildProcesses();
   if (process.platform === "win32") return hasLiveWindowsChildProcesses();
+  if (process.platform === "darwin") return hasLiveDarwinChildProcesses();
   return false;
 };
