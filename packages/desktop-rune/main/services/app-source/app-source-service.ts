@@ -150,6 +150,7 @@ type AppSourceServiceOptions = {
   stellaAppDir: string;
   installed: boolean;
   handoverPending?: boolean;
+  swappedIn?: boolean;
   initialState?: unknown;
   broadcast: (state: AppSourceState) => void;
   isAnyWindowVisible: () => boolean;
@@ -697,7 +698,8 @@ export class AppSourceService {
     this.preparer = new UpdatePreparer({
       cwd: options.stellaAppDir,
       root: `${options.updateScratchDir}-prepared`,
-      scratch: `${options.updateScratchDir}-prepare`,
+      work: `${options.updateScratchDir}-prepare-jobs`,
+      ...(options.swappedIn ? {} : { legacyScratch: `${options.updateScratchDir}-prepare` }),
       log: options.log,
       onPrepared: () => void this.refresh(),
       onProgress: () => void this.refresh(),
@@ -900,7 +902,7 @@ export class AppSourceService {
   dispose() {
     this.life.abort();
     this.auto.stop();
-    this.preparer.pause();
+    this.preparer.dispose();
     this.options.systemIdle?.dispose();
     app.removeListener("browser-window-focus", this.onFocus);
     this.stopGitWatch?.();
@@ -2228,7 +2230,12 @@ export class AppSourceService {
     let mode: "restart" | "host-swap" | "ui-or-runtime" = cls.mode;
     let restartReason = cls.mode === "restart" ? cls.reason : "";
 
-    const preparedMatches = Boolean(prepared && prepared.to === to);
+    const preparedMatches = Boolean(
+      prepared &&
+        prepared.to === to &&
+        prepared.head === from &&
+        prepared.tree === (await git(cwd, ["rev-parse", `${to}^{tree}`]).catch(() => null)),
+    );
     const checked = Boolean(preparedMatches && prepared?.bundles);
     let bootBundles = preparedMatches ? prepared?.bootBundles : undefined;
     if (mode === "host-swap" && install && preparedMatches && prepared?.depsPureJs === false) {

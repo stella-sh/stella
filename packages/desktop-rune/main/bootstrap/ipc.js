@@ -493,6 +493,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
             installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
             handoverPending: Boolean(state.handover?.appSource?.pendingCommit),
+            swappedIn: Boolean(state.handover),
             initialState: state.handover?.appSource?.lastPublishedState,
             broadcast: (next) => {
                 if (next.waiting.some((offer) => offer.kind === "draft" && !offer.stale) ||

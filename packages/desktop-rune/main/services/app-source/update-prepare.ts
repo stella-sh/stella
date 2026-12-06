@@ -1,7 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, promises as fs, readFileSync } from "node:fs";
 import path from "node:path";
 import { dlopen, FFIType } from "bun:ffi";
-import { removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
+import { removeScratchDir, removeTree } from "@stella/node-shared/app-source/dir-links.js";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
   buildOnScratch,
@@ -42,6 +43,9 @@ export type PreparedUpdate = {
   depsPureJs?: boolean;
   depsReason?: string;
   dir: string;
+  job: string;
+  tree: string | null;
+  at: number;
   ms: number;
   resolve?: ResolveLevel;
   resolvedBy?: "rerere" | "model";
@@ -198,8 +202,9 @@ async function prewarmStagedEngine(
     const exists = await fs.access(targetBin).then(() => true, () => false);
     if (!exists) {
       await fs.mkdir(runtimes, { recursive: true });
-      const dlFile = path.join(runtimes, `.stella-engine-${version}.${process.pid}.download`);
-      const stageDir = path.join(runtimes, `.stella-engine-${version}.${process.pid}.partial`);
+      const unique = `${process.pid}-${randomBytes(4).toString("hex")}`;
+      const dlFile = path.join(runtimes, `.stella-engine-${version}.${unique}.download`);
+      const stageDir = path.join(runtimes, `.stella-engine-${version}.${unique}.partial`);
       try {
         const res = await fetch(asset.url, { signal });
         if (!res.ok) return;
@@ -331,8 +336,9 @@ export async function nextVersionBun(
   const timeout = AbortSignal.timeout(5 * 60_000);
   const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout;
   const runtimes = path.dirname(dir);
-  const download = path.join(runtimes, `.bun-${version}.${process.pid}.download`);
-  const staging = path.join(runtimes, `.bun-${version}.${process.pid}.partial`);
+  const unique = `${process.pid}-${randomBytes(4).toString("hex")}`;
+  const download = path.join(runtimes, `.bun-${version}.${unique}.download`);
+  const staging = path.join(runtimes, `.bun-${version}.${unique}.partial`);
   try {
     await fs.mkdir(runtimes, { recursive: true });
     const res = await fetch(asset.url, { signal });
@@ -413,10 +419,46 @@ class StepPlan {
   }
 }
 
+const PROCESS_TAG = `${process.pid.toString(36)}-${Math.round(performance.timeOrigin).toString(36)}`;
+const JOB_TAG = /^([0-9a-z]+)-([0-9a-z]+)-[0-9a-f]{8}$/;
+
+const processAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+const abandonedTag = (tag: string) => {
+  const owner = JOB_TAG.exec(tag);
+  if (!owner) return false;
+  const pid = Number.parseInt(owner[1]!, 36);
+  if (pid === process.pid) return `${owner[1]}-${owner[2]}` !== PROCESS_TAG;
+  return !processAlive(pid);
+};
+
+const tagOf = (name: string) => name.split("-").slice(-3).join("-");
+
+const readRecord = async (dir: string): Promise<PreparedUpdate | null> => {
+  try {
+    const record = JSON.parse(await fs.readFile(path.join(dir, RECORD), "utf8")) as Partial<PreparedUpdate>;
+    if (record.dir !== dir || !record.plan || typeof record.job !== "string" || record.tree === undefined) return null;
+    if (typeof record.at !== "number" || path.basename(dir) !== `${dirName(record.head ?? "", record.tip ?? "")}-${record.job}`) {
+      return null;
+    }
+    return record as PreparedUpdate;
+  } catch {
+    return null;
+  }
+};
+
 export class UpdatePreparer {
   private readonly cwd: string;
   private readonly root: string;
-  private readonly scratch: string;
+  private readonly work: string;
+  private readonly legacyScratch: string | null;
   private readonly log: Log;
   private readonly onPrepared: () => void;
   private readonly onProgress: () => void;
@@ -427,13 +469,15 @@ export class UpdatePreparer {
   private wanted: PrepareJob[] = [];
   private running: { key: string; abort: AbortController; level: ResolveLevel } | null = null;
   private paused = 0;
+  private disposed = false;
   private failed = new Map<string, { failures: number; at: number }>();
   private retryTimer: NodeJS.Timeout | null = null;
 
   constructor(options: {
     cwd: string;
     root: string;
-    scratch: string;
+    work: string;
+    legacyScratch?: string;
     log: Log;
     onPrepared: () => void;
     onProgress?: () => void;
@@ -441,7 +485,8 @@ export class UpdatePreparer {
   }) {
     this.cwd = options.cwd;
     this.root = options.root;
-    this.scratch = options.scratch;
+    this.work = options.work;
+    this.legacyScratch = options.legacyScratch ?? null;
     this.log = options.log;
     this.onPrepared = options.onPrepared;
     this.onProgress = options.onProgress ?? (() => undefined);
@@ -456,25 +501,38 @@ export class UpdatePreparer {
 
   private load() {
     this.loading ??= (async () => {
-      await Promise.all(
-        [this.scratch, `${this.scratch}.index`, `${this.scratch}-deps`].map((leftover) =>
-          removeScratchDir(leftover).catch(() => undefined),
-        ),
-      );
+      const legacy = this.legacyScratch;
+      if (legacy) {
+        await Promise.all(
+          [legacy, `${legacy}.index`, `${legacy}-deps`, `${legacy}-merge`].map((leftover) =>
+            removeScratchDir(leftover).catch(() => undefined),
+          ),
+        );
+      }
+      const tags = await fs.readdir(this.work).catch(() => [] as string[]);
+      const abandoned = tags.filter(abandonedTag);
+      await Promise.all(abandoned.map((tag) => removeTree(path.join(this.work, tag)).catch(() => undefined)));
+      if (legacy || abandoned.length > 0) await gitRaw(this.cwd, ["worktree", "prune"]).catch(() => undefined);
       const names = await fs.readdir(this.root).catch(() => [] as string[]);
       await Promise.all(
         names.map(async (name) => {
           const dir = path.join(this.root, name);
-          try {
-            const record = JSON.parse(
-              await fs.readFile(path.join(dir, RECORD), "utf8"),
-            ) as PreparedUpdate;
-            if (record.dir !== dir) throw new Error("moved");
-            if (!record.plan) throw new Error("never prepared");
-            this.records.set(prepareKey(record.head, record.tip), record);
-          } catch {
-            await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+          const record = await readRecord(dir);
+          if (!record) {
+            const tag = tagOf(name);
+            if (abandonedTag(tag) || (legacy && !JOB_TAG.test(tag))) {
+              await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+            }
+            return;
           }
+          const key = prepareKey(record.head, record.tip);
+          const known = this.records.get(key);
+          if (known && known.at >= record.at) {
+            await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+            return;
+          }
+          this.records.set(key, record);
+          if (known) await fs.rm(known.dir, { recursive: true, force: true }).catch(() => undefined);
         }),
       );
     })();
@@ -497,6 +555,7 @@ export class UpdatePreparer {
 
   async want(jobs: PrepareJob[]) {
     await this.load();
+    if (this.disposed) return;
     const keys = new Set(jobs.map((job) => prepareKey(job.head, job.tip)));
     this.wanted = jobs;
     for (const key of this.failed.keys()) if (!keys.has(key)) this.failed.delete(key);
@@ -525,6 +584,14 @@ export class UpdatePreparer {
     this.next();
   }
 
+  dispose() {
+    this.disposed = true;
+    this.wanted = [];
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.running?.abort.abort();
+  }
+
   progressFor(head: string, tip: string): AppSourcePreparing | null {
     const key = prepareKey(head, tip);
     return this.running?.key === key && this.progress?.key === key ? this.progress.preparing : null;
@@ -534,13 +601,27 @@ export class UpdatePreparer {
     await this.load();
     const record = this.records.get(prepareKey(head, tip));
     if (!record?.to) return null;
-    const exists = await gitRaw(this.cwd, ["cat-file", "-e", `${record.to}^{commit}`]);
-    if (exists.code !== 0) return null;
-    return record;
+    const [tree, published] = await Promise.all([
+      gitRaw(this.cwd, ["rev-parse", "--verify", "--quiet", `${record.to}^{tree}`]),
+      readRecord(record.dir),
+    ]);
+    const why =
+      record.head !== head || record.tip !== tip
+        ? "key"
+        : tree.code !== 0
+          ? "missing"
+          : tree.stdout.trim() !== record.tree
+            ? "tree"
+            : !published || published.job !== record.job || published.to !== record.to || published.tree !== record.tree
+              ? "unpublished"
+              : null;
+    if (!why) return record;
+    this.log("app-source.prepare-record-refused", { tip: tip.slice(0, 12), job: record.job, why });
+    return null;
   }
 
   private next() {
-    if (this.running || this.paused > 0) return;
+    if (this.disposed || this.running || this.paused > 0) return;
     const now = Date.now();
     const unsettled = this.wanted.filter(
       (candidate) => !this.settles(candidate, this.records.get(prepareKey(candidate.head, candidate.tip))),
@@ -559,49 +640,65 @@ export class UpdatePreparer {
     }
     const key = prepareKey(job.head, job.tip);
     const abort = new AbortController();
-    this.running = { key, abort, level: job.resolve ?? "none" };
-    void this.prepare(job, abort.signal)
-      .then(
-        async (record) => {
-          if (abort.signal.aborted || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key)) {
-            await fs.rm(record.dir, { recursive: true, force: true }).catch(() => undefined);
-            return;
-          }
-          await fs
-            .writeFile(path.join(record.dir, RECORD), JSON.stringify(record))
-            .catch(() => undefined);
-          this.records.set(key, record);
-          this.failed.delete(key);
-          this.onPrepared();
-        },
-        (error: unknown) => {
-          if (abort.signal.aborted) return;
-          const failures = (this.failed.get(key)?.failures ?? 0) + 1;
-          const inMs = Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-          this.failed.set(key, { failures, at: Date.now() + inMs });
-          this.log("app-source.prepare-failed", {
-            tip: job.tip.slice(0, 12),
-            message: error instanceof Error ? error.message : String(error),
-            failures,
-            inMs,
-          });
-          if (failures === SHOW_AFTER_FAILURES) this.onPrepared();
-        },
-      )
-      .finally(() => {
-        if (this.running?.key === key) this.running = null;
+    const tag = `${PROCESS_TAG}-${randomBytes(4).toString("hex")}`;
+    const workRoot = path.join(this.work, tag);
+    const dir = path.join(this.root, `${dirName(job.head, job.tip)}-${tag}`);
+    const running = { key, abort, level: job.resolve ?? "none" };
+    this.running = running;
+    const fenced = () => this.disposed || abort.signal.aborted || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key);
+    void (async () => {
+      let kept = false;
+      try {
+        const record = await this.prepare(job, abort.signal, workRoot, dir, tag);
+        if (fenced()) return;
+        const pending = path.join(dir, `${RECORD}.pending`);
+        await fs.writeFile(pending, JSON.stringify(record));
+        if (fenced()) return;
+        await fs.rename(pending, path.join(dir, RECORD));
+        if (fenced()) return;
+        kept = true;
+        const replaced = this.records.get(key);
+        this.records.set(key, record);
+        if (replaced && replaced.dir !== dir) await fs.rm(replaced.dir, { recursive: true, force: true }).catch(() => undefined);
+        this.failed.delete(key);
+        this.onPrepared();
+      } catch (error) {
+        if (abort.signal.aborted || this.disposed) return;
+        const failures = (this.failed.get(key)?.failures ?? 0) + 1;
+        const inMs = Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+        this.failed.set(key, { failures, at: Date.now() + inMs });
+        this.log("app-source.prepare-failed", {
+          tip: job.tip.slice(0, 12),
+          message: error instanceof Error ? error.message : String(error),
+          failures,
+          inMs,
+        });
+        if (failures === SHOW_AFTER_FAILURES) this.onPrepared();
+      } finally {
+        await Promise.all([
+          removeTree(workRoot).catch(() => undefined),
+          kept ? undefined : fs.rm(dir, { recursive: true, force: true }).catch(() => undefined),
+        ]);
+        if (this.running === running) this.running = null;
         if (this.progress?.key === key) {
           this.progress = null;
           this.onProgress();
         }
         this.next();
-      });
+      }
+    })();
   }
 
-  private async prepare(job: PrepareJob, signal: AbortSignal): Promise<PreparedUpdate> {
+  private async prepare(
+    job: PrepareJob,
+    signal: AbortSignal,
+    workRoot: string,
+    dir: string,
+    tag: string,
+  ): Promise<PreparedUpdate> {
     const startedAt = Date.now();
     const cwd = this.cwd;
-    const dir = path.join(this.root, dirName(job.head, job.tip));
+    const scratch = path.join(workRoot, "g");
     const options = { background: true, signal };
     const key = prepareKey(job.head, job.tip);
     const steps = new StepPlan(startedAt, (preparing) => {
@@ -613,176 +710,178 @@ export class UpdatePreparer {
       head: job.head,
       tip: job.tip,
       to: null,
+      tree: null,
       gate: null,
       bundles: false,
       dir,
+      job: tag,
+      at: Date.now(),
       ms: Date.now() - startedAt,
       ...fields,
     });
-    try {
-      await fs.rm(dir, { recursive: true, force: true });
-      await fs.mkdir(dir, { recursive: true });
-      const plan = await classifyUpdate(cwd, job.head, job.tip);
-      if (plan.kind === "none" || plan.tip !== job.tip) {
-        throw new Error("The version changed while it was being prepared.");
-      }
-      const level = job.resolve ?? "none";
-      let to: string;
-      let resolvedBy: "rerere" | "model" | undefined;
-      if (plan.kind === "conflict") {
-        if (level === "none") return record({ plan, resolve: level });
-        const coming = (await git(cwd, ["diff", "--name-only", `${job.head}...${job.tip}`], options))
-          .split("\n")
-          .filter(Boolean);
-        steps.expect(["merge", "check", ...(installs(coming) ? (["download"] as const) : [])]);
-        steps.enter("merge");
-        const merged = await mergeInBackground({
-          cwd,
-          head: job.head,
-          tip: job.tip,
-          subject: job.subject,
-          dir: `${this.scratch}-merge`,
-          identityEnv: await job.identityEnv(),
-          model: level === "model" ? this.model() : null,
-          log: this.log,
-          signal,
-        });
-        if (!merged.ok) {
-          return record({ plan, resolve: level, unresolved: merged.unresolved });
-        }
-        to = merged.to;
-        resolvedBy = merged.how;
-      } else {
-        to =
-          plan.kind === "fast-forward"
-            ? plan.tip
-            : await git(
-                cwd,
-                ["commit-tree", plan.tree, "-p", job.head, "-p", plan.tip, "-m", job.subject],
-                { env: await job.identityEnv(), ...options },
-              );
-      }
-      const paths = (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", job.head, to], options))
-        .split("\0")
+    await Promise.all([fs.mkdir(workRoot, { recursive: true }), fs.mkdir(dir, { recursive: true })]);
+    const plan = await classifyUpdate(cwd, job.head, job.tip);
+    if (plan.kind === "none" || plan.tip !== job.tip) {
+      throw new Error("The version changed while it was being prepared.");
+    }
+    const level = job.resolve ?? "none";
+    let to: string;
+    let resolvedBy: "rerere" | "model" | undefined;
+    if (plan.kind === "conflict") {
+      if (level === "none") return record({ plan, resolve: level });
+      const coming = (await git(cwd, ["diff", "--name-only", `${job.head}...${job.tip}`], options))
+        .split("\n")
         .filter(Boolean);
-      const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
-      const install = cls.hasDeps;
-      const needsHostBuild = cls.mode === "restart" || cls.mode === "host-swap";
-      const checked =
-        plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical));
-      steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
-      let gate: GateResult | null = null;
-      let bundles = false;
-      let bootBundles: string | undefined;
-      let depsPureJs: boolean | undefined;
-      let depsReason: string | undefined;
+      steps.expect(["merge", "check", ...(installs(coming) ? (["download"] as const) : [])]);
+      steps.enter("merge");
+      const merged = await mergeInBackground({
+        cwd,
+        head: job.head,
+        tip: job.tip,
+        subject: job.subject,
+        dir: path.join(workRoot, "m"),
+        identityEnv: await job.identityEnv(),
+        model: level === "model" ? this.model() : null,
+        log: this.log,
+        signal,
+      });
+      if (!merged.ok) {
+        return record({ plan, resolve: level, unresolved: merged.unresolved });
+      }
+      to = merged.to;
+      resolvedBy = merged.how;
+    } else {
+      to =
+        plan.kind === "fast-forward"
+          ? plan.tip
+          : await git(
+              cwd,
+              ["commit-tree", plan.tree, "-p", job.head, "-p", plan.tip, "-m", job.subject],
+              { env: await job.identityEnv(), ...options },
+            );
+    }
+    const [tree, paths] = await Promise.all([
+      git(cwd, ["rev-parse", `${to}^{tree}`], options),
+      git(cwd, ["diff", "--name-only", "-z", "--no-renames", job.head, to], options).then((out) =>
+        out.split("\0").filter(Boolean),
+      ),
+    ]);
+    const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
+    const install = cls.hasDeps;
+    const needsHostBuild = cls.mode === "restart" || cls.mode === "host-swap";
+    const checked =
+      plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical));
+    steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
+    let gate: GateResult | null = null;
+    let bundles = false;
+    let bootBundles: string | undefined;
+    let depsPureJs: boolean | undefined;
+    let depsReason: string | undefined;
 
-      if (install && cls.mode === "host-swap") {
-        steps.enter("download");
-        const staged = await stageAndClassifyDependencies({
-          cwd,
-          to,
-          scratch: `${this.scratch}-deps`,
-          targets: cls.depTargets,
-          allowEmptyForRemovalOnly: cls.depRemovedCount > 0,
-          log: this.log,
-          background: true,
-          signal,
-        });
-        if (!staged.ok) {
-          gate = { ok: false, output: staged.output };
-        } else if (!staged.pureJs) {
-          depsPureJs = false;
-          depsReason = staged.reason;
-          if (checked) {
-            steps.enter("check");
-            gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, options);
-            bundles = gate.ok;
-          }
-        } else {
-          depsPureJs = true;
-          try {
-            steps.enter("check");
-            if (checked) {
-              gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, {
-                ...options,
-                nodeModulesSource: staged.stagedDir,
-              });
-              bundles = gate.ok;
-            } else {
-              const built = await buildOnScratch({
-                cwd,
-                commit: to,
-                scratch: this.scratch,
-                nodeModulesSource: staged.stagedDir,
-                ...options,
-              });
-              bundles = built.ok;
-              if (!built.ok) gate = { ok: false, output: built.output };
-            }
-          } finally {
-            await staged.cleanup();
-          }
-        }
-      } else {
-        const nextBun = cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
-        const keepBootBundles: KeepBootBundles | undefined = nextBun
-          ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === process.execPath ? {} : { bun: nextBun }) }
-          : undefined;
+    if (install && cls.mode === "host-swap") {
+      steps.enter("download");
+      const staged = await stageAndClassifyDependencies({
+        cwd,
+        to,
+        scratch: `${scratch}-deps`,
+        targets: cls.depTargets,
+        allowEmptyForRemovalOnly: cls.depRemovedCount > 0,
+        log: this.log,
+        background: true,
+        signal,
+      });
+      if (!staged.ok) {
+        gate = { ok: false, output: staged.output };
+      } else if (!staged.pureJs) {
+        depsPureJs = false;
+        depsReason = staged.reason;
         if (checked) {
           steps.enter("check");
-          gate = await checkMergedUpdate(cwd, to, this.scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles });
-          bundles = needsHostBuild && !install && gate.ok;
-          if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
-        } else if (needsHostBuild && !install) {
+          gate = await checkMergedUpdate(cwd, to, scratch, this.log, options);
+          bundles = gate.ok;
+        }
+      } else {
+        depsPureJs = true;
+        try {
           steps.enter("check");
-          const built = await buildOnScratch({ cwd, commit: to, scratch: this.scratch, ...options, keepBootBundles });
-          bundles = built.ok;
-          if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
-        }
-        if (install && (gate?.ok ?? true)) {
-          steps.enter("download");
-          if (keepBootBundles) {
-            const built = await buildOnScratch({ cwd, commit: to, scratch: this.scratch, installPackages: true, ...options, keepBootBundles });
-            if (built.ok) {
-              bundles = needsHostBuild;
-              if (built.bootBundles) bootBundles = built.bootBundles;
-            } else {
-              this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
-            }
+          if (checked) {
+            gate = await checkMergedUpdate(cwd, to, scratch, this.log, {
+              ...options,
+              nodeModulesSource: staged.stagedDir,
+            });
+            bundles = gate.ok;
           } else {
-            await warmDependencies({ cwd, from: job.head, to, scratch: `${this.scratch}-deps`, log: this.log, signal });
+            const built = await buildOnScratch({
+              cwd,
+              commit: to,
+              scratch,
+              nodeModulesSource: staged.stagedDir,
+              ...options,
+            });
+            bundles = built.ok;
+            if (!built.ok) gate = { ok: false, output: built.output };
           }
+        } finally {
+          await staged.cleanup();
         }
       }
-      if (signal.aborted) throw new Error("Stopped.");
-      const done = record({
-        plan,
-        to,
-        gate,
-        bundles,
-        ...(bootBundles ? { bootBundles } : {}),
-        ...(depsPureJs !== undefined ? { depsPureJs } : {}),
-        ...(depsReason ? { depsReason } : {}),
-        ...(resolvedBy ? { resolve: level, resolvedBy } : {}),
-      });
-      this.log("app-source.prepared", {
-        tip: job.tip.slice(0, 12),
-        kind: plan.kind,
-        files: paths.length,
-        gate: gate ? gate.ok : null,
-        bundles,
-        bootBundles: Boolean(bootBundles),
-        install,
-        ms: done.ms,
-      });
-      if ((gate?.ok ?? true) && paths.includes("packages/desktop/launcher.json")) {
-        void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
+    } else {
+      const nextBun = cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
+      const keepBootBundles: KeepBootBundles | undefined = nextBun
+        ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === process.execPath ? {} : { bun: nextBun }) }
+        : undefined;
+      if (checked) {
+        steps.enter("check");
+        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles });
+        bundles = needsHostBuild && !install && gate.ok;
+        if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
+      } else if (needsHostBuild && !install) {
+        steps.enter("check");
+        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles });
+        bundles = built.ok;
+        if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
       }
-      return done;
-    } catch (error) {
-      await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-      throw error;
+      if (install && (gate?.ok ?? true)) {
+        steps.enter("download");
+        if (keepBootBundles) {
+          const built = await buildOnScratch({ cwd, commit: to, scratch, installPackages: true, ...options, keepBootBundles });
+          if (built.ok) {
+            bundles = needsHostBuild;
+            if (built.bootBundles) bootBundles = built.bootBundles;
+          } else {
+            this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
+          }
+        } else {
+          await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
+        }
+      }
     }
+    if (signal.aborted) throw new Error("Stopped.");
+    const done = record({
+      plan,
+      to,
+      tree,
+      gate,
+      bundles,
+      ...(bootBundles ? { bootBundles } : {}),
+      ...(depsPureJs !== undefined ? { depsPureJs } : {}),
+      ...(depsReason ? { depsReason } : {}),
+      ...(resolvedBy ? { resolve: level, resolvedBy } : {}),
+    });
+    this.log("app-source.prepared", {
+      tip: job.tip.slice(0, 12),
+      job: tag,
+      kind: plan.kind,
+      files: paths.length,
+      gate: gate ? gate.ok : null,
+      bundles,
+      bootBundles: Boolean(bootBundles),
+      install,
+      ms: done.ms,
+    });
+    if ((gate?.ok ?? true) && paths.includes("packages/desktop/launcher.json")) {
+      void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
+    }
+    return done;
   }
 }
