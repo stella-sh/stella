@@ -59,6 +59,8 @@ export class Database {
   exec(sql: string, ...args: unknown[]) { if (args.length) { this.prepare(sql).run(...args); return; } N.sqlite.exec(this.handle, sql); }
   run(sql: string, ...args: unknown[]) { return args.length ? this.prepare(sql).run(...args) : (N.sqlite.exec(this.handle, sql), { changes: 0, lastInsertRowid: 0 }); }
   get inTransaction() { return N.sqlite.inTransaction(this.handle); }
+  /** Moves this WAL database's checkpoints to the engine's checkpoint thread; the returned function hands them back to SQLite. */
+  checkpointOffThread(): () => void { const h = N.sqlite.checkpointOffThread(this.handle); return () => N.sqlite.checkpointRelease(h); }
   transaction<A extends unknown[], R>(fn: (...args: A) => R) {
     const run = (mode: string) => (...args: A): R => {
       N.sqlite.exec(this.handle, `BEGIN ${mode}`);
