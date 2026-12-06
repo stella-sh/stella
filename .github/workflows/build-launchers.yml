@@ -504,6 +504,7 @@ jobs:
           path: signer-source
           sparse-checkout: |
             packages/contracts/pq-hybrid.ts
+            packages/contracts/vendor/noble-post-quantum/
             scripts/sign-launcher-release.ts
             launcher/app-release-key-id
           sparse-checkout-cone-mode: false
@@ -553,8 +554,10 @@ jobs:
           signer="$RUNNER_TEMP/release-signer"
           mkdir -p "$signer/packages/contracts" "$signer/scripts"
           cp signer-source/packages/contracts/pq-hybrid.ts "$signer/packages/contracts/"
+          # pq-hybrid.ts imports the vendored @noble/post-quantum next to it (#90.2).
+          cp -R signer-source/packages/contracts/vendor "$signer/packages/contracts/"
           cp signer-source/scripts/sign-launcher-release.ts "$signer/scripts/"
-          (cd "$signer" && echo '{"private":true}' > package.json && bun add --exact @noble/curves@2.4.0 @noble/hashes@2.4.0 @noble/ciphers@2.4.0 @noble/post-quantum@0.7.1)
+          (cd "$signer" && echo '{"private":true}' > package.json && bun add --exact @noble/curves@2.4.0 @noble/hashes@2.4.0 @noble/ciphers@2.4.0)
           bun "$signer/scripts/sign-launcher-release.ts" --dir launchers --expect-public "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" \
             --live "${STELLA_RELEASES_URL:-https://dl.stella.sh}/launcher/stable"
           test -s launchers/SHA256SUMS.hybrid.sig
