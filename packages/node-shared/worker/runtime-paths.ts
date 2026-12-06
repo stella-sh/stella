@@ -159,19 +159,21 @@ export const resolveRuntimePaths = (
   const rootDir = path.join(baseDir, rootHash);
   const logDir = resolveLogDir(stellaAppDir, options);
   const platform = options?.platform ?? process.platform;
-  const configuredIpcDir = process.env.STELLA_RUNTIME_IPC_DIR?.trim();
+  const configuredIpcDir = options?.runtimeIpcDir?.trim() || process.env.STELLA_RUNTIME_IPC_DIR?.trim();
   const ipcBaseDir = path.resolve(
-    options?.runtimeIpcDir?.trim() || configuredIpcDir || "/tmp",
+    configuredIpcDir || "/tmp",
     `stella-${typeof process.getuid === "function" ? process.getuid() : "user"}`,
   );
   const ipcDir = path.join(ipcBaseDir, rootHash);
+  // Named pipes live in one machine-wide namespace, not in ipcDir: a configured IPC folder has to scope the name itself.
+  const pipeHash = configuredIpcDir ? hashStellaAppDir(`${path.resolve(stellaAppDir)}\0${ipcBaseDir}`) : rootHash;
   const socketPath =
     platform === "win32"
-      ? windowsNamedPipePath("runtime", rootHash)
+      ? windowsNamedPipePath("runtime", pipeHash)
       : path.join(ipcDir, "r.sock");
   const cliBridgeSocketPath =
     platform === "win32"
-      ? windowsNamedPipePath("cli-bridge", rootHash)
+      ? windowsNamedPipePath("cli-bridge", pipeHash)
       : path.join(ipcDir, "c.sock");
   return {
     rootHash,
