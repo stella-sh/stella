@@ -11,7 +11,7 @@ import {
   applyUiStateLocaleChanges,
   bindUiStateLocale,
 } from "../services/i18n-service.js";
-import { notifyFromWindow, subscribe, syncCall } from "./define.js";
+import { subscribe, syncCall, syncCallFromWindow } from "./define.js";
 import { uiStateKvChanged } from "./events.js";
 
 export type UiStateKvApiOptions = {
@@ -127,12 +127,14 @@ export const createUiStateKvApi = (options: UiStateKvApiOptions) => {
     api: {
       uiState: {
         snapshot: syncCall((): Record<string, string> => store.snapshot()),
-        apply: notifyFromWindow((caller, rawChanges: Record<string, string | null>) => {
+        // Sync, not send: a send while Stella's host is being swapped would be queued apart from the window's
+        // own held writes and could land after a newer one. A window keeps what wasn't taken and offers it again.
+        apply: syncCallFromWindow((caller, rawChanges: Record<string, string | null>) => {
           const changes = sanitizeUiStateChanges(rawChanges);
           if (!changes) return;
           broadcast(sharedAcrossWindows(store.apply(changes)), caller.sender.id);
         }),
-        clear: notifyFromWindow((caller) => {
+        clear: syncCallFromWindow((caller) => {
           broadcast(store.clear(), caller.sender.id);
         }),
         onChanged: subscribe(uiStateKvChanged),

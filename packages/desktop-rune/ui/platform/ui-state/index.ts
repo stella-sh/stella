@@ -7,9 +7,21 @@ const RETRY_DELAYS_MS = [50, 200, 1000];
 
 const hasWindow = typeof window !== "undefined";
 
+// What this window wrote and the store hasn't taken yet. It lives on the window, not in this module, so a UI swap
+// that re-evaluates this module starts from the store's snapshot plus these, and either generation can deliver them.
+type Journal = { pending: UiStateChanges; clearPending: boolean };
+const JOURNAL = Symbol.for("stella.uiState.journal");
+const journal: Journal = hasWindow
+  ? ((window as unknown as Record<symbol, Journal>)[JOURNAL] ??= { pending: {}, clearPending: false })
+  : { pending: {}, clearPending: false };
+
 const memory = new Map<string, string>(
-  Object.entries((hasWindow ? window.__stellaUiState : undefined) ?? {}),
+  journal.clearPending ? [] : Object.entries((hasWindow ? window.__stellaUiState : undefined) ?? {}),
 );
+for (const [key, value] of Object.entries(journal.pending)) {
+  if (value === null) memory.delete(key);
+  else memory.set(key, value);
+}
 
 /** Each returns false when the storage can't take the write right now; the caller keeps it and tries again. */
 type WriteAdapter = {
@@ -75,11 +87,15 @@ const createBrowserStorageAdapter = (): WriteAdapter | null => {
   } catch {
     return null;
   }
-  for (let i = 0; memory.size === 0 && i < storage.length; i++) {
-    const key = storage.key(i);
-    if (key === null || key.startsWith("better-auth")) continue;
-    const value = storage.getItem(key);
-    if (value !== null) memory.set(key, value);
+  if (memory.size === 0) {
+    try {
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key === null || key.startsWith("better-auth")) continue;
+        const value = storage.getItem(key);
+        if (value !== null) memory.set(key, value);
+      }
+    } catch {}
   }
   const managedKeys = new Set(memory.keys());
   window.addEventListener("storage", (event) => {
@@ -125,8 +141,6 @@ const adapter = hasWindow
     noopAdapter)
   : noopAdapter;
 
-let pending: UiStateChanges = {};
-let clearPending = false;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let retries = 0;
 
@@ -144,17 +158,17 @@ function flushPending() {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  if (clearPending) {
+  if (journal.clearPending) {
     if (!adapter.clear()) {
       holdForRetry();
       return;
     }
-    clearPending = false;
+    journal.clearPending = false;
   }
-  const changes = pending;
-  pending = {};
+  const changes = journal.pending;
+  journal.pending = {};
   if (Object.keys(changes).length > 0 && !adapter.flushChanges(changes)) {
-    pending = { ...changes, ...pending };
+    journal.pending = { ...changes, ...journal.pending };
     holdForRetry();
     return;
   }
@@ -162,7 +176,7 @@ function flushPending() {
 }
 
 const queueChange = (key: string, value: string | null) => {
-  pending[key] = value;
+  journal.pending[key] = value;
   if (flushTimer === null) {
     flushTimer = setTimeout(flushPending, FLUSH_DELAY_MS);
   }
@@ -170,6 +184,10 @@ const queueChange = (key: string, value: string | null) => {
 
 if (hasWindow) {
   window.addEventListener("pagehide", flushPending);
+  // A replaced generation may have left writes it couldn't deliver: this one offers them now.
+  if (journal.clearPending || Object.keys(journal.pending).length > 0) {
+    flushTimer = setTimeout(flushPending, FLUSH_DELAY_MS);
+  }
 }
 
 export const uiState = {
@@ -192,8 +210,8 @@ export const uiState = {
 
   clear(): void {
     memory.clear();
-    pending = {};
-    clearPending = true;
+    journal.pending = {};
+    journal.clearPending = true;
     flushPending();
   },
 

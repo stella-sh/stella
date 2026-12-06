@@ -27,6 +27,10 @@ export const notifyFromWindow = <A extends unknown[]>(fn: (caller: Caller, ...ar
 export const syncCall = <A extends unknown[], R>(fn: (...args: A) => R) =>
   new ApiMethod<"sync", A, R>("sync", false, fn);
 
+// A sync call from a window: the window learns whether the write was taken (it throws when it wasn't).
+export const syncCallFromWindow = <A extends unknown[], R>(fn: (caller: Caller, ...args: A) => R) =>
+  new ApiMethod<"sync", A, R>("sync", true, fn);
+
 export const subscribe = <P>(event: UiEvent<P>) =>
   new ApiMethod<"event", PayloadArgs<P>, void>("event", false, null, event);
 
