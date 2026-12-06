@@ -103,7 +103,8 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: Strin
     let lowered = config.target.as_deref().is_some_and(|t| !t.is_empty() && !matches!(t, "esnext" | "hermes" | "jsc"));
 
     let mut code = String::with_capacity(16 << 10);
-    code.push_str(crate::FACTORY_HEAD);
+    let head = transform::factory_head(&config.factory_params);
+    code.push_str(&head);
     code.push_str("var __helpers = ");
     code.push_str(&helpers_code());
     code.push_str("();\nvar __outer = require;\n");
@@ -115,7 +116,7 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: Strin
         } else {
             chunk.code.clone()
         };
-        out_chunks.insert(chunk.filename.to_string(), Arc::from(format!("(function(exports, require, module, __filename, __dirname) {{\n{body}\n}})")));
+        out_chunks.insert(chunk.filename.to_string(), Arc::from(format!("{head}\n{body}\n}})")));
         files.extend(chunk.module_ids.iter().map(|m| m.to_string()).filter(|m| m.starts_with('/')));
     }
     code.push_str(DEPS_RUNTIME);
