@@ -222,9 +222,20 @@
     return found;
   }
 
+  /** The kernel build from its reply text; a reply the engine took from a damaged graph snapshot is quarantined there and built again from source once. */
+  function parseKernel(json) {
+    try {
+      return JSON.parse(json);
+    } catch (e) {
+      var t = g.__stellaNative && g.__stellaNative.transpile;
+      if (!t || !t.quarantine || !t.quarantine("kernel")) throw e;
+      return JSON.parse(t.kernel());
+    }
+  }
+
   /** Every local of a function that makes a closure lives as long as that closure in unoptimized bytecode, so the build (and its reply text) is only handled in functions that make none. */
   function bootKernel(json) {
-    var build = typeof json === "string" ? JSON.parse(json) : json;
+    var build = typeof json === "string" ? parseKernel(json) : json;
     var worker = g.__stellaNative && g.__stellaNative.worker;
     if (worker && worker.setBoot && !worker.isWorker) g.__stellaWorkerBootBuild = workerBootBuild(build);
     return createLinker({ label: "kernel", host: kernelHost }).load(build).entry();
