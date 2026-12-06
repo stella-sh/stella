@@ -20,6 +20,7 @@ import {
   AGENT_LOG_MOVED_REASON,
   AGENT_LOG_RECORD_MAX_BYTES,
   agentLogCheckpointJson,
+  agentLogFirstProvisional,
   agentLogMessageJson,
   agentLogWireBytes,
   type AgentLogCalls,
@@ -376,7 +377,9 @@ export async function importAgentLog(
       };
     }
     const messages: JournalMessage[] = [];
-    for (const record of page.records) {
+    const unsealed = agentLogFirstProvisional(page.records);
+    const sealed = unsealed === undefined ? page.records : page.records.filter((record) => record.seq < unsealed);
+    for (const record of sealed) {
       if (record.role === "checkpoint" || (own && record.key.startsWith(own))) continue;
       let message: Message;
       try {
@@ -386,11 +389,15 @@ export async function importAgentLog(
       }
       messages.push({ seq: record.seq, turnId: "", role: record.role, hidden: false, message });
     }
-    const through = page.records.at(-1)?.seq ?? (seed ? seed.fromSeq - 1 : after);
+    const through = unsealed !== undefined ? Math.max(after, unsealed - 1) : (page.records.at(-1)?.seq ?? (seed ? seed.fromSeq - 1 : after));
     if (messages.length > 0 || seed || through > after) {
       imported += await importJournal(harness, conversation, messages, through, context, seed);
     }
     seed = undefined;
+    if (unsealed !== undefined) {
+      console.info(`[agent-log] import of ${threadId} stops before provisional record ${unsealed}`);
+      break;
+    }
     if (page.complete || through <= after) break;
     after = through;
   }
