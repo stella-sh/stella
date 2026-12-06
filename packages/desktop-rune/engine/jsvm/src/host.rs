@@ -336,7 +336,8 @@ const PRELUDE: &str = include_str!("prelude.js");
 fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: Option<Arc<BytecodeCache>>) -> Module {
     let report = on_event.clone();
     let h2 = handle.clone();
-    let mut core = Module::new("core").constant("engine", engine.name());
+    let gen_handle = handle.clone();
+    let mut core = Module::new("core").constant("engine", engine.name()).sync("generation", move |_, _| Ok(Value::Number(gen_handle.generation().into())));
     if let Some(cache) = cache {
         let pack_cache = cache.clone();
         let has_cache = cache.clone();
@@ -419,6 +420,13 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     config.modules.insert(0, core);
     let cx = CxShared { host: handle.clone() };
     let fresh = |generation: u32| -> Result<Box<dyn Vm>, String> {
+        if generation > 1 {
+            for m in &config.modules {
+                if let Some(reset) = &m.on_reset {
+                    reset();
+                }
+            }
+        }
         handle.0.generation.store(generation, Ordering::Release);
         WAKE.with_borrow_mut(|w| *w = Wake::default());
         let mut vm = create_vm(&config, generation, cache.clone())?;

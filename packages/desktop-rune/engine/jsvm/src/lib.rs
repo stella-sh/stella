@@ -111,7 +111,6 @@ pub fn compile(source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsEr
 }
 
 /// Returns freed malloc pages to the OS after a full GC.
-#[cfg(any(feature = "hermes", feature = "jsc"))]
 pub(crate) fn trim_malloc() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     {
