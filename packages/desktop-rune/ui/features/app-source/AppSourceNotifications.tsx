@@ -153,10 +153,14 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       const versionDetail = (offer: VersionOffer) =>
         offer.conflicts ? conflictDetail(t, offer.conflicts) : t("shell.appSource.updates.newVersionDetail");
       const keys = [...drafts.map((offer) => offer.key), ...(shownVersion ? [shownVersion.key] : [])];
+      // Drafts alone keep the time the newest was made, so a restart or a change in what the row holds never
+      // re-dates them as new; a version has no such time, so a row with one is dated when it is first seen.
+      const madeAt = shownVersion ? 0 : Math.max(0, ...drafts.map((offer) => offer.date ?? 0));
       items.push({
         id: `app-source:ready:${keys.join(",")}`,
         kind: "update",
         offer: true,
+        ...(madeAt > 0 ? { createdAt: madeAt } : {}),
         title: onlyDraft
           ? onlyDraft.summary
           : onlyVersion

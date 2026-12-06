@@ -28,6 +28,8 @@ export type AppSourceWaiting =
       name: string;
       summary: string;
       sha: string;
+      /** When the draft was made (its tip's commit time, ms), so it keeps that time wherever it is shown. */
+      date: number;
       agentId?: string;
       stale: boolean;
       files: number;

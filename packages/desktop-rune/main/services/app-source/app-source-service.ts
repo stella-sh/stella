@@ -1216,6 +1216,37 @@ export class AppSourceService {
     await fs.rm(path.join(await this.commonDir(cwd), REJECTED_DIR, sha), { force: true });
   }
 
+  /** True when every commit sha has that head lacks is a merge: all it would bring is how an old merge was resolved. */
+  private async bringsOnlyMerges(cwd: string, head: string, sha: string) {
+    const own = await gitRaw(cwd, ["rev-list", "--no-merges", "--max-count=1", sha, "--not", head]);
+    return own.code === 0 && own.stdout.trim() === "";
+  }
+
+  /**
+   * Retires Stella's own merge drafts (update-*, merge-*) that the checkout already went past: everything they
+   * merged is in HEAD by now, so all they hold is an outdated merge of it (its tip stays kept for a month). Left alone they would be prepared on
+   * every refresh, and under the release ratchet their older upstream base was refused, forever.
+   */
+  private async dropSupersededDrafts(cwd: string, found: Array<{ name: string; sha: string }>) {
+    const merging = (await this.mergeRecord(cwd))?.draft;
+    const wanted = new Set(
+      (await this.loadIntent()).wanted.flatMap((entry) =>
+        entry.kind === "draft" ? [entry.name] : entry.kind === "version" ? [mergeDraftName(entry.version)] : [],
+      ),
+    );
+    for (const { name, sha } of found) {
+      if (name === merging || wanted.has(name)) continue;
+      // Kept under refs/stella/kept-drafts for a month first: its only unique content can be how a merge was resolved.
+      const kept = await this.keepDraftTip(cwd, name, sha).then(
+        () => true,
+        () => false,
+      );
+      if (kept && (await this.dropDraftBranch(cwd, name, sha))) {
+        this.options.log("app-source.draft-superseded", { draft: name, tip: sha.slice(0, 12) });
+      }
+    }
+  }
+
   private async pruneRejections(cwd: string, tips: Set<string>) {
     const dir = path.join(await this.commonDir(cwd), REJECTED_DIR);
     for (const sha of await fs.readdir(dir).catch(() => [] as string[])) {
@@ -3536,19 +3567,19 @@ export class AppSourceService {
       this.listWorktreesFast(cwd),
       git(cwd, [
         "for-each-ref",
-        "--format=%(refname)%00%(objectname)%00%(subject)",
+        "--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(subject)",
         ...refPatterns,
       ]),
     ]);
     const knownRefs = new Map<string, KnownRef>();
-    const draftLines: Array<{ refname: string; sha: string; subject: string }> = [];
+    const draftLines: Array<{ refname: string; sha: string; subject: string; date: number }> = [];
     for (const line of refsOut.split("\n")) {
       if (!line) continue;
-      const [refname = "", sha = "", subject = ""] = line.split("\0");
+      const [refname = "", sha = "", seconds = "", subject = ""] = line.split("\0");
       if (!refname || !sha) continue;
       knownRefs.set(refname, { sha, subject });
       if (refname.startsWith(DRAFT_REF_PREFIX)) {
-        draftLines.push({ refname, sha, subject });
+        draftLines.push({ refname, sha, subject, date: (Number(seconds) || 0) * 1000 });
       }
     }
     const upstreamTip = knownRefs.get(UPSTREAM_REF)?.sha ?? "";
@@ -3565,13 +3596,18 @@ export class AppSourceService {
     }
     const inProgress = new Set(worktrees.map((tree) => tree.branch));
     const tips = new Set<string>(draftLines.map((entry) => entry.sha));
+    const superseded: Array<{ name: string; sha: string }> = [];
     const [draftCandidates, recentRows, upstreamOffer] = await Promise.all([
       Promise.all(
-        draftLines.map(async ({ refname, sha, subject }): Promise<FoundDraft | null> => {
+        draftLines.map(async ({ refname, sha, subject, date }): Promise<FoundDraft | null> => {
           const name = refname.slice(DRAFT_REF_PREFIX.length);
           if (!isDraftName(name) || inProgress.has(refname) || sha === head) return null;
           const ahead = await this.isAncestorCached(cwd, head, sha);
           if (!ahead && (await this.isAncestorCached(cwd, sha, head))) return null;
+          if (!ahead && isStellaDraft(name) && (await this.bringsOnlyMerges(cwd, head, sha))) {
+            superseded.push({ name, sha });
+            return null;
+          }
           const [agentId, shape] = await Promise.all([
             this.agentOf(cwd, DRAFT_AGENTS_DIR, name),
             this.draftShape(cwd, head, sha),
@@ -3581,6 +3617,7 @@ export class AppSourceService {
             name,
             subject,
             sha,
+            date,
             stale: !ahead,
             ...(agentId ? { agentId } : {}),
             ...(userApplies ? { userApplies: true } : {}),
@@ -3594,6 +3631,7 @@ export class AppSourceService {
     ]);
     const drafts = draftCandidates.filter((draft): draft is FoundDraft => draft !== null);
     await this.pruneRejections(cwd, tips);
+    if (superseded.length > 0) await this.dropSupersededDrafts(cwd, superseded);
     const recent = recentRows.map((row) => row.commit);
     const forkOffer = forkRef
       ? await this.offerFrom(
@@ -3619,11 +3657,11 @@ export class AppSourceService {
       job: Omit<PrepareJob, "head" | "identityEnv">,
       keys: string[],
     ) => {
-      if (keys.some((key) => skippedNow.has(key))) return true;
       const gate = await this.releaseGate(cwd, head, job.tip, "prepare");
       if (!gate.ok) {
+        // Nothing that carries upstream code this install can't verify is ever offered: its Update could only fail.
         const logged = `prepare-refused:${job.tip}:${gate.version}:${gate.why}`;
-        if (this.releaseLogged.has(logged)) return true;
+        if (this.releaseLogged.has(logged)) return false;
         if (this.releaseLogged.size >= 64) this.releaseLogged.clear();
         this.releaseLogged.add(logged);
         this.options.log("app-source.release-signature-prepare-refused", {
@@ -3631,8 +3669,10 @@ export class AppSourceService {
           version: gate.version.slice(0, 12),
           why: gate.why,
         });
-        return true;
+        return false;
       }
+      // Skipping one only spares it preparing; it is still listed (under skipped) only when it could go in.
+      if (keys.some((key) => skippedNow.has(key))) return true;
       jobs.push({ ...job, head, identityEnv });
       return await this.preparer.isReady(head, job.tip, job.resolve);
     };
@@ -3788,9 +3828,11 @@ export class AppSourceService {
       pending?.from === "draft" &&
       !offered.some((offer) => offer.kind === "draft" && offer.name === pending.draft)
     ) {
-      const subject = (
-        await gitRaw(cwd, ["log", "-1", "--format=%s", `${DRAFT_REF_PREFIX}${pending.draft}`])
-      ).stdout.trim();
+      const [seconds = "", subject = ""] = (
+        await gitRaw(cwd, ["log", "-1", "--format=%ct%x00%s", `${DRAFT_REF_PREFIX}${pending.draft}`])
+      ).stdout
+        .trim()
+        .split("\0");
       const agentId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, pending.draft);
       offered.push({
         kind: "draft",
@@ -3799,6 +3841,7 @@ export class AppSourceService {
         name: pending.draft,
         summary: subject || pending.draft,
         sha: pending.tip,
+        date: (Number(seconds) || 0) * 1000,
         stale: true,
         files: 0,
         restart: false,
@@ -6121,13 +6164,14 @@ export class AppSourceService {
     return listed.code === 0 ? listed.stdout.split("\n").filter(Boolean) : [];
   }
 
-  private async mergeBaseOf(cwd: string, a: string, b: string): Promise<string | null> {
-    const found = await gitRaw(cwd, ["merge-base", a, b]);
-    return found.code === 0 ? found.stdout.trim() || null : null;
-  }
-
   private async isAncestorOf(cwd: string, ancestor: string, of: string): Promise<boolean> {
     return (await gitRaw(cwd, ["merge-base", "--is-ancestor", ancestor, of])).code === 0;
+  }
+
+  /** Every merge base of a and b (none when they share no history). */
+  private async mergeBasesOf(cwd: string, a: string, b: string): Promise<string[]> {
+    const found = await gitRaw(cwd, ["merge-base", "--all", a, b]);
+    return found.code === 0 ? found.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : [];
   }
 
   /**
@@ -6143,20 +6187,32 @@ export class AppSourceService {
       if (!releaseEngaged(state)) return { ok: true, raise: null };
     }
     for (const refused of await this.refusedReleaseTips(cwd)) {
-      const shared = await this.mergeBaseOf(cwd, to, refused);
-      if (!shared || (await this.isAncestorOf(cwd, shared, from)) || (await this.isAncestorOf(cwd, shared, UPSTREAM_REF))) continue;
-      return { ok: false, why: "unsigned", detail: `it carries the refused upstream version ${refused.slice(0, 12)}`, version: refused };
+      for (const shared of await this.mergeBasesOf(cwd, to, refused)) {
+        if ((await this.isAncestorOf(cwd, shared, from)) || (await this.isAncestorOf(cwd, shared, UPSTREAM_REF))) continue;
+        return { ok: false, why: "unsigned", detail: `it carries the refused upstream version ${refused.slice(0, 12)}`, version: refused };
+      }
     }
-    const base = await this.mergeBaseOf(cwd, to, UPSTREAM_REF);
-    if (!base || base === (await this.mergeBaseOf(cwd, from, UPSTREAM_REF))) return { ok: true, raise: null };
-    const verdict = await this.judgeRelease(cwd, base, context);
-    if (!verdict.ok) return { ok: false, why: verdict.why, detail: verdict.detail, version: base };
-    return {
-      ok: true,
-      raise: verdict.signed
-        ? { keyId: verdict.keyId, issuedAt: verdict.issuedAt, version: base, namespace: verdict.namespace, branch: verdict.branch }
-        : null,
-    };
+    // Every merge base, not one: history with several can carry upstream code one of them doesn't stand for.
+    const bases = await this.mergeBasesOf(cwd, to, UPSTREAM_REF);
+    if (bases.length === 0) return { ok: true, raise: null };
+    const fromBases = await this.mergeBasesOf(cwd, from, UPSTREAM_REF);
+    if (bases.length === fromBases.length && bases.every((base) => fromBases.includes(base))) return { ok: true, raise: null };
+    // A draft made on an older version (even one from before the release ratchet) brings no upstream code this
+    // install doesn't already run: every upstream commit in it is already in <from>, and what goes in is its merge
+    // onto <from>, which keeps <from>'s verified base. So only bases <from> lacks are judged, and every base of a
+    // move back to an older version.
+    const backward = await this.isAncestorOf(cwd, to, from);
+    const judged: string[] = [];
+    for (const base of bases) if (backward || !(await this.isAncestorOf(cwd, base, from))) judged.push(base);
+    let raise: Extract<ReleaseGate, { ok: true }>["raise"] = null;
+    for (const base of judged) {
+      const verdict = await this.judgeRelease(cwd, base, context);
+      if (!verdict.ok) return { ok: false, why: verdict.why, detail: verdict.detail, version: base };
+      if (verdict.signed && (!raise || verdict.issuedAt > raise.issuedAt)) {
+        raise = { keyId: verdict.keyId, issuedAt: verdict.issuedAt, version: base, namespace: verdict.namespace, branch: verdict.branch };
+      }
+    }
+    return { ok: true, raise };
   }
 
   private refuseRelease(to: string, gate: Extract<ReleaseGate, { ok: false }>, context: string): never {
