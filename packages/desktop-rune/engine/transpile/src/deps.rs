@@ -163,7 +163,12 @@ function __load(file) {
   if (hit) return hit.exports;
   var mod = { exports: {} };
   __cache.set(file, mod);
-  __outer.chunk(file).call(mod.exports, mod.exports, __require, mod, file, "");
+  try {
+    __outer.chunk(file).call(mod.exports, mod.exports, __require, mod, file, "");
+  } catch (e) {
+    __cache.delete(file);
+    throw e;
+  }
   return mod.exports;
 }
 function __require(id) {
