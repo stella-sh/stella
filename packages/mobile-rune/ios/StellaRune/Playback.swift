@@ -93,6 +93,8 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
   private var pip: AVPictureInPictureController?
   private weak var pipItem: Item?
   private var pipPossible: NSKeyValueObservation?
+  /** Picture in Picture is on its way up (will-start came, did-start or a failure not yet). */
+  private var pipStarting = false
 
   private override init() {
     super.init()
@@ -100,7 +102,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
       // A layer pauses its player when the app leaves; a video not going to Picture in Picture
       // keeps its sound in the background without one.
-      guard let self, self.pip?.isPictureInPictureActive != true else { return }
+      guard let self, self.pip?.isPictureInPictureActive != true, !self.pipStarting else { return }
       self.pipLayer?.player = nil
     }
     nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -269,6 +271,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       DispatchQueue.main.async {
         guard let self, let item else { return }
         if item.video { self.pullFor(0.5) }
+        self.reconcile(item)
         self.report(item)
         if item === self.current { self.nowPlaying(item) }
       }
@@ -324,6 +327,17 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
   }
 
   private func play(_ item: Item) {
+    // A muted clip (a View's decorative loop) just runs: it takes no sound, no lock screen and no
+    // Picture in Picture from what is playing, and stops nothing.
+    if item.player.isMuted {
+      item.wants = true
+      item.acquired = true
+      item.error = nil
+      item.player.play()
+      if item.video { pullFor(1) }
+      report(item)
+      return
+    }
     // A recording or a live call owns the session: a clip never plays over it.
     if Mic.shared.isRecording || Mic.shared.isHeldForVoice {
       item.wants = false
@@ -331,7 +345,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       return
     }
     if Mic.shared.isSpeaking { _ = Speech.shared.handle(["cmd": "tts.stop"]) }
-    for other in items.values where other !== item && (other.wants || other.advancing) {
+    for other in items.values where other !== item && !other.player.isMuted && (other.wants || other.advancing) {
       pause(other)
       event("pause", other)
     }
@@ -360,6 +374,30 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       item.player.play()
       self.nowPlaying(item)
       self.report(item)
+    }
+  }
+
+  /// The player paused or played without being asked here (Picture in Picture's own buttons drive
+  /// AVPlayer directly): what the clip is meant to do follows it, so the viewer and the mini player
+  /// show Pause or Play as it really is. Checked again a moment later, so buffering, the end of the
+  /// clip and an interruption (which pauses the players before its notice comes) aren't taken for it.
+  private func reconcile(_ item: Item) {
+    guard !item.released, !item.player.isMuted, item.acquired else { return }
+    let status = item.player.timeControlStatus
+    guard (status == .paused && item.wants) || (status == .playing && !item.wants) else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak item] in
+      guard let self, let item, !item.released, self.items[item.n] === item else { return }
+      let now = item.player.timeControlStatus
+      if now == .paused, item.wants, self.interrupted.isEmpty {
+        if let d = Self.seconds(item.player.currentItem?.duration), item.player.currentTime().seconds >= d - 0.25 { return }
+        item.wants = false
+        self.event("pause", item)
+        if item === self.current { self.nowPlaying(item) }
+      } else if now == .playing, !item.wants {
+        item.wants = true
+        self.event("play", item)
+        if item === self.current { self.nowPlaying(item) }
+      }
     }
   }
 
@@ -640,11 +678,18 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
   }
 
   func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    // The layer keeps its player until it is up (or fails): taking it away now would leave an empty window.
+    pipStarting = true
+  }
+
+  func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = false
     guard let item = pipItem else { return }
     deliver(["t": "phone.media", "kind": "pip", "active": true, "n": item.n, "target": item.target ?? NSNull()])
   }
 
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipStarting = false
     deliver(["t": "phone.media", "kind": "pip", "active": false, "n": pipItem?.n ?? NSNull(), "target": pipItem?.target ?? NSNull()])
     if let item = pipItem { report(item) }
     pullFor(0.5)
@@ -652,6 +697,13 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
 
   func pictureInPictureController(_ controller: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
     AppLog.shared.write("warn", "playback: picture in picture failed: \(error.localizedDescription)")
+    pipStarting = false
+    deliver(["t": "phone.media", "kind": "pip", "active": false, "n": pipItem?.n ?? NSNull(), "target": pipItem?.target ?? NSNull()])
+    // Left in the background without a window: the clip goes on as sound, as one that never tried.
+    if UIApplication.shared.applicationState == .background {
+      pipLayer?.player = nil
+      if let item = pipItem, item.wants { item.player.play() }
+    }
   }
 
   /// The PiP window's way back: the JS opens the viewer on the clip, then the window flies into it.
