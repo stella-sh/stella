@@ -1,6 +1,7 @@
 import { EventEmitter } from "./events";
 import { Buffer } from "./buffer";
 import { nextTick } from "./timers";
+import { StringDecoder } from "./string_decoder";
 
 type Cb = (error?: Error | null) => void;
 type Opts = { highWaterMark?: number; objectMode?: boolean; encoding?: string; read?: (this: Readable, size: number) => void; write?: (this: Writable, chunk: any, enc: string, cb: Cb) => void; final?: (this: Writable, cb: Cb) => void; destroy?: (error: Error | null, cb: Cb) => void; transform?: (this: Transform, chunk: any, enc: string, cb: (e?: Error | null, data?: any) => void) => void; flush?: (this: Transform, cb: (e?: Error | null, data?: any) => void) => void };
@@ -24,11 +25,12 @@ export class Readable extends Stream {
   private flowing: boolean | null = null;
   private ended = false;
   private reading = false;
-  private encoding: string | null;
+  private encoding: string | null = null;
+  private decoder: StringDecoder | null = null;
   constructor(private readonly opts: Opts = {}) {
     super();
     this.readableObjectMode = !!opts.objectMode;
-    this.encoding = opts.encoding ?? null;
+    if (opts.encoding) this.setEncoding(opts.encoding);
     if (opts.read) this._read = opts.read.bind(this);
     if (opts.destroy) this._destroy = opts.destroy;
   }
@@ -36,20 +38,64 @@ export class Readable extends Stream {
     const it = (iterable as AsyncIterable<unknown>)[Symbol.asyncIterator]?.() ?? (iterable as Iterable<unknown>)[Symbol.iterator]();
     return new Readable({ objectMode: true, ...options, async read() { try { const r = await it.next(); this.push(r.done ? null : r.value); } catch (e) { this.destroy(e as Error); } } });
   }
-  _read(_size: number) {}
+  /** A Web ReadableStream over `readable`, reading only as the consumer asks; cancelling it destroys `readable`. */
+  static toWeb(readable: Readable): ReadableStream<Uint8Array> {
+    let wake: (() => void) | null = null;
+    const settle = () => { const w = wake; wake = null; w?.(); };
+    readable.pause();
+    return new (globalThis.ReadableStream as typeof ReadableStream<Uint8Array>)({
+      start(c) {
+        readable.on("data", (d: Uint8Array | string) => { readable.pause(); c.enqueue(typeof d === "string" ? Buffer.from(d) : d); settle(); });
+        readable.on("end", () => { c.close(); settle(); });
+        readable.on("error", (e: unknown) => { c.error(e); settle(); });
+      },
+      pull() { return new Promise<void>((resolve) => { wake = resolve; readable.resume(); }); },
+      cancel() { readable.destroy(); settle(); },
+    });
+  }
+  /** A Node Readable over a Web ReadableStream, pulling one chunk per read; destroying it cancels the stream. */
+  static fromWeb(stream: ReadableStream<unknown>, options?: { objectMode?: boolean; encoding?: string }): Readable {
+    const reader = stream.getReader();
+    return new Readable({
+      objectMode: options?.objectMode,
+      encoding: options?.encoding,
+      async read() {
+        try {
+          const { value, done } = await reader.read();
+          if (done) this.push(null);
+          else this.push(value instanceof Uint8Array ? Buffer.from(value.buffer, value.byteOffset, value.byteLength) : value);
+        } catch (error) { this.destroy(error as Error); }
+      },
+      destroy(error, cb) { reader.cancel(error ?? undefined).then(() => cb(error), () => cb(error)); },
+    });
+  }  _read(_size: number) {}
   _destroy(error: Error | null, cb: Cb) { cb(error); }
-  setEncoding(enc: string) { this.encoding = enc; return this; }
+  setEncoding(enc: string) {
+    const decoder = new StringDecoder(enc);
+    this.decoder = decoder;
+    this.encoding = decoder.encoding;
+    this.buffer = this.buffer.map((c) => (c instanceof Uint8Array ? decoder.write(c) : c)).filter((c) => c !== "");
+    return this;
+  }
   push(chunk: unknown): boolean {
-    if (chunk === null) { this.ended = true; this.maybeEnd(); return false; }
+    if (chunk === null) {
+      const tail = this.decoder?.end();
+      if (tail) this.deliver(tail);
+      this.ended = true;
+      this.maybeEnd();
+      return false;
+    }
     if (this.destroyed) return false;
-    const value = this.encoding && chunk instanceof Uint8Array ? Buffer.from(chunk).toString(this.encoding) : !this.readableObjectMode && typeof chunk === "string" && !this.encoding ? Buffer.from(chunk) : chunk;
-    if (this.flowing) this.emit("data", value);
-    else { this.buffer.push(value); this.emit("readable"); }
+    const value = this.decoder && chunk instanceof Uint8Array ? this.decoder.write(chunk) : !this.readableObjectMode && typeof chunk === "string" && !this.encoding ? Buffer.from(chunk) : chunk;
+    if (value !== "" || !this.decoder) this.deliver(value);
     this.reading = false;
     if (this.flowing) nextTick(() => this.pull());
     return this.buffer.length < (this.opts.highWaterMark ?? 16);
   }
-  unshift(chunk: unknown) { this.buffer.unshift(chunk); }
+  private deliver(value: unknown) {
+    if (this.flowing) this.emit("data", value);
+    else { this.buffer.push(value); this.emit("readable"); }
+  }  unshift(chunk: unknown) { this.buffer.unshift(chunk); }
   private pull() {
     if (this.reading || this.ended || this.destroyed || this.flowing === false) return;
     this.reading = true;
@@ -110,7 +156,7 @@ export class Writable extends Stream {
   writableEnded = false;
   writableFinished = false;
   destroyed = false;
-  private pending = 0;
+  private inFlight = 0;
   private queue: Array<() => void> = [];
   private busy = false;
   private needDrain = false;
@@ -118,32 +164,39 @@ export class Writable extends Stream {
     super();
     if (wopts.write) this._write = wopts.write.bind(this);
     if (wopts.final) this._final = wopts.final.bind(this);
+    if (wopts.destroy) this._destroy = wopts.destroy.bind(this);
   }
   _write(_chunk: unknown, _enc: string, cb: Cb) { cb(); }
   _final(cb: Cb) { cb(); }
+  _destroy(error: Error | null, cb: Cb) { cb(error); }
   write(chunk: unknown, encOrCb?: string | Cb, cb?: Cb): boolean {
     const done = typeof encOrCb === "function" ? encOrCb : cb;
     const enc = typeof encOrCb === "string" ? encOrCb : "utf8";
-    this.pending++;
+    if (this.destroyed) {
+      const error = Object.assign(new Error("Cannot call write after a stream was destroyed"), { code: "ERR_STREAM_DESTROYED" });
+      nextTick(() => done?.(error));
+      return false;
+    }
+    this.inFlight++;
     this.queue.push(() => this._write(chunk, enc, (error) => {
-      this.pending--; this.busy = false;
-      if (error) { this.emit("error", error); done?.(error); return; }
+      this.inFlight--; this.busy = false;
+      if (error) { done?.(error); this.destroy(error); return; }
       done?.(null);
-      if (this.pending === 0 && this.needDrain) { this.needDrain = false; this.emit("drain"); }
+      if (this.inFlight === 0 && this.needDrain) { this.needDrain = false; this.emit("drain"); }
       this.flush();
     }));
     this.flush();
-    const ok = this.pending < (this.wopts.highWaterMark ?? 16);
+    const ok = this.inFlight < (this.wopts.highWaterMark ?? 16);
     if (!ok) this.needDrain = true;
     return ok;
   }
   private flush() {
-    if (this.busy) return;
+    if (this.busy || this.destroyed) return;
     const next = this.queue.shift();
     if (next) { this.busy = true; next(); return; }
-    if (this.writableEnded && !this.writableFinished && this.pending === 0) {
+    if (this.writableEnded && !this.writableFinished && this.inFlight === 0) {
       this.writableFinished = true;
-      this._final((error) => { if (error) this.emit("error", error); else { this.emit("finish"); this.emit("close"); } });
+      this._final((error) => { if (error) this.destroy(error); else { this.emit("finish"); this.destroy(); } });
     }
   }
   end(chunk?: unknown, encOrCb?: string | Cb, cb?: Cb) {
@@ -157,7 +210,13 @@ export class Writable extends Stream {
   cork() {}
   uncork() {}
   setDefaultEncoding() { return this; }
-  destroy(error?: Error | null) { this.destroyed = true; if (error) nextTick(() => this.emit("error", error)); nextTick(() => this.emit("close")); return this; }
+  destroy(error?: Error | null) {
+    if (this.destroyed) return this;
+    this.destroyed = true;
+    this.writable = false;
+    this._destroy(error ?? null, (e) => nextTick(() => { if (e) this.emit("error", e); this.emit("close"); }));
+    return this;
+  }
 }
 
 export class Duplex extends Readable {
