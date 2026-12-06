@@ -466,10 +466,11 @@ fn warm(prelude: &Prelude) {
             false
         }
     });
-    if !imported && Program::with_prelude(program.clone(), prelude.text.len() as u64, None, "__input".to_owned()).is_ok() {
-        if let Some(bytes) = disk::export_prelude(&program) {
-            disk::write(&name, &bytes);
-        }
+    if !imported
+        && Program::with_prelude(program.clone(), prelude.text.len() as u64, None, "__input".to_owned()).is_ok()
+        && let Some(bytes) = disk::export_prelude(&program)
+    {
+        disk::write(&name, &bytes);
     }
     crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).log(serde_json::json!({ "metric": "views_prelude_warm", "ms": started.elapsed().as_secs_f64() * 1e3, "fromDisk": imported, "at": crate::metrics::epoch_ms() }));
     set_ready(prelude);
