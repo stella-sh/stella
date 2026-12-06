@@ -116,7 +116,6 @@
     function instance(entry) {
       if (entry.module) return entry.module.exports;
       var factory = loadUnit(entry.hash, entry.file, entry.code);
-      entry.code = null;
       var module = { exports: {} };
       entry.module = module;
       try {
@@ -125,6 +124,7 @@
         entry.module = null;
         throw e;
       }
+      entry.code = null;
       return module.exports;
     }
 
