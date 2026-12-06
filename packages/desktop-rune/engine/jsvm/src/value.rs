@@ -19,6 +19,8 @@ pub enum Value {
     BigInt(i64),
     Array(Vec<Value>),
     Object(Vec<(String, Value)>),
+    /// An array of objects sharing one set of keys (e.g. SQL rows); each key string is made once per call.
+    Rows { columns: Vec<String>, rows: Vec<Vec<Value>> },
     Json(String),
     Function(FnId),
 }

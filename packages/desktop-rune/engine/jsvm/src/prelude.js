@@ -43,7 +43,7 @@
     var batch = immediates; immediates = [];
     for (var i = 0; i < batch.length; i++) { var t = batch[i]; if (t.dead) continue; byId.delete(t.id); try { invoke(t); } catch (e) { report(e, "error"); } }
   }
-  N.setLoopSink(function (kind) { if (kind === 2) runImmediates(); else runTimers(); });
+  N.setLoopSink(function (kind) { if (kind === 2) runImmediates(); else if (kind === 1) runTimers(); });
   g.setTimeout = function (fn, ms) { return add(fn, ms, Array.prototype.slice.call(arguments, 2), false); };
   g.setInterval = function (fn, ms) { return add(fn, ms, Array.prototype.slice.call(arguments, 2), true); };
   g.clearTimeout = g.clearInterval = clear;
