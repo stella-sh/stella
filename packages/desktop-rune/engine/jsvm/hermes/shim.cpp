@@ -256,6 +256,23 @@ int sth_heap_snapshot(void *h, const char *path) {
   if (ec)
     return 1;
   rt.getHeap().createSnapshot(os, false);
+  os.close();
+  llvh::raw_fd_ostream scripts((std::string(path) + ".scripts.json").c_str(), ec);
+  if (ec)
+    return 1;
+  scripts << "[";
+  bool first = true;
+  for (auto &rm : rt.getRuntimeModules()) {
+    scripts << (first ? "" : ",") << "[" << rm.getScriptID() << ",\"";
+    first = false;
+    for (char c : rm.getSourceURL()) {
+      if (c == '"' || c == '\\')
+        scripts << '\\';
+      scripts << c;
+    }
+    scripts << "\"]";
+  }
+  scripts << "]";
   return 0;
 #else
   return 2;
