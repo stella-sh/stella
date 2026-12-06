@@ -158,6 +158,12 @@ fn gone() -> NodeError {
 pub fn hash_update(h: u32, data: &[u8]) -> Result<()> {
     HASHERS.with(h, |x| x.update(data)).ok_or_else(gone)
 }
+/// Drops (zeroizing secrets) every key and hasher `owner` (a VM's natives) left behind.
+pub fn reset_owner(owner: u32) {
+    drop(HASHERS.drain_owner(owner));
+    drop(KEYS.drain_owner(owner));
+}
+
 pub fn hash_digest(h: u32) -> Result<Vec<u8>> {
     HASHERS.remove(h).map(Hasher::finish).ok_or_else(gone)
 }
@@ -405,6 +411,23 @@ pub enum Key {
         n: Vec<u8>,
         e: Vec<u8>,
     },
+}
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        use zeroize::Zeroize as _;
+        match self {
+            Key::Secret(bytes) => bytes.zeroize(),
+            Key::Ed25519 {
+                seed: Some(seed), ..
+            } => seed.zeroize(),
+            Key::X25519 {
+                secret: Some(secret),
+                ..
+            } => secret.zeroize(),
+            _ => {}
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1263,4 +1286,64 @@ pub fn verify(
 }
 pub fn ecdh(private: u32, public: u32) -> Result<Vec<u8>> {
     key(private)?.ecdh(&key(public)?)
+}
+
+const WY: [u64; 4] = [0xa0761d6478bd642f, 0xe7037ed1a0b428db, 0x8ebc6af09c88c6e3, 0x589965cc75374cc3];
+
+fn wy_mum(a: u64, b: u64) -> (u64, u64) {
+    let x = u128::from(a).wrapping_mul(u128::from(b));
+    (x as u64, (x >> 64) as u64)
+}
+
+fn wy_mix(a: u64, b: u64) -> u64 {
+    let (a, b) = wy_mum(a, b);
+    a ^ b
+}
+
+fn wy_read(data: &[u8], at: usize, bytes: usize) -> u64 {
+    let mut v = [0u8; 8];
+    v[..bytes].copy_from_slice(&data[at..at + bytes]);
+    u64::from_le_bytes(v)
+}
+
+/// Bun.hash: Zig's std.hash.Wyhash (wyhash final v4 constants), byte for byte.
+pub fn wyhash(seed: u64, input: &[u8]) -> u64 {
+    let s0 = seed ^ wy_mix(seed ^ WY[0], WY[1]);
+    let mut state = [s0, s0, s0];
+    let (a, b);
+    if input.len() <= 16 {
+        if input.len() >= 4 {
+            let end = input.len() - 4;
+            let quarter = (input.len() >> 3) << 2;
+            a = (wy_read(input, 0, 4) << 32) | wy_read(input, quarter, 4);
+            b = (wy_read(input, end, 4) << 32) | wy_read(input, end - quarter, 4);
+        } else if !input.is_empty() {
+            a = (u64::from(input[0]) << 16) | (u64::from(input[input.len() >> 1]) << 8) | u64::from(input[input.len() - 1]);
+            b = 0;
+        } else {
+            a = 0;
+            b = 0;
+        }
+    } else {
+        let mut i = 0;
+        if input.len() >= 48 {
+            while i + 48 < input.len() {
+                for (k, s) in state.iter_mut().enumerate() {
+                    *s = wy_mix(wy_read(input, i + 16 * k, 8) ^ WY[k + 1], wy_read(input, i + 16 * k + 8, 8) ^ *s);
+                }
+                i += 48;
+            }
+            state[0] ^= state[1] ^ state[2];
+        }
+        let tail = &input[i..];
+        let mut j = 0;
+        while j + 16 < tail.len() {
+            state[0] = wy_mix(wy_read(tail, j, 8) ^ WY[1], wy_read(tail, j + 8, 8) ^ state[0]);
+            j += 16;
+        }
+        a = wy_read(input, input.len() - 16, 8);
+        b = wy_read(input, input.len() - 8, 8);
+    }
+    let (a, b) = wy_mum(a ^ WY[1], b ^ state[0]);
+    wy_mix(a ^ WY[0] ^ input.len() as u64, b ^ WY[1])
 }

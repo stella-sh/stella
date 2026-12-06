@@ -105,6 +105,14 @@ impl Resolver {
     }
 }
 
+/// `Bun.resolveSync(spec, from)`: resolved from the directory `from` (or a file's own directory) with Bun's import
+/// conditions.
+pub fn resolve_from(spec: &str, from: &Path) -> Result<PathBuf, String> {
+    static ESM: std::sync::LazyLock<OxcResolver> = std::sync::LazyLock::new(|| OxcResolver::new(options(&["bun", "node", "import", "default"])));
+    let dir = if from.is_file() { from.parent().unwrap_or(from) } else { from };
+    ESM.resolve(dir, spec).map(|r| r.into_path_buf()).map_err(|e| format!("Cannot find module '{spec}' from '{}' ({e})", from.display()))
+}
+
 fn is_plain_asset(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     !matches!(ext.as_str(), "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "json" | "css")

@@ -1,6 +1,7 @@
 use stella_jsvm::{Args, JsError, Module, Value};
 
 use crate::error::NodeError;
+use crate::handles;
 #[cfg(feature = "intl")]
 use crate::intl;
 use crate::{crypto, image, markdown, pq, sqlite, sqlite_checkpoint, sqlite_lane, zlib};
@@ -107,23 +108,34 @@ fn digest(a: &dyn Args, i: usize) -> R<Option<crypto::HashAlg>> {
     }
 }
 
-pub fn crypto_module() -> Module {
+pub fn crypto_module(owner: u32) -> Module {
     Module::new("crypto")
+        .on_reset(move || crypto::reset_owner(owner))
         .sync("fillRandom", |_, a| {
             crypto::fill_random(a.bytes_mut(0)?)
                 .map(|_| Value::Undefined)
                 .map_err(js)
         })
+        .sync("wyhash", |_, a| {
+            let seed = match a.kind(1) {
+                "bigint" => a.bigint(1)? as u64,
+                "number" => a.f64(1)? as u64,
+                _ => 0,
+            };
+            with_bytes(a, 0, |d| Value::BigInt(crypto::wyhash(seed, d) as i64))
+        })
         .sync("hash", |_, a| {
             let alg = crypto::HashAlg::parse(&a.string(0)?).map_err(js)?;
             with_bytes(a, 1, |d| Value::Bytes(crypto::hash(alg, d)))
         })
-        .sync("hashCreate", |_, a| {
+        .sync("hashCreate", move |_, a| {
+            let _owner = handles::owned_by(owner);
             Ok(Value::Number(
                 crypto::hash_create(crypto::HashAlg::parse(&a.string(0)?).map_err(js)?).into(),
             ))
         })
-        .sync("hmacCreate", |_, a| {
+        .sync("hmacCreate", move |_, a| {
+            let _owner = handles::owned_by(owner);
             let alg = crypto::HashAlg::parse(&a.string(0)?).map_err(js)?;
             with_bytes(a, 1, |k| crypto::hmac_create(alg, k))?
                 .map(|h| Value::Number(h.into()))
@@ -138,7 +150,8 @@ pub fn crypto_module() -> Module {
         .sync("hashDigest", |_, a| {
             crypto::hash_digest(a.u32(0)?).map(Value::Bytes).map_err(js)
         })
-        .sync("hashCopy", |_, a| {
+        .sync("hashCopy", move |_, a| {
+            let _owner = handles::owned_by(owner);
             crypto::hash_copy(a.u32(0)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
@@ -183,7 +196,8 @@ pub fn crypto_module() -> Module {
                 ("tag", out.tag.map_or(Value::Null, Value::Bytes)),
             ]))
         })
-        .sync("keyImport", |_, a| {
+        .sync("keyImport", move |_, a| {
+            let _owner = handles::owned_by(owner);
             let alg = a.opt_string(3)?;
             crypto::key_import(&a.string(0)?, &a.string(1)?, &bytes(a, 2)?, alg.as_deref())
                 .map(|h| Value::Number(h.into()))
@@ -212,12 +226,14 @@ pub fn crypto_module() -> Module {
                 ("size", Value::Number(i.size as f64)),
             ]))
         })
-        .sync("keyPublic", |_, a| {
+        .sync("keyPublic", move |_, a| {
+            let _owner = handles::owned_by(owner);
             crypto::key_public(a.u32(0)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
         })
-        .sync("keyGenerate", |_, a| {
+        .sync("keyGenerate", move |_, a| {
+            let _owner = handles::owned_by(owner);
             let (p, s) = crypto::key_generate(&a.string(0)?).map_err(js)?;
             Ok(Value::Array(vec![
                 Value::Number(p.into()),
@@ -335,28 +351,56 @@ fn level(a: &dyn Args, i: usize) -> R<i32> {
     })
 }
 
-pub fn zlib_module() -> Module {
+/// Node's buffer.kMaxLength in this host.
+const MAX_OUTPUT: f64 = 4_294_967_295.0;
+
+fn max_output(a: &dyn Args, i: usize) -> R<usize> {
+    Ok(if a.kind(i) == "number" {
+        a.f64(i)?.clamp(0.0, MAX_OUTPUT) as usize
+    } else {
+        MAX_OUTPUT as usize
+    })
+}
+
+fn chunk(a: &dyn Args, i: usize) -> R<usize> {
+    Ok(if a.kind(i) == "number" {
+        (a.f64(i)? as usize).clamp(1, 16 << 20)
+    } else {
+        zlib::CHUNK
+    })
+}
+
+pub fn zlib_module(owner: u32) -> Module {
     Module::new("zlib")
+        .on_reset(move || zlib::reset_owner(owner))
         .sync("process", |_, a| {
             let kind = zlib::Kind::parse(&a.string(0)?).map_err(js)?;
-            zlib::process(kind, a.bytes(1)?, level(a, 2)?)
+            zlib::process(kind, a.bytes(1)?, level(a, 2)?, max_output(a, 3)?)
                 .map(Value::Bytes)
                 .map_err(js)
         })
         .task("processAsync", |_, a| {
             let kind = zlib::Kind::parse(&a.string(0)?).map_err(js)?;
-            let (data, l) = (a.bytes(1)?.to_vec(), level(a, 2)?);
+            let (data, l, max) = (a.bytes(1)?.to_vec(), level(a, 2)?, max_output(a, 3)?);
             Ok(Box::new(move || {
-                zlib::process(kind, &data, l).map(Value::Bytes).map_err(js)
+                zlib::process(kind, &data, l, max)
+                    .map(Value::Bytes)
+                    .map_err(js)
             }))
         })
-        .sync("create", |_, a| {
+        .sync("create", move |_, a| {
+            let _owner = handles::owned_by(owner);
             zlib::create(zlib::Kind::parse(&a.string(0)?).map_err(js)?, level(a, 1)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
         })
         .sync("push", |_, a| {
-            zlib::push(a.u32(0)?, a.bytes(1)?, a.bool(2)?)
+            zlib::push(a.u32(0)?, a.bytes(1)?, a.bool(2)?, chunk(a, 3)?)
+                .map(Value::Bytes)
+                .map_err(js)
+        })
+        .sync("pull", |_, a| {
+            zlib::pull(a.u32(0)?, chunk(a, 1)?)
                 .map(Value::Bytes)
                 .map_err(js)
         })
@@ -448,9 +492,11 @@ fn row(cols: &[String], r: Vec<sqlite::SqlOut>, arrays: bool, safe: bool) -> Val
     }
 }
 
-pub fn sqlite_module() -> Module {
+pub fn sqlite_module(owner: u32) -> Module {
     Module::new("sqlite")
-        .sync("open", |_, a| {
+        .on_reset(move || sqlite::reset_owner(owner))
+        .sync("open", move |_, a| {
+            let _owner = handles::owned_by(owner);
             sqlite::open(&a.string(0)?, a.bool(1)?, a.bool(2)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
@@ -465,7 +511,8 @@ pub fn sqlite_module() -> Module {
                 .map(|_| Value::Undefined)
                 .map_err(js)
         })
-        .sync("prepare", |_, a| {
+        .sync("prepare", move |_, a| {
+            let _owner = handles::owned_by(owner);
             sqlite::prepare(a.u32(0)?, &a.string(1)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
@@ -514,7 +561,8 @@ pub fn sqlite_module() -> Module {
                 .map_err(js)?
                 .map_or(Value::Undefined, |r| row(&cols, r, arrays, safe)))
         })
-        .sync("laneOpen", |_, a| {
+        .sync("laneOpen", move |_, a| {
+            let _owner = handles::owned_by(owner);
             let n =
                 |k: &str, d: f64| a.prop(0, k).ok().and_then(|v| num(Some(&v))).unwrap_or(d) as i64;
             sqlite_lane::lane_open(sqlite_lane::LaneConfig {
@@ -558,7 +606,8 @@ pub fn sqlite_module() -> Module {
             });
             Ok(())
         })
-        .sync("checkpointOffThread", |_, a| {
+        .sync("checkpointOffThread", move |_, a| {
+            let _owner = handles::owned_by(owner);
             sqlite_checkpoint::checkpoint_off_thread(a.u32(0)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
@@ -777,9 +826,11 @@ fn with_input<T>(
 }
 
 #[cfg(feature = "intl")]
-pub fn intl_module() -> Module {
+pub fn intl_module(owner: u32) -> Module {
     Module::new("intl")
-        .sync("create", |_, a| {
+        .on_reset(move || intl::reset_owner(owner))
+        .sync("create", move |_, a| {
+            let _owner = handles::owned_by(owner);
             intl::create(&a.string(0)?, &strings(a.value(1)?), &a.string(2)?)
                 .map(|h| Value::Number(h.into()))
                 .map_err(js)
@@ -846,14 +897,17 @@ pub fn intl_module() -> Module {
 }
 
 /// The data namespaces: crypto, zlib, sqlite, image, markdown, intl.
+/// The data namespaces for one VM: handles they create belong to it, and its resets (a reboot, or a worker VM
+/// stopping) close them.
 pub fn modules() -> Vec<Module> {
+    let owner = handles::new_owner();
     vec![
-        crypto_module(),
-        zlib_module(),
-        sqlite_module(),
+        crypto_module(owner),
+        zlib_module(owner),
+        sqlite_module(owner),
         image_module(),
         markdown_module(),
         #[cfg(feature = "intl")]
-        intl_module(),
+        intl_module(owner),
     ]
 }

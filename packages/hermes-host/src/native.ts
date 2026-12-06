@@ -317,6 +317,8 @@ export type HashAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512" | "b
 export type KeyHandle = number;
 
 export interface CryptoNative {
+  /** Bun.hash (Zig's Wyhash) of the bytes (a string as UTF-8), as a signed 64-bit BigInt: take BigInt.asUintN(64, …). */
+  wyhash(data: Bytes | string, seed?: number | bigint): bigint;
   fillRandom(target: Uint8Array): void;
   hash(algorithm: HashAlgorithm, data: Bytes | string): ArrayBuffer;
   hashCreate(algorithm: HashAlgorithm): Handle;
@@ -358,11 +360,14 @@ export interface CryptoNative {
 export type ZlibKind = "deflate" | "deflateRaw" | "gzip" | "inflate" | "inflateRaw" | "gunzip" | "brotliCompress" | "brotliDecompress";
 
 export interface ZlibNative {
-  process(kind: ZlibKind, data: Bytes, level: number): ArrayBuffer;
-  processAsync(kind: ZlibKind, data: Bytes, level: number): Promise<ArrayBuffer>;
+  /** Decompressed output past `maxOutputLength` (default buffer.kMaxLength) throws RangeError ERR_BUFFER_TOO_LARGE. */
+  process(kind: ZlibKind, data: Bytes, level: number, maxOutputLength?: number): ArrayBuffer;
+  processAsync(kind: ZlibKind, data: Bytes, level: number, maxOutputLength?: number): Promise<ArrayBuffer>;
   create(kind: ZlibKind, level: number): Handle;
-  /** Feeds a chunk and returns what came out; `final` flushes and frees the stream. */
-  push(handle: Handle, data: Bytes, final: boolean): ArrayBuffer;
+  /** Feeds a chunk (`final`: the input ends here) and returns at most `maxChunk` bytes (default 64 KiB) of output; `pull` returns the rest. The stream is freed when it fails, or once `final` was pushed and its output drained. */
+  push(handle: Handle, data: Bytes, final: boolean, maxChunk?: number): ArrayBuffer;
+  /** The next `maxChunk` bytes of output; empty when the stream needs input or is drained. */
+  pull(handle: Handle, maxChunk?: number): ArrayBuffer;
   free(handle: Handle): void;
   crc32(data: Bytes | string, initial: number): number;
 }
@@ -528,6 +533,8 @@ export interface RuneNative {
 
 /** The engine's oxc module pipeline (engine/transpile), the same call as the `stella-transpile` JSON-lines server. */
 export interface TranspileNative {
+  /** Bun.resolveSync: `spec` from the directory `from` (or a file's directory), with Bun's import conditions; throws MODULE_NOT_FOUND. */
+  resolve?(spec: string, from: string): string;
   /** `config` and `request` as JSON text (INTERFACES.md "T2c module format"); resolves with the ModulesBuild JSON text or rejects with the build error. */
   buildAsync(pipeline: string, config: string, request: string): Promise<string>;
   /** `buildAsync` on the calling thread, for a synchronous `require` of a TypeScript file. */

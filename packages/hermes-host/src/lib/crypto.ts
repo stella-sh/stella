@@ -1,5 +1,5 @@
 import { Buffer } from "./buffer";
-import { N, view } from "./natives";
+import { N, collector, view } from "./natives";
 import type { HashAlgorithm, KeyHandle } from "../native";
 
 const ALG: Record<string, HashAlgorithm> = { md5: "md5", sha1: "sha1", "sha-1": "sha1", sha256: "sha256", "sha-256": "sha256", sha384: "sha384", "sha-384": "sha384", sha512: "sha512", "sha-512": "sha512", blake3: "blake3" };
@@ -8,10 +8,12 @@ type In = string | ArrayBufferView | ArrayBuffer;
 const input = (d: In, enc?: string) => (typeof d === "string" ? (enc && enc !== "utf8" ? Buffer.from(d, enc) : d) : view(d as ArrayBufferView));
 const out = (b: ArrayBuffer, enc?: string) => (enc ? Buffer.from(b).toString(enc) : Buffer.from(b));
 
+const hashes = collector((h) => N.crypto.hashDigest(h));
+const keys = collector((h) => N.crypto.keyFree(h));
 class Hash {
-  constructor(private handle: number) {}
+  constructor(private handle: number) { hashes.track(this, handle); }
   update(data: In, enc?: string) { N.crypto.hashUpdate(this.handle, input(data, enc)); return this; }
-  digest(enc?: string): any { return out(N.crypto.hashDigest(this.handle), enc); }
+  digest(enc?: string): any { hashes.untrack(this); return out(N.crypto.hashDigest(this.handle), enc); }
   copy() { return new Hash(N.crypto.hashCopy(this.handle)); }
 }
 export const createHash = (algorithm: string) => new Hash(N.crypto.hashCreate(alg(algorithm)));
@@ -33,6 +35,7 @@ export function randomUUID(): string {
 export function randomInt(min: number, max?: number): number {
   if (max === undefined) { max = min; min = 0; }
   const range = max - min;
+  if (!(range > 0) || !Number.isSafeInteger(min) || !Number.isSafeInteger(max)) throw Object.assign(new RangeError(`The value of "max" is out of range. It must be greater than the value of "min" (${min}). Received ${max}`), { code: "ERR_OUT_OF_RANGE" });
   const b = new Uint32Array(2);
   for (;;) { N.crypto.fillRandom(new Uint8Array(b.buffer)); const v = b[0]! * 2 ** 21 + (b[1]! >>> 11); const limit = 2 ** 53 - (2 ** 53 % range); if (v < limit) return min + (v % range); }
 }
@@ -70,7 +73,9 @@ export const createCipheriv = (algorithm: string, key: In | KeyObject, iv: In) =
 export const createDecipheriv = (algorithm: string, key: In | KeyObject, iv: In) => new Cipher(algorithm.toLowerCase(), false, keyBytes(key), keyBytes(iv as In));
 
 export class KeyObject {
-  constructor(readonly handle: KeyHandle) {}
+  constructor(readonly handle: KeyHandle) { keys.track(this, handle); }
+  /** Frees the native key now (a key made for one call). */
+  dispose() { keys.untrack(this); N.crypto.keyFree(this.handle); }
   get type() { return N.crypto.keyInfo(this.handle).type; }
   get asymmetricKeyType() { return N.crypto.keyInfo(this.handle).asymmetricKeyType ?? undefined; }
   get asymmetricKeyDetails() { const i = N.crypto.keyInfo(this.handle); return { namedCurve: i.namedCurve ?? undefined, modulusLength: i.modulusLength ?? undefined }; }
@@ -103,10 +108,11 @@ export function generateKeyPairSync(type: string, options: { namedCurve?: string
   };
 }
 const dsa = (k: KeyInput) => (typeof k === "object" && !ArrayBuffer.isView(k) && !(k instanceof KeyObject) && (k as { dsaEncoding?: string }).dsaEncoding === "ieee-p1363" ? "ieee-p1363" : "der");
-export const sign = (digest: string | null | undefined, data: ArrayBufferView, key: KeyInput) => Buffer.from(N.crypto.sign(digest ? alg(digest) : null, importKey(key, "private").handle, view(data), dsa(key)));
+const usingKey = <T>(key: KeyInput, k: KeyObject, use: (k: KeyObject) => T): T => { try { return use(k); } finally { if (k !== key) k.dispose(); } };
+export const sign = (digest: string | null | undefined, data: ArrayBufferView, key: KeyInput) => usingKey(key, importKey(key, "private"), (k) => Buffer.from(N.crypto.sign(digest ? alg(digest) : null, k.handle, view(data), dsa(key))));
 export const verify = (digest: string | null | undefined, data: ArrayBufferView, key: KeyInput, signature: ArrayBufferView) => {
   const k = typeof key === "object" && !(key instanceof KeyObject) && !ArrayBuffer.isView(key) && String((key as { key: unknown }).key).includes("PRIVATE") ? importKey(key, "private") : importKey(key, "public");
-  return N.crypto.verify(digest ? alg(digest) : null, k.handle, view(data), view(signature), dsa(key));
+  return usingKey(key, k, (k) => N.crypto.verify(digest ? alg(digest) : null, k.handle, view(data), view(signature), dsa(key)));
 };
 export const getHashes = () => Object.keys(ALG);
 export const constants = {};
