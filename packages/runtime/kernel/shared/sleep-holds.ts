@@ -40,3 +40,4 @@ export const takeSleepCarry = (key: string): unknown => {
   delete carried[key];
   return value;
 };
+export const CODE_RUNTIME_PROCESS_ARG = "--stella-code-runtime=";
