@@ -88,7 +88,7 @@ function windowsCross(triple: string): string[] {
       ? ["-DSTELLA_ASM_GAS=ON", "-DBOOST_CONTEXT_ASSEMBLER=clang_gas", "-DBOOST_CONTEXT_ASM_SUFFIX=.S", "-DCMAKE_ASM_COMPILER=clang-cl", `-DCMAKE_ASM_FLAGS=--target=${triple}`]
       : []),
     `-DCMAKE_C_FLAGS=${flags}`,
-    `-DCMAKE_CXX_FLAGS=${flags} /EHsc`,
+    `-DCMAKE_CXX_FLAGS=${flags} /EHs`,
     `-DCMAKE_EXE_LINKER_FLAGS=${libs}`,
     `-DCMAKE_SHARED_LINKER_FLAGS=${libs}`,
     "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY",
