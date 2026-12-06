@@ -236,10 +236,10 @@ function decodeMessage(json: string, buffers: ArrayBuffer[] = []): unknown {
 }
 export class Worker extends EventEmitter {
   private readonly handle: number;
-  constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string>; eval?: boolean } = {}) {
+  constructor(entry: string | URL, options: { workerData?: unknown; env?: Record<string, string>; eval?: boolean; resourceLimits?: { maxOldGenerationSizeMb?: number } } = {}) {
     super();
     if (!workerSink) { N.worker.setSink(workerRoutes.sink); workerSink = true; }
-    this.handle = N.worker.spawn(String(entry instanceof URL ? fileURLToPath(entry) : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval);
+    this.handle = N.worker.spawn(String(entry instanceof URL ? fileURLToPath(entry) : entry), JSON.stringify(options.workerData ?? null), options.env ? Object.entries(options.env).map(([k, v]) => `${k}=${v}`) : null, !!options.eval, options.resourceLimits?.maxOldGenerationSizeMb);
     workerRoutes.on(this.handle, (kind, a, b) => {
       if (kind === "message") { const data = decodeMessage(a as string, b as ArrayBuffer[] | undefined); this.emit("message", data); (this as unknown as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data }); }
       else if (kind === "error") this.emit("error", new Error(String(a)));

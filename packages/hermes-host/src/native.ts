@@ -451,10 +451,11 @@ export interface IntlNative {
 export interface WorkerNative {
   /**
    * A second JS runtime on its own thread: evaluates the `setBoot` script, then `entry` (a file, or CommonJS source over the shims' builtins when
-   * `isSource`). `env` (KEY=VALUE lines) becomes the worker's own `process.env`, apart from the process's env table.
+   * `isSource`). `env` (KEY=VALUE lines) becomes the worker's own `process.env`, apart from the process's env table. `maxHeapMb` caps the worker's
+   * heap (default: the main VM's cap); a worker over its cap ends with an "error" and exit code 1, the main VM is untouched.
    * Events (h, "message", json, ArrayBuffer[]), (h, "error", message), (h, "exit", code).
    */
-  spawn(entry: string, workerData: string, env: string[] | null, isSource?: boolean): Handle;
+  spawn(entry: string, workerData: string, env: string[] | null, isSource?: boolean, maxHeapMb?: number): Handle;
   /** `json` is the shim's structured-clone tree; `buffers` are its binary parts in order, delivered as the "message" event's second argument. */
   post(handle: Handle, json: string, buffers: ArrayBuffer[]): void;
   terminate(handle: Handle): void;
