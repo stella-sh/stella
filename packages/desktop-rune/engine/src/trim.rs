@@ -1,7 +1,7 @@
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod imp {
     use std::ffi::CStr;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Arc, Condvar, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
@@ -21,13 +21,38 @@ mod imp {
     static ACTIVE_AT_MS: AtomicU64 = AtomicU64::new(0);
     static COLD_RELEASED_FOR_MS: AtomicU64 = AtomicU64::new(u64::MAX);
     static COLD_RELEASED_MS: AtomicU64 = AtomicU64::new(0);
+    /// Releases for the current quiet spell: the first, and one more `COLD_PAGES_AGAIN` later for
+    /// what the window still ran meanwhile (loops landing); `gpu_released` allows one more.
+    static COLD_RELEASES: AtomicU64 = AtomicU64::new(0);
+    /// The worker found nothing left to do for the current quiet spell and waits, without
+    /// probing, for host traffic (`active`), a released GPU or a trim request.
+    static PARKED: AtomicBool = AtomicBool::new(false);
 
     fn ms_since_start() -> u64 {
         STARTED.get_or_init(Instant::now).elapsed().as_millis() as u64
     }
 
     pub fn active() {
-        ACTIVE_AT_MS.store(ms_since_start(), Ordering::Relaxed);
+        ACTIVE_AT_MS.store(ms_since_start(), Ordering::SeqCst);
+        unpark();
+    }
+
+    /// The window let go of its GPU: what the frames touched before is cold, so the quiet
+    /// spell's cold pages are released again at the next probe.
+    pub fn gpu_released() {
+        COLD_RELEASED_FOR_MS.store(u64::MAX, Ordering::SeqCst);
+        unpark();
+    }
+
+    fn unpark() {
+        if PARKED.load(Ordering::SeqCst) && PARKED.swap(false, Ordering::SeqCst) {
+            let shared = WORKER.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(Arc::clone);
+            if let Some(shared) = shared {
+                let (lock, cvar) = &*shared;
+                let _st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                cvar.notify_one();
+            }
+        }
     }
 
     fn quiet_due() -> Option<u64> {
@@ -36,8 +61,9 @@ mod imp {
         if now.saturating_sub(at) < COLD_PAGES_QUIET.as_millis() as u64 {
             return None;
         }
-        let again = now.saturating_sub(COLD_RELEASED_MS.load(Ordering::Relaxed)) >= COLD_PAGES_AGAIN.as_millis() as u64;
-        (COLD_RELEASED_FOR_MS.load(Ordering::Relaxed) != at || again).then_some(at)
+        let again = now.saturating_sub(COLD_RELEASED_MS.load(Ordering::Relaxed)) >= COLD_PAGES_AGAIN.as_millis() as u64
+            && COLD_RELEASES.load(Ordering::Relaxed) < 2;
+        (COLD_RELEASED_FOR_MS.load(Ordering::SeqCst) != at || again).then_some(at)
     }
 
     #[repr(C)]
@@ -169,6 +195,8 @@ mod imp {
                         let wait = at.saturating_duration_since(now);
                         drop(cvar.wait_timeout(st, wait));
                     }
+                } else if PARKED.load(Ordering::SeqCst) {
+                    drop(cvar.wait_while(st, |st| st.deadline.is_none() && PARKED.load(Ordering::SeqCst)));
                 } else {
                     let (st, res) = cvar.wait_timeout(st, IDLE_CHECK_INTERVAL).unwrap_or_else(|e| e.into_inner());
                     if res.timed_out() && st.deadline.is_none() {
@@ -233,8 +261,12 @@ mod imp {
                 wgpu::hal::vulkan::pipeline_store::save();
             }
 
-            if idle_probe && let Some(at) = quiet_due() {
-                COLD_RELEASED_FOR_MS.store(at, Ordering::Relaxed);
+            let seen = ACTIVE_AT_MS.load(Ordering::SeqCst);
+            let due = if idle_probe { quiet_due() } else { None };
+            let settled = idle_probe && !should_trim && due.is_none() && COLD_RELEASED_FOR_MS.load(Ordering::SeqCst) == seen;
+            if let Some(at) = due {
+                let first = COLD_RELEASED_FOR_MS.swap(at, Ordering::SeqCst) != at;
+                COLD_RELEASES.store(if first { 1 } else { COLD_RELEASES.load(Ordering::Relaxed) + 1 }, Ordering::Relaxed);
                 COLD_RELEASED_MS.store(ms_since_start(), Ordering::Relaxed);
                 let shaders = wgpu::hal::vulkan::shader_store::release();
                 if shaders > 0 {
@@ -246,6 +278,10 @@ mod imp {
                 if std::env::var_os("STELLA_RUNE_METRICS").is_some() {
                     eprintln!("stella-engine: released {} KiB of idle code and read-only data and the IR of {shaders} shader modules", released >> 10);
                 }
+            }
+            if settled {
+                PARKED.store(true, Ordering::SeqCst);
+                if ACTIVE_AT_MS.load(Ordering::SeqCst) != seen { PARKED.store(false, Ordering::SeqCst); }
             }
         }
     }
@@ -408,6 +444,11 @@ pub fn active() {}
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn active() {
     imp::active();
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn gpu_released() {
+    imp::gpu_released();
 }
 
 /// Linux counts a process's resident clean code and read-only data in its PSS until the kernel
