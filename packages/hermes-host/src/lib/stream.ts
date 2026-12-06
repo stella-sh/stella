@@ -269,7 +269,7 @@ export class Transform extends Duplex {
   _transform(chunk: unknown, _enc: string, cb: (e?: Error | null, data?: unknown) => void) { cb(null, chunk); }
   _flush(cb: (e?: Error | null, data?: unknown) => void) { cb(); }
   override _write(chunk: unknown, enc: string, cb: Cb) { this._transform(chunk, enc, (e, data) => { if (data != null) this.push(data); cb(e); }); }
-  override _final(cb: Cb) { this._flush((e, data) => { if (data != null) this.push(data); this.push(null); cb(e); }); }
+  override _final(cb: Cb) { this._flush((e, data) => { if (e) return cb(e); if (data != null) this.push(data); this.push(null); cb(); }); }
 }
 export class PassThrough extends Transform {}
 

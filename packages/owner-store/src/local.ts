@@ -135,11 +135,16 @@ export class LocalOwnerStore {
   private statement(query: string) {
     let prepared = this.statements.get(query);
     if (!prepared) {
-      if (this.statements.size >= STATEMENT_CACHE_MAX) this.statements.clear();
+      if (this.statements.size >= STATEMENT_CACHE_MAX) this.dropStatements();
       prepared = this.sql.prepare(query);
       this.statements.set(query, prepared);
     }
     return prepared;
+  }
+
+  private dropStatements(): void {
+    for (const prepared of this.statements.values()) prepared.finalize?.();
+    this.statements.clear();
   }
 
   private transaction<T>(fn: () => T): T {
@@ -163,11 +168,14 @@ export class LocalOwnerStore {
   }
 
   private tables(): Set<string> {
-    this.knownTables ??= new Set(
-      (this.sql.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')").all() as Array<{ name: string }>).map(
-        (row) => row.name.toLowerCase(),
-      ),
-    );
+    if (!this.knownTables) {
+      const listing = this.sql.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')");
+      try {
+        this.knownTables = new Set((listing.all() as Array<{ name: string }>).map((row) => row.name.toLowerCase()));
+      } finally {
+        listing.finalize?.();
+      }
+    }
     return this.knownTables;
   }
 
@@ -176,7 +184,7 @@ export class LocalOwnerStore {
     this.dirty = true;
     if (targets === null) {
       this.knownTables = null;
-      this.statements.clear();
+      this.dropStatements();
       this.dirtyTables = null;
     } else if (this.dirtyTables) {
       for (const table of targets) this.dirtyTables.add(table);
