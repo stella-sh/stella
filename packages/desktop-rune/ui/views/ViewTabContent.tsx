@@ -124,7 +124,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const keyboardHere = useRef(false);
   if (phone && focusedField) keyboardHere.current = focusedField.id === scope || focusedField.id?.startsWith(`${scope}.`) === true;
   // Over the keyboard the scroll's end is where the field sits, so the bottom feather would wash it out.
-  const typingHere = focusedField !== null && keyboardHere.current;
+  const typingHere = focusedField?.keyboard === true && keyboardHere.current;
   const topFeather = useMemo(
     () => ({ angle: 180, stops: [[0, tk.c.background], [1, alpha(tk.c.background, 0)]] as [number, string][] }),
     [tk.c.background],

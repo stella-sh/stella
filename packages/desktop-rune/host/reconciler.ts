@@ -793,6 +793,20 @@ export function watchFields(fn: ((e: FieldWatchEvent) => void) | null) {
   fieldWatch = fn;
 }
 
+/**
+ * Whether the element with Rune key `key` (its id, or `n<node>` for one without) scrolls
+ * vertically (`scrollY`), from its props: undefined when no mounted element has that key.
+ */
+export function scrollsVertically(key: string): boolean | undefined {
+  const node = /^n(\d+)$/.exec(key);
+  let inst = node ? instances.get(Number(node[1])) : undefined;
+  if (!inst) {
+    const hit = byReactId.get(key);
+    inst = hit instanceof Set ? hit.values().next().value : hit;
+  }
+  return inst ? Boolean(inst.react.scrollY) : undefined;
+}
+
 function dispatchElement(e: ElementEvent) {
   let inst = instances.get(e.n);
   if (!inst && (inst = heir(e))) e = { ...e, n: inst.id };
@@ -890,6 +904,8 @@ export const modalOpen = () => modals.size > 0;
 const noteModal = (inst: Instance, props: any) => { if (props.modal) modals.add(inst.id); else modals.delete(inst.id); };
 
 function release(inst: Instance) {
+  // A field removed while it has the keyboard may never report a blur.
+  if (fieldWatch && inst.type === "input") fieldWatch({ n: inst.id, id: typeof inst.react.id === "string" ? inst.react.id : undefined, focused: false });
   mediaHost(inst.type)?.unmount(inst.id);
   modals.delete(inst.id);
   indexReactId(inst, undefined);
