@@ -871,7 +871,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     let app = app.land_loops_after(std::time::Duration::from_secs(20)).visible_gpu_sleep_after(std::time::Duration::from_secs(10));
     #[cfg(target_os = "linux")]
-    let app = app.land_loops_after(std::time::Duration::from_secs(30));
+    let app = app.land_loops_after(std::time::Duration::from_secs(30)).visible_gpu_sleep_after(std::time::Duration::from_secs(120));
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     rune::set_on_gpu_frozen(Some(Box::new(trim::gpu_released)));
     let mut options = windows::options(&p);
