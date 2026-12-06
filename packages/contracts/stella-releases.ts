@@ -195,6 +195,20 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-06",
+    release: 90.2,
+    at: "2026-12-06T16:23:34.347Z",
+    title: "Updates go through again",
+    summary: "If Stella stopped taking updates on your computer and kept saying a new version wouldn't start, it updates again.",
+    tags: ["Fixes"],
+    highlights: [
+      {
+        title: "Updates go through again",
+        text: "Some computers kept saying a new version of Stella wouldn't start and stayed on an older one. They now update to the latest version on their own.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-06",
     release: 90.1,
     at: "2026-12-06T13:59:37.776Z",
     title: "Stella keeps working through an update",
