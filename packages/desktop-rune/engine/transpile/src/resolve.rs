@@ -73,24 +73,58 @@ pub struct Resolver {
     native_modules: bool,
 }
 
-/// `@noble/*` entry points an engine VM provides from its natives, with the names it serves (packages/hermes-host/src/lib/noble.ts
+/// `@noble/*` entry points an engine VM provides from its natives, with what it serves of them (packages/hermes-host/src/lib/noble.ts
 /// `nobleModules`). Stella's own imports of them stay external there, so the JS implementations and their tables are never
-/// evaluated; an import that may read anything else bundles the real module instead.
+/// evaluated; an import that may read anything else bundles the real module instead. An importer's uses
+/// (`transform.rs` records them) are each an imported name, a member chain read from it (`ed25519.sign`, served when it is
+/// listed or lies under a listed chain) or the import used as a value (`sha256.*`), whose members can't be seen.
 const NATIVE_MODULES: &[(&str, &[&str])] = &[
-    ("@noble/hashes/utils", &["isBytes", "abytes", "randomBytes", "bytesToHex", "hexToBytes", "utf8ToBytes", "bytesToUtf8", "concatBytes"]),
-    ("@noble/hashes/sha2", &["sha256", "sha384", "sha512"]),
-    ("@noble/hashes/hkdf", &["hkdf", "extract", "expand"]),
-    ("@noble/ciphers/aes", &["gcm"]),
-    ("@noble/curves/ed25519", &["ed25519", "x25519"]),
-    ("@noble/curves/nist", &["p256"]),
-    ("@noble/post-quantum/ml-dsa", &["ml_dsa44", "ml_dsa65"]),
-    ("@noble/post-quantum/hybrid", &["ml_kem768_x25519"]),
+    (
+        "@noble/hashes/utils",
+        &[
+            "isBytes", "isBytes.*", "abytes", "abytes.*", "randomBytes", "randomBytes.*", "bytesToHex", "bytesToHex.*", "hexToBytes", "hexToBytes.*",
+            "utf8ToBytes", "utf8ToBytes.*", "bytesToUtf8", "bytesToUtf8.*", "concatBytes", "concatBytes.*",
+        ],
+    ),
+    (
+        "@noble/hashes/sha2",
+        &[
+            "sha256", "sha256.*", "sha256.create", "sha256.outputLen", "sha256.blockLen", "sha384", "sha384.*", "sha384.create", "sha384.outputLen", "sha384.blockLen",
+            "sha512", "sha512.*", "sha512.create", "sha512.outputLen", "sha512.blockLen",
+        ],
+    ),
+    ("@noble/hashes/hkdf", &["hkdf", "hkdf.*", "extract", "extract.*", "expand", "expand.*"]),
+    ("@noble/ciphers/aes", &["gcm", "gcm.*", "gcm.blockSize", "gcm.nonceLength", "gcm.tagLength", "gcm.varSizeNonce", "gcm.withAAD"]),
+    (
+        "@noble/curves/ed25519",
+        &[
+            "ed25519", "ed25519.lengths", "ed25519.getPublicKey", "ed25519.sign", "ed25519.verify", "ed25519.keygen", "ed25519.utils.randomSecretKey",
+            "x25519", "x25519.lengths", "x25519.GuBytes", "x25519.getPublicKey", "x25519.getSharedSecret", "x25519.scalarMult", "x25519.scalarMultBase",
+            "x25519.keygen", "x25519.utils.randomSecretKey",
+        ],
+    ),
+    ("@noble/curves/nist", &["p256", "p256.lengths", "p256.getPublicKey", "p256.sign", "p256.verify", "p256.keygen", "p256.utils.randomSecretKey"]),
+    (
+        "@noble/post-quantum/ml-dsa",
+        &[
+            "ml_dsa44", "ml_dsa44.*", "ml_dsa44.info", "ml_dsa44.securityLevel", "ml_dsa44.lengths", "ml_dsa44.keygen", "ml_dsa44.sign", "ml_dsa44.verify",
+            "ml_dsa65", "ml_dsa65.*", "ml_dsa65.info", "ml_dsa65.securityLevel", "ml_dsa65.lengths", "ml_dsa65.keygen", "ml_dsa65.sign", "ml_dsa65.verify",
+        ],
+    ),
+    (
+        "@noble/post-quantum/hybrid",
+        &["ml_kem768_x25519", "ml_kem768_x25519.info", "ml_kem768_x25519.lengths", "ml_kem768_x25519.keygen", "ml_kem768_x25519.getPublicKey", "ml_kem768_x25519.encapsulate", "ml_kem768_x25519.decapsulate"],
+    ),
 ];
+
+fn serves(served: &[&str], used: &str) -> bool {
+    served.iter().any(|s| *s == used || (s.contains('.') && !s.ends_with(".*") && used.strip_prefix(s).is_some_and(|rest| rest.starts_with('.'))))
+}
 
 fn is_native_module(spec: &str, importer: &Path, names: Option<&[String]>) -> bool {
     let spec = spec.strip_suffix(".js").unwrap_or(spec);
     let Some((_, served)) = NATIVE_MODULES.iter().find(|(s, _)| *s == spec) else { return false };
-    names.is_some_and(|names| names.iter().all(|n| served.contains(&n.as_str()))) && !importer.components().any(|c| c.as_os_str() == "node_modules")
+    names.is_some_and(|names| names.iter().all(|n| serves(served, n))) && !importer.components().any(|c| c.as_os_str() == "node_modules")
 }
 
 const NODE_BUILTINS: &[&str] = &[
