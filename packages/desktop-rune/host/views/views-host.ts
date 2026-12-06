@@ -6,6 +6,7 @@ import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewR
 import type { ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
 import { VIEW_HEADS, VIEW_HEAD_PROBE, setViewCompileStore } from "@stella/views/compile";
 import { createViewCompileStore } from "./compile-store";
+import { hostWindows } from "../platform/browser-window";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import {
@@ -140,6 +141,8 @@ function engineVm(engine: Engine, on: On, preludes: ReturnType<typeof enginePrel
       }
       const run: ViewRun = {
         deliver: (messages: ViewMessage[]) => engine.views.deliver(id, messages),
+        pause: () => void engine.views.pause(id).catch(() => undefined),
+        resume: () => void engine.views.resume(id).catch(() => undefined),
         stop: () => {
           off();
           engine.views.stop(id);
@@ -648,6 +651,12 @@ type Message = { toolEvents?: readonly ViewToolEvent[] };
 
 export function createViewsHost(engine: Engine, on: On) {
   const entries = new Map<string, Entry>();
+  const appHidden = () => !hostWindows.all().some((w) => !w.isDestroyed() && w.isVisible());
+  let parked = appHidden();
+  const stopParking = hostWindows.subscribe(() => {
+    if (parked === (parked = appHidden())) return;
+    for (const entry of entries.values()) entry.session.setParked(parked);
+  });
   const dropHibernateHold = registerHibernateHold({
     key: "views",
     blocker: () => {
@@ -948,6 +957,7 @@ export function createViewsHost(engine: Engine, on: On) {
         seen = { first: s.firstRenderMs, swap: s.swapMs, problem: s.problem?.message ?? null };
       }, { passive: true });
     }
+    session.setParked(parked);
     entries.set(filePath, entry);
     entriesBySessionId.set(session.id, entry);
     if (!remote) watchFile(entry);
@@ -1013,6 +1023,7 @@ export function createViewsHost(engine: Engine, on: On) {
     const session = new ViewSession({ id: hash(key), title: version.title, vm, features: FEATURES, storage, capabilities: caps, theme, data, requestFrame, now });
     const entry: Entry = { session, filePath: key, storage, viewId: null, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData: null, sourceHash: "", remote: true, preview: version.source, live: null, liveOff: null, liveWrittenAt: 0 };
     session.setVisible(false);
+    session.setParked(parked);
     entries.set(key, entry);
     entriesBySessionId.set(session.id, entry);
     readSource(entry);
@@ -1332,6 +1343,7 @@ export function createViewsHost(engine: Engine, on: On) {
     }),
     dispose() {
       dropHibernateHold();
+      stopParking();
       clearTimeout(prewarm);
       try { outputsWatcher?.(); } catch {}
       shots.dispose();

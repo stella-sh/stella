@@ -67,6 +67,7 @@ const nativeBusy = (n: HibernateNatives): string | null => {
 };
 
 let lastBlocked = "";
+let busySince = 0;
 
 const carriedSocketHandles = (carry: Record<string, unknown>): number[] =>
   Object.values(carry).flatMap((value) => {
@@ -88,10 +89,15 @@ const attempt = async (n: HibernateNatives): Promise<boolean> => {
   let why: string | null = null;
   for (const check of checks) if ((why = check())) break;
   if (why) {
-    if (why !== lastBlocked && !why.startsWith("quiet")) console.error(`[hibernate] held: ${why}`);
-    lastBlocked = why;
+    const busy = why.startsWith("quiet");
+    if (!busy) busySince = 0;
+    else busySince ||= Date.now();
+    const said = !busy ? why : Date.now() - busySince > 2 * AFTER_MS ? `busy: the engine kept sending the host events (never quiet for ${Math.round(AFTER_MS / 1000)} s)` : lastBlocked;
+    if (said !== lastBlocked) console.error(`[hibernate] held: ${said}`);
+    lastBlocked = said;
     return false;
   }
+  busySince = 0;
   const carry = collectHibernateCarry();
   const openSockets = n.ws.live?.() ?? 0;
   const servers = openSockets > 0 ? 0 : (n.net.carryAll?.() ?? 0) + (n.http.carryAll?.() ?? 0);
