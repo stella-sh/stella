@@ -550,6 +550,7 @@ extern "C" SjVm* sj_create()
         vm.setOnComputeErrorInfo(v8StackFrames);
     }
     vm.clearHasTerminationRequest();
+    vm.setStartupJITDeferralScale(1);
     t_guard->overLimit = false;
     t_generations++;
     return new SjVm { context, global, &vm, Strong<Unknown>(vm), t_guard, SjLife::create() };
@@ -673,9 +674,12 @@ extern "C" int sj_eval_unit(SjVm* s, const char* src, size_t len, void (*release
 {
     String urlString = utf8(url, urlLen);
     SourceOrigin origin { URL({ }, urlString) };
-    String source = releaseSource && len
+    bool external = releaseSource && len;
+    String source = external
         ? String(ExternalStringImpl::create(std::span<const Latin1Character>(reinterpret_cast<const Latin1Character*>(src), len), sourceContext, [releaseSource](void* context, void*, unsigned) { releaseSource(context); }))
         : utf8(src, len);
+    if (releaseSource && !external)
+        releaseSource(sourceContext);
     if (!bytecode)
         return evalProvider(s, StringSourceProvider::create(source, origin, String(urlString), SourceTaintedOrigin::Untainted, TextPosition(), SourceProviderSourceType::Program), out);
     auto payload = CachedBytecode::create(std::span<uint8_t>(const_cast<uint8_t*>(bytecode), bytecodeLen), [releaseBytecode, bytecodeContext](const void*) { releaseBytecode(bytecodeContext); }, { });
