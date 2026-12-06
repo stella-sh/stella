@@ -421,7 +421,6 @@ mod cold_pages {
     use std::fs::File;
     use std::os::unix::fs::FileExt;
 
-    const PAGE: usize = 4096;
     const PRESENT: u64 = 1 << 63;
     const FILE_OR_SHARED: u64 = 1 << 61;
 
@@ -433,15 +432,21 @@ mod cold_pages {
         pagemap: File,
         entries: Vec<u64>,
         released: usize,
+        page: usize,
     }
 
     pub fn release() -> usize {
         let Ok(pagemap) = File::open("/proc/self/pagemap") else { return 0 };
-        let mut walk = Walk { pagemap, entries: Vec::new(), released: 0 };
+        // SAFETY: sysconf only reads a system constant.
+        let page = match unsafe { libc::sysconf(libc::_SC_PAGESIZE) } {
+            p if p > 0 => p as usize,
+            _ => return 0,
+        };
+        let mut walk = Walk { pagemap, entries: Vec::new(), released: 0, page };
         // SAFETY: the callback only reads the loader's program headers for the duration of the call;
         // dl_iterate_phdr holds the loader lock, so no object is unmapped while its segments are released.
         unsafe { libc::dl_iterate_phdr(Some(each_object), (&raw mut walk).cast()) };
-        crate::font_files::each_range(|start, end| walk.release_range(start, end / PAGE * PAGE));
+        crate::font_files::each_range(|start, end| walk.release_range(start, end));
         walk.released
     }
 
@@ -457,22 +462,23 @@ mod cold_pages {
             if h.p_type != libc::PT_LOAD || h.p_flags & libc::PF_W != 0 || h.p_memsz == 0 {
                 continue;
             }
-            let start = (info.dlpi_addr as usize + h.p_vaddr as usize).next_multiple_of(PAGE);
-            let end = (info.dlpi_addr as usize + h.p_vaddr as usize + h.p_memsz as usize) / PAGE * PAGE;
-            if end > start {
-                walk.release_range(start, end);
-            }
+            walk.release_range(info.dlpi_addr as usize + h.p_vaddr as usize, info.dlpi_addr as usize + h.p_vaddr as usize + h.p_memsz as usize);
         }
         0
     }
 
     impl Walk {
         fn release_range(&mut self, start: usize, end: usize) {
-            let pages = (end - start) / PAGE;
+            let page = self.page;
+            let (start, end) = (start.next_multiple_of(page), end / page * page);
+            if end <= start {
+                return;
+            }
+            let pages = (end - start) / page;
             self.entries.resize(pages, 0);
             // SAFETY: u64 has no invalid bit patterns; the buffer is exactly pages * 8 bytes.
             let bytes = unsafe { std::slice::from_raw_parts_mut(self.entries.as_mut_ptr().cast::<u8>(), pages * 8) };
-            if self.pagemap.read_exact_at(bytes, (start / PAGE * 8) as u64).is_err() {
+            if self.pagemap.read_exact_at(bytes, (start / page * 8) as u64).is_err() {
                 return;
             }
             let mut run: Option<usize> = None;
@@ -482,8 +488,8 @@ mod cold_pages {
                 match (run, file_page) {
                     (None, true) => run = Some(i),
                     (Some(first), false) => {
-                        let at = start + first * PAGE;
-                        let len = (i - first) * PAGE;
+                        let at = start + first * page;
+                        let len = (i - first) * page;
                         // SAFETY: [at, at+len) lies inside a mapped, non-writable segment of a loaded
                         // object, and every page in it is a present file page: dropping the mapping
                         // loses nothing the file doesn't hold.
