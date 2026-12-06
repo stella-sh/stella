@@ -1,9 +1,7 @@
-import { constants, openSync } from "node:fs";
-import { Socket } from "node:net";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { app } from "../platform/app";
 import { stopAllChromium } from "../platform/chromium";
 import { mainContext } from "./main-context";
+import { lifelineVault } from "../kernel/platform-vault";
 
 const SIGNAL_QUIT_DEADLINE_MS = 8_000;
 const RUNTIME_EXIT_TIMEOUT_MS = 3_000;
@@ -34,33 +32,5 @@ export function installQuitHandling() {
   };
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, quitNow);
   const lifeline = process.env.STELLA_RUNE_LIFELINE;
-  if (lifeline && process.platform !== "win32" && !watchingLifeline) {
-    watchingLifeline = true;
-    void watchLifeline(lifeline, quitNow);
-  }
-}
-
-let watchingLifeline = false;
-
-async function watchLifeline(file: string, quit: () => void) {
-  try {
-    const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
-    if (hostRunsInEngine()) {
-      const pipe = new Socket({ fd, allowHalfOpen: true });
-      await new Promise<void>((resolve) => {
-        pipe.once("end", resolve);
-        pipe.once("close", resolve);
-        pipe.once("error", () => resolve());
-        pipe.resume();
-      });
-    } else {
-      for await (const _ of Bun.file(fd).stream()) {
-        // The warden never writes: anything here is only waited past.
-      }
-    }
-  } catch (error) {
-    console.error(`[quit] the run's lifeline (${file}) failed: ${(error as Error).message}`);
-  }
-  console.error("[quit] the run's warden is gone (its task, terminal or stop ended it): quitting");
-  quit();
+  if (lifeline && process.platform !== "win32") lifelineVault.watch(lifeline, quitNow);
 }

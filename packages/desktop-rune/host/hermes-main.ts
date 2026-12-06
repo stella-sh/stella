@@ -1,4 +1,5 @@
 import "@stella/hermes-host/boot";
+import { installStandInGuard } from "@stella/node-shared/shared/stand-in-guard";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as jsxDevRuntime from "react/jsx-dev-runtime";
@@ -12,6 +13,7 @@ import { importTypeScript, installHostModuleLoader, installWorkerBoot, sharePack
 import { kernelModule } from "./kernel/kernel-registry";
 import { runHost } from "./app";
 
+installStandInGuard();
 sharePackages({
   react: React,
   "react/jsx-runtime": jsxRuntime,

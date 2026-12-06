@@ -1,4 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { constants as fsConstants, openSync } from "node:fs";
+import { Socket } from "node:net";
+import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type net from "node:net";
@@ -521,7 +524,48 @@ let localOwnerServer: ReturnType<typeof Bun.serve<LocalOwnerLiveSocket, never>> 
 let localOwnerEndpoint: LocalOwnerEndpointInfo | null = null;
 let localOwnerBackend: LocalOwnerBackend | null = null;
 let localOwnerScope: HostGenerationScope | null = null;
+let lifelineQuit: (() => void) | null = null;
+
+async function watchLifeline(file: string): Promise<void> {
+  try {
+    const fd = openSync(file, fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
+    if (hostRunsInEngine()) {
+      const pipe = new Socket({ fd, allowHalfOpen: true });
+      await new Promise<void>((resolve) => {
+        pipe.once("end", resolve);
+        pipe.once("close", resolve);
+        pipe.once("error", () => resolve());
+        pipe.resume();
+      });
+    } else {
+      for await (const _ of Bun.file(fd).stream()) {
+        // The warden never writes: anything here is only waited past.
+      }
+    }
+  } catch (error) {
+    console.error(`[quit] the run's lifeline (${file}) failed: ${(error as Error).message}`);
+  }
+  console.error("[quit] the run's warden is gone (its task, terminal or stop ended it): quitting");
+  lifelineQuit?.();
+}
+
+export const lifelineVault = {
+  watch(file: string, quit: () => void): void {
+    const watching = lifelineQuit !== null;
+    lifelineQuit = quit;
+    if (!watching) void watchLifeline(file);
+  },
+};
+
 const localOwnerWatchers = new Set<LocalOwnerWatcher>();
+const releaseNothing = (): void => undefined;
+const stopWatching = (watcher: LocalOwnerWatcher) => (): void => {
+  if (!localOwnerWatchers.delete(watcher)) return;
+  const release = watcher.release;
+  watcher.release = releaseNothing;
+  release();
+};
+type LocalOwnerLiveFrame = { t: "value"; value: unknown } | { t: "error"; error: unknown };
 
 export const localOwnerServerVault = {
   get endpoint(): LocalOwnerEndpointInfo | null {
@@ -532,6 +576,25 @@ export const localOwnerServerVault = {
   },
   get watchers(): Set<LocalOwnerWatcher> {
     return localOwnerWatchers;
+  },
+  watch(view: string, args: unknown, send: (frame: any) => void, attach: (watcher: LocalOwnerWatcher) => void): () => void {
+    const watcher: LocalOwnerWatcher = { view, args, send, release: releaseNothing };
+    localOwnerWatchers.add(watcher);
+    attach(watcher);
+    return stopWatching(watcher);
+  },
+  detachWatchers(): void {
+    for (const watcher of localOwnerWatchers) {
+      const release = watcher.release;
+      watcher.release = releaseNothing;
+      try { release(); } catch {}
+    }
+  },
+  liveSender(socket: ServerWebSocket<LocalOwnerLiveSocket>, id: string): (live: LocalOwnerLiveFrame) => void {
+    return (live) => {
+      if (socket.readyState !== 1) return;
+      socket.send(JSON.stringify(live.t === "value" ? { t: "value", id, value: live.value } : { t: "error", id, error: live.error }));
+    };
   },
   setBackend(backend: LocalOwnerBackend | null, scope: HostGenerationScope | null): void {
     localOwnerBackend = backend;

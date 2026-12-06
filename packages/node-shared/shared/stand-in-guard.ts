@@ -72,10 +72,11 @@ const refused = (address: string, what: string): Error => {
   return new Error(`This copy's AI is the stand-in: no AI call reaches the network (${what}: ${address}).`);
 };
 
-let installed = false;
+const INSTALLED = Symbol.for("stella.stand-in-guard");
 export const installStandInGuard = (): void => {
-  if (!isStandInActive(process.env) || installed) return;
-  installed = true;
+  const scope = globalThis as { [INSTALLED]?: true };
+  if (!isStandInActive(process.env) || scope[INSTALLED]) return;
+  scope[INSTALLED] = true;
   console.info(`${STAND_IN_LOG_PREFIX} this copy's AI is the stand-in; AI calls to the network are refused.`);
   const original = globalThis.fetch;
   const guarded = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {

@@ -1,5 +1,5 @@
 import { engineWokeFromHibernation } from "@stella/node-shared/shared/engine-native";
-import { checkCanTeardown } from "./host-runtime";
+import { checkActiveCanTeardown } from "../kernel/host-swapper";
 import {
   collectHibernateCarry,
   hibernateAborted,
@@ -75,7 +75,7 @@ const carriedSocketHandles = (carry: Record<string, unknown>): number[] =>
   });
 
 const attempt = async (n: HibernateNatives): Promise<boolean> => {
-  const guard = await checkCanTeardown().catch((error: unknown) => ({ ok: false as const, reason: String(error) }));
+  const guard = await checkActiveCanTeardown().catch((error: unknown) => ({ ok: false as const, reason: String(error) }));
   const quiet = n.rune.quietMs?.() ?? 0;
   const checks: Array<() => string | null> = [
     () => (guard.ok ? null : guard.reason),
