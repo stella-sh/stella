@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const SCRIPT_VERSION = 1;
+const SCRIPT_VERSION = 2;
 const here = dirname(new URL(import.meta.url).pathname);
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -84,6 +84,9 @@ function windowsCross(triple: string): string[] {
     "-DCMAKE_MT=llvm-mt",
     "-DCMAKE_ASM_MASM_COMPILER=llvm-ml",
     `-DCMAKE_ASM_MASM_FLAGS=${arch === "aarch64" ? "" : "-m64"}`,
+    ...(arch === "x86_64"
+      ? ["-DSTELLA_ASM_GAS=ON", "-DBOOST_CONTEXT_ASSEMBLER=clang_gas", "-DBOOST_CONTEXT_ASM_SUFFIX=.S", "-DCMAKE_ASM_COMPILER=clang-cl", `-DCMAKE_ASM_FLAGS=--target=${triple}`]
+      : []),
     `-DCMAKE_C_FLAGS=${flags}`,
     `-DCMAKE_CXX_FLAGS=${flags} /EHsc`,
     `-DCMAKE_EXE_LINKER_FLAGS=${libs}`,

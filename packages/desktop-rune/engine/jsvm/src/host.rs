@@ -54,7 +54,7 @@ impl Engine {
     /// Whether this VM has a JIT on the target this was built for.
     pub fn has_jit(self) -> bool {
         match self {
-            Engine::Hermes => cfg!(any(all(target_arch = "x86_64", unix), all(target_arch = "aarch64", target_os = "macos"))),
+            Engine::Hermes => cfg!(any(target_arch = "x86_64", all(target_arch = "aarch64", target_os = "macos"))),
             Engine::Jsc => true,
         }
     }
