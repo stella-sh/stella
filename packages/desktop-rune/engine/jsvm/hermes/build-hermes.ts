@@ -97,20 +97,28 @@ const build = join(cacheRoot, `build-${target}-${key}`);
 const cmakeArgs = ["-G", "Ninja", "-S", join(here, "cmake"), "-B", build, `-DHERMES_SRC=${src}`];
 for (const [k, v] of Object.entries({ ...pin.cmake, ...pin.targets[target] })) cmakeArgs.push(`-D${k}=${v}`);
 const crossWindows = target.includes("windows") && process.platform !== "win32";
-if (crossWindows) {
+// The other macOS arch is a cross build too: its hermesc/shermes only run through Rosetta (or not at all on Intel),
+// so the bytecode steps use the host build's compilers and the cross build ships libraries only.
+const crossDarwin = process.platform === "darwin" && target.endsWith("-apple-darwin") && target !== hostTarget();
+const cross = crossWindows || crossDarwin;
+const hostCompilers = () => {
   const host = hostTarget();
   const hostDir = spawnSync(process.execPath, [import.meta.path, "--target", host, ...(flag("--src") ? ["--src", flag("--src")!] : []), "--cache", cacheRoot], { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
   if (hostDir.status !== 0) throw new Error("host build failed");
   const hostBuild = join(cacheRoot, `build-${host}-${cacheKey(host)}`, "ImportHostCompilers.cmake");
   if (!existsSync(hostBuild)) throw new Error(`no ${hostBuild}`);
-  cmakeArgs.push(...windowsCross(target), `-DIMPORT_HOST_COMPILERS=${hostBuild}`);
+  return `-DIMPORT_HOST_COMPILERS=${hostBuild}`;
+};
+if (crossWindows) {
+  cmakeArgs.push(...windowsCross(target), hostCompilers());
 } else if (process.platform !== "win32") {
   cmakeArgs.push("-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++");
+  if (crossDarwin) cmakeArgs.push(hostCompilers());
 }
 run("cmake", cmakeArgs);
 const jobs = flag("--jobs") ?? "8";
 const ninjaTargets = ["stella_hermes_shim", "hermesvm_a", "hermesNapi", "hermesNapiCompile"];
-if (!crossWindows) ninjaTargets.push("hermesc", "shermes");
+if (!cross) ninjaTargets.push("hermesc", "shermes");
 run(process.platform === "win32" ? "ninja" : "nice", [...(process.platform === "win32" ? [] : ["ninja"]), "-C", build, "-j", jobs, ...ninjaTargets]);
 
 const win = target.includes("windows");
@@ -135,7 +143,7 @@ for (const [name, path] of libs) {
   cpSync(path, file);
   manifestLibs.push({ name, bytes: statSync(file).size, sha256: createHash("sha256").update(readFileSync(file)).digest("hex") });
 }
-if (!crossWindows) {
+if (!cross) {
   mkdirSync(join(staging, "bin"), { recursive: true });
   for (const tool of ["hermesc", "shermes"]) cpSync(join(build, "bin", tool), join(staging, "bin", tool));
 }
