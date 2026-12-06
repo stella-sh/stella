@@ -15,6 +15,18 @@ pub struct BytecodeCache {
     optimize: bool,
     packs: Mutex<Option<HashMap<String, Slice>>>,
     live: Mutex<Vec<Weak<memmap2::Mmap>>>,
+    source: Option<UnitSource>,
+    used: Mutex<Used>,
+}
+
+/// Source of a keyed unit, for recompiling it later without keeping it in the VM.
+pub type UnitSource = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
+
+#[derive(Default)]
+struct Used {
+    seen: std::collections::HashSet<String>,
+    pending: Vec<(String, String)>,
+    running: bool,
 }
 
 /// Where one unit's bytecode lives: a whole per-unit file, or a range of a pack.
@@ -42,7 +54,55 @@ pub type Unit = (Option<String>, String, Vec<u8>);
 
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
-        BytecodeCache { dir, rev: engine_rev.to_owned(), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()) }
+        BytecodeCache { dir, rev: engine_rev.to_owned(), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()) }
+    }
+
+    /// Lets `upgrade` recompile units this session used at -O0 at -O, fetching their source by key.
+    pub fn with_source(mut self, source: Option<UnitSource>) -> Self {
+        self.source = source;
+        self
+    }
+
+    /// Records that this session ran keyed unit `key`, in first-use order.
+    pub(crate) fn note_use(&self, key: Option<&str>, url: &str) {
+        let Some(key) = key.filter(|_| !self.optimize && self.source.is_some()) else { return };
+        let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());
+        if used.seen.insert(key.to_owned()) {
+            used.pending.push((key.to_owned(), url.to_owned()));
+        }
+    }
+
+    /// On one background thread, recompiles at -O every unit used since the last call that only has -O0
+    /// bytecode; later loads (a swap, the next boot) pick the -O build. Never blocks.
+    pub fn upgrade(self: &Arc<Self>) {
+        let Some(source) = self.source.clone() else { return };
+        let todo = {
+            let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());
+            if used.running || used.pending.is_empty() {
+                return;
+            }
+            used.running = true;
+            std::mem::take(&mut used.pending)
+        };
+        let cache = self.clone();
+        let spawned = std::thread::Builder::new().name("js-optimize".into()).spawn(move || {
+            for (key, url) in todo {
+                let hashed = cache.key_at(key.as_bytes(), true);
+                if cache.slice_for(&hashed).is_some() {
+                    continue;
+                }
+                if let Some(src) = source(&key)
+                    && let Ok(bytes) = crate::compile(&src, &url, true)
+                {
+                    let _ = cache.write_file(&hashed, &bytes);
+                }
+            }
+            crate::trim_malloc();
+            cache.used.lock().unwrap_or_else(|e| e.into_inner()).running = false;
+        });
+        if spawned.is_err() {
+            self.used.lock().unwrap_or_else(|e| e.into_inner()).running = false;
+        }
     }
 
     fn packs_dir(&self) -> PathBuf {
@@ -172,7 +232,11 @@ impl BytecodeCache {
     }
 
     fn store(&self, key: Option<&str>, source: &[u8], bytes: &[u8]) -> std::io::Result<PathBuf> {
-        let path = self.path_for(&self.key(key.map_or(source, str::as_bytes)));
+        self.write_file(&self.key(key.map_or(source, str::as_bytes)), bytes)
+    }
+
+    fn write_file(&self, hashed: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+        let path = self.path_for(hashed);
         std::fs::create_dir_all(path.parent().expect("a cache subdirectory"))?;
         let tmp = path.with_extension(format!("tmp{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
         std::fs::write(&tmp, bytes)?;
