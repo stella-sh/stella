@@ -7,6 +7,7 @@ import {
   withAppSourceEnvelope,
   appBundleReleaseStatement,
   appReleasePublicKeyOf,
+  appReleaseKeysFor,
   appSourceReleaseStatement,
   formatAppReleaseKey,
   formatAppReleaseSigningKey,
@@ -18,7 +19,7 @@ import {
   type AppReleasePublicKey,
   type AppReleaseSigningKey,
 } from "../packages/contracts/app-release.ts";
-import { APP_RELEASE_PUBLIC_KEYS } from "../packages/contracts/app-release-keys.ts";
+import { APP_RELEASE_PUBLIC_KEYS, APP_RELEASE_RETIRED_KEYS } from "../packages/contracts/app-release-keys.ts";
 import { generateHybridSigningKey } from "../packages/contracts/pq-hybrid.ts";
 
 const usage = `usage:
@@ -26,11 +27,12 @@ const usage = `usage:
   bun scripts/app-release.ts public [--key-file <file>] [--namespace <ns>]
   bun scripts/app-release.ts sign stella-app-source|stella-app-bundle|stella-app-bundle-receipt [--key-file <file>] [--namespace <ns>]  < fields.json
   bun scripts/app-release.ts verify <kind> [--key <keyId:base64>]... [--key-file <file>]  < envelope.json
-  bun scripts/app-release.ts note-verify --branch <b> [--key <keyId:base64>]... [--key-file <file>]  < note text
+  bun scripts/app-release.ts note-verify --branch <b> [--key <keyId:base64>]... [--key-file <file>] [--pinned-for <ns>] [--retired-for <ns>]  < note text
   bun scripts/app-release.ts note-with --branch <b>  < {"existing": <note text>|null, "envelope": <envelope>}
 The signing key is STELLA_APP_RELEASE_SIGNING_KEY (<keyId>:<base64 64-byte secret>) or --key-file.
 --namespace checks the key against packages/contracts/app-release-keys.ts: a namespace with pinned keys
-signs only with one of them, any other namespace never with a pinned key.`;
+signs only with one of them, any other namespace never with a pinned key. --pinned-for <ns> also accepts
+every key desktops pin for <ns> when verifying; --retired-for <ns> also every key retired from <ns>'s pin.`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -41,6 +43,8 @@ const { values, positionals } = parseArgs({
     key: { type: "string", multiple: true },
     namespace: { type: "string" },
     branch: { type: "string" },
+    "pinned-for": { type: "string" },
+    "retired-for": { type: "string" },
   },
 });
 const [command, kindArg] = positionals;
@@ -133,6 +137,8 @@ if (command === "keygen") {
   const keys: AppReleasePublicKey[] = [];
   for (const text of values.key ?? []) keys.push(parseAppReleasePublicKey(text));
   if (values["key-file"] || (keys.length === 0 && process.env.STELLA_APP_RELEASE_SIGNING_KEY)) keys.push(appReleasePublicKeyOf(signingKey()));
+  if (values["pinned-for"]) keys.push(...appReleaseKeysFor(APP_RELEASE_PUBLIC_KEYS, values["pinned-for"]));
+  if (values["retired-for"]) keys.push(...appReleaseKeysFor(APP_RELEASE_RETIRED_KEYS, values["retired-for"]));
   if (keys.length === 0) keys.push(...APP_RELEASE_PUBLIC_KEYS);
   if (process.env.STELLA_APP_RELEASE_PUBLIC_KEY) keys.push(parseAppReleasePublicKey(process.env.STELLA_APP_RELEASE_PUBLIC_KEY));
   if (keys.length === 0) fail("No key to verify against.");

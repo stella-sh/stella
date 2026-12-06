@@ -9,3 +9,10 @@ export const APP_RELEASE_PUBLIC_KEYS: readonly AppReleasePublicKey[] = [
     namespace: "stella-app-prod",
   },
 ];
+/**
+ * Keys once pinned above and since removed, with the namespace they signed for. Desktops never trust
+ * them; publishers verify earlier release notes with them only to keep every new release's generation
+ * after the last one installs could have taken (scripts/lib/app-release.mjs generationFloor). Move a
+ * key here when unpinning it, never just delete it.
+ */
+export const APP_RELEASE_RETIRED_KEYS: readonly AppReleasePublicKey[] = [];

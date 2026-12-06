@@ -322,6 +322,7 @@ try {
       cwd: workDir,
       input,
       encoding: "utf8",
+      maxBuffer: 1 << 26,
       env: {
         ...process.env,
         GIT_COMMITTER_NAME: "Stella",
@@ -330,7 +331,7 @@ try {
         GIT_AUTHOR_EMAIL: "release@stella.sh",
       },
     });
-    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+    return { status: result.status, stdout: result.stdout ?? "", stderr: `${result.stderr ?? ""}${result.error ? `\n${result.error.message}` : ""}` };
   };
   const signTip = (commit) =>
     ensureReleaseNote({ git: gitTry, remote, commit, branch, namespace, signer, log: (line) => console.log(line) });

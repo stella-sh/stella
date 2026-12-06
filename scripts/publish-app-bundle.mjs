@@ -237,7 +237,7 @@ const withUpstreamRepo = (access, commit, use) => {
     const noteEnv = { ...env, GIT_COMMITTER_NAME: "Stella", GIT_COMMITTER_EMAIL: "release@stella.sh", GIT_AUTHOR_NAME: "Stella", GIT_AUTHOR_EMAIL: "release@stella.sh" };
     const git = (gitArgs, input) => {
       const result = spawnSync("git", ["--git-dir", gitDir, ...gitArgs], { encoding: "utf8", env: noteEnv, input, maxBuffer: 1 << 26 });
-      return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+      return { status: result.status, stdout: result.stdout ?? "", stderr: `${result.stderr ?? ""}${result.error ? `\n${result.error.message}` : ""}` };
     };
     run("git", ["init", "-q", "--bare", gitDir]);
     if (git(["fetch", "-q", "--no-tags", "--filter=blob:none", remote, commit]).status !== 0) {
