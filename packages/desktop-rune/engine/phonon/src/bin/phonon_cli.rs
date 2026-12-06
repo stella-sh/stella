@@ -205,7 +205,7 @@ fn main() {
             let wav_path = PathBuf::from(&args[3]);
             let wave = read_wav_16k_f32(&wav_path).expect("read wav");
             let ts = Instant::now();
-            let tr = engine.transcribe_f32(&wave);
+            let tr = engine.transcribe_f32(&wave).expect("transcribe");
             let dt = ts.elapsed().as_secs_f64() * 1000.0;
             println!("{}", tr.text);
             eprintln!("[stella-phonon] {:.2}s audio -> {:.1} ms ({:.1}x)", wave.len() as f64 / 16000.0, dt, (wave.len() as f64 / 16000.0) / (dt / 1000.0));
@@ -261,7 +261,7 @@ fn main() {
                     write_f32("enc.bin", &ws.x);
                 }
             }
-            let t_len = run_encoder(m, &mel, t_mel, &mut ws);
+            let t_len = run_encoder(m, &mel, t_mel, &mut ws).expect("encoder");
             write_f32("encp.bin", &ws.buf_encp);
             let tr = run_tdt_decode(m, &ws.buf_encp, t_len);
             eprintln!("stages dumped: t_mel={t_mel}, t_sub={t_sub}, text={:?}", tr.text);
@@ -281,8 +281,8 @@ fn main() {
 
             let mut ws = Workspace::new();
             let m = engine.model();
-            let _ = m.transcribe_f32(&waves[0], &mut ws);
-            let _ = m.transcribe_f32(&waves[0], &mut ws);
+            m.transcribe_f32(&waves[0], &mut ws).expect("warmup transcribe");
+            m.transcribe_f32(&waves[0], &mut ws).expect("warmup transcribe");
             ws.prof = Default::default();
 
             let mut rows = Vec::with_capacity(utts.len());
@@ -298,7 +298,7 @@ fn main() {
                 let t_start = Instant::now();
                 let (mel, t_mel) = m.mel.compute_par(&m.pool, wave);
                 let t_after_mel = Instant::now();
-                let t_len = run_encoder(m, &mel, t_mel, &mut ws);
+                let t_len = run_encoder(m, &mel, t_mel, &mut ws).expect("encoder");
                 let t_after_enc = Instant::now();
                 let tr = run_tdt_decode(m, &ws.buf_encp, t_len);
                 let t_end = Instant::now();
@@ -400,8 +400,8 @@ fn main() {
             {
                 let w0 = load_utt_wav(&utts[0]);
                 let mut s = engine.start_session();
-                s.push_pcm_f32(&w0);
-                let _ = s.finish();
+                s.push_pcm_f32(&w0).expect("warmup push");
+                s.finish().expect("warmup finish");
             }
 
             let trailing_silence_ms = |w: &[f32]| -> f64 {
@@ -437,7 +437,7 @@ fn main() {
                 let dur_s = wave.len() as f64 / 16000.0;
                 total_audio += dur_s;
                 let batch_text = if !stream_only && !realtime {
-                    Some(engine.transcribe_f32(&wave).text)
+                    Some(engine.transcribe_f32(&wave).expect("transcribe").text)
                 } else {
                     None
                 };
@@ -457,10 +457,10 @@ fn main() {
                             std::thread::sleep(rem);
                         }
                     }
-                    sess.push_pcm_f32(chunk);
+                    sess.push_pcm_f32(chunk).expect("push");
                 }
                 let t_up = Instant::now();
-                let tr = sess.finish();
+                let tr = sess.finish().expect("finish");
                 let keyup_ms = t_up.elapsed().as_secs_f64() * 1000.0;
                 total_keyup += keyup_ms / 1000.0;
                 keyup_times.push(keyup_ms);
@@ -567,11 +567,11 @@ fn main() {
 
                     let mut sess = engine.start_session();
                     for chunk in long_wave.chunks(1600) {
-                        sess.push_pcm_f32(chunk);
+                        sess.push_pcm_f32(chunk).expect("push");
                     }
                     let clauses = sess.clauses_committed();
                     let t_up = Instant::now();
-                    let stream_tr = sess.finish();
+                    let stream_tr = sess.finish().expect("finish");
                     let keyup_ms = t_up.elapsed().as_secs_f64() * 1000.0;
 
                     if stream_only {
@@ -581,7 +581,7 @@ fn main() {
                         );
                     } else {
                         let t_b = Instant::now();
-                        let batch_tr = engine.transcribe_f32(&long_wave);
+                        let batch_tr = engine.transcribe_f32(&long_wave).expect("transcribe");
                         let batch_ms = t_b.elapsed().as_secs_f64() * 1000.0;
                         println!(
                             "Long dictation #{take} ({dur_s:.1}s): batch={batch_ms:.1} ms -> stream key-up={keyup_ms:.1} ms ({:.1}x lower key-up, {clauses} pre-encoded clauses) | same_len={}/{}",

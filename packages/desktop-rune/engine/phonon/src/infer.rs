@@ -539,15 +539,8 @@ fn run_conformer_layer_streamed_after_ln1(
     ws.prof.norm_out_ms += t0.elapsed().as_secs_f64() * 1000.0;
 }
 
-pub fn run_encoder(model: &PhononModel, mel: &[f32], t_mel: usize, ws: &mut Workspace) -> usize {
-    match run_encoder_cancellable(model, mel, t_mel, ws, None) {
-        Ok(Some(t_len)) => t_len,
-        Ok(None) => 0,
-        Err(e) => {
-            eprintln!("[stella-phonon] encoder error: {e}");
-            0
-        }
-    }
+pub fn run_encoder(model: &PhononModel, mel: &[f32], t_mel: usize, ws: &mut Workspace) -> Result<usize, String> {
+    Ok(run_encoder_cancellable(model, mel, t_mel, ws, None)?.unwrap_or(0))
 }
 
 pub fn run_encoder_cancellable(
@@ -901,26 +894,26 @@ fn find_quiet_split(wave: &[f32]) -> usize {
 }
 
 impl PhononModel {
-    fn transcribe_single_chunk(&self, wave_16k: &[f32], ws: &mut Workspace) -> Transcript {
+    fn transcribe_single_chunk(&self, wave_16k: &[f32], ws: &mut Workspace) -> Result<Transcript, String> {
         let (mel, t_mel) = self.mel.compute_par(&self.pool, wave_16k);
-        let t_len = run_encoder(self, &mel, t_mel, ws);
+        let t_len = run_encoder(self, &mel, t_mel, ws)?;
         if t_len == 0 {
-            return Transcript {
+            return Ok(Transcript {
                 text: String::new(),
                 token_ids: Vec::new(),
                 words: Vec::new(),
-            };
+            });
         }
-        run_tdt_decode(self, &ws.buf_encp, t_len)
+        Ok(run_tdt_decode(self, &ws.buf_encp, t_len))
     }
 
-    pub fn transcribe_f32(&self, wave_16k: &[f32], ws: &mut Workspace) -> Transcript {
+    pub fn transcribe_f32(&self, wave_16k: &[f32], ws: &mut Workspace) -> Result<Transcript, String> {
         if wave_16k.is_empty() {
-            return Transcript {
+            return Ok(Transcript {
                 text: String::new(),
                 token_ids: Vec::new(),
                 words: Vec::new(),
-            };
+            });
         }
         if wave_16k.len() <= MAX_ONESHOT_CHUNK_SAMPLES {
             return self.transcribe_single_chunk(wave_16k, ws);
@@ -936,7 +929,7 @@ impl PhononModel {
             } else {
                 find_quiet_split(rem)
             };
-            let tr = self.transcribe_single_chunk(&rem[..take], ws);
+            let tr = self.transcribe_single_chunk(&rem[..take], ws)?;
             if !tr.text.is_empty() {
                 if !text.is_empty() {
                     text.push(' ');
@@ -952,10 +945,10 @@ impl PhononModel {
             }
             offset += take;
         }
-        Transcript {
+        Ok(Transcript {
             text,
             token_ids,
             words,
-        }
+        })
     }
 }

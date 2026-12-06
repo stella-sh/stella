@@ -82,12 +82,12 @@ impl PhononEngine {
         self.model.storage
     }
 
-    pub fn transcribe_f32(&self, samples_16k: &[f32]) -> Transcript {
-        let mut ws = self.ws.lock().unwrap();
+    pub fn transcribe_f32(&self, samples_16k: &[f32]) -> Result<Transcript, String> {
+        let mut ws = self.ws.lock().unwrap_or_else(|e| e.into_inner());
         self.model.transcribe_f32(samples_16k, &mut ws)
     }
 
-    pub fn transcribe_i16(&self, samples_16k: &[i16]) -> Transcript {
+    pub fn transcribe_i16(&self, samples_16k: &[i16]) -> Result<Transcript, String> {
         let f32s: Vec<f32> = samples_16k.iter().map(|&s| (s as f32) * (1.0 / 32768.0)).collect();
         self.transcribe_f32(&f32s)
     }

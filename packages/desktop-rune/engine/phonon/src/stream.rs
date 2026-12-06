@@ -275,6 +275,7 @@ pub struct PhononSession {
     committed_tokens: Vec<usize>,
     committed_words: Vec<TranscriptWord>,
     clauses_committed: usize,
+    failure: Option<String>,
 }
 
 impl PhononSession {
@@ -326,19 +327,21 @@ impl PhononSession {
             committed_tokens: Vec::new(),
             committed_words: Vec::new(),
             clauses_committed: 0,
+            failure: None,
         }
     }
 
-    pub fn push_pcm_f32(&mut self, samples_16k: &[f32]) {
-        if samples_16k.is_empty() {
-            return;
+    pub fn push_pcm_f32(&mut self, samples_16k: &[f32]) -> Result<(), String> {
+        if let Some(err) = &self.failure {
+            return Err(err.clone());
         }
         for step in samples_16k.chunks(SAMPLE_RATE / 10) {
-            self.push_step_f32(step);
+            self.push_step_f32(step)?;
         }
+        Ok(())
     }
 
-    fn push_step_f32(&mut self, samples_16k: &[f32]) {
+    fn push_step_f32(&mut self, samples_16k: &[f32]) -> Result<(), String> {
         self.raw_pcm.extend_from_slice(samples_16k);
         let mut chunk_peak = self.clause_peak_abs;
         for &s in samples_16k {
@@ -446,15 +449,13 @@ impl PhononSession {
 
         let max_frames = (self.config.max_clause_s * 100.0) as usize;
         if self.n_mel_frames >= max_frames {
-            self.commit_active_clause();
-            return;
+            return self.commit_active_clause();
         }
         if self.config.commit_on_silence {
             let min_frames = (self.config.min_clause_s * 100.0) as usize;
             let pause_frames = (self.config.silence_pause_s * 100.0) as usize;
             if self.saw_speech && self.n_mel_frames >= min_frames && self.quiet_frames >= pause_frames {
-                self.commit_active_clause();
-                return;
+                return self.commit_active_clause();
             }
         }
 
@@ -475,6 +476,7 @@ impl PhononSession {
                 cancel: Arc::new(AtomicBool::new(false)),
             });
         }
+        Ok(())
     }
 
     fn snapshot_normalized_mel(&self, extra_quiet_frames: usize) -> (Vec<f32>, usize) {
@@ -512,15 +514,15 @@ impl PhononSession {
         (mel, target_frames)
     }
 
-    pub fn push_pcm_i16(&mut self, samples_16k: &[i16]) {
-        if samples_16k.is_empty() {
-            return;
+    pub fn push_pcm_i16(&mut self, samples_16k: &[i16]) -> Result<(), String> {
+        if let Some(err) = &self.failure {
+            return Err(err.clone());
         }
         let f32s: Vec<f32> = samples_16k
             .iter()
             .map(|&s| (s as f32) * (1.0 / 32768.0))
             .collect();
-        self.push_pcm_f32(&f32s);
+        self.push_pcm_f32(&f32s)
     }
 
     pub fn partial_text(&self) -> &str {
@@ -531,35 +533,17 @@ impl PhononSession {
         self.clauses_committed
     }
 
-    fn commit_active_clause(&mut self) {
-        if self.n_samples == 0 {
-            return;
-        }
-        let tr = if self.spec.covers(self.clause_id, self.last_nonquiet_sample) {
-            if let Some(res) = self.spec.wait_and_take(false, self.clause_id, self.last_nonquiet_sample) {
-                res.transcript
-            } else {
-                self.decode_active_clause_sync()
-            }
-        } else {
-            let _ = self.spec.wait_and_take(true, self.clause_id, usize::MAX);
-            self.decode_active_clause_sync()
-        };
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
 
+    fn commit_active_clause(&mut self) -> Result<(), String> {
+        if self.n_samples == 0 {
+            return Ok(());
+        }
+        let tr = self.transcribe_active_clause()?;
         let clause_dur_s = (self.n_samples as f32) / (SAMPLE_RATE as f32);
-        if !tr.text.is_empty() {
-            if !self.committed_text.is_empty() {
-                self.committed_text.push(' ');
-            }
-            self.committed_text.push_str(&tr.text);
-        }
-        self.committed_tokens.extend(tr.token_ids);
-        let off = self.committed_offset_s;
-        for mut w in tr.words {
-            w.start_s += off;
-            w.end_s += off;
-            self.committed_words.push(w);
-        }
+        self.append_transcript(tr);
         self.committed_offset_s += clause_dur_s;
         self.clauses_committed += 1;
         self.clause_id += 1;
@@ -579,40 +563,68 @@ impl PhononSession {
         self.clause_peak_abs = 0.0;
         self.last_nonquiet_sample = 0;
         self.last_spec_sample = 0;
+        Ok(())
     }
 
-    fn decode_active_clause_sync(&mut self) -> Transcript {
+    fn transcribe_active_clause(&mut self) -> Result<Transcript, String> {
+        let res = if self.spec.covers(self.clause_id, self.last_nonquiet_sample) {
+            match self.spec.wait_and_take(false, self.clause_id, self.last_nonquiet_sample) {
+                Some(res) => Ok(res.transcript),
+                None => self.decode_active_clause_sync(),
+            }
+        } else {
+            let _ = self.spec.wait_and_take(true, self.clause_id, usize::MAX);
+            self.decode_active_clause_sync()
+        };
+        res.map_err(|e| {
+            let err = format!("clause {} couldn't be transcribed: {e}", self.clause_id);
+            eprintln!("[stella-phonon] {err}");
+            self.failure = Some(err.clone());
+            err
+        })
+    }
+
+    fn append_transcript(&mut self, tr: Transcript) {
+        if !tr.text.is_empty() {
+            if !self.committed_text.is_empty() {
+                self.committed_text.push(' ');
+            }
+            self.committed_text.push_str(&tr.text);
+        }
+        self.committed_tokens.extend(tr.token_ids);
+        let off = self.committed_offset_s;
+        for mut w in tr.words {
+            w.start_s += off;
+            w.end_s += off;
+            self.committed_words.push(w);
+        }
+    }
+
+    fn decode_active_clause_sync(&mut self) -> Result<Transcript, String> {
+        let empty = || Transcript {
+            text: String::new(),
+            token_ids: Vec::new(),
+            words: Vec::new(),
+        };
         if self.n_samples == 0 {
-            return Transcript {
-                text: String::new(),
-                token_ids: Vec::new(),
-                words: Vec::new(),
-            };
+            return Ok(empty());
         }
         let (mel, target_frames) = self.snapshot_normalized_mel(0);
         let mut ws = self.engine.ws.lock().unwrap_or_else(|e| e.into_inner());
-        let t_len = match run_encoder_cancellable(self.engine.model(), &mel, target_frames, &mut ws, None) {
-            Ok(Some(t)) => t,
-            Ok(None) => 0,
-            Err(e) => {
-                eprintln!("[stella-phonon] sync encode error: {e}");
-                0
-            }
-        };
-        let tr = if t_len == 0 {
-            Transcript {
-                text: String::new(),
-                token_ids: Vec::new(),
-                words: Vec::new(),
-            }
-        } else {
-            run_tdt_decode(self.engine.model(), &ws.buf_encp, t_len)
+        let encoded = run_encoder_cancellable(self.engine.model(), &mel, target_frames, &mut ws, None);
+        let tr = match encoded {
+            Ok(Some(t_len)) if t_len > 0 => Ok(run_tdt_decode(self.engine.model(), &ws.buf_encp, t_len)),
+            Ok(_) => Ok(empty()),
+            Err(e) => Err(e),
         };
         ws.trim_excess();
         tr
     }
 
-    pub fn finish(mut self) -> Transcript {
+    pub fn finish(mut self) -> Result<Transcript, String> {
+        if let Some(err) = self.failure.take() {
+            return Err(err);
+        }
         if self.n_samples > 0 {
             let framed_end = self.n_mel_frames * HOP_LENGTH;
             if framed_end < self.raw_pcm.len() {
@@ -636,38 +648,16 @@ impl PhononSession {
                 && self.clause_peak_abs < 0.0012;
 
             if !skip_pure_silence {
-                let tr = if self.spec.covers(self.clause_id, self.last_nonquiet_sample) {
-                    if let Some(res) = self.spec.wait_and_take(false, self.clause_id, self.last_nonquiet_sample) {
-                        res.transcript
-                    } else {
-                        self.decode_active_clause_sync()
-                    }
-                } else {
-                    let _ = self.spec.wait_and_take(true, self.clause_id, usize::MAX);
-                    self.decode_active_clause_sync()
-                };
-
-                if !tr.text.is_empty() {
-                    if !self.committed_text.is_empty() {
-                        self.committed_text.push(' ');
-                    }
-                    self.committed_text.push_str(&tr.text);
-                }
-                self.committed_tokens.extend(tr.token_ids);
-                let off = self.committed_offset_s;
-                for mut w in tr.words {
-                    w.start_s += off;
-                    w.end_s += off;
-                    self.committed_words.push(w);
-                }
+                let tr = self.transcribe_active_clause()?;
+                self.append_transcript(tr);
             }
         }
         self.spec.shutdown();
 
-        Transcript {
+        Ok(Transcript {
             text: self.committed_text,
             token_ids: self.committed_tokens,
             words: self.committed_words,
-        }
+        })
     }
 }

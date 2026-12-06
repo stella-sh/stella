@@ -295,7 +295,18 @@ mod imp {
                 for chunk in bytes.chunks_exact(2) {
                     pcm.push(i16::from_le_bytes([chunk[0], chunk[1]]));
                 }
-                active.session.push_pcm_i16(&pcm);
+                let already_failed = active.session.failure().is_some();
+                if let Err(e) = active.session.push_pcm_i16(&pcm) {
+                    if !already_failed {
+                        return Err(format!("dictation.push: {e}"));
+                    }
+                    return Ok(json!({
+                        "gen": active.gen_id,
+                        "failed": e,
+                        "partialText": active.session.partial_text(),
+                        "clausesCommitted": active.session.clauses_committed(),
+                    }));
+                }
                 Ok(json!({
                     "gen": active.gen_id,
                     "partialText": active.session.partial_text(),
@@ -322,7 +333,7 @@ mod imp {
                 let gen_id = active.gen_id;
                 let clauses = active.session.clauses_committed();
                 let t0 = Instant::now();
-                let tr = active.session.finish();
+                let tr = active.session.finish().map_err(|e| format!("dictation.finish: {e}"))?;
                 let finish_ms = t0.elapsed().as_secs_f64() * 1000.0;
                 Ok(json!({
                     "gen": gen_id,
@@ -367,7 +378,7 @@ mod imp {
                 };
                 let audio_s = (samples.len() as f64) / 16000.0;
                 let t0 = Instant::now();
-                let tr = eng.transcribe_f32(&samples);
+                let tr = eng.transcribe_f32(&samples).map_err(|e| format!("dictation.transcribe: {e}"))?;
                 let decode_ms = t0.elapsed().as_secs_f64() * 1000.0;
                 Ok(json!({
                     "text": tr.text,
