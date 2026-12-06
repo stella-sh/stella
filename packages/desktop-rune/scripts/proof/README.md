@@ -7,19 +7,26 @@ The first arm is the reference every other arm is compared with.
 
 ```sh
 cd ~/.stella/outputs/sub100mb-architecture/proof/harness
-C='"checkout":"/path/to/checkout","engine":"/path/to/stella-engine"'
 CC='"CLAUDE_CONFIG_DIR":"/home/alex/.stella/claude-accounts/137de318db89"'
-ARMS="[{\"label\":\"today\",\"checkout\":\"/path/to/baseline\",\"engine\":\"pinned\",\"env\":{$CC}},
-       {\"label\":\"hermes\",$C,\"env\":{$CC,\"STELLA_JS_HOST\":\"hermes\"}},
-       {\"label\":\"jsc\",$C,\"env\":{$CC,\"STELLA_JS_HOST\":\"jsc\"}}]"
-bun abba.ts --arms "$ARMS" --n 6 --suites memory --hidden-long 330 --out <series>   # ~11 min/run, no lock
-bun abba.ts --arms "$ARMS" --n 6 --suites timing --out <series>                     # ~6 min/run, swarm-bench per measured window
-for a in today hermes jsc; do bun parity.ts --arm "$(echo "$ARMS" | jq -c ".[]|select(.label==\"$a\")")" --out <series>/parity; done
-bun summarize.ts <series>                         # summary.md / summary.json: medians, each arm vs the first: paired Δ%, wins
+BASE='"checkout":"<master d1a1a529d5 checkout>","engine":"pinned"'
+INT='"checkout":"<feat/sub100mb-hermes checkout>","engine":"<its stella-engine built with --features hermes,jsc>"'
+ARMS="[{\"label\":\"today\",$BASE,\"env\":{$CC}},
+       {\"label\":\"bun\",$INT,\"env\":{$CC}},
+       {\"label\":\"hermes\",$INT,\"env\":{$CC,\"STELLA_JS_HOST\":\"hermes\"}},
+       {\"label\":\"jsc\",$INT,\"env\":{$CC,\"STELLA_JS_HOST\":\"jsc\"}},
+       {\"label\":\"jsc-nosleep\",$INT,\"env\":{$CC,\"STELLA_JS_HOST\":\"jsc\",\"STELLA_RUNTIME_SLEEP\":\"0\"}}]"
+bun abba.ts --arms "$ARMS" --n 5 --suites memory --hidden-long 330 --out <series>   # 25 runs, ~11 min each, no lock
+bun abba.ts --arms "$ARMS" --n 5 --suites timing --out <series>                     # 25 runs, swarm-bench per measured window
+for a in today bun hermes jsc; do bun parity.ts --arm "$(echo "$ARMS" | jq -c ".[]|select(.label==\"$a\")")" --out <series>/parity; done
+bun summarize.ts <series>                         # summary.md / summary.json: medians, each arm vs the first, conditions
 bun view-data.ts --platform linux --series <series> \
-  --arm "today|Today|today" --arm "hermes|Hermes|hermes" --arm "jsc|JSC|jsc" \
-  --parity today=<series>/parity/parity-today.json --parity hermes=<series>/parity/parity-hermes.json --parity jsc=<series>/parity/parity-jsc.json
+  --arm "today|Today|today" --arm "bun|Bun host|bun" --arm "hermes|Hermes|hermes" --arm "jsc|JSC|jsc" --arm "jsc-nosleep|JSC, worker awake|jsc-nosleep" \
+  --parity today=<series>/parity/parity-today.json --parity bun=<series>/parity/parity-bun.json \
+  --parity hermes=<series>/parity/parity-hermes.json --parity jsc=<series>/parity/parity-jsc.json
 ```
+With 5 arms, `--n 5` runs one Latin square (each arm once in every position); `--n 10` completes the Williams design.
+The sleep-off column goes on whichever backend becomes the default. Runtime sleep is on by default on the integration
+branch (`STELLA_RUNTIME_SLEEP=0` turns it off); unset `STELLA_JS_HOST` = the Bun host.
 
 `--a "$A" --b "$B"` is the two-arm shorthand. A series resumes: existing `run-NN-p<block>-<letter>.json` files are kept.
 Mode switches reach the copy only if `session.ts` forwards them (its env allow-list).
