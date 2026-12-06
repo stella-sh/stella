@@ -117,6 +117,8 @@ import { DRAFT_AI_ENV, DRAFT_COPY_ENV, parseStandInScript, STAND_IN_SCRIPT_PARTS
 import { launcherRoot, pinnedBunVersion, stellaBun } from "../host/services/stella-bun";
 import { borrowClaudeLogin, ensureSway, installedAppSharingGit, isolatedXdgEnv, realUserHome, removeBorrowedClaudeLogin } from "./isolation.mjs";
 import { carrying, descendants, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
+import { maxAutomationSocketPathBytes } from "@stella/node-shared/computer-use/automation-socket-paths";
+import { createSecureCliBridgeEndpoint, resolveRuntimePaths, runtimeIpcPathUsesFilesystem } from "@stella/node-shared/worker/runtime-paths";
 import { defaultRunName, forceRemove, markRunDir, runDirFor, runsRoot, sweepDeadRuns } from "./run-dirs";
 import { noteSinkSurvivors, openRunSink, releaseRunSink } from "./run-sink";
 import { callerSids, endJob, grant as winGrant, type LaunchSpec, type ProbeResult, readTestAccount, revoke as winRevoke, TEST_ACCOUNT_RECORD, type TestAccount } from "./win-jail";
@@ -131,6 +133,11 @@ const WIN = process.platform === "win32";
 const runName = flag("--name") ?? process.env.STELLA_RUNE_RUN ?? defaultRunName(REPO);
 const RUN_DIR = runDirFor(runName);
 if (!/^[a-z0-9-]{1,22}$/i.test(runName)) throw new Error(`Run name "${runName}" must be 1-22 of a-z, 0-9 and -.`);
+{
+  const bridge = createSecureCliBridgeEndpoint(resolveRuntimePaths(ROOT, { runtimeIpcDir: RUN_DIR }), { nonce: "n".repeat(22), token: "t".repeat(43) });
+  const over = runtimeIpcPathUsesFilesystem(bridge) ? Buffer.byteLength(bridge, "utf8") - maxAutomationSocketPathBytes : 0;
+  if (over > 0) throw new Error(`Run name "${runName}" is too long here: the copy's runtime socket ${bridge} would pass the ${maxAutomationSocketPathBytes}-byte socket path limit by ${over}; use at most ${runName.length - over} characters.`);
+}
 const POINTER = path.join(RUN_DIR, "run.json");
 const DEV_BACKEND = "https://stella-v2-cloud-builder-dev.fromyou.workers.dev";
 const SLOTS = process.env.STELLA_RUNE_SLOTS ?? path.join(os.homedir(), "projects/rune-window-slot.sh");
