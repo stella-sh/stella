@@ -4,3 +4,7 @@ declare module "sucrase/dist/parser" {
   export type ParsedScope = { startTokenIndex: number; endTokenIndex: number; isFunctionScope: boolean };
   export function parse(input: string, isJSXEnabled: boolean, isTypeScriptEnabled: boolean, isFlowEnabled: boolean): { tokens: ParsedToken[]; scopes: ParsedScope[] };
 }
+
+declare module "sucrase/dist/parser/tokenizer/types" {
+  export const TokenType: { readonly string: number; readonly template: number; readonly regexp: number };
+}
