@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { HostElement } from "../../../host/reconciler";
 import type { Drag } from "../../../host/rune-jsx/props";
 import type { FileEntry } from "@/features/workspace-display/files-index";
 import type { DisplayTab } from "@/features/workspace-display/types";
@@ -94,15 +95,17 @@ function usePhoneViewerPager({
   /** A pull down let go far enough: close the viewer. */
   onDismiss: () => void;
 }) {
-  const [offset, setOffset] = useState(0);
-  // The current page pulled down (or a little up) by a vertical drag, and whether it is on its way out.
-  const [pullY, setPullY] = useState(0);
+  // Where the finger has the pages, across and down: set on the engine for each move (`paint`),
+  // never React state, so a move re-renders nothing (a JIT-less phone rendered the pager and its
+  // slots for every move and the page trailed the finger).
+  const offset = useRef(0);
+  const pullY = useRef(0);
   const [dismissing, setDismissing] = useState(false);
   const [height, setHeight] = useState(0);
-  // A pull let go short of closing, springing back: what is under the viewer stays drawn till it's home.
-  const [pullReturning, setPullReturning] = useState(false);
   const [live, setLive] = useState(false);
   const [settling, setSettling] = useState(false);
+  // Whether a pull has the page away (down) and whether what is under the viewer must show: they change as a pull starts and ends.
+  const [pulled, setPulled] = useState({ away: false, uncovered: false });
   // The item turned to while the viewer's store catches up with it.
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
@@ -125,9 +128,45 @@ function usePhoneViewerPager({
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The item the pager itself turned to: the viewer showing it is the turn landing, not a change from elsewhere.
   const pagedTo = useRef<string | null>(null);
+  // The slots and their elements, and the page they stand around (ahead of React the moment a turn is made).
+  const slots = useRef<{ ids: readonly string[]; at: ReadonlyMap<string, number>; currentId: string | null; index: number }>({ ids: [], at: new Map(), currentId: null, index: -1 });
+  const slotEls = useRef(new Map<string, HostElement>());
+  const backdropEl = useRef<HostElement | null>(null);
+  const dismissingNow = useRef(false);
+  // A pull let go short of closing, springing back: what is under the viewer stays drawn till it's home.
+  const pullReturningNow = useRef(false);
   // The latest of what the handlers read, so the pager's identity holds across renders.
-  const now = useRef({ live, page, width, height, previous, next, shownId, pageable, onPaged, onDismiss });
-  now.current = { live, page, width, height, previous, next, shownId, pageable, onPaged, onDismiss };
+  const now = useRef({ page, width, height, previous, next, shownId, pageable, siblings, onPaged, onDismiss });
+  now.current = { page, width, height, previous, next, shownId, pageable, siblings, onPaged, onDismiss };
+
+  /** Puts every slot, and the backdrop, where the finger and the current page have them: at once (a move) or on `motion`. */
+  const paint = useCallback((motion: { dur: number; bounce?: number }) => {
+    const n = now.current;
+    const s = slots.current;
+    const dismissed = dismissingNow.current;
+    const y = pullY.current;
+    const pull = dismissed ? 1 : n.height > 0 ? Math.min(1, Math.max(0, y) / (n.height * 0.5)) : 0;
+    for (const id of s.ids) {
+      const el = slotEls.current.get(id);
+      if (!el) continue;
+      const place = slotPlace(id, s, n.page, offset.current);
+      const current = place.rel === 0;
+      el.set({ x: place.x, y: current ? y : 0, scale: current ? 1 - PULL_SHRINK * pull : 1, opacity: current && dismissed ? 0 : 1, motion });
+    }
+    backdropEl.current?.set({ opacity: 1 - pull, motion });
+    const away = y > 0 || dismissed;
+    const uncovered = y !== 0 || dismissed || pullReturningNow.current;
+    setPulled((was) => (was.away === away && was.uncovered === uncovered ? was : { away, uncovered }));
+  }, []);
+  /** The pages where the finger has them, `x` across and `y` down, landing at once. */
+  const follow = useCallback(
+    (x: number, y: number) => {
+      offset.current = x;
+      pullY.current = y;
+      paint(AT_ONCE);
+    },
+    [paint],
+  );
 
   const clearTimers = () => {
     if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -151,33 +190,37 @@ function usePhoneViewerPager({
     clearTimers();
     axis.current = "none";
     caught.current = false;
+    dismissingNow.current = false;
+    pullReturningNow.current = false;
+    offset.current = 0;
+    pullY.current = 0;
     setPendingId(null);
-    setOffset(0);
-    setPullY(0);
     setDismissing(false);
     setLive(false);
     setSettling(false);
-    setPullReturning(false);
-  }, [shownId]);
+    slots.current = { ...slots.current, currentId: shownId, index: shownId ? now.current.siblings.findIndex((entry) => entry.id === shownId) : -1 };
+    paint(AT_ONCE);
+  }, [shownId, paint]);
 
   /** The page springs home from (`x`, `y`): across from a let-go or a turn, down from a pull let go short. */
   const springFrom = useCallback((x: number, y: number) => {
     settle.current = { at: performance.now(), x, y };
     setSettling(true);
-    if (y !== 0) setPullReturning(true);
+    if (y !== 0) pullReturningNow.current = true;
+    paint(PAGE_SPRING);
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
       settleTimer.current = null;
       settle.current = null;
+      pullReturningNow.current = false;
       setSettling(false);
-      setPullReturning(false);
       // A turn the store never took (the item went away): show what it shows.
       if (pagedTo.current) {
         pagedTo.current = null;
         setPendingId(null);
       }
     }, SETTLE_MS);
-  }, []);
+  }, [paint]);
 
   const cancel = useCallback(() => {
     const was = axis.current;
@@ -185,8 +228,8 @@ function usePhoneViewerPager({
     if (was === "none" && !caught.current) return;
     caught.current = false;
     setLive(false);
-    setOffset(0);
-    setPullY(0);
+    offset.current = 0;
+    pullY.current = 0;
     springFrom(raw.current.x, raw.current.y);
   }, [springFrom]);
 
@@ -220,8 +263,7 @@ function usePhoneViewerPager({
         settle.current = null;
         setSettling(false);
         setLive(true);
-        setOffset(base.current.x);
-        setPullY(base.current.y);
+        follow(base.current.x, base.current.y);
         return;
       }
       // Points per second over the last `VELOCITY_WINDOW_MS` of the finger's path: a finger that
@@ -248,8 +290,8 @@ function usePhoneViewerPager({
         if (caught.current) {
           caught.current = false;
           setLive(false);
-          setOffset(0);
-          setPullY(0);
+          offset.current = 0;
+          pullY.current = 0;
           springFrom(base.current.x, base.current.y);
         }
         return;
@@ -259,7 +301,7 @@ function usePhoneViewerPager({
         const y = down > 0 ? down : rubberBand(down, n.height) * 0.4;
         raw.current = { x: base.current.x, y };
         if (d.phase !== "end") {
-          setPullY(y);
+          follow(base.current.x, y);
           return;
         }
         axis.current = "none";
@@ -267,8 +309,10 @@ function usePhoneViewerPager({
         if (y > 0 && (y > n.height * DISMISS_FRACTION || (vy > DISMISS_SPEED && y > AXIS_SLOP * 2))) {
           // It carries on down as it fades, then the viewer goes, if it still shows the item pulled.
           const pulled = n.shownId;
+          dismissingNow.current = true;
           setDismissing(true);
-          setPullY(Math.max(y, n.height * 0.35) + Math.min(Math.max(vy, 0) * 0.12, n.height * 0.3));
+          pullY.current = Math.max(y, n.height * 0.35) + Math.min(Math.max(vy, 0) * 0.12, n.height * 0.3);
+          paint(DISMISS_OUT);
           if (dismissTimer.current) clearTimeout(dismissTimer.current);
           dismissTimer.current = setTimeout(() => {
             dismissTimer.current = null;
@@ -276,8 +320,8 @@ function usePhoneViewerPager({
           }, DISMISS_OUT_MS);
           return;
         }
-        setPullY(0);
-        setOffset(0);
+        offset.current = 0;
+        pullY.current = 0;
         springFrom(base.current.x, y);
         return;
       }
@@ -285,7 +329,7 @@ function usePhoneViewerPager({
       if ((x > 0 && !n.previous) || (x < 0 && !n.next)) x = rubberBand(x, n.width);
       raw.current = { x, y: base.current.y };
       if (d.phase !== "end") {
-        setOffset(x);
+        follow(x, base.current.y);
         return;
       }
       axis.current = "none";
@@ -295,33 +339,42 @@ function usePhoneViewerPager({
       const forward = (thrown < -half || (v < -FLICK_SPEED && x < 0)) && n.next ? n.next : null;
       const back = !forward && (thrown > half || (v > FLICK_SPEED && x > 0)) && n.previous ? n.previous : null;
       const target = forward ?? back;
-      setOffset(0);
-      setPullY(0);
+      offset.current = 0;
+      pullY.current = 0;
       if (!target) {
         springFrom(x, base.current.y);
         return;
       }
-      // The page beside becomes the current one where it is drawn (a page over), and springs home.
+      // The page beside becomes the current one where it is drawn (a page over), and springs home:
+      // the slots move to stand around it now, before React hears of the turn.
+      slots.current = { ...slots.current, currentId: target.id, index: n.siblings.findIndex((entry) => entry.id === target.id) };
       springFrom(forward ? x + n.page : x - n.page, base.current.y);
       pagedTo.current = target.id;
       setPendingId(target.id);
       n.onPaged(target.id);
       if (n.shownId) showSibling(n.shownId, target);
     },
-    [springFrom, cancel],
+    [springFrom, cancel, follow, paint],
   );
   const pager = useMemo<ViewerPager>(() => ({ drag, cancel }), [drag, cancel]);
   const onFrame = useCallback((s: { w: number; h: number }) => {
     setWidth((w) => (w === s.w ? w : s.w));
     setHeight((h) => (h === s.h ? h : s.h));
   }, []);
-  // 0 at rest, 1 pulled half the height down: the page shrinks and the viewer's backdrop thins with it.
-  const pull = dismissing ? 1 : height > 0 ? Math.min(1, Math.max(0, pullY) / (height * 0.5)) : 0;
-  /** While the page is pulled, springs back from a pull or goes: what is under the viewer must stay drawn. */
-  const uncovered = pullY !== 0 || dismissing || pullReturning;
-  return { pager: pageable ? pager : null, handoff: pageable && handsOff(kind), currentId, index, previous, next, offset, pullY, pull, dismissing, uncovered, live, settling, page, onFrame, pageable };
+  /** The motion a render's placing lands on: the spring of a let-go or a turn, the close's, or at once. */
+  const motion = dismissing ? DISMISS_OUT : live || !settling ? AT_ONCE : PAGE_SPRING;
+  return { pager: pageable ? pager : null, handoff: pageable && handsOff(kind), currentId, index, previous, next, offset, pullY, dismissing, away: pulled.away, uncovered: pulled.uncovered, settling, page, motion, slots, slotEls, backdropEl, paint, onFrame, pageable };
 }
 
+/** Where slot `id` stands across: the page shown at 0, the ones beside a page over (riding the finger's `offset`), the rest two pages off, out of sight. */
+function slotPlace(id: string, s: { at: ReadonlyMap<string, number>; currentId: string | null; index: number }, page: number, offset: number): { rel: number | null; x: number } {
+  const i = s.at.get(id);
+  const rel = id === s.currentId ? 0 : i !== undefined && s.index !== -1 ? i - s.index : null;
+  const near = rel !== null && Math.abs(rel) <= 1;
+  // Pages further off wait two pages over, out of sight, so they never cross the screen; a body
+  // kept warm for an item not in the list waits there too, never over the page shown.
+  return { rel, x: rel === null ? page * 2 : near ? rel * page + offset : Math.sign(rel) * page * 2 };
+}
 /** The page beside, drawn from its file the way its body will draw it. */
 const PagePreview = memo(function PagePreview({ entry }: { entry: FileEntry }) {
   const payload = entry.payload;
@@ -388,8 +441,7 @@ export function PhoneViewerPager({
   onPulled: (pulled: { away: boolean; uncovered: boolean }) => void;
 }) {
   const state = usePhoneViewerPager({ shownId, kind, siblings, onPaged, onDismiss });
-  const { currentId, index, previous, next, offset, pullY, pull, dismissing, uncovered, live, settling, page, pager, handoff, pageable, onFrame } = state;
-  const away = pullY > 0 || dismissing;
+  const { currentId, index, previous, next, offset, pullY, dismissing, away, uncovered, settling, page, motion, slots, slotEls, backdropEl, paint, pager, handoff, pageable, onFrame } = state;
   useEffect(() => onPulled({ away, uncovered }), [away, uncovered, onPulled]);
   const entryById = useMemo(() => new Map(siblings.map((entry, i) => [entry.id, { entry, i }] as const)), [siblings]);
   const bodyById = new Map(bodies.map((body) => [body.item.id, body] as const));
@@ -397,40 +449,45 @@ export function PhoneViewerPager({
   for (const entry of [previous, currentId ? (entryById.get(currentId)?.entry ?? null) : null, next]) {
     if (entry && !bodyById.has(entry.id)) ids.push(entry.id);
   }
+  // What `paint` places (each move, and after each render): the slots, their places in the list, the page shown.
+  const at = new Map<string, number>();
+  for (const id of ids) {
+    const found = entryById.get(id);
+    if (found) at.set(id, found.i);
+  }
+  slots.current = { ids, at, currentId, index };
+  // A render puts the slots where they now belong (a new page, a body arriving, a spring's end); a
+  // finger's moves put them there without one. A slot mounts where `paint` would put it.
+  useLayoutEffect(() => paint(motion));
+  const y = pullY.current;
+  const pull = dismissing ? 1 : 0;
   return (
     // A sideways drag here (or handed over by the picture or player inside, or by a document's
     // scroll views where they don't scroll) pages between files; a pull down closes.
     <col id="file-viewer-docked-body" grow={1} minW={0} minH={0} w="full" h="full" clip={0} onSize={onFrame} onDrag={pager?.drag} scrollHandoff={handoff}>
-      <box
-        absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
-        fill={background}
-        opacity={1 - pull}
-        motion={dismissing ? DISMISS_OUT : live || !settling ? AT_ONCE : PAGE_SPRING}
-        inert
-      />
+      <box ref={backdropEl} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={background} opacity={1 - pull} inert />
       <ViewerPagerContext value={pager}>
       {ids.map((id) => {
         const body = bodyById.get(id) ?? null;
-        const at = entryById.get(id);
-        const rel = id === currentId ? 0 : at && index !== -1 ? at.i - index : null;
-        const near = rel !== null && Math.abs(rel) <= 1;
-        // Pages further off wait two pages over, out of sight, so they never cross the screen; a body
-        // kept warm for an item not in the list waits there too, never over the page shown.
-        const x = rel === null ? page * 2 : near ? rel * page + offset : Math.sign(rel) * page * 2;
-        const current = rel === 0;
-        const motion = dismissing ? DISMISS_OUT : live || !settling ? AT_ONCE : PAGE_SPRING;
+        const entry = entryById.get(id);
+        const place = slotPlace(id, slots.current, page, offset.current);
+        const near = place.rel !== null && Math.abs(place.rel) <= 1;
+        const current = place.rel === 0;
         // A page beside shows its preview (while paging is on, or a turn still springs); the current
         // one too until its body is here, and a picture's or video's under its body while it springs
         // home, so the picture or poster never blinks as the body lands.
-        const shows = near && (pageable || settling) && (!body?.active || (current && settling && underlays(at?.entry)));
-        const preview = at && shows ? at.entry : null;
+        const shows = near && (pageable || settling) && (!body?.active || (current && settling && underlays(entry?.entry)));
+        const preview = entry && shows ? entry.entry : null;
         return (
           <col
             key={id}
+            ref={(el: HostElement | null) => {
+              if (el) slotEls.current.set(id, el);
+              else slotEls.current.delete(id);
+            }}
             absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
-            x={x}
-            y={current ? pullY : 0}
-            scale={current ? 1 - PULL_SHRINK * pull : 1}
+            x={place.x}
+            y={current ? y : 0}
             opacity={current && dismissing ? 0 : 1}
             motion={motion}
             enter={NO_PRESENCE}

@@ -16,7 +16,7 @@ import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useT } from "@/shared/i18n";
 import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-stage/viewer-item-context";
-import { Button, EmptyState, Icon, Icons, useImageZoom, withStroke, ZOOM_GLIDE, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
+import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens } from "../../../theme";
 import { onPhone, useViewerInsets } from "../../phone";
 import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
@@ -285,7 +285,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
   );
   const onFailed = useCallback(() => setArrival((was) => ({ url, attempt: was.url === url ? was.attempt : 0, state: "failed" })), [url]);
   const retry = useCallback(() => setArrival((was) => ({ url, attempt: (was.url === url ? was.attempt : 0) + 1, state: "arriving" })), [url]);
-  const zoomed = zoom.view.scale > 1;
+  const zoomed = zoom.zoomed;
   const handleDoublePress = useCallback((at: { x: number; y: number }) => zoom.toggle(at), [zoom]);
   // The picture is decoded at the frame's size (in 128 pt steps), and at the deepest zoom's once zoomed,
   // rather than at its full resolution.
@@ -342,24 +342,25 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
         // The bytes arrived but aren't a picture the engine can read; fetching them again won't help.
         <EmptyState motif="unavailable" title={t("shell.display.media.imageUnavailable")} />
       ) : (
-      <image
-        key={url}
-        src={url}
-        fit="contain"
-        maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
-        w="full"
-        h="full"
-        maxW="full"
-        maxH="full"
-        selfAlign="center"
-        radius={0}
-        onSize={zoom.onImage}
-        scale={zoom.view.scale}
-        x={zoom.view.x}
-        y={zoom.view.y}
-        motion={ZOOM_GLIDE}
-        instant={zoom.live}
-      />
+      // The zoom rides this box, set on the engine for each move (`useImageZoom`); the picture's own
+      // scale is the zoom it is decoded for, which changes only once a zoom has come to rest.
+      <box ref={zoom.wrap} w="full" h="full" center>
+        <image
+          key={url}
+          ref={zoom.pic}
+          src={url}
+          fit="contain"
+          maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
+          w="full"
+          h="full"
+          maxW="full"
+          maxH="full"
+          selfAlign="center"
+          radius={0}
+          onSize={zoom.onImage}
+          motion={PICTURE_MOTION}
+        />
+      </box>
       )}
     </box>
   );
