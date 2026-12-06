@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::BoxBody};
@@ -28,15 +29,30 @@ pub struct ServeOptions {
 }
 
 struct Pending {
+    server: u32,
     reply: oneshot::Sender<Response<Body>>,
     upgrade: Option<(hyper::upgrade::OnUpgrade, String)>,
+    /// Drops the request's connection at once (an upgrade the host refused by destroying its socket).
+    kill: tokio::sync::watch::Sender<bool>,
 }
 
-/// A server's accept loop and the stop signal its connections watch: dropping `stop` shuts them down gracefully
-/// (in-flight requests finish, idle keep-alive connections close).
+/// A server's accept loop and what its connections watch: dropping `stop` shuts them down gracefully (in-flight
+/// requests finish, idle keep-alive connections close); `kill` drops them at once. Each connection holds a clone of
+/// `live`, so the server knows when the last one ended.
 struct Listening {
     accept: AbortHandle,
-    _stop: tokio::sync::watch::Sender<()>,
+    stop: Option<tokio::sync::watch::Sender<()>>,
+    kill: tokio::sync::watch::Sender<bool>,
+    live: Option<mpsc::Sender<()>>,
+    drained: Option<mpsc::Receiver<()>>,
+}
+
+/// What one connection task watches and holds.
+#[derive(Clone)]
+struct ConnWatch {
+    stop: tokio::sync::watch::Receiver<()>,
+    kill: tokio::sync::watch::Receiver<bool>,
+    _live: mpsc::Sender<()>,
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +63,15 @@ pub struct Http {
     next_id: Arc<std::sync::atomic::AtomicU32>,
     pub sink: SinkSlot,
     pub ws: crate::ws::Ws,
+}
+
+/// Forgets a request whose connection went away before it was answered.
+struct Unanswered(Arc<Mutex<HashMap<u32, Pending>>>, u32);
+
+impl Drop for Unanswered {
+    fn drop(&mut self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.1);
+    }
 }
 
 fn full(b: impl Into<Bytes>) -> Body {
@@ -69,6 +94,9 @@ impl Http {
         let me = self.clone();
         let handle_slot = Arc::new(std::sync::OnceLock::<u32>::new());
         let (stop_tx, stop_rx) = tokio::sync::watch::channel(());
+        let (kill_tx, kill_rx) = tokio::sync::watch::channel(false);
+        let (live_tx, drained) = mpsc::channel::<()>(1);
+        let stop_rx = ConnWatch { stop: stop_rx, kill: kill_rx, _live: live_tx.clone() };
         let (task, port) = match &o.path {
             #[cfg(unix)]
             Some(path) => {
@@ -108,37 +136,59 @@ impl Http {
                 )
             }
         };
-        let handle = self.servers.insert(Listening { accept: task.abort_handle(), _stop: stop_tx });
+        let handle = self.servers.insert(Listening { accept: task.abort_handle(), stop: Some(stop_tx), kill: kill_tx, live: Some(live_tx), drained: Some(drained) });
         let _ = handle_slot.set(handle);
         Ok((handle, port))
     }
 
-    fn connection<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static>(&self, server: u32, stream: S, remote: String, (max_body, idle): (usize, f64), mut stop: tokio::sync::watch::Receiver<()>) {
+    fn connection<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static>(&self, server: u32, stream: S, remote: String, (max_body, idle): (usize, f64), watch: ConnWatch) {
         let me = self.clone();
+        let ConnWatch { mut stop, kill: server_kill, _live: live } = watch;
+        let (conn_kill, mut killed) = tokio::sync::watch::channel(false);
+        let mut server_killed = server_kill.clone();
         crate::rt::spawn(async move {
+            let _live = live;
+            if *server_killed.borrow() {
+                return;
+            }
+            let idle_limit = (idle > 0.0).then(|| stella_jsvm::duration_from_ms(idle * 1000.0));
             let svc = hyper::service::service_fn(move |req| {
                 let me = me.clone();
                 let remote = remote.clone();
-                async move { Ok::<_, Infallible>(me.request(server, req, remote, max_body).await) }
+                let kill = conn_kill.clone();
+                async move { Ok::<_, Infallible>(me.request(server, req, remote, max_body, idle_limit, kill).await) }
             });
             let mut b = hyper::server::conn::http1::Builder::new();
-            b.timer(TokioTimer::new());
+            b.timer(TokioTimer::new()).half_close(true);
             if idle > 0.0 {
                 b.header_read_timeout(stella_jsvm::duration_from_ms(idle * 1000.0));
             }
             let conn = b.serve_connection(TokioIo::new(stream), svc).with_upgrades();
             tokio::pin!(conn);
+            let dropped = async {
+                tokio::select! {
+                    _ = killed.wait_for(|k| *k) => {}
+                    _ = server_killed.wait_for(|k| *k) => {}
+                }
+            };
+            tokio::pin!(dropped);
             tokio::select! {
+                biased;
+                _ = &mut dropped => {}
                 _ = conn.as_mut() => {}
                 _ = stop.changed() => {
                     conn.as_mut().graceful_shutdown();
-                    let _ = conn.await;
+                    tokio::select! {
+                        biased;
+                        _ = &mut dropped => {}
+                        _ = conn.as_mut() => {}
+                    }
                 }
             }
         });
     }
 
-    async fn request(&self, server: u32, mut req: Request<Incoming>, remote: String, max_body: usize) -> Response<Body> {
+    async fn request(&self, server: u32, mut req: Request<Incoming>, remote: String, max_body: usize, idle: Option<Duration>, kill: tokio::sync::watch::Sender<bool>) -> Response<Body> {
         let id = self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         let is_upgrade = req.headers().get(hyper::header::UPGRADE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
         let upgrade = if is_upgrade {
@@ -157,14 +207,20 @@ impl Http {
         let body = if is_upgrade || method == "GET" || method == "HEAD" {
             None
         } else {
-            match http_body_util::Limited::new(req.into_body(), max_body.max(1)).collect().await {
-                Ok(b) => Some(b.to_bytes()),
-                Err(e) if e.downcast_ref::<http_body_util::LengthLimitError>().is_some() => return status_only(413),
-                Err(_) => return status_only(400),
+            match collect_body(req.into_body(), max_body.max(1), idle).await {
+                Ok(b) => Some(b),
+                Err(status) => return status_only(status),
             }
         };
         let (tx, rx) = oneshot::channel();
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Pending { reply: tx, upgrade });
+        {
+            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            if self.servers.with(server, |_| ()).is_none() {
+                return status_only(503);
+            }
+            pending.insert(id, Pending { server, reply: tx, upgrade, kill: kill.clone() });
+        }
+        let _unanswered = Unanswered(self.pending.clone(), id);
         let event = Val::Obj(vec![
             ("id", Val::Num(id.into())),
             ("method", Val::Str(method)),
@@ -175,11 +231,17 @@ impl Http {
             ("upgrade", Val::Bool(is_upgrade)),
         ]);
         self.sink.emit(server, "request", vec![event]);
-        rx.await.unwrap_or_else(|_| status_only(500))
+        match rx.await {
+            Ok(response) => response,
+            Err(_) => {
+                let _ = kill.send(true);
+                std::future::pending().await
+            }
+        }
     }
 
     fn take(&self, id: u32) -> Result<Pending> {
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id).ok_or_else(|| NodeError::new("ERR_HTTP_HEADERS_SENT", format!("request {id} was already answered")))
+        self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id).ok_or_else(|| NodeError::new("ERR_INVALID_STATE", format!("request {id} is no longer pending")))
     }
 
     fn head(status: u16, headers: &[(String, String)], body: Body) -> Response<Body> {
@@ -193,14 +255,15 @@ impl Http {
         r
     }
 
+    /// Answering a request whose connection was already dropped (forced close, destroy) does nothing, as in Node.
     pub fn respond(&self, id: u32, status: u16, headers: &[(String, String)], body: Vec<u8>) -> Result<()> {
-        let p = self.take(id)?;
+        let Some(p) = self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { return Ok(()) };
         let _ = p.reply.send(Self::head(status, headers, full(body)));
         Ok(())
     }
 
     pub fn respond_head(&self, id: u32, status: u16, headers: &[(String, String)]) -> Result<()> {
-        let p = self.take(id)?;
+        let Some(p) = self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { return Ok(()) };
         let (tx, rx) = mpsc::channel::<Bytes>(1);
         let stream = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, Infallible>(Frame::data(b)), rx)) });
         let _ = p.reply.send(Self::head(status, headers, BodyExt::boxed(StreamBody::new(stream))));
@@ -239,30 +302,85 @@ impl Http {
         let handle = reserved.handle;
         let ws = self.ws.clone();
         crate::rt::spawn(async move {
-            if let Ok(upgraded) = on_upgrade.await {
-                let mut builder = tokio_websockets::ServerBuilder::new();
-                if let Some(max) = max_payload {
-                    builder = builder.limits(tokio_websockets::Limits::default().max_payload_len(Some(max)));
+            match on_upgrade.await {
+                Ok(upgraded) => {
+                    let mut builder = tokio_websockets::ServerBuilder::new();
+                    if let Some(max) = max_payload {
+                        builder = builder.limits(tokio_websockets::Limits::default().max_payload_len(Some(max)));
+                    }
+                    let stream = builder.serve(TokioIo::new(upgraded));
+                    ws.serve(reserved, stream);
                 }
-                let stream = builder.serve(TokioIo::new(upgraded));
-                ws.serve(reserved, stream);
+                Err(_) => ws.abandon(reserved.handle, None),
             }
         });
         Ok(handle)
     }
 
-    pub fn close(&self, server: u32) {
-        if let Some(l) = self.servers.remove(server) {
+    /// Drops a pending request's connection without answering (Node's socket.destroy() on an upgrade).
+    pub fn destroy(&self, id: u32) {
+        if let Some(p) = self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
+            let _ = p.kill.send(true);
+        }
+    }
+
+    /// Stops accepting. Graceful (`force` false): in-flight requests are still delivered and answered, idle
+    /// connections close. Forced: every connection drops now. Calling again with `force` upgrades a graceful close.
+    /// (server, "closed") follows once the last connection ended.
+    pub fn close(&self, server: u32, force: bool) {
+        let drained = self.servers.with(server, |l| {
             l.accept.abort();
+            l.stop = None;
+            l.live = None;
+            if force {
+                let _ = l.kill.send(true);
+            }
+            l.drained.take()
+        });
+        if force {
+            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            pending.retain(|_, p| p.server != server);
+        }
+        if let Some(Some(mut drained)) = drained {
+            let (servers, sink) = (self.servers.clone(), self.sink.clone());
+            crate::rt::spawn(async move {
+                while drained.recv().await.is_some() {}
+                servers.remove(server);
+                sink.emit(server, "closed", vec![]);
+            });
         }
     }
 
     pub fn close_all(&self) {
         for h in self.servers.keys() {
-            self.close(h);
+            self.close(h, true);
         }
         self.pending.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.streams.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
+/// A request body up to `max` bytes (413 past it, 400 when the client breaks off), with at most `idle` between frames (408).
+async fn collect_body(mut body: Incoming, max: usize, idle: Option<Duration>) -> std::result::Result<Bytes, u16> {
+    let mut out = bytes::BytesMut::new();
+    loop {
+        let next = body.frame();
+        let frame = match idle {
+            Some(d) => tokio::time::timeout(d, next).await.map_err(|_| 408u16)?,
+            None => next.await,
+        };
+        match frame {
+            None => return Ok(out.freeze()),
+            Some(Err(_)) => return Err(400),
+            Some(Ok(f)) => {
+                if let Ok(data) = f.into_data() {
+                    if out.len() + data.len() > max {
+                        return Err(413);
+                    }
+                    out.extend_from_slice(&data);
+                }
+            }
+        }
     }
 }
 

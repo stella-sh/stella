@@ -185,7 +185,7 @@ export const testDouble: StellaNative = {
     serve: (o) => { const h = handles++; const srv = realBun.serve({ hostname: o.host, port: o.port, fetch: (req) => new Promise<Response>(async (resolve) => { const id = handles++; pendingHttp.set(id, resolve); const headers: string[] = []; req.headers.forEach((v, k) => headers.push(k, v)); emit("http", h, "request", { id, method: req.method, url: new realURL(req.url).pathname + new realURL(req.url).search, headers, body: req.body ? await req.arrayBuffer() : null, remoteAddress: "127.0.0.1", upgrade: false }); }) }); httpServers.set(h, srv); return { handle: h, port: srv.port! }; },
     respond: (id, status, headers, body) => { const hs = new realHeaders(); for (let i = 0; i < headers.length; i += 2) hs.append(headers[i]!, headers[i + 1]!); pendingHttp.get(id)?.(new realResponse(body === null ? null : u8(body as Uint8Array), { status, headers: hs })); pendingHttp.delete(id); },
     respondHead: () => { throw new Error("test double: streaming responses not implemented"); }, respondChunk: async () => {}, respondEnd: () => {}, upgrade: () => { throw new Error("test double: upgrade not implemented"); },
-    close: (h) => { httpServers.get(h)?.stop(); httpServers.delete(h); }, setSink: (s) => void (sinks.http = s),
+    close: (h, force) => { const srv = httpServers.get(h); httpServers.delete(h); if (srv) void srv.stop(!!force).then(() => emit("http", h, "closed")); }, destroy: (id) => { pendingHttp.get(id)?.(new realResponse(null, { status: 400 })); pendingHttp.delete(id); }, setSink: (s) => void (sinks.http = s),
   },
   fetch: {
     start: (r) => {
@@ -198,6 +198,7 @@ export const testDouble: StellaNative = {
     sendBody: async () => { throw new Error("test double: streaming request bodies not implemented"); }, endBody: () => {}, collect: () => {}, pause: () => {}, resume: () => {}, abort: (h) => fetchCtl.get(h)?.abort(), setSink: (s) => void (sinks.fetch = s),
   },
   ws: {
+    terminate: (h) => { const ws = wss.get(h) as unknown as { terminate?: () => void; close(): void } | undefined; if (ws?.terminate) ws.terminate(); else ws?.close(); },
     open: (url, protocols, headers) => { const h = handles++; const ws = new RealWebSocket(url, { protocols, headers: Object.fromEntries(Array.from({ length: headers.length / 2 }, (_, i) => [headers[2 * i]!, headers[2 * i + 1]!])) } as never); ws.binaryType = "arraybuffer"; wss.set(h, ws);
       ws.onopen = () => emit("ws", h, "open", ws.protocol, ws.extensions); ws.onmessage = (e) => { const k = wsKeep.get(h); if (k) { if (k.silent) k.deliver = true; k.heard(); } if (k && k.pong !== null && k.pong === e.data && !k.deliver) return; if (k && k.pong === e.data) k.deliver = false; const reply = wsReplies.get(h)?.get(e.data as string); if (typeof e.data === "string" && reply !== undefined) { ws.send(reply); return; } emit("ws", h, "message", e.data); }; ws.onerror = () => emit("ws", h, "error", "error"); ws.onclose = (e) => { wsKeep.get(h)?.stop(); wsKeep.delete(h); wss.delete(h); emit("ws", h, "close", e.code, e.reason, e.wasClean); }; return h; },
     send: (h, d) => { const k = wsKeep.get(h); if (k && d === k.text) k.deliver = true; return wss.get(h)?.send(typeof d === "string" ? d : u8(d as Uint8Array)); }, close: (h, c, r) => wss.get(h)?.close(c, r), bufferedAmount: (h) => wss.get(h)?.bufferedAmount ?? 0,
