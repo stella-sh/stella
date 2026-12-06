@@ -98,7 +98,7 @@ function onTimer() {
   while (heap.length && heap[0]!._due <= now) {
     const t = heap[0]!;
     remove(t);
-    macrotask(() => { try { t._fire(); } catch (error) { reportError(error); } });
+    macrotask(() => { try { t._fire(); } catch (error) { reportUncaught(error); } });
   }
   arm();
 }
@@ -108,16 +108,18 @@ function onTick() {
   immediates = [];
   for (const im of run) {
     if (im._cleared) continue;
-    macrotask(() => { try { im._fn(...im._args); } catch (error) { reportError(error); } });
+    macrotask(() => { try { im._fn(...im._args); } catch (error) { reportUncaught(error); } });
   }
 }
-function reportError(error: unknown) {
+function reportUncaught(error: unknown) {
   const g = globalThis as { reportError?: (e: unknown) => void; process?: { emit?: (n: string, e: unknown) => boolean } };
   if (g.process?.emit?.("uncaughtException", error)) return;
-  g.reportError ? g.reportError(error) : console.error(error);
+  const host = g.reportError;
+  if (typeof host === "function" && host !== reportUncaught) host(error);
+  else console.error(error);
 }
 export function installLoop() {
-  setTickErrorReporter(reportError);
+  setTickErrorReporter(reportUncaught);
   N.core.setLoopSink((kind) => (kind === 3 ? runTicks() : kind === 2 ? onTick() : onTimer()));
 }
 
