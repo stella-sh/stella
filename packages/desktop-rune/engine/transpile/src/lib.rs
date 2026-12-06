@@ -78,6 +78,9 @@ pub struct Config {
     pub target: Option<String>,
     #[serde(default)]
     pub source_maps: bool,
+    /// Extra parameters every app module factory takes after the five CommonJS ones (e.g. a host's own timers).
+    #[serde(default)]
+    pub factory_params: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -488,7 +491,7 @@ impl Pipeline {
             .map(|id| {
                 let f = &self.files[*id];
                 let out = f.out.as_ref().unwrap();
-                let code: Arc<str> = link_app(out, &f.targets).into();
+                let code: Arc<str> = with_params(link_app(out, &f.targets), &config.factory_params).into();
                 let imports = imports_of(out, &f.targets);
                 let hash = format!("{}{}", hash36(format!("{}\n{}\n{}", code, imports.join("\n"), deps_hash_ref).as_bytes()), suffix);
                 ((*id).clone(), code, ModuleNode { hash, imports })
@@ -530,7 +533,10 @@ impl Pipeline {
             }
         };
 
-        let helpers = deps::helpers_out(request.helpers.as_ref());
+        let mut helpers = deps::helpers_out(request.helpers.as_ref());
+        if cached(&helpers.key()) {
+            helpers.code = None;
+        }
         let result = if can_delta {
             let sync = self.sync.as_mut().unwrap();
             let mut edges_changed = !removed.is_empty();
@@ -648,7 +654,7 @@ impl Pipeline {
         let (id, f) = self.files.iter().find(|(_, f)| f.node.as_ref().is_some_and(|n| n.hash == key))?;
         let fresh = load_file(config, id, Some(f), true).ok()??;
         let out = fresh.out.as_ref()?;
-        let code = link_app(out, &f.targets);
+        let code = with_params(link_app(out, &f.targets), &config.factory_params);
         let imports = imports_of(out, &f.targets);
         let hash = format!("{}~{}", hash36(format!("{}\n{}\n{}", code, imports.join("\n"), deps.hash).as_bytes()), short(&deps.hash));
         (hash == key).then_some(code)
@@ -836,6 +842,13 @@ pub(crate) fn substitute(code: &str, ids: &[String], node_mode: &[bool]) -> Stri
     }
     out.push_str(rest);
     out
+}
+
+fn with_params(code: String, params: &[String]) -> String {
+    match code.strip_prefix(FACTORY_HEAD) {
+        Some(body) if !params.is_empty() => format!("(function(exports, require, module, __filename, __dirname, {}) {{{body}", params.join(", ")),
+        _ => code,
+    }
 }
 
 fn link_app(out: &ModuleOut, targets: &[Target]) -> String {
