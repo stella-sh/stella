@@ -1,6 +1,6 @@
 const STELLA_API_BASE_PATH = "/api/stella";
 export const STELLA_MODELS_PATH = `${STELLA_API_BASE_PATH}/models`;
-export const STELLA_PROMPTS_PATH = `${STELLA_API_BASE_PATH}/prompts/v2`;
+export const STELLA_PROMPTS_PATH = `${STELLA_API_BASE_PATH}/prompts/v3`;
 export const STELLA_DEFAULT_MODEL = "stella/default";
 export const STELLA_STANDARD_MODEL = "stella/standard";
 export const STELLA_DEFAULT_UPSTREAM_MODEL = "meta/muse-ember";
@@ -21,7 +21,7 @@ export type StellaRelayProvider = (typeof STELLA_RELAY_PROVIDERS)[number];
 export const normalizeStellaSiteUrl = (value: string): string =>
   value
     .trim()
-    .replace(/\/api\/stella\/(?:models|prompts(?:\/v2)?)\/?$/i, "")
+    .replace(/\/api\/stella\/(?:models|prompts(?:\/v\d+)?)\/?$/i, "")
     .replace(/\/api\/stella\/?$/i, "")
     .replace(/\/+$/, "");
 

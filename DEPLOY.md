@@ -738,8 +738,8 @@ Check a manifest: `jq -c .release app-bundle-rune.json | bun scripts/app-release
 
 Edit `packages/runtime/extensions/stella-runtime/{agent-metadata,prompts}/*.md`,
 run `bun run prompts:sync-defaults`, commit. Deploying cloud-builder publishes
-them to cloud turns and to desktops, which fetch `/api/stella/prompts/v2`; no
-app-source publish is needed. Check: `curl -s <backend>/api/stella/prompts/v2`
+them to cloud turns and to desktops, which fetch `/api/stella/prompts/v3`; no
+app-source publish is needed. Check: `curl -s <backend>/api/stella/prompts/v3`
 revision equals `bun run prompts:check-defaults`.
 
 ## Desktop
