@@ -44,6 +44,8 @@ pub struct Config {
     pub occupancy: f64,
     pub cache_dir: Option<PathBuf>,
     pub optimize: bool,
+    /// Source of a keyed unit by its key; with `optimize: false`, units used at -O0 are recompiled at -O when idle.
+    pub unit_source: Option<crate::cache::UnitSource>,
     pub idle_gc_after: Option<Duration>,
     pub modules: Vec<Arc<Module>>,
     pub on_event: EventHook,
@@ -60,6 +62,7 @@ impl Default for Config {
             occupancy: 0.5,
             cache_dir: None,
             optimize: true,
+            unit_source: None,
             idle_gc_after: Some(Duration::from_secs(10)),
             modules: Vec::new(),
             on_event: Arc::new(|_, e| match e {
@@ -335,7 +338,7 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
 struct Restarts(Vec<Instant>);
 
 fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<Result<(), String>>) {
-    let cache = config.cache_dir.clone().map(|dir| Arc::new(BytecodeCache::new(dir, crate::engine_rev(), config.optimize)));
+    let cache = config.cache_dir.clone().map(|dir| Arc::new(BytecodeCache::new(dir, crate::engine_rev(), config.optimize).with_source(config.unit_source.clone())));
     let core = Arc::new(core_module(config.on_event.clone(), handle.clone(), cache.clone()));
     config.modules.insert(0, core);
     let cx = CxShared { host: handle.clone() };
@@ -403,6 +406,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     vm.collect();
                     if let Some(c) = &cache {
                         c.release_pages();
+                        c.upgrade();
                     }
                     collected_since_work = true;
                 }

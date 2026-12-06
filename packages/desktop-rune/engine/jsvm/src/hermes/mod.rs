@@ -157,6 +157,11 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
     {
         found = Some(cache.compile_store(key.as_deref(), &url, source)?);
     }
+    if found.is_some()
+        && let Some(cache) = &b.cache
+    {
+        cache.note_use(key.as_deref(), &url);
+    }
     if found.is_none() && source.is_empty() {
         return Err(JsError::new(format!("no cached bytecode for {url}")).with("code", "ENOUNIT"));
     }
@@ -179,6 +184,11 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
             status
         }
     };
+    let mut pending = false;
+    unsafe { napi_is_exception_pending(state.env, &mut pending) };
+    if status != NAPI_OK && pending {
+        return Ok(null_mut());
+    }
     state.check(status)?;
     Ok(result)
 }
@@ -449,6 +459,10 @@ impl State {
             let key = self.string(k)?;
             let v = self.to_js(v.clone())?;
             self.check(unsafe { napi_set_property(self.env, err, key, v) })?;
+        }
+        if let Some(stack) = &e.stack {
+            let stack = self.string(stack)?;
+            self.check(unsafe { napi_set_named_property(self.env, err, c"stack".as_ptr(), stack) })?;
         }
         Ok(err)
     }
