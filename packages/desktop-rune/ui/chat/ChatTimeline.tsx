@@ -89,6 +89,13 @@ export const UnderGlassContext = createContext(false);
  */
 export const TimelineEndClearanceContext = createContext(0);
 
+/**
+ * How far a phone's main chat list runs up past the status bar's foot, to the screen's top edge
+ * under its fade (PhoneChatColumn): what is measured from the list's top (following a new reply)
+ * adds it back, so it still stops under the top bar.
+ */
+export const TimelineTopLiftContext = createContext(0);
+
 /** The end-clearance row: only it reads the clearance, so a composer resize re-renders nothing else. */
 const EndClearanceRow = memo(function EndClearanceRow() {
   const clearance = Math.max(0, Math.round(useContext(TimelineEndClearanceContext)));
@@ -827,7 +834,8 @@ export const ChatTimeline = memo(function ChatTimeline({
   const scrollId = list?.scrollId;
   // Under the floating top bar (as far as the list's own top padding reaches), and a little of the
   // message before; a phone's, under its 42 pt top bar as packages/mobile's does.
-  const unseenStop = phone ? PHONE_REPLY_TOP : Math.min(padding.pt, SHELL_TOPBAR_HEIGHT) + UNSEEN_PEEK;
+  const topLift = useContext(TimelineTopLiftContext);
+  const unseenStop = phone ? PHONE_REPLY_TOP + topLift : Math.min(padding.pt, SHELL_TOPBAR_HEIGHT) + UNSEEN_PEEK;
   const onLandingPlaced = useCallback(
     (r: Layout) => {
       if (!landingId || landedRef.current === landingId || !glideTo || !listRef?.current) return;
@@ -937,7 +945,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       w="full"
       h="full"
       gap={surfaceVariant === "sidebar" ? 8 : 20}
-      pt={32}
+      pt={32 + topLift}
       justify="center"
       align="center"
       {...status}

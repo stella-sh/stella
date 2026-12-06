@@ -28,10 +28,10 @@ import { SessionPausedBanner } from "@/global/local-mode/SessionPausedBanner";
 import { WaitingMessages } from "@/global/local-mode/WaitingMessages";
 import { Icon, Icons, withStroke } from "../kit";
 import { derive, mix, useTokens } from "../theme";
-import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
+import { TimelineEndClearanceContext, TimelineTopLiftContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { CHAT_TOP_PAD, PHONE_TOPBAR_H, SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
-import { isChatCovered, onPhone, PHONE_VIEWER_COMPOSER_RAISE, subscribeChatCovered, notePhoneChatScroll, notePhoneComposerAbove, notePhoneComposerStack, PHONE_COMPOSER_ABOVE_ID, usePhoneSafeTop, usePhoneViewerCovers } from "../shell/phone";
+import { isChatCovered, onPhone, PHONE_VIEWER_COMPOSER_RAISE, subscribeChatCovered, notePhoneChatScroll, notePhoneChatTopLift, notePhoneComposerAbove, notePhoneComposerStack, PHONE_COMPOSER_ABOVE_ID, usePhoneSafeTop, usePhoneViewerCovers } from "../shell/phone";
 import { useFileViewer } from "@/features/workspace-display/file-viewer-store";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
@@ -339,6 +339,7 @@ const PHONE_SCROLL_BTN_PLACE = { overTop: 0 } as const;
 const COMPOSER_ENTER_ANIM = { opacity: 0, y: 12, dur: 0.6, bounce: 0 } as const;
 
 export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, composer, scroll, composerEntering, conversationId }: ChatColumnProps) {
+  const safeTop = usePhoneSafeTop();
   useStaticHomeLook(useTokens());
   const focus = useConversationFocus(conversationId);
   // The scroll flags (`scroll.flags`) are read only where they draw something, so scrolling doesn't render this column.
@@ -472,8 +473,17 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
     keepEndRef.current = false;
     scrollToBottom("instant");
   }, [composerStackH, scrollToBottom]);
+  // On a phone the list runs up past the status bar's foot to the screen's top edge, so what
+  // scrolls up shows behind and between the top bar's floating buttons and only fades away under
+  // the status bar itself (PhoneChrome's TopTaper). Its top padding grows by as much, so nothing
+  // starts any higher.
+  const topLift = onPhone() ? safeTop : 0;
+  useLayoutEffect(() => notePhoneChatTopLift(topLift), [topLift]);
   // packages/mobile's chat list sits 12 pt from the screen's sides (CHAT_HORIZONTAL_INSET).
-  const contentStyle = useMemo<LegendContentStyle>(() => (onPhone() ? { ...FULL_CHAT_CONTENT_STYLE, paddingLeft: 12, paddingRight: 12 } : FULL_CHAT_CONTENT_STYLE), []);
+  const contentStyle = useMemo<LegendContentStyle>(
+    () => (onPhone() ? { ...FULL_CHAT_CONTENT_STYLE, paddingTop: CHAT_TOP_PAD + topLift, paddingLeft: 12, paddingRight: 12 } : FULL_CHAT_CONTENT_STYLE),
+    [topLift],
+  );
   // The composer stack's room at the list's end rides the list as its last row and glides on the
   // composer shell's spring (TimelineEndClearanceContext), so as the composer grows or shrinks
   // (more lines, dictation, a card above it) the messages move with its top edge; only the fixed
@@ -552,11 +562,12 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
-          <box grow={1} minH={0} w="full" clip={0} hidden={timelineAway} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
+          <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
                   <TimelineEndClearanceContext.Provider value={endClearance}>
+                  <TimelineTopLiftContext.Provider value={topLift}>
                   <ConversationEvents
                     messages={messages}
                     conversationId={conversationId}
@@ -573,11 +584,19 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
                     estimatedItemSize={140}
                     extraTail={chatTail}
                   />
+                  </TimelineTopLiftContext.Provider>
                   </TimelineEndClearanceContext.Provider>
                 </UnderGlassContext.Provider>
               </MessageReplyContext.Provider>
             </box>
-            <ConversationFocusOverlay conversationId={conversationId} />
+            {/* A focus keeps its panel where it was, under the status bar, not up under the fade. */}
+            {topLift && focus ? (
+              <box absolute={{ left: 0, top: topLift, right: 0, bottom: 0 }}>
+                <ConversationFocusOverlay conversationId={conversationId} />
+              </box>
+            ) : (
+              <ConversationFocusOverlay conversationId={conversationId} />
+            )}
           </box>
           {/* Two layers. The outer takes no spring on the phone: on an element with `motion`
               every prop change eases on it, the keyboard's per-frame lift too, and the composer

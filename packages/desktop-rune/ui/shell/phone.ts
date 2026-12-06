@@ -215,6 +215,14 @@ const subscribeChatScroll = (listener: () => void) => {
   };
 };
 const readChatScroll = () => chatScrollId;
+// How far the chat's scroll box runs up under the status bar (PhoneChatColumn's lift): that strip
+// is the status bar's, behind its fade, so a field scrolled into view must clear it.
+let chatTopLift = 0;
+export const notePhoneChatTopLift = (lift: number) => {
+  chatTopLift = lift;
+};
+/** How much of a scroll box's top is hidden under the status bar: the chat's lift, else nothing. */
+export const phoneScrollHiddenTop = (id: string) => (id === chatScrollId ? chatTopLift : 0);
 /** The id of the phone chat's scroll box, once the chat has mounted. */
 export const usePhoneChatScrollId = () => useSyncExternalStore(subscribeChatScroll, readChatScroll, readChatScroll);
 
