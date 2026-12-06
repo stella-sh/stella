@@ -211,7 +211,7 @@ async function memory() {
     const tShow = await c.evalHost(`const t = Date.now(); main.state.windowManager.showWindow(); return t;`);
     marks.reopenedRows = !!(await hasText(c, /Section \d+/, 10_000));
     marks.reopenMs = Date.now() - tShow;
-    const incomplete = [...(result.memory_signed_in?.incomplete ?? []), !marks.chat60 && "chat60", !(marks.blobs >= 8) && "blobs", marks.preview6 !== 6 && "preview6", marks.preview4 !== 4 && "preview4", !marks.viewInline && "viewInline", !marks.reopenedRows && "reopen"].filter(Boolean);
+    const incomplete = [...(result.memory_signed_in?.incomplete ?? []), !marks.chat60 && "chat60", !(marks.blobs >= 8) && "blobs", marks.preview6 !== 6 && "preview6", marks.preview4 !== 4 && "preview4", !marks.viewInline && "viewInline", !marks.reopenedRows && "reopen", ...[...Object.entries(phases), ...Object.entries(result.memory_signed_in?.phases ?? {}).map(([k, v]) => [`si_${k}`, v])].flatMap(([k, v]: [string, any]) => (Array.isArray(v) ? v : [v]).some((x: any) => !(x?.total > 0)) ? [`${k} 0 MB`] : [])].filter(Boolean);
     result.memory = { exe: marks.exe, marks, phases, ...(incomplete.length ? { incomplete } : {}) };
   } finally { stopLive(); }
 }
