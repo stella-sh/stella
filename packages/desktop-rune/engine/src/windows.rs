@@ -761,11 +761,11 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             }
             e.windows.remove(&node)
         });
+        crate::last_frame::removed(node);
         if let Some(slot) = slot {
             if !crate::last_frame::is_ours(node) {
                 window_event(node, "closed", json!({}));
             }
-            crate::last_frame::removed(node);
             freed.push((node, slot));
         }
     }
