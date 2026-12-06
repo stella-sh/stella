@@ -700,6 +700,10 @@ fn main() {
         Some(after) => app.release_gpu_after(after),
         None => app,
     };
+    // A visible window nobody touches lands its decorative loops, then holds its last frame
+    // without the GPU (RUNE_LAND_LOOPS_AFTER_S / RUNE_VISIBLE_GPU_SLEEP_AFTER_S override, 0 = never).
+    #[cfg(target_os = "macos")]
+    let app = app.land_loops_after(std::time::Duration::from_secs(20)).visible_gpu_sleep_after(std::time::Duration::from_secs(10));
     let mut options = windows::options(&p);
     if let Some(at) = made_at {
         options.position = Some(at);
