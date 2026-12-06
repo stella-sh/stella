@@ -84,7 +84,13 @@ mod win {
             if HOOK.wanted(generation) {
                 match unsafe { listen(generation) } {
                     Ok(()) => {}
-                    Err(error) => return super::send(HOOK.fail(generation, &error), true),
+                    Err(error) => {
+                        let replies = HOOK.fail(generation, &error);
+                        if replies.is_empty() {
+                            eprintln!("stella-engine: input hook: {error}");
+                        }
+                        return super::send(replies, true);
+                    }
                 }
             }
             let (next, replies) = HOOK.finish(generation);
@@ -319,6 +325,7 @@ mod mac {
         static kCFRunLoopDefaultMode: CFRef;
         fn CFMachPortCreateRunLoopSource(allocator: CFRef, port: CFRef, order: isize) -> CFRef;
         fn CFMachPortInvalidate(port: CFRef);
+        fn CFMachPortIsValid(port: CFRef) -> u8;
         fn CFRunLoopGetCurrent() -> CFRef;
         fn CFRunLoopAddSource(rl: CFRef, source: CFRef, mode: CFRef);
         fn CFRunLoopRunInMode(mode: CFRef, seconds: f64, return_after_source_handled: u8) -> i32;
@@ -327,6 +334,8 @@ mod mac {
         fn CFRunLoopWakeUp(rl: CFRef);
         fn CFRelease(cf: CFRef);
     }
+
+    const RUN_FINISHED: i32 = 1;
 
     const SESSION_TAP: u32 = 1;
     const HEAD_INSERT: u32 = 0;
@@ -388,7 +397,13 @@ mod mac {
             if HOOK.wanted(generation) {
                 match unsafe { listen(generation) } {
                     Ok(()) => {}
-                    Err(error) => return super::send(HOOK.fail(generation, &error), true),
+                    Err(error) => {
+                        let replies = HOOK.fail(generation, &error);
+                        if replies.is_empty() {
+                            eprintln!("stella-engine: input hook: {error}");
+                        }
+                        return super::send(replies, true);
+                    }
                 }
             }
             let (next, replies) = HOOK.finish(generation);
@@ -413,11 +428,16 @@ mod mac {
         let run_loop = unsafe { CFRunLoopGetCurrent() };
         unsafe { CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes) };
         PORT.store(port, Ordering::SeqCst);
+        let mut lost = false;
         if let Some(replies) = HOOK.publish(generation, Tap { run_loop: run_loop as usize, port: port as usize }) {
             unsafe { CGEventTapEnable(port, true) };
             super::send(replies, true);
             while HOOK.wanted(generation) {
-                unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0e10, 0) };
+                let ran = unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0e10, 0) };
+                if ran == RUN_FINISHED || unsafe { CFMachPortIsValid(port) } == 0 {
+                    lost = true;
+                    break;
+                }
             }
         }
         PORT.store(null_mut(), Ordering::SeqCst);
@@ -427,7 +447,7 @@ mod mac {
             CFRelease(source);
             CFRelease(port);
         }
-        Ok(())
+        if lost { Err("the system stopped the input listener".into()) } else { Ok(()) }
     }
 
     pub fn stop(rid: Option<u64>) {
