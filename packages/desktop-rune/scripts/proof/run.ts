@@ -225,7 +225,7 @@ const recFrames = (rec: any, hz: number) => {
   return { idle_gaps: all.length - gaps.length, frames: rec?.frames ?? list.length, fps: r1(rec?.fps), interval_p50: r2(pct(gaps, 50)), interval_p95: r2(pct(gaps, 95)), interval_max: r2(pct(gaps, 100)), missed_vsyncs: missed, frame_cpu_p50: r2(pct(cpu, 50)), frame_cpu_p95: r2(pct(cpu, 95)), frame_cpu_max: r2(pct(cpu, 100)), process_cpu_ms: r1(rec?.process_cpu_ms) };
 };
 const BENCH = process.platform !== "win32" && !process.env.SWARM_BENCH_LEASE && !!Bun.which("swarm-bench");
-const BENCH_RUN = BENCH && /swarm-bench run\b/.test(Bun.spawnSync(["swarm-bench", "--help"]).stdout.toString()) ? ["run", "--"] : ["--"];
+const BENCH_RUN = BENCH && ((h) => /swarm-bench run\b/.test(h.stdout.toString() + h.stderr.toString()))(Bun.spawnSync(["swarm-bench", "--help"])) ? ["run", "--"] : ["--"];
 let benchDepth = 0;
 const bench = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
   if (!BENCH || benchDepth) return fn();
