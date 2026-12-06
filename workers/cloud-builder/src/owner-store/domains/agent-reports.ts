@@ -798,6 +798,8 @@ const offerToDevice = (
   deviceId: string,
   epoch: number | null,
 ): void => {
+  const current = readOutbox(ctx.db, row.report_id);
+  if (!current || current.attempts !== row.attempts || (current.state !== "pending" && current.state !== "offered")) return;
   ctx.db.run(
     `UPDATE agent_report_outbox SET state = 'offered', target_device_id = ?,
        attempts = attempts + 1, updated_at = ? WHERE report_id = ?`,
@@ -1013,30 +1015,35 @@ const missingReportNote = (
   report: OutboxRow,
   reason: string,
 ): void => {
-  const requester = requesterOf(ctx.db, thread);
+  const current = thread.attempt_generation === report.attempt_generation;
+  const requester: Requester =
+    report.requester_kind === "agent"
+      ? { kind: "agent", threadId: report.requester_id, thread: readThread(ctx.db, report.requester_id) }
+      : { kind: "conversation", conversationId: report.requester_id };
+  const status = current ? thread.status : report.outcome;
   appendAgentEvent(ctx.db, {
-    key: `report_missing:${thread.thread_id}:${thread.attempt_generation}`,
+    key: `report_missing:${thread.thread_id}:${report.attempt_generation}`,
     kind: "report_missing",
     source: "owner:report-audit",
     threadId: thread.thread_id,
-    conversationId: thread.conversation_id,
-    attemptGeneration: thread.attempt_generation,
-    status: thread.status,
+    conversationId: report.conversation_id,
+    attemptGeneration: report.attempt_generation,
+    status,
     detail: { reason },
     createdAt: ctx.now,
   });
   const conversationId = requester.kind === "conversation" ? requester.conversationId : conversationOf(thread);
   if (!conversationExists(ctx.db, conversationId)) return;
   queueStellaNote(ctx, {
-    noteId: agentReportNoteId("missing", agentReportId(thread.thread_id, thread.attempt_generation)),
+    noteId: agentReportNoteId("missing", report.report_id),
     conversationId,
-    ownerGeneration: thread.owner_generation ?? "",
+    ownerGeneration: report.owner_generation ?? thread.owner_generation ?? "",
     fromThreadId: thread.thread_id,
     text: [
       "[Agent report missing]",
-      `description: ${thread.description}`,
+      `description: ${report.description || thread.description}`,
       `thread_id: ${thread.thread_id}`,
-      `status: ${thread.status}`,
+      `status: ${status}`,
       requester.kind === "agent"
         ? `problem: it finished, but its report could not be delivered to ${requester.threadId}, the agent that started it (${reason}).`
         : `problem: it finished, but its report could not be delivered (${reason}).`,
@@ -1050,11 +1057,13 @@ const auditReport = async (ctx: OwnerContext, payload: unknown): Promise<void> =
   if (typeof args?.threadId !== "string" || typeof args.attemptGeneration !== "number") return;
   const checks = typeof args.checks === "number" ? args.checks : 0;
   const thread = readThread(ctx.db, args.threadId);
-  if (!thread || thread.attempt_generation !== args.attemptGeneration) return;
-  if (thread.origin_delivery_ack_at !== null) return;
-  const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
+  if (!thread) return;
+  const superseded = thread.attempt_generation !== args.attemptGeneration;
+  if (!superseded && thread.origin_delivery_ack_at !== null) return;
+  const reportId = agentReportId(thread.thread_id, args.attemptGeneration);
   const row = readOutbox(ctx.db, reportId);
   if (!row || row.state === "delivered") return;
+  if (superseded && row.state !== "dropped") return;
   if (row.state === "dropped") {
     const dropped = ctx.db.one<{ detail: string | null }>(
       "SELECT detail FROM agent_events WHERE event_key = ?",
