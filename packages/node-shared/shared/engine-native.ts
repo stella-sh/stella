@@ -6,6 +6,7 @@ type MediaKind = "camera" | "microphone" | "screen" | "accessibility";
 /** The engine's natives the shared host code calls directly (the full ABI is packages/hermes-host/src/native.ts). */
 export type EngineNative = {
   core: { sleepSync(ms: number): void; generation?(): number; reloadVm?(reason?: string): boolean };
+  rune?: { ready?(): void; keep?(key: string, value: string | null): void; kept?(key: string): string | null };
   net: {
     requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
   };
@@ -44,3 +45,8 @@ export const hostRunsInEngine = (): boolean => engineNative() !== undefined;
 export const engineVmGeneration = (): number => engineNative()?.core.generation?.() ?? 1;
 /** The engine process (the one owning Stella's windows): this process on the engine's VM, the parent of a Bun host the engine started on its bridge. */
 export const enginePid = (): number => (hostRunsInEngine() || !process.env.STELLA_RUNE_BRIDGE_OUT_FD ? process.pid : process.ppid);
+/** Tells the engine this VM generation's host is up; until then a boot exception or the engine's boot deadline hands the failure to the launcher. */
+export const engineHostReady = (): void => engineNative()?.rune?.ready?.();
+/** Engine-process state that outlives VM generations (gone with the engine); null on Bun or Node, where the process is the host. */
+export const engineKept = (key: string): string | null => engineNative()?.rune?.kept?.(key) ?? null;
+export const engineKeep = (key: string, value: string | null): void => engineNative()?.rune?.keep?.(key, value);

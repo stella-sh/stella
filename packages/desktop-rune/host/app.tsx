@@ -1,5 +1,5 @@
 import { bootMark } from "./services/boot-trace";
-import { engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -162,6 +162,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     });
 
     servicesBooted = true;
+    engineHostReady();
     bootMark("services-booted");
   } else {
     const { dark, reducedMotion } = await engine.appearance.get().catch(() => ({ dark: true, reducedMotion: false }));
@@ -170,6 +171,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       appearance: { dark, reducedMotion: reducedMotion === true },
       viewport: { width: Number(process.env.STELLA_RUNE_W ?? 1400), height: Number(process.env.STELLA_RUNE_H ?? 940), devicePixelRatio: 1 },
     });
+    engineHostReady();
   }
 
   stopAppearanceRevWatch();

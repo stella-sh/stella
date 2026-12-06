@@ -8,6 +8,12 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     crate::engine::reply(rid, Ok(Value::Null));
 }
 
+/// Ends the microphone session, and a prepared one, a dead host generation started.
+pub fn revoke() {
+    #[cfg(not(target_os = "macos"))]
+    imp::revoke();
+}
+
 #[cfg(not(target_os = "macos"))]
 mod imp {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -68,6 +74,15 @@ mod imp {
             }
             _ => {}
         }
+    }
+
+    pub fn revoke() {
+        if let Some((generation, stop)) = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            eprintln!("stella-engine: microphone session {generation} stopped: the host that started it is gone");
+            let _ = stop.send(());
+        }
+        #[cfg(windows)]
+        PREPARED.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 
     fn emit(generation: u64, mut event: Value) {

@@ -11,13 +11,13 @@
 // (handled) or "SHUTDOWN" (the holder is exiting; start normally).
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { lstatSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { decodeV8Value, encodeV8Value } from "./v8-value";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineNative, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { engineKeep, engineKept, engineNative, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 
 const LOCK = "SingletonLock";
 const SOCKET = "SingletonSocket";
@@ -25,6 +25,18 @@ const COOKIE = "SingletonCookie";
 const RETRY_ATTEMPTS = 20;
 const TIMEOUT_MS = 20_000;
 const MAX_MESSAGE = 32 * 1024;
+const KEPT_CLAIM = "process-singleton";
+
+type Claim = { lock: string; dir: string; cookie: string };
+
+const readClaim = (): Claim | null => {
+  try {
+    const claim = JSON.parse(engineKept(KEPT_CLAIM) ?? "null") as Partial<Claim> | null;
+    return claim && typeof claim.lock === "string" && typeof claim.dir === "string" && typeof claim.cookie === "string" ? (claim as Claim) : null;
+  } catch {
+    return null;
+  }
+};
 
 export type SecondInstance = { argv: string[]; cwd: string; data: unknown };
 
@@ -130,7 +142,7 @@ export class ProcessSingleton {
   get held() { return this.server !== null; }
 
   acquire(argv: string[], cwd: string, data: unknown, lockPid: number): boolean {
-    if (engineVmGeneration() > 1) this.reclaimFromDeadGeneration(lockPid);
+    if (engineVmGeneration() > 1 && this.adoptFromDeadGeneration(lockPid)) return true;
     const message = messageFor(argv, cwd, data);
     for (let attempt = 0; attempt < 2; attempt++) {
       const other = this.notifyOther(message);
@@ -140,17 +152,52 @@ export class ProcessSingleton {
     return false;
   }
 
-  /** The engine booted this host again in place: a lock naming this process was held by its dead VM generation, whose server the engine closed. */
-  private reclaimFromDeadGeneration(lockPid: number) {
-    const lock = parseLock(this.lockPath);
-    if (!lock || lock.hostname !== os.hostname() || lock.pid !== lockPid) return;
-    const socketTarget = readLink(this.socketPath);
-    if (socketTarget && path.basename(path.dirname(socketTarget)).startsWith(".org.chromium.Chromium.")) {
-      rmSync(path.dirname(socketTarget), { recursive: true, force: true });
+  /**
+   * The engine booted this host again in place: the claim its dead VM generation recorded in the engine is still this
+   * process's, so it keeps the lock (a second launch meanwhile waits on this live pid, never takes over) and listens again
+   * on the exact socket of the private folder it made, after checking every link, the folder and the socket.
+   */
+  private adoptFromDeadGeneration(lockPid: number): boolean {
+    const claim = readClaim();
+    if (!claim) return false;
+    const lockContent = `${os.hostname()}-${lockPid}`;
+    const socketTarget = path.join(claim.dir, SOCKET);
+    const owned =
+      claim.lock === lockContent &&
+      readLink(this.lockPath) === lockContent &&
+      readLink(this.socketPath) === socketTarget &&
+      readLink(this.cookiePath) === claim.cookie &&
+      readLink(path.join(claim.dir, COOKIE)) === claim.cookie;
+    if (!owned) {
+      engineKeep(KEPT_CLAIM, null);
+      return false;
     }
-    unlink(this.socketPath);
-    unlink(this.cookiePath);
-    unlink(this.lockPath);
+    try {
+      const dir = lstatSync(claim.dir);
+      if (!dir.isDirectory() || (process.getuid && dir.uid !== process.getuid())) throw new Error(`${claim.dir} is not this user's folder`);
+      const socket = lstatSync(socketTarget, { throwIfNoEntry: false });
+      if (socket && !socket.isSocket()) throw new Error(`${socketTarget} is not a socket`);
+      if (socket) unlinkSync(socketTarget);
+      this.lockContent = lockContent;
+      this.socketDir = claim.dir;
+      this.listen(socketTarget);
+    } catch (error) {
+      console.error("[app] could not take the single-instance lock back from the dead VM generation:", error);
+      this.server = null;
+      this.lockContent = "";
+      this.socketDir = null;
+      engineKeep(KEPT_CLAIM, null);
+      return false;
+    }
+    process.once("exit", () => this.release());
+    return true;
+  }
+
+  private listen(socketTarget: string) {
+    this.server = net.createServer((socket) => this.serve(socket));
+    this.server.on("error", (error) => console.error("[app] single-instance socket failed:", error));
+    this.server.listen(socketTarget);
+    this.server.unref();
   }
 
   private notifyOther(message: Buffer): "notified" | "in-use" | "none" {
@@ -187,10 +234,8 @@ export class ProcessSingleton {
       symlinkSync(socketTarget, this.socketPath);
       symlinkSync(cookie, this.cookiePath);
       symlinkSync(cookie, path.join(this.socketDir, COOKIE));
-      this.server = net.createServer((socket) => this.serve(socket));
-      this.server.on("error", (error) => console.error("[app] single-instance socket failed:", error));
-      this.server.listen(socketTarget);
-      this.server.unref();
+      this.listen(socketTarget);
+      engineKeep(KEPT_CLAIM, JSON.stringify({ lock: this.lockContent, dir: this.socketDir, cookie } satisfies Claim));
     } catch (error) {
       console.error("[app] could not set up the single-instance lock:", error);
       this.release();
@@ -221,6 +266,7 @@ export class ProcessSingleton {
   }
 
   release() {
+    if (this.lockContent) engineKeep(KEPT_CLAIM, null);
     const server = this.server;
     this.server = null;
     server?.close();

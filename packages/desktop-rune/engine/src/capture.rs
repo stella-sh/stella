@@ -12,6 +12,14 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     }
 }
 
+/// Stops and finalizes every recording, and any start still on its way, after the host generation that owned them died.
+pub fn revoke() {
+    #[cfg(target_os = "macos")]
+    mac::revoke();
+    #[cfg(windows)]
+    win::revoke();
+}
+
 #[cfg(any(target_os = "macos", windows))]
 mod common {
     use std::path::Path;
@@ -530,6 +538,7 @@ mod mac {
         let (kind, native) = (parts.next().unwrap_or(""), parts.next().and_then(|x| x.parse::<u32>().ok()));
         let Some(native) = native else { return reply(rid, Err(format!("unknown capture source {source}"))) };
         let kind = kind.to_owned();
+        let epoch = crate::js_host::epoch();
         shareable(move |content| {
             let content = match content {
                 Ok(c) => c,
@@ -602,6 +611,10 @@ mod mac {
                     return reply(rid, Err(e));
                 }
                 RECORDINGS.lock().unwrap_or_else(|e| e.into_inner()).insert(id2.clone(), Shared(recording));
+                if crate::js_host::epoch() != epoch {
+                    stop(None, &json!({ "id": id2 }));
+                    return reply(rid, Err("the host that started this capture is gone".into()));
+                }
                 let started_at = epoch_ms();
                 spawn_frames(id2.clone(), latest, stopped, frames, PathBuf::from(frames_dir), Duration::from_millis(interval as u64), edge, quality);
                 reply(rid, Ok(json!({ "startedAt": started_at, "microphone": microphone, "width": w, "height": h })));
@@ -631,6 +644,14 @@ mod mac {
                 }
             }
         });
+    }
+
+    pub fn revoke() {
+        let ids: Vec<String> = RECORDINGS.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
+        for id in ids {
+            eprintln!("stella-engine: capture {id} stopped: the host that started it is gone");
+            stop(None, &json!({ "id": id }));
+        }
     }
 
     fn stop(rid: Option<u64>, v: &Value) {
@@ -1485,6 +1506,14 @@ mod win {
                 }
             }
         });
+    }
+
+    pub fn revoke() {
+        let ids: Vec<String> = RECORDINGS.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
+        for id in ids {
+            eprintln!("stella-engine: capture {id} stopped: the host that started it is gone");
+            let _ = stop(&json!({ "id": id }));
+        }
     }
 
     fn stop(v: &Value) -> Result<Value, String> {
