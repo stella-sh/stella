@@ -3,6 +3,7 @@ import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import type { DisplayFileSource } from "@/shared/hooks/display-file-source";
 import { music, readMusic } from "@/features/music/music-store";
 import { onPhone } from "../../phone";
+import { phoneMedia } from "./phone-media";
 
 // The phone's persistent player: a sound or video the file viewer was playing when it closed keeps
 // playing and docks into the mini player at the top of every tab (mobile-rune ui/phone/MiniPlayer).
@@ -15,10 +16,10 @@ import { onPhone } from "../../phone";
 // (js/replace/.../WorkspaceStage.tsx), and tapping the bar opens the same item again, at the same
 // moment, because it never stopped.
 //
-// One thing plays at a time. The app's player already lets only one `<audio>` play, Music's
-// included; a video plays elsewhere (the engine, or Android's video player), so a play through
-// `stella.engine.media.play` here also pauses the other side: a video starting pauses every other
-// clip and Music, and a sound starting (Music's too) pauses any video.
+// One thing plays at a time. The phone's media host pauses the app player's other audible clips
+// whenever one starts, however it started, and says so (phone-media.ts); this then pauses the
+// viewer clips it doesn't play (an iOS `<video>` in the engine on binaries before `appVideo`) and
+// Music's queue when a video takes over.
 
 export type DockClip = {
   /** The `<audio>`/`<video>` element's id. */
@@ -120,24 +121,15 @@ const pipListeners = new Set<() => void>();
 
 let arbiterInstalled = false;
 
-/** One thing plays at a time, across the app's player, the video player and Music. */
+/** One thing plays at a time, across the app's player, the engine's video and Music. */
 const installArbiter = () => {
   if (arbiterInstalled) return;
   arbiterInstalled = true;
-  const media = stella.engine.media;
-  const play = media.play.bind(media);
-  media.play = ((target: string) => {
-    const starting = clips.get(target);
-    if (starting?.kind === "video") {
-      for (const other of clips.values()) if (other.id !== target) pauseQuietly(other.id);
-      if (readMusic().playing) music.followPlayer(false);
-    } else {
-      // A sound (a viewer's, Music's, a chat tile's): the app's player stops any other sound itself.
-      for (const other of clips.values()) if (other.kind === "video" && other.id !== target) pauseQuietly(other.id);
-    }
-    if (state.clip?.id === target) patch({ playing: true });
-    return play(target);
-  }) as typeof media.play;
+  phoneMedia.onStarted((target) => {
+    for (const other of clips.values()) if (other.id !== target) pauseQuietly(other.id);
+    if (target !== null && clips.get(target)?.kind === "video" && readMusic().playing) music.followPlayer(false);
+    if (state.clip) patch({ playing: state.clip.id === target });
+  });
 };
 
 export const mediaDock = {
@@ -147,7 +139,9 @@ export const mediaDock = {
     installArbiter();
     clips.set(clip.id, clip);
     return () => {
-      if (clips.get(clip.id) === clip) clips.delete(clip.id);
+      // Only this registration: another body's later one for the same id is left alone.
+      if (clips.get(clip.id) !== clip) return;
+      clips.delete(clip.id);
       if (state.clip?.id === clip.id) undock();
     };
   },

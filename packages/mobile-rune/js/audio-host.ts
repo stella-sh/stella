@@ -17,6 +17,7 @@
 // to the engine (Rune's AVPlayer).
 
 import { setAudioHost, setVideoHost } from "../../desktop-rune/host/reconciler";
+import { phoneMedia } from "../../desktop-rune/ui/shell/display/media-tab/phone-media";
 import { onPhoneEvent, phonePost } from "../ui/native/app";
 
 type State = { time: number; duration: number | null; playing: boolean; buffered: [number, number][]; error: string | null };
@@ -37,6 +38,10 @@ type Clip = {
   duration: number | null;
   buffered: [number, number][];
   error: string | null;
+  /** Muted (a decorative loop): it doesn't take the phone's sound from anything. */
+  muted: boolean;
+  /** When this side last told the app to play or pause it (performance.now()): a report crossing that isn't the player resuming by itself. */
+  commanded: number;
 };
 
 type Report = { kind: string; n?: number; target?: string | null; time?: number; duration?: number | null; playing?: boolean; advancing?: boolean; buffered?: [number, number][]; error?: string | null };
@@ -62,9 +67,10 @@ function mount(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   const src = typeof p.src === "string" && p.src ? p.src : null;
   if (!src) return;
   const s = settings(p);
-  const clip: Clip = { n, cmd, target: null, src, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null };
+  const clip: Clip = { n, cmd, target: null, src, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now() };
   clips.set(n, clip);
   index(clip, s.target);
+  if (clip.playing) arbitrate(clip, s.target);
   phonePost({ cmd, op: "load", n, src, autoplay: Boolean(p.autoplay), ...s });
 }
 
@@ -80,6 +86,7 @@ function update(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   const sent = JSON.stringify(s);
   if (sent === clip.sent) return;
   clip.sent = sent;
+  clip.muted = s.muted;
   index(clip, s.target);
   phonePost({ cmd: clip.cmd, op: "update", n, ...s });
 }
@@ -99,6 +106,28 @@ function snapshot(c: Clip): State {
   return { time: Math.max(0, time), duration: c.duration, playing: c.playing, buffered: c.buffered, error: c.error };
 }
 
+/**
+ * `starting` plays now: every other audible clip pauses, and the rest of the phone hears of it
+ * (phone-media.ts). A muted one takes nothing from anyone.
+ */
+function arbitrate(starting: Clip | null, target: string | null) {
+  if (starting?.muted) return;
+  const now = performance.now();
+  for (const other of clips.values()) {
+    if (other === starting || other.muted || !other.playing) continue;
+    other.time = snapshot(other).time;
+    other.at = now;
+    other.playing = false;
+    other.advancing = false;
+    other.commanded = now;
+    phonePost({ cmd: other.cmd, op: "pause", n: other.n });
+  }
+  phoneMedia.started(target);
+}
+
+/** A report this soon after a play or pause from here is that command landing, not the player resuming itself. */
+const COMMAND_SETTLE_MS = 1500;
+
 function command(target: string, op: "play" | "pause" | "seek", time?: number): State | null {
   const n = byTarget.get(target);
   const clip = n === undefined ? undefined : clips.get(n);
@@ -109,9 +138,12 @@ function command(target: string, op: "play" | "pause" | "seek", time?: number): 
   if (op === "play") {
     clip.playing = true;
     clip.error = null;
+    clip.commanded = clip.at;
+    arbitrate(clip, target);
   } else if (op === "pause") {
     clip.playing = false;
     clip.advancing = false;
+    clip.commanded = clip.at;
   }
   phonePost({ cmd: clip.cmd, op, n: clip.n, ...(op === "seek" ? { time: clip.time } : {}) });
   return snapshot(clip);
@@ -138,7 +170,12 @@ export function installAudioHost() {
       clip.at = performance.now();
     }
     if (e.duration !== undefined) clip.duration = typeof e.duration === "number" && e.duration > 0 ? e.duration : null;
-    if (typeof e.playing === "boolean") clip.playing = e.playing;
+    if (typeof e.playing === "boolean") {
+      // The player resumed by itself (the lock screen, headphones, Picture in Picture): that takes the sound as a play from here does.
+      const resumed = e.playing && !clip.playing && performance.now() - clip.commanded > COMMAND_SETTLE_MS;
+      clip.playing = e.playing;
+      if (resumed) arbitrate(clip, clip.target);
+    }
     if (typeof e.advancing === "boolean") clip.advancing = e.advancing;
     if (Array.isArray(e.buffered)) clip.buffered = e.buffered;
     if (e.error !== undefined) clip.error = e.error ?? null;
@@ -150,7 +187,10 @@ export function installAudioHost() {
   const state = media.state.bind(media);
   media.play = ((target: string) => {
     const s = command(target, "play");
-    return s ? Promise.resolve(s) : play(target);
+    if (s) return Promise.resolve(s);
+    // Not one of the app's clips (an iOS `<video>` the engine plays on an older binary): it takes the sound all the same.
+    arbitrate(null, target);
+    return play(target);
   }) as typeof media.play;
   media.pause = ((target: string) => {
     const s = command(target, "pause");
