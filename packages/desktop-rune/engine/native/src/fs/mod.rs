@@ -583,6 +583,9 @@ pub fn cp(from: &str, to: &str, recursive: bool, force: bool) -> Result<()> {
         e.name = "SystemError";
         return Err(e);
     }
+    if let Some(parent) = Path::new(to).parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent).map_err(|e| err2(e, "cp", from, to))?;
+    }
     cp_tree(Path::new(from), Path::new(to), &meta, force).map_err(|e| err2(e, "cp", from, to))
 }
 
