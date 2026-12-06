@@ -51,9 +51,11 @@ const escape = (c: Control) => c.input([{ type: "key", name: "Escape" }]);
 const tapKey = async (c: Control, re: RegExp, ms = 8000) => { const e = await c.waitFor((x) => re.test(x.key ?? ""), ms); if (!e) throw new Error(`no ${re}`); await c.tap(e); return e; };
 
 const tick60 = readFileSync(path.join(FIX, "tick60.view.tsx"), "utf8");
+// The copy's home: Linux's bwrap shows it at the real home path; macOS and Windows give the copy HOME=<run>/home.
+const COPY_HOME = process.platform === "linux" ? process.env.HOME ?? "" : path.join(runDir(`${NAME}-si`), "home");
 const standIn = { rules: [
   { when: "parity hello", steps: [{ text: "Parity reply: the stand-in answered." }] },
-  { when: "parity thumbs", steps: [{ text: `Made [the parity page](<${process.env.HOME}/Downloads/parity-page.html>) and [the parity shot](<${process.env.HOME}/Downloads/parity-shot.png>).` }] },
+  { when: "parity thumbs", steps: [{ text: `Made [the parity page](<${COPY_HOME}/Downloads/parity-page.html>) and [the parity shot](<${COPY_HOME}/Downloads/parity-shot.png>).` }] },
   { when: "parity link", steps: [{ text: "Open [the parity page](https://example.com/) here." }] },
   // Runs in the Runtime worker for 8 s, so a host VM death lands while the turn is still running.
   { when: "parity slow", steps: [{ tools: [{ name: "code", args: { code: "await new Promise((r) => setTimeout(r, 8000)); \"slept\"" } }] }, { text: "Parity slow reply: the turn outlived the host VM." }] },
@@ -84,16 +86,11 @@ const realEngine = (name: string): number | undefined => {
   }
   return undefined;
 };
-// macOS: WKWebView's WebContent processes are XPC services (parent launchd), so they are not in the app's process
-// tree; the kernel's "responsible process" names the app that asked for them.
-const macWebContent = await (async () => {
-  if (process.platform !== "darwin") return null;
-  const { dlopen, FFIType } = await import("bun:ffi");
-  const lib = dlopen("/usr/lib/libSystem.B.dylib", { responsibility_get_pid_responsible_for_pid: { args: [FFIType.i32], returns: FFIType.i32 } });
-  return (owners: Set<number>) => spawnSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n")
-    .filter((l) => /com\.apple\.WebKit\.WebContent/.test(l)).map((l) => Number(l.trim().split(/\s+/)[0]))
-    .filter((pid) => owners.has(lib.symbols.responsibility_get_pid_responsible_for_pid(pid)));
-})();
+// macOS: WKWebView's WebContent processes are XPC services (parent launchd, and their "responsible process" is
+// whichever com.stella.app LaunchServices knows, e.g. the user's own Stella), so the copy's are the ones that appeared
+// after a snapshot taken just before the copy opened its webview.
+const macWebContentPids = () => process.platform !== "darwin" ? [] : spawnSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n")
+  .filter((l) => /com\.apple\.WebKit\.WebContent/.test(l)).map((l) => Number(l.trim().split(/\s+/)[0]));
 const fatalSignals = (name: string) => { try { return (readFileSync(path.join(runDir(name), "host.log"), "utf8").match(/fatal signal \d+/g) ?? []).length; } catch { return 0; } };
 const exitAfter = async (pid: number, ms: number) => { const t0 = Date.now(); while (alive(pid) && Date.now() - t0 < ms) await sleep(20); return alive(pid) ? -1 : Date.now() - t0; };
 const isHermes = () => Boolean(arm.env?.STELLA_JS_HOST && arm.env.STELLA_JS_HOST !== "bun");
@@ -174,7 +171,7 @@ async function standInCopy() {
   await step("attachment", name, async () => {
     const home = readRun(name).homeDir;
     writeFileSync(path.join(home, "Downloads", "parity-attach.png"), readFileSync(path.join(FIX, "blob-01.png")));
-    session(arm, name, ["desktop", "file-dialog", path.join(process.env.HOME ?? "", "Downloads", "parity-attach.png")], { env: GPU_ENV });
+    session(arm, name, ["desktop", "file-dialog", path.join(COPY_HOME, "Downloads", "parity-attach.png")], { env: GPU_ENV });
     const pick = await c.waitFor((e) => e.role === "button" && e.label === "Choose Files", 5000);
     if (!pick) return false;
     await c.tap(pick);
@@ -287,6 +284,7 @@ async function standInCopy() {
   });
   await closeAll(c);
   await step("webview", name, async () => {
+    const webBefore = new Set(macWebContentPids());
     await tapKey(c, /^(shell-settings-menu-trigger|shell-topbar-account-settings-trigger)$/);
     await sleep(700);
     await tapKey(c, /^settings-menu-whats-new$/);
@@ -298,7 +296,7 @@ async function standInCopy() {
     for (let i = 0; i < 30; i++) {
       await sleep(300);
       const tree = appProcs(engineOf(name), false);
-      const web = macWebContent ? macWebContent(new Set(tree.map((p) => p.pid))) : tree.filter((p) => /WebKitWebProcess|msedgewebview2|com\.apple\.WebKit\.WebContent/.test(p.cmd));
+      const web = process.platform === "darwin" ? macWebContentPids().filter((pid) => !webBefore.has(pid)) : tree.filter((p) => /WebKitWebProcess|msedgewebview2/.test(p.cmd));
       if (web.length) return `What's new demo in a WebView (${web.length} web process${web.length === 1 ? "" : "es"})`;
     }
     return false;
@@ -309,7 +307,9 @@ async function standInCopy() {
     const link = await c.waitFor((e) => /the parity page/.test(textOf(e)) && e.role !== "textbox", 30_000);
     if (!link) throw new Error("no link in the reply");
     await sleep(1200);
-    const tapLink = (await c.find((e) => e.role === "link" && /the parity page/.test(textOf(e)))) ?? (await c.find((e) => /the parity page/.test(textOf(e)) && e.role !== "textbox"));
+    // The newest match: the thumbnails step's reply also has a "the parity page" link (to the local file).
+    const els = await c.elements();
+    const tapLink = els.filter((e) => !e.exiting && e.role === "link" && /the parity page/.test(textOf(e))).at(-1) ?? els.filter((e) => !e.exiting && /the parity page/.test(textOf(e)) && e.role !== "textbox").at(-1);
     if (!tapLink) throw new Error("the link went away");
     await c.tap(tapLink);
     const section = await c.waitFor((e) => e.key === "browser-section", 15_000);
@@ -361,7 +361,10 @@ async function standInCopy() {
     const deadline = Date.now() + 180_000;
     let composerMs = -1;
     while (Date.now() < deadline) {
-      if (!alive(engine)) return false;
+      if (!alive(engine)) {
+        const why = (() => { try { return /the TS host ended[^\n]*/.exec(readFileSync(path.join(runDir(name), "host.log"), "utf8"))?.[0]; } catch { return undefined; } })();
+        throw new Error(`the engine exited with the host${why ? ` ("${why}")` : ""}`);
+      }
       try { if (await control(name).find((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""))) { composerMs = Date.now() - t0; break; } } catch {}
       await sleep(100);
     }
