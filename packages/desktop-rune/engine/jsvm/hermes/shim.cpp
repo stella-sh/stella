@@ -1,6 +1,10 @@
 #include "hermes/Public/JSOutOfMemoryError.h"
 #include "hermes/Public/RuntimeConfig.h"
 #include "hermes/VM/Runtime.h"
+#include "hermes/VM/StringPrimitive.h"
+#include <algorithm>
+#include <map>
+#include <vector>
 #include "llvh/Support/ErrorHandling.h"
 #include "napi/hermes_napi.h"
 #include "napi/hermes_napi_compile.h"
@@ -152,6 +156,77 @@ void sth_heap_info(void *h, sth_heap *out) {
   out->malloc_estimate = hi.mallocSizeEstimate;
   out->external = hi.externalBytes;
   out->collections = hi.numCollections;
+}
+
+size_t sth_heap_census(void *h, char *out, size_t cap) {
+  auto &rt = *static_cast<Holder *>(h)->rt;
+  rt.collect("stella-census");
+  struct Bucket {
+    size_t count = 0, bytes = 0, malloc = 0;
+  };
+  std::map<std::string, Bucket> kinds;
+  struct Big {
+    size_t bytes;
+    std::string kind, text;
+  };
+  std::vector<Big> big;
+  std::map<std::string, Bucket> prefixes;
+  rt.getHeap().forAllObjs([&](vm::GCCell *cell) {
+    std::string kind = vm::cellKindStr(cell->getKind());
+    size_t bytes = cell->getAllocatedSize();
+    size_t malloc = cell->getVT()->getMallocSize(cell);
+    auto &b = kinds[kind];
+    b.count++;
+    b.bytes += bytes;
+    b.malloc += malloc;
+    size_t total = bytes + malloc;
+    if (auto *s = vm::dyn_vmcast<vm::StringPrimitive>(cell); s && s->getStringLength() >= 128) {
+      std::string p;
+      if (s->isASCII()) {
+        auto ref = s->getStringRef<char>();
+        for (size_t i = 0; i < ref.size() && p.size() < 40; ++i)
+          p.push_back(ref[i] >= 32 && ref[i] < 127 && ref[i] != '"' && ref[i] != '\\' ? ref[i] : ' ');
+      } else {
+        auto ref = s->getStringRef<char16_t>();
+        for (size_t i = 0; i < ref.size() && p.size() < 40; ++i)
+          p.push_back(ref[i] >= 32 && ref[i] < 127 && ref[i] != '"' && ref[i] != '\\' ? (char)ref[i] : ' ');
+      }
+      auto &pb = prefixes[p];
+      pb.count++;
+      pb.bytes += total;
+    }
+    if (total < 16384)
+      return;
+    std::string text;
+    if (auto *s = vm::dyn_vmcast<vm::StringPrimitive>(cell)) {
+      if (s->isASCII()) {
+        auto ref = s->getStringRef<char>();
+        for (size_t i = 0; i < ref.size() && text.size() < 100; ++i)
+          text.push_back(ref[i] >= 32 && ref[i] < 127 && ref[i] != '"' && ref[i] != '\\' ? ref[i] : ' ');
+      }
+      text += " len=" + std::to_string(s->getStringLength());
+    }
+    big.push_back({total, kind, text});
+  });
+  std::sort(big.begin(), big.end(), [](const Big &a, const Big &b) { return a.bytes > b.bytes; });
+  std::string json = "{\"kinds\":{";
+  bool first = true;
+  for (auto &[k, b] : kinds) {
+    json += (first ? "\"" : ",\"") + k + "\":[" + std::to_string(b.count) + "," + std::to_string(b.bytes) + "," + std::to_string(b.malloc) + "]";
+    first = false;
+  }
+  json += "},\"bigCount\":" + std::to_string(big.size()) + ",\"big\":[";
+  for (size_t i = 0; i < big.size() && i < 40; ++i)
+    json += (i ? ",[" : "[") + std::to_string(big[i].bytes) + ",\"" + big[i].kind + "\",\"" + big[i].text + "\"]";
+  json += "],\"prefixes\":[";
+  std::vector<std::pair<std::string, Bucket>> ps(prefixes.begin(), prefixes.end());
+  std::sort(ps.begin(), ps.end(), [](auto &a, auto &b) { return a.second.bytes > b.second.bytes; });
+  for (size_t i = 0; i < ps.size() && i < 60; ++i)
+    json += (i ? ",[" : "[") + std::to_string(ps[i].second.bytes) + "," + std::to_string(ps[i].second.count) + ",\"" + ps[i].first + "\"]";
+  json += "]}";
+  if (json.size() < cap)
+    memcpy(out, json.c_str(), json.size() + 1);
+  return json.size() + 1;
 }
 
 void sth_free_bytecode(uint8_t *b) {

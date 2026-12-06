@@ -82,6 +82,8 @@ function windowsCross(triple: string): string[] {
     "-DCMAKE_LINKER=lld-link",
     "-DCMAKE_RC_COMPILER=llvm-rc",
     "-DCMAKE_MT=llvm-mt",
+    "-DCMAKE_ASM_MASM_COMPILER=llvm-ml",
+    `-DCMAKE_ASM_MASM_FLAGS=${arch === "aarch64" ? "" : "-m64"}`,
     `-DCMAKE_C_FLAGS=${flags}`,
     `-DCMAKE_CXX_FLAGS=${flags} /EHsc`,
     `-DCMAKE_EXE_LINKER_FLAGS=${libs}`,
@@ -99,9 +101,9 @@ if (crossWindows) {
   const host = hostTarget();
   const hostDir = spawnSync(process.execPath, [import.meta.path, "--target", host, ...(flag("--src") ? ["--src", flag("--src")!] : []), "--cache", cacheRoot], { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
   if (hostDir.status !== 0) throw new Error("host build failed");
-  const hostBuild = join(cacheRoot, `build-${host}-${cacheKey(host)}`, "hermes", "ImportHostCompilers.cmake");
+  const hostBuild = join(cacheRoot, `build-${host}-${cacheKey(host)}`, "ImportHostCompilers.cmake");
   if (!existsSync(hostBuild)) throw new Error(`no ${hostBuild}`);
-  cmakeArgs.push(...windowsCross(target), `-DIMPORT_HOST_COMPILERS=${hostBuild}`, "-DHERMES_ENABLE_TOOLS=OFF");
+  cmakeArgs.push(...windowsCross(target), `-DIMPORT_HOST_COMPILERS=${hostBuild}`);
 } else if (process.platform !== "win32") {
   cmakeArgs.push("-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++");
 }
