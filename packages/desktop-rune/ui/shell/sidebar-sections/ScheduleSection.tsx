@@ -9,6 +9,7 @@ import { useBackendView } from "@/platform/backend/use-backend-view";
 import { useI18n, useT } from "@/shared/i18n";
 import { useScheduleFocus } from "@/features/schedule/schedule-focus";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { useCloudScheduleRevision } from "@/global/schedule/use-cloud-schedule-revision";
 import { draftOf, editableScheduleOf, sameTiming, scheduleOf, type EveryUnit, type TimingDraft } from "@/shell/sidebar-sections/schedule-editing";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { contextMenu } from "../../chat/context-menu";
@@ -150,6 +151,7 @@ const ScrollFrameContext = createContext<{ current: ScrollFrame }>({ current: { 
 
 const useDesktopSchedules = (enabled: boolean): LocalCronJobRecord[] | undefined => {
   const [jobs, setJobs] = useState<LocalCronJobRecord[] | undefined>(undefined);
+  const cloudRevision = useCloudScheduleRevision(enabled);
   useEffect(() => {
     const api = window.desktop?.schedule;
     if (!api) {
@@ -173,7 +175,7 @@ const useDesktopSchedules = (enabled: boolean): LocalCronJobRecord[] | undefined
       cancelled = true;
       unsubscribe();
     };
-  }, [enabled]);
+  }, [enabled, cloudRevision]);
   return jobs;
 };
 
