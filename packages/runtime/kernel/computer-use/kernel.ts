@@ -45,6 +45,7 @@ import { recordTaskProcess, TASK_PROCESS_OWNER_ENV, taskProcessOwnerName } from 
 import { resolveToolProcessIdentity } from "../tools/shell.js";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
 import { acquireAbortLatch } from "../agent-core/abort-bridge.js";
+import { registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
 import {
   agentBrowserOwnerId,
   getStellaBrowserSessionId,
@@ -166,6 +167,9 @@ const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
 const CODE_MODE_CELL_YIELD_MS = 150_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60_000;
 const TASK_IDLE_TIMEOUT_MS = 30 * 60_000;
+const SLEEP_AFTER_CODE_IDLE_MS = 10 * 60_000;
+const SLEEP_CARRY_KEY = "code-kernels";
+const SLEEP_CLOSED_NOTICE = `[This code runtime is new: the previous one closed while Stella slept after ${SLEEP_AFTER_CODE_IDLE_MS / 60_000} minutes with no cell, so earlier bindings are gone.]`;
 const DEFAULT_KERNEL_DISPOSE_TIMEOUT_MS = 10_000;
 const DEFAULT_COMPLETED_CELL_RETENTION_MS = 5 * 60_000;
 const DEFAULT_MAX_RETAINED_CELLS = 128;
@@ -1017,6 +1021,7 @@ class NodeReplKernel {
   private tail: Promise<void> = Promise.resolve();
   private cancelIdleTimer: (() => void) | null = null;
   private pending = 0;
+  private lastUsedAt = Date.now();
   private skyTail: Promise<void> = Promise.resolve();
   private browserTail: Promise<void> = Promise.resolve();
   private connectTail: Promise<void> = Promise.resolve();
@@ -1174,6 +1179,10 @@ class NodeReplKernel {
     this.scheduleIdle(options.idleTimeoutMs, options.onIdle);
   }
 
+  heldForSleep(now: number): boolean {
+    return !this.closed && (this.pending > 0 || now - this.lastUsedAt < SLEEP_AFTER_CODE_IDLE_MS);
+  }
+
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
     this.closed = true;
@@ -1327,6 +1336,7 @@ class NodeReplKernel {
       );
     }
     this.pending += 1;
+    this.lastUsedAt = Date.now();
     this.worker.ref();
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
@@ -1362,6 +1372,7 @@ class NodeReplKernel {
     );
     const finish = () => {
       this.pending -= 1;
+      this.lastUsedAt = Date.now();
       if (!this.closed && this.pending === 0) {
         this.worker.unref();
         this.scheduleIdle(defaults.idleTimeoutMs, onIdle);
@@ -3723,6 +3734,32 @@ export class NodeReplKernelRegistry {
     if (options.taskTabs) {
       this.scheduleTaskTabSweep(TASK_TABS_FIRST_SWEEP_DELAY_MS);
     }
+    const carried = takeSleepCarry(SLEEP_CARRY_KEY);
+    if (carried && typeof carried === "object") {
+      for (const [id, notice] of Object.entries(carried)) {
+        if (typeof notice === "string") this.closedNotices.set(id, notice);
+      }
+    }
+    registerSleepHold({
+      key: SLEEP_CARRY_KEY,
+      blocker: () => this.sleepBlocker(),
+      carry: () => this.sleepCarry(),
+    });
+  }
+
+  private sleepBlocker(): string | null {
+    if (this.runningCellByOwner.size > 0 || this.listRunningJobs().length > 0) return "code-running";
+    const now = Date.now();
+    for (const kernel of [...this.kernels.values(), ...this.detachedKernels]) {
+      if (kernel.heldForSleep(now)) return "code-recent";
+    }
+    return null;
+  }
+
+  private sleepCarry(): Record<string, string> | undefined {
+    const notices: Record<string, string> = Object.fromEntries(this.closedNotices);
+    for (const id of this.kernels.keys()) notices[id] = SLEEP_CLOSED_NOTICE;
+    return Object.keys(notices).length > 0 ? notices : undefined;
   }
 
   private scheduleTaskTabSweep(delayMs: number): void {
