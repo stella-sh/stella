@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/learn-more", label: "Learn" },
   { href: "/pricing", label: "Pricing" },
   { href: "/crew", label: "Crew" },
+  { href: "/engines", label: "Engines" },
 ] as const;
 
 function MobileMenu() {

@@ -9,6 +9,7 @@ import {
 } from "@stella/contracts/stella-releases";
 import { ANSWER_GROUPS, ANSWER_PAGES, FAQ, PAID_LINE, PRICE_LINE, TRIAL_LINE, answerTitle, plainText, type AnswerPage, type CompareVisual } from "@/lib/answers";
 import { clipPath } from "@/lib/task-clips";
+import { renderEnginesMarkdown } from "@/lib/engines";
 import {
   LEGAL_TITLES,
   PRIVACY_POLICY,
@@ -464,6 +465,14 @@ export const AGENT_PAGES: AgentPage[] = [
     label: "Voice",
     description: "Dictation, wake word, and live voice conversation.",
     markdown: VOICE_MD,
+  },
+  {
+    route: "/engines",
+    mdPath: "/engines.md",
+    label: "Stella engines",
+    description:
+      "Standalone C++/CUDA inference engines for open models built by the Stella team (stella-imagesr2 public; Krea 2, ACE-Step, MiniMax H3, Qwen4 and Ming-Image coming), with same-card benchmarks.",
+    markdown: renderEnginesMarkdown(abs),
   },
   {
     route: "/ai",

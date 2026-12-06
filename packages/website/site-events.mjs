@@ -23,6 +23,7 @@ const PUBLIC_EXACT_PATHS = new Set([
   "/docs",
   "/docs/media",
   "/download",
+  "/engines",
   "/how",
   "/how-it-works",
   "/learn-more",
