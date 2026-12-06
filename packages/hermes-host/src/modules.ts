@@ -11,7 +11,7 @@ import * as stream from "./lib/stream";
 import events from "./lib/events";
 import * as timers from "./lib/timers";
 import { process } from "./lib/process";
-import { http } from "./lib/bun";
+import { http, WebSocketServer } from "./lib/bun";
 import { zlib, Database, DatabaseSync, AsyncLocalStorage, AsyncResource, dns, createInterface, workerThreads, ffi, StringDecoder } from "./lib/misc";
 
 const withDefault = <T extends object>(ns: T, def?: unknown) => ({ ...ns, default: def ?? ns });
@@ -35,7 +35,7 @@ export const builtinModules: Record<string, unknown> = {
 const late: Record<string, () => unknown> = {
   bun: () => withDefault((globalThis as unknown as { __stellaBun?: object; Bun: object }).__stellaBun ?? (globalThis as unknown as { Bun: object }).Bun),
   perf_hooks: () => withDefault({ performance: globalThis.performance }),
-  ws: () => withDefault({ WebSocket: globalThis.WebSocket }, globalThis.WebSocket),
+  ws: () => withDefault({ WebSocket: globalThis.WebSocket, WebSocketServer, Server: WebSocketServer }, globalThis.WebSocket),
   undici: () => withDefault({ fetch: globalThis.fetch, EnvHttpProxyAgent: class {}, setGlobalDispatcher() {}, Agent: class {}, ProxyAgent: class {} }),
 };
 for (const [key, make] of Object.entries(late)) Object.defineProperty(builtinModules, key, { get: make, enumerable: true });

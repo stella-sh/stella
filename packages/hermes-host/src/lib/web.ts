@@ -1041,10 +1041,12 @@ const sockets = new Map<number, WebSocketPoly>();
 const serverSockets = new Map<number, (kind: string, a?: any, b?: any, c?: any) => void>();
 let wsSink = false;
 const ensureWsSink = () => { if (!wsSink) { Native.ws.setSink(onWs); wsSink = true; } };
-/** Routes the ws events of a server-side socket (from `http.upgrade`) to `fn` until its "close". */
-export function routeServerSocket(id: number, fn: (kind: string, a?: any, b?: any, c?: any) => void) {
+/** Opens a server-side socket with `open` (an `http.upgrade`) and routes its ws events to `fn` until its "close". */
+export function routeServerSocket(open: () => number, fn: (kind: string, a?: any, b?: any, c?: any) => void): number {
   ensureWsSink();
+  const id = open();
   serverSockets.set(id, fn);
+  return id;
 }
 class WebSocketPoly extends EventTargetPoly {
   static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
@@ -1079,7 +1081,7 @@ class WebSocketPoly extends EventTargetPoly {
     Native.ws.close(this._id, code, reason);
   }
   ping() {}
-  terminate() { this.close(1000, ""); }
+  terminate() { if (this.readyState === 3) return; this.readyState = 2; Native.ws.terminate(this._id); }
   /** @internal */ _closed(code: number, reason: string, clean: boolean) {
     if (this.readyState === 3) return;
     this.readyState = 3;
@@ -1095,7 +1097,7 @@ const onWs = (id: number, kind: string, a?: any, b?: any, c?: any) => {
     server?.(kind, a, b, c);
     return;
   }
-  if (kind === "open") { ws.readyState = 1; ws.protocol = a ?? ""; ws.extensions = b ?? ""; ws.dispatchEvent(new EventPoly("open")); }
+  if (kind === "open") { if (ws.readyState !== 0) return; ws.readyState = 1; ws.protocol = a ?? ""; ws.extensions = b ?? ""; ws.dispatchEvent(new EventPoly("open")); }
   else if (kind === "message") {
     const data = typeof a === "string" ? a : ws.binaryType === "arraybuffer" ? a : ws.binaryType === "nodebuffer" ? new Uint8Array(a) : new BlobPoly([new Uint8Array(a)]);
     ws.dispatchEvent(new MessageEventPoly("message", { data }));
