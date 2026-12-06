@@ -59,6 +59,7 @@ import type {
 } from "@stella/contracts/protocol/runtime-client";
 import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
 import { runtimeSleepRecord, type RuntimeSleepRecord } from "./presence-keeper.js";
+import { dropLentAiFront, lentAiFrontFor, type LentAiFront } from "./lent-ai-front.js";
 
 export type RemoteRuntimeHostOptions = {
   initializeParams: RuntimeClientAttachParams["initializeParams"];
@@ -197,6 +198,7 @@ export class RemoteRuntimeHost {
   private reconnectAttempt = 0;
   private readonly sleepEnabled = runtimeSleepEnabled(process.env);
   private readonly sleepRecord: RuntimeSleepRecord;
+  private readonly lentFront: LentAiFront | null;
   private sleepPhase: "awake" | "pending" | "asleep" = "awake";
   private pendingSleep: PendingSleep | null = null;
   private wakeTimer: HostTimerHandle | null = null;
@@ -210,6 +212,7 @@ export class RemoteRuntimeHost {
 
   constructor(private readonly options: RemoteRuntimeHostOptions) {
     this.sleepRecord = runtimeSleepRecord(options.initializeParams.stellaAppDir);
+    this.lentFront = this.sleepEnabled ? lentAiFrontFor(options.initializeParams.stellaAppDir) : null;
     this.events.setMaxListeners(0);
     for (const method of RUNTIME_HOST_CALLS) {
       this[method] = (...args: unknown[]) => this.call(method, args);
@@ -233,6 +236,8 @@ export class RemoteRuntimeHost {
       this.sleepRecord.asleep = null;
       this.sleepRecord.keeper.closeAll("presence_holder_changed");
     }
+    if (!this.sleepEnabled) dropLentAiFront(this.options.initializeParams.stellaAppDir);
+    this.lentFront?.setWaker((reason) => this.wake(reason));
     const asleep = this.sleepEnabled ? this.sleepRecord.asleep : null;
     if (asleep && !this.connection) {
       this.enterAsleep(asleep, "adopted");
@@ -252,6 +257,8 @@ export class RemoteRuntimeHost {
   ): Promise<void> {
     this.stopComingBack = options.comingBack === true;
     this.resolvePendingSleep("cancelled");
+    if (options.shutdownRuntime) dropLentAiFront(this.options.initializeParams.stellaAppDir);
+    else this.lentFront?.setWaker(null);
     this.wakeTimer?.cancel();
     this.wakeTimer = null;
     if (this.sleepPhase === "asleep") {
@@ -525,7 +532,8 @@ export class RemoteRuntimeHost {
       connection !== this.connection ||
       this.sleepPhase !== "awake" ||
       this.inFlightCalls > 0 ||
-      this.connecting
+      this.connecting ||
+      this.lentFront?.busy()
     ) {
       return { accept: false };
     }
@@ -541,6 +549,7 @@ export class RemoteRuntimeHost {
       deadline: forkDelayed(SLEEP_COMMIT_TIMEOUT_MS, () => this.resolvePendingSleep("timeout")),
     };
     this.sleepPhase = "pending";
+    this.lentFront?.setPhase("pending");
     return { accept: true };
   }
 
@@ -553,6 +562,7 @@ export class RemoteRuntimeHost {
       this.enterAsleep(pending.ticket, "worker-exited");
     } else {
       this.sleepPhase = "awake";
+      this.lentFront?.setPhase("awake");
       if (outcome === "timeout") {
         getFileLogger()?.process("host.runtime-sleep-timeout", {});
       }
@@ -572,6 +582,7 @@ export class RemoteRuntimeHost {
       wakeInMs: ticket.wakeAt === null ? null : Math.max(0, ticket.wakeAt - Date.now()),
       heldSockets: this.sleepRecord.keeper.heldIds.length,
     });
+    this.lentFront?.setPhase("asleep");
   }
 
   private armWakeTimer(ticket: RuntimeSleepTicket): void {
@@ -608,6 +619,7 @@ export class RemoteRuntimeHost {
     if (this.sleepPhase !== "asleep") return;
     this.sleepPhase = "awake";
     this.sleepRecord.asleep = null;
+    this.lentFront?.setPhase("awake");
     this.wakeTimer?.cancel();
     this.wakeTimer = null;
     this.sleepRecord.keeper.awake();
@@ -955,6 +967,7 @@ export class RemoteRuntimeHost {
     }
     if (this.connection !== connection) return;
     this.connection = null;
+    this.lentFront?.workerGone();
     this.events.emit("runtime-disconnected", {
       reason: "Stella is reconnecting to its runtime.",
     });
@@ -1021,6 +1034,9 @@ export class RemoteRuntimeHost {
     }
     if (name === "presenceSocket" && this.sleepEnabled) {
       return this.onPresenceSocketOp(Array.isArray(params?.args) ? params.args[0] : undefined);
+    }
+    if (name === "lentAiFront" && this.lentFront) {
+      return await this.lentFront.register(Array.isArray(params?.args) ? params.args[0] : undefined);
     }
     const handler = isRuntimeHostHandler(name)
       ? this.options.hostHandlers[name]

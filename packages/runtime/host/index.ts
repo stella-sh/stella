@@ -123,6 +123,7 @@ import type {
 } from "@stella/contracts/pi-chat";
 import type { InprocWorkerAttach } from "./inproc-connection.js";
 import { appServiceCalls } from "./app-services/index.js";
+import { republishLentAi, setLentAiFront } from "../kernel/shared/lent-ai-endpoint.js";
 import {
   restartReason,
   restartsNow,
@@ -326,6 +327,14 @@ export class StellaRuntimeHost {
       this.heldPresenceSockets.onHolderChanged = (hostHolds) => {
         if (hostHolds) this.hostExecutionPlacementBridge?.rehomeSocket();
       };
+    }
+    if (options.workerMode === "inproc") {
+      setLentAiFront(async (registration) => {
+        const handler = this.options.hostHandlers.lentAiFront;
+        if (!handler) return false;
+        const fronted = await handler(registration);
+        return Boolean(fronted && typeof fronted === "object" && "url" in fronted);
+      });
     }
     for (const [name, call] of Object.entries(appServiceCalls)) {
       (this as unknown as Record<string, unknown>)[name] = (...args: unknown[]) =>
@@ -1521,6 +1530,7 @@ export class StellaRuntimeHost {
   }
   noteClientsChanged(clients: { count: number; held: readonly string[] | null; holdsPresence?: boolean }) {
     this.heldPresenceSockets?.noteClientsChanged(clients);
+    if (clients.count > 0 && this.options.workerMode === "inproc") republishLentAi();
   }
   async stop(options?: { killWorker?: boolean; restarting?: boolean; sleeping?: boolean }) {
     this.started = false;
