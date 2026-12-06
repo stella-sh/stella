@@ -143,8 +143,11 @@ function inline(n: Md, c: Ctx, key: number): ReactNode {
         style.textUnderlineOffset = "2px";
       }
       if (look?.ring) style.boxShadow = `inset 0 0 0 ${look.ring[1]}px ${look.ring[0]}`;
+      // Only web, mail, phone and in-page links go in the page's own href (so a browser's "open in new
+      // tab" can't reach javascript:, file:, stella:// or other schemes); every press still goes to onLink.
+      const pageHref = /^(?:https?:|mailto:|tel:|#)/iu.test(href) ? href : undefined;
       return createElement("a", {
-        key, href, style, className: look?.hover ? "mdl mdlh" : "mdl", title: look?.help,
+        key, href: pageHref, style, className: look?.hover ? "mdl mdlh" : "mdl", title: look?.help,
         "data-hover-color": look?.hover?.color ?? s.linkHover,
         onClick: (e: React.MouseEvent) => {
           e.preventDefault();

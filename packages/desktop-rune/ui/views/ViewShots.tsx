@@ -5,6 +5,7 @@ import type { DrawnViewShot, ViewShotJob } from "../../host/views/view-shots";
 import { font, fontSize, look, mix, useTokens } from "../theme";
 import { PreviewProblem } from "../shell/display/preview-states";
 import { ViewRoot } from "./ViewRenderer";
+import { openOwnViewDriveLink } from "./view-drive-links";
 
 const NOOP = () => undefined;
 const STILL = { still: true } as const;
@@ -95,7 +96,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background}>
         {tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
-            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} />
+            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
           </col>
         ) : problem ? (
           <col id={`${windowId}:room`} grow={1} center pad={24} gap={12}>

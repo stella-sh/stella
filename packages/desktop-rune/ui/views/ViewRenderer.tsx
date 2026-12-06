@@ -1,7 +1,7 @@
 import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactElement, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
-import { viewHrefUrl } from "@stella/views/links";
+import { markdownWithoutDriveLinks, viewHrefTarget } from "@stella/views/links";
 import { isContainedSource, markdownContained } from "@stella/views/call-policy";
 import { Button, Checkbox, DISABLED_OPACITY, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, focusRingFor, ImageLightbox, Markdown, Segmented, Select, Switch, Tabs, TextField, type IconData } from "../kit";
 import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens, fixed } from "../theme";
@@ -21,8 +21,10 @@ import { useEngineWindowId } from "../host/engine-window";
 
 type Dispatch = (handler: number, value?: unknown) => void;
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean };
-const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false });
+/** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
+export type OpenViewDrive = (drivePath: string) => void;
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
+const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false, openLink: () => {}, driveLinks: false });
 const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
 const ListFront = createContext(true);
 const InRow = createContext(false);
@@ -159,7 +161,7 @@ const TextScale = createContext<{ variants: TextVariants; color?: string }>(PAGE
 
 type Run = { t: string; w?: number; c?: string; m?: boolean; i?: boolean; u?: string; st?: boolean; s?: number; href?: string };
 
-function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Omit<Run, "t">, out: Run[]) {
+function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Omit<Run, "t">, out: Run[], driveLinks: boolean) {
   for (const child of children ?? []) {
     if (typeof child === "string") {
       out.push({ t: child, ...inherited });
@@ -175,17 +177,19 @@ function textRuns(children: ViewChild[] | undefined, paint: Paint, inherited: Om
     if (p.italic) run.i = true;
     if (p.strike) run.st = true;
     if (typeof p.size === "number") run.s = p.size;
-    if (typeof p.href === "string" && viewHrefUrl(p.href)) {
-      run.href = p.href;
+    const target = typeof p.href === "string" ? viewHrefTarget(p.href) : null;
+    if (target && (target.kind === "web" || driveLinks)) {
+      run.href = p.href as string;
       run.u = run.c ?? paint("accent");
       run.c = run.c ?? paint("accent");
     } else if (p.underline) run.u = run.c ?? paint("text");
-    textRuns(child.c, paint, run, out);
+    textRuns(child.c, paint, run, out, driveLinks);
   }
 }
 
 function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens }) {
   const { variants, color: bodyColor } = useContext(TextScale);
+  const { openLink, driveLinks } = useContext(RenderCtx);
   const p = node.p ?? {};
   const variant = variants[(p.variant as keyof typeof TEXT_VARIANTS) ?? "body"] ?? variants.body;
   const color = paint(p.color) ?? (p.variant === "caption" ? t.c.textWeak : (bodyColor ?? t.c.foreground));
@@ -214,15 +218,26 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   };
   if (nested || typeof p.href === "string") {
     const runs: Run[] = [];
-    textRuns([node], paint, {}, runs);
-    return <text {...style} spans={runs} onLink={openViewLink} />;
+    textRuns([node], paint, {}, runs, driveLinks);
+    // The engine names a pressed run `l<n>` (the n-th run with an href); the web host gives the href itself.
+    const onLink = (link: string) => {
+      const href = /^l\d+$/u.test(link) ? runs.filter((run) => run.href)[Number(link.slice(1))]?.href : link;
+      if (href) openLink(href);
+    };
+    return <text {...style} spans={runs} onLink={onLink} />;
   }
   return <text {...style}>{singleString ? (c[0] as string) : c ? c.join("") : ""}</text>;
 }
 
-function openViewLink(href: string): void {
-  const url = viewHrefUrl(href);
-  if (!url) return;
+// A pressed link: web pages open in the browser; Drive files only where the surface gave an opener.
+function openViewLink(href: string, openDrive: OpenViewDrive | undefined): void {
+  const target = viewHrefTarget(href);
+  if (!target) return;
+  if (target.kind === "drive") {
+    openDrive?.(target.path);
+    return;
+  }
+  const url = target.url;
   const engine = (globalThis as { stella?: { engine?: { shell: { openExternal(u: string): Promise<void> } } } }).stella?.engine;
   if (engine) {
     void engine.shell.openExternal(url.toString());
@@ -339,7 +354,7 @@ function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: strin
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas, sealed, still } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
   const { variants, color: bodyColor } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
@@ -418,8 +433,9 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Text":
       return <ViewText node={node} paint={paint} t={t} />;
     case "Markdown": {
-      const text = (node.c ?? []).filter((c) => typeof c === "string").join("");
-      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openViewLink} />;
+      const raw = (node.c ?? []).filter((c) => typeof c === "string").join("");
+      const text = driveLinks ? raw : markdownWithoutDriveLinks(raw);
+      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openLink} />;
     }
     case "Image":
       return <ViewImage id={id} p={p} t={t} />;
@@ -1102,12 +1118,13 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
 
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode; openDrive?: OpenViewDrive }) {
   useEffect(loadIconCatalog, []);
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
   const sealed = Boolean(mode?.sealed);
   const still = Boolean(mode?.still);
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still }), [dispatch, scope, icons, subscribeCanvas, sealed, still]);
+  const openLink = useCallback((href: string) => openViewLink(href, openDrive), [openDrive]);
+  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, openDrive]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
   const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : { maxH: maxHeight };
   const shown = useMemo(() => centreViewContent(tree), [tree]);

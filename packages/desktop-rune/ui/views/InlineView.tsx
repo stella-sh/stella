@@ -9,6 +9,8 @@ import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/c
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
 import { useViewFront } from "./view-front";
+import { viewDriveOpener } from "./view-drive-links";
+import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 
 const INLINE_MAX_H = 480;
 const PENDING_H = 96;
@@ -28,10 +30,10 @@ export const InlineView = memo(function InlineView({ conversationId, messageKey,
   const t = useT();
   const filePath = useMemo(() => inlineViewPath(conversationId, messageKey, index, title), [conversationId, messageKey, index, title]);
   if (!globalThis.stella.views) return <InlineViewNote text={t("app.chat.inlineView.unavailable")} />;
-  return <InlineViewRun filePath={filePath} title={title} source={source} />;
+  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} />;
 });
 
-function InlineViewRun({ filePath, title, source }: { filePath: string; title: string; source: string }) {
+function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: string; title: string; source: string; driveOwner: string | null }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -97,6 +99,7 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
   const onSize = useCallback((w: number, h: number) => views.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback((canvasId: number, listener: (commands: unknown) => boolean) => views.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined), [views, filePath]);
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
+  const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
 
   const problem = snapshot?.problem ?? null;
@@ -109,7 +112,7 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} />
+        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
       {problem ? <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} /> : null}
     </col>

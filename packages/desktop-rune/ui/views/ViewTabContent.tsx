@@ -10,6 +10,7 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
+import { openOwnViewDriveLink } from "./view-drive-links";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 
@@ -123,7 +124,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   return frame(
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
       <col grow={1} minH={0} w="full" pad={20}>
-        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} />
+        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} openDrive={openOwnViewDriveLink} />
       </col>
       {problem ? (
         <row role="alert" shrink={false} px={12} py={8} gap={8} align="start" fill={mix(tk.c.destructive, 8, tk.c.background)} borderSides={[1, 0, 0, 0]} border={mix(tk.c.destructive, 30, tk.c.background)} enter="rise">

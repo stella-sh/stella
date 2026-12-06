@@ -9,6 +9,7 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
+import { openOwnViewDriveLink } from "./view-drive-links";
 
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
 const DESIGN_W = 400;
@@ -195,7 +196,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
         {still ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} />
+            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
           </col>
         ) : (
           <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
