@@ -1,4 +1,4 @@
-import { N } from "./natives";
+import { N, macrotask, queueTick, runTicks, setTickErrorReporter } from "./natives";
 
 type Callback = (...args: unknown[]) => void;
 type Scheduled = Timeout | Immediate;
@@ -98,7 +98,7 @@ function onTimer() {
   while (heap.length && heap[0]!._due <= now) {
     const t = heap[0]!;
     remove(t);
-    try { t._fire(); } catch (error) { reportError(error); }
+    macrotask(() => { try { t._fire(); } catch (error) { reportError(error); } });
   }
   arm();
 }
@@ -108,7 +108,7 @@ function onTick() {
   immediates = [];
   for (const im of run) {
     if (im._cleared) continue;
-    try { im._fn(...im._args); } catch (error) { reportError(error); }
+    macrotask(() => { try { im._fn(...im._args); } catch (error) { reportError(error); } });
   }
 }
 function reportError(error: unknown) {
@@ -116,7 +116,10 @@ function reportError(error: unknown) {
   if (g.process?.emit?.("uncaughtException", error)) return;
   g.reportError ? g.reportError(error) : console.error(error);
 }
-export function installLoop() { N.core.setLoopSink((kind) => (kind === 2 ? onTick() : onTimer())); }
+export function installLoop() {
+  setTickErrorReporter(reportError);
+  N.core.setLoopSink((kind) => (kind === 3 ? runTicks() : kind === 2 ? onTick() : onTimer()));
+}
 
 export function setTimeout(fn: Callback, ms = 0, ...args: unknown[]): Timeout {
   return new Timeout(fn, Math.max(1, Number(ms) || 0), args, false);
@@ -142,7 +145,7 @@ export function setImmediate(fn: Callback, ...args: unknown[]): Immediate {
 export const clearImmediate = (im: Immediate | undefined | null) => { if (im) im._cleared = true; };
 export const queueMicrotask: (fn: () => void) => void =
   (globalThis as { queueMicrotask?: (fn: () => void) => void }).queueMicrotask ?? ((fn) => void Promise.resolve().then(fn));
-export const nextTick = (fn: Callback, ...args: unknown[]) => queueMicrotask(wrapContext(() => fn(...args)));
+export const nextTick = (fn: Callback, ...args: unknown[]) => queueTick(wrapContext(() => fn(...args)));
 /** Live timers by kind, for the idle checks (what keeps the JS thread waking). */
 export const timerStats = () => ({ timers: heap.length, repeating: heap.filter((t) => t._repeat).length, immediates: immediates.length });
 
