@@ -34,6 +34,7 @@ export type AgentTurnInput = CloudCliTurnRoleInput & {
   handoffAtTokens?: number;
   codeWake?: { url: string; capability: string };
   resultFields?: string[];
+  scheduled?: true;
   history?: AgentHistoryRow[];
   execution: CloudExecutionSelection;
   skills?: GeneralAgentPromptSkills;

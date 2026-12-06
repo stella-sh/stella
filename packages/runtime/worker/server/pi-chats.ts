@@ -889,6 +889,7 @@ export const piChatsFor = (
             attemptGeneration: agent.attempt,
             ownerGeneration: await runner.cloudJournal.ownerGeneration(),
             ...(agent.parentThreadId ? { parentAgentId: agent.parentThreadId } : {}),
+            ...(agent.scheduled ? { scheduled: true as const } : {}),
           });
         })().catch((error) => console.warn("[pi-chat] computer thread start failed", error));
       },

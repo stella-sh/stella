@@ -110,6 +110,7 @@ export const turnRequestFromAgentStart = (
     ? { originConversationId: start.originConversationId }
     : {}),
   ...(isAgentWorkspaceSize(start.workspace) ? { workspace: start.workspace } : {}),
+  ...(start.scheduled === true ? { scheduled: true as const } : {}),
   ...(start.agentRole === "orchestrator" && start.orchestratorCli
     ? { agentRole: start.agentRole, orchestratorCli: start.orchestratorCli }
     : {}),

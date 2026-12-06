@@ -132,6 +132,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
           ...(input.attachments?.length
             ? { attachments: [...input.attachments] }
             : {}),
+          ...(input.scheduled ? { scheduled: true } : {}),
         },
       },
       expectedGeneration: input.ownerGeneration,
@@ -388,6 +389,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
             ? { originConversationId: input.originConversationId }
             : {}),
           ...(input.workspace ? { workspace: input.workspace } : {}),
+          ...(input.scheduled ? { scheduled: true as const } : {}),
         },
       });
     } catch (error) {

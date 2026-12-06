@@ -36,6 +36,7 @@ export type TurnRequest = {
   originDeviceId?: string;
   originConversationId?: string;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
   preflightDelayMs?: number;
   watchdogMs?: number;
   conversationId?: string;

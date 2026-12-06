@@ -432,6 +432,7 @@ export type PlacedAgentRun = {
   inputId?: string;
   runsOn?: RunsOn;
   signal?: AbortSignal;
+  scheduled?: true;
 };
 
 export type PlacedAgentResult = { threadId: string } & (
@@ -3986,6 +3987,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
       if (!current) return [];
       await noteReportInput(tx, current.conversationId as ConversationId, args.inputId, args.prompt);
+      if (args.scheduled) current.scheduled = true;
       delete current.away;
       delete current.waiting;
       if (current.carried?.runKey === args.runKey) return [...current.carried.messages];
@@ -4399,6 +4401,9 @@ export function stellaAgents(host: StellaAgentsHost) {
     }, context);
     if (!current) return undefined;
     const agent = await store.snapshot(AgentDoc, agentConversationId, context);
+    const home = (await store.snapshot(StellaAgentDoc, agentConversationId, context))?.parentConversationId;
+    const scheduled =
+      home !== undefined && (await store.snapshot(StellaAgentsDoc, home as ConversationId, context))?.agents[threadId]?.scheduled === true;
     const request = {
       threadId,
       agentConversationId,
@@ -4410,6 +4415,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       ...(agent?.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {}),
       ...(move.model ? { pick: move.model } : {}),
       ...(agent?.cwd ? { cwd: agent.cwd } : {}),
+      ...(scheduled ? { scheduled: true as const } : {}),
     };
     const movedThere = (where?: string) => ({
       moved: where ?? (move.deviceId === AGENT_MOVE_CLOUD ? "in Stella's cloud" : `on ${move.name}`),

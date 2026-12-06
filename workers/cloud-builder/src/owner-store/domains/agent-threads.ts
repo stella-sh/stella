@@ -166,6 +166,7 @@ type ThreadRow = {
   hold_reason: HoldReason | null;
   hold_until: number | null;
   workspace: string | null;
+  scheduled?: number | null;
   created_at: number;
   updated_at: number;
 };
@@ -294,6 +295,15 @@ export const AGENT_THREADS_DEVICE_EXECUTOR_MIGRATION = {
 export const AGENT_THREADS_REQUESTED_MODEL_MIGRATION = {
   id: "agent-threads.5-requested-model",
   statements: ["ALTER TABLE agent_threads ADD COLUMN requested_model TEXT"],
+};
+
+export const AGENT_THREADS_SCHEDULED_MIGRATION = {
+  id: "agent-threads.28-scheduled",
+  statements: ["ALTER TABLE agent_threads ADD COLUMN scheduled INTEGER"],
+};
+
+const markScheduled = (db: OwnerContext["db"], threadId: string, scheduled: boolean | undefined): void => {
+  if (scheduled === true) db.run("UPDATE agent_threads SET scheduled = 1 WHERE thread_id = ? AND scheduled IS NULL", threadId);
 };
 
 export const AGENT_THREADS_HARNESS_MIGRATION = {
@@ -606,6 +616,7 @@ const runDispatch = async (ctx: OwnerContext, job: DispatchJob): Promise<void> =
         : {}),
       ...(threadWorkspace(thread, dispatchRow?.workspace) ?? {}),
       lineage: threadLineage(ctx.db, thread),
+      ...(thread.scheduled ? { scheduled: true as const } : {}),
     });
     ctx.db.run("DELETE FROM agent_dispatch_prompts WHERE turn_id = ?", turn.turn_id);
     recordAgentChange(
@@ -856,6 +867,7 @@ const runDeviceDispatch = async (
       ...(attachments.length > 0 ? { attachments } : {}),
       ...(job.availabilityRetries ? { requeue: job.availabilityRetries } : {}),
       lineage: threadLineage(ctx.db, thread),
+      ...(thread.scheduled ? { scheduled: true as const } : {}),
     });
     recordAgentChange(
       ctx.db,
@@ -1673,6 +1685,7 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
     now: ctx.now,
   });
   target.sql();
+  markScheduled(ctx.db, thread.thread_id, args.scheduled);
   const continued = beginNextAttempt(ctx, readThread(ctx.db, thread.thread_id)!, {
     clientMsgId: args.handoffId,
     fingerprint,
@@ -5042,6 +5055,7 @@ const startComputerThread = async (
     ) {
       throw rejectStart("thread_identity_conflict", "That agent id belongs to a different agent.");
     }
+    markScheduled(ctx.db, existing.thread_id, args.scheduled);
     if (args.attemptGeneration === existing.attempt_generation) {
       if (existing.description !== args.description || existing.agent_type !== args.agentType) {
         throw rejectStart("attempt_replay_conflict", "That agent attempt was already started differently.");
@@ -5116,6 +5130,7 @@ const startComputerThread = async (
         ctx.now,
       ),
   );
+  markScheduled(ctx.db, args.threadId, args.scheduled);
   await postAgentLifecycleCard(ctx, readThread(ctx.db, args.threadId)!, { kind: "started" });
   return { threadId: args.threadId };
 };
@@ -6271,6 +6286,7 @@ const cloudHandoffParser = object({
   prompt: string({ max: AGENT_PROMPT_MAX_CHARS }),
   model: optional(string({ max: 256 })),
   cwd: optional(string({ max: 4_096 })),
+  scheduled: optional(literal(true)),
 });
 const settleMoveParser = object({ ownerGeneration: generation, moveId: id(), threadId: id(256) });
 const moveParser = object({
@@ -6564,6 +6580,7 @@ export const agentThreadsDomain = {
            choice_json TEXT NOT NULL, PRIMARY KEY (account_key, limited))`,
       ],
     },
+    AGENT_THREADS_SCHEDULED_MIGRATION,
   ],
   calls: {
     "agentThreads.directory": {
@@ -6619,6 +6636,7 @@ export const agentThreadsDomain = {
         model: optional(string({ max: 256 })),
         cwd: optional(string({ max: 4_096 })),
         execution: optional(executionParser),
+        scheduled: optional(literal(true)),
       }),
       handler: handoffThread,
     },
@@ -6643,6 +6661,7 @@ export const agentThreadsDomain = {
         agentType: string({ min: 1, max: 100 }),
         attemptGeneration: number({ int: true, min: 1 }),
         parentThreadId: optional(id()),
+        scheduled: optional(literal(true)),
       }),
       handler: startComputerThread,
     },

@@ -328,6 +328,7 @@ export type CloudAgentDispatchAttempt = Readonly<{
   originDeviceId?: string;
   originConversationId?: string;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
   allowSpareThreadId?: boolean;
   onThreadIdSelected?: (threadId: string) => Promise<void>;
 }>;
@@ -573,6 +574,7 @@ export const dispatchCloudAgentTurn = async (args: {
           ? { originDeviceId: effectiveAttempt.originDeviceId }
           : {}),
         ...(effectiveAttempt.workspace ? { workspace: effectiveAttempt.workspace } : {}),
+        ...(effectiveAttempt.scheduled ? { scheduled: true as const } : {}),
         lineage: {
           depth: agentDepth,
           ...(caller.parentThreadId
@@ -672,6 +674,7 @@ export const dispatchCloudAgentTurn = async (args: {
       ? { originConversationId: effectiveAttempt.originConversationId }
       : {}),
     ...(effectiveAttempt.workspace ? { workspace: effectiveAttempt.workspace } : {}),
+    ...(effectiveAttempt.scheduled ? { scheduled: true as const } : {}),
     ...(preclaimed ? { preclaimed } : {}),
   };
   let response: Response | undefined;
@@ -861,6 +864,7 @@ export type PiThreadAttempt = Readonly<{
   originDeviceId?: string;
   lineage: AgentLineage;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
 }>;
 
 export type PiThreadStart = Readonly<{

@@ -673,7 +673,7 @@ export const runAgentTurn = (
                       (prior === "reminded" && standing.wakers?.length === 0),
                     wakers: wakersUnknown ? undefined : wakers,
                     owedHelpers,
-                    scheduled: false,
+                    scheduled: input.scheduled === true,
                   });
                   if (verdict.kind === "finished") {
                     finishedAgain = true;
@@ -931,6 +931,7 @@ export const runAgentTurn = (
               wakersUnknown,
               owedHelpers,
               lastWords: lastAssistantText(produced) || execution.finalText,
+              ...(input.scheduled ? { scheduled: true, owesStarter: starterMessageSender(turnInputs) !== undefined } : {}),
             });
       if (forceBuilderFallback || shutdownFailures.length > 0) {
         const shutdownReason = shutdownFailures[0]?.message;
@@ -1033,18 +1034,20 @@ export const explicitEnding = (turn: {
   wakersUnknown?: boolean;
   owedHelpers?: boolean;
   lastWords: string;
+  scheduled?: boolean;
+  owesStarter?: boolean;
 }): { finalText: string; waitingFor?: string; wakers?: string[]; finished?: true } => {
   if (turn.report !== undefined) return { finalText: turn.report };
   if (turn.finishedAgain) return { finalText: "", finished: true };
   const verdict = quietEndVerdict({
     quiet: !turn.sentToStarter,
-    owesStarter: false,
+    owesStarter: turn.owesStarter === true,
     nudged: turn.nudged,
     backstop: turn.backstop ?? true,
     finished: false,
     wakers: turn.wakersUnknown ? undefined : (turn.wakers ?? []),
     owedHelpers: turn.owedHelpers === true,
-    scheduled: false,
+    scheduled: turn.scheduled === true,
   });
   if (verdict.kind === "finished" && turn.canFinish) return { finalText: "", finished: true };
   if (verdict.kind === "silent-end" || verdict.kind === "finished") return { finalText: silentEndReport(turn.lastWords) };

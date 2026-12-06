@@ -169,6 +169,7 @@ export type CloudAgentTurnStartRequest = {
   originDeviceId?: string;
   originConversationId?: string;
   workspace?: AgentWorkspaceSize;
+  scheduled?: true;
   agentRole?: "orchestrator";
   orchestratorCli?: CloudOrchestratorCliTurnSpec;
 };

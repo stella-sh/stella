@@ -358,6 +358,7 @@ export type DesktopChatsOptions = {
     description: string;
     attempt: number;
     parentThreadId?: string;
+    scheduled?: true;
   }): void;
   agentRunEnded?(agent: {
     conversationId: string;
@@ -2093,6 +2094,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                       })(),
                   ...(model ? { model } : {}),
                   ...(move.cwd ? { cwd: move.cwd } : {}),
+                  ...(move.scheduled ? { scheduled: true as const } : {}),
                 });
                 return { where: moved.where };
               }
@@ -2256,6 +2258,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                     threadId: run.threadId,
                     description: agent?.description ?? run.threadId,
                     attempt: run.attempt,
+                    ...(agent?.scheduled ? { scheduled: true as const } : {}),
                   });
                 },
                 ...(agentRunEnded || agentRecord

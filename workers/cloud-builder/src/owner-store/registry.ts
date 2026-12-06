@@ -188,6 +188,7 @@ export type AgentTurnDispatch = {
   originConversationId?: string;
   workspace?: import("@stella/contracts/turn-plane/turn-start").AgentWorkspaceSize;
   lineage: AgentLineage;
+  scheduled?: true;
 };
 
 export type DeviceAgentTurnDispatch = {
@@ -203,6 +204,7 @@ export type DeviceAgentTurnDispatch = {
   lineage: AgentLineage;
   attachments?: readonly string[];
   requeue?: number;
+  scheduled?: true;
 };
 
 export type AgentCompletionDelivery = {

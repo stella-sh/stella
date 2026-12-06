@@ -1,3 +1,4 @@
+import { sendScheduledField } from "@stella/contracts/scheduled-runs";
 import { computerOnlyProviderOf } from "@stella/contracts/backend/providers";
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
@@ -246,7 +247,7 @@ export const createStellaHostRunner = (
     getAuthToken: () => context.state.authToken?.trim() || null,
     backend: {
       start: async (args) =>
-        await context.backend.require().call("computerThreads.start", args as never),
+        await sendScheduledField(args as { scheduled?: true }, async (sent) => await context.backend.require().call("computerThreads.start", sent as never)),
       complete: async (args) =>
         await context.backend.require().call("computerThreads.complete", args as never),
       cancel: async (args) =>
@@ -673,15 +674,18 @@ export const createStellaHostRunner = (
           args.targetDeviceId === "cloud"
             ? await context.piCloudAgentThreads.execution(computerOnlyProviderOf(args.model) ? undefined : args.model)
             : undefined;
-        return await context.backend.require().call(
-          "agentThreads.handoff",
-          {
-            ...args,
-            ...(execution ? { execution } : {}),
-            fromDeviceId: context.deviceId,
-            ownerGeneration: await context.cloudOwnerGeneration(),
-          },
-          { idempotent: false },
+        const ownerGeneration = await context.cloudOwnerGeneration();
+        return await sendScheduledField(args, async (sent) =>
+          await context.backend.require().call(
+            "agentThreads.handoff",
+            {
+              ...sent,
+              ...(execution ? { execution } : {}),
+              fromDeviceId: context.deviceId,
+              ownerGeneration,
+            },
+            { idempotent: false },
+          ),
         );
       },
       settleMove: async (args) =>

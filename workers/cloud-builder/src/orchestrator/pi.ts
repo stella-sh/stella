@@ -1092,6 +1092,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         attemptGeneration: attempt.attemptGeneration,
         lineage: attempt.lineage,
         ...(attempt.workspace ? { workspace: attempt.workspace } : {}),
+        ...(attempt.scheduled ? { scheduled: true as const } : {}),
         authority: {
           ownerId: input.ownerId,
           ownerGeneration: input.ownerGeneration,

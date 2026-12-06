@@ -49,6 +49,7 @@ export type AgentMove = {
   cwd?: string;
   pick?: string;
   inPlace?: true;
+  scheduled?: true;
 };
 
 export const movedAgentBrief = (from: string, where: string, brief: string, held: readonly string[] = [], model?: string): string =>

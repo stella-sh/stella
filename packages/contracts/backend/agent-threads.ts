@@ -291,6 +291,7 @@ export type AgentThreadCalls = {
       model?: string;
       cwd?: string;
       execution?: CloudExecutionSelection;
+      scheduled?: true;
     };
     result: AgentThreadControl & { where: string };
   };
@@ -322,6 +323,7 @@ export type AgentThreadCalls = {
       agentType: string;
       attemptGeneration: number;
       parentThreadId?: string;
+      scheduled?: true;
     };
     result: { threadId: string };
   };

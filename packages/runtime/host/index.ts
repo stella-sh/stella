@@ -1064,6 +1064,7 @@ export class StellaRuntimeHost {
                     threadId: placementLocalAgentThreadId(dispatch.dispatchId),
                   }),
               ...(attachments.length > 0 ? { attachments } : {}),
+              ...(payload.scheduled === true ? { scheduled: true as const } : {}),
               ...(typeof payload.clientMsgId === "string" &&
               payload.clientMsgId.trim()
                 ? { inputId: payload.clientMsgId.trim() }

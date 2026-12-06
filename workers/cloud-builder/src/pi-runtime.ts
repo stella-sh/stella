@@ -1761,6 +1761,7 @@ export class PiConversationRuntime {
       targetDeviceId: move.deviceId,
       prompt: movedAgentBrief("Stella's cloud", moveEnds({ name: "Stella's cloud" }, move).where, brief),
       ...(model ? { model } : {}),
+      ...(move.scheduled ? { scheduled: true as const } : {}),
     });
     this.#options.log("pi_agent_moved", { threadId: move.threadId, to: move.deviceId });
     return { where: moved.where };
@@ -2446,6 +2447,7 @@ export class PiConversationRuntime {
       attemptGeneration: number;
       lineage: AgentLineage;
       workspace?: import("@stella/contracts/turn-plane/turn-start").AgentWorkspaceSize;
+      scheduled?: true;
       authority: PiAuthority;
       model?: StellaModelSpec;
       executionContext: ExecutionContextSnapshot;
@@ -2522,6 +2524,7 @@ export class PiConversationRuntime {
         catchUp: true,
         origin: { agentThread: true },
         lineage: attempt.lineage,
+        ...(attempt.scheduled ? { scheduled: true as const } : {}),
         model: this.#threadModel(attempt.authority.execution, attempt.model),
         thinkingLevel: thinkingLevelFor(attempt.authority.execution.reasoningEffort),
       },

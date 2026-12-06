@@ -2321,6 +2321,7 @@ export const runAgentAttempt = async (
       ...(handoffAtTokens !== undefined ? { handoffAtTokens } : {}),
       ...(codeWake ? { codeWake } : {}),
       resultFields: ["finished", "wakers", "admitted", ...(codeWake ? ["backgroundWork"] : [])],
+      ...(turn.scheduled ? { scheduled: true as const } : {}),
       history: args.history,
       ...(cloudSkills ? { skills: cloudSkills } : {}),
       ...(turn.execution ? { execution: turn.execution } : {}),
