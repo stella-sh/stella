@@ -1011,6 +1011,13 @@ impl Vm for Jsc {
     }
 }
 
+/// Ends the thread's JavaScriptCore VM after its last generation was disposed (the next generation makes a new one) and
+/// returns the allocator's free pages.
+pub(crate) fn release_thread() {
+    unsafe { sj_thread_exit() };
+    unsafe { sj_release_free() };
+}
+
 pub(crate) fn rev() -> &'static str {
     env!("STELLA_JSC_REV")
 }

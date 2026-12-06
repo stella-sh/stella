@@ -200,6 +200,8 @@ export interface SpawnSyncResult {
 }
 
 export interface ProcNative {
+  /** Children not yet reaped. */
+  live?(): number;
   /**
    * Starts a child; events (h, "stdout" | "stderr", ArrayBuffer), (h, "end", "stdout" | "stderr"), (h, "message", json), (h, "disconnect"),
    * (h, "exit", code | null, signal | null) as soon as the child dies, then (h, "close") once its stdio and IPC have ended too.
@@ -244,6 +246,12 @@ export interface NetNative {
   resume(handle: Handle): void;
   setNoDelay(handle: Handle, on: boolean): void;
   closeServer(handle: Handle): void;
+  /** Connected or dialing sockets. */
+  live?(): number;
+  /** Keeps every listening server through a hibernation; `listen` on the same path, or host and nonzero port, adopts it. */
+  carryAll?(): number;
+  /** Closes carried servers no generation adopted. */
+  closeCarried?(): void;
   /** Socket events: (h, "data", ArrayBuffer), (h, "end"), (h, "close", hadError), (h, "error", code, message). */
   setSink(sink: EventSink): void;
   lookup(host: string, family: 0 | 4 | 6): Promise<Array<{ address: string; family: 4 | 6 }>>;
@@ -263,6 +271,11 @@ export interface HttpRequestEvent {
 export interface HttpNative {
   /** An HTTP/1.1 server; events (server, "request", HttpRequestEvent), (server, "error", code), (server, "closed") once a closed server's last connection ended. */
   serve(options: { host: string; port: number; path?: string; maxBodyBytes?: number; idleTimeoutS?: number }): { handle: Handle; port: number };
+  /** Requests not answered yet. */
+  live?(): number;
+  /** Keeps every server and its unanswered requests through a hibernation; `serve` on the same path, or host and nonzero port, adopts it. */
+  carryAll?(): number;
+  closeCarried?(): void;
   respond(requestId: number, status: number, headers: string[], body: Bytes | string | null): void;
   /** Streaming response: head now, then chunks, then end. */
   respondHead(requestId: number, status: number, headers: string[]): void;
@@ -301,6 +314,8 @@ export interface FetchStart {
 }
 
 export interface FetchNative {
+  /** Requests in flight. */
+  live?(): number;
   /**
    * Events (h, "head", status, statusText, headers[], finalUrl), (h, "body", ArrayBuffer) (a decoded piece of at most 64 KiB; reading continues
    * after the JS sink ran it, and stops while `pause`d), (h, "whole", ArrayBuffer, gap), (h, "end"), (h, "error", code, message).
@@ -334,6 +349,13 @@ export interface WsNative {
   keepalive(handle: Handle, intervalMs: number, text: string, pong?: string | null, silenceMs?: number): void;
   /** Answers text frames equal to `request` with `response` natively, without delivering them; null stops. */
   autoReply(handle: Handle, request: string, response: string | null): void;
+  /** Open connections not carried. */
+  live?(): number;
+  /** Keeps an open connection (and its keepalive) through a hibernation. */
+  carry?(handle: Handle): boolean;
+  /** Takes a carried connection back in a later generation. */
+  adopt?(handle: Handle): boolean;
+  closeCarried?(): void;
   setSink(sink: EventSink): void;
 }
 
@@ -568,6 +590,22 @@ export interface RuneNative {
   listen(fn: (chunk: Uint8Array | ArrayBuffer) => void): void;
   /** First node, text, blob and request id for this VM generation's host: above everything a dead generation sent. */
   idBase?(): number;
+  /**
+   * Hibernates the host: the VM is disposed after this task, natives' carried handles stay open and their events wait, and the
+   * next generation boots in place on a carried event, an engine event for the host (input, focus, pointer entering a window,
+   * tray, deep link), or at `wakeAtMs` (epoch ms). `carry` (JSON text) comes back from `carried()` in that generation.
+   */
+  hibernate?(wakeAtMs: number | null, carry: string | null): boolean;
+  /** The carry of the hibernation this generation woke from, once; null otherwise. */
+  carried?(): string | null;
+  /** True in a generation that woke from a hibernation. */
+  woke?(): boolean;
+  /** Milliseconds since the engine last sent the host anything (input, window and system events). */
+  quietMs?(): number;
+  /** No window has keyboard focus or the pointer over it. */
+  unattended?(): boolean;
+  /** Delivers the events held through the hibernation, in order, to this generation's sinks; returns how many. */
+  releaseCustody?(): number;
 }
 
 /** The engine's oxc module pipeline (engine/transpile), the same call as the `stella-transpile` JSON-lines server. */

@@ -121,7 +121,13 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
     root.on_window_focus(move |s: &mut Win, focused: bool, _tx: &mut Tx| {
         if s.node != 0 {
             engine::with(|e| e.windows.entry(s.node).or_default().focused = focused);
+            crate::js_host::note_attention(s.node, true, focused);
             window_event(s.node, if focused { "focus" } else { "blur" }, json!({}));
+        }
+    })
+    .on_hover_change(move |s: &mut Win, hovered: bool, _tx: &mut Tx| {
+        if s.node != 0 {
+            crate::js_host::note_attention(s.node, false, hovered);
         }
     })
     .on_layout(move |s: &mut Win, r: [f32; 4]| {

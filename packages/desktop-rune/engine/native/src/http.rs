@@ -40,6 +40,10 @@ struct Pending {
 /// requests finish, idle keep-alive connections close); `kill` drops them at once. Each connection holds a clone of
 /// `live`, so the server knows when the last one ended.
 struct Listening {
+    /// Path, host and port it serves, for a later generation to adopt it.
+    bound: (Option<String>, String, u16),
+    /// Kept through a hibernation until the next generation serves the same target.
+    carried: bool,
     accept: AbortHandle,
     stop: Option<tokio::sync::watch::Sender<()>>,
     kill: tokio::sync::watch::Sender<bool>,
@@ -91,6 +95,9 @@ impl Http {
 
     pub fn serve(&self, o: ServeOptions) -> Result<(u32, u16)> {
         let _rt = crate::rt::handle().enter();
+        if let Some(adopted) = self.adopt_carried(&o) {
+            return Ok(adopted);
+        }
         let me = self.clone();
         let handle_slot = Arc::new(std::sync::OnceLock::<u32>::new());
         let (stop_tx, stop_rx) = tokio::sync::watch::channel(());
@@ -136,7 +143,7 @@ impl Http {
                 )
             }
         };
-        let handle = self.servers.insert(Listening { accept: task.abort_handle(), stop: Some(stop_tx), kill: kill_tx, live: Some(live_tx), drained: Some(drained) });
+        let handle = self.servers.insert(Listening { bound: (o.path.clone(), o.host.clone(), port), carried: false, accept: task.abort_handle(), stop: Some(stop_tx), kill: kill_tx, live: Some(live_tx), drained: Some(drained) });
         let _ = handle_slot.set(handle);
         Ok((handle, port))
     }
@@ -351,11 +358,55 @@ impl Http {
         }
     }
 
-    pub fn close_all(&self) {
+    /// Keeps a listening server and its unanswered requests through the next generation reset; `serve` on the same
+    /// path, or host and port, adopts it. Released unadopted ones close.
+    pub fn carry(&self, server: u32) -> bool {
+        self.servers.with(server, |l| l.carried = true).is_some()
+    }
+
+    fn adopt_carried(&self, o: &ServeOptions) -> Option<(u32, u16)> {
+        self.servers.keys().into_iter().find_map(|h| {
+            self.servers.with(h, |l| {
+                let same = match &o.path {
+                    Some(p) => l.bound.0.as_deref() == Some(p.as_str()),
+                    None => l.bound.0.is_none() && o.port != 0 && o.port == l.bound.2 && o.host == l.bound.1,
+                };
+                if !l.carried || !same {
+                    return None;
+                }
+                l.carried = false;
+                Some((h, l.bound.2))
+            })?
+        })
+    }
+
+    /// Requests not answered yet.
+    pub fn live(&self) -> usize {
+        self.pending.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    pub fn carry_all(&self) -> usize {
+        self.servers.keys().into_iter().filter(|h| self.carry(*h)).count()
+    }
+
+    pub fn close_carried(&self) {
         for h in self.servers.keys() {
-            self.close(h, true);
+            if self.servers.with(h, |l| std::mem::take(&mut l.carried)) == Some(true) {
+                self.close(h, true);
+            }
         }
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    pub fn close_all(&self) {
+        let mut kept = std::collections::HashSet::new();
+        for h in self.servers.keys() {
+            if self.servers.with(h, |l| l.carried) == Some(true) {
+                kept.insert(h);
+            } else {
+                self.close(h, true);
+            }
+        }
+        self.pending.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, p| kept.contains(&p.server));
         self.streams.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 }
