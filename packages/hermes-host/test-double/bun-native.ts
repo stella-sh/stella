@@ -65,6 +65,13 @@ const bunScope = Object.create(null, { Bun: { get: () => (globalThis as { __stel
 const evalInBunScope = new Function("__stellaScope", "__stellaUnit", "with (__stellaScope) { return eval(__stellaUnit); }") as (scope: object, code: string) => unknown;
 const IN_FD = Number(realProcess.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0), OUT_FD = Number(realProcess.env.STELLA_RUNE_BRIDGE_OUT_FD ?? 1);
 
+const buildOnce = (config: string, request: string): string => {
+  const out = realBun.spawnSync([ENGINE_EXE, "--transpile-server"], { stdin: Buffer.from(`{"id":1,"config":${config},"modules":${request}}\n`), stdout: "pipe", stderr: "inherit" });
+  const reply = out.stdout.toString().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { id: number; ok: boolean; modules?: unknown; error?: string }).find((r) => r.id === 1);
+  if (!reply?.ok) throw new Error(reply?.error ?? "stella-transpile gave no build");
+  return JSON.stringify(reply.modules);
+};
+
 export const testDouble: StellaNative = {
   rune: {
     send: (frame) => { const b = u8(frame); let off = 0; while (off < b.length) off += nfs.writeSync(OUT_FD, b, off, b.length - off); },
@@ -84,12 +91,8 @@ export const testDouble: StellaNative = {
       (t.child.stdin as { write(s: string): void; flush(): void }).flush();
     }),
     dispose: (name) => { transpilers.get(name)?.child.kill(); transpilers.delete(name); },
-    kernel: () => {
-      const out = realBun.spawnSync([ENGINE_EXE, "--transpile-server"], { stdin: Buffer.from(`${JSON.stringify({ id: 1, config: kernelConfig(), modules: {} })}\n`), stdout: "pipe", stderr: "inherit" });
-      const reply = out.stdout.toString().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { id: number; ok: boolean; modules?: unknown; error?: string }).find((r) => r.id === 1);
-      if (!reply?.ok) throw new Error(reply?.error ?? "stella-transpile gave no kernel build");
-      return JSON.stringify(reply.modules);
-    },
+    build: (_name, config, request) => buildOnce(config, request),
+    kernel: () => buildOnce(JSON.stringify(kernelConfig()), "{}"),
   },
   core: {
     now: () => realPerformance.now() - t0,
