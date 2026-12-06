@@ -637,13 +637,15 @@ const buildConfigs = (state, { bindBuilder }) => {
   sh.services = (sh.services ?? []).map((service) => ({ ...service, service: N.workers.cloudBuilder }));
   configs["sites-host"] = sh;
 
-  const localKids = new Set([CAPABILITY_KID, CAPABILITY_HYBRID_KID]);
-  for (const cfg of Object.values(configs)) {
+  const ownTrustSet = capabilityJwks(state);
+  for (const [worker, cfg] of Object.entries(configs)) {
     const trustParts = Object.keys(cfg.vars ?? {}).filter((key) => key.startsWith("CAPABILITY_JWKS"));
-    const trusted = trustParts.flatMap((key) => JSON.parse(cfg.vars[key]).keys ?? []);
-    const foreignKey = trustParts.find((key) => key !== "CAPABILITY_JWKS") ?? trusted.find((entry) => !localKids.has(entry.kid))?.kid;
-    if (foreignKey) {
-      throw new Fatal(`Generated config for ${cfg.name} trusts a capability key this install didn't make (${foreignKey}). Update scripts/selfhost.mjs.`);
+    const expected = worker === "model-gateway" ? ["CAPABILITY_JWKS"] : [];
+    const foreign =
+      trustParts.find((key) => !expected.includes(key)) ??
+      (expected.length && cfg.vars.CAPABILITY_JWKS !== ownTrustSet ? "CAPABILITY_JWKS" : undefined);
+    if (foreign) {
+      throw new Fatal(`Generated config for ${cfg.name} trusts capability keys this install didn't make (${foreign}). Update scripts/selfhost.mjs.`);
     }
   }
   for (const cfg of Object.values(configs)) {
@@ -1031,12 +1033,15 @@ const planSecrets = async (state, files) => {
   }
   const fresh = !existing["cloud-builder"].has("BETTER_AUTH_SECRET");
   if (!existing["cloud-builder"].has("CAPABILITY_SIGNING_KEY")) delete state.capabilityJwks;
-  const rotated = !existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY") || !state.capabilityHybridJwk;
+  // A key whose private half never reached cloud-builder (the run stopped before its deploy) is replaced again.
+  const rotated =
+    !existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY") || !state.capabilityHybridJwk || state.capabilityHybridPending === true;
   if (rotated) {
-    if (existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY")) notes.push("capability key rotated (its public half was lost)");
+    if (existing["cloud-builder"].has("CAPABILITY_HYBRID_SIGNING_KEY")) notes.push("capability key rotated (its public half was lost or never deployed)");
     const key = await generateHybridTokenKey();
     set["cloud-builder"].CAPABILITY_HYBRID_SIGNING_KEY = key.secret;
     state.capabilityHybridJwk = key.publicJwk;
+    state.capabilityHybridPending = true;
   }
   if (!existing["cloud-builder"].has("SESSION_JWT_HYBRID_KEY")) {
     set["cloud-builder"].SESSION_JWT_HYBRID_KEY = (await generateHybridTokenKey()).secret;
@@ -1110,7 +1115,9 @@ const deployWorker = async (state, worker, file, { secrets, vars = {}, label, st
 
 const workerExists = async (accountId, name) => {
   const res = await cf("GET", `/accounts/${accountId}/workers/scripts/${name}/settings`);
-  return res.ok;
+  if (res.ok) return true;
+  if (res.status === 404) return false;
+  throw new Fatal(`Couldn't tell whether worker ${name} exists (Cloudflare answered ${res.status}: ${cfErrors(res)}). Run the same command again.`);
 };
 
 const migrate = async (state, files) => {
@@ -1133,6 +1140,10 @@ const deployCloudBuilder = async (state, file, secrets, release) => {
     secrets,
     label: "cloud-builder (backend + cloud agents; builds and uploads the sandbox image, first time 5–15 min)",
   });
+  if (state.capabilityHybridPending) {
+    delete state.capabilityHybridPending;
+    writeState(state);
+  }
   let check;
   for (let attempt = 1; attempt <= 6; attempt += 1) {
     check = await run(nodeBin(), ["scripts/check-container-metadata.mjs", "--deployed", "--wrangler-config", file], {
@@ -1332,9 +1343,10 @@ const deployEverything = async (state, { first, waitForPrices }) => {
   files = writeConfigs(buildConfigs(state, { bindBuilder: true }));
   await migrate(state, files);
   const builderLive = await workerExists(state.accountId, N.workers.cloudBuilder);
-  if (builderLive) {
-    await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
-  } else {
+  // cloud-builder deploys before the workers that call into it, so they never bind an entrypoint the live backend
+  // doesn't export yet. On a fresh install those workers go first without their builder bindings, because
+  // cloud-builder binds to them.
+  if (!builderLive) {
     const unbound = buildConfigs(state, { bindBuilder: false });
     const firstPass = writeConfigs({
       "browser-gateway-first": unbound["browser-gateway"],
@@ -1350,9 +1362,7 @@ const deployEverything = async (state, { first, waitForPrices }) => {
     });
   }
   await deployCloudBuilder(state, files["cloud-builder"], secrets["cloud-builder"], release);
-  if (!builderLive) {
-    await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
-  }
+  await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
   if (waitForPrices && builderLive) {
     emit("deploy", "start", "Waiting 2 minutes for the model gateway's price list to pick up the new backend (--now skips)…");
     await sleep(120_000);

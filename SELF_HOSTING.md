@@ -317,30 +317,41 @@ bunx wrangler d1 migrations apply stella-v2-dev --remote
 ```
 
 Workers bind to each other, and a deploy fails when a bound worker does not
-exist yet. cloud-builder binds to browser-gateway and model-gateway, and both
-bind back into cloud-builder (browser-gateway's `COMPUTE_BILLING`,
-model-gateway's `BILLING` and `AUTH_KEYS`), so the very first deploy needs
-one extra step:
+exist yet. cloud-builder binds to browser-gateway, model-gateway and telemetry,
+and they bind back into cloud-builder (browser-gateway's `COMPUTE_BILLING`,
+model-gateway's `BILLING` and `AUTH_KEYS`, telemetry's `AUTH_KEYS`), so the
+very first deploy needs one extra step.
+
+The model-gateway and cloud-builder `deploy:dev` scripts refuse a checkout with
+uncommitted changes or behind its `origin/master`, which keeps Stella's own
+shared dev safe. Your edited `wrangler.jsonc` files trip that check, and the
+dev environment on your account is yours alone, so set
+`STELLA_DEV_DEPLOY_FORCE=1` to skip it.
 
 ```bash
-# First time only: comment out the COMPUTE_BILLING entry in browser-gateway's
-# "services" and the BILLING and AUTH_KEYS entries in model-gateway's, deploy
-# both, then restore them.
+export STELLA_DEV_DEPLOY_FORCE=1
+# First time only: in "services", comment out COMPUTE_BILLING in browser-gateway,
+# BILLING and AUTH_KEYS in model-gateway, and TELEMETRY in cloud-builder.
 cd workers/browser-gateway && bun run deploy:dev
 cd ../model-gateway        && bun run deploy:dev
 cd ../cloud-builder        && bun run deploy:dev     # Docker must be running
-cd ../browser-gateway      && bun run deploy:dev     # COMPUTE_BILLING restored
-cd ../model-gateway        && bun run deploy:dev     # BILLING and AUTH_KEYS restored
+# Restore COMPUTE_BILLING, BILLING and AUTH_KEYS, then:
+cd ../browser-gateway      && bun run deploy:dev
+cd ../model-gateway        && bun run deploy:dev
 cd ../canvas-share         && bun run deploy         # shares, 1.6
 cd ../sites-host           && bun run deploy:dev     # Stella sites, 1.6
-# telemetry is optional: cd ../telemetry && bun run deploy:dev
+# Telemetry is optional. To add it: cd ../telemetry && bun run deploy:dev,
+# then restore TELEMETRY and cd ../cloud-builder && bun run deploy:dev.
+# Without telemetry, leave TELEMETRY commented out.
 ```
 
-The script does this with its generated configs, so the first browser-gateway
-and model-gateway passes simply have no bindings into cloud-builder. Until the
-second model-gateway deploy, sign-in checks on the gateway answer 503. The
-release the server reports in `/.well-known/stella` (version, release date, commit) is baked into the
-cloud-builder build from git: a `server-YYYY.MM.DD[.n]` tag on a clean `HEAD`,
+After this first time, deploy cloud-builder before the workers that call into
+it. The script does all of this with its generated configs, which leave out
+the telemetry binding: the first browser-gateway and model-gateway passes have
+no bindings into cloud-builder, and both are deployed again right after it.
+Until the second model-gateway deploy, sign-in checks on the gateway answer
+503. The release the server reports in `/.well-known/stella` (version, release
+date, commit) is baked into the cloud-builder build from git: a `server-YYYY.MM.DD[.n]` tag on a clean `HEAD`,
 otherwise `dev-<date>-<sha>`.
 
 After that, use the order in `DEPLOY.md`: D1 migrations → cloud-builder →
