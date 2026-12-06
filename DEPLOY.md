@@ -141,7 +141,7 @@ secrets only reach Previews created afterwards.
 
 | You changed | Ship it with | Users get it |
 |---|---|---|
-| Desktop app (interface, host, main services) and runtime (`packages/desktop*`, `packages/runtime`, …) | `app-source:publish` to `stella-app-dev` / `stella-app-prod` | Update pill; applies itself (restarts only while Stella is unfocused) or on Update |
+| Desktop app (interface, host, main services) and runtime (`packages/desktop*`, `packages/runtime`, …) | `app-source:publish` to `stella-app-dev` / `stella-app-prod` | Update pill; applies itself (restarts only while Stella is unfocused or left alone) or on Update |
 | Backend, including prompts (`workers/cloud-builder`) | cloud-builder deploy | Immediately (desktops refetch prompts on their next turn) |
 | Other workers | That worker's deploy | Immediately |
 | Phone app (`packages/mobile-rune`, on `rune/mobile-p2p`) | JS: OTA (`scripts/ota.ts`); native: a store build (see its README) | JS on the next launch; native by store update |
@@ -788,13 +788,16 @@ Updates tab; `autoUpdate` in `.git/stella-update-intent.json`, on by
 default). A version that only changes the interface in place goes in after
 1.5 s without input, focused or not; one that relaunches, restarts the
 runtime or reloads the window goes in only while no Stella window is focused
-(another app in front, minimized or hidden), and the relaunched window comes
-back where it was (behind, minimized or hidden) without taking focus. Neither
+(another app in front, minimized or hidden) or after 5 minutes with no input
+anywhere, and the relaunched window comes back where it was (behind,
+minimized or hidden) without taking focus. Neither
 goes in during a reply or a recording. A version that clashes with the user's
 changes starts the same merge as Update (rerere, the model, then a merge
 task with the build check) and applies on the same rule when it succeeds.
-Each version is tried automatically once (`autoTried`); after a failed
-install or merge only Update applies it. After an update the bell shows
+A finished personal draft that fast-forwards goes in by itself on the same
+rule once its task stops (never an undo draft). Each version is tried
+automatically once (`autoTried`); after a failed install or merge only Update
+applies it. After an update the bell shows
 "Stella updated" with the newest release note and More, which opens What's
 new.
 

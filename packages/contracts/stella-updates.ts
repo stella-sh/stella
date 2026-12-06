@@ -115,7 +115,7 @@ export const stellaUpdateNoteText = (
   switch (update.kind) {
     case "draft":
       lines.push(
-        `Stella on ${where} was updated at ${when}: the draft "${update.draft ?? short(update.to)}" went in${update.automatic ? " by itself (an interface-only change)" : ""}.`,
+        `Stella on ${where} was updated at ${when}: the draft "${update.draft ?? short(update.to)}" went in${update.automatic ? " by itself" : ""}.`,
         ...(update.subjects?.length ? [`What it changed: ${quoted(update.subjects)}.`] : []),
       );
       break;

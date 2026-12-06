@@ -1,11 +1,11 @@
 ---
 name: modify-stella
-description: Change Stella itself (its UI, runtime, or desktop shell) by preparing a draft in a git worktree; interface-only drafts are added when finished, the rest the user applies with the Update button. Use when the user asks to change, fix, or add to Stella, to rebase a draft, to merge changes from their other computer, to update Stella to the latest version, or to undo a change that conflicts.
+description: Change Stella itself (its UI, runtime, or desktop shell) by preparing a draft in a git worktree, which goes in by itself when finished (or with the Update button). Use when the user asks to change, fix, or add to Stella, to rebase a draft, to merge changes from their other computer, to update Stella to the latest version, or to undo a change that conflicts.
 ---
 
 # Modifying Stella
 
-Stella runs from its own git checkout at `$STELLA_APP_DIR`. That checkout is what runs, so never edit it, commit in it, merge into it, or push it. Every change is a **draft**: a worktree at `$STELLA_DRAFTS_DIR/<name>` on branch `draft/<name>`. A finished draft that only changes the interface (`packages/desktop-rune/ui`) is added by Stella itself; the user applies every other finished draft with the Update button on the card Stella shows under your completion in the chat.
+Stella runs from its own git checkout at `$STELLA_APP_DIR`. That checkout is what runs, so never edit it, commit in it, merge into it, or push it. Every change is a **draft**: a worktree at `$STELLA_DRAFTS_DIR/<name>` on branch `draft/<name>`. A finished draft goes in by itself while the user has Automatic updates on; otherwise they apply it with the Update button on the card Stella shows under your completion in the chat.
 
 Stella's desktop runs on **Rune**, a native engine.
 
@@ -59,15 +59,15 @@ Finish only after the check above passed (for UI changes, after you saw the chan
 1. Commit everything as one normal commit with a plain, descriptive message (no tags or trailers). If git has no identity, add `-c user.name=Stella -c user.email=stella@localhost`.
 2. Rebase onto the checkout's current branch so the draft is a fast-forward: `git rebase "$(git -C "$STELLA_APP_DIR" branch --show-current)"`. Resolve any conflicts yourself, then check it builds again.
 3. Remove the worktree: `bun "$STELLA_APP_DIR/packages/desktop/scripts/remove-draft.ts" "$STELLA_DRAFTS_DIR/<name>"` (not `git worktree remove`: on Windows it follows the links in the draft's packages). The `draft/<name>` branch stays; that is the finished draft.
-4. Tell the user. A draft whose every changed file is under `packages/desktop-rune/ui` is added by Stella as soon as the worktree is gone and the user's hands are off the app (no typing, clicking or scrolling for a moment), so say it is in and that Undo is on the card. Any other draft (and an undo draft, whatever it changes) waits: say it is ready and that they apply it with the Update button. Never apply a draft yourself.
+4. Tell the user. With Automatic updates on, Stella adds the draft by itself once your task ends: one that swaps in place (most interface changes) after a short pause in the user's input, one that needs a restart, relaunch or reload once they leave Stella alone (no Stella window in front, or a few minutes without input), never mid-reply. So say it goes in by itself, roughly when, and that Undo is on the card; Update on the card puts it in now, and is the only way in with Automatic updates off. An undo draft always waits for the user's Update: say it is ready. Never apply a draft yourself.
 
 Removing the worktree is what marks a draft finished, so remove it only when the whole change is in the commit.
 
 What it takes to take effect, so you can tell the user:
 
 - Interface only: it swaps into the running window in under a second, with no restart. Changed components refresh in place, keeping their state, scroll, focus and text. A change to a component's hook calls, or to a module other than components, remounts the window behind a still frame; stores and every unchanged module keep their state.
-- Runtime or contracts: the runtime restarts between turns.
-- Host, main services or dependencies: Stella relaunches, and the window comes back where the user was.
+- Runtime or contracts: built-in tool changes swap into the running runtime; anything else restarts it at once, and running tasks resume on the new one.
+- Host, main services or dependencies: swapped into the running host when it can be, otherwise Stella relaunches; the window comes back where the user was.
 
 If an interface change does not load or throws while rendering, Stella takes it back by itself and the card shows what went wrong. Reopen the draft (`git worktree add "$STELLA_DRAFTS_DIR/<name>" draft/<name>`, no `-b`), fix it, and finish again.
 
