@@ -12,7 +12,7 @@
 // - signed-in dev test account: signed in, one real cloud turn on Stella's own model, Email and pairing signed in.
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { appProcs, type Arm, control, type Control, engineArgs, gitHead, machine, readRun, session, sleep } from "./lib";
+import { appProcs, type Arm, control, type Control, engineArgs, gitHead, machine, readRun, runDir, session, sleep } from "./lib";
 
 const args = process.argv.slice(2);
 const flag = (n: string, d?: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -100,6 +100,22 @@ async function standInCopy() {
     if (!shown) return false;
     const gone = await c.waitFor((e) => !textOf(e).includes(mark) && /^starter-chip-/.test(e.key ?? ""), 15_000);
     return gone ? `edit visible in ${ms} ms, reverted` : false;
+  });
+  await step("host_swap", name, async () => {
+    const log = readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8");
+    const port = /\[ui\] bench control on 127\.0\.0\.1:(\d+)/.exec(log)?.[1];
+    if (!port) throw new Error("no bench control port in host.log");
+    const engine = engineOf(name);
+    const res = (await (await fetch(`http://127.0.0.1:${port}/host-swap?n=1&reason=parity`, { signal: AbortSignal.timeout(120_000) })).json()) as { results: Array<{ ok: boolean; generation?: number; swapMs?: number; buildMs?: number; reason?: string }> };
+    const r = res.results[0];
+    if (!r?.ok) throw new Error(`host swap failed: ${r?.reason ?? JSON.stringify(res).slice(0, 300)}`);
+    const replies = async () => (await c.elements()).filter((e) => /Parity reply: the stand-in answered/.test(textOf(e))).length;
+    const before = await replies();
+    await send(c, "parity hello");
+    let after = before;
+    for (let i = 0; i < 120 && after <= before; i++) { await sleep(250); after = await replies(); }
+    const answered = after > before && existsSync(`/proc/${engine}`);
+    return answered ? `host generation ${r.generation} in ${r.swapMs} ms (build ${r.buildMs} ms), chat answers after, same engine` : false;
   });
   await step("ui_throw", name, async () => {
     const engine = engineOf(name);
@@ -260,10 +276,10 @@ async function standInCopy() {
     const t0 = Date.now();
     if (isHermes()) {
       // PARITY_FATAL: "fatal" (default: the VM dies as on a Hermes fatal and is leaked), "reload" (clean dispose), "oom" (the JS heap exhausted in host code;
-      // on Hermes contained only with STELLA_JS_JIT=0 until C++ exceptions unwind through JIT frames; set STELLA_JS_MAX_HEAP_MB to keep it quick).
+      // STELLA_JS_MAX_HEAP_MB in the arm keeps it quick).
       const kind = process.env.PARITY_FATAL ?? "fatal";
       const trigger = kind === "oom"
-        ? "const keep = []; for (;;) keep.push(new Array(100000).fill(0.5));"
+        ? "setTimeout(async () => { await null; const k = []; for (;;) k.push(new Array(1e5).fill(0.5)); }, 200); return true;"
         : `setTimeout(() => __stellaNative.core.reloadVm(${kind === "reload" ? "" : '"parity: forced VM fatal"'}), 20); return true;`;
       void c3.post("/eval", trigger, 180_000).catch(() => undefined);
     } else {
@@ -283,7 +299,15 @@ async function standInCopy() {
     const back = await has(control(name), /Parity reply: the stand-in answered/, 20_000);
     const finished = await has(control(name), /Parity slow reply: the turn outlived the host VM/, 30_000);
     if (!back || !existsSync(`/proc/${engine}`)) return false;
-    return `UI back with its chat ${composerMs} ms after the trigger (composer polled every 100 ms), same engine${sameWorker ? ", same Runtime worker" : " (Runtime worker restarted)"}${finished ? ", the running turn finished" : ", the running turn did NOT finish"}`;
+    await send(control(name), "parity hello after the reboot");
+    const sentRow = await control(name).waitFor((e) => e.role !== "textbox" && (e.text ?? "").includes("parity hello after the reboot"), 10_000, 100);
+    let answered = false;
+    for (const end = Date.now() + 20_000; sentRow && !answered && Date.now() < end; await sleep(150)) {
+      answered = (await control(name).elements()).filter((e) => /Parity reply: the stand-in answered/.test(e.text ?? "")).length >= 2;
+    }
+    if (!answered) throw new Error(`chat back, but a new message after the reboot was ${sentRow ? "sent and its reply not drawn" : "not drawn"}`);
+    const tookOver = (() => { try { return /took over its windows (\d+) ms after the VM died/.exec(readFileSync(path.join(runDir(name), "host.log"), "utf8"))?.[1]; } catch { return undefined; } })();
+    return `UI back with its chat ${tookOver ? `${tookOver} ms after the VM died (engine), ` : ""}composer answering ${composerMs} ms after the trigger, same engine${sameWorker ? ", same Runtime worker" : " (Runtime worker restarted)"}${finished ? ", the running turn finished" : ", the running turn did NOT finish"}, a new message after the reboot answered and drawn`;
   });
   stopLive();
 }
@@ -345,7 +369,7 @@ const signedIn = async (c: Control, name: string) => {
   });
 };
 
-const SI_STEPS = ["hot_swap", "ui_throw", "chat_stand_in", "attachment", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "pairing", "restart_state_kept", "host_fatal"];
+const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "pairing", "restart_state_kept", "host_fatal"];
 try {
   if (!ONLY || SI_STEPS.some((s) => ONLY.has(s))) await standInCopy();
   if (!ONLY || ONLY.has("chat_real_local") || ONLY.has("streaming")) await realTurn("chat_real_local", ["--account", "signed-out"], "Count from one to forty in English words, one per line, then write the word tangerine.", /tangerine/i, true);

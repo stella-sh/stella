@@ -108,7 +108,7 @@ async function memory() {
   const fixDir = path.join(c.rec.dataDir, "proof-fixtures");
   mkdirSync(fixDir, { recursive: true });
   for (const f of ["blob", "preview"]) for (let i = 1; i <= (f === "blob" ? 12 : 10); i++) { const n = `${f}-${String(i).padStart(2, "0")}.png`; writeFileSync(path.join(fixDir, n), readFileSync(path.join(FIX, n))); }
-  const jailed = await c.evalHost(`return (await import("node:path")).join(main.state.stellaDataDirPath, "proof-fixtures");`) as string;
+  const jailed = await c.evalHost(`return main.state.stellaDataDirPath.replace(/[\\\\/]+$/, "") + "/proof-fixtures";`) as string;
   const phases: any = {};
   const marks: any = {};
   try {
