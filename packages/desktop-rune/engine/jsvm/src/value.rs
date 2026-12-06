@@ -136,6 +136,21 @@ impl From<std::io::Error> for JsError {
     }
 }
 
+/// Most elements an array or object argument may have when read whole by `Args::value`/`prop`.
+pub(crate) const MAX_ARG_ELEMENTS: u32 = 1 << 24;
+
+pub(crate) fn check_arg_len(len: u32) -> Result<(), JsError> {
+    if len > MAX_ARG_ELEMENTS {
+        return Err(JsError::range_error(format!("array too long for a native argument (length {len})")));
+    }
+    Ok(())
+}
+
+/// Capacity to reserve for `len` elements a JS value claims to have: sparse arrays report lengths they don't hold.
+pub(crate) fn reserve_for(len: u32) -> usize {
+    len.min(4096) as usize
+}
+
 /// Arguments of one native call. Borrowed views (`bytes`, `str_ref`) are valid only during the call.
 pub trait Args {
     fn len(&self) -> usize;
