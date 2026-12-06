@@ -142,11 +142,23 @@ export function installHostModuleLoader(importFile: (file: string) => Promise<un
   const setDynamicImport = (g as { __stellaSetDynamicImport?: (fn: (spec: string) => unknown) => void }).__stellaSetDynamicImport;
   setDynamicImport?.((spec: string) => {
     const known = builtin(spec) ?? packages[spec];
-    if (known !== undefined) return known;
-    const file = spec.startsWith("file://") ? new URL(spec).pathname : spec;
+    if (known !== undefined) return moduleNamespace(known);
+    const file = spec.startsWith("file://") ? filePathOf(spec) : spec;
     if (!path.isAbsolute(file)) throw notFound(spec, "import()");
-    return /\.(m?[jt]sx?|cts|mts)$/.test(file) && !/\.(c?js|json)$/.test(file) ? importFile(file) : requireFile(file);
+    return /\.(m?[jt]sx?|cts|mts)$/.test(file) && !/\.(c?js|json)$/.test(file) ? importFile(file) : moduleNamespace(requireFile(file));
   });
+}
+
+/** What `import()` resolves to for a CommonJS or JSON value: its namespace, with the value as `default`. */
+function moduleNamespace(value: unknown): unknown {
+  if (value !== null && typeof value === "object" && (value as { __esModule?: unknown }).__esModule) return value;
+  const named = value !== null && (typeof value === "object" || typeof value === "function") && !Array.isArray(value) ? { ...(value as object) } : {};
+  return { ...named, default: value };
+}
+
+function filePathOf(url: string): string {
+  const pathname = decodeURIComponent(new URL(url).pathname);
+  return /^\/[A-Za-z]:\//.test(pathname) ? pathname.slice(1) : pathname;
 }
 const PINNED_PACKAGES = ["react", "react-dom", "react-reconciler", "scheduler"];
 
