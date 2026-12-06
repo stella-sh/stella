@@ -656,6 +656,14 @@ fn net_module(fds: fs::fd::Fds, n: net::Net) -> Module {
             let n = n11.clone();
             move |_, a| Ok(Value::Bool(n.carries(&a.string(0)?)))
         })
+        .sync("keep", {
+            let n = n11.clone();
+            move |_, a| Ok(Value::Bool(n.keep(a.u32(0)?, a.string(1)?)))
+        })
+        .sync("kept", {
+            let n = n11.clone();
+            move |_, a| Ok(Value::Number(n.kept(&a.string(0)?).unwrap_or(0).into()))
+        })
         .sync("closeCarried", {
             let n = n11.clone();
             move |_, _| {

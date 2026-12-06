@@ -83,6 +83,14 @@ export class Socket extends Duplex {
   ref() { return this; }
   unref() { return this; }
   address() { return { address: this.remoteAddress ?? "", port: this.remotePort ?? 0 }; }
+  /** Stella: the engine keeps this connection across VM generations under `name` (see `Socket.kept`); false when it can't. */
+  keep(name: string): boolean { return this.handle !== 0 && N.net.keep?.(this.handle, name) === true; }
+  /** Stella: the connection an earlier generation kept under `name`, with what arrived for it since; null when there is none. */
+  static kept(name: string): Socket | null {
+    ensureSink();
+    const handle = N.net.kept?.(name) ?? 0;
+    return handle ? new Socket().attach(handle) : null;
+  }
 }
 
 export class Server extends EventEmitter {

@@ -147,6 +147,8 @@ pub struct Net {
     gate: Arc<std::sync::Mutex<()>>,
     /// Sockets over inherited descriptors (stdio and pipes the process was given), which every generation adopts again.
     inherited: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
+    /// Connections the engine keeps across VM generations, by name (`keep`).
+    kept: Arc<std::sync::Mutex<std::collections::HashMap<String, u32>>>,
     pub sink: SinkSlot,
 }
 
@@ -154,7 +156,7 @@ impl Default for Net {
     fn default() -> Self {
         let sockets = Handles::default();
         let servers = Handles::sharing(&sockets);
-        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), gate: Arc::default(), inherited: Arc::default(), sink: SinkSlot::default() }
+        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), gate: Arc::default(), inherited: Arc::default(), kept: Arc::default(), sink: SinkSlot::default() }
     }
 }
 
@@ -519,9 +521,44 @@ impl Net {
         self.sockets.keys().into_iter().filter(|h| !inherited.contains(h)).count()
     }
 
-    /// Carries every listening server (see `carry`).
+    /// Carries every listening server (see `carry`) and every kept connection (see `keep`).
     pub fn carry_all(&self) -> usize {
-        self.servers.keys().into_iter().filter(|h| self.carry(*h)).count()
+        let kept = self.kept_handles();
+        for &h in &kept {
+            crate::custody::carry(&self.sink, h);
+        }
+        self.servers.keys().into_iter().filter(|h| self.carry(*h)).count() + kept.len()
+    }
+
+    /// Keeps the connection `handle` open across VM generations under `name`, for a later generation to take back with
+    /// `kept`: it is not live work (`live`), a reset leaves it open and holds its events (as a carried server's, so one
+    /// arriving while the host hibernates wakes it), and the generation that takes it gets them first. False when it is gone.
+    pub fn keep(&self, handle: u32, name: String) -> bool {
+        if self.sockets.with(handle, |_| ()).is_none() {
+            return false;
+        }
+        self.inherited.lock().unwrap_or_else(|e| e.into_inner()).insert(handle);
+        self.kept.lock().unwrap_or_else(|e| e.into_inner()).insert(name, handle);
+        true
+    }
+
+    /// The connection kept under `name` (`keep`), now this generation's with the events held for it; None once it closed.
+    pub fn kept(&self, name: &str) -> Option<u32> {
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let handle = *kept.get(name)?;
+        if self.sockets.with(handle, |_| ()).is_none() {
+            kept.remove(name);
+            return None;
+        }
+        drop(kept);
+        crate::custody::adopt(&self.sink, handle);
+        Some(handle)
+    }
+
+    fn kept_handles(&self) -> Vec<u32> {
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|_, h| self.sockets.with(*h, |_| ()).is_some());
+        kept.values().copied().collect()
     }
 
     /// Closes the carried servers no generation adopted, with the connections they accepted meanwhile and their held events.
@@ -617,7 +654,8 @@ impl Net {
     }
 
     /// Ends the VM generation: servers stop accepting, and every socket (dialing, connected or just accepted) closes,
-    /// except carried servers and the connections they accepted for the next generation.
+    /// except carried servers and the connections they accepted for the next generation, and kept connections, whose
+    /// events are held for the generation that takes them back.
     pub fn close_all(&self) {
         let _gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         for h in self.servers.keys() {
@@ -625,9 +663,13 @@ impl Net {
                 self.close_server(h);
             }
         }
+        let kept = self.kept_handles();
+        for &h in &kept {
+            crate::custody::carry(&self.sink, h);
+        }
         for h in self.sockets.keys() {
             let pending = self.sockets.with(h, |s| s.owner.load(Ordering::Acquire)).is_some_and(|o| o != 0 && self.carried(o));
-            if !pending {
+            if !pending && !kept.contains(&h) {
                 self.discard(h);
             }
         }
