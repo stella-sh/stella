@@ -135,22 +135,24 @@
       helpers = loadUnit("helpers~" + key, options.label + "-helpers.js", build.helpers.code)();
     }
 
-    function loadDeps(build) {
-      if (!build.deps || (build.deps.code == null && !Object.keys(build.deps.entries || {}).length)) return;
-      var file = dirname(build.entry) + "/" + options.label + "-packages.js";
-      var hash = build.deps.hash;
-      var factory = loadUnit("deps~" + hash, file, build.deps.code);
-      var module = { exports: {} };
-      var chunks = build.deps.chunks || {};
-      var depsRequire = function (spec) { return options.host(spec.charCodeAt(0) === 0 ? spec.slice(3) : spec); };
-      depsRequire.chunk = function (name) {
+    function packagesRequire(hash, chunks, file) {
+      var req = function (spec) { return options.host(spec.charCodeAt(0) === 0 ? spec.slice(3) : spec); };
+      req.chunk = function (name) {
         var chunk = loadUnit("deps~" + hash + ":" + name, file + "/" + name, chunks[name]);
         if (!factoryArgs.length) return chunk;
         return function (exports, req, module, filename, dir) {
           return chunk.apply(this, [exports, req, module, filename, dir].concat(factoryArgs));
         };
       };
-      run(factory, module, depsRequire, file);
+      return req;
+    }
+
+    function loadDeps(build) {
+      if (!build.deps || (build.deps.code == null && !Object.keys(build.deps.entries || {}).length)) return;
+      var file = dirname(build.entry) + "/" + options.label + "-packages.js";
+      var factory = loadUnit("deps~" + build.deps.hash, file, build.deps.code);
+      var module = { exports: {} };
+      run(factory, module, packagesRequire(build.deps.hash, build.deps.chunks || {}, file), file);
       deps = { info: { hash: build.deps.hash, entries: build.deps.entries }, exports: module.exports };
       depValues.clear();
     }
@@ -203,20 +205,19 @@
     return JSON.stringify(sub);
   }
 
+  function kernelHost(spec) {
+    var builtins = g.__stellaBuiltins;
+    var found = builtins && (builtins[spec] !== undefined ? builtins[spec] : builtins["node:" + spec]);
+    if (found === undefined) throw Object.assign(new Error("Cannot find module '" + spec + "' from the host kernel"), { code: "MODULE_NOT_FOUND" });
+    return found;
+  }
+
+  /** Every local of a function that makes a closure lives as long as that closure in unoptimized bytecode, so the build (and its reply text) is only handled in functions that make none. */
   function bootKernel(json) {
     var build = typeof json === "string" ? JSON.parse(json) : json;
     var worker = g.__stellaNative && g.__stellaNative.worker;
     if (worker && worker.setBoot && !worker.isWorker) g.__stellaWorkerBootBuild = workerBootBuild(build);
-    var linker = createLinker({
-      label: "kernel",
-      host: function (spec) {
-        var builtins = g.__stellaBuiltins;
-        var found = builtins && (builtins[spec] !== undefined ? builtins[spec] : builtins["node:" + spec]);
-        if (found === undefined) throw Object.assign(new Error("Cannot find module '" + spec + "' from the host kernel"), { code: "MODULE_NOT_FOUND" });
-        return found;
-      },
-    });
-    return linker.load(build).entry();
+    return createLinker({ label: "kernel", host: kernelHost }).load(build).entry();
   }
 
   g.__stellaLinker = { createLinker: createLinker, bootKernel: bootKernel };
