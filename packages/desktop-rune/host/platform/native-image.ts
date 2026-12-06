@@ -25,7 +25,7 @@ export class NativeImage {
 
   constructor(private bytes: Uint8Array | null, private readonly rgba?: { pixels: Uint8Array; width: number; height: number }, private readonly scaleFactor = 1) {
     if (rgba) this.size = { width: rgba.width, height: rgba.height };
-    else if (bytes) this.size = pngSize(bytes) ?? jpegSize(bytes) ?? icoSize(bytes);
+    else if (bytes) this.size = engineImage() ? icoSize(bytes) : (pngSize(bytes) ?? jpegSize(bytes) ?? icoSize(bytes));
   }
 
   private photonImage(): PhotonImage | null {
