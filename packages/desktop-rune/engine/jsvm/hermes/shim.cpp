@@ -15,6 +15,10 @@
 #include "llvh/Support/SHA1.h"
 #include "llvh/Support/raw_ostream.h"
 #include <cstdio>
+#if defined(__linux__) || defined(__APPLE__)
+#include <execinfo.h>
+#endif
+#include <mutex>
 #include <cstdlib>
 
 #include <cstdint>
@@ -36,6 +40,16 @@ struct Holder {
 };
 
 void (*fatalHook)(const char *) = nullptr;
+
+void onTerminate() {
+  fprintf(stderr, "[js] a C++ exception escaped the VM guard; native stack:\n");
+#if defined(__linux__) || defined(__APPLE__)
+  void *frames[96];
+  int n = backtrace(frames, 96);
+  backtrace_symbols_fd(frames, n, 2);
+#endif
+  abort();
+}
 
 void onFatal(void *, const std::string &reason, bool) {
   if (fatalHook)
@@ -80,6 +94,8 @@ void sth_on_fatal(void (*hook)(const char *)) {
 }
 
 void *sth_create(const sth_config *c) {
+  static std::once_flag terminateHook;
+  std::call_once(terminateHook, [] { std::set_terminate(onTerminate); });
   try {
     auto gc = vm::GCConfig::Builder()
                   .withInitHeapSize((llvh::gcheapsize_t)c->init_heap_mb << 20)
@@ -227,6 +243,21 @@ size_t sth_heap_census(void *h, char *out, size_t cap) {
   if (json.size() < cap)
     memcpy(out, json.c_str(), json.size() + 1);
   return json.size() + 1;
+}
+
+int sth_heap_snapshot(void *h, const char *path) {
+#ifdef HERMES_MEMORY_INSTRUMENTATION
+  auto &rt = *static_cast<Holder *>(h)->rt;
+  rt.collect("stella-snapshot");
+  std::error_code ec;
+  llvh::raw_fd_ostream os(path, ec);
+  if (ec)
+    return 1;
+  rt.getHeap().createSnapshot(os, false);
+  return 0;
+#else
+  return 2;
+#endif
 }
 
 void sth_free_bytecode(uint8_t *b) {

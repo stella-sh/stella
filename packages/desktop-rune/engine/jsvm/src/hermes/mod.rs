@@ -104,6 +104,7 @@ const LAZY_ABOVE: usize = 1 << 16;
 const GC: u8 = 1;
 const HEAP_STATS: u8 = 2;
 const HEAP_CENSUS: u8 = 3;
+const HEAP_SNAPSHOT: u8 = 4;
 
 unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> napi_value {
     let mut argc = 3usize;
@@ -127,6 +128,14 @@ unsafe extern "C-unwind" fn builtin(env: napi_env, info: napi_callback_info) -> 
             state.to_js(Value::Json(format!("{{\"allocated\":{},\"heapSize\":{},\"va\":{},\"malloc\":{},\"external\":{},\"collections\":{}}}", h.allocated, h.heap_size, h.va, h.malloc_estimate, h.external, h.collections)))
         }
         HEAP_CENSUS => state.to_js(Value::Json(census(b.rt))),
+        HEAP_SNAPSHOT => args.string(0).and_then(|path| {
+            let path = CString::new(path).map_err(|_| JsError::type_error("path contains NUL"))?;
+            match unsafe { sth_heap_snapshot(b.rt, path.as_ptr()) } {
+                0 => state.to_js(Value::Undefined),
+                1 => Err(JsError::new("could not open the snapshot file").with("code", "EIO")),
+                _ => Err(JsError::new("this Hermes build has no memory instrumentation")),
+            }
+        }),
         _ => load_unit(state, b, &args),
     };
     match r {
@@ -902,7 +911,7 @@ impl Vm for Hermes {
         *self.state.cx.borrow_mut() = Some(cx);
         let state_ptr = Rc::as_ptr(&self.state);
         let mut entries = Vec::new();
-        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS].into_iter().map(|kind| Box::new(Builtin { state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
+        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS, HEAP_SNAPSHOT].into_iter().map(|kind| Box::new(Builtin { state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
         for m in modules {
             for index in 0..m.functions.len() {
                 entries.push(Box::new(Entry { state: state_ptr, rt: self.rt, module: m.clone(), index }));
@@ -940,7 +949,7 @@ impl Vm for Hermes {
                     s.check(unsafe { napi_set_property(env, obj, key, f) })?;
                 }
                 if m.name == "core" {
-                    for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats", "heapCensus"]) {
+                    for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats", "heapCensus", "heapSnapshot"]) {
                         let mut f = null_mut();
                         s.check(unsafe { napi_create_function(env, name.as_ptr() as *const c_char, name.len(), Some(builtin), &**b as *const Builtin as *mut c_void, &mut f) })?;
                         let key = s.string(name)?;
