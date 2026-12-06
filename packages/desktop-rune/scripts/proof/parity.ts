@@ -10,7 +10,7 @@
 //   a JS host fatal (Hermes: heap exhaustion in the VM; Bun: the Host process killed) with the window and Runtime worker kept;
 // - signed-out + this computer's Claude Code on Haiku: one real local turn, streamed;
 // - signed-in dev test account: signed in, one real cloud turn on Stella's own model, Email and pairing signed in.
-import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { appProcs, type Arm, control, type Control, engineArgs, gitHead, machine, readRun, runDir, session, sleep } from "./lib";
 
@@ -52,6 +52,7 @@ const tapKey = async (c: Control, re: RegExp, ms = 8000) => { const e = await c.
 const tick60 = readFileSync(path.join(FIX, "tick60.view.tsx"), "utf8");
 const standIn = { rules: [
   { when: "parity hello", steps: [{ text: "Parity reply: the stand-in answered." }] },
+  { when: "parity thumbs", steps: [{ text: `Made [the parity page](<${process.env.HOME}/Downloads/parity-page.html>) and [the parity shot](<${process.env.HOME}/Downloads/parity-shot.png>).` }] },
   { when: "parity link", steps: [{ text: "Open [the parity page](https://example.com/) here." }] },
   // Runs in the Runtime worker for 8 s, so a host VM death lands while the turn is still running.
   { when: "parity slow", steps: [{ tools: [{ name: "code", args: { code: "await new Promise((r) => setTimeout(r, 8000)); \"slept\"" } }] }, { text: "Parity slow reply: the turn outlived the host VM." }] },
@@ -60,6 +61,17 @@ const standIn = { rules: [
   { when: "parity view", steps: [{ tools: [{ name: "code", args: { code: `await tools.view({ slug: "parity-live", title: "Parity live", source: ${JSON.stringify(tick60)} }); "shown"` } }] }, { text: "Shown above." }] },
 ], fallback: "Parity fallback reply." };
 
+const realEngine = (name: string): number | undefined => {
+  for (const pid of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
+    try {
+      if (readFileSync(`/proc/${pid}/comm`, "utf8").trim() !== "stella-engine") continue;
+      if (readFileSync(`/proc/${pid}/environ`, "utf8").includes(`sr-${name}/`)) return Number(pid);
+    } catch {}
+  }
+  return undefined;
+};
+const fatalSignals = (name: string) => { try { return (readFileSync(path.join(runDir(name), "host.log"), "utf8").match(/fatal signal \d+/g) ?? []).length; } catch { return 0; } };
+const exitAfter = async (pid: number, ms: number) => { const t0 = Date.now(); while (existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z" && Date.now() - t0 < ms) await sleep(20); return existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z" ? -1 : Date.now() - t0; };
 const isHermes = () => Boolean(arm.env?.STELLA_JS_HOST && arm.env.STELLA_JS_HOST !== "bun");
 const engineOf = (name: string) => readRun(name).pids.engine as number;
 const roleOf = (name: string, role: string) => appProcs(engineOf(name), false).find((p) => p.role === role)?.pid ?? null;
@@ -148,6 +160,17 @@ async function standInCopy() {
     await send(c, "parity attach");
     const sent = await c.waitFor((e) => /^parity attach$/.test(e.text ?? e.label ?? ""), 15_000);
     return sent ? "image attached with its preview and sent" : false;
+  });
+  await step("thumbnails", name, async () => {
+    const home = readRun(name).homeDir;
+    writeFileSync(path.join(home, "Downloads", "parity-page.html"), "<!doctype html><title>Parity page</title><body style='background:#1d4ed8;color:white;font:48px sans-serif'><h1>Parity page</h1></body>");
+    writeFileSync(path.join(home, "Downloads", "parity-shot.png"), readFileSync(path.join(FIX, "blob-01.png")));
+    await send(c, "parity thumbs");
+    if (!(await has(c, /Made the parity page/, 30_000))) return false;
+    const tile = async (re: RegExp) => (await c.waitFor((e) => e.role === "button" && re.test(e.label ?? "") && e.rect[3] >= 60, 20_000)) ?? null;
+    const [page, shot] = [await tile(/^Open Parity page$/), await tile(/^Open Parity( shot)?$/)];
+    if (!page || !shot) throw new Error(`no thumbnail tile for ${page ? "" : "the page "}${shot ? "" : "the image"}: ${JSON.stringify((await c.elements()).filter((e) => /parity/i.test(`${e.label ?? ""} ${e.text ?? ""}`)).map((e) => [e.role, e.label, e.rect[3]]))}`);
+    return "page snapshot and image thumbnail drawn as media tiles";
   });
   await step("view_inline", name, async () => { await send(c, "parity view"); const card = await has(c, /^Live \d+/, 90_000); if (!card) return false; const a = Number(/Live (\d+)/.exec(textOf(card))?.[1]); await sleep(1500); const b = Number(/Live (\d+)/.exec(textOf((await has(c, /^Live \d+/, 3000)) ?? {}))?.[1]); return b > a ? `ticking ${a}→${b}` : false; });
   await step("view_panel", name, async () => {
@@ -329,6 +352,39 @@ async function standInCopy() {
     return `UI back with its chat ${tookOver ? `${tookOver} ms after the VM died (engine), ` : ""}composer answering ${composerMs} ms after the trigger, same engine${sameWorker ? ", same Runtime worker" : " (Runtime worker restarted)"}${finished ? ", the running turn finished" : ", the running turn did NOT finish"}, a new message after the reboot answered and drawn`;
   });
   stopLive();
+  const aName = `${name}-a`;
+  live = aName;
+  session(arm, aName, ["start", "--ai", "stand-in", ...engineArgs(arm)], { env: GPU_ENV });
+  await composer(control(aName));
+  await step("quit_app", aName, async () => {
+    const name = aName;
+    const engine = realEngine(name);
+    if (!engine) return false;
+    const before = fatalSignals(name);
+    void control(name).post("/eval", "setTimeout(() => electron.app.quit(), 10); return true;", 30_000).catch(() => undefined);
+    const ms = await exitAfter(engine, 20_000);
+    const crashed = fatalSignals(name) - before;
+    if (ms < 0) throw new Error("app.quit(): the engine was still running 20 s later");
+    if (crashed) throw new Error(`app.quit(): the engine exited in ${ms} ms with ${crashed} fatal signal(s) in host.log`);
+    return `app.quit(): engine gone ${ms} ms later, no fatal signal`;
+  });
+  stopLive();
+  const qName = `${name}-q`;
+  live = qName;
+  session(arm, qName, ["start", "--ai", "stand-in", ...engineArgs(arm)], { env: GPU_ENV });
+  await composer(control(qName));
+  await step("quit_sigterm", qName, async () => {
+    const engine = realEngine(qName);
+    if (!engine) return false;
+    const before = fatalSignals(qName);
+    process.kill(engine, "SIGTERM");
+    const ms = await exitAfter(engine, 20_000);
+    const crashed = fatalSignals(qName) - before;
+    if (ms < 0) throw new Error("SIGTERM: the engine was still running 20 s later");
+    if (crashed) throw new Error(`SIGTERM: the engine exited in ${ms} ms with ${crashed} fatal signal(s) in host.log`);
+    return `SIGTERM: engine gone ${ms} ms later, no fatal signal`;
+  });
+  stopLive();
 }
 
 async function realTurn(id: string, account: string[], prompt: string, expect: RegExp, login: boolean, extra?: (c: Control, name: string) => Promise<void>) {
@@ -388,7 +444,7 @@ const signedIn = async (c: Control, name: string) => {
   });
 };
 
-const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "in_app_browser", "pairing", "restart_state_kept", "host_fatal"];
+const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "thumbnails", "quit_app", "quit_sigterm", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "in_app_browser", "pairing", "restart_state_kept", "host_fatal"];
 try {
   if (!ONLY || SI_STEPS.some((s) => ONLY.has(s))) await standInCopy();
   if (!ONLY || ONLY.has("chat_real_local") || ONLY.has("streaming")) await realTurn("chat_real_local", ["--account", "signed-out"], "Count from one to forty in English words, one per line, then write the word tangerine.", /tangerine/i, true);
