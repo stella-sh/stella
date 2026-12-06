@@ -311,18 +311,18 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
           [HEADER_CONVERSATION_ID]: input.conversationId,
           [TURN_OWNER_GENERATION_HEADER]: input.ownerGeneration,
         },
-        body: JSON.stringify({ since: input.since, until: input.until }),
+        body: JSON.stringify({ since: input.since, until: input.until, clientMsgIds: input.clientMsgIds ?? [] }),
       },
     );
     if (response.status === 404 || response.status === 410) {
       await response.body?.cancel().catch(() => undefined);
-      return { background: 0, posted: 0 };
+      return { background: 0, posted: 0, running: 0 };
     }
-    const body = (await response.json().catch(() => null)) as { background?: unknown; posted?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as { background?: unknown; posted?: unknown; running?: unknown } | null;
     if (!response.ok || typeof body?.background !== "number" || typeof body.posted !== "number") {
       throw new RpcError("UNAVAILABLE", `The conversation did not say what it held (${response.status}).`, { retryable: true });
     }
-    return { background: body.background, posted: body.posted };
+    return { background: body.background, posted: body.posted, running: typeof body.running === "number" ? body.running : 0 };
   },
 
   async startAgentMessageTurn(input) {

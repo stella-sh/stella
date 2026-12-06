@@ -180,13 +180,16 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     }
     if (this.journal.isDeleted()) return json({ code: "deleted" }, 410);
     const bound = this.journal.ownerId();
-    if (!bound) return json({ background: 0, posted: 0 });
+    if (!bound) return json({ background: 0, posted: 0, running: 0 });
     if (bound !== ownerId) return json({ error: "Not this conversation's owner." }, 403);
-    const body = (await request.json().catch(() => null)) as { since?: unknown; until?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { since?: unknown; until?: unknown; clientMsgIds?: unknown } | null;
     const since = typeof body?.since === "number" ? body.since : NaN;
     const until = typeof body?.until === "number" ? body.until : NaN;
     if (!Number.isFinite(since) || !Number.isFinite(until)) return json({ error: "since and until are times." }, 400);
-    return json(this.journal.backgroundTurnsBetween(since, until));
+    const expected = Array.isArray(body?.clientMsgIds)
+      ? [...new Set(body.clientMsgIds.filter((id): id is string => typeof id === "string" && id.length > 0))]
+      : [];
+    return json(this.journal.backgroundTurnsBetween(since, until, expected));
   }
 
   private async handleAgentReportTarget(request: Request): Promise<Response> {

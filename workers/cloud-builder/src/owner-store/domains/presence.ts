@@ -9,6 +9,8 @@ import {
   type PresenceCalls,
   type UserPresence,
 } from "@stella/contracts/backend/presence";
+import { agentReportReceipt } from "@stella/contracts/backend/agent-reports";
+import { CLIENT_MSG_ID_PATTERN } from "@stella/contracts/turn-plane/turn-start";
 import { empty, literal, object, string } from "../args.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
@@ -30,6 +32,12 @@ export const PRESENCE_MIGRATION = {
 export const PRESENCE_RETURN_JOB = "presence.returned";
 
 const ACTIVE_RATE = { count: 240, windowMs: 60 * 60_000 };
+
+const RETURN_SETTLE_POLL_MS = 15_000;
+
+const RETURN_SETTLE_MAX_MS = 15 * 60_000;
+
+const RETURN_AWAITED_MAX = 500;
 
 type ReturnPayload = { since: number; returnedAt: number; label: string };
 
@@ -113,30 +121,82 @@ const arrivalsBetween = (db: OwnerDbReader, conversationId: string, since: numbe
   };
 };
 
+const arrivalsOpen = (db: OwnerDbReader, conversationId: string, since: number, until: number): boolean =>
+  db.one<{ found: number }>(
+    `SELECT 1 AS found FROM agent_report_outbox
+      WHERE requester_kind = 'conversation' AND requester_id = ? AND created_at > ? AND created_at <= ?
+        AND thread_id <> ? AND state IN ('pending', 'offered')
+      LIMIT 1`,
+    conversationId,
+    since,
+    until,
+    PRESENCE_NOTE_THREAD,
+  ) !== null;
+
+const deliveredInputIds = (db: OwnerDbReader, conversationId: string, since: number, until: number): string[] =>
+  db
+    .all<{ report_id: string; kind: string; delivered_via: string | null }>(
+      `SELECT report_id, kind, delivered_via FROM agent_report_outbox
+        WHERE requester_kind = 'conversation' AND requester_id = ? AND created_at > ? AND created_at <= ?
+          AND thread_id <> ? AND state = 'delivered'
+        ORDER BY created_at DESC LIMIT ?`,
+      conversationId,
+      since,
+      until,
+      PRESENCE_NOTE_THREAD,
+      RETURN_AWAITED_MAX,
+    )
+    .flatMap((row) => {
+      const id =
+        row.kind === "note"
+          ? row.report_id
+          : row.delivered_via === "cloud"
+            ? agentReportReceipt(row.report_id)
+            : row.delivered_via?.startsWith("device:")
+              ? `agent-report:${row.report_id}`
+              : undefined;
+      return id && CLIENT_MSG_ID_PATTERN.test(id) ? [id] : [];
+    });
+
 const returned = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const payload = (raw ?? {}) as Partial<ReturnPayload>;
   if (typeof payload.since !== "number" || typeof payload.returnedAt !== "number") return;
   const conversationId = readMainConversationId(ctx.db);
   if (!conversationId) return;
-  const counts = arrivalsBetween(ctx.db, conversationId, payload.since, payload.returnedAt);
+  const span = { since: payload.since, returnedAt: payload.returnedAt, label: payload.label ?? "" } satisfies ReturnPayload;
+  const settling = ctx.now < span.returnedAt + RETURN_SETTLE_MAX_MS;
+  const later = (at: number) =>
+    ctx.jobs.schedule(PRESENCE_RETURN_JOB, Math.max(at, ctx.now + RETURN_SETTLE_POLL_MS), span, {
+      id: `presence-return:${span.since}`,
+    });
+  const counts = arrivalsBetween(ctx.db, conversationId, span.since, span.returnedAt);
+  if (settling && arrivalsOpen(ctx.db, conversationId, span.since, span.returnedAt)) {
+    later(ctx.now);
+    return;
+  }
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable) return;
   const turns = await ctx.host.conversationBackgroundTurns({
     conversationId,
     ownerGeneration: snapshot.ownerGeneration,
-    since: payload.since,
-    until: payload.returnedAt,
+    since: span.since,
+    until: span.returnedAt,
+    clientMsgIds: deliveredInputIds(ctx.db, conversationId, span.since, span.returnedAt),
   });
+  if (settling && turns.running > 0) {
+    later(ctx.now);
+    return;
+  }
   const arrivals: AwayArrivals = { ...counts, ...turns };
   if (awayHeldCount(arrivals) === 0) return;
   queueStellaNote(ctx, {
-    noteId: `presence-return:${payload.since}`,
+    noteId: `presence-return:${span.since}`,
     conversationId,
     ownerGeneration: snapshot.ownerGeneration,
     fromThreadId: PRESENCE_NOTE_THREAD,
     text: presenceReturnText({
-      label: payload.label || "another device",
-      awayMs: payload.returnedAt - payload.since,
+      label: span.label || "another device",
+      awayMs: span.returnedAt - span.since,
       arrivals,
     }),
   });

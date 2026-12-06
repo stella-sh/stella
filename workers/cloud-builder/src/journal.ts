@@ -533,6 +533,7 @@ export type WindowSelection = {
   }>;
 };
 
+
 export class JournalContextIntegrityError extends Error {
   readonly code = "CLOUD_CONTEXT_UNAVAILABLE";
   readonly component = "canonical_history";
@@ -2511,7 +2512,12 @@ export class Journal {
     return null;
   }
 
-  backgroundTurnsBetween(since: number, until: number, limit = 5_000): { background: number; posted: number } {
+  backgroundTurnsBetween(
+    since: number,
+    until: number,
+    expected: readonly string[] = [],
+    limit = 5_000,
+  ): { background: number; posted: number; running: number } {
     const rows = this.sql
       .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
         `SELECT kind, turn_id, role, hidden, lane, payload_json, spill_key FROM journal
@@ -2523,6 +2529,36 @@ export class Journal {
         limit,
       )
       .toArray();
+    const arrived = new Set<string>();
+    const awaited = new Set(expected);
+    if (expected.length > 0) {
+      for (const row of this.sql
+        .exec<{ turn_id: string; client_msg_id: string }>(
+          `SELECT turn_id, client_msg_id FROM journal
+            WHERE kind = 'message' AND role = 'user' AND client_msg_id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(expected),
+        )
+        .toArray()) {
+        awaited.delete(row.client_msg_id);
+        arrived.add(row.turn_id);
+      }
+    }
+    const inWindow = new Set(rows.map((row) => row.turn_id));
+    const late = [...arrived].filter((turnId) => !inWindow.has(turnId));
+    if (late.length > 0) {
+      rows.push(
+        ...this.sql
+          .exec<{ kind: string; turn_id: string; role: string | null; hidden: number; lane: string | null; payload_json: string; spill_key: string | null }>(
+            `SELECT kind, turn_id, role, hidden, lane, payload_json, spill_key FROM journal
+              WHERE turn_id IN (SELECT value FROM json_each(?))
+                AND ((kind = 'message' AND role IN ('user', 'assistant')) OR (kind = 'turn' AND lane IS NOT NULL))
+              ORDER BY seq ASC LIMIT ?`,
+            JSON.stringify(late),
+            limit,
+          )
+          .toArray(),
+      );
+    }
     const turns = new Map<string, { woke: boolean; hiddenInput: boolean; userInput: boolean; posted: boolean }>();
     for (const row of rows) {
       let turn = turns.get(row.turn_id);
@@ -2536,27 +2572,51 @@ export class Journal {
         else turn.userInput = true;
         continue;
       }
-      if (row.hidden || turn.posted) continue;
-      if (row.spill_key) {
-        turn.posted = true;
-        continue;
-      }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(this.decodePayload(row.payload_json));
-      } catch {
-        continue;
-      }
-      if (splitReplyRefs(extractMessageText(parsed)).text.trim()) turn.posted = true;
+      if (!row.hidden && !turn.posted && this.postsReply(row)) turn.posted = true;
     }
     let background = 0;
     let posted = 0;
-    for (const turn of turns.values()) {
+    let running = 0;
+    for (const [turnId, turn] of turns) {
       if (!turn.woke && (!turn.hiddenInput || turn.userInput)) continue;
       background += 1;
-      if (turn.posted) posted += 1;
+      if (turn.posted || (inWindow.has(turnId) && this.postedAfter(turnId, until))) posted += 1;
+      else if (!this.turnEnded(turnId)) running += 1;
     }
-    return { background, posted };
+    return { background, posted, running: running + awaited.size };
+  }
+
+  private postsReply(row: { payload_json: string; spill_key: string | null }): boolean {
+    if (row.spill_key) return true;
+    try {
+      return splitReplyRefs(extractMessageText(JSON.parse(this.decodePayload(row.payload_json)))).text.trim() !== "";
+    } catch {
+      return false;
+    }
+  }
+
+  private postedAfter(turnId: string, until: number): boolean {
+    return this.sql
+      .exec<{ payload_json: string; spill_key: string | null }>(
+        `SELECT payload_json, spill_key FROM journal
+          WHERE turn_id = ? AND kind = 'message' AND role = 'assistant' AND hidden = 0 AND created_at > ?
+          ORDER BY seq ASC LIMIT 50`,
+        turnId,
+        until,
+      )
+      .toArray()
+      .some((row) => this.postsReply(row));
+  }
+
+  private turnEnded(turnId: string): boolean {
+    return (
+      this.sql
+        .exec<{ seq: number }>(
+          `SELECT seq FROM journal WHERE turn_id = ? AND kind = 'turn' AND phase IN ('completed','failed','canceled','timeout') LIMIT 1`,
+          turnId,
+        )
+        .toArray().length > 0
+    );
   }
 
   hotStats(): { rows: number; bytes: number; tokens: number } {

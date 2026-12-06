@@ -120,7 +120,8 @@ export type OwnerHost = {
     ownerGeneration: string;
     since: number;
     until: number;
-  }): Promise<{ background: number; posted: number }>;
+    clientMsgIds?: readonly string[];
+  }): Promise<{ background: number; posted: number; running: number }>;
   startAgentMessageTurn(input: {
     ownerGeneration: string;
     conversationId: string;

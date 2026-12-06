@@ -46,11 +46,13 @@ export type AwayArrivals = {
   scheduled: number;
   background: number;
   posted: number;
+  running?: number;
 };
 
 export const awayArrivalCount = (arrivals: AwayArrivals): number => arrivals.reports + arrivals.messages + arrivals.scheduled;
 
-export const awayHeldCount = (arrivals: AwayArrivals): number => Math.max(0, arrivals.background - arrivals.posted);
+export const awayHeldCount = (arrivals: AwayArrivals): number =>
+  Math.max(0, arrivals.background - arrivals.posted - (arrivals.running ?? 0));
 
 const counted = (n: number, one: string, many: string): string | undefined => (n > 0 ? `${n} ${n === 1 ? one : many}` : undefined);
 
@@ -59,7 +61,8 @@ const listed = (parts: readonly string[]): string =>
 
 export const presenceReturnText = (args: { label: string; awayMs: number; arrivals: AwayArrivals }): string => {
   const held = awayHeldCount(args.arrivals);
-  const posted = args.arrivals.background - held;
+  const running = args.arrivals.running ?? 0;
+  const posted = args.arrivals.posted;
   const what = listed(
     [
       counted(args.arrivals.reports, "task report", "task reports"),
@@ -67,7 +70,7 @@ export const presenceReturnText = (args: { label: string; awayMs: number; arriva
       counted(args.arrivals.scheduled, "scheduled run", "scheduled runs"),
     ].filter((part): part is string => part !== undefined),
   );
-  const turns = `${held} ${held === 1 ? "turn" : "turns"} held silently, ${posted} posted`;
+  const turns = `${held} ${held === 1 ? "turn" : "turns"} held silently, ${posted} posted${running > 0 ? `, ${running} still running` : ""}`;
   return what
     ? `[User returned] User returned on ${args.label} after ${formatAwayFor(args.awayMs)} away; ${what} arrived while away (${turns}).`
     : `[User returned] User returned on ${args.label} after ${formatAwayFor(args.awayMs)} away; you ran ${args.arrivals.background} background ${args.arrivals.background === 1 ? "turn" : "turns"} while they were away (${turns}).`;
