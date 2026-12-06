@@ -26,8 +26,7 @@ fn own_file_at_runtime(config: &Config, path: &Path) -> String {
 /// Another app file at runtime, from inside `importer`: relocated by `__stellaAppPath`, else the root `import.meta.path`
 /// lies under (its id less its root-relative part) joined with the file's root-relative path.
 fn app_file_at_runtime(config: &Config, importer: &Path, path: &Path) -> String {
-    let root = std::fs::canonicalize(&config.root).unwrap_or_else(|_| config.root.clone());
-    let fallback = match importer.strip_prefix(&root) {
+    let fallback = match importer.strip_prefix(&config.root) {
         Ok(own) => format!("((p) => p.slice(0, p.length - {}))(import.meta.path) + {}", own.to_string_lossy().encode_utf16().count(), json(&rel(config, path))),
         Err(_) => json(&path.to_string_lossy()),
     };
