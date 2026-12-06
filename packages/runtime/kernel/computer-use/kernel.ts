@@ -45,7 +45,12 @@ import { recordTaskProcess, TASK_PROCESS_OWNER_ENV, taskProcessOwnerName } from 
 import { resolveToolProcessIdentity } from "../tools/shell.js";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
 import { acquireAbortLatch } from "../agent-core/abort-bridge.js";
-import { CODE_RUNTIME_PROCESS_ARG, registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
+import {
+  CODE_RUNTIME_PROCESS_ARG,
+  noteCodeRuntimeProcess,
+  registerSleepHold,
+  takeSleepCarry,
+} from "../shared/sleep-holds.js";
 import {
   agentBrowserOwnerId,
   getStellaBrowserSessionId,
@@ -929,6 +934,7 @@ export const createExternalNodeReplTransport = (
 
   child.on("error", forwardError);
   child.stdin?.on("error", forwardError);
+  if (owner) child.once("exit", noteCodeRuntimeProcess(child.pid));
   // Windows hides every process's environment: the task's ledger is what names and ends its runtime there.
   if (owner?.taskOwner && process.platform === "win32") {
     const ended = recordTaskProcess({ [TASK_PROCESS_OWNER_ENV]: owner.taskOwner }, child.pid, owner.stellaDataDir);

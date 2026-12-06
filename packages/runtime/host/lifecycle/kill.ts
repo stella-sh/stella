@@ -121,12 +121,7 @@ export const findSameRootWorkerPids = async (
   stellaAppDir: string,
   listenUrl: string,
 ): Promise<RecordedProcess[]> => {
-  const found = new Map<number, string>();
-  for (const entry of runtimeWorkerEntryVariants(workerEntryPath)) {
-    for (const pid of await listSameRootWorkerPids(entry, stellaAppDir, listenUrl)) {
-      if (!found.has(pid)) found.set(pid, entry);
-    }
-  }
+  const found = await listSameRootWorkerPids(runtimeWorkerEntryVariants(workerEntryPath), stellaAppDir, listenUrl);
   return [...found].map(([pid, entry]) => ({
     pid,
     identity: readProcessIdentity(pid),
@@ -134,100 +129,89 @@ export const findSameRootWorkerPids = async (
   }));
 };
 
-const listSameRootWorkerPids = async (
-  workerEntryPath: string,
+const listWindowsSameRootWorkerPids = async (
+  entries: readonly string[],
   stellaAppDir: string,
   listenUrl: string,
-): Promise<number[]> => {
-  if (process.platform === "win32") {
-    const powerShellLiteral = (value: string) =>
-      `'${value.replace(/'/g, "''")}'`;
-    const uniquePathVariants = (value: string) =>
-      [value, value.replace(/\//g, "\\"), value.replace(/\\/g, "/")].filter(
-        (entry, index, list) => entry && list.indexOf(entry) === index,
-      );
-    const powerShellArray = (values: string[]) =>
-      `@(${values.map(powerShellLiteral).join(",")})`;
-    const script = [
-      "$ErrorActionPreference = 'SilentlyContinue'",
-      `$entries = ${powerShellArray(uniquePathVariants(workerEntryPath))}`,
-      `$roots = ${powerShellArray(uniquePathVariants(stellaAppDir))}`,
-      `$listen = ${powerShellLiteral(listenUrl)}`,
-      `$currentPid = ${process.pid}`,
-      "$stellaPids = @()",
-      "$processes = Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--stella-root%'\"",
-      "foreach ($proc in $processes) {",
-      "  $line = [string]$proc.CommandLine",
-      "  if (-not $line -or [int]$proc.ProcessId -eq $currentPid) { continue }",
-      "  $entryMatch = $false",
-      "  foreach ($entry in $entries) { if ($line.Contains($entry)) { $entryMatch = $true; break } }",
-      "  if (-not $entryMatch) { continue }",
-      "  if (-not $line.Contains($listen)) { continue }",
-      "  $rootMatch = $false",
-      "  foreach ($root in $roots) { if ($line.Contains('--stella-root') -and $line.Contains($root)) { $rootMatch = $true; break } }",
-      "  if ($rootMatch) { $stellaPids += [int]$proc.ProcessId }",
-      "}",
-      "$stellaPids | ConvertTo-Json -Compress",
-    ].join("; ");
-    const output = await new Promise<string>((resolve) => {
-      execFile(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          script,
-        ],
-        { windowsHide: true, timeout: 5_000, maxBuffer: 1024 * 1024 },
-        (error, stdout) => {
-          resolve(error ? "" : stdout);
-        },
-      );
-    });
-    const raw = output.trim();
-    if (!raw) return [];
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      const values = Array.isArray(parsed) ? parsed : [parsed];
-      return values
-        .map((value) =>
-          typeof value === "number"
-            ? value
-            : typeof value === "string"
-              ? Number.parseInt(value, 10)
-              : Number.NaN,
-        )
-        .filter(
-          (pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid,
-        );
-    } catch {
-      return [];
-    }
+): Promise<Map<number, string>> => {
+  const powerShellLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  const uniquePathVariants = (value: string) =>
+    [value, value.replace(/\//g, "\\"), value.replace(/\\/g, "/")].filter(
+      (entry, index, list) => entry && list.indexOf(entry) === index,
+    );
+  const powerShellArray = (values: readonly string[]) => `@(${values.map(powerShellLiteral).join(",")})`;
+  const variants = entries.flatMap((entry, index) => uniquePathVariants(entry).map((variant) => ({ variant, index })));
+  const script = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    `$variants = ${powerShellArray(variants.map(({ variant }) => variant))}`,
+    `$owners = @(${variants.map(({ index }) => index).join(",")})`,
+    `$roots = ${powerShellArray(uniquePathVariants(stellaAppDir))}`,
+    `$listen = ${powerShellLiteral(listenUrl)}`,
+    `$currentPid = ${process.pid}`,
+    "$found = @()",
+    // This script's own command line carries every needle below, so PowerShell itself must be skipped.
+    "$processes = Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--stella-root%' AND ProcessId <> $PID\"",
+    "foreach ($proc in $processes) {",
+    "  $line = [string]$proc.CommandLine",
+    "  if (-not $line -or [int]$proc.ProcessId -eq $currentPid) { continue }",
+    "  $owner = -1",
+    "  for ($i = 0; $i -lt $variants.Count; $i++) { if ($line.Contains($variants[$i])) { $owner = $owners[$i]; break } }",
+    "  if ($owner -lt 0 -or -not $line.Contains($listen)) { continue }",
+    "  $rootMatch = $false",
+    "  foreach ($root in $roots) { if ($line.Contains($root)) { $rootMatch = $true; break } }",
+    "  if ($rootMatch) { $found += ('{0}:{1}' -f $proc.ProcessId, $owner) }",
+    "}",
+    "$found -join ','",
+  ].join("; ");
+  const output = await new Promise<string>((resolve) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+      { windowsHide: true, timeout: 5_000, maxBuffer: 1024 * 1024 },
+      (error, stdout) => {
+        resolve(error ? "" : stdout);
+      },
+    );
+  });
+  const found = new Map<number, string>();
+  for (const pair of output.trim().split(",")) {
+    const [pidText, ownerText] = pair.split(":");
+    const pid = Number.parseInt(pidText ?? "", 10);
+    const entry = entries[Number.parseInt(ownerText ?? "", 10)];
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && entry && !found.has(pid)) found.set(pid, entry);
   }
+  return found;
+};
+
+const listSameRootWorkerPids = async (
+  entries: readonly string[],
+  stellaAppDir: string,
+  listenUrl: string,
+): Promise<Map<number, string>> => {
+  if (process.platform === "win32") return listWindowsSameRootWorkerPids(entries, stellaAppDir, listenUrl);
   const psOutput = await new Promise<string>((resolve) => {
     execFile("ps", ["-axo", "pid=,args="], (error, stdout) => {
       resolve(error ? "" : stdout);
     });
   });
-  const pids: number[] = [];
+  const found = new Map<number, string>();
   for (const line of psOutput.split("\n")) {
     const match = line.match(/^\s*(\d+)\s+(.*)$/);
     if (!match) continue;
     const pid = Number.parseInt(match[1] ?? "", 10);
     const args = match[2] ?? "";
     if (
-      Number.isInteger(pid) &&
-      pid > 0 &&
-      pid !== process.pid &&
-      args.includes(workerEntryPath) &&
-      args.includes(listenUrl) &&
-      (args.includes(`--stella-root ${stellaAppDir}`) ||
-        args.includes(`--stella-root=${stellaAppDir}`))
+      !Number.isInteger(pid) ||
+      pid <= 0 ||
+      pid === process.pid ||
+      found.has(pid) ||
+      !args.includes(listenUrl) ||
+      !(args.includes(`--stella-root ${stellaAppDir}`) || args.includes(`--stella-root=${stellaAppDir}`))
     ) {
-      pids.push(pid);
+      continue;
     }
+    const entry = entries.find((candidate) => args.includes(candidate));
+    if (entry) found.set(pid, entry);
   }
-  return pids;
+  return found;
 };
