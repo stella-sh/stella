@@ -1,6 +1,6 @@
 import { LookEmptyChat } from "../looks/LookRuntime";
 import { reportCloudReadiness } from "@/features/cloud/cloud-readiness-timing";
-import { createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChatVariantContext, type ChatVariant } from "./chat-text";
 import type { ChatListBinding } from "./use-chat-scroll-management";
 import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
@@ -289,90 +289,76 @@ const TimelineRow = memo(
     sameItem(a.item, b.item),
 );
 
-const isOlderPage = (prev: readonly EventRowViewModel[], next: readonly EventRowViewModel[]) => {
-  if (prev.length === 0 || next.length === 0) return false;
-  const firstPrevId = prev[0]!.id;
-  let shift = -1;
-  for (let i = 1; i < next.length; i += 1) {
-    if (next[i]!.id === firstPrevId) {
-      shift = i;
-      break;
-    }
-  }
-  if (shift <= 0) return false;
-  const overlap = Math.min(prev.length, next.length - shift);
-  if (overlap <= 0) return false;
-  for (let index = 0; index < overlap; index += 1) {
-    if (next[shift + index]!.id !== prev[index]!.id) return false;
-  }
-  return true;
-};
+const FIRST_DRAW_ROWS = 8;
+const FIRST_DRAW_MIN_CHARS = 1200;
+const FIRST_DRAW_MAX_CHARS = 3000;
+const FIRST_DRAW_BUDGET_MS = 6;
+const REVEAL_MAX_ROWS = 4;
+const REVEAL_BUDGET_MS = 2;
+const ROW_BASE_CHARS = 200;
+let revealCharsPerMs = 400;
 
-const isBulkNewerPage = (prev: readonly EventRowViewModel[], next: readonly EventRowViewModel[]) => {
-  if (prev.length < 16 || next.length < 16) return false;
-  const firstNextId = next[0]!.id;
-  let shift = -1;
-  for (let i = 16; i < prev.length; i += 1) {
-    if (prev[i]!.id === firstNextId) {
-      shift = i;
-      break;
-    }
-  }
-  if (shift < 16) return false;
-  const overlap = Math.min(next.length, prev.length - shift);
-  if (overlap <= 0) return false;
-  for (let index = 0; index < overlap; index += 1) {
-    if (prev[shift + index]!.id !== next[index]!.id) return false;
-  }
-  return true;
-};
+const firstDrawChars = () => Math.min(FIRST_DRAW_MAX_CHARS, Math.max(FIRST_DRAW_MIN_CHARS, revealCharsPerMs * FIRST_DRAW_BUDGET_MS));
 
-const FIRST_DRAW_ROWS = 12;
-const FIRST_DRAW_CHARS = 4000;
-const NO_ROWS: EventRowViewModel[] = [];
-
-const firstDrawCount = (rows: readonly EventRowViewModel[]) => {
+const rowsBefore = (rows: readonly EventRowViewModel[], end: number, maxRows: number, maxChars: number) => {
   let chars = 0;
-  let count = 0;
-  while (count < rows.length && count < FIRST_DRAW_ROWS && chars < FIRST_DRAW_CHARS) {
-    chars += rows[rows.length - 1 - count]!.text.length;
-    count += 1;
+  let start = end;
+  while (start > 0 && end - start < maxRows && chars < maxChars) {
+    start -= 1;
+    chars += rows[start]!.text.length + ROW_BASE_CHARS;
   }
-  return count;
+  return { start, chars };
+};
+
+const firstKeptIndex = (rows: readonly EventRowViewModel[], shown: readonly EventRowViewModel[]) => {
+  if (shown.length === 0) return -1;
+  const at = new Map<string, number>();
+  for (let index = 0; index < rows.length; index += 1) at.set(rows[index]!.id, index);
+  for (const row of shown) {
+    const index = at.get(row.id);
+    if (index !== undefined) return index;
+  }
+  return -1;
 };
 
 function useShownRows(rows: EventRowViewModel[], conversationId: string | null | undefined) {
-  const deferred = useDeferredValue(rows, NO_ROWS);
-  const shown = useRef<{ rows: EventRowViewModel[]; conversationId: string | null | undefined; filling: boolean; olderPending: boolean }>({
-    rows: NO_ROWS,
+  const shown = useRef<{ conversationId: string | null | undefined; firstId: string | null; rows: readonly EventRowViewModel[]; filling: boolean }>({
     conversationId,
+    firstId: null,
+    rows: [],
     filling: false,
-    olderPending: false,
   });
+  const revealing = useRef<{ at: number; chars: number } | null>(null);
+  const [, reveal] = useState(0);
   const previous = shown.current;
-  const fresh = previous.rows.length === 0 || previous.conversationId !== conversationId;
-  let next = rows;
-  let filling = false;
-  let olderPending = false;
-  if (deferred !== rows) {
-    const first = fresh ? firstDrawCount(rows) : rows.length;
-    if (first < rows.length) {
-      next = rows.slice(-first);
-      filling = true;
-    } else if (!fresh && isOlderPage(previous.rows, rows)) {
-      next = previous.rows;
-      filling = previous.filling;
-      olderPending = !filling;
-    } else if (!fresh && isBulkNewerPage(previous.rows, rows)) {
-      next = previous.rows;
-      filling = previous.filling;
-    }
-  }
+  const sameConversation = previous.conversationId === conversationId;
+  const firstIndex = !sameConversation || rows.length === 0 ? -1 : rows[0]!.id === previous.firstId ? 0 : firstKeptIndex(rows, previous.rows);
+  const fresh = firstIndex < 0;
+  const from = rows.length === 0 ? 0 : fresh ? rowsBefore(rows, rows.length, FIRST_DRAW_ROWS, firstDrawChars()).start : firstIndex;
+  const firstId = rows[from]?.id ?? null;
+  const filling = from > 0 && (fresh || previous.filling);
+  const visible = useMemo(() => (from === 0 ? rows : rows.slice(from)), [from, rows]);
   useEffect(() => {
-    shown.current = { rows: next, conversationId, filling, olderPending };
-  });
-  const pending = next !== rows;
-  return { rows: next, pending, olderPending };
+    const measured = revealing.current;
+    if (measured) {
+      revealing.current = null;
+      const ms = performance.now() - measured.at;
+      if (ms > 0.25) revealCharsPerMs = Math.min(4000, Math.max(50, (revealCharsPerMs + measured.chars / ms) / 2));
+    }
+    shown.current = { conversationId, firstId, rows: visible, filling };
+    if (from === 0 || firstId === null) return;
+    const handle = setTimeout(() => {
+      if (shown.current.conversationId !== conversationId || shown.current.firstId !== firstId) return;
+      const next = rowsBefore(rows, from, REVEAL_MAX_ROWS, revealCharsPerMs * REVEAL_BUDGET_MS);
+      revealing.current = { at: performance.now(), chars: next.chars };
+      startTransition(() => {
+        shown.current = { conversationId, firstId: rows[next.start]!.id, rows: rows.slice(next.start), filling };
+        reveal((n) => n + 1);
+      });
+    }, 0);
+    return () => clearTimeout(handle);
+  }, [conversationId, filling, firstId, from, rows, visible]);
+  return { rows: visible, pending: from > 0, olderPending: from > 0 && !filling };
 }
 
 export const ChatTimeline = memo(function ChatTimeline({
@@ -537,6 +523,10 @@ export const ChatTimeline = memo(function ChatTimeline({
       if (timer !== null) clearTimeout(timer);
     };
   }, [engineAtBottom, followEnd, replying, scrollFlags, unseenId]);
+  const olderRowsHidden = list?.olderRowsHidden;
+  useLayoutEffect(() => {
+    if (olderRowsHidden) olderRowsHidden.current = pending;
+  }, [olderRowsHidden, pending]);
   const unseenHeld = list?.unseenHeld;
   useEffect(() => {
     if (unseenHeld) unseenHeld.current = unseenId !== null;
