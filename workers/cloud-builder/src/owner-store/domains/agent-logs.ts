@@ -2,6 +2,7 @@ import {
   AGENT_LOG_APPEND_MAX_BODY_BYTES,
   AGENT_LOG_APPEND_MAX_RECORDS,
   AGENT_LOG_CLOUD_HOLDER,
+  AGENT_LOG_HISTORY_MISSING_REASON,
   AGENT_LOG_LARGE_LIMIT,
   AGENT_LOG_MOVED_REASON,
   AGENT_LOG_READ_MAX_RECORDS,
@@ -292,13 +293,16 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
   }
 };
 
+const historyMissing = (): RpcError =>
+  new RpcError("INTERNAL", "Part of this agent's history is missing.", { reason: AGENT_LOG_HISTORY_MISSING_REASON });
+
 const segmentPayloads = async (ctx: OwnerContext, threadId: string, key: string): Promise<Map<number, string>> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "This agent's older history isn't available right now.");
   const object = await bucket.get(key);
-  if (!object) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+  if (!object) throw historyMissing();
   const body = JSON.parse(await gunzip(object.body)) as SegmentBody;
-  if (body.threadId !== threadId) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+  if (body.threadId !== threadId) throw historyMissing();
   return new Map(body.records);
 };
 
@@ -311,6 +315,7 @@ type RecordRow = {
   payload_json: string;
   created_at: number;
   segment: string | null;
+  revision?: number | null;
 };
 
 type HolderRow = { holder: string; cwd: string | null; archive_after: number | null };
@@ -322,6 +327,15 @@ export const setAgentLogHolder = (
   db: OwnerDb,
   args: { threadId: string; conversationId: string; holder: string; cwd?: string | null; archiveAfter?: number | null; now: number },
 ): void => {
+  const previous = db.one<{ holder: string }>("SELECT holder FROM agent_log_holders WHERE thread_id = ?", args.threadId)?.holder;
+  const moved = previous !== undefined && previous !== args.holder;
+  const sealedFrom = moved
+    ? (db.one<{ created: number | null }>(
+        "SELECT MIN(created_at) AS created FROM agent_log_records WHERE thread_id = ? AND revision IS NOT NULL AND segment IS NULL",
+        args.threadId,
+      )?.created ?? null)
+    : null;
+  if (moved) db.run("UPDATE agent_log_records SET revision = NULL WHERE thread_id = ? AND revision IS NOT NULL", args.threadId);
   db.run(
     `INSERT INTO agent_log_holders (thread_id, conversation_id, holder, cwd, updated_at, archive_after) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (thread_id) DO UPDATE SET holder = excluded.holder,
@@ -336,6 +350,14 @@ export const setAgentLogHolder = (
     args.now,
     args.archiveAfter ?? null,
   );
+  if (sealedFrom !== null) {
+    db.run(
+      "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ? AND (archive_after IS NULL OR archive_after > ?)",
+      sealedFrom,
+      args.threadId,
+      sealedFrom,
+    );
+  }
 };
 
 const lastSeq = (db: OwnerDbReader, threadId: string): number =>
@@ -603,6 +625,7 @@ const asRecord = (row: RecordRow): AgentLogRecord => ({
   role: row.role as AgentLogRecord["role"],
   payloadJson: row.payload_json,
   createdAt: row.created_at,
+  ...(typeof row.revision === "number" ? { revision: row.revision } : {}),
 });
 
 type ReadArgs = AgentLogCalls["agentLogs.read"]["args"];
@@ -628,7 +651,7 @@ const read = async (
   }
   const limit = Math.min(args.limit ?? AGENT_LOG_READ_MAX_RECORDS, AGENT_LOG_READ_MAX_RECORDS);
   const rows = ctx.db.all<RecordRow>(
-    `SELECT seq, record_key, role, payload_json, created_at, segment FROM agent_log_records
+    `SELECT seq, record_key, role, payload_json, created_at, segment, revision FROM agent_log_records
       WHERE thread_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
     args.threadId,
     after,
@@ -646,7 +669,7 @@ const read = async (
         segments.set(row.segment, payloads);
       }
       const payload = payloads.get(row.seq);
-      if (payload === undefined) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+      if (payload === undefined) throw historyMissing();
       row.payload_json = payload;
     }
     bytes += row.payload_json.length;

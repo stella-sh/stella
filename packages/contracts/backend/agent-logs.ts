@@ -7,7 +7,7 @@ export type AgentLogRecordDraft = {
   revision?: number;
 };
 
-export type AgentLogRecord = Omit<AgentLogRecordDraft, "revision"> & { seq: number; createdAt: number };
+export type AgentLogRecord = AgentLogRecordDraft & { seq: number; createdAt: number };
 
 export type AgentLogCheckpointPayload = { summary: string; firstKeptSeq?: number; firstKeptKey?: string };
 
@@ -23,6 +23,10 @@ export const AGENT_LOG_APPEND_MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const AGENT_LOG_APPEND_MAX_RECORDS = 200;
 export const AGENT_LOG_READ_MAX_RECORDS = 200;
 export const AGENT_LOG_MOVED_REASON = "agent_log_moved";
+export const AGENT_LOG_HISTORY_MISSING_REASON = "agent_log_history_missing";
+
+export const agentLogFirstProvisional = (records: readonly AgentLogRecord[]): number | undefined =>
+  records.find((record) => record.revision !== undefined)?.seq;
 
 export type AgentLogCalls = {
   "agentLogs.append": {
