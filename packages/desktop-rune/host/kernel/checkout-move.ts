@@ -41,8 +41,9 @@
 //     sign `to` → journal "moving" (with dirty) → git merge --ff-only → "moved" → [arm packages owed → install]
 //     → "kept" → (packages owed cleared once kept on them) → receipt written → journal removed.
 //   Take back (takeBackMove, both callers):
-//     journal "taking-back" → packages owed (when an install ran) → git puts HEAD, index and touched paths back to
-//     `from` (tried again only while HEAD is still `to` or `from` and the journal still this move) → packages owed
+//     journal "taking-back" → packages owed (when an install ran) → git puts HEAD, index and the touched paths that
+//     still hold `from`'s or `to`'s content back to `from`; a file saved meanwhile keeps its worktree content (each
+//     try, the first included, only while HEAD is still `to` or `from` and the journal still this move) → packages owed
 //     on disk (written again if it failed before) → journal removed → packages reinstalled at `from` (record
 //     cleared).
 //   So: "taking-back" and the packages record are both on disk before git moves back; the journal goes once git is
@@ -351,22 +352,22 @@ export async function dirtyPaths(git: CheckoutGit, from: string, to: string, cha
   return new Set(await statusOf(git, list, "all"));
 }
 
-export async function restoreCheckout(git: CheckoutGit, from: string, to: string): Promise<string | null> {
-  const changed = nulList(await gitRawOut(git, ["diff", "--name-only", "-z", "--no-renames", from, to]));
-  const reset = await git(["reset", "--quiet", "--soft", from]);
-  if (reset.code !== 0) return reset.stderr.trim() || "Could not move HEAD back.";
-  if (changed.length > 0) {
-    const restored = await git(
-      ["restore", `--source=${from}`, "--staged", "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"],
-      { env: LITERAL, input: `${changed.join("\0")}\0` },
-    );
-    if (restored.code !== 0) return restored.stderr.trim() || "Could not restore the changed files.";
-  }
+/**
+ * Puts the checkout back from `to` to `from`, touching only what the move itself wrote: a touched file whose
+ * content is neither `from`'s nor `to`'s (someone saved it meanwhile) keeps that content in the worktree and is
+ * returned in `kept`. `dirty` are paths that had changes before the move.
+ */
+export async function restoreCheckout(
+  git: CheckoutGit,
+  from: string,
+  to: string,
+  dirty: Set<string> = new Set(),
+): Promise<{ left: string | null; kept: string[] }> {
+  const cwd = await gitOut(git, ["rev-parse", "--show-toplevel"]);
+  const restored = await restoreTornMove(git, cwd, from, to, dirty);
   const head = await gitOut(git, ["rev-parse", "HEAD"]);
-  if (head !== from) return `HEAD is ${head.slice(0, 12)}, not ${from.slice(0, 12)}.`;
-  if (changed.length === 0) return null;
-  const off = await statusOf(git, changed, "no");
-  return off.length > 0 ? `Still changed: ${off.slice(0, 5).join(", ")}` : null;
+  if (head !== from) return { left: `HEAD is ${head.slice(0, 12)}, not ${from.slice(0, 12)}.`, kept: restored.kept };
+  return restored;
 }
 
 export async function restoreTornMove(
@@ -467,7 +468,7 @@ export type TakeBack = {
 };
 
 export type TakeBackResult =
-  | { ok: true; reinstalled?: DepsRepairResult }
+  | { ok: true; reinstalled?: DepsRepairResult; kept?: string[] }
   | { ok: false; stage: "git" | "packages"; reason: string; reinstalled?: DepsRepairResult };
 
 export async function takeBackMove(take: TakeBack): Promise<TakeBackResult> {
@@ -479,12 +480,14 @@ export async function takeBackMove(take: TakeBack): Promise<TakeBackResult> {
     log("checkout-move.git-dir-failed", { which: "common", message: describe(error) });
     return null;
   });
-  const journaled = commonDir
-    ? await readApplyJournal(commonDir).then(
-        (journal) => journal !== null && journal.from === from && journal.to === to,
-        () => null,
-      )
-    : null;
+  const journal = commonDir ? await readApplyJournal(commonDir).catch(() => undefined) : undefined;
+  const journaled = journal === undefined ? null : journal !== null && journal.from === from && journal.to === to;
+  const dirty = new Set(journaled && journal ? journal.dirty : []);
+  const foreignAtStart = await stillOurs(git, journaled === null ? null : commonDir, journaled === true, from, to).catch(describe);
+  if (foreignAtStart) {
+    log("checkout-move.restore-stopped", { to: to.slice(0, 12), attempt: 0, message: foreignAtStart });
+    return { ok: false, stage: "git", reason: `The checkout isn't this move's any more (${foreignAtStart}), so nothing was put back.` };
+  }
   if (commonDir) {
     await setJournalPhase(commonDir, "taking-back").catch((error: unknown) =>
       log("checkout-move.journal-failed", { phase: "taking-back", message: describe(error) }),
@@ -503,6 +506,7 @@ export async function takeBackMove(take: TakeBack): Promise<TakeBackResult> {
     );
   }
   let left: string | null = null;
+  let kept: string[] = [];
   const tries = take.tries ?? 3;
   for (let attempt = 0; attempt < tries; attempt++) {
     if (attempt > 0) {
@@ -516,11 +520,14 @@ export async function takeBackMove(take: TakeBack): Promise<TakeBackResult> {
       }
     }
     live(`put the checkout back to ${from.slice(0, 12)} (${why})`);
-    left = await restoreCheckout(git, from, to).catch(describe);
+    const restored = await restoreCheckout(git, from, to, dirty).catch((error: unknown) => ({ left: describe(error), kept: [] }));
+    left = restored.left;
+    kept = [...new Set([...kept, ...restored.kept])];
     if (!left) break;
     log("checkout-move.restore-retry", { to: to.slice(0, 12), attempt: attempt + 1, tries, message: left });
   }
   if (left) return { ok: false, stage: "git", reason: left };
+  if (kept.length > 0) log("checkout-move.kept-edits", { files: kept.slice(0, 10), count: kept.length });
   const owedOnDisk =
     !install ||
     (gitDir !== null &&
@@ -559,7 +566,7 @@ export async function takeBackMove(take: TakeBack): Promise<TakeBackResult> {
       );
     }
   }
-  return { ok: true, ...(reinstalled ? { reinstalled } : {}) };
+  return { ok: true, ...(reinstalled ? { reinstalled } : {}), ...(kept.length > 0 ? { kept } : {}) };
 }
 
 async function stillOurs(git: CheckoutGit, commonDir: string | null, journaled: boolean, from: string, to: string) {

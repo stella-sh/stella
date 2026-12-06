@@ -15,7 +15,7 @@ import { bytecodeUnits, createUiRegistry, type SwapResult, type UiRegistry, writ
 import { installReadyLazy } from "./ui-ready";
 import { shareHostModules } from "./host-modules";
 import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
-import { createOxcBuilder, uiTranspiler } from "./ui-modules-oxc";
+import { createOxcBuilder, transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 import { inEngineVm } from "./hermes-modules";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
@@ -37,7 +37,8 @@ export type UiLoaderOptions = {
   settleMs?: number;
   idleStopMs?: number;
   bootCache?: boolean;
-  builder?: string;
+  /** Builds only with the engine's oxc transpiler, confined to these folders: never a Bun.build child (it would run build code). */
+  confinedTo?: string[];
   requireFrom?: string;
   firstGeneration?: number;
   globals?: () => Record<string, unknown>;
@@ -53,7 +54,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   const recycleAfter = options.recycleAfter ?? 100;
   const recycleAboveMb = options.recycleAboveMb ?? 400;
   const envModules = process.env.STELLA_RUNE_UI_MODULES;
-  const oxc = uiTranspiler() === "oxc" ? createOxcBuilder() : null;
+  const oxc = uiTranspiler() === "oxc" || (options.confinedTo && transpilerBinary()) ? createOxcBuilder() : null;
   const modulesFrom = envModules === "0" && !oxc ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
   const bootModules = modulesFrom === "boot";
   const bundleNext = () => modulesFrom === "never" || (modulesFrom === "swap" && loads <= 1 && !registry);
@@ -73,7 +74,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     const c: Child = { proc: null!, ready: new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }), builds: 0, pending: new Map() };
     c.ready.catch(() => undefined);
     let startup: ReturnType<typeof setTimeout> | undefined;
-    c.proc = Bun.spawn([bunExecutable(), options.builder ?? CHILD], {
+    c.proc = Bun.spawn([bunExecutable(), CHILD], {
       cwd: path.dirname(options.entry),
       env: { ...process.env, NODE_ENV: uiBuildMode() },
       stdio: ["ignore", "ignore", "inherit"],
@@ -156,7 +157,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   };
 
   let oxcRequests = 0;
-  const oxcSpec = () => ({ entry: options.entry, tsconfig: options.tsconfig, external: options.external });
+  const oxcSpec = () => ({ entry: options.entry, tsconfig: options.tsconfig, external: options.external, ...(options.confinedTo ? { readRoots: options.confinedTo } : {}) });
   const primeOxc = () => {
     if (!oxc || !registry || synced) return;
     const started = ++oxcRequests;
@@ -191,6 +192,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
 
   const build = async (): Promise<{ code: string; modules?: ModulesBuild; builder: Child | null }> => {
     if (oxc) return buildOxc(oxc);
+    if (options.confinedTo) throw new Error("This engine has no oxc transpiler (--transpile-server), which a confined build needs.");
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     cancelCache();
     const c = (child ??= spawnChild());

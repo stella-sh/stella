@@ -230,6 +230,7 @@ fn kernel_config(rune_root: &Path) -> Config {
         target: target().map(Into::into),
         source_maps: false,
         factory_params: Vec::new(),
+        read_roots: Vec::new(),
     }
 }
 
