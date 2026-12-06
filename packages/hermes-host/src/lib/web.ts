@@ -867,7 +867,14 @@ g.Request = RequestPoly;
 g.Response = ResponsePoly;
 
 const sockets = new Map<number, WebSocketPoly>();
+const serverSockets = new Map<number, (kind: string, a?: any, b?: any, c?: any) => void>();
 let wsSink = false;
+const ensureWsSink = () => { if (!wsSink) { Native.ws.setSink(onWs); wsSink = true; } };
+/** Routes the ws events of a server-side socket (from `http.upgrade`) to `fn` until its "close". */
+export function routeServerSocket(id: number, fn: (kind: string, a?: any, b?: any, c?: any) => void) {
+  ensureWsSink();
+  serverSockets.set(id, fn);
+}
 class WebSocketPoly extends EventTargetPoly {
   static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
   readonly CONNECTING = 0; readonly OPEN = 1; readonly CLOSING = 2; readonly CLOSED = 3;
@@ -879,7 +886,7 @@ class WebSocketPoly extends EventTargetPoly {
   /** @internal */ readonly _id: number;
   constructor(readonly url: string, protocols?: string | string[] | { headers?: Record<string, string>; protocols?: string[] }) {
     super();
-    if (!wsSink) { Native.ws.setSink(onWs); wsSink = true; }
+    ensureWsSink();
     const o = protocols && typeof protocols === "object" && !Array.isArray(protocols) ? protocols : { protocols: protocols === undefined ? [] : Array.isArray(protocols) ? protocols : [protocols] };
     this._id = Native.ws.open(String(url), o.protocols ?? [], Object.entries(o.headers ?? {}).flat());
     sockets.set(this._id, this);
@@ -911,7 +918,12 @@ class WebSocketPoly extends EventTargetPoly {
 }
 const onWs = (id: number, kind: string, a?: any, b?: any, c?: any) => {
   const ws = sockets.get(id);
-  if (!ws) return;
+  if (!ws) {
+    const server = serverSockets.get(id);
+    if (kind === "close") serverSockets.delete(id);
+    server?.(kind, a, b, c);
+    return;
+  }
   if (kind === "open") { ws.readyState = 1; ws.protocol = a ?? ""; ws.extensions = b ?? ""; ws.dispatchEvent(new EventPoly("open")); }
   else if (kind === "message") {
     const data = typeof a === "string" ? a : ws.binaryType === "arraybuffer" ? a : ws.binaryType === "nodebuffer" ? new Uint8Array(a) : new BlobPoly([new Uint8Array(a)]);
@@ -1013,4 +1025,3 @@ g.SharedArrayBuffer ??= ArrayBuffer;
 const SYM = Symbol as unknown as Record<string, symbol>;
 SYM.dispose ??= Symbol.for("Symbol.dispose");
 SYM.asyncDispose ??= Symbol.for("Symbol.asyncDispose");
-export {};
