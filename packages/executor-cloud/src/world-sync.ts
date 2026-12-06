@@ -1037,6 +1037,19 @@ export const ensureWorldBaseIndex = async (root: string): Promise<void> => {
   });
 };
 
+/**
+ * Past this many files to fetch, a pull takes one streamed export of the world and merges it instead of one request
+ * per file: another sandbox saving thousands of files would otherwise cost every sandbox thousands of requests to
+ * the shared WorldStore.
+ */
+export const WORLD_PULL_EXPORT_THRESHOLD = 2_000;
+
+const filesToFetch = (changes: WorldChanges, base: WorldIndex): number =>
+  changes.entries.filter(
+    ({ path: entryPath, ...entry }) =>
+      entry.kind === "file" && isSyncedPath(entryPath) && !sameContent(base[entryPath], entry),
+  ).length;
+
 export const pullWorldProjection = async (args: {
   root: string;
   access: WorldSyncAccess;
@@ -1051,7 +1064,9 @@ export const pullWorldProjection = async (args: {
     const base = await establishedBase(args.root);
     for (let superseded = 0; ; ) {
       const changes = await getChanges(args.access, marker.revision);
-      if (changes.resync) return await resyncWorldExport(args.root, args.access, base);
+      if (changes.resync || filesToFetch(changes, base) > WORLD_PULL_EXPORT_THRESHOLD) {
+        return await resyncWorldExport(args.root, args.access, base);
+      }
       if (changes.revision <= marker.revision) return marker;
       let kept: string[];
       try {
