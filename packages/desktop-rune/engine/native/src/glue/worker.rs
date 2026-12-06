@@ -25,11 +25,16 @@ fn eval_wrapper(source: &str) -> String {
     )
 }
 
+type Reset = Arc<dyn Fn() + Send + Sync>;
+
 #[derive(Default)]
 struct Worker {
     host: Option<Host>,
     inbox: Option<Callback>,
     queued: Vec<Vec<Value>>,
+    /// The worker VM's namespace teardowns, run once after its thread has stopped: a stopped or dead VM never
+    /// enters another generation, so its own `on_reset` hooks would not run.
+    teardown: Vec<Reset>,
 }
 
 type Workers = Arc<Handles<Arc<Mutex<Worker>>>>;
@@ -52,11 +57,17 @@ fn buffers(v: Value) -> Vec<Value> {
 
 fn stop(workers: &Workers, handle: u32, sink: &SinkSlot, code: i32) {
     let Some(entry) = workers.remove(handle) else { return };
-    let host = entry.lock().unwrap_or_else(|e| e.into_inner()).host.take();
+    let (host, teardown) = {
+        let mut w = entry.lock().unwrap_or_else(|e| e.into_inner());
+        (w.host.take(), std::mem::take(&mut w.teardown))
+    };
     let sink = sink.clone();
     std::thread::spawn(move || {
         if let Some(h) = host {
             h.stop();
+        }
+        for t in teardown {
+            t();
         }
         sink.emit(handle, "exit", vec![Val::Num(code.into())]);
     });
@@ -89,6 +100,7 @@ pub fn module(parent: Option<ParentLink>) -> Module {
                 worker = worker.constant("env", Value::Array(env.into_iter().map(Value::String).collect()));
             }
             modules.push(worker);
+            entry.lock().unwrap_or_else(|e| e.into_inner()).teardown = modules.iter().filter_map(|m| m.on_reset.clone()).collect();
             let (sink, workers) = (s1.clone(), w1.clone());
             let config = Config {
                 name: format!("worker-{handle}"),
