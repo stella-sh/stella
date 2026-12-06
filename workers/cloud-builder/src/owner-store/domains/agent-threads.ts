@@ -142,15 +142,21 @@ import {
 } from "../registry.js";
 import { isSlackConversationId, NOT_SLACK_CONVERSATION_SQL } from "../../slack/conversation-id.js";
 import {
-  ackAllStarter,
+  ackNotedStarter,
   ackStarter,
-  attemptStartedAt,
+  attemptCredit,
+  attemptStartCredit,
+  forgetStarterInput,
+  freezeTurnCut,
+  markStarterConsumed,
   noteCarriedStarterDebt,
+  noteStarterAdmitted,
   noteStarterInput,
   owesStarter,
+  STARTER_CUT_MIGRATION,
   STARTER_DEBT_MIGRATION,
-  starterFrontier,
-  turnStartedAt,
+  starterAnsweredIn,
+  turnCredit,
 } from "./starter-debt.js";
 
 type ThreadRow = {
@@ -980,6 +986,8 @@ const deviceSettled = async (ctx: OwnerContext, raw: unknown): Promise<{ settled
   })(raw);
   const turn = readTurn(ctx.db, args.turnId);
   if (!turn || TERMINAL_STATUSES.has(turn.status)) return { settled: false };
+  // The computer names the starter inputs its own ledger counts as answered by this run; credit exactly those.
+  if (turn.thread_id) ackStarter(ctx.db, turn.thread_id, { cut: null, ids: starterAnsweredIn(args.resultJson) });
   const unavailable = args.state === "blocked" && DEVICE_AVAILABILITY_CODES.has(args.errorCode ?? "");
   if (unavailable && waitForAvailableDevice(ctx, turn, args.requeue ?? 0)) return { settled: false };
   const status: TerminalStatus = args.state === "blocked" ? "failed" : agentAttemptOutcomeOf({ status: args.state });
@@ -1315,6 +1323,12 @@ const startAttempt = (
     ctx.now,
     ctx.now,
   );
+  freezeTurnCut(ctx.db, {
+    turnId: input.turnId,
+    threadId: input.thread.thread_id,
+    clientMsgId: input.clientMsgId,
+    attempt: input.thread.attempt_generation,
+  });
   ctx.db.run(
     "INSERT INTO agent_dispatch_prompts (turn_id, prompt, attachments, workspace) VALUES (?, ?, ?, ?)",
     input.turnId,
@@ -1704,8 +1718,11 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
   });
   target.sql();
   markScheduled(ctx.db, thread.thread_id, args.scheduled);
+  // What the computer's ledger names as answered is credited exactly; then what it still owes is carried.
+  if ("starterAnswered" in args && args.starterAnswered?.length) ackStarter(ctx.db, thread.thread_id, { cut: null, ids: args.starterAnswered });
   if ("starterDebt" in args && args.starterDebt === "owed") noteCarriedStarterDebt(ctx.db, thread.thread_id, args.handoffId, ctx.now);
-  else if ("starterDebt" in args && args.starterDebt === "settled") ackStarter(ctx.db, thread.thread_id, starterFrontier(ctx.db, thread.thread_id, ctx.now));
+  // The computer settled up to what its run had read: credit the attempt it is leaving, not what reached it since.
+  else if ("starterDebt" in args && args.starterDebt === "settled") ackStarter(ctx.db, thread.thread_id, attemptCredit(ctx.db, thread.thread_id, thread.attempt_generation));
   const continued = beginNextAttempt(ctx, readThread(ctx.db, thread.thread_id)!, {
     clientMsgId: args.handoffId,
     fingerprint,
@@ -2205,10 +2222,14 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs, sentFrom?: Sen
   const sender = senderThread(ctx, args.from);
   const target = isPlacementThreadId(to) ? (placementAliasThreadId(ctx.db, to) ?? to) : to;
   if (sender && isStarterOf(sender, target)) {
-    const through = sentFrom?.turnId
-      ? turnStartedAt(ctx.db, sender.thread_id, sentFrom.turnId)
-      : attemptStartedAt(ctx.db, sender.thread_id, sender.attempt_generation);
-    ackStarter(ctx.db, sender.thread_id, starterFrontier(ctx.db, sender.thread_id, through ?? 0, sentFrom?.consumed ?? []));
+    const admitted = sentFrom?.consumed ?? [];
+    ackStarter(
+      ctx.db,
+      sender.thread_id,
+      sentFrom?.turnId
+        ? turnCredit(ctx.db, sender.thread_id, sentFrom.turnId, admitted)
+        : attemptStartCredit(ctx.db, sender.thread_id, sender.attempt_generation, admitted),
+    );
   }
   ctx.db.run(
     "DELETE FROM agent_message_receipts WHERE created_at < ?",
@@ -2624,9 +2645,14 @@ const deliverAgentMessage = async (
   }
   if (args.model) {
     if (!sentByStarter(thread, args.from)) throw notSwitchable("an agent you didn't start");
-    const switched = await switchAgentModel(ctx, { ...args, model: args.model, thread, text: framed(true) });
+    // Noted before it is routed, so the routing that delivers it stamps it consumed.
     noteStarterInput(ctx.db, thread.thread_id, args.commandId, ctx.now);
-    return switched;
+    try {
+      return await switchAgentModel(ctx, { ...args, model: args.model, thread, text: framed(true) });
+    } catch (error) {
+      forgetStarterInput(ctx.db, args.commandId);
+      throw error;
+    }
   }
   if (args.kind === "message" && senderThread(ctx, args.from)?.parent_thread_id === thread.thread_id) {
     queueAgentNote(ctx, {
@@ -2640,6 +2666,8 @@ const deliverAgentMessage = async (
     return { threadId: thread.thread_id, command: args.kind, outcome: "queued" };
   }
   const fromStarter = sentByStarter(thread, args.from);
+  // Noted before it is routed, so the routing that delivers it (or the turn it starts) stamps it consumed.
+  if (args.kind === "message" && fromStarter) noteStarterInput(ctx.db, thread.thread_id, args.commandId, ctx.now);
   const controlled = (
     await controlAgent(ctx, {
       commandId: args.commandId,
@@ -2651,9 +2679,11 @@ const deliverAgentMessage = async (
       detail: { from: args.from.threadId },
       next: { clientMsgId: args.commandId, fingerprint: "agent-message" },
       ...(args.refuseOffline ? { refuseOffline: true as const } : {}),
+    }).catch((error: unknown) => {
+      if (args.kind === "message" && fromStarter) forgetStarterInput(ctx.db, args.commandId);
+      throw error;
     })
   ).result;
-  if (args.kind === "message" && fromStarter) noteStarterInput(ctx.db, thread.thread_id, args.commandId, ctx.now);
   return controlled;
 };
 
@@ -2879,7 +2909,11 @@ const finishRouting = async (
   prior: CommandRow | null,
   routed: Routed,
 ): Promise<{ result: AgentControlResult; waitingForDevice: boolean }> => {
-  if (input.kind === "stop" && !stopSuperseded(ctx.db, input.commandId)) holdInputsForStop(ctx, input.thread.thread_id, input.commandId);
+  if (input.kind === "stop" && !stopSuperseded(ctx.db, input.commandId)) {
+    holdInputsForStop(ctx, input.thread.thread_id, input.commandId);
+    // A stop settles what the agent was asked before it, and nothing sent after it.
+    ackNotedStarter(ctx.db, input.thread.thread_id);
+  }
   const result = await commandResult(ctx, input, executor, deviceId, routed);
   if ("hold" in routed) {
     holdCommand(ctx, input, deviceId, routed.hold);
@@ -2953,6 +2987,7 @@ export const reportCommandState = (
 };
 
 const commandSettled = (ctx: OwnerContext, commandId: string): void => {
+  if (readCommand(ctx.db, commandId)?.state === "delivered") markStarterConsumed(ctx.db, commandId, null);
   const command = reportCommandState(ctx.db, commandId);
   if (command) reportCommandSettled(ctx, commandId, command);
 };
@@ -3021,6 +3056,8 @@ const admitCommands = (ctx: OwnerContext, raw: unknown): { admitted: number } =>
   })(raw);
   let admitted = 0;
   for (const messageId of new Set(args.messageIds)) {
+    // The attempt itself says it took this in (already delivered or not), so its report answers it.
+    noteStarterAdmitted(ctx.db, args.threadId, messageId, args.attemptGeneration);
     const row = ctx.db.one<CommandRow>(
       "SELECT * FROM agent_commands WHERE command_id = ? AND thread_id = ? AND state IN ('pending', 'offered', 'failed')",
       messageId,
@@ -4810,6 +4847,7 @@ const beginHostedAttempt = (
         ctx.now,
         ctx.now,
       );
+      freezeTurnCut(ctx.db, { turnId, threadId: thread.thread_id, attempt: thread.attempt_generation + 1 });
       bindHostedTurn(ctx.db, {
         threadId: thread.thread_id,
         deviceId,
@@ -5961,7 +5999,7 @@ export const applyAgentThreadEvent = (
   switch (event.kind) {
     case "turn.started": {
       if (event.turnKind !== "agent" || readTurn(db, event.turnId)) return;
-      const insert = () =>
+      const insert = () => {
         db.run(
           `INSERT INTO agent_turns
              (turn_id, thread_id, conversation_id, owner_generation, attempt_generation,
@@ -5977,6 +6015,15 @@ export const applyAgentThreadEvent = (
           event.createdAt,
           event.createdAt,
         );
+        if (event.threadId) {
+          freezeTurnCut(db, {
+            turnId: event.turnId,
+            threadId: event.threadId,
+            clientMsgId: event.clientMsgId ?? null,
+            attempt: event.attemptGeneration ?? null,
+          });
+        }
+      };
       if (!event.threadId) {
         insert();
         return;
@@ -6630,6 +6677,7 @@ export const agentThreadsDomain = {
     AGENT_THREADS_SCHEDULED_MIGRATION,
     AGENT_THREADS_OWES_STARTER_MIGRATION,
     STARTER_DEBT_MIGRATION,
+    STARTER_CUT_MIGRATION,
   ],
   calls: {
     "agentThreads.directory": {
@@ -6687,6 +6735,7 @@ export const agentThreadsDomain = {
         execution: optional(executionParser),
         scheduled: optional(literal(true)),
         starterDebt: optional(literal("owed", "settled")),
+        starterAnswered: optional(array(string({ min: 1, max: 256 }), { max: 200 })),
       }),
       handler: handoffThread,
     },

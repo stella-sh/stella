@@ -193,6 +193,7 @@ export const runsHandlers: WorkerRpcHandlers = {
           ...(result.waitingFor ? { waitingFor: result.waitingFor } : {}),
           ...(result.waitingFor && result.wakers?.length ? { wakers: result.wakers } : {}),
           ...(result.finished ? { finished: true as const } : {}),
+          ...(result.starterAnswered?.length ? { starterAnswered: result.starterAnswered } : {}),
         }
       : {
           status: result.status,

@@ -1057,6 +1057,7 @@ export class StellaRuntimeHost {
             waitingFor?: string;
             wakers?: string[];
             finished?: true;
+            starterAnswered?: string[];
           }>(
             METHOD_NAMES.INTERNAL_WORKER_RUN_BLOCKING_AGENT,
             {
@@ -1099,6 +1100,9 @@ export class StellaRuntimeHost {
               ...(result.waitingFor ? { waitingFor: result.waitingFor } : {}),
               ...(result.waitingFor && result.wakers?.length ? { wakers: result.wakers } : {}),
               ...(result.finished ? { finished: true as const } : {}),
+              ...(Array.isArray(result.starterAnswered) && result.starterAnswered.length > 0
+                ? { starterAnswered: result.starterAnswered.filter((id) => typeof id === "string").slice(-200) }
+                : {}),
             };
           }
           if (result.status === "canceled") {

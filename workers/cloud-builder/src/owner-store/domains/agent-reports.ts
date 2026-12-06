@@ -25,7 +25,7 @@ import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent } from "./agent-events.js";
 import { deliverReportToAgent, reportCommandState } from "./agent-threads.js";
 import { resolveCurrentDeviceId } from "./devices.js";
-import { ackAllStarter, ackStarter, attemptStartedAt, starterFrontier } from "./starter-debt.js";
+import { ackStarter, attemptCredit } from "./starter-debt.js";
 import { object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { log } from "../../build-session/shared/keys.js";
@@ -305,7 +305,8 @@ export const deriveAgentReport = (
   if (endedWaiting(thread)) return;
   if (thread.status === "completed" && resultFinishedAgain(thread.result_json)) return;
   if (thread.status === "canceled" && isAgentStopReason(thread.error_message)) {
-    ackAllStarter(db, thread.thread_id);
+    // The stop itself settled what was sent before it; the stopped attempt settles what it had read.
+    ackStarter(db, thread.thread_id, attemptCredit(db, thread.thread_id, thread.attempt_generation));
     return;
   }
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
@@ -425,10 +426,9 @@ const fileReport = (
   now: number,
 ): void => {
   const requester = requesterOf(db, thread);
-  // The report answers what the reported attempt had consumed: everything delivered by now for the attempt that
-  // just ended, and only what was delivered before it started for an earlier attempt filed late.
-  const through = thread.attempt_generation === readThread(db, thread.thread_id)?.attempt_generation ? now : attemptStartedAt(db, thread.thread_id, thread.attempt_generation);
-  ackStarter(db, thread.thread_id, starterFrontier(db, thread.thread_id, through ?? 0));
+  // The report answers what the reported attempt had read (its frozen cut), whenever it is filed: the current
+  // attempt's or an earlier one's filed late alike, so nothing that reached the thread after it is credited.
+  ackStarter(db, thread.thread_id, attemptCredit(db, thread.thread_id, thread.attempt_generation));
   appendAgentEvent(db, {
     key: reportId,
     kind: "report",

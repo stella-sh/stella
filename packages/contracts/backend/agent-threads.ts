@@ -294,6 +294,8 @@ export type AgentThreadCalls = {
       scheduled?: true;
       /** What the computer it leaves knows it owes its starter (its own ordered ledger), carried to where it goes. */
       starterDebt?: "owed" | "settled";
+      /** The starter inputs (by id) the computer's ledger says were answered there, in its own frozen order. */
+      starterAnswered?: string[];
     };
     result: AgentThreadControl & { where: string };
   };

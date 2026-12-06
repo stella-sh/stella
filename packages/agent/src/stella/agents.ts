@@ -162,6 +162,8 @@ type AgentRecord = {
   /** The newest starter input it consumed (its entry id), and the newest entry its replies or reports answered. */
   starterInput?: number;
   starterAck?: number;
+  /** Inputs from Stella's cloud this agent read, by their cloud id, with the entry each landed at (newest last). */
+  starterIds?: Array<[string, number]>;
   finished?: true;
   toldWaitingAt?: number;
   scheduled?: true;
@@ -441,8 +443,13 @@ export type PlacedAgentRun = {
   owesStarter?: true;
 };
 
+const STARTER_IDS_KEPT = 100;
+/** The cloud input ids this record's ledger says were answered: read at or before its acknowledged entry. */
+const answeredStarterIds = (record: { starterIds?: Array<[string, number]>; starterAck?: number }): string[] =>
+  (record.starterIds ?? []).filter(([, entry]) => entry <= (record.starterAck ?? -1)).map(([id]) => id);
+
 export type PlacedAgentResult = { threadId: string } & (
-  | { status: "ok"; finalText: string; waitingFor?: string; wakers?: string[]; finished?: true }
+  | { status: "ok"; finalText: string; waitingFor?: string; wakers?: string[]; finished?: true; starterAnswered?: string[] }
   | { status: "moved"; where: string }
   | { status: "error"; error: string }
   | { status: "canceled"; error: string; stopped?: true }
@@ -4094,6 +4101,12 @@ export function stellaAgents(host: StellaAgentsHost) {
         } else if (current) delete current.finished;
         return undefined;
       }, context);
+    /** Names, by cloud id, the starter inputs its ledger now counts as answered, so the cloud credits exactly those. */
+    const withAnswered = async (result: PlacedAgentResult & { status: "ok" }): Promise<PlacedAgentResult> => {
+      const record = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId];
+      const ids = record ? answeredStarterIds(record) : [];
+      return ids.length > 0 ? { ...result, starterAnswered: ids.slice(-200) } : result;
+    };
     const reported = (through?: number) =>
       harness.commit(async (tx) => {
         const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
@@ -4153,6 +4166,23 @@ export function stellaAgents(host: StellaAgentsHost) {
         args.signal?.removeEventListener("abort", onAbort);
         host.agentLog?.kick(agent.id);
       }
+      await harness.commit(async (tx) => {
+        // Which of Stella's cloud's inputs this run read, by id and where each landed, before the steers are cleared.
+        const current = (await tx.doc(StellaAgentsDoc, root.id)).agents[threadId];
+        if (!current) return undefined;
+        const read: Array<[string, number]> = [];
+        const initial = args.inputId ? (await tx.submissionByRequest(agent.id, requestId))?.entry : undefined;
+        if (args.inputId && initial !== undefined) read.push([args.inputId, Number(initial)]);
+        for (const steer of current.steers ?? []) {
+          const landed = (await tx.submissionByRequest(agent.id, `steer:${steer.key}`))?.entry;
+          if (landed !== undefined) read.push([steer.key, Number(landed)]);
+        }
+        if (read.length === 0) return undefined;
+        const known = new Map(current.starterIds ?? []);
+        for (const [id, entry] of read) if (!known.has(id)) known.set(id, entry);
+        current.starterIds = [...known].slice(-STARTER_IDS_KEPT);
+        return undefined;
+      }, context);
       const stopped = args.signal?.aborted === true || (settled.status === "unanswered" && settled.reason === "aborted");
       const switchedAway = stopped && args.signal?.aborted !== true && (await switchesOf(harness, agent.id, context)) !== switchesAtSubmit;
       const rewake =
@@ -4194,7 +4224,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         if (done !== undefined) {
           await markFinished(true);
           await reported();
-          return { threadId, status: "ok", finalText: done };
+          return await withAnswered({ threadId, status: "ok", finalText: done });
         }
         return { threadId, status: "error", error: settled.status === "unanswered" ? unansweredText(settled) : "The agent did not answer." };
       }
@@ -4226,7 +4256,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (done !== undefined) {
         await markFinished(true);
         await reported(Number(settled.answer));
-        return { threadId, status: "ok", finalText: done };
+        return await withAnswered({ threadId, status: "ok", finalText: done });
       }
       const answer = await harness.commit(async (tx) => tx.entry(AssistantEntry, settled.answer), context);
       const message = answer?.model?.[0] as AssistantMessage | undefined;
@@ -4279,13 +4309,13 @@ export function stellaAgents(host: StellaAgentsHost) {
       if (verdict.kind === "silent-end") {
         await markFinished(true);
         await reported(Number(settled.answer));
-        return { threadId, status: "ok", finalText: silentEndReport(turn.lastWords) };
+        return await withAnswered({ threadId, status: "ok", finalText: silentEndReport(turn.lastWords) });
       }
       if (verdict.kind === "finished") {
         if (verdict.newly) await markFinished(true);
-        return { threadId, status: "ok", finalText: "", finished: true };
+        return await withAnswered({ threadId, status: "ok", finalText: "", finished: true });
       }
-      return { threadId, status: "ok", finalText: "", waitingFor: idleWaitingFor(wakers), ...(wakers?.length ? { wakers: [...wakers] } : {}) };
+      return await withAnswered({ threadId, status: "ok", finalText: "", waitingFor: idleWaitingFor(wakers), ...(wakers?.length ? { wakers: [...wakers] } : {}) });
     }
   };
 
@@ -4486,6 +4516,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       ...(agent?.cwd ? { cwd: agent.cwd } : {}),
       ...(scheduled ? { scheduled: true as const } : {}),
       ...(record ? { starterDebt: owesStarterOf(record) ? ("owed" as const) : ("settled" as const) } : {}),
+      ...(record && answeredStarterIds(record).length > 0 ? { starterAnswered: answeredStarterIds(record).slice(-200) } : {}),
     };
     const movedThere = (where?: string) => ({
       moved: where ?? (move.deviceId === AGENT_MOVE_CLOUD ? "in Stella's cloud" : `on ${move.name}`),

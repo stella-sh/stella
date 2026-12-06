@@ -2142,6 +2142,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                   ...(move.cwd ? { cwd: move.cwd } : {}),
                   ...(move.scheduled ? { scheduled: true as const } : {}),
                   ...(move.starterDebt ? { starterDebt: move.starterDebt } : {}),
+                  ...(move.starterAnswered?.length ? { starterAnswered: move.starterAnswered } : {}),
                 });
                 return { where: moved.where };
               }

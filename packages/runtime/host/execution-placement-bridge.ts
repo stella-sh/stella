@@ -134,6 +134,8 @@ export type ExecutionPlacementRunResult = {
   waitingFor?: string;
   wakers?: string[];
   finished?: true;
+  /** Starter inputs (Stella's cloud's ids) this computer's ledger counts as answered by the run. */
+  starterAnswered?: string[];
 };
 
 export type ExecutionPlacementClient = Pick<BackendClient, "call">;
@@ -276,6 +278,15 @@ const withOmissionNote = (text: string, omittedChars: number) =>
 
 const boundedResult = (value: string | undefined) =>
   value ? fitWithinBytes(value, withOmissionNote) : undefined;
+
+/** Adds the answered starter inputs to a result's JSON; the cloud credits exactly those ids. */
+const withStarterAnswered = (json: string, starterAnswered?: readonly string[]): string => {
+  if (!starterAnswered?.length) return json;
+  const parsed = JSON.parse(json) as Record<string, unknown>;
+  const withIds = JSON.stringify({ ...parsed, starterAnswered: starterAnswered.slice(-200) });
+  // Without room for them the cloud credits less (it may ask again), never more.
+  return utf8Bytes(withIds) <= DEVICE_TERMINAL_RESULT_MAX_BYTES ? withIds : json;
+};
 
 const terminalResultJson = (finalText: string, waitingFor?: string, finished?: true, wakers?: readonly string[]) =>
   finished
@@ -2285,7 +2296,7 @@ export class ExecutionPlacementBridge {
       const failed = result.status === "error";
       const resultJson =
         result.status === "ok"
-          ? terminalResultJson(result.finalText ?? "", result.waitingFor, result.finished, result.wakers)
+          ? withStarterAnswered(terminalResultJson(result.finalText ?? "", result.waitingFor, result.finished, result.wakers), result.starterAnswered)
           : undefined;
       this.inbox.markTerminalPending(row.dispatchId, {
         outcome: canceled ? "canceled" : failed ? "failed" : "completed",

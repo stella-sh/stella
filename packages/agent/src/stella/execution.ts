@@ -51,6 +51,7 @@ export type AgentMove = {
   inPlace?: true;
   scheduled?: true;
   starterDebt?: "owed" | "settled";
+  starterAnswered?: string[];
 };
 
 export const movedAgentBrief = (from: string, where: string, brief: string, held: readonly string[] = [], model?: string): string =>
