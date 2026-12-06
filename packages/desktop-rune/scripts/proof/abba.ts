@@ -66,8 +66,11 @@ const waitQuiet = () => {
     sleepS(30);
   }
 };
-let n = 0;
 const retried = new Set<string>();
+let retake = true;
+for (let pass = 0; retake && pass < 6; pass++) {
+retake = false;
+let n = 0;
 for (let p = 1; p <= N; p++) {
   const queue = [...order(p)];
   while (queue.length) {
@@ -85,11 +88,21 @@ for (let p = 1; p <= N; p++) {
     const run = ["bun", path.join(H, "run.ts"), "--arm", JSON.stringify(arm), "--suites", suite, "--out", file, "--name", `p${SERIES}${letter.toLowerCase()}${n}`, "--hidden-long", hiddenLong];
     const cmd = run;
     console.error(`run ${n} block ${p} ${letter} (${arm.label}) ${new Date().toISOString()}`);
-    waitQuiet();
-    takeLock();
-    let r;
-    try { r = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", env: process.env, timeout: 3_600_000 }); } finally { giveLock(); }
-    if (r.status !== 0) console.error(`run ${n} exit ${r.status}`);
+    // Quiet and holding the lock at the same moment: a build can start while the lock is awaited.
+    const gated = !lock && !process.env.PROOF_NO_QUIET_GATE;
+    for (;;) { waitQuiet(); takeLock(); if (!gated || !compilers().length) break; giveLock(); }
+    // Watch for another agent's build during the run; a run that overlapped one is moved aside (busy-*.json) and taken
+    // again by the next pass of this series (an existing run file is kept, a missing one is run).
+    const busy = new Set<string>();
+    let status: number | null = null;
+    try {
+      const child = Bun.spawn(cmd, { stdio: ["inherit", "inherit", "inherit"], env: process.env });
+      const killer = setTimeout(() => child.kill(), 3_600_000);
+      const watch = gated ? setInterval(() => { for (const b of compilers()) busy.add(b); }, 20_000) : undefined;
+      status = await child.exited;
+      clearTimeout(killer); if (watch) clearInterval(watch);
+    } finally { giveLock(); }
+    if (status !== 0) console.error(`run ${n} exit ${status}`);
     const incomplete = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")).memory?.incomplete as string[] | undefined) : undefined;
     if (incomplete?.length && !retried.has(file)) {
       retried.add(file);
@@ -98,8 +111,14 @@ for (let p = 1; p <= N; p++) {
       n--; queue.unshift(idx);
       continue;
     }
-    const after = lock || process.env.PROOF_NO_QUIET_GATE ? [] : compilers();
-    if (after.length) console.error(`run ${n}: a build (${after.join(", ")}) was running when it ended; check its numbers`);
+    if (gated) for (const b of compilers()) busy.add(b);
+    if (busy.size && existsSync(file)) {
+      const aside = path.join(path.dirname(file), `busy-${Date.now()}-${path.basename(file)}`);
+      renameSync(file, aside);
+      console.error(`run ${n}: another build (${[...busy].join(", ")}) ran during it; moved to ${path.basename(aside)}, to be taken again`);
+      retake = true;
+    }
   }
+}
 }
 console.error("series done");
