@@ -494,6 +494,8 @@ export interface RuneNative {
 export interface TranspileNative {
   /** `config` and `request` as JSON text (INTERFACES.md "T2c module format"); resolves with the ModulesBuild JSON text or rejects with the build error. */
   buildAsync(pipeline: string, config: string, request: string): Promise<string>;
+  /** `buildAsync` on the calling thread, for a synchronous `require` of a TypeScript file. */
+  build(pipeline: string, config: string, request: string): string;
   /** Drops a pipeline's state (its incremental hashes). */
   dispose(pipeline: string): void;
   /** The host kernel's build (`host/hermes-main.ts`), as ModulesBuild JSON text; the engine calls it to boot. */
