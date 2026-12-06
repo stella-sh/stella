@@ -1677,20 +1677,25 @@ impl RelativeFmt {
 
     fn text(&self, x: f64, unit: &str) -> Result<String> {
         let (_, f) = self.formatter(unit)?;
-        Ok(f.format(Self::decimal(x)?).write_to_string().into_owned())
+        Ok(f.format(self.decimal(x)?).write_to_string().into_owned())
     }
 
     fn parts(&self, x: f64, unit: &str) -> Result<Vec<(&'static str, String)>> {
         let (_, f) = self.formatter(unit)?;
         let mut sink = Parts::default();
-        let _ = f.format(Self::decimal(x)?).write_to_parts(&mut sink);
+        let _ = f.format(self.decimal(x)?).write_to_parts(&mut sink);
         Ok(sink.done())
     }
 
-    fn decimal(x: f64) -> Result<Decimal> {
+    fn decimal(&self, x: f64) -> Result<Decimal> {
         if !x.is_finite() {
             return Err(range("Invalid number value"));
         }
+        let x = if x == 0.0 && self.numeric_auto {
+            0.0
+        } else {
+            x
+        };
         let mut d = Decimal::try_from_f64(x, FloatPrecision::RoundTrip).unwrap_or_default();
         if x == 0.0 && x.is_sign_negative() {
             d.apply_sign_display(SignDisplay::Negative);

@@ -1164,7 +1164,11 @@ fn pem_decode(text: &str) -> Result<(String, Vec<u8>)> {
     let label_end = rest.find("-----").ok_or_else(|| bad_key("pem"))?;
     let label = rest[..label_end].to_string();
     let body_start = label_end + 5;
-    let end = rest.find("-----END ").ok_or_else(|| bad_key("pem"))?;
+    let end = rest
+        .get(body_start..)
+        .and_then(|body| body.find("-----END "))
+        .map(|i| i + body_start)
+        .ok_or_else(|| bad_key("pem"))?;
     let body: String = rest[body_start..end]
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -1288,7 +1292,12 @@ pub fn ecdh(private: u32, public: u32) -> Result<Vec<u8>> {
     key(private)?.ecdh(&key(public)?)
 }
 
-const WY: [u64; 4] = [0xa0761d6478bd642f, 0xe7037ed1a0b428db, 0x8ebc6af09c88c6e3, 0x589965cc75374cc3];
+const WY: [u64; 4] = [
+    0xa0761d6478bd642f,
+    0xe7037ed1a0b428db,
+    0x8ebc6af09c88c6e3,
+    0x589965cc75374cc3,
+];
 
 fn wy_mum(a: u64, b: u64) -> (u64, u64) {
     let x = u128::from(a).wrapping_mul(u128::from(b));
@@ -1318,7 +1327,9 @@ pub fn wyhash(seed: u64, input: &[u8]) -> u64 {
             a = (wy_read(input, 0, 4) << 32) | wy_read(input, quarter, 4);
             b = (wy_read(input, end, 4) << 32) | wy_read(input, end - quarter, 4);
         } else if !input.is_empty() {
-            a = (u64::from(input[0]) << 16) | (u64::from(input[input.len() >> 1]) << 8) | u64::from(input[input.len() - 1]);
+            a = (u64::from(input[0]) << 16)
+                | (u64::from(input[input.len() >> 1]) << 8)
+                | u64::from(input[input.len() - 1]);
             b = 0;
         } else {
             a = 0;
@@ -1329,7 +1340,10 @@ pub fn wyhash(seed: u64, input: &[u8]) -> u64 {
         if input.len() >= 48 {
             while i + 48 < input.len() {
                 for (k, s) in state.iter_mut().enumerate() {
-                    *s = wy_mix(wy_read(input, i + 16 * k, 8) ^ WY[k + 1], wy_read(input, i + 16 * k + 8, 8) ^ *s);
+                    *s = wy_mix(
+                        wy_read(input, i + 16 * k, 8) ^ WY[k + 1],
+                        wy_read(input, i + 16 * k + 8, 8) ^ *s,
+                    );
                 }
                 i += 48;
             }
@@ -1338,7 +1352,10 @@ pub fn wyhash(seed: u64, input: &[u8]) -> u64 {
         let tail = &input[i..];
         let mut j = 0;
         while j + 16 < tail.len() {
-            state[0] = wy_mix(wy_read(tail, j, 8) ^ WY[1], wy_read(tail, j + 8, 8) ^ state[0]);
+            state[0] = wy_mix(
+                wy_read(tail, j, 8) ^ WY[1],
+                wy_read(tail, j + 8, 8) ^ state[0],
+            );
             j += 16;
         }
         a = wy_read(input, input.len() - 16, 8);

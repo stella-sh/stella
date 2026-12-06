@@ -1057,12 +1057,12 @@ g.crypto = {
     async sign(algorithm: any, key: Key, data: BufferSource) {
       const name = String(algorithm.name ?? algorithm).toUpperCase();
       if (name === "HMAC") { const h = Native.crypto.hmacCreate(hashName(key.algorithm.hash), new Uint8Array(Native.crypto.keyExport(key._handle, "raw") as ArrayBuffer)); Native.crypto.hashUpdate(h, toBytes(data)); return Native.crypto.hashDigest(h); }
-      return Native.crypto.sign(name === "ED25519" ? null : hashName(algorithm.hash), key._handle, toBytes(data), "ieee-p1363");
+      return Native.crypto.sign(name === "ED25519" ? null : hashName(algorithm.hash ?? key.algorithm.hash), key._handle, toBytes(data), "ieee-p1363");
     },
     async verify(algorithm: any, key: Key, signature: BufferSource, data: BufferSource) {
       const name = String(algorithm.name ?? algorithm).toUpperCase();
-      if (name === "HMAC") { const expected = new Uint8Array(await g.crypto.subtle.sign(algorithm, key, data)); const s = toBytes(signature); return expected.length === s.length && expected.every((x: number, i: number) => x === s[i]); }
-      return Native.crypto.verify(name === "ED25519" ? null : hashName(algorithm.hash), key._handle, toBytes(data), toBytes(signature), "ieee-p1363");
+      if (name === "HMAC") { const expected = new Uint8Array(await g.crypto.subtle.sign(algorithm, key, data)); const s = toBytes(signature); if (expected.length !== s.length) return false; let d = 0; for (let i = 0; i < s.length; i++) d |= expected[i]! ^ s[i]!; return d === 0; }
+      return Native.crypto.verify(name === "ED25519" ? null : hashName(algorithm.hash ?? key.algorithm.hash), key._handle, toBytes(data), toBytes(signature), "ieee-p1363");
     },
     async encrypt(algorithm: any, key: Key, data: BufferSource) {
       const r = Native.crypto.cipher(`aes-${key.algorithm.length ?? 256}-${String(algorithm.name).slice(4).toLowerCase()}`, true, new Uint8Array(Native.crypto.keyExport(key._handle, "raw") as ArrayBuffer), toBytes(algorithm.iv), toBytes(data), algorithm.additionalData ? toBytes(algorithm.additionalData) : null, null, true);
