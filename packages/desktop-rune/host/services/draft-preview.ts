@@ -115,6 +115,7 @@ class Preview {
   private seeded = false;
   private error: string | null = null;
   private rendered = false;
+  private shown: ReturnType<typeof createElement> | null = null;
   private disposed = false;
   private building: Promise<void> | null = null;
   private buildAgain = false;
@@ -324,26 +325,36 @@ class Preview {
       const mod = await this.loader.load();
       if (this.disposed) return;
       const tree = mod.Root ? createElement(mod.Root as ComponentType) : mod.App ? createElement("window", { id: this.engineId }, createElement(mod.App as ComponentType)) : null;
-      if (!tree) throw new Error("The draft's ui/App.tsx exports neither Root nor App.");
+      if (!tree) {
+        this.loader.revert();
+        throw new Error("The draft's ui/App.tsx exports neither Root nor App.");
+      }
       if (!this.seeded) {
         this.seeded = true;
         this.store.set(mod.initialState?.() ?? {});
       }
+      const failed = this.root.renderChecked(this.loader.wrap(tree));
+      if (failed) {
+        if (this.loader.revert() && this.shown) this.root.renderChecked(this.loader.wrap(this.shown));
+        this.loader.retireReplaced();
+        throw failed.error;
+      }
+      this.shown = tree;
       this.error = null;
-      this.root.render(this.loader.wrap(tree));
       this.rendered = true;
       this.renderedAt = Date.now();
       this.loader.retireReplaced();
       const { kind, swap } = this.loader.lastLoad();
       console.error(`[preview] ${this.name}: built and rendered in ${(now() - t0).toFixed(0)} ms (${kind}${swap && kind !== "fresh" ? `, ${swap.evaluated} modules` : ""})`);
     } catch (error) {
-      if (this.closeIfGone()) return;
+      if (this.disposed || this.closeIfGone()) return;
       if (missingFile(error)) {
         await new Promise((resolve) => setTimeout(resolve, GONE_SETTLE_MS));
         if (this.disposed || this.closeIfGone()) return;
       }
       this.fail(error);
     }
+    if (this.disposed) return;
     this.active();
     void this.capture(true);
   }
