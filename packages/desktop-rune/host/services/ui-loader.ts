@@ -1,3 +1,4 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +11,7 @@ import { requestSharedExeBuild } from "./shared-exe";
 import { holdBuild, invalidateBootVerifiedHead } from "./source-stamps";
 import { bootMark } from "./boot-trace";
 import { uiBuildMode } from "./ui-mode";
-import { createUiRegistry, type SwapResult, type UiRegistry } from "./ui-registry";
+import { bytecodeUnits, createUiRegistry, type SwapResult, type UiRegistry, writeUnitPack } from "./ui-registry";
 import { installReadyLazy } from "./ui-ready";
 import { shareHostModules } from "./host-modules";
 import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
@@ -20,6 +21,9 @@ import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
+const UI_PACK = "ui";
+/** The unit list the engine's `ui` bytecode pack was last written with (`js_host.rs` `cache_dir`). */
+const UI_PACK_KEYS = path.resolve(import.meta.dir, "../../.cache/js-bytecode/packs/ui.keys");
 const STARTUP_TIMEOUT_MS = 60_000;
 
 export type UiModule = Record<string, any>;
@@ -169,9 +173,10 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     oxcRequests++;
     cancelCache();
     const current = startFresh ? null : registry;
+    const omitCached = !options.globals && bytecodeUnits();
     const request = current
-      ? { ...current.have(), syncToken: synced?.token ?? null }
-      : { have: {}, deps: null };
+      ? { ...current.have(), syncToken: synced?.token ?? null, omitCached }
+      : { have: {}, deps: null, omitCached };
     let modules: ModulesBuild;
     try {
       modules = await builder.build(oxcSpec(), request);
@@ -316,6 +321,19 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     liveScope = null;
   };
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  const packUnits = () => {
+    if (options.globals || !registry || !bytecodeUnits()) return;
+    const keys = registry.unitOrder();
+    let written = "";
+    try { written = readFileSync(UI_PACK_KEYS, "utf8"); } catch {}
+    const packed = new Set(written.split("\n"));
+    if (keys.length === 0 || keys.every((key) => packed.has(key))) return;
+    const list = keys.join("\n");
+    void writeUnitPack(UI_PACK, keys)
+      .then(() => { mkdirSync(path.dirname(UI_PACK_KEYS), { recursive: true }); writeFileSync(UI_PACK_KEYS, list); })
+      .catch((error) => console.error("[ui] bytecode pack:", error instanceof Error ? error.message : error));
+  };
+
   const settle = () => {
     if (settleTimer) clearTimeout(settleTimer);
     settleTimer = setTimeout(() => {
@@ -323,6 +341,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       Bun.gc(true);
       Bun.shrink();
       primeOxc();
+      packUnits();
     }, options.settleMs ?? 2000);
     settleTimer.unref();
   };

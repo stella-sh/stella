@@ -168,6 +168,7 @@ export const isAncestorStrict = async (
 
 export type Worktree = { path: string; head: string; branch: string | null };
 
+/** Worktrees whose folder still exists; git keeps listing a deleted one (`prunable`) until `git worktree prune`. */
 export const listWorktrees = async (cwd: string): Promise<Worktree[]> => {
   const output = await git(cwd, ["worktree", "list", "--porcelain"]);
   return output
@@ -182,7 +183,7 @@ export const listWorktrees = async (cwd: string): Promise<Worktree[]> => {
         );
       }
       return {
-        path: fields.get("worktree") ?? "",
+        path: fields.has("prunable") ? "" : (fields.get("worktree") ?? ""),
         head: fields.get("HEAD") ?? "",
         branch: fields.get("branch") ?? null,
       };

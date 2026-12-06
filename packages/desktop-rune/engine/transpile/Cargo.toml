@@ -8,10 +8,6 @@ publish = false
 [lib]
 path = "src/lib.rs"
 
-[[bin]]
-name = "stella-transpile"
-path = "src/bin/stella-transpile.rs"
-
 [dependencies]
 oxc = { version = "0.158.0", features = ["transformer", "codegen", "semantic", "ast_visit"] }
 oxc_resolver = "=11.24.3"

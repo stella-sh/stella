@@ -27,11 +27,11 @@ export const uiTranspiler = (): "bun" | "oxc" => {
   return transpilerBinary() ? "oxc" : "bun";
 };
 
-const DEFAULT_BIN = path.resolve(import.meta.dir, "../../engine/transpile/target/release/stella-transpile");
-
+/** The engine executable that started this host, when it serves `--transpile-server`. */
 export const transpilerBinary = (): string | null => {
-  const bin = process.env.STELLA_UI_TRANSPILER_BIN || DEFAULT_BIN;
-  return existsSync(bin) ? bin : null;
+  const features = (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/);
+  const exe = process.env.STELLA_RUNE_ENGINE_EXE;
+  return exe && features.includes("transpile-server") && existsSync(exe) ? exe : null;
 };
 
 export function oxcConfig(spec: UiBuildSpec): OxcConfig {
@@ -81,8 +81,8 @@ export function createOxcBuilder(): OxcBuilder {
 
   const start = () => {
     const bin = transpilerBinary();
-    if (!bin) throw new Error("stella-transpile isn't built (packages/desktop-rune/engine/transpile)");
-    const child = Bun.spawn([bin], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+    if (!bin) throw new Error("this engine doesn't serve --transpile-server");
+    const child = Bun.spawn([bin, "--transpile-server"], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
     proc = child;
     let resolveReady!: () => void;
     ready = new Promise((resolve) => (resolveReady = resolve));
