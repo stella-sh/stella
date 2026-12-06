@@ -28,6 +28,8 @@ export type DriveFileUrl = {
   url: string;
   expiresAt: number;
   version: string;
+  /** The revision stamp of exactly the bytes the url serves (absent from servers before it was added). */
+  updatedAt?: number;
 };
 
 export type DrivePagePreview = {
@@ -48,6 +50,13 @@ export const isReceiptBatchKey = (key: string): boolean => key.startsWith("r:");
 export const DRIVE_TRASH_RETENTION_DAYS = 30;
 export const DRIVE_TRASH_MAX_ITEMS = 50;
 export const DRIVE_MAX_FILES_PER_REPORT = 50;
+/** Most files one folder compare-and-trash (drive.moveToTrash expectedFiles) may name. */
+export const DRIVE_FOLDER_TRASH_MAX_FILES = 1_000;
+/** Most JSON bytes of expectedFiles a caller puts in one call, under the smallest store's request cap (256 KiB local). */
+export const DRIVE_FOLDER_TRASH_MAX_BYTES = 192 * 1024;
+
+/** One file a folder compare-and-trash expects, at the revision the caller last saw. */
+export type DriveExpectedFile = { path: string; updatedAt: number };
 
 export type DriveTrashEntry = {
   id: string;
@@ -122,6 +131,12 @@ export type DriveCalls = {
       paths: string[];
       exact?: boolean;
       expectedUpdatedAt?: number;
+      /**
+       * With one folder path ("dir/"): trash exactly these files, as one folder entry, only if every
+       * one is still there at that revision (else CONFLICT drive_version_mismatch, nothing moved).
+       * Files in the folder that aren't named stay where they are.
+       */
+      expectedFiles?: DriveExpectedFile[];
     };
     result: { entries: DriveTrashEntry[]; missing: string[] };
   };

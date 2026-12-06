@@ -2,11 +2,13 @@ import { formatStorageSize, nextPlanUp, PLAN_CATALOG, planLabel, type BillingPla
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import {
+  DRIVE_FOLDER_TRASH_MAX_FILES,
   DRIVE_TRASH_MAX_ITEMS,
   DRIVE_TRASH_RETENTION_DAYS,
   DRIVE_VERSIONS_MAX_PATHS,
   DRIVE_MAX_FILES_PER_REPORT,
   isReceiptBatchKey,
+  type DriveExpectedFile,
   type DriveRestoreResult,
   type DriveTrashEntry,
   type DriveTrashListing,
@@ -909,6 +911,7 @@ const trashPath = (
   now: number,
   kind: "file" | "folder" | "any",
   expectedUpdatedAt?: number,
+  members?: readonly DriveExpectedFile[],
 ): DriveTrashEntry | { dropped: number } | null => {
   const file = kind === "folder" ? null : getFile(ctx.db, space, path);
   if (kind === "file" && !file) return null;
@@ -917,8 +920,12 @@ const trashPath = (
   }
   const folder = !file;
   if (folder && isThumbnailRow(path)) return null;
-  const rows = trashRowsSql(path, folder);
-  if (folder) {
+  const selections = members ? members.map((member) => trashRowsSql(member.path, false)) : [trashRowsSql(path, folder)];
+  if (members) {
+    for (const member of members) {
+      if (getFile(ctx.db, space, member.path)?.updated_at !== member.updatedAt) throw driveVersionMismatch();
+    }
+  } else if (folder) {
     const any = ctx.db.one<{ found: number }>(
       `SELECT 1 AS found FROM drive_files WHERE space = ? AND ${driveListRangeSql(driveListRange(`${path}/`)).sql} LIMIT 1`,
       space,
@@ -944,13 +951,15 @@ const trashPath = (
   }
   const id = `trash-${crypto.randomUUID()}`;
   return atomically(ctx, () => {
-    ctx.db.run(
-      `INSERT INTO drive_trash (entry, ${TRASH_COLUMNS})
-       SELECT ?, ${TRASH_COLUMNS} FROM drive_files WHERE space = ? AND ${rows.sql}`,
-      id,
-      space,
-      ...rows.values,
-    );
+    for (const rows of selections) {
+      ctx.db.run(
+        `INSERT INTO drive_trash (entry, ${TRASH_COLUMNS})
+         SELECT ?, ${TRASH_COLUMNS} FROM drive_files WHERE space = ? AND ${rows.sql}`,
+        id,
+        space,
+        ...rows.values,
+      );
+    }
     ctx.db.run(
       `INSERT INTO drive_deletions (space, path, deleted_at)
        SELECT space, path, ? + ROW_NUMBER() OVER (ORDER BY path) - 1 FROM drive_trash WHERE entry = ? AND true
@@ -958,7 +967,7 @@ const trashPath = (
       now,
       id,
     );
-    ctx.db.run(`DELETE FROM drive_files WHERE space = ? AND ${rows.sql}`, space, ...rows.values);
+    for (const rows of selections) ctx.db.run(`DELETE FROM drive_files WHERE space = ? AND ${rows.sql}`, space, ...rows.values);
     const totals = ctx.db.one<{ files: number | null; bytes: number | null; held_files: number; held_bytes: number | null }>(
       `SELECT SUM(path NOT LIKE '${EVIDENCE_THUMBNAIL_DRIVE_ROOT}/%') AS files,
               SUM(CASE WHEN path NOT LIKE '${EVIDENCE_THUMBNAIL_DRIVE_ROOT}/%' THEN size_bytes ELSE 0 END) AS bytes,
@@ -1179,9 +1188,11 @@ const moveToTrash = async (
   rawPaths: readonly string[],
   exact = false,
   expectedUpdatedAt?: number,
+  expectedFiles?: readonly DriveExpectedFile[],
 ): Promise<{ entries: DriveTrashEntry[]; missing: string[] }> => {
   if (expectedUpdatedAt !== undefined) checkCompareAndDelete(rawPaths);
   const space = spaceOf(ctx);
+  const members = expectedFiles ? folderMembers(rawPaths, expectedFiles, expectedUpdatedAt) : undefined;
   const now = Math.max(Date.now(), ctx.now);
   const entries: DriveTrashEntry[] = [];
   const missing: string[] = [];
@@ -1198,7 +1209,7 @@ const moveToTrash = async (
     const kind = /[\\/]\s*$/.test(raw) ? "folder" : exact ? "file" : "any";
     if (seen.has(`${kind}:${path}`)) continue;
     seen.add(`${kind}:${path}`);
-    const entry = trashPath(ctx, space, path, now, kind, expectedUpdatedAt);
+    const entry = trashPath(ctx, space, path, now, kind, expectedUpdatedAt, members);
     if (entry && "dropped" in entry) droppedTransfers = true;
     else if (entry) entries.push(entry);
     else missing.push(raw);
@@ -1211,11 +1222,44 @@ const moveToTrash = async (
   if (space === PERSONAL_DRIVE_SPACE) {
     const ended = endDriveFileShares(
       ctx,
-      entries.map((entry) => ({ path: entry.path, folder: entry.kind === "folder" })),
+      members
+        ? [
+            ...members.map((member) => ({ path: member.path, folder: false })),
+            ...entries.filter((entry) => !folderHasFiles(ctx.db, space, entry.path)).map((entry) => ({ path: entry.path, folder: true })),
+          ]
+        : entries.map((entry) => ({ path: entry.path, folder: entry.kind === "folder" })),
     );
     await removeEndedShareCopies(ctx, ended);
   }
   return { entries, missing };
+};
+
+const folderHasFiles = (db: OwnerDbReader, space: string, path: string): boolean => {
+  const range = driveListRangeSql(driveListRange(`${path}/`));
+  return db.one<{ found: number }>(`SELECT 1 AS found FROM drive_files WHERE space = ? AND ${range.sql} LIMIT 1`, space, ...range.values) !== null;
+};
+
+const folderMembers = (
+  paths: readonly string[],
+  expected: readonly DriveExpectedFile[],
+  expectedUpdatedAt: number | undefined,
+): DriveExpectedFile[] => {
+  if (expectedUpdatedAt !== undefined || paths.length !== 1 || !/[\\/]\s*$/.test(paths[0]!)) {
+    throw new RpcError("BAD_REQUEST", "expectedFiles needs exactly one folder path.");
+  }
+  if (expected.length === 0) throw new RpcError("BAD_REQUEST", "expectedFiles needs at least one file.");
+  const folder = normalizeDrivePath(paths[0]!);
+  // Transfers are deleted outright, not kept in Recently deleted, so they're only ever removed one checked file at a time.
+  if (isDriveTransferPath(folder)) throw new RpcError("BAD_REQUEST", "expectedFiles can't name a transfers folder.");
+  const seen = new Set<string>();
+  return expected.map((file) => {
+    const path = normalizeDrivePath(file.path);
+    if (!path.startsWith(`${folder}/`) || isThumbnailRow(path) || seen.has(path)) {
+      throw new RpcError("BAD_REQUEST", "expectedFiles must name distinct files inside that folder.");
+    }
+    seen.add(path);
+    return { path, updatedAt: file.updatedAt };
+  });
 };
 
 const checkCompareAndDelete = (paths: readonly string[]): void => {
@@ -1740,10 +1784,12 @@ const getUnsaved = (ctx: OwnerContext, path: string): UploadRow | null => {
 const readableFile = async (
   ctx: OwnerContext,
   path: string,
-): Promise<{ name: string; sizeBytes: number; contentType: string; r2Key: string } | null> => {
+): Promise<{ name: string; sizeBytes: number; contentType: string; r2Key: string; updatedAt?: number } | null> => {
   if (!isUnsavedAttachmentPath(path)) {
     const row = getFile(ctx.db, spaceOf(ctx), path);
-    return row ? { name: row.name, sizeBytes: row.size_bytes, contentType: row.content_type, r2Key: row.r2_key } : null;
+    return row
+      ? { name: row.name, sizeBytes: row.size_bytes, contentType: row.content_type, r2Key: row.r2_key, updatedAt: row.updated_at }
+      : null;
   }
   const row = getUnsaved(ctx, path);
   if (!row) return null;
@@ -2008,6 +2054,7 @@ const fileUrl = async (ctx: OwnerContext, args: { path: string }): Promise<Drive
     url: await signGet(signerOf(ctx), file.r2Key, DOWNLOAD_URL_EXPIRES_SECONDS, file.name, signedAt),
     expiresAt: signedAt + DOWNLOAD_URL_EXPIRES_SECONDS * 1_000,
     version: fileVersion(file.r2Key),
+    ...(file.updatedAt !== undefined ? { updatedAt: file.updatedAt } : {}),
   };
 };
 
@@ -3575,10 +3622,20 @@ export const driveDomain = {
         paths: array(pathArg, { max: DRIVE_TRASH_MAX_ITEMS }),
         exact: optional(boolean()),
         expectedUpdatedAt: optional(number()),
+        expectedFiles: optional(array(object({ path: pathArg, updatedAt: number() }), { max: DRIVE_FOLDER_TRASH_MAX_FILES })),
       }),
-      handler: (ctx: OwnerContext, args: { paths: string[]; exact?: boolean; expectedUpdatedAt?: number }) => {
+      handler: (
+        ctx: OwnerContext,
+        args: { paths: string[]; exact?: boolean; expectedUpdatedAt?: number; expectedFiles?: DriveExpectedFile[] },
+      ) => {
         enforceOwnerRateLimit(ctx.db, ctx.now, "drive.trash", { count: 120, windowMs: 60_000 }, "Too many deletes at once. Wait a moment and try again.");
-        return moveToTrash(ctx, args.paths, args.exact === true || args.expectedUpdatedAt !== undefined, args.expectedUpdatedAt);
+        return moveToTrash(
+          ctx,
+          args.paths,
+          args.exact === true || args.expectedUpdatedAt !== undefined,
+          args.expectedUpdatedAt,
+          args.expectedFiles,
+        );
       },
     },
     "drive.restore": {

@@ -1,4 +1,5 @@
 import type {
+  DriveExpectedFile,
   DriveFile,
   DriveFileRecord,
   DriveFileUrl,
@@ -9,7 +10,12 @@ import type {
   DriveTrashEntry,
   DriveTrashListing,
 } from "@stella/contracts/backend/drive";
-import { DRIVE_TRASH_MAX_ITEMS, DRIVE_TRASH_RETENTION_DAYS, DRIVE_VERSIONS_MAX_PATHS } from "@stella/contracts/backend/drive";
+import {
+  DRIVE_FOLDER_TRASH_MAX_FILES,
+  DRIVE_TRASH_MAX_ITEMS,
+  DRIVE_TRASH_RETENTION_DAYS,
+  DRIVE_VERSIONS_MAX_PATHS,
+} from "@stella/contracts/backend/drive";
 import {
   isHtmlPagePath,
   PAGE_PREVIEW_CONTENT_TYPE,
@@ -384,37 +390,48 @@ const trashPath = (
   now: number,
   kind: "file" | "folder" | "any",
   expectedUpdatedAt?: number,
+  members?: readonly DriveExpectedFile[],
 ): DriveTrashEntry | { dropped: string[] } | null =>
   inTransaction(ctx, () => {
     const file = kind === "folder" ? null : ctx.db.one<FileRow>("SELECT * FROM local_drive_files WHERE path = ?", path);
     if (kind === "file" && !file) return null;
     if (file && expectedUpdatedAt !== undefined && file.updated_at !== expectedUpdatedAt) {
-      throw new RpcError("CONFLICT", "That file changed since it was shown, so it wasn't deleted. Look at it again first.", { reason: "drive_version_mismatch" });
+      throw versionMismatch();
     }
     const range = driveListRangeSql(driveListRange(`${path}/`));
-    const rows = file ? { sql: "path = ?", values: [path] } : range;
-    if (!file && !ctx.db.one(`SELECT 1 AS found FROM local_drive_files WHERE ${range.sql} LIMIT 1`, ...range.values)) return null;
+    const selections = members
+      ? members.map((member) => ({ sql: "path = ?", values: [member.path] }))
+      : [file ? { sql: "path = ?", values: [path] } : range];
+    if (members) {
+      for (const member of members) {
+        const row = ctx.db.one<{ updated_at: number }>("SELECT updated_at FROM local_drive_files WHERE path = ?", member.path);
+        if (row?.updated_at !== member.updatedAt) throw versionMismatch();
+      }
+    } else if (!file && !ctx.db.one(`SELECT 1 AS found FROM local_drive_files WHERE ${range.sql} LIMIT 1`, ...range.values)) return null;
     if (isDriveTransferPath(path)) {
       // Transfers never show in Recently deleted: once the checks above pass, they are simply gone. Only one
       // named file at a time, never a whole folder: that could take a transfer written after the caller looked.
       if (!file) return null;
-      const dropped = ctx.db.all<{ blob: string }>(`SELECT blob FROM local_drive_files WHERE ${rows.sql}`, ...rows.values).map((row) => row.blob);
-      ctx.db.run(`DELETE FROM local_drive_files WHERE ${rows.sql}`, ...rows.values);
+      const own = { sql: "path = ?", values: [path] };
+      const dropped = ctx.db.all<{ blob: string }>(`SELECT blob FROM local_drive_files WHERE ${own.sql}`, ...own.values).map((row) => row.blob);
+      ctx.db.run(`DELETE FROM local_drive_files WHERE ${own.sql}`, ...own.values);
       return { dropped };
     }
     const id = `trash-${crypto.randomUUID()}`;
-    ctx.db.run(
-      `INSERT INTO local_drive_trash (entry, ${TRASH_COLUMNS}) SELECT ?, ${TRASH_COLUMNS} FROM local_drive_files WHERE ${rows.sql}`,
-      id,
-      ...rows.values,
-    );
+    for (const rows of selections) {
+      ctx.db.run(
+        `INSERT INTO local_drive_trash (entry, ${TRASH_COLUMNS}) SELECT ?, ${TRASH_COLUMNS} FROM local_drive_files WHERE ${rows.sql}`,
+        id,
+        ...rows.values,
+      );
+    }
     ctx.db.run(
       `INSERT OR REPLACE INTO local_drive_trash_claims (item, subject, mark, updated_at)
        SELECT c.item, c.subject, c.mark, c.updated_at FROM local_owner_imports c
          JOIN local_drive_trash t ON c.item = 'file:' || t.file_id WHERE t.entry = ?`,
       id,
     );
-    ctx.db.run(`DELETE FROM local_drive_files WHERE ${rows.sql}`, ...rows.values);
+    for (const rows of selections) ctx.db.run(`DELETE FROM local_drive_files WHERE ${rows.sql}`, ...rows.values);
     const totals = ctx.db.one<{ files: number; bytes: number | null }>(
       "SELECT COUNT(*) AS files, SUM(size_bytes) AS bytes FROM local_drive_trash WHERE entry = ?",
       id,
@@ -493,7 +510,9 @@ const moveToTrash = (
   rawPaths: readonly string[],
   exact = false,
   expectedUpdatedAt?: number,
+  expectedFiles?: readonly DriveExpectedFile[],
 ): { entries: DriveTrashEntry[]; missing: string[] } => {
+  const members = expectedFiles ? folderMembers(rawPaths, expectedFiles, expectedUpdatedAt) : undefined;
   sweepTrash(ctx, blobs);
   const now = Math.max(Date.now(), ctx.now);
   const entries: DriveTrashEntry[] = [];
@@ -510,12 +529,38 @@ const moveToTrash = (
     const kind = /[\\/]\s*$/.test(raw) ? "folder" : exact ? "file" : "any";
     if (seen.has(`${kind}:${path}`)) continue;
     seen.add(`${kind}:${path}`);
-    const entry = trashPath(ctx, path, now, kind, expectedUpdatedAt);
+    const entry = trashPath(ctx, path, now, kind, expectedUpdatedAt, members);
     if (entry && "dropped" in entry) for (const blob of entry.dropped) releaseBlob(ctx, blobs, blob);
     else if (entry) entries.push(entry);
     else missing.push(raw);
   }
   return { entries, missing };
+};
+
+const versionMismatch = (): RpcError =>
+  new RpcError("CONFLICT", "That file changed since it was shown, so it wasn't deleted. Look at it again first.", { reason: "drive_version_mismatch" });
+
+const folderMembers = (
+  paths: readonly string[],
+  expected: readonly DriveExpectedFile[],
+  expectedUpdatedAt: number | undefined,
+): DriveExpectedFile[] => {
+  if (expectedUpdatedAt !== undefined || paths.length !== 1 || !/[\\/]\s*$/.test(paths[0]!)) {
+    throw new RpcError("BAD_REQUEST", "expectedFiles needs exactly one folder path.");
+  }
+  if (expected.length === 0) throw new RpcError("BAD_REQUEST", "expectedFiles needs at least one file.");
+  const folder = normalizeLocalDrivePath(paths[0]!);
+  // Transfers are deleted outright, not kept in Recently deleted, so they're only ever removed one checked file at a time.
+  if (isDriveTransferPath(folder)) throw new RpcError("BAD_REQUEST", "expectedFiles can't name a transfers folder.");
+  const seen = new Set<string>();
+  return expected.map((file) => {
+    const path = normalizeLocalDrivePath(file.path);
+    if (!path.startsWith(`${folder}/`) || seen.has(path)) {
+      throw new RpcError("BAD_REQUEST", "expectedFiles must name distinct files inside that folder.");
+    }
+    seen.add(path);
+    return { path, updatedAt: file.updatedAt };
+  });
 };
 
 class RestoreBlocked extends Error {}
@@ -783,6 +828,7 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
           url: blobs.readUrl(row.blob, { name: row.name, contentType: row.content_type }, expiresAt),
           expiresAt,
           version: row.blob,
+          updatedAt: row.updated_at,
         };
       },
     },
@@ -826,12 +872,20 @@ export const createLocalDrive = (blobs: LocalDriveBlobs): CoreDomain => ({
         paths: array(pathArg, { max: DRIVE_TRASH_MAX_ITEMS }),
         exact: optional(boolean()),
         expectedUpdatedAt: optional(number()),
+        expectedFiles: optional(array(object({ path: pathArg, updatedAt: number() }), { max: DRIVE_FOLDER_TRASH_MAX_FILES })),
       }),
       handler: (ctx, args) => {
         if (args.expectedUpdatedAt !== undefined && (args.paths.length !== 1 || /[\\/]\s*$/.test(args.paths[0]!))) {
           throw new RpcError("BAD_REQUEST", "expectedUpdatedAt needs exactly one file path.");
         }
-        return moveToTrash(ctx, blobs, args.paths, args.exact === true || args.expectedUpdatedAt !== undefined, args.expectedUpdatedAt);
+        return moveToTrash(
+          ctx,
+          blobs,
+          args.paths,
+          args.exact === true || args.expectedUpdatedAt !== undefined,
+          args.expectedUpdatedAt,
+          args.expectedFiles,
+        );
       },
     },
     "drive.restore": {

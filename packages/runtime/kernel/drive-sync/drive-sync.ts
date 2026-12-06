@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream, openAsBlob, promises as fs, watch, type FSWatcher } from "node:fs";
+import { constants as fsConstants, createReadStream, createWriteStream, openAsBlob, promises as fs, watch, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
 import { BackendClient, BackendRequestError } from "@stella/contracts/backend/client";
-import type { DriveFile } from "@stella/contracts/backend/drive";
+import { DRIVE_FOLDER_TRASH_MAX_BYTES, DRIVE_FOLDER_TRASH_MAX_FILES, type DriveFile } from "@stella/contracts/backend/drive";
 import { safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
@@ -46,6 +46,8 @@ const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
 const FOLDER_TRASH_LIMIT = 50;
 const DRIVE_PATH_MAX = 400;
+const NAME_MAX_BYTES = 255;
+const EXTENSION_MAX_BYTES = 32;
 
 const JUNK_NAME = /^(?:~\$.*|thumbs\.db|desktop\.ini|.*\.(?:crdownload|part|partial|download))$/i;
 const WINDOWS_INVALID = /[<>:"|?*\\]|[. ]$/;
@@ -99,21 +101,49 @@ const isVersionMismatch = (error: unknown): boolean =>
 const oldServerRefused = (error: unknown, key: string): boolean =>
   error instanceof BackendRequestError && error.code === "BAD_REQUEST" && error.message.includes(key);
 
+/**
+ * A conflicted copy's path beside the file: "<stem> (conflicted copy from <device> <date>[ n])<ext>". The stem is
+ * shortened so the name fits a filesystem name (255 UTF-8 bytes) and the path fits what every Drive accepts; when
+ * even that can't fit under a long parent folder, the copy goes to the Drive's top level instead.
+ */
 const conflictCopyName = (rel: string, deviceName: string, now: number, attempt: number): string => {
   const slash = rel.lastIndexOf("/");
   const dir = slash >= 0 ? rel.slice(0, slash + 1) : "";
   const name = rel.slice(slash + 1);
   const dot = name.lastIndexOf(".");
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const extension = dot > 0 ? name.slice(dot) : "";
-  const device = deviceName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").slice(0, 40) || "this computer";
+  const keepExtension = dot > 0 && Buffer.byteLength(name.slice(dot)) <= EXTENSION_MAX_BYTES;
+  const stem = keepExtension ? name.slice(0, dot) : name;
+  const extension = keepExtension ? name.slice(dot) : "";
+  const device = [...deviceName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")].slice(0, 40).join("") || "this computer";
   const date = new Date(now).toISOString().slice(0, 10);
   const counter = attempt > 1 ? ` ${attempt}` : "";
-  return `${dir}${stem} (conflicted copy from ${device} ${date}${counter})${extension}`;
+  const tail = ` (conflicted copy from ${device} ${date}${counter})${extension}`;
+  const fits = (parent: string, candidate: string) =>
+    Buffer.byteLength(candidate) <= NAME_MAX_BYTES && parent.length + candidate.length <= DRIVE_PATH_MAX;
+  // A transfer's copy stays among transfers (expiring with them) rather than becoming a lasting file at the top.
+  const top = rel.startsWith(`${DRIVE_TRANSFERS_ROOT}/`) ? `${DRIVE_TRANSFERS_ROOT}/` : "";
+  for (const parent of dir && dir !== top ? [dir, top] : [top]) {
+    const chars = [...stem];
+    while (chars.length > 0 && !fits(parent, `${chars.join("")}${tail}`)) chars.pop();
+    const candidate = `${chars.join("") || "file"}${tail}`;
+    if (fits(parent, candidate)) return `${parent}${candidate}`;
+  }
+  return `file (conflicted copy ${date}${counter})`;
 };
+
+const LINK_UNSUPPORTED = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "EMLINK", "ENOSYS", "EACCES"]);
 
 const sameLocal = (a: LocalEntry | null | undefined, b: { size: number; localMtimeMs: number; localIno: string } | null | undefined): boolean =>
   Boolean(a && b && a.size === b.size && a.mtimeMs === b.localMtimeMs && a.ino === b.localIno);
+
+const sameEntry = (a: LocalEntry | null | undefined, b: LocalEntry | null | undefined): boolean =>
+  Boolean(a && b && sameLocal(a, { size: b.size, localMtimeMs: b.mtimeMs, localIno: b.ino }));
+
+class UploadHeld extends Error {
+  constructor() {
+    super("the Drive server can't replace a file only if it is unchanged yet, so this edit stays on this computer for now");
+  }
+}
 
 const localOf = (stat: { size: number; mtimeMs: number; ino: number | bigint; dev: number | bigint }): LocalEntry => ({
   size: stat.size,
@@ -148,18 +178,20 @@ export const startDriveSync = (deps: {
   let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0 };
   let remoteTimer: (() => void) | null = null;
   let heldDeletions = 0;
+  let replaceUnguardedUntil = 0;
+  const collisionsLogged = new Set<string>();
 
   const later = (ms: number, fn: () => void): (() => void) => {
-    const cancel = forkDelayedCall(ms, () => {
-      timers.delete(cancel);
-      fn();
-    });
-    timers.add(cancel);
-    return () => {
-      timers.delete(cancel);
-      cancel();
-    };
+  const cancel = forkDelayedCall(ms, () => {
+    timers.delete(cancel);
+    fn();
+  });
+  timers.add(cancel);
+  return () => {
+    timers.delete(cancel);
+    cancel();
   };
+};
 
   const schedule = () => {
     if (stopped) return;
@@ -254,6 +286,21 @@ export const startDriveSync = (deps: {
         local_ino TEXT NOT NULL,
         PRIMARY KEY (owner, path)
       )`);
+      connection.exec(`CREATE TABLE IF NOT EXISTS placing (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,
+        path TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        ino TEXT
+      )`);
+      connection.exec(`CREATE TABLE IF NOT EXISTS claims (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,
+        path TEXT NOT NULL,
+        discard INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )`);
       connection.exec("COMMIT");
     } catch (error) {
       connection.close();
@@ -261,6 +308,11 @@ export const startDriveSync = (deps: {
       throw error;
     }
     db = connection;
+    for (const name of await fs.readdir(tmpDir).catch(() => [] as string[])) {
+      // Half-written downloads and upload copies a crash left behind; nothing else can be using them now that
+      // the state database is held exclusively.
+      if (name.endsWith(".part") || name.endsWith(".stage")) await fs.rm(path.join(tmpDir, name), { force: true }).catch(() => undefined);
+    }
     return true;
   };
 
@@ -270,6 +322,7 @@ export const startDriveSync = (deps: {
     session = null;
     remote = null;
     remoteDirty = true;
+    replaceUnguardedUntil = 0;
   };
 
   // Only ENOENT is absence; anything that is there but not a plain directory (a link, a junction, a file)
@@ -579,6 +632,195 @@ export const startDriveSync = (deps: {
     }
   };
 
+  /**
+   * Taking a file out of the Drive folder before replacing or removing it. The file is renamed into the sync's own
+   * temp folder (one atomic step, so an edit saved by path lands either before it, in what was taken, or after it,
+   * at an empty name that is then never overwritten), and a journal row says where it came from, so a crash before
+   * it is settled puts it back on the next start. A program that keeps the file open and writes to it in place
+   * after the rename still writes to the taken file; that isn't observable by path and stays a limitation.
+   */
+  type Claim = { id: string; file: string; rel: string; stat: LocalEntry };
+
+  const claimAside = async (owner: string, rel: string): Promise<Claim | null> => {
+    const id = randomUUID();
+    const file = path.join(tmpDir, `${id}.claim`);
+    db!.prepare("INSERT INTO claims (id, owner, path, discard, created_at) VALUES (?, ?, ?, 0, ?)").run(id, owner, rel, Date.now());
+    try {
+      const before = await fs.lstat(localPath(rel));
+      if (!before.isFile()) throw new Error(`${rel} in the Drive folder is not a regular file`);
+      await fs.rename(localPath(rel), file);
+    } catch (error) {
+      dropClaim(id);
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    }
+    const stat = await fs.lstat(file);
+    if (!stat.isFile()) {
+      // Replaced by a folder or link between the check and the rename: give it back untouched.
+      if (!(await lstatOrAbsent(localPath(rel)))) await fs.rename(file, localPath(rel));
+      dropClaim(id);
+      throw new Error(`${rel} in the Drive folder is not a regular file`);
+    }
+    return { id, file, rel, stat: localOf(stat) };
+  };
+
+  /** Only "no such file" counts as absent; any other failure to look is an error, never a free name. */
+  const lstatOrAbsent = (file: string) =>
+    fs.lstat(file).catch((error: unknown) => {
+      if (errorCode(error) === "ENOENT") return null;
+      throw error;
+    });
+
+  const dropClaim = (id: string) => db!.prepare("DELETE FROM claims WHERE id = ?").run(id);
+  const markDiscard = (id: string) => db!.prepare("UPDATE claims SET discard = 1 WHERE id = ?").run(id);
+
+  const discardClaim = async (claim: { id: string; file: string }) => {
+    markDiscard(claim.id);
+    await fs.unlink(claim.file).catch((error: unknown) => {
+      if (errorCode(error) !== "ENOENT") throw error;
+    });
+    dropClaim(claim.id);
+  };
+
+  /**
+   * Puts `from` (a private file in the temp folder) at `rel` unless something is already there, returning what was
+   * placed. A hard link publishes it whole in one step. Where the disk has no hard links, the file is created
+   * exclusively and filled through its own handle, which is also what is measured (never a later look by name,
+   * which an editor's save could have replaced); a journal row covers the fill, so after a crash part way the next
+   * pass moves an incomplete file aside as a conflicted copy (its bytes are never thrown away: someone may have
+   * saved into it since) and the name is downloaded again.
+   */
+  const placeNoClobber = async (owner: string, from: string, rel: string): Promise<LocalEntry | "unverified" | null> => {
+    const target = localPath(rel);
+    // Measured while the file is still private: once linked, a save at the new name changes this inode too.
+    const ready = localOf(await fs.lstat(from));
+    try {
+      await fs.link(from, target);
+      return ready;
+    } catch (error) {
+      if (errorCode(error) === "EEXIST") return null;
+      if (!LINK_UNSUPPORTED.has(errorCode(error) ?? "")) throw error;
+    }
+    const source = await fs.lstat(from);
+    const sourceSha = await hashFile(from);
+    const id = randomUUID();
+    db!.prepare("INSERT INTO placing (id, owner, path, size, sha256, ino) VALUES (?, ?, ?, ?, ?, NULL)").run(id, owner, rel, source.size, sourceSha);
+    let handle: Awaited<ReturnType<typeof fs.open>>;
+    try {
+      handle = await fs.open(target, fsConstants.O_RDWR | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o644);
+    } catch (error) {
+      db!.prepare("DELETE FROM placing WHERE id = ?").run(id);
+      if (errorCode(error) === "EEXIST") return null;
+      throw error;
+    }
+    try {
+      db!.prepare("UPDATE placing SET ino = ? WHERE id = ?").run(localOf(await handle.stat()).ino, id);
+      const buffer = Buffer.allocUnsafe(256 * 1024);
+      const input = await fs.open(from, "r");
+      try {
+        for (let at = 0; ; ) {
+          const { bytesRead } = await input.read(buffer, 0, buffer.length, at);
+          if (bytesRead === 0) break;
+          for (let done = 0; done < bytesRead; ) done += (await handle.write(buffer, done, bytesRead - done, at + done)).bytesWritten;
+          at += bytesRead;
+        }
+      } finally {
+        await input.close().catch(() => undefined);
+      }
+      // The new file is visible by name while it fills, so it only counts as these bytes if reading it back through
+      // the same handle gives them and nothing changed it meanwhile; otherwise the caller records nothing for it.
+      const filled = localOf(await handle.stat());
+      const readBack = createHash("sha256");
+      for (let at = 0; ; ) {
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, at);
+        if (bytesRead === 0) break;
+        readBack.update(buffer.subarray(0, bytesRead));
+        at += bytesRead;
+      }
+      const settled = localOf(await handle.stat());
+      db!.prepare("DELETE FROM placing WHERE id = ?").run(id);
+      return sameEntry(filled, settled) && filled.size === source.size && readBack.digest("hex") === sourceSha ? settled : "unverified";
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+  };
+
+  /** A fill a crash interrupted: an incomplete file there is kept as a conflicted copy, never deleted. */
+  const recoverPlacing = async (owner: string): Promise<void> => {
+    const rows = db!.prepare("SELECT id, path, size, sha256, ino FROM placing WHERE owner = ?").all(owner) as Array<{
+      id: string;
+      path: string;
+      size: number;
+      sha256: string;
+      ino: string | null;
+    }>;
+    for (const row of rows) {
+      try {
+        const now = row.ino ? await lstatOrAbsent(localPath(row.path)) : null;
+        if (now?.isFile() && localOf(now).ino === row.ino) {
+          const claim = await claimAside(owner, row.path);
+          if (claim && claim.stat.ino === row.ino && (claim.stat.size !== Number(row.size) || (await hashFile(claim.file)) !== row.sha256)) {
+            await keepAsConflictedCopy(owner, claim.file, row.path);
+            dropClaim(claim.id);
+            log("partial-kept", { path: row.path });
+          } else if (claim) await putBack(owner, claim);
+        }
+        db!.prepare("DELETE FROM placing WHERE id = ?").run(row.id);
+      } catch (error) {
+        log("placing-recover-failed", { path: row.path, error: describe(error) });
+      }
+    }
+  };
+
+  /** Keeps `from` as a conflicted copy beside `rel`, never replacing anything already at the copy's name. */
+  const keepAsConflictedCopy = async (owner: string, from: string, rel: string): Promise<void> => {
+    for (let attempt = 1; attempt <= 50; attempt += 1) {
+      const copyRel = conflictCopyName(rel, deps.deviceName, Date.now(), attempt);
+      if (!syncable(copyRel)) continue;
+      await realParent(copyRel, true);
+      if (!(await placeNoClobber(owner, from, copyRel))) continue;
+      await fs.unlink(from).catch(() => undefined);
+      log("conflicted-copy", { path: rel, copy: copyRel });
+      return;
+    }
+    throw new Error(`no free name for a conflicted copy of ${rel}`);
+  };
+
+  /** Returns a taken file to its name, or beside it as a conflicted copy when its name is taken again. */
+  const putBack = async (owner: string, claim: { id: string; file: string; rel: string }): Promise<void> => {
+    await realParent(claim.rel, true);
+    if (await placeNoClobber(owner, claim.file, claim.rel)) await fs.unlink(claim.file).catch(() => undefined);
+    else await keepAsConflictedCopy(owner, claim.file, claim.rel);
+    dropClaim(claim.id);
+  };
+
+  /**
+   * Files taken aside and never settled (a crash, or a put-back that failed) go back into this owner's folder once
+   * it is adopted, before the pass scans it, or are dropped when they had already been judged the synced version.
+   * Another account's stay journaled until that account's folder is back.
+   */
+  const recoverClaims = async (owner: string): Promise<void> => {
+    await recoverPlacing(owner);
+    const rows = db!.prepare("SELECT id, path, discard FROM claims WHERE owner = ? ORDER BY created_at").all(owner) as Array<{
+      id: string;
+      path: string;
+      discard: number;
+    }>;
+    for (const row of rows) {
+      const claim = { id: row.id, file: path.join(tmpDir, `${row.id}.claim`), rel: row.path };
+      try {
+        if (!(await lstatOrAbsent(claim.file))) dropClaim(claim.id);
+        else if (Number(row.discard) === 1) await discardClaim(claim);
+        else {
+          await putBack(owner, claim);
+          log("claim-recovered", { path: claim.rel });
+        }
+      } catch (error) {
+        log("claim-recover-failed", { path: claim.rel, error: describe(error) });
+      }
+    }
+  };
+
   const download = async (
     client: BackendClient,
     owner: string,
@@ -608,50 +850,55 @@ export const startDriveSync = (deps: {
       );
       if (size !== file.sizeBytes) throw new Error(`received ${size} bytes but the Drive records ${file.sizeBytes}`);
       const sha256 = hash.digest("hex");
-      const target = localPath(rel);
-      await realParent(rel, true);
-      const now = await statLocal(rel);
-      if (now && !(expectedLocal && sameLocal(now, { size: expectedLocal.size, localMtimeMs: expectedLocal.mtimeMs, localIno: expectedLocal.ino }))) {
-        if ((await hashFile(target).catch(() => null)) === sha256) {
-          const name = path.basename(target);
-          const onDisk = foldCase ? (await fs.readdir(path.dirname(target))).find((entry) => entry !== name && caseKey(entry) === caseKey(name)) : undefined;
-          if (onDisk) await fs.rename(path.join(path.dirname(target), onDisk), target);
-          const same = await statLocal(rel);
-          if (same) putBase(owner, rel, { remoteUpdatedAt: entry.updatedAt, size, sha256, localMtimeMs: same.mtimeMs, localIno: same.ino });
+      // The bytes are the revision the url was signed for. A server that names it says so; with one that doesn't, they
+      // are the listed revision only if the path still holds it now (revision stamps never repeat).
+      let stamp = file.updatedAt;
+      if (stamp === undefined) {
+        const page = await client.call("drive.list", { prefix: rel, order: "path", limit: 1 });
+        const current = page.files[0];
+        if (current?.path !== rel || current.updatedAt !== entry.updatedAt || current.sizeBytes !== size) {
+          remoteDirty = true;
+          again = true;
           return;
         }
-        await keepConflictedCopy(rel);
+        stamp = entry.updatedAt;
       }
+      await realParent(rel, true);
       await fs.chmod(temporary, 0o644).catch(() => undefined);
-      const placed = localOf(await fs.lstat(temporary));
-      await fs.rename(temporary, target);
-      putBase(owner, rel, { remoteUpdatedAt: entry.updatedAt, size, sha256, localMtimeMs: placed.mtimeMs, localIno: placed.ino });
+      // What is at the name now is judged only after it is taken aside, so an edit saved meanwhile is never
+      // mistaken for the synced version: the version this computer last synced, or bytes equal to the download,
+      // are dropped; anything else is kept as a conflicted copy.
+      const claim = await claimAside(owner, rel);
+      let superseded: Claim | null = null;
+      let placed: LocalEntry | "unverified" | null;
+      try {
+        if (claim) {
+          const known = expectedLocal !== null && sameEntry(claim.stat, expectedLocal);
+          if (known || (claim.stat.size === size && (await hashFile(claim.file)) === sha256)) {
+            markDiscard(claim.id);
+            superseded = claim;
+          } else {
+            await keepAsConflictedCopy(owner, claim.file, rel);
+            dropClaim(claim.id);
+          }
+        }
+        placed = await placeNoClobber(owner, temporary, rel);
+      } catch (error) {
+        if (claim) await putBack(owner, claim).catch(() => undefined);
+        throw error;
+      }
+      if (superseded) await discardClaim(superseded);
+      if (!placed || placed === "unverified") {
+        log("download-deferred", { path: rel, reason: placed ? "the file changed while it was being written" : "a new file was saved at this name meanwhile" });
+        again = true;
+        return;
+      }
+      remote?.set(rel, { updatedAt: stamp, size });
+      putBase(owner, rel, { remoteUpdatedAt: stamp, size, sha256, localMtimeMs: placed.mtimeMs, localIno: placed.ino });
       counts.downloaded += 1;
     } finally {
       await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
-  };
-
-  const keepConflictedCopy = async (rel: string): Promise<void> => {
-    const source = localPath(rel);
-    if (!(await fs.lstat(source).catch(() => null))) return;
-    for (let attempt = 1; attempt <= 50; attempt += 1) {
-      const copyRel = conflictCopyName(rel, deps.deviceName, Date.now(), attempt);
-      const destination = localPath(copyRel);
-      try {
-        await fs.link(source, destination);
-        await fs.unlink(source);
-        log("conflicted-copy", { path: rel, copy: copyRel });
-        return;
-      } catch (error: unknown) {
-        if (errorCode(error) === "EEXIST") continue;
-        if (await fs.lstat(destination).catch(() => null)) continue;
-        await fs.rename(source, destination);
-        log("conflicted-copy", { path: rel, copy: copyRel });
-        return;
-      }
-    }
-    throw new Error(`no free name for a conflicted copy of ${rel}`);
   };
 
   const upload = async (
@@ -685,6 +932,7 @@ export const startDriveSync = (deps: {
         putBase(owner, rel, { ...base, localMtimeMs: after.mtimeMs, localIno: after.ino });
         return "done";
       }
+      if (replace && Date.now() < replaceUnguardedUntil) throw new UploadHeld();
       const contentType = contentTypeFor(rel);
       const prepared = await client.call("drive.prepareUpload", {
         path: rel,
@@ -695,23 +943,23 @@ export const startDriveSync = (deps: {
       const body = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: prepared.contentType });
       const response = await putSignedUpload({ url: prepared.uploadUrl, contentType: prepared.contentType, body, label: `Uploading ${rel}` });
       if (!response.ok) throw new Error(`upload failed (${response.status})`);
-      const finalize = (guarded: boolean) =>
-        client.call("drive.finalizeUpload", {
+      let record;
+      try {
+        record = await client.call("drive.finalizeUpload", {
           path: prepared.path,
           uploadId: prepared.uploadId,
           contentType: prepared.contentType,
           source: "agent",
           ...(replace ? {} : { ifAbsent: true }),
-          ...(replace && guarded && base ? { expectedUpdatedAt: base.remoteUpdatedAt } : {}),
+          ...(replace && base ? { expectedUpdatedAt: base.remoteUpdatedAt } : {}),
         });
-      let record;
-      try {
-        record = await finalize(true);
       } catch (error) {
+        // A server without compare-and-replace can't tell whether the file changed after it was listed, and no
+        // check made from here before an unguarded replace closes that gap. Hold the edit on this computer
+        // (backing off) until the server takes the guard; nothing in the Drive is replaced meanwhile.
         if (!(replace && base && oldServerRefused(error, "expectedUpdatedAt"))) throw error;
-        const page = await client.call("drive.list", { prefix: rel, order: "path", limit: 1 });
-        if (page.files[0]?.path !== rel || page.files[0].updatedAt !== base.remoteUpdatedAt) return "conflict";
-        record = await finalize(false);
+        replaceUnguardedUntil = Date.now() + RETRY_MAX_MS;
+        throw new UploadHeld();
       }
       if (record.keptExisting) return "conflict";
       remote?.set(rel, { updatedAt: record.updatedAt, size: record.sizeBytes });
@@ -729,9 +977,16 @@ export const startDriveSync = (deps: {
   const removeLocal = async (owner: string, rel: string, base: BaseEntry): Promise<void> => {
     const now = (await realParent(rel, false)) ? await statLocal(rel) : null;
     if (now && !sameLocal(now, base)) return;
-    if (now) await fs.unlink(localPath(rel)).catch((error) => {
-      if (errorCode(error) !== "ENOENT") throw error;
-    });
+    if (now) {
+      // Judge the file only once it is taken aside: an edit saved after the check above is put back, not removed.
+      const claim = await claimAside(owner, rel);
+      if (claim && !sameLocal(claim.stat, base)) {
+        await putBack(owner, claim);
+        again = true;
+        return;
+      }
+      if (claim) await discardClaim(claim);
+    }
     dropBase(owner, rel);
     await removeEmptyParents(rel);
     counts.removed += 1;
@@ -750,37 +1005,50 @@ export const startDriveSync = (deps: {
     return "done";
   };
 
-  const folderUnchanged = async (client: BackendClient, dir: string, rels: string[], bases: Map<string, BaseEntry>): Promise<boolean> => {
-    const seen = new Set<string>();
-    let after: string | undefined;
-    for (;;) {
-      const page: { files: DriveFile[]; more?: boolean } = await client.call("drive.list", {
-        prefix: `${dir}/`,
-        order: "path",
-        limit: LIST_PAGE,
-        ...(after !== undefined ? { after } : {}),
-      });
-      for (const file of page.files) {
-        if (!file.path.startsWith(`${dir}/`)) continue;
-        if (bases.get(file.path)?.remoteUpdatedAt !== file.updatedAt) return false;
-        seen.add(file.path);
+  /**
+   * A folder deleted here goes to Recently deleted as one folder entry, holding exactly the files this computer
+   * synced, and only while every one of them is still at the revision it synced: the server checks and moves them
+   * in one commit (expectedFiles), and leaves anything else saved in that folder meanwhile where it is. A folder
+   * with more files than one call may name (by count or by request size) becomes one entry per batch.
+   * "unsupported" is a server without the check.
+   */
+  const trashRemoteFolder = async (
+    client: BackendClient,
+    owner: string,
+    dir: string,
+    rels: string[],
+    bases: Map<string, BaseEntry>,
+  ): Promise<"done" | "conflict" | "unsupported"> => {
+    const batches: Array<Array<{ path: string; updatedAt: number }>> = [];
+    let bytes = 0;
+    for (const rel of [...rels].sort()) {
+      const file = { path: rel, updatedAt: bases.get(rel)!.remoteUpdatedAt };
+      const size = Buffer.byteLength(JSON.stringify(file)) + 1;
+      const last = batches.at(-1);
+      if (!last || last.length >= DRIVE_FOLDER_TRASH_MAX_FILES || bytes + size > DRIVE_FOLDER_TRASH_MAX_BYTES) {
+        batches.push([file]);
+        bytes = size;
+      } else {
+        last.push(file);
+        bytes += size;
       }
-      const last = page.files.at(-1);
-      if (!page.more || !last) break;
-      after = last.path;
     }
-    return seen.size === rels.length && rels.every((rel) => seen.has(rel));
-  };
-
-  const trashRemoteFolder = async (client: BackendClient, owner: string, dir: string, rels: string[], bases: Map<string, BaseEntry>): Promise<boolean> => {
-    if (!(await folderUnchanged(client, dir, rels, bases))) return false;
-    await client.call("drive.moveToTrash", { paths: [`${dir}/`] });
-    for (const rel of rels) {
-      remote?.delete(rel);
-      dropBase(owner, rel);
+    for (const [index, expectedFiles] of batches.entries()) {
+      const batch = expectedFiles.map((file) => file.path);
+      try {
+        await client.call("drive.moveToTrash", { paths: [`${dir}/`], expectedFiles });
+      } catch (error) {
+        if (isVersionMismatch(error)) return "conflict";
+        if (index === 0 && oldServerRefused(error, "expectedFiles")) return "unsupported";
+        throw error;
+      }
+      for (const rel of batch) {
+        remote?.delete(rel);
+        dropBase(owner, rel);
+      }
+      counts.trashed += batch.length;
     }
-    counts.trashed += rels.length;
-    return true;
+    return "done";
   };
 
   const deletedFolders = async (
@@ -792,7 +1060,7 @@ export const startDriveSync = (deps: {
     const dirExists = async (dir: string) => {
       const known = exists.get(dir);
       if (known !== undefined) return known;
-      const found = Boolean(await fs.lstat(localPath(dir)).catch(() => null));
+      const found = Boolean(await lstatOrAbsent(localPath(dir)));
       exists.set(dir, found);
       return found;
     };
@@ -821,14 +1089,77 @@ export const startDriveSync = (deps: {
     return folders;
   };
 
+  /**
+   * On a disk that ignores case, the spellings of one name (in the Drive, on disk, in what was synced) are one file
+   * here, and this picks which spelling it syncs as. The Drive's own spelling wins when it has exactly one, so a
+   * case-only rename made here is not sent up as a second file beside the original (the Drive keeps its spelling,
+   * and the next download writes it back). When the Drive already holds several spellings, the one this computer
+   * synced with the file now on disk wins (else the one on disk, else one synced before), and the others are left
+   * alone in the Drive: not downloaded over it, and never taken for deleted. Synced records for a spelling the Drive
+   * no longer has are dropped, since the file on disk belongs to the chosen one. When the folder itself holds two
+   * spellings as separate files (a case-sensitive volume on a Mac), that name isn't folded at all: each file syncs
+   * as itself.
+   */
+  const caseSpellings = (
+    owner: string,
+    paths: Set<string>,
+    snapshot: Map<string, RemoteEntry>,
+    local: Map<string, LocalEntry>,
+    localByCase: Map<string, string>,
+    bases: Map<string, BaseEntry>,
+  ): { chosen: Map<string, string>; distinct: Set<string> } => {
+    const groups = new Map<string, string[]>();
+    for (const rel of paths) {
+      const folded = caseKey(rel);
+      groups.set(folded, [...(groups.get(folded) ?? []), rel]);
+    }
+    const chosen = new Map<string, string>();
+    const distinct = new Set<string>();
+    for (const [folded, spellings] of groups) {
+      if (spellings.length < 2) continue;
+      if (spellings.filter((rel) => local.has(rel)).length > 1) {
+        distinct.add(folded);
+        continue;
+      }
+      spellings.sort();
+      const onDisk = localByCase.get(folded);
+      const file = onDisk !== undefined ? (local.get(onDisk) ?? null) : null;
+      const remotes = spellings.filter((rel) => snapshot.has(rel));
+      const synced = spellings.filter((rel) => bases.has(rel));
+      const pick =
+        remotes.length === 1
+          ? remotes[0]!
+          : remotes.length > 1
+            ? (remotes.find((rel) => sameLocal(file, bases.get(rel))) ??
+              remotes.find((rel) => rel === onDisk) ??
+              remotes.find((rel) => bases.has(rel)) ??
+              remotes[0]!)
+            : (synced.find((rel) => rel === onDisk) ?? synced[0] ?? onDisk ?? spellings[0]!);
+      chosen.set(folded, pick);
+      if (remotes.length > 1 && !collisionsLogged.has(folded)) {
+        collisionsLogged.add(folded);
+        log("case-collision", { path: pick, spellings: remotes.length });
+      }
+      for (const rel of spellings) {
+        if (rel !== pick && !snapshot.has(rel) && bases.has(rel)) {
+          dropBase(owner, rel);
+          bases.delete(rel);
+        }
+      }
+    }
+    return { chosen, distinct };
+  };
+
   const due = (rel: string): boolean => (retryAt.get(rel)?.at ?? 0) <= Date.now();
-  const failed = (rel: string, error: unknown) => {
-    const failures = (retryAt.get(rel)?.failures ?? 0) + 1;
+  const failed = (rels: string | string[], error: unknown) => {
+    const group = typeof rels === "string" ? [rels] : rels;
+    if (group.length === 0) return;
+    const failures = Math.max(...group.map((rel) => retryAt.get(rel)?.failures ?? 0)) + 1;
     const retryAfter = error instanceof BackendRequestError && error.retryAfterMs ? error.retryAfterMs : 0;
     const wait = Math.max(retryAfter, Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1)));
-    retryAt.set(rel, { at: Date.now() + wait, failures });
+    for (const rel of group) retryAt.set(rel, { at: Date.now() + wait, failures });
     later(wait, schedule);
-    log("path-failed", { path: rel, error: describe(error), retryInMs: wait });
+    log("path-failed", { path: group[0], ...(group.length > 1 ? { files: group.length } : {}), error: describe(error), retryInMs: wait });
   };
 
   const runAll = async (jobs: Array<() => Promise<void>>) => {
@@ -848,6 +1179,7 @@ export const startDriveSync = (deps: {
     const active = await ensureSession();
     if (!active) return;
     const { client, key: owner } = active;
+    await recoverClaims(owner);
     if (!watcher) startWatcher();
     if (remoteDirty || !remote) {
       remoteDirty = false;
@@ -872,6 +1204,8 @@ export const startDriveSync = (deps: {
     const localByCase = new Map([...local.keys()].map((rel) => [caseKey(rel), rel]));
     const bases = allBases(owner);
     const paths = new Set<string>([...snapshot.keys(), ...local.keys(), ...bases.keys()]);
+    const spelling = foldCase ? caseSpellings(owner, paths, snapshot, local, localByCase, bases) : null;
+    const distinct = spelling?.distinct;
     const seenCase = new Map<string, string>();
     const downloads: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null }> = [];
     const uploads: Array<{ rel: string; local: LocalEntry; base: BaseEntry | null; replace: boolean }> = [];
@@ -890,12 +1224,15 @@ export const startDriveSync = (deps: {
         continue;
       }
       const folded = caseKey(rel);
+      const separate = distinct?.has(folded) ?? false;
+      const chosen = spelling?.chosen.get(folded);
+      if (chosen !== undefined && chosen !== rel) continue;
       const holder = seenCase.get(folded);
-      if (holder !== undefined && holder !== rel) continue;
+      if (!separate && holder !== undefined && holder !== rel) continue;
       seenCase.set(folded, rel);
       if (!due(rel)) continue;
       const r = snapshot.get(rel) ?? null;
-      const l = local.get(rel) ?? local.get(localByCase.get(folded) ?? "") ?? null;
+      const l = local.get(rel) ?? (separate ? undefined : local.get(localByCase.get(folded) ?? "")) ?? null;
       const b = bases.get(rel) ?? null;
       const remoteMoved = r ? !b || r.updatedAt !== b.remoteUpdatedAt : Boolean(b);
       const localMoved = l ? !b || !sameLocal(l, b) : Boolean(b);
@@ -948,21 +1285,39 @@ export const startDriveSync = (deps: {
     const inFolders = new Set([...folders.values()].flat());
     for (const [dir, rels] of [...folders].slice(0, FOLDER_TRASH_LIMIT)) {
       jobs.push(async () => {
+        let outcome: Awaited<ReturnType<typeof trashRemoteFolder>>;
         try {
-          if (await trashRemoteFolder(client, owner, dir, rels, bases)) return;
-          for (const rel of rels) {
-            if ((await trashRemote(client, owner, rel, bases.get(rel)!)) === "conflict") remoteDirty = true;
-          }
+          // Re-proven just before the request: the folder (and the Drive folder itself) is still genuinely gone here.
+          if ((await Promise.all(rels.map((rel) => localGap(rel)))).some((gap) => gap === null)) return;
+          outcome = await trashRemoteFolder(client, owner, dir, rels, bases);
         } catch (error) {
-          failed(dir, error);
+          // Back off the folder's own files, which are what the next pass plans from, before anything re-lists.
+          failed(rels, error);
+          return;
+        }
+        if (outcome === "conflict") {
+          // Something in the folder changed elsewhere: re-list and plan again (a changed file comes back here).
           remoteDirty = true;
+          return;
+        }
+        if (outcome === "done") return;
+        // A server without the folder check: each file still goes only if it is at the synced revision.
+        for (const rel of rels) {
+          try {
+            if (!(await localGap(rel))) continue;
+            if ((await trashRemote(client, owner, rel, bases.get(rel)!)) === "conflict") remoteDirty = true;
+          } catch (error) {
+            failed(rel, error);
+          }
         }
       });
     }
+    if (folders.size > FOLDER_TRASH_LIMIT) again = true;
     for (const rel of remoteDeletions) {
       if (inFolders.has(rel)) continue;
       jobs.push(async () => {
         try {
+          if (!(await localGap(rel))) return;
           if ((await trashRemote(client, owner, rel, bases.get(rel)!)) === "conflict") remoteDirty = true;
         } catch (error) {
           failed(rel, error);
