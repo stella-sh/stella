@@ -248,25 +248,28 @@ fn deliver(state: &Mutex<State>, sink: &SinkSlot, r: notify::Result<notify::Even
         EventKind::Access(_) | EventKind::Other => return,
     };
     let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
-    let mut kept = false;
+    let mut kept: Option<&Path> = None;
     for path in &event.paths {
         for (&h, e) in s.entries.iter() {
             if let Some(name) = relative(e, path) {
-                kept |= e.wakes.as_ref().is_some_and(|f| f.accepts(name.as_deref().unwrap_or("")));
+                if e.wakes.as_ref().is_some_and(|f| f.accepts(name.as_deref().unwrap_or(""))) {
+                    kept = kept.or(Some(path));
+                }
                 sink.emit(h, kind, vec![name.map_or(Val::Null, Val::Str)]);
             }
         }
     }
-    let dormant = event.paths.iter().any(|path| {
+    let dormant = event.paths.iter().find(|path| {
         s.dormant.iter().any(|e| match (relative(e, path), &e.wakes) {
             (Some(name), Some(filter)) => filter.accepts(name.as_deref().unwrap_or("")),
             _ => false,
         })
     });
-    let fenced = kept && note_kept_change();
-    let wake = fenced || (dormant && !std::mem::replace(&mut s.dormant_fired, true));
+    let fenced = kept.is_some() && note_kept_change();
+    let by = if fenced { kept } else if dormant.is_some() && !std::mem::replace(&mut s.dormant_fired, true) { dormant.map(|p| p.as_path()) } else { None };
     drop(s);
-    if wake {
+    if let Some(path) = by {
+        eprintln!("[watch] {} changed: {kind} wakes the host", path.display());
         wake_host();
     }
 }
@@ -279,6 +282,7 @@ fn invalidate(mut s: std::sync::MutexGuard<'_, State>) {
     let dormant = !s.dormant.is_empty() && !std::mem::replace(&mut s.dormant_fired, true);
     drop(s);
     if fenced || dormant {
+        eprintln!("[watch] the watcher lost events: a rescan wakes the host");
         wake_host();
     }
 }
