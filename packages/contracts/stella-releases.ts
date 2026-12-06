@@ -194,6 +194,30 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-06",
+    release: 90,
+    at: "2026-12-06T11:21:04.608Z",
+    title: "No lost messages, and one Update button",
+    summary: "A message you send while Stella is thinking is never lost, Notifications gather everything that's ready behind a single Update, and updates no longer get stuck.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      {
+        title: "No lost messages",
+        text: "A message you send while Stella is still thinking always gets through, even if you stop the reply or it fails, and it never stays stuck as sending.",
+      },
+      {
+        title: "One Update button",
+        text: "Notifications show a single Update for everything that's ready, only when something is waiting on you. If you press Update while changes are still being prepared, Stella remembers and brings them in when they're ready.",
+      },
+    ],
+    more: [
+      "Updates no longer get stuck when a stray file is in the way.",
+      "Buttons, cards and fields inside interactive replies are easier to see in light, dark and every Look.",
+      "Gemini replies through your Google plan try once more on their own and never show a raw error.",
+      "Your Drive folder keeps every file safe when a sync is interrupted or two copies conflict.",
+    ],
+  },
+  {
     date: "2026-12-05",
     release: 89,
     at: "2026-12-06T03:01:33.000Z",
