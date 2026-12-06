@@ -891,6 +891,19 @@ class WebSocketPoly extends EventTargetPoly {
   binaryType: "blob" | "arraybuffer" | "nodebuffer" = "blob";
   onopen: any = null; onmessage: any = null; onclose: any = null; onerror: any = null;
   /** @internal */ readonly _id: number;
+  /** An open connection a hibernated generation carried (`ws.carry`), taken back by this one; null when it is gone. */
+  static adopt(handle: number, url: string, protocol = ""): WebSocketPoly | null {
+    if (!Native.ws.adopt?.(handle)) return null;
+    const ws = Object.create(WebSocketPoly.prototype) as WebSocketPoly & { url: string; _id: number };
+    Object.assign(ws, { _listeners: new Map(), CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, readyState: 1, protocol, extensions: "", binaryType: "blob", onopen: null, onmessage: null, onclose: null, onerror: null, _onSilent: null, url, _id: handle });
+    ensureWsSink();
+    sockets.set(handle, ws);
+    return ws;
+  }
+  /** Keeps this connection open through the next hibernation; false unless it is open. */
+  carry(): boolean {
+    return this.readyState === 1 && Native.ws.carry?.(this._id) === true;
+  }
   constructor(readonly url: string, protocols?: string | string[] | { headers?: Record<string, string>; protocols?: string[] }) {
     super();
     ensureWsSink();

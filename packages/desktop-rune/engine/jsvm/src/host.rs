@@ -30,6 +30,9 @@ pub enum Event<'a> {
     Fresh { generation: u32 },
     /// Restarts happened too often; the host stopped.
     GaveUp { reason: &'a str },
+    /// The VM was disposed on request (`HostHandle::hibernate`) and its natives were reset; no VM runs until
+    /// `HostHandle::wake`, which brings a fresh generation (`Fresh`).
+    Hibernated { generation: u32 },
 }
 
 pub type EventHook = Arc<dyn Fn(&HostHandle, Event<'_>) + Send + Sync>;
@@ -111,7 +114,7 @@ impl Default for Config {
                 Event::Error { error, kind } => eprintln!("[js] {kind}: {error}"),
                 Event::Dead { reason } => eprintln!("[js] the VM died: {reason}; starting a fresh one"),
                 Event::GaveUp { reason } => eprintln!("[js] the VM keeps dying ({reason}); giving up"),
-                Event::Fresh { .. } => {}
+                Event::Fresh { .. } | Event::Hibernated { .. } => {}
             }),
         }
     }
@@ -125,6 +128,8 @@ pub(crate) enum Msg {
     Run(Box<dyn FnOnce(&mut Control) + Send>),
     Collect,
     Reload(Option<String>),
+    Hibernate,
+    Wake,
     Stop,
 }
 
@@ -202,6 +207,7 @@ impl Control<'_> {
 struct Shared {
     tx: Mutex<Option<Sender<Msg>>>,
     generation: AtomicU32,
+    dormant: std::sync::atomic::AtomicBool,
     pool: OnceLock<Sender<(DeferredId, Job)>>,
 }
 
@@ -235,8 +241,18 @@ impl HostHandle {
     pub fn kill(&self, reason: impl Into<String>) -> bool {
         self.send(Msg::Reload(Some(reason.into())))
     }
+    /// Disposes the VM and resets the natives without starting a fresh one; the next `wake` (or `reload`) does.
+    pub fn hibernate(&self) -> bool {
+        self.send(Msg::Hibernate)
+    }
+    pub fn wake(&self) -> bool {
+        self.send(Msg::Wake)
+    }
     pub fn generation(&self) -> u32 {
         self.0.generation.load(Ordering::Acquire)
+    }
+    pub fn hibernating(&self) -> bool {
+        self.0.dormant.load(Ordering::Acquire)
     }
     pub(crate) fn spawn_blocking(&self, d: DeferredId, job: Job) {
         let pool = self.0.pool.get_or_init(|| {
@@ -269,7 +285,7 @@ pub struct Host {
 impl Host {
     pub fn start(config: Config) -> Result<Host, String> {
         let (tx, rx) = mpsc::channel();
-        let handle = HostHandle(Arc::new(Shared { tx: Mutex::new(Some(tx)), generation: AtomicU32::new(0), pool: OnceLock::new() }));
+        let handle = HostHandle(Arc::new(Shared { tx: Mutex::new(Some(tx)), generation: AtomicU32::new(0), dormant: std::sync::atomic::AtomicBool::new(false), pool: OnceLock::new() }));
         let (ready_tx, ready_rx) = mpsc::channel();
         let h = handle.clone();
         let thread = std::thread::Builder::new()
@@ -413,6 +429,10 @@ fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: O
     let mut core = Module::new("core")
         .constant("engine", engine.name())
         .sync("generation", move |_, _| Ok(Value::Number(gen_handle.generation().into())))
+        .sync("hibernateVm", {
+            let h = handle.clone();
+            move |_, _| Ok(Value::Bool(h.hibernate()))
+        })
         .sync("reloadVm", move |_, a| {
             let sent = match a.opt_string(0)?.filter(|r| !r.is_empty()) {
                 Some(reason) => reload_handle.kill(reason),
@@ -655,6 +675,39 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     idle.swept = true;
                 }),
                 Msg::Reload(reason) => Err(Failure::Dead(reason.unwrap_or_default())),
+                Msg::Wake => Ok(()),
+                Msg::Hibernate => {
+                    vm.dispose(false);
+                    reset_natives(&config.modules);
+                    crate::release_thread(config.engine);
+                    if let Some(c) = &cache {
+                        c.release_pages();
+                    }
+                    crate::trim_malloc();
+                    handle.0.dormant.store(true, Ordering::Release);
+                    (config.on_event)(&handle, Event::Hibernated { generation });
+                    loop {
+                        match rx.recv() {
+                            Ok(Msg::Wake | Msg::Reload(_)) => break,
+                            Ok(Msg::Stop) | Err(_) => return,
+                            Ok(_) => {}
+                        }
+                    }
+                    generation += 1;
+                    vm = match fresh(generation) {
+                        Ok(vm) => vm,
+                        Err(e) => {
+                            handle.0.dormant.store(false, Ordering::Release);
+                            give_up(&e);
+                            return;
+                        }
+                    };
+                    handle.0.dormant.store(false, Ordering::Release);
+                    idle = IdleWindow::new();
+                    trim = Trim::new();
+                    (config.on_event)(&handle, Event::Fresh { generation });
+                    continue;
+                }
             };
             idle.busy += started.elapsed();
             trim.worked = true;

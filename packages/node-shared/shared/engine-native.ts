@@ -43,6 +43,9 @@ export const engineNative = (): EngineNative | undefined => {
 export const hostRunsInEngine = (): boolean => engineNative() !== undefined;
 /** The engine VM's generation: 1 on a first boot (and on Bun), above 1 when the engine booted this host again in place after its VM died. */
 export const engineVmGeneration = (): number => engineNative()?.core.generation?.() ?? 1;
+/** True in a host generation the engine booted because a hibernated host was woken (its carried sockets are still open). */
+export const engineWokeFromHibernation = (): boolean =>
+  (globalThis as { __stellaNative?: { rune?: { woke?(): boolean } } }).__stellaNative?.rune?.woke?.() === true;
 /** The engine process (the one owning Stella's windows): this process on the engine's VM, the parent of a Bun host the engine started on its bridge. */
 export const enginePid = (): number => (hostRunsInEngine() || !process.env.STELLA_RUNE_BRIDGE_OUT_FD ? process.pid : process.ppid);
 /** Tells the engine this VM generation's host is up; until then a boot exception or the engine's boot deadline hands the failure to the launcher. */

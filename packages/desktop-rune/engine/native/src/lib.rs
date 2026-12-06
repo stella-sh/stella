@@ -5,6 +5,7 @@
 pub mod error;
 pub mod handles;
 pub mod events;
+pub mod custody;
 pub mod rt;
 mod sys;
 pub mod core;

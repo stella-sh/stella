@@ -465,6 +465,11 @@ fn start(o: &SpawnOptions) -> std::io::Result<Started> {
 }
 
 impl Procs {
+    /// Children not yet reaped.
+    pub fn live(&self) -> usize {
+        self.children.len()
+    }
+
     /// Lets go of every child the JS side can no longer reach: output keeps draining so no child blocks on a
     /// full pipe, stdin and IPC close for attached children, and detached ones keep their channels.
     pub fn release_all(&self) {

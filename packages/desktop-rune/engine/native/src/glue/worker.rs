@@ -125,7 +125,7 @@ pub fn module(parent: Option<ParentLink>) -> Module {
                         sink.emit(handle, "error", vec![Val::Str(reason.to_owned())]);
                         stop(&workers, handle, &sink, 1);
                     }
-                    VmEvent::Fresh { .. } => {}
+                    VmEvent::Fresh { .. } | VmEvent::Hibernated { .. } => {}
                 }),
                 ..Config::default()
             };

@@ -92,6 +92,13 @@ impl SinkSlot {
         *self.0.write().unwrap_or_else(|e| e.into_inner()) = sink;
     }
     pub fn get(&self) -> SinkRef {
+        if crate::custody::holding() {
+            return crate::custody::forward(self);
+        }
+        self.current()
+    }
+    /// The sink JS set, even while a hibernation holds events.
+    pub(crate) fn current(&self) -> SinkRef {
         self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
     pub fn emit(&self, handle: u32, kind: &'static str, args: Vec<Val>) {
