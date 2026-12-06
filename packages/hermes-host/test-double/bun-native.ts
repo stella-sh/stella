@@ -208,6 +208,7 @@ export const testDouble: StellaNative = {
     autoReply: (h, request, response) => { const m = wsReplies.get(h) ?? new Map<string, string>(); if (response === null) m.delete(request); else m.set(request, response); wsReplies.set(h, m); }, setSink: (s) => void (sinks.ws = s),
   },
   crypto: {
+    wyhash: (d, seed) => BigInt.asIntN(64, BigInt(Bun.hash(typeof d === "string" ? d : u8(d), seed ?? 0))),
     fillRandom: (t) => void ncrypto.randomFillSync(t), hash: (a, d) => ab(ncrypto.createHash(a === "blake3" ? "sha256" : a).update(u8(d)).digest()),
     hashCreate: (a) => { const h = handles++; hashes.set(h, ncrypto.createHash(a)); return h; }, hmacCreate: (a, k) => { const h = handles++; hashes.set(h, ncrypto.createHmac(a, u8(k))); return h; },
     hashUpdate: (h, d) => void hashes.get(h)!.update(u8(d)), hashDigest: (h) => { const x = hashes.get(h)!; hashes.delete(h); return ab(x.digest()); },
@@ -230,7 +231,7 @@ export const testDouble: StellaNative = {
     process: (k, d, level) => ab(zlibSync[k](u8(d), level < 0 ? {} : { level })), processAsync: async (k, d, level) => ab(zlibSync[k](u8(d), level < 0 ? {} : { level })),
     create: (k, level) => { const h = handles++; const s = zlibStream[k](level < 0 ? {} : { level }); const out: Buffer[] = []; s.on("data", (c: Buffer) => out.push(c)); zstreams.set(h, { s, out }); return h; },
     push: (h, d, final) => { const z = zstreams.get(h)!; z.s.write(u8(d)); if (final) { z.s.end(); } z.s.flush?.(); const r = realBuffer.concat(z.out); z.out.length = 0; if (final) zstreams.delete(h); return ab(r); },
-    free: (h) => void zstreams.delete(h), crc32: (d, init) => nzlib.crc32(u8(d), init),
+    pull: () => new ArrayBuffer(0), free: (h) => void zstreams.delete(h), crc32: (d, init) => nzlib.crc32(u8(d), init),
   },
   sqlite: {
     open: (p, ro, create) => { const h = handles++; dbs.set(h, new Database(p, { readonly: ro, create, strict: true })); return h; }, close: (h) => { dbs.get(h)?.close(); dbs.delete(h); },

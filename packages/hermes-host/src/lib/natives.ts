@@ -1,6 +1,11 @@
 import type { StellaNative } from "../native";
 
 export const N: StellaNative = globalThis.__stellaNative;
+/** Frees a native handle once the JS object that owns it is collected, as Bun's GC finalizes its native objects. */
+export function collector(free: (handle: number) => void) {
+  const registry = new FinalizationRegistry<number>((handle) => { try { free(handle); } catch {} });
+  return { track(owner: object, handle: number) { registry.register(owner, handle, owner); }, untrack(owner: object) { registry.unregister(owner); } };
+}
 const bytesOf = (b: ArrayBuffer | ArrayBufferView) => (b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
 /** Bytes at the end of `b` that start an incomplete UTF-8 sequence (held back by a streaming decode). */
 const incompleteTail = (b: Uint8Array) => {

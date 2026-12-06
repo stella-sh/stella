@@ -1,5 +1,5 @@
 import { Buffer } from "./buffer";
-import { N, sinkRouter, view } from "./natives";
+import { N, collector, sinkRouter, view } from "./natives";
 import { EventEmitter } from "./events";
 import { fileURLToPath } from "./url";
 import { Readable, Transform } from "./stream";
@@ -7,18 +7,39 @@ import { StringDecoder } from "./string_decoder";
 export { StringDecoder };
 import type { SqlValue, ZlibKind } from "../native";
 
-const level = (o?: { level?: number }) => o?.level ?? -1;
-const oneShot = (kind: ZlibKind) => (data: string | ArrayBufferView, o?: { level?: number }) => Buffer.from(N.zlib.process(kind, typeof data === "string" ? Buffer.from(data) : view(data), level(o)));
+type ZlibOptions = { level?: number; maxOutputLength?: number; chunkSize?: number };
+const level = (o?: ZlibOptions) => o?.level ?? -1;
+const input = (data: string | ArrayBufferView) => (typeof data === "string" ? Buffer.from(data) : view(data));
+const oneShot = (kind: ZlibKind) => (data: string | ArrayBufferView, o?: ZlibOptions) => Buffer.from(N.zlib.process(kind, input(data), level(o), o?.maxOutputLength));
 const callback = (kind: ZlibKind) => (data: string | ArrayBufferView, oOrCb: unknown, cb?: (e: Error | null, r?: Buffer) => void) => {
   const done = (typeof oOrCb === "function" ? oOrCb : cb) as (e: Error | null, r?: Buffer) => void;
-  N.zlib.processAsync(kind, typeof data === "string" ? Buffer.from(data) : view(data), level(oOrCb as { level?: number })).then((r) => done(null, Buffer.from(r)), (e) => done(e));
+  const o = typeof oOrCb === "object" && oOrCb ? (oOrCb as ZlibOptions) : undefined;
+  N.zlib.processAsync(kind, input(data), level(o), o?.maxOutputLength).then((r) => done(null, Buffer.from(r)), (e) => done(e));
 };
-const streaming = (kind: ZlibKind) => (o?: { level?: number }) => {
+const streaming = (kind: ZlibKind) => (o?: ZlibOptions) => {
   const h = N.zlib.create(kind, level(o));
-  return new Transform({
-    transform(chunk, _e, cb) { try { const out = N.zlib.push(h, view(chunk as Uint8Array), false); cb(null, out.byteLength ? Buffer.from(out) : null); } catch (e) { cb(e as Error); } },
-    flush(cb) { try { const out = N.zlib.push(h, new Uint8Array(0), true); cb(null, out.byteLength ? Buffer.from(out) : null); } catch (e) { cb(e as Error); } },
+  const chunk = Math.max(64, o?.chunkSize ?? 65536);
+  let resume: (() => void) | null = null;
+  const t = new Transform({
+    transform(data, _e, cb) { drain(() => N.zlib.push(h, view(data as Uint8Array), false, chunk), cb); },
+    flush(cb) { drain(() => N.zlib.push(h, new Uint8Array(0), true, chunk), cb); },
+    destroy(error, cb) { N.zlib.free(h); cb(error); },
   });
+  const drain = (next: () => ArrayBuffer, cb: (e?: Error | null) => void) => {
+    try {
+      for (let out = next(); out.byteLength; out = N.zlib.pull(h, chunk)) {
+        if (t.destroyed) return;
+        if (!t.push(Buffer.from(out))) {
+          resume = () => { resume = null; drain(() => N.zlib.pull(h, chunk), cb); };
+          return;
+        }
+      }
+      cb();
+    } catch (e) { cb(e as Error); }
+  };
+  t._read = () => resume?.();
+  zlibStreams.track(t, h);
+  return t;
 };
 export const zlib = {
   deflateSync: oneShot("deflate"), deflateRawSync: oneShot("deflateRaw"), gzipSync: oneShot("gzip"), inflateSync: oneShot("inflate"), inflateRawSync: oneShot("inflateRaw"), gunzipSync: oneShot("gunzip"),
@@ -29,11 +50,14 @@ export const zlib = {
   constants: { Z_NO_FLUSH: 0, Z_SYNC_FLUSH: 2, Z_FINISH: 4, Z_BEST_SPEED: 1, Z_BEST_COMPRESSION: 9, Z_DEFAULT_COMPRESSION: -1, BROTLI_PARAM_QUALITY: 1 },
 };
 
+const statements = collector((h) => N.sqlite.finalize(h));
+const databases = collector((h) => N.sqlite.close(h));
+const zlibStreams = collector((h) => N.zlib.free(h));
 type Params = SqlValue[] | Record<string, SqlValue> | null;
 const params = (args: unknown[]): Params => (args.length === 0 ? null : args.length === 1 && args[0] !== null && typeof args[0] === "object" && !(args[0] instanceof Uint8Array) ? (args[0] as Params) : (args as SqlValue[]));
 class Statement {
   private safe = false;
-  constructor(readonly db: Database, readonly handle: number, readonly source: string) {}
+  constructor(readonly db: Database, readonly handle: number, readonly source: string) { statements.track(this, handle); }
   all(...args: unknown[]) { return N.sqlite.all(this.handle, params(args), false, this.safe) as Record<string, unknown>[]; }
   get(...args: unknown[]) { return (N.sqlite.get(this.handle, params(args), false, this.safe) ?? this.db.missingRow) as Record<string, unknown> | null; }
   values(...args: unknown[]) { return N.sqlite.all(this.handle, params(args), true, this.safe) as unknown[][]; }
@@ -44,7 +68,7 @@ class Statement {
   columns() { return this.columnNames.map((name) => ({ name })); }
   setReadBigInts(on: boolean) { this.safe = on; return this; }
   safeIntegers(on = true) { this.safe = on; return this; }
-  finalize() { N.sqlite.finalize(this.handle); }
+  finalize() { statements.untrack(this); N.sqlite.finalize(this.handle); }
   toString() { return this.source; }
 }
 export class Database {
@@ -55,10 +79,11 @@ export class Database {
   constructor(readonly filename = ":memory:", options: { readonly?: boolean; create?: boolean; readOnly?: boolean; strict?: boolean } | number = {}) {
     const o = typeof options === "number" ? { readonly: options === 1 } : options;
     this.handle = N.sqlite.open(filename, !!(o.readonly ?? o.readOnly), o.create !== false);
+    databases.track(this, this.handle);
   }
   prepare(sql: string) { return new Statement(this, N.sqlite.prepare(this.handle, sql), sql); }
   query(sql: string) { let s = this.cache.get(sql); if (!s) this.cache.set(sql, (s = this.prepare(sql))); return s; }
-  exec(sql: string, ...args: unknown[]) { if (args.length) { this.prepare(sql).run(...args); return; } N.sqlite.exec(this.handle, sql); }
+  exec(sql: string, ...args: unknown[]) { if (args.length) { const s = this.prepare(sql); try { s.run(...args); } finally { s.finalize(); } return; } N.sqlite.exec(this.handle, sql); }
   run(sql: string, ...args: unknown[]) { return args.length ? this.prepare(sql).run(...args) : (N.sqlite.exec(this.handle, sql), { changes: 0, lastInsertRowid: 0 }); }
   get inTransaction() { return N.sqlite.inTransaction(this.handle); }
   /** Moves this WAL database's checkpoints to the engine's checkpoint thread; the returned function hands them back to SQLite. */
@@ -70,7 +95,7 @@ export class Database {
     };
     return Object.assign(run("DEFERRED"), { deferred: run("DEFERRED"), immediate: run("IMMEDIATE"), exclusive: run("EXCLUSIVE") });
   }
-  close() { for (const s of this.cache.values()) s.finalize(); this.cache.clear(); N.sqlite.close(this.handle); }
+  close() { for (const s of this.cache.values()) s.finalize(); this.cache.clear(); databases.untrack(this); N.sqlite.close(this.handle); }
   [Symbol.dispose]() { this.close(); }
 }
 export class DatabaseSync extends Database {

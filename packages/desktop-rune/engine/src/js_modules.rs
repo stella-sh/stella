@@ -149,6 +149,11 @@ pub fn transpile_module(root: PathBuf) -> Module {
         })
         .sync("kernel", move |_, _| build(&root, "kernel", &kernel_config(&root), &ModulesRequest { omit_cached: true, ..Default::default() }).map(Value::String))
         .sync("target", |_, _| Ok(Value::String(target().unwrap_or("esnext").into())))
+        .sync("resolve", |_, a| {
+            stella_transpile::resolve_from(&a.string(0)?, Path::new(&a.string(1)?))
+                .map(|p| Value::String(p.to_string_lossy().into_owned()))
+                .map_err(|e| JsError::named("Error", e).with("code", "MODULE_NOT_FOUND"))
+        })
 }
 
 /// `stella-engine --warm-units <rune root>`: builds every graph the last boot built (or the release's list)

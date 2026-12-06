@@ -2,7 +2,7 @@ import { Buffer } from "./buffer";
 import { N, sinkRouter, utf8, view } from "./natives";
 import { EventEmitter } from "./events";
 import { spawn as cpSpawn, spawnSync as cpSpawnSync } from "./child_process";
-import { createHash } from "./crypto";
+import { createHash, createHmac } from "./crypto";
 import { Socket } from "./net";
 import { FileBlob, routeServerSocket } from "./web";
 import { fileURLToPath } from "./url";
@@ -172,15 +172,11 @@ async function write(dest: string | URL | FileBlob, data: string | ArrayBufferVi
   await N.fs.writeFileAsync(path, bytes, 0o1101, 0o666);
   return bytes.length;
 }
-function wyhashFallback(data: string | ArrayBufferView | ArrayBuffer, seed = 0): bigint {
-  const b = typeof data === "string" ? utf8(data) : view(data as ArrayBufferView);
-  let h = 0xcbf29ce484222325n ^ BigInt(seed);
-  for (let i = 0; i < b.length; i++) { h ^= BigInt(b[i]!); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; }
-  return h;
-}
+const wyhash = (data: string | ArrayBufferView | ArrayBuffer, seed: number | bigint = 0): bigint => BigInt.asUintN(64, N.crypto.wyhash(typeof data === "string" ? data : view(data as ArrayBufferView), seed));
+const crc32 = (data: string | ArrayBufferView | ArrayBuffer, seed = 0): number => N.zlib.crc32(typeof data === "string" ? data : view(data as ArrayBufferView), seed) >>> 0;
 class CryptoHasher {
   private readonly h: ReturnType<typeof createHash>;
-  constructor(readonly algorithm: string, key?: string | ArrayBufferView) { this.h = createHash(algorithm); void key; }
+  constructor(readonly algorithm: string, key?: string | ArrayBufferView) { this.h = key === undefined ? createHash(algorithm) : createHmac(algorithm, key as string); }
   update(data: string | ArrayBufferView | ArrayBuffer, enc?: string) { this.h.update(data as string, enc); return this; }
   digest(enc?: string) { return this.h.digest(enc); }
   copy() { return Object.assign(Object.create(CryptoHasher.prototype), { algorithm: this.algorithm, h: this.h.copy() }); }
@@ -214,10 +210,10 @@ export function createBun() {
   return {
     version: "1.4.4", revision: "hermes", env, main: N.core.info.argv[1] ?? "", argv: N.core.info.argv,
     file: (p: string | URL | number, o?: { type?: string }) => (typeof p === "number" ? new BunFdFile(p, o?.type) : new FileBlob(pathOf(p), o?.type)), write, serve, spawn, spawnSync, which, CryptoHasher,
-    hash: Object.assign((d: string | ArrayBufferView | ArrayBuffer, seed?: number) => wyhashFallback(d, seed), { wyhash: wyhashFallback }),
+    hash: Object.assign((d: string | ArrayBufferView | ArrayBuffer, seed?: number | bigint) => wyhash(d, seed), { wyhash, crc32 }),
     gc: () => N.core.gc(), shrink: () => N.core.gc(), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), sleepSync: (ms: number) => N.core.sleepSync(ms),
     nanoseconds: () => Math.round(N.core.now() * 1e6), stdin: { stream: () => { throw new Error("Bun.stdin is not available in the Hermes host"); } },
-    resolveSync: (spec: string, from: string) => (globalThis as { __stellaResolve?: (s: string, f: string) => string }).__stellaResolve!(spec, from),
+    resolveSync: (spec: string, from: string) => { const resolve = N.transpile?.resolve; if (!resolve) throw new Error("Bun.resolveSync needs the engine's module pipeline (__stellaNative.transpile)"); return resolve(spec, from); },
     build: () => { throw new Error("Bun.build is not available in the Hermes host: the engine's oxc pipeline (T2c) builds modules"); },
     Transpiler: class { constructor() { throw new Error("Bun.Transpiler is not available in the Hermes host: use the engine's oxc pipeline (T2c)"); } },
     markdown: { render() { throw new Error("Bun.markdown is not available in the Hermes host: use __stellaNative.markdown.inlineText / plainText"); } },

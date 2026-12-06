@@ -18,6 +18,8 @@ const CHECKPOINT_FRAMES: c_int = 1_000;
 const IDLE: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_secs(1);
 const CLOSE_IDLE: Duration = Duration::from_secs(30);
+/// Consecutive failures to open the database (deleted, moved, unreadable) after which a watch is dropped.
+const GIVE_UP: u32 = 10;
 
 struct Conn(*mut ffi::sqlite3);
 // SAFETY: a checkpoint connection is only used by the checkpoint thread.
@@ -39,6 +41,7 @@ struct Watch {
     retry_at: Option<Instant>,
     conn: Option<Conn>,
     last_used: Instant,
+    failures: u32,
 }
 
 impl Watch {
@@ -87,23 +90,32 @@ unsafe extern "C" fn on_commit(
     ffi::SQLITE_OK
 }
 
-/// Returns whether the WAL was fully copied back with nobody in the way.
-fn checkpoint(conn: &mut Option<Conn>, path: &str) -> bool {
+#[derive(PartialEq, Eq)]
+enum Outcome {
+    Complete,
+    Incomplete,
+    Unopened,
+}
+
+/// Whether the WAL was fully copied back with nobody in the way.
+fn checkpoint(conn: &mut Option<Conn>, path: &str) -> Outcome {
     if conn.is_none() {
         let Ok(db) = open_raw(path, ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_NOMUTEX) else {
-            return false;
+            return Outcome::Unopened;
         };
         let opened = Conn(db);
         if exec_raw(opened.0, "PRAGMA busy_timeout = 0").is_err() {
-            return false;
+            return Outcome::Unopened;
         }
         // A connection opens the WAL on its first read; until then a checkpoint reports log = -1.
         if exec_raw(opened.0, "SELECT 1 FROM sqlite_schema LIMIT 1").is_err() {
-            return false;
+            return Outcome::Incomplete;
         }
         *conn = Some(opened);
     }
-    let Some(c) = conn.as_ref() else { return false };
+    let Some(c) = conn.as_ref() else {
+        return Outcome::Unopened;
+    };
     let (mut log, mut done) = (0, 0);
     // SAFETY: open connection owned by this thread; "main" is a valid schema name.
     let rc = unsafe {
@@ -117,9 +129,13 @@ fn checkpoint(conn: &mut Option<Conn>, path: &str) -> bool {
     };
     if rc != ffi::SQLITE_OK && rc != ffi::SQLITE_BUSY {
         *conn = None;
-        return false;
+        return Outcome::Incomplete;
     }
-    rc == ffi::SQLITE_OK && log >= 0 && done >= log
+    if rc == ffi::SQLITE_OK && log >= 0 && done >= log {
+        Outcome::Complete
+    } else {
+        Outcome::Incomplete
+    }
 }
 
 fn serve() {
@@ -157,19 +173,26 @@ fn serve() {
             let results: Vec<_> = due
                 .into_iter()
                 .map(|(id, path, mut conn, generation)| {
-                    let complete = checkpoint(&mut conn, &path);
-                    (id, conn, generation, complete)
+                    let outcome = checkpoint(&mut conn, &path);
+                    (id, conn, generation, outcome)
                 })
                 .collect();
             watches = SHARED.watches.lock().unwrap_or_else(|e| e.into_inner());
             let done = Instant::now();
-            for (id, conn, generation, complete) in results {
+            for (id, conn, generation, outcome) in results {
                 let Some(w) = watches.get_mut(&id) else {
                     continue;
                 };
                 w.conn = conn;
                 w.last_used = done;
-                if complete {
+                w.failures = if outcome == Outcome::Unopened {
+                    w.failures + 1
+                } else {
+                    0
+                };
+                if w.failures >= GIVE_UP {
+                    watches.remove(&id);
+                } else if outcome == Outcome::Complete {
                     w.clean_generation = generation;
                 } else if w.generation == generation {
                     w.retry_at = Some(done + RETRY);
@@ -235,6 +258,7 @@ pub fn checkpoint_off_thread(db: u32) -> Result<u32> {
                 retry_at: None,
                 conn: None,
                 last_used: now,
+                failures: 0,
             },
         );
     // SAFETY: open connection; `context` outlives the hook (freed in `release` after removing it).
@@ -244,9 +268,28 @@ pub fn checkpoint_off_thread(db: u32) -> Result<u32> {
 }
 
 pub fn release(id: u32) {
-    let Some(r) = REGISTRATIONS.remove(id) else {
-        return;
-    };
+    if let Some(r) = REGISTRATIONS.remove(id) {
+        unregister(id, r);
+    }
+}
+
+/// Releases the registrations of a connection that is about to close.
+pub fn release_db(db: u32) {
+    for id in REGISTRATIONS.keys() {
+        if REGISTRATIONS.with(id, |r| r.db == db).unwrap_or(false) {
+            release(id);
+        }
+    }
+}
+
+/// Releases every registration `owner` (a VM's natives) made.
+pub fn reset_owner(owner: u32) {
+    for (id, r) in REGISTRATIONS.drain_owner(owner) {
+        unregister(id, r);
+    }
+}
+
+fn unregister(id: u32, r: Registration) {
     if let Ok(conn) = raw(r.db) {
         // SAFETY: open connection; removing the hook first means `on_commit` no longer sees the context.
         unsafe {

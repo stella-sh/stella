@@ -8991,6 +8991,7 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
  "writeable",
+ "zeroize",
 ]
 
 [[package]]

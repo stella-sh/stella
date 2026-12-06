@@ -2,6 +2,7 @@
 //! off the JS thread: connections, PRAGMAs and a per-connection statement cache live on the lane's thread.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, LazyLock};
 
@@ -45,7 +46,11 @@ pub enum LaneOut {
 type Done = Box<dyn FnOnce(Result<LaneOut>) + Send>;
 type Job = (u32, LaneOp, Done);
 
-struct Lane(Sender<Job>);
+struct Lane {
+    tx: Sender<Job>,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
 
 static LANES: LazyLock<Handles<Lane>> = LazyLock::new(Handles::default);
 
@@ -232,9 +237,13 @@ fn answer(
     }
 }
 
-fn serve(rx: Receiver<Job>, cfg: LaneConfig) {
+fn serve(rx: Receiver<Job>, cfg: LaneConfig, stop: Arc<AtomicBool>) {
     let mut conns: HashMap<u32, Conn> = HashMap::new();
     while let Ok((id, op, done)) = rx.recv() {
+        if stop.load(Ordering::Acquire) {
+            done(Err(closed()));
+            continue;
+        }
         done(answer(&mut conns, &cfg, id, op));
     }
     for (_, conn) in conns.drain() {
@@ -244,16 +253,22 @@ fn serve(rx: Receiver<Job>, cfg: LaneConfig) {
 
 pub fn lane_open(cfg: LaneConfig) -> Result<u32> {
     let (tx, rx) = channel::<Job>();
-    std::thread::Builder::new()
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let thread = std::thread::Builder::new()
         .name("stella-sqlite".into())
-        .spawn(move || serve(rx, cfg))
+        .spawn(move || serve(rx, cfg, flag))
         .map_err(|e| {
             NodeError::new(
                 "ERR_SQLITE_ERROR",
                 format!("The SQLite database thread failed: {e}"),
             )
         })?;
-    Ok(LANES.insert(Lane(tx)))
+    Ok(LANES.insert(Lane {
+        tx,
+        stop,
+        thread: Some(thread),
+    }))
 }
 
 pub fn lane_request(
@@ -262,7 +277,7 @@ pub fn lane_request(
     op: LaneOp,
     done: impl FnOnce(Result<LaneOut>) + Send + 'static,
 ) {
-    let sender = LANES.with(lane, |l| l.0.clone());
+    let sender = LANES.with(lane, |l| l.tx.clone());
     let job: Job = (db, op, Box::new(done));
     match sender {
         Some(tx) => {
@@ -276,4 +291,16 @@ pub fn lane_request(
 
 pub fn lane_close(lane: u32) {
     LANES.remove(lane);
+}
+
+/// Stops the lanes `owner` opened: queued requests are refused, connections close (rolling back), threads joined.
+pub fn reset_owner(owner: u32) {
+    for (_, mut lane) in LANES.drain_owner(owner) {
+        lane.stop.store(true, Ordering::Release);
+        let thread = lane.thread.take();
+        drop(lane);
+        if let Some(t) = thread {
+            let _ = t.join();
+        }
+    }
 }
