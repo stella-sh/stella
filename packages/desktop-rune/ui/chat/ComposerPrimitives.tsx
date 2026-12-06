@@ -9,17 +9,20 @@ import { alpha, derive, fontSize, mix, mixOklch, readablePlaceholder, useTokens 
 import { onPhone } from "../shell/phone";
 
 const BUTTON = 32;
+/** The phone's composer controls: as large as the dictation bar's (DictationRecordingBar's 38 pt), so + / mic / send keep their size when dictation takes the composer. */
+export const PHONE_BUTTON = 38;
+const buttonSize = () => (onPhone() ? PHONE_BUTTON : BUTTON);
 /**
- * On the phone a 32 pt control answers over 44 pt, Apple's minimum touch target (and Android's 48 dp
- * at its density): its press box reaches this far past the drawn circle on every side, through the
- * pill's padding and the gaps around it, without moving what is drawn.
+ * On the phone a 38 pt control answers over 46 pt, past Apple's 44 pt minimum touch target (and
+ * Android's 48 dp at its density): its press box reaches this far past the drawn circle on every
+ * side, through the pill's padding and the gaps around it, without moving what is drawn.
  */
-export const PHONE_HIT_PAD = 6;
+export const PHONE_HIT_PAD = 4;
 /**
- * The phone's icons drawn as large as packages/mobile's SF Symbols in the same 32 pt buttons
- * (plus 17 semibold, mic 20, arrow-up 15); the desktop keeps desktop-ui's 16.
+ * The phone's icons sized to its 38 pt buttons, the send arrow as the dictation bar's (19 at 2.8);
+ * the desktop keeps desktop-ui's 16.
  */
-const phoneIcons = () => (onPhone() ? { plus: 21, mic: 20, send: 18, voice: 19, stroke: 2, plusStroke: 2.3, sendStroke: 2.6 } : { plus: 16, mic: 16, send: 16, voice: 17, stroke: 1.75, plusStroke: 1.75, sendStroke: 1.75 });
+const phoneIcons = () => (onPhone() ? { plus: 23, mic: 22, send: 19, voice: 21, stroke: 2, plusStroke: 2.3, sendStroke: 2.8 } : { plus: 16, mic: 16, send: 16, voice: 17, stroke: 1.75, plusStroke: 1.75, sendStroke: 1.75 });
 const SPINNER: IconData = {
   name: "composer/spinner",
   view: 24,
@@ -67,7 +70,7 @@ function IconButton({ id, title, label, disabled, onPress, onHover, onFocus, kee
         onFocus={onFocus}
         keepsKeyboard={keepsKeyboard}
       >
-        <box id={id} w={BUTTON} h={BUTTON} center radius={BUTTON / 2} fill={fill}>
+        <box id={id} w={buttonSize()} h={buttonSize()} center radius={buttonSize() / 2} fill={fill}>
           {children}
         </box>
       </box>
@@ -213,7 +216,7 @@ export function ComposerSubmitButton({ animated = false, disabled, children, id,
         onPress={canSubmit ? onPress : undefined}
         keepsKeyboard={keepsKeyboard}
       >
-        <box id={id} w={BUTTON} h={BUTTON} center radius={BUTTON / 2} fill={canSubmit ? tokens.c.primary : phoneSendOff.fill} motion={{ dur: 0.15, bounce: 0 }}>
+        <box id={id} w={PHONE_BUTTON} h={PHONE_BUTTON} center radius={PHONE_BUTTON / 2} fill={canSubmit ? tokens.c.primary : phoneSendOff.fill} motion={{ dur: 0.15, bounce: 0 }}>
           {children ?? <Icon icon={withStroke(Icons.stella.ArrowUp, phoneIcons().sendStroke)} size={phoneIcons().send} color={canSubmit ? tokens.c.primaryForeground : phoneSendOff.ink} />}
         </box>
       </box>
