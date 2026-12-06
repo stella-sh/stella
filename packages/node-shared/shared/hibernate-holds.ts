@@ -52,8 +52,17 @@ export const collectHibernateCarry = (): Record<string, unknown> => {
 };
 
 /** A change under `watcher` wakes the host after it hibernated (engine hosts; a no-op elsewhere). */
-export const wakeHostOnChange = <T extends object>(watcher: T): T => {
-  (watcher as { wakesHost?(): unknown }).wakesHost?.();
+export type WakeFilter = {
+  /** Exact relative names that count; none: any. */
+  names?: string[];
+  suffixes?: string[];
+  skipSuffixes?: string[];
+  /** Ignore paths through a dot-folder or node_modules. */
+  skipHidden?: boolean;
+};
+
+export const wakeHostOnChange = <T extends object>(watcher: T, filter: WakeFilter = {}): T => {
+  (watcher as { wakesHost?(filter: WakeFilter): unknown }).wakesHost?.(filter);
   return watcher;
 };
 

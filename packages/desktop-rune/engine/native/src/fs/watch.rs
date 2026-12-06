@@ -15,7 +15,37 @@ struct Entry {
     root: PathBuf,
     recursive: bool,
     file: bool,
-    wakes: bool,
+    wakes: Option<WakeFilter>,
+}
+
+/// Which changes under a watch kept past its generation's reset wake the host: what its owner would act on.
+#[derive(Clone, Default)]
+pub struct WakeFilter {
+    /// Exact relative names; empty: any.
+    pub names: Vec<String>,
+    /// Name endings that count; empty: any.
+    pub suffixes: Vec<String>,
+    pub skip_suffixes: Vec<String>,
+    /// Ignore paths with a component starting with "." or named node_modules.
+    pub skip_hidden: bool,
+}
+
+impl WakeFilter {
+    fn accepts(&self, name: &str) -> bool {
+        if !self.names.is_empty() && !self.names.iter().any(|n| n == name) {
+            return false;
+        }
+        if !self.suffixes.is_empty() && !self.suffixes.iter().any(|s| name.ends_with(s.as_str())) {
+            return false;
+        }
+        if self.skip_suffixes.iter().any(|s| name.ends_with(s.as_str())) {
+            return false;
+        }
+        !(self.skip_hidden && Path::new(name).components().any(|c| {
+            let c = c.as_os_str().to_string_lossy();
+            c.starts_with('.') || c == "node_modules"
+        }))
+    }
 }
 
 impl Entry {
@@ -79,7 +109,7 @@ impl Watches {
         *s.roots.entry(key).or_insert(0) += 1;
         s.next += 1;
         let handle = s.next;
-        s.entries.insert(handle, Entry { root, recursive, file: meta.is_file(), wakes: false });
+        s.entries.insert(handle, Entry { root, recursive, file: meta.is_file(), wakes: None });
         let dormant = std::mem::take(&mut s.dormant);
         let gone = release_roots(&mut s, &dormant);
         drop(s);
@@ -92,9 +122,9 @@ impl Watches {
     }
 
     /// Keeps `handle`'s kernel watch across a reset of its generation so a change under it wakes the host.
-    pub fn wake_on_change(&self, handle: u32) {
+    pub fn wake_on_change(&self, handle: u32, filter: WakeFilter) {
         if let Some(e) = self.lock().entries.get_mut(&handle) {
-            e.wakes = true;
+            e.wakes = Some(filter);
         }
     }
 
@@ -125,7 +155,7 @@ impl Watches {
         let mut w = self.watcher();
         let (gone, keep) = {
             let mut s = self.lock();
-            let (kept, dropped): (Vec<Entry>, Vec<Entry>) = s.entries.drain().map(|(_, e)| e).partition(|e| e.wakes);
+            let (kept, dropped): (Vec<Entry>, Vec<Entry>) = s.entries.drain().map(|(_, e)| e).partition(|e| e.wakes.is_some());
             let mut gone = release_roots(&mut s, &dropped);
             let stale = std::mem::take(&mut s.dormant);
             gone.extend(release_roots(&mut s, &stale));
@@ -170,7 +200,13 @@ fn deliver(state: &Mutex<State>, sink: &SinkSlot, r: notify::Result<notify::Even
                 }
             }
         }
-        let wake = !s.dormant_fired && event.paths.iter().any(|path| s.dormant.iter().any(|e| relative(e, path).is_some()));
+        let wake = !s.dormant_fired
+            && event.paths.iter().any(|path| {
+                s.dormant.iter().any(|e| match (relative(e, path), &e.wakes) {
+                    (Some(name), Some(filter)) => filter.accepts(name.as_deref().unwrap_or("")),
+                    _ => false,
+                })
+            });
         if wake {
             s.dormant_fired = true;
             drop(s);

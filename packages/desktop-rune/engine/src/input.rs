@@ -23,19 +23,22 @@ impl InputState {
         InputState { edit, sent: VecDeque::new(), last_prop: Some(value.to_owned()) }
     }
 
-    pub fn control(&mut self, value: Option<&str>) {
-        let Some(v) = value else { return };
+    /// Applies the host's controlled value; true when it replaced what the field held.
+    pub fn control(&mut self, value: Option<&str>) -> bool {
+        let Some(v) = value else { return false };
         if self.last_prop.as_deref() == Some(v) {
-            return;
+            return false;
         }
         self.last_prop = Some(v.to_owned());
         if let Some(i) = self.sent.iter().position(|s| s == v) {
             self.sent.drain(..=i);
-            return;
+            return false;
         }
-        if self.edit.text != v {
-            self.set(v, None);
+        if self.edit.text == v {
+            return false;
         }
+        self.set(v, None);
+        true
     }
 
     pub fn set(&mut self, v: &str, sel: Option<(usize, usize)>) {

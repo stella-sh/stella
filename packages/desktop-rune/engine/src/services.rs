@@ -225,7 +225,7 @@ pub fn host_reset() {
     TRAYS.with(|t| t.borrow_mut().clear());
     crate::sleep_block::release_all();
     let Some(app) = APP.get() else { return };
-    let live: HashMap<String, ShortcutId> = SHORTCUTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).drain().collect();
+    let live = std::mem::take(SHORTCUTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new));
     let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, old)) = orphans.take() {
         for (_, id) in old {
