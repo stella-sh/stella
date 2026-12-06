@@ -536,6 +536,9 @@ mod imp {
                     LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
                     super::SIGNALS_AT_HIBERNATE.store(stella_native::core::signal_watches(), Ordering::Release);
                     crate::js_modules::drop_pipelines();
+                    if let Some(app) = crate::services::APP.get() {
+                        app.rest();
+                    }
                     *super::HIBERNATED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
                     super::WAKING.store(false, Ordering::Release);
                     super::WOKE_FROM_DORMANT.store(false, Ordering::Release);
