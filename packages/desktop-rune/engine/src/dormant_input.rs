@@ -352,6 +352,34 @@ fn sig(key: &rune::Key) -> String {
     rune::dom_key(key).unwrap_or_default().to_lowercase()
 }
 
+/// Scripted input (the control port) while input is held: a scripted paste reaches the focused field without a key
+/// event, so its text is typed instead and is held and delivered like keys; a paste with no text is dropped.
+pub fn scripted(events: Vec<Value>) -> Vec<Value> {
+    if !ACTIVE.load(Ordering::Acquire) {
+        return events;
+    }
+    events
+        .into_iter()
+        .filter_map(|e| {
+            let paste = if e["type"] == "paste" {
+                e.clone()
+            } else if e["paste"].is_string() {
+                json!({ "text": e["paste"] })
+            } else if !e["paste"].is_null() {
+                e["paste"].clone()
+            } else {
+                return Some(e);
+            };
+            let text = paste["text"].as_str().filter(|t| !t.is_empty())?;
+            let mut typed = json!({ "type": "type", "text": text, "every": 0 });
+            if let Some(t) = e.get("t").filter(|t| t.is_number()) {
+                typed["t"] = t.clone();
+            }
+            Some(typed)
+        })
+        .collect()
+}
+
 /// Keys while input is held, taken before any element sees them. While held input is being delivered, the keys it
 /// dispatches pass and real ones queue behind it, so typing stays in order.
 pub fn key_capture(w: &mut Win, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -371,11 +399,11 @@ pub fn key_capture(w: &mut Win, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Phase::Discarding => return true,
         Phase::Delivering => {
-            let mine = sig(&ev.key);
-            if let Some(q) = s.pass.get_mut(&window)
-                && let Some(i) = q.iter().position(|f| *f == mine)
+            if tx.physical_key().is_none()
+                && let Some(q) = s.pass.get_mut(&window)
+                && q.front() == Some(&sig(&ev.key))
             {
-                q.remove(i);
+                q.pop_front();
                 return false;
             }
         }
