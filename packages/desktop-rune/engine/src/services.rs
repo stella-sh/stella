@@ -217,6 +217,16 @@ fn accelerator(a: &str) -> String {
         .join("+")
 }
 
+/// A fresh host VM generation registers its trays and shortcuts again: drop the dead one's.
+pub fn host_reset() {
+    TRAYS.with(|t| t.borrow_mut().clear());
+    if let Some(app) = APP.get() {
+        for (_, id) in SHORTCUTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).drain() {
+            let _ = app.unregister_shortcut(id);
+        }
+    }
+}
+
 pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
     let app = APP.get().ok_or("no app")?;
     let accel = s(v, "accelerator").to_owned();

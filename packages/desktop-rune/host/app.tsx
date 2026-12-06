@@ -1,4 +1,5 @@
 import { bootMark } from "./services/boot-trace";
+import { engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -87,10 +88,13 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
   });
 
+  const rebootedInPlace = engineVmGeneration() > 1;
   const opensOnContent =
     process.platform === "win32" ||
     (process.platform === "linux" && (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
-  if (opensOnContent && process.env.STELLA_RUNE_LAUNCH_FRAME !== "1" && (await ui.hasBootBundle())) {
+  if (rebootedInPlace) {
+    bootMark("launch-frame-skipped");
+  } else if (opensOnContent && process.env.STELLA_RUNE_LAUNCH_FRAME !== "1" && (await ui.hasBootBundle())) {
     const monaSans = join(import.meta.dir, "../ui/theme/fonts/mona-sans.ttf");
     void engine.fonts({ files: [monaSans] }).catch(() => {});
     bootMark("launch-frame-skipped");
@@ -203,6 +207,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
+  if (rebootedInPlace) console.error(`[host] VM generation ${engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
   console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
   let watcherPaused = false;
