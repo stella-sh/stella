@@ -311,9 +311,16 @@ pub fn crypto_module(owner: u32) -> Module {
                 .map_err(js)
         })
         .sync("p256Sign", |_, a| {
-            curves::p256_sign(&bytes(a, 0)?, &bytes(a, 1)?, a.bool(2)?)
-                .map(Value::Bytes)
-                .map_err(js)
+            curves::p256_sign(
+                &bytes(a, 0)?,
+                &bytes(a, 1)?,
+                a.bool(2)?,
+                a.bool(3)?,
+                opt_bytes(a, 4)?.as_deref(),
+                curves::SigFormat::parse(&a.string(5)?).map_err(js)?,
+            )
+            .map(Value::Bytes)
+            .map_err(js)
         })
         .sync("p256Verify", |_, a| {
             Ok(Value::Bool(curves::p256_verify(
@@ -322,6 +329,7 @@ pub fn crypto_module(owner: u32) -> Module {
                 &bytes(a, 2)?,
                 a.bool(3)?,
                 a.bool(4)?,
+                curves::SigFormat::parse(&a.string(5)?).map_err(js)?,
             )))
         })
         .sync("mldsaKeygen", |_, a| {
@@ -362,7 +370,10 @@ pub fn crypto_module(owner: u32) -> Module {
             pair(pq::xwing_keygen(opt_bytes(a, 0)?.as_deref()))
         })
         .sync("xwingEncapsulate", |_, a| {
-            encapsulated(pq::xwing_encapsulate(&bytes(a, 0)?))
+            encapsulated(pq::xwing_encapsulate(
+                &bytes(a, 0)?,
+                opt_bytes(a, 1)?.as_deref(),
+            ))
         })
         .sync("xwingDecapsulate", |_, a| {
             pq::xwing_decapsulate(&bytes(a, 0)?, &bytes(a, 1)?)

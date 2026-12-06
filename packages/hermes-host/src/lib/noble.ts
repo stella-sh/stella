@@ -1,5 +1,5 @@
 import { N } from "./natives";
-import type { HashAlgorithm } from "../native";
+import type { HashAlgorithm, P256SignatureFormat } from "../native";
 
 type Bytes = Uint8Array;
 const u8 = (b: ArrayBuffer): Bytes => new Uint8Array(b);
@@ -11,7 +11,7 @@ function abytes(value: unknown, length?: number, title = ""): Bytes {
     const prefix = title && `"${title}" `;
     const of = length !== undefined ? ` of length ${length}` : "";
     const got = ok ? `length=${len}` : `type=${typeof value}`;
-    throw new Error(`${prefix}expected Uint8Array${of}, got ${got}`);
+    throw new (ok ? RangeError : TypeError)(`${prefix}expected Uint8Array${of}, got ${got}`);
   }
   return value as Bytes;
 }
@@ -19,6 +19,9 @@ function abytes(value: unknown, length?: number, title = ""): Bytes {
 export const isBytes = (a: unknown): a is Bytes => a instanceof Uint8Array || (ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array");
 
 export function randomBytes(bytesLength = 32): Bytes {
+  if (typeof bytesLength !== "number") throw new TypeError('"bytesLength" expected number, got ' + typeof bytesLength);
+  if (!Number.isSafeInteger(bytesLength) || bytesLength < 0) throw new RangeError('"bytesLength" expected integer >= 0, got ' + bytesLength);
+  if (bytesLength > 65536) throw new RangeError('"bytesLength" expected <= 65536, got ' + bytesLength);
   const out = new Uint8Array(bytesLength);
   N.crypto.fillRandom(out);
   return out;
@@ -34,22 +37,12 @@ export function bytesToHex(bytes: Bytes): string {
 
 export function hexToBytes(hex: string): Bytes {
   if (typeof hex !== "string") throw new TypeError("hex string expected, got " + typeof hex);
+  if (hex.length % 2) throw new RangeError("Uint8Array.fromHex requires a string of even length");
+  if (!/^[0-9a-fA-F]*$/.test(hex)) throw new RangeError('Uint8Array.prototype.fromHex requires a string containing only "0123456789abcdefABCDEF"');
   const fromHex = (Uint8Array as unknown as { fromHex?: (h: string) => Bytes }).fromHex;
-  if (fromHex) {
-    try {
-      return fromHex(hex);
-    } catch (error) {
-      if (error instanceof SyntaxError) throw new RangeError(error.message);
-      throw error;
-    }
-  }
-  if (hex.length % 2) throw new RangeError("hex string expected, got unpadded hex of length " + hex.length);
+  if (fromHex) return fromHex(hex);
   const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    const pair = hex.slice(i * 2, i * 2 + 2);
-    if (!/^[0-9a-fA-F]{2}$/.test(pair)) throw new RangeError('hex string expected, got non-hex character "' + pair + '" at index ' + i * 2);
-    out[i] = parseInt(pair, 16);
-  }
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
 }
 
@@ -70,13 +63,6 @@ export function concatBytes(...arrays: Bytes[]): Bytes {
   return out;
 }
 
-export function equalBytes(a: Bytes, b: Bytes): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
-  return diff === 0;
-}
-
 type Hasher = { update(buf: Bytes): Hasher; digest(): Bytes; digestInto(out: Bytes): void; clone(): Hasher; destroy(): void; outputLen: number; blockLen: number };
 export type NativeHash = ((msg: Bytes) => Bytes) & { outputLen: number; blockLen: number; create(): Hasher };
 const hashAlgorithms = new WeakMap<object, HashAlgorithm>();
@@ -88,7 +74,7 @@ function nativeHash(alg: HashAlgorithm, outputLen: number, blockLen: number): Na
       outputLen,
       blockLen,
       update(buf) {
-        if (finished) throw new Error("Hash#digest() has already been called");
+        if (finished) throw new Error("hash was destroyed");
         parts.push(abytes(buf).slice());
         return h;
       },
@@ -98,7 +84,7 @@ function nativeHash(alg: HashAlgorithm, outputLen: number, blockLen: number): Na
         return out;
       },
       digestInto(out) {
-        if (finished) throw new Error("Hash#digest() has already been called");
+        if (finished) throw new Error("hash was destroyed");
         finished = true;
         out.set(u8(N.crypto.hash(alg, concatBytes(...parts))));
         parts.length = 0;
@@ -111,7 +97,7 @@ function nativeHash(alg: HashAlgorithm, outputLen: number, blockLen: number): Na
     };
     return h;
   };
-  const fn = Object.assign((msg: Bytes) => u8(N.crypto.hash(alg, abytes(msg, undefined, "message"))), { outputLen, blockLen, create: () => create() });
+  const fn = Object.assign((msg: Bytes) => u8(N.crypto.hash(alg, abytes(msg))), { outputLen, blockLen, create: () => create() });
   hashAlgorithms.set(fn, alg);
   return fn;
 }
@@ -132,8 +118,13 @@ const hmac = (alg: HashAlgorithm, key: Bytes, ...data: Bytes[]): Bytes => {
   return u8(N.crypto.hashDigest(h));
 };
 
+const checkLength = (length: number) => {
+  if (!Number.isSafeInteger(length) || length < 0) throw new RangeError('"length" expected integer >= 0, got ' + length);
+};
+
 export function hkdf(hash: NativeHash, ikm: Bytes, salt: Bytes | undefined, info: Bytes | undefined, length: number): Bytes {
   const alg = algorithmOf(hash);
+  checkLength(length);
   if (length > 255 * hash.outputLen) throw new Error("Length must be <= 255*HashLen");
   return u8(N.crypto.hkdf(alg, abytes(ikm, undefined, "ikm"), salt === undefined ? new Uint8Array(0) : abytes(salt, undefined, "salt"), info === undefined ? new Uint8Array(0) : abytes(info, undefined, "info"), length));
 }
@@ -144,6 +135,8 @@ export function extract(hash: NativeHash, ikm: Bytes, salt?: Bytes): Bytes {
 
 export function expand(hash: NativeHash, prk: Bytes, info: Bytes = new Uint8Array(0), length = 32): Bytes {
   const alg = algorithmOf(hash);
+  checkLength(length);
+  if (abytes(prk).length < hash.outputLen) throw new Error('"prk" must be at least HashLen octets');
   if (length > 255 * hash.outputLen) throw new Error("Length must be <= 255*HashLen");
   const out = new Uint8Array(length);
   let prev: Bytes = new Uint8Array(0);
@@ -159,10 +152,9 @@ export const gcm = Object.assign(
   (key: Bytes, nonce: Bytes, AAD?: Bytes) => {
     abytes(key, undefined, "key");
     if (![16, 24, 32].includes(key.length)) throw new Error('"aes key" expected Uint8Array of length 16/24/32, got length=' + key.length);
-    if (key.length === 24) throw new Error("aes/gcm: 192-bit keys are not available in the engine");
     abytes(nonce, undefined, "nonce");
-    if (nonce.length !== 12) throw new Error("aes/gcm: the engine takes 12-byte nonces only");
-    const algorithm = key.length === 16 ? "aes-128-gcm" : "aes-256-gcm";
+    if (nonce.length < 8) throw new Error("aes/gcm: invalid nonce length");
+    const algorithm = `aes-${key.length * 8}-gcm`;
     const aad = AAD === undefined ? null : abytes(AAD, undefined, "AAD");
     let used = false;
     const once = () => {
@@ -189,63 +181,105 @@ export const gcm = Object.assign(
       },
     };
   },
-  { blockSize: 16, nonceLength: 12, tagLength: 16, varSizeNonce: true },
+  { blockSize: 16, nonceLength: 12, tagLength: 16, varSizeNonce: true, withAAD: true },
 );
 
+const INTROSPECTION = new Set(["then", "toJSON", "constructor", "prototype", "toString", "valueOf", "inspect", "nodeType", "$typeof", "asymmetricMatch", "@@__IMMUTABLE_ITERABLE__@@", "@@__IMMUTABLE_RECORD__@@"]);
+
+/** Reading a member the engine doesn't provide throws instead of yielding undefined (the build bundles real noble for unknown imported names; members of these objects can't be seen there). */
+function strict<T extends object>(value: T, label: string): T {
+  return new Proxy(value, {
+    get(target, key, receiver) {
+      if (typeof key === "symbol" || key in target || INTROSPECTION.has(key)) return Reflect.get(target, key, receiver);
+      throw new Error(`${label}.${String(key)} is not provided by the engine's native @noble (packages/hermes-host/src/lib/noble.ts)`);
+    },
+  });
+}
+
+const noContext = (options: { context?: Bytes }): undefined => {
+  if (options.context !== undefined) throw new Error("Contexts/pre-hash are not supported");
+  return undefined;
+};
+
 const randomSeed = (seed: Bytes | undefined, length: number) => (seed === undefined ? randomBytes(length) : abytes(seed, length, "seed"));
+
+const zip215 = (value: unknown = true): boolean => {
+  if (typeof value !== "boolean") throw new TypeError('"zip215" expected boolean, got type=' + typeof value);
+  return value;
+};
 
 export const ed25519 = Object.freeze({
   lengths: Object.freeze({ secretKey: 32, publicKey: 32, signature: 64, seed: 32 }),
   getPublicKey: (secretKey: Bytes): Bytes => u8(N.crypto.ed25519Public(abytes(secretKey, 32, "secretKey"))),
-  sign: (message: Bytes, secretKey: Bytes): Bytes => u8(N.crypto.ed25519Sign(abytes(secretKey, 32, "secretKey"), abytes(message, undefined, "message"))),
-  verify: (signature: Bytes, message: Bytes, publicKey: Bytes, options: { zip215?: boolean } = {}): boolean =>
-    N.crypto.ed25519Verify(abytes(signature, 64, "signature"), abytes(message, undefined, "message"), abytes(publicKey, 32, "publicKey"), options.zip215 ?? true),
+  sign: (message: Bytes, secretKey: Bytes, options: { context?: Bytes } = {}): Bytes => {
+    noContext(options);
+    return u8(N.crypto.ed25519Sign(abytes(secretKey, 32, "secretKey"), abytes(message, undefined, "message")));
+  },
+  verify: (signature: Bytes, message: Bytes, publicKey: Bytes, options: { zip215?: boolean; context?: Bytes } = {}): boolean =>
+    noContext(options) ?? N.crypto.ed25519Verify(abytes(signature, 64, "signature"), abytes(message, undefined, "message"), abytes(publicKey, 32, "publicKey"), zip215(options.zip215)),
   keygen(seed?: Bytes) {
     const secretKey = randomSeed(seed, 32);
     return { secretKey, publicKey: ed25519.getPublicKey(secretKey) };
   },
-  utils: Object.freeze({ randomSecretKey: (seed?: Bytes) => randomSeed(seed, 32) }),
+  utils: strict(Object.freeze({ randomSecretKey: (seed?: Bytes) => randomSeed(seed, 32) }), "ed25519.utils"),
 });
 
 export const x25519 = Object.freeze({
   lengths: Object.freeze({ secretKey: 32, publicKey: 32, seed: 32 }),
   GuBytes: Uint8Array.of(9, ...new Uint8Array(31)),
-  getPublicKey: (secretKey: Bytes): Bytes => u8(N.crypto.x25519(abytes(secretKey, 32, "secretKey"), null)),
-  getSharedSecret: (secretKey: Bytes, publicKey: Bytes): Bytes => u8(N.crypto.x25519(abytes(secretKey, 32, "secretKey"), abytes(publicKey, 32, "publicKey"))),
+  getPublicKey: (secretKey: Bytes): Bytes => u8(N.crypto.x25519(abytes(secretKey, 32, "scalar"), null)),
+  getSharedSecret: (secretKey: Bytes, publicKey: Bytes): Bytes => u8(N.crypto.x25519(abytes(secretKey, 32, "scalar"), abytes(publicKey, 32, "u"))),
   scalarMult: (scalar: Bytes, u: Bytes): Bytes => u8(N.crypto.x25519(abytes(scalar, 32, "scalar"), abytes(u, 32, "u"))),
   scalarMultBase: (scalar: Bytes): Bytes => u8(N.crypto.x25519(abytes(scalar, 32, "scalar"), null)),
   keygen(seed?: Bytes) {
     const secretKey = randomSeed(seed, 32);
     return { secretKey, publicKey: x25519.getPublicKey(secretKey) };
   },
-  utils: Object.freeze({ randomSecretKey: (seed?: Bytes) => randomSeed(seed, 32) }),
+  utils: strict(Object.freeze({ randomSecretKey: (seed?: Bytes) => randomSeed(seed, 32) }), "x25519.utils"),
 });
 
-type SigOpts = { prehash?: boolean; lowS?: boolean; format?: string; extraEntropy?: unknown };
-const compactOnly = (opts: SigOpts) => {
-  if (opts.format !== undefined && opts.format !== "compact") throw new Error(`p256: the engine signs and verifies the "compact" format only`);
+type SigOpts = { prehash?: boolean; lowS?: boolean; format?: string; extraEntropy?: boolean | Bytes };
+const sigFormat = (opts: SigOpts): P256SignatureFormat => {
+  const format = opts.format ?? "compact";
+  if (format !== "compact" && format !== "der" && format !== "recovered") throw new Error('Signature format must be "compact", "recovered", or "der"');
+  return format;
 };
+
+const P256_ORDER = hexToBytes("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+function p256Scalar(secretKey: unknown, zeroError: Error): Bytes {
+  const key = abytes(secretKey);
+  if (key.length !== 32) throw new Error("Field.fromBytes: expected 32 bytes, got " + key.length);
+  let zero = true;
+  let below = false;
+  for (let i = 0; i < 32; i++) {
+    if (key[i] !== 0) zero = false;
+    if (!below && key[i] !== P256_ORDER[i]) {
+      if (key[i]! > P256_ORDER[i]!) break;
+      below = true;
+    }
+  }
+  if (!below) throw new Error("invalid field element: outside of range 0..ORDER");
+  if (zero) throw zeroError;
+  return key;
+}
 
 export const p256 = Object.freeze({
   lengths: Object.freeze({ secretKey: 32, publicKey: 33, publicKeyUncompressed: 65, publicKeyHasPrefix: true, signature: 64, seed: 48 }),
-  getPublicKey: (secretKey: Bytes, isCompressed = true): Bytes => u8(N.crypto.p256Public(abytes(secretKey, 32, "secretKey"), isCompressed)),
+  getPublicKey: (secretKey: Bytes, isCompressed = true): Bytes => u8(N.crypto.p256Public(p256Scalar(secretKey, new RangeError("invalid scalar: out of range")), isCompressed)),
   sign(message: Bytes, secretKey: Bytes, opts: SigOpts = {}): Bytes {
-    compactOnly(opts);
-    if (opts.lowS === false) throw new Error("p256: the engine signs with lowS only");
-    if (opts.extraEntropy !== undefined && opts.extraEntropy !== false) throw new Error("p256: the engine signs deterministically (RFC 6979) only");
-    return u8(N.crypto.p256Sign(abytes(secretKey, 32, "secretKey"), abytes(message, undefined, "message"), opts.prehash ?? true));
+    const format = sigFormat(opts);
+    const entropy = opts.extraEntropy == null || opts.extraEntropy === false ? null : opts.extraEntropy === true ? randomBytes(32) : abytes(opts.extraEntropy, undefined, "extraEntropy");
+    return u8(N.crypto.p256Sign(p256Scalar(secretKey, new Error("invalid private key")), abytes(message, undefined, "message"), opts.prehash ?? true, opts.lowS ?? true, entropy, format));
   },
   verify(signature: Bytes, message: Bytes, publicKey: Bytes, opts: SigOpts = {}): boolean {
-    compactOnly(opts);
-    abytes(signature, undefined, "signature");
-    if (signature.length !== 64) throw new Error('"compact" signature expected 64 bytes, got ' + signature.length);
-    return N.crypto.p256Verify(signature, abytes(message, undefined, "message"), abytes(publicKey, undefined, "publicKey"), opts.prehash ?? true, opts.lowS ?? true);
+    const format = sigFormat(opts);
+    return N.crypto.p256Verify(abytes(signature, format === "der" ? undefined : format === "recovered" ? 65 : 64), abytes(message, undefined, "message"), abytes(publicKey, undefined, "publicKey"), opts.prehash ?? true, opts.lowS ?? true, format);
   },
   keygen(seed?: Bytes) {
     const secretKey = p256.utils.randomSecretKey(seed);
     return { secretKey, publicKey: p256.getPublicKey(secretKey) };
   },
-  utils: Object.freeze({
+  utils: strict(Object.freeze({
     randomSecretKey(seed?: Bytes): Bytes {
       if (seed !== undefined) throw new Error("p256: the engine draws secret keys itself");
       for (;;) {
@@ -256,15 +290,19 @@ export const p256 = Object.freeze({
         } catch {}
       }
     },
-  }),
+  }), "p256.utils"),
 });
 
 function mlDsa(level: 44 | 65, lengths: { secretKey: number; publicKey: number; signature: number }, securityLevel: number) {
-  const context = (ctx: unknown) => (ctx === undefined ? null : abytes(ctx, undefined, "context"));
+  const context = (ctx: unknown) => {
+    if (ctx === undefined) return null;
+    if (abytes(ctx, undefined, "context").length > 255) throw new RangeError("context should be 255 bytes or less");
+    return ctx as Bytes;
+  };
   return Object.freeze({
     info: Object.freeze({ type: "ml-dsa" }),
     securityLevel,
-    lengths: Object.freeze({ ...lengths, seed: 32, signRand: 32 }),
+    lengths: Object.freeze({ secretKey: lengths.secretKey, publicKey: lengths.publicKey, seed: 32, signature: lengths.signature, signRand: 32 }),
     keygen(seed?: Bytes) {
       const { publicKey, secretKey } = N.crypto.mldsaKeygen(level, seed === undefined ? null : abytes(seed, 32, "seed"));
       return { publicKey: u8(publicKey), secretKey: u8(secretKey) };
@@ -284,25 +322,24 @@ export const ml_dsa65 = mlDsa(65, { secretKey: 4032, publicKey: 1952, signature:
 
 export const ml_kem768_x25519 = Object.freeze({
   info: Object.freeze({ type: "hybrid-kem" }),
-  lengths: Object.freeze({ seed: 32, msg: 64, secretKey: 32, publicKey: 1216, cipherText: 1120 }),
+  lengths: Object.freeze({ seed: 32, publicKey: 1216, secretKey: 32, msg: 32, msgRand: 64, cipherText: 1120 }),
   keygen(seed?: Bytes) {
     const { publicKey, secretKey } = N.crypto.xwingKeygen(seed === undefined ? null : abytes(seed, 32, "seed"));
-    return { publicKey: u8(publicKey), secretKey: u8(secretKey) };
+    return { secretKey: u8(secretKey), publicKey: u8(publicKey) };
   },
   getPublicKey: (secretKey: Bytes): Bytes => u8(N.crypto.xwingKeygen(abytes(secretKey, 32, "secretKey")).publicKey),
   encapsulate(publicKey: Bytes, msg?: Bytes) {
-    if (msg !== undefined) throw new Error("ml_kem768_x25519: the engine draws the encapsulation randomness itself");
-    const { cipherText, sharedSecret } = N.crypto.xwingEncapsulate(abytes(publicKey, 1216, "publicKey"));
+    const { cipherText, sharedSecret } = N.crypto.xwingEncapsulate(abytes(publicKey, 1216, "publicKey"), msg === undefined ? null : abytes(msg, 64, "msg"));
     return { cipherText: u8(cipherText), sharedSecret: u8(sharedSecret) };
   },
   decapsulate: (cipherText: Bytes, secretKey: Bytes): Bytes => u8(N.crypto.xwingDecapsulate(abytes(secretKey, 32, "secretKey"), abytes(cipherText, 1120, "cipherText"))),
 });
 
-const esm = <T extends object>(ns: T) => Object.freeze({ __esModule: true, ...ns });
+const esm = <T extends Record<string, object>>(ns: T) => Object.freeze({ __esModule: true, ...Object.fromEntries(Object.entries(ns).map(([k, v]) => [k, typeof v === "object" ? strict(v, k) : v])) }) as unknown as T;
 
-/** `@noble/*` entry points the engine provides natively; the oxc pipeline leaves Stella's imports of them external for engine VMs. */
+/** `@noble/*` entry points the engine provides natively; their names match `NATIVE_MODULES` in engine/transpile/src/resolve.rs. */
 export const nobleModules: Record<string, object> = {
-  "@noble/hashes/utils.js": esm({ isBytes, abytes, randomBytes, bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8, concatBytes, equalBytes }),
+  "@noble/hashes/utils.js": esm({ isBytes, abytes, randomBytes, bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8, concatBytes }),
   "@noble/hashes/sha2.js": esm({ sha256, sha384, sha512 }),
   "@noble/hashes/hkdf.js": esm({ hkdf, extract, expand }),
   "@noble/ciphers/aes.js": esm({ gcm }),
