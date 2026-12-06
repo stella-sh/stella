@@ -229,6 +229,8 @@ export const testDouble: StellaNative = {
     keyFree: (k) => void keys.delete(k),
     sign: (d, k, data, enc) => ab(ncrypto.sign(d, u8(data), { key: keys.get(k)!, dsaEncoding: enc })), verify: (d, k, data, sig, enc) => ncrypto.verify(d, u8(data), { key: keys.get(k)!, dsaEncoding: enc }, u8(sig)),
     ecdh: (a, b) => ab(ncrypto.diffieHellman({ privateKey: keys.get(a)!, publicKey: keys.get(b)! })), hkdf: (d, ikm, salt, info, l) => ncrypto.hkdfSync(d, u8(ikm), u8(salt), u8(info), l) as ArrayBuffer,
+    ed25519Public: () => { throw new Error("test double: the curves live in @noble under Bun"); }, ed25519Sign: () => { throw new Error("test double"); }, ed25519Verify: () => { throw new Error("test double"); },
+    x25519: () => { throw new Error("test double"); }, p256Public: () => { throw new Error("test double"); }, p256Sign: () => { throw new Error("test double"); }, p256Verify: () => { throw new Error("test double"); },
     mldsaKeygen: () => { throw new Error("test double: ML-DSA lives in @noble under Bun"); }, mldsaSign: () => { throw new Error("test double"); }, mldsaVerify: () => { throw new Error("test double"); },
     mlkemKeygen: () => { throw new Error("test double"); }, mlkemEncapsulate: () => { throw new Error("test double"); }, mlkemDecapsulate: () => { throw new Error("test double"); },
     xwingKeygen: () => { throw new Error("test double"); }, xwingEncapsulate: () => { throw new Error("test double"); }, xwingDecapsulate: () => { throw new Error("test double"); },
