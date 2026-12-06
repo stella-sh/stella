@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use data_encoding::BASE64URL_NOPAD;
@@ -9,9 +9,65 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::pairing::{self, Code, Offer};
 use crate::store::{Device, now_ms};
-use crate::{ALPN, CLOSE_INSECURE, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, DeviceLink, Inner, PAIR_ALPN, lock, pq, wire};
+use crate::{ALPN, CLOSE_BEHIND, CLOSE_INSECURE, CLOSE_NOT_PAIRED, CLOSE_REPLACED, CLOSE_REVOKED, DeviceLink, Inner, PAIR_ALPN, lock, pq, wire};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const MAX_BEHIND: usize = 64 * 1024 * 1024;
+
+/// Events waiting for one device's link. Past `MAX_BEHIND` bytes the device is cut off and
+/// catches up from the journal when it reconnects.
+pub(crate) struct Outbox {
+    frames: mpsc::UnboundedSender<Arc<[u8]>>,
+    queued: Arc<AtomicUsize>,
+    cut: AtomicBool,
+}
+
+struct Outgoing {
+    frames: mpsc::UnboundedReceiver<Arc<[u8]>>,
+    queued: Arc<AtomicUsize>,
+}
+
+enum Push {
+    Queued,
+    Behind(usize),
+    Gone,
+}
+
+fn outbox() -> (Outbox, Outgoing) {
+    let (frames, receiver) = mpsc::unbounded_channel();
+    let queued = Arc::new(AtomicUsize::new(0));
+    (Outbox { frames, queued: queued.clone(), cut: AtomicBool::new(false) }, Outgoing { frames: receiver, queued })
+}
+
+impl Outbox {
+    fn push(&self, frame: &Arc<[u8]>) -> Push {
+        if self.cut.load(Ordering::Acquire) {
+            return Push::Gone;
+        }
+        let before = self.queued.fetch_add(frame.len(), Ordering::AcqRel);
+        if before + frame.len() > MAX_BEHIND {
+            self.queued.fetch_sub(frame.len(), Ordering::AcqRel);
+            return Push::Behind(before);
+        }
+        if self.frames.send(frame.clone()).is_err() {
+            self.queued.fetch_sub(frame.len(), Ordering::AcqRel);
+            return Push::Gone;
+        }
+        Push::Queued
+    }
+}
+
+impl Outgoing {
+    async fn drain(mut self, send: &mut SendStream) {
+        while let Some(frame) = self.frames.recv().await {
+            let written = wire::write_encoded(send, &frame).await;
+            self.queued.fetch_sub(frame.len(), Ordering::AcqRel);
+            if written.is_err() {
+                break;
+            }
+        }
+    }
+}
 
 pub async fn accept_loop(inner: Arc<Inner>) {
     while let Some(incoming) = inner.endpoint.accept().await {
@@ -220,7 +276,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         return;
     };
     let checked = proof_of(&conn, "device", &hello);
-    let (events, mut queue) = mpsc::unbounded_channel::<Value>();
+    let (events, outgoing) = outbox();
     // The pairing is checked again and the link goes live under the store's lock, which `revoke`
     // holds while it closes live links: a device revoked during the handshake is never served.
     let (previous, rev, needs_save) = {
@@ -273,7 +329,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         }
         store.put_device(device);
         let mut devices = lock(&inner.devices);
-        let previous = devices.insert(device_id.clone(), DeviceLink { conn: conn.clone(), events });
+        let previous = devices.insert(device_id.clone(), DeviceLink { conn: conn.clone(), outbox: events });
         (previous, crate::next_rev(&inner), changed)
     };
     if let Some(previous) = previous {
@@ -313,13 +369,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         }
     }
 
-    let writer = tokio::spawn(async move {
-        while let Some(event) = queue.recv().await {
-            if wire::write(&mut send, &event).await.is_err() {
-                break;
-            }
-        }
-    });
+    let writer = tokio::spawn(async move { outgoing.drain(&mut send).await });
     loop {
         tokio::select! {
             accepted = conn.accept_bi() => match accepted {
@@ -402,18 +452,28 @@ pub fn revoke(inner: &Inner, id: &str) -> Result<Value, String> {
 }
 
 pub fn emit(inner: &Inner, id: Option<&str>, body: Value) -> usize {
-    let devices = lock(&inner.devices);
-    let frame = json!({ "t": "event", "body": body });
-    match id {
-        Some(id) => devices.get(id).map_or(0, |l| usize::from(l.events.send(frame).is_ok())),
-        None => {
-            let mut iter = devices.values();
-            if devices.len() == 1 {
-                iter.next().map_or(0, |l| usize::from(l.events.send(frame).is_ok()))
-            } else {
-                iter.filter(|l| l.events.send(frame.clone()).is_ok()).count()
-            }
+    let frame: Arc<[u8]> = match wire::encode(&json!({ "t": "event", "body": body })) {
+        Ok(frame) => frame.into(),
+        Err(e) => {
+            eprintln!("stella-p2p: an event wasn't sent: {e}");
+            return 0;
         }
+    };
+    let devices = lock(&inner.devices);
+    let deliver = |(device_id, link): (&String, &DeviceLink)| match link.outbox.push(&frame) {
+        Push::Queued => true,
+        Push::Behind(queued) => {
+            if !link.outbox.cut.swap(true, Ordering::AcqRel) {
+                eprintln!("stella-p2p: device {device_id} is {queued} bytes behind; it catches up from the journal when it reconnects");
+                link.conn.close(CLOSE_BEHIND.into(), b"too far behind");
+            }
+            false
+        }
+        Push::Gone => false,
+    };
+    match id {
+        Some(id) => devices.get_key_value(id).map_or(0, |entry| usize::from(deliver(entry))),
+        None => devices.iter().filter(|&entry| deliver(entry)).count(),
     }
 }
 

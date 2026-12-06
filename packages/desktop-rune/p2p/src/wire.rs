@@ -18,7 +18,7 @@ fn approx_json_len(v: &Value) -> usize {
     est.min(MAX_FRAME)
 }
 
-pub async fn write(send: &mut SendStream, value: &Value) -> Result<(), String> {
+pub fn encode(value: &Value) -> Result<Vec<u8>, String> {
     let mut buf = Vec::with_capacity(4 + approx_json_len(value));
     buf.extend_from_slice(&[0u8; 4]);
     serde_json::to_writer(&mut buf, value).map_err(|e| e.to_string())?;
@@ -27,7 +27,15 @@ pub async fn write(send: &mut SendStream, value: &Value) -> Result<(), String> {
         return Err(format!("message is {body_len} bytes; the most is {MAX_FRAME}"));
     }
     buf[..4].copy_from_slice(&(body_len as u32).to_be_bytes());
-    send.write_all(&buf).await.map_err(|e| e.to_string())
+    Ok(buf)
+}
+
+pub async fn write(send: &mut SendStream, value: &Value) -> Result<(), String> {
+    write_encoded(send, &encode(value)?).await
+}
+
+pub async fn write_encoded(send: &mut SendStream, frame: &[u8]) -> Result<(), String> {
+    send.write_all(frame).await.map_err(|e| e.to_string())
 }
 
 pub struct Reader {

@@ -34,6 +34,7 @@ pub const CLOSE_NOT_PAIRED: u32 = 403;
 pub const CLOSE_REVOKED: u32 = 4001;
 pub const CLOSE_REPLACED: u32 = 4002;
 pub const CLOSE_INSECURE: u32 = 4005;
+pub const CLOSE_BEHIND: u32 = 4006;
 
 pub type Emit = Arc<dyn Fn(Value) + Send + Sync>;
 
@@ -86,7 +87,7 @@ impl Config {
 
 struct DeviceLink {
     conn: iroh::endpoint::Connection,
-    events: mpsc::UnboundedSender<Value>,
+    outbox: host::Outbox,
 }
 
 struct ComputerLink {
