@@ -1056,6 +1056,7 @@ export function renderChecked(el: ReactNode, ctx?: Partial<typeof commitCtx>): {
 
 export const batched = (fn: () => void) => reconciler.batchedUpdates(fn, null);
 setBatchRunner(batched);
+export const flushPendingUpdates = () => reconciler.flushSyncWork();
 
 export function commitAsSwap(change: () => void) {
   commitCtx.kind = 1;

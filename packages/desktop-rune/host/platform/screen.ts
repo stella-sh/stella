@@ -221,26 +221,30 @@ export function primaryDisplaySync(): Display {
   return primary();
 }
 
+/** Takes the displays the engine reported; an empty report (no window yet) changes nothing. */
+export function applyReportedDisplays(reported: EngineDisplay[]): void {
+  if (reported.length === 0) return;
+  if (process.platform !== "win32") persistDisplays(reported);
+  const next = reported.map(complete);
+  displaysFetchedAt = Date.now();
+  if (sameDisplays(next, displays)) return;
+  const before = new Map(displays.map((d) => [d.id, d]));
+  const after = new Map(next.map((d) => [d.id, d]));
+  displays = next;
+  for (const d of next) {
+    const old = before.get(d.id);
+    if (!old) screen.emit("display-added", {}, d);
+    else if (!sameDisplay(old, d)) screen.emit("display-metrics-changed", {}, d, ["bounds", "workArea", "scaleFactor"]);
+  }
+  for (const d of before.values()) if (!after.has(d.id)) screen.emit("display-removed", {}, d);
+}
+
 export async function refreshDisplays(): Promise<void> {
   const e = engine();
   if (!e || refreshing) return refreshing ?? undefined;
   refreshing = (async () => {
     try {
-      const reported = await e.screen.displays();
-      if (reported.length === 0) return;
-      if (process.platform !== "win32") persistDisplays(reported);
-      const next = reported.map(complete);
-      displaysFetchedAt = Date.now();
-      if (sameDisplays(next, displays)) return;
-      const before = new Map(displays.map((d) => [d.id, d]));
-      const after = new Map(next.map((d) => [d.id, d]));
-      displays = next;
-      for (const d of next) {
-        const old = before.get(d.id);
-        if (!old) screen.emit("display-added", {}, d);
-        else if (!sameDisplay(old, d)) screen.emit("display-metrics-changed", {}, d, ["bounds", "workArea", "scaleFactor"]);
-      }
-      for (const d of before.values()) if (!after.has(d.id)) screen.emit("display-removed", {}, d);
+      applyReportedDisplays(await e.screen.displays());
     } catch {
     } finally {
       refreshing = null;
