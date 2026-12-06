@@ -1,7 +1,7 @@
 // Shared pieces of the sub-100 MB proof harness: the app's process tree, per-process memory on Linux/macOS/Windows,
 // session.ts driving, the control port and the engine's metrics stream.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -161,7 +161,16 @@ export const sessionEnv = (arm: Arm, extra: Record<string, string> = {}) => {
   for (const [k, v] of Object.entries(process.env)) if (v != null && !/^(STELLA_BUN_PATH|STELLA_RUNE_ROOT|STELLA_RUNE_BRIDGE_(IN|OUT)_FD|SWARM_BENCH_LEASE)$/.test(k)) env[k] = v;
   return { ...env, STELLA_RUNE_UI_MODE: "production", ...arm.env, ...extra };
 };
+// session.ts deletes a run's folder on stop: its logs are kept first under PROOF_LOGS (run.ts / parity.ts set it beside their output).
+const keepLogs = (name: string) => {
+  const dir = process.env.PROOF_LOGS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().slice(11, 19).replaceAll(":", "");
+  for (const f of ["host.log", "metrics.jsonl"]) { try { copyFileSync(path.join(runDir(name), f), path.join(dir, `${name}-${stamp}-${f}`)); } catch {} }
+};
 export const session = (arm: Arm, name: string, args: string[], { allowFail = false, env = {} as Record<string, string>, timeoutMs = 600_000 } = {}) => {
+  if (args[0] === "stop" || args[0] === "restart") keepLogs(name);
   const r = spawnSync("bun", [path.join(arm.checkout, "packages/desktop-rune/scripts/session.ts"), ...args, "--name", name], { cwd: arm.checkout, env: sessionEnv(arm, env), encoding: "utf8", maxBuffer: 64 << 20, timeout: timeoutMs });
   if (r.status !== 0 && !allowFail) throw new Error(`session ${args[0]} (${arm.label}) exit ${r.status}: ${(r.stderr || "").slice(-1500)}\n${(r.stdout || "").slice(-500)}`);
   return r.stdout ?? "";
@@ -178,3 +187,6 @@ export const pressure = () => {
   return { availGB: r1(kb("MemAvailable") / 2 ** 20), swapUsedGB: r1((kb("SwapTotal") - kb("SwapFree")) / 2 ** 20), psiSome10: avg("some"), psiFull10: avg("full") };
 };
 export const exeIdentity = (p: string) => { try { return { path: p, real: path.resolve(readlinkSync(p)) }; } catch { return { path: p }; } };
+// macOS/Windows: the platform brief's command that makes another app frontmost and moves the pointer off the copy's window
+// (Rune freezes and the Host hibernates only for an unfocused window with the pointer outside).
+export const awayElsewhere = () => { const cmd = process.env.PROOF_AWAY_CMD; if (!cmd) return false; const r = spawnSync(cmd, { shell: true, stdio: "ignore", timeout: 30_000 }); activity.at = Date.now(); return r.status === 0; };

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // One proof run of one arm: a real isolated test copy (packages/desktop-rune/scripts/session.ts) driven through the
 // suites asked for, written as one JSON.
-//   bun run.ts --arm '<Arm JSON>' --suites memory|timing|memory,timing --out <file.json> [--name <run>] [--hidden-long 330]
+//   bun run.ts --arm '<Arm JSON>' --suites memory|timing|wake|memory,timing (timing includes wake) --out <file.json> [--name <run>] [--hidden-long 330]
 // Arm: { label, checkout, engine: "pinned" | <path>, env?: {…mode switches…} }.
 // memory: signed-in idle copy (window visible 60 s, closed 60 s), then a signed-out copy (local chat) through
 //   idle_visible → active workload (60-message markdown chat, 12×512² PNGs mounted then freed, 6+4 1024² image
@@ -9,16 +9,18 @@
 // timing: launch (3 restarts: first content frame / UI ready / key accepted; 3 warm reopens), hot swap (10 real
 //   ui/ .tsx edits → engine commit), frames at STELLA_VERIFY_HZ (10k-message chat scroll, streaming reply, popover
 //   morphs, 500-row View tick). Run timing under swarm-bench (abba.ts does).
-import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { activity, pressure, appProcs, type Arm, control, type Control, cpuByRole, cpuDelta, engineArgs, gitHead, machine, median, pct, r1, r2, readMetrics, readRun, sampleMemory, session, sleep } from "./lib";
+import { activity, awayElsewhere, pressure, appProcs, type Arm, control, type Control, cpuByRole, cpuDelta, engineArgs, gitHead, machine, median, pct, r1, r2, readMetrics, readRun, sampleMemory, session, sleep } from "./lib";
 
 const args = process.argv.slice(2);
 const flag = (n: string, d?: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const arm: Arm = JSON.parse(flag("--arm")!);
 const suites = new Set(flag("--suites", "memory")!.split(","));
 const OUT = path.resolve(flag("--out")!);
+process.env.PROOF_LOGS ??= path.join(path.dirname(OUT), "logs", path.basename(OUT, ".json"));
 const NAME = flag("--name", "proof-run")!;
 const HIDDEN_LONG = Number(flag("--hidden-long", "330"));
 const IDLE_MS = Number(process.env.PROOF_IDLE_S ?? 60) * 1000;
@@ -32,7 +34,7 @@ const GPU_ENV: Record<string, string> = process.platform === "linux" ? {
   STELLA_RUNE_WLR_DRM: process.env.STELLA_RUNE_WLR_DRM ?? "/dev/dri/renderD128",
   ...(existsSync("/usr/share/vulkan/icd.d/nvidia_icd.json") ? { STELLA_RUNE_VK_ICD: "/usr/share/vulkan/icd.d/nvidia_icd.json" } : {}),
 } : {};
-const ENV = { ...GPU_ENV, STELLA_RUNE_TRACE: "1" };
+const ENV = { ...GPU_ENV, STELLA_RUNE_TRACE: "1", RUNE_IDLE_TRACE: "1" };
 
 const result: any = { arm, label: arm.label, name: NAME, suites: [...suites], at: new Date().toISOString(), machine: machine(), head: gitHead(arm.checkout), hz: HZ, errors: [] as string[] };
 const save = () => { mkdirSync(path.dirname(OUT), { recursive: true }); writeFileSync(OUT, JSON.stringify(result, null, 1)); };
@@ -58,7 +60,8 @@ const exeKinds = (c: Control) => {
 const composer = (c: Control) => c.waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 30_000);
 const quiet = async (c: Control, maxS = 40) => { const t = Date.now(); for (let i = 0; i < maxS; i++) { await c.req("recStart", { label: "settle" }); await sleep(1000); const r = await c.req("recStop"); if ((r.frames ?? 0) < 4) break; } return Date.now() - t; };
 const gpuMem = async (c: Control) => c.req("gpuMemory").then((g: any) => ({ texture_mb: r1(g.texture_mb), buffer_mb: r1(g.buffer_mb) })).catch(() => null);
-const sample = async (c: Control, tag: string) => { const idleS = Math.round((Date.now() - activity.at) / 1000); const s: any = sampleMemory(c.rec.pids.engine!, tag); s.idleS = idleS; s.gpu = await gpuMem(c); s.machine = pressure(); log(`${tag} (idle ${idleS} s): total ${s.total} MB (Pss+SwapPss)`, Object.entries(s.byRole).map(([k, v]: any) => `${k} ${v.total}`).join(", ")); return s; };
+// passive: read the processes only; the engine's gpuMemory request counts as activity and would wake a landed or frozen window.
+const sample = async (c: Control, tag: string, passive = false) => { const idleS = Math.round((Date.now() - activity.at) / 1000); const s: any = sampleMemory(c.rec.pids.engine!, tag); s.idleS = idleS; s.gpu = passive ? null : await gpuMem(c); s.machine = pressure(); log(`${tag} (idle ${idleS} s): total ${s.total} MB (Pss+SwapPss)`, Object.entries(s.byRole).map(([k, v]: any) => `${k} ${v.total}`).join(", ")); return s; };
 
 const append = (c: Control, conv: string, events: { type: string; text: string }[]) => c.evalHost(`
   const svc = main.services.localChatHistoryService; const ev = ${JSON.stringify(events)};
@@ -82,25 +85,84 @@ const md = (i: number) => [
 ].join("\n");
 const viewMsg = (title: string, file: string, lead: string) => `${lead}\n\n\`\`\`view title="${title}"\n${readFileSync(path.join(FIX, file), "utf8")}\n\`\`\`\n`;
 
+// Idle on today's builds is more than one moment: Rune lands a shown window's loops after 30 s and may hold its last frame
+// without the GPU 120 s later (needs the window unfocused, pointer outside); the Host VM may hibernate (STELLA_HOST_HIBERNATE);
+// the Runtime worker sleeps. Every sample says which of those it actually found, from host.log and the process list.
+const SETTLED_S = Number(process.env.PROOF_SETTLED_S ?? (process.platform === "win32" ? 0 : 330));
+const DEEP_WAIT_S = Number(process.env.PROOF_DEEP_WAIT_S ?? 300);
+const expectHibernate = () => arm.env?.STELLA_HOST_HIBERNATE === "1" || process.env.PROOF_EXPECT_HIBERNATE === "1";
+const hostLog = (c: Control) => { try { return readFileSync(path.join(c.rec.runDir, "host.log"), "utf8"); } catch { return ""; } };
+const hibernations = (c: Control) => { const t = hostLog(c); return { slept: (t.match(/\] VM generation \d+ hibernated/g) ?? []).length, woke: (t.match(/waking the hibernated host/g) ?? []).length }; };
+const idleState = (c: Control) => {
+  const t = hostLog(c);
+  const window = [...t.matchAll(/rune-idle: idle \w+[^\n]*?--> (\w+)/g)].at(-1)?.[1] ?? null;
+  const h = hibernations(c);
+  const procs = appProcs(c.rec.pids.engine!, false);
+  const held = h.slept > h.woke ? null : ([...t.matchAll(/\[hibernate\] held: [^\n]*/g)].at(-1)?.[0] ?? null);
+  return { window, hostHibernated: h.slept > h.woke, hibernations: h.slept, worker: procs.some((p) => p.role === "runtime") ? "awake" : "asleep", host: procs.some((p) => p.role === "host") ? "process" : "in-engine", ...(held ? { held: held.slice(0, 200) } : {}) };
+};
+const swaymsg = (c: Control, ...a: string[]) => {
+  const wl = path.join(c.rec.runDir, "wl");
+  const sock = existsSync(wl) ? readdirSync(wl).find((f) => /^sway-ipc\..*\.sock$/.test(f)) : undefined;
+  if (!sock) return false;
+  const sway = path.join(os.homedir(), ".cache/stella-verify/sway/usr");
+  return spawnSync(path.join(sway, "bin/swaymsg"), a, { env: { ...process.env, SWAYSOCK: path.join(wl, sock), WAYLAND_DISPLAY: path.join(wl, "wayland-1"), LD_LIBRARY_PATH: path.join(sway, "lib") }, encoding: "utf8" }).status === 0;
+};
+// Rune freezes and the Host hibernates only for a window that is unfocused with the pointer outside it: on Linux a second
+// headless output takes focus with a dummy client and the cursor moves there. macOS/Windows: the operator makes another
+// app frontmost and moves the pointer away through PROOF_AWAY_CMD (see the platform brief).
+const awayReady = new Set<string>();
+const away = async (c: Control) => {
+  if (process.platform !== "linux") return awayElsewhere();
+  if (!awayReady.has(c.rec.runDir)) { swaymsg(c, "create_output"); swaymsg(c, "exec", "foot -a proof-away sleep 100000"); awayReady.add(c.rec.runDir); await sleep(1500); }
+  const ok = swaymsg(c, "focus", "output", "HEADLESS-2") && swaymsg(c, '[app_id="proof-away"]', "focus");
+  swaymsg(c, "seat", "-", "cursor", "set", "2500", "500");
+  activity.at = Date.now();
+  return ok;
+};
+const stateSample = async (c: Control, tag: string) => { const s = await sample(c, tag, true); s.state = idleState(c); log(`${tag} state ${JSON.stringify(s.state)}`); return s; };
+const bootPeak = async (c: Control, ms = 25_000) => { let peak: any = null; const t = Date.now(); while (Date.now() - t < ms) { const s: any = sampleMemory(c.rec.pids.engine!, "boot"); if (!peak || s.total > peak.total) { peak = s; peak.atMs = Date.now() - t; } await sleep(1000); } return peak; };
+// Visible idle at 60 s, settled (after land + freeze), then deep idle (+60 / +300 s after the Host VM hibernated) where the arm hibernates.
+const idlePhases = async (c: Control, prefix: string, phases: any) => {
+  const tAway = Date.now();
+  const awayOk = await away(c);
+  const h0 = hibernations(c);
+  let tHib: number | null = null;
+  const wait = async (until: number) => { while (Date.now() < until) { if (tHib === null && hibernations(c).slept > h0.slept) tHib = Date.now(); await sleep(Math.min(1000, Math.max(0, until - Date.now()))); } };
+  const stamp = (x: any) => { if (tHib !== null) x.sinceHibernateS = Math.round((Date.now() - tHib) / 1000); x.sinceAwayS = Math.round((Date.now() - tAway) / 1000); return x; };
+  await wait(tAway + IDLE_MS);
+  phases.idle_visible = stamp(await stateSample(c, `${prefix}idle_visible`));
+  phases.idle_visible.away = awayOk;
+  if (SETTLED_S > IDLE_MS / 1000) { await wait(tAway + SETTLED_S * 1000); phases.idle_settled = stamp(await stateSample(c, `${prefix}idle_settled`)); }
+  if (!expectHibernate() && tHib === null) return;
+  const t = Date.now();
+  while (tHib === null && Date.now() - t < DEEP_WAIT_S * 1000) await wait(Date.now() + 1000);
+  phases.hibernate_wait_s = Math.round((Date.now() - t) / 1000);
+  if (tHib === null || !idleState(c).hostHibernated) { log(`${prefix}no hibernation within ${DEEP_WAIT_S} s`, (hostLog(c).match(/\[hibernate\] held: [^\n]*/g) ?? []).at(-1) ?? ""); return; }
+  phases.hibernated_after_away_s = Math.round((tHib - tAway) / 1000);
+  await wait(Math.max(Date.now(), tHib + 60_000));
+  phases.deep_60s = stamp(await stateSample(c, `${prefix}deep_60s`));
+  await wait(Math.max(Date.now(), tHib + 300_000));
+  phases.deep_300s = stamp(await stateSample(c, `${prefix}deep_300s`));
+};
 async function idleSignedIn() {
   const name = `${NAME}-si`;
   start(name, "signed-in");
   const c = control(name);
   try {
+    const phases: any = { boot_peak: await bootPeak(c) };
     await composer(c);
     const settledMs = await quiet(c);
     const signedIn = !(await c.waitFor((e) => e.key === "shell-topbar-account-signin", 3000));
     if (!signedIn) log("the signed-in copy shows Sign in");
-    await sleep(IDLE_MS);
-    const phases: any = { idle_visible: await sample(c, "signed_in_idle_visible") };
+    await idlePhases(c, "signed_in_", phases);
     const tHide = Date.now();
     await c.evalHost(`windows.all()[0].close(); return true;`);
     await sleep(IDLE_MS - (Date.now() - tHide));
-    phases.hidden_60s = await sample(c, "signed_in_hidden_60s");
+    phases.hidden_60s = await stateSample(c, "signed_in_hidden_60s");
     result.memory_signed_in = { settledMs, signedIn, exe: exeKinds(c), phases, ...(signedIn ? {} : { incomplete: ["signed out"] }) };
   } finally { stopLive(); }
 }
-
 async function memory() {
   const name = `${NAME}-mo`;
   start(name, "signed-out");
@@ -115,8 +177,9 @@ async function memory() {
     await composer(c);
     marks.exe = exeKinds(c);
     marks.settledMs = await quiet(c);
+    await away(c);
     await sleep(IDLE_MS);
-    phases.idle_visible = await sample(c, "idle_visible");
+    phases.idle_visible = await stateSample(c, "idle_visible");
 
     const active: any[] = [];
     const t0 = Date.now();
@@ -200,14 +263,15 @@ async function memory() {
 
     if (scroll) { await c.req("scrollTo", { target: scroll, y: 0, spring: 0 }); await sleep(800); }
     await quiet(c);
+    await away(c);
     await sleep(IDLE_MS);
-    phases.post_burst = await sample(c, "post_burst");
+    phases.post_burst = await stateSample(c, "post_burst");
 
     const tHide = Date.now();
     await c.evalHost(`windows.all()[0].close(); return true;`);
     await sleep(IDLE_MS - (Date.now() - tHide));
-    phases.hidden_60s = await sample(c, "hidden_60s");
-    if (HIDDEN_LONG > 60) { await sleep(HIDDEN_LONG * 1000 - (Date.now() - tHide)); phases[`hidden_${HIDDEN_LONG}s`] = await sample(c, `hidden_${HIDDEN_LONG}s`); }
+    phases.hidden_60s = await stateSample(c, "hidden_60s");
+    if (HIDDEN_LONG > 60) { await sleep(HIDDEN_LONG * 1000 - (Date.now() - tHide)); phases[`hidden_${HIDDEN_LONG}s`] = await stateSample(c, `hidden_${HIDDEN_LONG}s`); }
     const tShow = await c.evalHost(`const t = Date.now(); main.state.windowManager.showWindow(); return t;`);
     marks.reopenedRows = !!(await hasText(c, /Section \d+/, 10_000));
     marks.reopenMs = Date.now() - tShow;
@@ -262,6 +326,8 @@ async function launch(name: string) {
   const runs: any[] = [];
   for (let i = 0; i < 3; i++) {
     await bench(`launch ${i + 1}`, async () => {
+    const graph = graphStatus(control(name));
+    if (graph?.misses) log(`launch ${i + 1}: boot graph misses`, graph.lines.join("; "));
     const before = readMetrics(name).length;
     const tCmd = Date.now();
     session(arm, name, ["restart"], { env: ENV });
@@ -281,7 +347,7 @@ async function launch(name: string) {
       await c.input([{ type: "key", name: "a", ctrl: true }, { type: "key", name: "Backspace" }]);
     }
     const ui = frameOfGen(mountGen("^composer-input:"));
-    runs.push({ firstContentFrame: r1(fcf?.since_spawn_ms), uiReady: ui ? r1(ui - spawnAt) : null, keyAccepted: keyAt ? r1(keyAt - spawnAt) : null, startCommandMs: Date.now() - tCmd });
+    runs.push({ graph, firstContentFrame: r1(fcf?.since_spawn_ms), uiReady: ui ? r1(ui - spawnAt) : null, keyAccepted: keyAt ? r1(keyAt - spawnAt) : null, startCommandMs: Date.now() - tCmd });
     log(`launch ${i + 1}`, JSON.stringify(runs.at(-1)));
     });
     await quiet(control(name), 20);
@@ -403,6 +469,67 @@ async function frames(name: string) {
   }
   result.frames = out;
 }
+const vmArm = () => !!arm.env?.STELLA_JS_HOST && arm.env.STELLA_JS_HOST !== "bun";
+// Boot-graph snapshots must hit or launch numbers include a rebuild (seen in jailed copies before c39c4db8a5).
+const graphStatus = (c: Control) => {
+  if (!vmArm()) return null;
+  const exe = exeKinds(c).engine;
+  if (!exe) return null;
+  const r = spawnSync(exe, ["--graph-status", path.join(arm.checkout, "packages/desktop-rune")], { env: { ...process.env, ...arm.env }, encoding: "utf8", timeout: 60_000 });
+  const lines = `${r.stdout ?? ""}`.trim().split("\n").filter(Boolean);
+  return { lines, misses: lines.filter((l) => /: miss/.test(l)).length, exit: r.status };
+};
+async function hostSwap(name: string, n = 5) {
+  if (!vmArm()) return;
+  const port = /\[ui\] bench control on 127\.0\.0\.1:(\d+)/.exec(readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8"))?.[1];
+  if (!port) { result.hostSwap = { error: "no bench control port in host.log" }; return; }
+  const res: any = await bench("host_swap", async () => (await fetch(`http://127.0.0.1:${port}/host-swap?n=${n}&reason=proof`, { signal: AbortSignal.timeout(300_000) })).json());
+  const ms = (res?.results ?? []).filter((x: any) => x.ok).map((x: any) => x.swapMs);
+  result.hostSwap = { median: { swapMs: r1(median(ms)) }, runs: res?.results };
+  log("host swap", JSON.stringify(result.hostSwap.median));
+}
+// Wake: a stand-in copy left alone until its Runtime worker sleeps (and its Host VM hibernates where the arm does), then
+// one message: send -> reply drawn, worker back, and the UI's takeover of its windows (host.log).
+async function wakeSuite(cycles = Number(process.env.PROOF_WAKE_CYCLES ?? 2)) {
+  const name = `${NAME}-wk`;
+  const script = path.join(path.dirname(OUT), `stand-in-wake-${NAME}.json`);
+  writeFileSync(script, JSON.stringify({ rules: [{ when: "proof wake", steps: [{ text: "Proof wake reply." }] }], fallback: "ok" }));
+  live = name;
+  session(arm, name, ["start", "--ai", "stand-in", "--stand-in", script, ...engineArgs(arm)], { env: ENV });
+  const c = control(name);
+  const rows: any[] = [];
+  try {
+    const box = await composer(c);
+    await quiet(c);
+    for (let i = 0; i < cycles; i++) {
+      await away(c);
+      const t = Date.now();
+      const h0 = hibernations(c).slept;
+      const done = () => { const st = idleState(c); return st.worker === "asleep" && (!expectHibernate() || hibernations(c).slept > h0 && st.hostHibernated); };
+      while (!done() && Date.now() - t < DEEP_WAIT_S * 1000 + 120_000) await sleep(1000);
+      const before = idleState(c);
+      const logAt = hostLog(c).length;
+      const row: any = await bench(`wake ${i + 1}`, async () => {
+        const t0 = Date.now();
+        if (box) await c.tap(box);
+        await c.input([{ type: "paste", text: `proof wake ${i + 1}` }, { type: "key", name: "Enter" }]);
+        let workerBackMs: number | null = null, replyMs: number | null = null;
+        while (Date.now() - t0 < 60_000 && replyMs == null) {
+          if (workerBackMs == null && idleState(c).worker === "awake") workerBackMs = Date.now() - t0;
+          if ((await c.elements().catch(() => [])).filter((e) => /Proof wake reply/.test(`${e.text ?? ""} ${e.label ?? ""}`)).length > i) replyMs = Date.now() - t0;
+          else await sleep(25);
+        }
+        const seg = hostLog(c).slice(logAt);
+        return { before, waitedS: Math.round((t0 - t) / 1000), replyMs, workerBackMs, takeoverMs: Number(/took over its windows (\d+) ms/.exec(seg)?.[1]) || null, woke: /waking the hibernated host \(([^)]*)\)/.exec(seg)?.[1] ?? null };
+      });
+      rows.push(row);
+      log(`wake ${i + 1}`, JSON.stringify(row));
+      await sleep(3000);
+    }
+  } finally { stopLive(); }
+  result.wake = { runs: rows, median: { replyMs: r1(median(rows.map((r) => r.replyMs))), workerBackMs: r1(median(rows.map((r) => r.workerBackMs))), takeoverMs: r1(median(rows.map((r) => r.takeoverMs))) } };
+}
+
 async function timing() {
   const name = `${NAME}-tm`;
   start(name, "signed-out");
@@ -414,6 +541,7 @@ async function timing() {
     await sleep(5000);
     try { await launch(name); } catch (e) { result.errors.push(`launch: ${e}`); log("launch failed", e); }
     try { await hotswap(name); } catch (e) { result.errors.push(`hotswap: ${e}`); log("hotswap failed", e); }
+    try { await hostSwap(name); } catch (e) { result.errors.push(`host swap: ${e}`); log("host swap failed", e); }
     try { await frames(name); } catch (e) { result.errors.push(`frames: ${e}`); log("frames failed", e); }
   } finally { stopLive(); }
 }
@@ -428,6 +556,7 @@ try {
     save();
   }
   if (suites.has("timing")) { await timing(); save(); }
+  if (suites.has("timing") || suites.has("wake")) { try { await wakeSuite(); } catch (e) { result.errors.push(`wake: ${e}`); log("wake failed", e); } save(); }
 } finally {
   stopLive();
   result.finishedAt = new Date().toISOString();

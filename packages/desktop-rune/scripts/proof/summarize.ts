@@ -39,7 +39,8 @@ const conditions = runs.filter((r) => r.j.memory).map((r) => {
   const ss = samplesOf(r.j);
   const swap = Math.max(0, ...ss.map((x: any) => Object.values(x.byRole).reduce((t: number, e: any) => t + (e.swapPss ?? 0), 0)));
   const avail = ss.map((x: any) => x.machine?.availGB).filter((x: any) => typeof x === "number");
-  return { run: path.basename(r.file), label: r.j.label, appSwapMaxMB: r1(swap), machineAvailMinGB: avail.length ? Math.min(...avail) : (r.j.machine?.availGB ?? null), incomplete: r.j.memory?.incomplete };
+  const phaseStates = Object.fromEntries([...Object.entries(r.j.memory_signed_in?.phases ?? {}).map(([k, v]: [string, any]) => [`si_${k}`, v]), ...Object.entries(r.j.memory?.phases ?? {})].filter(([, v]: [string, any]) => v?.state).map(([k, v]: [string, any]) => [k, [v.state.window ?? "-", v.state.hostHibernated ? "hibernated" : "", v.state.worker === "asleep" ? "worker asleep" : ""].filter(Boolean).join("+")]));
+  return { run: path.basename(r.file), label: r.j.label, appSwapMaxMB: r1(swap), phaseStates, machineAvailMinGB: avail.length ? Math.min(...avail) : (r.j.machine?.availGB ?? null), incomplete: r.j.memory?.incomplete };
 });
 const out = { generatedAt: new Date().toISOString(), dirs: [...new Set(dirs)], labels, runs: runs.length, machines, exe, conditions, metrics: summary };
 writeFileSync(path.join(OUT, "summary.json"), JSON.stringify(out, null, 1));
@@ -51,8 +52,8 @@ for (const g of [...new Set(summary.map((s) => s.group))]) {
   lines.push("");
 }
 if (conditions.length) {
-  lines.push("## conditions", "", "| run | arm | app swapped, max | machine free, min | workload |", "|---|---|---:|---:|---|");
-  for (const c of conditions) lines.push(`| ${c.run} | ${c.label} | ${c.appSwapMaxMB} MB | ${c.machineAvailMinGB ?? "–"} GB | ${c.incomplete?.length ? "incomplete: " + c.incomplete.join(", ") : "complete"} |`);
+  lines.push("## conditions", "", "| run | arm | app swapped, max | machine free, min | workload | states reached |", "|---|---|---:|---:|---|---|");
+  for (const c of conditions) lines.push(`| ${c.run} | ${c.label} | ${c.appSwapMaxMB} MB | ${c.machineAvailMinGB ?? "–"} GB | ${c.incomplete?.length ? "incomplete: " + c.incomplete.join(", ") : "complete"} | ${Object.entries(c.phaseStates).map(([k, v]) => `${k}: ${v}`).join("; ")} |`);
   lines.push("");
 }
 writeFileSync(path.join(OUT, "summary.md"), lines.join("\n"));

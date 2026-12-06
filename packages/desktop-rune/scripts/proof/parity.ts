@@ -11,16 +11,21 @@
 // - signed-out + this computer's Claude Code on Haiku: one real local turn, streamed;
 // - signed-in dev test account: signed in, one real cloud turn on Stella's own model, Email and pairing signed in.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
-import { appProcs, type Arm, control, type Control, engineArgs, gitHead, machine, readRun, runDir, session, sleep } from "./lib";
+import { stagedUpdate } from "./staged";
+import { appProcs, awayElsewhere, type Arm, control, type Control, engineArgs, gitHead, machine, readRun, runDir, session, sleep } from "./lib";
 
 const args = process.argv.slice(2);
 const flag = (n: string, d?: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const arm: Arm = JSON.parse(flag("--arm")!);
 const OUT = path.resolve(flag("--out")!);
+process.env.PROOF_LOGS ??= path.join(OUT, "logs");
 const NAME = flag("--name", `parity${(BigInt(Bun.hash(path.join(OUT, arm.label))) % 46656n).toString(36).padStart(3, "0")}`)!;
 const ONLY = flag("--only") ? new Set(flag("--only")!.split(",")) : null;
+// --hibernate a,b: before each named step, wait (up to 4 min) until the copy's host VM hibernated (STELLA_HOST_HIBERNATE in the
+// arm's env), so the step runs on a woken generation.
+const HIBERNATE = flag("--hibernate") ? new Set(flag("--hibernate")!.split(",")) : arm.env?.STELLA_HOST_HIBERNATE === "1" || process.env.PROOF_EXPECT_HIBERNATE === "1" ? new Set(["chat_stand_in", "settings", "dormant_input"]) : null;
 const FIX = path.join(import.meta.dir, "fixtures");
 const SHOTS = path.join(OUT, "shots");
 mkdirSync(SHOTS, { recursive: true });
@@ -34,19 +39,56 @@ process.on("SIGINT", () => { stopLive(); process.exit(130); });
 process.on("SIGTERM", () => { stopLive(); process.exit(143); });
 
 const shot = (name: string, file: string) => { const f = path.join(SHOTS, `${arm.label}-${file}.png`); session(arm, name, ["settle", "--timeout", "3000"], { allowFail: true, env: GPU_ENV }); session(arm, name, ["shot", f], { allowFail: true, env: GPU_ENV }); return f; };
-const step = async (id: string, name: string, fn: () => Promise<string | boolean | undefined>) => {
+const awayReady = new Set<string>();
+const leaveWindow = async (name: string) => {
+  if (process.platform !== "linux") { awayElsewhere(); return; }
+  const wl = path.join(runDir(name), "wl");
+  const sock = existsSync(wl) ? readdirSync(wl).find((f) => /^sway-ipc\..*\.sock$/.test(f)) : undefined;
+  if (!sock) return;
+  const sb = path.join(process.env.HOME ?? "", ".cache/stella-verify/sway/usr");
+  const env = { ...process.env, SWAYSOCK: path.join(wl, sock), WAYLAND_DISPLAY: path.join(wl, "wayland-1"), LD_LIBRARY_PATH: path.join(sb, "lib") };
+  const m = (...a: string[]) => spawnSync(path.join(sb, "bin/swaymsg"), a, { env });
+  if (!awayReady.has(name)) {
+    m("create_output");
+    m("exec", "foot -a parity-away sleep 100000");
+    awayReady.add(name);
+    await sleep(1500);
+  }
+  m("focus", "output", "HEADLESS-2");
+  m('[app_id="parity-away"]', "focus");
+  m("seat", "-", "cursor", "set", "2500", "500");
+  const port = (() => { try { return readRun(name).ctlPort; } catch { return undefined; } })();
+  if (port) await fetch(`http://127.0.0.1:${port}/control/input`, { method: "POST", body: JSON.stringify({ events: [{ type: "move", x: -50, y: -50 }] }) }).catch(() => undefined);
+};
+const hibernateBefore = async (id: string, name: string) => {
+  if (!HIBERNATE?.has(id)) return;
+  await leaveWindow(name);
+  const file = path.join(runDir(name), "host.log");
+  const text = () => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+  const count = () => (text().match(/\] VM generation \d+ hibernated/g) ?? []).length;
+  const want = count() + 1, t0 = Date.now();
+  while (count() < want && Date.now() - t0 < 240_000) await sleep(1000);
+  const ok = count() >= want;
+  const held = ok ? null : (text().match(/\[hibernate\] held: [^\n]*/g) ?? []).at(-1) ?? null;
+  (result.hibernations ??= []).push({ before: id, ok, waited_s: Math.round((Date.now() - t0) / 1000), held });
+  log(`${ok ? "hibernated" : "did not hibernate"} before ${id} (${Math.round((Date.now() - t0) / 1000)} s${held ? `, ${held}` : ""})`);
+  save();
+};
+const skip = (why: string) => ({ skip: why });
+const step = async (id: string, name: string, fn: () => Promise<string | boolean | undefined | { skip: string }>) => {
   if (ONLY && !ONLY.has(id)) return;
+  await hibernateBefore(id, name);
   const t0 = Date.now();
-  let pass = false, note = "";
-  try { const r = await fn(); pass = r !== false && r !== undefined; note = typeof r === "string" ? r : ""; } catch (e) { note = String(e).slice(0, 400); }
+  let pass: boolean | null = false, note = "";
+  try { const r = await fn(); if (r && typeof r === "object") { pass = null; note = `not applicable: ${r.skip}`; } else { pass = r !== false && r !== undefined; note = typeof r === "string" ? r : ""; } } catch (e) { note = String(e).slice(0, 400); }
   const s = { id, pass, ms: Date.now() - t0, note, shot: shot(name, id) };
   result.steps.push(s);
-  log(`${pass ? "PASS" : "FAIL"} ${id} ${s.ms} ms ${note}`);
+  log(`${pass === null ? "SKIP" : pass ? "PASS" : "FAIL"} ${id} ${s.ms} ms ${note}`);
   save();
 };
 const has = (c: Control, re: RegExp, ms = 20_000) => c.waitFor((e) => re.test(`${e.text ?? ""} ${e.label ?? ""}`), ms, 80);
 const composer = (c: Control) => c.waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 30_000);
-const send = async (c: Control, text: string) => { const box = await composer(c); if (!box) throw new Error("no composer"); await c.tap(box); await c.input([{ type: "paste", text }]); await sleep(250); await c.input([{ type: "key", name: "Enter" }]); };
+const send = async (c: Control, text: string) => { const box = await composer(c); if (!box) throw new Error("no composer"); await c.tap(box); await sleep(300); await c.input([{ type: "paste", text }]); await sleep(250); await c.input([{ type: "key", name: "Enter" }]); };
 const escape = (c: Control) => c.input([{ type: "key", name: "Escape" }]);
 const tapKey = async (c: Control, re: RegExp, ms = 8000) => { const e = await c.waitFor((x) => re.test(x.key ?? ""), ms); if (!e) throw new Error(`no ${re}`); await c.tap(e); return e; };
 
@@ -106,7 +148,9 @@ const editSource = async (file: string, edit: (base: string) => string, during: 
   try { writeFileSync(file, edit(base)); return await during(); } finally { writeFileSync(file, base); utimesSync(file, st.atime, st.mtime); }
 };
 const SPEECH = path.join(FIX, "speech.wav");
-/** Escape closes menus and dialogs; a panel in the workspace stage stays until its own Close. */
+let composerRect: [number, number, number, number] | null = null;
+const wlEnv = (name: string) => { const wl = path.join(readRun(name).runDir, "wl"); const sock = readdirSync(wl).find((f) => /^sway-ipc\..*\.sock$/.test(f)) ?? ""; const sway = path.join(process.env.HOME ?? "", ".cache/stella-verify/sway/usr"); return { ...process.env, SWAYSOCK: path.join(wl, sock), WAYLAND_DISPLAY: path.join(wl, "wayland-1"), LD_LIBRARY_PATH: path.join(sway, "lib") } as Record<string, string>; };
+const swaymsgIn = (name: string, ...a: string[]) => spawnSync(path.join(process.env.HOME ?? "", ".cache/stella-verify/sway/usr/bin/swaymsg"), a, { env: wlEnv(name) }).status === 0;/** Escape closes menus and dialogs; a panel in the workspace stage stays until its own Close. */
 const closeAll = async (c: Control) => {
   await escape(c); await sleep(300); await escape(c); await sleep(300);
   for (const key of [/^file-viewer-docked-close$/, /^workspace-stage-close$/]) { const e = await c.find((x) => key.test(x.key ?? "")); if (e) { await c.tap(e); await sleep(500); } }
@@ -122,7 +166,7 @@ async function standInCopy() {
   live = name;
   session(arm, name, ["start", "--ai", "stand-in", "--stand-in", script, ...(existsSync(SPEECH) ? ["--mic", SPEECH] : []), ...engineArgs(arm)], { env: GPU_ENV });
   const c = control(name);
-  await composer(c);
+  composerRect = (await composer(c))?.rect ?? null;
   const chips = path.join(arm.checkout, "packages/desktop-rune/ui/features/welcome/StarterChips.tsx");
   await step("hot_swap", name, async () => {
     const anchor = "                {label}\n";
@@ -145,17 +189,22 @@ async function standInCopy() {
     const engine = engineOf(name);
     const head = /(export const StarterChips = memo\(function StarterChips\([^)]*\)[^{]*\{\n)/;
     if (!head.test(readFileSync(chips, "utf8"))) return false;
-    const contained = await editSource(chips, (b) => b.replace(head, `$1  throw new Error("parity ui throw");\n`), async () => {
-      const failed = await c.waitFor((e) => /Something went wrong/.test(textOf(e)) || false, 15_000);
-      if (failed) shot(name, "ui_throw-error");
-      return failed ? "error shown" : false;
+    // Since 5d9c68ecb5 a swap whose render throws is taken back and the running UI stays (the correct behaviour); older
+    // builds show the error screen and come back with Reload. Either way the app must stay usable on the same engine.
+    let how = "";
+    const ok = await editSource(chips, (b) => b.replace(head, `$1  throw new Error("parity ui throw");\n`), async () => {
+      const t = Date.now();
+      while (Date.now() - t < 15_000) {
+        if (await c.find((e) => /Something went wrong/.test(textOf(e)))) { shot(name, "ui_throw-error"); how = "error screen"; return "error"; }
+        await sleep(250);
+      }
+      if (await c.find((e) => /^starter-chip-/.test(e.key ?? ""))) { how = "swap taken back, running UI kept"; return "kept"; }
+      return false;
     });
-    if (!contained) return false;
-    await sleep(1500);
-    const reload = await c.waitFor((e) => e.role === "button" && /^Reload/.test(e.label ?? e.text ?? ""), 5000);
-    if (reload) await c.tap(reload);
+    if (!ok) return false;
+    if (how === "error screen") { await sleep(1500); const reload = await c.waitFor((e) => e.role === "button" && /^Reload/.test(e.label ?? e.text ?? ""), 5000); if (reload) await c.tap(reload); }
     const back = await c.waitFor((e) => /^starter-chip-/.test(e.key ?? ""), 20_000);
-    return back && engineOf(name) === engine ? "error screen while the component threw, Reload brings the UI back, same engine" : false;
+    return back && engineOf(name) === engine ? `${how}; UI fine after the fix, same engine` : false;
   });
   await step("host_swap", name, async () => {
     const log = readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8");
@@ -174,7 +223,30 @@ async function standInCopy() {
     return answered ? `host generation ${r.generation} in ${r.swapMs} ms (build ${r.buildMs} ms), chat answers after, same engine` : false;
   });
   await step("chat_stand_in", name, async () => { await send(c, "parity hello"); return (await has(c, /Parity reply: the stand-in answered/, 60_000)) ? "scripted reply drawn" : false; });
-  await step("attachment", name, async () => {
+  await step("dormant_input", name, async () => {
+    if (process.platform !== "linux") return skip("proven on Linux with a virtual pointer; macOS/Windows steps are in the platform brief");
+    if (!HIBERNATE) return skip("this arm does not hibernate its Host");
+    const vptr = process.env.PROOF_VPTR ?? path.join(import.meta.dir, "vptr/bin/vptr");
+    if (!existsSync(vptr)) throw new Error(`no virtual pointer client at ${vptr} (README: build vptr/)`);
+    if (!composerRect) throw new Error("the composer was never found");
+    const dormant = /\] VM generation \d+ hibernated/.test(readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8").split(/waking the hibernated host/).at(-1) ?? "");
+    if (!dormant) throw new Error("the Host was not hibernated before the click");
+    const env = wlEnv(name);
+    const vp = spawn(vptr, [], { env, stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      await sleep(500);
+      const [x, y] = [composerRect[0] + composerRect[2] / 2, composerRect[1] + composerRect[3] / 2];
+      for (const a of [["seat", "-", "cursor", "set", String(Math.round(x)), String(Math.round(y))], ["seat", "-", "cursor", "press", "button1"], ["seat", "-", "cursor", "release", "button1"]]) swaymsgIn(name, ...a);
+      const text = "parity hello from a dormant window";
+      await sleep(300);
+      spawnSync("wtype", ["-d", "60", text], { env });
+      spawnSync("wtype", ["-k", "Return"], { env });
+      const row = await c.waitFor((e) => e.role !== "textbox" && (e.text ?? "").trim() === text, 30_000, 100);
+      if (!row) { const box = await composer(c); throw new Error(`typed text did not arrive whole; composer holds ${JSON.stringify(box?.text ?? null)}`); }
+      const reply = row && (await has(c, /Parity reply: the stand-in answered/, 30_000));
+      return row && reply ? "click + typed text + Enter reached the dormant window whole; the stand-in replied" : false;
+    } finally { vp.kill(); }
+  });  await step("attachment", name, async () => {
     const home = readRun(name).homeDir;
     writeFileSync(path.join(home, "Downloads", "parity-attach.png"), readFileSync(path.join(FIX, "blob-01.png")));
     session(arm, name, ["desktop", "file-dialog", path.join(COPY_HOME, "Downloads", "parity-attach.png")], { env: GPU_ENV });
@@ -346,6 +418,10 @@ async function standInCopy() {
     await composer(c2);
     return (await has(c2, /Parity reply: the stand-in answered/, 20_000)) ? "chat back after restart" : false;
   });
+  await step("capture_stop_after_vm_death", name, async () => {
+    if (process.platform === "linux") return skip("HOST-PORT-1 needs native capture: a copy's --mic file is the Host's JS test microphone (dies with the VM) and Show Stella capture is macOS/Windows; the platform briefs walk it");
+    return skip("walked by hand by the platform helper with a virtual input device (brief: capture_stop_after_vm_death)");
+  });
   await step("host_fatal", name, async () => {
     const c3 = control(name);
     const engine = engineOf(name);
@@ -483,10 +559,11 @@ const signedIn = async (c: Control, name: string) => {
   });
 };
 
-const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "thumbnails", "quit_app", "quit_sigterm", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "in_app_browser", "pairing", "restart_state_kept", "host_fatal"];
+const SI_STEPS = ["hot_swap", "host_swap", "ui_throw", "chat_stand_in", "attachment", "thumbnails", "quit_app", "quit_sigterm", "view_inline", "view_panel", "view_window", "view_app", "popover", "settings", "settings_panes", "files", "apps", "music", "email", "schedule", "dictation", "webview", "in_app_browser", "pairing", "restart_state_kept", "host_fatal", "dormant_input", "capture_stop_after_vm_death"];
 try {
   if (!ONLY || SI_STEPS.some((s) => ONLY.has(s))) await standInCopy();
   if (!ONLY || ONLY.has("chat_real_local") || ONLY.has("streaming")) await realTurn("chat_real_local", ["--account", "signed-out"], "Count from one to forty in English words, one per line, then write the word tangerine.", /tangerine/i, true);
+  if (!ONLY || ONLY.has("staged_update")) await step("staged_update", `${NAME}-up`, () => stagedUpdate(arm, OUT, `${NAME}-up`, GPU_ENV, log));
   if (!ONLY || ["chat_real_cloud", "sign_in", "email_signed_in", "pairing_signed_in"].some((s) => ONLY.has(s))) await realTurn("chat_real_cloud", [], "Reply with exactly the word: marmalade", /marmalade/i, false, signedIn);
 } finally {
   stopLive();

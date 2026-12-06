@@ -48,3 +48,50 @@ Mode switches reach the copy only if `session.ts` forwards them (its env allow-l
   account, Stella's model); pass/fail + screenshot per step.
 - `make-fixtures.ts` writes the PNG fixtures (deterministic); `fixtures/*.view.tsx` are the Views the workload shows.
 - What the after build must keep answering: INTERFACES.md, section "T4 proof harness".
+- `parity.ts --hibernate a,b` (T5; default for arms with `STELLA_HOST_HIBERNATE=1`: chat_stand_in, settings, dormant_input): before each named step, moves keyboard focus to a second sway output and the pointer (seat and injected) off the window, then waits up to 4 min for `VM generation N hibernated`; the step then runs on a woken generation. Arm env needs `STELLA_HOST_HIBERNATE=1` (plus `STELLA_HOST_HIBERNATE_AFTER_MS`).
+- `ui_throw` passes either way the app stays usable: since 5d9c68ecb5 a throwing swap is taken back and the running UI stays (note says "swap taken back"); older builds show the error screen and Reload brings the UI back.
+
+## Final run (sub-100 MB after numbers)
+
+Arms (6; `today` first, the reference). `<final>` is a worktree of the final commit with its engine built
+`cargo build --release --features hermes,jsc`; `<today>` is a worktree of master d1a1a529d5 on its pinned engine.
+All arms add `CLAUDE_CONFIG_DIR` (a signed-in Claude account folder) for the real-AI parity turn.
+
+| arm | checkout | engine | env |
+|---|---|---|---|
+| today | `<today>` | `pinned` | – |
+| bun | `<final>` | `<final>/packages/desktop-rune/engine/target/release/stella-engine` | – |
+| hermes | `<final>` | same | `STELLA_JS_HOST=hermes` |
+| jsc | `<final>` | same | `STELLA_JS_HOST=jsc` |
+| hermes-hib | `<final>` | same | `STELLA_JS_HOST=hermes STELLA_HOST_HIBERNATE=1` (drop if hibernation is default-on at go) |
+| jsc-hib | `<final>` | same | `STELLA_JS_HOST=jsc STELLA_HOST_HIBERNATE=1` (same) |
+
+Phases per arm (signed-in copy, then the workload copy), each sample records `state` from the copy's logs
+(`RUNE_IDLE_TRACE=1` window state, `VM generation N hibernated`, worker asleep/awake):
+
+| phase | key | when |
+|---|---|---|
+| boot peak | `si_boot_peak` | max over the first 25 s |
+| visible idle | `si_idle_visible` | window unfocused, pointer away, 60 s |
+| settled | `si_idle_settled` | `PROOF_SETTLED_S` (330 Linux/macOS; 0 = skipped on Windows) |
+| deep | `si_deep_60s`, `si_deep_300s` | +60 s / +300 s after the Host hibernates (waits up to `PROOF_DEEP_WAIT_S`, 300) |
+| closed | `si_hidden_60s` | window closed 60 s |
+| busy peak | `active` | workload copy, peak during the workload |
+| post-burst | `post_burst` | 60 s after it |
+| closed (workload) | `hidden_60s`, `hidden_330s` | |
+
+Commands (from this folder; `--n 6` = one full 6×6 Williams square, every arm in every position):
+
+    bun abba.ts --arms '[<today>, <bun>, <hermes>, <jsc>, <hermes-hib>, <jsc-hib>]' --n 6 --suites memory --hidden-long 330 --out <out>
+    STELLA_VERIFY_HZ=<display Hz> bun abba.ts --arms '[…same…]' --n 6 --suites timing --out <out>     # quiet machine only; swarm-bench per window
+    bun parity.ts --arm '<arm>' --out <out>/parity        # each arm; staged_update and dormant_input included
+    bun summarize.ts <out> && bun view-data.ts --platform <os> --series <out> --arm "today|Today|today" --arm "bun|Bun|bun" … --parity "hermes=<out>/parity/parity-hermes.json" …
+
+Timing adds `hostSwap` (5 host swaps through the bench control port, VM arms), `wake` (`PROOF_WAKE_CYCLES`, default 2:
+dormant copy, then paste + Enter: send → reply, takeover, worker back) and per-launch `graph` (`--graph-status`
+before each cold launch; any miss is logged and counted in `cold.graphMisses`).
+New parity steps: `dormant_input` (Linux, hibernating arms: `vptr` virtual pointer click + `wtype` typing into the
+dormant window; build once: `cd vptr && cargo build --release && mkdir -p bin && cp target/release/vptr bin/`, or point `PROOF_VPTR` at a built one), `staged_update` (`staged.ts`: `--installed` copy from
+a scratch clone, a commit touching packages/contracts, a UI file importing `@stella/*` and host/kernel/host-scope.ts is
+applied through the app's own update service; VM arms pass when the first boot after the restart compiles 0 units),
+`capture_stop_after_vm_death` (n/a on Linux; the macOS/Windows briefs walk it by hand).

@@ -33,6 +33,10 @@ const memPhase = (src: "memory" | "memory_signed_in", phase: string, label: stri
   M.push({ group: "memory-detail", key: `${src === "memory" ? "" : "si_"}${phase}.idleS`, label: `${label}: idle before the sample`, unit: "s", better: "lower", get: (j) => { const p = ph(j); return Array.isArray(p) ? null : p?.idleS ?? null; } });
 };
 memPhase("memory_signed_in", "idle_visible", "Idle, signed in, window visible");
+memPhase("memory_signed_in", "boot_peak", "Boot peak, first 25 s");
+memPhase("memory_signed_in", "idle_settled", "Idle, signed in, visible, settled (landed / frozen)");
+memPhase("memory_signed_in", "deep_60s", "Deep idle, Host hibernated +60 s");
+memPhase("memory_signed_in", "deep_300s", "Deep idle, Host hibernated +300 s");
 memPhase("memory_signed_in", "hidden_60s", "Idle, signed in, window closed 60 s");
 memPhase("memory", "idle_visible", "Idle, window visible");
 memPhase("memory", "active", "Active workload (peak)");
@@ -45,6 +49,12 @@ t("launch", "cold.uiReady", "Cold launch: → UI ready (composer drawn)", (j) =>
 t("launch", "cold.keyAccepted", "Cold launch: → composer echoes a key", (j) => j.launch?.cold?.median?.keyAccepted);
 t("launch", "warm.firstFrame", "Warm launch: closed window → first frame", (j) => j.launch?.warm?.median?.firstFrame);
 t("hotswap", "hotswap.frameMs", "UI self-modification: file write → engine frame", (j) => j.hotswap?.median?.frameMs);
+t("hostswap", "hostswap.swapMs", "Host swap (new VM generation)", (j) => j.hostSwap?.median?.swapMs);
+t("wake", "wake.replyMs", "Wake: send → reply drawn", (j) => j.wake?.median?.replyMs);
+t("wake", "wake.takeoverMs", "Wake: UI takes over its windows", (j) => j.wake?.median?.takeoverMs);
+t("wake", "wake.workerBackMs", "Wake: Runtime worker back", (j) => j.wake?.median?.workerBackMs);
+t("launch", "cold.graphMisses", "Boot-graph snapshot misses before launch", (j) => j.launch?.cold?.runs?.reduce((s: number, r: any) => s + (r.graph?.misses ?? 0), 0), "");
+t("hotswap", "hotswap.firstFrameMs", "UI self-modification: first after launch", (j) => j.hotswap?.first?.frameMs);
 t("hotswap", "hotswap.elementMs", "UI self-modification: file write → element committed", (j) => j.hotswap?.median?.elementMs);
 t("hotswap", "hotswap.first", "UI self-modification: first swap after launch", (j) => j.hotswap?.first?.frameMs);
 for (const [s, l] of [["scroll10k_1", "10k-message chat scroll"], ["stream", "Reply rendering"], ["models_open", "Models popover open (glass morph)"], ["models_close", "Models popover close"], ["account_open", "Settings popover open"], ["view_tick", "View tick, 500 rows"]] as const) {
