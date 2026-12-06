@@ -176,11 +176,41 @@ fn encode(img: &DynamicImage, format: OutFormat, quality: u8) -> Result<Vec<u8>>
                     quality.clamp(1, 100),
                 ))
         }
-        OutFormat::Webp => img
+        OutFormat::Webp if quality >= 100 => img
             .to_rgba8()
             .write_with_encoder(image::codecs::webp::WebPEncoder::new_lossless(&mut out)),
+        OutFormat::Webp => return webp_lossy(&img.to_rgba8(), quality),
     }
     .map_err(|e| NodeError::new("ERR_IMAGE_ENCODE", e.to_string()))?;
+    Ok(out)
+}
+
+fn webp_lossy(img: &image::RgbaImage, quality: u8) -> Result<Vec<u8>> {
+    let (w, h) = img.dimensions();
+    let fail = || NodeError::new("ERR_IMAGE_ENCODE", "WebP encoding failed");
+    let (w, h) = (
+        i32::try_from(w).map_err(|_| fail())?,
+        i32::try_from(h).map_err(|_| fail())?,
+    );
+    let mut ptr: *mut u8 = std::ptr::null_mut();
+    // SAFETY: `img` holds w*h RGBA pixels with stride 4*w; libwebp allocates `ptr` (released with WebPFree).
+    let len = unsafe {
+        libwebp_sys::WebPEncodeRGBA(
+            img.as_ptr(),
+            w,
+            h,
+            w * 4,
+            f32::from(quality.max(1)),
+            &mut ptr,
+        )
+    };
+    if len == 0 || ptr.is_null() {
+        return Err(fail());
+    }
+    // SAFETY: libwebp returned `len` initialised bytes at `ptr`.
+    let out = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
+    // SAFETY: `ptr` came from WebPEncodeRGBA and is freed once.
+    unsafe { libwebp_sys::WebPFree(ptr.cast()) };
     Ok(out)
 }
 
