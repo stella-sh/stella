@@ -28,3 +28,12 @@ export const mix = (a: string, pct: number, b: string) => hex(mixSrgbCss(a, pct,
 export const mixOklch = (a: string, pct: number, b: string) => hex(mixOklchCss(a, pct, b, CSS_POWERLESS_CHROMA));
 
 export const alpha = (c: string, a: number) => hex(withAlpha(c, a));
+
+export function over(fg: string, bg: string): string {
+  const a = parseColorOr(fg);
+  const b = parseColorOr(bg);
+  const outA = a.a + b.a * (1 - a.a);
+  if (outA <= 0) return "#00000000";
+  const ch = (x: number, y: number) => (x * a.a + y * b.a * (1 - a.a)) / outA;
+  return hex(`rgba(${ch(a.r, b.r)}, ${ch(a.g, b.g)}, ${ch(a.b, b.b)}, ${outA})`);
+}

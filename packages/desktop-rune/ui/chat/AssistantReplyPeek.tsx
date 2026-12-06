@@ -1,7 +1,6 @@
 import { useT } from "@/shared/i18n";
 import { Icon, Icons, withStroke } from "../kit";
-import { chromeGlass, GlassSheen } from "../shell/glass";
-import { APP_TRACKING, derive, fontSize, mixOklch, useTokens } from "../theme";
+import { APP_TRACKING, derive, fontSize, hex, mixOklch, over, useTokens, type Gradient, type Tokens } from "../theme";
 
 export type AssistantReplyPeekProps = { text: string; onJumpToBottom: () => void; onDismiss: () => void };
 
@@ -9,11 +8,24 @@ const PEEK_H = 40;
 const DISMISS_SIZE = 28;
 const DISMISS_ICON = withStroke(Icons.stella.X, 2);
 
+const peekSurface = (tokens: Tokens) =>
+  derive(tokens, "assistant-reply-peek", (k) => {
+    const backdrop = hex(k.c.background).slice(0, 7);
+    const top = over(k.c.chatAssistantBubbleFillTop, backdrop);
+    const bottom = over(k.c.chatAssistantBubbleFillBottom, backdrop);
+    const gradient: Gradient | undefined = top === bottom ? undefined : { angle: 180, stops: [[0, top], [1, bottom]] };
+    return {
+      fill: top,
+      gradient,
+      shadows: [k.shadow.xsBorder[0]!, ...k.shadow.lg],
+      dismissHover: mixOklch(k.c.foreground, k.dark ? 12 : 8, "transparent"),
+    };
+  });
+
 export function AssistantReplyPeek({ text, onJumpToBottom, onDismiss }: AssistantReplyPeekProps) {
   const t = useT();
   const tokens = useTokens();
-  const m = chromeGlass(tokens).composer;
-  const dismissHover = derive(tokens, "assistant-reply-peek:dismiss-hover", (k) => mixOklch(k.c.foreground, k.dark ? 12 : 8, "transparent"));
+  const surface = peekSurface(tokens);
   const r = PEEK_H / 2;
   return (
     <row
@@ -24,14 +36,12 @@ export function AssistantReplyPeek({ text, onJumpToBottom, onDismiss }: Assistan
       align="center"
       pr={(PEEK_H - DISMISS_SIZE) / 2}
       radius={r}
-      fx={m.fx}
-      fill={m.fill}
-      border={m.border}
-      shadows={m.shadows}
+      fill={surface.fill}
+      gradient={surface.gradient}
+      shadows={surface.shadows}
       noWindowDrag
       enter={{ opacity: 0, y: 4, dur: 0.16, bounce: 0 }}
     >
-      <GlassSheen radius={r} />
       <row
         role="button"
         label={t("app.chat.replyPeek.jumpToLatest")}
@@ -47,7 +57,7 @@ export function AssistantReplyPeek({ text, onJumpToBottom, onDismiss }: Assistan
         focusRing={{ color: tokens.c.ring, width: 2, offset: -2, radius: r }}
         onPress={onJumpToBottom}
       >
-        <text size={fontSize.base} lineHeight={fontSize.base * 1.25} tracking={APP_TRACKING} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} shrink minW={0} nowrap truncate>
+        <text size={fontSize.base} lineHeight={fontSize.base * 1.25} tracking={APP_TRACKING} color={tokens.c.chatAssistantBubbleText} shrink minW={0} nowrap truncate>
           {text}
         </text>
       </row>
@@ -61,7 +71,7 @@ export function AssistantReplyPeek({ text, onJumpToBottom, onDismiss }: Assistan
         h={DISMISS_SIZE}
         center
         radius={DISMISS_SIZE / 2}
-        hoverFill={dismissHover}
+        hoverFill={surface.dismissHover}
         hoverGroup
         pressScale={0.92}
         focusRing={{ color: tokens.c.ring, width: 2, offset: 0, radius: DISMISS_SIZE / 2 }}
