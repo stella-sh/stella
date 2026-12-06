@@ -242,11 +242,18 @@ pub struct Module {
     pub name: String,
     pub functions: Vec<(String, NativeFn)>,
     pub constants: Vec<(String, Value)>,
+    pub on_reset: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Module {
     pub fn new(name: impl Into<String>) -> Self {
-        Module { name: name.into(), functions: Vec::new(), constants: Vec::new() }
+        Module { name: name.into(), functions: Vec::new(), constants: Vec::new(), on_reset: None }
+    }
+    /// Runs on the JS thread after a VM died or was reloaded, before the fresh VM boots: release what the dead
+    /// generation owned (servers, sockets, watchers), since none of its callbacks can run again.
+    pub fn on_reset(mut self, f: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_reset = Some(Arc::new(f));
+        self
     }
     pub fn constant(mut self, name: &str, v: impl Into<Value>) -> Self {
         self.constants.push((name.into(), v.into()));

@@ -111,6 +111,8 @@ fn main() {
         name: "jsrun".into(),
         cache_dir: std::env::var_os("JSRUN_CACHE").map(Into::into),
         optimize: std::env::var_os("JSRUN_O0").is_none(),
+        jit_threshold: std::env::var("JSRUN_JIT_THRESHOLD").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+        max_heap_mb: std::env::var("JSRUN_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(Config::default().max_heap_mb),
         unit_source: std::env::var_os("JSRUN_UNITS").map(|dir| {
             let dir = std::path::PathBuf::from(dir);
             Arc::new(move |key: &str| std::fs::read(dir.join(format!("{key}.js"))).ok()) as stella_jsvm::UnitSource
