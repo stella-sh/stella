@@ -74,30 +74,48 @@ let keyCache: {
   keys: Promise<CapabilityVerificationKeys>;
 } | null = null;
 
-const parseJwks = (raw: string): GatewayJwks => {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      Array.isArray((parsed as GatewayJwks).keys)
-    ) {
-      return parsed as GatewayJwks;
-    }
-  } catch {
-  }
-  console.error(
-    "[model-gateway] CAPABILITY_JWKS is not a GatewayJwks document; refusing all capabilities",
-  );
+const CAPABILITY_JWKS_PART = /^CAPABILITY_JWKS_[A-Z0-9_]+$/u;
+
+type CapabilityJwksEnv = Pick<Env, "CAPABILITY_JWKS">;
+
+const jwksParts = (env: CapabilityJwksEnv): Array<[string, string]> => [
+  ["CAPABILITY_JWKS", env.CAPABILITY_JWKS ?? ""],
+  ...Object.entries(env as unknown as Record<string, unknown>)
+    .filter((entry): entry is [string, string] => CAPABILITY_JWKS_PART.test(entry[0]) && typeof entry[1] === "string")
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+];
+
+const refuseAll = (why: string): GatewayJwks => {
+  console.error(`[model-gateway] ${why}; refusing all capabilities`);
   return { keys: [] };
 };
 
+const mergeJwks = (parts: Array<[string, string]>): GatewayJwks => {
+  const keys: GatewayJwks["keys"][number][] = [];
+  for (const [name, raw] of parts) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return refuseAll(`${name} is not a GatewayJwks document`);
+    }
+    if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as GatewayJwks).keys)) {
+      return refuseAll(`${name} is not a GatewayJwks document`);
+    }
+    keys.push(...(parsed as GatewayJwks).keys);
+  }
+  const kids = keys.map((key) => key.kid);
+  if (new Set(kids).size !== kids.length) return refuseAll("CAPABILITY_JWKS and its CAPABILITY_JWKS_* parts list a kid twice");
+  return { keys };
+};
+
 export const verificationKeys = (
-  env: Pick<Env, "CAPABILITY_JWKS">,
+  env: CapabilityJwksEnv,
 ): Promise<CapabilityVerificationKeys> => {
-  const raw = env.CAPABILITY_JWKS ?? "";
+  const parts = jwksParts(env);
+  const raw = JSON.stringify(parts);
   if (!keyCache || keyCache.raw !== raw) {
-    keyCache = { raw, keys: importCapabilityVerificationKeys(parseJwks(raw)) };
+    keyCache = { raw, keys: importCapabilityVerificationKeys(mergeJwks(parts)) };
   }
   return keyCache.keys;
 };

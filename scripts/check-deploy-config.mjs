@@ -71,15 +71,34 @@ const resourceIds = (config) => {
 
 const HYBRID_PUBLIC_KEY_CHARS = Math.ceil((1377 * 4) / 3);
 
-const parseJwks = (raw) => {
+const CLOUDFLARE_TEXT_VAR_MAX_BYTES = 5120;
+
+const jwksParts = (vars) =>
+  Object.entries(vars)
+    .filter(([name]) => name === "CAPABILITY_JWKS" || /^CAPABILITY_JWKS_[A-Z0-9_]+$/u.test(name))
+    .sort(([left], [right]) => (left === "CAPABILITY_JWKS" ? -1 : right === "CAPABILITY_JWKS" ? 1 : left < right ? -1 : 1));
+
+const parseJwks = (parts) => {
   const problems = [];
-  let parsed;
-  try {
-    parsed = JSON.parse(raw ?? "");
-  } catch {
-    return { kids: [], hybridKids: [], enforced: [], problems: ["CAPABILITY_JWKS is not valid JSON."] };
+  const keys = [];
+  if (!parts.some(([name]) => name === "CAPABILITY_JWKS")) problems.push("CAPABILITY_JWKS is missing.");
+  for (const [name, raw] of parts) {
+    if (typeof raw !== "string") {
+      problems.push(`${name} is not a string.`);
+      continue;
+    }
+    if (Buffer.byteLength(raw) > CLOUDFLARE_TEXT_VAR_MAX_BYTES) {
+      problems.push(`${name} is ${Buffer.byteLength(raw)} bytes; Cloudflare refuses text vars over ${CLOUDFLARE_TEXT_VAR_MAX_BYTES}. Move keys into another CAPABILITY_JWKS_<NAME> var.`);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { kids: [], hybridKids: [], enforced: [], problems: [...problems, `${name} is not valid JSON.`] };
+    }
+    if (!Array.isArray(parsed?.keys)) problems.push(`${name} has no "keys" array.`);
+    else keys.push(...parsed.keys);
   }
-  const keys = Array.isArray(parsed?.keys) ? parsed.keys : [];
   if (keys.length === 0) problems.push("CAPABILITY_JWKS has no keys, so every capability would be refused.");
   const hybridKids = [];
   const enforced = [];
@@ -108,7 +127,7 @@ const parseJwks = (raw) => {
     if ("d" in jwk || "priv" in jwk) problems.push(`CAPABILITY_JWKS key ${name} contains a private key.`);
   }
   const kids = keys.map((key) => key?.kid);
-  if (new Set(kids).size !== kids.length) problems.push("CAPABILITY_JWKS lists a kid twice.");
+  if (new Set(kids).size !== kids.length) problems.push("CAPABILITY_JWKS and its CAPABILITY_JWKS_* parts list a kid twice.");
   return { kids, hybridKids, enforced, problems };
 };
 
@@ -142,7 +161,7 @@ const check = (worker, env) => {
   }
 
   if (worker === "model-gateway") {
-    const jwks = parseJwks(vars.CAPABILITY_JWKS);
+    const jwks = parseJwks(jwksParts(vars));
     problems.push(...jwks.problems);
     if (jwks.enforced.length > 0) {
       const builder = readConfig("cloud-builder");

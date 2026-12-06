@@ -133,7 +133,7 @@ without it the URL answers error 1042). Then put the base secrets:
 `STELLA_ADMIN_API_SECRET` and `BUILDER_SERVICE_SECRET` from the environment
 or `.dev.vars`. To rotate the capability key, generate one with
 `bun scripts/generate-capability-keys.mjs capability builder-preview-pq-1`, put
-its public entry in the model gateway's dev `CAPABILITY_JWKS`, deploy the
+its public entry in the model gateway's dev `CAPABILITY_JWKS_PREVIEW`, deploy the
 gateway, and put the secret on the base config as `CAPABILITY_HYBRID_SIGNING_KEY`. Base
 secrets only reach Previews created afterwards.
 
@@ -670,9 +670,15 @@ Rollout, per environment (dev first, prod after a day of dev turns):
    nothing changes yet).
 2. Put the two secrets on cloud-builder. They stay unused until their kids are set.
 3. Add the capability key's public entry with `"staged": true` to the gateway's
-   `CAPABILITY_JWKS`; deploy the gateway. Dev's gateway trusts three signers under
-   the one issuer (dev, bn118, the Preview base config): each gets its own
-   hybrid key and staged entry, and dev's step 6 waits until all three sign
+   `CAPABILITY_JWKS`; deploy the gateway. Cloudflare refuses a text var over
+   5 KiB and one ML-DSA-44 entry is about 2 kB, so further entries go in
+   `CAPABILITY_JWKS_<NAME>` vars: the gateway merges `CAPABILITY_JWKS` with
+   every `CAPABILITY_JWKS_*` var, refuses every capability if any part is
+   malformed or a kid appears twice, and `check-deploy-config` refuses a part
+   over 5120 bytes. Dev's gateway trusts three signers under the one issuer
+   (dev in `CAPABILITY_JWKS`, bn118 in `CAPABILITY_JWKS_BN118`, the Preview
+   base config in `CAPABILITY_JWKS_PREVIEW`): each gets its own hybrid key and
+   staged entry, and dev's step 6 waits until all three sign
    hybrid (`check-deploy-config` refuses an unstaged entry while one of them
    still signs ES256).
 4. Deploy cloud-builder with `SESSION_JWT_HYBRID_KID` and
