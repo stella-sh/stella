@@ -546,6 +546,10 @@ fn proc_module(fds: fs::fd::Fds, sockets: net::Net) -> Module {
             p9.disconnect(a.u32(0)?);
             ok()
         })
+        .sync("live", {
+            let p = p6.clone();
+            move |_, _| Ok(Value::Number(p.live() as f64))
+        })
         .on_reset({
             let all = p6.clone();
             move || all.release_all()
@@ -614,6 +618,25 @@ fn net_module(fds: fs::fd::Fds, n: net::Net) -> Module {
             n10.close_server(a.u32(0)?);
             ok()
         })
+        .sync("live", {
+            let n = n11.clone();
+            move |_, _| Ok(Value::Number(n.live() as f64))
+        })
+        .sync("carryAll", {
+            let n = n11.clone();
+            move |_, _| Ok(Value::Number(n.carry_all() as f64))
+        })
+        .sync("carry", {
+            let n = n11.clone();
+            move |_, a| Ok(Value::Bool(n.carry(a.u32(0)?)))
+        })
+        .sync("closeCarried", {
+            let n = n11.clone();
+            move |_, _| {
+                n.close_carried();
+                ok()
+            }
+        })
         .on_reset({
             let all = n11.clone();
             move || all.close_all()
@@ -671,6 +694,25 @@ fn http_module(ws: ws::Ws) -> Module {
         .sync("close", move |_, a| {
             h7.close(a.u32(0)?, a.len() > 1 && a.bool(1).unwrap_or(false));
             ok()
+        })
+        .sync("live", {
+            let h = h8.clone();
+            move |_, _| Ok(Value::Number(h.live() as f64))
+        })
+        .sync("carryAll", {
+            let h = h8.clone();
+            move |_, _| Ok(Value::Number(h.carry_all() as f64))
+        })
+        .sync("carry", {
+            let h = h8.clone();
+            move |_, a| Ok(Value::Bool(h.carry(a.u32(0)?)))
+        })
+        .sync("closeCarried", {
+            let h = h8.clone();
+            move |_, _| {
+                h.close_carried();
+                ok()
+            }
         })
         .sync("destroy", {
             let h = h8.clone();
@@ -745,6 +787,10 @@ fn fetch_module() -> Module {
             f6.abort(a.u32(0)?);
             ok()
         })
+        .sync("live", {
+            let f = f7.clone();
+            move |_, _| Ok(Value::Number(f.live() as f64))
+        })
         .on_reset({
             let all = f7.clone();
             move || all.close_all()
@@ -795,6 +841,25 @@ fn ws_module(w: ws::Ws) -> Module {
         .sync("autoReply", move |_, a| {
             w7.auto_reply(a.u32(0)?, a.string(1)?, a.opt_string(2)?);
             ok()
+        })
+        .sync("live", {
+            let w = w6.clone();
+            move |_, _| Ok(Value::Number(w.live() as f64))
+        })
+        .sync("carry", {
+            let w = w6.clone();
+            move |_, a| Ok(Value::Bool(w.carry(a.u32(0)?)))
+        })
+        .sync("adopt", {
+            let w = w6.clone();
+            move |_, a| Ok(Value::Bool(w.adopt(a.u32(0)?)))
+        })
+        .sync("closeCarried", {
+            let w = w6.clone();
+            move |_, _| {
+                w.close_carried();
+                ok()
+            }
         })
         .on_reset({
             let all = w6.clone();

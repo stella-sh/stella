@@ -24,6 +24,13 @@ fn pipeline(name: &str) -> Shared {
         .clone()
 }
 
+/// Drops every pipeline's module graph (a hibernated host keeps none); the next generation's boot builds answer from graph snapshots.
+pub fn drop_pipelines() {
+    let dropped = std::mem::take(&mut *pipelines().lock().unwrap_or_else(|e| e.into_inner()));
+    drop(dropped);
+    stella_transpile::release_freed_memory();
+}
+
 /// The JS host's unit cache (`js_host.rs` `cache_dir`): Hermes bytecode, or the units' source for JSC.
 /// `STELLA_JS_UNIT_ROOT`: an update stager warming a staged tree writes its units into the live checkout's cache, where
 /// the relaunch finds them (unit keys don't depend on the tree's location).

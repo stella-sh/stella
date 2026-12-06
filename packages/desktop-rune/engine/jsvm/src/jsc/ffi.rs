@@ -39,6 +39,7 @@ unsafe extern "C" {
     pub fn sj_take_over_limit(vm: *mut SjVm) -> bool;
     pub fn sj_terminating(vm: *mut SjVm) -> bool;
     pub fn sj_thread_exit();
+    pub fn sj_release_free();
     pub fn sj_note(phase: *const c_char, detail: *const u8, len: usize);
     pub fn sj_create() -> *mut SjVm;
     pub fn sj_set_wake(wake: Option<unsafe extern "C" fn(*mut c_void)>, ctx: *mut c_void);

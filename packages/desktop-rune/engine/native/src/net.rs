@@ -129,6 +129,10 @@ struct Server {
     accept: Option<AbortHandle>,
     /// A socket file the server created, removed when it closes.
     path: Option<String>,
+    /// What it listens on, for a later generation to adopt it.
+    bound: (Option<String>, Option<String>, u16, String),
+    /// Kept through a hibernation until the next generation listens on the same target.
+    carried: bool,
 }
 
 #[derive(Clone)]
@@ -137,6 +141,8 @@ pub struct Net {
     servers: Arc<Handles<Server>>,
     /// Bumped by `close_all`: an accept that finishes after its VM generation ended drops the connection.
     epoch: Arc<std::sync::Mutex<u64>>,
+    /// Sockets over inherited descriptors (stdio and pipes the process was given), which every generation adopts again.
+    inherited: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
     pub sink: SinkSlot,
 }
 
@@ -144,7 +150,7 @@ impl Default for Net {
     fn default() -> Self {
         let sockets = Handles::default();
         let servers = Handles::sharing(&sockets);
-        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), epoch: Arc::default(), sink: SinkSlot::default() }
+        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), epoch: Arc::default(), inherited: Arc::default(), sink: SinkSlot::default() }
     }
 }
 
@@ -183,7 +189,7 @@ impl Net {
     /// dropped when the generation has ended.
     fn accepted(&self, epoch: u64, server: u32, stream: impl Stream, peer: Option<std::net::SocketAddr>) {
         let current = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
-        if *current != epoch {
+        if *current != epoch && self.servers.with(server, |s| s.carried) != Some(true) {
             return;
         }
         let (handle, rx, flow) = self.reserve();
@@ -305,10 +311,12 @@ impl Net {
         if t.path.is_none() && t.port.is_none() {
             return Err(NodeError::type_error("ERR_MISSING_ARGS", "The \"options\" or \"port\" or \"path\" argument must be specified"));
         }
+        let carried_paths = self.carried_paths();
         let (handle, rx, flow) = self.reserve();
         let me = self.clone();
         let dial = crate::rt::spawn(async move {
             let dialed = match (&t.path, &t.host, t.port) {
+                (Some(path), ..) if carried_paths.iter().any(|p| p == path) => Err(connect_error(&std::io::Error::from(std::io::ErrorKind::ConnectionRefused), path)),
                 (Some(path), ..) => connect_path(path).await.map(|s| (BoxStream(s), None)).map_err(|e| connect_error(&e, path)),
                 (None, host, port) => {
                     let host = host.clone().unwrap_or_else(|| "localhost".into());
@@ -349,13 +357,16 @@ impl Net {
     /// Binds now (so the port is known) and accepts on the io runtime.
     pub fn listen(&self, t: Target) -> Result<(u32, u16, String)> {
         let _rt = crate::rt::handle().enter();
+        if let Some(adopted) = self.adopt_carried(&t) {
+            return Ok(adopted);
+        }
         if let Some(path) = t.path.clone() {
             let listener = bind_path(&path)?;
             #[cfg(unix)]
             let file = Some(path.clone());
             #[cfg(windows)]
             let file = (!is_pipe_name(&path)).then(|| path.clone());
-            let handle = self.servers.insert(Server { accept: None, path: file });
+            let handle = self.servers.insert(Server { accept: None, path: file, bound: (Some(path.clone()), None, 0, path.clone()), carried: false });
             let task = accept_path(listener, self.clone(), handle);
             self.servers.with(handle, |s| s.accept = Some(task));
             return Ok((handle, 0, path));
@@ -373,7 +384,7 @@ impl Net {
         std_listener.set_nonblocking(true).map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let local = std_listener.local_addr().map_err(|e| NodeError::io(&e, "listen", None, None))?;
         let listener = tokio::net::TcpListener::from_std(std_listener).map_err(|e| NodeError::io(&e, "listen", None, None))?;
-        let handle = self.servers.insert(Server { accept: None, path: None });
+        let handle = self.servers.insert(Server { accept: None, path: None, bound: (None, t.host.clone(), port_in, local.ip().to_string()), carried: false });
         let me = self.clone();
         let epoch = self.current_epoch();
         let task = crate::rt::spawn(async move {
@@ -387,13 +398,76 @@ impl Net {
                 }
             }
         });
-        self.servers.with(handle, |s| s.accept = Some(task.abort_handle()));
+        self.servers.with(handle, |s| {
+            s.accept = Some(task.abort_handle());
+            s.bound.2 = local.port();
+        });
         Ok((handle, local.port(), local.ip().to_string()))
+    }
+
+    /// Keeps a listening server (and the connections it accepts meanwhile) through the next generation reset;
+    /// `listen` on the same path, or host and port, adopts it. Released unadopted ones close.
+    pub fn carry(&self, handle: u32) -> bool {
+        self.servers.with(handle, |s| s.carried = true).is_some()
+    }
+
+    /// Paths of carried servers no generation adopted yet: this process reaching one is a probe of its own old socket, refused.
+    fn carried_paths(&self) -> Vec<String> {
+        self.servers.keys().into_iter().filter_map(|h| self.servers.with(h, |s| s.carried.then(|| s.bound.0.clone()).flatten()).flatten()).collect()
+    }
+
+    fn adopt_carried(&self, t: &Target) -> Option<(u32, u16, String)> {
+        if let Some(path) = &t.path
+            && std::fs::symlink_metadata(path).is_err()
+        {
+            for h in self.servers.keys() {
+                if self.servers.with(h, |s| s.carried && s.bound.0.as_deref() == Some(path.as_str())) == Some(true) {
+                    self.servers.with(h, |s| s.path = None);
+                    self.close_server(h);
+                }
+            }
+            return None;
+        }
+        let wanted = |s: &Server| match &t.path {
+            Some(path) => s.bound.0.as_deref() == Some(path.as_str()),
+            None => s.bound.0.is_none() && t.port.is_some_and(|p| p != 0 && p == s.bound.2) && t.host.as_deref().unwrap_or("::") == s.bound.1.as_deref().unwrap_or("::"),
+        };
+        self.servers.keys().into_iter().find_map(|h| {
+            self.servers.with(h, |s| {
+                if !s.carried || !wanted(s) {
+                    return None;
+                }
+                s.carried = false;
+                Some((h, s.bound.2, s.bound.3.clone()))
+            })?
+        })
+    }
+
+    /// Connected or dialing sockets, not counting servers or sockets over inherited descriptors.
+    pub fn live(&self) -> usize {
+        let inherited = self.inherited.lock().unwrap_or_else(|e| e.into_inner());
+        self.sockets.keys().into_iter().filter(|h| !inherited.contains(h)).count()
+    }
+
+    /// Carries every listening server (see `carry`).
+    pub fn carry_all(&self) -> usize {
+        self.servers.keys().into_iter().filter(|h| self.carry(*h)).count()
+    }
+
+    /// Closes the carried servers no generation adopted.
+    pub fn close_carried(&self) {
+        for h in self.servers.keys() {
+            if self.servers.with(h, |s| s.carried) == Some(true) {
+                self.close_server(h);
+            }
+        }
     }
 
     pub fn adopt(&self, fd: crate::fs::fd::Owned) -> Result<u32> {
         let _rt = crate::rt::handle().enter();
-        adopt_fd(fd).map(|s| self.attach_boxed(s)).map_err(|e| NodeError::io(&e, "adopt", None, None))
+        let handle = adopt_fd(fd).map(|s| self.attach_boxed(s)).map_err(|e| NodeError::io(&e, "adopt", None, None))?;
+        self.inherited.lock().unwrap_or_else(|e| e.into_inner()).insert(handle);
+        Ok(handle)
     }
 
     pub fn write(&self, handle: u32, data: Vec<u8>, done: Done<()>) {
@@ -460,7 +534,9 @@ impl Net {
         let mut epoch = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
         *epoch += 1;
         for h in self.servers.keys() {
-            self.close_server(h);
+            if self.servers.with(h, |s| s.carried) != Some(true) {
+                self.close_server(h);
+            }
         }
         for h in self.sockets.keys() {
             if let Some(s) = self.sockets.remove(h) {

@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { decodeV8Value, encodeV8Value } from "./v8-value";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineKeep, engineKept, engineNative, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { engineKeep, engineKept, engineNative, engineVmGeneration, engineWokeFromHibernation } from "@stella/node-shared/shared/engine-native";
 
 const LOCK = "SingletonLock";
 const SOCKET = "SingletonSocket";
@@ -142,6 +142,7 @@ export class ProcessSingleton {
   get held() { return this.server !== null; }
 
   acquire(argv: string[], cwd: string, data: unknown, lockPid: number): boolean {
+    if (engineWokeFromHibernation() && this.adoptFromHibernation(lockPid)) return true;
     if (engineVmGeneration() > 1 && this.adoptFromDeadGeneration(lockPid)) return true;
     const message = messageFor(argv, cwd, data);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -150,6 +151,21 @@ export class ProcessSingleton {
       if (this.create(lockPid)) return true;
     }
     return false;
+  }
+
+  /** The engine kept this process's single-instance socket listening through a hibernation: serve it again, socket file untouched. */
+  private adoptFromHibernation(lockPid: number): boolean {
+    const lock = parseLock(this.lockPath);
+    const socketTarget = readLink(this.socketPath);
+    if (!lock || lock.hostname !== os.hostname() || lock.pid !== lockPid || !socketTarget) return false;
+    this.lockContent = `${os.hostname()}-${lockPid}`;
+    this.socketDir = path.dirname(socketTarget);
+    this.server = net.createServer((socket) => this.serve(socket));
+    this.server.on("error", (error) => console.error("[app] single-instance socket failed:", error));
+    this.server.listen(socketTarget);
+    this.server.unref();
+    process.once("exit", () => this.release());
+    return true;
   }
 
   /**

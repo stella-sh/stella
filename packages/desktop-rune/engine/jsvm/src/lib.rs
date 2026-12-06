@@ -132,6 +132,16 @@ pub fn compile(source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsEr
     }
 }
 
+/// After the thread's last VM generation is disposed: drops what the engine keeps per thread across generations.
+pub(crate) fn release_thread(engine: Engine) {
+    match engine {
+        #[cfg(feature = "jsc")]
+        Engine::Jsc => jsc::release_thread(),
+        #[allow(unreachable_patterns)]
+        _ => {}
+    }
+}
+
 /// Returns freed malloc pages to the OS after a full GC.
 pub(crate) fn trim_malloc() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
