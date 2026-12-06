@@ -343,6 +343,13 @@ const dropLegacyWatchCheck = (job: LocalCronJobRecord): LocalCronJobRecord => {
 const cronDueAt = (job: LocalCronJobRecord) =>
   job.occurrence ? (job.occurrence.retryAtMs ?? job.occurrence.dueAtMs) : job.nextRunAtMs
 
+const isPendingFloatingCron = (job: LocalCronJobRecord) =>
+  job.enabled &&
+  job.runningAtMs === undefined &&
+  job.schedule.kind === 'cron' &&
+  !job.schedule.tz?.trim() &&
+  !isEventIdle(cronDueAt(job))
+
 const payloadScriptPath = (payload: LocalCronPayload): string | null =>
   payload.kind === 'script' || payload.kind === 'watch'
     ? (payload.scriptPath ?? null)
@@ -1073,6 +1080,7 @@ export class LocalSchedulerService {
 
   sleepState(): { busy: boolean; liveEventSources: number; wakeAt: number | null; zoneSensitive: boolean } {
     const now = Date.now()
+    this.followZoneChange(now)
     const busy =
       this.tickInFlight ||
       this.state.cronJobs.some((job) => job.runningAtMs !== undefined) ||
@@ -1081,7 +1089,7 @@ export class LocalSchedulerService {
       busy,
       liveEventSources: this.eventSources.size,
       wakeAt: this.getNextDueAt(),
-      zoneSensitive: this.maxTimerDelayMs(now) === FLOATING_CRON_ZONE_CHECK_MS,
+      zoneSensitive: this.state.cronJobs.some(isPendingFloatingCron),
     }
   }
 
@@ -1905,14 +1913,7 @@ export class LocalSchedulerService {
 
   private maxTimerDelayMs(now: number): number {
     for (const job of this.state.cronJobs) {
-      if (
-        job.enabled &&
-        job.runningAtMs === undefined &&
-        job.schedule.kind === 'cron' &&
-        !job.schedule.tz?.trim() &&
-        !isEventIdle(cronDueAt(job)) &&
-        cronDueAt(job) - now <= FLOATING_CRON_NEAR_WINDOW_MS
-      ) {
+      if (isPendingFloatingCron(job) && cronDueAt(job) - now <= FLOATING_CRON_NEAR_WINDOW_MS) {
         return FLOATING_CRON_ZONE_CHECK_MS
       }
     }
