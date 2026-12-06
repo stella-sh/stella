@@ -426,6 +426,8 @@ export type PiRuntimeOptions = {
   deliverNote(note: AgentNote, authority: PiAuthority): Promise<void>;
   noteLedgerReport(report: AgentReport, turnId: string, agent: PiAgentInfo): void;
   deliverThreadReport?(report: PiThreadReport): Promise<void>;
+  /** Whether the parent already settled this attempt of a thread (a later report for it has nothing to deliver). */
+  threadAttemptSettled?(threadId: string, attemptGeneration: number): Promise<boolean>;
   agentStarted?(event: PiAgentInfo & { threadId: string; turnId: string }): void;
   claimAgentSpare?: PiComputeHost["claimAgentSpare"];
   afterContainerSlotAcquired?: PiComputeHost["afterContainerSlotAcquired"];
@@ -1319,12 +1321,17 @@ export class PiConversationRuntime {
       },
       reportsFromLedger: () => true,
       deliverReport: async (report, context) => {
-        await this.#agentRunsEnded(report.threadId);
+        const attemptGeneration = report.origin ? await this.#threadAttemptOf(report.requestId, context) : undefined;
+        // Runs are tracked per thread, so a report for an attempt the parent already settled (another steer's
+        // reporter) would otherwise wait out the next attempt's runs for nothing.
+        const settled =
+          attemptGeneration !== undefined &&
+          (await this.#options.threadAttemptSettled?.(report.threadId, attemptGeneration)) === true;
+        if (!settled) await this.#agentRunsEnded(report.threadId);
         const { authority } = await this.#agentState();
         if (report.origin) {
           const filesKey = deliveredFilesKey(report.threadId);
           const files = report.settled ? undefined : await this.#options.storage.get<PiDeliveredFile[]>(filesKey);
-          const attemptGeneration = await this.#threadAttemptOf(report.requestId, context);
           await this.#options.deliverThreadReport?.({
             threadId: report.threadId,
             requestId: report.requestId,
