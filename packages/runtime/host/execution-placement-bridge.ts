@@ -160,6 +160,7 @@ export type DevicePresenceProof = { alg: string; signature: string; publicKey?: 
 
 export type PlacementSleepResume = {
   deviceId: string;
+  principal: string;
   ownerId: string;
   ownerGeneration: string;
   builderOrigin: string;
@@ -182,12 +183,14 @@ export type PlacementSleepState =
 export type HeldPlacementSocket = ExecutionPlacementSocket & { readonly heldId: string };
 
 export type PlacementSocketHolder = {
-  create(url: string, protocols: string[]): HeldPlacementSocket;
+  create(url: string, protocols: string[]): HeldPlacementSocket | null;
   adopt(id: string): HeldPlacementSocket | null;
+  discard(id: string, reason: string): void;
 };
 
 type PlacementBridgeOptions = {
   socketHolder?: PlacementSocketHolder;
+  principal?: string | null;
   resume?: PlacementSleepResume;
   client: ExecutionPlacementClient;
   database: SqliteConnection;
@@ -490,8 +493,10 @@ export class ExecutionPlacementBridge {
     }
     if (this.inbox.listAllUnfinished().length > 0) return { quiescent: false, reason: "inbox" };
     const session = this.requireSession();
+    if (!this.options.principal) return { quiescent: false, reason: "principal" };
     const base = {
       deviceId: this.options.deviceIdentity.deviceId,
+      principal: this.options.principal,
       ownerId: session.ownerId,
       ownerGeneration: session.ownerGeneration,
       builderOrigin: this.builderOrigin!,
@@ -945,14 +950,15 @@ export class ExecutionPlacementBridge {
     presenceSessionId: string,
   ) {
     const holder = this.options.socketHolder;
-    const create =
-      (holder ? (target: string, protocols: string[]) => holder.create(target, protocols) : null) ??
+    const direct =
       this.options.createSocket ??
       ((target: string, protocols: string[]) =>
         new WebSocket(
           target,
           protocols,
         ) as unknown as ExecutionPlacementSocket);
+    const create = (target: string, protocols: string[]): ExecutionPlacementSocket =>
+      holder?.create(target, protocols) ?? direct(target, protocols);
     let socket: ExecutionPlacementSocket;
     try {
       socket = create(url, [DEVICE_PRESENCE_SUBPROTOCOL, credential]);
@@ -1118,6 +1124,13 @@ export class ExecutionPlacementBridge {
     this.pendingReauth = null;
     this.reauthAckTimer?.cancel();
     this.reauthAckTimer = null;
+  }
+
+  rehomeSocket(): void {
+    const socket = this.socket;
+    if (!socket || (socket as Partial<HeldPlacementSocket>).heldId) return;
+    this.options.event?.("placement.presence-rehome", {});
+    this.dropSocket(socket, 4002, "presence_holder_changed");
   }
 
   private dropSocket(socket: ExecutionPlacementSocket, code?: number, reason?: string) {
@@ -1561,10 +1574,20 @@ export class ExecutionPlacementBridge {
     }
     this.stopped = false;
     const epoch = ++this.lifecycleEpoch;
+    const offered = this.options.resume;
     const resume =
-      this.options.resume?.deviceId === this.options.deviceIdentity.deviceId
-        ? this.options.resume
+      offered &&
+      offered.deviceId === this.options.deviceIdentity.deviceId &&
+      Boolean(this.options.principal) &&
+      offered.principal === this.options.principal
+        ? offered
         : undefined;
+    if (offered && !resume) {
+      if (offered.socket) this.options.socketHolder?.discard(offered.socket.id, "presence_authority_changed");
+      this.options.event?.("placement.resume-discarded", {
+        reason: offered.deviceId !== this.options.deviceIdentity.deviceId ? "device" : "principal",
+      });
+    }
     const identity = resume
       ? {
           ownerId: resume.ownerId,

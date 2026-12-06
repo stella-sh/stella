@@ -7,6 +7,7 @@ import { RPC_ERROR_CODES } from "@stella/contracts/protocol";
 import {
   RpcError,
   createRuntimeUnavailableError,
+  isRuntimeUnavailableError,
   type JsonRpcPeer,
 } from "@stella/contracts/protocol/rpc-peer";
 import {
@@ -111,6 +112,26 @@ const sameConfig = (a: RuntimeConfigureParams, b: RuntimeConfigureParams): boole
   return true;
 };
 
+const NOT_ADMITTED_RETRIES = 3;
+const NOT_ADMITTED_WAIT_MS = 20_000;
+const NOT_ADMITTED_ATTACH_RETRIES = 100;
+const NOT_ADMITTED_ATTACH_DELAY_MS = 100;
+
+const isNotAdmitted = (error: unknown): boolean =>
+  isRuntimeUnavailableError(error) &&
+  typeof error.data === "object" &&
+  error.data !== null &&
+  (error.data as { notAdmitted?: unknown }).notAdmitted === true;
+
+const waitForPeerClosed = async (peer: { isClosed(): boolean }, budgetMs: number): Promise<void> => {
+  const until = performance.now() + budgetMs;
+  while (!peer.isClosed() && performance.now() < until) {
+    await new Promise<void>((resolve) => {
+      forkDelayed(25, resolve);
+    });
+  }
+};
+
 type PendingSleep = {
   connection: Connection;
   ticket: RuntimeSleepTicket;
@@ -184,6 +205,7 @@ export class RemoteRuntimeHost {
   private configSnapshot: RuntimeConfigureParams = {};
   private inFlightCalls = 0;
   private readonly fenceLogAt = new Map<string, number>();
+  private readonly chatWatches = new Map<string, number>();
   private fenceDrops = 0;
 
   constructor(private readonly options: RemoteRuntimeHostOptions) {
@@ -207,6 +229,10 @@ export class RemoteRuntimeHost {
     this.stopped = false;
     this.stopping = false;
     this.stopShutdownMode = null;
+    if (!this.sleepEnabled && (this.sleepRecord.keeper.heldIds.length > 0 || this.sleepRecord.asleep)) {
+      this.sleepRecord.asleep = null;
+      this.sleepRecord.keeper.closeAll("presence_holder_changed");
+    }
     const asleep = this.sleepEnabled ? this.sleepRecord.asleep : null;
     if (asleep && !this.connection) {
       this.enterAsleep(asleep, "adopted");
@@ -397,7 +423,7 @@ export class RemoteRuntimeHost {
     }
   }
 
-  async call(method: RuntimeHostCall, args: unknown[]): Promise<any> {
+  async call(method: RuntimeHostCall, args: unknown[], notAdmittedRetries = 0): Promise<any> {
     if (this.stopped) {
       throw createRuntimeUnavailableError("Stella's runtime has been stopped.");
     }
@@ -425,11 +451,25 @@ export class RemoteRuntimeHost {
         });
         return this.ensureConnected();
       });
-      const result = await connection.peer.request(RUNTIME_CLIENT_METHODS.CALL, {
-        method,
-        args,
-        attachmentId: connection.attachmentId,
-      } satisfies FencedRuntimeCallParams);
+      let result: unknown;
+      try {
+        result = await connection.peer.request(RUNTIME_CLIENT_METHODS.CALL, {
+          method,
+          args,
+          attachmentId: connection.attachmentId,
+        } satisfies FencedRuntimeCallParams);
+      } catch (error) {
+        if (!isNotAdmitted(error) || notAdmittedRetries >= NOT_ADMITTED_RETRIES || this.stopped) throw error;
+        getFileLogger()?.process("host.runtime-call-not-admitted", { method, retry: notAdmittedRetries + 1 });
+        this.inFlightCalls -= 1;
+        try {
+          await waitForPeerClosed(connection.peer, NOT_ADMITTED_WAIT_MS);
+          return await this.call(method, args, notAdmittedRetries + 1);
+        } finally {
+          this.inFlightCalls += 1;
+        }
+      }
+      if (method === "piChat") this.noteChatWatch(args[0]);
       if (method === "health" && result && typeof result === "object") {
         this.sleepRecord.health = result as Record<string, unknown>;
       } else if (method === "healthCheck") {
@@ -454,6 +494,12 @@ export class RemoteRuntimeHost {
         return this.sleepRecord.healthCheck ? { value: this.sleepRecord.healthCheck } : null;
       case "ensureWorkerStarted":
         return { value: { ok: true } };
+      case "piChat": {
+        const request = (args[0] ?? {}) as { op?: unknown; conversationId?: unknown };
+        if (request.op !== "unwatch" || typeof request.conversationId !== "string") return null;
+        this.noteChatWatch(request);
+        return { value: { ok: true } };
+      }
       case "configure": {
         const next = { ...this.configSnapshot, ...((args[0] ?? {}) as RuntimeConfigureParams) };
         if (!sameConfig(next, this.configSnapshot)) {
@@ -602,6 +648,13 @@ export class RemoteRuntimeHost {
           console.warn(
             `[runtime-client] ${error.message} Starting the runtime without it.`,
           );
+          continue;
+        }
+        if (isNotAdmitted(error) && attempt < NOT_ADMITTED_ATTACH_RETRIES && !this.stopped) {
+          getFileLogger()?.process("host.runtime-attach-not-admitted", { attempt: attempt + 1 });
+          await new Promise<void>((resolve) => {
+            forkDelayed(NOT_ADMITTED_ATTACH_DELAY_MS, resolve);
+          });
           continue;
         }
         if (!isServerMismatch(error) || attempt >= SERVER_MISMATCH_RETRIES) {
@@ -760,18 +813,24 @@ export class RemoteRuntimeHost {
     this.connection = connection;
     this.reconnectAttempt = 0;
     if (this.sleepEnabled) {
-      this.sleepRecord.keeper.setSink((events) => {
-        void this.call("presenceSocketEvents", [events]).catch((error) => {
-          console.warn(
-            "[runtime-client] Presence frames could not reach the runtime:",
-            error instanceof Error ? error.message : error,
-          );
-        });
-      });
+      this.sleepRecord.keeper.setSink((events) =>
+        this.call("presenceSocketEvents", [events]).then(
+          () => "delivered" as const,
+          (error: unknown) => {
+            console.warn(
+              "[runtime-client] Presence frames could not reach the runtime:",
+              error instanceof Error ? error.message : error,
+            );
+            if (isNotAdmitted(error)) return "not-admitted" as const;
+            throw error;
+          },
+        ),
+      );
     }
     const waking = this.waking;
     this.waking = null;
     if (waking) {
+      await this.restoreChatWatches(connection);
       getFileLogger()?.process("host.runtime-woke", {
         reason: waking.reason,
         ms: Math.round(performance.now() - waking.startedAt),
@@ -786,6 +845,41 @@ export class RemoteRuntimeHost {
       () => undefined,
     );
     return connection;
+  }
+
+  private noteChatWatch(request: unknown): void {
+    const { op, conversationId } = (request ?? {}) as { op?: unknown; conversationId?: unknown };
+    if (typeof conversationId !== "string" || (op !== "watch" && op !== "unwatch")) return;
+    const count = (this.chatWatches.get(conversationId) ?? 0) + (op === "watch" ? 1 : -1);
+    if (count > 0) this.chatWatches.set(conversationId, count);
+    else this.chatWatches.delete(conversationId);
+  }
+
+  private async restoreChatWatches(connection: Connection): Promise<void> {
+    await Promise.all(
+      [...this.chatWatches].map(async ([conversationId, count]) => {
+        try {
+          let snapshot: unknown;
+          for (let i = 0; i < count; i += 1) {
+            const result = (await connection.peer.request(RUNTIME_CLIENT_METHODS.CALL, {
+              method: "piChat",
+              args: [{ op: "watch", conversationId }],
+              attachmentId: connection.attachmentId,
+            } satisfies FencedRuntimeCallParams)) as { snapshot?: unknown } | null;
+            snapshot ??= result?.snapshot;
+          }
+          if (snapshot) this.events.emit("pi-chat-events", { conversationId, events: [snapshot] });
+        } catch (error) {
+          getFileLogger()?.process("host.runtime-watch-restore-failed", {
+            conversationId,
+            error: error instanceof Error ? error.message.slice(0, 200) : String(error),
+          });
+        }
+      }),
+    );
+    if (this.chatWatches.size > 0) {
+      getFileLogger()?.process("host.runtime-watches-restored", { conversations: this.chatWatches.size });
+    }
   }
 
   private acceptsFrame(
