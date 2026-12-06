@@ -47,7 +47,9 @@ export const WORLD_STAGED_FILE_LIMIT_BYTES = 256 * 1024 * 1024;
 export const WORLD_READ_LIMIT_BYTES = 8 * 1024 * 1024;
 export const WORLD_QUOTA_BYTES = 4 * 1024 * 1024 * 1024;
 export const WORLD_PATH_LIMIT_BYTES = 1024;
-export const WORLD_CHANGE_LOG_MAX_ROWS = 10_000;
+/** Past this many change rows the oldest revisions are dropped, down to WORLD_CHANGE_LOG_KEEP_ROWS. */
+export const WORLD_CHANGE_LOG_MAX_ROWS = 50_000;
+export const WORLD_CHANGE_LOG_KEEP_ROWS = 40_000;
 
 export const WORLD_DEFERRED_LIST_PATH = ".stella-world-deferred.json";
 export const WORLD_DEFERRED_INDEX_NAME = ".stella-world-deferred-index.json";
