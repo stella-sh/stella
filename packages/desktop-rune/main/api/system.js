@@ -149,21 +149,8 @@ const sanitizeReasoningEfforts = (value) => {
     return nextRecord;
 };
 const sanitizeReasoningEffort = (value) => normalizeReasoningEffortLevel(value);
-let preventSleepBlockerId = null;
 export const setPreventComputerSleep = (enabled) => {
-    if (enabled) {
-        if (preventSleepBlockerId === null ||
-            !powerSaveBlocker.isStarted(preventSleepBlockerId)) {
-            preventSleepBlockerId = powerSaveBlocker.start("prevent-display-sleep");
-        }
-        return;
-    }
-    if (preventSleepBlockerId !== null) {
-        if (powerSaveBlocker.isStarted(preventSleepBlockerId)) {
-            powerSaveBlocker.stop(preventSleepBlockerId);
-        }
-        preventSleepBlockerId = null;
-    }
+    powerSaveBlocker.lease("prevent-computer-sleep", "prevent-display-sleep", enabled === true);
 };
 const lockedComputerUseInstallerTimeoutMs = 120_000;
 const resolveLockedComputerUseHome = (stellaAppDir) => {
