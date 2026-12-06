@@ -1,6 +1,6 @@
 import { onPhone } from "../shell/phone";
-import { deriveTokens, parseColorOr, THEME_CSS_VARS, type ThemeColors, type ThemeTokens } from "@stella/theme";
-import { hex, mix } from "./color";
+import { deriveTokens, THEME_CSS_VARS, type ThemeColors, type ThemeTokens } from "@stella/theme";
+import { hex, mix, over } from "./color";
 import type { LookDefinition } from "../looks/types";
 
 export type Shadow = { x: number; y: number; blur: number; spread?: number; color: string; inset?: boolean };
@@ -78,16 +78,6 @@ export type Tokens = {
 
 const s = (x: number, y: number, blur: number, color: string, spread = 0, inset = false): Shadow => ({ x, y, blur, spread, color: hex(color), inset });
 const ring = (width: number, color: string): Shadow => s(0, 0, 0, color, width);
-
-/** `fg` alpha-composited over an opaque-or-not `bg`. */
-function over(fg: string, bg: string): string {
-  const a = parseColorOr(fg);
-  const b = parseColorOr(bg);
-  const outA = a.a + b.a * (1 - a.a);
-  if (outA <= 0) return "#00000000";
-  const ch = (x: number, y: number) => (x * a.a + y * b.a * (1 - a.a)) / outA;
-  return hex(`rgba(${ch(a.r, b.r)}, ${ch(a.g, b.g)}, ${ch(a.b, b.b)}, ${outA})`);
-}
 
 const vertical = (top: string, bottom: string): Gradient => ({ angle: 180, stops: [[0, top], [1, bottom]] });
 
