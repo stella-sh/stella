@@ -74,6 +74,7 @@ class Index implements JournalIndex {
   private byId: Map<string, JournalTurn> | null;
   private readonly views = new Map<JournalView, readonly JournalRecord[]>();
   private base: { index: Index; dropped: number; prepended: number } | null;
+  appendBase: { base: Index; appendedFrom: number } | null = null;
 
   constructor(
     records: readonly JournalRecord[],
@@ -112,6 +113,10 @@ class Index implements JournalIndex {
     const record = this.records[lowerBound(this.records, seq)];
     return record?.seq === seq ? record : undefined;
   };
+
+  computedView(spec: JournalView): readonly JournalRecord[] | undefined {
+    return this.views.get(spec);
+  }
 
   view(spec: JournalView): readonly JournalRecord[] {
     let view = this.views.get(spec);
@@ -302,7 +307,12 @@ const derive = (
       turns.push(...placed);
     }
   }
-  return new Index(records, turns, byId, { index: previous, dropped, prepended });
+  const next = new Index(records, turns, byId, { index: previous, dropped, prepended });
+  if (dropped === 0 && prepended === 0) {
+    previous.appendBase = null;
+    next.appendBase = { base: previous, appendedFrom };
+  }
+  return next;
 };
 
 const mergeBySeq = (
@@ -324,6 +334,14 @@ const mergeBySeq = (
   }
   return merged;
 };
+
+/** The index this one was derived from by appending records at `appendedFrom` and later, when it was. */
+export const journalAppendBase = (index: JournalIndex): { base: JournalIndex; appendedFrom: number } | null =>
+  index instanceof Index ? index.appendBase : null;
+
+/** A view of the index if something has already asked for it, without computing it. */
+export const journalComputedView = (index: JournalIndex, spec: JournalView): readonly JournalRecord[] | undefined =>
+  index instanceof Index ? index.computedView(spec) : undefined;
 
 export const nextJournalIndex = (
   previous: JournalIndex | null,
