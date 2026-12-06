@@ -55,6 +55,11 @@ pub struct Peers {
     /// Pairing mailboxes that have carried a short code's X-Wing key: one that stops is refused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rendezvous_pq: Vec<String>,
+    /// Written by every build that keeps the post-quantum pins in this file as well as in
+    /// `pq-ratchet.json`. An older build that rewrites the file drops it along with the pins, so
+    /// only a file that still has it may stand in for a damaged `pq-ratchet.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pins_listed: bool,
 }
 
 /// Failed nearby pairings (wrong digits, requests denied or left unanswered), kept across restarts
@@ -154,7 +159,16 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
     }
-    fs::rename(&tmp, path)
+    fs::rename(&tmp, path)?;
+    // The rename itself is only durable once the directory holding it is on disk.
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        match fs::File::open(parent).and_then(|dir| dir.sync_all()) {
+            Err(e) if !matches!(e.kind(), std::io::ErrorKind::InvalidInput | std::io::ErrorKind::Unsupported) => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 impl Store {
@@ -181,7 +195,7 @@ impl Store {
             Err(e) => return Err(format!("can't read the device key: {e}")),
         };
         let peers_path = dir.join("peers.json");
-        let peers = match fs::read(&peers_path) {
+        let mut peers = match fs::read(&peers_path) {
             Ok(bytes) => match serde_json::from_slice::<Peers>(&bytes) {
                 Ok(peers) => peers,
                 Err(e) => {
@@ -199,19 +213,44 @@ impl Store {
         };
         let ratchet_path = dir.join("pq-ratchet.json");
         let ratchets = match fs::read(&ratchet_path) {
-            Ok(bytes) => serde_json::from_slice::<Ratchets>(&bytes).unwrap_or_else(|e| {
-                let damaged = dir.join(format!("pq-ratchet.json.damaged-{}", now_ms()));
-                let _ = fs::rename(&ratchet_path, &damaged);
-                eprintln!("stella-p2p: pq-ratchet.json was unreadable ({e}); kept as {}", damaged.display());
-                Ratchets::default()
-            }),
+            Ok(bytes) => match serde_json::from_slice::<Ratchets>(&bytes) {
+                Ok(ratchets) => ratchets,
+                // peers.json was last written by a build that lists every pin in it too, and every
+                // open brings it up to the sidecar before anything relies on a pin, so it holds every
+                // pin this node has acted on: rebuild the sidecar from it. The damaged file is
+                // copied aside and stays in place until the rebuilt one atomically replaces it.
+                Err(e) if peers.pins_listed => {
+                    let damaged = dir.join(format!("pq-ratchet.json.damaged-{}", now_ms()));
+                    let _ = fs::copy(&ratchet_path, &damaged);
+                    let rebuilt = Ratchets::of(&peers);
+                    let bytes = serde_json::to_vec_pretty(&rebuilt).map_err(|e| e.to_string())?;
+                    write_private(&ratchet_path, &bytes).map_err(|e| format!("can't repair post-quantum pins: {e}"))?;
+                    eprintln!("stella-p2p: pq-ratchet.json was unreadable ({e}); rebuilt from peers.json, kept as {}", damaged.display());
+                    rebuilt
+                }
+                // Otherwise this file may be the only record of which peers must keep post-quantum
+                // keys (an older build rewrote peers.json without them). Starting without it would
+                // let any of them fall back to classical keys unnoticed, so starting fails, and
+                // the file stays where it is so the next start fails the same way.
+                Err(e) => {
+                    return Err(format!(
+                        "{} is damaged ({e}), and peers.json can't stand in for it. Restore the file, or remove it to keep the pairings without their post-quantum pins.",
+                        ratchet_path.display()
+                    ));
+                }
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ratchets::default(),
             Err(e) => return Err(format!("can't read post-quantum pins ({}): {e}", ratchet_path.display())),
         };
-        let mut peers = peers;
+        // peers.json on disk must list every pin before this node acts on one: it is what stands
+        // in for a damaged sidecar. It can lag the sidecar after an older build rewrote it or a
+        // save stopped between the two files, so it is brought up to date here, before start.
+        let on_disk = (peers.pins_listed, Ratchets::of(&peers));
+        peers.pins_listed = true;
         ratchets.raise(&mut peers);
         let store = Store { dir: dir.to_owned(), peers, ratchets: RefCell::new(ratchets) };
-        if Ratchets::of(&store.peers) != *store.ratchets.borrow() {
+        let raised = Ratchets::of(&store.peers);
+        if on_disk != (true, raised.clone()) || raised != *store.ratchets.borrow() {
             store.save()?;
         }
         Ok((store, key))

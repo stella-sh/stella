@@ -110,10 +110,21 @@ pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, Str
         });
         return Err(DROPPED_PQ.into());
     }
+    // The mailbox's pin has to be on disk before a code that relies on it is shown: if it were
+    // only in memory, a restart would forget it and a mailbox that then drops the X-Wing key
+    // would pass as one that never carried it.
     if carried && !pinned {
-        let mut store = lock(&inner.store);
-        if let Err(e) = store.commit(|peers| peers.rendezvous_pq.push(base.clone())) {
+        let saved = lock(&inner.store).commit(|peers| {
+            if !peers.rendezvous_pq.contains(&base) {
+                peers.rendezvous_pq.push(base.clone());
+            }
+        });
+        if let Err(e) = saved {
             eprintln!("stella-p2p: {e}");
+            tokio::spawn(async move {
+                let _ = call(&base, Method::DELETE, &format!("/v1/slots/{slot}"), Some(&token), None).await;
+            });
+            return Err("Couldn't save this pairing's security settings on this computer. Try again, or use the QR code.".into());
         }
     }
     let expires_at = offer_expires.min(now_ms() + TTL.as_millis() as u64);
