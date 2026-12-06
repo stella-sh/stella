@@ -62,6 +62,7 @@ export function spawn(file: string, argsOrOpts?: readonly string[] | Opts, maybe
   if (options.stdio[1] === "pipe") child.stdout = new Readable({ read() {} });
   if (options.stdio[2] === "pipe") child.stderr = new Readable({ read() {} });
   child.stdio = [child.stdin, child.stdout, child.stderr];
+  queueMicrotask(() => child.emit("spawn"));
   routes.on(started.handle, (kind, a, b) => {
     if (kind === "stdout") child.stdout?.push(Buffer.from(a as ArrayBuffer));
     else if (kind === "stderr") child.stderr?.push(Buffer.from(a as ArrayBuffer));
