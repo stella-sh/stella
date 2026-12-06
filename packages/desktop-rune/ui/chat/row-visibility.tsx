@@ -1,24 +1,22 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 
 export type RowVisibilityStore = {
-  update(first: number, last: number): void;
+  update(first: number, last: number, rowIds: readonly string[]): void;
   subscribe(listener: () => void): () => void;
-  isVisible(index: number): boolean;
+  isVisible(rowId: string): boolean;
 };
 
 const OVERSCAN_ROWS = 1;
 
 export function createRowVisibilityStore(): RowVisibilityStore {
-  let ready = false;
-  let first = 0;
-  let last = 0;
+  let visible: Set<string> | null = null;
   const listeners = new Set<() => void>();
   return {
-    update(nextFirst: number, nextLast: number) {
-      if (ready && nextFirst === first && nextLast === last) return;
-      ready = true;
-      first = nextFirst;
-      last = nextLast;
+    update(first: number, last: number, rowIds: readonly string[]) {
+      const next = new Set<string>();
+      for (let index = Math.max(0, first - OVERSCAN_ROWS); index <= last + OVERSCAN_ROWS && index < rowIds.length; index += 1) next.add(rowIds[index]!);
+      if (visible && visible.size === next.size && [...next].every((id) => visible!.has(id))) return;
+      visible = next;
       for (const listener of listeners) listener();
     },
     subscribe(listener: () => void) {
@@ -27,9 +25,8 @@ export function createRowVisibilityStore(): RowVisibilityStore {
         listeners.delete(listener);
       };
     },
-    isVisible(index: number) {
-      if (!ready) return true;
-      return index >= first - OVERSCAN_ROWS && index <= last + OVERSCAN_ROWS;
+    isVisible(rowId: string) {
+      return visible === null || visible.has(rowId);
     },
   };
 }
@@ -68,7 +65,7 @@ const DEFAULT_COLUMN_WIDTH_STORE: ColumnWidthStore = {
 };
 
 export const ChatRowVisibilityContext = createContext<RowVisibilityStore | null>(null);
-export const ChatRowIndexContext = createContext<number | null>(null);
+export const ChatRowIdContext = createContext<string | null>(null);
 export const ChatRowLastContext = createContext(false);
 export const ChatColumnWidthContext = createContext<ColumnWidthStore>(DEFAULT_COLUMN_WIDTH_STORE);
 
@@ -77,9 +74,9 @@ const ALWAYS_TRUE = () => true;
 
 export function useChatRowVisible(): boolean {
   const store = useContext(ChatRowVisibilityContext);
-  const index = useContext(ChatRowIndexContext);
+  const rowId = useContext(ChatRowIdContext);
   return useSyncExternalStore(
-    store && index !== null ? store.subscribe : NOOP_SUBSCRIBE,
-    store && index !== null ? () => store.isVisible(index) : ALWAYS_TRUE,
+    store && rowId !== null ? store.subscribe : NOOP_SUBSCRIBE,
+    store && rowId !== null ? () => store.isVisible(rowId) : ALWAYS_TRUE,
   );
 }
