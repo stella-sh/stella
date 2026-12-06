@@ -51,6 +51,7 @@ for (const [s, l] of [["scroll10k_1", "10k-message chat scroll"], ["stream", "Re
   t("frames", `${s}.interval_p95`, `${l}: frame interval p95`, (j) => j.frames?.[s]?.interval_p95);
   t("frames", `${s}.interval_max`, `${l}: frame interval max`, (j) => j.frames?.[s]?.interval_max);
   t("frames", `${s}.missed_vsyncs`, `${l}: missed vsyncs`, (j) => j.frames?.[s]?.missed_vsyncs, "");
+  t("frames", `${s}.dropped`, `${l}: dropped frames at its own cadence`, (j) => j.frames?.[s]?.dropped, "");
   t("frames", `${s}.frame_cpu_p95`, `${l}: frame CPU p95`, (j) => j.frames?.[s]?.frame_cpu_p95);
 }
 

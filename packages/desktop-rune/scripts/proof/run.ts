@@ -224,8 +224,10 @@ const recFrames = (rec: any, hz: number) => {
   const period = 1000 / hz;
   const gaps = all.filter((g) => g < IDLE_GAP_MS);
   const missed = gaps.reduce((s, g) => s + Math.max(0, Math.round(g / period) - 1), 0);
+  const cadence = period * Math.max(1, Math.round((pct(gaps, 50) ?? period) / period));
+  const dropped = gaps.reduce((s, g) => s + Math.max(0, Math.round(g / cadence) - 1), 0);
   const cpu = list.map((f) => (f[1] ?? 0) + (f[2] ?? 0));
-  return { idle_gaps: all.length - gaps.length, frames: rec?.frames ?? list.length, fps: r1(rec?.fps), interval_p50: r2(pct(gaps, 50)), interval_p95: r2(pct(gaps, 95)), interval_max: r2(pct(gaps, 100)), missed_vsyncs: missed, frame_cpu_p50: r2(pct(cpu, 50)), frame_cpu_p95: r2(pct(cpu, 95)), frame_cpu_max: r2(pct(cpu, 100)), process_cpu_ms: r1(rec?.process_cpu_ms) };
+  return { idle_gaps: all.length - gaps.length, frames: rec?.frames ?? list.length, fps: r1(rec?.fps), interval_p50: r2(pct(gaps, 50)), interval_p95: r2(pct(gaps, 95)), interval_max: r2(pct(gaps, 100)), missed_vsyncs: missed, cadence_ms: r2(cadence), dropped, frame_cpu_p50: r2(pct(cpu, 50)), frame_cpu_p95: r2(pct(cpu, 95)), frame_cpu_max: r2(pct(cpu, 100)), process_cpu_ms: r1(rec?.process_cpu_ms) };
 };
 const BENCH = process.platform !== "win32" && !process.env.SWARM_BENCH_LEASE && !!Bun.which("swarm-bench");
 const BENCH_RUN = BENCH && ((h) => /swarm-bench run\b/.test(h.stdout.toString() + h.stderr.toString()))(Bun.spawnSync(["swarm-bench", "--help"])) ? ["run", "--"] : ["--"];
