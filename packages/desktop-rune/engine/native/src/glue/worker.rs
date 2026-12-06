@@ -8,6 +8,16 @@ use super::{set_sink, strings};
 use crate::events::{SinkSlot, Val};
 use crate::handles::Handles;
 
+/// Script every worker VM evaluates before its entry (the host's shims and module linker), set by the main host.
+static BOOT: Mutex<Option<String>> = Mutex::new(None);
+
+/// A `new Worker(source, { eval: true })` body as CommonJS over the shims' builtin modules.
+fn eval_wrapper(source: &str) -> String {
+    format!(
+        "(function () {{ var b = globalThis.__stellaBuiltins || {{}}; var require = function (id) {{ var k = String(id).replace(/^node:/, ''); if (!(k in b)) throw new Error(\"Cannot find module '\" + id + \"'\"); return b[k]; }}; var module = {{ exports: {{}} }}; (function (require, module, exports) {{\n{source}\n}})(require, module, module.exports); }})();"
+    )
+}
+
 #[derive(Default)]
 struct Worker {
     host: Option<Host>,
@@ -56,20 +66,22 @@ pub fn module(parent: Option<ParentLink>) -> Module {
         .sync("spawn", move |_, a| {
             let entry_path = a.string(0)?;
             let data = a.opt_string(1)?;
-            if a.len() > 2 && !matches!(a.kind(2), "undefined" | "null") {
-                for line in strings(&a.value(2)?) {
-                    if let Some((k, v)) = line.split_once('=') {
-                        crate::core::set_env(k, Some(v));
-                    }
-                }
-            }
+            let env = match a.kind(2) {
+                "undefined" | "null" => None,
+                _ => Some(strings(&a.value(2)?)),
+            };
+            let is_source = a.kind(3) == "boolean" && a.bool(3)?;
             let entry = Arc::new(Mutex::new(Worker::default()));
             let handle = w1.insert(entry.clone());
             let link = ParentLink { sink: s1.clone(), handle, entry: entry.clone(), workers: w1.clone() };
             let mut modules = super::io::modules();
             modules.push(super::platform::module());
             modules.extend(super::data::modules());
-            modules.push(module(Some(link)).constant("workerData", data.map_or(Value::Null, Value::String)));
+            let mut worker = module(Some(link)).constant("workerData", data.map_or(Value::Null, Value::String));
+            if let Some(env) = env {
+                worker = worker.constant("env", Value::Array(env.into_iter().map(Value::String).collect()));
+            }
+            modules.push(worker);
             let (sink, workers) = (s1.clone(), w1.clone());
             let config = Config {
                 name: format!("worker-{handle}"),
@@ -93,7 +105,14 @@ pub fn module(parent: Option<ParentLink>) -> Module {
             h.run(move |_| {
                 crate::core::set_thread_exit(Box::new(move |code| stop(&workers, handle, &sink, code)));
             });
-            h.eval_file(entry_path);
+            if let Some(boot) = BOOT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+                h.eval_source("stella-worker-boot.js", boot);
+            }
+            if is_source {
+                h.eval_source("stella-worker-eval.js", eval_wrapper(&entry_path));
+            } else {
+                h.eval_file(entry_path);
+            }
             entry.lock().unwrap_or_else(|e| e.into_inner()).host = Some(host);
             Ok(Value::Number(handle.into()))
         })
@@ -115,7 +134,11 @@ pub fn module(parent: Option<ParentLink>) -> Module {
             stop(&w3, a.u32(0)?, &s2, 1);
             Ok(Value::Undefined)
         })
-        .sync("setSink", move |cx, a| set_sink(cx, a, &s3, &generation, || {}));
+        .sync("setSink", move |cx, a| set_sink(cx, a, &s3, &generation, || {}))
+        .sync("setBoot", |_, a| {
+            *BOOT.lock().unwrap_or_else(|e| e.into_inner()) = a.opt_string(0)?;
+            Ok(Value::Undefined)
+        });
     if let Some(link) = parent {
         let l2 = link.clone();
         m = m

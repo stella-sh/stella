@@ -245,7 +245,7 @@ export const testDouble: StellaNative = {
     canonicalize: (l) => RealIntl.getCanonicalLocales(l), supported: (k, l) => (RealIntl as unknown as Record<string, { supportedLocalesOf(l: string[]): string[] }>)[k]!.supportedLocalesOf(l),
     zoneOffset: () => 0, free: (h) => void intls.delete(h),
   },
-  worker: { spawn: () => { throw new Error("test double: workers not implemented"); }, post: () => {}, terminate: () => {}, setSink: (s) => void (sinks.worker = s) },
+  worker: { spawn: () => { throw new Error("test double: workers not implemented"); }, post: () => {}, terminate: () => {}, setSink: (s) => void (sinks.worker = s), setBoot: () => {} },
   platform: { systemFontFamily: () => null, systemIdleSeconds: () => 0, mediaAccess: () => "unknown", requestMediaAccess: async () => false, defaultAudioOutput: () => null, protectData: () => { throw new Error("windows only"); }, unprotectData: () => { throw new Error("windows only"); }, registryString: () => null, workArea: () => ({ x: 0, y: 0, width: 0, height: 0, dpi: 96, screenWidth: 0, screenHeight: 0 }), firstPipeInstance: () => { throw new Error("windows only"); }, isProcessorFeaturePresent: () => false, processImagePath: () => null },
 };
 const watchers = new Map<number, nfs.FSWatcher>();

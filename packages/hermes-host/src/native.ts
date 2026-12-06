@@ -417,11 +417,24 @@ export interface IntlNative {
 }
 
 export interface WorkerNative {
-  /** A second JS runtime on its own thread running `entry` with the same shims; events (h, "message", json, ArrayBuffer[]), (h, "error", message), (h, "exit", code). */
-  spawn(entry: string, workerData: string, env: string[] | null): Handle;
+  /**
+   * A second JS runtime on its own thread: evaluates the `setBoot` script, then `entry` (a file, or CommonJS source over the shims' builtins when
+   * `isSource`). `env` (KEY=VALUE lines) becomes the worker's own `process.env`, apart from the process's env table.
+   * Events (h, "message", json, ArrayBuffer[]), (h, "error", message), (h, "exit", code).
+   */
+  spawn(entry: string, workerData: string, env: string[] | null, isSource?: boolean): Handle;
   post(handle: Handle, json: string, transfer: ArrayBuffer[]): void;
   terminate(handle: Handle): void;
   setSink(sink: EventSink): void;
+  /** The script every worker runs before its entry (the shims and module linker the main host booted with); null clears it. */
+  setBoot(source: string | null): void;
+  /** Inside a worker: true, with the parent's `workerData` JSON and the `env` lines it was given. */
+  isWorker?: boolean;
+  workerData?: string | null;
+  env?: string[];
+  /** Inside a worker: a message to the parent, and the parent's messages (JSON text). */
+  parentPost?(json: string, transfer: ArrayBuffer[]): void;
+  setParentSink?(fn: (json: string) => void): void;
 }
 
 /** OS services the host reached through bun:ffi; each is one native function instead of a dlopen. */
