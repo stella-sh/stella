@@ -800,7 +800,7 @@ fn eval(vm: &mut dyn Vm, cache: &Option<Arc<BytecodeCache>>, url: &str, code: Ev
                 // SAFETY: bytecode files are written once (atomic rename) and never modified in place.
                 let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| Failure::Js(e.into()))?;
                 let len = map.len();
-                return vm.eval(Code::Bytecode(crate::cache::Slice { map: Arc::new(map), offset: 0, len, sum: [0; crate::cache::SUM_LEN] }), url).map(|_| ());
+                return vm.eval(Code::Bytecode(crate::cache::Slice { map: Arc::new(map), offset: 0, len, sum: [0; crate::cache::SUM_LEN], artifact: crate::cache::next_artifact() }), url).map(|_| ());
             }
             std::fs::read(&p).map_err(|e| Failure::Js(e.into()))?
         }

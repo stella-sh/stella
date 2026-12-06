@@ -7,6 +7,7 @@
 #![cfg_attr(not(any(feature = "hermes", feature = "jsc")), allow(dead_code))]
 
 mod cache;
+pub mod fsafe;
 mod host;
 mod value;
 #[cfg(feature = "hermes")]
