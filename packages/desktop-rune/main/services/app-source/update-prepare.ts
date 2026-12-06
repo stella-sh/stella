@@ -10,7 +10,9 @@ import {
   stageAndClassifyDependencies,
   warmDependencies,
   type GateResult,
+  engineRunsNextBoot,
   type KeepBootBundles,
+  type WarmUnits,
 } from "./update-gate.js";
 import { classifyChangeSet, classifyUpdate, installs, type UpdatePlan } from "./update-plan.js";
 import { mergeInBackground, type ModelResolve } from "./update-merge.js";
@@ -842,14 +844,15 @@ export class UpdatePreparer {
       const keepBootBundles: KeepBootBundles | undefined = nextBun && !hostRunsInEngine()
         ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
         : undefined;
+      const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
       if (checked) {
         steps.enter("check");
-        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles });
+        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles, warmUnits });
         bundles = needsHostBuild && !install && gate.ok;
         if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
       } else if (needsHostBuild && !install) {
         steps.enter("check");
-        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles });
+        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles, warmUnits });
         bundles = built.ok;
         if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
       }

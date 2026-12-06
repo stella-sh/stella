@@ -95,7 +95,8 @@ fn unfit(inputs: &[Input], built_ns: i128) -> Option<String> {
     inputs.iter().find_map(|i| match i.stamp {
         None => Some(format!("{} has no stamp", i.path)),
         Some(_) if i.current() != i.stamp => Some(format!("{} changed during the build", i.path)),
-        Some(_) if i.digest.is_none() && racy(i, built_ns) => Some(format!("{} changed within {}s of the build", i.path, RACY_NS / 1_000_000_000)),
+        // A resolver probe stands for a path's existence and link target, which a same-tick write can't hide.
+        Some(_) if i.digest.is_none() && !i.link && racy(i, built_ns) => Some(format!("{} changed within {}s of the build", i.path, RACY_NS / 1_000_000_000)),
         Some(_) => None,
     })
 }
