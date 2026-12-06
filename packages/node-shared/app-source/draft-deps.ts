@@ -4,13 +4,33 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isDirectoryLink, linkDirectorySync, removeDirectoryLinkSync, removeTree } from "./dir-links.js";
+import { isDirectoryLink, linkDirectorySync, linkedWorktree, removeDirectoryLinkSync, removeTree } from "./dir-links.js";
 import { forkDelayed, sleep } from "../shared/effect-timers.js";
 import { git } from "./git.js";
 
 export type DraftDependencies = { mode: "ready" | "linked" | "installed"; ms: number };
 
 const lstat = (file: string) => fs.lstatSync(file, { throwIfNoEntry: false });
+
+/**
+ * `relative` as a path inside `root`, or null when it leaves it: absolute, climbing out with `..`, or
+ * passing through a link at any component below `root` (a link can point anywhere).
+ */
+export const insideRoot = (root: string, relative: string): string | null => {
+  if (!relative || path.isAbsolute(relative) || path.win32.isAbsolute(relative) || relative.includes("\0")) return null;
+  const parts = path.normalize(relative).split(/[\\/]+/).filter((part) => part && part !== ".");
+  if (parts.length === 0 || parts.some((part) => part === "..")) return null;
+  let at = path.resolve(root);
+  for (const part of parts) {
+    at = path.join(at, part);
+    const stat = lstat(at);
+    if (!stat) break;
+    if (stat.isSymbolicLink()) return null;
+  }
+  return at;
+};
+
+const inside = (root: string) => (relative: string) => insideRoot(root, relative) !== null;
 
 const workspaceDirs = (root: string): string[] => {
   let patterns: string[] = [];
@@ -24,17 +44,18 @@ const workspaceDirs = (root: string): string[] => {
   }
   const dirs: string[] = [];
   for (const pattern of patterns) {
+    if (typeof pattern !== "string") continue;
     if (!pattern.endsWith("/*")) {
       dirs.push(pattern);
       continue;
     }
     const parent = pattern.slice(0, -2);
-    if (!fs.existsSync(path.join(root, parent))) continue;
+    if (!insideRoot(root, parent) || !fs.existsSync(path.join(root, parent))) continue;
     for (const entry of fs.readdirSync(path.join(root, parent), { withFileTypes: true, encoding: "utf8" })) {
       if (entry.isDirectory()) dirs.push(`${parent}/${entry.name}`);
     }
   }
-  return dirs.filter((dir) => fs.existsSync(path.join(root, dir, "package.json"))).sort();
+  return dirs.filter((dir) => insideRoot(root, `${dir}/package.json`) && fs.existsSync(path.join(root, dir, "package.json"))).sort();
 };
 
 const patchFiles = (root: string): string[] => {
@@ -119,6 +140,34 @@ const sourceFiles = (root: string, dir: string): string[] => {
   return files.sort();
 };
 
+const manifestPatterns = (root: string): string[] => {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as {
+      workspaces?: string[] | { packages?: string[] };
+    };
+    const patterns = Array.isArray(manifest.workspaces) ? manifest.workspaces : (manifest.workspaces?.packages ?? []);
+    return patterns.map((pattern) => (typeof pattern === "string" && pattern.endsWith("/*") ? pattern.slice(0, -2) : String(pattern)));
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Paths a checkout's package manifests name (workspaces, patches, local packages, the manifests and lockfile
+ * themselves) that resolve outside it or through a link. Preparing packages from such a checkout is refused:
+ * the installer reads and writes relative to those paths.
+ */
+export const manifestEscapes = (root: string): string[] =>
+  [
+    ...new Set([
+      "bun.lock",
+      "package.json",
+      ...manifestPatterns(root),
+      ...patchFiles(root),
+      ...localPackageFiles(root),
+    ]),
+  ].filter((file) => !insideRoot(root, file));
+
 const manifestFiles = (root: string) => [
   ...new Set([
     "bun.lock",
@@ -128,7 +177,14 @@ const manifestFiles = (root: string) => [
     ...localPackageFiles(root),
     ...sharedWorkspaceDirs(root).flatMap((dir) => sourceFiles(root, dir)),
   ]),
-];
+].filter(inside(root));
+
+const refuseEscapes = (root: string) => {
+  const escapes = manifestEscapes(root);
+  if (escapes.length > 0) {
+    throw new Error(`The package manifests in ${root} name paths outside it or through a link, so its packages weren't prepared: ${escapes.slice(0, 5).join(", ")}`);
+  }
+};
 
 export const dependencyFingerprint = (root: string): string => {
   const hash = createHash("sha256");
@@ -255,6 +311,7 @@ export const ensurePackageSet = async (options: {
   bun?: string;
   timeoutMs?: number;
 }): Promise<{ store: string; built: boolean }> => {
+  refuseEscapes(options.source);
   const fingerprint = dependencyFingerprint(options.source);
   const sets = packageSetsDir(options.appRoot);
   const store = path.join(sets, setName(fingerprint));
@@ -339,7 +396,8 @@ export const linkPackageSet = async (root: string, store: string) => {
     linkDirectorySync(path.join(store, "node_modules"), modules);
   }
   for (const dir of workspaceDirs(root)) {
-    const into = path.join(root, dir, "node_modules");
+    const into = insideRoot(root, `${dir}/node_modules`);
+    if (!into) throw new Error(`${path.join(root, dir)} leaves ${root} through a link, so its packages weren't linked.`);
     await clearModules(into);
     const from = path.join(store, dir, "node_modules");
     if (lstat(from)?.isDirectory()) mirrorWorkspaceModules(store, root, from, into);
@@ -399,7 +457,9 @@ export const prepareDraftDependencies = async (options: {
   timeoutMs?: number;
 }): Promise<DraftDependencies> => {
   const startedAt = Date.now();
-  const { draftRoot, appRoot } = options;
+  const appRoot = options.appRoot;
+  const draftRoot = (await linkedWorktree(appRoot, options.draftRoot)).path;
+  refuseEscapes(draftRoot);
   if (dependencyFingerprint(draftRoot) === dependencyFingerprint(appRoot) && appPackagesUsable(appRoot)) {
     const already = linkedTo(draftRoot, appRoot);
     await linkPackageSet(draftRoot, appRoot);

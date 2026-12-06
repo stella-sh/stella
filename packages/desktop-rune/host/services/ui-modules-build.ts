@@ -5,7 +5,7 @@ import { resolveSpecifier, viteCompat, viteCompatPlugin } from "../vite-compat";
 import { uiBuildMode } from "./ui-mode";
 import { declaredExports, DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, type HelpersInfo, MODULES_LINES, type DepsInfo, type ImportTag, type ModuleNode, type ModulesBuild, type ModulesLines, type ModulesRequest } from "./ui-modules-format";
 
-export type UiBuildSpec = { entry: string; tsconfig: string; external: string[] };
+export type UiBuildSpec = { entry: string; tsconfig: string; external: string[]; readRoots?: string[] };
 
 const TOP_LEVEL_COMPONENT = /^(?:function\*? |(?:var|let|const) )([A-Z][\w$]*)\b/gm;
 const JSX_TYPE = /\b(jsxDEV|jsxs|jsx|createElement)(\)?)\(([A-Z][\w$]*)(\s*,)/g;

@@ -2875,10 +2875,12 @@ export class AppSourceService {
     });
   }
 
-  private async restoreCheckout(cwd: string, from: string, to: string, why: string): Promise<string | null> {
+  private async restoreCheckout(cwd: string, from: string, to: string, why: string, dirty: Set<string>): Promise<string | null> {
     this.assertLive(`put the checkout back to ${from.slice(0, 12)} (${why})`);
     await this.logRestore("restore", cwd, from, to, why);
-    return checkoutMove.restoreCheckout(this.gitIn(cwd), from, to);
+    const { left, kept } = await checkoutMove.restoreCheckout(this.gitIn(cwd), from, to, dirty);
+    if (kept.length > 0) this.options.log("app-source.move-kept-edits", { files: kept.slice(0, 10), count: kept.length });
+    return left;
   }
 
   private gitIn(cwd: string): CheckoutGit {
@@ -3352,6 +3354,7 @@ export class AppSourceService {
         from,
         to,
         `unfinished apply (${phase}) found ${launch ? "at launch" : "before an action"}`,
+        new Set(journal.dirty),
       ).catch(errorMessage);
       if (!left) {
         await this.endApply(cwd);

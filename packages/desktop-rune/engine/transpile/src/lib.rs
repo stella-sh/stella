@@ -81,6 +81,9 @@ pub struct Config {
     /// Extra parameters every app module factory takes after the five CommonJS ones (e.g. a host's own timers).
     #[serde(default)]
     pub factory_params: Vec<String>,
+    /// The only folders a build may read, followed through links (a draft and its approved packages); empty means no limit.
+    #[serde(default)]
+    pub read_roots: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -360,6 +363,7 @@ impl Pipeline {
         if config.target.as_deref().is_some_and(embedded_vm) {
             config.mode = Mode::Production;
         }
+        config.read_roots = config.read_roots.iter().map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone())).collect();
         self.resolver = Some(Resolver::new(&config));
         self.config = Some(config);
     }
@@ -929,6 +933,9 @@ pub(crate) fn kind_of(config: &Config, id: &str) -> FileKind {
 /// The file at `id`, or `Same` when its bytes match `prev`. The stamp returned is the one the bytes were read under.
 fn load_file(config: &Config, id: &str, prev: Option<&FileNode>, force: bool) -> Result<Loaded, String> {
     let path = Path::new(file_of(id));
+    if !readable(&config.read_roots, path) {
+        return Err(outside_read_roots(path));
+    }
     let kind = kind_of(config, id);
     let stamp = stamp_of(path);
     if kind == FileKind::Asset {
@@ -976,6 +983,21 @@ fn read_stamped(path: &Path, mut stamp: Option<Stamp>) -> Result<(Option<Stamp>,
         stamp = after;
     }
     Ok((None, std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?))
+}
+
+/// Whether `path`, followed through links, lies inside one of `roots` (canonical); no roots means no limit.
+pub(crate) fn readable(roots: &[PathBuf], path: &Path) -> bool {
+    if roots.is_empty() {
+        return true;
+    }
+    match std::fs::canonicalize(path) {
+        Ok(real) => roots.iter().any(|root| real.starts_with(root)),
+        Err(_) => path.parent().is_some_and(|parent| parent != path && readable(roots, parent)),
+    }
+}
+
+pub(crate) fn outside_read_roots(path: &Path) -> String {
+    format!("{}: outside the folders this build may read", path.display())
 }
 
 pub(crate) fn script_module(config: &Config, path: &Path, source: &str, package: bool) -> Result<ModuleOut, String> {
