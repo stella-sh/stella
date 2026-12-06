@@ -63,9 +63,9 @@ export function installIntl() {
   const g = globalThis as { Intl?: unknown };
   if (g.Intl) return;
   g.Intl = { DateTimeFormat, NumberFormat, RelativeTimeFormat, PluralRules, Collator, ListFormat, Segmenter, Locale, getCanonicalLocales: (l: string | string[]) => N.intl.canonicalize(Array.isArray(l) ? l : [l]), supportedValuesOf: () => [] };
-  Date.prototype.toLocaleString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { return new DateTimeFormat(l, o ?? { dateStyle: "short", timeStyle: "medium" }).format(this); };
-  Date.prototype.toLocaleDateString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { return new DateTimeFormat(l, o ?? { dateStyle: "short" }).format(this); };
-  Date.prototype.toLocaleTimeString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { return new DateTimeFormat(l, o ?? { timeStyle: "medium" }).format(this); };
+  Date.prototype.toLocaleString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { if (Number.isNaN(this.getTime())) return "Invalid Date"; return new DateTimeFormat(l, o ?? { dateStyle: "short", timeStyle: "medium" }).format(this); };
+  Date.prototype.toLocaleDateString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { if (Number.isNaN(this.getTime())) return "Invalid Date"; return new DateTimeFormat(l, o ?? { dateStyle: "short" }).format(this); };
+  Date.prototype.toLocaleTimeString = function (this: Date, l?: string | string[], o?: Intl.DateTimeFormatOptions) { if (Number.isNaN(this.getTime())) return "Invalid Date"; return new DateTimeFormat(l, o ?? { timeStyle: "medium" }).format(this); };
   Number.prototype.toLocaleString = function (this: number, l?: string | string[], o?: Intl.NumberFormatOptions) { return new NumberFormat(l, o).format(Number(this)); };
   String.prototype.localeCompare = function (this: string, other: string, l?: string | string[], o?: Intl.CollatorOptions) { return new Collator(l, o).compare(String(this), other); };
 }

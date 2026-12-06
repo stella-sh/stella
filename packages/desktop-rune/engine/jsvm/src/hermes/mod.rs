@@ -523,6 +523,9 @@ impl State {
             NAPI_BIGINT => {
                 let (mut n, mut lossless) = (0i64, false);
                 self.check(unsafe { napi_get_value_bigint_int64(env, v, &mut n, &mut lossless) })?;
+                if !lossless {
+                    return Err(JsError::named("RangeError", "The BigInt is outside the 64-bit integer range"));
+                }
                 Value::BigInt(n)
             }
             NAPI_OBJECT => {
