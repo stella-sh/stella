@@ -6,7 +6,7 @@ import { request } from "../bridge";
 import { portalShortcut } from "./portal-shortcut-ids";
 import { NativeImage, nativeImage } from "./native-image";
 import { app } from "./app";
-import { engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { engineKeep, engineKept, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type { BrowserWindow } from "./browser-window";
 import {
@@ -504,10 +504,18 @@ export class Tray extends EventEmitter {
 
 const notifications = new Map<string, Notification>();
 let nextNotification = 1;
+const NOTIFICATION_RUN_KEY = "notification-run";
+const notificationRun = (() => {
+  const kept = engineKept(NOTIFICATION_RUN_KEY);
+  if (kept) return kept;
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`;
+  engineKeep(NOTIFICATION_RUN_KEY, run);
+  return run;
+})();
 
 export class Notification extends EventEmitter {
   static isSupported() { return true; }
-  readonly id = `n${engineVmGeneration()}.${nextNotification++}`;
+  readonly id = `n${notificationRun}.${engineVmGeneration()}.${nextNotification++}`;
   title: string;
   subtitle: string;
   body: string;
@@ -557,5 +565,5 @@ onEngine("notification", (event) => {
     n.handleEngineEvent(event.action);
     return;
   }
-  if (event.action === "click" && event.id.startsWith("n") && !event.id.startsWith(`n${engineVmGeneration()}.`)) app.emit("activate", {}, true);
+  if (event.action === "click") app.emit("activate", {}, true);
 });

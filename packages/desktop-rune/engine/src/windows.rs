@@ -891,6 +891,8 @@ thread_local! {
     static HELD: std::cell::Cell<Vec<Msg>> = const { std::cell::Cell::new(Vec::new()) };
     static BRIDGE_CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static RETIRE_BELOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The rebooted host's UI just took over its windows: their remembered fields, focus and scroll go back in.
+    static REBOUND_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// After a VM death the dead host's windows keep their last frame until the fresh host's UI binds a main window;
@@ -906,10 +908,12 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     }
     RETIRE_BELOW.set(0);
     crate::dormant_input::taken_over();
+    REBOUND_RESTORE.set(true);
     if let Some(after) = crate::js_host::took_over() {
         eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the VM died", after.as_secs_f64() * 1000.0);
     }
     let dead_blobs = engine::with(|e| {
+        crate::swap_view::remember(e);
         let dead: Vec<u32> = e.tree.get(0).map(|root| root.children.iter().copied().filter(|c| *c < below && !crate::last_frame::is_ours(*c)).collect()).unwrap_or_default();
         for child in dead {
             e.tree.apply(Op::Remove { parent: 0, child });
@@ -1080,6 +1084,12 @@ fn drain_bridge(polling: u32) -> bool {
         engine::with(|e| crate::boot_probe::after_batch(e));
     }
     windows_changed(added, gone);
+    if REBOUND_RESTORE.replace(false) {
+        let restore: Vec<u32> = engine::read(|e| e.windows.iter().filter(|(_, s)| s.swap_view.as_ref().is_some_and(|v| !v.armed())).map(|(n, _)| *n).collect());
+        for node in restore {
+            self::queue(node, None, json!({ "cmd": "view.restore" }));
+        }
+    }
     if let Some((_, live)) = handed {
         self::queue(live, None, json!({ "cmd": "view.restore" }));
         self::queue(live, None, json!({ "cmd": "lastFrame.replay" }));
@@ -1087,6 +1097,7 @@ fn drain_bridge(polling: u32) -> bool {
     let removed = engine::with(|e| {
         let removed = std::mem::take(&mut e.tree.removed);
         for n in &removed {
+            crate::unsaved_input::forget(*n);
             e.scrolled.remove(n);
             for slot in e.windows.values_mut() {
                 slot.typed.remove(n);
@@ -1399,6 +1410,7 @@ fn sync_inputs(s: &mut Win) {
             Some(st) => {
                 if st.control(value.as_deref()) {
                     crate::swap_view::typed(s.node, id, &st.edit.text);
+                    crate::unsaved_input::note(id, st);
                 }
             }
             None => {

@@ -31,6 +31,16 @@ pub struct Admit {
 }
 
 impl Admit {
+    /// Gives back room beyond `bytes` (an admission taken for a full read that brought less).
+    pub fn fit(&mut self, bytes: usize) {
+        let mut left = bytes.max(1);
+        for p in &mut self.bytes {
+            crate::events::fit_permit(p, left);
+            left = left.saturating_sub(p.num_permits());
+        }
+        self.bytes.retain(|p| p.num_permits() > 0);
+    }
+
     /// Takes `more` bytes of room on top of what this admission holds; waits while custody is full and the owner held.
     pub async fn grow(&mut self, more: usize) {
         if more > 0

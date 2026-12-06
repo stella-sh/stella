@@ -201,6 +201,8 @@ export class BackendClient {
   private connectEpoch = 0;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectDueAt = 0;
+  private reconnectWaitsForToken = false;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private nudgeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -430,6 +432,11 @@ export class BackendClient {
     return this.connecting;
   }
 
+  /** Epoch ms of the next live reconnect attempt while one is scheduled and the backend could answer it, else null. */
+  get liveReconnectDueAt(): number | null {
+    return this.reconnectTimer && !this.reconnectWaitsForToken ? this.reconnectDueAt : null;
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const subscription of this.subscriptions.values()) {
@@ -579,7 +586,7 @@ export class BackendClient {
             message: "Sign in to load this.",
             retryable: false,
           });
-          this.scheduleReconnect();
+          this.scheduleReconnect({ waitsForToken: true });
           return;
         }
         if (credential) this.openSocket(token, credential);
@@ -772,14 +779,16 @@ export class BackendClient {
     } catch {}
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect({ waitsForToken = false }: { waitsForToken?: boolean } = {}): void {
     if (this.disposed || this.reconnectTimer) return;
+    this.reconnectWaitsForToken = waitsForToken;
     const base = Math.min(
       this.maxReconnectDelayMs,
       250 * 2 ** Math.min(this.reconnectAttempt, 10),
     );
     this.reconnectAttempt += 1;
     const delay = base / 2 + Math.random() * (base / 2);
+    this.reconnectDueAt = Date.now() + delay;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.ensureSocket();

@@ -57,8 +57,17 @@ export type WakeFilter = {
   names?: string[];
   suffixes?: string[];
   skipSuffixes?: string[];
-  /** Ignore paths through a dot-folder or node_modules. */
-  skipHidden?: boolean;
+  /** Directory names whose contents never count. */
+  skipDirs?: string[];
+};
+
+/** Whether a change to `name` (relative to the watched root) passes `filter`: the same rule the engine wakes a dormant host by. */
+export const wakeFilterAccepts = (filter: WakeFilter, name: string): boolean => {
+  if (filter.names?.length && !filter.names.includes(name)) return false;
+  if (filter.suffixes?.length && !filter.suffixes.some((s) => name.endsWith(s))) return false;
+  if (filter.skipSuffixes?.some((s) => name.endsWith(s))) return false;
+  const parts = name.split(/[\\/]/);
+  return !filter.skipDirs?.some((dir) => parts.includes(dir));
 };
 
 export const wakeHostOnChange = <T extends object>(watcher: T, filter: WakeFilter = {}): T => {

@@ -83,6 +83,7 @@ pub fn engine_holds() -> Option<String> {
         ("wake-word", crate::wake::active()),
         ("capture", crate::capture::active()),
         ("power-block", crate::sleep_block::active()),
+        ("unsaved-input", crate::unsaved_input::any()),
     ];
     let on: Vec<&str> = holds.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();
     (!on.is_empty()).then(|| on.join(","))
@@ -392,6 +393,9 @@ mod imp {
                 let raced = (last > 0.0 && crate::metrics::epoch_ms() - last < quiet_ms) || !super::unattended() || !l.1.is_empty();
                 *super::FENCED_WAKE.lock().unwrap_or_else(|e| e.into_inner()) = raced.then(|| "activity at the fence".to_owned());
                 super::PREPARING.store(true, Ordering::Release);
+                if stella_native::fs::watch::fence(quiet_ms as u64) {
+                    super::FENCED_WAKE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| "source change at the fence".to_owned());
+                }
                 crate::dormant_input::begin();
                 crate::inputhook::carry();
                 let listener = l.0.take();
@@ -402,6 +406,7 @@ mod imp {
                 let sent = h.handle().hibernate();
                 if !sent {
                     super::PREPARING.store(false, Ordering::Release);
+                    stella_native::fs::watch::unfence();
                     crate::inputhook::uncarry();
                     crate::dormant_input::replay();
                     stella_native::custody::abort();
@@ -419,7 +424,7 @@ mod imp {
             })
             .sync("carried", |_, _| Ok(CARRY.lock().unwrap_or_else(|e| e.into_inner()).take().into()))
             .sync("quietMs", |_, _| {
-                let last = LAST_TO_HOST.load(Ordering::Acquire) as f64;
+                let last = LAST_TO_HOST.load(Ordering::Acquire).max(stella_native::fs::watch::last_change_ms()) as f64;
                 Ok(Value::Number(if last > 0.0 { (crate::metrics::epoch_ms() - last).max(0.0) } else { 0.0 }))
             })
             .sync("unattended", |_, _| Ok(Value::Bool(super::unattended())))
@@ -515,6 +520,7 @@ mod imp {
                     super::WOKE_FROM_DORMANT.store(false, Ordering::Release);
                     super::DORMANT.store(true, Ordering::Release);
                     super::PREPARING.store(false, Ordering::Release);
+                    stella_native::fs::watch::unfence();
                     let due = WAKE_AT.lock().unwrap_or_else(|e| e.into_inner()).1;
                     eprintln!("[js-host] VM generation {generation} hibernated{}", due.and_then(|at| at.duration_since(std::time::SystemTime::now()).ok()).map(|d| format!(", wake due in {:.0} s", d.as_secs_f64())).unwrap_or_default());
                     if let Some(at) = due {
@@ -538,6 +544,7 @@ mod imp {
                     let from_dormant = super::DORMANT.swap(false, Ordering::AcqRel);
                     if from_dormant {
                         cancel_wake_timer();
+                        crate::views::stop_all();
                         LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
                     } else {
                         *LISTENER.lock().unwrap_or_else(|e| e.into_inner()) = (None, Vec::new());
