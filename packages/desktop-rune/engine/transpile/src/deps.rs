@@ -85,7 +85,7 @@ fn bundle(config: &Config, inputs: Vec<InputItem>) -> Result<Vec<Arc<rolldown_co
 pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: String) -> Result<DepsState, String> {
     let names: Vec<(String, String)> = entries.keys().enumerate().map(|(n, id)| (id.clone(), format!("d{n}"))).collect();
     let inputs = names.iter().map(|(id, name)| InputItem { name: Some(name.clone()), import: id.clone() }).collect();
-    let chunks = bundle(config, inputs)?;
+    let chunks = if names.is_empty() { Vec::new() } else { bundle(config, inputs)? };
     let lowered = config.target.as_deref().is_some_and(|t| !t.is_empty() && !matches!(t, "esnext" | "hermes" | "jsc"));
 
     let mut code = String::with_capacity(16 << 10);
