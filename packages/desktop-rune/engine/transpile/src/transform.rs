@@ -120,6 +120,7 @@ fn codegen_options(map_path: Option<&Path>) -> CodegenOptions {
         source_map_path: map_path.map(Path::to_path_buf),
         indent_width: 2,
         indent_char: oxc::codegen::IndentChar::Space,
+        ascii_only: true,
         ..CodegenOptions::default()
     }
 }
