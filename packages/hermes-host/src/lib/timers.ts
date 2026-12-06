@@ -1,4 +1,5 @@
 import { N, macrotask, queueTick, runTicks, setTickErrorReporter } from "./natives";
+import { reportUncaught } from "./uncaught";
 
 type Callback = (...args: unknown[]) => void;
 type Scheduled = Timeout | Immediate;
@@ -92,35 +93,51 @@ class Immediate {
 let immediates: Immediate[] = [];
 let tickRequested = false;
 
+/** A wake's due timers (those due at its start) and immediates run one callback per turn, nextTicks and microtasks drained between, as in Node and Bun. */
+let timersDueBy = -1;
+let immediateRun: Immediate[] = [];
+let immediateAt = 0;
+
+function nextCallback(): (() => void) | null {
+  while (immediateAt < immediateRun.length) {
+    const im = immediateRun[immediateAt++]!;
+    if (!im._cleared) return () => im._fn(...im._args);
+  }
+  immediateRun = [];
+  immediateAt = 0;
+  if (timersDueBy >= 0) {
+    const t = heap[0];
+    if (t && t._due <= timersDueBy) { remove(t); return () => t._fire(); }
+    timersDueBy = -1;
+    arm();
+  }
+  return null;
+}
+function runBatch() {
+  for (let next = nextCallback(); next; next = nextCallback()) {
+    macrotask(next);
+    if (N.core.requestDrain) { N.core.requestDrain(); return; }
+  }
+}
 function onTimer() {
   armedAt = Infinity;
-  const now = N.core.now();
-  while (heap.length && heap[0]!._due <= now) {
-    const t = heap[0]!;
-    remove(t);
-    macrotask(() => { try { t._fire(); } catch (error) { reportUncaught(error); } });
-  }
-  arm();
+  timersDueBy = N.core.now();
+  runBatch();
 }
 function onTick() {
   tickRequested = false;
-  const run = immediates;
+  immediateRun = immediateRun.slice(immediateAt).concat(immediates);
+  immediateAt = 0;
   immediates = [];
-  for (const im of run) {
-    if (im._cleared) continue;
-    macrotask(() => { try { im._fn(...im._args); } catch (error) { reportUncaught(error); } });
-  }
+  runBatch();
 }
-function reportUncaught(error: unknown) {
-  const g = globalThis as { reportError?: (e: unknown) => void; process?: { emit?: (n: string, e: unknown) => boolean } };
-  if (g.process?.emit?.("uncaughtException", error)) return;
-  const host = g.reportError;
-  if (typeof host === "function" && host !== reportUncaught) host(error);
-  else console.error(error);
+function onDrained() {
+  if (runTicks() > 0 && N.core.requestDrain && (timersDueBy >= 0 || immediateAt < immediateRun.length)) { N.core.requestDrain(); return; }
+  runBatch();
 }
 export function installLoop() {
   setTickErrorReporter(reportUncaught);
-  N.core.setLoopSink((kind) => (kind === 3 ? runTicks() : kind === 2 ? onTick() : onTimer()));
+  N.core.setLoopSink((kind) => (kind === 3 ? onDrained() : kind === 2 ? onTick() : onTimer()));
 }
 
 const TIMEOUT_MAX = 2 ** 31 - 1;
