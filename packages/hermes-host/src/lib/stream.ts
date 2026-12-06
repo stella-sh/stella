@@ -66,8 +66,8 @@ export class Readable extends Stream {
     if (!this.buffer.length) { this.maybeEnd(); this.pull(); }
     return v;
   }
-  override on(name: string | symbol, fn: (...a: any[]) => void) {
-    super.on(name, fn);
+  protected override _add(name: string | symbol, fn: (...a: any[]) => void, once: boolean, prepend: boolean) {
+    super._add(name, fn, once, prepend);
     if (name === "data" && this.flowing !== false) this.resume();
     if (name === "readable") nextTick(() => this.pull());
     if (name === "end") this.maybeEnd();

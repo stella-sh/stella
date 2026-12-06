@@ -14,7 +14,7 @@ export class EventEmitter {
   /** @internal */ _max: number | undefined;
   /** @internal */ [kCapture] = false;
   /** @internal */ private _map() { return (this._events ??= new Map()); }
-  private _add(name: string | symbol, fn: Listener, once: boolean, prepend: boolean) {
+  protected _add(name: string | symbol, fn: Listener, once: boolean, prepend: boolean) {
     if (typeof fn !== "function") throw new TypeError(`The "listener" argument must be of type function`);
     const map = this._map();
     if (map.has("newListener") && name !== "newListener") this.emit("newListener", name, fn);
