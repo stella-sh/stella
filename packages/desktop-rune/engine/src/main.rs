@@ -440,7 +440,7 @@ fn pinned_bun_version(root: &str) -> Option<String> {
     Some(pins.get("bun")?.get("version")?.as_str()?.to_owned())
 }
 
-fn launcher_root() -> Option<std::path::PathBuf> {
+pub(crate) fn launcher_root() -> Option<std::path::PathBuf> {
     let home = || std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
     Some(match std::env::var_os("STELLA_LAUNCHER_ROOT").filter(|r| !r.is_empty()) {
         Some(r) => std::path::PathBuf::from(r),
@@ -785,6 +785,7 @@ fn main() {
         rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
     }
     metrics::mark_process_start();
+    windows::seed_appearance();
     let last_frame = (cfg!(any(windows, target_os = "linux"))
         && windows::quiet_relaunch().is_none()
         && std::env::var_os("RUNE_UNSEEN").is_none()
