@@ -91,6 +91,14 @@ export class ExecutionPlacementLeases {
     this.reconnectAttempt = 0;
   }
 
+  get reconnectAttempts(): number {
+    return this.reconnectAttempt;
+  }
+
+  resumeReconnectBackoff(attempt: number) {
+    this.reconnectAttempt = Math.max(this.reconnectAttempt, attempt);
+  }
+
   clearRenewalFailure(dispatchId: string) {
     this.renewalFailureSince.delete(dispatchId);
   }
