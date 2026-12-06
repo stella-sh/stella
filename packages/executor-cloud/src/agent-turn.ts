@@ -71,7 +71,6 @@ import { WAKERS_MAX, quietEndVerdict, starterMessageSender, transcriptPeers } fr
 import {
   finishedBefore,
   IDLE_STOP_NUDGE,
-  starterOwedBefore,
   idleWaitingFor,
   STARTER_REPLY_WAKER,
   silentEndReport,
@@ -404,8 +403,11 @@ export const runAgentTurn = (
       let wakersUnknown = false;
       let owedHelpers = false;
       let finishedAgain = false;
-      const owedEarlier = input.scheduled === true && starterOwedBefore(earlierHistory());
-      const owesStarter = (): boolean => starterMessageSender(turnInputs) !== undefined || owedEarlier;
+      // A scheduled run's debt to its starter lasts across attempts, so Stella's cloud keeps it on the thread and
+      // reports it with the wakers; until a lookup answers (or when one fails) it is taken as still owed.
+      let ownerOwes: boolean | undefined;
+      const owesStarter = (): boolean =>
+        input.scheduled === true ? (ownerOwes ?? true) : starterMessageSender(turnInputs) !== undefined;
       const handoff = createCloudAgentHandoff({
         model: nativeExecution.model,
         atTokens: input.handoffAtTokens ?? process.env.STELLA_HANDOFF_AT_TOKENS,
@@ -654,6 +656,7 @@ export const runAgentTurn = (
                     wakers = [...(standing.wakers ?? []), ...working];
                     wakersUnknown = standing.wakers === undefined;
                     owedHelpers = standing.owedHelpers;
+                    ownerOwes = standing.owesStarter;
                     return { standing, working };
                   };
                   if (nudged) {

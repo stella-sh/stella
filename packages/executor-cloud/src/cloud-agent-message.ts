@@ -34,7 +34,7 @@ export type CloudAgentMessenger = {
   report: () => string | undefined;
   sentToStarter: () => boolean;
   sent: () => readonly string[];
-  wakers: (teammates: readonly string[]) => Promise<{ wakers: string[] | undefined; startedWork: boolean; owedHelpers: boolean }>;
+  wakers: (teammates: readonly string[]) => Promise<{ wakers: string[] | undefined; startedWork: boolean; owedHelpers: boolean; owesStarter: boolean | undefined }>;
 };
 
 export const createCloudAgentMessenger = (
@@ -83,8 +83,13 @@ export const createCloudAgentMessenger = (
       const response = await post(CLOUD_AGENT_MESSAGE_PATH, request).catch(() => undefined);
       const body = (await response?.json().catch(() => null)) as CloudAgentMessageResponse | null | undefined;
       return body?.ok && Array.isArray(body.wakers)
-        ? { wakers: body.wakers.filter((waker) => typeof waker === "string"), startedWork: body.startedWork === true, owedHelpers: body.owedHelpers === true }
-        : { wakers: undefined, startedWork: false, owedHelpers: false };
+        ? {
+            wakers: body.wakers.filter((waker) => typeof waker === "string"),
+            startedWork: body.startedWork === true,
+            owedHelpers: body.owedHelpers === true,
+            owesStarter: body.owesStarter === true,
+          }
+        : { wakers: undefined, startedWork: false, owedHelpers: false, owesStarter: undefined };
     },
   };
 };

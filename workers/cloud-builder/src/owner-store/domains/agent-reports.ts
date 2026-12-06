@@ -303,7 +303,10 @@ export const deriveAgentReport = (
   if (thread.origin_delivery_ack_at !== null) return;
   if (endedWaiting(thread)) return;
   if (thread.status === "completed" && resultFinishedAgain(thread.result_json)) return;
-  if (thread.status === "canceled" && isAgentStopReason(thread.error_message)) return;
+  if (thread.status === "canceled" && isAgentStopReason(thread.error_message)) {
+    db.run("UPDATE agent_threads SET owes_starter = NULL WHERE thread_id = ?", thread.thread_id);
+    return;
+  }
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
   if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId)) return;
   scheduleAudit(db, thread, now + REPORT_AUDIT_FIRST_MS, 0, false);
@@ -421,6 +424,7 @@ const fileReport = (
   now: number,
 ): void => {
   const requester = requesterOf(db, thread);
+  db.run("UPDATE agent_threads SET owes_starter = NULL WHERE thread_id = ?", thread.thread_id);
   appendAgentEvent(db, {
     key: reportId,
     kind: "report",

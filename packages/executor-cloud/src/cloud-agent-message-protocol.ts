@@ -20,5 +20,6 @@ export type CloudAgentMessageResponse =
       wakers?: string[];
       startedWork?: true;
       owedHelpers?: true;
+      owesStarter?: true;
     }
   | { ok: false; error: string };

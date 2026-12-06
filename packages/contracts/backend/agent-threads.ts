@@ -166,7 +166,7 @@ export const agentMessageDelivery = (result: AgentControlResult): AgentMessageDe
 
 export type AgentTaskMessageResult = { text: string; starter: boolean };
 
-export type AgentTaskWakersResult = { wakers: string[]; startedWork?: true; owedHelpers?: true };
+export type AgentTaskWakersResult = { wakers: string[]; startedWork?: true; owedHelpers?: true; owesStarter?: true };
 
 export type AgentThreadPlacement = "cloud" | "computer";
 

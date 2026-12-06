@@ -167,6 +167,7 @@ type ThreadRow = {
   hold_until: number | null;
   workspace: string | null;
   scheduled?: number | null;
+  owes_starter?: number | null;
   created_at: number;
   updated_at: number;
 };
@@ -300,6 +301,17 @@ export const AGENT_THREADS_REQUESTED_MODEL_MIGRATION = {
 export const AGENT_THREADS_SCHEDULED_MIGRATION = {
   id: "agent-threads.28-scheduled",
   statements: ["ALTER TABLE agent_threads ADD COLUMN scheduled INTEGER"],
+};
+
+/**
+ * What a thread owes its starter, kept by the cloud across the thread's attempts: set when a message from its
+ * starter is accepted for it, settled when the cloud accepts its message to the starter, files a report from it
+ * (see agent-reports.ts fileReport) or it is stopped. A cloud attempt reads it with its wakers, so a scheduled run
+ * that took a question in one attempt still reports when a later one ends quietly.
+ */
+export const AGENT_THREADS_OWES_STARTER_MIGRATION = {
+  id: "agent-threads.29-owes-starter",
+  statements: ["ALTER TABLE agent_threads ADD COLUMN owes_starter INTEGER"],
 };
 
 const markScheduled = (db: OwnerContext["db"], threadId: string, scheduled: boolean | undefined): void => {
@@ -2340,6 +2352,7 @@ const taskMessage = async (ctx: OwnerContext, args: TaskMessageArgs): Promise<Ag
     text,
     from,
   });
+  if (starter) ctx.db.run("UPDATE agent_threads SET owes_starter = NULL WHERE thread_id = ?", sender.thread_id);
   const toStella = conversationOfThread(ctx, delivery.threadId) === delivery.threadId;
   const how =
     delivery.outcome === "queued"
@@ -2416,7 +2429,12 @@ const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersRes
   const owedHelpers = children.some(
     (helper) => helper.parent_thread_id === thread.thread_id && (helper.status === "completed" || helper.status === "running") && waitOnStarter(helper) !== undefined,
   );
-  return { wakers: wakers.slice(0, WAKERS_MAX), ...(startedWork ? { startedWork: true } : {}), ...(owedHelpers ? { owedHelpers: true } : {}) };
+  return {
+    wakers: wakers.slice(0, WAKERS_MAX),
+    ...(startedWork ? { startedWork: true } : {}),
+    ...(owedHelpers ? { owedHelpers: true } : {}),
+    ...(thread.owes_starter ? { owesStarter: true } : {}),
+  };
 };
 
 const notSwitchable = (what: string): RpcError =>
@@ -2595,19 +2613,22 @@ const deliverAgentMessage = async (
     });
     return { threadId: thread.thread_id, command: args.kind, outcome: "queued" };
   }
-  return (
+  const fromStarter = sentByStarter(thread, args.from);
+  const controlled = (
     await controlAgent(ctx, {
       commandId: args.commandId,
       kind: args.kind,
       thread,
       ownerGeneration: args.ownerGeneration,
-      text: framed(sentByStarter(thread, args.from)),
+      text: framed(fromStarter),
       source: args.source,
       detail: { from: args.from.threadId },
       next: { clientMsgId: args.commandId, fingerprint: "agent-message" },
       ...(args.refuseOffline ? { refuseOffline: true as const } : {}),
     })
   ).result;
+  if (args.kind === "message" && fromStarter) ctx.db.run("UPDATE agent_threads SET owes_starter = 1 WHERE thread_id = ?", thread.thread_id);
+  return controlled;
 };
 
 export const scheduleTargetThread = (db: OwnerDbReader, threadId: string): ThreadRow | null => {
@@ -6581,6 +6602,7 @@ export const agentThreadsDomain = {
       ],
     },
     AGENT_THREADS_SCHEDULED_MIGRATION,
+    AGENT_THREADS_OWES_STARTER_MIGRATION,
   ],
   calls: {
     "agentThreads.directory": {

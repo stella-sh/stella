@@ -30,6 +30,7 @@ export const serveAgentMessageRequest = async (
       wakers: response.value.wakers,
       ...(response.value.startedWork ? { startedWork: true as const } : {}),
       ...(response.value.owedHelpers ? { owedHelpers: true as const } : {}),
+      ...(response.value.owesStarter ? { owesStarter: true as const } : {}),
     });
   }
   if (Array.isArray(body.admitted)) {
