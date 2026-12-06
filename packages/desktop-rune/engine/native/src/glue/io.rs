@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use stella_jsvm::{Args, JsError, Job, Module, Value};
 
@@ -159,7 +159,6 @@ fn opt_flags(a: &dyn Args, i: usize, fallback: u32) -> u32 {
 
 fn fs_module() -> Module {
     let watches = fs::watch::Watches::default();
-    let generation = Arc::new(Mutex::new(0u32));
     let (w1, w2, w3) = (watches.clone(), watches.clone(), watches);
     Module::new("fs")
         .sync("stat", |_, a| {
@@ -324,10 +323,11 @@ fn fs_module() -> Module {
             w2.unwatch(a.u32(0)?);
             ok()
         })
-        .sync("setSink", move |cx, a| {
-            let w = w3.clone();
-            set_sink(cx, a, &w3.sink, &generation, move || w.close_all())
+        .on_reset({
+            let all = w3.clone();
+            move || all.close_all()
         })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &w3.sink))
 }
 
 fn readdir_value((names, kinds): (Vec<String>, Option<Vec<u8>>)) -> Value {
@@ -368,7 +368,6 @@ fn spawn_options(o: &Value) -> Result<proc::SpawnOptions, JsError> {
 
 fn proc_module() -> Module {
     let procs = proc::Procs::default();
-    let generation = Arc::new(Mutex::new(0u32));
     let (p1, p2, p3, p4, p5, p6) = (procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs);
     Module::new("proc")
         .sync("spawn", move |_, a| {
@@ -416,7 +415,11 @@ fn proc_module() -> Module {
             let sig = signal_arg(a, 1)?;
             p5.kill(a.u32(0)?, sig.arg()).map(Value::Bool).map_err(err)
         })
-        .sync("setSink", move |cx, a| set_sink(cx, a, &p6.sink, &generation, || {}))
+        .on_reset({
+            let all = p6.clone();
+            move || all.release_all()
+        })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &p6.sink))
 }
 
 fn target(v: &Value) -> net::Target {
@@ -425,7 +428,6 @@ fn target(v: &Value) -> net::Target {
 
 fn net_module() -> Module {
     let n = net::Net::default();
-    let generation = Arc::new(Mutex::new(0u32));
     let c = |n: &net::Net| n.clone();
     let (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11) = (c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), n);
     Module::new("net")
@@ -482,10 +484,11 @@ fn net_module() -> Module {
             n10.close_server(a.u32(0)?);
             ok()
         })
-        .sync("setSink", move |cx, a| {
+        .on_reset({
             let all = n11.clone();
-            set_sink(cx, a, &n11.sink, &generation, move || all.close_all())
+            move || all.close_all()
         })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &n11.sink))
         .promise("lookup", |_, a, resolver| {
             let family = a.f64(1).unwrap_or(0.0) as u8;
             net::lookup(
@@ -499,7 +502,6 @@ fn net_module() -> Module {
 
 fn http_module(ws: ws::Ws) -> Module {
     let h = http::Http::new(ws);
-    let generation = Arc::new(Mutex::new(0u32));
     let c = |h: &http::Http| h.clone();
     let (h1, h2, h3, h4, h5, h6, h7, h8) = (c(&h), c(&h), c(&h), c(&h), c(&h), c(&h), c(&h), h);
     Module::new("http")
@@ -532,20 +534,23 @@ fn http_module(ws: ws::Ws) -> Module {
             h5.respond_end(a.u32(0)?);
             ok()
         })
-        .sync("upgrade", move |_, a| h6.upgrade(a.u32(0)?, a.opt_string(1)?.as_deref()).map(|h| Value::Number(h.into())).map_err(err))
+        .sync("upgrade", move |_, a| {
+            let max = if a.kind(2) == "number" { Some(a.f64(2)? as usize).filter(|m| *m > 0) } else { None };
+            h6.upgrade(a.u32(0)?, a.opt_string(1)?.as_deref(), max).map(|h| Value::Number(h.into())).map_err(err)
+        })
         .sync("close", move |_, a| {
             h7.close(a.u32(0)?);
             ok()
         })
-        .sync("setSink", move |cx, a| {
+        .on_reset({
             let all = h8.clone();
-            set_sink(cx, a, &h8.sink, &generation, move || all.close_all())
+            move || all.close_all()
         })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &h8.sink))
 }
 
 fn fetch_module() -> Module {
     let f = fetch::Fetch::default();
-    let generation = Arc::new(Mutex::new(0u32));
     let c = |f: &fetch::Fetch| f.clone();
     let (f1, f2, f3, f4, f5, f6, f7) = (c(&f), c(&f), c(&f), c(&f), c(&f), c(&f), f);
     Module::new("fetch")
@@ -594,14 +599,14 @@ fn fetch_module() -> Module {
             f6.abort(a.u32(0)?);
             ok()
         })
-        .sync("setSink", move |cx, a| {
+        .on_reset({
             let all = f7.clone();
-            set_sink(cx, a, &f7.sink, &generation, move || all.close_all())
+            move || all.close_all()
         })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &f7.sink))
 }
 
 fn ws_module(w: ws::Ws) -> Module {
-    let generation = Arc::new(Mutex::new(0u32));
     let c = |w: &ws::Ws| w.clone();
     let (w1, w2, w3, w4, w5, w6, w7) = (c(&w), c(&w), c(&w), c(&w), c(&w), c(&w), w);
     Module::new("ws")
@@ -638,9 +643,10 @@ fn ws_module(w: ws::Ws) -> Module {
             w7.auto_reply(a.u32(0)?, a.string(1)?, a.opt_string(2)?);
             ok()
         })
-        .sync("setSink", move |cx, a| {
+        .on_reset({
             let all = w6.clone();
-            set_sink(cx, a, &w6.sink, &generation, move || all.close_all())
+            move || all.close_all()
         })
+        .sync("setSink", move |cx, a| set_sink(cx, a, &w6.sink))
 }
 
