@@ -365,22 +365,101 @@ pub fn mkdtemp(prefix: &str) -> Result<String> {
 
 /// Entry names and, with `with_types`, their kinds: 1 file, 2 dir, 3 symlink, 4 other.
 pub fn readdir(path: &str, with_types: bool) -> Result<(Vec<String>, Option<Vec<u8>>)> {
-    let entries = fs::read_dir(path).map_err(|e| err(e, "scandir", path))?;
-    let mut names = Vec::new();
-    let mut kinds = with_types.then(Vec::new);
-    for entry in entries {
-        let entry = entry.map_err(|e| err(e, "scandir", path))?;
-        names.push(entry.file_name().to_string_lossy().into_owned());
-        if let Some(k) = kinds.as_mut() {
-            k.push(match entry.file_type() {
-                Ok(t) if t.is_symlink() => 3,
-                Ok(t) if t.is_file() => 1,
-                Ok(t) if t.is_dir() => 2,
-                _ => 4,
-            });
+    #[cfg(target_os = "linux")]
+    {
+        linux_dir::read(path, with_types).map_err(|e| err(e, "scandir", path))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let entries = fs::read_dir(path).map_err(|e| err(e, "scandir", path))?;
+        let mut names = Vec::new();
+        let mut kinds = with_types.then(Vec::new);
+        for entry in entries {
+            let entry = entry.map_err(|e| err(e, "scandir", path))?;
+            names.push(entry.file_name().to_string_lossy().into_owned());
+            if let Some(k) = kinds.as_mut() {
+                k.push(dirent_kind(entry.file_type().ok()));
+            }
+        }
+        Ok((names, kinds))
+    }
+}
+
+fn dirent_kind(t: Option<fs::FileType>) -> u8 {
+    match t {
+        Some(t) if t.is_symlink() => 3,
+        Some(t) if t.is_file() => 1,
+        Some(t) if t.is_dir() => 2,
+        _ => 4,
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux_dir {
+    use std::ffi::CString;
+    use std::io;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    const HEADER: usize = 19;
+
+    struct Fd(i32);
+
+    impl Drop for Fd {
+        fn drop(&mut self) {
+            // SAFETY: the descriptor was opened by `read` and is closed exactly once.
+            unsafe { libc::close(self.0) };
         }
     }
-    Ok((names, kinds))
+
+    /// One `getdents64` pass with a 32 KiB buffer: std's `read_dir` allocates a `CString` per entry.
+    pub fn read(path: &str, with_types: bool) -> io::Result<(Vec<String>, Option<Vec<u8>>)> {
+        let c = CString::new(path).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: `c` is a valid NUL-terminated path.
+        let raw = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        if raw < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let fd = Fd(raw);
+        let mut buf = vec![0u8; 32 * 1024];
+        let mut names = Vec::new();
+        let mut kinds = with_types.then(Vec::new);
+        loop {
+            // SAFETY: `buf` is writable for `buf.len()` bytes and `fd` is an open directory.
+            let n = unsafe { libc::syscall(libc::SYS_getdents64, fd.0, buf.as_mut_ptr(), buf.len()) };
+            if n < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if n == 0 {
+                break;
+            }
+            let mut off = 0usize;
+            while off < n as usize {
+                let rec = &buf[off..n as usize];
+                let reclen = u16::from_ne_bytes([rec[16], rec[17]]) as usize;
+                let name_field = &rec[HEADER..reclen];
+                let name = &name_field[..name_field.iter().position(|&b| b == 0).unwrap_or(name_field.len())];
+                off += reclen;
+                if name == b"." || name == b".." {
+                    continue;
+                }
+                if let Some(k) = kinds.as_mut() {
+                    k.push(match rec[18] {
+                        libc::DT_LNK => 3,
+                        libc::DT_REG => 1,
+                        libc::DT_DIR => 2,
+                        libc::DT_UNKNOWN => {
+                            let full = Path::new(path).join(std::ffi::OsStr::from_bytes(name));
+                            super::dirent_kind(std::fs::symlink_metadata(full).ok().map(|m| m.file_type()))
+                        }
+                        _ => 4,
+                    });
+                }
+                names.push(String::from_utf8_lossy(name).into_owned());
+            }
+        }
+        Ok((names, kinds))
+    }
 }
 
 pub fn rm(path: &str, recursive: bool, force: bool) -> Result<()> {
