@@ -58,6 +58,7 @@ export function processTable(): Map<number, Proc> {
         const stat = readFileSync(`/proc/${entry}/stat`, "utf8");
         // Fields after "(comm)", which may itself hold spaces and parentheses: state ppid … starttime (22nd overall).
         const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+        if (fields[0] === "Z" || fields[0] === "X") continue;
         const ticks = Number(fields[19]);
         const command = readFileSync(`/proc/${entry}/cmdline`, "utf8").split("\0").join(" ").trim();
         table.set(Number(entry), { pid: Number(entry), ppid: Number(fields[1]), born: bootMs && Number.isFinite(ticks) ? bootMs + ticks * 10 : 0, command });
