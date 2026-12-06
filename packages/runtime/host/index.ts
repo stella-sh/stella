@@ -2042,29 +2042,33 @@ export class StellaRuntimeHost {
     }
   }
   private async piSendStatus(request: Extract<PiChatRequest, { op: "sendStatus" }>): Promise<PiChatSendStatus> {
+    const ensureWorker = request.wake !== false;
     const ask = async () =>
       ((await this.requestWorker(
         METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
         { op: "sendStatus", conversationId: request.conversationId, requestId: request.requestId },
-        { ensureWorker: true, recordActivity: false },
+        { ensureWorker, recordActivity: false },
       ).catch(() => undefined)) as PiChatSendStatus | undefined) ?? { status: "unknown" };
     const here = await ask();
     if (here.status !== "unknown" || !request.dispatchId) return here;
+    const unknown: PiChatSendStatus = { status: "unknown", ...(here.settled === true ? { settled: true } : {}) };
     const answering = () =>
       this.untakenAnswers.has(request.requestId) ||
       [...this.placedDispatchByRunId.values()].some((placed) => placed.requestId === request.requestId);
     if (answering()) return { status: "pending" };
     const keys = await Promise.all(
-      [movedSendKey(request.requestId), request.dispatchId].map((key) => this.piSendJournaled(request.conversationId, key)),
+      [movedSendKey(request.requestId), request.dispatchId].map((key) =>
+        this.piSendJournaled(request.conversationId, key, ensureWorker),
+      ),
     );
     if (keys.includes(true)) return { status: "journaled" };
     const moved = keys.every((journaled) => journaled === false) ? false : undefined;
     const status = await this.hostExecutionPlacementBridge?.getDispatchStatus(request.dispatchId).catch(() => undefined);
-    if (!status) return { status: "unknown" };
+    if (!status) return unknown;
     if (status.state === "completed") return { status: "journaled" };
-    if (!isDispatchEnded(status)) return status.state === "reconciliation_required" ? { status: "unknown" } : { status: "pending" };
+    if (!isDispatchEnded(status)) return status.state === "reconciliation_required" ? unknown : { status: "pending" };
     if (answering()) return { status: "pending" };
-    if (here.settled !== true || moved !== false) return { status: "unknown" };
+    if (here.settled !== true || moved !== false) return unknown;
     await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
       {
@@ -2076,6 +2080,27 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: false },
     ).catch(() => undefined);
     return await ask();
+  }
+  private async piSendFence(request: Extract<PiChatRequest, { op: "sendFence" }>): Promise<PiChatSendStatus> {
+    const status = () => this.piSendStatus({ ...request, op: "sendStatus" });
+    const fence = async () =>
+      ((await this.requestWorker(
+        METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+        { op: "sendFence", conversationId: request.conversationId, requestId: request.requestId },
+        { ensureWorker: true, recordActivity: false },
+      ).catch(() => undefined)) as PiChatSendStatus | undefined) ?? { status: "unknown" };
+    const known = await status();
+    if (known.status !== "unknown") return known;
+    if (!request.dispatchId) return await fence();
+    const dispatchId = request.dispatchId;
+    const ended = await this.hostExecutionPlacementBridge
+      ?.cancelDispatch({ dispatchId, cancelRequestId: `cancel:${dispatchId}`, reason: "Canceled by the user." })
+      .catch(() => undefined);
+    if (!ended || !isDispatchEnded(ended)) return known;
+    this.placements.ended(dispatchId);
+    if (ended.state === "completed") return { status: "journaled" };
+    const after = await status();
+    return after.status === "unknown" ? await fence() : after;
   }
   private async answerUntakenSendOnce(
     request: Extract<PiChatRequest, { op: "submit" }>,
@@ -2242,6 +2267,7 @@ export class StellaRuntimeHost {
       }
     }
     if (request?.op === "sendStatus") return await this.piSendStatus(request);
+    if (request?.op === "sendFence") return await this.piSendFence(request);
     if (request?.op === "abort")
       await this.cancelPiPlacements(
         request.conversationId,
@@ -2293,12 +2319,16 @@ export class StellaRuntimeHost {
     }
     await this.stopPlacedDispatches([...ids]);
   }
-  private async piSendJournaled(conversationId: string, requestId: string | undefined): Promise<boolean | undefined> {
+  private async piSendJournaled(
+    conversationId: string,
+    requestId: string | undefined,
+    ensureWorker = true,
+  ): Promise<boolean | undefined> {
     if (!requestId) return false;
     const known = (await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
       { op: "journaled", conversationId, requestId },
-      { ensureWorker: true, recordActivity: false },
+      { ensureWorker, recordActivity: false },
     ).catch(() => undefined)) as { journaled?: boolean; settled?: boolean } | undefined;
     if (known?.journaled === true) return true;
     return known?.journaled === false && known.settled !== false ? false : undefined;
