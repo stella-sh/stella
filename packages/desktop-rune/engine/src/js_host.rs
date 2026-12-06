@@ -30,17 +30,19 @@ static BOOTING: AtomicBool = AtomicBool::new(false);
 static SIGNALS_AT_HIBERNATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HIBERNATED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
-static ATTENDED: std::sync::Mutex<(Vec<u32>, Vec<u32>)> = std::sync::Mutex::new((Vec::new(), Vec::new()));
+/// Which OS windows have keyboard focus and which have the pointer, by window key: a woken host's UI rebinding a window
+/// to new nodes changes neither.
+static ATTENDED: std::sync::Mutex<(Vec<String>, Vec<String>)> = std::sync::Mutex::new((Vec::new(), Vec::new()));
 
-/// A window gained or lost keyboard focus (`focus`) or the pointer (`hover`). Gaining either wakes a hibernated host
-/// ahead of the input that usually follows.
-pub fn note_attention(window: u32, focus: bool, on: bool) {
+/// An OS window gained or lost keyboard focus (`focus`) or the pointer (`hover`). Gaining either wakes a hibernated
+/// host ahead of the input that usually follows.
+pub fn note_attention(window: &str, focus: bool, on: bool) {
     {
         let mut a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
         let set = if focus { &mut a.0 } else { &mut a.1 };
-        set.retain(|w| *w != window);
+        set.retain(|w| w != window);
         if on {
-            set.push(window);
+            set.push(window.to_owned());
         }
     }
     #[cfg(feature = "js-vm")]
@@ -49,21 +51,16 @@ pub fn note_attention(window: u32, focus: bool, on: bool) {
     }
 }
 
-/// A window closed: it holds no focus or pointer any more.
-pub fn window_gone(window: u32) {
-    let mut a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
-    a.0.retain(|w| *w != window);
-    a.1.retain(|w| *w != window);
+/// Whether the OS window `window` has keyboard focus.
+pub fn focused(window: &str) -> bool {
+    ATTENDED.lock().unwrap_or_else(|e| e.into_inner()).0.iter().any(|w| w == window)
 }
 
-/// A woken generation's UI took window `old` over as `now` (`window_gone` already dropped `old`): a window that had
-/// keyboard focus keeps counting as attended under its new node, so the blur that later arrives for `now` clears it.
-pub fn focus_carried(now: u32, focused: bool) {
+/// An OS window closed or was hidden: it holds no focus or pointer any more.
+pub fn window_gone(window: &str) {
     let mut a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
-    a.0.retain(|w| *w != now);
-    if focused {
-        a.0.push(now);
-    }
+    a.0.retain(|w| w != window);
+    a.1.retain(|w| w != window);
 }
 
 /// Whether a quit must wait for the host: it is hibernated, being disposed, or a woken generation is still booting.
@@ -102,6 +99,11 @@ pub fn engine_holds() -> Option<String> {
 /// Whether the host VM is hibernated (disposed, natives' carried handles held, no generation running).
 pub fn dormant() -> bool {
     DORMANT.load(Ordering::Acquire)
+}
+
+/// Whether no host generation can take an event now: it is hibernated or being disposed.
+pub fn host_away() -> bool {
+    dormant() || PREPARING.load(Ordering::Acquire)
 }
 static DIED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
@@ -423,7 +425,8 @@ mod imp {
                     super::PREPARING.store(false, Ordering::Release);
                     stella_native::fs::watch::unfence();
                     crate::inputhook::uncarry();
-                    crate::dormant_input::replay();
+                    crate::dormant_input::abandon();
+                    crate::services::release_held_shortcuts();
                     stella_native::custody::abort();
                     let mut l = LISTENER.lock().unwrap_or_else(|e| e.into_inner());
                     if let Some(cb) = listener {

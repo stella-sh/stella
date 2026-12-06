@@ -68,7 +68,7 @@ pub fn uncarry() {
     CARRIED.store(false, Ordering::Release);
 }
 
-/// The fresh generation's UI owns its windows and is ready (`dormant_input::replay`).
+/// The fresh generation's UI owns its windows and is ready (`dormant_input::poll`).
 pub fn ui_owned() {
     UI_OWNED.store(true, Ordering::Release);
     try_replay();

@@ -115,22 +115,25 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
         Some(slot) => root.child(slot),
         None => root,
     };
-    let root = if crate::dormant_input::holding() { root.child(crate::dormant_input::catcher()) } else { root };
+    let catching = crate::dormant_input::holding();
+    CATCHER_BUILT.with_borrow_mut(|m| m.insert(node, catching));
+    let root = if catching { root.child(crate::dormant_input::catcher()) } else { root };
     note_state(node, dark, reduced, maximized, full, accent, a11y);
     settle_rect(node, cx);
     let root = root.motion(rune::Spring::NONE);
     root.on_window_focus(move |s: &mut Win, focused: bool, _tx: &mut Tx| {
+        if let Some(key) = os_key(s) {
+            crate::js_host::note_attention(&key, true, focused);
+        }
         let node = node_now(s);
         if node != 0 {
             engine::with(|e| e.windows.entry(node).or_default().focused = focused);
-            crate::js_host::note_attention(node, true, focused);
             window_event(node, if focused { "focus" } else { "blur" }, json!({}));
         }
     })
     .on_hover_change(move |s: &mut Win, hovered: bool, _tx: &mut Tx| {
-        let node = node_now(s);
-        if node != 0 {
-            crate::js_host::note_attention(node, false, hovered);
+        if let Some(key) = os_key(s) {
+            crate::js_host::note_attention(&key, false, hovered);
         }
     })
     .on_layout(move |s: &mut Win, r: [f32; 4]| {
@@ -156,7 +159,37 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
     })
 }
 
+/// The OS window a window's state belongs to, which stays the same while a woken host's UI rebinds it to new nodes.
+pub fn os_key(s: &Win) -> Option<String> {
+    engine::read(|e| {
+        let handle = if s.main { e.main_handle.as_ref() } else { e.windows.get(&e.window_now(s.node)).and_then(|w| w.handle.as_ref()) };
+        handle.map(|h| h.key().to_owned())
+    })
+}
+
+/// Rebuilds every window's view on this (the windows') thread.
+pub fn repaint_all() {
+    engine::with(|e| {
+        for slot in e.windows.values_mut() {
+            slot.dirty = true;
+        }
+    });
+    wake_all();
+}
+
+/// Wakes the window whose OS window is `key`.
+pub fn wake_os(key: &str) {
+    let waker = engine::read(|e| {
+        e.windows.values().find(|w| w.handle.as_ref().is_some_and(|h| h.key() == key)).and_then(|w| w.waker.clone()).or_else(|| e.main_handle.as_ref().filter(|h| h.key() == key).and_then(|_| e.main_waker.lock().unwrap_or_else(|x| x.into_inner()).clone()))
+    });
+    match waker {
+        Some(w) => w(),
+        None => wake_all(),
+    }
+}
+
 thread_local! {
+    static CATCHER_BUILT: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
     static SEEN: std::cell::RefCell<HashMap<u32, (bool, bool, bool)>> = std::cell::RefCell::new(HashMap::new());
     static MINIMIZED: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
     static MINIMIZE_ON_SHOW: std::cell::RefCell<HashMap<u32, ParkedMinimize>> = std::cell::RefCell::new(HashMap::new());
@@ -336,6 +369,7 @@ fn node_now(s: &Win) -> u32 {
 
 fn forget_window_locals(node: u32) {
     SEEN.with(|m| m.borrow_mut().remove(&node));
+    CATCHER_BUILT.with_borrow_mut(|m| m.remove(&node));
     MINIMIZED.with(|m| m.borrow_mut().remove(&node));
     MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().remove(&node));
     SHOWN_AT.with(|m| m.borrow_mut().remove(&node));
@@ -745,7 +779,7 @@ fn open(node: u32, p: &Props) {
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
         .state(Win { node, main: false, inputs: HashMap::new(), bg: None })
-        .map_app(move |a| decorate(a, &props, Some(node)));
+        .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture));
     let handle = rune::open_window(spec);
     engine::with(|e| {
         let slot = e.windows.entry(node).or_default();
@@ -781,7 +815,6 @@ fn applied_at_open(p: &Props) -> Applied {
 fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
     let mut freed: Vec<(u32, engine::WinSlot)> = Vec::new();
     for node in removed {
-        crate::js_host::window_gone(node);
         let slot = engine::with(|e| {
             if e.main_node == Some(node) {
                 e.main_node = None;
@@ -830,7 +863,6 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
                 }
                 e.windows.insert(node, slot);
             });
-            crate::js_host::focus_carried(node, focused);
             forget_window_locals(old);
             cancel_pending_cmds(dropped_cmds);
             if focused {
@@ -862,6 +894,11 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
                 slot.applied = Applied { dark: Some(None), size: opened.map(|o| o.0), size_limits: opened.map(|o| o.1), ..Applied::default() };
                 slot.swap_view = swap_view;
             });
+            let focused = engine::read(|e| e.main_handle.as_ref().is_some_and(|h| crate::js_host::focused(h.key())));
+            if focused {
+                engine::with(|e| e.windows.entry(node).or_default().focused = true);
+                window_event(node, "focus", json!({}));
+            }
             if crate::last_frame::is_ours(node) {
                 let field = engine::read(|e| {
                     e.tree.nodes.iter().find(|(n, x)| crate::last_frame::is_ours(**n) && x.kind == crate::props::Kind::Input && x.props.auto_focus && e.tree.window_of(**n) == Some(node)).map(|(n, _)| *n)
@@ -885,6 +922,7 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
         #[cfg(feature = "webview")]
         crate::webview::close_window(node);
         if let Some(h) = slot.handle {
+            crate::js_host::window_gone(h.key());
             if slot.is_main {
                 h.hide();
             } else {
@@ -1494,6 +1532,15 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     if engine::read(|e| e.ts_dead && e.windows.is_empty()) {
         return false;
     }
+    if CATCHER_BUILT.with_borrow(|m| m.get(&node).copied()).is_some_and(|built| built != crate::dormant_input::holding()) {
+        engine::with(|e| {
+            if let Some(slot) = e.windows.get_mut(&node)
+                && slot.applied.visible != Some(false)
+            {
+                slot.dirty = true;
+            }
+        });
+    }
     let taken = engine::with(|e| {
         let settling = e.swap_settle.is_some_and(|(until, input)| std::time::Instant::now() < until && crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed) == input);
         let slot = e.windows.get_mut(&node)?;
@@ -1549,6 +1596,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     minimize_when_shown(node, tx);
     crate::control::tick(s, tx);
+    crate::dormant_input::poll(s, tx);
     if s.main {
         crate::views::poll(tx);
         #[cfg(all(feature = "webview", target_os = "windows"))]
