@@ -51,6 +51,12 @@ thread_local! {
     static TAKEOVER_INPUT: Cell<u64> = const { Cell::new(0) };
 }
 
+/// `STELLA_SWAPFX_KEEP=1`: the old behaviour (a finished swap's targets stay), for A/B runs.
+pub fn legacy_keep() -> bool {
+    static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| std::env::var("STELLA_SWAPFX_KEEP").is_ok_and(|v| v == "1"))
+}
+
 pub fn note_ops() {
     if active() {
         LAST_OPS.set(Some(Instant::now()));
@@ -971,8 +977,16 @@ impl Default for Swap {
 }
 
 impl Swap {
+    /// While a swap runs, and for the one frame after it ends: that frame's render settles it
+    /// (`settle`), giving back its two full-window mipped targets. Without it nothing renders
+    /// through this compositor again (no effect slot, no fx layers) and they stay for good.
     pub fn engaged(&self) -> bool {
-        active()
+        active() || (self.holds() && !legacy_keep())
+    }
+
+    /// Whether it still holds what a swap made (targets, snapshots, bind groups).
+    pub fn holds(&self) -> bool {
+        self.res.is_some() || self.bound.is_some() || !self.old.is_empty() || !self.prev.is_empty()
     }
 
     pub fn animating(&self) -> bool {

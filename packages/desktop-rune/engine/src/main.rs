@@ -613,6 +613,36 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
     options
 }
 
+/// Windows: render pipelines come from (and new ones go to) an on-disk D3D12 pipeline library
+/// under the launcher root's `cache`, one file per engine build: a launch or GPU wake makes its
+/// pipelines without converting DXBC or running the driver's compiler
+/// (`wgpu::hal::dx12::pipeline_store`; the Vulkan one is in `trim::init`). Files of other builds
+/// go. `STELLA_GPU_PIPELINE_CACHE` names the file instead, `0` turns it off.
+#[cfg(windows)]
+fn dx12_pipeline_store() {
+    match std::env::var_os("STELLA_GPU_PIPELINE_CACHE") {
+        Some(v) if v == "0" => return,
+        Some(path) if !path.is_empty() => return wgpu::hal::dx12::pipeline_store::set_file(path.into()),
+        _ => {}
+    }
+    let Some(dir) = launcher_root().map(|r| r.join("cache")) else { return };
+    let exe = std::env::current_exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in exe.bytes().chain(env!("CARGO_PKG_VERSION").bytes()) {
+        h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+    }
+    let name = format!("dx12-pipelines-{h:016x}.bin");
+    wgpu::hal::dx12::pipeline_store::set_file(dir.join(&name));
+    let _ = std::thread::Builder::new().name("dx12-pipelines-tidy".into()).spawn(move || {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let other = entry.file_name().to_string_lossy().into_owned();
+            if other.starts_with("dx12-pipelines-") && other != name {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    });
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--transpile-server") {
         stella_transpile::serve_stdio();
@@ -623,6 +653,8 @@ fn main() {
         let root = std::env::args().nth(2).map_or_else(rune_root, |r| r);
         std::process::exit(js_modules::warm_units(std::path::Path::new(&root)));
     }
+    #[cfg(windows)]
+    dx12_pipeline_store();
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms
     // Windows Defender's binary scan and the D3D12 per-exe shader cache DB (a window never shown);
     // on Linux the driver's per-executable shader cache (NVIDIA's), with no window or display.
@@ -636,6 +668,8 @@ fn main() {
             rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
         }
         let ok = rune::warm_gpu_cache_with(fx::Comp::warm_cache).is_ok();
+        #[cfg(windows)]
+        wgpu::hal::dx12::pipeline_store::save();
         std::process::exit(if ok { 0 } else { 1 });
     }
     #[cfg(all(target_os = "linux", feature = "webview"))]
