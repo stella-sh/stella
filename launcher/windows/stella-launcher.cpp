@@ -4188,6 +4188,67 @@ static DWORD parentProcessId(DWORD pid) {
     return parent;
 }
 
+static ULONGLONG processStartTime(HANDLE process) {
+    FILETIME created, exited, kernel, user;
+    if (!process || !GetProcessTimes(process, &created, &exited, &kernel, &user)) return 0;
+    return ((ULONGLONG)created.dwHighDateTime << 32) | created.dwLowDateTime;
+}
+
+static wstring processImage(HANDLE process) {
+    wchar_t path[32768];
+    DWORD size = sizeof(path) / sizeof(path[0]);
+    return QueryFullProcessImageNameW(process, 0, path, &size) ? wstring(path, size) : wstring();
+}
+
+// runtime-aot\worker-<16 hex>.exe: the engine's one-executable host (packages/desktop/dist/runtime-aot).
+static bool isOneExecutableHost(const wstring &image) {
+    size_t slash = image.find_last_of(L"\\/");
+    if (slash == wstring::npos || slash == 0) return false;
+    wstring name = image.substr(slash + 1);
+    size_t dirSlash = image.find_last_of(L"\\/", slash - 1);
+    wstring dir = image.substr(dirSlash == wstring::npos ? 0 : dirSlash + 1, slash - (dirSlash == wstring::npos ? 0 : dirSlash + 1));
+    if (_wcsicmp(dir.c_str(), L"runtime-aot") || name.size() != 27 || _wcsnicmp(name.c_str(), L"worker-", 7) ||
+        _wcsicmp(name.c_str() + 23, L".exe"))
+        return false;
+    for (size_t i = 7; i < 23; i++)
+        if (!iswxdigit(name[i])) return false;
+    return true;
+}
+
+static bool isBunImage(const wstring &image) {
+    size_t slash = image.find_last_of(L"\\/");
+    return !image.empty() && !_wcsicmp(image.c_str() + (slash == wstring::npos ? 0 : slash + 1), L"bun.exe");
+}
+
+// Whether client is Stella's host under the engine: a process the engine started, or, when the engine's
+// one-executable host is out of date, the Bun that executable started in its place (stella-engine →
+// runtime-aot\worker-<id>.exe → bun.exe; host/services/shared-exe.ts leaveSharedExe). Nothing else the engine's
+// children start qualifies. Each process is held open while it is checked, so its id can't be reused meanwhile,
+// and must have started after the one above it, so a parent id left behind by an ended process doesn't count.
+static bool engineHost(DWORD client, HANDLE engine, DWORD enginePid, string *chain) {
+    HANDLE leaf = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, client);
+    if (!leaf) return false;
+    bool ok = false;
+    ULONGLONG engineAt = processStartTime(engine), leafAt = processStartTime(leaf);
+    DWORD parent = parentProcessId(client);
+    *chain += format(" < %lu", parent);
+    if (engineAt && leafAt >= engineAt && parent) {
+        if (parent == enginePid) {
+            ok = true;
+        } else if (HANDLE middle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent)) {
+            ULONGLONG middleAt = processStartTime(middle);
+            DWORD grandparent = parentProcessId(parent);
+            wstring middleImage = processImage(middle), leafImage = processImage(leaf);
+            *chain += format(" < %lu; %s under %s", grandparent, utf8(leafImage).c_str(), utf8(middleImage).c_str());
+            ok = grandparent == enginePid && middleAt >= engineAt && leafAt >= middleAt &&
+                 isOneExecutableHost(middleImage) && isBunImage(leafImage);
+            CloseHandle(middle);
+        }
+    }
+    CloseHandle(leaf);
+    return ok;
+}
+
 static bool electronForced();
 
 static bool followsRune() {
@@ -6613,21 +6674,36 @@ private:
         ZeroMemory(&ov, sizeof(ov));
         ov.hEvent = event;
         DWORD n = 0;
-        bool connected = ConnectNamedPipe(pipe_, &ov) != 0;
-        if (!connected) {
-            DWORD error = GetLastError();
-            if (error == ERROR_PIPE_CONNECTED) connected = true;
-            else if (error == ERROR_IO_PENDING) connected = waitIo(&ov, &n);
-        }
-        ULONG client = 0;
-        if (connected && GetNamedPipeClientProcessId(pipe_, &client) && client != pid_ &&
-            !(engine_ && parentProcessId(client) == pid_)) {
-            LOG("channel: refused a client that isn't Electron (pid %lu)", client);
-            connected = false;
-        }
-        if (!connected) {
-            CloseHandle(event);
-            return;
+        // A refused client is let go and the pipe waits for the next one, so a stranger that got in first
+        // can't keep Stella's own host out.
+        for (int refused = 0;; refused++) {
+            ZeroMemory(&ov, sizeof(ov));
+            ResetEvent(event);
+            ov.hEvent = event;
+            bool connected = ConnectNamedPipe(pipe_, &ov) != 0;
+            if (!connected) {
+                DWORD error = GetLastError();
+                if (error == ERROR_PIPE_CONNECTED) connected = true;
+                else if (error == ERROR_IO_PENDING) connected = waitIo(&ov, &n);
+            }
+            if (!connected) {
+                CloseHandle(event);
+                return;
+            }
+            ULONG client = 0;
+            string chain;
+            bool known = GetNamedPipeClientProcessId(pipe_, &client) && client;
+            if (known && (client == pid_ || (engine_ && engineHost(client, process_, pid_, &chain)))) break;
+            if (known)
+                LOG("channel: refused a client %s didn't start (pid %lu%s)", engine_ ? "stella-engine" : "Electron", client,
+                    chain.c_str());
+            else
+                LOG("channel: refused a client whose process can't be told (error %lu)", GetLastError());
+            DisconnectNamedPipe(pipe_);
+            if (refused >= 16 || WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) {
+                CloseHandle(event);
+                return;
+            }
         }
         {
             std::lock_guard<std::mutex> lock(writeLock_);
