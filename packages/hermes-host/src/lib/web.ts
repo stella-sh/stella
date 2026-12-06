@@ -1,4 +1,5 @@
 import { N as Native } from "./natives";
+import { fileURLToPath } from "./url";
 
 const g = globalThis as any;
 const N = {
@@ -452,22 +453,46 @@ const concat = (parts: Uint8Array[]) => {
   return out;
 };
 /**
- * A Blob's bytes: in memory, or a range of a file on the phone, read only when asked for. A
- * picked video is hundreds of megabytes; a File of it holds its path, and an upload sends it
- * from disk.
+ * A Blob's bytes: in memory, or a range of a file, read only when asked for. A picked video is hundreds of
+ * megabytes; a File of it holds its path, and an upload sends it from disk.
  */
-type BlobPart = Uint8Array | { readonly path: string; readonly start: number; readonly end: number };
+type FilePart = { readonly path: string; readonly start: number; readonly end: number };
+type BlobPart = Uint8Array | FilePart;
 const partSize = (p: BlobPart) => (p instanceof Uint8Array ? p.length : p.end - p.start);
+const notReadable = (p: FilePart) => new DOMExceptionPoly(`${p.path} could not be read`, "NotReadableError");
 const readPart = (p: BlobPart, from = 0, to = partSize(p)): Uint8Array => {
   if (p instanceof Uint8Array) return p.subarray(from, to);
   const bytes = N.readFileRange(p.path, p.start + from, to - from);
-  if (!bytes || bytes.length !== to - from) throw new DOMExceptionPoly(`${p.path} could not be read`, "NotReadableError");
+  if (!bytes || bytes.length !== to - from) throw notReadable(p);
   return bytes;
+};
+/** `length` bytes of an open file from `position`, off the JS thread; short only at the end of the file. */
+async function readFully(fd: number, position: number, length: number): Promise<Uint8Array> {
+  const out = new Uint8Array(length);
+  let at = 0;
+  while (at < length) {
+    const got = new Uint8Array(await Native.fs.readAsync(fd, length - at, position + at));
+    if (!got.length) break;
+    out.set(got, at);
+    at += got.length;
+  }
+  return at === length ? out : out.subarray(0, at);
+}
+const readPartAsync = async (p: BlobPart): Promise<Uint8Array> => {
+  if (p instanceof Uint8Array) return p;
+  const fd = await Native.fs.openAsync(p.path, 0, 0).catch(() => { throw notReadable(p); });
+  try {
+    const bytes = await readFully(fd, p.start, p.end - p.start);
+    if (bytes.length !== p.end - p.start) throw notReadable(p);
+    return bytes;
+  } finally {
+    await Native.fs.closeAsync(fd);
+  }
 };
 /** How much of a file-backed Blob a stream or reader reads at a time. */
 const READ_CHUNK = 1 << 20;
 class BlobPoly {
-  /** @internal */ _parts: BlobPart[];
+  /** @internal */ _own: BlobPart[];
   readonly type: string;
   constructor(parts: unknown[] = [], opts: { type?: string } = {}) {
     const own: BlobPart[] = [];
@@ -477,60 +502,80 @@ class BlobPoly {
       if (part instanceof BlobPoly) { flush(); own.push(...part._parts); } else bytes.push(toBytes(part));
     }
     flush();
-    this._parts = own;
+    this._own = own;
     this.type = (opts.type ?? "").toLowerCase();
   }
+  /** @internal The parts as of now: a file Blob reports the file's current extent. */
+  get _parts(): BlobPart[] { return this._own; }
   /** @internal A Blob of `bytes` of the file at `path`, read only when asked for. */
   static _ofFile(path: string, start: number, end: number, type = ""): BlobPoly {
     const b = new BlobPoly([], { type });
-    if (end > start) b._parts = [{ path, start, end }];
+    if (end > start) b._own = [{ path, start, end }];
     return b;
   }
   get size() { return this._parts.reduce((a, p) => a + partSize(p), 0); }
-  /** @internal Every byte, in one array that may be shared with this Blob. */
+  /** @internal Every byte, in one array that may be shared with this Blob; read on the calling thread. */
   get _bytes(): Uint8Array { return this._read(false); }
   /** @internal The file this Blob is all of, so a request can send it from disk. */
   get _file(): string | null {
-    const p = this._parts.length === 1 ? this._parts[0]! : null;
+    const parts = this._parts;
+    const p = parts.length === 1 ? parts[0]! : null;
     return p && !(p instanceof Uint8Array) && p.start === 0 && p.end === N.fileSize(p.path) ? p.path : null;
   }
   /** @internal */ _read(fresh: boolean): Uint8Array {
-    if (this._parts.length === 0) return new Uint8Array();
-    if (this._parts.length > 1) return concat(this._parts.map((p) => readPart(p)));
-    const p = this._parts[0]!;
+    const parts = this._parts;
+    if (parts.length === 0) return new Uint8Array();
+    if (parts.length > 1) return concat(parts.map((p) => readPart(p)));
+    const p = parts[0]!;
     return p instanceof Uint8Array ? (fresh ? p.slice() : p) : readPart(p);
   }
-  async arrayBuffer() { return this._read(true).buffer; }
-  async bytes() { return this._read(true); }
-  async text() { return new TextDecoderPoly().decode(this._bytes); }
+  /** @internal Every byte, with file parts read off the JS thread. */
+  async _readAsync(fresh: boolean): Promise<Uint8Array> {
+    const parts = this._parts;
+    if (parts.length === 1 && parts[0] instanceof Uint8Array) return fresh ? parts[0].slice() : parts[0];
+    const read = await Promise.all(parts.map(readPartAsync));
+    return read.length === 1 && !(parts[0] instanceof Uint8Array) ? read[0]! : concat(read);
+  }
+  async arrayBuffer() { const b = await this._readAsync(true); return b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer; }
+  async bytes() { return this._readAsync(true); }
+  async text() { return new TextDecoderPoly().decode(await this._readAsync(false)); }
   slice(start = 0, end?: number, type = "") {
-    const size = this.size;
+    const parts = this._parts;
+    const size = parts.reduce((a, p) => a + partSize(p), 0);
     const at = (n: number) => (n < 0 ? Math.max(size + n, 0) : Math.min(n, size));
     const from = at(start);
     const to = Math.max(from, at(end ?? size));
     const out = new BlobPoly([], { type });
     let offset = 0;
-    for (const p of this._parts) {
+    for (const p of parts) {
       if (offset >= to) break;
       const n = partSize(p);
       const a = Math.max(from - offset, 0), z = Math.min(to - offset, n);
-      if (z > a) out._parts.push(p instanceof Uint8Array ? p.subarray(a, z) : { path: p.path, start: p.start + a, end: p.start + z });
+      if (z > a) out._own.push(p instanceof Uint8Array ? p.subarray(a, z) : { path: p.path, start: p.start + a, end: p.start + z });
       offset += n;
     }
     return out;
   }
+  /** The bytes as they are read: file parts a chunk at a time off the JS thread, each file opened once and closed at its end or on cancel. */
   stream() {
     const parts = this._parts;
     let i = 0, at = 0;
+    let fd = -1;
+    const closeFile = async () => { if (fd >= 0) { const f = fd; fd = -1; await Native.fs.closeAsync(f); } };
     return new ReadableStreamPoly({
-      pull(c: any) {
-        while (i < parts.length && at >= partSize(parts[i]!)) { i++; at = 0; }
+      async pull(c: any) {
+        while (i < parts.length && at >= partSize(parts[i]!)) { await closeFile(); i++; at = 0; }
         if (i >= parts.length) { c.close(); return; }
         const p = parts[i]!;
         const end = Math.min(partSize(p), at + READ_CHUNK);
-        c.enqueue(readPart(p, at, end));
+        if (p instanceof Uint8Array) { c.enqueue(p.subarray(at, end)); at = end; return; }
+        if (fd < 0) fd = await Native.fs.openAsync(p.path, 0, 0).catch(() => { throw notReadable(p); });
+        const bytes = await readFully(fd, p.start + at, end - at);
+        if (bytes.length !== end - at) { await closeFile(); throw notReadable(p); }
+        c.enqueue(bytes);
         at = end;
       },
+      cancel: () => { void closeFile(); },
     });
   }
 }
@@ -538,7 +583,66 @@ class FilePoly extends BlobPoly {
   readonly name: string; readonly lastModified: number;
   constructor(parts: unknown[], name: string, opts: { type?: string; lastModified?: number } = {}) { super(parts, opts); this.name = name; this.lastModified = opts.lastModified ?? Date.now(); }
 }
-class FormDataPoly {
+const O_WRONLY_CREAT_TRUNC = 0o1101;
+/** `Bun.file(path).writer()`: buffers writes and writes them in order off the JS thread, whole; `write` returns a promise once a megabyte is waiting, as Bun's does under backpressure. */
+class FileSinkPoly {
+  private readonly fd: number;
+  private buffered: Uint8Array[] = [];
+  private bufferedBytes = 0;
+  private inFlight = 0;
+  private tail: Promise<void> = Promise.resolve();
+  private failure: unknown = null;
+  private closed: Promise<number> | null = null;
+  constructor(path: string, private readonly highWaterMark = 1 << 20) { this.fd = Native.fs.open(path, O_WRONLY_CREAT_TRUNC, 0o666); }
+  write(chunk: string | ArrayBuffer | ArrayBufferView): number | Promise<number> {
+    if (this.closed) throw new TypeError("FileSink is closed");
+    if (this.failure) throw this.failure;
+    const bytes = typeof chunk === "string" ? new TextEncoderPoly().encode(chunk) : toBytes(chunk).slice();
+    this.buffered.push(bytes);
+    this.bufferedBytes += bytes.length;
+    if (this.bufferedBytes < this.highWaterMark) return bytes.length;
+    const flushed = this.flush();
+    return this.inFlight > 4 * this.highWaterMark ? flushed.then(() => bytes.length) : (flushed.catch(() => undefined), bytes.length);
+  }
+  flush(): Promise<number> {
+    const n = this.bufferedBytes;
+    const data = this.buffered.length === 1 ? this.buffered[0]! : concat(this.buffered);
+    this.buffered = [];
+    this.bufferedBytes = 0;
+    const run = this.tail.then(() => {
+      if (this.failure) throw this.failure;
+      return n ? Native.fs.writeAllAsync(this.fd, data, 0, data.length, -1) : undefined;
+    });
+    this.inFlight += n;
+    this.tail = run.then(() => { this.inFlight -= n; }, (e) => { this.inFlight -= n; this.failure ??= e; });
+    return run.then(() => n);
+  }
+  end(): Promise<number> {
+    if (this.closed) return this.closed;
+    const flushed = this.flush();
+    this.closed = flushed.finally(() => Native.fs.closeAsync(this.fd)).then(() => 0);
+    return this.closed;
+  }
+  ref() {}
+  unref() {}
+  start() {}
+}
+const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf", txt: "text/plain;charset=utf-8", md: "text/markdown;charset=utf-8", json: "application/json;charset=utf-8", html: "text/html;charset=utf-8", js: "text/javascript;charset=utf-8", css: "text/css;charset=utf-8", mp4: "video/mp4", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4" };
+/** `Bun.file(path)`: a Blob of the whole file as it is when read. Composed into a File, Blob or Response it carries a file part of the file's extent at that moment. */
+export class FileBlob extends BlobPoly {
+  readonly name: string;
+  constructor(path: string, type?: string) { super([], { type: type ?? MIME[path.split(".").pop()!.toLowerCase()] ?? "application/octet-stream" }); this.name = path; }
+  override get _parts(): BlobPart[] { const size = N.fileSize(this.name); return size > 0 ? [{ path: this.name, start: 0, end: size }] : []; }
+  override get size() { return Math.max(N.fileSize(this.name), 0); }
+  get lastModified() { return Native.fs.stat(this.name, true, false)?.[11] ?? 0; }
+  async exists() { return Native.fs.access(this.name, 0); }
+  override async text() { return (await Native.fs.readFileAsync(this.name, true)) as string; }
+  override async arrayBuffer() { return (await Native.fs.readFileAsync(this.name, false)) as ArrayBuffer; }
+  override async bytes() { return new Uint8Array(await this.arrayBuffer()); }
+  async json() { return JSON.parse(await this.text()); }
+  async delete() { await Native.fs.unlinkAsync(this.name); }
+  writer(options?: { highWaterMark?: number }) { return new FileSinkPoly(this.name, options?.highWaterMark); }
+}class FormDataPoly {
   /** @internal */ readonly _list: [string, string | FilePoly][] = [];
   append(k: string, v: string | BlobPoly, name?: string) { this._list.push([k, v instanceof BlobPoly ? (v instanceof FilePoly ? v : new FilePoly([v], name ?? "blob", { type: v.type })) : String(v)]); }
   set(k: string, v: string | BlobPoly, name?: string) { this.delete(k); this.append(k, v, name); }
@@ -702,14 +806,14 @@ async function bodyBytes(body: BodyInit, headers: HeadersPoly): Promise<Uint8Arr
   if (body == null) return undefined;
   if (typeof body === "string") { if (!headers.has("content-type")) headers.set("content-type", "text/plain;charset=UTF-8"); return body; }
   if (body instanceof URLSearchParamsPoly) { if (!headers.has("content-type")) headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8"); return body.toString(); }
-  if (body instanceof BlobPoly) { if (body.type && !headers.has("content-type")) headers.set("content-type", body.type); return body._bytes; }
+  if (body instanceof BlobPoly) { if (body.type && !headers.has("content-type")) headers.set("content-type", body.type); return body._readAsync(false); }
   if (body instanceof FormDataPoly) {
     const boundary = `----stellarune${Math.random().toString(16).slice(2)}`;
     const enc = new TextEncoderPoly();
     const parts: Uint8Array[] = [];
     for (const [k, v] of body._list) {
       if (typeof v === "string") parts.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
-      else { parts.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"; filename="${v.name}"\r\nContent-Type: ${v.type || "application/octet-stream"}\r\n\r\n`)); parts.push(v._bytes); parts.push(enc.encode("\r\n")); }
+      else { parts.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"; filename="${v.name}"\r\nContent-Type: ${v.type || "application/octet-stream"}\r\n\r\n`)); parts.push(await v._readAsync(false)); parts.push(enc.encode("\r\n")); }
     }
     parts.push(enc.encode(`--${boundary}--\r\n`));
     headers.set("content-type", `multipart/form-data; boundary=${boundary}`);
@@ -735,6 +839,7 @@ class ResponsePoly {
     this.headers = new HeadersPoly(init.headers);
     this.url = "";
     if (body instanceof ReadableStreamPoly) this._stream = body;
+    else if (body instanceof BlobPoly) { if (body.type && !this.headers.has("content-type")) this.headers.set("content-type", body.type); this._stream = body.stream(); }
     else if (body != null) { const s = body; this._stream = new ReadableStreamPoly({ start: async (c: any) => { const b = await bodyBytes(s, this.headers); c.enqueue(typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()); c.close(); } }); }
   }
   get ok() { return this.status >= 200 && this.status < 300; }
@@ -806,10 +911,32 @@ class RequestPoly {
     this.cache = init.cache ?? "default";
     this._body = init.body ?? from?._body;
   }
+  /** @internal */ private _stream: ReadableStreamPoly | null = null;
+  bodyUsed = false;
+  /** The body as a stream (null without one): a stream body itself, a Blob's bytes read as they are pulled, anything else encoded once. */
+  get body(): ReadableStreamPoly | null {
+    if (this._body == null) return null;
+    if (this._body instanceof ReadableStreamPoly) return this._body;
+    if (!this._stream) {
+      const source = this._body;
+      const headers = this.headers;
+      this._stream = source instanceof BlobPoly ? source.stream() : new ReadableStreamPoly({ start: async (c: any) => { const b = await bodyBytes(source, headers); c.enqueue(typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()); c.close(); } });
+    }
+    return this._stream;
+  }
   clone() { return new RequestPoly(this); }
-  async text() { const b = await bodyBytes(this._body, this.headers); return typeof b === "string" ? b : new TextDecoderPoly().decode(b ?? new Uint8Array()); }
+  private async consume(): Promise<Uint8Array> {
+    if (this.bodyUsed) throw new TypeError("Body already used");
+    this.bodyUsed = true;
+    if (this._stream) { const chunks: Uint8Array[] = []; for await (const c of this._stream) chunks.push(toBytes(c)); return concat(chunks); }
+    const b = await bodyBytes(this._body, this.headers);
+    return typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array();
+  }
+  async bytes() { return (await this.consume()).slice(); }
+  async text() { return new TextDecoderPoly().decode(await this.consume()); }
   async json() { return JSON.parse(await this.text()); }
-  async arrayBuffer() { const b = await bodyBytes(this._body, this.headers); return (typeof b === "string" ? new TextEncoderPoly().encode(b) : b ?? new Uint8Array()).slice().buffer; }
+  async arrayBuffer() { return (await this.consume()).slice().buffer; }
+  async blob() { return new BlobPoly([await this.consume()], { type: this.headers.get("content-type") ?? "" }); }
 }
 
 type Pending = { resolve: (r: ResponsePoly) => void; reject: (e: unknown) => void; controller?: any; response?: ResponsePoly; aborted?: boolean; whole?: (buffer: ArrayBuffer, gap: number) => void };
@@ -856,7 +983,7 @@ g.fetch = async (input: string | URL | RequestPoly, init: any = {}): Promise<Res
     return new ResponsePoly(blob, { headers: { "content-type": blob.type } });
   }
   if (url.startsWith("file:")) {
-    const path = decodeURIComponent(new URLPoly(url).pathname);
+    const path = fileURLToPath(url);
     try { return new ResponsePoly(new Uint8Array(await Native.fs.readFileAsync(path, false) as ArrayBuffer)); } catch { return new ResponsePoly(null, { status: 404 }); }
   }
   if (req.signal?.aborted) throw req.signal.reason;
