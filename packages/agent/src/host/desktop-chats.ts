@@ -826,6 +826,9 @@ export function desktopChats(options: DesktopChatsOptions) {
     const host = await brainHost(conversationId);
     return placementOfHost(host, brains.get(conversationId)?.away);
   };
+  const reportElsewhere = (): Error =>
+    Object.assign(new Error("Stella runs on another computer now; the cloud offers this report there."), { code: PI_BRAIN_ELSEWHERE_CODE });
+
   const noteOnBrain = async (
     conversationId: string,
     requestId: string,
@@ -4114,7 +4117,9 @@ export function desktopChats(options: DesktopChatsOptions) {
     stopAgent: stopLocalAgent,
     async deliverReport(conversationId: string, report: DeliveredReport): Promise<void> {
       await noteEngineReport(conversationId, report);
-      if (await noteOnBrain(conversationId, report.requestId, report.text)) return;
+      if (report.untilPlaced) {
+        if ((await brainHost(conversationId)) !== null) throw reportElsewhere();
+      } else if (await noteOnBrain(conversationId, report.requestId, report.text)) return;
       const chat = await ready(conversationId);
       await caughtUp(chat);
       const reportId = report.requestId.startsWith(AGENT_REPORT_REQUEST_PREFIX)
@@ -4153,7 +4158,7 @@ export function desktopChats(options: DesktopChatsOptions) {
         );
         const outcome = await untilPlaced(conversationId, chat, submission);
         if (outcome === "placed") return;
-        if (outcome === "elsewhere") throw new Error("Stella runs on another computer now; the cloud offers this report there.");
+        if (outcome === "elsewhere") throw reportElsewhere();
         if (receipt && (await transcriptHasPrompt(chat, receipt))) return;
       }
       throw new Error(`Stella's chat withdrew ${report.requestId} ${REPORT_ADMIT_ROUNDS} times before taking it in.`);

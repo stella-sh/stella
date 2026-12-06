@@ -29,6 +29,9 @@ export const PI_BRAIN_LEASE_MS = 2 * 60_000;
 
 export const PI_BRAIN_ELSEWHERE_CODE = "brain_elsewhere";
 
+export const isBrainElsewhere = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === PI_BRAIN_ELSEWHERE_CODE;
+
 export type PiBrainClaim = { epoch: number | null };
 
 export type PiBrainClaimAck = { record: PiBrainRecord | null; takenOver?: true };

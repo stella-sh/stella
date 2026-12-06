@@ -6,6 +6,7 @@ import type { AgentReportEnvelope } from "@stella/contracts/agent-wake-prompt";
 import { backoff } from "@stella/contracts/backoff";
 import { isConversationGone } from "@stella/contracts/conversation-gone";
 import { deliveryVerdict } from "@stella/contracts/delivery-verdict";
+import { isBrainElsewhere } from "@stella/contracts/turn-plane/pi-brain";
 import { boundParentAgentReport } from "./agent-report-bounds.js";
 import { forkDelayedCall } from "./cloud-effect-runtime.js";
 
@@ -187,6 +188,10 @@ export const createAgentReportInbox = (options: AgentReportInboxOptions) => {
         giveUp(report.reportId);
       }
     } catch (error) {
+      if (isBrainElsewhere(error)) {
+        attempts.delete(report.reportId);
+        return;
+      }
       const attempt = (attempts.get(report.reportId) ?? 0) + 1;
       attempts.set(report.reportId, attempt);
       const delayMs = backoff(attempt, RETRY_MS, RETRY_MAX_MS);
