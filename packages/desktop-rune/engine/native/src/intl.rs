@@ -511,7 +511,7 @@ pub fn segment(h: u32, text: &str) -> Result<Vec<i32>> {
                 .map(|b| u16_at[b]),
         ),
         Granularity::Word => {
-            let seg = icu_segmenter::WordSegmenter::new_auto(Default::default());
+            let seg = icu_segmenter::WordSegmenter::new_for_non_complex_scripts(Default::default());
             out.extend(seg.segment_str(text).map(|b| u16_at[b]));
         }
     }
