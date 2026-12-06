@@ -157,7 +157,7 @@ impl Control<'_> {
     pub fn load_unit(&mut self, key: Option<&str>, url: &str, code: &[u8]) -> Result<Option<FnId>, JsError> {
         let optimize = true;
         let vm = &mut *self.vm;
-        let r = match self.cache {
+        let r = match self.cache.as_deref().filter(|c| c.holds_bytecode()) {
             Some(cache) => cache.get_or_compile(key, code, |src| vm.compile(src, url, optimize)).and_then(|map| vm.eval(Code::Bytecode(map), url)),
             None => vm.eval(Code::Source(code), url),
         };
@@ -429,7 +429,7 @@ fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: O
 struct Restarts(Vec<Instant>);
 
 fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<Result<(), String>>) {
-    let cache = config.cache_dir.clone().filter(|_| config.engine.uses_bytecode()).map(|dir| Arc::new(BytecodeCache::new(dir, crate::engine_rev_of(config.engine), config.optimize).with_source(config.unit_source.clone())));
+    let cache = config.cache_dir.clone().map(|dir| Arc::new(BytecodeCache::for_engine(config.engine, dir, config.optimize).with_source(config.unit_source.clone())));
     let core = Arc::new(core_module(config.engine, config.on_event.clone(), handle.clone(), cache.clone()));
     config.modules.insert(0, core);
     let cx = CxShared { host: handle.clone() };
@@ -626,7 +626,7 @@ fn eval(vm: &mut dyn Vm, cache: &Option<Arc<BytecodeCache>>, url: &str, code: Ev
             std::fs::read(&p).map_err(|e| Failure::Js(e.into()))?
         }
     };
-    match cache {
+    match cache.as_ref().filter(|c| c.holds_bytecode()) {
         Some(cache) => {
             let map = cache.get_or_compile(None, &bytes, |src| vm.compile(src, url, optimize))?;
             vm.eval(Code::Bytecode(map), url).map(|_| ())
