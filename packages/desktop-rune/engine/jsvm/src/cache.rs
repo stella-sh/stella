@@ -17,6 +17,7 @@ pub struct BytecodeCache {
     live: Mutex<Vec<Weak<memmap2::Mmap>>>,
     source: Option<UnitSource>,
     used: Mutex<Used>,
+    source_only: bool,
 }
 
 /// Source of a keyed unit, for recompiling it later without keeping it in the VM.
@@ -55,7 +56,25 @@ pub type Unit = (Option<String>, String, Vec<u8>);
 
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
-        BytecodeCache { dir, rev: engine_rev.to_owned(), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()) }
+        BytecodeCache { dir, rev: engine_rev.to_owned(), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()), source_only: false }
+    }
+
+    /// The unit cache for `engine`'s VM: Hermes bytecode, or for a VM that evaluates source (JSC) the units' source
+    /// itself under the same keys, packs and page drop, so a boot loads units by key without transforming anything.
+    pub fn for_engine(engine: crate::Engine, dir: PathBuf, optimize: bool) -> Self {
+        let mut cache = Self::new(dir, crate::engine_rev_of(engine), optimize && engine.uses_bytecode());
+        cache.source_only = !engine.uses_bytecode();
+        cache
+    }
+
+    /// Whether units come back as Hermes bytecode (else as the source the VM evaluates).
+    pub fn holds_bytecode(&self) -> bool {
+        !self.source_only
+    }
+
+    /// What this cache stores for a unit's source: its bytecode, or the source itself.
+    fn make(&self, source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsError> {
+        if self.source_only { Ok(source.to_vec()) } else { crate::compile(source, url, optimize) }
     }
 
     /// Lets `upgrade` recompile units this session used at -O0 at -O, fetching their source by key.
@@ -67,7 +86,7 @@ impl BytecodeCache {
     /// Records that this session ran keyed unit `key`, in first-use order.
     #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     pub(crate) fn note_use(&self, key: Option<&str>, url: &str) {
-        let Some(key) = key.filter(|_| !self.optimize && self.source.is_some()) else { return };
+        let Some(key) = key.filter(|_| !self.optimize && !self.source_only && self.source.is_some()) else { return };
         let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());
         if used.seen.insert(key.to_owned()) {
             used.pending.push((key.to_owned(), url.to_owned()));
@@ -137,7 +156,7 @@ impl BytecodeCache {
 
     /// Optimized bytecode first (shipped with a release), then what this device compiled.
     fn located(&self, raw: &[u8]) -> Option<(String, Slice)> {
-        [true, false].into_iter().find_map(|optimize| {
+        self.levels().iter().find_map(|&optimize| {
             let hashed = self.key_at(raw, optimize);
             self.slice_for(&hashed).map(|s| (hashed, s))
         })
@@ -245,13 +264,18 @@ impl BytecodeCache {
         h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
     }
 
+    /// The levels a lookup tries: optimized bytecode first (shipped with a release), then this device's -O0.
+    fn levels(&self) -> &'static [bool] {
+        if self.source_only { &[false] } else { &[true, false] }
+    }
+
     pub fn path_for(&self, key: &str) -> PathBuf {
         self.dir.join(&key[..2]).join(format!("{key}.hbc"))
     }
 
     pub fn contains(&self, key: Option<&str>, source: &[u8]) -> bool {
         let raw = key.map_or(source, str::as_bytes);
-        [true, false].into_iter().any(|optimize| {
+        self.levels().iter().any(|&optimize| {
             let hashed = self.key_at(raw, optimize);
             self.with_packs(|p| p.contains_key(&hashed)) || self.path_for(&hashed).exists()
         })
@@ -282,7 +306,7 @@ impl BytecodeCache {
 
     /// Compiles one unit now (on the calling thread), stores it and maps it.
     pub fn compile_store(&self, key: Option<&str>, url: &str, source: &[u8]) -> Result<Slice, JsError> {
-        let bytes = crate::compile(source, url, self.optimize)?;
+        let bytes = self.make(source, url, self.optimize)?;
         self.store(key, source, &bytes)?;
         self.find(key, source).ok_or_else(|| JsError::new("bytecode cache write vanished"))
     }
@@ -304,7 +328,7 @@ impl BytecodeCache {
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some((key, url, source)) = todo.get(i) else { break };
-                        let r = crate::compile(source, url, self.optimize).and_then(|b| self.store(key.as_deref(), source, &b).map(drop).map_err(Into::into));
+                        let r = self.make(source, url, self.optimize).and_then(|b| self.store(key.as_deref(), source, &b).map(drop).map_err(Into::into));
                         if let Err(e) = r {
                             failed.lock().unwrap().get_or_insert(e);
                         }
@@ -354,7 +378,7 @@ fn background() -> &'static Mutex<Sender<FillJob>> {
                     let job = rx.lock().ok().and_then(|r| r.recv().ok());
                     let Some((cache, (key, url, source))) = job else { break };
                     if !cache.contains(key.as_deref(), &source)
-                        && let Ok(bytes) = crate::compile(&source, &url, cache.optimize)
+                        && let Ok(bytes) = cache.make(&source, &url, cache.optimize)
                     {
                         let _ = cache.store(key.as_deref(), &source, &bytes);
                     }

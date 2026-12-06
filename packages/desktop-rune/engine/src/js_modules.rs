@@ -24,10 +24,17 @@ fn pipeline(name: &str) -> Shared {
         .clone()
 }
 
-/// The JS host's bytecode cache (`js_host.rs` `cache_dir`), asked only which units it already holds.
+/// The JS host's unit cache (`js_host.rs` `cache_dir`): Hermes bytecode, or the units' source for JSC.
+pub fn unit_cache_dir(root: &Path) -> PathBuf {
+    root.join(if stella_jsvm::Engine::default().uses_bytecode() { ".cache/js-bytecode" } else { ".cache/js-source" })
+}
+
+static OPTIMIZED_UNITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn units(root: &Path) -> &'static BytecodeCache {
     static C: OnceLock<BytecodeCache> = OnceLock::new();
-    C.get_or_init(|| BytecodeCache::new(root.join(".cache/js-bytecode"), stella_jsvm::engine_rev(), false))
+    let optimize = OPTIMIZED_UNITS.load(std::sync::atomic::Ordering::Relaxed);
+    C.get_or_init(|| BytecodeCache::for_engine(stella_jsvm::Engine::default(), unit_cache_dir(root), optimize))
 }
 
 fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> Result<String, JsError> {
@@ -35,13 +42,39 @@ fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> 
     let shared = pipeline(name);
     let mut p = shared.lock().unwrap_or_else(|e| e.into_inner());
     let cache = units(root);
-    let mut out = p.build_with(config, request, &|key| cache.contains(Some(key), &[])).map_err(|e| JsError::new(e.0))?;
+    let graphs = root.join(".cache/js-graphs");
+    let boot = crate::graph_snapshot::answers(request) && p.is_fresh();
+    if boot && let Some(reply) = crate::graph_snapshot::load(&graphs, config, cache) {
+        if crate::boot_probe::enabled() {
+            let end = crate::metrics::epoch_ms();
+            crate::boot_probe::mark_at("build", end, serde_json::json!({ "name": name, "ms": end - started, "snapshot": true, "bytes": reply.len() }));
+        }
+        return Ok(reply);
+    }
+    if boot {
+        crate::graph_snapshot::remember_config(&graphs, name, config);
+    }
+    let named: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let mut out = p
+        .build_with(config, request, &|key| {
+            if boot {
+                named.lock().unwrap_or_else(|e| e.into_inner()).push(key.to_string());
+            }
+            cache.contains(Some(key), &[])
+        })
+        .map_err(|e| JsError::new(e.0))?;
     let built = crate::metrics::epoch_ms();
     let compiled = out.code.len();
     if request.omit_cached {
         compile_misses(cache, &mut out);
     }
     let json = serde_json::to_string(&out).map_err(|e| JsError::new(e.to_string()));
+    if boot && let Ok(reply) = &json && out.code.is_empty() && out.helpers.code.is_none() && out.deps.code.is_none() && out.deps.chunks.as_ref().is_none_or(|c| c.is_empty()) {
+        let mut units = named.into_inner().unwrap_or_else(|e| e.into_inner());
+        units.sort();
+        units.dedup();
+        crate::graph_snapshot::store(&graphs, config, units, p.input_stamps(), reply);
+    }
     if crate::boot_probe::enabled() {
         let end = crate::metrics::epoch_ms();
         crate::boot_probe::mark_at("build", end, serde_json::json!({ "name": name, "ms": end - started, "pipelineMs": built - started, "compileMs": end - built, "uncached": compiled, "timings": out.timings }));
@@ -114,8 +147,42 @@ pub fn transpile_module(root: PathBuf) -> Module {
             pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(&a.string(0)?);
             Ok(Value::Undefined)
         })
-        .sync("kernel", move |_, _| build(&root, "kernel", &kernel_config(&root), &ModulesRequest { omit_cached: stella_jsvm::Engine::default().uses_bytecode(), ..Default::default() }).map(Value::String))
+        .sync("kernel", move |_, _| build(&root, "kernel", &kernel_config(&root), &ModulesRequest { omit_cached: true, ..Default::default() }).map(Value::String))
         .sync("target", |_, _| Ok(Value::String(target().unwrap_or("esnext").into())))
+}
+
+/// `stella-engine --warm-units <rune root>`: builds every graph the last boot built (or the release's list)
+/// into the unit cache of `STELLA_JS_HOST`'s VM (Hermes at -O) on all cores and keeps their snapshots, so the next launch loads every
+/// unit by key without transforming anything. Run it after new app source is in place, before the app starts on it.
+pub fn warm_units(root: &Path) -> i32 {
+    let started = std::time::Instant::now();
+    OPTIMIZED_UNITS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let graphs = root.join(".cache/js-graphs");
+    let configs = crate::graph_snapshot::remembered_configs(&graphs, root);
+    if configs.is_empty() {
+        eprintln!("[warm-units] no graph configs under {}", graphs.display());
+        return 2;
+    }
+    let wanted = target();
+    let configs: Vec<_> = configs.into_iter().filter(|(_, c)| c.target.as_deref() == wanted).collect();
+    if configs.is_empty() {
+        eprintln!("[warm-units] no {} graph configs under {}", wanted.unwrap_or("esnext"), graphs.display());
+        return 2;
+    }
+    let mut failed = 0;
+    for (key, config) in configs {
+        let name = key.split('@').next().unwrap_or_default();
+        let t = std::time::Instant::now();
+        match build(root, name, &config, &ModulesRequest { omit_cached: true, ..Default::default() }) {
+            Ok(reply) => eprintln!("[warm-units] {name}: {} KB graph in {:.0} ms", reply.len() / 1024, t.elapsed().as_secs_f64() * 1000.0),
+            Err(e) => {
+                failed += 1;
+                eprintln!("[warm-units] {name}: {}", e.message);
+            }
+        }
+    }
+    eprintln!("[warm-units] done in {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
+    i32::from(failed > 0)
 }
 
 /// A unit's code made again by whichever pipeline built it (for the idle -O recompile, `stella_jsvm::Config::unit_source`).

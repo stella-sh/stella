@@ -20,6 +20,8 @@ mod fx;
 mod input;
 mod js_host;
 #[cfg(feature = "js-vm")]
+mod graph_snapshot;
+#[cfg(feature = "js-vm")]
 mod js_modules;
 mod keys;
 mod last_frame;
@@ -574,6 +576,11 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--transpile-server") {
         stella_transpile::serve_stdio();
         return;
+    }
+    #[cfg(feature = "js-vm")]
+    if std::env::args().nth(1).as_deref() == Some("--warm-units") {
+        let root = std::env::args().nth(2).map_or_else(rune_root, |r| r);
+        std::process::exit(js_modules::warm_units(std::path::Path::new(&root)));
     }
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms
     // Windows Defender's binary scan and the D3D12 per-exe shader cache DB (a window never shown);

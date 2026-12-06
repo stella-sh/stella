@@ -163,7 +163,7 @@ pub struct ModulesBuild {
     pub timings: Timings,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Stamp {
     mtime_ns: i128,
     size: u64,
@@ -311,6 +311,11 @@ impl Pipeline {
         }
         self.resolver = Some(Resolver::new(&config));
         self.config = Some(config);
+    }
+
+    /// Whether this pipeline has built nothing yet (its first build reads and transforms every file).
+    pub fn is_fresh(&self) -> bool {
+        self.files.is_empty()
     }
 
     pub fn build(&mut self, config: &Config, request: &ModulesRequest) -> Result<ModulesBuild, BuildError> {
@@ -658,6 +663,23 @@ impl Pipeline {
         let imports = imports_of(out, &f.targets);
         let hash = format!("{}~{}", hash36(format!("{}\n{}\n{}", code, imports.join("\n"), deps.hash).as_bytes()), short(&deps.hash));
         (hash == key).then_some(code)
+    }
+
+    /// Every path the last build depended on, with the stamp it had when the build read it: reachable files, their
+    /// directories (resolution), the packages' files and `bun.lock`. A build is reproducible while all of them still match.
+    pub fn input_stamps(&self) -> Vec<(String, Option<Stamp>)> {
+        let mut out: Vec<(String, Option<Stamp>)> = Vec::with_capacity(self.files.len() + self.dir_stamps.len());
+        for (id, f) in &self.files {
+            out.push((id.split('?').next().unwrap_or(id).to_string(), f.stamp));
+        }
+        out.extend(self.dir_stamps.iter().map(|(d, s)| (path_id(d), *s)));
+        if let (Some(config), Some(deps)) = (&self.config, &self.deps) {
+            out.push((path_id(&config.root.join("bun.lock")), self.lock_stamp));
+            out.extend(deps.files.iter().map(|f| (f.clone(), stamp_of(Path::new(f)))));
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.dedup_by(|a, b| a.0 == b.0);
+        out
     }
 
     fn inputs(&self) -> Vec<String> {

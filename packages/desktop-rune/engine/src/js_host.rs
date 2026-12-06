@@ -154,7 +154,7 @@ mod imp {
         let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
         let entry_for_boot = entry.clone();
         let root_for_boot = root.to_string();
-        let cache_dir = std::path::Path::new(root).join(".cache/js-bytecode");
+        let cache_dir = crate::js_modules::unit_cache_dir(std::path::Path::new(root));
         stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
         let config = Config {
             name: "host".into(),
