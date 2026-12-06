@@ -123,6 +123,8 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const focusedField = usePhoneFocusedField();
   const keyboardHere = useRef(false);
   if (phone && focusedField) keyboardHere.current = focusedField.id === scope || focusedField.id?.startsWith(`${scope}.`) === true;
+  // Over the keyboard the scroll's end is where the field sits, so the bottom feather would wash it out.
+  const typingHere = focusedField !== null && keyboardHere.current;
   const topFeather = useMemo(
     () => ({ angle: 180, stops: [[0, tk.c.background], [1, alpha(tk.c.background, 0)]] as [number, string][] }),
     [tk.c.background],
@@ -163,7 +165,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
         {/* Solid background lets edge gradients replace scroller `scrollFade` with zero offscreen `Rgba16Float` layer passes while scrolling. */}
         <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} scrollFade={false} />
         <box absolute={{ left: 20, top: 20, right: 20 }} h={20} gradient={topFeather} inert />
-        <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />
+        {typingHere ? null : <box absolute={{ left: 20, bottom: 20, right: 20 }} h={40} gradient={bottomFeather} inert />}
       </col>
       {problem ? (
         <row role="alert" shrink={false} px={12} py={8} gap={8} align="start" fill={mix(tk.c.destructive, 8, tk.c.background)} borderSides={[1, 0, 0, 0]} border={mix(tk.c.destructive, 30, tk.c.background)} enter="rise">

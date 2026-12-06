@@ -205,7 +205,8 @@ export function AppsPage({ active, bottom }: { active: boolean; bottom: number }
         <col id="phone-music-page" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={!showMusic} x={showMusic ? 0 : 40} opacity={showMusic ? 1 : 0} motion={{ dur: 0.3, bounce: 0 }} pb={bottom} keyboard={keyboardInset(bottom, keyboardUp)}>
           <col w="full" grow={1} minH={0} hidden={showMusicLibrary}>
             <MusicSection active={active && showMusic && !showMusicLibrary} onOpenLibrary={() => setMusicLibrary(true)} />
-            <ScrollFoot />
+            {/* Over the keyboard the scroll's end is where the field sits, not a row to fade out. */}
+            {keyboardUp ? null : <ScrollFoot />}
           </col>
           <col id="phone-music-library" absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} hidden={!showMusicLibrary} x={showMusicLibrary ? 0 : 40} opacity={showMusicLibrary ? 1 : 0} motion={{ dur: 0.3, bounce: 0 }}>
             <col w="full" grow={1} minH={0} scrollY px={GUTTER - 12} pt={8} pb={32}>
