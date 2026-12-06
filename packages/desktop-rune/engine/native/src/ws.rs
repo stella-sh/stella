@@ -35,7 +35,16 @@ struct Conn {
     tx: mpsc::UnboundedSender<Cmd>,
     buffered: Arc<AtomicUsize>,
     task: Option<AbortHandle>,
+    /// A client still connecting: close() cancels the attempt through it instead of queueing a close frame.
+    connecting: Option<Arc<tokio::sync::Notify>>,
+    /// Set (under the table lock) by close() while connecting, so a connection finishing at that moment is dropped.
+    cancelled: bool,
 }
+
+/// TCP, TLS and the upgrade must finish within this; the `ws` package and browsers give up on a stalled handshake too.
+const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(30);
+/// After our close frame, the peer gets this long to answer before the connection is dropped (the `ws` package's closeTimeout).
+const CLOSE_DEADLINE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Default)]
 pub struct Ws {
@@ -54,7 +63,7 @@ impl Ws {
     pub fn reserve(&self) -> Reserved {
         let (tx, rx) = mpsc::unbounded_channel();
         let buffered = Arc::new(AtomicUsize::new(0));
-        let handle = self.conns.insert(Conn { tx, buffered: buffered.clone(), task: None });
+        let handle = self.conns.insert(Conn { tx, buffered: buffered.clone(), task: None, connecting: None, cancelled: false });
         Reserved { handle, rx, buffered }
     }
 
@@ -77,6 +86,8 @@ impl Ws {
         }
         let r = self.reserve();
         let handle = r.handle;
+        let cancel = Arc::new(tokio::sync::Notify::new());
+        self.conns.with(handle, |c| c.connecting = Some(cancel.clone()));
         let me = self.clone();
         let task = crate::rt::spawn(async move {
             let connected = async {
@@ -91,17 +102,25 @@ impl Ws {
                 };
                 builder.connect_on(stream).await.map_err(|e| e.to_string())
             };
-            match connected.await {
+            let outcome = tokio::select! {
+                r = tokio::time::timeout(HANDSHAKE_DEADLINE, connected) => r.unwrap_or_else(|_| Err("WebSocket opening handshake timed out".to_owned())),
+                _ = cancel.notified() => Err("WebSocket was closed before the connection was established".to_owned()),
+            };
+            match outcome {
                 Ok((stream, response)) => {
+                    let open = me.conns.with(handle, |c| {
+                        c.connecting = None;
+                        !c.cancelled
+                    });
+                    if open != Some(true) {
+                        me.abandon(handle, Some("WebSocket was closed before the connection was established".to_owned()));
+                        return;
+                    }
                     let protocol = response.headers().get(http::header::SEC_WEBSOCKET_PROTOCOL).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
                     me.sink.emit(handle, "open", vec![Val::Str(protocol), Val::Str(String::new())]);
                     me.drive(r, stream).await;
                 }
-                Err(message) => {
-                    me.conns.remove(handle);
-                    me.sink.emit(handle, "error", vec![Val::Str(message)]);
-                    me.sink.emit(handle, "close", vec![Val::Num(1006.0), Val::Str(String::new()), Val::Bool(false)]);
-                }
+                Err(message) => me.abandon(handle, Some(message)),
             }
         });
         self.conns.with(handle, |c| c.task = Some(task.abort_handle()));
@@ -129,7 +148,14 @@ impl Ws {
         let mut error: Option<String> = None;
         let mut closing = false;
         let mut sent_close: Option<(u16, String)> = None;
+        let mut close_deadline: Option<std::pin::Pin<Box<tokio::time::Sleep>>> = None;
         loop {
+            let unanswered = async {
+                match close_deadline.as_mut() {
+                    Some(d) => d.as_mut().await,
+                    None => std::future::pending().await,
+                }
+            };
             let tick = async {
                 match keepalive.as_mut() {
                     Some((i, _)) => {
@@ -222,6 +248,7 @@ impl Ws {
                     Some(Cmd::Close(code, reason)) => {
                         closing = true;
                         sent_close = Some((code, reason.clone()));
+                        close_deadline = Some(Box::pin(tokio::time::sleep(CLOSE_DEADLINE)));
                         let code = CloseCode::try_from(code).unwrap_or(CloseCode::NORMAL_CLOSURE);
                         let _ = stream.send(Message::close(Some(code), &reason)).await;
                     }
@@ -244,6 +271,12 @@ impl Ws {
                             break;
                         }
                     }
+                },
+                _ = unanswered => {
+                    error = None;
+                    close = None;
+                    sent_close = None;
+                    break;
                 },
                 _ = silent => {
                     silence_armed = false;
@@ -292,8 +325,39 @@ impl Ws {
         self.command(handle, Cmd::Binary(data), n);
     }
 
+    /// A graceful close; while the client is still connecting it cancels the attempt instead.
     pub fn close(&self, handle: u32, code: u16, reason: String) {
-        self.command(handle, Cmd::Close(code, reason), 0);
+        let connecting = self.conns.with(handle, |c| {
+            let pending = c.connecting.take();
+            if pending.is_some() {
+                c.cancelled = true;
+            }
+            pending
+        });
+        match connecting.flatten() {
+            Some(cancel) => cancel.notify_one(),
+            None => self.command(handle, Cmd::Close(code, reason), 0),
+        }
+    }
+
+    /// Drops the connection at once (no closing handshake): one "close" (1006) follows.
+    pub fn terminate(&self, handle: u32) {
+        if let Some(c) = self.conns.remove(handle) {
+            if let Some(t) = c.task {
+                t.abort();
+            }
+            self.sink.emit(handle, "close", vec![Val::Num(1006.0), Val::Str(String::new()), Val::Bool(false)]);
+        }
+    }
+
+    /// Releases a handle whose connection never came (a cancelled dial or a failed server upgrade): "error" (when given) then "close" (1006).
+    pub fn abandon(&self, handle: u32, error: Option<String>) {
+        if self.conns.remove(handle).is_some() {
+            if let Some(e) = error {
+                self.sink.emit(handle, "error", vec![Val::Str(e)]);
+            }
+            self.sink.emit(handle, "close", vec![Val::Num(1006.0), Val::Str(String::new()), Val::Bool(false)]);
+        }
     }
 
     pub fn buffered_amount(&self, handle: u32) -> usize {

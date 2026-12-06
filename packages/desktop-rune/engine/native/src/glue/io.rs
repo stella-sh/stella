@@ -639,8 +639,15 @@ fn http_module(ws: ws::Ws) -> Module {
             h6.upgrade(a.u32(0)?, a.opt_string(1)?.as_deref(), max).map(|h| Value::Number(h.into())).map_err(err)
         })
         .sync("close", move |_, a| {
-            h7.close(a.u32(0)?);
+            h7.close(a.u32(0)?, a.len() > 1 && a.bool(1).unwrap_or(false));
             ok()
+        })
+        .sync("destroy", {
+            let h = h8.clone();
+            move |_, a| {
+                h.destroy(a.u32(0)?);
+                ok()
+            }
         })
         .on_reset({
             let all = h8.clone();
@@ -734,6 +741,13 @@ fn ws_module(w: ws::Ws) -> Module {
             ok()
         })
         .sync("bufferedAmount", move |_, a| Ok(Value::Number(w4.buffered_amount(a.u32(0)?) as f64)))
+        .sync("terminate", {
+            let w = w6.clone();
+            move |_, a| {
+                w.terminate(a.u32(0)?);
+                ok()
+            }
+        })
         .sync("keepalive", move |_, a| {
             let keepalive = ws::Keepalive {
                 interval_ms: a.f64(1)?.clamp(0.0, 2_147_483_647.0) as u64,
