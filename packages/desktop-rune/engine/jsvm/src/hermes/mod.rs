@@ -535,8 +535,9 @@ impl State {
                     self.check(unsafe { napi_get_property_names(env, v, &mut names) })?;
                     (Some(names), self.length(names)?)
                 };
-                let mut items = Vec::with_capacity(len as usize);
-                let mut props = Vec::with_capacity(if arr { 0 } else { len as usize });
+                crate::value::check_arg_len(len)?;
+                let mut items = Vec::with_capacity(if arr { crate::value::reserve_for(len) } else { 0 });
+                let mut props = Vec::with_capacity(if arr { 0 } else { crate::value::reserve_for(len) });
                 for i in 0..len {
                     let mut item = null_mut();
                     match keys {
