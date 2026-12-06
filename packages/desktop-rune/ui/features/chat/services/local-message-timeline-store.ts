@@ -9,7 +9,7 @@ import {
   stabilizeMessageList,
   type StableMessageListState,
 } from "../lib/stable-rows";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export const MESSAGE_TIMELINE_PAGE_SIZE = 80;
 export const MAX_RETAINED_TIMELINE_MESSAGES = 320;

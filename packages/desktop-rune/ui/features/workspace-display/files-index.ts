@@ -5,7 +5,6 @@ import {
   type DisplayTabPayload,
 } from "@stella/contracts/desktop/display-payload";
 import type { DisplayTabKind } from "./types";
-import { compareIds } from "@/features/chat/lib/compare-ids";
 
 export type FileEntrySource = "canvas" | "media" | "artifact";
 
@@ -30,7 +29,7 @@ let snapshot: ReadonlyArray<FileEntry> = [];
 let snapshotById = new Map<string, FileEntry>();
 
 const compareEntries = (a: FileEntry, b: FileEntry): number =>
-  b.createdAt - a.createdAt || compareIds(a.id, b.id);
+  b.createdAt - a.createdAt || a.id.localeCompare(b.id);
 
 const emit = (): void => {
   const merged = new Map<string, FileEntry>();

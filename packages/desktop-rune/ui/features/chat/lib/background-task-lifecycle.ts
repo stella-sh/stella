@@ -11,7 +11,7 @@ import {
   buildAgentCompletionSections,
   type AgentCompletionSection,
 } from "./agent-completion";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 export type BackgroundTaskCardStatus =
   | "running"

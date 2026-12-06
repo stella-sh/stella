@@ -3,7 +3,7 @@ import type {
   MessageRecord,
 } from "@stella/contracts/local-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
-import { compareIds } from "@/features/chat/lib/compare-ids";
+import { compareIds } from "@stella/contracts/compare-ids";
 
 const LIFECYCLE_EVENT_TYPES = new Set([
   "agent-started",
