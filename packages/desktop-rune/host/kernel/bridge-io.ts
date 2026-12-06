@@ -475,7 +475,7 @@ export async function listen(extra?: (e: EngineEvent) => void) {
     for (const line of text.split("\n")) {
       if (!line) continue;
       let e: EngineEvent;
-      try { e = JSON.parse(line); } catch (err) { console.error("[bridge] bad event", line, err); continue; }
+      try { e = JSON.parse(line); } catch (err) { console.error(`[bridge] an engine event of ${line.length} chars isn't JSON (${err instanceof Error ? err.name : typeof err})`); continue; }
       emitOrdered(e);
     }
   };

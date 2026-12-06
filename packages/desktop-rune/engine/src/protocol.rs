@@ -223,6 +223,51 @@ fn array_end(j: &[u8], mut i: usize) -> Option<usize> {
     None
 }
 
+/// A log line's account of a payload that failed to decode: the fault's kind, position, the schema's expectation and
+/// the top-level fields that fail, never a value from the payload (props carry typed text, protected input included).
+fn payload_fault(j: &[u8], e: &serde_json::Error, props: bool) -> String {
+    use serde_json::error::Category;
+    let (what, data) = match e.classify() {
+        Category::Io => ("unreadable", false),
+        Category::Syntax => ("malformed JSON", false),
+        Category::Eof => ("truncated JSON", false),
+        Category::Data => ("a value of the wrong shape", true),
+    };
+    let mut out = format!("{what} at column {} of {} bytes", e.column(), j.len());
+    if data && props {
+        let fields = failing_prop_fields(j);
+        if !fields.is_empty() {
+            out.push_str(&format!(" in {}", fields.join(", ")));
+        }
+    }
+    let message = e.to_string();
+    if let Some(expected) = schema_expectation(&message).filter(|_| data) {
+        out.push_str(&format!(" ({expected})"));
+    }
+    out
+}
+
+/// The part of a serde message that comes from the schema: what was expected, a missing field or an untagged enum's name.
+fn schema_expectation(message: &str) -> Option<&str> {
+    let message = message.rfind(" at line ").map_or(message, |at| &message[..at]);
+    if let Some(at) = message.rfind(", expected ") {
+        return Some(&message[at + 2..]);
+    }
+    ["expected ", "missing field ", "data did not match any variant of untagged enum "].iter().any(|p| message.starts_with(p)).then_some(message)
+}
+
+fn failing_prop_fields(j: &[u8]) -> Vec<String> {
+    let spliced = splice_json(j);
+    let Ok(serde_json::Value::Object(o)) = serde_json::from_slice::<serde_json::Value>(spliced.as_deref().unwrap_or(j)) else { return Vec::new() };
+    let named = |k: &str| !k.is_empty() && k.len() <= 48 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'$');
+    o.into_iter()
+        .filter(|(k, _)| !k.starts_with("svg"))
+        .filter(|(k, v)| serde_json::from_value::<Props>(serde_json::Value::Object([(k.clone(), v.clone())].into_iter().collect())).is_err())
+        .take(4)
+        .map(|(k, _)| if named(&k) { k } else { "a field with an unprintable name".into() })
+        .collect()
+}
+
 fn decode(frame: &[u8]) -> Vec<Op> {
     decode_with(frame, false).unwrap_or_default()
 }
@@ -247,10 +292,7 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
                 let (Some(id), Some(n)) = (c.u32(), c.u32()) else { break };
                 let Some(j) = c.bytes(n as usize) else { break };
                 let mut props = Box::new(decode_props(id, j).unwrap_or_else(|e| {
-                    let at = e.column().saturating_sub(1).min(j.len());
-                    let window = if j.len() <= 800 { j } else { &j[at.saturating_sub(400)..(at + 400).min(j.len())] };
-                    let near = String::from_utf8_lossy(window);
-                    eprintln!("stella-engine: bad props for node {id}: {e} near: {near}");
+                    eprintln!("stella-engine: bad props for node {id}: {}", payload_fault(j, &e, true));
                     Props::default()
                 }));
                 if props.drawing_rest == 0 && (props.svg.is_some() || props.paths.is_some()) {
@@ -288,7 +330,7 @@ fn decode_with(frame: &[u8], strict: bool) -> Option<Vec<Op>> {
                         Op::Cmd(v)
                     }
                     Err(e) => {
-                        eprintln!("stella-engine: bad command: {e}");
+                        eprintln!("stella-engine: bad command: {}", payload_fault(j, &e, false));
                         continue;
                     }
                 }
