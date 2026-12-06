@@ -19,6 +19,24 @@ pub struct Resolver {
     external: Vec<String>,
     host_files: std::collections::BTreeMap<String, String>,
     read_roots: Vec<PathBuf>,
+    native_modules: bool,
+}
+
+/// `@noble/*` entry points an engine VM provides from its natives (packages/hermes-host/src/lib/noble.ts); Stella's
+/// own imports of them stay external there, so the JS implementations and their tables are never evaluated.
+const NATIVE_MODULES: &[&str] = &[
+    "@noble/hashes/utils",
+    "@noble/hashes/sha2",
+    "@noble/hashes/hkdf",
+    "@noble/ciphers/aes",
+    "@noble/curves/ed25519",
+    "@noble/curves/nist",
+    "@noble/post-quantum/ml-dsa",
+    "@noble/post-quantum/hybrid",
+];
+
+fn is_native_module(spec: &str, importer: &Path) -> bool {
+    NATIVE_MODULES.contains(&spec.strip_suffix(".js").unwrap_or(spec)) && !importer.components().any(|c| c.as_os_str() == "node_modules")
 }
 
 const NODE_BUILTINS: &[&str] = &[
@@ -54,6 +72,7 @@ impl Resolver {
             external: config.external.clone(),
             host_files: config.host_files.clone(),
             read_roots: config.read_roots.clone(),
+            native_modules: config.target.as_deref().is_some_and(crate::embedded_vm),
         }
     }
 
@@ -67,7 +86,7 @@ impl Resolver {
     }
 
     pub fn resolve(&self, spec: &str, importer: &Path, kind: SpecKind) -> Result<Target, String> {
-        if self.is_external(spec) {
+        if self.is_external(spec) || (self.native_modules && is_native_module(spec, importer)) {
             return Ok(Target::External(spec.to_string()));
         }
         let (bare, query) = match spec.split_once('?') {

@@ -4,7 +4,7 @@ use crate::error::NodeError;
 use crate::handles;
 #[cfg(feature = "intl")]
 use crate::intl;
-use crate::{crypto, image, markdown, pq, sqlite, sqlite_checkpoint, sqlite_lane, zlib};
+use crate::{crypto, curves, image, markdown, pq, sqlite, sqlite_checkpoint, sqlite_lane, zlib};
 
 type R<T> = Result<T, JsError>;
 
@@ -282,6 +282,48 @@ pub fn crypto_module(owner: u32) -> Module {
             .map(Value::Bytes)
             .map_err(js)
         })
+        .sync("ed25519Public", |_, a| {
+            curves::ed25519_public(&bytes(a, 0)?)
+                .map(Value::Bytes)
+                .map_err(js)
+        })
+        .sync("ed25519Sign", |_, a| {
+            curves::ed25519_sign(&bytes(a, 0)?, &bytes(a, 1)?)
+                .map(Value::Bytes)
+                .map_err(js)
+        })
+        .sync("ed25519Verify", |_, a| {
+            Ok(Value::Bool(curves::ed25519_verify(
+                &bytes(a, 0)?,
+                &bytes(a, 1)?,
+                &bytes(a, 2)?,
+                a.bool(3)?,
+            )))
+        })
+        .sync("x25519", |_, a| {
+            curves::x25519(&bytes(a, 0)?, opt_bytes(a, 1)?.as_deref())
+                .map(Value::Bytes)
+                .map_err(js)
+        })
+        .sync("p256Public", |_, a| {
+            curves::p256_public(&bytes(a, 0)?, a.bool(1)?)
+                .map(Value::Bytes)
+                .map_err(js)
+        })
+        .sync("p256Sign", |_, a| {
+            curves::p256_sign(&bytes(a, 0)?, &bytes(a, 1)?, a.bool(2)?)
+                .map(Value::Bytes)
+                .map_err(js)
+        })
+        .sync("p256Verify", |_, a| {
+            Ok(Value::Bool(curves::p256_verify(
+                &bytes(a, 0)?,
+                &bytes(a, 1)?,
+                &bytes(a, 2)?,
+                a.bool(3)?,
+                a.bool(4)?,
+            )))
+        })
         .sync("mldsaKeygen", |_, a| {
             pair(pq::mldsa_keygen(a.u32(0)?, opt_bytes(a, 1)?.as_deref()))
         })
@@ -291,6 +333,7 @@ pub fn crypto_module(owner: u32) -> Module {
                 &bytes(a, 1)?,
                 &bytes(a, 2)?,
                 opt_bytes(a, 3)?.as_deref(),
+                opt_bytes(a, 4)?.as_deref(),
             )
             .map(Value::Bytes)
             .map_err(js)

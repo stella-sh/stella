@@ -12,6 +12,7 @@ import events from "./lib/events";
 import * as timers from "./lib/timers";
 import { process } from "./lib/process";
 import { http, https, WebSocketServer } from "./lib/bun";
+import { nobleModules } from "./lib/noble";
 import { zlib, Database, DatabaseSync, AsyncLocalStorage, AsyncResource, dns, createInterface, workerThreads, ffi, StringDecoder } from "./lib/misc";
 
 const withDefault = <T extends object>(ns: T, def?: unknown) => ({ ...ns, default: def ?? ns });
@@ -40,3 +41,4 @@ const late: Record<string, () => unknown> = {
 };
 for (const [key, make] of Object.entries(late)) Object.defineProperty(builtinModules, key, { get: make, enumerable: true });
 for (const key of Object.keys(builtinModules)) if (!key.includes(":") && !(key in late && key !== "perf_hooks")) Object.defineProperty(builtinModules, `node:${key}`, Object.getOwnPropertyDescriptor(builtinModules, key)!);
+for (const [spec, ns] of Object.entries(nobleModules)) builtinModules[spec] = builtinModules[spec.slice(0, -3)] = ns;

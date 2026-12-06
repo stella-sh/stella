@@ -21,7 +21,7 @@ pub use serve::{serve, serve_stdio};
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
-pub const PIPELINE_VERSION: &str = "stella-transpile-6";
+pub const PIPELINE_VERSION: &str = "stella-transpile-7";
 
 /// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
 pub fn embedded_vm(target: &str) -> bool {
