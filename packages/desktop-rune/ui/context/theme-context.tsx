@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -72,6 +73,9 @@ function defaultColorMode(): ColorMode {
   if (!window.desktop) return "dark";
   return uiState.getItem("stella-onboarding-complete") === "true" ? "dark" : "system";
 }
+
+/** Read by the Rune host: held launch frames are released only once the committed theme used the real system appearance. */
+const COMMITTED_SYSTEM_APPEARANCE = Symbol.for("stella.rune.committedSystemAppearance");
 
 function getSystemColorMode(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -200,11 +204,16 @@ function useThemePersistence(clearPreviews: () => void): PersistedThemeState {
       });
   }, []);
 
+  useInsertionEffect(() => {
+    (globalThis as Record<symbol, unknown>)[COMMITTED_SYSTEM_APPEARANCE] = { dark: systemMode === "dark" };
+  }, [systemMode]);
+
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = (e: MediaQueryListEvent) =>
       setSystemMode(e.matches ? "dark" : "light");
     mq.addEventListener("change", handler);
+    setSystemMode(mq.matches ? "dark" : "light");
     return () => mq.removeEventListener("change", handler);
   }, []);
 

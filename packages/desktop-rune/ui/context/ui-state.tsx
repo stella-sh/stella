@@ -63,20 +63,25 @@ export const UiStateProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
-    void api.ui
-      .getState()
-      .then(applyHydratedState)
-      .catch(() => {
-        applyHydratedState(defaultState);
-      });
-
-    const unsubscribe = api.ui.onState((nextState) => {
+    const adoptMainState = (nextState: UiState) => {
       hasHydratedFromMainRef.current = true;
       pendingLocalStateRef.current = {};
       setState((prev) =>
         isSameUiState(prev, nextState) ? prev : { ...nextState },
       );
-    });
+    };
+    const unsubscribe = api.ui.onState(adoptMainState);
+    const current = peekMainUiState();
+    if (current) {
+      adoptMainState(current);
+    } else {
+      void api.ui
+        .getState()
+        .then(applyHydratedState)
+        .catch(() => {
+          applyHydratedState(defaultState);
+        });
+    }
 
     return () => {
       unsubscribe();

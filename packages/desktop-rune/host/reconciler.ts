@@ -903,7 +903,7 @@ const config: any = {
   supportsHydration: false,
   isPrimaryRenderer: true,
   supportsMicrotasks: true,
-  scheduleMicrotask: (fn: () => void) => { setImmediate(fn); },
+  scheduleMicrotask: queueMicrotask,
   scheduleTimeout: setTimeout,
   cancelTimeout: clearTimeout,
   noTimeout: -1,

@@ -11,7 +11,7 @@ import {
 } from "@stella/contracts/desktop/auth-storage";
 import { app, powerMonitor, shell } from "../../host/platform/index.ts";
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { DRAFT_COPY_SIGN_IN_REFUSED, isDevHarness, isDraftCopy } from "../app-identity.js";
 import type { PiRunnerTarget } from "@stella/node-shared/lifecycle-targets";
@@ -79,7 +79,18 @@ const ACCOUNT_HINT_FILE = "account-hint.json";
 const BETTER_AUTH_SESSION_DATA_STORAGE_KEY = "better-auth_session_data";
 const AUTH_IDENTITY_INTENT_STORAGE_KEY = "auth_identity_intent";
 const AUTH_BASE_PATH = "/api/auth";
-const SESSION_STORAGE_KEYS = new Set([BETTER_AUTH_TOKEN_STORAGE_KEY, BETTER_AUTH_SESSION_DATA_STORAGE_KEY]);
+const SESSION_BINDING_STORAGE_KEY = "session_binding";
+const SESSION_STORAGE_KEYS = new Set([BETTER_AUTH_TOKEN_STORAGE_KEY, BETTER_AUTH_SESSION_DATA_STORAGE_KEY, SESSION_BINDING_STORAGE_KEY]);
+const EXPIRED_CREDENTIAL = "expired";
+
+type SessionBinding = { userId: string; credential: string };
+
+const credentialKey = (token: string) => createHash("sha256").update(token).digest("hex").slice(0, 32);
+
+const sessionUserId = (session: unknown): string | null => {
+  const id = (session as { user?: { id?: unknown } } | null)?.user?.id;
+  return typeof id === "string" && id.trim() ? id.trim() : null;
+};
 
 export const launcherServerId = (): string | null => {
   const id = process.env.STELLA_LAUNCHER_SERVER_ID?.trim() ?? "";
@@ -486,13 +497,45 @@ export class AuthService {
     this.invalidateCredentialEpoch();
     this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, null);
     this.setAuthStorageItem(BETTER_AUTH_SESSION_DATA_STORAGE_KEY, null);
+    this.setAuthStorageItem(SESSION_BINDING_STORAGE_KEY, null);
     this.hostAuthToken = null;
   }
 
   private clearBearerPreservingCachedIdentity() {
     this.invalidateCredentialEpoch();
+    const bound = this.readSessionBinding();
+    const boundToBearer = bound?.credential === this.currentCredential();
     this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, null);
+    this.writeSessionBinding(boundToBearer && bound ? { userId: bound.userId, credential: EXPIRED_CREDENTIAL } : null);
     this.hostAuthToken = null;
+  }
+
+  private currentCredential(): string {
+    const bearer = this.getBearerToken();
+    return bearer ? credentialKey(bearer) : EXPIRED_CREDENTIAL;
+  }
+
+  private readSessionBinding(): SessionBinding | null {
+    try {
+      const parsed = JSON.parse(this.getAuthStorageItem(SESSION_BINDING_STORAGE_KEY) ?? "null") as Partial<SessionBinding> | null;
+      return typeof parsed?.userId === "string" && typeof parsed.credential === "string"
+        ? { userId: parsed.userId, credential: parsed.credential }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeSessionBinding(binding: SessionBinding | null) {
+    this.setAuthStorageItem(SESSION_BINDING_STORAGE_KEY, binding ? JSON.stringify(binding) : null);
+  }
+
+  /** The stored identity, only while it is bound to the credential the host holds now (verified under this bearer, or expired from it). */
+  private getBoundStoredSession(): unknown | null {
+    const session = this.getStoredSession();
+    const userId = sessionUserId(session);
+    const binding = this.readSessionBinding();
+    return userId && binding?.userId === userId && binding.credential === this.currentCredential() ? session : null;
   }
 
   private invalidateCredentialEpoch() {
@@ -553,7 +596,7 @@ export class AuthService {
   private getIdentityIntent(): AuthIdentityIntent | null {
     const stored = this.storedIntent();
     if (stored) return stored;
-    const fromSession = getAuthSessionIdentityIntent(this.getStoredSession());
+    const fromSession = getAuthSessionIdentityIntent(this.getBoundStoredSession());
     if (fromSession) return fromSession;
     const encoded = this.readEncodedAuthStorage();
     if (
@@ -567,7 +610,7 @@ export class AuthService {
 
   keepLastFrame() {
     try {
-      app.keepLastFrame({ hash: [this.getAccountHintPath()], exists: [this.getAuthStoragePath()] });
+      app.keepLastFrame({ hash: [this.getAccountHintPath(), this.getAuthStoragePath()], exists: [this.getAuthStoragePath()] });
     } catch (error) {
       console.warn("[auth] Couldn't name the account record for the last frame.", (error as Error).message);
     }
@@ -668,8 +711,10 @@ export class AuthService {
       return;
     }
     const trimmed = token.trim();
-    if (trimmed && trimmed !== this.getBearerToken() && this.getBearerToken() === sentToken) {
+    if (trimmed && sentToken && trimmed !== this.getBearerToken() && this.getBearerToken() === sentToken) {
+      const bound = this.readSessionBinding();
       this.setAuthStorageItem(BETTER_AUTH_TOKEN_STORAGE_KEY, trimmed);
+      if (bound?.credential === credentialKey(sentToken)) this.writeSessionBinding({ userId: bound.userId, credential: credentialKey(trimmed) });
     }
   }
 
@@ -912,6 +957,8 @@ export class AuthService {
         BETTER_AUTH_SESSION_DATA_STORAGE_KEY,
         JSON.stringify(snapshot.session),
       );
+      const userId = sessionUserId(snapshot.session);
+      this.writeSessionBinding(userId ? { userId, credential: this.currentCredential() } : null);
       this.applySessionDerivedState(snapshot.session);
       this.rememberAccount(snapshot.session);
       this.sessionRefreshRetryAttempt = 0;
@@ -938,7 +985,7 @@ export class AuthService {
     if (this.sessionRefreshPromise) return await this.sessionRefreshPromise;
     const epoch = this.credentialEpoch;
     const identityIntent = this.getIdentityIntent();
-    const staleSession = this.getStoredSession();
+    const staleSession = this.getBoundStoredSession();
     const pending = (async () => {
       if (!this.getBearerToken()) {
         return this.commitSessionSnapshot(
@@ -951,7 +998,7 @@ export class AuthService {
           this.lastSessionSnapshot ??
           resolveMissingCredentialSnapshot({
             identityIntent: this.getIdentityIntent(),
-            staleSession: this.getStoredSession(),
+            staleSession: this.getBoundStoredSession(),
           })
         );
       }
@@ -974,7 +1021,7 @@ export class AuthService {
   peekAuthSessionSnapshot(): AuthSessionSnapshot | null {
     if (this.lastSessionSnapshot) return this.lastSessionSnapshot;
     const identityIntent = this.getIdentityIntent();
-    const staleSession = this.getStoredSession();
+    const staleSession = this.getBoundStoredSession();
     if (!this.getBearerToken()) return resolveMissingCredentialSnapshot({ identityIntent, staleSession });
     if (!staleSession) return null;
     return {
@@ -987,7 +1034,7 @@ export class AuthService {
 
   async getAuthSessionSnapshot(options: { allowCached?: boolean } = {}) {
     const identityIntent = this.getIdentityIntent();
-    const staleSession = this.getStoredSession();
+    const staleSession = this.getBoundStoredSession();
     if (!this.getBearerToken()) {
       return this.commitSessionSnapshot(
         resolveMissingCredentialSnapshot({ identityIntent, staleSession }),
@@ -1235,7 +1282,7 @@ export class AuthService {
     this.lastSessionSnapshot = {
       status: "unknown",
       identityIntent: "connected",
-      staleSession: this.getStoredSession(),
+      staleSession: this.getBoundStoredSession(),
       error: { kind: "network", message: "Session verification is pending." },
     };
     await this.resyncAfterCredentialChange();
@@ -1515,7 +1562,7 @@ export class AuthService {
           const snapshot = resolveAuthSessionObservation({
             observation: { kind: "rejected" },
             identityIntent: this.getIdentityIntent(),
-            staleSession: this.getStoredSession(),
+            staleSession: this.getBoundStoredSession(),
           });
           console.info("[auth] Stored session was affirmatively rejected.", {
             nextStatus: snapshot.status,
