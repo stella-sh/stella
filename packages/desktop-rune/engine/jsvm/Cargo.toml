@@ -14,6 +14,7 @@ jsc = []
 [dependencies]
 memmap2 = "0.9"
 sha2 = "0.11"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

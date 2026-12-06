@@ -8929,6 +8929,7 @@ dependencies = [
  "memmap2",
  "serde_json",
  "sha2",
+ "xxhash-rust",
 ]
 
 [[package]]
