@@ -347,6 +347,11 @@ fn stamp_from(meta: &std::fs::Metadata) -> Option<Stamp> {
     Some(Stamp { mtime_ns, size: meta.len(), ctime_ns, ino })
 }
 
+/// The helpers unit's code when `key` is its key: this build's helpers, whichever graph shipped them.
+pub fn helpers_source(key: &str) -> Option<String> {
+    (key == deps::helpers_out(None).key()).then(deps::helpers_code)
+}
+
 pub fn hash36(bytes: &[u8]) -> String {
     hash36_of(xxhash_rust::xxh3::xxh3_64(bytes))
 }
@@ -923,10 +928,10 @@ impl Pipeline {
         Ok(Ok(result))
     }
 
-    /// The code of one unit this pipeline last built, by its key (graph hash, `deps~<hash>` or
-    /// `deps~<hash>:<chunk>`), made again from disk; `None` once the file no longer builds to that key.
+    /// The code of one unit this pipeline last built, by its key (graph hash, `deps~<hash>`,
+    /// `deps~<hash>:<chunk>` or the helpers' key), made again from disk; `None` once the file no longer builds to that key.
     pub fn unit_source(&self, key: &str) -> Option<String> {
-        pool().install(|| self.unit_source_on_pool(key))
+        helpers_source(key).or_else(|| pool().install(|| self.unit_source_on_pool(key)))
     }
 
     fn unit_source_on_pool(&self, key: &str) -> Option<String> {

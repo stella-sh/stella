@@ -512,7 +512,10 @@ mod imp {
             max_heap_mb,
             cache_dir: Some(cache_dir),
             optimize: false,
-            unit_source: Some(Arc::new(|key: &str| crate::js_modules::unit_source(key).map(String::into_bytes))),
+            unit_source: Some(Arc::new(|| {
+                let mut sources = crate::js_modules::UnitSources::default();
+                Box::new(move |key: &str| sources.get(key).map(String::into_bytes))
+            })),
             modules: [rune_module(bridge.clone(), waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),
             on_event: Arc::new(move |h, e| match e {
                 Event::Error { error, kind } => {
