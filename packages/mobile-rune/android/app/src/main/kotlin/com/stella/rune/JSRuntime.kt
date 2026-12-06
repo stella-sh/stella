@@ -109,27 +109,36 @@ class JSRuntime(private val context: Context) {
   /** Set once `stop()` has ended this runtime: nothing more reaches its JS. */
   @Volatile private var stopped = false
 
-  fun start(bundle: File, env: Map<String, Any?>) {
+  /**
+   * Runs `script`: an over-the-air bundle's `app.js` as Ota read and checked it for this start (its
+   * bytes, never read again from the path), or the baked one, read here from the APK. V8's code
+   * cache for it is used only under a seal for exactly these bytes (CodeCache).
+   */
+  fun start(script: Ota.Script, env: Map<String, Any?>) {
     thread.start()
     handler = Handler(thread.looper)
+    val bundle = script.file
     // Read the bundle bytes and V8 bytecode cache in parallel with V8+ICU initialization so
     // MainActivity.onCreate() never blocks on V8 and SurfaceView/Vulkan init runs concurrently.
     val cacheDir = File(context.cacheDir, "v8-code-cache")
-    @Suppress("UNCHECKED_CAST")
-    val otaVer = (env["ota"] as? Map<String, Any?>)?.get("jsVersion")?.toString() ?: "0"
-    val cacheKey = "${bundle.length()}-${bundle.lastModified()}-$otaVer-${BuildConfig.VERSION_CODE}"
-    val cacheFile = File(cacheDir, "$cacheKey.code")
+    var cacheFile: File? = null
+    var sourceSha = ""
     val ioDone = CountDownLatch(1)
     var prefetchedSrc: String? = null
     var prefetchedCache: ByteArray? = null
     var prefetchErr: Throwable? = null
     Thread({
       try {
-        // Direct byte read + single UTF-8 String construction (~5x faster than File.readText()'s char stream).
-        prefetchedSrc = String(bundle.readBytes(), Charsets.UTF_8)
-        if (cacheFile.isFile && cacheFile.length() > 0) {
-          prefetchedCache = try { cacheFile.readBytes() } catch (_: Throwable) { null }
-        }
+        // The baked bundle from the installed APK itself (stored uncompressed, so a direct read), not the
+        // extracted copy in files/res, which the file bridge reaches.
+        val bytes = script.bytes ?: context.assets.open("app.js").use { it.readBytes() }
+        val sha = script.sha256 ?: CodeCache.sha256Hex(bytes)
+        // Single UTF-8 String construction (~5x faster than File.readText()'s char stream).
+        prefetchedSrc = String(bytes, Charsets.UTF_8)
+        sourceSha = sha
+        val f = File(cacheDir, "$sha-${BuildConfig.VERSION_CODE}.code")
+        cacheFile = f
+        prefetchedCache = CodeCache.read(f, sha)
       } catch (e: Throwable) {
         prefetchErr = e
       } finally {
@@ -168,7 +177,7 @@ class JSRuntime(private val context: Context) {
         App.mark("js.read.start")
         ioDone.await()
         prefetchErr?.let { throw it }
-        val src = prefetchedSrc ?: String(bundle.readBytes(), Charsets.UTF_8)
+        val src = prefetchedSrc ?: throw IOException("the bundle wasn't read")
         val cached = prefetchedCache
         App.mark("js.eval.start")
         val t1 = SystemClock.elapsedRealtimeNanos()
@@ -179,22 +188,17 @@ class JSRuntime(private val context: Context) {
             cacheHit = true
           } catch (e: Throwable) {
             AppLog.write("warn", "V8 code cache rejected (${e.message}); recompiling")
-            try { cacheFile.delete() } catch (_: Throwable) {}
+            cacheFile?.let { CodeCache.drop(it) }
           }
         }
         if (!cacheHit) {
-          v8.getExecutor(src).setResourceName(bundle.path).compileV8Script(true).use { script ->
-            script.executeVoid()
-            val generated = try { script.cachedData } catch (_: Throwable) { null }
-            if (generated != null && generated.isNotEmpty()) {
+          v8.getExecutor(src).setResourceName(bundle.path).compileV8Script(true).use { compiled ->
+            compiled.executeVoid()
+            val generated = try { compiled.cachedData } catch (_: Throwable) { null }
+            val target = cacheFile
+            if (generated != null && generated.isNotEmpty() && target != null) {
               Thread({
-                try {
-                  cacheDir.mkdirs()
-                  cacheDir.listFiles()?.forEach { f -> if (f.name != cacheFile.name) f.delete() }
-                  val tmp = File(cacheDir, "${cacheFile.name}.tmp")
-                  tmp.writeBytes(generated)
-                  tmp.renameTo(cacheFile)
-                } catch (_: Throwable) {}
+                CodeCache.write(target, sourceSha, generated)
               }, "stella-v8-cache").apply { isDaemon = true; start() }
             }
           }
@@ -202,7 +206,7 @@ class JSRuntime(private val context: Context) {
         evalMs = (SystemClock.elapsedRealtimeNanos() - t1) / 1e6
         cacheHotFunctions()
         App.mark("js.eval.end")
-        AppLog.write("info", String.format("V8 runtime %.1f ms; bundle evaluated in %.1f ms (%d KB, cache=%s)", tRuntime, evalMs, src.length / 1024, if (cacheHit) "hit" else "miss"))
+        AppLog.write("info", String.format("V8 runtime %.1f ms; bundle evaluated in %.1f ms (%d KB, sha256 %s, %s, cache=%s)", tRuntime, evalMs, src.length / 1024, sourceSha.take(12), if (script.bytes != null) "checked bytes" else "baked", if (cacheHit) "hit" else "miss"))
       } catch (e: Throwable) {
         AppLog.write("error", "bundle failed: ${e.message}")
         Ota.evaluationThrew(e.message ?: e.toString())

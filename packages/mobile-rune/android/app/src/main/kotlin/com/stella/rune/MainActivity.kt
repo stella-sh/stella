@@ -51,7 +51,8 @@ object App : Engine.Callbacks {
   private var booted = false
   lateinit var appContext: Context
     private set
-  private lateinit var bundle: File
+  /** The script the running JS was started with (Ota.Script: an OTA bundle's checked bytes, or the baked app.js). */
+  private lateinit var script: Ota.Script
   /** What the bundle was started with, for a reload; and how many reloads this process has had. */
   private var bootEnv: Map<String, Any?> = emptyMap()
   private var reloads = 0
@@ -152,7 +153,9 @@ object App : Engine.Callbacks {
     forceHot = stellaEnv["STELLA_FORCE_HOT"] == "1"
     val docs = File(appContext.filesDir, "Documents").also { it.mkdirs() }
     // The baked app.js, or a newer over-the-air one built for this binary (checked, on trial).
-    val (dir, ota) = Ota.launchBundle(appContext.noBackupFilesDir, res, stellaEnv, intent != null)
+    val launch = Ota.launchBundle(appContext.noBackupFilesDir, res, appContext.assets, stellaEnv, intent != null)
+    val dir = launch.dir
+    val ota = launch.info
     Ota.fallBack = { reload(baked = true) }
     Diagnostics.bundle(ota)
     bootEnv = hashMapOf(
@@ -175,11 +178,11 @@ object App : Engine.Callbacks {
       "args" to ArrayList<String>(),
       "env" to stellaEnv,
     )
-    bundle = File(dir, "app.js")
+    script = launch.script
     val runtime = JSRuntime(appContext)
     runtime.onAppCommand = { command(it) }
     js = runtime
-    runtime.start(bundle, bootEnv)
+    runtime.start(script, bootEnv)
     Ota.started()
     if (intent == null) {
       // Started without a window: the JS runs as a hidden page until an activity shows it.
@@ -194,7 +197,9 @@ object App : Engine.Callbacks {
    * another server, whose address the bundle reads as it starts, or the error screen's Reload.
    * The engine and the window stay. The old runtime is stopped first, then the engine clears what
    * it left in the tree; the new one numbers its elements from `reloads` × 10⁸ (`env.reloads`).
-   * `baked`: the baked bundle in place of an over-the-air one that failed (Ota).
+   * `baked`: the baked bundle in place of an over-the-air one that failed (Ota). An over-the-air
+   * bundle's JS is read and checked again for this start (Ota.reloadScript), never taken from its
+   * path unchecked; if it no longer checks out, the baked bundle starts instead.
    */
   private fun reload(baked: Boolean = false) {
     val old = js ?: return
@@ -209,13 +214,15 @@ object App : Engine.Callbacks {
     val next = JSRuntime(appContext)
     next.onAppCommand = { command(it) }
     js = next
-    if (baked) {
+    val ota = if (baked) null else Ota.reloadScript()
+    if (ota != null) script = ota
+    if (baked || (ota == null && script.bytes != null)) {
       val res = File(bootEnv["resources"] as String)
-      bundle = File(res, "app.js")
+      script = Ota.Script(File(res, "app.js"), null, null)
       @Suppress("UNCHECKED_CAST")
       val info = HashMap(bootEnv["ota"] as? Map<String, Any?> ?: emptyMap())
       info["source"] = "baked"
-      try { info["jsVersion"] = JSONObject(File(res, "ota-base.json").readText()).getLong("jsVersion").toDouble() } catch (_: Throwable) {}
+      Ota.bakedJsVersion?.let { info["jsVersion"] = it.toDouble() }
       info.remove("bundleId")
       bootEnv = HashMap(bootEnv).apply { put("bundle", res.path); put("ota", info) }
       Diagnostics.bundle(info)
@@ -227,7 +234,7 @@ object App : Engine.Callbacks {
     @Suppress("UNCHECKED_CAST")
     (env["env"] as? Map<String, Any?>)?.let { env["env"] = HashMap(it).apply { remove("STELLA_OTT") } }
     AppLog.write("info", "reloading the JS ($reloads)")
-    next.start(bundle, env)
+    next.start(script, env)
     rune?.wake()
   }
 

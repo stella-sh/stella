@@ -1,5 +1,6 @@
 package com.stella.rune
 
+import android.content.res.AssetManager
 import android.os.Handler
 import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
@@ -32,12 +33,23 @@ import javax.crypto.KeyGenerator
  * aside for good and starts the baked bundle at once. Where the channel has a hybrid key, a pointer's
  * `p256+mldsa65` signature must verify when present, and after one that does (`OtaRatchet`) a
  * pointer without one is refused, and an OTA bundle runs only while the pointer it came with still verifies as hybrid.
+ *
+ * `state.json` and the bundle's files are files a bundle's file bridge reaches, so nothing in them is taken on its
+ * word: every start of an OTA bundle's JS (a launch, and a reload for a server switch or the error screen's Reload)
+ * reads its `app.js` once, checks those very bytes against the SHA-256 of a manifest whose pointer (kept in the state,
+ * classical or hybrid) verifies again for this binary, and hands the JS VM those bytes (`Script`), never the path.
  */
 object Ota {
   data class FileEntry(val path: String, val sha256: String, val size: Long)
   /** A bundle to run (null `bundleId`: the baked one). */
   data class Entry(val bundleId: String?, val jsVersion: Long, val files: List<FileEntry>, val commit: String?, val pointer: String?)
   data class Base(val abi: String, val jsVersion: Long, val channel: String)
+  /** What a JS VM starts: `bytes` are `app.js` as read once and checked for this start against `sha256` (an OTA bundle's,
+   *  from its signed manifest), given to the VM as they are; the baked bundle has none, and the runtime reads it from the
+   *  APK. `file` names it (stack traces). */
+  class Script(val file: File, val bytes: ByteArray?, val sha256: String?)
+  /** A launch's bundle folder (what `env.bundle` names, for assets), its script and what the JS hears about it (`env.ota`). */
+  class Launch(val dir: File, val script: Script, val info: HashMap<String, Any?>)
 
   /** Keys manifests may be signed with, by channel (scripts/ota.ts `TRUSTED`); development only in dev builds. */
   private val keys: List<Triple<String, String, String>> = buildList {
@@ -80,19 +92,30 @@ object Ota {
 
   // ── launch ──────────────────────────────────────────────────────────────────────────────────────
 
-  /** The folder of the app.js this launch runs and what the JS hears about it (`env.ota`). */
-  fun launchBundle(appDir: File, resources: File, launchSettings: Map<String, Any?>, foreground: Boolean): Pair<File, HashMap<String, Any?>> {
+  /** The bundle this launch runs: an admitted OTA one whose files check out, else the baked one. */
+  fun launchBundle(appDir: File, resources: File, apk: AssetManager, launchSettings: Map<String, Any?>, foreground: Boolean): Launch {
+    val baked = { info: HashMap<String, Any?> -> Launch(resources, Script(File(resources, "app.js"), null, null), info) }
     settings = launchSettings
     root = File(appDir, "stella-ota")
-    val b = readBase(resources) ?: run {
+    val b = readBase(apk) ?: run {
       AppLog.write("info", "ota: no ota-base.json in this build; running the baked bundle")
-      return resources to HashMap()
+      return baked(HashMap())
     }
     base = b
     val info = hashMapOf<String, Any?>("source" to "baked", "jsVersion" to b.jsVersion.toDouble(), "abi" to b.abi, "channel" to b.channel)
-    if (!enabled || b.channel == "none") return resources to info
+    if (!enabled || b.channel == "none") return baked(info)
     synchronized(lock) {
       val s = loadState(b)
+      // A slot whose record can't be read is dropped alone: the other stays, and a signed pointer can stage it again.
+      for (slot in listOf("current", "next")) {
+        if (s.has(slot) && entry(s, slot) == null) {
+          AppLog.write("error", "ota: the $slot record in state.json can't be read; dropping it and fetching the newest signed pointer again")
+          s.remove(slot)
+          // Its bundle isn't known: a signed pointer at exactly the floor's version may stage again (never an older one).
+          s.put("refetch", "*")
+          s.put("lastCheck", 0.0)
+        }
+      }
       s.optString("inFlight").ifEmpty { null }?.let { f ->
         // The last run of it died on screen before its UI was up for long.
         AppLog.write("error", "ota: bundle ${f.take(12)} didn't survive its last launch; setting it aside")
@@ -102,24 +125,35 @@ object Ota {
       }
       entry(s, "next")?.let { n ->
         s.remove("next")
-        if (n.bundleId == null) s.remove("current") else s.put("current", toJson(n))
+        when {
+          n.bundleId == null -> s.remove("current")
+          admitted(n, b) -> s.put("current", toJson(n))
+          // A staged record that doesn't prove itself never replaces what runs.
+          else -> {
+            AppLog.write("error", "ota: the staged bundle ${n.bundleId.take(12)} has no kept pointer that verifies for this binary; keeping what runs")
+            reacquire(s, n)
+          }
+        }
       }
       val c = entry(s, "current")
       if (c != null && (c.bundleId == null || isBad(s, c.bundleId) || c.jsVersion <= b.jsVersion)) s.remove("current")
       entry(s, "current")?.let { e ->
-        if (e.bundleId != null && OtaRatchet.state(b.channel) != false && !hybridProven(e, b)) {
-          AppLog.write("error", "ota: bundle ${e.bundleId.take(12)} has no hybrid signature that verifies and the ${b.channel} channel is (or may be) hybrid-signed; running the baked bundle")
+        if (e.bundleId != null && !admitted(e, b)) {
+          // An older build kept no pointer for a classically signed bundle, or the record was changed: take it again from its signed pointer.
+          AppLog.write("error", "ota: bundle ${e.bundleId.take(12)} has no kept pointer that verifies for this binary (as the ${b.channel} channel's keys and hybrid ratchet require); running the baked bundle and fetching its pointer again")
           s.remove("current")
+          reacquire(s, e)
         }
       }
       val cur = entry(s, "current")
       if (cur?.bundleId != null) {
         val dir = File(bundlesDir, cur.bundleId)
-        val problem = verify(cur.files, dir)
-        if (problem != null) {
-          AppLog.write("error", "ota: bundle ${cur.bundleId.take(12)} on disk is damaged ($problem); running the baked bundle")
+        val read = readChecked(cur.files, dir)
+        if (read.problem != null || read.appJs == null) {
+          AppLog.write("error", "ota: bundle ${cur.bundleId.take(12)} on disk is damaged (${read.problem}); running the baked bundle and fetching it again")
           dir.deleteRecursively()
           s.remove("current")
+          reacquire(s, cur)
         } else {
           running = cur
           onScreen = foreground
@@ -129,15 +163,70 @@ object Ota {
           info["source"] = "ota"
           info["jsVersion"] = cur.jsVersion.toDouble()
           info["bundleId"] = cur.bundleId
-          AppLog.write("info", "ota: running bundle ${cur.bundleId.take(12)} (jsVersion ${cur.jsVersion}, baked ${b.jsVersion}, abi ${b.abi})")
-          return dir to info
+          AppLog.write("info", "ota: running bundle ${cur.bundleId.take(12)} (jsVersion ${cur.jsVersion}, baked ${b.jsVersion}, abi ${b.abi}; app.js ${read.appJs.size} bytes, sha256 ${read.appJsSha.take(12)}, checked for this start)")
+          return Launch(dir, Script(File(dir, "app.js"), read.appJs, read.appJsSha), info)
         }
       }
       save(s)
       collectGarbage(s)
     }
     AppLog.write("info", "ota: running the baked bundle (jsVersion ${b.jsVersion}, abi ${b.abi}, channel ${b.channel})")
-    return resources to info
+    return baked(info)
+  }
+
+  /** This binary's baked jsVersion (from the APK), for what the JS hears after a fallback. */
+  val bakedJsVersion: Long? get() = base?.jsVersion
+
+  /** The script a reload of the running OTA bundle starts (a switch to another server, the error screen's Reload), on the
+   *  main thread with the old runtime stopped. The bundle must still be admitted for this binary now (its kept pointer
+   *  verified again under the lock the ratchet changes under: a channel that turned hybrid-signed since this launch refuses
+   *  a classically signed bundle), and every file is read again and checked against that manifest, `app.js`'s bytes from
+   *  that same read. null when nothing OTA runs, or when it no longer qualifies: it is set aside for this launch (not as
+   *  bad: a signed pointer may stage it again; a newer staged bundle stays) and the caller starts the baked bundle. */
+  fun reloadScript(): Script? {
+    val e = running ?: return null
+    val id = e.bundleId ?: return null
+    val b = base ?: return null
+    val dir = File(bundlesDir, id)
+    if (!synchronized(lock) { admitted(e, b) }) {
+      AppLog.write("error", "ota: bundle ${id.take(12)} is no longer admitted for this binary (as the ${b.channel} channel's keys and hybrid ratchet require now); starting the baked bundle")
+      setAside(e, deleteFiles = false)
+      return null
+    }
+    val read = readChecked(e.files, dir)
+    if (read.problem == null && read.appJs != null) {
+      AppLog.write("info", "ota: reloading bundle ${id.take(12)} (app.js ${read.appJs.size} bytes, sha256 ${read.appJsSha.take(12)}, checked for this start)")
+      return Script(File(dir, "app.js"), read.appJs, read.appJsSha)
+    }
+    AppLog.write("error", "ota: bundle ${id.take(12)} on disk is damaged at reload (${read.problem}); starting the baked bundle and fetching it again")
+    setAside(e, deleteFiles = true)
+    return null
+  }
+
+  /** Ends the running OTA bundle's part in this launch without blaming it (main thread): its trial stops, the record of it
+   *  goes (a newer staged one stays), and its files too when damaged, unless the staged record names the same folder. */
+  private fun setAside(e: Entry, deleteFiles: Boolean) {
+    val id = e.bundleId ?: return
+    trialOver = true
+    watchdog?.let { main.removeCallbacks(it) }
+    settleTask?.let { main.removeCallbacks(it) }
+    settleTask = null
+    running = null
+    var keepFiles = !deleteFiles
+    update { s ->
+      if (s.optString("inFlight") == id) s.remove("inFlight")
+      if (entry(s, "current")?.bundleId == id) s.remove("current")
+      if (entry(s, "next")?.bundleId == id) keepFiles = true
+      reacquire(s, e)
+    }
+    if (!keepFiles) File(bundlesDir, id).deleteRecursively()
+  }
+  /** `e` was dropped for damage or an unprovable record, not for failing: when it is still the newest seen (the floor), a
+   *  pointer signing exactly it may stage it again, and the next chance checks. The floor never moves down, so nothing older,
+   *  and no other bundle of that version, is taken; a newer one seen or staged since stays as it is. */
+  private fun reacquire(s: JSONObject, e: Entry) {
+    if (e.bundleId != null && s.optLong("floor") == e.jsVersion) s.put("refetch", e.bundleId)
+    s.put("lastCheck", 0.0)
   }
 
   /** The JS has started: an OTA bundle's trial begins (main thread). */
@@ -248,11 +337,13 @@ object Ota {
     val bundleId = if (m.isNull("bundleId")) null else m.getString("bundleId")
     val jsVersion = m.getLong("jsVersion")
     val (floor, bad) = synchronized(lock) { (state?.optLong("floor") ?: 0L) to (bundleId != null && state?.let { isBad(it, bundleId) } == true) }
+    // The bundle set aside for damage or an unprovable record, signed again as the newest seen: it may come back.
+    val refetch = bundleId != null && jsVersion == floor && synchronized(lock) { state?.optString("refetch") }.let { it == bundleId || it == "*" }
     if (bad) {
       AppLog.write("info", "ota: the newest bundle ${bundleId?.take(12)} was set aside before; staying on what runs")
       return
     }
-    if (jsVersion <= floor || (bundleId != null && jsVersion <= b.jsVersion)) {
+    if ((jsVersion <= floor && !refetch) || (bundleId != null && jsVersion <= b.jsVersion)) {
       AppLog.write("info", "ota: up to date (newest jsVersion $jsVersion)")
       return
     }
@@ -265,32 +356,51 @@ object Ota {
     }
     if (jsVersion <= b.jsVersion) return
     if (stage(files, bundleId)) {
-      update { it.put("next", toJson(Entry(bundleId, jsVersion, files, commit, pointer))).put("floor", jsVersion) }
+      update { it.put("next", toJson(Entry(bundleId, jsVersion, files, commit, pointer))).put("floor", maxOf(it.optLong("floor"), jsVersion)).remove("refetch") }
       AppLog.write("info", "ota: bundle ${bundleId.take(12)} (jsVersion $jsVersion) is staged for the next launch")
       synchronized(lock) { state?.let { collectGarbage(it) } }
     }
   }
 
-  /** The manifest of a pointer `{manifest, signature, keyId, hybrid?}`, if a trusted key signed exactly its text and it is
-   *  for this binary, with the pointer's text when it carried a hybrid signature. Where this build has a hybrid key for the
-   *  channel, a `hybrid` signature must verify when present, and one that does ratchets the channel: from then on a pointer
-   *  without one is refused. */
-  private fun accept(data: ByteArray, b: Base): Pair<JSONObject, String?>? {
-    val p = try { JSONObject(String(data, Charsets.UTF_8)) } catch (_: Throwable) { null }
-    val text = p?.optString("manifest")?.ifEmpty { null }
-    val sig = p?.optString("signature")?.ifEmpty { null }
-    val keyId = p?.optString("keyId")
-    if (text == null || sig == null) { AppLog.write("warn", "ota: the pointer isn't one"); return null }
-    val hybrid = p.optJSONObject("hybrid")
-    val hybridKnown = hybridKeys.any { it.channel == b.channel }
-    val hybridId = hybrid?.optString("keyId")
-    if (hybrid != null && hybridKnown) {
-      if (hybridSigned(p, b.channel) == null) { AppLog.write("error", "ota: the manifest's hybrid signature doesn't verify with a key this build trusts ($hybridId); ignoring it"); return null }
-    } else {
-      if (OtaRatchet.state(b.channel) != false) {
-        AppLog.write("error", "ota: the pointer has no hybrid signature and the ${b.channel} channel is hybrid-signed; ignoring it")
-        return null
+  /** The manifest of a pointer `{manifest, signature, keyId, hybrid?}` (`signedManifest`) with the pointer's text, kept with
+   *  what it names so every later start can check it again. One whose hybrid signature verifies ratchets the channel: from
+   *  then on a pointer without one is refused. */
+  private fun accept(data: ByteArray, b: Base): Pair<JSONObject, String>? {
+    val text = String(data, Charsets.UTF_8)
+    val p = try { JSONObject(text) } catch (_: Throwable) { null }
+    if (p == null) { AppLog.write("warn", "ota: the pointer isn't one"); return null }
+    val m = signedManifest(p, b, admission = true) ?: return null
+    val hybridId = p.optJSONObject("hybrid")?.optString("keyId") ?: return m to text
+    if (hybridKeys.none { it.channel == b.channel }) return m to text
+    // Under the lock a start's admission check takes: a reload decides against the ratchet either before or after this.
+    synchronized(lock) {
+      if (OtaRatchet.state(b.channel) != true) {
+        if (!OtaRatchet.engage(b.channel)) { AppLog.write("error", "ota: couldn't record that the ${b.channel} channel is hybrid-signed; ignoring the pointer"); return null }
+        AppLog.write("info", "ota: the ${b.channel} channel is hybrid-signed ($hybridId); pointers without a hybrid signature are refused from now on")
       }
+    }
+    return m to text
+  }
+
+  /** The manifest of pointer `p`, if a trusted key signed exactly its text and it is for this binary. Where this build has a
+   *  hybrid key for the channel, a `hybrid` signature must verify when present; a channel that is (or may be) hybrid-signed
+   *  takes no pointer without one; otherwise the classical signature must verify with the channel's key. `admission`:
+   *  log why a pointer is refused. */
+  private fun signedManifest(p: JSONObject, b: Base, admission: Boolean): JSONObject? {
+    fun refuse(level: String, why: String): JSONObject? {
+      if (admission) AppLog.write(level, "ota: $why")
+      return null
+    }
+    val text = p.optString("manifest").ifEmpty { null }
+    val sig = p.optString("signature").ifEmpty { null }
+    val keyId = p.optString("keyId")
+    if (text == null || sig == null) return refuse("warn", "the pointer isn't one")
+    // Where this build has the channel's hybrid key, a `hybrid` field that is there at all must verify (a malformed one
+    // too is refused); only a pointer without one is judged by its classical signature, and only while the ratchet allows.
+    if (p.has("hybrid") && hybridKeys.any { it.channel == b.channel }) {
+      if (hybridSigned(p, b.channel) == null) return refuse("error", "the manifest's hybrid signature doesn't verify with a key this build trusts (${p.optJSONObject("hybrid")?.optString("keyId")}); ignoring it")
+    } else {
+      if (OtaRatchet.state(b.channel) != false) return refuse("error", "the pointer has no hybrid signature and the ${b.channel} channel is hybrid-signed; ignoring it")
       val key = keys.firstOrNull { it.first == keyId && it.second == b.channel }
       val ok = key != null && try {
         val pub = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.decode(key.third, Base64.DEFAULT)))
@@ -300,29 +410,32 @@ object Ota {
           verify(Base64.decode(sig, Base64.DEFAULT))
         }
       } catch (_: Throwable) { false }
-      if (!ok) { AppLog.write("error", "ota: the manifest's signature doesn't verify with a key this build trusts ($keyId); ignoring it"); return null }
+      if (!ok) return refuse("error", "the manifest's signature doesn't verify with a key this build trusts ($keyId); ignoring it")
     }
     val m = try { JSONObject(text) } catch (_: Throwable) { null } ?: return null
     if (m.optInt("format") != 1 || m.optString("platform") != "android" || m.optString("channel") != b.channel || m.optString("abi") != b.abi) {
-      AppLog.write("error", "ota: the signed manifest is for ${m.optString("platform")}/${m.optString("channel")}/${m.optString("abi")}, not this binary")
-      return null
+      return refuse("error", "the signed manifest is for ${m.optString("platform")}/${m.optString("channel")}/${m.optString("abi")}, not this binary")
     }
     if (!m.isNull("bundleId")) {
       val files = try { parseFiles(m.getJSONArray("files")) } catch (_: Throwable) { return null }
-      val id = hex(sha256(files.joinToString("") { "${it.path}\u0000${it.sha256}\n" }.toByteArray(Charsets.UTF_8)))
-      if (id != m.optString("bundleId") || files.none { it.path == "app.js" } || !files.all { safe(it.path) && it.sha256.length == 64 && it.size >= 0 }) {
-        AppLog.write("error", "ota: the signed manifest's file list is malformed")
-        return null
+      if (bundleIdOf(files) != m.optString("bundleId") || files.none { it.path == "app.js" } || !files.all { safe(it.path) && it.sha256.length == 64 && it.size >= 0 }) {
+        return refuse("error", "the signed manifest's file list is malformed")
       }
     }
-    if (hybrid == null || !hybridKnown) return m to null
-    if (OtaRatchet.state(b.channel) != true) {
-      if (!OtaRatchet.engage(b.channel)) { AppLog.write("error", "ota: couldn't record that the ${b.channel} channel is hybrid-signed; ignoring the pointer"); return null }
-      AppLog.write("info", "ota: the ${b.channel} channel is hybrid-signed ($hybridId); pointers without a hybrid signature are refused from now on")
-    }
-    return m to String(data, Charsets.UTF_8)
+    return m
   }
 
+  /** Whether `e` is what a pointer kept with it still signs for this binary, checked again as `accept` checked it when it was
+   *  staged (the classical or the hybrid signature, as the channel's keys and ratchet require now): the OTA state is a file a
+   *  bundle could rewrite, so the digests a start checks the files against are never taken on its word. A record from a build
+   *  that kept no pointer for a classically signed bundle doesn't prove itself, and its bundle is fetched again. */
+  private fun admitted(e: Entry, b: Base): Boolean = try {
+    val m = e.pointer?.let { signedManifest(JSONObject(it), b, admission = false) }
+    m != null && !m.isNull("bundleId") && m.optString("bundleId") == e.bundleId && m.optLong("jsVersion") == e.jsVersion &&
+      parseFiles(m.getJSONArray("files")) == e.files
+  } catch (_: Throwable) { false }
+
+  private fun bundleIdOf(files: List<FileEntry>) = hex(sha256(files.joinToString("") { "${it.path}\u0000${it.sha256}\n" }.toByteArray(Charsets.UTF_8)))
   /** The manifest text of pointer `p` when its `hybrid` signature verifies with this build's hybrid key for `channel`. */
   private fun hybridSigned(p: JSONObject, channel: String): String? {
     val text = p.optString("manifest").ifEmpty { null } ?: return null
@@ -333,16 +446,6 @@ object Ota {
     val sig = try { Base64.decode(hybrid.optString("signature"), Base64.DEFAULT) } catch (_: Throwable) { return null }
     return if (hybridValid(sig, text, classical.third, key.mldsa65)) text else null
   }
-
-  /** Whether `e` came from a hybrid-signed pointer for this binary, checked again from the pointer it keeps: the OTA state
-   *  is a file a bundle could rewrite, so nothing in it is taken on its word. */
-  private fun hybridProven(e: Entry, b: Base): Boolean = try {
-    val text = e.pointer?.let { hybridSigned(JSONObject(it), b.channel) }
-    val m = text?.let { JSONObject(it) }
-    m != null && m.optString("platform") == "android" && m.optString("channel") == b.channel && m.optString("abi") == b.abi &&
-      !m.isNull("bundleId") && m.optString("bundleId") == e.bundleId && m.optLong("jsVersion") == e.jsVersion &&
-      parseFiles(m.getJSONArray("files")) == e.files
-  } catch (_: Throwable) { false }
 
   /** A `p256+mldsa65` signature (packages/contracts/pq-hybrid.ts) over `text`: both halves sign
    *  "stella-hybrid-sig-v1" 0 alg 0 label 0 text; P-256 r||s (low S) over SHA-256, then pure ML-DSA-65 with an empty context. */
@@ -430,8 +533,9 @@ object Ota {
 
   // ── state ───────────────────────────────────────────────────────────────────────────────────────
 
-  private fun readBase(resources: File): Base? = try {
-    val j = JSONObject(File(resources, "ota-base.json").readText())
+  /** This binary's ABI, baked jsVersion and channel, from the APK itself (not the extracted copy, which the file bridge reaches). */
+  private fun readBase(apk: AssetManager): Base? = try {
+    val j = JSONObject(apk.open("ota-base.json").use { String(it.readBytes(), Charsets.UTF_8) })
     Base(j.getString("abi"), j.getLong("jsVersion"), j.getString("channel"))
   } catch (_: Throwable) { null }
 
@@ -477,10 +581,11 @@ object Ota {
     (s.optJSONArray("bad") ?: JSONArray().also { s.put("bad", it) }).put(id)
   }
 
-  private fun entry(s: JSONObject, key: String): Entry? {
-    val j = s.optJSONObject(key) ?: return null
-    return Entry(if (j.isNull("bundleId")) null else j.optString("bundleId"), j.optLong("jsVersion"), parseFiles(j.optJSONArray("files") ?: JSONArray()), j.optString("commit").ifEmpty { null }, j.optString("pointer").ifEmpty { null })
-  }
+  /** The `key` slot's record, or null when there is none or it can't be read. */
+  private fun entry(s: JSONObject, key: String): Entry? = try {
+    val j = s.optJSONObject(key)
+    if (j == null) null else Entry(if (j.isNull("bundleId")) null else j.optString("bundleId"), j.optLong("jsVersion"), parseFiles(j.optJSONArray("files") ?: JSONArray()), j.optString("commit").ifEmpty { null }, j.optString("pointer").ifEmpty { null })
+  } catch (_: Throwable) { null }
 
   private fun toJson(e: Entry) = JSONObject()
     .put("bundleId", e.bundleId ?: JSONObject.NULL)
@@ -502,14 +607,24 @@ object Ota {
   }
 
   /** null when every file is there with its size and SHA-256, else what isn't. */
-  private fun verify(files: List<FileEntry>, dir: File): String? {
-    if (files.isEmpty()) return "no files"
+  private fun verify(files: List<FileEntry>, dir: File): String? = readChecked(files, dir).problem
+
+  /** A bundle's files, each read once and checked against its size and SHA-256: `app.js`'s bytes as checked (the ones a
+   *  JS VM is given), or what isn't there or differs. */
+  private class Read(val appJs: ByteArray?, val appJsSha: String, val problem: String?)
+
+  private fun readChecked(files: List<FileEntry>, dir: File): Read {
+    if (files.isEmpty()) return Read(null, "", "no files")
+    var app: ByteArray? = null
+    var appSha = ""
     for (f in files) {
       val file = File(dir, f.path)
-      if (!safe(f.path) || !file.isFile) return "${f.path} is missing"
-      if (file.length() != f.size || hex(sha256(file.readBytes())) != f.sha256) return "${f.path} differs"
+      if (!safe(f.path) || !file.isFile) return Read(null, "", "${f.path} is missing")
+      val data = try { file.readBytes() } catch (e: Throwable) { return Read(null, "", "${f.path} can't be read: ${e.message}") }
+      if (data.size.toLong() != f.size || hex(sha256(data)) != f.sha256) return Read(null, "", "${f.path} differs from its signed manifest")
+      if (f.path == "app.js") { app = data; appSha = f.sha256 }
     }
-    return null
+    return if (app == null) Read(null, "", "app.js is missing") else Read(app, appSha, null)
   }
 
   /** `app.js` or a file under `assets/`, never outside the bundle's folder. */
