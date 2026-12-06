@@ -908,8 +908,10 @@ impl Pipeline {
         }
         if let Some(resolver) = &self.resolver {
             let read: HashSet<&str> = self.files.keys().map(|id| file_of(id)).collect();
+            let root = self.config.as_ref().map(|c| c.root.clone());
+            let ours = |path: &Path| root.as_ref().is_none_or(|r| path.starts_with(r)) || path.components().any(|c| c.as_os_str() == "node_modules");
             for path in resolver.probed() {
-                if read.contains(path_id(&path).as_str()) && !path.is_symlink() {
+                if !ours(&path) || (read.contains(path_id(&path).as_str()) && !path.is_symlink()) {
                     continue;
                 }
                 out.push(match link_stamp_of(&path) {
