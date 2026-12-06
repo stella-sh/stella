@@ -30,8 +30,9 @@ static BOOTING: AtomicBool = AtomicBool::new(false);
 static SIGNALS_AT_HIBERNATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HIBERNATED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
-/// Which OS windows have keyboard focus and which have the pointer, by window key: a woken host's UI rebinding a window
-/// to new nodes changes neither.
+/// Which OS windows have keyboard focus and which have the pointer, by window key, as their UI callbacks last said: a
+/// woken host's UI rebinding a window to new nodes changes neither. Only a hint for waking and rebinding; whether the app
+/// is attended is Rune's live reading, which also clears these when it says no window is.
 static ATTENDED: std::sync::Mutex<(Vec<String>, Vec<String>)> = std::sync::Mutex::new((Vec::new(), Vec::new()));
 
 /// An OS window gained or lost keyboard focus (`focus`) or the pointer (`hover`). Gaining either wakes a hibernated
@@ -74,10 +75,19 @@ pub fn quit_sink_current(name: &str) -> bool {
     stella_native::core::signal_sink_stamp(name).is_some_and(|s| s > SIGNALS_AT_HIBERNATE.load(Ordering::Acquire))
 }
 
-/// No window has keyboard focus or the pointer over it.
+/// No window has keyboard focus or the pointer over it, as the OS says now (`AppHandle::attended`).
 pub fn unattended() -> bool {
-    let a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
-    a.0.is_empty() && a.1.is_empty()
+    let Some(app) = crate::services::APP.get() else {
+        let a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
+        return a.0.is_empty() && a.1.is_empty();
+    };
+    if app.attended() {
+        return false;
+    }
+    let mut a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
+    a.0.clear();
+    a.1.clear();
+    true
 }
 
 /// What the engine runs natively for the host that a hibernation would stop (the woken generation starts afresh), or None.
