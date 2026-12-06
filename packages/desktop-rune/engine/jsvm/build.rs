@@ -66,7 +66,7 @@ fn hermes() {
     println!("cargo:rerun-if-env-changed=STELLA_HERMES_DIR");
     println!("cargo:rerun-if-env-changed=STELLA_HERMES_CACHE");
     let here = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("hermes");
-    for f in ["pin.json", "shim.cpp", "cmake/CMakeLists.txt", "build-hermes.ts"] {
+    for f in ["pin.json", "shim.cpp", "cmake/CMakeLists.txt", "build-hermes.ts", "../jsc/pin.json"] {
         println!("cargo:rerun-if-changed={}", here.join(f).display());
     }
     let target = std::env::var("TARGET").unwrap();
@@ -85,7 +85,11 @@ fn hermes() {
     }
     let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
     println!("cargo:rustc-link-search=native={}", dir.join("lib").display());
+    let jsc = std::env::var_os("CARGO_FEATURE_JSC").is_some();
     for lib in manifest["libs"].as_array().unwrap() {
+        if jsc && lib["unlessJsc"].as_bool().unwrap_or(false) {
+            continue;
+        }
         println!("cargo:rustc-link-lib=static={}", lib["name"].as_str().unwrap());
     }
     if target.contains("apple") {
@@ -107,6 +111,8 @@ fn key(here: &Path, target: &str) -> String {
     }
     let script = std::fs::read_to_string(here.join("build-hermes.ts")).unwrap();
     let version = script.lines().find_map(|l| l.strip_prefix("const SCRIPT_VERSION = ")).and_then(|v| v.trim_end_matches(';').parse::<u32>().ok()).expect("SCRIPT_VERSION");
-    h.update(format!("{version}\0{target}"));
+    let jsc_pin: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(here.join("..").join("jsc").join("pin.json")).unwrap()).unwrap();
+    let mimalloc = &jsc_pin["mimalloc"];
+    h.update(format!("{version}\0{target}\0{}\0{}", mimalloc["url"].as_str().unwrap(), mimalloc["sha256"].as_str().unwrap()));
     h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
 }

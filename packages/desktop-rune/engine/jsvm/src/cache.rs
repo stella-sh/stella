@@ -233,6 +233,7 @@ impl BytecodeCache {
         };
         let cache = self.clone();
         let spawned = std::thread::Builder::new().name("js-optimize".into()).spawn(move || {
+            crate::vm_worker();
             let mut upgraded = std::collections::HashSet::new();
             for (key, url) in todo {
                 let hashed = cache.key_at(key.as_bytes(), true);
@@ -1091,6 +1092,7 @@ impl BytecodeCache {
         std::thread::scope(|s| {
             for i in 0..workers {
                 let _ = std::thread::Builder::new().name(format!("js-warm-{i}")).spawn_scoped(s, || {
+                    crate::vm_worker();
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some((missing, (key, url, source))) = todo.get(i) else { break };
@@ -1116,6 +1118,7 @@ impl BytecodeCache {
 /// makes the batch durable, renames them into place and syncs their directories, then drops them from memory. A crash
 /// before a rename leaves only temps (swept as abandoned); a published file is always whole.
 fn publisher(shared: Arc<Shared>, dir: PathBuf, rx: Receiver<Job>) {
+    crate::vm_worker();
     let mut batch: Vec<(String, PathBuf, Slice)> = Vec::new();
     let mut batch_bytes = 0usize;
     let flush = |batch: &mut Vec<(String, PathBuf, Slice)>, batch_bytes: &mut usize| -> bool {
@@ -1125,7 +1128,10 @@ fn publisher(shared: Arc<Shared>, dir: PathBuf, rx: Receiver<Job>) {
         ok
     };
     let mut last_ok = true;
-    while let Ok(job) = rx.recv() {
+    while let Ok(job) = rx.try_recv().or_else(|_| {
+        crate::sweep_vm_worker();
+        rx.recv()
+    }) {
         let mut next = Some(job);
         while let Some(job) = next.take() {
             match job {
@@ -1423,9 +1429,9 @@ fn background() -> &'static Mutex<Sender<FillJob>> {
         for i in 0..workers {
             let rx = rx.clone();
             let _ = std::thread::Builder::new().name(format!("js-compile-{i}")).spawn(move || {
+                crate::vm_worker();
                 loop {
-                    let job = rx.lock().ok().and_then(|r| r.recv().ok());
-                    let Some((cache, (key, url, source))) = job else { break };
+                    let Some((cache, (key, url, source))) = crate::recv_swept(&rx) else { break };
                     if !cache.contains(key.as_deref(), &source)
                         && let Ok(bytes) = cache.make(&source, &url, cache.optimize)
                     {
