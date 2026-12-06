@@ -194,6 +194,14 @@ export function scheduleDirectCommit() {
   joinTask();
 }
 
+let heldUntil: (() => boolean) | null = null;
+
+/** Holds frames as `holdFrames` does, and lets each commit meanwhile release them once `ready` says so. */
+export function holdFramesUntil(ready: () => boolean) {
+  holdFrames();
+  heldUntil = ready;
+}
+
 export function holdFrames() {
   if (!held) {
     if (pendingDirectCommit) {
@@ -206,7 +214,9 @@ export function holdFrames() {
   heldAt = now();
 }
 export const lastHeldAt = () => heldAt;
+export const framesHeld = () => held !== null;
 export function releaseFrames() {
+  heldUntil = null;
   if (held && len > 4) flushBufNow();
   const q = held;
   held = null;
@@ -224,6 +234,10 @@ export function flushFrame(commit = true) {
     stats.commits++;
     u8(OP.COMMIT); u32(++generation); u32(commitCtx.ack); f64(commitCtx.t0 || now()); u8(commitCtx.kind);
     commitCtx.ack = 0; commitCtx.t0 = 0; commitCtx.kind = 0;
+    if (held && heldUntil?.()) {
+      releaseFrames();
+      return;
+    }
   }
   if (len === accountedLen) return;
   if (taskScheduled && !held && !swapCommit && len < (1 << 18)) {

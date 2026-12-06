@@ -288,6 +288,7 @@ mod imp {
             })
             .sync("env", |_, a| Ok(std::env::var(a.string(0)?).ok().into()))
             .sync("idBase", |_, _| Ok(Value::Number(super::id_base().into())))
+            .sync("windowState", |_, _| Ok(crate::windows::BOOT_WINDOW_STATE.lock().unwrap_or_else(|e| e.into_inner()).clone().into()))
             .sync("booted", |_, _| {
                 boot_state().evaluating = None;
                 Ok(Value::Undefined)

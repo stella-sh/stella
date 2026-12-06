@@ -213,6 +213,7 @@ fn note_state(node: u32, dark: bool, reduced: bool, maximized: bool, full: bool,
         ev["t"] = json!("appearance");
         engine::send(ev);
     }
+    note_boot_window_state();
     if node == 0 {
         return;
     }
@@ -906,7 +907,27 @@ const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
 
 pub const RESIZE_ECHO: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// The displays and appearance the main window reported once it opened, as JSON for the first generation's first render (`rune.windowState`).
+pub static BOOT_WINDOW_STATE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+static BOOT_WINDOW_STATE_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn note_boot_window_state() {
+    if BOOT_WINDOW_STATE_DONE.load(std::sync::atomic::Ordering::Relaxed) || !engine::read(|e| e.main_handle.is_some()) {
+        return;
+    }
+    let displays = crate::commands::displays();
+    if displays.as_array().is_none_or(|list| list.is_empty()) {
+        return;
+    }
+    let appearance = system_dark().is_some().then(appearance);
+    BOOT_WINDOW_STATE_DONE.store(appearance.is_some(), std::sync::atomic::Ordering::Relaxed);
+    let state = json!({ "displays": displays, "appearance": appearance });
+    *BOOT_WINDOW_STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.to_string());
+}
+
 fn drain(polling: u32) {
+    note_boot_window_state();
     if drain_bridge(polling) {
         crate::commands::host_gone();
     }

@@ -1,4 +1,5 @@
 import { bootMark } from "./services/boot-trace";
+import type { EngineSettling } from "./services/main-boot";
 import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { join, resolve } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
 import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
-import { batched, modalOpen, pressedByKeys, render, renderChecked, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
+import { batched, flushPendingUpdates, modalOpen, pressedByKeys, render, renderChecked, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
 import { createStore, makeUseStore } from "./store";
 import { applyUiEnv } from "./services/ui-env";
 import { createUiLoader } from "./services/ui-loader";
@@ -85,6 +86,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const APPEARANCE_REV_SYMBOL = Symbol.for("stella.rune.appearanceRev");
   const gSym = globalThis as Record<symbol, unknown>;
   const ENGINE_SETTLING_SYMBOL = Symbol.for("stella.rune.engineSettling");
+  const SETTLE_POLL_MS = 4;
   gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0);
   const stopAppearanceRevWatch = onEngineEvent("appearance", () => {
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
@@ -208,14 +210,35 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
 
   const root = () => ui.wrap(app.Root ? createElement(app.Root) : createElement("window", { id: "main" }, createElement(app.App)));
   const t_loaded = now();
-  const settling = gSym[ENGINE_SETTLING_SYMBOL] as Promise<boolean> | undefined;
+  const settling = gSym[ENGINE_SETTLING_SYMBOL] as EngineSettling | undefined;
+  delete gSym[ENGINE_SETTLING_SYMBOL];
   if (settling) {
-    delete gSym[ENGINE_SETTLING_SYMBOL];
-    await settling;
-    bootMark("ui-settled");
+    bridge.holdFramesUntil(() => {
+      if (settling.now() !== "same") return false;
+      bootMark("ui-settled");
+      return true;
+    });
   }
   render(root(), { t0: t_boot });
   bootMark("ui-rendered");
+  if (settling) {
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      flushPendingUpdates();
+      if (!bridge.framesHeld()) return;
+      bridge.releaseFrames();
+      bootMark("ui-settled");
+    };
+    const poll = () => {
+      if (released) return;
+      if (settling.now()) release();
+      else setTimeout(poll, SETTLE_POLL_MS);
+    };
+    poll();
+    void settling.settled.then(() => new Promise((resolve) => setTimeout(resolve, 0))).finally(release);
+  }
   sharedExeStarted();
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
