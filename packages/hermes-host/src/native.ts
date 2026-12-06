@@ -276,13 +276,18 @@ export interface FetchNative {
 }
 
 export interface WsNative {
-  /** Events (h, "open", protocol, extensions), (h, "message", string | ArrayBuffer), (h, "close", code, reason, wasClean), (h, "error", message). */
+  /** Events (h, "open", protocol, extensions), (h, "message", string | ArrayBuffer), (h, "close", code, reason, wasClean), (h, "error", message), (h, "silent"). */
   open(url: string, protocols: string[], headers: string[]): Handle;
   send(handle: Handle, data: Bytes | string): void;
   close(handle: Handle, code: number, reason: string): void;
   bufferedAmount(handle: Handle): number;
-  /** Sends `text` every `intervalMs` from the native side (an app-level keepalive that doesn't wake JS); 0 stops. */
-  keepalive(handle: Handle, intervalMs: number, text: string): void;
+  /**
+   * Sends `text` every `intervalMs` from the native side; 0 stops. Text frames equal to `pong` are consumed there, except the first one after JS itself sent `text` or after "silent" (a JS probe sees its answer). With `silenceMs` > 0,
+   * one "silent" event follows `silenceMs` without any frame (re-armed by the next frame). A healthy quiet socket never wakes JS.
+   */
+  keepalive(handle: Handle, intervalMs: number, text: string, pong?: string | null, silenceMs?: number): void;
+  /** Answers text frames equal to `request` with `response` natively, without delivering them; null stops. */
+  autoReply(handle: Handle, request: string, response: string | null): void;
   setSink(sink: EventSink): void;
 }
 

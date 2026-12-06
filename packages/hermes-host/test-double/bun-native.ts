@@ -182,9 +182,18 @@ export const testDouble: StellaNative = {
   },
   ws: {
     open: (url, protocols, headers) => { const h = handles++; const ws = new RealWebSocket(url, { protocols, headers: Object.fromEntries(Array.from({ length: headers.length / 2 }, (_, i) => [headers[2 * i]!, headers[2 * i + 1]!])) } as never); ws.binaryType = "arraybuffer"; wss.set(h, ws);
-      ws.onopen = () => emit("ws", h, "open", ws.protocol, ws.extensions); ws.onmessage = (e) => emit("ws", h, "message", e.data); ws.onerror = () => emit("ws", h, "error", "error"); ws.onclose = (e) => { wss.delete(h); emit("ws", h, "close", e.code, e.reason, e.wasClean); }; return h; },
-    send: (h, d) => wss.get(h)?.send(typeof d === "string" ? d : u8(d as Uint8Array)), close: (h, c, r) => wss.get(h)?.close(c, r), bufferedAmount: (h) => wss.get(h)?.bufferedAmount ?? 0,
-    keepalive: (h, ms, text) => { const id = realSetInterval(() => wss.get(h)?.send(text), ms); if (!ms) realClearInterval(id); }, setSink: (s) => void (sinks.ws = s),
+      ws.onopen = () => emit("ws", h, "open", ws.protocol, ws.extensions); ws.onmessage = (e) => { const k = wsKeep.get(h); if (k) { if (k.silent) k.deliver = true; k.heard(); } if (k && k.pong !== null && k.pong === e.data && !k.deliver) return; if (k && k.pong === e.data) k.deliver = false; const reply = wsReplies.get(h)?.get(e.data as string); if (typeof e.data === "string" && reply !== undefined) { ws.send(reply); return; } emit("ws", h, "message", e.data); }; ws.onerror = () => emit("ws", h, "error", "error"); ws.onclose = (e) => { wsKeep.get(h)?.stop(); wsKeep.delete(h); wss.delete(h); emit("ws", h, "close", e.code, e.reason, e.wasClean); }; return h; },
+    send: (h, d) => { const k = wsKeep.get(h); if (k && d === k.text) k.deliver = true; return wss.get(h)?.send(typeof d === "string" ? d : u8(d as Uint8Array)); }, close: (h, c, r) => wss.get(h)?.close(c, r), bufferedAmount: (h) => wss.get(h)?.bufferedAmount ?? 0,
+    keepalive: (h, ms, text, pong, silenceMs) => {
+      wsKeep.get(h)?.stop(); wsKeep.delete(h);
+      if (!ms) return;
+      const tick = realSetInterval(() => wss.get(h)?.send(text), ms);
+      let silent: ReturnType<typeof realSetTimeout> | undefined;
+      const arm = () => { const k = wsKeep.get(h); if (k) k.silent = false; if (silent) realClearTimeout(silent); if (silenceMs) silent = realSetTimeout(() => { silent = undefined; const s = wsKeep.get(h); if (s) s.silent = true; emit("ws", h, "silent"); }, silenceMs); };
+      arm();
+      wsKeep.set(h, { text, pong: pong ?? null, deliver: false, silent: false, heard: arm, stop: () => { realClearInterval(tick); if (silent) realClearTimeout(silent); } });
+    },
+    autoReply: (h, request, response) => { const m = wsReplies.get(h) ?? new Map<string, string>(); if (response === null) m.delete(request); else m.set(request, response); wsReplies.set(h, m); }, setSink: (s) => void (sinks.ws = s),
   },
   crypto: {
     fillRandom: (t) => void ncrypto.randomFillSync(t), hash: (a, d) => ab(ncrypto.createHash(a === "blake3" ? "sha256" : a).update(u8(d)).digest()),
@@ -240,6 +249,8 @@ const httpServers = new Map<number, ReturnType<typeof realBun.serve>>();
 const pendingHttp = new Map<number, (r: Response) => void>();
 const fetchCtl = new Map<number, AbortController>();
 const wss = new Map<number, WebSocket>();
+const wsKeep = new Map<number, { text: string; pong: string | null; deliver: boolean; silent: boolean; heard: () => void; stop: () => void }>();
+const wsReplies = new Map<number, Map<string, string>>();
 const hashes = new Map<number, ncrypto.Hash | ncrypto.Hmac>();
 const keys = new Map<number, ncrypto.KeyObject>();
 const zstreams = new Map<number, { s: nzlib.Inflate & { flush?: () => void }; out: Buffer[] }>();
