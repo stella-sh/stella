@@ -3,6 +3,8 @@ import {
   METHOD_NAMES,
   NOTIFICATION_NAMES,
   type RuntimeAttachmentRef,
+  type RuntimeOneShotCancelRequest,
+  type RuntimeOneShotCancelResult,
   type RuntimeOneShotCompletionRequest,
   type RuntimeOneShotCompletionResult,
 } from "@stella/contracts/protocol";
@@ -23,7 +25,13 @@ export interface Interface {
   readonly oneShotCompletion: (
     request: RuntimeOneShotCompletionRequest,
   ) => Promise<RuntimeOneShotCompletionResult>;
+  readonly cancelOneShotCompletion: (
+    request: RuntimeOneShotCancelRequest,
+  ) => Promise<RuntimeOneShotCancelResult>;
 }
+
+const CANCEL_MEMORY_MS = 60_000;
+const cancelledError = () => new Error("The completion was cancelled.");
 
 export const make = (args: {
   hostBus: HostBus.Interface;
@@ -67,12 +75,44 @@ export const make = (args: {
           })
         : [];
 
+  const runningOneShots = new Map<string, AbortController>();
+  const cancelledBeforeStart = new Map<string, number>();
+
+  const cancelOneShotCompletion: Interface["cancelOneShotCompletion"] = async (request) => {
+    const requestId = typeof request?.requestId === "string" ? request.requestId.trim() : "";
+    if (!requestId) return { cancelled: false };
+    const running = runningOneShots.get(requestId);
+    if (running) {
+      running.abort(cancelledError());
+      return { cancelled: true };
+    }
+    const now = Date.now();
+    for (const [id, at] of cancelledBeforeStart) if (now - at > CANCEL_MEMORY_MS) cancelledBeforeStart.delete(id);
+    cancelledBeforeStart.set(requestId, now);
+    return { cancelled: false };
+  };
+
   const oneShotCompletion: Interface["oneShotCompletion"] = async (request) => {
+    const requestId = request.requestId?.trim() || undefined;
+    const abort = new AbortController();
+    if (requestId) {
+      if (cancelledBeforeStart.delete(requestId)) abort.abort(cancelledError());
+      runningOneShots.set(requestId, abort);
+    }
+    try {
+      return await runCompletion(request, abort.signal);
+    } finally {
+      if (requestId && runningOneShots.get(requestId) === abort) runningOneShots.delete(requestId);
+    }
+  };
+
+  const runCompletion = async (request: RuntimeOneShotCompletionRequest, signal: AbortSignal) => {
     const init = config.get();
     return await (
       await loadOneShotCompletion()
     ).runOneShotCompletion({
       request,
+      signal,
       ...(request.streamId
         ? {
             onDelta: (delta: string) =>
@@ -115,5 +155,5 @@ export const make = (args: {
     });
   };
 
-  return { materializeAgentAttachments, oneShotCompletion };
+  return { materializeAgentAttachments, oneShotCompletion, cancelOneShotCompletion };
 };

@@ -54,6 +54,7 @@ const lazyRunsHandlers = lazyHandlerGroup(
     METHOD_NAMES.INTERNAL_WORKER_CREATE_BACKGROUND_AGENT,
     METHOD_NAMES.INTERNAL_WORKER_WEB_SEARCH,
     METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_COMPLETION,
+    METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_CANCEL,
   ],
   async () => (await import("./handlers/runs.js")).runsHandlers,
 );

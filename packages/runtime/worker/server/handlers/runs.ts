@@ -9,6 +9,7 @@ import {
   type RuntimeLocalAgentStopRequest,
   type RuntimeLocalAgentSteerRequest,
   type RuntimeLocalAgentRequest,
+  type RuntimeOneShotCancelRequest,
   type RuntimeOneShotCompletionRequest,
   type RuntimePlacementAutomationCancellationRequest,
 } from "@stella/contracts/protocol";
@@ -361,6 +362,16 @@ export const runsHandlers: WorkerRpcHandlers = {
     );
     return await session.agentRuns.oneShotCompletion(
       params as RuntimeOneShotCompletionRequest,
+    );
+  },
+
+  [METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_CANCEL]: async (params, ctx) => {
+    const session = requireSession(
+      ctx.sessions,
+      () => new WorkerNotInitializedError(),
+    );
+    return await session.agentRuns.cancelOneShotCompletion(
+      params as RuntimeOneShotCancelRequest,
     );
   },
 };

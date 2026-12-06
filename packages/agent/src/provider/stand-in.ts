@@ -196,6 +196,7 @@ export const standInCompletion = async (args: {
   systemPrompt?: string;
   userText: string;
   onDelta?: (delta: string) => void;
+  signal?: AbortSignal;
 }): Promise<AssistantMessage> => {
   const model = {
     id: args.label,
@@ -217,9 +218,11 @@ export const standInCompletion = async (args: {
   const reply = models.streamSimple(model, {
     ...(args.systemPrompt ? { systemPrompt: args.systemPrompt } : {}),
     messages: [{ role: "user", content: [{ type: "text", text: args.userText }], timestamp: Date.now() }],
-  });
+  }, args.signal ? { signal: args.signal } : undefined);
   for await (const event of reply) {
+    args.signal?.throwIfAborted();
     if (event.type === "text_delta" && event.delta) args.onDelta?.(event.delta);
   }
+  args.signal?.throwIfAborted();
   return await reply.result();
 };

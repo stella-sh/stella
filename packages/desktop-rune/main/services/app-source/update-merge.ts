@@ -5,7 +5,7 @@ import { removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
 import { ensurePackageSet, ignoreLinkedModules, linkPackageSet } from "@stella/node-shared/app-source/draft-deps.js";
 import { copyEnvFiles } from "./update-gate.js";
 
-export type ModelResolve = (request: { system: string; user: string }) => Promise<string>;
+export type ModelResolve = (request: { system: string; user: string; signal?: AbortSignal }) => Promise<string>;
 
 export type BackgroundMerge =
   | { ok: true; to: string; how: "rerere" | "model"; files: string[] }
@@ -399,7 +399,7 @@ ${numbered.join("\n")}
   let answer: string;
   try {
     answer = await Promise.race([
-      model({ system: SYSTEM, user }),
+      model({ system: SYSTEM, user, ...(signal ? { signal } : {}) }),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("The model took too long.")), MODEL_TIMEOUT_MS).unref?.(),
       ),

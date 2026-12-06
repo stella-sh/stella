@@ -397,6 +397,9 @@ export class RuntimeHostAdapter {
     runOneShotCompletion(payload) {
         return this.host.runOneShotCompletion(payload);
     }
+    cancelOneShotCompletion(payload) {
+        return this.host.cancelOneShotCompletion(payload);
+    }
     onOneShotDelta(listener) {
         return this.host.on("one-shot-delta", listener);
     }

@@ -126,6 +126,7 @@ export const METHOD_NAMES = {
   INTERNAL_WORKER_LOCAL_CHAT_GET_EVENT_COUNT:
     "internal.worker.localChat.getEventCount",
   INTERNAL_WORKER_ONE_SHOT_COMPLETION: "internal.worker.oneShotCompletion",
+  INTERNAL_WORKER_ONE_SHOT_CANCEL: "internal.worker.oneShotCancel",
   INTERNAL_SCHEDULE_LIST_CRON_JOBS: "internal.schedule.listCronJobs",
   INTERNAL_SCHEDULE_LIST_WAKE_JOBS: "internal.schedule.listWakeJobs",
   INTERNAL_SCHEDULE_LIST_HEARTBEATS: "internal.schedule.listHeartbeats",
@@ -349,7 +350,12 @@ export type RuntimeOneShotCompletionRequest = {
   images?: Array<{ data: string; mimeType: string }>;
   streamId?: string;
   allowTrial?: boolean;
+  requestId?: string;
 };
+
+export type RuntimeOneShotCancelRequest = { requestId: string };
+
+export type RuntimeOneShotCancelResult = { cancelled: boolean };
 
 export type RuntimeOneShotDelta = { streamId: string; delta: string };
 

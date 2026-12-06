@@ -2423,6 +2423,16 @@ export class StellaRuntimeHost {
       },
     );
   }
+  async cancelOneShotCompletion(payload: unknown) {
+    return await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_CANCEL,
+      payload,
+      {
+        ensureWorker: false,
+        recordActivity: false,
+      },
+    );
+  }
   async persistVoiceTranscript(payload: unknown) {
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_VOICE_PERSIST_TRANSCRIPT,

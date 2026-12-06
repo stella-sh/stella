@@ -85,8 +85,9 @@ export const runOneShotCompletion = async (args: {
   request: RuntimeOneShotCompletionRequest;
   runtime: OneShotCompletionRuntimeContext;
   onDelta?: (delta: string) => void;
+  signal?: AbortSignal;
 }): Promise<RuntimeOneShotCompletionResult> => {
-  const { request, runtime, onDelta } = args;
+  const { request, runtime, onDelta, signal } = args;
   const sessionKey = request.sessionKey?.trim() || undefined;
   if (request.closeSession) {
     if (sessionKey) closeClaudeCodeSessionWhenIdle(sessionKey);
@@ -96,6 +97,7 @@ export const runOneShotCompletion = async (args: {
   if (!userText) {
     return { text: "" };
   }
+  signal?.throwIfAborted();
   if (isStandInActive(process.env)) {
     const { standInCompletion } = await import("@stella/agent/provider/stand-in");
     const { readAssistantText } = await import("../llm-completion.js");
@@ -104,6 +106,7 @@ export const runOneShotCompletion = async (args: {
       ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
       userText,
       ...(onDelta ? { onDelta } : {}),
+      ...(signal ? { signal } : {}),
     });
     return { text: readAssistantText(reply) };
   }
@@ -249,6 +252,7 @@ export const runOneShotCompletion = async (args: {
         context,
         ...(images.length ? { images } : {}),
         ...(onDelta ? { onStream: onDelta } : {}),
+        ...(signal ? { abortSignal: signal } : {}),
       });
       if (sessionKey) {
         scheduleClaudeCodeSessionCloseWhenIdle(
@@ -276,6 +280,7 @@ export const runOneShotCompletion = async (args: {
         ? { temperature: request.temperature }
         : {}),
       ...(onDelta ? { onDelta } : {}),
+      ...(signal ? { signal } : {}),
     });
     return { text: readAssistantText(response) };
   } catch (error) {

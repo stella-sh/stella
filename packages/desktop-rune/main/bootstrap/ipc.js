@@ -565,19 +565,39 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 return outcome !== "not_found" && outcome !== "refused";
             },
             getDeviceId: () => state.deviceId ?? null,
-            modelResolve: async ({ system, user }) => {
+            modelResolve: async ({ system, user, signal }) => {
                 const runner = lifecycle.getRunner();
                 if (!runner) {
                     throw new Error("Stella isn't ready to merge this update yet.");
                 }
-                const { text } = await runner.runOneShotCompletion({
-                    agentType: "general",
-                    systemPrompt: system,
-                    userText: user,
-                    maxOutputTokens: 32_000,
-                    reasoningEffort: "medium",
-                });
-                return text;
+                signal?.throwIfAborted();
+                const requestId = crypto.randomUUID();
+                const log = (event, data) => getMainLogger()?.process(event, { request: requestId.slice(0, 8), ...data });
+                const startedAt = Date.now();
+                let cancelledAt = 0;
+                const cancel = () => {
+                    cancelledAt = Date.now();
+                    Promise.resolve()
+                        .then(() => runner.cancelOneShotCompletion({ requestId }))
+                        .then((result) => log("app-source.merge-model-cancel", { cancelled: Boolean(result?.cancelled), afterMs: cancelledAt - startedAt }), (error) => log("app-source.merge-model-cancel", { cancelled: false, afterMs: cancelledAt - startedAt, message: error instanceof Error ? error.message : String(error) }));
+                };
+                signal?.addEventListener("abort", cancel, { once: true });
+                try {
+                    const { text } = await runner.runOneShotCompletion({
+                        agentType: "general",
+                        systemPrompt: system,
+                        userText: user,
+                        maxOutputTokens: 32_000,
+                        reasoningEffort: "medium",
+                        requestId,
+                    });
+                    return text;
+                }
+                finally {
+                    signal?.removeEventListener("abort", cancel);
+                    if (cancelledAt)
+                        log("app-source.merge-model-ended", { msAfterCancel: Date.now() - cancelledAt });
+                }
             },
             agentRunning: async ({ conversationId, threadId }) => {
                 const runner = lifecycle.getRunner();

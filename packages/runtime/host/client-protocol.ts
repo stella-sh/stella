@@ -63,6 +63,7 @@ export const RUNTIME_HOST_CALLS = [
   "voiceExecuteTool",
   "webSearch",
   "runOneShotCompletion",
+  "cancelOneShotCompletion",
   "listCronJobs",
   "listHeartbeats",
   "runCronJob",

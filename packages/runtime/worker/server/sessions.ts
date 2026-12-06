@@ -52,6 +52,8 @@ const makeLazyAgentRuns = (args: {
       await (await load()).materializeAgentAttachments(payload),
     oneShotCompletion: async (request) =>
       await (await load()).oneShotCompletion(request),
+    cancelOneShotCompletion: async (request) =>
+      await (await load()).cancelOneShotCompletion(request),
   };
 };
 
