@@ -4,6 +4,7 @@ import { setPriority } from "node:os";
 import path from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 type SharedExe = { readonly exePath: string; readonly stamp: string; readonly fresh: boolean };
 
@@ -171,7 +172,7 @@ export function requestSharedExeBuild(reason: string): void {
 async function runSharedExeBuild(reason: string): Promise<void> {
   if (building) return requestSharedExeBuild(reason);
   const script = path.join(REPO_ROOT, "packages", "runtime", "scripts", "build-worker-aot.mjs");
-  const bun = process.env.STELLA_BUN_PATH || process.execPath;
+  const bun = bunExecutable();
   if (!existsSync(script) || !existsSync(bun)) return;
   const hydration = await import("@stella/node-shared/integrations/app-hydration");
   await hydration.waitForAppHydration().catch(() => undefined);

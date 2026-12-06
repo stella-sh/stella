@@ -41,6 +41,7 @@ import { app as platformApp } from "../platform/app";
 import { releaseSessionGeneration } from "../platform/session";
 import { updateHostModule } from "../services/host-modules";
 import { buildHostBundle } from "../services/host-bundle";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { invalidateBootVerifiedHead, stampOfSync } from "../services/source-stamps";
 
 export type HostRuntimeExports = {
@@ -347,7 +348,7 @@ function spawnBuilder(): BuilderChild {
   c.ready.catch(() => {});
   let startup: ReturnType<typeof setTimeout> | undefined;
   const script = hostSwapChildScript();
-  c.proc = Bun.spawn([process.execPath, script], {
+  c.proc = Bun.spawn([bunExecutable(), script], {
     cwd: path.dirname(script),
     env: process.env,
     stdio: ["ignore", "ignore", "inherit"],
