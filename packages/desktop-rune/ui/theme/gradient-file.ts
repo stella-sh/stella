@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { planGradientFrame, renderGradientPixels, type GradientFrameInput } from "@stella/theme/gradient";
+import { OVERLAY_ALPHA, planGradientFrame, renderGradientPixels, type GradientFrameInput } from "@stella/theme/gradient";
 
 type NativeGradient = (plan: { bg: unknown; blobs: unknown[]; overlayAlpha: number }, width: number, height: number, out: { dir: string; fileName: string }) => Promise<{ path: string }>;
 /** The engine's rasteriser when the UI runs inside the engine (INTERFACES.md "T2b capability table"); the worker otherwise. */
@@ -346,7 +346,7 @@ export async function renderGradientFile({ id, input, width, height, scale }: Gr
   if (!isSafeCacheFile(filePath)) {
     const { bg, blobs } = planGradientFrame(input);
     if (nativeGradient) {
-      filePath = (await nativeGradient({ bg, blobs, overlayAlpha: 0 }, w, h, { dir, fileName })).path;
+      filePath = (await nativeGradient({ bg, blobs, overlayAlpha: OVERLAY_ALPHA }, w, h, { dir, fileName })).path;
     } else {
       const pixels = new Uint8ClampedArray(w * h * 4);
       renderGradientPixels(pixels, w, h, bg, blobs);
