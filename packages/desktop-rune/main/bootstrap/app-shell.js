@@ -13,7 +13,7 @@ import { getAllWindows, } from "./context.js";
 import { startDeferredStartup } from "./deferred-startup.js";
 import { getMainLogger } from "../observability/main-logger.js";
 import { noteStartupAppPainted, onceAppPainted } from "../observability/app-paint.js";
-import { pendingHold, takeRelaunchWindow } from "../services/app-source/update-transition.js";
+import { claimRelaunchHold, takeRelaunchWindow } from "../services/app-source/update-transition.js";
 import { reportReadyWhileHidden } from "../launcher-client.js";
 import { pruneRendererCache } from "../source/cache-prune.js";
 const STARTUP_APP_PAINT_FALLBACK_MS = 4_000;
@@ -28,11 +28,16 @@ const initializeBootstrapLocalState = async (context) => {
     state.stellaWorkspacePath = stellaDataDir.workspacePath;
     services.securityPolicyService.setSecurityPolicyPath(path.join(stellaDataDir.statePath, "security_policy.json"));
 };
-const presentWindow = (context) => {
+const elapsedMs = () => Math.round(process.uptime() * 1000);
+const holdAgeBucket = (ageMs) => ageMs <= 5_000 ? "0-5s" : ageMs <= 15_000 ? "5-15s" : ageMs <= 60_000 ? "15-60s" : ageMs <= 600_000 ? "1-10m" : "10m+";
+const presentWindow = (context, via) => {
+    if (context.state.windowPresented)
+        return;
+    context.state.windowPresented = true;
     const shown = context.state.relaunchWindow;
     context.state.relaunchWindow = null;
+    getMainLogger()?.process("startup.presentation", { intent: shown ?? "focused", via, elapsedMs: elapsedMs() });
     if (shown && shown !== "focused") {
-        getMainLogger()?.process("startup.window-kept-back", { shown });
         if (shown === "hidden")
             reportReadyWhileHidden();
         context.state.windowManager.showWindowQuietly(shown);
@@ -43,9 +48,17 @@ const presentWindow = (context) => {
 const initializeWindowShell = (context) => {
     const { config, lifecycle, services, state } = context;
     const handover = state.handover ?? null;
-    const hold = handover ? null : pendingHold(app.getPath("userData"));
-    state.pendingUpdateHold = hold;
+    const claim = handover ? null : claimRelaunchHold(app.getPath("userData"));
+    state.pendingUpdateHold = claim?.hold ?? null;
     state.relaunchWindow = handover ? null : takeRelaunchWindow(app.getPath("userData"));
+    if (claim) {
+        getMainLogger()?.process("startup.update-hold", {
+            verdict: claim.verdict,
+            ...(claim.ageMs === null ? {} : { age: holdAgeBucket(claim.ageMs), ageMs: claim.ageMs }),
+            intent: state.relaunchWindow ?? "focused",
+            elapsedMs: elapsedMs(),
+        });
+    }
     state.rendererSource = serveRendererSource({
         partition: config.sessionPartition,
         log: (message) => getMainLogger()?.process("renderer.source", { message }),
@@ -152,13 +165,14 @@ const finalizeWindowLaunch = (context) => {
             triggerDeferredStartup("first-paint");
         });
     }
-    const transition = state.updateTransition;
-    if (fullWindow && transition?.hasPendingHold()) {
+    const hold = state.pendingUpdateHold;
+    state.pendingUpdateHold = null;
+    if (state.startupRaise && hold) {
         triggerDeferredStartup("update-relaunch");
-        void transition.resumeAfterRelaunch(fullWindow);
+        void state.updateTransition?.resumeAfterRelaunch(hold);
     }
     else {
-        presentWindow(context);
+        presentWindow(context, "bootstrap");
     }
     context.state.processRuntime.setManagedTimeout(() => {
         triggerDeferredStartup("fallback");
@@ -207,7 +221,7 @@ export const createBootstrapInitialWindows = (context) => {
         return;
     }
     const hold = context.state.pendingUpdateHold;
-    context.state.windowManager.createInitialWindows(hold ? { backgroundColor: hold.backgroundColor } : undefined);
+    context.state.windowManager.createInitialWindows(hold ? { backgroundColor: hold.dark ? "#1c1c1e" : "#f2f2f3" } : undefined);
     const fullWindow = context.state.windowManager.getFullWindow();
     if (fullWindow) {
         onceAppPainted(fullWindow.webContents, () => {
@@ -219,19 +233,13 @@ export const createBootstrapInitialWindows = (context) => {
     }
     setTimeout(noteStartupAppPainted, STARTUP_APP_PAINT_FALLBACK_MS).unref?.();
     if (hold && fullWindow) {
-        let raised = false;
-        const raise = (shownWith) => {
-            if (raised || fullWindow.isDestroyed())
-                return;
-            raised = true;
-            getMainLogger()?.process("startup.window-shown", {
-                shownWith,
-                elapsedMs: Math.round(process.uptime() * 1000),
-            });
-            presentWindow(context);
+        context.state.startupRaise = true;
+        const raise = (via) => {
+            if (!fullWindow.isDestroyed())
+                presentWindow(context, via);
         };
-        fullWindow.once("ready-to-show", () => raise("first-page"));
-        setTimeout(() => raise("timeout"), 800);
+        fullWindow.once("ready-to-show", () => raise("hold-first-page"));
+        setTimeout(() => raise("hold-timeout"), 800);
     }
     getMainLogger()?.process("startup.window-created", {
         elapsedMs: Math.round(process.uptime() * 1000),

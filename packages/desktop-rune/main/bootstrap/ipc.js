@@ -479,6 +479,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         const stellaWindowFocused = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && window.isFocused());
         const updateTransition = state.updateTransition ?? new UpdateTransition({
             getWindow: () => state.windowManager?.getFullWindow() ?? null,
+            relaunchHold: state.pendingUpdateHold,
             partition: config.sessionPartition,
             holdDir: app.getPath("userData"),
             holdLabel: () => t("desktop.update.holding"),

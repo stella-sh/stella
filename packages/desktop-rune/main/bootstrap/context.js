@@ -51,6 +51,8 @@ export const createBaseBootstrapContext = (config) => {
         updateTransition: null,
         pendingUpdateHold: null,
         relaunchWindow: null,
+        startupRaise: false,
+        windowPresented: false,
         pendingRemoteExecutionRequest: null,
         keepRuntimeAcrossRelaunch: false,
         deferredStartupSequence: null,

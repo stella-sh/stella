@@ -23,12 +23,18 @@ export type UpdateHold = {
   mark: string;
   label: string;
   since: number;
+  relaunchAt?: number;
   dark: boolean;
   frame: { x: number; y: number; width: number; height: number };
 };
 
+export type HoldVerdict = "none" | "valid" | "expired" | "no-image" | "unreadable";
+
+export type HoldClaim = { verdict: HoldVerdict; ageMs: number | null; hold: UpdateHold | null };
+
 type UpdateTransitionOptions = {
   getWindow: () => BrowserWindow | null;
+  relaunchHold: UpdateHold | null;
   partition: string;
   holdDir: string;
   holdLabel: () => string;
@@ -101,13 +107,38 @@ function frostFrame(file: string, scale: number, onDark: (dark: boolean) => void
   });
 }
 
-const readHold = (holdDir: string): UpdateHold | null => {
-  try {
-    const hold = JSON.parse(readFileSync(path.join(holdDir, HOLD_RECORD), "utf8")) as UpdateHold;
-    return savedAgeMs(hold.since) > HOLD_MAX_AGE_MS || !existsSync(hold.image) ? null : hold;
-  } catch {
-    return null;
+const HOLD_IMAGE = /^update-hold-\d+\.jpg$/;
+
+const removeHoldFiles = (holdDir: string, keep: string | null) => {
+  rmSync(path.join(holdDir, HOLD_RECORD), { force: true });
+  if (!keep) rmSync(path.join(holdDir, HOLD_MARK), { force: true });
+  for (const name of safeList(holdDir)) {
+    const file = path.join(holdDir, name);
+    if (HOLD_IMAGE.test(name) && file !== keep) rmSync(file, { force: true });
   }
+};
+
+const readHoldClaim = (holdDir: string): HoldClaim => {
+  let hold: UpdateHold;
+  try {
+    hold = JSON.parse(readFileSync(path.join(holdDir, HOLD_RECORD), "utf8")) as UpdateHold;
+  } catch (error) {
+    return { verdict: (error as NodeJS.ErrnoException).code === "ENOENT" ? "none" : "unreadable", ageMs: null, hold: null };
+  }
+  const stamp = typeof hold?.relaunchAt === "number" ? hold.relaunchAt : hold?.since;
+  if (typeof stamp !== "number" || typeof hold.image !== "string") return { verdict: "unreadable", ageMs: null, hold: null };
+  const ageMs = savedAgeMs(stamp);
+  if (ageMs > HOLD_MAX_AGE_MS) return { verdict: "expired", ageMs, hold: null };
+  if (!existsSync(hold.image)) return { verdict: "no-image", ageMs, hold: null };
+  return { verdict: "valid", ageMs, hold };
+};
+
+export const claimRelaunchHold = (holdDir: string): HoldClaim => {
+  const claim = readHoldClaim(holdDir);
+  try {
+    removeHoldFiles(holdDir, claim.hold?.image ?? null);
+  } catch {}
+  return claim;
 };
 
 export class UpdateTransition {
@@ -118,7 +149,7 @@ export class UpdateTransition {
 
   constructor(options: UpdateTransitionOptions) {
     this.options = options;
-    const hold = readHold(options.holdDir);
+    const hold = options.relaunchHold;
     if (hold) setTransitionScene({ kind: "hold", frosted: hold.image, dark: hold.dark, label: options.holdLabel(), ...this.holdTiming(hold) });
   }
 
@@ -206,11 +237,7 @@ export class UpdateTransition {
         frame: win.getContentBounds(),
       };
       await fs.mkdir(this.options.holdDir, { recursive: true });
-      await Promise.all([
-        fs.writeFile(hold.image, jpeg),
-        fs.copyFile(MARK_ASSET, hold.mark),
-        fs.writeFile(path.join(this.options.holdDir, HOLD_RECORD), JSON.stringify(hold)),
-      ]);
+      await Promise.all([fs.writeFile(hold.image, jpeg), fs.copyFile(MARK_ASSET, hold.mark)]);
       step("files");
       const played = frostShown.then(() => {
         if (transitionScene()?.kind !== "frost") return;
@@ -221,12 +248,14 @@ export class UpdateTransition {
       this.holdPlaying = played;
       return {
         commit: async () => {
+          const relaunching: UpdateHold = { ...hold, relaunchAt: Date.now() };
+          await fs.writeFile(path.join(this.options.holdDir, HOLD_RECORD), JSON.stringify(relaunching)).catch((error: unknown) => this.fail("hold-record", error));
           await timeout(
             win.webContents.executeJavaScript(`window.dispatchEvent(new Event(${JSON.stringify(APP_RELAUNCHING_EVENT)}))`),
             1_000,
             "Telling the window",
           ).catch(() => {});
-          this.options.onHold?.(hold);
+          this.options.onHold?.(relaunching);
         },
         release: async () => {
           this.uncover();
@@ -246,18 +275,7 @@ export class UpdateTransition {
     await timeout(playing, 1_000, "Frosting the window").catch(() => {});
   }
 
-  hasPendingHold() {
-    return existsSync(path.join(this.options.holdDir, HOLD_RECORD));
-  }
-
-  async resumeAfterRelaunch(_win: BrowserWindow): Promise<void> {
-    const record = path.join(this.options.holdDir, HOLD_RECORD);
-    const hold = readHold(this.options.holdDir);
-    await fs.rm(record, { force: true });
-    if (!hold) {
-      this.uncover();
-      return;
-    }
+  async resumeAfterRelaunch(hold: UpdateHold): Promise<void> {
     try {
       await this.waitUntilShown();
       setTransitionScene({ kind: "focusIn", frosted: hold.image, dark: hold.dark, label: hold.label }, { blur: FOCUS_IN.blur, scale: FOCUS_IN.scale });
