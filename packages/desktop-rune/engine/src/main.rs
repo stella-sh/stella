@@ -708,6 +708,11 @@ fn main() {
         let root = std::env::args().nth(2).map_or_else(rune_root, |r| r);
         std::process::exit(js_modules::warm_units(std::path::Path::new(&root)));
     }
+    #[cfg(feature = "js-vm")]
+    if std::env::args().nth(1).as_deref() == Some("--graph-status") {
+        let root = std::env::args().nth(2).map_or_else(rune_root, |r| r);
+        std::process::exit(js_modules::graph_status(std::path::Path::new(&root)));
+    }
     #[cfg(windows)]
     dx12_pipeline_store();
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms

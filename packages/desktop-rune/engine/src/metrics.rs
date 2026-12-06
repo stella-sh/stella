@@ -239,7 +239,6 @@ impl Metrics {
                 if p.ack != 0
                     && let Some((input, sent, kind)) = self.pending_events.remove(&p.ack)
                 {
-                    crate::boot_probe::on_acked(&kind, at, input);
                     v["event"] = serde_json::json!(kind);
                     v["input_to_frame_ms"] = serde_json::json!(at - input);
                     v["ts_roundtrip_ms"] = serde_json::json!(p.received - sent);
