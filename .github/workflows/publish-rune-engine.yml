@@ -222,11 +222,15 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  # Signed last: DigiCert KeyLocker meters every signature, so the two stella-engine.exe signatures
+  # Signed last: Azure Artifact Signing meters every signature, so the two stella-engine.exe signatures
   # are spent only once the macOS bundle has signed and notarized too.
   windows:
     needs: [version, build, macos]
     runs-on: windows-latest
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
@@ -234,63 +238,47 @@ jobs:
           pattern: raw-win-*
           path: raw
 
-      # DigiCert's certsync can return more than one certificate.
-      - name: Reconstruct DigiCert client authentication certificate
+      - name: Azure login (GitHub OIDC)
         if: inputs.publish
-        env:
-          SM_CLIENT_CERT_FILE_B64: ${{ secrets.SM_CLIENT_CERT_FILE_B64 }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $certificatePath = Join-Path $env:RUNNER_TEMP "stella-digicert-client-auth.p12"
-          [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:SM_CLIENT_CERT_FILE_B64))
-          "SM_CLIENT_CERT_FILE=$certificatePath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Install DigiCert Software Trust Manager tools
-        if: inputs.publish
-        uses: digicert/code-signing-software-trust-action@fae23a455ba4bde62b64fd7cb2f81ade788f5a95
-        env:
-          SM_HOST: ${{ vars.SM_HOST }}
-          SM_API_KEY: ${{ secrets.SM_API_KEY }}
-          SM_CLIENT_CERT_FILE: ${{ env.SM_CLIENT_CERT_FILE }}
-          SM_CLIENT_CERT_PASSWORD: ${{ secrets.SM_CLIENT_CERT_PASSWORD }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          allow-no-subscriptions: true
 
       - name: Sign stella-engine.exe
         if: inputs.publish
+        uses: azure/artifact-signing-action@v2.0.0
+        with:
+          azure-tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          azure-client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\raw\raw-win-x64\stella-engine.exe,${{ github.workspace }}\raw\raw-win-arm64\stella-engine.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Stella
+          description-url: https://stella.sh
+
+      - name: Check the signatures
+        if: inputs.publish
         env:
-          SM_HOST: ${{ vars.SM_HOST }}
-          SM_API_KEY: ${{ secrets.SM_API_KEY }}
-          SM_CLIENT_CERT_FILE: ${{ env.SM_CLIENT_CERT_FILE }}
-          SM_CLIENT_CERT_PASSWORD: ${{ secrets.SM_CLIENT_CERT_PASSWORD }}
-          SM_KEYPAIR_ALIAS: ${{ vars.SM_KEYPAIR_ALIAS }}
-          EXPECTED_THUMBPRINT: ${{ vars.STELLA_WINDOWS_CERT_SHA1 }}
-          EXPECTED_SERIAL: ${{ vars.STELLA_WINDOWS_CERT_SERIAL }}
           STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $PSNativeCommandUseErrorActionPreference = $false
-          Write-Output "::add-mask::$env:SM_KEYPAIR_ALIAS"
-          & smctl windows certsync --keypair-alias $env:SM_KEYPAIR_ALIAS 2>&1 | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "DigiCert certificate synchronization failed" }
-          $hex = { param($v) ($v -replace "[^0-9A-Fa-f]", "").ToUpperInvariant() }
-          $certificates = @(Get-ChildItem Cert:\CurrentUser\My | Where-Object { (& $hex $_.Thumbprint) -eq (& $hex $env:EXPECTED_THUMBPRINT) })
-          if ($certificates.Count -ne 1) { throw "Exactly one approved Windows signing certificate must be synchronized" }
-          $certificate = $certificates[0]
-          if ((& $hex $certificate.SerialNumber) -ne (& $hex $env:EXPECTED_SERIAL)) { throw "Wrong certificate serial" }
-          if ($env:STELLA_UPDATE_SIGNER -and $certificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -ne $env:STELLA_UPDATE_SIGNER) { throw "Wrong certificate publisher" }
-          $publicCertificatePath = Join-Path $env:RUNNER_TEMP "stella-windows-signing-public.cer"
-          Export-Certificate -Cert $certificate -FilePath $publicCertificatePath -Type CERT | Out-Null
-          $signTool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin") -Filter signtool.exe -Recurse -File |
-            Where-Object { $_.FullName -match "\\x64\\signtool\.exe$" } | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signTool) { throw "Microsoft SignTool was not found" }
-          foreach ($platform in @("win-x64", "win-arm64")) {
-            $exe = "raw\raw-$platform\stella-engine.exe"
-            & $signTool.FullName sign /csp "DigiCert Signing Manager KSP" /kc $env:SM_KEYPAIR_ALIAS /f $publicCertificatePath `
-              /tr http://timestamp.digicert.com /td SHA256 /fd SHA256 /d Stella /du https://stella.sh $exe
-            if ($LASTEXITCODE -ne 0) { throw "SignTool failed for $platform" }
+          if (-not $env:STELLA_UPDATE_SIGNER) { $env:STELLA_UPDATE_SIGNER = "FromYou, LLC" }
+          $normalize = { param($v) (($v -replace "[,.]", "") -replace "\s+", " ").Trim().ToUpperInvariant() }
+          $files = @("raw\raw-win-x64\stella-engine.exe", "raw\raw-win-arm64\stella-engine.exe")
+          foreach ($exe in $files) {
             $signature = Get-AuthenticodeSignature $exe
-            if ($signature.Status -ne "Valid") { throw "$platform stella-engine.exe signature is $($signature.Status)" }
+            if ($signature.Status -ne "Valid") { throw "$exe signature is $($signature.Status)" }
+            $publisher = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ((& $normalize $publisher) -ne (& $normalize $env:STELLA_UPDATE_SIGNER)) { throw "$exe is signed by '$publisher'" }
+            if (-not $signature.TimeStamperCertificate) { throw "$exe has no timestamp" }
+            Write-Output "$exe signed by $($signature.SignerCertificate.Subject), timestamped by $($signature.TimeStamperCertificate.Subject)"
           }
 
       - name: Zip

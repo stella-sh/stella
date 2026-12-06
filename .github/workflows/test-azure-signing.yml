@@ -48,6 +48,7 @@ jobs:
   sign:
     needs: build
     runs-on: windows-latest
+    environment: windows-signing
     timeout-minutes: 15
     steps:
       - uses: actions/cache/restore@v4
