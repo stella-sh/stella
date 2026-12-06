@@ -482,7 +482,27 @@ const commitHybridPhase = (state) => {
   delete state.pqNext;
 };
 
-const buildConfigs = (state, { billing }) => {
+/**
+ * Service bindings each worker makes into cloud-builder's RPC entrypoints. A worker deployed before cloud-builder
+ * exists can't bind to it yet, so the first pass of a fresh install (`bindBuilder: false`) leaves them out and the
+ * worker is deployed again once cloud-builder is live.
+ */
+const BUILDER_BINDINGS = {
+  "model-gateway": ["BILLING", "AUTH_KEYS"],
+  "browser-gateway": ["COMPUTE_BILLING"],
+};
+
+const builderServices = (worker, cfg, bindBuilder) => {
+  const services = (cfg.services ?? []).map((service) => {
+    if (!BUILDER_BINDINGS[worker].includes(service.binding)) {
+      throw new Fatal(`${worker} has a service binding this script doesn't know: ${service.binding}. Update scripts/selfhost.mjs.`);
+    }
+    return { ...service, service: N.workers.cloudBuilder };
+  });
+  return bindBuilder ? services : [];
+};
+
+const buildConfigs = (state, { bindBuilder }) => {
   const urls = state.urls;
   const r = state.resources;
   const configs = {};
@@ -575,15 +595,11 @@ const buildConfigs = (state, { billing }) => {
   delete mgVars.PREVIEW_BACKEND_HOST_SUFFIX;
   delete mgVars.STELLA_TEST_ACCOUNTS;
   mgVars.STELLA_BACKEND_URL = urls.backend;
+  for (const key of Object.keys(mgVars)) if (key.startsWith("CAPABILITY_JWKS_")) delete mgVars[key];
   mgVars.CAPABILITY_JWKS = capabilityJwks(state);
   mgVars.STELLA_OWNER_MODE = "1";
   mg.vars = mgVars;
-  mg.services = billing
-    ? (mg.services ?? []).map((service) => {
-        if (service.binding !== "BILLING") throw new Fatal(`model-gateway has a service binding this script doesn't know: ${service.binding}.`);
-        return { ...service, service: N.workers.cloudBuilder };
-      })
-    : [];
+  mg.services = builderServices("model-gateway", mg, bindBuilder);
   mg.kv_namespaces = (mg.kv_namespaces ?? []).map((kv) => {
     if (!r.kv[kv.binding]) throw new Fatal(`model-gateway has a KV binding this script doesn't know: ${kv.binding}.`);
     return { binding: kv.binding, id: r.kv[kv.binding] };
@@ -605,6 +621,7 @@ const buildConfigs = (state, { billing }) => {
 
   const bg = commonWorker(absolutize("browser-gateway", readWorkerConfig("browser-gateway")), N.workers.browserGateway);
   bg.workers_dev = false;
+  bg.services = builderServices("browser-gateway", bg, bindBuilder);
   bg.r2_buckets = (bg.r2_buckets ?? []).map((bucket) => ({ ...bucket, bucket_name: N.r2.browserProfiles }));
   configs["browser-gateway"] = bg;
 
@@ -620,6 +637,15 @@ const buildConfigs = (state, { billing }) => {
   sh.services = (sh.services ?? []).map((service) => ({ ...service, service: N.workers.cloudBuilder }));
   configs["sites-host"] = sh;
 
+  const localKids = new Set([CAPABILITY_KID, CAPABILITY_HYBRID_KID]);
+  for (const cfg of Object.values(configs)) {
+    const trustParts = Object.keys(cfg.vars ?? {}).filter((key) => key.startsWith("CAPABILITY_JWKS"));
+    const trusted = trustParts.flatMap((key) => JSON.parse(cfg.vars[key]).keys ?? []);
+    const foreignKey = trustParts.find((key) => key !== "CAPABILITY_JWKS") ?? trusted.find((entry) => !localKids.has(entry.kid))?.kid;
+    if (foreignKey) {
+      throw new Fatal(`Generated config for ${cfg.name} trusts a capability key this install didn't make (${foreignKey}). Update scripts/selfhost.mjs.`);
+    }
+  }
   for (const cfg of Object.values(configs)) {
     cfg.account_id = state.accountId;
     const text = JSON.stringify(cfg).split(ROOT).join("<root>");
@@ -648,8 +674,17 @@ const writeConfigs = (configs) => {
   return files;
 };
 
+/** The workers' dependencies, plus desktop-rune's: canvas-share serves the shared-view page built from it. */
+const DEPS_ARGS = ["run", "deps", "backend", "--", "--filter", "@stella/desktop-rune"];
+
+const installDeps = async (step) => {
+  const result = await run("bun", DEPS_ARGS, { timeoutMs: 20 * 60_000 });
+  if (result.status !== 0) fail(step, `bun run deps backend failed:\n${tail(result.stderr || result.stdout)}`);
+};
+
 const depsInstalled = () => {
   if (!existsSync(path.join(ROOT, "node_modules"))) return false;
+  if (!existsSync(path.join(ROOT, "packages", "desktop-rune", "node_modules"))) return false;
   try {
     return wranglerBin().startsWith(ROOT);
   } catch {
@@ -660,8 +695,7 @@ const depsInstalled = () => {
 const ensureDeps = async (step) => {
   if (depsInstalled()) return;
   emit(step, "start", "Installing the server's dependencies (bun run deps backend)…");
-  const result = await run("bun", ["run", "deps", "backend"], { timeoutMs: 20 * 60_000 });
-  if (result.status !== 0) fail(step, `bun run deps backend failed:\n${tail(result.stderr || result.stdout)}`);
+  await installDeps(step);
 };
 
 const preflight = async () => {
@@ -1293,25 +1327,39 @@ const deployEverything = async (state, { first, waitForPrices }) => {
   const release = releaseInfo();
   if (release.dirty) emit("release", "warn", "Your checkout has local changes; they will be deployed as-is.");
   emit("release", "ok", `Deploying ${release.version}`);
-  let files = writeConfigs(buildConfigs(state, { billing: true }));
+  let files = writeConfigs(buildConfigs(state, { bindBuilder: true }));
   const secrets = await planSecrets(state, files);
-  files = writeConfigs(buildConfigs(state, { billing: true }));
+  files = writeConfigs(buildConfigs(state, { bindBuilder: true }));
   await migrate(state, files);
-  await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
   const builderLive = await workerExists(state.accountId, N.workers.cloudBuilder);
-  if (!builderLive) {
-    const firstPass = writeConfigs({ "model-gateway-first": buildConfigs(state, { billing: false })["model-gateway"] });
+  if (builderLive) {
+    await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
+  } else {
+    const unbound = buildConfigs(state, { bindBuilder: false });
+    const firstPass = writeConfigs({
+      "browser-gateway-first": unbound["browser-gateway"],
+      "model-gateway-first": unbound["model-gateway"],
+    });
+    await deployWorker(state, "browser-gateway", firstPass["browser-gateway-first"], {
+      secrets: secrets["browser-gateway"],
+      label: "browser-gateway, first pass (the backend it bills through doesn't exist yet)",
+    });
     await deployWorker(state, "model-gateway", firstPass["model-gateway-first"], {
       secrets: secrets["model-gateway"],
       label: "model-gateway, first pass (the backend it reports to doesn't exist yet)",
     });
   }
   await deployCloudBuilder(state, files["cloud-builder"], secrets["cloud-builder"], release);
+  if (!builderLive) {
+    await deployWorker(state, "browser-gateway", files["browser-gateway"], { secrets: secrets["browser-gateway"], label: "browser-gateway (cloud browser)" });
+  }
   if (waitForPrices && builderLive) {
     emit("deploy", "start", "Waiting 2 minutes for the model gateway's price list to pick up the new backend (--now skips)…");
     await sleep(120_000);
   }
   await deployWorker(state, "model-gateway", files["model-gateway"], { secrets: secrets["model-gateway"], label: "model-gateway" });
+  const view = await run("bun", ["run", "build:view"], { cwd: path.join(ROOT, "workers", "canvas-share"), timeoutMs: 10 * 60_000 });
+  if (view.status !== 0) fail("deploy", `Building the shared-view page failed:\n${tail(view.stderr || view.stdout)}`);
   await deployWorker(state, "canvas-share", files["canvas-share"], { secrets: secrets["canvas-share"], label: "share (canvas share links)" });
   await deployWorker(state, "sites-host", files["sites-host"], { label: "sites (Stella sites)" });
   state.deployed = { commit: release.commit, at: new Date().toISOString() };
@@ -1392,8 +1440,7 @@ const update = async () => {
         : await run("git", ["checkout", "--detach", target]);
       if (moved.status !== 0) fail(step, `Couldn't move the checkout to ${ref}:\n${tail(moved.stderr || moved.stdout)}`);
       emit(step, "ok", `Checked out ${ref} (${target.slice(0, 12)})`);
-      const deps = await run("bun", ["run", "deps", "backend"], { timeoutMs: 20 * 60_000 });
-      if (deps.status !== 0) fail(step, `bun run deps backend failed:\n${tail(deps.stderr || deps.stdout)}`);
+      await installDeps(step);
       const again = spawnSync(process.execPath, [path.join(ROOT, "scripts", "selfhost.mjs"), ...argv, "--no-fetch"], { stdio: "inherit" });
       process.exit(again.status ?? 1);
     }

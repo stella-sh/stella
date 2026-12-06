@@ -89,7 +89,7 @@ at Stella's account:
 | 〃 | `kv_namespaces` ids (`APP_ROUTES`, `ASN_POLICY`) | from `wrangler kv namespace create` (1.3) |
 | 〃 | `artifacts[0].namespace` | any name; `stella-app-dev` is fine |
 | 〃 | `secrets.required` | replace `CAPABILITY_SIGNING_KEY` with `CAPABILITY_HYBRID_SIGNING_KEY` and `SESSION_JWT_HYBRID_KEY` (1.4) |
-| `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` | your capability key's public entry (1.4) |
+| `workers/model-gateway/wrangler.jsonc` | `vars.CAPABILITY_JWKS` and every `vars.CAPABILITY_JWKS_*` | the whole trust set is Stella's keys: set `CAPABILITY_JWKS` to your capability key's public entry and delete every `CAPABILITY_JWKS_*` part (1.4) |
 | 〃 | `kv_namespaces` ids (`CONFIG_SNAPSHOT`, `ASN_POLICY`) | your ids; `ASN_POLICY` is the same namespace cloud-builder uses |
 | `workers/telemetry/wrangler.jsonc` | `pipelines[0].stream` | your stream id (1.3) |
 
@@ -281,10 +281,12 @@ bun ../../scripts/generate-capability-keys.mjs session session-pq-1 | sed -n '3p
 rm /tmp/cap.txt
 ```
 
-Put the public entry in model-gateway's `vars.CAPABILITY_JWKS` as
-`{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value;
-Cloudflare caps a text var at 5 KiB, so a second hybrid entry goes in its own
-`vars.CAPABILITY_JWKS_<NAME>`, which the gateway merges in),
+Replace model-gateway's whole capability trust set: set `vars.CAPABILITY_JWKS`
+to `{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value)
+and delete every `vars.CAPABILITY_JWKS_*` part. The gateway merges all of them,
+and the checked-in parts are Stella's own keys, so any you leave are trusted on
+your server. Cloudflare caps a text var at 5 KiB; a second hybrid entry of your
+own goes in its own `vars.CAPABILITY_JWKS_<NAME>`,
 and set cloud-builder's `vars.CAPABILITY_HYBRID_SIGNING_KID` to the capability
 kid (`builder-pq-1`) and `vars.SESSION_JWT_HYBRID_KID` to the session kid
 (`session-pq-1`). Use different kids for prod (`builder-prod-pq-1`,
@@ -315,24 +317,29 @@ bunx wrangler d1 migrations apply stella-v2-dev --remote
 ```
 
 Workers bind to each other, and a deploy fails when a bound worker does not
-exist yet. cloud-builder and model-gateway bind to each other, so the very
-first deploy needs one extra step:
+exist yet. cloud-builder binds to browser-gateway and model-gateway, and both
+bind back into cloud-builder (browser-gateway's `COMPUTE_BILLING`,
+model-gateway's `BILLING` and `AUTH_KEYS`), so the very first deploy needs
+one extra step:
 
 ```bash
+# First time only: comment out the COMPUTE_BILLING entry in browser-gateway's
+# "services" and the BILLING and AUTH_KEYS entries in model-gateway's, deploy
+# both, then restore them.
 cd workers/browser-gateway && bun run deploy:dev
-# First time only: comment out the BILLING entry in model-gateway's "services",
-# deploy, then restore it.
 cd ../model-gateway        && bun run deploy:dev
 cd ../cloud-builder        && bun run deploy:dev     # Docker must be running
-cd ../model-gateway        && bun run deploy:dev     # BILLING restored
+cd ../browser-gateway      && bun run deploy:dev     # COMPUTE_BILLING restored
+cd ../model-gateway        && bun run deploy:dev     # BILLING and AUTH_KEYS restored
 cd ../canvas-share         && bun run deploy         # shares, 1.6
 cd ../sites-host           && bun run deploy:dev     # Stella sites, 1.6
 # telemetry is optional: cd ../telemetry && bun run deploy:dev
 ```
 
-The script does this with its generated configs, so the first model-gateway
-pass simply has no `BILLING` binding. The release the server reports in
-`/.well-known/stella` (version, release date, commit) is baked into the
+The script does this with its generated configs, so the first browser-gateway
+and model-gateway passes simply have no bindings into cloud-builder. Until the
+second model-gateway deploy, sign-in checks on the gateway answer 503. The
+release the server reports in `/.well-known/stella` (version, release date, commit) is baked into the
 cloud-builder build from git: a `server-YYYY.MM.DD[.n]` tag on a clean `HEAD`,
 otherwise `dev-<date>-<sha>`.
 
