@@ -28,7 +28,7 @@ pub struct HeapStats {
 
 pub(crate) enum Code<'a> {
     Source(&'a [u8]),
-    Bytecode(std::sync::Arc<memmap2::Mmap>),
+    Bytecode(cache::Slice),
 }
 
 pub(crate) enum Failure {
