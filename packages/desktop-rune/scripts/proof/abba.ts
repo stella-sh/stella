@@ -10,7 +10,7 @@
 // timing runs take swarm-bench (the machine-wide 1-slot timing lock) around each measured window only (run.ts); memory runs don't.
 // Before every run the arm's checkout gets the boot bundles and shared AOT executable users would have (prepare.ts).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Arm } from "./lib";
 
@@ -65,8 +65,11 @@ const waitQuiet = () => {
   }
 };
 let n = 0;
+const retried = new Set<string>();
 for (let p = 1; p <= N; p++) {
-  for (const idx of order(p)) {
+  const queue = [...order(p)];
+  while (queue.length) {
+    const idx = queue.shift()!;
     n++;
     const arm = arms[idx]!;
     const letter = String.fromCharCode(65 + idx);
@@ -85,6 +88,14 @@ for (let p = 1; p <= N; p++) {
     let r;
     try { r = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", env: process.env, timeout: 3_600_000 }); } finally { giveLock(); }
     if (r.status !== 0) console.error(`run ${n} exit ${r.status}`);
+    const incomplete = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")).memory?.incomplete as string[] | undefined) : undefined;
+    if (incomplete?.length && !retried.has(file)) {
+      retried.add(file);
+      renameSync(file, file.replace(/\.json$/, `.incomplete-${Date.now()}.json`));
+      console.error(`run ${n}: workload incomplete (${incomplete.join(", ")}), set aside and retaken`);
+      n--; queue.unshift(idx);
+      continue;
+    }
     const after = lock || process.env.PROOF_NO_QUIET_GATE ? [] : compilers();
     if (after.length) console.error(`run ${n}: a build (${after.join(", ")}) was running when it ended; check its numbers`);
   }

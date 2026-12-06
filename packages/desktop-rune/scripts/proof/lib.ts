@@ -168,4 +168,12 @@ export const session = (arm: Arm, name: string, args: string[], { allowFail = fa
 export const engineArgs = (arm: Arm) => (arm.engine === "pinned" ? [] : ["--engine", arm.engine]);
 export const gitHead = (dir: string) => spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
 export const machine = () => ({ host: os.hostname(), platform: PLATFORM, arch: process.arch, cpus: os.cpus().length, cpuModel: os.cpus()[0]?.model, memGB: r1(os.totalmem() / 2 ** 30), load: os.loadavg().map((x) => r2(x)), availGB: PLATFORM === "linux" ? r1(Number(/MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? 0) / 2 ** 20) : r1(os.freemem() / 2 ** 30) });
+export const pressure = () => {
+  if (PLATFORM !== "linux") return { availGB: r1(os.freemem() / 2 ** 30) };
+  const mi = readFileSync("/proc/meminfo", "utf8");
+  const kb = (k: string) => Number(new RegExp(`${k}:\\s+(\\d+)`).exec(mi)?.[1] ?? 0);
+  const psi = (() => { try { return readFileSync("/proc/pressure/memory", "utf8"); } catch { return ""; } })();
+  const avg = (kind: string) => Number(new RegExp(`^${kind} avg10=([\\d.]+)`, "m").exec(psi)?.[1] ?? NaN);
+  return { availGB: r1(kb("MemAvailable") / 2 ** 20), swapUsedGB: r1((kb("SwapTotal") - kb("SwapFree")) / 2 ** 20), psiSome10: avg("some"), psiFull10: avg("full") };
+};
 export const exeIdentity = (p: string) => { try { return { path: p, real: path.resolve(readlinkSync(p)) }; } catch { return { path: p }; } };
