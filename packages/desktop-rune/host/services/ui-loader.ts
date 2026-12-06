@@ -22,8 +22,8 @@ import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
 const UI_PACK = "ui";
-/** The unit list the engine's `ui` bytecode pack was last written with (`js_host.rs` `cache_dir`). */
-const UI_PACK_KEYS = path.resolve(import.meta.dir, "../../.cache/js-bytecode/packs/ui.keys");
+/** The unit list the engine's `ui` pack was last written with (`js_modules.rs` `unit_cache_dir`). */
+const UI_PACK_KEYS = path.resolve(import.meta.dir, "../../.cache", (globalThis as { __stellaNative?: { core?: { engine?: string } } }).__stellaNative?.core?.engine === "jsc" ? "js-source" : "js-bytecode", "packs/ui.keys");
 const STARTUP_TIMEOUT_MS = 60_000;
 
 export type UiModule = Record<string, any>;
@@ -257,6 +257,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let lastKind: UiLoadKind = "fresh";
   let lastSwap: SwapResult | null = null;
   let bootFrom: "boot file" | "built" | null = null;
+  let prefetched: ReturnType<typeof build> | null = null;
 
   const newRegistry = (lazy?: (file: string) => ReturnType<NonNullable<Parameters<typeof createUiRegistry>[0]["lazy"]>>) =>
     createUiRegistry({ hostRequire, globals: options.globals, nextGeneration: () => ++generation, lazy });
@@ -350,6 +351,10 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   return {
     warm() {
       if (loads > 0 || bootBundle) return;
+      if (oxc && inEngineVm() && !options.globals) {
+        prefetched = build();
+        prefetched.catch(() => {});
+      }
       bootBundle = options.bootCache ? validUiCache().catch(() => null) : Promise.resolve(null);
       void bootBundle.then((found) => { if (!found && !oxc && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
     },
@@ -392,7 +397,9 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
         }
       }
       if (!loaded) {
-        const { code, modules, builder } = await build();
+        const ahead = booting ? prefetched : null;
+        prefetched = null;
+        const { code, modules, builder } = await (ahead ?? build());
         if (booting) bootFrom = "built";
         bootMark("ui-built");
         if (modules) {
