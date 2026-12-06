@@ -412,9 +412,9 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache";
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache transpile-server";
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content";
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content transpile-server";
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
@@ -509,6 +509,7 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
 fn host_env() -> Vec<(&'static str, std::ffi::OsString)> {
     let mut env = vec![("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES.into())];
     if let Ok(exe) = std::env::current_exe() {
+        env.push(("STELLA_RUNE_ENGINE_EXE", exe.clone().into_os_string()));
         let bundled = exe.to_string_lossy().contains(".app/Contents/MacOS/");
         // TCC prompts name the responsible app: only a bundled engine (Stella.app) may ask.
         if cfg!(target_os = "macos") && std::env::var_os("STELLA_RUNE_MEDIA_PROMPTS").is_none() && bundled {
@@ -569,6 +570,10 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--transpile-server") {
+        stella_transpile::serve_stdio();
+        return;
+    }
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms
     // Windows Defender's binary scan and the D3D12 per-exe shader cache DB (a window never shown);
     // on Linux the driver's per-executable shader cache (NVIDIA's), with no window or display.

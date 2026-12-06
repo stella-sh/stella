@@ -28,12 +28,12 @@ const P = fs_promises();
 function fs_promises() { return nfs.promises; }
 
 const RUNE_ROOT = new URL("../../desktop-rune", import.meta.url).pathname;
-const TRANSPILE_BIN = realProcess.env.STELLA_UI_TRANSPILER_BIN || `${RUNE_ROOT}/engine/transpile/target/release/stella-transpile`;
+const ENGINE_EXE = realProcess.env.STELLA_RUNE_ENGINE_EXE || `${RUNE_ROOT}/engine/target/release/stella-engine`;
 const transpilers = new Map<string, { child: ReturnType<typeof realBun.spawn>; next: number; pending: Map<number, (reply: { ok: boolean; modules?: unknown; error?: string }) => void> }>();
 function transpilerFor(name: string) {
   let t = transpilers.get(name);
   if (t) return t;
-  const child = realBun.spawn([TRANSPILE_BIN], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+  const child = realBun.spawn([ENGINE_EXE, "--transpile-server"], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
   const made = { child, next: 0, pending: new Map<number, (reply: { ok: boolean; modules?: unknown; error?: string }) => void>() };
   transpilers.set(name, made);
   void (async () => {
@@ -85,7 +85,7 @@ export const testDouble: StellaNative = {
     }),
     dispose: (name) => { transpilers.get(name)?.child.kill(); transpilers.delete(name); },
     kernel: () => {
-      const out = realBun.spawnSync([TRANSPILE_BIN], { stdin: Buffer.from(`${JSON.stringify({ id: 1, config: kernelConfig(), modules: {} })}\n`), stdout: "pipe", stderr: "inherit" });
+      const out = realBun.spawnSync([ENGINE_EXE, "--transpile-server"], { stdin: Buffer.from(`${JSON.stringify({ id: 1, config: kernelConfig(), modules: {} })}\n`), stdout: "pipe", stderr: "inherit" });
       const reply = out.stdout.toString().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { id: number; ok: boolean; modules?: unknown; error?: string }).find((r) => r.id === 1);
       if (!reply?.ok) throw new Error(reply?.error ?? "stella-transpile gave no kernel build");
       return JSON.stringify(reply.modules);
