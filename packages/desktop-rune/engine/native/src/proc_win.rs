@@ -222,8 +222,8 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
             }
             Some(StdioSpec::Ignore) => null_device(i != 0)?,
             Some(StdioSpec::Inherit) => std_handle(i as i32)?,
-            Some(StdioSpec::Fd(fd @ 0..=2)) => std_handle(*fd)?,
-            Some(StdioSpec::Fd(fd)) => crate::fs::fd::dup(*fd)?,
+            Some(StdioSpec::Std(fd)) => std_handle(*fd)?,
+            Some(StdioSpec::File(owned)) => owned.try_clone()?,
         };
         child_ends.push(handle);
     }
