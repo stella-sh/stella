@@ -89,13 +89,15 @@ async function idleSignedIn() {
   try {
     await composer(c);
     const settledMs = await quiet(c);
+    const signedIn = !(await c.waitFor((e) => e.key === "shell-topbar-account-signin", 3000));
+    if (!signedIn) log("the signed-in copy shows Sign in");
     await sleep(IDLE_MS);
     const phases: any = { idle_visible: await sample(c, "signed_in_idle_visible") };
     const tHide = Date.now();
     await c.evalHost(`windows.all()[0].close(); return true;`);
     await sleep(IDLE_MS - (Date.now() - tHide));
     phases.hidden_60s = await sample(c, "signed_in_hidden_60s");
-    result.memory_signed_in = { settledMs, exe: exeKinds(c), phases };
+    result.memory_signed_in = { settledMs, signedIn, exe: exeKinds(c), phases, ...(signedIn ? {} : { incomplete: ["signed out"] }) };
   } finally { stopLive(); }
 }
 
@@ -209,7 +211,7 @@ async function memory() {
     const tShow = await c.evalHost(`const t = Date.now(); main.state.windowManager.showWindow(); return t;`);
     marks.reopenedRows = !!(await hasText(c, /Section \d+/, 10_000));
     marks.reopenMs = Date.now() - tShow;
-    const incomplete = [!marks.chat60 && "chat60", !(marks.blobs >= 8) && "blobs", marks.preview6 !== 6 && "preview6", marks.preview4 !== 4 && "preview4", !marks.viewInline && "viewInline", !marks.reopenedRows && "reopen"].filter(Boolean);
+    const incomplete = [...(result.memory_signed_in?.incomplete ?? []), !marks.chat60 && "chat60", !(marks.blobs >= 8) && "blobs", marks.preview6 !== 6 && "preview6", marks.preview4 !== 4 && "preview4", !marks.viewInline && "viewInline", !marks.reopenedRows && "reopen"].filter(Boolean);
     result.memory = { exe: marks.exe, marks, phases, ...(incomplete.length ? { incomplete } : {}) };
   } finally { stopLive(); }
 }
