@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
 import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
-import { batched, modalOpen, pressedByKeys, render, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
+import { batched, modalOpen, pressedByKeys, render, renderChecked, replayLayouts, commitAsSwap, setElementStyler, setPressOnDown, windowPortal } from "./reconciler";
 import { createStore, makeUseStore } from "./store";
 import { applyUiEnv } from "./services/ui-env";
 import { createUiLoader } from "./services/ui-loader";
@@ -345,7 +345,23 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     releaseAt = setTimeout(release, SWAP_HOLD_MAX_MS + 1500);
   };
 
+  /** Renders a swapped UI; a component error on the way takes the swap back and renders the previous UI again. */
+  function renderSwap(t0: number, previous: typeof app) {
+    const failed = renderChecked(root(), { t0, kind: 1 });
+    if (!failed) {
+      ui.retireReplaced();
+      return;
+    }
+    app = previous;
+    ui.revert();
+    const again = renderChecked(root(), { t0, kind: 1 });
+    if (again) console.error("[ui] the previous UI failed to render again after a failed swap:", again.error);
+    ui.retireReplaced();
+    throw failed.error instanceof Error ? failed.error : new Error(`a UI component threw while rendering: ${String(failed.error)}`);
+  }
+
   async function runSwap(label: string, t0: number, mtime: number): Promise<boolean> {
+    const previous = app;
     try {
       if (SWAP_FX) command({ cmd: "swapfx.warm" });
       const next = await loadApp();
@@ -354,6 +370,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       const { kind, swap } = ui.lastLoad();
       const how = swap && kind !== "fresh" ? `${kind}, ${swap.evaluated} module${swap.evaluated === 1 ? "" : "s"}${swap.reason ? `: ${swap.reason}` : ""}` : kind;
       if (kind === "refresh" && swap?.evaluated === 0) {
+        ui.commit();
         console.error(`[ui] hot swap #${swapN} ${label}: no module changed (bundle+load ${(t_built - t0).toFixed(1)} ms)`);
         return true;
       }
@@ -363,8 +380,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       }
       if (kind === "refresh") {
         store.set((s) => ({ error: null, swaps: s.swaps + 1 }));
-        render(root(), { t0, kind: 1 });
-        ui.retireReplaced();
+        renderSwap(t0, previous);
         const t_rendered = now();
         store.set({ lastSwapMs: Math.round(t_rendered - t0) });
         console.error(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms`);
@@ -373,9 +389,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (SWAP_HOLD_MAX_MS > 0) bridge.holdFrames();
       replayLayouts(true);
       store.set((s) => ({ error: null, swaps: s.swaps + 1 }));
-      render(root(), { t0, kind: 1 });
+      renderSwap(t0, previous);
       command({ cmd: "view.restore" });
-      ui.retireReplaced();
       const t_rendered = now();
       const held = await settled(t_rendered);
       bridge.releaseFrames();
