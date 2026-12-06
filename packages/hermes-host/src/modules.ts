@@ -33,7 +33,7 @@ export const builtinModules: Record<string, unknown> = {
   module: withDefault({ createRequire: (from: string) => (globalThis as unknown as { __stellaCreateRequire: (f: string) => unknown }).__stellaCreateRequire(String(from)), builtinModules: [] as string[], syncBuiltinESMExports() {} }),
 };
 const late: Record<string, () => unknown> = {
-  bun: () => withDefault((globalThis as unknown as { Bun: object }).Bun),
+  bun: () => withDefault((globalThis as unknown as { __stellaBun?: object; Bun: object }).__stellaBun ?? (globalThis as unknown as { Bun: object }).Bun),
   perf_hooks: () => withDefault({ performance: globalThis.performance }),
   ws: () => withDefault({ WebSocket: globalThis.WebSocket }, globalThis.WebSocket),
   undici: () => withDefault({ fetch: globalThis.fetch, EnvHttpProxyAgent: class {}, setGlobalDispatcher() {}, Agent: class {}, ProxyAgent: class {} }),
