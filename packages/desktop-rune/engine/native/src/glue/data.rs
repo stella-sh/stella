@@ -403,6 +403,61 @@ fn sql_out(v: sqlite::SqlOut, safe: bool) -> Value {
     }
 }
 
+/// Rows of numbers, text and nulls as one JSON document: a single `JSON.parse` in the VM instead of a property set per
+/// cell. None when a row holds a blob, a non-finite float, or an integer that must stay a BigInt.
+fn rows_json(
+    cols: &[String],
+    rows: &[Vec<sqlite::SqlOut>],
+    arrays: bool,
+    safe: bool,
+    single: bool,
+) -> Option<String> {
+    use std::fmt::Write;
+    let keys: Vec<String> = if arrays {
+        Vec::new()
+    } else {
+        cols.iter()
+            .map(|c| serde_json::to_string(c).unwrap_or_default())
+            .collect()
+    };
+    let mut out = String::with_capacity(rows.len() * cols.len() * 12 + 2);
+    if !single {
+        out.push('[');
+    }
+    for (ri, r) in rows.iter().enumerate() {
+        if ri > 0 {
+            out.push(',');
+        }
+        out.push(if arrays { '[' } else { '{' });
+        for (ci, v) in r.iter().enumerate() {
+            if ci > 0 {
+                out.push(',');
+            }
+            if !arrays {
+                out.push_str(&keys[ci]);
+                out.push(':');
+            }
+            match v {
+                sqlite::SqlOut::Null => out.push_str("null"),
+                sqlite::SqlOut::Int(_) if safe => return None,
+                sqlite::SqlOut::Int(n) => {
+                    let _ = write!(out, "{}", *n as f64);
+                }
+                sqlite::SqlOut::Float(f) if f.is_finite() => {
+                    let _ = write!(out, "{f:?}");
+                }
+                sqlite::SqlOut::Text(s) => out.push_str(&serde_json::to_string(s).ok()?),
+                sqlite::SqlOut::Float(_) | sqlite::SqlOut::Blob(_) => return None,
+            }
+        }
+        out.push(if arrays { ']' } else { '}' });
+    }
+    if !single {
+        out.push(']');
+    }
+    Some(out)
+}
+
 fn row(cols: &[String], r: Vec<sqlite::SqlOut>, arrays: bool, safe: bool) -> Value {
     if arrays {
         Value::Array(r.into_iter().map(|v| sql_out(v, safe)).collect())
@@ -444,7 +499,7 @@ pub fn sqlite_module() -> Module {
         })
         .sync("columns", |_, a| {
             sqlite::columns(a.u32(0)?)
-                .map(|c| Value::Array(c.into_iter().map(Value::String).collect()))
+                .map(|c| Value::Array(c.iter().cloned().map(Value::String).collect()))
                 .map_err(js)
         })
         .sync("run", |_, a| {
@@ -459,6 +514,11 @@ pub fn sqlite_module() -> Module {
             let (arrays, safe) = (a.bool(2)?, a.bool(3)?);
             let cols = sqlite::columns(h).map_err(js)?;
             let rows = sqlite::all(h, &params(a, 1)?).map_err(js)?;
+            if rows.len() > 1
+                && let Some(j) = rows_json(&cols, &rows, arrays, safe, false)
+            {
+                return Ok(Value::Json(j));
+            }
             Ok(Value::Array(
                 rows.into_iter()
                     .map(|r| row(&cols, r, arrays, safe))

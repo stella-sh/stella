@@ -387,6 +387,17 @@ fn not_for(kind: &str) -> NodeError {
 }
 
 pub fn format(h: u32, v: Input, unit: Option<&str>) -> Result<String> {
+    if let Input::Number(x) = v {
+        let f = get(h)?;
+        match &*f {
+            Formatter::Date(d) => return d.format(x),
+            Formatter::Number(n) if n.style == Style::Decimal => {
+                return Ok(n.decimal.format(&n.decimal_of(x)).to_string());
+            }
+            Formatter::Relative(r) => return r.text(x, unit.unwrap_or_default()),
+            _ => {}
+        }
+    }
     Ok(format_to_parts(h, v, unit)?
         .into_iter()
         .map(|(_, s)| s)
@@ -754,8 +765,9 @@ fn pattern_engine(
 }
 
 pub struct DateFmt {
-    engine: DateEngine,
-    zone: Option<(String, Arc<tz::TimeZone>)>,
+    engine: Arc<DateEngine>,
+    zone: Option<Arc<tz::TimeZone>>,
+    zone_id: TimeZone,
     numeric_fields: Vec<&'static str>,
     resolved: String,
 }
@@ -924,15 +936,38 @@ impl DateFmt {
                 _ => None,
             };
         }
-        let engine = match table_pattern(&locale, &o).and_then(|p| pattern_engine(prefs, p)) {
+        static ENGINES: LazyLock<
+            std::sync::Mutex<std::collections::HashMap<String, Arc<DateEngine>>>,
+        > = LazyLock::new(Default::default);
+        let cache_key = format!("{locale}|{}", Value::Object(o.clone()));
+        let cached = ENGINES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&cache_key)
+            .cloned();
+        let engine = match cached {
             Some(e) => e,
             None => {
-                let fset = b
-                    .build_composite()
-                    .map_err(|e| range(format!("Invalid option combination: {e:?}")))?;
-                DateEngine::Fields(Box::new(
-                    DateTimeFormatter::try_new(prefs, fset).map_err(|e| range(e.to_string()))?,
-                ))
+                let e = Arc::new(
+                    match table_pattern(&locale, &o).and_then(|p| pattern_engine(prefs, p)) {
+                        Some(e) => e,
+                        None => {
+                            let fset = b
+                                .build_composite()
+                                .map_err(|e| range(format!("Invalid option combination: {e:?}")))?;
+                            DateEngine::Fields(Box::new(
+                                DateTimeFormatter::try_new(prefs, fset)
+                                    .map_err(|e| range(e.to_string()))?,
+                            ))
+                        }
+                    },
+                );
+                let mut engines = ENGINES.lock().unwrap_or_else(|e| e.into_inner());
+                if engines.len() >= 128 {
+                    engines.clear();
+                }
+                engines.insert(cache_key, e.clone());
+                e
             }
         };
         let time_zone = zone_name
@@ -943,6 +978,7 @@ impl DateFmt {
         r.insert("locale".into(), locale.to_string().into());
         r.insert("calendar".into(), "gregory".into());
         r.insert("numberingSystem".into(), "latn".into());
+        let time_zone_id = time_zone.clone();
         r.insert("timeZone".into(), time_zone.into());
         if o.contains_key("hour") || opt(&o, "timeStyle").is_some() {
             let h12 = cycle.map_or_else(|| uses_h12(&locale), |c| c == "h12" || c == "h11");
@@ -979,7 +1015,10 @@ impl DateFmt {
         }
         Ok(DateFmt {
             engine,
-            zone: zone_name,
+            zone_id: icu_time::zone::iana::IanaParser::new().parse(&time_zone_id),
+            zone: zone_name
+                .map(|(_, z)| z)
+                .or_else(|| load_zone(&time_zone_id)),
             numeric_fields: [("hour", "hour"), ("day", "day"), ("month", "month")]
                 .into_iter()
                 .filter(|(k, _)| opt(&o, k) == Some("numeric"))
@@ -998,19 +1037,12 @@ impl DateFmt {
         if !t.is_finite() || t.abs() > 8.64e15 {
             return Err(range("Invalid time value"));
         }
-        let (name, offset) = match &self.zone {
-            Some((n, z)) => (n.clone(), offset_secs(z, t)),
-            None => {
-                let n = system_time_zone();
-                let off = load_zone(&n).map_or(0, |z| offset_secs(&z, t));
-                (n, off)
-            }
-        };
+        let offset = self.zone.as_ref().map_or(0, |z| offset_secs(z, t));
         let offset = UtcOffset::try_from_seconds(offset).unwrap_or_else(|_| UtcOffset::zero());
         let base = ZonedDateTime::from_epoch_milliseconds_and_utc_offset(t.floor() as i64, offset);
         let secs = (t / 1000.0).floor() as i64;
-        let tz = icu_time::zone::iana::IanaParser::new().parse(&name);
-        let info = tz
+        let info = self
+            .zone_id
             .with_offset(Some(offset))
             .with_zone_name_timestamp(ZoneNameTimestamp::from_epoch_seconds(secs));
         Ok(ZonedDateTime {
@@ -1021,13 +1053,44 @@ impl DateFmt {
     }
 
     fn format(&self, t: f64) -> Result<String> {
-        Ok(self.parts(t)?.into_iter().map(|(_, s)| s).collect())
+        match &*self.engine {
+            DateEngine::Pattern { names, pattern } => {
+                use writeable::TryWriteable;
+                let input = self.input(t)?;
+                let s = match names {
+                    PatternNames::Gregorian(n) => {
+                        let dt = icu_datetime::input::DateTime {
+                            date: input.date.to_calendar(icu_calendar::Gregorian),
+                            time: input.time,
+                        };
+                        n.with_pattern_unchecked(pattern)
+                            .format(&dt)
+                            .try_write_to_string()
+                            .map(|c| c.into_owned())
+                            .unwrap_or_else(|(_, c)| c.into_owned())
+                    }
+                    PatternNames::Buddhist(n) => {
+                        let dt = icu_datetime::input::DateTime {
+                            date: input.date.to_calendar(icu_calendar::cal::Buddhist),
+                            time: input.time,
+                        };
+                        n.with_pattern_unchecked(pattern)
+                            .format(&dt)
+                            .try_write_to_string()
+                            .map(|c| c.into_owned())
+                            .unwrap_or_else(|(_, c)| c.into_owned())
+                    }
+                };
+                Ok(s)
+            }
+            DateEngine::Fields(_) => Ok(self.parts(t)?.into_iter().map(|(_, s)| s).collect()),
+        }
     }
 
     fn parts(&self, t: f64) -> Result<Vec<(&'static str, String)>> {
         let mut sink = Parts::default();
         let input = self.input(t)?;
-        let formatter = match &self.engine {
+        let formatter = match &*self.engine {
             DateEngine::Fields(f) => f,
             DateEngine::Pattern { names, pattern } => {
                 use writeable::TryWriteable;
@@ -1608,11 +1671,22 @@ impl RelativeFmt {
         Ok((unit, f))
     }
 
+    fn text(&self, x: f64, unit: &str) -> Result<String> {
+        let (_, f) = self.formatter(unit)?;
+        Ok(f.format(Self::decimal(x)?).write_to_string().into_owned())
+    }
+
     fn parts(&self, x: f64, unit: &str) -> Result<Vec<(&'static str, String)>> {
+        let (_, f) = self.formatter(unit)?;
+        let mut sink = Parts::default();
+        let _ = f.format(Self::decimal(x)?).write_to_parts(&mut sink);
+        Ok(sink.done())
+    }
+
+    fn decimal(x: f64) -> Result<Decimal> {
         if !x.is_finite() {
             return Err(range("Invalid number value"));
         }
-        let (_, f) = self.formatter(unit)?;
         let mut d = Decimal::try_from_f64(x, FloatPrecision::RoundTrip).unwrap_or_default();
         if x == 0.0 && x.is_sign_negative() {
             d.apply_sign_display(SignDisplay::Negative);
@@ -1623,8 +1697,6 @@ impl RelativeFmt {
             SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfExpand),
         );
         d.trim_end();
-        let mut sink = Parts::default();
-        let _ = f.format(d).write_to_parts(&mut sink);
-        Ok(sink.done())
+        Ok(d)
     }
 }
