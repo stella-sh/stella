@@ -3,6 +3,8 @@ import { N, sinkRouter, view } from "./natives";
 import { EventEmitter } from "./events";
 import { fileURLToPath } from "./url";
 import { Readable, Transform } from "./stream";
+import { StringDecoder } from "./string_decoder";
+export { StringDecoder };
 import type { SqlValue, ZlibKind } from "../native";
 
 const level = (o?: { level?: number }) => o?.level ?? -1;
@@ -142,13 +144,14 @@ export function createInterface(options: { input: Readable; crlfDelay?: number }
   let wake: (() => void) | null = null;
   let closed = false;
   let iterating = false;
+  const decoder = new StringDecoder("utf8");
   options.input.on("data", (chunk: Uint8Array | string) => {
-    rest += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    rest += decoder.write(chunk);
     let at: number;
     while ((at = rest.indexOf("\n")) >= 0) { const line = rest.slice(0, at).replace(/\r$/, ""); rest = rest.slice(at + 1); if (iterating) lines.push(line); rl.emit("line", line); }
     wake?.();
   });
-  options.input.on("end", () => { if (rest) { if (iterating) lines.push(rest); rl.emit("line", rest); rest = ""; } rl.close(); });
+  options.input.on("end", () => { rest += decoder.end(); if (rest) { if (iterating) lines.push(rest); rl.emit("line", rest); rest = ""; } rl.close(); });
   (options.input as { resume?: () => unknown }).resume?.();
   rl.close = () => { if (closed) return; closed = true; wake?.(); rl.emit("close"); };
   rl[Symbol.asyncIterator] = () => (iterating = true, {
@@ -280,10 +283,3 @@ export const ffi = new Proxy({} as Record<string, unknown>, {
     return () => { throw new Error(`bun:ffi ${String(key)} is not available in the Hermes host: call __stellaNative.platform instead`); };
   },
 });
-
-export class StringDecoder {
-  private readonly decoder: TextDecoder;
-  constructor(readonly encoding = "utf8") { this.decoder = new TextDecoder(encoding === "utf8" || encoding === "utf-8" ? "utf-8" : encoding); }
-  write(b: Uint8Array) { return this.encoding.startsWith("utf") && this.encoding !== "utf16le" ? this.decoder.decode(b, { stream: true }) : Buffer.from(b).toString(this.encoding); }
-  end(b?: Uint8Array) { return (b ? this.write(b) : "") + (this.encoding.startsWith("utf") ? this.decoder.decode() : ""); }
-}
