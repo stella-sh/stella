@@ -11,6 +11,7 @@ import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { CHATGPT_SIWC } from "@stella/contracts/chatgpt-siwc";
 import { useT } from "@/shared/i18n";
 import { backendClient } from "@/platform/backend/backend-client";
+import { readAccountPromptAnswer, writeAccountPromptAnswer } from "@/platform/account-prompts/account-prompts";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -166,8 +167,16 @@ function useEngineConnect(provider: EngineProvider) {
     })();
   };
 
-  const announceClaudeSync = () => {
-    if (!user?.id || !onceKey(`stella-phone.claude-sync-notice-seen:${user.id}`)) return;
+  // The notice is the account's: once seen on any device (a computer or this phone), it isn't shown again.
+  const announceClaudeSync = async () => {
+    if (!user?.id) return;
+    const firstHere = onceKey(`stella-phone.claude-sync-notice-seen:${user.id}`);
+    const seen = (await readAccountPromptAnswer("claude-sync-notice")) !== null;
+    if (!firstHere || seen) {
+      if (!seen) void writeAccountPromptAnswer("claude-sync-notice", "seen", { ifUnanswered: true }).catch(() => undefined);
+      return;
+    }
+    void writeAccountPromptAnswer("claude-sync-notice", "seen").catch(() => undefined);
     void phoneAlert(t("settings.engineAccounts.claudeTitle"), t(selfHosted ? `${M}.claudeSyncNoteSelfHosted` : `${M}.claudeSyncNote`), t("common.gotIt"));
   };
 
@@ -207,7 +216,7 @@ function useEngineConnect(provider: EngineProvider) {
         drop();
         setBusy(false);
         notifySuccess();
-        announceClaudeSync();
+        void announceClaudeSync();
       } catch (error) {
         if (!live(mine)) return;
         setBusy(false);
