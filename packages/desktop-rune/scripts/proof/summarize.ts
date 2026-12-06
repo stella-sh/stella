@@ -28,18 +28,31 @@ const summary = M.map((m) => {
       if (typeof va === "number" && typeof vb === "number" && va !== 0) { d.push((vb - va) / Math.abs(va) * 100); if (m.better === "lower" ? vb < va : vb > va) wins++; }
     }
     if (d.length) paired.push({ ref, arm: other, deltaPct: r1(med(d)), wins, blocks: d.length });
-  }  return { group: m.group, key: m.key, label: m.label, unit: m.unit, better: m.better, byArm, paired };
+  }
+  return { group: m.group, key: m.key, label: m.label, unit: m.unit, better: m.better, byArm, paired };
 }).filter((s) => Object.keys(s.byArm).length);
 
 const machines = [...new Map(runs.map((r) => [`${r.j.machine?.host}`, r.j.machine])).values()];
 const exe = runs.map((r) => ({ run: path.basename(r.file), label: r.j.label, memory: r.j.memory?.exe?.host + "/" + r.j.memory?.exe?.runtime, timing: r.j.timing_exe ? r.j.timing_exe.host + "/" + r.j.timing_exe.runtime : undefined, errors: r.j.errors }));
-const out = { generatedAt: new Date().toISOString(), dirs: [...new Set(dirs)], labels, runs: runs.length, machines, exe, metrics: summary };
+const samplesOf = (j: any): any[] => [j.memory_signed_in?.phases, j.memory?.phases].flatMap((ph) => (ph ? Object.values(ph).flatMap((v: any) => (Array.isArray(v) ? v : [v])) : [])).filter((x: any) => x?.byRole);
+const conditions = runs.filter((r) => r.j.memory).map((r) => {
+  const ss = samplesOf(r.j);
+  const swap = Math.max(0, ...ss.map((x: any) => Object.values(x.byRole).reduce((t: number, e: any) => t + (e.swapPss ?? 0), 0)));
+  const avail = ss.map((x: any) => x.machine?.availGB).filter((x: any) => typeof x === "number");
+  return { run: path.basename(r.file), label: r.j.label, appSwapMaxMB: r1(swap), machineAvailMinGB: avail.length ? Math.min(...avail) : (r.j.machine?.availGB ?? null), incomplete: r.j.memory?.incomplete };
+});
+const out = { generatedAt: new Date().toISOString(), dirs: [...new Set(dirs)], labels, runs: runs.length, machines, exe, conditions, metrics: summary };
 writeFileSync(path.join(OUT, "summary.json"), JSON.stringify(out, null, 1));
 const fmt = (x: any, u: string) => x ? `${x.median}${u ? " " + u : ""} [${x.min}..${x.max}] n${x.n}` : "";
 const lines = [`# Proof summary (${out.generatedAt})`, "", `Runs: ${runs.length} · arms: ${labels.join(", ")} · machine: ${machines.map((m: any) => `${m?.host} ${m?.platform} ${m?.cpuModel ?? ""}`).join("; ")}`, ""];
 for (const g of [...new Set(summary.map((s) => s.group))]) {
   lines.push(`## ${g}`, "", `| metric | ${labels.join(" | ")} | paired Δ vs ${labels[0]} (wins/blocks) |`, `|---|${labels.map(() => "---:").join("|")}|---:|`);
   for (const s of summary.filter((x) => x.group === g)) lines.push(`| ${s.label} | ${labels.map((l) => fmt(s.byArm[l], s.unit)).join(" | ")} | ${s.paired.map((x: any) => `${x.arm}: ${x.deltaPct}% (${x.wins}/${x.blocks})`).join("; ")} |`);
+  lines.push("");
+}
+if (conditions.length) {
+  lines.push("## conditions", "", "| run | arm | app swapped, max | machine free, min | workload |", "|---|---|---:|---:|---|");
+  for (const c of conditions) lines.push(`| ${c.run} | ${c.label} | ${c.appSwapMaxMB} MB | ${c.machineAvailMinGB ?? "–"} GB | ${c.incomplete?.length ? "incomplete: " + c.incomplete.join(", ") : "complete"} |`);
   lines.push("");
 }
 writeFileSync(path.join(OUT, "summary.md"), lines.join("\n"));
