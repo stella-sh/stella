@@ -31,6 +31,8 @@ import {
 } from "@stella/contracts/gateway/api";
 import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import {
+  CAPABILITY_RETRY_DELAYS_MS,
+  capabilityRefusalRetryable,
   createGatewaySessionClient,
   dpopHeadersForSessionCapability,
   gatewayDeviceVerificationError,
@@ -357,20 +359,6 @@ const capabilityExhausted = async (response: Response): Promise<boolean> => {
   }
 };
 
-const errorCodeOf = async (response: Response): Promise<unknown> => {
-  try {
-    const payload = (await response.clone().json()) as unknown;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
-    const error = (payload as Record<string, unknown>).error;
-    if (!error || typeof error !== "object" || Array.isArray(error)) return undefined;
-    return (error as Record<string, unknown>).code;
-  } catch {
-    return undefined;
-  }
-};
-
-const BUDGET_RETRY_DELAYS_MS = [750, 2_000, 4_000] as const;
-
 const requiredMicroCentsOf = async (response: Response): Promise<number | undefined> => {
   if (response.status !== 402) return undefined;
   try {
@@ -383,8 +371,6 @@ const requiredMicroCentsOf = async (response: Response): Promise<number | undefi
 const mintFor = (required: number | undefined): { minimumMicroCents?: number } =>
   required === undefined ? {} : { minimumMicroCents: required };
 
-const capabilityBudgetShort = async (response: Response): Promise<boolean> =>
-  response.status === 402 && (await errorCodeOf(response)) === "budget_exhausted";
 
 const waitFor = async (ms: number, signal: AbortSignal | null): Promise<void> => {
   await Effect.runPromise(
@@ -511,8 +497,8 @@ const sessionCapabilityFetch = (
     };
     let current: string = capability;
     let retried = await resend(current);
-    for (const delayMs of BUDGET_RETRY_DELAYS_MS) {
-      if (!(await capabilityBudgetShort(retried))) break;
+    for (const delayMs of CAPABILITY_RETRY_DELAYS_MS) {
+      if (!(await capabilityRefusalRetryable(retried))) break;
       await waitFor(delayMs, callerSignal);
       const next: string | undefined = (
         await session.refreshCapability(current, mintFor(await requiredMicroCentsOf(retried)))

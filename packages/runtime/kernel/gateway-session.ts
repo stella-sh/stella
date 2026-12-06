@@ -26,6 +26,7 @@ import {
   type GatewayDeviceKeyProof,
 } from "@stella/contracts/gateway/dpop";
 import { normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
+import { GATEWAY_BUDGET_UNLIMITED } from "@stella/contracts/gateway/capability";
 import {
   ANON_TRIAL_CAPABILITY_PATH,
   ANON_TRIAL_DEVICE_OWNER,
@@ -153,6 +154,40 @@ type CapabilityCacheEntry = {
 
 const capabilityCache = new Map<string, CapabilityCacheEntry>();
 const inFlightExchanges = new Map<string, Promise<CapabilityCacheEntry>>();
+const refreshDemand = new Map<string, Map<symbol, number>>();
+
+const REFRESH_JOIN_ROUNDS = 3;
+
+export const CAPABILITY_RETRY_DELAYS_MS = [750, 2_000, 4_000] as const;
+
+const gatewayErrorCode = async (response: Response): Promise<unknown> => {
+  try {
+    const payload = (await response.clone().json()) as { error?: { code?: unknown } } | null;
+    return payload?.error?.code;
+  } catch {
+    return undefined;
+  }
+};
+
+export const capabilityRefusalRetryable = async (response: Response): Promise<boolean> => {
+  if (response.status !== 402 && response.status !== 429) return false;
+  const code = await gatewayErrorCode(response);
+  return (response.status === 402 && code === "budget_exhausted") || (response.status === 429 && code === "request_limit");
+};
+
+const capabilityCovers = (entry: CapabilityCacheEntry, minimumMicroCents: number | undefined): boolean => {
+  if (minimumMicroCents === undefined) return true;
+  const budget = decodeJwtPayload(entry.capability)?.budgetMicroCents;
+  return typeof budget !== "number" || budget === GATEWAY_BUDGET_UNLIMITED || budget >= minimumMicroCents;
+};
+
+const pendingDemandOf = (key: string): number | undefined => {
+  const demand = refreshDemand.get(key);
+  if (!demand || demand.size === 0) return undefined;
+  let total = 0;
+  for (const minimum of demand.values()) total += minimum;
+  return total > 0 ? total : undefined;
+};
 
 export const forgetGatewaySessionCapabilities = (): void => {
   capabilityCache.clear();
@@ -580,7 +615,7 @@ export const createGatewaySessionClient = (
   const exchange = async (
     gatewayOrigin: string,
     credential: SessionCredential,
-    minimumMicroCents?: number,
+    wanted?: { rejected: string; minimumMicroCents?: number },
   ): Promise<CapabilityCacheEntry> => {
     const signer = await getDeviceSigner();
     const key = cacheKey({
@@ -589,7 +624,25 @@ export const createGatewaySessionClient = (
       signer,
     });
     const inFlight = inFlightExchanges.get(key);
-    if (inFlight) return inFlight;
+    if (inFlight) {
+      const joined = await inFlight;
+      if (!wanted || (joined.capability !== wanted.rejected && capabilityCovers(joined, wanted.minimumMicroCents))) return joined;
+    }
+    const landed = wanted ? capabilityCache.get(key) : undefined;
+    if (
+      wanted &&
+      landed &&
+      landed.capability !== wanted.rejected &&
+      landed.expiresAt - GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS > clock(gatewayOrigin) &&
+      capabilityCovers(landed, wanted.minimumMicroCents)
+    ) {
+      return landed;
+    }
+    const demand = pendingDemandOf(key);
+    const minimumMicroCents =
+      demand === undefined
+        ? wanted?.minimumMicroCents
+        : Math.max(demand, wanted?.minimumMicroCents ?? 0);
     const work = (async () => {
       let currentAuthToken = credential.kind === "account" ? credential.authToken : "";
       let refreshedAuth = false;
@@ -711,17 +764,32 @@ export const createGatewaySessionClient = (
       credential,
       signer,
     });
-    const replaced = rejected ? capabilityCache.get(key) : undefined;
-    if (
-      replaced &&
-      replaced.capability !== rejected &&
-      replaced.expiresAt - GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS > clock(gatewayOrigin)
-    ) {
-      return replaced.capability;
-    }
     if (rejected) {
-      const inFlight = inFlightExchanges.get(key);
-      if (inFlight) return (await inFlight).capability;
+      const usable = (entry: CapabilityCacheEntry | undefined): entry is CapabilityCacheEntry =>
+        entry !== undefined &&
+        entry.capability !== rejected &&
+        entry.expiresAt - GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS > clock(gatewayOrigin) &&
+        capabilityCovers(entry, minimumMicroCents);
+      const demandId = Symbol("refresh");
+      const demand = refreshDemand.get(key) ?? new Map<symbol, number>();
+      demand.set(demandId, minimumMicroCents ?? 0);
+      refreshDemand.set(key, demand);
+      try {
+        for (let round = 0; round < REFRESH_JOIN_ROUNDS; round += 1) {
+          const cached = capabilityCache.get(key);
+          if (usable(cached)) return cached.capability;
+          const inFlight = inFlightExchanges.get(key);
+          if (!inFlight) break;
+          const joined = await inFlight;
+          if (usable(joined)) return joined.capability;
+        }
+        if (capabilityCache.get(key)?.capability === rejected) capabilityCache.delete(key);
+        return (await exchange(gatewayOrigin, credential, { rejected, ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}) }))
+          .capability;
+      } finally {
+        demand.delete(demandId);
+        if (demand.size === 0 && refreshDemand.get(key) === demand) refreshDemand.delete(key);
+      }
     }
     if (forceRefresh) {
       capabilityCache.delete(key);
@@ -735,7 +803,7 @@ export const createGatewaySessionClient = (
       }
       capabilityCache.delete(key);
     }
-    return (await exchange(gatewayOrigin, credential, minimumMicroCents)).capability;
+    return (await exchange(gatewayOrigin, credential)).capability;
   };
 
   return {

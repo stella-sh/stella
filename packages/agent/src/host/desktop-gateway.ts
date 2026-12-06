@@ -8,6 +8,8 @@ import {
   budgetRequiredMicroCents,
 } from "@stella/contracts/gateway/api";
 import {
+  CAPABILITY_RETRY_DELAYS_MS,
+  capabilityRefusalRetryable,
   createGatewaySessionClient,
   dpopHeadersForSessionCapability,
   gatewayDeviceVerificationError,
@@ -176,8 +178,25 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
       throw error;
     }
     if (!fresh) return response;
-    const retried = await send(request, body, fresh);
-    return trial && (await capabilityExhausted(retried)) ? trialSignInRequiredResponse() : retried;
+    let current = fresh;
+    let retried = await send(request, body, current);
+    if (trial) return (await capabilityExhausted(retried)) ? trialSignInRequiredResponse() : retried;
+    for (const delayMs of CAPABILITY_RETRY_DELAYS_MS) {
+      if (!(await capabilityRefusalRetryable(retried))) break;
+      await raceAbort(new Promise<void>((resolve) => setTimeout(resolve, delayMs)), request.signal);
+      const required =
+        retried.status === 402 ? budgetRequiredMicroCents(await retried.clone().json().catch(() => null)) : undefined;
+      const next = (
+        await raceAbort(
+          session.refreshCapability(current, required === undefined ? {} : { minimumMicroCents: required }),
+          request.signal,
+        )
+      )?.trim();
+      if (!next) break;
+      current = next;
+      retried = await send(request, body, current);
+    }
+    return retried;
   };
 
   return {
