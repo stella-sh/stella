@@ -24,6 +24,7 @@ import {
   WorkerLifecycleServer,
 } from "./lifecycle-server.js";
 import { WorkerPeerBroker } from "./peer-broker.js";
+import { attachParentConsole } from "./windows-console.js";
 import { createRuntimeWorkerServer } from "./server/index.js";
 import {
   computeLoadedRuntimeBuildStamp,
@@ -97,6 +98,7 @@ const SHUTDOWN_DEADLINE_MS = 5_000;
 const SLEEP_PROPOSE_TIMEOUT_MS = 2_000;
 
 const main = async () => {
+  attachParentConsole();
   applyStellaNodeCompileCache(process.env);
   const cliArgs = parseEntryArgs(process.argv.slice(2));
   const transportResult = parseWorkerListenUrl(cliArgs.listenUrl);
