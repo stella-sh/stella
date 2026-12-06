@@ -142,7 +142,7 @@ const scheduleArchive = (ctx: OwnerContext, at: number): void => {
 const nextInlineCreatedAt = (db: OwnerDbReader, threadId: string): number | null =>
   db.one<{ next_at: number | null }>(
     `SELECT MIN(created_at) AS next_at FROM agent_log_records
-      WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint'`,
+      WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL`,
     threadId,
   )?.next_at ?? null;
 
@@ -164,7 +164,7 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
     }
     const rows = ctx.db.all<{ seq: number; payload_json: string }>(
       `SELECT seq, payload_json FROM agent_log_records
-        WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND created_at < ?
+        WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
         ORDER BY seq LIMIT ?`,
       oldest.thread_id,
       cutoff,
@@ -195,9 +195,23 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
     // Durable Object SQLite caps bound parameters at 100.
     let archived: number;
     try {
+      const unchanged =
+        ctx.db.one<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM agent_log_records
+            WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
+              AND seq >= ? AND seq <= ?`,
+          oldest.thread_id,
+          cutoff,
+          first,
+          last,
+        )?.count === records.length;
+      if (!unchanged) {
+        await bucket.delete(key);
+        continue;
+      }
       ctx.db.run(
         `UPDATE agent_log_records SET payload_json = '', segment = ?
-          WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND created_at < ?
+          WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND revision IS NULL AND created_at < ?
             AND seq >= ? AND seq <= ?`,
         key,
         oldest.thread_id,
@@ -330,6 +344,21 @@ const lastSeq = (db: OwnerDbReader, threadId: string): number =>
 const seqOfKey = (db: OwnerDbReader, threadId: string, key: string): number | undefined =>
   db.one<{ seq: number }>("SELECT seq FROM agent_log_records WHERE thread_id = ? AND record_key = ?", threadId, key)?.seq;
 
+type KeyedRow = { seq: number; role: string; revision: number | null; created_at: number };
+
+const rowOfKey = (db: OwnerDbReader, threadId: string, key: string): KeyedRow | null =>
+  db.one<KeyedRow>(
+    "SELECT seq, role, revision, created_at FROM agent_log_records WHERE thread_id = ? AND record_key = ?",
+    threadId,
+    key,
+  );
+
+const supersedes = (row: KeyedRow, record: AppendArgs["records"][number]): boolean =>
+  row.revision !== null &&
+  row.role === record.role &&
+  record.role !== "checkpoint" &&
+  (record.revision === undefined || record.revision > row.revision);
+
 const normalizedCheckpoint = (
   db: OwnerDbReader,
   threadId: string,
@@ -374,11 +403,38 @@ const plannedSeqs = (db: OwnerDbReader, threadId: string, records: AppendArgs["r
   let seq = lastSeq(db, threadId);
   const fresh = new Set<string>();
   return records.map((record) => {
-    if (fresh.has(record.key) || seqOfKey(db, threadId, record.key) !== undefined) return undefined;
+    if (fresh.has(record.key)) return undefined;
     fresh.add(record.key);
+    const existing = rowOfKey(db, threadId, record.key);
+    if (existing) return supersedes(existing, record) ? existing.seq : undefined;
     seq += 1;
     return seq;
   });
+};
+
+const replaceProvisional = (
+  ctx: OwnerContext,
+  threadId: string,
+  row: KeyedRow,
+  record: AppendArgs["records"][number],
+  segment: string | undefined,
+): void => {
+  ctx.db.run(
+    "UPDATE agent_log_records SET payload_json = ?, segment = ?, revision = ? WHERE thread_id = ? AND seq = ?",
+    segment !== undefined ? "" : record.payloadJson,
+    segment ?? null,
+    record.revision ?? null,
+    threadId,
+    row.seq,
+  );
+  if (record.revision === undefined && segment === undefined) {
+    ctx.db.run(
+      "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ? AND (archive_after IS NULL OR archive_after > ?)",
+      row.created_at,
+      threadId,
+      row.created_at,
+    );
+  }
 };
 
 const commitAppend = (
@@ -400,16 +456,26 @@ const commitAppend = (
     let holderInserted = held !== null;
     let holderArchiveSet = held !== null && held.archive_after !== null;
     for (const [index, record] of args.records.entries()) {
-      const known = seenKeys.get(record.key) ?? seqOfKey(ctx.db, args.threadId, record.key);
-      if (known !== undefined) {
-        seenKeys.set(record.key, known);
-        seqs.push(known);
+      const seen = seenKeys.get(record.key);
+      if (seen !== undefined) {
+        seqs.push(seen);
+        continue;
+      }
+      const existing = rowOfKey(ctx.db, args.threadId, record.key);
+      if (existing) {
+        if (supersedes(existing, record)) {
+          const segment = staged?.keys.get(index);
+          if (isLarge(record) && segment === undefined) throw new RpcError("INTERNAL", "A large record wasn't stored first.");
+          replaceProvisional(ctx, args.threadId, existing, record, segment);
+        }
+        seenKeys.set(record.key, existing.seq);
+        seqs.push(existing.seq);
         continue;
       }
       seq += 1;
       const segment = staged?.keys.get(index);
       if (isLarge(record) && segment === undefined) throw new RpcError("INTERNAL", "A large record wasn't stored first.");
-      const isInline = record.role !== "checkpoint" && segment === undefined;
+      const isInline = record.role !== "checkpoint" && segment === undefined && record.revision === undefined;
       if (!holderInserted) {
         setAgentLogHolder(ctx.db, {
           threadId: args.threadId,
@@ -422,8 +488,8 @@ const commitAppend = (
         if (isInline) holderArchiveSet = true;
       }
       ctx.db.run(
-        `INSERT INTO agent_log_records (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at, segment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO agent_log_records (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at, segment, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args.threadId,
         seq,
         record.key,
@@ -437,6 +503,7 @@ const commitAppend = (
         args.holder,
         ctx.now,
         segment ?? null,
+        record.role === "checkpoint" ? null : (record.revision ?? null),
       );
       seenKeys.set(record.key, seq);
       if (isInline) insertedInline = true;
@@ -710,7 +777,15 @@ const recordsArg = array(
 const cloudAppendParser = object({
   threadId: threadIdArg,
   conversationId: string({ min: 1, max: 512 }),
-  records: recordsArg,
+  records: array(
+    object({
+      key: string({ min: 1, max: 512 }),
+      role: literal("user", "assistant", "toolResult", "checkpoint"),
+      payloadJson: string({ min: 2, max: AGENT_LOG_APPEND_MAX_BODY_BYTES }),
+      revision: optional(number({ int: true, min: 1 })),
+    }),
+    { max: AGENT_LOG_APPEND_MAX_RECORDS },
+  ),
 });
 
 const readParser = object({
@@ -727,6 +802,11 @@ const cloudAppend = (ctx: OwnerContext, raw: unknown) => {
 export const AGENT_LOGS_CWD_HOLDER_MIGRATION = {
   id: "agent-logs.6-cwd-holder",
   statements: ["ALTER TABLE agent_log_holders ADD COLUMN cwd_holder TEXT"],
+};
+
+export const AGENT_LOGS_PROVISIONAL_MIGRATION = {
+  id: "agent-logs.7-provisional-records",
+  statements: ["ALTER TABLE agent_log_records ADD COLUMN revision INTEGER"],
 };
 
 const historyParser = object({
@@ -750,6 +830,7 @@ export const agentLogsDomain = {
     AGENT_LOGS_ORPHAN_SWEEP_MIGRATION,
     AGENT_LOGS_HOLDER_ARCHIVE_MIGRATION,
     AGENT_LOGS_CWD_HOLDER_MIGRATION,
+    AGENT_LOGS_PROVISIONAL_MIGRATION,
   ],
   jobs: {
     [AGENT_LOG_ARCHIVE_JOB]: { run: (ctx) => archiveColdRecords(ctx), maxAttempts: 10 },

@@ -4,9 +4,10 @@ export type AgentLogRecordDraft = {
   key: string;
   role: AgentLogRole;
   payloadJson: string;
+  revision?: number;
 };
 
-export type AgentLogRecord = AgentLogRecordDraft & { seq: number; createdAt: number };
+export type AgentLogRecord = Omit<AgentLogRecordDraft, "revision"> & { seq: number; createdAt: number };
 
 export type AgentLogCheckpointPayload = { summary: string; firstKeptSeq?: number; firstKeptKey?: string };
 
