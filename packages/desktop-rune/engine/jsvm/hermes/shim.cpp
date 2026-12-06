@@ -57,6 +57,45 @@ void onFatal(void *, const std::string &reason, bool) {
   throw Fatal{reason};
 }
 
+// A C++ exception (JSOutOfMemoryError, a fatal) must never unwind through Rust frames: every VM call Rust makes goes
+// through a wrapper that parks the exception here and returns an error status; the next C++ boundary (sth_guard or
+// the native entry) rethrows it from a C++ frame.
+thread_local std::exception_ptr escaped;
+
+napi_status escape() {
+  escaped = std::current_exception();
+  return napi_generic_failure;
+}
+
+void rethrowEscaped() {
+  if (escaped) {
+    std::exception_ptr e = escaped;
+    escaped = nullptr;
+    std::rethrow_exception(e);
+  }
+}
+
+#define STH_SAFE(call)                                                                                                 \
+  if (escaped)                                                                                                         \
+    return napi_generic_failure;                                                                                       \
+  try {                                                                                                                \
+    return call;                                                                                                       \
+  } catch (...) {                                                                                                      \
+    return escape();                                                                                                   \
+  }
+
+struct RustNative {
+  napi_value (*call)(napi_env, napi_callback_info, void *);
+};
+
+napi_value nativeEntry(napi_env env, napi_callback_info info) {
+  void *data = nullptr;
+  napi_get_cb_info(env, info, nullptr, nullptr, nullptr, &data);
+  napi_value result = static_cast<RustNative *>(data)->call(env, info, data);
+  rethrowEscaped();
+  return result;
+}
+
 void copyMsg(char *msg, size_t cap, const char *what) {
   if (!msg || !cap)
     return;
@@ -133,7 +172,9 @@ void sth_destroy(void *h) {
 
 int sth_guard(void (*fn)(void *), void *data, char *msg, size_t cap) {
   try {
+    rethrowEscaped();
     fn(data);
+    rethrowEscaped();
     return 0;
   } catch (const vm::JSOutOfMemoryError &e) {
     copyMsg(msg, cap, e.what());
@@ -150,33 +191,124 @@ int sth_guard(void (*fn)(void *), void *data, char *msg, size_t cap) {
   }
 }
 
+int sth_escape_pending() {
+  return escaped ? 1 : 0;
+}
+
+napi_status sth_create_native(napi_env env, const char *name, size_t length, void *data, napi_value *result) {
+  STH_SAFE(napi_create_function(env, name, length, nativeEntry, data, result))
+}
+
+napi_status sth_napi_create_bigint_int64(napi_env env, int64_t value, napi_value* result) { STH_SAFE(napi_create_bigint_int64(env, value, result)) }
+napi_status sth_napi_get_value_bigint_int64(napi_env env, napi_value value, int64_t* result, bool* lossless) { STH_SAFE(napi_get_value_bigint_int64(env, value, result, lossless)) }
+napi_status sth_napi_get_property_names(napi_env env, napi_value object, napi_value* result) { STH_SAFE(napi_get_property_names(env, object, result)) }
+napi_status sth_napi_get_array_length(napi_env env, napi_value value, uint32_t* result) { STH_SAFE(napi_get_array_length(env, value, result)) }
+napi_status sth_napi_get_element(napi_env env, napi_value object, uint32_t index, napi_value* result) { STH_SAFE(napi_get_element(env, object, index, result)) }
+napi_status sth_napi_get_property(napi_env env, napi_value object, napi_value key, napi_value* result) { STH_SAFE(napi_get_property(env, object, key, result)) }
+napi_status sth_napi_get_global(napi_env env, napi_value* result) { STH_SAFE(napi_get_global(env, result)) }
+napi_status sth_napi_get_undefined(napi_env env, napi_value* result) { STH_SAFE(napi_get_undefined(env, result)) }
+napi_status sth_napi_get_null(napi_env env, napi_value* result) { STH_SAFE(napi_get_null(env, result)) }
+napi_status sth_napi_get_boolean(napi_env env, bool value, napi_value* result) { STH_SAFE(napi_get_boolean(env, value, result)) }
+napi_status sth_napi_create_double(napi_env env, double value, napi_value* result) { STH_SAFE(napi_create_double(env, value, result)) }
+napi_status sth_napi_create_string_utf8(napi_env env, const char* str, size_t length, napi_value* result) { STH_SAFE(napi_create_string_utf8(env, str, length, result)) }
+napi_status sth_napi_create_object(napi_env env, napi_value* result) { STH_SAFE(napi_create_object(env, result)) }
+napi_status sth_napi_create_array_with_length(napi_env env, size_t length, napi_value* result) { STH_SAFE(napi_create_array_with_length(env, length, result)) }
+napi_status sth_napi_set_element(napi_env env, napi_value object, uint32_t index, napi_value value) { STH_SAFE(napi_set_element(env, object, index, value)) }
+napi_status sth_napi_is_array(napi_env env, napi_value value, bool* result) { STH_SAFE(napi_is_array(env, value, result)) }
+napi_status sth_napi_set_property(napi_env env, napi_value object, napi_value key, napi_value value) { STH_SAFE(napi_set_property(env, object, key, value)) }
+napi_status sth_napi_set_named_property(napi_env env, napi_value object, const char* utf8name, napi_value value) { STH_SAFE(napi_set_named_property(env, object, utf8name, value)) }
+napi_status sth_napi_get_named_property(napi_env env, napi_value object, const char* utf8name, napi_value* result) { STH_SAFE(napi_get_named_property(env, object, utf8name, result)) }
+napi_status sth_napi_get_cb_info(napi_env env, napi_callback_info cbinfo, size_t* argc, napi_value* argv, napi_value* this_arg, void** data) { STH_SAFE(napi_get_cb_info(env, cbinfo, argc, argv, this_arg, data)) }
+napi_status sth_napi_call_function(napi_env env, napi_value recv, napi_value func, size_t argc, const napi_value* argv, napi_value* result) { STH_SAFE(napi_call_function(env, recv, func, argc, argv, result)) }
+napi_status sth_napi_typeof(napi_env env, napi_value value, napi_valuetype* result) { STH_SAFE(napi_typeof(env, value, result)) }
+napi_status sth_napi_get_value_double(napi_env env, napi_value value, double* result) { STH_SAFE(napi_get_value_double(env, value, result)) }
+napi_status sth_napi_get_value_bool(napi_env env, napi_value value, bool* result) { STH_SAFE(napi_get_value_bool(env, value, result)) }
+napi_status sth_napi_get_value_string_utf8(napi_env env, napi_value value, char* buf, size_t bufsize, size_t* result) { STH_SAFE(napi_get_value_string_utf8(env, value, buf, bufsize, result)) }
+napi_status sth_napi_coerce_to_string(napi_env env, napi_value value, napi_value* result) { STH_SAFE(napi_coerce_to_string(env, value, result)) }
+napi_status sth_napi_is_typedarray(napi_env env, napi_value value, bool* result) { STH_SAFE(napi_is_typedarray(env, value, result)) }
+napi_status sth_napi_get_typedarray_info(napi_env env, napi_value typedarray, napi_typedarray_type* type, size_t* length, void** data, napi_value* arraybuffer, size_t* byte_offset) { STH_SAFE(napi_get_typedarray_info(env, typedarray, type, length, data, arraybuffer, byte_offset)) }
+napi_status sth_napi_is_arraybuffer(napi_env env, napi_value value, bool* result) { STH_SAFE(napi_is_arraybuffer(env, value, result)) }
+napi_status sth_napi_get_arraybuffer_info(napi_env env, napi_value arraybuffer, void** data, size_t* byte_length) { STH_SAFE(napi_get_arraybuffer_info(env, arraybuffer, data, byte_length)) }
+napi_status sth_napi_is_dataview(napi_env env, napi_value value, bool* result) { STH_SAFE(napi_is_dataview(env, value, result)) }
+napi_status sth_napi_get_dataview_info(napi_env env, napi_value dataview, size_t* bytelength, void** data, napi_value* arraybuffer, size_t* byte_offset) { STH_SAFE(napi_get_dataview_info(env, dataview, bytelength, data, arraybuffer, byte_offset)) }
+napi_status sth_napi_create_arraybuffer(napi_env env, size_t byte_length, void** data, napi_value* result) { STH_SAFE(napi_create_arraybuffer(env, byte_length, data, result)) }
+napi_status sth_napi_create_external_arraybuffer(napi_env env, void* external_data, size_t byte_length, node_api_basic_finalize finalize_cb, void* finalize_hint, napi_value* result) { STH_SAFE(napi_create_external_arraybuffer(env, external_data, byte_length, finalize_cb, finalize_hint, result)) }
+napi_status sth_napi_create_typedarray(napi_env env, napi_typedarray_type type, size_t length, napi_value arraybuffer, size_t byte_offset, napi_value* result) { STH_SAFE(napi_create_typedarray(env, type, length, arraybuffer, byte_offset, result)) }
+napi_status sth_napi_create_reference(napi_env env, napi_value value, uint32_t initial_refcount, napi_ref* result) { STH_SAFE(napi_create_reference(env, value, initial_refcount, result)) }
+napi_status sth_napi_delete_reference(node_api_basic_env env, napi_ref ref) { STH_SAFE(napi_delete_reference(env, ref)) }
+napi_status sth_napi_get_reference_value(napi_env env, napi_ref ref, napi_value* result) { STH_SAFE(napi_get_reference_value(env, ref, result)) }
+napi_status sth_napi_create_promise(napi_env env, napi_deferred* deferred, napi_value* promise) { STH_SAFE(napi_create_promise(env, deferred, promise)) }
+napi_status sth_napi_resolve_deferred(napi_env env, napi_deferred deferred, napi_value resolution) { STH_SAFE(napi_resolve_deferred(env, deferred, resolution)) }
+napi_status sth_napi_reject_deferred(napi_env env, napi_deferred deferred, napi_value rejection) { STH_SAFE(napi_reject_deferred(env, deferred, rejection)) }
+napi_status sth_napi_create_error(napi_env env, napi_value code, napi_value msg, napi_value* result) { STH_SAFE(napi_create_error(env, code, msg, result)) }
+napi_status sth_napi_create_type_error(napi_env env, napi_value code, napi_value msg, napi_value* result) { STH_SAFE(napi_create_type_error(env, code, msg, result)) }
+napi_status sth_napi_throw(napi_env env, napi_value error) { STH_SAFE(napi_throw(env, error)) }
+napi_status sth_napi_is_exception_pending(napi_env env, bool* result) { STH_SAFE(napi_is_exception_pending(env, result)) }
+napi_status sth_napi_get_and_clear_last_exception(napi_env env, napi_value* result) { STH_SAFE(napi_get_and_clear_last_exception(env, result)) }
+napi_status sth_napi_open_handle_scope(napi_env env, napi_handle_scope* result) { STH_SAFE(napi_open_handle_scope(env, result)) }
+napi_status sth_napi_close_handle_scope(napi_env env, napi_handle_scope scope) { STH_SAFE(napi_close_handle_scope(env, scope)) }
+
+napi_status sth_run_bytecode(napi_env env, const uint8_t *data, size_t size, void (*finalize)(const uint8_t *, size_t, void *), void *hint, const char *url, const hermes_bytecode_flags *flags, napi_value *result) {
+  STH_SAFE(hermes_run_bytecode(env, data, size, finalize, hint, url, flags, result))
+}
+
 int sth_drain(void *h) {
-  auto &rt = *static_cast<Holder *>(h)->rt;
-  if (rt.drainJobs() == vm::ExecutionStatus::EXCEPTION) {
-    rt.clearThrownValue();
-    return 1;
+  if (escaped)
+    return 2;
+  try {
+    auto &rt = *static_cast<Holder *>(h)->rt;
+    if (rt.drainJobs() == vm::ExecutionStatus::EXCEPTION) {
+      rt.clearThrownValue();
+      return 1;
+    }
+    return 0;
+  } catch (...) {
+    escape();
+    return 2;
   }
-  return 0;
 }
 
 void sth_collect(void *h) {
-  auto &rt = *static_cast<Holder *>(h)->rt;
-  rt.collect("stella-idle");
-  rt.getHeap().returnFreeMemory();
+  if (escaped)
+    return;
+  try {
+    auto &rt = *static_cast<Holder *>(h)->rt;
+    rt.collect("stella-idle");
+    rt.getHeap().returnFreeMemory();
+  } catch (...) {
+    escape();
+  }
 }
 
 void sth_heap_info(void *h, sth_heap *out) {
-  vm::GCBase::HeapInfo hi;
-  static_cast<Holder *>(h)->rt->getHeap().getHeapInfoWithMallocSize(hi);
-  out->allocated = hi.allocatedBytes;
-  out->heap_size = hi.heapSize;
-  out->va = hi.va;
-  out->malloc_estimate = hi.mallocSizeEstimate;
-  out->external = hi.externalBytes;
-  out->collections = hi.numCollections;
+  try {
+    vm::GCBase::HeapInfo hi;
+    static_cast<Holder *>(h)->rt->getHeap().getHeapInfoWithMallocSize(hi);
+    out->allocated = hi.allocatedBytes;
+    out->heap_size = hi.heapSize;
+    out->va = hi.va;
+    out->malloc_estimate = hi.mallocSizeEstimate;
+    out->external = hi.externalBytes;
+    out->collections = hi.numCollections;
+  } catch (...) {
+    escape();
+  }
 }
 
+static size_t heapCensus(void *h, char *out, size_t cap);
+
 size_t sth_heap_census(void *h, char *out, size_t cap) {
+  if (escaped)
+    return 0;
+  try {
+    return heapCensus(h, out, cap);
+  } catch (...) {
+    escape();
+    return 0;
+  }
+}
+
+static size_t heapCensus(void *h, char *out, size_t cap) {
   auto &rt = *static_cast<Holder *>(h)->rt;
   rt.collect("stella-census");
   struct Bucket {
@@ -247,8 +379,8 @@ size_t sth_heap_census(void *h, char *out, size_t cap) {
   return json.size() + 1;
 }
 
-int sth_heap_snapshot(void *h, const char *path) {
 #ifdef HERMES_MEMORY_INSTRUMENTATION
+static int heapSnapshot(void *h, const char *path) {
   auto &rt = *static_cast<Holder *>(h)->rt;
   rt.collect("stella-snapshot");
   std::error_code ec;
@@ -274,6 +406,19 @@ int sth_heap_snapshot(void *h, const char *path) {
   }
   scripts << "]";
   return 0;
+}
+#endif
+
+int sth_heap_snapshot(void *h, const char *path) {
+#ifdef HERMES_MEMORY_INSTRUMENTATION
+  if (escaped)
+    return 3;
+  try {
+    return heapSnapshot(h, path);
+  } catch (...) {
+    escape();
+    return 3;
+  }
 #else
   return 2;
 #endif
@@ -283,7 +428,13 @@ void sth_free_bytecode(uint8_t *b) {
   hermes_free_bytecode(b);
 }
 
+static napi_status runSource(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result);
+
 napi_status sth_run_source(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result) {
+  STH_SAFE(runSource(env, src, size, url, lazy, result))
+}
+
+static napi_status runSource(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result) {
   NAPI_PREAMBLE(env);
   using namespace hermes::vm;
   Runtime &runtime = env->runtime;
@@ -345,6 +496,14 @@ int sth_compile_free(const uint8_t *src, size_t size, const char *url, int optim
   } catch (const std::exception &e) {
     if (err && cap)
       std::snprintf(err, cap, "%s", e.what());
+    return 3;
+  } catch (const Fatal &f) {
+    if (err && cap)
+      std::snprintf(err, cap, "%s", f.what.c_str());
+    return 3;
+  } catch (...) {
+    if (err && cap)
+      std::snprintf(err, cap, "unknown native exception");
     return 3;
   }
 }
