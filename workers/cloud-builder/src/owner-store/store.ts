@@ -17,6 +17,21 @@ import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import { RpcError, toBackendError, unknownOperation } from "./errors.js";
 import { sessionRevokedBy, type SessionRevocations } from "../session-revocation.js";
 import {
+  OWNER_BASELINE_DDL,
+  OWNER_BASELINE_LEDGER_ID,
+  PLATFORM_DDL,
+  SCHEMA_CHANGE,
+  decodeBaseline,
+  encodeBaseline,
+  ensurePlatformSchema,
+  migrationContracts,
+  schemaSnapshotPlan,
+  valueHash,
+  type LedgerRow,
+  type SchemaExec,
+} from "./owner-schema.js";
+import {
+  BASELINE_WRITER_FLOOR,
   OWNER_WRITER_GENERATION,
   OwnerWriterFloorError,
   migrationWriterFloor,
@@ -55,7 +70,6 @@ const SQL_BIND_LIMIT = 100;
 const SQL_BINDS_NEAR_LIMIT = 80;
 const sqlHead = (query: string): string => query.replace(/\s+/gu, " ").trim().slice(0, 160);
 const JOB_DEFAULT_MAX_ATTEMPTS = 20;
-const CONTRACTING_STATEMENT = /\bDROP\s+(?:TABLE|COLUMN)\b|\bRENAME\b/i;
 const PLATFORM_READY_MARKER = "platform.ready-v1";
 const JOB_MAX_BACKOFF_MS = 60 * 60_000;
 const JOB_RETRY_BASE_MS = 5_000;
@@ -88,41 +102,6 @@ const INITIAL_NON_VIEW_TABLES = [
   "agent_teammate_waits",
   "drive_uploads",
 ] as const;
-
-const PLATFORM_DDL = [
-  `CREATE TABLE IF NOT EXISTS _owner_migrations (
-     id TEXT PRIMARY KEY,
-     applied_at INTEGER NOT NULL
-   )`,
-  `CREATE TABLE IF NOT EXISTS owner_jobs (
-     id TEXT PRIMARY KEY,
-     kind TEXT NOT NULL,
-     run_at INTEGER NOT NULL,
-     payload TEXT NOT NULL,
-     attempts INTEGER NOT NULL DEFAULT 0,
-     stamp TEXT
-   )`,
-  `CREATE INDEX IF NOT EXISTS owner_jobs_run_at ON owner_jobs (run_at)`,
-  `CREATE TABLE IF NOT EXISTS owner_live_subs (
-     conn_id TEXT NOT NULL,
-     sub_id TEXT NOT NULL,
-     view TEXT NOT NULL,
-     args TEXT NOT NULL,
-     hash TEXT,
-     PRIMARY KEY (conn_id, sub_id)
-   )`,
-  `CREATE TABLE IF NOT EXISTS owner_live_snapshots (
-     eval_key TEXT PRIMARY KEY,
-     view TEXT NOT NULL,
-     hash TEXT NOT NULL,
-     rows TEXT NOT NULL
-   )`,
-  `CREATE TABLE IF NOT EXISTS owner_schema_stamp (
-     id INTEGER PRIMARY KEY CHECK (id = 1),
-     max_rowid INTEGER NOT NULL,
-     sig TEXT NOT NULL
-   )`,
-];
 
 const CREATED_RELATION = /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([A-Za-z_][A-Za-z0-9_]*)/gi;
 const DROPPED_RELATION = /\bDROP\s+(?:TABLE|VIEW)\s+(?:IF\s+EXISTS\s+)?["`[]?([A-Za-z_][A-Za-z0-9_]*)/gi;
@@ -161,16 +140,6 @@ const schemaInfoFor = (registry: OwnerRegistry): RegistrySchemaInfo => {
   registrySchemaCache.set(registry, info);
   return info;
 };
-
-const OWNER_JOB_STAMP_DDL = [
-  `UPDATE owner_jobs SET stamp = lower(hex(randomblob(16))) WHERE stamp IS NULL`,
-  `CREATE TRIGGER IF NOT EXISTS owner_jobs_stamp_insert AFTER INSERT ON owner_jobs
-     WHEN NEW.stamp IS NULL
-     BEGIN UPDATE owner_jobs SET stamp = lower(hex(randomblob(16))) WHERE id = NEW.id; END`,
-  `CREATE TRIGGER IF NOT EXISTS owner_jobs_stamp_update AFTER UPDATE OF kind, run_at, payload, attempts ON owner_jobs
-     WHEN NEW.stamp IS OLD.stamp
-     BEGIN UPDATE owner_jobs SET stamp = lower(hex(randomblob(16))) WHERE id = NEW.id; END`,
-];
 
 type LiveAuth =
   | { phase: "authenticated" }
@@ -269,25 +238,11 @@ export type OwnerStoreOptions = {
   log?: OwnerStoreLog;
 };
 
-export const valueHash = (text: string): string => {
-  let a = 0x811c9dc5;
-  let b = 0x01000193 ^ 0x5bd1e995;
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    a = Math.imul(a ^ code, 0x01000193);
-    b = Math.imul(b ^ code, 0x01000193) ^ (b >>> 13);
-  }
-  return `${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0)
-    .toString(16)
-    .padStart(8, "0")}`;
-};
-
 const encodeJson = (value: unknown): string => JSON.stringify(value ?? null);
 
 const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*/g;
 const WRITE_TARGET =
   /\b(?:INSERT(?:\s+OR\s+[A-Za-z]+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+[A-Za-z]+)?|DELETE\s+FROM)\s+["`[]?([A-Za-z_][A-Za-z0-9_]*)/gi;
-const SCHEMA_CHANGE = /^\s*(?:CREATE|DROP|ALTER)\b/i;
 
 const writeTargets = (query: string): string[] | null => {
   if (SCHEMA_CHANGE.test(query)) return null;
@@ -429,42 +384,44 @@ export class OwnerStore {
     } catch {
       // Table does not exist yet on a fresh or pre-stamp owner; fall through to full check.
     }
-    for (const statement of PLATFORM_DDL) this.sql.exec(statement);
-    const ledgerColumns = this.sql
-      .exec<{ name: string }>("SELECT name FROM pragma_table_info('_owner_migrations')")
-      .toArray();
-    if (!ledgerColumns.some((column) => column.name === "contracts")) {
-      this.sql.exec("ALTER TABLE _owner_migrations ADD COLUMN contracts INTEGER NOT NULL DEFAULT 0");
+    const startedAt = Date.now();
+    let rowsWritten = 0;
+    const exec: SchemaExec = (query, ...params) => {
+      const cursor = this.sql.exec<Record<string, SqlValue>>(query, ...params);
+      const rows = cursor.toArray();
+      rowsWritten += cursor.rowsWritten;
+      return rows;
+    };
+    ensurePlatformSchema(exec);
+    const readLedger = () => exec("SELECT id, contracts FROM _owner_migrations") as LedgerRow[];
+    let ledger = readLedger();
+    let source: "snapshot" | "migrations" = "migrations";
+    if (ledger.length === 0 && this.applySchemaSnapshot(exec)) {
+      source = "snapshot";
+      ledger = readLedger();
     }
-    const jobColumns = this.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('owner_jobs')").toArray();
-    if (!jobColumns.some((column) => column.name === "stamp")) {
-      this.sql.exec("ALTER TABLE owner_jobs ADD COLUMN stamp TEXT");
-    }
-    for (const statement of OWNER_JOB_STAMP_DDL) this.sql.exec(statement);
-    const ledger = this.sql
-      .exec<{ id: string; contracts: number }>("SELECT id, contracts FROM _owner_migrations")
-      .toArray();
-    const checked = this.checkLedger(ledger);
+    const checked = this.checkLedger(ledger, exec);
     let floor = checked.floor;
     const applied = checked.applied;
+    let migrated = 0;
     for (const migration of this.registry.migrations) {
       if (applied.has(migration.id)) continue;
-      const contracts = migration.statements.some((statement) => CONTRACTING_STATEMENT.test(statement));
+      const contracts = migrationContracts(migration);
       const needs = migrationWriterFloor(migration);
       if (needs > OWNER_WRITER_GENERATION) {
         throw new Error(`Owner migration ${migration.id} needs writer ${needs}; this code is writer ${OWNER_WRITER_GENERATION}.`);
       }
       this.transaction(() => {
         for (let generation = floor + 1; generation <= needs; generation++) {
-          this.sql.exec(
+          exec(
             "INSERT OR IGNORE INTO _owner_migrations (id, applied_at, contracts) VALUES (?, ?, 1)",
             writerFloorLedgerId(generation),
             Date.now(),
           );
         }
-        for (const statement of migration.statements) this.sql.exec(statement);
+        for (const statement of migration.statements) exec(statement);
         this.forgetSchema();
-        this.sql.exec(
+        exec(
           "INSERT INTO _owner_migrations (id, applied_at, contracts) VALUES (?, ?, ?)",
           migration.id,
           Date.now(),
@@ -472,13 +429,13 @@ export class OwnerStore {
         );
       });
       if (needs > floor) floor = needs;
+      migrated += 1;
       this.deadlinesDirty = true;
     }
-    this.raiseWriterFloor(floor);
+    this.raiseWriterFloor(floor, exec);
     const maxRowid =
-      this.sql.exec<{ max_rowid: number | null }>("SELECT MAX(rowid) AS max_rowid FROM _owner_migrations").toArray()[0]
-        ?.max_rowid ?? 0;
-    this.sql.exec(
+      (exec("SELECT MAX(rowid) AS max_rowid FROM _owner_migrations")[0]?.max_rowid as number | null | undefined) ?? 0;
+    exec(
       `INSERT INTO owner_schema_stamp (id, max_rowid, sig) VALUES (1, ?, ?)
        ON CONFLICT (id) DO UPDATE SET max_rowid = excluded.max_rowid, sig = excluded.sig`,
       maxRowid,
@@ -486,12 +443,71 @@ export class OwnerStore {
     );
     this.knownTables ??= new Set(schemaInfo.tables);
     this.schemaReady = true;
+    if (source === "snapshot" || migrated > 0) {
+      this.log("info", "owner_schema_migrated", { source, migrations: migrated, rowsWritten, ms: Date.now() - startedAt });
+    }
   }
 
-  private checkLedger(ledger: ReadonlyArray<{ id: string; contracts: number }>): {
+  private applySchemaSnapshot(exec: SchemaExec): boolean {
+    const plan = schemaSnapshotPlan(this.registry);
+    if (!plan.ok) {
+      this.log("error", "owner_schema_snapshot_unusable", { reason: plan.reason });
+      return false;
+    }
+    const present = exec(
+      "SELECT COUNT(*) AS count FROM sqlite_master WHERE lower(name) IN (SELECT value FROM json_each(?))",
+      JSON.stringify(plan.relations),
+    )[0]?.count;
+    const jobs = exec("SELECT 1 AS found FROM owner_jobs LIMIT 1").length;
+    if (present || jobs) {
+      this.log("error", "owner_schema_snapshot_skipped", { relations: Number(present ?? 0), jobs });
+      return false;
+    }
+    const needs = plan.covered.reduce(
+      (max, migration) => Math.max(max, migrationWriterFloor(migration)),
+      BASELINE_WRITER_FLOOR,
+    );
+    if (needs > OWNER_WRITER_GENERATION) {
+      throw new Error(`Owner schema snapshot needs writer ${needs}; this code is writer ${OWNER_WRITER_GENERATION}.`);
+    }
+    const now = Date.now();
+    this.transaction(() => {
+      for (const statement of plan.ddl) exec(statement);
+      for (const statement of plan.seeds) exec(statement);
+      exec(OWNER_BASELINE_DDL);
+      exec("INSERT INTO owner_schema_baseline (id, migrations) VALUES (1, ?)", encodeBaseline(plan.covered));
+      for (let generation = 1; generation <= needs; generation++) {
+        exec(
+          "INSERT OR IGNORE INTO _owner_migrations (id, applied_at, contracts) VALUES (?, ?, 1)",
+          writerFloorLedgerId(generation),
+          now,
+        );
+      }
+      exec(
+        "INSERT INTO _owner_migrations (id, applied_at, contracts) VALUES (?, ?, 1)",
+        OWNER_BASELINE_LEDGER_ID,
+        now,
+      );
+      this.forgetSchema();
+    });
+    this.deadlinesDirty = true;
+    return true;
+  }
+
+  private checkLedger(
+    ledgerRows: readonly LedgerRow[],
+    exec: SchemaExec,
+  ): {
     floor: number;
     applied: Set<string>;
   } {
+    const hasBaseline = ledgerRows.some((row) => row.id === OWNER_BASELINE_LEDGER_ID);
+    const ledger = hasBaseline
+      ? [
+          ...ledgerRows.filter((row) => row.id !== OWNER_BASELINE_LEDGER_ID),
+          ...decodeBaseline(exec("SELECT migrations FROM owner_schema_baseline WHERE id = 1")[0]?.migrations),
+        ]
+      : ledgerRows;
     const known = new Set(this.registry.migrations.map((migration) => migration.id));
     let floor = 0;
     let floorRaisedBy: string | null = null;
@@ -521,12 +537,12 @@ export class OwnerStore {
     return this.registry.migrations.reduce((max, migration) => Math.max(max, migrationWriterFloor(migration)), 0);
   }
 
-  private raiseWriterFloor(current: number): void {
+  private raiseWriterFloor(current: number, exec: SchemaExec): void {
     const needs = this.maxMigrationWriterFloor();
     if (needs <= current) return;
     this.transaction(() => {
       for (let generation = current + 1; generation <= needs; generation++) {
-        this.sql.exec(
+        exec(
           "INSERT OR IGNORE INTO _owner_migrations (id, applied_at, contracts) VALUES (?, ?, 1)",
           writerFloorLedgerId(generation),
           Date.now(),

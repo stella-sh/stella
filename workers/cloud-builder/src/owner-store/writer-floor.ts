@@ -7,7 +7,9 @@ import {
 import { RpcError } from "./errors.js";
 import type { Migration } from "./registry.js";
 
-export const OWNER_WRITER_GENERATION = 4;
+export const OWNER_WRITER_GENERATION = 5;
+
+export const BASELINE_WRITER_FLOOR = 5;
 
 const DECLARED_FLOORS: Readonly<Record<string, number>> = {
   "email.10-reliability": 1,

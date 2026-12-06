@@ -95,6 +95,7 @@ import {
   withStellaGoogleFetcher,
 } from "./google-accounts.js";
 import { clientHas, clientUpgradeRequired } from "../writer-floor.js";
+import { ownerMigrationAppliedAt } from "../owner-schema.js";
 import { signOAuthState } from "../../oauth-state.js";
 import { issueOAuthClaim, redeemOAuthClaim } from "../oauth-claims.js";
 import {
@@ -685,10 +686,7 @@ const guardPreReceiptReplay = (ctx: OwnerContext, args: IntegrationCalls["integr
   const action = googleAction(args.id, args.action);
   if (!action || action.annotations?.readOnlyHint === true) return;
   if (clientHas(ctx.client, CLIENT_CAPABILITY.freshConnectorRequestId)) return;
-  const cutover = ctx.db.one<{ applied_at: number }>(
-    "SELECT applied_at FROM _owner_migrations WHERE id = ?",
-    INTEGRATION_RECEIPT_RESULTS_MIGRATION.id,
-  )?.applied_at;
+  const cutover = ownerMigrationAppliedAt(ctx.db, INTEGRATION_RECEIPT_RESULTS_MIGRATION.id);
   if (cutover === undefined || ctx.now - cutover >= PRE_RECEIPT_REPLAY_WINDOW_MS) return;
   throw clientUpgradeRequired("run Google actions that change things");
 };

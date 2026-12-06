@@ -14,7 +14,9 @@
     "preview": "node scripts/preview.mjs",
     "types:generate": "node scripts/generate-worker-types.mjs",
     "types:check": "node scripts/generate-worker-types.mjs --check",
-    "typecheck": "bun run types:check && tsc --noEmit",
+    "schema:snapshot": "bun scripts/owner-schema-snapshot.ts",
+    "schema:check": "bun scripts/owner-schema-snapshot.ts --check",
+    "typecheck": "bun run types:check && bun run schema:check && tsc --noEmit",
     "build:dry-run": "node scripts/check-production-bundle.mjs"
   },
   "dependencies": {
