@@ -53,6 +53,7 @@ import {
   sweepR2Prefix,
 } from "./shared/keys.js";
 import { ownerGateStub, released, releasingStub } from "../rpc-release.js";
+import { busyWorldResponse } from "../world-busy.js";
 
 
 const singleByteRange = (
@@ -525,6 +526,8 @@ const handleWorldUpload = async (
     }
     return json({ error: "Malformed world blob upload." }, 400);
   } catch (error) {
+    const busy = busyWorldResponse(error, "upload");
+    if (busy) return busy;
     const message = errorMessage(error);
     return json({ error: message }, /is invalid|does not match/u.test(message) ? 400 : 503);
   }
@@ -533,16 +536,38 @@ const handleWorldUpload = async (
 const isMissingMultipartUpload = (error: unknown): boolean =>
   /NoSuchUpload|upload does not exist|10024/iu.test(errorMessage(error));
 
+type WorldRouteAction =
+  | { kind: "export" }
+  | { kind: "changes" }
+  | { kind: "blob"; sha256: string }
+  | { kind: "upload"; sha256: string }
+  | { kind: "push" };
+
+/**
+ * Every sandbox of an owner reads and writes through the owner's one WorldStore. When a burst overloads it (or it
+ * restarts), the route answers a retryable 503 with Retry-After instead of letting the exception escape as a Worker
+ * failure, so the sandboxes' backoff spreads them out.
+ */
 export const handleWorldRoute = async (
   request: Request,
   env: Env,
   world: string,
-  action:
-    | { kind: "export" }
-    | { kind: "changes" }
-    | { kind: "blob"; sha256: string }
-    | { kind: "upload"; sha256: string }
-    | { kind: "push" },
+  action: WorldRouteAction,
+): Promise<Response> => {
+  try {
+    return await serveWorldRoute(request, env, world, action);
+  } catch (error) {
+    const busy = busyWorldResponse(error, action.kind);
+    if (busy) return busy;
+    throw error;
+  }
+};
+
+const serveWorldRoute = async (
+  request: Request,
+  env: Env,
+  world: string,
+  action: WorldRouteAction,
 ): Promise<Response> => {
   const authorization = await verifyWorldCapability({
     secret: builderServiceSecrets(env),
@@ -634,7 +659,7 @@ export const handleWorldRoute = async (
       if (!outcome) return json({ received: true });
       return json({ outcomes: [outcome] }, outcome.accepted ? 200 : 422);
     } catch (error) {
-      return json({ error: errorMessage(error) }, 400);
+      return busyWorldResponse(error, "push-part") ?? json({ error: errorMessage(error) }, 400);
     }
   }
   if (blobSha) {
@@ -655,7 +680,7 @@ export const handleWorldRoute = async (
       });
       return json({ outcomes: [outcome] }, outcome.accepted ? 200 : 422);
     } catch (error) {
-      return json({ error: errorMessage(error) }, 400);
+      return busyWorldResponse(error, "push-blob") ?? json({ error: errorMessage(error) }, 400);
     }
   }
   const requestType = request.headers.get("content-type")?.split(";", 1)[0];
@@ -675,6 +700,8 @@ export const handleWorldRoute = async (
         outcomes.every((outcome) => outcome.accepted) ? 200 : 422,
       );
     } catch (error) {
+      const busy = busyWorldResponse(error, "push-blobs");
+      if (busy) return busy;
       const message = errorMessage(error);
       return json(
         { error: message },
