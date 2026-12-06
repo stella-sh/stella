@@ -13,6 +13,15 @@ use std::collections::{HashMap, HashSet};
 use crate::{Mode, Spec, SpecKind};
 
 pub const FACTORY_HEAD: &str = "(function(exports, require, module, __filename, __dirname) {";
+
+/// `FACTORY_HEAD` with `Config.factory_params` after the five CommonJS parameters.
+pub fn factory_head(params: &[String]) -> String {
+    if params.is_empty() {
+        FACTORY_HEAD.to_string()
+    } else {
+        format!("(function(exports, require, module, __filename, __dirname, {}) {{", params.join(", "))
+    }
+}
 pub const HELPERS_LINE: &str = "var { __export, __toCommonJS, __toESM, __reExport } = require.helpers;\n";
 
 pub struct TransformInput<'s> {

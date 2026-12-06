@@ -442,7 +442,7 @@ impl Pipeline {
         }
         let lock = stamp_of(&config.root.join("bun.lock"));
         let entry_list: Vec<&String> = entries.keys().collect();
-        let deps_hash = hash36(format!("{PIPELINE_VERSION}\n{}\n{:?}\n{:?}\n{}", config.mode.as_str(), lock, config.target, entry_list.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")).as_bytes());
+        let deps_hash = hash36(format!("{PIPELINE_VERSION}\n{}\n{:?}\n{:?}\n{:?}\n{}", config.mode.as_str(), lock, config.target, config.factory_params, entry_list.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")).as_bytes());
         let deps_stale = self.deps.as_ref().is_none_or(|d| d.hash != deps_hash) || lock != self.lock_stamp;
         let wants_bundle = request.deps.as_ref() != Some(&deps_hash) && !cached(&format!("deps~{deps_hash}"));
         if deps_stale || (wants_bundle && self.deps.as_ref().is_some_and(|d| d.bundle.is_none())) {
@@ -846,7 +846,7 @@ pub(crate) fn substitute(code: &str, ids: &[String], node_mode: &[bool]) -> Stri
 
 fn with_params(code: String, params: &[String]) -> String {
     match code.strip_prefix(FACTORY_HEAD) {
-        Some(body) if !params.is_empty() => format!("(function(exports, require, module, __filename, __dirname, {}) {{{body}", params.join(", ")),
+        Some(body) if !params.is_empty() => format!("{}{body}", transform::factory_head(params)),
         _ => code,
     }
 }
