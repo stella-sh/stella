@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const SCRIPT_VERSION = 3;
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const args = process.argv.slice(2);
 const flag = (name: string) => {
   const i = args.indexOf(name);
@@ -73,13 +73,15 @@ function download(url: string, sha256: string): string {
   return file;
 }
 
-function unpack(url: string, sha256: string): string {
+function unpack(url: string, sha256: string, exclude: string[] = []): string {
   const dir = join(cacheRoot, "src", sha256.slice(0, 16));
   if (existsSync(join(dir, ".done"))) return dir;
   const archive = download(url, sha256);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  run("tar", ["xzf", archive, "-C", dir]);
+  // GNU tar (Git Bash, MSYS) reads "C:\\…" as a remote host; Windows' own bsdtar takes drive paths.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  run(tar, ["xzf", archive, "-C", dir, ...exclude.flatMap((e) => ["--exclude", e])]);
   writeFileSync(join(dir, ".done"), "");
   return dir;
 }
@@ -96,6 +98,8 @@ function javaScriptCoreSources(): string {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   run("git", ["init", "-q"], { cwd: dir });
+  // Git for Windows checks text out with CRLF by default; the AOT builtins generator reads its tables as LF.
+  run("git", ["config", "core.autocrlf", "false"], { cwd: dir });
   run("git", ["remote", "add", "origin", pin.webkit.repo], { cwd: dir });
   run("git", ["sparse-checkout", "set", "--no-cone", "/Source/JavaScriptCore/"], { cwd: dir });
   run("git", ["fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", pin.webkit.rev], { cwd: dir });
@@ -109,7 +113,8 @@ const isMac = target.includes("apple");
 const arch = target.startsWith("aarch64") ? "aarch64" : "x86_64";
 const wk = only(unpack(`${pin.webkit.release}/${webkit.file}`, webkit.sha256));
 const mimalloc = only(unpack(pin.mimalloc.url, pin.mimalloc.sha256));
-const zstd = only(unpack(pin.zstd.url, pin.zstd.sha256));
+// zstd's tests hold symlinks, which Windows' tar can't make without Developer Mode; only lib/ is built.
+const zstd = only(unpack(pin.zstd.url, pin.zstd.sha256, ["*/tests/*"]));
 const jscSrc = join(javaScriptCoreSources(), "Source", "JavaScriptCore");
 
 const staging = `${out}.tmp-${process.pid}`;

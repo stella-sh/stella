@@ -2,11 +2,11 @@
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const SCRIPT_VERSION = 2;
-const here = dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dir;
 const args = process.argv.slice(2);
 const flag = (name: string) => {
   const i = args.indexOf(name);
@@ -142,13 +142,13 @@ mkdirSync(join(staging, "lib"), { recursive: true });
 const manifestLibs: { name: string; bytes: number; sha256: string }[] = [];
 for (const [name, path] of libs) {
   if (!existsSync(path)) continue;
-  const file = join(staging, "lib", path.split("/").pop()!);
+  const file = join(staging, "lib", basename(path));
   cpSync(path, file);
   manifestLibs.push({ name, bytes: statSync(file).size, sha256: createHash("sha256").update(readFileSync(file)).digest("hex") });
 }
 if (!cross) {
   mkdirSync(join(staging, "bin"), { recursive: true });
-  for (const tool of ["hermesc", "shermes"]) cpSync(join(build, "bin", tool), join(staging, "bin", tool));
+  for (const tool of ["hermesc", "shermes"].map((t) => (win ? `${t}.exe` : t))) cpSync(join(build, "bin", tool), join(staging, "bin", tool));
 }
 const compiler = crossWindows ? capture("clang-cl", ["--version"]).split("\n")[0] : capture(process.platform === "win32" ? "clang-cl" : "clang", ["--version"]).split("\n")[0];
 writeFileSync(join(staging, "manifest.json"), JSON.stringify({ target, key, scriptVersion: SCRIPT_VERSION, repo: pin.repo, rev: pin.rev, srcHead: capture("git", ["-C", src, "rev-parse", "HEAD"]), cmake: { ...pin.cmake, ...pin.targets[target] }, compiler, libs: manifestLibs }, null, 1));
