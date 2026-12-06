@@ -23,6 +23,7 @@ import { forkFixedRateFiber } from "./effect-runtime.js";
 import { deleteLegacyRunEventBatch } from "./entry-retention.js";
 import { SCHEMA_VERSION } from "@stella/node-shared/storage/schema.js";
 import { savedAgeMs } from "@stella/contracts/server-clock";
+import { registerSleepHold } from "../shared/sleep-holds.js";
 import type { SqliteDatabase } from "@stella/node-shared/storage/shared.js";
 
 const MiB = 1024 * 1024;
@@ -478,6 +479,8 @@ export class DatabaseMaintenance {
   private reclaimReady = false;
   private reclaimRunning = false;
   private detachedDeferrals = 0;
+  private owedPassDone = false;
+  private releaseSleepHold: (() => void) | null = null;
   private readonly loggedSkips = new Set<string>();
 
   constructor(private readonly options: DatabaseMaintenanceOptions) {
@@ -496,6 +499,52 @@ export class DatabaseMaintenance {
     this.cancelTicks = forkFixedRateFiber(this.settings.intervalMs, () =>
       this.runIdleTick(),
     );
+    this.releaseSleepHold = registerSleepHold({
+      key: "storage-maintenance",
+      blocker: () => {
+        this.runOwedBeforeSleep();
+        return null;
+      },
+    });
+  }
+
+  runOwedBeforeSleep(): void {
+    if (this.owedPassDone || this.disposed || !this.hooks || !this.stillIdle()) return;
+    this.owedPassDone = true;
+    try {
+      if (!this.owesWork()) return;
+      this.bootDone = true;
+      this.idleStreak = Math.max(
+        this.idleStreak,
+        this.settings.analyzeIdleTicks,
+        this.settings.reclaimIdleTicks,
+        this.settings.reclaimAttachedIdleTicks,
+      );
+      const startedAt = performance.now();
+      this.runIdleStep();
+      if (this.owesWork()) this.runIdleStep();
+      this.logger?.process("storage.maintenance.before-sleep", { ms: elapsedMs(startedAt) });
+    } catch (error) {
+      if (isSqliteBusyError(error)) {
+        this.logOnce("busy", "storage.maintenance.deferred", { reason: "busy" });
+        return;
+      }
+      this.logger?.warn("storage.maintenance.failed", {
+        error: (error as Error)?.message ?? String(error),
+      });
+    }
+  }
+
+  private owesWork(): boolean {
+    const connection = this.maintenanceConnection();
+    if (!this.sweepDrained && readMeta(connection, MAINTENANCE_META_KEYS.runEventSweepDrained) === null) {
+      return true;
+    }
+    if (readMeta(connection, MAINTENANCE_META_KEYS.analyzedSchemaVersion) !== String(SCHEMA_VERSION)) {
+      return true;
+    }
+    if (this.reclaimDisabled || reclaimKillSwitchEngaged()) return false;
+    return evaluateReclaim(connection, this.options.databasePath, this.reclaimPolicy()).ready === true;
   }
 
   holdsWorkerAlive(): boolean {
@@ -517,6 +566,8 @@ export class DatabaseMaintenance {
     this.disposed = true;
     this.cancelTicks?.();
     this.cancelTicks = null;
+    this.releaseSleepHold?.();
+    this.releaseSleepHold = null;
     try {
       this.connection?.close();
     } catch {}
