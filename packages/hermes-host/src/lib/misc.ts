@@ -138,15 +138,17 @@ export function createInterface(options: { input: Readable; crlfDelay?: number }
   const lines: string[] = [];
   let wake: (() => void) | null = null;
   let closed = false;
+  let iterating = false;
   options.input.on("data", (chunk: Uint8Array | string) => {
     rest += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
     let at: number;
-    while ((at = rest.indexOf("\n")) >= 0) { const line = rest.slice(0, at).replace(/\r$/, ""); rest = rest.slice(at + 1); lines.push(line); rl.emit("line", line); }
+    while ((at = rest.indexOf("\n")) >= 0) { const line = rest.slice(0, at).replace(/\r$/, ""); rest = rest.slice(at + 1); if (iterating) lines.push(line); rl.emit("line", line); }
     wake?.();
   });
-  options.input.on("end", () => { if (rest) { lines.push(rest); rl.emit("line", rest); rest = ""; } rl.close(); });
+  options.input.on("end", () => { if (rest) { if (iterating) lines.push(rest); rl.emit("line", rest); rest = ""; } rl.close(); });
+  (options.input as { resume?: () => unknown }).resume?.();
   rl.close = () => { if (closed) return; closed = true; wake?.(); rl.emit("close"); };
-  rl[Symbol.asyncIterator] = () => ({
+  rl[Symbol.asyncIterator] = () => (iterating = true, {
     async next(): Promise<IteratorResult<string>> {
       for (;;) {
         if (lines.length) return { value: lines.shift()!, done: false };
