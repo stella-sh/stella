@@ -34,8 +34,49 @@ pub enum Event<'a> {
 
 pub type EventHook = Arc<dyn Fn(&HostHandle, Event<'_>) + Send + Sync>;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Engine {
+    Hermes,
+    Jsc,
+}
+
+impl Engine {
+    pub fn name(self) -> &'static str {
+        match self {
+            Engine::Hermes => "hermes",
+            Engine::Jsc => "jsc",
+        }
+    }
+    /// Whether units load through Hermes bytecode (the cache and packs); JSC evaluates source.
+    pub fn uses_bytecode(self) -> bool {
+        self == Engine::Hermes
+    }
+    /// Whether this VM has a JIT on the target this was built for.
+    pub fn has_jit(self) -> bool {
+        match self {
+            Engine::Hermes => cfg!(any(all(target_arch = "x86_64", unix), all(target_arch = "aarch64", target_os = "macos"))),
+            Engine::Jsc => true,
+        }
+    }
+}
+
+impl Default for Engine {
+    /// `STELLA_JS_HOST=jsc|hermes` when that VM is compiled in, else the one that is.
+    fn default() -> Self {
+        let wanted = std::env::var("STELLA_JS_HOST").unwrap_or_default();
+        if wanted == "jsc" && cfg!(feature = "jsc") {
+            return Engine::Jsc;
+        }
+        if wanted == "hermes" && cfg!(feature = "hermes") {
+            return Engine::Hermes;
+        }
+        if cfg!(feature = "hermes") { Engine::Hermes } else { Engine::Jsc }
+    }
+}
+
 #[derive(Clone)]
 pub struct Config {
+    pub engine: Engine,
     pub name: String,
     pub jit: bool,
     pub jit_threshold: u32,
@@ -54,8 +95,9 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            engine: Engine::default(),
             name: "js".into(),
-            jit: cfg!(any(all(target_arch = "x86_64", unix), all(target_arch = "aarch64", target_os = "macos"))) && std::env::var_os("STELLA_JS_JIT").is_none_or(|v| v != "0"),
+            jit: Engine::default().has_jit() && std::env::var_os("STELLA_JS_JIT").is_none_or(|v| v != "0"),
             jit_threshold: 0,
             init_heap_mb: 4,
             max_heap_mb: 2048,
@@ -291,18 +333,19 @@ fn drain_all(vm: &mut dyn Vm) -> Result<(), Failure> {
 
 const PRELUDE: &str = include_str!("prelude.js");
 
-fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<BytecodeCache>>) -> Module {
+fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: Option<Arc<BytecodeCache>>) -> Module {
     let report = on_event.clone();
     let h2 = handle.clone();
     let pack_cache = cache.clone();
     let has_cache = cache.clone();
     Module::new("core")
+        .constant("engine", engine.name())
         .sync("hasUnit", move |_, a| {
             let key = a.string(0)?;
             Ok(Value::Bool(has_cache.as_ref().is_some_and(|c| c.contains(Some(&key), &[]))))
         })
         .task("writePack", move |_, a| {
-            let cache = pack_cache.clone().ok_or_else(|| JsError::new("no bytecode cache configured"))?;
+            let Some(cache) = pack_cache.clone() else { return Ok(Box::new(|| Ok(Value::Number(0.0)))) };
             let name = a.string(0)?;
             if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
                 return Err(JsError::type_error("pack name must be [A-Za-z0-9_-]+"));
@@ -311,7 +354,7 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
             Ok(Box::new(move || cache.write_pack(&name, &keys).map(|n| Value::Number(n as f64))))
         })
         .task("warmUnits", move |_, a| {
-            let cache = cache.clone().ok_or_else(|| JsError::new("no bytecode cache configured"))?;
+            let Some(cache) = cache.clone() else { return Ok(Box::new(|| Ok(Value::Number(0.0)))) };
             let n = a.len() / 3;
             let mut units = Vec::with_capacity(n);
             for i in 0..n {
@@ -368,8 +411,8 @@ fn core_module(on_event: EventHook, handle: HostHandle, cache: Option<Arc<Byteco
 struct Restarts(Vec<Instant>);
 
 fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<Result<(), String>>) {
-    let cache = config.cache_dir.clone().map(|dir| Arc::new(BytecodeCache::new(dir, crate::engine_rev(), config.optimize).with_source(config.unit_source.clone())));
-    let core = Arc::new(core_module(config.on_event.clone(), handle.clone(), cache.clone()));
+    let cache = config.cache_dir.clone().filter(|_| config.engine.uses_bytecode()).map(|dir| Arc::new(BytecodeCache::new(dir, crate::engine_rev_of(config.engine), config.optimize).with_source(config.unit_source.clone())));
+    let core = Arc::new(core_module(config.engine, config.on_event.clone(), handle.clone(), cache.clone()));
     config.modules.insert(0, core);
     let cx = CxShared { host: handle.clone() };
     let fresh = |generation: u32| -> Result<Box<dyn Vm>, String> {
@@ -424,8 +467,15 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 idle.busy += started.elapsed();
             }
         }
+        if outcome.is_ok() && vm.timer_due().is_some_and(|d| d.is_zero()) {
+            outcome = vm.run_timers();
+        }
         if outcome.is_ok() {
-            let wait = WAKE.with_borrow(|w| if w.tick { Some(Duration::ZERO) } else { w.deadline.map(|at| at.saturating_duration_since(Instant::now())) });
+            let js_wait = WAKE.with_borrow(|w| if w.tick { Some(Duration::ZERO) } else { w.deadline.map(|at| at.saturating_duration_since(Instant::now())) });
+            let wait = match (js_wait, vm.timer_due()) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
             let idle_gc = config.idle_gc_after.and_then(|after| idle.next_check(after)).map(|at| at.saturating_duration_since(Instant::now()));
             let timeout = match (wait, idle_gc) {
                 (Some(a), Some(b)) => Some(a.min(b)),

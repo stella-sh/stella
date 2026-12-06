@@ -1,4 +1,4 @@
-//! `STELLA_JS_HOST=hermes`: the host JavaScript runs on a VM inside the engine instead of a Bun
+//! `STELLA_JS_HOST=hermes|jsc`: the host JavaScript runs on a VM inside the engine instead of a Bun
 //! process, with the bridge as an in-process queue. Default (unset) is the Bun host process.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,19 +9,19 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Acquire)
 }
 
-#[cfg(feature = "hermes")]
+#[cfg(feature = "js-vm")]
 pub fn wanted() -> bool {
-    std::env::var("STELLA_JS_HOST").is_ok_and(|v| v == "hermes")
+    std::env::var("STELLA_JS_HOST").is_ok_and(|v| (v == "hermes" && cfg!(feature = "hermes")) || (v == "jsc" && cfg!(feature = "jsc")))
 }
 
 pub fn entry_override() -> Option<String> {
     std::env::var("STELLA_JS_HOST_ENTRY").ok().filter(|e| !e.is_empty())
 }
 
-#[cfg(feature = "hermes")]
+#[cfg(feature = "js-vm")]
 pub use imp::boot;
 
-#[cfg(feature = "hermes")]
+#[cfg(feature = "js-vm")]
 mod imp {
     use std::io::Write;
     use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -142,7 +142,7 @@ mod imp {
         let jit = config.jit_enabled();
         let started = std::time::Instant::now();
         let host = Host::start(config).unwrap_or_else(|e| panic!("could not start the JS host VM: {e}"));
-        eprintln!("[js-host] Hermes VM up in {:.1} ms (JIT {}), entry {}", started.elapsed().as_secs_f64() * 1000.0, jit, entry.as_deref().unwrap_or("host/hermes-main.ts"));
+        eprintln!("[js-host] {} VM up in {:.1} ms (JIT {}), entry {}", stella_jsvm::Engine::default().name(), started.elapsed().as_secs_f64() * 1000.0, jit, entry.as_deref().unwrap_or("host/hermes-main.ts"));
         start(&host.handle(), &entry, root);
         let _ = HOST.set(host);
         super::ACTIVE.store(true, std::sync::atomic::Ordering::Release);

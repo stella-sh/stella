@@ -4,16 +4,18 @@
 //! loop; [`Module`] registers native functions written against plain Rust types ([`Args`],
 //! [`Value`]); [`Callback`] calls back into JS from any thread.
 
-#![cfg_attr(not(feature = "hermes"), allow(dead_code))]
+#![cfg_attr(not(any(feature = "hermes", feature = "jsc")), allow(dead_code))]
 
 mod cache;
 mod host;
 mod value;
 #[cfg(feature = "hermes")]
 mod hermes;
+#[cfg(feature = "jsc")]
+mod jsc;
 
 pub use cache::{BytecodeCache, Unit, UnitSource};
-pub use host::{Config, Control, Event, EventHook, Host, HostHandle};
+pub use host::{Config, Control, Engine, Event, EventHook, Host, HostHandle};
 pub use value::{Args, Callback, Cx, Job, JsError, Module, NativeFn, PromiseFn, Resolver, SyncFn, TaskFn, Value};
 
 pub use host::{DeferredId, FnId};
@@ -28,6 +30,7 @@ pub struct HeapStats {
 
 pub(crate) enum Code<'a> {
     Source(&'a [u8]),
+    #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     Bytecode(cache::Slice),
 }
 
@@ -55,30 +58,37 @@ pub(crate) trait Vm {
     fn collect(&mut self);
     fn heap(&mut self) -> HeapStats;
     fn dispose(self: Box<Self>, dead: bool);
+    /// Time until the VM's own timers (GC, sweeper, deferred work) are due, if any are armed.
+    fn timer_due(&mut self) -> Option<std::time::Duration> {
+        None
+    }
+    fn run_timers(&mut self) -> Result<(), Failure> {
+        Ok(())
+    }
 }
 
 pub(crate) fn create_vm(config: &Config, generation: u32, cache: Option<std::sync::Arc<BytecodeCache>>) -> Result<Box<dyn Vm>, String> {
-    #[cfg(feature = "hermes")]
-    {
-        hermes::Hermes::create(config, generation, cache).map(|v| Box::new(v) as Box<dyn Vm>)
-    }
-    #[cfg(not(feature = "hermes"))]
-    {
-        let _ = (config, generation, cache);
-        Err("this build has no JavaScript VM (enable the `hermes` feature)".into())
+    let _ = (generation, &cache);
+    match config.engine {
+        #[cfg(feature = "hermes")]
+        Engine::Hermes => hermes::Hermes::create(config, generation, cache).map(|v| Box::new(v) as Box<dyn Vm>),
+        #[cfg(feature = "jsc")]
+        Engine::Jsc => jsc::Jsc::create(config, generation).map(|v| Box::new(v) as Box<dyn Vm>),
+        #[allow(unreachable_patterns)]
+        e => Err(format!("this build has no {} VM (enable its cargo feature)", e.name())),
     }
 }
 
 impl Config {
     /// Whether VMs made from this config run the JIT: requested, and allowed by the OS.
     pub fn jit_enabled(&self) -> bool {
-        #[cfg(feature = "hermes")]
-        {
-            self.jit && hermes::jit_available()
-        }
-        #[cfg(not(feature = "hermes"))]
-        {
-            false
+        match self.engine {
+            #[cfg(feature = "hermes")]
+            Engine::Hermes => self.jit && hermes::jit_available(),
+            #[cfg(feature = "jsc")]
+            Engine::Jsc => self.jit,
+            #[allow(unreachable_patterns)]
+            _ => false,
         }
     }
 }
@@ -97,6 +107,7 @@ pub fn compile(source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsEr
 }
 
 /// Returns freed malloc pages to the OS after a full GC.
+#[cfg(any(feature = "hermes", feature = "jsc"))]
 pub(crate) fn trim_malloc() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     {
@@ -109,12 +120,16 @@ pub(crate) fn trim_malloc() {
 }
 
 pub fn engine_rev() -> &'static str {
-    #[cfg(feature = "hermes")]
-    {
-        env!("STELLA_HERMES_REV")
-    }
-    #[cfg(not(feature = "hermes"))]
-    {
-        "none"
+    engine_rev_of(Engine::default())
+}
+
+pub fn engine_rev_of(engine: Engine) -> &'static str {
+    match engine {
+        #[cfg(feature = "hermes")]
+        Engine::Hermes => env!("STELLA_HERMES_REV"),
+        #[cfg(feature = "jsc")]
+        Engine::Jsc => jsc::rev(),
+        #[allow(unreachable_patterns)]
+        _ => "none",
     }
 }

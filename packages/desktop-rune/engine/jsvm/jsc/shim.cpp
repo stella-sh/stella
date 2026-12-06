@@ -9,6 +9,7 @@
 #include <JavaScriptCore/ErrorInstance.h>
 #include <JavaScriptCore/Exception.h>
 #include <JavaScriptCore/Heap.h>
+#include <JavaScriptCore/HeapObserver.h>
 #include <JavaScriptCore/JSArray.h>
 #include <JavaScriptCore/JSArrayBuffer.h>
 #include <JavaScriptCore/JSBigInt.h>
@@ -42,7 +43,15 @@
 #include <JavaScriptCore/InitializeThreading.h>
 #include <JavaScriptCore/InternalFieldTuple.h>
 #include <JavaScriptCore/ParserError.h>
+#include <atomic>
 #include <mutex>
+#if OS(WINDOWS)
+#include <io.h>
+#include <windows.h>
+#else
+#include <signal.h>
+#include <unistd.h>
+#endif
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -206,8 +215,109 @@ static int capture(SjVm* s, TopExceptionScope& scope)
     return 1;
 }
 
+static char g_note[200];
+static volatile size_t g_noteLen;
+static volatile size_t g_heapBytes;
+
+extern "C" void sj_note(const char* phase, const uint8_t* detail, size_t len)
+{
+    size_t n = 0;
+    for (; phase[n] && n < sizeof(g_note) - 1; n++)
+        g_note[n] = phase[n];
+    if (len && n < sizeof(g_note) - 2) {
+        g_note[n++] = ' ';
+        for (size_t i = 0; i < len && n < sizeof(g_note); i++)
+            g_note[n++] = static_cast<char>(detail[i]);
+    }
+    g_noteLen = n;
+}
+
+static size_t appendText(char* out, size_t at, size_t cap, const char* text, size_t len)
+{
+    for (size_t i = 0; i < len && at < cap; i++)
+        out[at++] = text[i];
+    return at;
+}
+
+static size_t appendNumber(char* out, size_t at, size_t cap, unsigned long long v)
+{
+    char digits[24];
+    size_t n = 0;
+    do {
+        digits[n++] = static_cast<char>('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (n && at < cap)
+        out[at++] = digits[--n];
+    return at;
+}
+
+static void writeCrashNote(const char* what, unsigned long long code)
+{
+    char line[320];
+    size_t cap = sizeof(line) - 1, n = 0;
+    static const char head[] = "[js] JavaScriptCore crashed (";
+    n = appendText(line, n, cap, head, sizeof(head) - 1);
+    n = appendText(line, n, cap, what, strlen(what));
+    n = appendNumber(line, n, cap, code);
+    static const char during[] = ") during ";
+    n = appendText(line, n, cap, during, sizeof(during) - 1);
+    n = appendText(line, n, cap, g_note, g_noteLen);
+    static const char heap[] = "; heap at last GC ";
+    n = appendText(line, n, cap, heap, sizeof(heap) - 1);
+    n = appendNumber(line, n, cap, g_heapBytes / 1048576);
+    static const char tail[] = " MB\n";
+    n = appendText(line, n, cap, tail, sizeof(tail) - 1);
+#if OS(WINDOWS)
+    _write(2, line, static_cast<unsigned>(n));
+#else
+    ssize_t ignored = write(2, line, n);
+    (void)ignored;
+#endif
+}
+
+#if OS(WINDOWS)
+static LPTOP_LEVEL_EXCEPTION_FILTER g_previousFilter;
+
+static LONG WINAPI crashFilter(EXCEPTION_POINTERS* info)
+{
+    writeCrashNote("exception code ", info && info->ExceptionRecord ? info->ExceptionRecord->ExceptionCode : 0);
+    return g_previousFilter ? g_previousFilter(info) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void installCrashNote()
+{
+    g_previousFilter = SetUnhandledExceptionFilter(crashFilter);
+}
+#else
+static struct sigaction g_previousActions[NSIG];
+
+static void crashSignal(int sig, siginfo_t* info, void*)
+{
+    writeCrashNote("signal ", static_cast<unsigned long long>(sig));
+    sigaction(sig, &g_previousActions[sig], nullptr);
+    raise(sig);
+    if (info && info->si_code <= 0) {
+        signal(sig, SIG_DFL);
+        raise(sig);
+    }
+}
+
+static void installCrashNote()
+{
+    for (int sig : { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP }) {
+        struct sigaction action = { };
+        action.sa_sigaction = crashSignal;
+        action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+        sigemptyset(&action.sa_mask);
+        sigaction(sig, &action, &g_previousActions[sig]);
+    }
+}
+#endif
+
 extern "C" bool sj_init(const char* options)
 {
+    installCrashNote();
     bool ok = true;
     JSC::Options::initialize([&] {
         if (options && *options)
@@ -226,32 +336,81 @@ extern "C" void sj_set_wake(void (*wake)(void*), void* wakeContext)
     t_loop->wakeContext = wakeContext;
 }
 
+static std::atomic<size_t> g_heapLimit;
+static std::atomic<bool> g_overLimit;
+
+class SjHeapGuard final : public HeapObserver {
+public:
+    explicit SjHeapGuard(VM& vm)
+        : m_vm(vm)
+    {
+    }
+    void willGarbageCollect() final { }
+    void didGarbageCollect(CollectionScope scope) final
+    {
+        size_t live = m_vm.heap.size();
+        g_heapBytes = live;
+        size_t limit = g_heapLimit.load(std::memory_order_relaxed);
+        if (scope == CollectionScope::Full && limit && live > limit && !g_overLimit.exchange(true))
+            m_vm.notifyNeedTermination();
+    }
+
+private:
+    VM& m_vm;
+};
+
+extern "C" void sj_set_heap_limit(size_t bytes)
+{
+    g_heapLimit = bytes;
+}
+
+extern "C" bool sj_take_over_limit()
+{
+    return g_overLimit.exchange(false);
+}
+
 extern "C" SjVm* sj_create()
 {
     if (!t_loop) {
         t_loop = new SjLoop;
         t_loop->thread = std::this_thread::get_id();
     }
-    JSGlobalContextRef context = JSGlobalContextCreateInGroup(nullptr, nullptr);
+    // One VM per JS thread for the life of the process: each VM generation is a fresh global object in it,
+    // so a reload never tears down the heap (Heap::shutDown is not supported by this fork's shared collector).
+    static thread_local JSContextGroupRef group = JSContextGroupCreate();
+    JSGlobalContextRef context = JSGlobalContextCreateInGroup(group, nullptr);
     if (!context)
         return nullptr;
     JSGlobalObject* global = toJS(context);
     VM& vm = global->vm();
     auto* s = new SjVm { context, global, &vm, { } };
     JSLockHolder lock(vm);
+    static thread_local SjHeapGuard* guard = nullptr;
+    if (!guard) {
+        guard = new SjHeapGuard(vm);
+        vm.heap.addObserver(guard);
+        vm.ensureTerminationException();
+    }
+    vm.clearHasTerminationRequest();
+    g_overLimit = false;
     s->pending = Strong<Unknown>(vm);
     return s;
 }
 
 extern "C" void sj_destroy(SjVm* s)
 {
+    VM& vm = *s->vm;
     {
-        JSLockHolder lock(*s->vm);
-        s->pending.clear();
-        s->vm->heap.collectNow(Sync, CollectionScope::Full);
+        JSLockHolder lock(vm);
+        s->pending = Strong<Unknown>();
     }
     JSGlobalContextRelease(s->context);
     delete s;
+    {
+        JSLockHolder lock(vm);
+        vm.deleteAllCode(DeleteAllCodeIfNotCollecting);
+        vm.heap.collectNow(Sync, CollectionScope::Full);
+    }
     if (t_loop) {
         std::lock_guard<std::mutex> guard(t_loop->lock);
         t_loop->wake = nullptr;
@@ -694,17 +853,19 @@ extern "C" int sj_on_unhandled_rejection(SjVm* s, Enc fn)
 extern "C" void sj_collect(SjVm* s, bool shrink)
 {
     VM& vm = *s->vm;
-    if (shrink) {
-        vm.shrinkFootprintNow();
-        vm.deleteAllCode(DeleteAllCodeIfNotCollecting);
+    if (!shrink) {
+        vm.heap.collectNow(Sync, CollectionScope::Full);
+        WTF::releaseFastMallocFreeMemory();
+        return;
     }
+    vm.deleteAllCode(DeleteAllCodeIfNotCollecting);
     vm.heap.collectNow(Sync, CollectionScope::Full);
+    vm.shrinkFootprintNow();
+    g_heapBytes = vm.heap.size();
     WTF::releaseFastMallocFreeMemory();
-    if (shrink) {
-        mi_collect(true);
-        for (int i = 0; i < 4; i++)
-            mi_on_thread_idle();
-    }
+    mi_collect(true);
+    for (int i = 0; i < 4; i++)
+        mi_on_thread_idle();
 }
 
 extern "C" void sj_heap(SjVm* s, double* out)
@@ -781,6 +942,8 @@ extern "C" Enc sj_async_context_get(SjVm* s)
 
 extern "C" void sj_async_context_set(SjVm* s, Enc value)
 {
+    if (!s->vm->isAsyncContextTrackingEnabled())
+        s->vm->setAsyncContextTrackingEnabled();
     if (auto* data = asyncContextData(s))
         data->putInternalField(*s->vm, 0, dec(value));
 }
