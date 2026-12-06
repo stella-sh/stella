@@ -3,8 +3,10 @@ import {
   isChildBuildScriptPath,
   isKernelSourcePath,
   isReloadableHostMainPath,
+  normalizeRepoPath,
   REQUIRES_RESTART_MARKER,
 } from "../../../host/kernel/kernel-files.ts";
+import { residentKernelPathsAt } from "./kernel-closure.js";
 import { classifyDepsStatic, isHardRestartDepConfigPath, type DepTarget } from "./dep-classify.js";
 
 export const isDepConfigPath = (file: string) => {
@@ -166,6 +168,11 @@ export async function classifyChangeSet(
 
   if (touchesKernel(paths)) {
     return remember({ mode: "restart", reason: "kernel-or-engine-change", hasDeps, hasUi, hasHostMain, hasRuntime });
+  }
+  const resident = await residentKernelPathsAt(cwd, from);
+  const residentChange = paths.find((file) => resident.has(normalizeRepoPath(file)) && !file.startsWith(INTERFACE_PREFIX));
+  if (residentChange) {
+    return remember({ mode: "restart", reason: `${residentChange} stays loaded in the host kernel`, hasDeps, hasUi, hasHostMain, hasRuntime });
   }
   if (hasDeps) {
     for (const file of paths) {

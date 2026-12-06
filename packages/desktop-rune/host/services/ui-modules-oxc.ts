@@ -17,6 +17,7 @@ export type OxcConfig = {
   lazyProse: Record<string, string[]>;
   target?: string;
   sourceMaps?: boolean;
+  readRoots?: string[];
 };
 
 export type OxcModulesBuild = ModulesBuild & { timings?: Record<string, number> };
@@ -48,6 +49,7 @@ export function oxcConfig(spec: UiBuildSpec): OxcConfig {
     envExpr: envExpression(),
     lazyProse,
     target: process.env.STELLA_UI_TRANSPILE_TARGET || undefined,
+    ...(spec.readRoots ? { readRoots: spec.readRoots } : {}),
   };
 }
 
@@ -171,7 +173,6 @@ export function createOxcBuilder(): OxcBuilder {
     },
   };
 }
-
 const OXC_STARTUP_MS = 15_000;
 const OXC_REQUEST_MS = 120_000;
 const OXC_IDLE_MS = 30_000;

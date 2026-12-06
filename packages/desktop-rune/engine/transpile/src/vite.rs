@@ -289,6 +289,9 @@ pub fn rewrite_globs(config: &Config, file: &Path, src: &str) -> Result<(String,
             if !Path::new(root).exists() {
                 continue;
             }
+            if !crate::readable(&config.read_roots, Path::new(root)) {
+                return Err(crate::outside_read_roots(Path::new(root)));
+            }
             let matcher = Glob::new(&absolute[root.len()..]).map_err(|e| e.to_string())?.compile_matcher();
             for entry in walkdir::WalkDir::new(root).into_iter().filter_map(Result::ok) {
                 if entry.file_type().is_dir() {
