@@ -31,14 +31,21 @@ fn units(root: &Path) -> &'static BytecodeCache {
 }
 
 fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> Result<String, JsError> {
+    let started = crate::metrics::epoch_ms();
     let shared = pipeline(name);
     let mut p = shared.lock().unwrap_or_else(|e| e.into_inner());
     let cache = units(root);
     let mut out = p.build_with(config, request, &|key| cache.contains(Some(key), &[])).map_err(|e| JsError::new(e.0))?;
+    let built = crate::metrics::epoch_ms();
+    let compiled = out.code.len();
     if request.omit_cached {
         compile_misses(cache, &mut out);
     }
     let json = serde_json::to_string(&out).map_err(|e| JsError::new(e.to_string()));
+    if crate::boot_probe::enabled() {
+        let end = crate::metrics::epoch_ms();
+        crate::boot_probe::mark_at("build", end, serde_json::json!({ "name": name, "ms": end - started, "pipelineMs": built - started, "compileMs": end - built, "uncached": compiled, "timings": out.timings }));
+    }
     drop(out);
     drop(p);
     stella_transpile::release_freed_memory();

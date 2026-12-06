@@ -14,6 +14,10 @@ pub fn mark_process_start() {
     LazyLock::force(&BASE);
 }
 
+pub fn process_start_epoch() -> f64 {
+    BASE.1
+}
+
 pub fn epoch_of(at: Instant) -> f64 {
     let (i, s) = *BASE;
     if at >= i { s + (at - i).as_secs_f64() * 1000.0 } else { s - (i - at).as_secs_f64() * 1000.0 }
@@ -144,6 +148,9 @@ impl Metrics {
 
     pub fn on_commit(&mut self, generation: u32, ack: u32, t0: f64, kind: u8, received: f64, applied: f64) {
         self.commits_seen += 1;
+        if self.commits_seen == 1 {
+            crate::boot_probe::mark("first-commit");
+        }
         if !self.measured() {
             return;
         }
@@ -179,6 +186,13 @@ impl Metrics {
             _ => { self.skipped += 1; return; }
         }
         self.frames_total += 1;
+        if crate::boot_probe::enabled() {
+            let at = epoch_of(f.at());
+            if self.frames_total == 1 {
+                crate::boot_probe::mark_at("first-frame", at, serde_json::Value::Null);
+            }
+            crate::boot_probe::on_drawn(at);
+        }
         if self.first_content && self.rec.is_none() && !self.measured() {
             self.typing_input = None;
             return;
@@ -198,6 +212,7 @@ impl Metrics {
             self.first_content = true;
             crate::trim::after_startup();
             let t0 = std::env::var("STELLA_RUNE_T0").ok().and_then(|v| v.parse::<f64>().ok());
+            crate::boot_probe::mark_at("first-content-frame", at, serde_json::Value::Null);
             self.say(&serde_json::json!({
                 "metric": "first_content_frame", "at": at,
                 "process_start": BASE.1,
@@ -224,6 +239,7 @@ impl Metrics {
                 if p.ack != 0
                     && let Some((input, sent, kind)) = self.pending_events.remove(&p.ack)
                 {
+                    crate::boot_probe::on_acked(&kind, at, input);
                     v["event"] = serde_json::json!(kind);
                     v["input_to_frame_ms"] = serde_json::json!(at - input);
                     v["ts_roundtrip_ms"] = serde_json::json!(p.received - sent);
