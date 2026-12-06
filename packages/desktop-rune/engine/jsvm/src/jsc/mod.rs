@@ -102,7 +102,7 @@ fn options(config: &Config) -> String {
         o.push("useJIT=false".into());
     }
     if let Ok(extra) = std::env::var("STELLA_JSC_OPTIONS") {
-        o.extend(extra.split_whitespace().map(str::to_owned));
+        o.extend(extra.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).map(str::to_owned));
     }
     o.join(" ")
 }
