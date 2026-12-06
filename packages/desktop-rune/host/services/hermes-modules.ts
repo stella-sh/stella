@@ -13,7 +13,7 @@ type Linker = {
   have(): Record<string, string>;
 };
 type LinkerOptions = { label: string; host(spec: string): unknown; factoryArgs?: unknown[] };
-type Transpile = { buildAsync(pipeline: string, config: string, request: string): Promise<string>; dispose(pipeline: string): void; target?(): string };
+type Transpile = { buildAsync(pipeline: string, config: string, request: string): Promise<string>; build(pipeline: string, config: string, request: string): string; dispose(pipeline: string): void; target?(): string };
 type HermesGlobals = {
   __stellaNative?: { transpile?: Transpile; core?: { loadUnit?(key: string | null, url: string, code: string | null): unknown; hasUnit?(key: string): boolean } };
   __stellaLinker?: { createLinker(options: LinkerOptions): Linker };
@@ -54,7 +54,9 @@ const notFound = (spec: string, from: string) =>
   Object.assign(new Error(`Cannot find module '${spec}' from '${from}'`), { code: "MODULE_NOT_FOUND" });
 
 const fileModules = new Map<string, unknown>();
+const TYPESCRIPT = /\.(m|c)?tsx?$/;
 function requireFile(file: string): unknown {
+  if (TYPESCRIPT.test(file)) return requireTypeScript(file);
   if (fileModules.has(file)) return fileModules.get(file);
   if (file.endsWith(".json")) {
     const value = JSON.parse(readFileSync(file, "utf8"));
@@ -197,6 +199,20 @@ export function linkHostRuntime(
     factoryArgs: [scoped.setTimeout, scoped.setInterval, scoped.clearTimeout, scoped.clearInterval, scoped.scopedProcess],
   });
   return linker.load(build).entry();
+}
+
+/** A TypeScript file required at run time (lazy prose contracts, `createRequire`): built on the calling thread, evaluated again only once it changes. */
+function requireTypeScript(file: string): unknown {
+  const stat = statSync(file);
+  const key = `${file}:${stat.mtimeMs}:${stat.size}`;
+  if (fileModules.has(key)) return fileModules.get(key);
+  const pipeline = `require:${file}`;
+  const build = JSON.parse(transpiler().build(pipeline, JSON.stringify(hostGraphConfig(file, kernelHostFiles())), JSON.stringify({ have: {}, deps: null, omitCached: unitsByKey() }))) as ModulesBuild;
+  transpiler().dispose(pipeline);
+  const kernel = g.__stellaKernelModule;
+  const exports = createLinker({ label: path.basename(file), host: (spec) => kernel?.(spec) ?? resolveHostModule(spec, file) }).load(build).entry();
+  fileModules.set(key, exports);
+  return exports;
 }
 
 /** Loads a TypeScript file (and what it imports that isn't loaded yet) for a non-literal `import()`. */
