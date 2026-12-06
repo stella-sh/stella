@@ -705,12 +705,12 @@ fn main() {
     }
     #[cfg(feature = "js-vm")]
     if std::env::args().nth(1).as_deref() == Some("--warm-units") {
-        let root = std::env::args().nth(2).map_or_else(rune_root, |r| r);
+        let root = std::env::args().nth(2).unwrap_or_else(rune_root);
         std::process::exit(js_modules::warm_units(std::path::Path::new(&root)));
     }
     #[cfg(feature = "js-vm")]
     if std::env::args().nth(1).as_deref() == Some("--graph-status") {
-        let root = std::env::args().nth(2).map_or_else(rune_root, |r| r);
+        let root = std::env::args().nth(2).unwrap_or_else(rune_root);
         std::process::exit(js_modules::graph_status(std::path::Path::new(&root)));
     }
     #[cfg(windows)]
