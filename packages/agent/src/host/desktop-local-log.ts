@@ -24,7 +24,7 @@ import {
   type PiUserDisplay,
   type PiUserMessage,
 } from "@stella/contracts/pi-chat";
-import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import { reactionEntryData, splitMessageReplyRefs } from "@stella/contracts/reply-refs";
 import { wakePromptOf } from "@stella/contracts/agent-wake-prompt";
 import { NO_MESSAGE_ID, recordMessageId } from "../stella/message-ids.ts";
 import { appendedEntries, onConversationChange, runEnded } from "../stella/conversation-events.ts";
@@ -76,6 +76,7 @@ export type LocalLogWrite =
       timestamp: number;
       sequence: number;
       emoji: string;
+      clientMsgId?: string;
     }
   | {
       key: string;
@@ -356,6 +357,7 @@ export async function localLogMirror(args: {
       if (page.length === 0) break;
       for (const entry of page) {
         const message = entry.model?.[0];
+        const reaction = reactionEntryData(entry);
         if (entry.kind === SAFEGUARD_ENTRY_KIND && !fromLog(entry)) {
           const choice = entry.data as SafeguardEntryData;
           const label = safeguardCardLabel(choice);
@@ -379,6 +381,15 @@ export async function localLogMirror(args: {
               notice: true,
             });
           }
+        } else if (reaction) {
+          await log.write({
+            key: `${root.id}:${entry.id}:react`,
+            role: "reaction",
+            timestamp: reaction.at,
+            sequence: reaction.sequence,
+            emoji: reaction.emoji,
+            ...(reaction.clientMsgId ? { clientMsgId: reaction.clientMsgId } : {}),
+          });
         } else if (message && !fromLog(entry)) {
           const key = `${root.id}:${entry.id}`;
           if (entry.kind === "pi.user" && message.role === "user") {
@@ -416,18 +427,8 @@ export async function localLogMirror(args: {
             midRun ??= await midRunBefore(entry.id);
           } else if (entry.kind === "pi.assistant" && message.role === "assistant") {
             midRun = endsOnTools(message);
-            const split = splitMessageReplyRefs(message);
-            const text = split.text.trim();
+            const text = splitMessageReplyRefs(message).text.trim();
             const calls = message.content.flatMap((part) => (part.type === "toolCall" ? [part] : []));
-            for (const reaction of split.reactions) {
-              await log.write({
-                key: `${key}:react:${reaction.sequence}`,
-                role: "reaction",
-                timestamp: message.timestamp,
-                sequence: reaction.sequence,
-                emoji: reaction.emoji,
-              });
-            }
             const welcome = parseWelcomeMark((message as { welcome?: unknown }).welcome);
             if (text) {
               await log.write({

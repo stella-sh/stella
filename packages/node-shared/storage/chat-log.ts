@@ -862,19 +862,18 @@ export class ChatLog {
 
   reactToUserMessage(args: {
     conversationId: string;
-    sequence: number;
     emoji: string;
     at?: number;
-  }): LocalChatEventRecord | null {
+  } & ({ sequence: number } | { eventId: string })): LocalChatEventRecord | null {
     const conversationId = requireConversationId(args.conversationId);
     const row = this.cached
       .prepare(
         `SELECT id FROM entry
-         WHERE conversation_id = ? AND seq = ?
+         WHERE conversation_id = ? AND ${"eventId" in args ? "id" : "seq"} = ?
            AND type = 'user_message' AND visible = 1
          LIMIT 1`,
       )
-      .get(conversationId, args.sequence) as { id: string } | undefined;
+      .get(conversationId, "eventId" in args ? args.eventId : args.sequence) as { id: string } | undefined;
     if (!row) return null;
     return this.mergeEventPayload({
       conversationId,

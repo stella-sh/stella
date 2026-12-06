@@ -353,6 +353,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       ({ PiConversationRuntime }) =>
         new PiConversationRuntime({
           storage: this.ctx.storage,
+          bridgeScope: this.ctx.id.toString(),
           env: this.env,
           gatewayOrigin,
           images: this.images,

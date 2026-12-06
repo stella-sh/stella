@@ -24,9 +24,27 @@ export const CODE_AGENT_TOOLS: readonly string[] = [
 
 export type CodeAgentToolSpec = Readonly<{ name: string; description: string; parameters: Record<string, unknown> }>;
 
+export const REACT_TOOL_SPEC = {
+  name: "react",
+  description:
+    "Put an emoji badge on one of the user's messages in this chat, by the N of its `message #N` id. A later reaction to the same message replaces it.",
+  parameters: {
+    type: "object",
+    properties: {
+      seq: { type: "integer", description: "The N of the message's `message #N` id." },
+      emoji: { type: "string", description: "One emoji (`👍`), or an emote as `:name:` when emotes are on." },
+    },
+    required: ["seq", "emoji"],
+  },
+} as const satisfies CodeAgentToolSpec;
+
+export const ORCHESTRATOR_CODE_AGENT_TOOLS: readonly string[] = [REACT_TOOL_SPEC.name];
+
 export type CodeAgentToolBridge = (name: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>;
 
 export type CodeAgentToolBridgeKey = Readonly<{ threadId: string; callId: string }>;
+
+export const orchestratorBridgeThread = (scope: string): string => `orchestrator:${scope}`;
 
 const bridgeRegistry = (): Map<string, CodeAgentToolBridge> => {
   const holder = globalThis as { __stellaCodeAgentToolBridges?: Map<string, CodeAgentToolBridge> };
@@ -37,7 +55,7 @@ const bridgeRegistry = (): Map<string, CodeAgentToolBridge> => {
 const bridgeKey = (key: CodeAgentToolBridgeKey): string => JSON.stringify([key.threadId, key.callId]);
 
 /**
- * While a worker's `code` call runs, the cells it started reach its agent tools through this bridge, and only those
+ * While a `code` call runs, the cells it started reach its agent tools through this bridge, and only those
  * cells: a cell that outlives its call never borrows another call's bridge.
  */
 export const registerCodeAgentToolBridge = (key: CodeAgentToolBridgeKey, bridge: CodeAgentToolBridge): (() => void) => {

@@ -227,6 +227,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     const cachedHost: StellaToolHost = {
       specs: (role) => (role === "orchestrator" ? orchSpecs : genSpecs),
       ...(readsImages !== undefined ? { readsImages } : {}),
+      ...(host.bridgeScope ? { bridgeScope: host.bridgeScope } : {}),
       run: (call, runContext, onHeld) => host.run(call, runContext, onHeld),
       ...(host.trace ? { trace: (threadId, update) => host.trace?.(threadId, update) } : {}),
     };

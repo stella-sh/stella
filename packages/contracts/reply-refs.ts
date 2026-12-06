@@ -52,6 +52,18 @@ const FENCE_RE = new RegExp(
 
 export type ReplyReaction = { sequence: number; emoji: string };
 
+export const REACTION_ENTRY_KIND = "stella.reaction";
+
+export type ReactionEntryData = ReplyReaction & { at: number; clientMsgId?: string; journalSeq?: number };
+
+export const reactionEntryData = (entry: { kind: string; data?: unknown }): ReactionEntryData | undefined => {
+  if (entry.kind !== REACTION_ENTRY_KIND) return undefined;
+  const data = entry.data as Partial<ReactionEntryData> | undefined;
+  return typeof data?.sequence === "number" && typeof data.emoji === "string" && typeof data.at === "number"
+    ? (data as ReactionEntryData)
+    : undefined;
+};
+
 export type MessageReaction = { emoji: string; at: number };
 
 const REACTION_LINE_RE =
@@ -62,7 +74,7 @@ const MAX_REACTION_CHARS = 32;
 
 const EMOTE_REACTION_RE = /^:?([A-Za-z0-9_]{2,32}):?$/;
 
-const normalizeReactionEmoji = (value: string): string | null => {
+export const normalizeReactionEmoji = (value: string): string | null => {
   const emoji = value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
   if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;
   const emote = EMOTE_REACTION_RE.exec(emoji);
@@ -79,6 +91,41 @@ const parseReactionLine = (line: string): ReplyReaction | null => {
   return Number.isSafeInteger(sequence) && sequence >= 0 && emoji
     ? { sequence, emoji }
     : null;
+};
+
+const USAGE_NONE = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+export const reactionReply = (reaction: ReplyReaction, at: number) => ({
+  role: "assistant" as const,
+  content: [
+    {
+      type: "text" as const,
+      text: `\`\`\`${REPLY_REFS_FENCE_TAG}\nreact #${reaction.sequence} ${reaction.emoji}\n\`\`\``,
+    },
+  ],
+  reacted: { sequence: reaction.sequence, emoji: reaction.emoji },
+  api: "stella-reaction",
+  provider: "stella",
+  model: "reaction",
+  usage: USAGE_NONE,
+  stopReason: "stop" as const,
+  timestamp: at,
+});
+
+export const reactionOfReply = (message: unknown): ReplyReaction | undefined => {
+  const reacted = (message as { role?: unknown; reacted?: unknown } | null)?.role === "assistant"
+    ? ((message as { reacted?: unknown }).reacted as { sequence?: unknown; emoji?: unknown } | undefined)
+    : undefined;
+  if (!reacted || typeof reacted.sequence !== "number" || typeof reacted.emoji !== "string") return undefined;
+  const emoji = normalizeReactionEmoji(reacted.emoji);
+  return emoji && Number.isSafeInteger(reacted.sequence) ? { sequence: reacted.sequence, emoji } : undefined;
 };
 
 export const readMessageReaction = (
@@ -222,6 +269,13 @@ export const appendMessageRefTag = (text: string, sequence: number): string => {
   const body = text.replace(/\s+$/, "");
   if (!body) return text;
   return `${body}\n\n${formatMessageRefTag(sequence)}`;
+};
+
+const MESSAGE_REF_TAG_SEQ_RE = new RegExp(`<${SYSTEM_REMINDER_TAG}>message #(\\d+)<\\/${SYSTEM_REMINDER_TAG}>`, "gi");
+
+export const messageRefTagSeq = (text: string): number | undefined => {
+  const seq = [...text.matchAll(MESSAGE_REF_TAG_SEQ_RE)].at(-1)?.[1];
+  return seq === undefined ? undefined : Number.parseInt(seq, 10);
 };
 
 export const stripMessageRefTag = (text: string): string =>

@@ -52,6 +52,7 @@ import {
   CONNECT_CARD_POLL_MS,
 } from "./constants.js";
 import { OrchestratorPi } from "./pi.js";
+import { REACT_TOOL_SPEC } from "@stella/contracts/worker-code-mode";
 import {
   createSlackMemoryTool,
   isSlackConversationId,
@@ -297,6 +298,8 @@ export abstract class OrchestratorTools extends OrchestratorPi {
       connect: createCloudConnectClient(connectors),
       ...(memory ? { memory } : {}),
       history: memoryEnabled ? this.historyClient() : this.tasksHistoryClient(),
+      agentTools: [REACT_TOOL_SPEC],
+      bridgeScope: this.ctx.id.toString(),
     });
     return { catalog: [codeTool, ...orchestratorTools] };
   }

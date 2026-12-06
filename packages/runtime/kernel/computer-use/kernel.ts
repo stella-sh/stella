@@ -139,6 +139,7 @@ import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import {
   CODE_AGENT_TOOLS,
   codeAgentToolBridge,
+  orchestratorBridgeThread,
   codeModeEnv,
   workerCodeMode,
 } from "@stella/contracts/worker-code-mode";
@@ -2859,10 +2860,10 @@ class NodeReplKernel {
       return;
     }
 
-    if (this.codeMode && CODE_AGENT_TOOLS.includes(message.toolName)) {
+    if (this.bridgesAgentTool(active, message.toolName)) {
       try {
         const bridge = codeAgentToolBridge({
-          threadId: active.context.agentId,
+          threadId: active.context.agentId ?? orchestratorBridgeThread(active.context.conversationId),
           callId: active.context.requestId,
         });
         if (!bridge) {
@@ -2972,6 +2973,13 @@ class NodeReplKernel {
     }
   }
 
+  private bridgesAgentTool(active: ActiveEvaluation, toolName: string): boolean {
+    return (
+      (this.codeMode && CODE_AGENT_TOOLS.includes(toolName)) ||
+      (active.context.codeAgentTools?.some((tool) => tool.name === toolName) ?? false)
+    );
+  }
+
   private fitToolCall(
     active: ActiveEvaluation,
     message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
@@ -2979,7 +2987,7 @@ class NodeReplKernel {
     if (message.toolName.startsWith("$") || !message.args || typeof message.args !== "object") {
       return message;
     }
-    if (this.codeMode && CODE_AGENT_TOOLS.includes(message.toolName)) return message;
+    if (this.bridgesAgentTool(active, message.toolName)) return message;
     let toolName: string;
     if (
       active.allowedToolNameSet.has(message.toolName) ||

@@ -112,7 +112,9 @@ const piLocalLog = (
       if (message.role === "reaction") {
         const reacted = session.storage.chatStore.chat.reactToUserMessage({
           conversationId,
-          sequence: message.sequence,
+          ...(message.clientMsgId && CLIENT_MSG_ID_PATTERN.test(message.clientMsgId)
+            ? { eventId: message.clientMsgId }
+            : { sequence: message.sequence }),
           emoji: message.emoji,
           at: message.timestamp,
         });
@@ -702,6 +704,7 @@ export const piChatsFor = (
       tools: (conversationId) => ({
         specs: (role) => session.runnerCell.get()?.piTools.specs(role) ?? [],
         readsImages: true,
+        bridgeScope: conversationId,
         trace: (threadId, update) => session.runnerCell.get()?.piTools.traceTask({ conversationId, agentId: threadId, ...update }),
         run: async (call, context, onHeld) => {
           const runner = session.runnerCell.get();

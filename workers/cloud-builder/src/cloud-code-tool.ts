@@ -55,6 +55,7 @@ import {
   CLOUD_CODE_SEARCH_INTRINSIC,
 } from "./cloud-code-worker-executor.js";
 import { sha256Hex } from "./hash.js";
+import { codeAgentToolBridge, orchestratorBridgeThread, type CodeAgentToolSpec } from "@stella/contracts/worker-code-mode";
 import type {
   CloudBrowserClient,
   CloudBrowserScreenshot,
@@ -159,6 +160,8 @@ export type CreateCloudCodeAgentToolOptions = Readonly<{
   memory?: MemoryClient;
   browser?: CloudBrowserClient;
   executeCode?: CloudCodeExecute;
+  agentTools?: readonly CodeAgentToolSpec[];
+  bridgeScope?: string;
 }>;
 
 const NESTED_RESULT_LIMITS: BoundedJsonLimits = Object.freeze({
@@ -269,7 +272,33 @@ const loadTypeBoxValue = (): Promise<TypeBoxValueModule> =>
     (module) => module.Value,
   ));
 
-type LiftedArtifacts = { maps: MapRouteArtifact[]; shownCalls: CodeShownCall[]; pictures: { data: string; mimeType: string }[] };
+type LiftedArtifacts = {
+  callId: string;
+  maps: MapRouteArtifact[];
+  shownCalls: CodeShownCall[];
+  pictures: { data: string; mimeType: string }[];
+};
+
+const definitionForBridgedTool = (
+  tool: CodeAgentToolSpec,
+  bridgeThread: string | undefined,
+  lifted: Map<string, LiftedArtifacts>,
+): CloudCodeToolDefinition => ({
+  rawName: tool.name,
+  description: tool.description,
+  inputSchema: tool.parameters,
+  approval: "not_required",
+  execute: async (input, context) => {
+    const callId = lifted.get(context.executionId)?.callId;
+    const bridge = callId && bridgeThread ? codeAgentToolBridge({ threadId: bridgeThread, callId }) : undefined;
+    if (!bridge) {
+      throw new CloudCodeNestedToolError(`A background code job can't call ${tool.name}; do that from a new code call.`);
+    }
+    const outcome = await bridge(tool.name, asRecord(input));
+    if (outcome.isError) throw new CloudCodeNestedToolError(outcome.text || `${tool.name} failed and gave no reason.`);
+    return outcome.text;
+  },
+});
 
 const definitionForAgentTool = (
   tool: CloudCodeSourceAgentTool,
@@ -570,9 +599,13 @@ export const createCloudCodeAgentTool = async (
   const value = await loadTypeBoxValue();
   const lifted = new Map<string, LiftedArtifacts>();
   const liftedScreenshots = new Map<string, LiftedScreenshot[]>();
-  const definitions = sourceTools.map((tool) =>
-    definitionForAgentTool(tool, value, lifted),
-  );
+  const bridgedTools = options.agentTools ?? [];
+  const definitions = [
+    ...sourceTools.map((tool) => definitionForAgentTool(tool, value, lifted)),
+    ...bridgedTools.map((tool) =>
+      definitionForBridgedTool(tool, options.bridgeScope ? orchestratorBridgeThread(options.bridgeScope) : undefined, lifted),
+    ),
+  ];
   const prepared = await prepareCloudCodeTools(definitions);
   const preparedWithout = new Map<string, ReturnType<typeof prepareCloudCodeTools>>();
   const toolsWithout = (withheld: ReadonlySet<string>) => {
@@ -587,11 +620,12 @@ export const createCloudCodeAgentTool = async (
     }
     return next;
   };
-  const catalog = sourceTools.map(catalogEntryForTool);
+  const catalog: ReturnType<typeof catalogEntryForTool>[] = [
+    ...sourceTools.map(catalogEntryForTool),
+    ...bridgedTools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })),
+  ];
   const demoted = catalog.filter((entry) => entry.demoted !== undefined);
-  const reservedNames: ReadonlySet<string> = new Set(
-    sourceTools.map((tool) => tool.name),
-  );
+  const reservedNames: ReadonlySet<string> = new Set(catalog.map((entry) => entry.name));
   const connect = options.connect;
   const intrinsics: Record<string, CloudCodeIntrinsic> = {
     [CLOUD_CODE_CONNECT_INTRINSIC]: connectIntrinsic(connect),
@@ -619,7 +653,7 @@ export const createCloudCodeAgentTool = async (
       const executionId = `code:${await sha256Hex(
         `${options.executionScope}\0${toolCallId}`,
       )}`;
-      const sink: LiftedArtifacts = { maps: [], shownCalls: [], pictures: [] };
+      const sink: LiftedArtifacts = { callId: toolCallId, maps: [], shownCalls: [], pictures: [] };
       lifted.set(executionId, sink);
       const screenshots: LiftedScreenshot[] = [];
       liftedScreenshots.set(executionId, screenshots);

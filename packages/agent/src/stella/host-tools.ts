@@ -7,6 +7,8 @@ import path from "node:path";
 import { AgentDoc, defineExtension, GenerationTask, hook, type Extension, type HookRegistration, type ToolRegistration, UsageDoc, type Wrap, wrapTool } from "@earendil-works/pi-durable";
 import {
   CODE_AGENT_TOOLS,
+  ORCHESTRATOR_CODE_AGENT_TOOLS,
+  orchestratorBridgeThread,
   type CodeAgentToolSpec,
   registerCodeAgentToolBridge,
   workerCodeMode,
@@ -24,6 +26,7 @@ import { CHATGPT_PROVIDER_ID } from "../provider/chatgpt.ts";
 import { STELLA_PROVIDER_ID } from "../provider/stella.ts";
 import type { TraceUpdate } from "@stella/contracts/backend/activity";
 import { createTaskTracer, type TaskTracer } from "@stella/contracts/task-line";
+import { reactTool } from "./reactions.ts";
 
 const WITHHELD_BY_PROVIDER: Readonly<Record<string, readonly string[]>> = {
   [CLAUDE_CODE_PROVIDER_ID]: ["web"],
@@ -84,6 +87,7 @@ export type StellaToolOutcome = {
 export interface StellaToolHost {
   specs(role: StellaToolRole): readonly StellaToolSpec[];
   readsImages?: boolean;
+  bridgeScope?: string;
   run(call: StellaToolCall, context: Context, onHeld?: (held: boolean) => void): Promise<StellaToolOutcome>;
   trace?(threadId: string, update: TraceUpdate): void;
 }
@@ -197,9 +201,13 @@ const workerMeter = async (
   return `[meter · call ${start.calls} · ${elapsed} · in ${compact(fresh + cached)} (${compact(cached)} cached) · out ${compact(output)}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}]`;
 };
 
-const codeAgentToolSpecs = async (api: Parameters<ToolRegistration["execute"]>[1], context: Context): Promise<CodeAgentToolSpec[]> =>
+const codeAgentToolSpecs = async (
+  api: Parameters<ToolRegistration["execute"]>[1],
+  names: readonly string[],
+  context: Context,
+): Promise<CodeAgentToolSpec[]> =>
   (await api.agent(context)).callable
-    .filter((tool) => CODE_AGENT_TOOLS.includes(tool.name))
+    .filter((tool) => names.includes(tool.name))
     .map((tool) => ({
       name: tool.name,
       description: tool.description,
@@ -224,8 +232,11 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       };
     }
     const codeMode = workerCodeMode(role);
-    const agentTools =
-      codeMode && spec.name === STELLA_CODE_TOOL_NAME ? await codeAgentToolSpecs(api, context).catch(() => undefined) : undefined;
+    const bridged =
+      spec.name !== STELLA_CODE_TOOL_NAME ? [] : codeMode ? CODE_AGENT_TOOLS : role === "orchestrator" ? ORCHESTRATOR_CODE_AGENT_TOOLS : [];
+    const agentTools = bridged.length > 0 ? await codeAgentToolSpecs(api, bridged, context).catch(() => undefined) : undefined;
+    const bridgeThread =
+      role === "orchestrator" ? (host.bridgeScope ? orchestratorBridgeThread(host.bridgeScope) : undefined) : agent?.threadId;
     const nativeOff = codeMode && (provider === CLAUDE_CODE_PROVIDER_ID || provider === ANTIGRAVITY_CLI_PROVIDER_ID);
     const withheld = provider && !nativeOff ? WITHHELD_BY_PROVIDER[provider] : undefined;
     // pi-durable cancels a call's context when the call ends. Work a tool
@@ -259,9 +270,9 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
     };
     let outcome: StellaToolOutcome;
     const releaseBridge =
-      codeMode && spec.name === STELLA_CODE_TOOL_NAME && agent?.threadId
-        ? registerCodeAgentToolBridge({ threadId: agent.threadId, callId: api.callId }, async (name, nestedArgs) => {
-            if (!CODE_AGENT_TOOLS.includes(name)) return { text: `${name} is not an agent tool.`, isError: true };
+      bridged.length > 0 && bridgeThread
+        ? registerCodeAgentToolBridge({ threadId: bridgeThread, callId: api.callId }, async (name, nestedArgs) => {
+            if (!bridged.includes(name)) return { text: `${name} is not an agent tool.`, isError: true };
             const nested = await api.executeTool(name, nestedArgs as never, context);
             const value = nested.structuredOutput;
             const shown = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
@@ -380,7 +391,12 @@ export function stellaToolExtensions(host: StellaToolHost | undefined): Extensio
     const code = specs.some((spec) => spec.name === STELLA_CODE_TOOL_NAME);
     return defineExtension({
       name,
-      tools: host ? specs.filter((spec) => !(code && spec.codeOnly)).map((spec) => register(role, spec, host)) : [],
+      tools: host
+        ? [
+            ...specs.filter((spec) => !(code && spec.codeOnly)).map((spec) => register(role, spec, host)),
+            ...(role === "orchestrator" ? [reactTool as unknown as ToolRegistration] : []),
+          ]
+        : [],
       ...(host && role === "general"
         ? {
             wraps: [

@@ -118,7 +118,7 @@ export const renderEmoteAccess = (access: EmoteAccess | undefined): string | und
   if (!access || access.animated.length + access.still.length === 0) return undefined;
   const [first, second = first] = [...access.animated, ...access.still];
   return [
-    `Emotes are on: the user chose Twitch-style emotes over emoji, so use emotes where you'd use an emoji, and no emoji. Write one as \`:name:\` in your text (\`shipped it :${first}:\`), and react with one in the refs block (\`react #142 :${second}:\`). Names are case-sensitive; any other name shows as plain text.`,
+    `Emotes are on: the user chose Twitch-style emotes over emoji, so use emotes where you'd use an emoji, and no emoji. Write one as \`:name:\` in your text (\`shipped it :${first}:\`), and react with one through \`tools.react\` (\`emoji: ":${second}:"\`). Names are case-sensitive; any other name shows as plain text.`,
     `Animated: ${access.animated.join(" ")}`,
     ...(access.still.length ? [`Still: ${access.still.join(" ")}`] : []),
   ].join("\n");

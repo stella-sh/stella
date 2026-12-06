@@ -15,6 +15,7 @@ import {
   ResetEntry,
 } from "@earendil-works/pi-durable";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
+import { REACTION_ENTRY_KIND, reactionOfReply, type ReactionEntryData } from "@stella/contracts/reply-refs";
 import type { JournalCheckpoint, JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 import { boundedReplay } from "./doc-checkpoint.ts";
 import { notifyMessageIds, recordMessageIds, recordMessageIdsInTx } from "./message-ids.ts";
@@ -413,10 +414,16 @@ const asWritten = ({ message, hidden, clientMsgId, seq }: JournalMessage): Messa
   } as Message;
 };
 
-const journalEntryDraft = (record: JournalMessage): EntryDraft =>
-  record.role === "user" && isContextHandoffText(messageText(record.message))
+const journalEntryDraft = (record: JournalMessage): EntryDraft => {
+  const reaction = reactionOfReply(record.message);
+  if (reaction) {
+    const data: ReactionEntryData = { ...reaction, at: record.message.timestamp, journalSeq: record.seq };
+    return { kind: REACTION_ENTRY_KIND, data };
+  }
+  return record.role === "user" && isContextHandoffText(messageText(record.message))
     ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
     : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } };
+};
 
 export async function importJournal(
   harness: Harness,

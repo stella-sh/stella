@@ -11,6 +11,7 @@ import {
   type SafeguardEvent,
 } from "@stella/contracts/safeguard-block";
 import { serverNow } from "@stella/contracts/server-clock";
+import { reactionEntryData, reactionReply } from "@stella/contracts/reply-refs";
 import { backoff } from "@stella/contracts/backoff";
 import {
   CONVERSATION_GONE_RECHECK_MS,
@@ -749,14 +750,24 @@ export async function journalMirror(args: {
       const entries: EntryRecord[] = [];
       for (const id of open.entries) {
         const entry = openTurnEntries.get(id) ?? fetched.get(id);
-        if (entry?.model?.[0]) entries.push(entry);
+        if (entry?.model?.[0] || (entry && reactionEntryData(entry))) entries.push(entry);
       }
       if (known.get(localTurnId)?.s !== "held") return true;
-      const messages = entries.map((entry) => {
+      const messages: Message[] = [];
+      const reactions: Message[] = [];
+      let last: Message | undefined;
+      for (const entry of entries) {
+        const reaction = reactionEntryData(entry);
+        if (reaction) {
+          reactions.push(reactionReply(reaction, reaction.at) as unknown as Message);
+          continue;
+        }
         const message = entry.model![0]!;
-        return message.role === "assistant" ? withPiEntry(message, entry.id) : message;
-      });
-      const last = [...messages].reverse().find((message) => message.role === "assistant");
+        messages.push(message.role === "assistant" ? withPiEntry(message, entry.id) : message);
+        if (message.role === "assistant") last = message;
+        if (message.role === "toolResult") messages.push(...reactions.splice(0));
+      }
+      messages.push(...reactions);
       const safeguard =
         last?.role === "assistant" && isSafeguardBlock(last) ? ((await args.safeguardInfo?.(last)) ?? {}) : undefined;
       await journal.finish({
@@ -1086,6 +1097,10 @@ export async function journalMirror(args: {
                 journal.tools?.({ localTurnId: open.localTurnId, leaseToken: open.leaseToken, tools });
               }
             }
+          } else if (open && reactionEntryData(entry) && journalSeqOf(entry) === undefined) {
+            open = { ...open, entries: [...open.entries, entry.id] };
+            if (openTurnEntries.size < OPEN_TURN_CACHE_LIMIT) openTurnEntries.set(entry.id, entry);
+            events.push([open.localTurnId, { e: "entry", entryId: entry.id }]);
           }
           mirrored = entry.id;
         }

@@ -402,6 +402,7 @@ export type PiBrowserHandoffEnd = Pick<CloudBrowserResumeReceipt, "result" | "sa
 
 export type PiRuntimeOptions = {
   storage: DurableObjectStorage;
+  bridgeScope: string;
   env: PiRuntimeEnv;
   gatewayOrigin: string;
   journalStart(): Promise<JournalStart>;
@@ -951,6 +952,7 @@ export class PiConversationRuntime {
   #tools(): StellaToolHost {
     return {
       specs: (role) => (role === "orchestrator" ? this.#state?.tools : this.#state?.agentTools) ?? [],
+      bridgeScope: this.#options.bridgeScope,
       trace: (threadId, update) => {
         const authority = this.#runOf(threadId)?.authority ?? this.#traceAuthority.get(threadId);
         if (!authority) return;

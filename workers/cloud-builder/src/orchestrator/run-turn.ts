@@ -18,7 +18,7 @@ import {
 } from "@stella/contracts/safeguard-block";
 import { clockStamp } from "@stella/agent/stella/clock-stamp";
 import { attachedFilesText } from "../prompt-context.js";
-import { formatMessageRefTag } from "@stella/contracts/reply-refs";
+import { formatMessageRefTag, reactionEntryData, reactionReply } from "@stella/contracts/reply-refs";
 import { buildCloudSkillsBlock } from "../cloud-skills.js";
 import { unwrapRpc } from "../owner-store/errors.js";
 import {
@@ -1110,12 +1110,33 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         .catch(() => undefined);
       await runtime.configureRoot(binding, context);
       let persistError: string | undefined;
+      const produce = (entryId: number, message: AgentMessage) => {
+        const appended = this.appendProduced(turn, message, {
+          writer: "orchestrator",
+          writerKey: `pi:${entryId}`,
+          streamId: null,
+        });
+        if (appended) this.publish(appended.record);
+      };
+      const heldReactions: Array<{ entryId: number; message: AgentMessage }> = [];
+      let followed = mirrored;
+      const releaseReactions = () => {
+        while (heldReactions.length > 0) {
+          const held = heldReactions[0]!;
+          produce(held.entryId, held.message);
+          heldReactions.shift();
+        }
+        mirrored = Math.max(mirrored, followed);
+      };
       stream = await runtime.follow(
         mirrored,
         (entry) => {
           if (persistError !== undefined) return;
           const message = entry.model?.[0];
-          if (
+          const reaction = reactionEntryData(entry);
+          if (reaction && reaction.journalSeq === undefined) {
+            heldReactions.push({ entryId: entry.id, message: reactionReply(reaction, reaction.at) as unknown as AgentMessage });
+          } else if (
             message &&
             (entry.kind === "pi.assistant" ||
               entry.kind === "pi.tool-result") &&
@@ -1123,23 +1144,16 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             !isUsageLimitReply(message)
           ) {
             try {
-              const appended = this.appendProduced(
-                turn,
-                message as unknown as AgentMessage,
-                {
-                  writer: "orchestrator",
-                  writerKey: `pi:${entry.id}`,
-                  streamId: null,
-                },
-              );
-              if (appended) this.publish(appended.record);
+              produce(entry.id, message as unknown as AgentMessage);
+              if (entry.kind === "pi.tool-result") releaseReactions();
             } catch (error) {
               persistError = errorMessage(error);
               this.currentPiRun?.abort();
               return;
             }
           }
-          mirrored = Math.max(mirrored, entry.id);
+          followed = Math.max(followed, entry.id);
+          mirrored = Math.max(mirrored, heldReactions.length > 0 ? heldReactions[0]!.entryId - 1 : followed);
         },
         context,
         (tool) =>
@@ -1254,6 +1268,14 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           throw new Error(`Persisting the reply failed: ${persistError}`);
         }
         throw error;
+      } finally {
+        if (persistError === undefined) {
+          try {
+            releaseReactions();
+          } catch (error) {
+            log("error", "pi_reaction_persist_failed", { turnId: turn.turnId, message: errorMessage(error) });
+          }
+        }
       }
       if (persistError !== undefined) {
         throw new Error(`Persisting the reply failed: ${persistError}`);
