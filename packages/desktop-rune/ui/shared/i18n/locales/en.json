@@ -2876,7 +2876,7 @@
       "aComputer": "a computer",
       "description": "Stella follows up on open loops by herself and looks over your week once a day. She never sends, spends or books without you.",
       "error": "Couldn't save this setting.",
-      "gated": "Needs Claude Max, a paid ChatGPT plan or Google AI Ultra connected to Stella.",
+      "gated": "Needs Claude Max or Google AI Ultra connected to Stella.",
       "planInCloud": "{plan} in the cloud",
       "planOnComputer": "{plan} on {computer}",
       "title": "Always-on Stella",

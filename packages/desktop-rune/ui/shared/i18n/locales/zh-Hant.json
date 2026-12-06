@@ -2866,7 +2866,7 @@
       "aComputer": "一台電腦",
       "description": "Stella 會主動跟進尚未了結的事，並每天回顧一次你的這一週。沒有你的確認，她絕不會傳送、付款或預訂。",
       "error": "無法儲存此設定。",
-      "gated": "需要將 Claude Max、付費 ChatGPT 方案或 Google AI Ultra 連接到 Stella。",
+      "gated": "需要將 Claude Max 或 Google AI Ultra 連接到 Stella。",
       "planInCloud": "雲端的 {plan}",
       "planOnComputer": "{computer} 上的 {plan}",
       "title": "Always-on Stella",

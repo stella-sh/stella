@@ -2876,7 +2876,7 @@
       "aComputer": "एक कंप्यूटर",
       "description": "Stella अधूरे कामों का खुद ध्यान रखती है और दिन में एक बार आपके हफ़्ते पर नज़र डालती है। वह आपके बिना कभी कुछ नहीं भेजती, खर्च करती या बुक करती।",
       "error": "यह सेटिंग सेव नहीं हो सकी।",
-      "gated": "Stella से जुड़ा Claude Max, सशुल्क ChatGPT प्लान या Google AI Ultra ज़रूरी है।",
+      "gated": "Stella से जुड़ा Claude Max या Google AI Ultra ज़रूरी है।",
       "planInCloud": "क्लाउड में {plan}",
       "planOnComputer": "{computer} पर {plan}",
       "title": "Always-on Stella",
