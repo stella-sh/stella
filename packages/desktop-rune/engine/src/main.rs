@@ -3,6 +3,7 @@
 mod analyze;
 mod audio;
 mod backdrop;
+mod boot_probe;
 mod capture;
 mod inputhook;
 mod commands;
@@ -645,6 +646,7 @@ fn main() {
         });
     }
     let boot = spawn_ts();
+    boot_probe::mark(if js_host::active() { "vm-up" } else { "host-spawned" });
     {
         rune::render::warm_gpu(wgpu::Features::empty());
         let root = rune_root();
@@ -760,6 +762,7 @@ fn main() {
     }
     let place = std::cell::Cell::new((p.position.is_none() && made_at.is_none()).then_some(open));
     app.on_window(move |h| {
+        boot_probe::first("window");
         if let Some(open) = place.take() {
             windows::place_main(h, open);
         }
