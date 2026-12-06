@@ -3151,9 +3151,11 @@ export function stellaAgents(host: StellaAgentsHost) {
     const local = here(wanted);
     if (local !== undefined) return await own(local, await fromEnd(harness, local, query, context));
     const session = wanted.toLowerCase() === STELLA_MESSAGE_TARGET ? conversationId : wanted;
-    if (session === conversationId && directory?.sessionHistory) {
+    if (session === conversationId) {
       if (agentsOnly) throw new Error(memoryOff);
-      return await directory.sessionHistory({ conversationId: session, query }, context);
+      if (directory?.sessionHistory) return await directory.sessionHistory({ conversationId: session, query }, context);
+      // A chat with no account copy (kept only on this computer, or signed out) is read from this computer's own.
+      if (caller !== undefined) return await own(root, await fromEnd(harness, root, query, context));
     }
     const [listed, logged] = await Promise.all([
       directory?.list(context, { threadIds: [wanted] }),

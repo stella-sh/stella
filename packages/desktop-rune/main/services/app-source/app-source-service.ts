@@ -143,6 +143,7 @@ import {
   undoBrief,
   upstreamMergeBrief,
   type AgentBrief,
+  type OwnChange,
 } from "./app-source-briefs.js";
 
 type AppSourceServiceOptions = {
@@ -221,6 +222,7 @@ type TakeSource = {
     plan: Extract<UpdatePlan, { kind: "clean" | "conflict" }>,
     head: string,
     gateOutput?: string,
+    changes?: OwnChange[],
   ) => AgentBrief;
   pendingDraft: string;
   pendingDraftExists: boolean;
@@ -1509,19 +1511,26 @@ export class AppSourceService {
       throw new PlainFailure("nothing", "It no longer fits the current version, so it waits for Update.");
     }
     let to = plan.kind === "fast-forward" ? plan.tip : "";
-    const handOff = (brief: AgentBrief) => {
+    const handOff = async (merging: Extract<UpdatePlan, { kind: "clean" | "conflict" }>, gateOutput?: string) => {
       if (source.withoutTask) {
         throw new PlainFailure("nothing", "It no longer fits the current version, so it waits for Update.");
       }
-      return this.dispatchMerge(cwd, source, brief);
+      const changes =
+        source.kind === "upstream"
+          ? await this.ownChanges(cwd, merging, head).catch((error: unknown) => {
+              this.options.log("app-source.own-changes-failed", { message: errorMessage(error) });
+              return [];
+            })
+          : undefined;
+      return await this.dispatchMerge(cwd, source, source.brief(merging, head, gateOutput, changes));
     };
     if (plan.kind === "conflict" && !prepared?.to) {
-      return await handOff(source.brief(plan, head));
+      return await handOff(plan);
     }
     if (plan.kind !== "fast-forward" && prepared?.to) {
       to = prepared.to;
       if (prepared.gate && !prepared.gate.ok) {
-        return await handOff(source.brief(plan, head, prepared.gate.output));
+        return await handOff(plan, prepared.gate.output);
       }
     } else if (plan.kind === "clean") {
       to = await git(
@@ -1547,7 +1556,7 @@ export class AppSourceService {
         );
         this.mark("gate");
         if (!gate.ok) {
-          return await handOff(source.brief(plan, head, gate.output));
+          return await handOff(plan, gate.output);
         }
       }
     }
@@ -1792,6 +1801,33 @@ export class AppSourceService {
     } finally {
       this.renewingClaim = false;
     }
+  }
+
+  // The user's own commits the merge meets (those touching a conflicting file, or all of them when it's the build that
+  // fails), each with the task that made it when Stella knows: the merge task reads why from there.
+  private async ownChanges(
+    cwd: string,
+    plan: Extract<UpdatePlan, { kind: "clean" | "conflict" }>,
+    head: string,
+  ): Promise<OwnChange[]> {
+    const files = plan.kind === "conflict" ? plan.conflicts.slice(0, 200) : [];
+    const log = await gitRaw(cwd, [
+      "log",
+      "--no-merges",
+      "-n12",
+      "--format=%H%x00%s",
+      `${plan.base}..${head}`,
+      ...(files.length > 0 ? ["--", ...files] : []),
+    ]);
+    if (log.code !== 0) return [];
+    const changes: OwnChange[] = [];
+    for (const line of log.stdout.split("\n")) {
+      const [sha, subject = ""] = line.split("\0");
+      if (!sha || !SHA_PATTERN.test(sha)) continue;
+      const threadId = (await this.changeOf(cwd, sha))?.agentId;
+      changes.push({ sha, subject, ...(threadId ? { threadId } : {}) });
+    }
+    return changes;
   }
 
   private async agentRunning(agent: DispatchedAgent) {

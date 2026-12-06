@@ -3969,6 +3969,7 @@ export function desktopChats(options: DesktopChatsOptions) {
       args,
       async (agentConversationId, query) => await conversationHistoryQuery(chat.harness, agentConversationId, query, context, index),
       context,
+      threadId !== undefined && options.memoryEnabled?.() === false ? { agentsOnly: true } : {},
     );
   };
 
