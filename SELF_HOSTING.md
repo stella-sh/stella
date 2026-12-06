@@ -282,7 +282,9 @@ rm /tmp/cap.txt
 ```
 
 Put the public entry in model-gateway's `vars.CAPABILITY_JWKS` as
-`{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value),
+`{"keys":[<entry>]}` (JSON-escaped inside the string, like the existing value;
+Cloudflare caps a text var at 5 KiB, so a second hybrid entry goes in its own
+`vars.CAPABILITY_JWKS_<NAME>`, which the gateway merges in),
 and set cloud-builder's `vars.CAPABILITY_HYBRID_SIGNING_KID` to the capability
 kid (`builder-pq-1`) and `vars.SESSION_JWT_HYBRID_KID` to the session kid
 (`session-pq-1`). Use different kids for prod (`builder-prod-pq-1`,

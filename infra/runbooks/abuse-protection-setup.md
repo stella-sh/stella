@@ -39,7 +39,7 @@ Run in `workers/model-gateway`, once without `--env` and once with `--env produc
 | --- | --- | --- |
 | `STELLA_RELAY_PROBE_SECRET`, provider API keys (`OPENROUTER_API_KEY`, `FIREWORKS_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_AI_API_KEY`, `META_MODEL_API_KEY`) | secret | already set |
 | `STELLA_ALERT_WEBHOOK_URL` | secret, optional | A Slack-compatible incoming-webhook URL (the body is `{ "text": ... }`). Owner enforcement status changes post here. Skip to disable. |
-| `CAPABILITY_JWKS` | var | Public keys of cloud-builder's `CAPABILITY_SIGNING_KID` (ES256) and `CAPABILITY_HYBRID_SIGNING_KID` (ES256+ML-DSA-44) for that environment. Already set in `wrangler.jsonc`. |
+| `CAPABILITY_JWKS` | var | Public keys of cloud-builder's `CAPABILITY_SIGNING_KID` (ES256) and `CAPABILITY_HYBRID_SIGNING_KID` (ES256+ML-DSA-44) for that environment, split across `CAPABILITY_JWKS` and `CAPABILITY_JWKS_<NAME>` vars (each at most 5 KiB; merged, and a kid listed twice refuses all). Already set in `wrangler.jsonc`. |
 
 ```sh
 bunx wrangler secret put STELLA_ALERT_WEBHOOK_URL
