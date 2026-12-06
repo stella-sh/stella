@@ -215,9 +215,9 @@ export const powerSaveBlocker = {
 };
 
 export const globalShortcut = {
-  register(accelerator: string, callback: () => void): boolean {
+  register(accelerator: string, callback: () => void, owner?: string): boolean {
     const named = process.platform === "linux" ? portalShortcut(accelerator) : null;
-    const registered = (e: EngineApi) => (named ? request<boolean>("shortcut.register", { accelerator, ...named }) : e.shortcut.register(accelerator));
+    const registered = () => request<boolean>("shortcut.register", { accelerator, owner, ...named });
     return shortcutVault.register(accelerator, callback, () => viaEngine("shortcut.register", registered, () => true));
   },
   registerAll(accelerators: string[], callback: () => void) { for (const a of accelerators) globalShortcut.register(a, callback); },

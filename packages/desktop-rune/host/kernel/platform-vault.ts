@@ -4,7 +4,6 @@ import { EventEmitter } from "node:events";
 import type net from "node:net";
 import type { ServerWebSocket } from "bun";
 import { app } from "../platform/app";
-import { engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { engine, onEngine, viaEngine, warnOnce } from "../platform/engine";
 import type { WebContents } from "../platform/web-contents";
 import { attachHostScopeToEmitter, currentHostScope, HostGenerationScope, runAsKernel, runInHostScope } from "./host-scope";
@@ -169,16 +168,6 @@ type ShortcutEntry = {
 const normalizeAccel = (a: string) => a.toLowerCase().replace(/\s+/g, "").replace(/commandorcontrol|cmdorctrl/g, "cmdorctrl");
 
 const shortcutEntries = new Map<string, ShortcutEntry>();
-const EARLY_SHORTCUT_MS = 30_000;
-const shortcutsBootedAt = Date.now();
-const earlyShortcuts = new Set<string>();
-
-const deliverEarlyShortcut = (key: string, callback: () => void) => {
-  if (!earlyShortcuts.delete(key)) return;
-  queueMicrotask(() => {
-    try { callback(); } catch (error) { console.error("[globalShortcut] handler failed:", error); }
-  });
-};
 
 export const shortcutVault = {
   normalizeAccel,
@@ -213,12 +202,10 @@ export const shortcutVault = {
       existing.accelerator = accelerator;
       existing.callback = callback;
       existing.pendingRelease = false;
-      deliverEarlyShortcut(key, callback);
       return true;
     }
     const entry: ShortcutEntry = { accelerator, callback, pendingRelease: false };
     shortcutEntries.set(key, entry);
-    deliverEarlyShortcut(key, callback);
     void registerInEngine().then((ok) => {
       if (!ok && shortcutEntries.get(key) === entry) {
         shortcutEntries.delete(key);
@@ -254,10 +241,6 @@ runAsKernel(() => {
   onEngine("shortcut", (event) => {
     const key = normalizeAccel(event.accel);
     const entry = shortcutEntries.get(key);
-    if (!entry && engineVmGeneration() > 1 && Date.now() - shortcutsBootedAt < EARLY_SHORTCUT_MS) {
-      earlyShortcuts.add(key);
-      return;
-    }
     if (!entry || entry.pendingRelease || !entry.callback) return;
     try { entry.callback(); } catch (error) { console.error("[globalShortcut] handler failed:", error); }
   });
