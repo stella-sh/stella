@@ -1,6 +1,7 @@
 import {
   AGENT_LOG_APPEND_MAX_RECORDS,
   AGENT_LOG_LARGE_LIMIT,
+  AGENT_LOG_HISTORY_MISSING_REASON,
   AGENT_LOG_MOVED_REASON,
   agentLogPayloadWithin,
   agentLogWireBytes,
@@ -182,52 +183,88 @@ export class AgentLogImportIncompleteError extends AgentTurnError {
 
 const aborted = (signal?: AbortSignal) => () => (signal?.reason instanceof Error ? signal.reason : new Error("Agent log import aborted."));
 
+export class AgentLogHistoryMissingError extends AgentTurnError {
+  constructor() {
+    super(
+      "Part of this agent's earlier conversation is missing from Stella's cloud and no summary covers it, so it can't continue. Start a new agent for this work.",
+    );
+    this.name = "AgentLogHistoryMissingError";
+  }
+}
+
+type AgentLogPage = AgentLogCalls["agentLogs.read"]["result"];
+
 export const importAgentLogIntoThread = async (
   bridge: Bridge,
   turn: TurnRequest,
   signal?: AbortSignal,
 ): Promise<number> => {
   if (turn.kind !== "agent" || !turn.threadId || turn.agentRole === "orchestrator") return 0;
+  const threadId = turn.threadId;
   const sql = bridge.ctx.storage.sql;
   const internal = internalOf(bridge.env, turn);
+  const readPage = async (afterSeq: number) => (await internal("agentLogs.cloudRead", { threadId, afterSeq })) as AgentLogPage;
   const deadline = Date.now() + IMPORT_DEADLINE_MS;
   let after = importedSeq(sql) ?? -1;
   let imported = 0;
   let failures = 0;
   let pages = 0;
+  const wait = async (reason: string, message: string) => {
+    failures += 1;
+    log("error", "agent_log_import_failed", { threadId, afterSeq: after, failures, reason, message });
+    if (Date.now() >= deadline) throw new AgentLogImportIncompleteError();
+    await sleepWithAbort(Math.min(IMPORT_RETRY_MAX_MS, 250 * 2 ** failures), signal, aborted(signal));
+    after = importedSeq(sql) ?? -1;
+  };
   for (;;) {
     signal?.throwIfAborted();
-    let read: AgentLogCalls["agentLogs.read"]["result"];
+    let read: AgentLogPage;
+    let summary: AgentLogPage["checkpoint"];
     try {
-      read = (await internal("agentLogs.cloudRead", {
-        threadId: turn.threadId,
-        afterSeq: after,
-      })) as AgentLogCalls["agentLogs.read"]["result"];
+      read = await readPage(after);
+      summary = after < 0 ? read.checkpoint : undefined;
     } catch (error) {
       if (signal?.aborted) throw error;
       const code = (error as { code?: unknown }).code;
-      failures += 1;
-      log("error", "agent_log_import_failed", {
-        threadId: turn.threadId,
-        afterSeq: after,
-        failures,
-        message: error instanceof Error ? error.message : String(error),
-      });
-      if ((typeof code === "string" && IMPORT_PERMANENT_CODES.has(code)) || Date.now() >= deadline) {
+      const reason = (error as { reason?: unknown }).reason;
+      const message = error instanceof Error ? error.message : String(error);
+      if (reason === AGENT_LOG_HISTORY_MISSING_REASON) {
+        if (after < 0) throw new AgentLogHistoryMissingError();
+        let head: AgentLogPage;
+        try {
+          head = await readPage(-1);
+        } catch (headError) {
+          if (signal?.aborted) throw headError;
+          if ((headError as { reason?: unknown }).reason === AGENT_LOG_HISTORY_MISSING_REASON) throw new AgentLogHistoryMissingError();
+          await wait("transient", headError instanceof Error ? headError.message : String(headError));
+          continue;
+        }
+        if (!head.checkpoint || head.checkpoint.throughSeq <= after) throw new AgentLogHistoryMissingError();
+        log("error", "agent_log_import_gap_summarized", { threadId, afterSeq: after, resumeAfter: head.checkpoint.throughSeq });
+        read = head;
+        summary = head.checkpoint;
+      } else if (typeof code === "string" && IMPORT_PERMANENT_CODES.has(code)) {
+        log("error", "agent_log_import_failed", { threadId, afterSeq: after, code, message });
         throw new AgentLogImportIncompleteError();
+      } else {
+        await wait("transient", message);
+        continue;
       }
-      await sleepWithAbort(Math.min(IMPORT_RETRY_MAX_MS, 250 * 2 ** failures), signal, aborted(signal));
-      after = importedSeq(sql) ?? -1;
-      continue;
     }
-    failures = 0;
     const messages: ThreadMessageInput[] = [];
     let through = after;
-    const summary = after < 0 && read.checkpoint ? read.checkpoint : undefined;
+    let unsealed: number | undefined;
     if (summary) through = Math.max(through, summary.throughSeq);
     for (const record of read.records) {
+      if (record.key.startsWith(CLOUD_RECORD_PREFIX) || record.role === "checkpoint") {
+        through = Math.max(through, record.seq);
+        continue;
+      }
+      if (record.revision !== undefined) {
+        unsealed = record.seq;
+        break;
+      }
       through = Math.max(through, record.seq);
-      if (record.key.startsWith(CLOUD_RECORD_PREFIX) || record.role === "checkpoint") continue;
       const payloadJson = historyPayload(record.role, record.payloadJson);
       if (!payloadJson) continue;
       messages.push({ ordinal: record.seq, role: record.role, payloadJson });
@@ -248,16 +285,20 @@ export const importAgentLogIntoThread = async (
     });
     imported += messages.length;
     after = Math.max(after, through);
+    if (unsealed !== undefined) {
+      await wait("unsealed", `record ${unsealed} is still a provisional preview`);
+      continue;
+    }
+    failures = 0;
     if (read.complete || read.records.length === 0) break;
     pages += 1;
     if (pages % IMPORT_PAGES_PER_YIELD === 0) {
       await sleepWithAbort(0, signal, aborted(signal));
     }
   }
-  if (imported > 0) log("info", "agent_log_imported", { threadId: turn.threadId, records: imported, throughSeq: after });
+  if (imported > 0) log("info", "agent_log_imported", { threadId, records: imported, throughSeq: after });
   return imported;
 };
-
 const isTrimmedTurnNote = (message: ThreadMessageInput): boolean => {
   if (message.role !== "user") return false;
   try {
