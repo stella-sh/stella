@@ -43,7 +43,32 @@ export class Stats {
   isCharacterDevice() { return (this.mode & constants.S_IFMT) === constants.S_IFCHR; }
   isBlockDevice() { return (this.mode & constants.S_IFMT) === constants.S_IFBLK; }
 }
-export class Dirent {
+export class BigIntStats {
+  dev: bigint; ino: bigint; mode: bigint; nlink: bigint; uid: bigint; gid: bigint; rdev: bigint; size: bigint; blksize: bigint; blocks: bigint;
+  atimeMs: bigint; mtimeMs: bigint; ctimeMs: bigint; birthtimeMs: bigint; atimeNs: bigint; mtimeNs: bigint; ctimeNs: bigint; birthtimeNs: bigint;
+  constructor(s: Float64Array) {
+    const b = (i: number) => BigInt(Math.trunc(s[i]!));
+    const ns = (i: number) => BigInt(Math.trunc(s[i]!)) * 1_000_000n + BigInt(Math.round((s[i]! % 1) * 1e6));
+    this.dev = b(0); this.ino = b(1); this.mode = b(2); this.nlink = b(3); this.uid = b(4); this.gid = b(5); this.rdev = b(6);
+    this.size = b(7); this.blksize = b(8); this.blocks = b(9); this.atimeMs = b(10); this.mtimeMs = b(11); this.ctimeMs = b(12); this.birthtimeMs = b(13);
+    this.atimeNs = ns(10); this.mtimeNs = ns(11); this.ctimeNs = ns(12); this.birthtimeNs = ns(13);
+  }
+  get atime() { return new Date(Number(this.atimeMs)); }
+  get mtime() { return new Date(Number(this.mtimeMs)); }
+  get ctime() { return new Date(Number(this.ctimeMs)); }
+  get birthtime() { return new Date(Number(this.birthtimeMs)); }
+  private kind() { return Number(this.mode) & constants.S_IFMT; }
+  isFile() { return this.kind() === constants.S_IFREG; }
+  isDirectory() { return this.kind() === constants.S_IFDIR; }
+  isSymbolicLink() { return this.kind() === constants.S_IFLNK; }
+  isFIFO() { return this.kind() === constants.S_IFIFO; }
+  isSocket() { return this.kind() === constants.S_IFSOCK; }
+  isCharacterDevice() { return this.kind() === constants.S_IFCHR; }
+  isBlockDevice() { return this.kind() === constants.S_IFBLK; }
+}
+type StatOpts = { bigint?: boolean } | undefined;
+type StatsFor<O> = O extends { bigint: true } ? BigIntStats : Stats;
+const statsOf = <O extends StatOpts>(s: Float64Array, o?: O) => (o?.bigint ? new BigIntStats(s) : new Stats(s)) as StatsFor<O>;export class Dirent {
   constructor(readonly name: string, private readonly kind: number, readonly parentPath: string) {}
   get path() { return this.parentPath; }
   isFile() { return this.kind === 1; }
@@ -59,15 +84,15 @@ const dirents = (dir: string, [names, kinds]: [string[], Uint8Array | null]) => 
 
 export const existsSync = (path: PathLike) => { try { return N.fs.access(p(path), 0); } catch { return false; } };
 export const accessSync = (path: PathLike, mode = 0) => { if (!N.fs.access(p(path), mode)) N.fs.stat(p(path), true, true); };
-export function statSync(path: PathLike, options?: { throwIfNoEntry?: boolean }) {
+export function statSync<O extends { throwIfNoEntry?: boolean; bigint?: boolean } | undefined = undefined>(path: PathLike, options?: O) {
   const s = N.fs.stat(p(path), true, options?.throwIfNoEntry !== false);
-  return s ? new Stats(s) : undefined;
+  return s ? statsOf(s, options) : undefined;
 }
-export function lstatSync(path: PathLike, options?: { throwIfNoEntry?: boolean }) {
+export function lstatSync<O extends { throwIfNoEntry?: boolean; bigint?: boolean } | undefined = undefined>(path: PathLike, options?: O) {
   const s = N.fs.stat(p(path), false, options?.throwIfNoEntry !== false);
-  return s ? new Stats(s) : undefined;
+  return s ? statsOf(s, options) : undefined;
 }
-export const fstatSync = (fd: number) => new Stats(N.fs.fstat(fd));
+export const fstatSync = <O extends StatOpts = undefined>(fd: number, options?: O) => statsOf(N.fs.fstat(fd), options);
 export function readFileSync(path: PathLike | number, options?: Enc): any {
   const enc = encOf(options);
   if (typeof path === "number") return readFd(path, enc);
@@ -183,7 +208,7 @@ class FileHandle {
   }
   async readFile(options?: Enc) { return readFd(this.fd, encOf(options)); }
   async writeFile(data: Data) { await this.write(data); }
-  async stat() { return new Stats(N.fs.fstat(this.fd)); }
+  async stat<O extends StatOpts = undefined>(options?: O) { return statsOf(N.fs.fstat(this.fd), options); }
   async truncate(len = 0) { N.fs.ftruncate(this.fd, len); }
   async sync() { N.fs.fsync(this.fd); }
   async datasync() { N.fs.fsync(this.fd); }
@@ -195,8 +220,8 @@ class FileHandle {
 export const promises = {
   constants,
   access: (path: PathLike, mode = 0) => N.fs.accessAsync(p(path), mode),
-  stat: async (path: PathLike) => new Stats(await N.fs.statAsync(p(path), true)),
-  lstat: async (path: PathLike) => new Stats(await N.fs.statAsync(p(path), false)),
+  stat: async <O extends StatOpts = undefined>(path: PathLike, options?: O) => statsOf(await N.fs.statAsync(p(path), true), options),
+  lstat: async <O extends StatOpts = undefined>(path: PathLike, options?: O) => statsOf(await N.fs.statAsync(p(path), false), options),
   readFile: async (path: PathLike | FileHandle, options?: Enc): Promise<any> => {
     if (path instanceof FileHandle) return path.readFile(options);
     const enc = encOf(options);
@@ -364,7 +389,7 @@ export const open = callbackify((path: PathLike, flags?: string | number, mode?:
 export const close = (fd: number, cb?: Cb<void>) => void N.fs.closeAsync(fd).then(() => cb?.(null), (e) => cb?.(e));
 
 export default {
-  constants, Stats, Dirent, existsSync, accessSync, statSync, lstatSync, fstatSync, readFileSync, writeFileSync, appendFileSync, openSync, closeSync, readSync, writeSync,
+  constants, Stats, BigIntStats, Dirent, existsSync, accessSync, statSync, lstatSync, fstatSync, readFileSync, writeFileSync, appendFileSync, openSync, closeSync, readSync, writeSync,
   fsyncSync, fdatasyncSync, ftruncateSync, fchmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, rmdirSync, unlinkSync, renameSync, copyFileSync, linkSync, symlinkSync,
   readlinkSync, realpathSync, chmodSync, utimesSync, opendirSync, promises, watch, watchFile, unwatchFile, FSWatcher, createReadStream, createWriteStream,
   readFile, writeFile, appendFile, stat, lstat, readdir, mkdir, rm, unlink, rename, realpath, access, exists, open, close,
