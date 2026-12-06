@@ -312,13 +312,20 @@ export const buildOnScratch = async (args: {
   signal?: AbortSignal;
   keepBootBundles?: KeepBootBundles;
   installPackages?: boolean;
+  /**
+   * When the build against the linked packages fails, build once more with the commit's own packages
+   * installed into the scratch copy. For a change that adds or changes packages: the linked ones are
+   * this version's, so a package only the next version has fails the build, and an update that can
+   * never pass it strands the install on every release that adds one.
+   */
+  installPackagesIfLinkedFails?: boolean;
 }): Promise<ScratchBuild> => {
   const { cwd, commit, scratch } = args;
   const options = { background: args.background, signal: args.signal };
   const startedAt = Date.now();
-  const runAttempt = async (filter: boolean) => {
+  const runAttempt = async (filter: boolean, install = Boolean(args.installPackages)) => {
     const { skipped } = await writeTree(cwd, commit, scratch, { ...options, filter });
-    if (args.installPackages) {
+    if (install) {
       const installed = await installPackagesIn(scratch, args.signal);
       if (installed.code !== 0) return { result: installed, skipped, filter };
     } else {
@@ -339,6 +346,9 @@ export const buildOnScratch = async (args: {
       attempt = await runAttempt(true);
       if (attempt.result.code !== 0 && attempt.skipped > 0 && !args.signal?.aborted) {
         attempt = await runAttempt(false);
+      }
+      if (attempt.result.code !== 0 && args.installPackagesIfLinkedFails && !args.installPackages && !args.signal?.aborted) {
+        attempt = await runAttempt(false, true);
       }
     } catch (error) {
       if (!(error instanceof DirectoryLinkError)) throw error;
@@ -451,7 +461,14 @@ export const checkMergedUpdate = async (
         }
       }
     }
-    const result = await buildOnScratch({ cwd, commit, scratch, ...options, nodeModulesSource });
+    const result = await buildOnScratch({
+      cwd,
+      commit,
+      scratch,
+      ...options,
+      nodeModulesSource,
+      installPackagesIfLinkedFails: hasDepFiles && !nodeModulesSource,
+    });
     log("app-source.update-gate", { code: result.ok ? 0 : 1, ms: result.ms });
     return result.ok ? { ok: true, ...(result.bootBundles ? { bootBundles: result.bootBundles } : {}) } : { ok: false, output: result.output };
   } finally {
