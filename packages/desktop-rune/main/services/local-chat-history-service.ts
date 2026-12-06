@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints";
 import {
   getDesktopDatabasePath,
   initializeDesktopDatabase,
@@ -60,10 +61,10 @@ export class LocalChatHistoryService {
   }
 
   private open(): void {
-    const db = openNodeSqliteDatabase(
-      getDesktopDatabasePath(this.stellaAppDir),
-    );
+    const dbPath = getDesktopDatabasePath(this.stellaAppDir);
+    const db = openNodeSqliteDatabase(dbPath);
     initializeDesktopDatabase(db);
+    checkpointConnectionOffThread(db, dbPath);
     this.db = db;
     this.store = new SessionStore(db);
   }
