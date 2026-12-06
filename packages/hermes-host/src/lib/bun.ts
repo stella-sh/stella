@@ -3,6 +3,7 @@ import { N, sinkRouter, utf8, view } from "./natives";
 import { EventEmitter } from "./events";
 import { spawn as cpSpawn, spawnSync as cpSpawnSync } from "./child_process";
 import { createHash } from "./crypto";
+import { Socket } from "./net";
 
 const httpRoutes = sinkRouter();
 let httpSink = false;
@@ -100,6 +101,36 @@ class BunFile extends Blob {
   async delete() { await N.fs.unlinkAsync(this.name); }
   writer() { throw new Error("BunFile.writer is not available in the Hermes host"); }
 }
+const S_IFMT = 0o170000, S_IFREG = 0o100000;
+/** `Bun.file(fd)`: pipes, FIFOs and sockets stream as they become readable; regular files read to their end. */
+class BunFdFile extends Blob {
+  constructor(readonly fd: number, type?: string) { super([], { type: type ?? "application/octet-stream" }); }
+  override get size() { return N.fs.fstat(this.fd)[7] ?? 0; }
+  override stream() {
+    const fd = this.fd;
+    if (((N.fs.fstat(fd)[2] ?? 0) & S_IFMT) !== S_IFREG) {
+      const socket = new Socket({ fd, allowHalfOpen: true });
+      return new ReadableStream<Uint8Array<ArrayBuffer>>({
+        start(c) { socket.on("data", (d: Uint8Array) => c.enqueue(new Uint8Array(d))); socket.on("end", () => c.close()); socket.on("error", (e: unknown) => c.error(e)); },
+        cancel() { socket.destroy(); },
+      });
+    }
+    return new ReadableStream<Uint8Array<ArrayBuffer>>({
+      async pull(c) {
+        const got = new Uint8Array((await N.fs.readAsync(fd, 65536, -1)) as ArrayBuffer);
+        if (got.byteLength) c.enqueue(got); else c.close();
+      },
+    });
+  }
+  override async bytes() {
+    const parts: Uint8Array[] = [];
+    for await (const part of this.stream() as unknown as AsyncIterable<Uint8Array>) parts.push(part);
+    return new Uint8Array(Buffer.concat(parts));
+  }
+  override async arrayBuffer() { return (await this.bytes()).buffer as ArrayBuffer; }
+  override async text() { return new TextDecoder().decode(await this.bytes()); }
+  async json() { return JSON.parse(await this.text()); }
+}
 const pathOf = (p: string | URL | BunFile) => (p instanceof BunFile ? p.name : p instanceof URL ? decodeURIComponent(p.pathname) : p);
 async function write(dest: string | URL | BunFile, data: string | ArrayBufferView | ArrayBuffer | Blob | Response): Promise<number> {
   const path = pathOf(dest);
@@ -148,7 +179,7 @@ export function createBun() {
   const env = (globalThis as { process?: { env: Record<string, string> } }).process!.env;
   return {
     version: "1.4.4", revision: "hermes", env, main: N.core.info.argv[1] ?? "", argv: N.core.info.argv,
-    file: (p: string | URL, o?: { type?: string }) => new BunFile(pathOf(p), o?.type), write, serve, spawn, spawnSync, which, CryptoHasher,
+    file: (p: string | URL | number, o?: { type?: string }) => (typeof p === "number" ? new BunFdFile(p, o?.type) : new BunFile(pathOf(p), o?.type)), write, serve, spawn, spawnSync, which, CryptoHasher,
     hash: Object.assign((d: string | ArrayBufferView | ArrayBuffer, seed?: number) => wyhashFallback(d, seed), { wyhash: wyhashFallback }),
     gc: () => N.core.gc(), shrink: () => N.core.gc(), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), sleepSync: (ms: number) => N.core.sleepSync(ms),
     nanoseconds: () => Math.round(N.core.now() * 1e6), stdin: { stream: () => { throw new Error("Bun.stdin is not available in the Hermes host"); } },

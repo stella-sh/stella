@@ -429,9 +429,59 @@ fn accept_path((path, mut server): (String, tokio::net::windows::named_pipe::Nam
 }
 
 #[cfg(unix)]
+enum Pipe {
+    Read(tokio::net::unix::pipe::Receiver),
+    Write(tokio::net::unix::pipe::Sender),
+}
+#[cfg(unix)]
+impl AsyncRead for Pipe {
+    fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            Pipe::Read(r) => std::pin::Pin::new(r).poll_read(cx, buf),
+            Pipe::Write(_) => std::task::Poll::Ready(Ok(())),
+        }
+    }
+}
+#[cfg(unix)]
+impl AsyncWrite for Pipe {
+    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        match self.get_mut() {
+            Pipe::Write(w) => std::pin::Pin::new(w).poll_write(cx, buf),
+            Pipe::Read(_) => std::task::Poll::Ready(Err(std::io::Error::from_raw_os_error(libc::EBADF))),
+        }
+    }
+    fn poll_flush(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            Pipe::Write(w) => std::pin::Pin::new(w).poll_flush(cx),
+            Pipe::Read(_) => std::task::Poll::Ready(Ok(())),
+        }
+    }
+    fn poll_shutdown(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            Pipe::Write(w) => std::pin::Pin::new(w).poll_shutdown(cx),
+            Pipe::Read(_) => std::task::Poll::Ready(Ok(())),
+        }
+    }
+}
+#[cfg(unix)]
+impl Stream for Pipe {}
+
+#[cfg(unix)]
 fn adopt_fd(fd: i32) -> std::io::Result<Box<dyn Stream>> {
-    use std::os::fd::FromRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::fs::FileTypeExt;
     let owned = crate::fs::fd::dup(fd)?;
+    let file = std::fs::File::from(owned);
+    if file.metadata()?.file_type().is_fifo() {
+        // SAFETY: fcntl(F_GETFL) on a descriptor this function owns.
+        let mode = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) } & libc::O_ACCMODE;
+        return Ok(if mode == libc::O_WRONLY {
+            Box::new(Pipe::Write(tokio::net::unix::pipe::Sender::from_file(file)?))
+        } else {
+            Box::new(Pipe::Read(tokio::net::unix::pipe::Receiver::from_file(file)?))
+        });
+    }
+    let owned = std::os::fd::OwnedFd::from(file);
     let sock = socket2::Socket::from(owned);
     let family = sock.local_addr()?;
     sock.set_nonblocking(true)?;
