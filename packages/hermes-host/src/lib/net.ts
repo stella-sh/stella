@@ -17,9 +17,10 @@ export class Socket extends Duplex {
   constructor(options?: { fd?: number; allowHalfOpen?: boolean }) {
     super({ read: () => { if (this.handle) N.net.resume(this.handle); } });
     if (options?.allowHalfOpen) this.allowHalfOpen = true;
-    if (typeof options?.fd === "number") this.attach(N.net.adopt(options.fd));
+    if (typeof options?.fd === "number") { ensureSink(); this.attach(N.net.adopt(options.fd)); }
   }
   private idleMs = 0;
+  private handleClosed = false;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   /** @internal */ attach(handle: number) {
     ensureSink();
@@ -34,7 +35,7 @@ export class Socket extends Duplex {
         this.emit("ready");
       }
       else if (kind === "end") { this.push(null); if (!this.allowHalfOpen) this.once("end", () => queueMicrotask(() => { if (!this.writableEnded) this.end(); })); }
-      else if (kind === "close") { routes.off(handle); this.connecting = false; this.clearIdle(); this.emit("close", !!a); }
+      else if (kind === "close") { routes.off(handle); this.connecting = false; this.clearIdle(); this.handleClosed = true; if (!this.destroyed) super.destroy(); }
       else if (kind === "error") { this.emit("error", Object.assign(new Error(String(b ?? a)), { code: a, ...(typeof c === "number" ? { errno: c } : {}), ...(this.connecting ? { syscall: "connect" } : {}) })); }
     });
     return this;
@@ -44,6 +45,7 @@ export class Socket extends Duplex {
     const done = typeof hostOrCb === "function" ? hostOrCb : cb;
     if (done) this.once("connect", done);
     this.connecting = true;
+    ensureSink();
     try { this.attach(N.net.connect(t)); }
     catch (error) { this.connecting = false; queueMicrotask(() => { this.emit("error", error); this.emit("close", true); }); }
     return this;
@@ -58,12 +60,12 @@ export class Socket extends Duplex {
     this.touch();
     const data = typeof chunk === "string" ? chunk : (chunk as Uint8Array);
     this.bytesWritten += typeof data === "string" ? data.length : data.length;
-    N.net.write(this.handle, data).then(() => cb(), cb);
+    N.net.write(this.handle, data).then(() => cb(), (error) => cb(this.destroyed ? null : error));
   }
   override _final(cb: (e?: Error | null) => void) { if (!this.handle && this.connecting) { this.once("connect", () => this._final(cb)); return; } if (this.handle) N.net.end(this.handle); cb(); }
   override destroy(error?: Error | null) {
     this.clearIdle();
-    if (this.handle) { routes.off(this.handle); N.net.destroy(this.handle); }
+    if (this.handle && !this.handleClosed) { routes.off(this.handle); N.net.destroy(this.handle); }
     this.connecting = false;
     return super.destroy(error);
   }
