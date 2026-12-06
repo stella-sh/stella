@@ -22,6 +22,11 @@ export const sleepHoldBlockers = (): string[] =>
 
 export const collectSleepCarry = (): Record<string, Record<string, unknown>> | undefined => {
   const out: Record<string, Record<string, unknown>> = {};
+  for (const [key, value] of Object.entries(carried)) {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      out[key] = { ...(value as Record<string, unknown>) };
+    }
+  }
   for (const hold of holds) {
     const value = hold.carry?.();
     if (value) out[hold.key] = { ...out[hold.key], ...value };
