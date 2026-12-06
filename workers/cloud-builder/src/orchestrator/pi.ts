@@ -135,6 +135,7 @@ import {
   log,
   PiBrainPlacementRefused,
 } from "./support.js";
+import { errorFields } from "../error-fields.js";
 import {
   isSlackConversationId,
   SLACK_CONNECTOR_SOURCE,
@@ -376,8 +377,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               this.archive.hasArchivedPiEntries(piConversationId, beforeId),
           },
           waitUntil: (work) => this.ctx.waitUntil(work),
-          report: (error) =>
-            log("error", "pi_runtime_report", { message: errorMessage(error) }),
+          report: (error) => log("error", "pi_runtime_report", errorFields(error)),
           log: (event, fields) => log("info", event, fields),
           deliverNote: (note, authority) =>
             this.deliverPiAgentNote(note, authority),
