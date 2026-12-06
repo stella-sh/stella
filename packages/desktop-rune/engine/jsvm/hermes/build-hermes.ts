@@ -21,6 +21,7 @@ const hostTarget = () => {
 
 const target = flag("--target") ?? hostTarget();
 const pin = JSON.parse(readFileSync(join(here, "pin.json"), "utf8"));
+const mimallocPin: { url: string; sha256: string } = JSON.parse(readFileSync(join(here, "..", "jsc", "pin.json"), "utf8")).mimalloc;
 if (!pin.targets[target]) throw new Error(`no pin for ${target}`);
 const cacheRoot = resolve(flag("--cache") ?? process.env.STELLA_HERMES_CACHE ?? join(homedir(), ".cache", "stella-hermes"));
 
@@ -28,6 +29,7 @@ export function cacheKey(target: string): string {
   const h = createHash("sha256");
   for (const f of ["pin.json", "shim.cpp", "cmake/CMakeLists.txt"]) h.update(readFileSync(join(here, f)));
   h.update(`${SCRIPT_VERSION}\0${target}`);
+  if (target.includes("linux")) h.update(`\0${mimallocPin.url}\0${mimallocPin.sha256}`);
   return h.digest("hex").slice(0, 16);
 }
 
@@ -136,15 +138,49 @@ const libs: [string, string][] = [
   ["jsi", lib("hermes/jsi", "jsi")],
   ["asmjit", lib("hermes/external/asmjit/asmjit", "asmjit")],
 ];
+// The engine's JS thread allocates from per-generation mimalloc heaps on Linux (jsvm/src/vmheap.rs). A JSC build links
+// the mimalloc its shim compiles; a Hermes-only build links this one, built from the same pinned fork with the same flags.
+function mimallocLib(): string | undefined {
+  if (!target.includes("linux")) return undefined;
+  const srcRoot = join(cacheRoot, `src-mimalloc-${mimallocPin.sha256.slice(0, 16)}`);
+  if (!existsSync(join(srcRoot, ".done"))) {
+    rmSync(srcRoot, { recursive: true, force: true });
+    mkdirSync(srcRoot, { recursive: true });
+    const tarball = join(srcRoot, "src.tar.gz");
+    run("curl", ["-fsSL", "-o", tarball, mimallocPin.url]);
+    const sum = createHash("sha256").update(readFileSync(tarball)).digest("hex");
+    if (sum !== mimallocPin.sha256) throw new Error(`mimalloc tarball sha256 ${sum}, pin is ${mimallocPin.sha256}`);
+    run("tar", ["-xzf", tarball, "-C", srcRoot, "--strip-components=1"]);
+    writeFileSync(join(srcRoot, ".done"), "");
+  }
+  const dir = join(build, "stella-mimalloc");
+  mkdirSync(dir, { recursive: true });
+  const obj = join(dir, "static.o");
+  const arch = target.startsWith("aarch64") ? ["-march=armv8-a"] : ["-march=nehalem"];
+  run("clang++", ["-x", "c++", "-std=c++23", "-fno-exceptions", "-fno-rtti", "-O2", "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-fdata-sections", "-Wno-everything", ...arch,
+    "-DMI_STATIC_LIB", "-DMI_SKIP_COLLECT_ON_EXIT=1", "-DMI_NO_PROCESS_DETACH=1", "-DMI_FREE_USE_PAGEMAP=1", "-DMI_DEFAULT_ALLOW_THP=0", "-DMI_BUILD_RELEASE", "-DNDEBUG",
+    `-I${join(srcRoot, "include")}`, "-ftls-model=initial-exec", "-fno-builtin-malloc", "-c", join(srcRoot, "src", "static.c"), "-o", obj]);
+  const archive = join(dir, "libstella_mimalloc.a");
+  rmSync(archive, { force: true });
+  run("ar", ["rcs", archive, obj]);
+  return archive;
+}
+const mimalloc = mimallocLib();
+
 const staging = `${out}.tmp-${process.pid}`;
 rmSync(staging, { recursive: true, force: true });
 mkdirSync(join(staging, "lib"), { recursive: true });
-const manifestLibs: { name: string; bytes: number; sha256: string }[] = [];
+const manifestLibs: { name: string; bytes: number; sha256: string; unlessJsc?: boolean }[] = [];
 for (const [name, path] of libs) {
   if (!existsSync(path)) continue;
   const file = join(staging, "lib", basename(path));
   cpSync(path, file);
   manifestLibs.push({ name, bytes: statSync(file).size, sha256: createHash("sha256").update(readFileSync(file)).digest("hex") });
+}
+if (mimalloc) {
+  const file = join(staging, "lib", "libstella_mimalloc.a");
+  cpSync(mimalloc, file);
+  manifestLibs.push({ name: "stella_mimalloc", bytes: statSync(file).size, sha256: createHash("sha256").update(readFileSync(file)).digest("hex"), unlessJsc: true });
 }
 if (!cross) {
   mkdirSync(join(staging, "bin"), { recursive: true });

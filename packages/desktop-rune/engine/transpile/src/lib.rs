@@ -456,11 +456,35 @@ impl std::fmt::Display for BuildError {
 /// The pipeline's own workers: a few threads keep the stacks and malloc arenas a build leaves resident small, at the
 /// same cold-build time as one per core.
 fn pool() -> &'static rayon::ThreadPool {
-    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
     POOL.get_or_init(|| {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(4);
-        rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("oxc-{i}")).build().expect("the transpile thread pool")
+        let start = WORKER_START.get().copied();
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("oxc-{i}"))
+            .start_handler(move |_| {
+                if let Some(start) = start {
+                    start();
+                }
+            })
+            .build()
+            .expect("the transpile thread pool")
     })
+}
+
+static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+static WORKER_START: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Runs `start` first on each of the pipeline's worker threads; takes effect if set before the pipeline's first use.
+pub fn on_worker_start(start: fn()) {
+    let _ = WORKER_START.set(start);
+}
+
+/// Runs `f` once on every worker thread of the pipeline, if it has started any.
+pub fn on_each_worker(f: fn()) {
+    if let Some(pool) = POOL.get() {
+        pool.broadcast(|_| f());
+    }
 }
 
 fn imports_key(imports: &[String]) -> u64 {
