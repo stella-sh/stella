@@ -399,6 +399,15 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
     }
   },
 
+  async settleCloudAgentLog(input) {
+    const response = await deps.env.BUILD_SESSIONS.getByName(input.threadId).fetch("https://build-session/agent-log/settle", {
+      method: "POST",
+    });
+    const body = (await response.json().catch(() => null)) as { pending?: unknown } | null;
+    if (!response.ok || typeof body?.pending !== "number") throw new Error(`Agent log settle failed (${response.status}).`);
+    return { pending: body.pending };
+  },
+
   async cancelAgentTurn(input) {
     return await cancelCloudAgentAttempt({
       env: deps.env,

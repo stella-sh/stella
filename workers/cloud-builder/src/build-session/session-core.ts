@@ -38,7 +38,7 @@ import {
 } from "@stella/contracts/turn-plane/owner-events";
 import type { AgentHistoryRow } from "@stella/executor-cloud/agent-history";
 import { ownerGateStub } from "../rpc-release.js";
-import { writeThreadToAgentLog } from "./agent-log-bridge.js";
+import { agentLogMirrorPending, drainAgentLogMirror, enqueueAgentLogMirror } from "./agent-log-bridge.js";
 
 export type SessionCoreHost = Pick<
   BuildSessionInternals,
@@ -303,13 +303,31 @@ export const appendThreadTranscript = async (
     throw new AgentTurnAuthorityLostError();
   }
   const attemptGeneration = turn.attemptGeneration ?? 1;
-  appendThreadMessages(host.ctx.storage.sql, {
-    turnId: turn.turnId,
-    attemptGeneration,
-    messages,
-    now: Date.now(),
+  const sql = host.ctx.storage.sql;
+  const now = Date.now();
+  const owed = host.ctx.storage.transactionSync(() => {
+    appendThreadMessages(sql, { turnId: turn.turnId, attemptGeneration, messages, now });
+    return enqueueAgentLogMirror(sql, turn, messages, now);
   });
-  await writeThreadToAgentLog(host, turn, messages);
+  if (owed === 0) return;
+  if ((await drainAgentLogMirror(host)) > 0) await armAgentLogMirrorAlarm(host);
+};
+
+export const armAgentLogMirrorAlarm = async (host: Pick<SessionCoreHost, "ctx">): Promise<void> => {
+  const { dueAt } = agentLogMirrorPending(host.ctx.storage.sql);
+  if (dueAt === undefined) return;
+  const retryAt = Math.max(dueAt, Date.now() + 1_000);
+  const current = await host.ctx.storage.getAlarm();
+  if (current === null || current > retryAt) await host.ctx.storage.setAlarm(retryAt);
+};
+
+export const retryAgentLogMirror = async (host: Pick<SessionCoreHost, "ctx" | "env">): Promise<void> => {
+  try {
+    const { dueAt } = agentLogMirrorPending(host.ctx.storage.sql);
+    if (dueAt !== undefined && dueAt <= Date.now()) await drainAgentLogMirror(host);
+  } catch (error) {
+    log("error", "agent_log_mirror_retry_failed", { message: errorMessage(error) });
+  }
 };
 
 export const trackTurn = <T>(
@@ -696,6 +714,7 @@ export const scheduleDurabilityAlarm = async (
   if (await host.hasOwnerFenceLeaseRetirementDebt()) {
     await host.armOwnerFenceLeaseReconciliationAlarm();
   }
+  await armAgentLogMirrorAlarm(host);
   const ownerEventDebt = await host.ctx.storage.get<OwnerEvent[]>(OWNER_EVENT_DEBT_KEY);
   if (ownerEventDebt && ownerEventDebt.length > 0) {
     const retryAt = Date.now() + OWNER_EVENT_DEBT_RETRY_MS;

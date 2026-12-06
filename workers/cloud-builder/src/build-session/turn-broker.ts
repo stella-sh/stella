@@ -16,7 +16,7 @@ import { answerOwnHistory, withoutThinking, type OwnHistoryRow } from "@stella/c
 
 const THREAD_HISTORY_QUERY_ROWS = 100_000;
 import type { ThreadMessageInput } from "../thread-transcript.js";
-import { writeThreadToAgentLog } from "./agent-log-bridge.js";
+import { writeLiveStepsToAgentLog } from "./agent-log-bridge.js";
 import {
   TurnBrokerBodyTooLargeError,
   claimTurnBrokerRequest,
@@ -1166,7 +1166,7 @@ const handleBrokerLocalRequest = async (
       if (body.conversationId !== turn.threadId || !Array.isArray(body.messages)) return brokerFailure(400);
       await host.assertTurnWritable(turn);
       signal.throwIfAborted();
-      const written = await writeThreadToAgentLog(host, turn, body.messages as ThreadMessageInput[], signal);
+      const written = await writeLiveStepsToAgentLog(host, turn, body.messages as ThreadMessageInput[], signal);
       return Response.json({ ok: written }, { status: written ? 200 : 503, headers: { "cache-control": "no-store" } });
     }
     if (target.kind === "turn-event") {

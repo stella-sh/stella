@@ -12,7 +12,7 @@ import { parseAuthoritativeAgentHistory } from "@stella/executor-cloud/agent-his
 import { stepKey, TRIMMED_TURN_NOTE } from "@stella/executor-cloud/cloud-activity-protocol";
 import { ownerGateStub } from "../rpc-release.js";
 import { sleepWithAbort } from "@stella/runtime/kernel/tools/effect-runtime.js";
-import { appendThreadMessages, type ThreadMessageInput } from "../thread-transcript.js";
+import { appendThreadMessages, openThreadText, sealThreadText, type ThreadMessageInput } from "../thread-transcript.js";
 import { AgentTurnError } from "./shared/errors.js";
 import { log } from "./shared/keys.js";
 import type { TurnRequest } from "./shared/types.js";
@@ -269,16 +269,26 @@ const isTrimmedTurnNote = (message: ThreadMessageInput): boolean => {
   }
 };
 
-export const writeThreadToAgentLog = async (
-  bridge: Pick<Bridge, "env">,
+const previewRevision = (payloadJson: string): number => {
+  try {
+    const content = (JSON.parse(payloadJson) as { content?: unknown }).content;
+    return Array.isArray(content) ? content.length + 1 : 1;
+  } catch {
+    return 1;
+  }
+};
+
+const mirrorsTo = (turn: TurnRequest): { threadId: string; conversationId: string } | undefined => {
+  if (turn.kind !== "agent" || !turn.threadId || turn.agentRole === "orchestrator") return undefined;
+  const conversationId = turn.conversationId ?? turn.originConversationId;
+  return conversationId ? { threadId: turn.threadId, conversationId } : undefined;
+};
+
+const agentLogDrafts = (
   turn: TurnRequest,
   messages: readonly ThreadMessageInput[],
-  signal?: AbortSignal,
-): Promise<boolean> => {
-  if (turn.kind !== "agent" || !turn.threadId || turn.agentRole === "orchestrator" || messages.length === 0) return true;
-  const conversationId = turn.conversationId ?? turn.originConversationId;
-  if (!conversationId) return true;
-  const internal = internalOf(bridge.env, turn);
+  preview: boolean,
+): AgentLogRecordDraft[] => {
   const generation = turn.attemptGeneration ?? 1;
   const drafts: AgentLogRecordDraft[] = [];
   for (const message of messages) {
@@ -288,38 +298,224 @@ export const writeThreadToAgentLog = async (
       key: `${CLOUD_RECORD_PREFIX}${turn.turnId}:${generation}:${stepKey(message)}`,
       role: message.role,
       payloadJson: agentLogPayloadWithin(message.payloadJson, message.role, AGENT_LOG_LARGE_LIMIT),
+      ...(preview && message.role === "assistant" ? { revision: previewRevision(message.payloadJson) } : {}),
     });
   }
-  const started = Date.now();
+  return drafts;
+};
+
+const appendDrafts = async (
+  internal: Internal,
+  target: { threadId: string; conversationId: string },
+  drafts: readonly AgentLogRecordDraft[],
+  signal?: AbortSignal,
+): Promise<number> => {
   let bytes = 0;
+  let batch: AgentLogRecordDraft[] = [];
+  let batchBytes = 0;
+  const send = async () => {
+    if (batch.length === 0) return;
+    signal?.throwIfAborted();
+    await internal("agentLogs.cloudAppend", { ...target, records: batch });
+    bytes += batchBytes;
+    batch = [];
+    batchBytes = 0;
+  };
+  for (const draft of drafts) {
+    const size = agentLogWireBytes(draft.payloadJson);
+    if (batch.length >= AGENT_LOG_APPEND_MAX_RECORDS || (batch.length > 0 && batchBytes + size > APPEND_BATCH_BYTES)) await send();
+    batch.push(draft);
+    batchBytes += size;
+  }
+  await send();
+  return bytes;
+};
+
+export const writeLiveStepsToAgentLog = async (
+  bridge: Pick<Bridge, "env">,
+  turn: TurnRequest,
+  messages: readonly ThreadMessageInput[],
+  signal?: AbortSignal,
+): Promise<boolean> => {
+  const target = mirrorsTo(turn);
+  if (!target || messages.length === 0) return true;
+  const drafts = agentLogDrafts(turn, messages, true);
+  const started = Date.now();
   try {
-    let batch: AgentLogRecordDraft[] = [];
-    let batchBytes = 0;
-    const send = async () => {
-      if (batch.length === 0) return;
-      signal?.throwIfAborted();
-      await internal("agentLogs.cloudAppend", { threadId: turn.threadId, conversationId, records: batch });
-      bytes += batchBytes;
-      batch = [];
-      batchBytes = 0;
-    };
-    for (const draft of drafts) {
-      const size = agentLogWireBytes(draft.payloadJson);
-      if (batch.length >= AGENT_LOG_APPEND_MAX_RECORDS || (batch.length > 0 && batchBytes + size > APPEND_BATCH_BYTES)) await send();
-      batch.push(draft);
-      batchBytes += size;
-    }
-    await send();
-    log("info", "agent_log_appended", { threadId: turn.threadId, records: drafts.length, bytes, ms: Date.now() - started });
+    const bytes = await appendDrafts(internalOf(bridge.env, turn), target, drafts, signal);
+    log("info", "agent_log_appended", { threadId: target.threadId, records: drafts.length, bytes, ms: Date.now() - started, live: true });
     return true;
   } catch (error) {
     const reason = (error as { reason?: unknown }).reason;
     if (reason === AGENT_LOG_MOVED_REASON) return true;
     if (signal?.aborted) return false;
     log("error", "agent_log_append_failed", {
-      threadId: turn.threadId,
+      threadId: target.threadId,
+      live: true,
       message: error instanceof Error ? error.message : String(error),
     });
     return false;
+  }
+};
+
+const MIRROR_TABLE = `CREATE TABLE IF NOT EXISTS agent_log_mirror (
+  record_key TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  owner_generation TEXT NOT NULL,
+  thread_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  attempt_generation INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  due_at INTEGER NOT NULL
+)`;
+
+const MIRROR_RETRY_MAX_MS = 5 * 60_000;
+const MIRROR_MAX_ATTEMPTS = 40;
+const MIRROR_SETTLED_REASONS = new Set<unknown>([AGENT_LOG_MOVED_REASON, "owner_generation_stale"]);
+const SQL_PARAMS_PER_STATEMENT = 90;
+
+type MirrorRow = {
+  record_key: string;
+  owner_id: string;
+  owner_generation: string;
+  thread_id: string;
+  conversation_id: string;
+  turn_id: string;
+  attempt_generation: number;
+  role: AgentLogRecordDraft["role"];
+  payload_json: string;
+  attempts: number;
+};
+
+const mirrorTableExists = (sql: SqlStorage): boolean =>
+  sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agent_log_mirror'").toArray().length > 0;
+
+export const enqueueAgentLogMirror = (
+  sql: SqlStorage,
+  turn: TurnRequest,
+  messages: readonly ThreadMessageInput[],
+  now: number,
+): number => {
+  const target = mirrorsTo(turn);
+  if (!target || !turn.ownerGeneration) return 0;
+  const drafts = agentLogDrafts(turn, messages, false);
+  if (drafts.length === 0) return 0;
+  sql.exec(MIRROR_TABLE);
+  for (const draft of drafts) {
+    sql.exec(
+      `INSERT OR IGNORE INTO agent_log_mirror
+         (record_key, owner_id, owner_generation, thread_id, conversation_id, turn_id, attempt_generation, role, payload_json, due_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      draft.key,
+      turn.ownerId,
+      turn.ownerGeneration,
+      target.threadId,
+      target.conversationId,
+      turn.turnId,
+      turn.attemptGeneration ?? 1,
+      draft.role,
+      sealThreadText(sql, draft.payloadJson),
+      now,
+    );
+  }
+  return drafts.length;
+};
+
+const forKeys = (keys: readonly string[], run: (chunk: string[], placeholders: string) => void): void => {
+  for (let index = 0; index < keys.length; index += SQL_PARAMS_PER_STATEMENT) {
+    const chunk = keys.slice(index, index + SQL_PARAMS_PER_STATEMENT);
+    run(chunk, chunk.map(() => "?").join(", "));
+  }
+};
+
+const settleMirrorRows = (sql: SqlStorage, keys: readonly string[]): void =>
+  forKeys(keys, (chunk, placeholders) => sql.exec(`DELETE FROM agent_log_mirror WHERE record_key IN (${placeholders})`, ...chunk));
+
+const deferMirrorRows = (sql: SqlStorage, keys: readonly string[], attempts: number, now: number): void =>
+  forKeys(keys, (chunk, placeholders) =>
+    sql.exec(
+      `UPDATE agent_log_mirror SET attempts = attempts + 1, due_at = ? WHERE record_key IN (${placeholders})`,
+      now + Math.min(MIRROR_RETRY_MAX_MS, 2_000 * 2 ** Math.min(attempts, 16)),
+      ...chunk,
+    ),
+  );
+
+const mirrorDrains = new WeakMap<object, Promise<number>>();
+
+export const agentLogMirrorPending = (sql: SqlStorage): { count: number; dueAt?: number } => {
+  if (!mirrorTableExists(sql)) return { count: 0 };
+  const row = sql
+    .exec<{ count: number; due_at: number | null }>("SELECT COUNT(*) AS count, MIN(due_at) AS due_at FROM agent_log_mirror")
+    .one();
+  return row.count > 0 && row.due_at !== null ? { count: row.count, dueAt: row.due_at } : { count: row.count };
+};
+
+const drainOnce = async (bridge: Bridge): Promise<number> => {
+  const sql = bridge.ctx.storage.sql;
+  if (!mirrorTableExists(sql)) return 0;
+  for (;;) {
+    const rows = sql
+      .exec<MirrorRow>(
+        `SELECT record_key, owner_id, owner_generation, thread_id, conversation_id, turn_id, attempt_generation, role, payload_json, attempts
+           FROM agent_log_mirror ORDER BY rowid LIMIT ?`,
+        AGENT_LOG_APPEND_MAX_RECORDS,
+      )
+      .toArray();
+    const head = rows[0];
+    if (!head) return 0;
+    const batch: MirrorRow[] = [];
+    const drafts: AgentLogRecordDraft[] = [];
+    let bytes = 0;
+    for (const row of rows) {
+      if (
+        row.owner_id !== head.owner_id ||
+        row.owner_generation !== head.owner_generation ||
+        row.thread_id !== head.thread_id ||
+        row.conversation_id !== head.conversation_id
+      ) {
+        break;
+      }
+      const payloadJson = openThreadText(sql, row.payload_json);
+      const size = agentLogWireBytes(payloadJson);
+      if (batch.length > 0 && bytes + size > APPEND_BATCH_BYTES) break;
+      batch.push(row);
+      drafts.push({ key: row.record_key, role: row.role, payloadJson });
+      bytes += size;
+    }
+    const keys = batch.map((row) => row.record_key);
+    const internal = internalOf(bridge.env, { ownerId: head.owner_id, ownerGeneration: head.owner_generation } as TurnRequest);
+    try {
+      await internal("agentLogs.cloudAppend", { threadId: head.thread_id, conversationId: head.conversation_id, records: drafts });
+      settleMirrorRows(sql, keys);
+      log("info", "agent_log_appended", { threadId: head.thread_id, records: drafts.length, bytes, mirror: true });
+    } catch (error) {
+      const reason = (error as { reason?: unknown }).reason;
+      const code = (error as { code?: unknown }).code;
+      const attempts = Math.max(...batch.map((row) => row.attempts)) + 1;
+      const message = error instanceof Error ? error.message : String(error);
+      if (MIRROR_SETTLED_REASONS.has(reason) || code === "BAD_REQUEST" || attempts >= MIRROR_MAX_ATTEMPTS) {
+        settleMirrorRows(sql, keys);
+        log("error", "agent_log_mirror_dropped", { threadId: head.thread_id, records: keys.length, attempts, reason, code, message });
+        continue;
+      }
+      deferMirrorRows(sql, keys, attempts, Date.now());
+      log("error", "agent_log_mirror_deferred", { threadId: head.thread_id, records: keys.length, attempts, message });
+      return agentLogMirrorPending(sql).count;
+    }
+  }
+};
+
+export const drainAgentLogMirror = async (bridge: Bridge): Promise<number> => {
+  const key = bridge.ctx as object;
+  const previous = mirrorDrains.get(key);
+  const next = (previous ?? Promise.resolve(0)).catch(() => 0).then(() => drainOnce(bridge));
+  mirrorDrains.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (mirrorDrains.get(key) === next) mirrorDrains.delete(key);
   }
 };

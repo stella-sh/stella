@@ -74,6 +74,7 @@ export type OwnerHost = {
   }): Promise<void>;
   deliverAgentCompletion(input: AgentCompletionDelivery): Promise<void>;
   agentReportTarget(input: { conversationId: string; ownerGeneration: string }): Promise<AgentReportTarget>;
+  settleCloudAgentLog(input: { threadId: string }): Promise<{ pending: number }>;
   cancelAgentTurn(input: {
     threadId: string;
     conversationId: string;

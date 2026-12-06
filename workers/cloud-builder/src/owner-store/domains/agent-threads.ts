@@ -1701,6 +1701,7 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
   }
   const raced = replayAttempt(ctx.db, args.handoffId, fingerprint, args.ownerGeneration);
   if (raced) return { ...raced, where: target.where };
+  if (executor.kind === "cloud") await settleCloudAgentLog(ctx, thread.thread_id);
   assertMoveUnfenced(ctx.db, args.handoffId);
   const current = readThread(ctx.db, thread.thread_id);
   if (!current || current.attempt_generation !== thread.attempt_generation || current.status !== thread.status) {
@@ -1738,6 +1739,16 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
   });
   console.log(JSON.stringify({ event: "agent_thread_moved", threadId: thread.thread_id, from: fromLabel, to: target.name }));
   return { ...control(continued), where: target.where };
+};
+
+const settleCloudAgentLog = async (ctx: OwnerContext, threadId: string): Promise<void> => {
+  const settled = await ctx.host.settleCloudAgentLog({ threadId }).catch(() => null);
+  if (settled?.pending === 0) return;
+  throw new RpcError(
+    "UNAVAILABLE",
+    "This agent's latest messages are still being saved in Stella's cloud, so it didn't move yet. Try the move again shortly.",
+    { reason: "agent_log_settling", retryable: true },
+  );
 };
 
 const handoffThread = async (ctx: OwnerContext, args: HandoffArgs): Promise<HandoffResult> => {

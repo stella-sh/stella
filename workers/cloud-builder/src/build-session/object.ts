@@ -17,7 +17,8 @@ import { runScheduledTurnAlarm } from "./alarms-recovery.js";
 import { steerContainerAgent } from "./container-turn.js";
 import { createBuildSessionHost, type BuildSessionInternals } from "./host.js";
 import { retryOwnerFenceLeaseRetirements } from "./owner-fence-leases.js";
-import { retryOwnerEventDebt } from "./session-core.js";
+import { retryAgentLogMirror, retryOwnerEventDebt } from "./session-core.js";
+import { drainAgentLogMirror } from "./agent-log-bridge.js";
 import {
   bootOwnerSpare,
   prewarmOrchestratorContainer,
@@ -79,6 +80,7 @@ export class BuildSessionObject extends DurableObject<Env> {
     await retryDueSandboxDestroyDebts(this.host);
     await retryOwnerFenceLeaseRetirements(this.host);
     await retryOwnerEventDebt(this.host);
+    await retryAgentLogMirror(this.host);
     try {
       await runScheduledTurnAlarm(this.host);
     } finally {
@@ -97,6 +99,11 @@ export class BuildSessionObject extends DurableObject<Env> {
     }
     if (url.pathname === "/warm") {
       return json({ warmed: true });
+    }
+    if (url.pathname === "/agent-log/settle") {
+      const pending = await drainAgentLogMirror(this.host);
+      if (pending > 0) await this.host.scheduleDurabilityAlarm();
+      return json({ pending });
     }
     if (url.pathname === "/owner-purge-cancel") {
       return cancelForOwnerPurge(this.host, request);

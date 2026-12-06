@@ -174,6 +174,16 @@ const decode = (sql: SqlStorage, stored: string): string => {
   return crypto.decryptText(stored);
 };
 
+export const sealThreadText = (sql: SqlStorage, text: string): string => {
+  ensureThreadTranscriptSchema(sql);
+  return encode(sql, text);
+};
+
+export const openThreadText = (sql: SqlStorage, stored: string): string => {
+  ensureThreadTranscriptSchema(sql);
+  return decode(sql, stored);
+};
+
 export type ThreadTranscriptRole = AgentHistoryRow["role"];
 
 export type ThreadMessageInput = Readonly<{
