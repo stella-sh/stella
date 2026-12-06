@@ -106,6 +106,23 @@ struct Socket {
     flow: Arc<Flow>,
     no_delay: Option<NoDelay>,
     tasks: Vec<AbortHandle>,
+    writer_task: Option<AbortHandle>,
+    gone: tokio::sync::watch::Sender<bool>,
+}
+
+/// A socket's write queue and its destroyed signal, handed from reserve() to start().
+struct Queue {
+    rx: mpsc::UnboundedReceiver<Write>,
+    gone: tokio::sync::watch::Receiver<bool>,
+}
+
+/// Runs `op` until the socket is destroyed; once it is, `op` gets a single poll (None when that does not finish it).
+async fn until_gone<T>(gone: &mut tokio::sync::watch::Receiver<bool>, op: impl std::future::Future<Output = T>) -> Option<T> {
+    tokio::select! {
+        biased;
+        r = op => Some(r),
+        _ = gone.wait_for(|g| *g) => None,
+    }
 }
 
 struct Server {
@@ -147,11 +164,12 @@ fn connect_error(e: &std::io::Error, at: &str) -> NodeError {
 
 impl Net {
     /// A socket handle whose stream arrives later (`start`); writes and end() made before then wait in its queue.
-    fn reserve(&self) -> (u32, mpsc::UnboundedReceiver<Write>, Arc<Flow>) {
+    fn reserve(&self) -> (u32, Queue, Arc<Flow>) {
         let flow = Arc::new(Flow::default());
         let (tx, rx) = mpsc::unbounded_channel::<Write>();
-        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay: None, tasks: Vec::new() });
-        (handle, rx, flow)
+        let (gone, gone_rx) = tokio::sync::watch::channel(false);
+        let handle = self.sockets.insert(Socket { writer: tx, flow: flow.clone(), no_delay: None, tasks: Vec::new(), writer_task: None, gone });
+        (handle, Queue { rx, gone: gone_rx }, flow)
     }
 
     /// Registers a connected stream as a socket handle; data, end, close and errors go to the net sink.
@@ -178,7 +196,8 @@ impl Net {
 
     /// Runs the reserved socket `handle` over `stream` unless it was destroyed meanwhile; `announce` runs first.
     /// False when the handle is gone (the stream is dropped).
-    fn start(&self, handle: u32, stream: impl Stream, mut rx: mpsc::UnboundedReceiver<Write>, flow: Arc<Flow>, announce: impl FnOnce()) -> bool {
+    fn start(&self, handle: u32, stream: impl Stream, queue: Queue, flow: Arc<Flow>, announce: impl FnOnce()) -> bool {
+        let Queue { mut rx, mut gone } = queue;
         let no_delay = stream.no_delay();
         #[cfg(windows)]
         let pipe = stream.pipe_handle();
@@ -194,18 +213,21 @@ impl Net {
             crate::rt::spawn(async move {
                 while let Some(m) = rx.recv().await {
                     match m {
-                        Write::Data(data, done) => match w.write_all(&data).await {
-                            Ok(()) => done(Ok(())),
-                            Err(e) => {
+                        Write::Data(data, done) => match until_gone(&mut gone, w.write_all(&data)).await {
+                            Some(Ok(())) => done(Ok(())),
+                            Some(Err(e)) => {
                                 let err = NodeError::io(&e, "write", None, None);
                                 failed.store(true, std::sync::atomic::Ordering::Release);
-                                sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("write {}", err.code))]);
+                                if !*gone.borrow() {
+                                    sink.emit(handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("write {}", err.code))]);
+                                }
                                 done(Err(err));
                                 return;
                             }
+                            None => done(Err(NodeError::new("ERR_STREAM_DESTROYED", "Cannot call write after a stream was destroyed"))),
                         },
                         Write::End => {
-                            let _ = w.shutdown().await;
+                            let _ = until_gone(&mut gone, w.shutdown()).await;
                             #[cfg(windows)]
                             if let Some(h) = pipe {
                                 // SAFETY: the pipe stays open while `w` is held; FlushFileBuffers waits for the peer to read what was written.
@@ -267,7 +289,8 @@ impl Net {
         let started = self.sockets.with(handle, |s| {
             s.no_delay = no_delay;
             announce();
-            s.tasks.extend([crate::rt::spawn(reader).abort_handle(), writer_abort.clone()]);
+            s.tasks.push(crate::rt::spawn(reader).abort_handle());
+            s.writer_task = Some(writer_abort.clone());
         });
         if started.is_none() {
             writer_abort.abort();
@@ -391,8 +414,11 @@ impl Net {
         }
     }
 
+    /// Closes the socket now, like Node's destroy(): what is already queued gets one write attempt (the bytes the kernel
+    /// takes at once go out), the rest is dropped.
     pub fn destroy(&self, handle: u32) {
         if let Some(s) = self.sockets.remove(handle) {
+            let _ = s.gone.send(true);
             for t in &s.tasks {
                 t.abort();
             }
@@ -438,7 +464,7 @@ impl Net {
         }
         for h in self.sockets.keys() {
             if let Some(s) = self.sockets.remove(h) {
-                for t in &s.tasks {
+                for t in s.tasks.iter().chain(&s.writer_task) {
                     t.abort();
                 }
             }
