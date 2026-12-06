@@ -13,6 +13,7 @@ export type EngineNative = {
     transformAsync(source: Bytes | string, ops: ImageOps & { trimBottom: { pad: number; minHeight: number; tolerance: number } }, output: ImageOutput): Promise<{ data: ArrayBuffer; drawn: number }>;
     transformAsync(source: Bytes | string, ops: ImageOps, output: ImageOutput): Promise<ArrayBuffer>;
     probe(source: Bytes | string): { width: number; height: number; format: string; orientation: number } | null;
+    transform(source: Bytes | string, ops: ImageOps, output: ImageOutput): ArrayBuffer;
     decodeRgba(source: Bytes | string): { width: number; height: number; data: ArrayBuffer };
     encodeRgba(rgba: Bytes, width: number, height: number, format: "png" | "jpeg" | "webp", quality: number): ArrayBuffer;
   };
@@ -41,3 +42,5 @@ export const engineNative = (): EngineNative | undefined => {
 export const hostRunsInEngine = (): boolean => engineNative() !== undefined;
 /** The engine VM's generation: 1 on a first boot (and on Bun), above 1 when the engine booted this host again in place after its VM died. */
 export const engineVmGeneration = (): number => engineNative()?.core.generation?.() ?? 1;
+/** The engine process (the one owning Stella's windows): this process on the engine's VM, the parent of a Bun host the engine started on its bridge. */
+export const enginePid = (): number => (hostRunsInEngine() || !process.env.STELLA_RUNE_BRIDGE_OUT_FD ? process.pid : process.ppid);
