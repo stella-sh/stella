@@ -439,6 +439,9 @@ export class RuntimeHostAdapter {
     piChat(request) {
         return this.host.piChat(request);
     }
+    prewarmRuntime() {
+        this.host.prewarm();
+    }
     onPiChatEvents(listener) {
         return this.host.on("pi-chat-events", listener);
     }

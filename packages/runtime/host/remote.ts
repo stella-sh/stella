@@ -56,7 +56,7 @@ import type {
   RuntimeSleepResume,
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
-import { runtimeSleepEnabled } from "../worker/runtime-sleep.js";
+import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
 import { runtimeSleepRecord, type RuntimeSleepRecord } from "./presence-keeper.js";
 
 export type RemoteRuntimeHostOptions = {
@@ -552,6 +552,10 @@ export class RemoteRuntimeHost {
       this.wakeTimer = forkDelayed(Math.max(0, remaining), tick);
     };
     tick();
+  }
+
+  prewarm(): void {
+    this.wake("prewarm");
   }
 
   private wake(reason: string): void {

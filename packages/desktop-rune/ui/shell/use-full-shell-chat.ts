@@ -18,6 +18,7 @@ import {
 import { takePendingComposerDraft } from "@/global/onboarding/chat/pending-handoff";
 import { useFirstRunWelcome } from "@/features/welcome/first-run";
 import { useComposerPrewarm } from "@/features/cloud/use-composer-prewarm";
+import { useRuntimePrewarm } from "@/features/chat/pi/use-runtime-prewarm";
 import { useStreamingChat } from "@/features/chat/hooks/use-streaming-chat";
 import { useThreadActivity } from "@/features/chat/hooks/use-thread-activity";
 import { buildActivityTasks } from "@/features/chat/lib/event-transforms";
@@ -313,6 +314,7 @@ export function useFullShellChat({
     composing,
     enabled: cloudFeaturesEnabled && !cloudSelectionUnconfirmed,
   });
+  useRuntimePrewarm(composing);
   const isPrivateChat = storageMode === "local" && !remoteChat;
   const journalState = cloudChat.conversation.state;
   const ownDeviceId = useOwnDeviceId(cloudFeaturesEnabled);

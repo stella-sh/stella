@@ -42,11 +42,18 @@ import {
 import { WORKER_EXIT } from "./exit-codes.js";
 import {
   createRuntimeSleepController,
-  runtimeSleepAfterMs,
-  runtimeSleepEnabled,
   type RuntimeSleepController,
 } from "./runtime-sleep.js";
+import {
+  runtimeSleepAfterMs,
+  runtimeSleepEnabled,
+} from "../kernel/shared/runtime-sleep-env.js";
 import { hasLiveChildProcesses } from "./child-processes.js";
+import {
+  collectSleepCarry,
+  restoreSleepCarry,
+  sleepHoldBlockers,
+} from "../kernel/shared/sleep-holds.js";
 
 installLentAiFetch();
 installStandInGuard();
@@ -249,6 +256,7 @@ const main = async () => {
       ...(serverIdentity ? { identity: serverIdentity } : {}),
       createHost: async (params, hostHandlers) => {
         const { StellaRuntimeHost } = await hostModPromise;
+        if (params.sleep?.resume?.carry) restoreSleepCarry(params.sleep.resume.carry);
         return new StellaRuntimeHost({
           initializeParams: params.initializeParams,
           hostHandlers,
@@ -291,9 +299,14 @@ const main = async () => {
           if (runtimeServer.holdsWorkerAlive()) blockers.push("maintenance");
           if (describeAgentProcesses().length > 0) blockers.push("agent-processes");
           if (hasLiveChildProcesses()) blockers.push("child-processes");
+          blockers.push(...sleepHoldBlockers());
           return blockers;
         },
-        ticket: () => clientServer.sleepTicket(),
+        ticket: () => {
+          const ticket = clientServer.sleepTicket();
+          const carry = collectSleepCarry();
+          return carry ? { ...ticket, resume: { ...ticket.resume, carry } } : ticket;
+        },
         propose: (ticket) => clientServer.proposeSleep(ticket, SLEEP_PROPOSE_TIMEOUT_MS),
         cancel: () => clientServer.cancelSleep(),
         commit: (ticket) => {
