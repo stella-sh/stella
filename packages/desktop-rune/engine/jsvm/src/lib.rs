@@ -102,6 +102,14 @@ impl Config {
     }
 }
 
+/// A JS millisecond count as a `Duration`: NaN and negatives are zero, a count too long to represent saturates.
+pub fn duration_from_ms(ms: f64) -> std::time::Duration {
+    if ms.is_nan() || ms <= 0.0 {
+        return std::time::Duration::ZERO;
+    }
+    std::time::Duration::try_from_secs_f64(ms / 1000.0).unwrap_or(std::time::Duration::MAX)
+}
+
 /// Compiles source to Hermes bytecode without a VM; safe on any thread.
 pub fn compile(source: &[u8], url: &str, optimize: bool) -> Result<Vec<u8>, JsError> {
     #[cfg(feature = "hermes")]

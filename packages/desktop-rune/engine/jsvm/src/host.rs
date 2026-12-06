@@ -425,7 +425,7 @@ fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: O
         })
         .sync("setTimer", |_, a| {
             let ms = a.f64(0)?;
-            WAKE.with_borrow_mut(|w| w.deadline = (ms >= 0.0).then(|| Instant::now() + Duration::from_secs_f64(ms / 1000.0)));
+            WAKE.with_borrow_mut(|w| w.deadline = timer_deadline(ms));
             Ok(Value::Undefined)
         })
         .sync("requestDrain", |_, _| {
@@ -461,6 +461,14 @@ fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: O
             report(&h2, Event::Error { error: &error, kind });
             Ok(Value::Undefined)
         })
+}
+
+/// The native wake for a JS timer `ms` from now: negative or NaN disarms; a delay too far to represent never fires.
+fn timer_deadline(ms: f64) -> Option<Instant> {
+    if ms.is_nan() || ms < 0.0 {
+        return None;
+    }
+    Duration::try_from_secs_f64(ms / 1000.0).ok().and_then(|d| Instant::now().checked_add(d))
 }
 
 struct Restarts(Vec<Instant>);
