@@ -900,6 +900,10 @@ class WebSocketPoly extends EventTargetPoly {
     sockets.set(handle, ws);
     return ws;
   }
+  /** This connection may be lost when the host hibernates: it does not keep the VM up, and the next generation opens its own. */
+  dropsAtHibernate(): void {
+    Native.ws.droppable?.(this._id);
+  }
   /** Keeps this connection open through the next hibernation; false unless it is open. */
   carry(): boolean {
     return this.readyState === 1 && Native.ws.carry?.(this._id) === true;

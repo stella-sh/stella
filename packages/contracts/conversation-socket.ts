@@ -520,6 +520,7 @@ export class ConversationSocket {
     let socket: ConversationChannel;
     try {
       socket = new WebSocket(url.toString(), ["stella.v1", credential]) as unknown as ConversationChannel;
+      (socket as ConversationChannel & { dropsAtHibernate?(): void }).dropsAtHibernate?.();
     } catch {
       this.connecting = false;
       this.scheduleReconnect();

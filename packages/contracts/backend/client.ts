@@ -95,6 +95,8 @@ type SocketLike = {
   onerror: ((event: unknown) => void) | null;
   /** Sends `text` every `intervalMs` from the transport itself, without waking JS (the engine's WebSocket); 0 stops. */
   keepalive?(intervalMs: number, text: string, options?: { pong?: string; silenceMs?: number; onSilent?: () => void }): void;
+  /** Hands the open connection and its keepalive to the engine through a host hibernation (the engine's WebSocket). */
+  carry?(): boolean;
 };
 
 type SocketConstructor = new (url: string, protocols: string[]) => SocketLike;
@@ -413,6 +415,19 @@ export class BackendClient {
       if (settled) unwatch();
       else stop = unwatch;
     });
+  }
+
+  /**
+   * An engine host is about to hibernate: the open live socket stays with the engine, so any change the backend pushes
+   * wakes the next generation, which subscribes again and reads current values.
+   */
+  carryLiveSocket(): boolean {
+    const socket = this.socket;
+    return Boolean(socket && !this.liveTransport && socket.readyState === SOCKET_OPEN && socket.carry?.() === true);
+  }
+
+  get liveSocketConnecting(): boolean {
+    return this.connecting;
   }
 
   dispose(): void {
