@@ -6,7 +6,7 @@ import { dismissClaudeLoginHeld, presentClaudeLoginHeld } from "@/features/claud
 import { presentAllowanceConnectPlan } from "@/features/chat/connect-plan/connect-plan";
 import { notify } from "@/features/notifications/notification-store";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { desktopSendOutbox, runtimeUnavailable } from "./desktop-send-outbox";
+import { desktopSendOutbox, runtimeUnavailable, type SendHolder } from "./desktop-send-outbox";
 import {
   dismissUsageLimitCard,
   presentUsageLimitPaused,
@@ -38,6 +38,7 @@ import {
   type PiChatEventsPayload,
   type PiChatPlacedResult,
   type PiChatSend,
+  type PiChatSendStatus,
   type PiChatState,
   type PiChatWatchResult,
 } from "@stella/contracts/pi-chat";
@@ -263,12 +264,25 @@ const changesWhatShows = (event: PiChatEvent) => event.type !== "message_update"
 
 let runtimeReady = true;
 
+const mayAnswerSend = (event: PiChatEvent) =>
+  event.type === "submission" || event.type === "run_end" || event.type === "send_moved" || event.type === "snapshot";
+
+const holderOf = (result: unknown): SendHolder => {
+  const placed = (result as Partial<PiChatPlacedResult> | undefined)?.placed;
+  if (!placed) return {};
+  return {
+    ...(placed.runId.startsWith("placed:") ? { dispatchId: placed.runId.slice("placed:".length) } : {}),
+    userMessageId: placed.userMessageId,
+  };
+};
+
 const listen = () => {
   if (unsubscribeEvents) return;
   unsubscribeEvents = api()?.onEvents(({ conversationId, events }) => {
     for (const event of events) {
       if (event.type === "send_failed") desktopSendOutbox.failedLater(event.requestId, event.message);
     }
+    if (events.some(mayAnswerSend)) desktopSendOutbox.observed(conversationId);
     const entry = watched.get(conversationId);
     if (!entry || entry.watchers === 0) return;
     presentEvents(conversationId, events, entry.state.retry !== undefined);
@@ -356,7 +370,7 @@ export const submitPiChat = async (
   try {
     const result = await chat.request({ op: "submit", conversationId, requestId, text, ...(send ? { send } : {}) });
     noteSendAccepted(requestId);
-    desktopSendOutbox.taken(requestId);
+    desktopSendOutbox.taken(requestId, holderOf(result));
     return (result as Partial<PiChatPlacedResult> | undefined)?.placed;
   } catch (error) {
     if (kept && runtimeUnavailable(error)) {
@@ -387,10 +401,22 @@ desktopSendOutbox.setRecheck(async (entry) => {
   return false;
 });
 
+desktopSendOutbox.setStatus(async (entry) => {
+  const chat = api();
+  if (!chat) return { status: "unknown" };
+  const answer = (await chat.request({
+    op: "sendStatus",
+    conversationId: entry.conversationId,
+    requestId: entry.requestId,
+    ...(entry.taken?.dispatchId ? { dispatchId: entry.taken.dispatchId } : {}),
+  })) as PiChatSendStatus | undefined;
+  return answer?.status ? answer : { status: "unknown" };
+});
+
 desktopSendOutbox.setDeliver(async (entry) => {
   const chat = api();
   if (!chat) throw new Error("Stella's runtime is not available.");
-  await chat.request({
+  const result = await chat.request({
     op: "submit",
     conversationId: entry.conversationId,
     requestId: entry.requestId,
@@ -398,6 +424,7 @@ desktopSendOutbox.setDeliver(async (entry) => {
     ...(entry.send ? { send: entry.send } : {}),
   });
   noteSendAccepted(entry.requestId);
+  return holderOf(result);
 });
 
 export const importLocalPiChat = async (conversationId: string, fromConversationId: string): Promise<number> => {

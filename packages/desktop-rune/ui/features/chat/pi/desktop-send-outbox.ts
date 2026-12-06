@@ -1,4 +1,6 @@
-import type { PiChatSend } from "@stella/contracts/pi-chat";
+import type { PiChatSend, PiChatSendStatus } from "@stella/contracts/pi-chat";
+
+export type SendHolder = { dispatchId?: string; userMessageId?: string };
 
 export type QueuedSend = {
   conversationId: string;
@@ -12,15 +14,18 @@ export type QueuedSend = {
   offered?: boolean;
   lateFailure?: boolean;
   predecessors?: string[];
+  taken?: SendHolder & { at: number };
 };
 
-type Deliver = (entry: QueuedSend) => Promise<unknown>;
+type Deliver = (entry: QueuedSend) => Promise<SendHolder>;
 type Recheck = (entry: QueuedSend) => Promise<boolean>;
+type Status = (entry: QueuedSend) => Promise<PiChatSendStatus>;
 
 const PREFIX = "stella:desktop-send-outbox:v1:";
 const MAX_ENTRY_CHARS = 1_000_000;
 const MAX_QUEUED = 64;
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000];
+const RECONCILE_MS = [1_000, 3_000, 10_000, 30_000, 60_000, 300_000];
 const GIVE_UP_MS = 30_000;
 const NOT_TAKEN = "Stella's runtime on this computer isn't responding.";
 
@@ -59,6 +64,11 @@ const listeners = new Set<() => void>();
 const delivering = new Set<string>();
 let deliver: Deliver | null = null;
 let recheck: Recheck | null = null;
+let status: Status | null = null;
+let reconcileTimer: ReturnType<typeof setTimeout> | undefined;
+let reconcileRound = 0;
+let reconcilingNow = false;
+let reconcileAgain = false;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let attempt = 0;
 let active: string | null = null;
@@ -67,8 +77,6 @@ const deadlines = new Map<string, ReturnType<typeof setTimeout>>();
 const overdue = new Set<string>();
 const draining = new Set<string>();
 const rerun = new Set<string>();
-const recentlyTaken = new Map<string, QueuedSend>();
-const RECENTLY_TAKEN = 32;
 const successor = new Map<string, string>();
 
 const currentId = (requestId: string): string => {
@@ -83,22 +91,14 @@ const currentId = (requestId: string): string => {
 
 const idsOf = (requestId: string): string[] => {
   const latest = currentId(requestId);
-  const entry =
-    entries.find((queued) => queued.requestId === latest) ?? recentlyTaken.get(latest);
+  const entry = entries.find((queued) => queued.requestId === latest);
   const ids = new Set<string>([...(entry?.predecessors ?? []), requestId, latest]);
+  if (entry?.taken?.userMessageId) ids.add(entry.taken.userMessageId);
   for (let id = requestId; successor.has(id); ) {
     id = successor.get(id)!;
     ids.add(id);
   }
   return [...ids];
-};
-
-const rememberTaken = (requestId: string) => {
-  const entry = entries.find((queued) => queued.requestId === requestId);
-  if (!entry) return;
-  recentlyTaken.delete(requestId);
-  recentlyTaken.set(requestId, entry);
-  if (recentlyTaken.size > RECENTLY_TAKEN) recentlyTaken.delete(recentlyTaken.keys().next().value!);
 };
 
 const emit = (next: readonly QueuedSend[]) => {
@@ -119,6 +119,10 @@ const load = () => {
     if (entry && key === PREFIX + entry.requestId) found.push(entry);
   }
   entries = found.sort(inSendOrder);
+  for (const entry of entries) {
+    const chain = [...(entry.predecessors ?? []), entry.requestId];
+    for (let index = 1; index < chain.length; index += 1) successor.set(chain[index - 1]!, chain[index]!);
+  }
 };
 
 const inSendOrder = (a: QueuedSend, b: QueuedSend): number =>
@@ -162,8 +166,9 @@ const attempting = (requestId: string) => {
   if (!deadlines.has(requestId) && isWaiting(requestId)) armDeadline(requestId);
 };
 
-const isWaiting = (requestId: string) =>
-  entries.some((entry) => entry.requestId === requestId && !entry.failed);
+const unsent = (entry: QueuedSend) => !entry.failed && !entry.taken;
+
+const isWaiting = (requestId: string) => entries.some((entry) => entry.requestId === requestId && unsent(entry));
 
 const markFailed = (requestId: string, reason: string, late = false) => {
   disarmDeadline(requestId);
@@ -190,7 +195,7 @@ const erase = (requestId: string) => {
 };
 
 const waiting = (conversationId: string) =>
-  entries.filter((entry) => entry.conversationId === conversationId && !entry.failed);
+  entries.filter((entry) => entry.conversationId === conversationId && unsent(entry));
 
 const update = (requestId: string, change: (entry: QueuedSend) => QueuedSend) => {
   const entry = entries.find((queued) => queued.requestId === requestId);
@@ -214,11 +219,70 @@ const settled = (requestId: string) => {
   if (isWaiting(requestId)) markFailed(requestId, NOT_TAKEN);
 };
 
-const acknowledged = (requestId: string) => {
+const acknowledged = (requestId: string, holder: SendHolder) => {
   const entry = entries.find((queued) => queued.requestId === requestId);
-  if (!entry || entry.lateFailure) return;
-  rememberTaken(requestId);
-  erase(requestId);
+  if (!entry || entry.lateFailure || entry.taken) return;
+  disarmDeadline(requestId);
+  overdue.delete(requestId);
+  const { failed: _failed, ...rest } = entry;
+  const taken: QueuedSend = {
+    ...rest,
+    offered: true,
+    taken: {
+      at: Date.now(),
+      ...(holder.dispatchId ? { dispatchId: holder.dispatchId } : {}),
+      ...(holder.userMessageId && holder.userMessageId !== requestId ? { userMessageId: holder.userMessageId } : {}),
+    },
+  };
+  write(taken);
+  emit(entries.map((queued) => (queued.requestId === requestId ? taken : queued)));
+  reconcileSoon();
+};
+
+const awaitingAnswer = () => entries.filter((entry) => entry.taken && !entry.failed);
+
+const settle = (requestId: string, answer: PiChatSendStatus) => {
+  const entry = entries.find((queued) => queued.requestId === requestId);
+  if (!entry?.taken) return;
+  if (answer.status === "journaled") erase(requestId);
+  else if (answer.status === "unplaced" && !entry.failed) markFailed(requestId, answer.message, true);
+};
+
+const scheduleReconcile = (delay: number) => {
+  clearTimeout(reconcileTimer);
+  reconcileTimer = setTimeout(() => {
+    reconcileTimer = undefined;
+    void reconcile();
+  }, delay);
+};
+
+const reconcileSoon = () => {
+  reconcileRound = 0;
+  scheduleReconcile(RECONCILE_MS[0]!);
+};
+
+const reconcile = async (): Promise<void> => {
+  const ask = status;
+  if (!ask) return;
+  if (reconcilingNow) {
+    reconcileAgain = true;
+    return;
+  }
+  reconcilingNow = true;
+  try {
+    do {
+      reconcileAgain = false;
+      for (const entry of awaitingAnswer()) {
+        const answer = await ask(entry).catch((): PiChatSendStatus => ({ status: "unknown" }));
+        settle(entry.requestId, answer);
+      }
+    } while (reconcileAgain);
+  } finally {
+    reconcilingNow = false;
+  }
+  if (awaitingAnswer().length === 0) return;
+  reconcileRound = Math.min(reconcileRound + 1, RECONCILE_MS.length - 1);
+  scheduleReconcile(RECONCILE_MS[reconcileRound]!);
 };
 
 const scheduleRetry = () => {
@@ -232,13 +296,14 @@ const scheduleRetry = () => {
 };
 
 const flushAll = () => {
-  const chats = new Set(entries.filter((entry) => !entry.failed).map((entry) => entry.conversationId));
+  const chats = new Set(entries.filter(unsent).map((entry) => entry.conversationId));
   for (const conversationId of chats) void desktopSendOutbox.flush(conversationId);
 };
 
 export const desktopSendOutbox = {
   subscribe(listener: () => void): () => void {
     load();
+    if (awaitingAnswer().length > 0 && reconcileTimer === undefined) reconcileSoon();
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
@@ -257,12 +322,19 @@ export const desktopSendOutbox = {
   setRecheck(next: Recheck): void {
     recheck = next;
   },
+  setStatus(next: Status): void {
+    status = next;
+  },
   wake(): void {
     load();
     attempt = 0;
     clearTimeout(retryTimer);
     retryTimer = undefined;
     flushAll();
+    if (awaitingAnswer().length > 0) reconcileSoon();
+  },
+  observed(conversationId: string): void {
+    if (awaitingAnswer().some((entry) => entry.conversationId === conversationId)) reconcileSoon();
   },
   claim(requestId: string): void {
     offering(requestId);
@@ -277,12 +349,12 @@ export const desktopSendOutbox = {
     load();
     if (entries.some((queued) => queued.requestId === send.requestId)) return true;
     const entry = { ...send, order: nextOrder() };
-    if (entries.length >= MAX_QUEUED || !write(entry)) return false;
+    if (entries.filter((queued) => !queued.taken).length >= MAX_QUEUED || !write(entry)) return false;
     emit([...entries, entry]);
     return true;
   },
-  taken(requestId: string): void {
-    acknowledged(requestId);
+  taken(requestId: string, holder: SendHolder): void {
+    acknowledged(requestId, holder);
   },
   fail(requestId: string, reason: string): void {
     markFailed(requestId, reason);
@@ -291,21 +363,8 @@ export const desktopSendOutbox = {
     load();
     if (successor.has(requestId)) return true;
     const queued = entries.find((entry) => entry.requestId === requestId);
-    if (queued) {
-      if (!queued.failed || !queued.lateFailure) markFailed(requestId, reason, true);
-      return true;
-    }
-    const taken = recentlyTaken.get(requestId);
-    if (!taken || removed.has(requestId)) return false;
-    recentlyTaken.delete(requestId);
-    const failed: QueuedSend = {
-      ...taken,
-      offered: true,
-      lateFailure: true,
-      failed: reason.slice(0, 500) || "Not sent.",
-    };
-    write(failed);
-    emit([...entries, failed].sort(inSendOrder));
+    if (!queued) return false;
+    if (!queued.failed || !queued.lateFailure) markFailed(requestId, reason, true);
     return true;
   },
   discard(requestId: string): void {
@@ -329,7 +388,7 @@ export const desktopSendOutbox = {
     return idsOf(requestId);
   },
   isQueued(requestId: string): boolean {
-    return entries.some((entry) => entry.requestId === requestId && !entry.failed);
+    return isWaiting(requestId);
   },
   remove(requestId: string): void {
     const id = currentId(requestId);
@@ -340,7 +399,7 @@ export const desktopSendOutbox = {
     const id = currentId(requestId);
     const entry = entries.find((queued) => queued.requestId === id);
     if (!entry) return;
-    const { failed: _failed, lateFailure, ...rest } = entry;
+    const { failed: _failed, lateFailure, taken: _taken, ...rest } = entry;
     disarmDeadline(id);
     if (!lateFailure) {
       write(rest);
@@ -357,7 +416,6 @@ export const desktopSendOutbox = {
         storage()?.removeItem(PREFIX + id);
       } catch {}
       successor.set(id, fresh.requestId);
-      recentlyTaken.delete(id);
       emit(entries.map((queued) => (queued.requestId === id ? fresh : queued)));
     }
     attempt = 0;
@@ -385,9 +443,9 @@ export const desktopSendOutbox = {
             erase(entry.requestId);
             continue;
           }
-          await send(entry);
+          const holder = await send(entry);
           attempt = 0;
-          acknowledged(entry.requestId);
+          acknowledged(entry.requestId, holder);
         } catch (error) {
           if (runtimeUnavailable(error)) {
             parked = true;
