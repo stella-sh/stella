@@ -17,7 +17,7 @@ import { installRendererErrorRouting } from "./services/renderer-errors";
 import { scheduleHostShrink } from "./services/memory-trim";
 import { launchFrame } from "./services/launch-frame";
 import { holdDeliveries, releaseDeliveries, UiEventListeners } from "./platform/ui-events";
-import { installDom } from "./dom";
+import { domHost, installDom } from "./dom";
 import { openWindowFrom, type BrowserWindow } from "./platform/browser-window";
 import { primaryDisplaySync, screen } from "./platform/screen";
 import { WebContents } from "./platform/web-contents";
@@ -90,6 +90,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const gSym = globalThis as Record<symbol, unknown>;
   const ENGINE_SETTLING_SYMBOL = Symbol.for("stella.rune.engineSettling");
   const SETTLE_POLL_MS = 4;
+  const SETTLE_CAP_MS = 3000;
+  const COMMITTED_SYSTEM_APPEARANCE_SYMBOL = Symbol.for("stella.rune.committedSystemAppearance");
   gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0);
   const stopAppearanceRevWatch = onEngineEvent("appearance", () => {
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
@@ -216,9 +218,14 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const t_loaded = now();
   const settling = gSym[ENGINE_SETTLING_SYMBOL] as EngineSettling | undefined;
   delete gSym[ENGINE_SETTLING_SYMBOL];
+  const committedSystemAppearance = () => {
+    const committed = gSym[COMMITTED_SYSTEM_APPEARANCE_SYMBOL] as { dark: boolean } | undefined;
+    const real = domHost()?.appearance();
+    return !committed || !real || committed.dark === real.dark;
+  };
   if (settling) {
     bridge.holdFramesUntil(() => {
-      if (settling.now() !== "same") return false;
+      if (settling.now() !== "same" || !committedSystemAppearance()) return false;
       bootMark("ui-settled");
       return true;
     });
@@ -237,11 +244,16 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
     const poll = () => {
       if (released) return;
-      if (settling.now()) release();
-      else setTimeout(poll, SETTLE_POLL_MS);
+      if (settling.now()) {
+        flushPendingUpdates();
+        if (committedSystemAppearance()) return release();
+      }
+      setTimeout(poll, SETTLE_POLL_MS);
     };
     poll();
-    void settling.settled.then(() => new Promise((resolve) => setTimeout(resolve, 0))).finally(release);
+    void settling.settled
+      .then((timedOut) => (timedOut || engineVmGeneration() > 1 ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
+      .finally(release);
   }
   sharedExeStarted();
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
