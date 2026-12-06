@@ -38,21 +38,26 @@ fn units(root: &Path) -> &'static BytecodeCache {
 }
 
 fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> Result<String, JsError> {
+    build_as(root, name, config, request, false)
+}
+
+/// `strict`: the offline prewarm. It never answers from a snapshot, fails when a unit doesn't compile or a snapshot
+/// can't be kept, and doesn't record the config it was given.
+fn build_as(root: &Path, name: &str, config: &Config, request: &ModulesRequest, strict: bool) -> Result<String, JsError> {
     let started = crate::metrics::epoch_ms();
+    let started_ns = crate::graph_snapshot::now_ns();
     let shared = pipeline(name);
     let mut p = shared.lock().unwrap_or_else(|e| e.into_inner());
     let cache = units(root);
     let graphs = root.join(".cache/js-graphs");
     let boot = crate::graph_snapshot::answers(request) && p.is_fresh();
-    if boot && let Some(reply) = crate::graph_snapshot::load(&graphs, config, cache) {
+    if boot && !strict && let Some(reply) = crate::graph_snapshot::load(&graphs, config, cache) {
+        crate::graph_snapshot::remember_config(&graphs, name, config);
         if crate::boot_probe::enabled() {
             let end = crate::metrics::epoch_ms();
             crate::boot_probe::mark_at("build", end, serde_json::json!({ "name": name, "ms": end - started, "snapshot": true, "bytes": reply.len() }));
         }
         return Ok(reply);
-    }
-    if boot {
-        crate::graph_snapshot::remember_config(&graphs, name, config);
     }
     let named: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let mut out = p
@@ -66,14 +71,25 @@ fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> 
     let built = crate::metrics::epoch_ms();
     let compiled = out.code.len();
     if request.omit_cached {
-        compile_misses(cache, &mut out);
+        let compiled = compile_misses(cache, &mut out);
+        if strict {
+            compiled?;
+        }
     }
     let json = serde_json::to_string(&out).map_err(|e| JsError::new(e.to_string()));
     if boot && let Ok(reply) = &json && out.code.is_empty() && out.helpers.code.is_none() && out.deps.code.is_none() && out.deps.chunks.as_ref().is_none_or(|c| c.is_empty()) {
         let mut units = named.into_inner().unwrap_or_else(|e| e.into_inner());
         units.sort();
         units.dedup();
-        crate::graph_snapshot::store(&graphs, config, units, p.input_stamps(), reply);
+        let kept = crate::graph_snapshot::store(&graphs, config, units, p.snapshot_inputs(), started_ns, reply);
+        if strict {
+            kept.map_err(|why| JsError::new(format!("snapshot not kept: {why}")))?;
+        }
+    } else if strict && json.is_ok() {
+        return Err(JsError::new("units left uncompiled"));
+    }
+    if boot && !strict && json.is_ok() {
+        crate::graph_snapshot::remember_config(&graphs, name, config);
     }
     if crate::boot_probe::enabled() {
         let end = crate::metrics::epoch_ms();
@@ -87,7 +103,7 @@ fn build(root: &Path, name: &str, config: &Config, request: &ModulesRequest) -> 
 
 /// Compiles every unit a build still carries code for into the bytecode cache (all cores), then drops that code, so
 /// the VM loads each unit by key. A unit that doesn't compile keeps its code, so loading it reports the error.
-fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) {
+fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) -> Result<(), JsError> {
     let packages = Path::new(&out.entry).parent().unwrap_or(Path::new("")).join("ui-packages.js");
     let mut units: Vec<Unit> = Vec::new();
     for (file, code) in &out.code {
@@ -105,9 +121,10 @@ fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) {
         units.push((Some(format!("deps~{}:{name}", out.deps.hash)), packages.join(name).to_string_lossy().into_owned(), code.as_bytes().to_vec()));
     }
     if units.is_empty() {
-        return;
+        return Ok(());
     }
-    let all = cache.warm(units).is_ok();
+    let warmed = cache.warm(units);
+    let all = warmed.is_ok();
     let done = |key: &str| all || cache.contains(Some(key), &[]);
     let graph = &out.graph;
     out.code.retain(|file, _| graph.get(file).is_none_or(|node| !done(&node.hash)));
@@ -121,6 +138,7 @@ fn compile_misses(cache: &BytecodeCache, out: &mut ModulesBuild) {
     if let Some(chunks) = out.deps.chunks.as_mut() {
         chunks.retain(|name, _| !done(&format!("deps~{hash}:{name}")));
     }
+    warmed.map(drop)
 }
 
 pub fn transpile_module(root: PathBuf) -> Module {
@@ -159,30 +177,33 @@ pub fn transpile_module(root: PathBuf) -> Module {
 /// `stella-engine --warm-units <rune root>`: builds every graph the last boot built (or the release's list)
 /// into the unit cache of `STELLA_JS_HOST`'s VM (Hermes at -O) on all cores and keeps their snapshots, so the next launch loads every
 /// unit by key without transforming anything. Run it after new app source is in place, before the app starts on it.
-pub fn warm_units(root: &Path) -> i32 {
+pub fn warm_units(rune_root: &Path) -> i32 {
     let started = std::time::Instant::now();
     OPTIMIZED_UNITS.store(true, std::sync::atomic::Ordering::Relaxed);
-    let graphs = root.join(".cache/js-graphs");
-    let configs = crate::graph_snapshot::remembered_configs(&graphs, root);
+    let rune_root = rune_root.canonicalize().unwrap_or_else(|_| rune_root.to_path_buf());
+    let repo = rune_root.join("../..").canonicalize().unwrap_or_else(|_| rune_root.join("../.."));
+    let graphs = rune_root.join(".cache/js-graphs");
+    let wanted = target().unwrap_or("esnext");
+    let configs = crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, wanted);
     if configs.is_empty() {
-        eprintln!("[warm-units] no graph configs under {}", graphs.display());
-        return 2;
-    }
-    let wanted = target();
-    let configs: Vec<_> = configs.into_iter().filter(|(_, c)| c.target.as_deref() == wanted).collect();
-    if configs.is_empty() {
-        eprintln!("[warm-units] no {} graph configs under {}", wanted.unwrap_or("esnext"), graphs.display());
+        eprintln!("[warm-units] no {wanted} graph configs under {} or in the release's engine/boot-graphs.json", graphs.display());
         return 2;
     }
     let mut failed = 0;
-    for (key, config) in configs {
-        let name = key.split('@').next().unwrap_or_default();
+    for (kind, config) in configs {
         let t = std::time::Instant::now();
-        match build(root, name, &config, &ModulesRequest { omit_cached: true, ..Default::default() }) {
-            Ok(reply) => eprintln!("[warm-units] {name}: {} KB graph in {:.0} ms", reply.len() / 1024, t.elapsed().as_secs_f64() * 1000.0),
+        let warm = || build_as(&rune_root, &kind, &config, &ModulesRequest { omit_cached: true, ..Default::default() }, true).and_then(|reply| outside_tree(&reply, &repo).map(|units| (reply.len(), units)));
+        let warmed = warm().or_else(|first| {
+            eprintln!("[warm-units] {kind}: {}; retrying once the inputs have settled", first.message);
+            pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(&kind);
+            std::thread::sleep(std::time::Duration::from_nanos((stella_transpile::RACY_NS + 100_000_000) as u64));
+            warm()
+        });
+        match warmed {
+            Ok((bytes, units)) => eprintln!("[warm-units] {kind}: {units} units, {} KB graph in {:.0} ms", bytes / 1024, t.elapsed().as_secs_f64() * 1000.0),
             Err(e) => {
                 failed += 1;
-                eprintln!("[warm-units] {name}: {}", e.message);
+                eprintln!("[warm-units] {kind}: {}", e.message);
             }
         }
     }
@@ -190,6 +211,41 @@ pub fn warm_units(root: &Path) -> i32 {
     i32::from(failed > 0)
 }
 
+/// `stella-engine --graph-status <rune root>`: for each recorded boot graph of `STELLA_JS_HOST`'s VM, whether the next
+/// launch would load it from its snapshot, or why not.
+pub fn graph_status(rune_root: &Path) -> i32 {
+    let rune_root = rune_root.canonicalize().unwrap_or_else(|_| rune_root.to_path_buf());
+    let repo = rune_root.join("../..").canonicalize().unwrap_or_else(|_| rune_root.join("../.."));
+    let graphs = rune_root.join(".cache/js-graphs");
+    let cache = units(&rune_root);
+    let mut misses = 0;
+    for (kind, config) in crate::graph_snapshot::remembered_configs(&graphs, &rune_root, &repo, target().unwrap_or("esnext")) {
+        let t = std::time::Instant::now();
+        match crate::graph_snapshot::check(&graphs, &config, cache) {
+            Ok(_) => println!("{kind}: hit ({:.1} ms)", t.elapsed().as_secs_f64() * 1000.0),
+            Err(why) => {
+                misses += 1;
+                println!("{kind}: miss: {why}");
+            }
+        }
+    }
+    i32::from(misses > 0)
+}
+
+/// How many units a warmed graph has; an error when it has none, or read app source outside `repo` (the tree the
+/// prewarm was pointed at) rather than an installed package.
+fn outside_tree(reply: &str, repo: &Path) -> Result<usize, JsError> {
+    let v: serde_json::Value = serde_json::from_str(reply).map_err(|e| JsError::new(e.to_string()))?;
+    let units = v.get("graph").and_then(serde_json::Value::as_object).map_or(0, |g| g.len());
+    if units == 0 {
+        return Err(JsError::new("the graph has no units"));
+    }
+    let stray = v.get("inputs").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_str).find(|p| !Path::new(p).starts_with(repo) && !p.contains("node_modules"));
+    match stray {
+        Some(p) => Err(JsError::new(format!("read {p}, outside {}", repo.display()))),
+        None => Ok(units),
+    }
+}
 /// A unit's code made again by whichever pipeline built it (for the idle -O recompile, `stella_jsvm::Config::unit_source`).
 pub fn unit_source(key: &str) -> Option<String> {
     let all: Vec<Shared> = pipelines().lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();

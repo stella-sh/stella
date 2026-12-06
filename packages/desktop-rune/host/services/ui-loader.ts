@@ -276,6 +276,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let lastSwap: SwapResult | null = null;
   let bootFrom: "boot file" | "built" | null = null;
   let prefetched: ReturnType<typeof build> | null = null;
+  let bootBuildStartedAt: number | null = null;
   /** What the last load replaced, until its render commits (`commit`) or fails (`revert`). */
   let staged: { registry: UiRegistry | null; built: UiRegistry | null; liveScope: UiScope | null; startFresh: boolean } | null = null;
 
@@ -374,6 +375,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     warm() {
       if (loads > 0 || bootBundle) return;
       if (oxc && inEngineVm() && !options.globals) {
+        bootBuildStartedAt = Date.now();
         prefetched = build();
         prefetched.catch(() => {});
       }
@@ -425,6 +427,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       }
       if (!loaded) {
         const ahead = booting ? prefetched : null;
+        if (booting && !ahead) bootBuildStartedAt = Date.now();
         prefetched = null;
         const { code, modules, builder } = await (ahead ?? build());
         if (booting) bootFrom = "built";
@@ -465,6 +468,8 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       return value;
     },
     bootFrom: () => bootFrom,
+    /** When the build the first load used started reading sources: saves after it may not be in that load. */
+    bootBuildStartedAt: () => bootBuildStartedAt,
     lastLoad(): { kind: UiLoadKind; swap: SwapResult | null } {
       return { kind: lastKind, swap: lastSwap };
     },

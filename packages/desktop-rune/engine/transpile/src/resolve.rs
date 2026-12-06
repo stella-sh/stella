@@ -1,6 +1,56 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use oxc_resolver::{ResolveOptions, Resolver as OxcResolver};
+use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError, ResolveOptions, ResolverGeneric};
+
+type OxcResolver = ResolverGeneric<ProbedFs>;
+
+/// The resolver's file system, keeping every path a resolution looked at (manifests read, links followed, candidates
+/// that were missing): what a resolution depended on, besides the file it chose.
+pub struct ProbedFs {
+    os: FileSystemOs,
+    seen: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
+impl ProbedFs {
+    fn note(&self, path: &Path) {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        if !seen.contains(path) {
+            seen.insert(path.to_path_buf());
+        }
+    }
+}
+
+impl FileSystem for ProbedFs {
+    fn new(yarn_pnp: bool) -> Self {
+        Self { os: <FileSystemOs as FileSystem>::new(yarn_pnp), seen: Arc::default() }
+    }
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.note(path);
+        self.os.read(path)
+    }
+    fn read_to_string(&self, path: &Path) -> std::io::Result<String> {
+        self.note(path);
+        self.os.read_to_string(path)
+    }
+    fn metadata(&self, path: &Path) -> std::io::Result<FileMetadata> {
+        self.note(path);
+        self.os.metadata(path)
+    }
+    fn symlink_metadata(&self, path: &Path) -> std::io::Result<FileMetadata> {
+        self.note(path);
+        self.os.symlink_metadata(path)
+    }
+    fn read_link(&self, path: &Path) -> Result<PathBuf, ResolveError> {
+        self.note(path);
+        self.os.read_link(path)
+    }
+    fn canonicalize(&self, path: &Path) -> std::io::Result<PathBuf> {
+        self.note(path);
+        self.os.canonicalize(path)
+    }
+}
 
 use crate::{Config, SpecKind};
 
@@ -13,6 +63,7 @@ pub enum Target {
 }
 
 pub struct Resolver {
+    probed: Arc<Mutex<HashSet<PathBuf>>>,
     esm: OxcResolver,
     cjs: OxcResolver,
     ui_src: PathBuf,
@@ -68,15 +119,23 @@ fn options(conditions: &[&str]) -> ResolveOptions {
 
 impl Resolver {
     pub fn new(config: &Config) -> Self {
+        let probed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
+        let fs = || ProbedFs { os: <FileSystemOs as FileSystem>::new(false), seen: probed.clone() };
         Self {
-            esm: OxcResolver::new(options(&["bun", "node", "import", "default"])),
-            cjs: OxcResolver::new(options(&["bun", "node", "require", "default"])),
+            esm: OxcResolver::new_with_file_system(fs(), options(&["bun", "node", "import", "default"])),
+            cjs: OxcResolver::new_with_file_system(fs(), options(&["bun", "node", "require", "default"])),
+            probed,
             ui_src: config.ui_src.clone(),
             external: config.external.clone(),
             host_files: config.host_files.clone(),
             read_roots: config.read_roots.clone(),
             native_modules: config.target.as_deref().is_some_and(crate::embedded_vm),
         }
+    }
+
+    /// Every path a resolution so far looked at.
+    pub fn probed(&self) -> Vec<PathBuf> {
+        self.probed.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
 
     pub fn clear_cache(&self) {
@@ -135,7 +194,7 @@ impl Resolver {
 /// `Bun.resolveSync(spec, from)`: resolved from the directory `from` (or a file's own directory) with Bun's import
 /// conditions.
 pub fn resolve_from(spec: &str, from: &Path) -> Result<PathBuf, String> {
-    static ESM: std::sync::LazyLock<OxcResolver> = std::sync::LazyLock::new(|| OxcResolver::new(options(&["bun", "node", "import", "default"])));
+    static ESM: std::sync::LazyLock<oxc_resolver::Resolver> = std::sync::LazyLock::new(|| oxc_resolver::Resolver::new(options(&["bun", "node", "import", "default"])));
     let dir = if from.is_file() { from.parent().unwrap_or(from) } else { from };
     ESM.resolve(dir, spec).map(|r| r.into_path_buf()).map_err(|e| format!("Cannot find module '{spec}' from '{}' ({e})", from.display()))
 }

@@ -1,6 +1,7 @@
 //! `STELLA_RUNE_BOOT_TRACE=1` with a metrics file (`STELLA_RUNE_METRICS`): launch phases on one wall-clock timeline,
-//! written to the metrics file as `{"metric":"boot","label":…,"at":…}` lines. Once the composer is drawn the probe
-//! types one key into it and marks the frame that shows the host's commit for that key, then clears it again.
+//! written to the metrics file as `{"metric":"boot","label":…,"at":…}` lines. It only observes, unless
+//! `STELLA_RUNE_BOOT_TRACE_KEY=1` (disposable test copies): then once the composer is drawn it types into it, marks the
+//! frame that shows the host's commit of that key into the composer, and removes what it typed.
 
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
@@ -9,19 +10,29 @@ use rune::WindowHandle;
 
 const COMPOSER: &str = "composer-input";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Stage {
+    #[default]
     Composer,
     Mounted,
     KeySent,
+    Accepted,
     Done,
+}
+
+#[derive(Default)]
+struct State {
+    stage: Stage,
+    target: Option<(WindowHandle, String)>,
+    before: String,
+    latest: String,
 }
 
 struct Probe {
     file: Mutex<std::fs::File>,
-    state: Mutex<(Stage, Option<(WindowHandle, String)>)>,
+    state: Mutex<State>,
     once: Mutex<std::collections::HashSet<&'static str>>,
-    typed: std::sync::atomic::AtomicUsize,
+    types: bool,
 }
 
 fn probe() -> Option<&'static Probe> {
@@ -31,7 +42,8 @@ fn probe() -> Option<&'static Probe> {
             return None;
         }
         let file = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("STELLA_RUNE_METRICS").ok()?).ok()?;
-        Some(Probe { file: Mutex::new(file), state: Mutex::new((Stage::Composer, None)), once: Mutex::new(Default::default()), typed: Default::default() })
+        let types = std::env::var("STELLA_RUNE_BOOT_TRACE_KEY").is_ok_and(|v| v == "1");
+        Some(Probe { file: Mutex::new(file), state: Mutex::default(), once: Mutex::new(Default::default()), types })
     })
     .as_ref()
 }
@@ -72,61 +84,77 @@ pub fn first(label: &'static str) {
     }
 }
 
-/// After the host's batch is applied: the composer's node, once it exists.
+/// After the host's batch is applied: the composer's node once it exists, and with the active key probe, whether the
+/// host committed the probe's key into that same control (its value grew by the typed "x"s).
 pub fn after_batch(e: &crate::engine::Engine) {
     let Some(p) = probe() else { return };
-    let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
-    if s.0 != Stage::Composer {
-        return;
-    }
     let found = e.tree.nodes.iter().find(|(id, n)| n.props.id.as_deref().is_some_and(|k| k.starts_with(COMPOSER)) && !crate::last_frame::is_ours(**id));
-    let Some(key) = found.and_then(|(_, n)| n.props.id.clone()) else { return };
-    let Some(handle) = e.main_handle.clone() else { return };
-    s.0 = Stage::Mounted;
-    s.1 = Some((handle, key));
-    drop(s);
-    mark("composer-mounted");
+    let Some((_, node)) = found else { return };
+    let value = node.props.value.clone().unwrap_or_default();
+    let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
+    s.latest = value.clone();
+    match s.stage {
+        Stage::Composer => {
+            let Some(key) = node.props.id.clone() else { return };
+            s.stage = Stage::Mounted;
+            s.target = e.main_handle.clone().map(|h| (h, key));
+            s.before = value;
+            drop(s);
+            mark("composer-mounted");
+        }
+        Stage::KeySent if typed_by_probe(&s.before, &value) => s.stage = Stage::Accepted,
+        _ => {}
+    }
 }
 
-/// A drawn frame at `at`: the first one with the composer is "ui-ready", and the key goes in.
+/// `now` is `before` followed by one or more of the probe's "x".
+fn typed_by_probe(before: &str, now: &str) -> bool {
+    now.strip_prefix(before).is_some_and(|added| !added.is_empty() && added.bytes().all(|b| b == b'x'))
+}
+
+/// A drawn frame at `at`: the first one with the composer is "ui-ready" (and, with the key probe, the key goes in);
+/// the first one after the host committed that key into the composer is "key-accepted".
 pub fn on_drawn(at: f64) {
     let Some(p) = probe() else { return };
     let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
-    if s.0 != Stage::Mounted {
-        return;
-    }
-    let Some((handle, key)) = s.1.clone() else { return };
-    s.0 = Stage::KeySent;
-    drop(s);
-    mark_at("ui-ready", at, serde_json::Value::Null);
-    p.typed.store(1, std::sync::atomic::Ordering::Relaxed);
-    let sent = handle.inject_script(serde_json::json!([{ "type": "tap", "key": key }, { "type": "type", "text": "x", "every": 0 }]));
-    mark_at("key-sent", crate::metrics::epoch_ms(), serde_json::json!({ "ok": sent.is_ok() }));
-    let _ = std::thread::Builder::new().name("boot-probe".into()).spawn(move || {
-        for _ in 0..200 {
-            std::thread::sleep(std::time::Duration::from_millis(25));
-            if p.state.lock().unwrap_or_else(|e| e.into_inner()).0 != Stage::KeySent {
+    match s.stage {
+        Stage::Mounted => {
+            mark_at("ui-ready", at, serde_json::Value::Null);
+            if !p.types {
+                s.stage = Stage::Done;
                 return;
             }
-            p.typed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let _ = handle.inject_script(serde_json::json!([{ "type": "type", "text": "x", "every": 0 }]));
+            let Some((handle, key)) = s.target.clone() else { return };
+            s.stage = Stage::KeySent;
+            let sent = handle.inject_script(serde_json::json!([{ "type": "tap", "key": key }, { "type": "type", "text": "x", "every": 0 }]));
+            drop(s);
+            mark_at("key-sent", crate::metrics::epoch_ms(), serde_json::json!({ "ok": sent.is_ok() }));
+            let _ = std::thread::Builder::new().name("boot-probe".into()).spawn(move || retype(p, handle));
         }
-    });
+        Stage::Accepted => {
+            s.stage = Stage::Done;
+            drop(s);
+            mark_at("key-accepted", at, serde_json::Value::Null);
+        }
+        _ => {}
+    }
 }
 
-/// A drawn frame at `at` that shows a commit acknowledging an `event` the engine sent the host.
-pub fn on_acked(event: &str, at: f64, input_at: f64) {
-    let Some(p) = probe() else { return };
-    let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
-    if s.0 != Stage::KeySent || event != "input" {
-        return;
+/// Types "x" again until the host has taken one (the first may land before the composer has focus), then removes
+/// exactly the "x"s that reached the composer, and only while its value is what it was plus those.
+fn retype(p: &'static Probe, handle: WindowHandle) {
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        let s = p.state.lock().unwrap_or_else(|e| e.into_inner());
+        if s.stage != Stage::KeySent {
+            break;
+        }
+        let _ = handle.inject_script(serde_json::json!([{ "type": "type", "text": "x", "every": 0 }]));
     }
-    s.0 = Stage::Done;
-    let handle = s.1.take();
-    drop(s);
-    mark_at("key-accepted", at, serde_json::json!({ "input_to_frame_ms": at - input_at }));
-    if let Some((handle, _)) = handle {
-        let typed = p.typed.load(std::sync::atomic::Ordering::Relaxed);
-        let _ = handle.inject_script(serde_json::Value::Array((0..typed).map(|_| serde_json::json!({ "type": "key", "name": "Backspace" })).collect()));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let s = p.state.lock().unwrap_or_else(|e| e.into_inner());
+    if typed_by_probe(&s.before, &s.latest) {
+        let extra = s.latest.len() - s.before.len();
+        let _ = handle.inject_script(serde_json::Value::Array((0..extra).map(|_| serde_json::json!({ "type": "key", "name": "Backspace" })).collect()));
     }
 }
