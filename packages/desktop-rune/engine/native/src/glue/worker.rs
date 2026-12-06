@@ -1,6 +1,7 @@
 //! `worker`: a second JS VM on its own thread with the same natives (worker_threads), messages as JSON + ArrayBuffers.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use stella_jsvm::{Callback, Config, Event as VmEvent, Host, JsError, Module, Value};
@@ -16,6 +17,13 @@ static UNIT_CACHE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn set_unit_cache(dir: Option<PathBuf>) {
     *UNIT_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+}
+
+/// Heap cap of a worker VM that names none (`resourceLimits.maxOldGenerationSizeMb`): the main host's, as in Node.
+static HEAP_LIMIT_MB: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_heap_limit_mb(mb: u32) {
+    HEAP_LIMIT_MB.store(mb, Ordering::Relaxed);
 }
 
 /// A `new Worker(source, { eval: true })` body as CommonJS over the shims' builtin modules.
@@ -89,6 +97,10 @@ pub fn module(parent: Option<ParentLink>) -> Module {
                 _ => Some(strings(&a.value(2)?)),
             };
             let is_source = a.kind(3) == "boolean" && a.bool(3)?;
+            let max_heap_mb = match a.kind(4) {
+                "number" => Some(a.u32(4)?.max(16)),
+                _ => Some(HEAP_LIMIT_MB.load(Ordering::Relaxed)).filter(|mb| *mb > 0),
+            };
             let entry = Arc::new(Mutex::new(Worker::default()));
             let handle = w1.insert(entry.clone());
             let link = ParentLink { sink: s1.clone(), handle, entry: entry.clone(), workers: w1.clone() };
@@ -105,6 +117,7 @@ pub fn module(parent: Option<ParentLink>) -> Module {
             let config = Config {
                 name: format!("worker-{handle}"),
                 cache_dir: UNIT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                max_heap_mb: max_heap_mb.unwrap_or(Config::default().max_heap_mb),
                 modules: modules.into_iter().map(Arc::new).collect(),
                 on_event: Arc::new(move |_, e| match e {
                     VmEvent::Error { error, .. } => sink.emit(handle, "error", vec![Val::Str(error.to_string())]),

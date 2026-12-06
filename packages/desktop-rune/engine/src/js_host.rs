@@ -156,9 +156,11 @@ mod imp {
         let root_for_boot = root.to_string();
         let cache_dir = crate::js_modules::unit_cache_dir(std::path::Path::new(root));
         stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
+        let max_heap_mb = std::env::var("STELLA_JS_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
+        stella_native::glue::set_heap_limit_mb(max_heap_mb);
         let config = Config {
             name: "host".into(),
-            max_heap_mb: std::env::var("STELLA_JS_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(512),
+            max_heap_mb,
             cache_dir: Some(cache_dir),
             optimize: false,
             unit_source: Some(Arc::new(|key: &str| crate::js_modules::unit_source(key).map(String::into_bytes))),
