@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use oxc::allocator::Allocator;
@@ -69,11 +69,17 @@ fn is_esm(path: &Path) -> bool {
     parsed.module_record.has_module_syntax
 }
 
+/// The folder the root's real `node_modules` sits in (a draft's links to the installed tree's). Rolldown names modules
+/// relative to its cwd in the chunks, so this keeps a draft's package chunks byte-identical to the installed tree's.
+fn packages_home(root: &Path) -> PathBuf {
+    std::fs::canonicalize(root.join("node_modules")).ok().and_then(|real| real.parent().map(Path::to_path_buf)).unwrap_or_else(|| root.to_path_buf())
+}
+
 fn bundle(config: &Config, inputs: Vec<InputItem>) -> Result<Vec<Arc<rolldown_common::OutputChunk>>, String> {
     let external = config.external.clone();
     let options = BundlerOptions {
         input: Some(inputs),
-        cwd: Some(config.root.clone()),
+        cwd: Some(packages_home(&config.root)),
         platform: Some(Platform::Node),
         format: Some(OutputFormat::Cjs),
         external: Some(IsExternal::Fn(Some(Arc::new(move |spec: &str, _importer: Option<&str>, _resolved: bool| {
