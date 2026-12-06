@@ -89,7 +89,6 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Looking back",
     "Checking my notes",
     "Checking recent notes",
-    "Finding the thread",
     "Looking for the reference",
     "Checking recent activity",
     "Finding the background",
@@ -396,12 +395,9 @@ const TOOL_STATUS_BY_NAME: Record<string, readonly string[]> = {
     "Rolling the camera",
     "Starting the render",
   ],
-  history: [
-    "Looking back",
-    "Checking our past chats",
-    "Finding the thread",
-    "Catching up",
-  ],
+  history: ["Looking back"],
+  task_history: ["Checking on a task"],
+  task_list: ["Checking tasks"],
   memory: [
     "Checking my notes",
     "Looking back",
@@ -438,10 +434,54 @@ const toToolStatusKey = (value: string): string => {
 
 const CODE_TOOL_KEYS = new Set(["code", "node_repl"]);
 
-const CODE_ACTIVITY_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+const HISTORY_CALL = /\bhistory\s*\.\s*(read|search|sql|threads)\s*\(/g;
+const THREAD_OPTION = /[{,]\s*(?:\\?["'])?thread(?:\\?["'])?\s*[:,}]/;
+const CALL_ARGS_MAX = 600;
+
+const callArgs = (source: string, from: number): string => {
+  let depth = 1;
+  const end = Math.min(source.length, from + CALL_ARGS_MAX);
+  for (let at = from; at < end; at += 1) {
+    const char = source[at];
+    if (char === "(") depth += 1;
+    else if (char === ")" && --depth === 0) return source.slice(from, at);
+  }
+  return source.slice(from, end);
+};
+
+export type HistoryActivity = "history" | "task_history" | "task_list";
+
+const BARE_ARGUMENT = /(?:^|,)\s*([A-Za-z_$][\w$]*)\s*(?=,|$)/g;
+
+const escapeRegExp = (text: string): string => text.replace(/[$\\^.*+?()[\]{}|]/g, "\\$&");
+
+const readsATask = (source: string, args: string): boolean => {
+  if (THREAD_OPTION.test(args)) return true;
+  for (const [, name] of args.matchAll(BARE_ARGUMENT)) {
+    const binding = new RegExp(`\\b(?:const|let|var)\\s+${escapeRegExp(name!)}\\s*=\\s*(\\{[^}]*\\})`).exec(source);
+    if (binding && THREAD_OPTION.test(binding[1]!)) return true;
+  }
+  return false;
+};
+
+export function historyActivity(source: string): HistoryActivity | undefined {
+  let own = false;
+  let task = false;
+  for (const call of source.matchAll(HISTORY_CALL)) {
+    if (call[1] === "threads") return "task_list";
+    if (readsATask(source, callArgs(source, call.index + call[0].length))) task = true;
+    else own = true;
+  }
+  if (task) return "task_history";
+  return own ? "history" : undefined;
+}
+
+type CodeActivity = readonly [RegExp, string] | ((source: string) => string | undefined);
+
+const CODE_ACTIVITY_PATTERNS: readonly CodeActivity[] = [
   [/\bmemory\s*\.\s*(?:write|edit|append|update|remove|delete)\s*\(/, "remember"],
   [/\bmemory\s*\.\s*(?:read|list|search)\s*\(/, "memory"],
-  [/\bhistory\s*\.\s*(?:search|read|sql)\s*\(/, "history"],
+  historyActivity,
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_image\b/, "media_image"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])media_(?:generate|job)\b/, "media_generate"],
   [/\btools\s*(?:\.\s*|\[\s*\\?["'])x_[a-z]+\b/, "x"],
@@ -458,7 +498,8 @@ export function workingToolName(name: string, args?: unknown): string {
     return name;
   }
   let source: string;
-  if (typeof args === "string") source = args;
+  if (typeof args === "string") source = args.replace(/\\[nrt]/g, " ");
+  else if (args && typeof args === "object" && typeof (args as { code?: unknown }).code === "string") source = (args as { code: string }).code;
   else {
     try {
       source = JSON.stringify(args) ?? "";
@@ -466,8 +507,9 @@ export function workingToolName(name: string, args?: unknown): string {
       return name;
     }
   }
-  for (const [pattern, activity] of CODE_ACTIVITY_PATTERNS) {
-    if (pattern.test(source)) return activity;
+  for (const entry of CODE_ACTIVITY_PATTERNS) {
+    const activity = typeof entry === "function" ? entry(source) : entry[0].test(source) ? entry[1] : undefined;
+    if (activity) return activity;
   }
   return name;
 }
@@ -636,6 +678,8 @@ const STILL_STATUS_BY_NAME: Record<string, string> = {
   video_gen: "Still filming",
   map: "Still mapping it out",
   history: "Still looking back",
+  task_history: "Still checking on a task",
+  task_list: "Still checking tasks",
   memory: "Still checking my notes",
   switch_to: "Still switching over",
   switch_destination: "Still moving over",

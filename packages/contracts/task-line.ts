@@ -1,4 +1,5 @@
 import { plainLine, type TraceUpdate } from "./backend/activity.js";
+import { historyActivity, type HistoryActivity } from "./working-status.js";
 
 export const TASK_LINE_MAX = 90;
 
@@ -310,6 +311,12 @@ const leadingComment = (code: string): string | undefined => {
   return undefined;
 };
 
+const HISTORY_LINES: Record<HistoryActivity, string> = {
+  history: "Looking back through history",
+  task_history: "Checking on another task",
+  task_list: "Checking tasks",
+};
+
 const CELL_CALLS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray, code: string) => string | undefined]> = [
   [/\btools\.(?!steps\b|Read\b|\$)(\w+)\s*\(\s*(\{[^]*?\})\s*\)/u, (m) => callLine(m[1]!, looseArgs(m[2]!))],
   [/\btools\.Read\s*\(\s*\{\s*file_path\s*:\s*['"`]([^'"`]+)['"`]/u, (m) => callLine("Read", { file_path: m[1] })],
@@ -318,7 +325,7 @@ const CELL_CALLS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray, code:
   [/\b(?:browser|tab)\.[^;]*?\b(?:goto|new)\s*\(\s*['"`](https?:\/\/[^'"`]+)/u, (m) => (hostOf(m[1]!) ? `Browsing ${hostOf(m[1]!)}` : "Using the browser")],
   [/\b(?:browser|tab)\s*\.\s*\w+/u, () => "Using the browser"],
   [/\bsky\s*\./u, () => "Using the computer"],
-  [/\bhistory\s*\.\s*\w+/u, () => "Looking back through history"],
+  [/\bhistory\s*\.\s*\w+/u, (_match, code) => HISTORY_LINES[historyActivity(code) ?? "history"]],
   [/\bfs\s*\.\s*readFileSync\s*\(\s*['"`]([^'"`]+)['"`]/u, (m) => `Reading ${baseName(m[1]!)}`],
   [/\bfs\s*\.\s*writeFileSync\s*\(\s*['"`]([^'"`]+)['"`]/u, (m) => `Writing ${baseName(m[1]!)}`],
 ];
