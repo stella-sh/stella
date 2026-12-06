@@ -43,6 +43,7 @@ export type ChatListBinding = {
   flags: ChatScrollFlagStore;
   onViewport: (pos: ScrollPos) => void;
   unseenHeld: { current: boolean };
+  olderRowsHidden: { current: boolean };
   released: { subscribe: (listener: () => void) => () => void };
   jumpingToLatest: { current: boolean };
   glideTo: (y: number) => void;
@@ -117,6 +118,7 @@ export function useChatScrollManagement({
   });
   const hasNewerEventsRef = useRef(hasNewerEvents);
   const unseenHeldRef = useRef(false);
+  const olderRowsHiddenRef = useRef(false);
   const [releaseListeners] = useState(() => new Set<() => void>());
   const released = useMemo(
     () => ({
@@ -244,7 +246,7 @@ export function useChatScrollManagement({
       const metrics = paginationMetrics(m);
       const decision = gate.consider(actionId, direction, metrics, {
         hasMore: (edge === "older" ? options.hasOlderEvents : options.hasNewerEvents) && Boolean(load),
-        isLoading: options.isLoadingOlder || options.isLoadingNewer,
+        isLoading: options.isLoadingOlder || options.isLoadingNewer || (edge === "older" && olderRowsHiddenRef.current),
       });
       emitChatHistoryPaginationDebug({ type: "threshold-check", surface, detail: { source: "rune-scroll", actionId, direction, edge, ...metrics, ...decision, gate: gate.snapshot() } });
       if (!decision.request || !load) return;
@@ -415,7 +417,7 @@ export function useChatScrollManagement({
   });
 
   const list = useMemo<ChatListBinding>(
-    () => ({ ref: listRef, dataKey, onScroll: handleScroll, onReady: handleListReady, scrollId, flags, onViewport: handleScroll, unseenHeld: unseenHeldRef, released, jumpingToLatest: jumpToLatestPendingRef, glideTo, restAtEnd, followEnd, onAtBottom: atBottom.set, atBottom }),
+    () => ({ ref: listRef, dataKey, onScroll: handleScroll, onReady: handleListReady, scrollId, flags, onViewport: handleScroll, unseenHeld: unseenHeldRef, olderRowsHidden: olderRowsHiddenRef, released, jumpingToLatest: jumpToLatestPendingRef, glideTo, restAtEnd, followEnd, onAtBottom: atBottom.set, atBottom }),
     [atBottom, dataKey, flags, followEnd, glideTo, handleListReady, handleScroll, listRef, released, restAtEnd, scrollId],
   );
 
