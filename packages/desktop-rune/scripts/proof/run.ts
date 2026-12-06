@@ -123,6 +123,7 @@ const away = async (c: Control) => {
 const stateSample = async (c: Control, tag: string) => { const s = await sample(c, tag, true); s.state = idleState(c); log(`${tag} state ${JSON.stringify(s.state)}`); return s; };
 const bootPeak = async (c: Control, ms = 25_000) => { let peak: any = null; const t = Date.now(); while (Date.now() - t < ms) { const s: any = sampleMemory(c.rec.pids.engine!, "boot"); if (!peak || s.total > peak.total) { peak = s; peak.atMs = Date.now() - t; } await sleep(1000); } return peak; };
 // Visible idle at 60 s, settled (after land + freeze), then deep idle (+60 / +300 s after the Host VM hibernated) where the arm hibernates.
+const hibernation: { wait_s?: number; after_away_s?: number } = {};
 const idlePhases = async (c: Control, prefix: string, phases: any) => {
   const tAway = Date.now();
   const awayOk = await away(c);
@@ -137,9 +138,9 @@ const idlePhases = async (c: Control, prefix: string, phases: any) => {
   if (!expectHibernate() && tHib === null) return;
   const t = Date.now();
   while (tHib === null && Date.now() - t < DEEP_WAIT_S * 1000) await wait(Date.now() + 1000);
-  phases.hibernate_wait_s = Math.round((Date.now() - t) / 1000);
+  hibernation.wait_s = Math.round((Date.now() - t) / 1000);
   if (tHib === null || !idleState(c).hostHibernated) { log(`${prefix}no hibernation within ${DEEP_WAIT_S} s`, (hostLog(c).match(/\[hibernate\] held: [^\n]*/g) ?? []).at(-1) ?? ""); return; }
-  phases.hibernated_after_away_s = Math.round((tHib - tAway) / 1000);
+  hibernation.after_away_s = Math.round((tHib - tAway) / 1000);
   await wait(Math.max(Date.now(), tHib + 60_000));
   phases.deep_60s = stamp(await stateSample(c, `${prefix}deep_60s`));
   await wait(Math.max(Date.now(), tHib + 300_000));
@@ -160,7 +161,7 @@ async function idleSignedIn() {
     await c.evalHost(`windows.all()[0].close(); return true;`);
     await sleep(IDLE_MS - (Date.now() - tHide));
     phases.hidden_60s = await stateSample(c, "signed_in_hidden_60s");
-    result.memory_signed_in = { settledMs, signedIn, exe: exeKinds(c), phases, ...(signedIn ? {} : { incomplete: ["signed out"] }) };
+    result.memory_signed_in = { settledMs, signedIn, exe: exeKinds(c), phases, hibernation, ...(signedIn ? {} : { incomplete: ["signed out"] }) };
   } finally { stopLive(); }
 }
 async function memory() {
