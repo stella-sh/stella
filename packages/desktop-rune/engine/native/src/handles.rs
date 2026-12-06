@@ -1,20 +1,24 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Positive integer handles over native objects, as every streaming or stateful namespace hands to JS.
 pub struct Handles<T> {
-    next: AtomicU32,
+    next: Arc<AtomicU32>,
     items: Mutex<HashMap<u32, T>>,
 }
 
 impl<T> Default for Handles<T> {
     fn default() -> Self {
-        Handles { next: AtomicU32::new(1), items: Mutex::new(HashMap::new()) }
+        Handles { next: Arc::new(AtomicU32::new(1)), items: Mutex::new(HashMap::new()) }
     }
 }
 
 impl<T> Handles<T> {
+    /// A table numbering from the same counter as `other`, for kinds JS routes through one handle space.
+    pub fn sharing<U>(other: &Handles<U>) -> Self {
+        Handles { next: other.next.clone(), items: Mutex::new(HashMap::new()) }
+    }
     pub fn insert(&self, item: T) -> u32 {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         self.lock().insert(id, item);

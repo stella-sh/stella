@@ -225,6 +225,23 @@ async fn run(req: reqwest::RequestBuilder, url: &reqwest::Url, handle: u32, sink
     Ok(())
 }
 
+/// Node's code for a TLS failure (OpenSSL verify names for certificates).
+fn tls_code(e: &rustls::Error) -> &'static str {
+    use rustls::CertificateError as C;
+    match e {
+        rustls::Error::InvalidCertificate(c) => match c {
+            C::Expired | C::ExpiredContext { .. } => "CERT_HAS_EXPIRED",
+            C::NotValidYet | C::NotValidYetContext { .. } => "CERT_NOT_YET_VALID",
+            C::NotValidForName | C::NotValidForNameContext { .. } => "ERR_TLS_CERT_ALTNAME_INVALID",
+            C::UnknownIssuer => "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+            C::Revoked => "CERT_REVOKED",
+            C::BadSignature => "CERT_SIGNATURE_FAILURE",
+            _ => "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        },
+        _ => "EPROTO",
+    }
+}
+
 /// (code, message) for a failed request: the OS error's code when there is one.
 fn classify(e: reqwest::Error) -> (String, String) {
     let message = {
@@ -251,8 +268,8 @@ fn classify(e: reqwest::Error) -> (String, String) {
         if let Some(n) = s.downcast_ref::<NodeError>() {
             return (n.code.clone(), message);
         }
-        if s.downcast_ref::<rustls::Error>().is_some() {
-            return ("ERR_TLS_CERT_ALTNAME_INVALID".into(), message);
+        if let Some(t) = s.downcast_ref::<rustls::Error>() {
+            return (tls_code(t).into(), message);
         }
         src = s.source();
     }
