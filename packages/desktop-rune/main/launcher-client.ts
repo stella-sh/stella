@@ -27,10 +27,12 @@ type KeepingSocket = typeof net.Socket & { kept?: (name: string) => net.Socket |
 let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
 
+const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
+
 const detectLauncher = (): boolean => {
   if (process.env.STELLA_LAUNCHER !== "1") return false;
-  if (process.platform === "win32") {
-    return Boolean(process.env.STELLA_LAUNCHER_PIPE?.trim());
+  if (launcherPipe() || process.platform === "win32") {
+    return Boolean(launcherPipe());
   }
   try {
     return fstatSync(3).isSocket();
@@ -108,8 +110,8 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
       const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
       const socket =
         kept ??
-        (process.platform === "win32"
-          ? net.connect(process.env.STELLA_LAUNCHER_PIPE!.trim())
+        (launcherPipe()
+          ? net.connect(launcherPipe()!)
           : new net.Socket({ fd: 3, readable: true, writable: true }));
       if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
       launcherVault.channel = socket;
