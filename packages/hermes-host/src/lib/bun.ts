@@ -3,7 +3,8 @@ import { N, sinkRouter, utf8, view } from "./natives";
 import { EventEmitter } from "./events";
 import { spawn as cpSpawn, spawnSync as cpSpawnSync } from "./child_process";
 import { createHash, createHmac } from "./crypto";
-import { Socket } from "./net";
+import { Socket, isIP } from "./net";
+import { Readable } from "./stream";
 import { FileBlob, routeServerSocket } from "./web";
 import { fileURLToPath } from "./url";
 
@@ -217,13 +218,157 @@ export class WebSocketServer extends EventEmitter {
   }
   close(cb?: () => void) { queueMicrotask(() => { this.emit("close"); cb?.(); }); }
 }
+type LookupAddress = { address: string; family: number };
+type ClientOptions = {
+  protocol?: string; hostname?: string; host?: string; port?: number | string; path?: string; method?: string;
+  headers?: Record<string, string | number | string[]>; signal?: AbortSignal; timeout?: number;
+  lookup?: (hostname: string, options: { all: true }, cb: (error: Error | null, addresses: LookupAddress[] | string, family?: number) => void) => void;
+};
+type ResponseListener = (res: ClientResponse) => void;
+
+/** node:http's IncomingMessage on the client side, over the fetch body and read only as it is consumed. */
+type ClientResponse = Readable & { statusCode: number; statusMessage: string; headers: Record<string, string | string[]>; rawHeaders: string[]; httpVersion: string; complete: boolean };
+
+/** node:http's ClientRequest over the host fetch: the body goes out on end(), redirects come back as responses, nothing is
+ * decompressed, and a `lookup` option resolves the host here so the connection goes only to the addresses it returned. */
+class ClientRequest extends EventEmitter {
+  private readonly chunks: Buffer[] = [];
+  private readonly headers: Record<string, string> = {};
+  private readonly controller = new AbortController();
+  private response: ClientResponse | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  destroyed = false;
+  writableEnded = false;
+  readonly method: string;
+  readonly path: string;
+  constructor(private readonly url: URL, private readonly options: ClientOptions, cb?: ResponseListener) {
+    super();
+    this.method = (options.method ?? "GET").toUpperCase();
+    this.path = url.pathname + url.search;
+    for (const [k, v] of Object.entries(options.headers ?? {})) this.headers[k.toLowerCase()] = Array.isArray(v) ? v.join(", ") : String(v);
+    if (cb) this.once("response", cb);
+    if (options.timeout) this.setTimeout(options.timeout);
+    const signal = options.signal;
+    if (signal?.aborted) queueMicrotask(() => this.abortWith(signal.reason));
+    else signal?.addEventListener("abort", () => this.abortWith(signal.reason), { once: true });
+  }
+  setHeader(name: string, value: string | number | string[]) { this.headers[name.toLowerCase()] = Array.isArray(value) ? value.join(", ") : String(value); return this; }
+  getHeader(name: string) { return this.headers[name.toLowerCase()]; }
+  removeHeader(name: string) { delete this.headers[name.toLowerCase()]; }
+  setTimeout(ms: number, cb?: () => void) {
+    if (cb) this.once("timeout", cb);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = ms > 0 ? setTimeout(() => this.emit("timeout"), ms) : null;
+    return this;
+  }
+  setNoDelay() { return this; }
+  setSocketKeepAlive() { return this; }
+  write(chunk: string | Uint8Array, encOrCb?: BufferEncoding | ((e?: Error | null) => void), cb?: (e?: Error | null) => void) {
+    const done = typeof encOrCb === "function" ? encOrCb : cb;
+    this.chunks.push(typeof chunk === "string" ? Buffer.from(chunk, typeof encOrCb === "string" ? encOrCb : "utf8") : Buffer.from(chunk));
+    if (done) queueMicrotask(() => done(null));
+    return true;
+  }
+  end(chunk?: string | Uint8Array | (() => void), encOrCb?: BufferEncoding | (() => void), cb?: () => void) {
+    if (this.writableEnded) return this;
+    const done = typeof chunk === "function" ? chunk : typeof encOrCb === "function" ? encOrCb : cb;
+    if (chunk != null && typeof chunk !== "function") this.write(chunk, typeof encOrCb === "string" ? encOrCb : undefined);
+    this.writableEnded = true;
+    if (done) this.once("finish", done);
+    queueMicrotask(() => { this.emit("finish"); void this.send(); });
+    return this;
+  }
+  abort() { this.destroy(); }
+  destroy(error?: Error) {
+    if (this.destroyed) return this;
+    this.destroyed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.controller.abort(error);
+    if (this.response && !this.response.complete) this.response.destroy(error);
+    queueMicrotask(() => { if (error) this.emit("error", error); this.emit("close"); });
+    return this;
+  }
+  private abortWith(reason: unknown) {
+    this.destroy(reason instanceof Error ? reason : Object.assign(new Error("The operation was aborted"), { name: "AbortError", code: "ABORT_ERR" }));
+  }
+  private resolvePin(): Promise<string[] | undefined> {
+    const lookup = this.options.lookup;
+    const host = this.url.hostname.replace(/^\[|\]$/g, "");
+    if (!lookup || isIP(host)) return Promise.resolve(undefined);
+    return new Promise((resolve, reject) => {
+      lookup(host, { all: true }, (error, addresses) => {
+        if (error) return reject(error);
+        const list = Array.isArray(addresses) ? addresses.map((a) => a.address) : addresses ? [addresses] : [];
+        if (list.length === 0) return reject(Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND", hostname: host }));
+        resolve(list);
+      });
+    });
+  }
+  private fail(error: unknown) {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.emit("error", error);
+    this.emit("close");
+  }
+  private async send() {
+    if (this.destroyed) return;
+    let response: Response;
+    try {
+      const pin = await this.resolvePin();
+      if (this.destroyed) return;
+      const headers = { ...this.headers };
+      const body = this.chunks.length && this.method !== "GET" && this.method !== "HEAD" ? Buffer.concat(this.chunks) : undefined;
+      if (body) { delete headers["content-length"]; delete headers["transfer-encoding"]; }
+      const init = { method: this.method, headers, body, redirect: "manual", signal: this.controller.signal, decompress: false, pin };
+      response = await fetch(this.url, init as RequestInit);
+    } catch (error) {
+      this.fail(error);
+      return;
+    }
+    if (this.timer) clearTimeout(this.timer);
+    if (this.destroyed) { void response.body?.cancel(); return; }
+    const res = (response.body ? Readable.fromWeb(response.body as unknown as ReadableStream<unknown>) : new Readable({ read() { this.push(null); } })) as ClientResponse;
+    const headers: Record<string, string | string[]> = {};
+    const rawHeaders: string[] = [];
+    response.headers.forEach((value, name) => { if (name !== "set-cookie") { headers[name] = value; rawHeaders.push(name, value); } });
+    const cookies = (response.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie?.() ?? [];
+    if (cookies.length) { headers["set-cookie"] = cookies; for (const c of cookies) rawHeaders.push("set-cookie", c); }
+    Object.assign(res, { statusCode: response.status, statusMessage: response.statusText, headers, rawHeaders, httpVersion: "1.1", complete: false });
+    res.once("end", () => { res.complete = true; this.emit("close"); });
+    this.response = res;
+    if (!this.emit("response", res)) res.resume();
+  }
+}
+
+const clientArgs = (defaultProtocol: string, a: string | URL | ClientOptions, b?: ClientOptions | ResponseListener, c?: ResponseListener): [URL, ClientOptions, ResponseListener | undefined] => {
+  const cb = typeof b === "function" ? b : c;
+  const extra = typeof b === "object" && b ? b : {};
+  if (typeof a === "string" || a instanceof URL) {
+    const url = new URL(String(a));
+    if (extra.path) { const p = new URL(extra.path, url); url.pathname = p.pathname; url.search = p.search; }
+    return [url, extra, cb];
+  }
+  const o = { ...a, ...extra };
+  const host = o.hostname ?? (o.host ?? "localhost").replace(/:\d+$/, "");
+  const bracketed = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return [new URL(`${o.protocol ?? defaultProtocol}//${bracketed}${o.port ? `:${o.port}` : ""}${o.path ?? "/"}`), o, cb];
+};
+
+const httpClient = (defaultProtocol: string) => {
+  const request = (a: string | URL | ClientOptions, b?: ClientOptions | ResponseListener, c?: ResponseListener) => new ClientRequest(...clientArgs(defaultProtocol, a, b, c));
+  const get = (a: string | URL | ClientOptions, b?: ClientOptions | ResponseListener, c?: ResponseListener) => request(a, b, c).end();
+  return { request, get };
+};
+
 export const http = {
   createServer: (optsOrListener?: unknown, listener?: (req: IncomingMessage, res: ServerResponse) => void) => new HttpServer(typeof optsOrListener === "function" ? (optsOrListener as (req: IncomingMessage, res: ServerResponse) => void) : listener),
-  request: () => { throw new Error("node:http request is not available in the Hermes host: use fetch (with reach: \"public\" for public-only)"); },
-  get: () => { throw new Error("node:http get is not available in the Hermes host: use fetch"); },
+  ...httpClient("http:"),
+  ClientRequest,
   Agent: class {}, globalAgent: {}, STATUS_CODES: {} as Record<number, string>, METHODS: ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
 };
 
+export const https = { ...http, ...httpClient("https:") };
 const S_IFMT = 0o170000, S_IFREG = 0o100000;
 /** `Bun.file(fd)`: pipes, FIFOs and sockets stream as they become readable; regular files read to their end. */
 class BunFdFile extends Blob {
