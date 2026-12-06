@@ -202,7 +202,9 @@ const spawnDetachedWorkerProcess = (
       ? [BASH, ["-c", CLOSE_INHERITED_THEN_EXEC, "stella-runtime", found, ...args]]
       : [program, args];
     child = spawn(command, commandArgs, {
-      detached: process.platform !== "win32",
+      // Bun on Windows ends a child that isn't detached with its parent (kill-on-close job): the worker has to
+      // outlive a host that dies with work in flight.
+      detached: true,
       stdio: ["ignore", logFd, logFd],
       env: {
         ...process.env,
