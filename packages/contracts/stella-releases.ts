@@ -195,6 +195,28 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-06",
+    release: 90.1,
+    at: "2026-12-06T13:59:37.776Z",
+    title: "Stella keeps working through an update",
+    summary: "If Stella updates while it's replying, the computer doing the work keeps showing it's still working, and links in Views open again.",
+    tags: ["Fixes"],
+    highlights: [
+      {
+        title: "Keeps working through an update",
+        text: "If Stella updates and relaunches in the middle of a reply, the computer doing the work keeps showing that Stella is working until the reply is done.",
+      },
+    ],
+    more: [
+      "Links in Views open again, and a link to a file in your Drive opens its preview.",
+      "A prompt you answer for your whole account on one device, like the Claude sync notice or Connect your plan, stays closed on every device.",
+      "A change that can't be installed no longer shows an Update button that does nothing.",
+      "When an update merges with changes you made to Stella, it keeps what those changes were for.",
+      "A message sent from another device while you press Stop is kept and answered.",
+      "Your welcome-back summary waits for everything that arrived while you were away.",
+    ],
+  },
+  {
+    date: "2026-12-06",
     release: 90,
     at: "2026-12-06T11:21:04.608Z",
     title: "No lost messages, and one Update button",
