@@ -365,7 +365,7 @@ fn end_vm_host_on_signals() {
             libc::SIGHUP => "SIGHUP",
             _ => "SIGTERM",
         };
-        if !stella_native::core::deliver_signal(name) {
+        if !deliver_quit(name, || std::thread::sleep(std::time::Duration::from_millis(20))) {
             end_process(128 + sig);
         }
     });
@@ -379,14 +379,36 @@ fn end_vm_host_on_signals() {
 #[cfg(feature = "js-vm")]
 fn quit_vm_host() -> ! {
     exit_deadline(EXIT_DEADLINE, 0);
-    if !stella_native::core::deliver_signal("SIGTERM") {
-        end_process(0);
-    }
-    loop {
+    let serve = || {
         windows::drain_now();
         to_host::flush(std::time::Duration::from_millis(50));
         std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    if !deliver_quit("SIGTERM", serve) {
+        end_process(0);
     }
+    loop {
+        serve();
+    }
+}
+
+/// Hands a quit to the host's own listeners; a hibernated host is woken first and `serve` runs until its fresh generation
+/// listens, so its quit cleanup runs. False when nothing listens or the host did not come back in time.
+#[cfg(feature = "js-vm")]
+fn deliver_quit(name: &'static str, serve: impl Fn()) -> bool {
+    if js_host::dormant() {
+        let before = stella_native::core::signal_sink_stamp(name);
+        js_host::wake("quit");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(6);
+        while js_host::dormant() || stella_native::core::signal_sink_stamp(name) == before {
+            if std::time::Instant::now() >= until {
+                eprintln!("stella-engine: the hibernated host did not wake to quit in time");
+                return false;
+            }
+            serve();
+        }
+    }
+    stella_native::core::deliver_signal(name)
 }
 
 #[cfg(unix)]

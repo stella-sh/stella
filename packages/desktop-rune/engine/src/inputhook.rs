@@ -14,6 +14,17 @@ fn send(replies: lifecycle::Replies, any_thread: bool) {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub use mac::active;
+#[cfg(windows)]
+pub use win::active;
+
+/// Whether the global input listener runs.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub fn active() -> bool {
+    false
+}
+
 /// Ends the global input listener a dead host generation started.
 pub fn revoke() {
     #[cfg(target_os = "macos")]
@@ -60,6 +71,10 @@ mod win {
     const LLKHF_EXTENDED: u32 = 0x01;
 
     static HOOK: Lifecycle<u32> = Lifecycle::new();
+
+    pub fn active() -> bool {
+        HOOK.active()
+    }
 
     #[derive(Default)]
     struct State {
@@ -383,6 +398,10 @@ mod mac {
     }
 
     static HOOK: Lifecycle<Tap> = Lifecycle::new();
+
+    pub fn active() -> bool {
+        HOOK.active()
+    }
     static PORT: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
     fn mask(kinds: &[u32]) -> u64 {

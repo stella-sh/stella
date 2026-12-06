@@ -20,6 +20,13 @@ enum Op {
     UnblockAll,
 }
 
+static HELD: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// Whether the host holds any power block.
+pub fn active() -> bool {
+    !HELD.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+
 fn id(v: &Value) -> Result<u32, String> {
     v.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| "power: id missing".to_string())
 }
@@ -34,6 +41,14 @@ pub fn command(rid: Option<u64>, cmd: &str, v: &Value) {
         Ok(id) => Op::Unblock { id },
         Err(e) => return crate::engine::reply(rid, Err(e)),
     };
+    {
+        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        match &op {
+            Op::Block { id, .. } if !held.contains(id) => held.push(*id),
+            Op::Unblock { id } => held.retain(|h| h != id),
+            _ => {}
+        }
+    }
     if send((rid, op)).is_err() {
         crate::engine::reply(rid, Err("power: the blocker thread stopped".into()));
     }
@@ -41,6 +56,7 @@ pub fn command(rid: Option<u64>, cmd: &str, v: &Value) {
 
 /// A fresh host VM generation numbers its blockers from scratch: lift every hold the dead one left.
 pub fn release_all() {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let _ = send((None, Op::UnblockAll));
 }
 

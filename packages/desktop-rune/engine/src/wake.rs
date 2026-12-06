@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+pub use imp::active;
+
 /// Ends the wake-word listener a dead host generation started.
 pub fn revoke() {
     imp::revoke();
@@ -44,6 +46,11 @@ mod imp {
             }
             _ => {}
         }
+    }
+
+    /// Whether the wake-word listener runs.
+    pub fn active() -> bool {
+        CURRENT.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
     pub fn revoke() {
