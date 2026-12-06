@@ -53,6 +53,7 @@ type Entry = {
   pending: boolean;
   facade: { [key: string]: unknown };
   families: Map<string, Family>;
+  plain: Map<string, unknown>;
   cjs: boolean;
 };
 
@@ -80,6 +81,7 @@ export type UiRegistryOptions = {
   globals?: () => { [name: string]: unknown };
   nextGeneration: () => number;
   lazy?: (file: string) => { code: { [file: string]: ModuleCode }; names: { [file: string]: string[] } } | null;
+  onRender?: (component: string, ms: number) => void;
 };
 
 type UnitCache = {
@@ -205,16 +207,19 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return family;
   };
 
+  const onRender = options.onRender;
   const callAs = (family: Family, impl: () => unknown) => {
     if (isRendering()) {
       React.useSyncExternalStore(family.subscribe, family.getVersion);
     }
     const previous = rendering;
     rendering = family;
+    const start = onRender ? performance.now() : 0;
     try {
       return impl();
     } finally {
       rendering = previous;
+      if (onRender) onRender(family.id, performance.now() - start);
     }
   };
 
@@ -316,17 +321,24 @@ export function createUiRegistry(options: UiRegistryOptions) {
 
   const exported = (entry: Entry, key: string) => {
     const value = entry.instance?.module.exports?.[key];
-    if (value === null || (typeof value !== "function" && typeof value !== "object") || standIns.has(value)) {
-      entry.families.delete(key);
-      return value;
-    }
     const known = entry.families.get(key);
     if (known && known.current === value) return known.standIn;
+    if (entry.plain.has(key) && entry.plain.get(key) === value) return value;
+    if (value === null || (typeof value !== "function" && typeof value !== "object") || standIns.has(value)) {
+      entry.families.delete(key);
+      entry.plain.set(key, value);
+      return value;
+    }
     const local = typeof value === "function" && entry.instance?.names.has(value.name) ? value.name : key;
     const family = familyFor(`${entry.file}#${local}`, value);
-    if (family) entry.families.set(key, family);
-    else entry.families.delete(key);
-    return family ? family.standIn : value;
+    if (family) {
+      entry.families.set(key, family);
+      entry.plain.delete(key);
+      return family.standIn;
+    }
+    entry.families.delete(key);
+    entry.plain.set(key, value);
+    return value;
   };
 
   const entryOf = (file: string): Entry => {
@@ -334,7 +346,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (!entry) {
       const facade = {};
       Object.defineProperty(facade, "__esModule", { value: true });
-      entry = { file, hash: "", imports: [], code: null, hookInfo: undefined, names: [], exports: null, instance: null, pending: false, facade, families: new Map(), cjs: false };
+      entry = { file, hash: "", imports: [], code: null, hookInfo: undefined, names: [], exports: null, instance: null, pending: false, facade, families: new Map(), plain: new Map(), cjs: false };
       entries.set(file, entry);
     }
     return entry;
