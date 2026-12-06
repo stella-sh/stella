@@ -379,7 +379,7 @@ struct IoWorkerState {
     in_flight: bool,
     req: Option<IoReq>,
     done_epoch: u64,
-    last_err: Option<String>,
+    errors: Vec<(u64, String)>,
     shutdown: bool,
 }
 
@@ -396,7 +396,7 @@ impl IoWorker {
                 in_flight: false,
                 req: None,
                 done_epoch: 0,
-                last_err: None,
+                errors: Vec::new(),
                 shutdown: false,
             }),
             Condvar::new(),
@@ -431,7 +431,9 @@ impl IoWorker {
                         None
                     };
                     let mut g = mu.lock().unwrap_or_else(|e| e.into_inner());
-                    g.last_err = err;
+                    if let Some(e) = err {
+                        g.errors.push((ep, e));
+                    }
                     g.done_epoch = ep;
                     g.in_flight = false;
                     cv.notify_all();
@@ -468,11 +470,13 @@ impl IoWorker {
         while g.done_epoch < ep && !g.shutdown {
             g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
         }
-        if let Some(err) = g.last_err.take() {
-            Err(err)
-        } else {
-            Ok(())
+        if let Some(pos) = g.errors.iter().position(|(e, _)| *e == ep) {
+            return Err(g.errors.swap_remove(pos).1);
         }
+        if g.done_epoch < ep {
+            return Err("phonon io worker shut down before completing read".to_string());
+        }
+        Ok(())
     }
 
     fn shutdown(&mut self) {
