@@ -9,7 +9,9 @@ const MARKUP_START_RE = /(?:^|\n|;)[ \t]*(\(\s*)?</gu;
 // A root written as one JSX expression (`{list.map(…)}`, `{on ? <A /> : <B />}`) starts an unindented line with "{".
 const EXPRESSION_START_RE = /(?:^|\n)\{/gu;
 // A whole component written without `export default`: `function App() {…}` or `const App = () => …`.
-const COMPONENT_DECL_RE = /(?:^|\n)(?:export\s+)?(?:async\s+)?(?:function\s+|(?:const|let|var|class)\s+)([A-Z][\w$]*)/gu;
+// Only function-like declarations with a component-style name, so a `const TITLE = "…"` is never taken for one.
+const COMPONENT_DECL_RE = /(?:^|\n)(?:export\s+)?(?:(?:async\s+)?function\s*\*?\s+([A-Z][a-z]\w*)|class\s+([A-Z][a-z]\w*)|(?:const|let|var)\s+([A-Z][a-z]\w*)\s*(?::[^=\n]+)?=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*(?::[^=\n]+)?=>|[\w$]+\s*=>|(?:React\.)?(?:memo|forwardRef)\s*\())/gu;
+const UNINDENTED_RETURN_RE = /(?:^|\n)return\b/u;
 const OPEN = "export default function App() { ";
 const MAX_TRIES = 6;
 const CACHE_MAX = 64;
@@ -36,11 +38,12 @@ const markupStarts = (body: string): number[] => {
   const expressions: number[] = [];
   EXPRESSION_START_RE.lastIndex = 0;
   for (let match = EXPRESSION_START_RE.exec(body); match; match = EXPRESSION_START_RE.exec(body)) expressions.push(match.index + match[0].length - 1);
-  return [...unindented, ...rest, ...expressions];
+  // A root expression ends the block, so the last one goes first (unindented data rows above it can't use up the tries).
+  return [...unindented, ...rest, ...expressions.reverse()];
 };
 
 const declaredComponent = (body: string): string | null => {
-  const names = [...body.matchAll(COMPONENT_DECL_RE)].map((match) => match[1]!);
+  const names = [...body.matchAll(COMPONENT_DECL_RE)].map((match) => (match[1] ?? match[2] ?? match[3])!);
   return names.includes("App") ? "App" : (names.at(-1) ?? null);
 };
 
@@ -62,7 +65,7 @@ function wrap(source: string): string {
     const module = asComponent(head, body, at);
     if (compiles(module) !== null) return module;
   }
-  const component = asWritten === null ? null : declaredComponent(body);
+  const component = asWritten === null || UNINDENTED_RETURN_RE.test(body) ? null : declaredComponent(body);
   if (component) return `${source}\nexport default ${component};\n`;
   if (TOP_RETURN_RE.test(body)) return `${head}${OPEN}${body}\n}\n`;
   return starts.length ? asComponent(head, body, starts[0]!) : source;
