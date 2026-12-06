@@ -69,6 +69,7 @@ pub fn engine_holds() -> Option<String> {
     let holds = [
         ("microphone", crate::mic::active()),
         ("audio", crate::audio::active()),
+        ("media", crate::media::playing()),
         ("wake-word", crate::wake::active()),
         ("capture", crate::capture::active()),
         ("input-hook", crate::inputhook::active()),

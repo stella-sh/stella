@@ -876,6 +876,13 @@ fn ws_module(w: ws::Ws) -> Module {
             let w = w6.clone();
             move |_, a| Ok(Value::Bool(w.carry(a.u32(0)?)))
         })
+        .sync("droppable", {
+            let w = w6.clone();
+            move |_, a| {
+                w.droppable(a.u32(0)?);
+                ok()
+            }
+        })
         .sync("adopt", {
             let w = w6.clone();
             move |_, a| Ok(Value::Bool(w.adopt(a.u32(0)?)))
