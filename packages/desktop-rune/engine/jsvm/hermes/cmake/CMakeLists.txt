@@ -16,7 +16,11 @@ target_compile_definitions(stella_hermes_shim PRIVATE ${HERMES_DEFS})
 target_compile_options(stella_hermes_shim PRIVATE ${HERMES_OPTS})
 target_include_directories(stella_hermes_shim PRIVATE ${HERMES_SRC}/API ${HERMES_SRC}/API/napi ${HERMES_SRC}/public)
 if(MSVC)
-  target_compile_options(stella_hermes_shim PRIVATE /EHs)
+  # Hermes sets its MSVC warning policy in its directory's CMAKE_CXX_FLAGS, which a sibling target doesn't inherit; its
+  # headers need it (C4576: the C compound literals in sh_legacy_value.h are an error under C++20's /permissive-).
+  get_directory_property(HERMES_CXX_FLAGS DIRECTORY ${HERMES_SRC} DEFINITION CMAKE_CXX_FLAGS)
+  separate_arguments(HERMES_CXX_FLAGS NATIVE_COMMAND "${HERMES_CXX_FLAGS}")
+  target_compile_options(stella_hermes_shim PRIVATE ${HERMES_CXX_FLAGS} /EHs)
 else()
   target_compile_options(stella_hermes_shim PRIVATE -fexceptions)
 endif()
