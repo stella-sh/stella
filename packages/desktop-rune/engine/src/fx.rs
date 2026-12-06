@@ -721,6 +721,8 @@ pub struct Comp {
     presses: HashMap<u32, PressState>,
     active_press: Option<u32>,
     was_down: bool,
+    press_count: Option<u32>,
+    replay_until: Option<f64>,
 }
 
 impl Drop for Comp {
@@ -747,6 +749,8 @@ impl Comp {
             presses: HashMap::new(),
             active_press: None,
             was_down: false,
+            press_count: None,
+            replay_until: None,
             swap: Default::default(),
             warming: None,
             ahead_for: None,
@@ -1330,6 +1334,20 @@ impl Compositor<Win> for Comp {
         true
     }
 
+    fn slot_reach(&self, mark: u32, data: [f32; 4], size: [f32; 2]) -> Option<f32> {
+        if data[1] != LAYER || self.morphs.contains_key(&mark) {
+            return None;
+        }
+        crate::engine::read(|eng| {
+            let p = &*eng.tree.get(mark)?.props;
+            let Effect::Glass { lens, .. } = &p.fx.as_ref()?.0.get(data[0] as usize)?.effect else { return None };
+            let reach = if lens.shadow > 0.0 { GLASS_REACH } else { GLASS_REACH_SHADOWLESS } + 4.0 * lens.frost_blur_pt();
+            // The lens samples `(local + bend) / magnification` from its centre: below 1 it reaches past its shape.
+            let m = lens.magnification.clamp(0.05, 1.0);
+            Some(reach / m + size[0].max(size[1]) * 0.5 * (1.0 / m - 1.0))
+        })
+    }
+
     fn trim(&mut self, device: &wgpu::Device) {
         if let Some(gpu) = &mut self.gpu {
             gpu.fx.trim(device);
@@ -1369,11 +1387,18 @@ impl Compositor<Win> for Comp {
         let now = f.rt.t;
         let ptr = f.rt.pointer();
         let is_down = f.rt.pressing() || f.rt.primary_down();
-        let just_pressed = is_down && !self.was_down;
+        let press = f.rt.primary_press();
+        let missed = press.filter(|p| !is_down && p.held_s.is_some() && self.press_count.is_some_and(|c| c != p.count));
+        if let Some(p) = missed {
+            self.replay_until = p.held_s.map(|h| now + h);
+        }
+        let replaying = self.replay_until.is_some_and(|t| now < t);
+        let press_ptr = if replaying { press.map(|p| p.at) } else { ptr };
+        let just_pressed = (is_down && !self.was_down) || missed.is_some();
         if just_pressed {
             crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).log(serde_json::json!({ "metric": "pointer_down_frame", "at": crate::metrics::epoch_ms() }));
         }
-        if !is_down {
+        if !is_down && !replaying {
             self.active_press = None;
         }
         let morphs = &mut self.morphs;
@@ -1398,7 +1423,7 @@ impl Compositor<Win> for Comp {
         crate::engine::read(|eng| {
             let mut isolated = 0u32;
             if just_pressed
-                && let Some((px, py)) = ptr
+                && let Some((px, py)) = press_ptr
             {
                 let mut hit: Option<u32> = None;
                 for i in &f.rt.instances {
@@ -1680,9 +1705,9 @@ impl Compositor<Win> for Comp {
                                     && let Some(ps) = presses.get_mut(&node)
                                 {
                                     ps.seen = true;
-                                    let held = is_down && *active_press == Some(node);
+                                    let held = (is_down || replaying) && *active_press == Some(node);
                                     if held {
-                                        if let Some((px, py)) = ptr {
+                                        if let Some((px, py)) = press_ptr {
                                             let r = shape.rect;
                                             let clamped_x = px.clamp(r.x - 16.0, r.x + r.w + 16.0);
                                             let clamped_y = py.clamp(r.y - 16.0, r.y + r.h + 16.0);
@@ -1826,6 +1851,10 @@ impl Compositor<Win> for Comp {
             move_content(f.rt, eng, window, &rides);
         });
         self.was_down = is_down;
+        self.press_count = Some(press.map_or(0, |p| p.count));
+        if !replaying {
+            self.replay_until = None;
+        }
         morphs.retain(|_, m| std::mem::take(&mut m.seen));
         slides.retain(|_, s| std::mem::take(&mut s.seen));
         presses.retain(|_, p| std::mem::take(&mut p.seen) && !p.idle(now));
