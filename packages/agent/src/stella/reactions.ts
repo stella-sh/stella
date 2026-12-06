@@ -4,8 +4,8 @@ import { int, obj, str } from "@earendil-works/pi-schema";
 import { piUserHidden, type PiPartMarks, type PiUserMessage } from "@stella/contracts/pi-chat";
 import {
   messageRefTagSeq,
-  normalizeReactionEmoji,
   REACTION_ENTRY_KIND,
+  reactionEmojiForWrite,
   type ReactionEntryData,
 } from "@stella/contracts/reply-refs";
 import { REACT_TOOL_SPEC } from "@stella/contracts/worker-code-mode";
@@ -68,8 +68,7 @@ export const reactTool = defineTool({
   callers: ["tools"],
   replay: "safe",
   execute: async (args, api, context) => {
-    const given = args.emoji.trim();
-    const emoji = /\s/.test(given) || (/[A-Za-z]/.test(given) && !/^:\w+:$/.test(given)) ? null : normalizeReactionEmoji(given);
+    const emoji = reactionEmojiForWrite(args.emoji);
     if (!emoji) throw new Error(`${JSON.stringify(args.emoji)} isn't a reaction: give one emoji, like 👍, or an emote as :name:.`);
     const target = Number.isSafeInteger(args.seq) && args.seq >= 0 ? await shownInChat(api, args.seq, context) : undefined;
     if (!target) {

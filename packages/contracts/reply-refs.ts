@@ -68,21 +68,73 @@ export type MessageReaction = { emoji: string; at: number };
 
 const REACTION_LINE_RE =
   /^react(?:ion)?s?\s*[:=]?\s*(?:#|m(?:essage)?\s*#?)?\s*(\d{1,9})\s*[:=]?\s*(\S+)$/i;
-const EMOJI_CHAR_RE =
+/** What a reaction looked like before single-emoji matching: any short run with one of these and no letters. Readers keep it so reactions already stored still show. */
+const LEGACY_EMOJI_CHAR_RE =
   /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{3030}\u{303D}\u{3297}\u{3299}\u{00A9}\u{00AE}\u{203C}\u{2049}\u{2122}\u{2139}\u{20E3}]/u;
 const MAX_REACTION_CHARS = 32;
 
 const EMOTE_REACTION_RE = /^:?([A-Za-z0-9_]{2,32}):?$/;
+const WRITE_EMOTE_RE = /^:([A-Za-z0-9_]{2,32}):$/;
 
+/**
+ * One emoji as UTS #51 builds it: a keycap, a flag, a tag sequence (🏴󠁧󠁢󠁳󠁣󠁴󠁿), or emoji joined by ZWJ, each with an
+ * optional skin tone or FE0F. Extended_Pictographic also covers code points newer than the engine's Unicode data
+ * (Unicode reserves them as pictographic), so the newest emoji still pass. Built at first use with only ES2018 `u` property escapes (no `v` flag), and
+ * `null` where an engine lacks them, so every runtime that loads this module can still parse it.
+ */
+let singleEmojiRe: RegExp | null | undefined;
+let textDefaultRe: RegExp | null = null;
+const singleEmojiPattern = (): RegExp | null => {
+  if (singleEmojiRe !== undefined) return singleEmojiRe;
+  try {
+    const element = "(?![0-9#*\\p{Regional_Indicator}])[\\p{Emoji}\\p{Extended_Pictographic}](?:\\p{Emoji_Modifier}|\\uFE0F)?";
+    singleEmojiRe = new RegExp(
+      "^(?:[0-9#*]\\uFE0F?\\u20E3" +
+        "|\\p{Regional_Indicator}{2}" +
+        "|\\u{1F3F4}[\\u{E0020}-\\u{E007E}]+\\u{E007F}" +
+        `|${element}(?:\\u200D${element})*)$`,
+      "u",
+    );
+    textDefaultRe = new RegExp("^(?![0-9#*])(?!\\p{Emoji_Presentation})\\p{Emoji}$", "u");
+  } catch {
+    singleEmojiRe = null;
+  }
+  return singleEmojiRe;
+};
+
+const stripReactionQuotes = (value: string): string => value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
+
+const legacyReactionEmoji = (emoji: string): boolean =>
+  LEGACY_EMOJI_CHAR_RE.test(emoji) && !/[A-Za-z]/.test(emoji);
+
+/**
+ * Reads a stored or model-written reaction. Everything earlier builds accepted still reads (several code points,
+ * a literal FE0F, keycaps), and so does any single emoji the tool now writes (◾, ⤴️, Ⓜ️).
+ */
 export const normalizeReactionEmoji = (value: string): string | null => {
-  const emoji = value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
+  const emoji = stripReactionQuotes(value);
   if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;
   const emote = EMOTE_REACTION_RE.exec(emoji);
   if (emote && /[A-Za-z]/.test(emote[1]!)) return `:${emote[1]}:`;
-  if (!EMOJI_CHAR_RE.test(emoji) || /[A-Za-z]/.test(emoji)) return null;
-  return emoji;
+  if (legacyReactionEmoji(emoji) || singleEmojiPattern()?.test(emoji)) return emoji;
+  return null;
 };
 
+/**
+ * The reaction a new write stores: exactly one emoji, or an emote as `:name:`. A lone text-style emoji (❤, ⤴, Ⓜ)
+ * and a keycap without FE0F get it, so the badge draws as an emoji everywhere.
+ */
+export const reactionEmojiForWrite = (value: string): string | null => {
+  const emoji = stripReactionQuotes(value);
+  if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;
+  const emote = WRITE_EMOTE_RE.exec(emoji);
+  if (emote) return /[A-Za-z]/.test(emote[1]!) ? `:${emote[1]}:` : null;
+  const single = singleEmojiPattern();
+  if (!single) return /\s/.test(emoji) || !legacyReactionEmoji(emoji) ? null : emoji;
+  if (!single.test(emoji)) return null;
+  if (textDefaultRe?.test(emoji)) return `${emoji}\uFE0F`;
+  return /^[0-9#*]\u20E3$/.test(emoji) ? `${emoji[0]}\uFE0F\u20E3` : emoji;
+};
 const parseReactionLine = (line: string): ReplyReaction | null => {
   const match = REACTION_LINE_RE.exec(line);
   if (!match) return null;
