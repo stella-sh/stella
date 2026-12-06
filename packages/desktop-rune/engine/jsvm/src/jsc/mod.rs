@@ -80,6 +80,7 @@ pub struct Jsc {
     builtins: Vec<Box<Builtin>>,
     wake: Option<Box<HostHandle>>,
     over_limit: bool,
+    ran_js: bool,
     jit_deferred: Option<BusyWindow>,
 }
 
@@ -90,7 +91,8 @@ struct BusyWindow {
 }
 
 /// After an idle collection drops all compiled code, JS that runs while idle (clocks, periodic renders) stays in the
-/// interpreter instead of compiling again on the JIT's helper threads; this much JS within a second ends the deferral.
+/// interpreter instead of compiling again on the JIT's helper threads; this much JS within a second ends the deferral. A
+/// generation that has not run JS yet is booting, not idle, so collecting it leaves the JIT alone.
 const IDLE_JIT_DEFERRAL: f64 = 1000.0;
 const BUSY_PER_SECOND: Duration = Duration::from_millis(20);
 
@@ -794,7 +796,7 @@ impl Jsc {
             next_deferred: RefCell::new(0),
             cx: RefCell::new(None),
         });
-        Ok(Jsc { vm, state, entries: Vec::new(), builtins: Vec::new(), wake: None, over_limit: false, jit_deferred: None })
+        Ok(Jsc { vm, state, entries: Vec::new(), builtins: Vec::new(), wake: None, over_limit: false, ran_js: false, jit_deferred: None })
     }
 
     fn entry_call<R>(&mut self, f: impl FnOnce(&State) -> Result<R, JsError>) -> Result<R, Failure> {
@@ -804,6 +806,7 @@ impl Jsc {
             return Err(over_limit());
         }
         let s = self.state.clone();
+        self.ran_js = true;
         let started = self.jit_deferred.is_some().then(std::time::Instant::now);
         unsafe { sj_lock(self.vm) };
         let r = f(&s);
@@ -948,7 +951,7 @@ impl Vm for Jsc {
         unsafe {
             sj_lock(vm);
             sj_collect(vm, true);
-            if sj_jit_enabled() {
+            if self.ran_js && sj_jit_enabled() {
                 sj_defer_jit(vm, IDLE_JIT_DEFERRAL);
                 self.jit_deferred = Some(BusyWindow { start: std::time::Instant::now(), busy: Duration::ZERO });
             }

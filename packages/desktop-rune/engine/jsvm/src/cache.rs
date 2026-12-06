@@ -123,6 +123,8 @@ const UNIT_TRAILER: &[u8; 8] = b"STLHXX32";
 pub const SUM_LEN: usize = 16;
 /// Compiled units kept in memory until their publish is durable (or for the whole run when the disk is off).
 const MEMORY_BUDGET: usize = 128 << 20;
+#[cfg(feature = "jsc")]
+const NO_VM_BYTECODE: &[u8] = b"no-vm-bytecode";
 /// Touched by `mark_warm`: files modified since the last offline prewarm are never swept.
 const WARM_MARK: &str = "warm.mark";
 
@@ -831,19 +833,21 @@ impl BytecodeCache {
         for _ in 0..3 {
             let s = self.slice_for(&hashed)?;
             if self.intact(&hashed, &s) {
-                return Some(s);
+                return (s.bytes() != NO_VM_BYTECODE).then_some(s);
             }
         }
         None
     }
 
-    /// Encodes a unit's VM bytecode and keeps it like a compiled unit; a unit the VM can't encode just loads from source.
+    /// Encodes a unit's VM bytecode and keeps it like a compiled unit; a unit the VM can't encode keeps `NO_VM_BYTECODE`
+    /// there instead, so later warms don't parse it again, and loads from source.
     fn store_vm_bytecode(&self, key: Option<&str>, url: &str, source: &[u8]) {
         if !self.vm_bytecode {
             return;
         }
         #[cfg(feature = "jsc")]
-        if let Ok(bytes) = crate::jsc::bytecode(source, url) {
+        {
+            let bytes = crate::jsc::bytecode(source, url).unwrap_or_else(|_| NO_VM_BYTECODE.to_vec());
             let _ = self.put(self.vm_key(key.map_or(source, str::as_bytes)), &bytes);
         }
         #[cfg(not(feature = "jsc"))]
