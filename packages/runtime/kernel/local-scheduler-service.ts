@@ -353,7 +353,21 @@ const cloneHeartbeat = (
 ): LocalHeartbeatConfigRecord => ({
   ...config,
   ...(config.activeHours ? { activeHours: { ...config.activeHours } } : {}),
+  ...(config.retry ? { retry: { ...config.retry } } : {}),
 })
+
+const normalizeHeartbeatRetry = (
+  config: LocalHeartbeatConfigRecord,
+): LocalHeartbeatConfigRecord => {
+  const raw = config.retry as Record<string, unknown> | undefined
+  delete config.retry
+  const attempts = finiteNumber(raw?.attempts)
+  const retryAtMs = finiteNumber(raw?.retryAtMs)
+  if (attempts !== undefined && attempts > 0 && retryAtMs !== undefined) {
+    config.retry = { attempts: Math.floor(attempts), retryAtMs }
+  }
+  return config
+}
 
 const cloneGeneratedEvent = (
   event: ScheduledConversationEvent,
@@ -951,7 +965,7 @@ const sanitizeState = (
     ? record.cronJobs.filter(isCronJobRecord).map(cloneCronJob).map(normalizeOccurrence).map(dropLegacyWatchCheck)
     : []
   const heartbeats = Array.isArray(record.heartbeats)
-    ? record.heartbeats.filter(isHeartbeatRecord).map(cloneHeartbeat)
+    ? record.heartbeats.filter(isHeartbeatRecord).map(cloneHeartbeat).map(normalizeHeartbeatRetry)
     : []
   const generatedEventsRecord =
     record.generatedEvents && typeof record.generatedEvents === 'object'
@@ -1009,7 +1023,6 @@ export class LocalSchedulerService {
   private recheckAfterTick = false
   private dirEnsured = false
   private unsubscribeClockMove: (() => void) | null = null
-  private readonly heartbeatRetries = new Map<string, { attempts: number; retryAtMs: number }>()
   private scriptsNamedInFile: Set<string> | null = null
   private readonly eventSources = new Map<string, LocalEventSource>()
   private cursorSaveFiber: Fiber.Fiber<void, unknown> | null = null
@@ -1384,6 +1397,7 @@ export class LocalSchedulerService {
         existing.targetDeviceId = targetDeviceId
       }
       existing.runningAtMs = undefined
+      delete existing.retry
       existing.nextRunAtMs = now + intervalMs
       existing.updatedAt = now
       this.afterMutation()
@@ -1420,7 +1434,7 @@ export class LocalSchedulerService {
     }
     config.nextRunAtMs = Date.now()
     config.updatedAt = Date.now()
-    this.heartbeatRetries.delete(config.id)
+    delete config.retry
     this.afterMutation(0)
     return cloneHeartbeat(config)
   }
@@ -2061,7 +2075,7 @@ export class LocalSchedulerService {
   }
 
   private heartbeatDueAt(config: LocalHeartbeatConfigRecord) {
-    return this.heartbeatRetries.get(config.id)?.retryAtMs ?? config.nextRunAtMs
+    return config.retry?.retryAtMs ?? config.nextRunAtMs
   }
 
   private followZoneChange(now: number) {
@@ -2122,6 +2136,10 @@ export class LocalSchedulerService {
       }
     }
     for (const config of this.state.heartbeats) {
+      if (config.retry && config.retry.retryAtMs > now + OCCURRENCE_RETRY_MAX_MS) {
+        config.retry.retryAtMs = now
+        changed = true
+      }
       if (
         config.enabled &&
         config.runningAtMs === undefined &&
@@ -3486,7 +3504,7 @@ export class LocalSchedulerService {
       active.lastStatus = 'skipped:quiet-hours'
       active.nextRunAtMs = nextActiveHoursStartMs(active.activeHours, startedAt, intervalMs)
       active.updatedAt = startedAt
-      this.heartbeatRetries.delete(active.id)
+      delete active.retry
       this.persistState()
       this.emitChange()
       return 'done'
@@ -3501,7 +3519,7 @@ export class LocalSchedulerService {
       active.lastStatus = 'skipped:empty-checklist'
       active.nextRunAtMs = startedAt + intervalMs
       active.updatedAt = startedAt
-      this.heartbeatRetries.delete(active.id)
+      delete active.retry
       this.persistState()
       this.emitChange()
       return 'done'
@@ -3515,22 +3533,20 @@ export class LocalSchedulerService {
     this.emitChange()
 
     try {
-      const result = await this.executeClaimedHeartbeat(active, runner, startedAt, requestId)
-      if (result === 'done') this.heartbeatRetries.delete(active.id)
-      return result
+      return await this.executeClaimedHeartbeat(active, runner, startedAt, requestId)
     } catch (error) {
       console.warn('[local-scheduler] a heartbeat got no answer', active.id, error)
       if (!this.state.heartbeats.includes(active)) return 'done'
       const now = Date.now()
-      const attempts = (this.heartbeatRetries.get(active.id)?.attempts ?? 0) + 1
+      const attempts = (active.retry?.attempts ?? 0) + 1
       if (active.runningAtMs === startedAt) active.runningAtMs = undefined
       active.lastStatus = 'failed'
       active.lastError = truncatePreview(errorText(error))
       active.updatedAt = now
       if (attempts < OCCURRENCE_MAX_ATTEMPTS && retryDelayMs(attempts) < intervalMs) {
-        this.heartbeatRetries.set(active.id, { attempts, retryAtMs: now + retryDelayMs(attempts) })
+        active.retry = { attempts, retryAtMs: now + retryDelayMs(attempts) }
       } else {
-        this.heartbeatRetries.delete(active.id)
+        delete active.retry
         active.lastRunAtMs = now
         active.nextRunAtMs = now + intervalMs
       }
@@ -3569,6 +3585,7 @@ export class LocalSchedulerService {
     active.runningAtMs = undefined
     active.lastRunAtMs = finishedAt
     active.nextRunAtMs = finishedAt + normalizeIntervalMs(active.intervalMs)
+    delete active.retry
     active.updatedAt = finishedAt
 
     if (runResult.status === 'error') {
