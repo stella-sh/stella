@@ -96,7 +96,9 @@ wayland-protocols = { version = "0.32", optional = true, features = ["client", "
 [features]
 default = ["webview", "views-bytecode-cache"]
 views-bytecode-cache = []
-hermes = ["dep:stella-jsvm", "stella-jsvm/hermes", "dep:stella-native", "stella-native/hermes"]
+js-vm = ["dep:stella-jsvm", "dep:stella-native"]
+hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes"]
+jsc = ["js-vm", "stella-jsvm/jsc"]
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 
 [patch.crates-io]

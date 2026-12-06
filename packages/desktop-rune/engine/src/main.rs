@@ -18,7 +18,7 @@ mod font_files;
 mod fx;
 mod input;
 mod js_host;
-#[cfg(feature = "hermes")]
+#[cfg(feature = "js-vm")]
 mod js_modules;
 mod keys;
 mod last_frame;
@@ -425,7 +425,7 @@ pub fn rune_root() -> String {
 
 fn spawn_ts() -> Boot {
     let root = rune_root();
-    #[cfg(feature = "hermes")]
+    #[cfg(feature = "js-vm")]
     if js_host::wanted() {
         let (rx, to_host, waker) = js_host::boot(&root);
         return Boot { rx, to_host, child: None, waker };
@@ -525,7 +525,7 @@ fn host_env() -> Vec<(&'static str, std::ffi::OsString)> {
 }
 
 /// The in-engine host reads its environment from this process: give it what a Bun host gets, and the Bun its tools run on.
-#[cfg(feature = "hermes")]
+#[cfg(feature = "js-vm")]
 fn export_host_env() {
     let root = rune_root();
     let mut env = host_env();
@@ -600,7 +600,7 @@ fn main() {
     trim::init();
     #[cfg(target_os = "linux")]
     driver_env::narrow();
-    #[cfg(feature = "hermes")]
+    #[cfg(feature = "js-vm")]
     if js_host::wanted() {
         export_host_env();
     }
