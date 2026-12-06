@@ -139,6 +139,7 @@ export type LocalHeartbeatConfigRecord = {
   runningAtMs?: number
   lastRunAtMs?: number
   nextRunAtMs: number
+  retry?: { attempts: number; retryAtMs: number }
   lastStatus?: string
   lastError?: string
   lastSentText?: string
