@@ -2876,7 +2876,7 @@
       "aComputer": "en computer",
       "description": "Stella følger selv op på ting, der ikke er afsluttet, og ser din uge igennem én gang om dagen. Hun sender, betaler eller booker aldrig noget uden dig.",
       "error": "Indstillingen kunne ikke gemmes.",
-      "gated": "Kræver Claude Max eller Google AI Ultra forbundet til Stella.",
+      "gated": "Kræver Claude Max, et betalt ChatGPT-abonnement eller Google AI Ultra forbundet til Stella.",
       "planInCloud": "{plan} i skyen",
       "planOnComputer": "{plan} på {computer}",
       "title": "Always-on Stella",

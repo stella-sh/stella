@@ -12,6 +12,8 @@ import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { chatGptBareBadRequest, chatGptRefusedSignIn, CHATGPT_PLAN_ERROR_MARK } from "@stella/contracts/chatgpt-siwc";
 import { siblingModel } from "@stella/contracts/provider-live-models";
+import { isChatGptUsageLimitText } from "@stella/contracts/always-on";
+import { noteChatGptOutOfUsage } from "./chatgpt-usage.ts";
 
 export const CHATGPT_PROVIDER_ID = "chatgpt";
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
@@ -145,13 +147,15 @@ const withRenewal = <O extends { apiKey?: string; signal?: AbortSignal }>(
   });
   return out;
 };
-const markedError = (message: AssistantMessage): AssistantMessage =>
-  message.stopReason === "error" && !message.errorMessage?.includes(CHATGPT_PLAN_ERROR_MARK)
+const markedError = (message: AssistantMessage): AssistantMessage => {
+  if (message.stopReason === "error" && isChatGptUsageLimitText(message.errorMessage)) noteChatGptOutOfUsage(message.model);
+  return message.stopReason === "error" && !message.errorMessage?.includes(CHATGPT_PLAN_ERROR_MARK)
     ? {
         ...message,
         errorMessage: `${message.errorMessage?.trim() || "ChatGPT didn't answer."} ${CHATGPT_PLAN_ERROR_MARK}`,
       }
     : message;
+};
 
 const marked = (model: Model<Api>, inner: AssistantMessageEventStream): AssistantMessageEventStream => {
   const out = createAssistantMessageEventStream();

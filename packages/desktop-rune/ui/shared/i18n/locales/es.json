@@ -2886,7 +2886,7 @@
       "aComputer": "un ordenador",
       "description": "Stella da seguimiento por su cuenta a lo que queda pendiente y repasa tu semana una vez al día. Nunca envía, gasta ni reserva sin ti.",
       "error": "No se pudo guardar este ajuste.",
-      "gated": "Requiere Claude Max o Google AI Ultra conectado a Stella.",
+      "gated": "Requiere Claude Max, un plan de pago de ChatGPT o Google AI Ultra conectado a Stella.",
       "planInCloud": "{plan} en la nube",
       "planOnComputer": "{plan} en {computer}",
       "title": "Always-on Stella",

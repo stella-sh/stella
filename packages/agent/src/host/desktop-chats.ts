@@ -183,7 +183,8 @@ import { agentMoveModel } from "../stella/agent-move-model.ts";
 import { moveEnds, movedAgentBrief, switchedAgentBrief, switchedBrainBrief, type AgentMove } from "../stella/execution.ts";
 import { fetchWithDeadline, REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
 import { UPKEEP_MODELS, UPKEEP_REASONING } from "@stella/contracts/upkeep";
-import { ALWAYS_ON_PLAN_ORDER, TOP_TIER_PLAN_NAMES, type TopTierPlan } from "@stella/contracts/always-on";
+import { ALWAYS_ON_CHATGPT_MODELS, ALWAYS_ON_PLAN_ORDER, alwaysOnChatGptModel, TOP_TIER_PLAN_NAMES, type TopTierPlan } from "@stella/contracts/always-on";
+import { chatGptModelsOutOfUsage } from "../provider/chatgpt-usage.ts";
 import { boundedReplay } from "../stella/doc-checkpoint.ts";
 import { applyViewRestore } from "@stella/runtime/kernel/tools/view-restore";
 import { endTaskProcesses } from "@stella/runtime/kernel/shared/task-processes";
@@ -1511,7 +1512,7 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const TOP_TIER_PICKS: Readonly<Record<TopTierPlan, ModelPick>> = {
     "claude-max": { kind: "engine", engine: CLAUDE_CODE_PROVIDER_ID, modelId: UPKEEP_MODELS["claude-code"] ?? "opus" },
-    "chatgpt-pro": { kind: "direct", provider: CHATGPT_PROVIDER_ID, modelId: UPKEEP_MODELS.chatgpt ?? DEFAULT_CODEX_MODEL },
+    chatgpt: { kind: "direct", provider: CHATGPT_PROVIDER_ID, modelId: ALWAYS_ON_CHATGPT_MODELS[0] ?? DEFAULT_CODEX_MODEL },
     "google-ai-ultra": { kind: "engine", engine: ANTIGRAVITY_CLI_PROVIDER_ID, modelId: UPKEEP_MODELS.antigravity ?? "default" },
   };
 
@@ -1537,12 +1538,22 @@ export function desktopChats(options: DesktopChatsOptions) {
         problems.push(`${TOP_TIER_PLAN_NAMES[plan]}: ${problem}`);
         continue;
       }
+      if (pick.kind === "direct" && pick.provider === CHATGPT_PROVIDER_ID) {
+        await chatGptModelFor(pick.modelId);
+        const listed = (await chatGptListed?.models) ?? [];
+        const modelId = listed.length ? alwaysOnChatGptModel(listed, chatGptModelsOutOfUsage()) : pick.modelId;
+        if (!modelId) {
+          problems.push(`${TOP_TIER_PLAN_NAMES[plan]}: every Always-on model on this plan is out of usage for now`);
+          continue;
+        }
+        return { model: await modelOfPick({ ...pick, modelId }, "general"), thinkingLevel: UPKEEP_REASONING };
+      }
       return { model: await modelOfPick(pick, "general"), thinkingLevel: UPKEEP_REASONING };
     }
     return {
       refused: problems.length
         ? `No top-tier plan can run here (${problems.join("; ")}).`
-        : "This computer has no Claude Max, ChatGPT Pro or Google AI Ultra plan signed in to Stella.",
+        : "This computer has no Claude Max, paid ChatGPT or Google AI Ultra plan signed in to Stella.",
     };
   };
 

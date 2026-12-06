@@ -2886,7 +2886,7 @@
       "aComputer": "un computer",
       "description": "Stella urmărește singură lucrurile rămase deschise și îți trece în revistă săptămâna o dată pe zi. Nu trimite, nu plătește și nu rezervă nimic fără tine.",
       "error": "Setarea nu a putut fi salvată.",
-      "gated": "Necesită Claude Max sau Google AI Ultra conectat la Stella.",
+      "gated": "Necesită Claude Max, un abonament ChatGPT plătit sau Google AI Ultra conectat la Stella.",
       "planInCloud": "{plan} în cloud",
       "planOnComputer": "{plan} pe {computer}",
       "title": "Always-on Stella",

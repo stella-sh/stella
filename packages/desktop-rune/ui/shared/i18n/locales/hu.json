@@ -2876,7 +2876,7 @@
       "aComputer": "egy számítógép",
       "description": "Stella magától követi a függőben lévő ügyeket, és naponta egyszer átnézi a hetedet. Soha nem küld, fizet vagy foglal semmit nélküled.",
       "error": "Nem sikerült menteni a beállítást.",
-      "gated": "Stellához csatlakoztatott Claude Max vagy Google AI Ultra szükséges.",
+      "gated": "Stellához csatlakoztatott Claude Max, fizetős ChatGPT-csomag vagy Google AI Ultra szükséges.",
       "planInCloud": "{plan} a felhőben",
       "planOnComputer": "{plan} ezen: {computer}",
       "title": "Always-on Stella",

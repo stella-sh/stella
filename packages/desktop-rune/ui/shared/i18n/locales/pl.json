@@ -2896,7 +2896,7 @@
       "aComputer": "komputerze",
       "description": "Stella sama pilnuje niezałatwionych spraw i raz dziennie przegląda Twój tydzień. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie.",
       "error": "Nie udało się zapisać tego ustawienia.",
-      "gated": "Wymaga Claude Max lub Google AI Ultra połączonego ze Stellą.",
+      "gated": "Wymaga Claude Max, płatnego planu ChatGPT lub Google AI Ultra połączonego ze Stellą.",
       "planInCloud": "{plan} w chmurze",
       "planOnComputer": "{plan} na {computer}",
       "title": "Always-on Stella",

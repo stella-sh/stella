@@ -2886,7 +2886,7 @@
       "aComputer": "מחשב",
       "description": "Stella עוקבת בעצמה אחרי עניינים פתוחים ועוברת על השבוע שלך פעם ביום. היא אף פעם לא שולחת, משלמת או מזמינה בלעדייך.",
       "error": "לא ניתן היה לשמור את ההגדרה.",
-      "gated": "נדרש Claude Max או Google AI Ultra שמחובר ל-Stella.",
+      "gated": "נדרש Claude Max, תוכנית ChatGPT בתשלום או Google AI Ultra שמחובר ל-Stella.",
       "planInCloud": "{plan} בענן",
       "planOnComputer": "{plan} ב-{computer}",
       "title": "Always-on Stella",

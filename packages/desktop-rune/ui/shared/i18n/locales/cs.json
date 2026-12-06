@@ -2896,7 +2896,7 @@
       "aComputer": "počítači",
       "description": "Stella sama dotahuje nedořešené věci a jednou denně projde váš týden. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás.",
       "error": "Nastavení se nepodařilo uložit.",
-      "gated": "Vyžaduje Claude Max nebo Google AI Ultra připojené ke Stelle.",
+      "gated": "Vyžaduje Claude Max, placený tarif ChatGPT nebo Google AI Ultra připojené ke Stelle.",
       "planInCloud": "{plan} v cloudu",
       "planOnComputer": "{plan} na {computer}",
       "title": "Always-on Stella",

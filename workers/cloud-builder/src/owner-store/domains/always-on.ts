@@ -1,13 +1,16 @@
 import {
   ALWAYS_ON_CAPABILITY,
+  CHATGPT_MODEL_OUT_OF_USAGE_MS,
   REFLECTION_DESCRIPTION,
+  alwaysOnChatGptModel,
+  chatGptModelUsageKey,
+  isChatGptUsageLimitText,
   reflectionBrief,
   type ReflectionOutcome,
   type TopTierPlan,
 } from "@stella/contracts/always-on";
 import { runsOnOwnAccountPlan, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { AlwaysOnOutcomeCalls, AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
-import { fitChatGptModel } from "@stella/contracts/engine-model-catalog";
 import { UPKEEP_MODELS, UPKEEP_REASONING } from "@stella/contracts/upkeep";
 import type { MemoryFileInfo } from "@stella/node-shared/memory/memory-client.js";
 import { resolveCloudSpawnExecution } from "../../cloud-spawn-model.js";
@@ -75,6 +78,45 @@ export const ALWAYS_ON_MIGRATION: Migration = {
     "CREATE INDEX always_on_outcomes_by_sha ON always_on_outcomes (sha)",
   ],
 };
+
+export const ALWAYS_ON_CHATGPT_USAGE_MIGRATION: Migration = {
+  id: "alwaysOn.2-chatgpt-usage",
+  statements: [
+    `CREATE TABLE always_on_chatgpt_usage (
+       model TEXT PRIMARY KEY,
+       out_at INTEGER NOT NULL
+     )`,
+  ],
+};
+
+const chatGptModelOfRequested = (requested: string | null | undefined): string | null => {
+  const match = /^codex\/([^:]+)/u.exec(requested?.trim() ?? "");
+  return match ? match[1]! : null;
+};
+
+const noteOutOfUsage = (db: OwnerDb, threadId: string | null, now: number): void => {
+  if (!threadId) return;
+  const thread = db.one<{ error_message: string | null; requested_model: string | null }>(
+    "SELECT error_message, requested_model FROM agent_threads WHERE thread_id = ?",
+    threadId,
+  );
+  const model = chatGptModelOfRequested(thread?.requested_model);
+  if (!model || !isChatGptUsageLimitText(thread?.error_message)) return;
+  db.run(
+    `INSERT INTO always_on_chatgpt_usage (model, out_at) VALUES (?, ?)
+     ON CONFLICT (model) DO UPDATE SET out_at = excluded.out_at`,
+    chatGptModelUsageKey(model),
+    now,
+  );
+  log("reflection_chatgpt_out_of_usage", { model });
+};
+
+const chatGptOutOfUsage = (db: OwnerDbReader, now: number): ReadonlySet<string> =>
+  new Set(
+    db
+      .all<{ model: string }>("SELECT model FROM always_on_chatgpt_usage WHERE out_at > ?", now - CHATGPT_MODEL_OUT_OF_USAGE_MS)
+      .map((row) => row.model),
+  );
 
 type ReflectionRow = {
   ran_at: number | null;
@@ -220,6 +262,7 @@ alwaysOnTurnedOffHooks.push(alwaysOnTurnedOff);
 const settle = (db: OwnerDb, now: number, outcome: "ended" | "failed"): void => {
   const row = readRow(db);
   const failed = outcome === "failed";
+  if (failed) noteOutOfUsage(db, row.pending_thread_id, now);
   const checkAt = failed ? now + RETRY_MS : (row.ran_at ?? now) + REFLECTION_COOLDOWN_MS;
   writeRow(db, {
     ...row,
@@ -479,15 +522,16 @@ export const renderReflectionBrief = (db: OwnerDbReader, now: number, lastRanAt:
   });
 };
 
-type CloudPlan = Extract<TopTierPlan, "claude-max" | "chatgpt-pro">;
+type CloudPlan = Extract<TopTierPlan, "claude-max" | "chatgpt">;
 type Place =
   | { kind: "device"; deviceId: string }
   | { kind: "cloud"; plan: CloudPlan; model: string; execution: CloudExecutionSelection };
 type Snapshot = Awaited<ReturnType<OwnerContext["host"]["snapshot"]>>;
 
-const cloudReflectionModel = async (ctx: OwnerContext, plan: CloudPlan): Promise<string> => {
+const cloudReflectionModel = async (ctx: OwnerContext, plan: CloudPlan): Promise<string | null> => {
   if (plan === "claude-max") return `claude-code/${UPKEEP_MODELS["claude-code"]}:${UPKEEP_REASONING}`;
-  return `codex/${fitChatGptModel(UPKEEP_MODELS.chatgpt ?? "gpt-6.2-sol", await chatGptPlanModels(ctx))}:${UPKEEP_REASONING}`;
+  const model = alwaysOnChatGptModel(await chatGptPlanModels(ctx), chatGptOutOfUsage(ctx.db, ctx.now));
+  return model ? `codex/${model}:${UPKEEP_REASONING}` : null;
 };
 
 const ownPlanExecution = (snapshot: Snapshot, model: string): CloudExecutionSelection | null => {
@@ -524,8 +568,9 @@ const placeReflection = async (
     return { kind: "device", deviceId: chosen.deviceId };
   }
   const plan = alwaysOnCloudPlan(ctx);
-  if (plan !== "claude-max" && plan !== "chatgpt-pro") return { skipped: "no_top_tier_place" };
+  if (plan !== "claude-max" && plan !== "chatgpt") return { skipped: "no_top_tier_place" };
   const model = await cloudReflectionModel(ctx, plan);
+  if (!model) return { skipped: "chatgpt_out_of_usage" };
   const execution = ownPlanExecution(snapshot, model);
   if (!execution) return { skipped: "cloud_plan_unusable" };
   return { kind: "cloud", plan, model, execution };
@@ -753,11 +798,11 @@ export const alwaysOnDebug = async (
   throw new RpcError("BAD_REQUEST", "action is inspect|check|fixture|brief.");
 };
 
-export const ALWAYS_ON_TABLES = ["always_on_reflection", "always_on_outcomes"] as const;
+export const ALWAYS_ON_TABLES = ["always_on_reflection", "always_on_outcomes", "always_on_chatgpt_usage"] as const;
 
 export const alwaysOnDomain = {
   name: "alwaysOn",
-  migrations: [ALWAYS_ON_MIGRATION],
+  migrations: [ALWAYS_ON_MIGRATION, ALWAYS_ON_CHATGPT_USAGE_MIGRATION],
   calls: {
     "alwaysOn.noteOutcome": {
       scope: "owner",

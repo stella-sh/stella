@@ -2866,7 +2866,7 @@
       "aComputer": "sebuah komputer",
       "description": "Stella menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda sekali sehari. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda.",
       "error": "Pengaturan ini tidak dapat disimpan.",
-      "gated": "Memerlukan Claude Max atau Google AI Ultra yang terhubung ke Stella.",
+      "gated": "Memerlukan Claude Max, paket ChatGPT berbayar, atau Google AI Ultra yang terhubung ke Stella.",
       "planInCloud": "{plan} di cloud",
       "planOnComputer": "{plan} di {computer}",
       "title": "Always-on Stella",

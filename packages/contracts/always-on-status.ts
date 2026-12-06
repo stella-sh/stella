@@ -1,6 +1,6 @@
 import {
   ALWAYS_ON_PLAN_ORDER,
-  chatGptIsTopTier,
+  chatGptIsPaid,
   claudeIsTopTier,
   googleIsTopTier,
   type AlwaysOnChoice,
@@ -33,8 +33,8 @@ export const topTierPlansFrom = (signIns: ComputerPlanSignIns): TopTierPlan[] =>
   ALWAYS_ON_PLAN_ORDER.filter((plan) =>
     plan === "claude-max"
       ? claudeIsTopTier(signIns.claude)
-      : plan === "chatgpt-pro"
-        ? chatGptIsTopTier(signIns.chatGptPlanType)
+      : plan === "chatgpt"
+        ? chatGptIsPaid(signIns.chatGptPlanType)
         : googleIsTopTier(signIns.googleTier),
   );
 
