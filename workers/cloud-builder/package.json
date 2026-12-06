@@ -8,7 +8,7 @@
     "image:lock:refresh": "node scripts/prepare-image.mjs --refresh-lock",
     "containers:check": "node scripts/check-container-metadata.mjs",
     "containers:check:production": "node scripts/check-container-metadata.mjs --env production",
-    "deploy:dev": "node ../../scripts/check-dev-deploy.mjs && node ../../scripts/check-patched-deps.mjs && node scripts/check-container-metadata.mjs --config && bun run image:prepare && wrangler deploy --env=\"\" && node scripts/check-container-metadata.mjs --deployed",
+    "deploy:dev": "node ../../scripts/check-dev-deploy.mjs && node ../../scripts/check-patched-deps.mjs && node scripts/check-container-metadata.mjs --config && bun run image:prepare && wrangler d1 migrations apply stella-v2-dev --remote && wrangler deploy --env=\"\" && node scripts/check-container-metadata.mjs --deployed",
     "deploy:acceptance": "node ../../scripts/check-patched-deps.mjs && node scripts/check-container-metadata.mjs --config --env bn118 && bun run image:prepare && wrangler deploy --env bn118 --strict && node scripts/check-container-metadata.mjs --deployed --env bn118",
     "deploy:production": "node ../../scripts/check-deploy-config.mjs cloud-builder production && node ../../scripts/check-patched-deps.mjs && node scripts/check-container-metadata.mjs --config --env production && bun run image:prepare && wrangler deploy --env production --strict && node scripts/check-container-metadata.mjs --deployed --env production",
     "preview": "node scripts/preview.mjs",

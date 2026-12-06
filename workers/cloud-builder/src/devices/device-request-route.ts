@@ -137,6 +137,7 @@ const routeDeviceRequest = async (
       Number.isFinite(issuedAt) &&
       issuedAt > 0 &&
       Math.abs(Date.now() - issuedAt) <= DEVICE_REQUEST_DEVICE_PROOF_MAX_SKEW_MS;
+    let storeFailed = false;
     const verified =
       isDeviceFileRequestMethod(method) &&
       requesterDeviceId !== deviceId &&
@@ -162,7 +163,17 @@ const routeDeviceRequest = async (
           issuedAt,
         }),
         signature,
-      }).catch(() => false));
+      }).catch((error: unknown) => {
+        storeFailed = true;
+        log("error", "device_key_pin_unavailable", {
+          ownerId: caller.ownerId,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+      }));
+    if (storeFailed) {
+      return deviceRequestErrorResponse("failed", "Stella couldn't check this computer's key just now. Try again.");
+    }
     if (!verified) {
       log("error", "device_request_proof_rejected", {
         ownerId: caller.ownerId,

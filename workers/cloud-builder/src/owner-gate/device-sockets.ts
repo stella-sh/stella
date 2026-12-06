@@ -264,6 +264,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       const device = (snapshot.devices ?? []).find(
         (candidate) => candidate.deviceId === attachment.deviceId,
       );
+      let storeFailed = false;
       const verified =
         Boolean(device) &&
         Boolean(signature) &&
@@ -278,7 +279,19 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
           ...(proofAlg !== undefined ? { alg: proofAlg } : {}),
           ...(proofKey !== undefined ? { publicKey: proofKey } : {}),
           now,
-        }).catch(() => false));
+        }).catch((error: unknown) => {
+          storeFailed = true;
+          log("error", "device_key_pin_unavailable", {
+            ownerId: this.ownerId(),
+            deviceId: attachment.deviceId,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          return false;
+        }));
+      if (storeFailed) {
+        this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.internal, "presence_unavailable");
+        return;
+      }
       if (!verified) {
         log("error", "device_presence_proof_rejected", {
           ownerId: this.ownerId(),
