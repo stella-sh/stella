@@ -324,6 +324,43 @@ impl IdleWindow {
     }
 }
 
+/// Hands the free memory inside the allocator pages the JS thread still uses back to the OS when the thread is about to
+/// wait a while after it worked, instead of leaving it resident until the idle collection 10-20 s later. A collection frees
+/// GC blocks and malloc'd temporaries into pages that keep other live blocks; with JSC on mimalloc those free runs stay dirty
+/// until the owning thread sweeps them (`mi_on_thread_idle`). At most once a second, and again shortly after while the
+/// allocator reports free runs it held back (it lets go of runs in pages used since its last sweep only on a later one).
+struct Trim {
+    worked: bool,
+    last: Option<Instant>,
+    again: Option<Instant>,
+    repeats: u8,
+}
+
+impl Trim {
+    const MIN_WAIT: Duration = Duration::from_millis(250);
+    const INTERVAL: Duration = Duration::from_secs(1);
+    const AGAIN: Duration = Duration::from_millis(250);
+    const MAX_REPEATS: u8 = 8;
+
+    fn new() -> Self {
+        Trim { worked: false, last: None, again: None, repeats: 0 }
+    }
+
+    /// Before the loop waits `wait` (None: until a message): trims if it is due, and returns when to wake for the next one.
+    fn before_wait(&mut self, vm: &mut dyn Vm, wait: Option<Duration>) -> Option<Duration> {
+        let now = Instant::now();
+        let again = self.again.is_some_and(|at| at <= now);
+        let settled = self.worked && wait.is_none_or(|w| w >= Self::MIN_WAIT) && self.last.is_none_or(|l| now.duration_since(l) >= Self::INTERVAL);
+        if again || settled {
+            let pending = vm.trim();
+            self.worked = false;
+            self.last = Some(now);
+            self.repeats = if pending { self.repeats.saturating_add(1) } else { 0 };
+            self.again = (pending && self.repeats <= Self::MAX_REPEATS).then(|| now + Self::AGAIN);
+        }
+        self.again.map(|at| at.saturating_duration_since(Instant::now()))
+    }
+}
 /// Drains microtasks; then, while JS asked for it with `core.requestDrain()`, calls the loop sink with kind 3 and drains again.
 fn drain_all(vm: &mut dyn Vm) -> Result<(), Failure> {
     vm.drain()?;
@@ -466,6 +503,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     (config.on_event)(&handle, Event::Fresh { generation });
     let mut restarts = Restarts(Vec::new());
     let mut idle = IdleWindow::new();
+    let mut trim = Trim::new();
     let born = Instant::now();
     loop {
         let now = Instant::now();
@@ -499,10 +537,12 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 let started = Instant::now();
                 outcome = vm.call(sink, vec![Value::Number(kind)]).and_then(|_| drain_all(&mut *vm));
                 idle.busy += started.elapsed();
+                trim.worked = true;
             }
         }
         if outcome.is_ok() && vm.timer_due().is_some_and(|d| d.is_zero()) {
             outcome = vm.run_timers();
+            trim.worked = true;
         }
         if outcome.is_ok() {
             let js_wait = WAKE.with_borrow(|w| if w.tick { Some(Duration::ZERO) } else { w.deadline.map(|at| at.saturating_duration_since(Instant::now())) });
@@ -512,6 +552,10 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             };
             let idle_gc = config.idle_gc_after.and_then(|after| idle.next_check(after)).map(|at| at.saturating_duration_since(Instant::now()));
             let timeout = match (wait, idle_gc) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let timeout = match (timeout, trim.before_wait(&mut *vm, timeout)) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
@@ -560,6 +604,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 Msg::Reload(reason) => Err(Failure::Dead(reason.unwrap_or_default())),
             };
             idle.busy += started.elapsed();
+            trim.worked = true;
         }
         match outcome {
             Ok(()) => {}

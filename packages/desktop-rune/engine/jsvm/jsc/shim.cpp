@@ -9,6 +9,7 @@
 #include <JavaScriptCore/ErrorInstance.h>
 #include <JavaScriptCore/Exception.h>
 #include <JavaScriptCore/Heap.h>
+#include <JavaScriptCore/BlockDirectoryInlines.h>
 #include <JavaScriptCore/HeapObserver.h>
 #include <JavaScriptCore/JSArray.h>
 #include <JavaScriptCore/JSArrayBuffer.h>
@@ -92,6 +93,7 @@ extern "C" void Bun__didFinishFirstCollectionOfCompiledProgram() { }
 extern "C" void Bun__reportUnhandledError(JSC::JSGlobalObject*, JSC::EncodedJSValue) { }
 
 extern "C" void mi_on_thread_idle(void) noexcept;
+extern "C" bool mi_on_thread_idle_pending(void) noexcept;
 
 // JSC's GC, sweeper and deferred-work timers are WTF RunLoop timers. With these hooks defined, the
 // fork routes them to the embedder's loop (USE(BUN_EVENT_LOOP)); the engine's JS thread polls
@@ -944,22 +946,113 @@ extern "C" int sj_on_unhandled_rejection(SjVm* s, Enc fn)
     return 0;
 }
 
+// Memory census for idle-footprint work (STELLA_JSC_MEMDEBUG=1, STELLA_JSC_MEMDEBUG_STATS=1 adds mimalloc's stats and arenas):
+// mimalloc's pages by size class (committed vs live bytes, own and abandoned) and the JSC MarkedBlocks by subspace (blocks vs
+// marked bytes), printed to stderr around each collection.
+extern "C" void mi_purge_holes_report(void) noexcept;
+struct SjCensusClass { size_t blockSize; size_t committed; size_t live; size_t areas; };
+struct SjCensus { SjCensusClass classes[128]; int n; size_t committed; size_t live; size_t areas; };
+static bool sjCensusArea(const mi_heap_t*, const mi_heap_area_t* area, void*, size_t, void* arg)
+{
+    auto* c = static_cast<SjCensus*>(arg);
+    size_t live = area->used * area->block_size;
+    c->committed += area->committed;
+    c->live += live;
+    c->areas++;
+    int i = 0;
+    for (; i < c->n && c->classes[i].blockSize != area->block_size; i++) { }
+    if (i == c->n && c->n < 128)
+        c->classes[c->n++] = { area->block_size, 0, 0, 0 };
+    if (i < 128) {
+        c->classes[i].committed += area->committed;
+        c->classes[i].live += live;
+        c->classes[i].areas++;
+    }
+    return true;
+}
+static void sjCensusPrint(const char* what, mi_heap_t* heap, SjCensus& c)
+{
+    if (!c.areas)
+        return;
+    fprintf(stderr, "[memdebug]   %s heap %p: %zu pages, committed %.1f MB, live %.1f MB, slack %.1f MB\n", what, static_cast<void*>(heap), c.areas, c.committed / 1048576.0, c.live / 1048576.0, (c.committed - c.live) / 1048576.0);
+    std::sort(c.classes, c.classes + c.n, [](auto& a, auto& b) { return a.committed - a.live > b.committed - b.live; });
+    for (int i = 0; i < c.n && i < 12; i++)
+        fprintf(stderr, "[memdebug]     block %7zu: %4zu pages, committed %6.2f MB, live %6.2f MB\n", c.classes[i].blockSize, c.classes[i].areas, c.classes[i].committed / 1048576.0, c.classes[i].live / 1048576.0);
+}
+static bool sjCensusHeap(mi_heap_t* heap, void*)
+{
+    auto* own = new SjCensus {};
+    mi_heap_visit_blocks(heap, false, sjCensusArea, own);
+    sjCensusPrint("owned", heap, *own);
+    auto* abandoned = new SjCensus {};
+    mi_heap_visit_abandoned_blocks(heap, false, sjCensusArea, abandoned);
+    sjCensusPrint("abandoned", heap, *abandoned);
+    delete own;
+    delete abandoned;
+    return true;
+}static void sjBlockCensus(VM& vm)
+{
+    struct Row { Subspace* subspace; size_t cellSize; size_t blocks; size_t live; };
+    Vector<Row> rows;
+    vm.heap.objectSpace().forEachBlock([&](MarkedBlock::Handle* handle) {
+        Subspace* subspace = handle->subspace();
+        size_t cellSize = handle->cellSize();
+        Row* row = nullptr;
+        for (auto& r : rows) {
+            if (r.subspace == subspace && r.cellSize == cellSize) { row = &r; break; }
+        }
+        if (!row) {
+            rows.append(Row { subspace, cellSize, 0, 0 });
+            row = &rows.last();
+        }
+        row->blocks++;
+        row->live += handle->block().markCount() * cellSize;
+    });
+    std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.blocks > b.blocks; });
+    size_t blocks = 0, live = 0;
+    for (auto& r : rows) { blocks += r.blocks; live += r.live; }
+    fprintf(stderr, "[memdebug]   JSC blocks %zu (%.1f MB), marked %.1f MB in %zu directories\n", blocks, blocks * MarkedBlock::blockSize / 1048576.0, live / 1048576.0, rows.size());
+    for (size_t i = 0; i < rows.size() && i < 25; i++)
+        fprintf(stderr, "[memdebug]     %-40s cell %5zu: %4zu blocks, marked %6.2f MB\n", rows[i].subspace ? rows[i].subspace->name().data() : "?", rows[i].cellSize, rows[i].blocks, rows[i].live / 1048576.0);
+}
+
+static void sjMemDebug(VM& vm, const char* when)
+{
+    static int enabled = -1;
+    if (enabled < 0)
+        enabled = getenv("STELLA_JSC_MEMDEBUG") ? 1 : 0;
+    if (!enabled)
+        return;
+    fprintf(stderr, "[memdebug] ===== %s: JSC heap size %.1f MB, capacity %.1f MB, extra %.1f MB, objects %zu\n", when, vm.heap.size() / 1048576.0, vm.heap.capacity() / 1048576.0, vm.heap.extraMemorySize() / 1048576.0, (size_t)vm.heap.objectCount());
+    mi_subproc_visit_heaps(mi_subproc_main(), sjCensusHeap, nullptr);
+    sjBlockCensus(vm);
+    if (getenv("STELLA_JSC_MEMDEBUG_STATS")) {
+        mi_stats_print_out([](const char* msg, void*) { fputs(msg, stderr); }, nullptr);
+        mi_arenas_print();
+        mi_purge_holes_report();
+    }
+}
+
 extern "C" void sj_collect(SjVm* s, bool shrink)
 {
     VM& vm = *s->vm;
     if (!shrink) {
         vm.heap.collectNow(Sync, CollectionScope::Full);
+        sjMemDebug(vm, "gc(): after GC");
         WTF::releaseFastMallocFreeMemory();
+        sjMemDebug(vm, "gc(): after release");
         return;
     }
     vm.deleteAllCode(DeleteAllCodeIfNotCollecting);
     vm.heap.collectNow(Sync, CollectionScope::Full);
     vm.shrinkFootprintNow();
     g_heapBytes = vm.heap.size();
+    sjMemDebug(vm, "after GC, before release");
     WTF::releaseFastMallocFreeMemory();
     mi_collect(true);
     for (int i = 0; i < 4; i++)
         mi_on_thread_idle();
+    sjMemDebug(vm, "after release");
 }
 
 extern "C" void sj_heap(SjVm* s, double* out)
@@ -1016,6 +1109,20 @@ extern "C" int sj_timers_run()
 }
 
 extern "C" void sj_thread_idle() { mi_on_thread_idle(); }
+
+// The JS thread is about to wait a while after it worked: sweep its mimalloc heaps (pending cross-thread frees, and the free
+// runs inside pages that still hold live blocks go back to the OS: MADV_FREE_REUSABLE on Darwin, MADV_DONTNEED on Linux).
+// True while some runs were held back because their pages were allocated from since the previous sweep.
+extern "C" bool sj_trim()
+{
+    static const bool log = getenv("STELLA_JSC_MEMDEBUG");
+    auto started = std::chrono::steady_clock::now();
+    mi_on_thread_idle();
+    bool pending = mi_on_thread_idle_pending();
+    if (log)
+        fprintf(stderr, "[memdebug] trim %.3f ms%s\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(), pending ? " (pending)" : "");
+    return pending;
+}
 static InternalFieldTuple* asyncContextData(SjVm* s)
 {
 #if USE(BUN_JSC_ADDITIONS)
