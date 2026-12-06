@@ -134,7 +134,14 @@ const swayGet = (c: Control, type: string): any => {
 // Away = keyboard focus on a terminal on a second output and the pointer parked in the middle of that output, so
 // Stella's window gets real leave events. Taps and keys from the test control reach Stella without the compositor's
 // focus or pointer moving, so it is handed both first.
+// A test-control tap moves the window's own pointer in and never out (only a real pointer leaving the surface does), so
+// every away ends with the control's own leave.
 const away = async (c: Control) => {
+  const ok = await awayOs(c);
+  await c.input([{ type: "leave" }]).catch(() => undefined);
+  return ok;
+};
+const awayOs = async (c: Control) => {
   if (process.platform !== "linux") return awayElsewhere();
   const stellaOut = () => (swayGet(c, "get_outputs") ?? []).find((o: any) => o.name === "HEADLESS-1") ?? (swayGet(c, "get_outputs") ?? [])[0];
   const otherOut = () => (swayGet(c, "get_outputs") ?? []).find((o: any) => o.active && o.name !== stellaOut()?.name);
