@@ -611,6 +611,7 @@ export class AppSourceService {
   private stopAccountWatch: (() => void) | null = null;
   private merge: MergeRecord | null | undefined;
   private mergeSettledNoted: MergeRecord | null = null;
+  private mergeWrites: Promise<unknown> = Promise.resolve();
   private mergeDoneSeen: { record: MergeRecord; at: number } | null = null;
   private offers = new Map<string, Offer>();
   private accountChange: {
@@ -1879,7 +1880,9 @@ export class AppSourceService {
   private async setMerge(cwd: string, record: MergeRecord | null) {
     this.merge = record;
     this.mergeSettledNoted = null;
-    return await writeMergeRecord(await this.commonDir(cwd), record).then(
+    const write = this.mergeWrites.then(async () => writeMergeRecord(await this.commonDir(cwd), record));
+    this.mergeWrites = write.catch(() => undefined);
+    return await write.then(
       () => true,
       (error: unknown) => {
         this.options.log("app-source.merge-record-failed", { message: errorMessage(error) });
@@ -2071,7 +2074,7 @@ export class AppSourceService {
       });
       const released =
         record.from !== "upstream" || status === "ready" || ((await this.dropAutoWanted()) && (await this.releaseEndedTask(record)));
-      if (released) {
+      if (released && this.merge === record) {
         if (worktree) {
           this.mergeSettledNoted = record;
         } else {
