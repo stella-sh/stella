@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pressure, appProcs, type Arm, control, type Control, cpuByRole, cpuDelta, engineArgs, gitHead, machine, median, pct, r1, r2, readMetrics, readRun, sampleMemory, session, sleep } from "./lib";
+import { activity, pressure, appProcs, type Arm, control, type Control, cpuByRole, cpuDelta, engineArgs, gitHead, machine, median, pct, r1, r2, readMetrics, readRun, sampleMemory, session, sleep } from "./lib";
 
 const args = process.argv.slice(2);
 const flag = (n: string, d?: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -58,7 +58,7 @@ const exeKinds = (c: Control) => {
 const composer = (c: Control) => c.waitFor((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""), 30_000);
 const quiet = async (c: Control, maxS = 40) => { const t = Date.now(); for (let i = 0; i < maxS; i++) { await c.req("recStart", { label: "settle" }); await sleep(1000); const r = await c.req("recStop"); if ((r.frames ?? 0) < 4) break; } return Date.now() - t; };
 const gpuMem = async (c: Control) => c.req("gpuMemory").then((g: any) => ({ texture_mb: r1(g.texture_mb), buffer_mb: r1(g.buffer_mb) })).catch(() => null);
-const sample = async (c: Control, tag: string) => { const s: any = sampleMemory(c.rec.pids.engine!, tag); s.gpu = await gpuMem(c); s.machine = pressure(); log(`${tag}: total ${s.total} MB`, Object.entries(s.byRole).map(([k, v]: any) => `${k} ${v.total}`).join(", ")); return s; };
+const sample = async (c: Control, tag: string) => { const idleS = Math.round((Date.now() - activity.at) / 1000); const s: any = sampleMemory(c.rec.pids.engine!, tag); s.idleS = idleS; s.gpu = await gpuMem(c); s.machine = pressure(); log(`${tag} (idle ${idleS} s): total ${s.total} MB (Pss+SwapPss)`, Object.entries(s.byRole).map(([k, v]: any) => `${k} ${v.total}`).join(", ")); return s; };
 
 const append = (c: Control, conv: string, events: { type: string; text: string }[]) => c.evalHost(`
   const svc = main.services.localChatHistoryService; const ev = ${JSON.stringify(events)};

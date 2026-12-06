@@ -51,7 +51,7 @@ export const roleOf = (cmd: string, pid?: number): Role => {
 // Linux: smaps_rollup (Pss, SwapPss, Private_Clean/Dirty, Pss_Anon/Pss_File/Pss_Shmem, Rss).
 // macOS: proc_pid_rusage phys_footprint (Activity Monitor's Memory) + resident.
 // Windows: private working set (Win32_PerfRawData_PerfProc_Process.WorkingSetPrivate) + private bytes (PrivateBytes).
-export type Mem = { pss?: number; swapPss?: number; privClean?: number; privDirty?: number; anon?: number; file?: number; shmem?: number; rss?: number; footprint?: number; privWs?: number; privBytes?: number; ws?: number; total: number };
+export type Mem = { pss?: number; swapPss?: number; privClean?: number; privDirty?: number; anon?: number; anonWithSwap?: number; file?: number; shmem?: number; rss?: number; footprint?: number; privWs?: number; privBytes?: number; ws?: number; total: number };
 export type Proc = { pid: number; ppid?: number; cmd: string; role: Role; cpuMs?: number; mem?: Mem };
 
 const linuxMem = (pid: number): Mem | undefined => {
@@ -59,7 +59,7 @@ const linuxMem = (pid: number): Mem | undefined => {
     const t = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8");
     const g = (k: string) => Number(new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(t)?.[1] ?? 0) / 1024;
     const m = { pss: g("Pss"), swapPss: g("SwapPss"), privClean: g("Private_Clean"), privDirty: g("Private_Dirty"), anon: g("Pss_Anon"), file: g("Pss_File"), shmem: g("Pss_Shmem"), rss: g("Rss") };
-    return { ...m, total: m.pss + m.swapPss };
+    return { ...m, anonWithSwap: m.anon + m.swapPss, total: m.pss + m.swapPss };
   } catch { return undefined; }
 };
 const CLK_TCK = PLATFORM === "linux" ? Number(spawnSync("getconf", ["CLK_TCK"], { encoding: "utf8" }).stdout) || 100 : 100;
@@ -112,7 +112,7 @@ export const appProcs = (rootPid: number, withMemory = true): Proc[] => {
 };
 
 export const ROLES_COUNTED: Role[] = ["engine", "host", "runtime", "host-child", "webview", "chromium", "helper"];
-const MEM_KEYS = ["pss", "swapPss", "privClean", "privDirty", "anon", "file", "shmem", "rss", "footprint", "privWs", "privBytes", "ws", "total"] as const;
+const MEM_KEYS = ["pss", "swapPss", "privClean", "privDirty", "anon", "anonWithSwap", "file", "shmem", "rss", "footprint", "privWs", "privBytes", "ws", "total"] as const;
 export type MemSample = { tag: string; at: number; total: number; byRole: Record<string, Mem & { n: number; pids: number[] }>; procs: { pid: number; role: Role; cmd: string; mem?: Mem }[]; gpu?: unknown };
 export const sampleMemory = (rootPid: number, tag: string): MemSample => {
   const procs = appProcs(rootPid, true).filter((p) => p.role !== "jail");
@@ -131,6 +131,7 @@ export const cpuByRole = (rootPid: number) => { const out: Record<string, number
 export const cpuDelta = (a: Record<string, number>, b: Record<string, number>, ms: number) => { const out: Record<string, number> = {}; for (const [k, v] of Object.entries(b)) { const role = k.split(":")[0]!; out[role] = (out[role] ?? 0) + (v - (a[k] ?? 0)); } return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, r2(v / ms * 100)])); };
 
 // ---------------------------------------------------------------- the control port
+export const activity = { at: Date.now() };
 export const control = (name: string) => {
   const rec = readRun(name);
   const base = `http://127.0.0.1:${rec.ctlPort}`;
@@ -141,10 +142,10 @@ export const control = (name: string) => {
   const find = async (pred: (e: El) => boolean) => (await elements()).find((e) => !e.exiting && pred(e));
   const waitFor = async (pred: (e: El) => boolean, ms = 15_000, every = 40) => { const end = Date.now() + ms; while (Date.now() < end) { const e = await find(pred).catch(() => undefined); if (e) return e; await sleep(every); } return undefined; };
   const centre = (e: El) => ({ x: e.rect[0] + e.rect[2] / 2, y: e.rect[1] + e.rect[3] / 2 });
-  const input = (events: unknown[]) => post("/control/input", { events });
+  const input = (events: unknown[]) => { activity.at = Date.now(); return post("/control/input", { events }); };
   const tap = async (e: El) => input([{ type: "tap", ...centre(e) }]);
-  const req = (cmd: string, extra: Record<string, unknown> = {}) => post<any>("/control/request", { cmd, ...extra });
-  const evalHost = async (body: string, ms = 120_000) => { const r = await post<{ ok: boolean; value: any; error?: string }>("/eval", body, ms); if (!r.ok) throw new Error(r.error); return r.value; };
+  const req = (cmd: string, extra: Record<string, unknown> = {}) => { if (!/^rec(Start|Stop)$/.test(cmd)) activity.at = Date.now(); return post<any>("/control/request", { cmd, ...extra }); };
+  const evalHost = async (body: string, ms = 120_000) => { activity.at = Date.now(); const r = await post<{ ok: boolean; value: any; error?: string }>("/eval", body, ms); if (!r.ok) throw new Error(r.error); return r.value; };
   return { rec, base, get, post, elements, find, waitFor, centre, input, tap, req, evalHost };
 };
 export type Control = ReturnType<typeof control>;

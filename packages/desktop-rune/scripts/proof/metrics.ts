@@ -27,9 +27,10 @@ const memPhase = (src: "memory" | "memory_signed_in", phase: string, label: stri
   M.push({ group: "memory", key: `${src === "memory" ? "" : "si_"}${phase}.total`, label: `${label}: whole app`, unit: "MB", better: "lower", get: (j) => ph(j)?.total });
   for (const role of ["engine", "host", "runtime"]) M.push({ group: "memory", key: `${src === "memory" ? "" : "si_"}${phase}.${role}`, label: `${label}: ${role}`, unit: "MB", better: "lower", get: (j) => { const p = ph(j); return p ? (p.byRole?.[role]?.total ?? 0) : null; } });
   M.push({ group: "memory", key: `${src === "memory" ? "" : "si_"}${phase}.other`, label: `${label}: helpers`, unit: "MB", better: "lower", get: (j) => { const p = ph(j); if (!p) return null; return Object.entries(p.byRole ?? {}).filter(([k]) => !["engine", "host", "runtime"].includes(k)).reduce((s, [, v]: any) => s + v.total, 0); } });
-  for (const [k, l] of [["pss", "Pss"], ["swapPss", "SwapPss"], ["privDirty", "private dirty"], ["privClean", "private clean"], ["anon", "Pss anon"], ["file", "Pss file"], ["footprint", "phys_footprint"], ["privWs", "private working set"], ["privBytes", "private bytes"]] as const) {
+  for (const [k, l] of [["pss", "Pss"], ["swapPss", "SwapPss"], ["privDirty", "private dirty"], ["privClean", "private clean"], ["anon", "Pss anon"], ["anonWithSwap", "anon incl. swapped"], ["file", "Pss file"], ["footprint", "phys_footprint"], ["privWs", "private working set"], ["privBytes", "private bytes"]] as const) {
     M.push({ group: "memory-detail", key: `${src === "memory" ? "" : "si_"}${phase}.${k}`, label: `${label}: ${l}`, unit: "MB", better: "lower", get: (j) => { const p = ph(j); if (!p) return null; const v = Object.values(p.byRole ?? {}).map((x: any) => x[k]).filter((x) => x != null); return v.length ? v.reduce((a: number, b: number) => a + b, 0) : null; } });
   }
+  M.push({ group: "memory-detail", key: `${src === "memory" ? "" : "si_"}${phase}.idleS`, label: `${label}: idle before the sample`, unit: "s", better: "lower", get: (j) => { const p = ph(j); return Array.isArray(p) ? null : p?.idleS ?? null; } });
 };
 memPhase("memory_signed_in", "idle_visible", "Idle, signed in, window visible");
 memPhase("memory_signed_in", "hidden_60s", "Idle, signed in, window closed 60 s");
