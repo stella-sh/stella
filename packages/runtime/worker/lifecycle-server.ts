@@ -21,6 +21,7 @@ export type LifecycleServerOptions = {
   interruptWork?: () => Promise<void>;
   resumeWork?: () => void;
   shouldKeepAlive?: () => Promise<boolean> | boolean;
+  liveWorkBlockers?: () => string[];
   runtimeBuildStamp?: string;
   deferIdleTimer?: boolean;
   onShutdown: (reason: WorkerShutdownReason) => Promise<void> | void;
@@ -48,6 +49,7 @@ export class WorkerLifecycleServer {
   private idleEpoch = 0;
   private evaluating = 0;
   private relaunchGraceUntil = 0;
+  private detachedBusy = "";
   private readonly idleShutdownMs: number;
 
   constructor(private readonly options: LifecycleServerOptions) {
@@ -253,6 +255,7 @@ export class WorkerLifecycleServer {
       getFileLogger()?.process("worker.relaunch-not-back", { graceMs: RELAUNCH_GRACE_MS });
       this.relaunchGraceUntil = 0;
     }
+    if (!quit && this.retainForLiveWork()) return;
     await this.interruptWork();
     if (this.shuttingDown || superseded() || this.clientCount > 0) return;
     const keepAlive = await Promise.resolve(
@@ -278,6 +281,26 @@ export class WorkerLifecycleServer {
         : `[${new Date().toISOString()}] no app attached for ${this.idleShutdownMs}ms; work interrupted, shutting down\n`,
     );
     await this.shutdown(quit ? "quit" : "idle");
+  }
+
+  private retainForLiveWork(): boolean {
+    let blockers: string[] = [];
+    try {
+      blockers = this.options.liveWorkBlockers?.() ?? [];
+    } catch (error) {
+      this.logStream?.write(
+        `[${new Date().toISOString()}] live-work check failed: ${(error as Error).message}\n`,
+      );
+      blockers = ["check-failed"];
+    }
+    const busy = blockers.join(",");
+    if (busy !== this.detachedBusy) {
+      this.detachedBusy = busy;
+      getFileLogger()?.process(busy ? "worker.detached-busy" : "worker.detached-drained", busy ? { blockers: busy } : {});
+    }
+    if (!busy) return false;
+    this.scheduleIdleShutdown();
+    return true;
   }
 
   async shutdown(reason: WorkerShutdownReason): Promise<void> {

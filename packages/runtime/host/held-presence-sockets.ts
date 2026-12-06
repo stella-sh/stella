@@ -69,10 +69,15 @@ export class HeldPresenceSockets implements PlacementSocketHolder {
   private readonly sockets = new Map<string, HeldSocket>();
   private readonly early = new Map<string, HeldSocketEvent[]>();
   private orphanTimer: HostTimerHandle | null = null;
+  onHolderChanged: ((hostHolds: boolean) => void) | null = null;
 
-  constructor(private readonly hostOp: (op: HeldSocketOp) => Promise<unknown>) {}
+  constructor(
+    private readonly hostOp: (op: HeldSocketOp) => Promise<unknown>,
+    private hostHolds: boolean,
+  ) {}
 
-  create(url: string, protocols: string[]): HeldPlacementSocket {
+  create(url: string, protocols: string[]): HeldPlacementSocket | null {
+    if (!this.hostHolds) return null;
     const id = randomUUID();
     const socket = new HeldSocket(id, 0, this);
     this.sockets.set(id, socket);
@@ -81,6 +86,7 @@ export class HeldPresenceSockets implements PlacementSocketHolder {
   }
 
   adopt(id: string): HeldPlacementSocket | null {
+    if (!this.hostHolds) return null;
     if (this.sockets.has(id)) return this.sockets.get(id)!;
     const socket = new HeldSocket(id, 1, this);
     this.sockets.set(id, socket);
@@ -111,6 +117,16 @@ export class HeldPresenceSockets implements PlacementSocketHolder {
     });
   }
 
+  discard(id: string, reason: string): void {
+    this.early.delete(id);
+    const socket = this.sockets.get(id);
+    if (socket) {
+      socket.close(4003, reason);
+      return;
+    }
+    void this.hostOp({ op: "close", id, code: 4003, reason }).catch(() => undefined);
+  }
+
   forget(id: string): void {
     this.sockets.delete(id);
   }
@@ -128,9 +144,14 @@ export class HeldPresenceSockets implements PlacementSocketHolder {
     }
   }
 
-  noteClientsChanged(clients: { count: number; held: readonly string[] | null }): void {
+  noteClientsChanged(clients: { count: number; held: readonly string[] | null; holdsPresence?: boolean }): void {
     this.orphanTimer?.cancel();
     this.orphanTimer = null;
+    if (clients.count > 0 && clients.holdsPresence !== undefined && clients.holdsPresence !== this.hostHolds) {
+      this.hostHolds = clients.holdsPresence;
+      if (!this.hostHolds) this.early.clear();
+      this.onHolderChanged?.(this.hostHolds);
+    }
     if (clients.count === 0) {
       this.orphanTimer = forkDelayed(ORPHAN_GRACE_MS, () => {
         this.orphanTimer = null;

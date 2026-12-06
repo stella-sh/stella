@@ -32,7 +32,7 @@ export type RuntimeClientServerHost = {
   start(): Promise<void>;
   stop(options?: { restarting?: boolean; sleeping?: boolean }): Promise<unknown>;
   noteRestarting?(): void;
-  noteClientsChanged?(clients: { count: number; held: readonly string[] | null }): void;
+  noteClientsChanged?(clients: { count: number; held: readonly string[] | null; holdsPresence?: boolean }): void;
   ensureWorkerStarted(): Promise<unknown>;
   checkRuntimeStaleness(): Promise<void>;
   onAny(listener: (eventName: string, payload: unknown) => void): () => void;
@@ -143,6 +143,7 @@ export class RuntimeClientServer {
   private hostReady: Promise<void> | null = null;
   private stalenessTimer: WorkerTimerHandle | null = null;
   private closed = false;
+  private draining = false;
   private closeComingBack = false;
   private readonly sleepCapable = new WeakSet<JsonRpcPeer>();
   private inFlight = 0;
@@ -151,6 +152,19 @@ export class RuntimeClientServer {
 
   private noteActivity(): void {
     this.options.onActivity?.();
+  }
+
+  beginDrain(): void {
+    if (this.draining) return;
+    this.draining = true;
+    getFileLogger()?.process("runtime.draining", { clients: this.clients.length, inFlight: this.inFlight });
+  }
+
+  private notAdmitted(what: string): RpcError {
+    return createRuntimeUnavailableError(
+      `The Stella runtime is shutting down; the ${what} was not admitted.`,
+      { notAdmitted: true },
+    );
   }
 
   sleepBlockers(): string[] {
@@ -276,6 +290,7 @@ export class RuntimeClientServer {
     peer: JsonRpcPeer,
     value: unknown,
   ): Promise<FencedRuntimeAttachResult> {
+    if (this.draining) throw this.notAdmitted("attach");
     const params = readAttachParams(value);
     const fence = readAttachFence(value);
     const identity = this.options.identity;
@@ -337,6 +352,7 @@ export class RuntimeClientServer {
     this.host?.noteClientsChanged?.({
       count: this.clients.length,
       held: this.sleepCapable.has(peer) ? heldSockets : [],
+      holdsPresence: this.sleepCapable.has(peer),
     });
     if (!hostCreated) {
       this.stalenessTimer?.cancel();
@@ -420,6 +436,7 @@ export class RuntimeClientServer {
         `Unknown runtime call: ${String(params?.method)}`,
       );
     }
+    if (this.draining) throw this.notAdmitted(`call ${params.method}`);
     const args = Array.isArray(params.args) ? params.args : [];
     const keepalive = params.method === "presenceSocketEvents";
     this.inFlight += 1;

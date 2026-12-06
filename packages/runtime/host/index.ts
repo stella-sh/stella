@@ -85,6 +85,7 @@ import type {
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { HeldPresenceSockets } from "./held-presence-sockets.js";
+import { tokenSubject } from "../kernel/runner/backend-session.js";
 import type { PlacementSleepResume } from "./execution-placement-bridge.js";
 import type {
   LocalCronJobCreateInput,
@@ -137,6 +138,16 @@ import type {
   WorkerHealthSnapshot,
 } from "./worker-lifecycle.js";
 type HostHandler = (...args: any[]) => any;
+
+const placementPrincipal = (backendUrl: string | null, authToken: string | null): string | null => {
+  const subject = tokenSubject(authToken);
+  if (!backendUrl || !subject) return null;
+  try {
+    return `${new URL(backendUrl).origin}|${subject}`;
+  } catch {
+    return null;
+  }
+};
 export type StellaRuntimeHostHandlers = Partial<
   Record<RuntimeHostHandler, HostHandler>
 > &
@@ -312,12 +323,15 @@ export class StellaRuntimeHost {
     this.options = options;
     if (options.initialConfig) this.configCache = { ...options.initialConfig };
     this.placementResume = options.sleepResume?.placement as PlacementSleepResume | undefined;
-    if (options.hostHeldPresence) {
+    if (options.hostHeldPresence !== undefined) {
       this.heldPresenceSockets = new HeldPresenceSockets(async (op) => {
         const handler = this.options.hostHandlers.presenceSocket;
         if (!handler) throw new Error("This app cannot hold presence sockets.");
         await handler(op);
-      });
+      }, options.hostHeldPresence);
+      this.heldPresenceSockets.onHolderChanged = (hostHolds) => {
+        if (hostHolds) this.hostExecutionPlacementBridge?.rehomeSocket();
+      };
     }
     for (const [name, call] of Object.entries(appServiceCalls)) {
       (this as unknown as Record<string, unknown>)[name] = (...args: unknown[]) =>
@@ -830,6 +844,12 @@ export class StellaRuntimeHost {
         typeof this.options.hostHandlers.signDeviceInput === "function",
     };
     const eligible = isExecutionPlacementEligible(eligibility);
+    if (!eligible && this.placementResume) {
+      const stale = this.placementResume;
+      this.placementResume = undefined;
+      if (stale.socket) this.heldPresenceSockets?.discard(stale.socket.id, "presence_ineligible");
+      getFileLogger()?.process("placement.resume-discarded", { reason: "ineligible" });
+    }
     if (!eligible) {
       const missing = executionPlacementMissing(eligibility).join(",");
       if (this.hostExecutionPlacementBridge || this.hostExecutionPlacementOffReason !== missing) {
@@ -882,6 +902,7 @@ export class StellaRuntimeHost {
     const bridge = createExecutionPlacementBridge({
       ...(this.heldPresenceSockets ? { socketHolder: this.heldPresenceSockets } : {}),
       ...(placementResume ? { resume: placementResume } : {}),
+      principal: placementPrincipal(this.getConfiguredHostBackendUrl(), this.getConfiguredHostAuthToken()),
       client,
       database: this.hostDatabase,
       deviceIdentity: this.deviceIdentity!,
@@ -1504,7 +1525,7 @@ export class StellaRuntimeHost {
     this.heldPresenceSockets?.receive(events as HeldSocketEvent[]);
     return { ok: true };
   }
-  noteClientsChanged(clients: { count: number; held: readonly string[] | null }) {
+  noteClientsChanged(clients: { count: number; held: readonly string[] | null; holdsPresence?: boolean }) {
     this.heldPresenceSockets?.noteClientsChanged(clients);
   }
   async stop(options?: { killWorker?: boolean; restarting?: boolean; sleeping?: boolean }) {
