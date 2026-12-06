@@ -96,7 +96,9 @@ fn build_as(root: &Path, name: &str, config: &Config, request: &ModulesRequest, 
         units.dedup();
         if strict {
             cache.flush().map_err(|e| JsError::new(format!("units not kept: {e}")))?;
-            crate::graph_snapshot::store(&graphs, config, units, p.snapshot_inputs(), started_ns, reply).map_err(|why| JsError::new(format!("snapshot not kept: {why}")))?;
+            if !warms_another_tree() {
+                crate::graph_snapshot::store(&graphs, config, units, p.snapshot_inputs(), started_ns, reply).map_err(|why| JsError::new(format!("snapshot not kept: {why}")))?;
+            }
         } else {
             let (graphs, config, inputs, reply) = (graphs.clone(), config.clone(), p.snapshot_inputs(), reply.clone());
             cache.when_durable(units.clone(), move |durable| {
@@ -203,6 +205,12 @@ pub fn transpile_module(root: PathBuf) -> Module {
 /// `stella-engine --warm-units <rune root>`: builds every graph the last boot built (or the release's list)
 /// into the unit cache of `STELLA_JS_HOST`'s VM (Hermes at -O) on all cores and keeps their snapshots, so the next launch loads every
 /// unit by key without transforming anything. Run it after new app source is in place, before the app starts on it.
+/// A staged tree's warm (`STELLA_JS_UNIT_ROOT`) leaves units for the live checkout; a graph snapshot of the staged tree's own
+/// paths would never match a boot, so none is kept.
+fn warms_another_tree() -> bool {
+    std::env::var_os("STELLA_JS_UNIT_ROOT").is_some()
+}
+
 pub fn warm_units(rune_root: &Path) -> i32 {
     let started = std::time::Instant::now();
     OPTIMIZED_UNITS.store(true, std::sync::atomic::Ordering::Relaxed);
