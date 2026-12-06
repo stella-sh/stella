@@ -138,9 +138,10 @@ mod imp {
             }),
             ..Config::default()
         };
+        let jit = config.jit_enabled();
         let started = std::time::Instant::now();
         let host = Host::start(config).unwrap_or_else(|e| panic!("could not start the JS host VM: {e}"));
-        eprintln!("[js-host] Hermes VM up in {:.1} ms (JIT {}), entry {}", started.elapsed().as_secs_f64() * 1000.0, Config::default().jit, entry.as_deref().unwrap_or("host/hermes-main.ts"));
+        eprintln!("[js-host] Hermes VM up in {:.1} ms (JIT {}), entry {}", started.elapsed().as_secs_f64() * 1000.0, jit, entry.as_deref().unwrap_or("host/hermes-main.ts"));
         start(&host.handle(), &entry, root);
         let _ = HOST.set(host);
         super::ACTIVE.store(true, std::sync::atomic::Ordering::Release);
