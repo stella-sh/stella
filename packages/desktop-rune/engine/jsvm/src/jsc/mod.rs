@@ -80,7 +80,19 @@ pub struct Jsc {
     builtins: Vec<Box<Builtin>>,
     wake: Option<Box<HostHandle>>,
     over_limit: bool,
+    jit_deferred: Option<BusyWindow>,
 }
+
+/// JS time within the current second, while JIT tier-up is deferred.
+struct BusyWindow {
+    start: std::time::Instant,
+    busy: Duration,
+}
+
+/// After an idle collection drops all compiled code, JS that runs while idle (clocks, periodic renders) stays in the
+/// interpreter instead of compiling again on the JIT's helper threads; this much JS within a second ends the deferral.
+const IDLE_JIT_DEFERRAL: f64 = 1000.0;
+const BUSY_PER_SECOND: Duration = Duration::from_millis(20);
 
 static INIT: Once = Once::new();
 
@@ -648,8 +660,31 @@ unsafe extern "C" fn builtin(data: *mut c_void, _vm: *mut SjVm, argc: usize, arg
     }
 }
 
-/// Evaluates one unit from source: the source given, or the one the unit cache holds under its key (mapped, read
-/// once into the VM's own string); `Ok(None)` leaves the unit's own exception pending so it is rethrown as is.
+fn init(config: &Config) {
+    INIT.call_once(|| {
+        let opts = CString::new(options(config)).unwrap_or_default();
+        if !unsafe { sj_init(opts.as_ptr()) } {
+            eprintln!("[js] JSC rejected some options: {}", opts.to_string_lossy());
+        }
+    });
+}
+
+/// A unit's program bytecode, encoded by a VM of the calling thread's own (made on first use, gone with the thread).
+pub(crate) fn bytecode(source: &[u8], url: &str) -> Result<Vec<u8>, JsError> {
+    init(&Config::default());
+    let mut out = Vec::new();
+    let failed = unsafe { sj_bytecode(source.as_ptr(), source.len(), url.as_ptr(), url.len(), sink_string, &mut out as *mut Vec<u8> as *mut c_void) } != 0;
+    if failed { Err(JsError::new(format!("{url}: {}", String::from_utf8_lossy(&out)))) } else { Ok(out) }
+}
+
+unsafe extern "C" fn release_slice(ctx: *mut c_void) {
+    // SAFETY: `ctx` is a boxed `Slice` `load_unit` handed JSC with its bytes; JSC releases each once.
+    drop(unsafe { Box::from_raw(ctx as *mut crate::cache::Slice) });
+}
+
+/// Evaluates one unit from source: the source given, or the one the unit cache holds under its key (mapped; an ASCII
+/// source is used in place, with the VM bytecode stored beside it when there is one); `Ok(None)` leaves the unit's own
+/// exception pending so it is rethrown as is.
 fn load_unit(state: &State, args: &JscArgs) -> Result<Option<Enc>, JsError> {
     let key = args.opt_string(0)?;
     let url = args.string(1)?;
@@ -677,8 +712,26 @@ fn load_unit(state: &State, args: &JscArgs) -> Result<Option<Enc>, JsError> {
     {
         cache.fill_later((key.clone(), url.clone(), given.to_vec()));
     }
+    let bytecode = match (&state.cache, &key, &cached) {
+        (Some(cache), Some(key), Some(_)) => cache.vm_bytecode(key),
+        _ => None,
+    };
     let mut result = 0;
-    if unsafe { sj_eval(state.vm, source.as_ptr(), source.len(), url.as_ptr(), url.len(), &mut result) } != 0 {
+    let failed = if cached.is_none() && bytecode.is_none() {
+        unsafe { sj_eval(state.vm, source.as_ptr(), source.len(), url.as_ptr(), url.len(), &mut result) }
+    } else {
+        let held = |slice: Option<crate::cache::Slice>| match slice {
+            Some(s) => (s.bytes().as_ptr(), s.len, Some(release_slice as unsafe extern "C" fn(*mut c_void)), Box::into_raw(Box::new(s)) as *mut c_void),
+            None => (std::ptr::null(), 0, None, std::ptr::null_mut()),
+        };
+        let (src, src_len, release_src, src_held) = match cached.clone().filter(|s| s.bytes().is_ascii()) {
+            Some(s) => held(Some(s)),
+            None => (source.as_ptr(), source.len(), None, std::ptr::null_mut()),
+        };
+        let (bc, bc_len, release_bc, bc_held) = held(bytecode);
+        unsafe { sj_eval_unit(state.vm, src, src_len, release_src, src_held, url.as_ptr(), url.len(), bc, bc_len, release_bc, bc_held, &mut result) }
+    };
+    if failed != 0 {
         return Ok(None);
     }
     Ok(Some(result))
@@ -724,12 +777,7 @@ thread_local! {
 
 impl Jsc {
     pub fn create(config: &Config, generation: u32, cache: Option<std::sync::Arc<crate::cache::BytecodeCache>>) -> Result<Jsc, String> {
-        let opts = CString::new(options(config)).unwrap_or_default();
-        let mut ok = true;
-        INIT.call_once(|| ok = unsafe { sj_init(opts.as_ptr()) });
-        if !ok {
-            eprintln!("[js] JSC rejected some options: {}", opts.to_string_lossy());
-        }
+        init(config);
         note(c"create", "");
         THREAD_VM.with(|_| ());
         let vm = unsafe { sj_create() };
@@ -746,7 +794,7 @@ impl Jsc {
             next_deferred: RefCell::new(0),
             cx: RefCell::new(None),
         });
-        Ok(Jsc { vm, state, entries: Vec::new(), builtins: Vec::new(), wake: None, over_limit: false })
+        Ok(Jsc { vm, state, entries: Vec::new(), builtins: Vec::new(), wake: None, over_limit: false, jit_deferred: None })
     }
 
     fn entry_call<R>(&mut self, f: impl FnOnce(&State) -> Result<R, JsError>) -> Result<R, Failure> {
@@ -756,8 +804,19 @@ impl Jsc {
             return Err(over_limit());
         }
         let s = self.state.clone();
+        let started = self.jit_deferred.is_some().then(std::time::Instant::now);
         unsafe { sj_lock(self.vm) };
         let r = f(&s);
+        if let (Some(t), Some(w)) = (started, self.jit_deferred.as_mut()) {
+            if t.duration_since(w.start) >= Duration::from_secs(1) {
+                *w = BusyWindow { start: t, busy: Duration::ZERO };
+            }
+            w.busy += t.elapsed();
+            if w.busy >= BUSY_PER_SECOND {
+                unsafe { sj_defer_jit(self.vm, 1.0) };
+                self.jit_deferred = None;
+            }
+        }
         unsafe { sj_unlock(self.vm) };
         if unsafe { sj_take_over_limit(self.vm) } {
             self.over_limit = true;
@@ -889,6 +948,10 @@ impl Vm for Jsc {
         unsafe {
             sj_lock(vm);
             sj_collect(vm, true);
+            if sj_jit_enabled() {
+                sj_defer_jit(vm, IDLE_JIT_DEFERRAL);
+                self.jit_deferred = Some(BusyWindow { start: std::time::Instant::now(), busy: Duration::ZERO });
+            }
             sj_unlock(vm);
         }
         crate::trim_malloc();
