@@ -153,7 +153,7 @@ export function execFile(file: string, argsOrOpts?: readonly string[] | Opts | E
     const e = Object.assign(new Error(`Command failed: ${[file, ...args].join(" ")}\n${stderr}`), { code: code ?? undefined, killed: child.killed || killed, signal, cmd: [file, ...args].join(" "), stdout, stderr });
     cb?.(e, stdout, stderr);
   });
-  if (o.input !== undefined) child.stdin?.end(o.input); else child.stdin?.end();
+  if (o.input !== undefined) child.stdin?.end(o.input);
   return child;
 }
 export const exec = (cmd: string, optsOrCb?: Opts | ExecCb, cb?: ExecCb) =>
