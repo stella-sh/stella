@@ -1,3 +1,4 @@
+import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import {
@@ -423,18 +424,101 @@ const UNREADABLE_RETRIES = 3;
 
 class PreferencesBusyError extends Error {}
 
-const withFileLock = <A>(filePath: string, run: () => A): A => {
+const LEGACY_OWNER_CHECK_MS = 250;
+
+/** Whether a process has `file` open: Linux /proc fd links, macOS lsof; null where neither answers. */
+const openedByAnyProcess = (file: string): boolean | null => {
+  if (process.platform === "linux") {
+    let pids: string[];
+    try { pids = fs.readdirSync("/proc").filter((p) => /^\d+$/.test(p)); } catch { return null; }
+    for (const pid of pids) {
+      let fds: string[];
+      try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
+      for (const fd of fds) {
+        try { if (fs.readlinkSync(`/proc/${pid}/fd/${fd}`) === file) return true; } catch {}
+      }
+    }
+    return false;
+  }
+  if (process.platform === "darwin") {
+    const found = spawnSync("/usr/sbin/lsof", ["-t", "--", file], { encoding: "utf8", timeout: 2_000 });
+    if (found.error || (found.status !== 0 && found.status !== 1)) return null;
+    return found.stdout.trim().length > 0;
+  }
+  return null;
+};
+
+/**
+ * The `<prefs>.lock` file Stella builds before the kernel lock create exclusively and keep open while they update the
+ * preferences (and delete after 2 s of waiting). Held inside the kernel lock, so those processes and these exclude
+ * each other. A file naming a pid was left by a holder of the kernel lock we now hold, so its holder is gone; an empty
+ * one belongs to an older build's process and is waited for while any process has it open (on Windows, which can't
+ * tell, for that build's own 2 s). Those builds still take the file after 2 s, so a holder that finds it taken reads and
+ * merges again before it writes.
+ */
+const holdLegacyLock = (lockPath: string, deadline: number): number => {
+  let checkedAt = -Infinity;
+  for (;;) {
+    try {
+      const fd = fs.openSync(lockPath, "wx", 0o600);
+      fs.writeSync(fd, String(process.pid));
+      return fd;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    const now = performance.now();
+    if (now - checkedAt >= LEGACY_OWNER_CHECK_MS) {
+      checkedAt = now;
+      let stale = false;
+      try {
+        if (fs.readFileSync(lockPath, "utf8").trim()) stale = true;
+        else {
+          const open = openedByAnyProcess(fs.realpathSync(lockPath));
+          stale = open === null ? Date.now() - fs.statSync(lockPath).mtimeMs > LOCK_WAIT_MS : !open;
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        continue;
+      }
+      if (stale) {
+        fs.rmSync(lockPath, { force: true });
+        continue;
+      }
+    }
+    if (now >= deadline) {
+      throw new PreferencesBusyError(`${lockPath} stayed held by another live Stella process for ${LOCK_WAIT_MS} ms; this change was not saved.`);
+    }
+    sleepSync(LOCK_POLL_MS);
+  }
+};
+
+class LegacyLockTaken extends Error {}
+
+const withFileLock = <A>(filePath: string, run: (stillHeld: () => void) => A): A => {
   const deadline = performance.now() + LOCK_WAIT_MS;
-  let hold = tryHoldKernelLock(`${filePath}.lock`);
+  const lockPath = `${filePath}.lock`;
+  let hold = tryHoldKernelLock(lockPath);
   while (!hold) {
     if (performance.now() >= deadline) {
       throw new PreferencesBusyError(`${filePath} stayed locked by another live Stella process for ${LOCK_WAIT_MS} ms; this change was not saved.`);
     }
     sleepSync(LOCK_POLL_MS);
-    hold = tryHoldKernelLock(`${filePath}.lock`);
+    hold = tryHoldKernelLock(lockPath);
   }
   try {
-    return run();
+    for (;;) {
+      const legacy = holdLegacyLock(lockPath, deadline);
+      const ours = fs.fstatSync(legacy).ino;
+      const held = () => { try { return fs.statSync(lockPath).ino === ours; } catch { return false; } };
+      try {
+        return run(() => { if (!held()) throw new LegacyLockTaken(); });
+      } catch (error) {
+        if (!(error instanceof LegacyLockTaken)) throw error;
+      } finally {
+        fs.closeSync(legacy);
+        if (held()) fs.rmSync(lockPath, { force: true });
+      }
+    }
   } finally {
     hold.release();
   }
@@ -553,7 +637,7 @@ export const updateLocalPreferences = (
 ): LocalPreferences => {
   const filePath = prefsPath(stellaDataDir);
   const good = lastGoodPrefs;
-  const written = withFileLock(filePath, (): CacheEntry | null => {
+  const written = withFileLock(filePath, (stillHeld): CacheEntry | null => {
     let current: LocalPreferences | null = null;
     for (let attempt = 0; current === null; attempt += 1) {
       try {
@@ -582,6 +666,7 @@ export const updateLocalPreferences = (
       (merged as Record<string, unknown>)[key] = saved[key];
     }
     const prefs = normalizeStoredPreferences(merged);
+    stillHeld();
     writeAtomicSync(filePath, prefs);
     return {
       prefs,
