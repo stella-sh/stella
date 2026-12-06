@@ -2,6 +2,7 @@ import { EventEmitter } from "./events";
 import { Buffer } from "./buffer";
 import { N, nodeError, sinkRouter } from "./natives";
 import { Readable, Writable } from "./stream";
+import { Socket, ensureNetSink } from "./net";
 import { fileURLToPath } from "./url";
 import type { SpawnOptions, StdioSpec } from "../native";
 
@@ -12,10 +13,13 @@ type Opts = { cwd?: string | URL; env?: Record<string, string | undefined>; stdi
 const workerEnv = (): Record<string, string | undefined> | undefined => (N.worker.isWorker && N.worker.env ? (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env : undefined);
 const envList = (env?: Record<string, string | undefined>) => (env ? Object.entries(env).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`) : undefined);
 const slot = (s: string | number | null | undefined, fallback: StdioSpec): StdioSpec => (s === null || s === undefined ? fallback : s === "overlapped" ? "pipe" : (s as StdioSpec));
-function stdioOf(stdio: Opts["stdio"]): { slots: [StdioSpec, StdioSpec, StdioSpec]; ipc: boolean } {
-  if (typeof stdio === "string") return { slots: [stdio as StdioSpec, stdio as StdioSpec, stdio as StdioSpec], ipc: false };
+function stdioOf(stdio: Opts["stdio"]): SpawnOptions["stdio"] {
+  if (typeof stdio === "string") return [stdio as StdioSpec, stdio as StdioSpec, stdio as StdioSpec];
   const s = stdio ?? [];
-  return { slots: [slot(s[0], "pipe"), slot(s[1], "pipe"), slot(s[2], "pipe")], ipc: s.includes("ipc") };
+  const ipcAt = s.flatMap((v, i) => (v === "ipc" ? [i] : []));
+  if (ipcAt.length > 1) throw Object.assign(new Error("Child process can have only one IPC pipe"), { code: "ERR_IPC_ONE_PIPE" });
+  if (ipcAt[0] !== undefined && ipcAt[0] < 3) throw Object.assign(new TypeError(`The Hermes host opens the IPC channel on descriptor 3 or later, not ${ipcAt[0]}`), { code: "ERR_INVALID_ARG_VALUE" });
+  return [slot(s[0], "pipe"), slot(s[1], "pipe"), slot(s[2], "pipe"), ...s.slice(3).map((v) => (v === "ipc" ? "ipc" : slot(v, "ignore")))];
 }
 function command(file: string, args: string[], o: Opts): { file: string; args: string[]; verbatim?: boolean } {
   if (!o.shell) return { file, args };
@@ -43,8 +47,7 @@ function validate(file: string, args: string[], o: Opts) {
 function nativeOptions(file: string, args: string[], o: Opts): SpawnOptions {
   validate(file, args, o);
   const c = command(file, args, o);
-  const { slots, ipc } = stdioOf(o.stdio);
-  return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? fileURLToPath(o.cwd) : o.cwd), env: envList(o.env ?? workerEnv()), stdio: slots, ipc, detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: c.verbatim || o.windowsVerbatimArguments, argv0: o.argv0 };
+  return { file: c.file, args: c.args, cwd: o.cwd === undefined ? undefined : String(o.cwd instanceof URL ? fileURLToPath(o.cwd) : o.cwd), env: envList(o.env ?? workerEnv()), stdio: stdioOf(o.stdio), detached: o.detached, windowsHide: o.windowsHide, windowsVerbatimArguments: c.verbatim || o.windowsVerbatimArguments, argv0: o.argv0 };
 }
 
 export class ChildProcess extends EventEmitter {
@@ -77,17 +80,18 @@ export function spawn(file: string, argsOrOpts?: readonly string[] | Opts, maybe
   const o = (Array.isArray(argsOrOpts) ? maybeOpts : argsOrOpts) ?? {};
   const child = new ChildProcess();
   const options = nativeOptions(file, args, o as Opts);
-  let started: { handle: number; pid: number };
+  let started: { handle: number; pid: number; extra: Array<number | null> };
+  if (options.stdio.length > 3) ensureNetSink();
   try { started = N.proc.spawn(options); }
   catch (error) { child.spawnError = error; queueMicrotask(() => child.emit("error", error)); return child; }
   child.handle = started.handle;
   child.pid = started.pid;
-  child.connected = !!options.ipc;
+  child.connected = options.stdio.includes("ipc");
   if (options.stdio[0] === "pipe") child.stdin = new Writable({ write: (chunk, _e, cb) => void N.proc.writeStdin(started.handle, typeof chunk === "string" ? chunk : chunk).then(() => cb(), cb), final: (cb) => { N.proc.closeStdin(started.handle); cb(); } });
   const output = (fd: 1 | 2) => new Readable({ read() { N.proc.resume(started.handle, fd); }, destroy(error, cb) { N.proc.resume(started.handle, fd); cb(error); } });
   if (options.stdio[1] === "pipe") child.stdout = output(1);
   if (options.stdio[2] === "pipe") child.stderr = output(2);
-  child.stdio = [child.stdin, child.stdout, child.stderr];
+  child.stdio = [child.stdin, child.stdout, child.stderr, ...started.extra.map((h) => (h === null ? null : new Socket().attach(h)))];
   queueMicrotask(() => child.emit("spawn"));
   routes.on(started.handle, (kind, a, b) => {
     if (kind === "stdout" || kind === "stderr") {

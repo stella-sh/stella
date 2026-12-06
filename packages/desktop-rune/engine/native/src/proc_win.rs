@@ -1,5 +1,5 @@
-//! Windows children that need Node's IPC channel. Node and Bun children find it on CRT descriptor 3 (NODE_CHANNEL_FD),
-//! which the C runtime rebuilds at startup from STARTUPINFO.lpReserved2. std::process cannot pass that table, so these
+//! Windows children with descriptors past stderr (extra pipes, Node's IPC channel on NODE_CHANNEL_FD). The C runtime
+//! rebuilds its descriptor table at startup from STARTUPINFO.lpReserved2; std::process cannot pass that table, so these
 //! children start through CreateProcessW here, with their stdio on fresh named pipes as libuv does.
 
 use std::io;
@@ -30,7 +30,9 @@ pub struct Spawned {
     pub stdin: Option<NamedPipeServer>,
     pub stdout: Option<NamedPipeServer>,
     pub stderr: Option<NamedPipeServer>,
-    pub ipc: NamedPipeServer,
+    pub ipc: Option<NamedPipeServer>,
+    /// The parent ends of the extra pipes, by descriptor from 3.
+    pub extra: Vec<Option<NamedPipeServer>>,
 }
 
 const FOPEN: u8 = 0x01;
@@ -43,6 +45,8 @@ enum Dir {
     /// The child writes (stdout, stderr).
     FromChild,
     Duplex,
+    /// A duplex channel the child reads with overlapped I/O (libuv's IPC).
+    OverlappedDuplex,
 }
 
 /// An overlapped server end for this process and the child's client end, as libuv pairs them.
@@ -52,12 +56,13 @@ fn pipe_pair(dir: Dir) -> io::Result<(NamedPipeServer, OwnedHandle)> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let name = format!(r"\\.\pipe\stella-child-{}-{}-{nanos:x}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed));
     let w = wide(&name);
-    // libuv reads an IPC channel with overlapped I/O only, so the child's duplex end is overlapped; stdio ends are not.
-    let client_flags = if matches!(dir, Dir::Duplex) { FILE_FLAG_OVERLAPPED } else { 0 };
+    // libuv reads an IPC channel with overlapped I/O only, so that child end is overlapped; other ends are not, as the
+    // child may read them synchronously.
+    let client_flags = if matches!(dir, Dir::OverlappedDuplex) { FILE_FLAG_OVERLAPPED } else { 0 };
     let (server_access, client_access) = match dir {
         Dir::ToChild => (PIPE_ACCESS_OUTBOUND, GENERIC_READ | FILE_WRITE_ATTRIBUTES),
         Dir::FromChild => (PIPE_ACCESS_INBOUND, GENERIC_WRITE | FILE_READ_ATTRIBUTES),
-        Dir::Duplex => (PIPE_ACCESS_DUPLEX, GENERIC_READ | GENERIC_WRITE),
+        Dir::Duplex | Dir::OverlappedDuplex => (PIPE_ACCESS_DUPLEX, GENERIC_READ | GENERIC_WRITE),
     };
     // SAFETY: a fresh, uniquely named pipe; both handles are owned right after creation.
     unsafe {
@@ -167,9 +172,11 @@ fn env_of(o: &SpawnOptions) -> Vec<(String, String)> {
             .collect(),
         None => crate::core::env_pairs(),
     };
-    env.retain(|(k, _)| !k.eq_ignore_ascii_case("NODE_CHANNEL_FD") && !k.eq_ignore_ascii_case("NODE_CHANNEL_SERIALIZATION_MODE"));
-    env.push(("NODE_CHANNEL_FD".into(), "3".into()));
-    env.push(("NODE_CHANNEL_SERIALIZATION_MODE".into(), "json".into()));
+    if let Some(fd) = o.ipc_fd() {
+        env.retain(|(k, _)| !k.eq_ignore_ascii_case("NODE_CHANNEL_FD") && !k.eq_ignore_ascii_case("NODE_CHANNEL_SERIALIZATION_MODE"));
+        env.push(("NODE_CHANNEL_FD".into(), fd.to_string()));
+        env.push(("NODE_CHANNEL_SERIALIZATION_MODE".into(), "json".into()));
+    }
     // Windows wants the block sorted case-insensitively, one entry per name (the last one given wins).
     let mut seen = std::collections::HashSet::new();
     let mut unique: Vec<(String, String)> = env.into_iter().rev().filter(|(k, _)| seen.insert(k.to_uppercase())).collect();
@@ -217,7 +224,7 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
     let env = env_of(o);
     let exe = resolve(&o.file, &env)?;
     let mut parent_ends: [Option<NamedPipeServer>; 3] = [None, None, None];
-    let mut child_ends: Vec<OwnedHandle> = Vec::with_capacity(4);
+    let mut child_ends: Vec<Option<OwnedHandle>> = Vec::with_capacity(3 + o.extra.len());
     for (i, spec) in o.stdio.iter().enumerate() {
         let handle = match spec {
             None | Some(StdioSpec::Pipe) => {
@@ -229,22 +236,42 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
             Some(StdioSpec::Inherit) => std_handle(i as i32)?,
             Some(StdioSpec::Std(fd)) => std_handle(*fd)?,
             Some(StdioSpec::File(owned)) => owned.try_clone()?,
+            Some(StdioSpec::Ipc) => return Err(io::Error::from(io::ErrorKind::InvalidInput)),
         };
+        child_ends.push(Some(handle));
+    }
+    let mut ipc = None;
+    let mut extra = Vec::with_capacity(o.extra.len());
+    for spec in &o.extra {
+        let (parent, handle) = match spec {
+            Some(StdioSpec::Pipe) => {
+                let (server, client) = pipe_pair(Dir::Duplex)?;
+                (Some(server), Some(client))
+            }
+            Some(StdioSpec::Ipc) => {
+                let (server, client) = pipe_pair(Dir::OverlappedDuplex)?;
+                ipc = Some(server);
+                (None, Some(client))
+            }
+            Some(StdioSpec::Std(fd)) => (None, Some(std_handle(*fd)?)),
+            Some(StdioSpec::File(owned)) => (None, Some(owned.try_clone()?)),
+            None | Some(StdioSpec::Ignore) | Some(StdioSpec::Inherit) => (None, None),
+        };
+        extra.push(parent);
         child_ends.push(handle);
     }
-    let (ipc, ipc_child) = pipe_pair(Dir::Duplex)?;
-    child_ends.push(ipc_child);
 
     // The C runtime's inherited descriptor table: a count, one flag byte per descriptor, then the handles.
     let count = child_ends.len();
     let mut crt = Vec::with_capacity(4 + count * 9);
     crt.extend((count as i32).to_le_bytes());
     for h in &child_ends {
-        crt.push(crt_flags(h));
+        crt.push(h.as_ref().map_or(0, crt_flags));
     }
     for h in &child_ends {
-        crt.extend((h.as_raw_handle() as usize).to_le_bytes());
+        crt.extend((h.as_ref().map_or(INVALID_HANDLE_VALUE, |h| h.as_raw_handle() as HANDLE) as usize).to_le_bytes());
     }
+    let crt_len = u16::try_from(crt.len()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
 
     let mut line = String::new();
     quote(o.argv0.as_deref().unwrap_or(&o.file), &mut line);
@@ -269,8 +296,8 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
     block.push(0);
     let cwd = o.cwd.as_deref().map(wide);
 
-    let raw: Vec<HANDLE> = child_ends.iter().map(|h| h.as_raw_handle() as HANDLE).collect();
-    let mut unique = raw.clone();
+    let raw: Vec<HANDLE> = child_ends.iter().map(|h| h.as_ref().map_or(INVALID_HANDLE_VALUE, |h| h.as_raw_handle() as HANDLE)).collect();
+    let mut unique: Vec<HANDLE> = raw.iter().copied().filter(|h| *h != INVALID_HANDLE_VALUE).collect();
     unique.sort();
     unique.dedup();
     // SAFETY: the attribute list is sized by the first call, lives until DeleteProcThreadAttributeList, and names only
@@ -297,7 +324,7 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
             si.StartupInfo.hStdInput = raw[0];
             si.StartupInfo.hStdOutput = raw[1];
             si.StartupInfo.hStdError = raw[2];
-            si.StartupInfo.cbReserved2 = crt.len() as u16;
+            si.StartupInfo.cbReserved2 = crt_len;
             si.StartupInfo.lpReserved2 = crt.as_mut_ptr();
             si.lpAttributeList = attrs;
             for h in &unique {
@@ -336,6 +363,6 @@ pub fn spawn(o: &SpawnOptions, breakaway: bool) -> io::Result<Spawned> {
         let process = Arc::new(OwnedHandle::from_raw_handle(pi.hProcess as RawHandle));
         drop(child_ends);
         let [stdin, stdout, stderr] = parent_ends;
-        Ok(Spawned { pid: pi.dwProcessId, process, stdin, stdout, stderr, ipc })
+        Ok(Spawned { pid: pi.dwProcessId, process, stdin, stdout, stderr, ipc, extra })
     }
 }

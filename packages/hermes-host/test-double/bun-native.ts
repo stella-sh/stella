@@ -141,7 +141,7 @@ export const testDouble: StellaNative = {
   },
   proc: {
     spawn: (o) => {
-      const child = ncp.spawn(o.file, o.args, { cwd: o.cwd, env: o.env ? Object.fromEntries(o.env.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) : realProcess.env, stdio: [...o.stdio, ...(o.ipc ? ["ipc" as const] : [])] as never, detached: o.detached, windowsHide: o.windowsHide });
+      const child = ncp.spawn(o.file, o.args, { cwd: o.cwd, env: o.env ? Object.fromEntries(o.env.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) : realProcess.env, stdio: o.stdio as never, detached: o.detached, windowsHide: o.windowsHide });
       child.on("error", () => {});
       const h = handles++;
       if (child.pid === undefined) { const e = Object.assign(new Error(`spawn ${o.file} ENOENT`), { code: "ENOENT", errno: -2, syscall: `spawn ${o.file}`, path: o.file }); throw e; }
@@ -154,7 +154,7 @@ export const testDouble: StellaNative = {
       child.on("disconnect", () => emit("proc", h, "disconnect"));
       child.on("exit", (code, sig) => emit("proc", h, "exit", code, sig));
       child.on("close", () => { children.delete(h); emit("proc", h, "close"); });
-      return { handle: h, pid: child.pid };
+      return { handle: h, pid: child.pid, extra: o.stdio.slice(3).map((s, i) => (s === "pipe" ? attach(child.stdio[3 + i] as nnet.Socket) : null)) };
     },
     spawnSync: (o) => {
       const r = ncp.spawnSync(o.file, o.args, { cwd: o.cwd, env: o.env ? Object.fromEntries(o.env.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) : realProcess.env, stdio: o.stdio as never, input: o.input === undefined ? undefined : u8(o.input), timeout: o.timeoutMs, maxBuffer: o.maxBuffer });
