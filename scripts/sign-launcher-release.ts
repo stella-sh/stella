@@ -46,8 +46,10 @@ if (values.live) {
   } else if (response.status !== 404 && response.status !== 410) {
     throw new Error(`${live}/SHA256SUMS.hybrid.sig returned HTTP ${response.status}.`);
   }
-}const version = readFileSync(path.join(dir, "VERSION"), "utf8").trim();
-if (!/^[1-9][0-9]*$/.test(version)) throw new Error(`VERSION is ${JSON.stringify(version)}`);
+}
+const version = readFileSync(path.join(dir, "VERSION"), "utf8").trim();
+// Every launcher reads the published VERSION as a 32-bit build number (1..2147483647, no sign or leading zero).
+if (!/^[1-9][0-9]{0,9}$/.test(version) || Number(version) > 2147483647) throw new Error(`VERSION is ${JSON.stringify(version)}`);
 const sums = readFileSync(path.join(dir, "SHA256SUMS"));
 const message = Buffer.concat([Buffer.from(`stella-launcher-update\n${version}\n`), sums]);
 const signature = hybridSign("ed25519+mldsa65", secret, "stella-launcher-release", message);

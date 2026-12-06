@@ -444,6 +444,9 @@ static Paths P;
 static int g_trial_fd = -1;
 static volatile int g_trial_confirming;
 static volatile int g_trial_running;
+/* Held while the staged launcher is checked, probed, replaced or claimed for a trial: update_check's staging,
+ * newest_launcher's checks and trial_run's claim all take it, so a trial runs the file that passed. */
+static GMutex g_stage_lock;
 static int g_lock_fd = -1;
 static void trial_confirm(void);
 
@@ -6224,7 +6227,7 @@ static char *candidate_provenance(const char *slot) { return xasprintf("%s.hybri
 
 /* Once ratcheted, a staged launcher runs (even for --version) only when it was staged from a release
  * whose hybrid signature verified: its <slot>.hybrid holds the sha256 that release listed for it. */
-static int candidate_trusted(const char *slot) {
+static int candidate_vouched(const char *slot) {
     char *mark, *recorded, *actual;
     int ok;
     if (release_state() == 0 || !file_exists(slot)) return 1;
@@ -6232,16 +6235,25 @@ static int candidate_trusted(const char *slot) {
     recorded = read_file(mark, NULL);
     actual = sha256_file(slot);
     ok = recorded && actual && !strcmp(g_strstrip(recorded), actual);
-    if (!ok) {
-        LOG("update: removing the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
-            slot);
-        unlink(slot);
-        unlink(mark);
-    }
     free(mark);
     free(recorded);
     free(actual);
     return ok;
+}
+
+/* The check, removing the staged launcher (and forgetting it was staged) when it falls short. Callers hold
+ * g_stage_lock and don't call it while a trial has claimed the slot. */
+static int candidate_trusted(const char *slot) {
+    char *mark;
+    if (candidate_vouched(slot)) return 1;
+    LOG("update: removing the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
+        slot);
+    mark = candidate_provenance(slot);
+    unlink(slot);
+    unlink(mark);
+    free(mark);
+    g_staged_version = 0;
+    return 0;
 }
 
 /* The release's hybrid signature (pq/stella_pq.h) against the pinned RELEASE_PUBLIC_KEY: 1 valid, 0
@@ -6271,14 +6283,23 @@ static int release_hybrid_check(const char *base, long version, const char *sums
         result = 1;
         if (release_state() == 0) {
             char *path = xasprintf("%s/%s", P.root, SPQ_RELEASE_RATCHET_FILE), *slot = candidate_launcher();
-            if (write_file_atomic(path, SPQ_RELEASE_ALG "\n", strlen(SPQ_RELEASE_ALG "\n"), 0644) == 0) {
+            int failed;
+            /* Published under g_stage_lock, which a trial holds from its final check through its spawn, so the
+             * candidate starts under the policy from either before or after this, never a mix. A slot claimed
+             * for a trial is cleaned up once the trial lets it go. */
+            g_mutex_lock(&g_stage_lock);
+            failed = write_file_atomic(path, SPQ_RELEASE_ALG "\n", strlen(SPQ_RELEASE_ALG "\n"), 0644) != 0 ? errno : 0;
+            if (!failed) {
                 fsync_dir(P.root);
-                candidate_trusted(slot);
+                if (!g_atomic_int_get(&g_trial_running)) candidate_trusted(slot);
+            }
+            g_mutex_unlock(&g_stage_lock);
+            if (!failed) {
                 LOG("update: %ld carries a valid post-quantum signature; releases without one are refused from now on",
                     version);
             } else {
                 LOG("update: could not record that releases need a post-quantum signature here (%s); not updating",
-                    strerror(errno));
+                    strerror(failed));
                 result = -1;
             }
             free(slot);
@@ -6338,6 +6359,13 @@ static CheckResult update_check(const char *base) {
     int probed, hybrid = 0;
     CheckResult result = CHECK_FAILED;
     free(url);
+    if (text && end != text) {
+        const char *first = text;
+        while (g_ascii_isspace(*first)) first++;
+        while (g_ascii_isspace(*end)) end++;
+        /* A build number as sign-launcher-release.ts signs it: decimal, 1..INT_MAX, only whitespace around it. */
+        if (*end || published > INT_MAX || !g_ascii_isdigit(*first) || *first == '0') published = -1;
+    }
     if (!text || end == text || published <= 0) {
         LOG("update: no published version (%s)", text ? text : "unreachable");
         goto out;
@@ -6354,7 +6382,7 @@ static CheckResult update_check(const char *base) {
         result = CHECK_CURRENT;
         goto out;
     }
-    if (g_trial_running) {
+    if (g_atomic_int_get(&g_trial_running)) {
         LOG("update: a launcher is on trial; checking again later");
         goto out;
     }
@@ -6396,23 +6424,28 @@ static CheckResult update_check(const char *base) {
             close(fd);
         }
     }
-    if (g_trial_running) {
+    g_mutex_lock(&g_stage_lock);
+    if (g_atomic_int_get(&g_trial_running)) {
+        g_mutex_unlock(&g_stage_lock);
         LOG("update: a launcher went on trial meanwhile; staging %ld later", published);
         unlink(staged);
         goto out;
     }
     provenance = candidate_provenance(installed);
     if (hybrid ? write_file_atomic(provenance, sum, strlen(sum), 0644) != 0 : unlink(provenance) != 0 && errno != ENOENT) {
+        g_mutex_unlock(&g_stage_lock);
         LOG("update: could not record how %s was verified: %s", installed, strerror(errno));
         unlink(staged);
         goto out;
     }
     if (rename(staged, installed) != 0) {
+        g_mutex_unlock(&g_stage_lock);
         LOG("update: could not stage %s: %s", installed, strerror(errno));
         unlink(staged);
         goto out;
     }
     fsync_dir(P.bin_dir);
+    g_mutex_unlock(&g_stage_lock);
     g_staged_version = (int)published;
     result = CHECK_STAGED;
     LOG("update: staged %ld at %s; it takes over once Stella is ready under it", published, installed);
@@ -6552,31 +6585,32 @@ static int probe_launcher_at(const char *path, LauncherProbe *cache, struct stat
 }
 
 static int newest_launcher(int *candidate, struct stat *st_out) {
-    static GMutex lock;
     static LauncherProbe installed_probe, candidate_probe;
     struct stat ist, cst;
     char *installed, *slot;
-    int at_installed, at_candidate, refused;
+    int at_installed, at_candidate = -1, refused, trusted;
     if (candidate) *candidate = 0;
     if (LAUNCHER_VERSION <= 0 || O.self_test) return 0;
     installed = installed_launcher();
     slot = candidate_launcher();
     refused = trial_refused_version();
-    g_mutex_lock(&lock);
-    candidate_trusted(slot);
+    g_mutex_lock(&g_stage_lock);
+    /* A candidate that fails the provenance check is neither probed nor offered, whether or not removing it
+     * worked; one claimed for a trial isn't offered (or cleaned up) again until the trial lets it go. */
+    trusted = !g_atomic_int_get(&g_trial_running) && candidate_trusted(slot);
     at_installed = probe_launcher_at(installed, &installed_probe, &ist);
-    at_candidate = probe_launcher_at(slot, &candidate_probe, &cst);
-    if (at_candidate > 0 && (at_candidate == refused || at_candidate <= LAUNCHER_VERSION)) {
+    if (trusted) at_candidate = probe_launcher_at(slot, &candidate_probe, &cst);
+    if (trusted && at_candidate > 0 && (at_candidate == refused || at_candidate <= LAUNCHER_VERSION)) {
         if (at_candidate == refused) LOG("update: %d failed its trial here; removing it", at_candidate);
         else LOG("update: removing candidate %d, no newer than this launcher", at_candidate);
         unlink(slot);
         at_candidate = -1;
-    } else if (at_candidate < 0 && file_exists(slot) && stat(slot, &cst) == 0 &&
+    } else if (trusted && at_candidate < 0 && file_exists(slot) && stat(slot, &cst) == 0 &&
                !(g_own_exe_known && cst.st_dev == g_own_exe.st_dev && cst.st_ino == g_own_exe.st_ino)) {
         LOG("update: removing %s, which doesn't start", slot);
         unlink(slot);
     }
-    g_mutex_unlock(&lock);
+    g_mutex_unlock(&g_stage_lock);
     free(installed);
     free(slot);
     if (at_candidate > LAUNCHER_VERSION && at_candidate > at_installed) {
@@ -6631,7 +6665,26 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
     char buf[64];
     size_t got = 0;
     int status = 0, reaped = 0;
+    struct stat now;
     if (g_lock_fd < 0) return 0;
+    /* Claim the staged launcher under the lock update_check stages with, and check it again: from here until
+     * the trial ends (or doesn't start) no update replaces it, so what runs is the file that passed the
+     * provenance check and answered --version for newest_launcher. */
+    g_mutex_lock(&g_stage_lock);
+    if (g_atomic_int_get(&g_trial_running)) {
+        g_mutex_unlock(&g_stage_lock);
+        LOG("update: a launcher is already on trial");
+        return 0;
+    }
+    if (!candidate_trusted(slot) || stat(slot, &now) != 0 || now.st_dev != slot_st->st_dev ||
+        now.st_ino != slot_st->st_ino || now.st_size != slot_st->st_size ||
+        now.st_mtim.tv_sec != slot_st->st_mtim.tv_sec || now.st_mtim.tv_nsec != slot_st->st_mtim.tv_nsec) {
+        g_mutex_unlock(&g_stage_lock);
+        LOG("update: %s changed since %d was checked; not trying it this time", slot, version);
+        return 0;
+    }
+    g_atomic_int_set(&g_trial_running, 1);
+    g_mutex_unlock(&g_stage_lock);
     g_mutex_lock(&g_trial_lock);
     t = trial_read();
     t.attempts = t.candidate == version ? t.attempts + 1 : 1;
@@ -6643,12 +6696,16 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         trial_write(t);
         g_mutex_unlock(&g_trial_lock);
         unlink(slot);
+        g_atomic_int_set(&g_trial_running, 0);
         return 0;
     }
     trial_write(t);
     g_mutex_unlock(&g_trial_lock);
 
-    if (pipe2(pipefd, O_CLOEXEC) != 0) return 0;
+    if (pipe2(pipefd, O_CLOEXEC) != 0) {
+        g_atomic_int_set(&g_trial_running, 0);
+        return 0;
+    }
     /* Above 10 so dup2 onto 3 and 4 is never a no-op that leaves FD_CLOEXEC set. */
     lock_dup = fcntl(g_lock_fd, F_DUPFD_CLOEXEC, 10);
     pipe_dup = fcntl(pipefd[1], F_DUPFD_CLOEXEC, 10);
@@ -6657,6 +6714,7 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         if (lock_dup >= 0) close(lock_dup);
         if (pipe_dup >= 0) close(pipe_dup);
         close(pipefd[0]);
+        g_atomic_int_set(&g_trial_running, 0);
         return 0;
     }
     for (e = environ; *e; e++)
@@ -6679,8 +6737,17 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         posix_spawnattr_setsigdefault(&attr, &all);
         posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
         prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
-        g_trial_running = 1;
-        rc = posix_spawn(&pid, slot, &fa, &attr, args.items, env.items);
+        /* The release policy as it stands when the candidate starts: a ratchet that took effect after the
+         * claim applies here (its cleanup waits until the trial lets the slot go). */
+        g_mutex_lock(&g_stage_lock);
+        if (!candidate_vouched(slot) || stat(slot, &now) != 0 || now.st_dev != slot_st->st_dev ||
+            now.st_ino != slot_st->st_ino) {
+            LOG("update: %d no longer passes the release checks here; not trying it", version);
+            rc = EPERM;
+        } else {
+            rc = posix_spawn(&pid, slot, &fa, &attr, args.items, env.items);
+        }
+        g_mutex_unlock(&g_stage_lock);
         posix_spawn_file_actions_destroy(&fa);
         posix_spawnattr_destroy(&attr);
         sl_free(&args);
@@ -6692,7 +6759,7 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
         LOG("update: could not start %s: %s", slot, strerror(rc));
         close(pipefd[0]);
         prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0);
-        g_trial_running = 0;
+        g_atomic_int_set(&g_trial_running, 0);
         return 0;
     }
     LOG("update: %d is on trial (pid %d); it becomes the installed launcher once Stella is ready under it", version,
@@ -6769,7 +6836,7 @@ static int trial_run(const char *slot, int version, const struct stat *slot_st, 
                 WIFSIGNALED(status) ? "signal" : "exit", WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status),
                 LAUNCHER_VERSION);
         }
-        g_trial_running = 0;
+        g_atomic_int_set(&g_trial_running, 0);
         if (g_ui) ui_listen();
     }
     return 0;

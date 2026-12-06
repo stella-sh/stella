@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import LauncherUI
+import Security
 
 enum InstanceLock {
     private static var fd: Int32 = -1
@@ -58,6 +59,10 @@ final class LauncherUpdater {
     private var lastProgress: (String, Double, Double)?
     private let installed: URL
     private var trialSocket: Int32 = -1
+    /// Set (under lock) from the moment trial() picks the candidate until it has started it or let it go,
+    /// so stage() can't put another bundle in its place while it is checked and started.
+    private var trialClaimed = false
+    private var onTrialLocked: Bool { trialSocket >= 0 || trialClaimed }
     private var forwardedLinks: [String] = []
     private var deferredStart = false
     var standBy: (() -> Void)?
@@ -118,9 +123,11 @@ final class LauncherUpdater {
         lock.lock()
         defer { lock.unlock() }
         let onDisk = Self.bundleVersion(installed)
-        if trialSocket < 0 { _ = candidateTrustedLocked() }
-        let candidate = Self.bundleVersion(candidateBundle)
-        if candidate > 0, trialSocket < 0,
+        // A candidate that fails the provenance check is never offered, whether or not removing it worked;
+        // one claimed for a trial isn't offered again (or cleaned up) until the trial has let it go.
+        let trusted = !onTrialLocked && candidateTrustedLocked()
+        let candidate = trusted ? Self.bundleVersion(candidateBundle) : 0
+        if candidate > 0, !onTrialLocked,
            candidate <= max(Self.ownVersion, onDisk) || candidate == TrialRecord.read(paths.root).refused {
             try? FileManager.default.removeItem(at: candidateBundle)
             log("update: removed launcher \(candidate) waiting beside \(installed.lastPathComponent): refused here or no newer")
@@ -306,9 +313,21 @@ final class LauncherUpdater {
 
     private func fetchVersion(_ base: String) throws -> Int {
         let text = try fetchText("\(base)/VERSION")
-        guard let version = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw LauncherError("VERSION is not a number: \(text.prefix(40))")
+        guard let version = Self.releaseVersion(text) else {
+            throw LauncherError("VERSION is not a build number: \(text.prefix(40))")
         }
+        return version
+    }
+
+    /// A published VERSION as scripts/sign-launcher-release.ts writes and signs it: a decimal build number
+    /// from 1 to 2147483647 with no sign or leading zero (every launcher reads it as a 32-bit build number),
+    /// around which only whitespace may sit.
+    static func releaseVersion(_ text: String) -> Int? {
+        let digits = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...10).contains(digits.utf8.count), digits.utf8.first != UInt8(ascii: "0"),
+              digits.utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
+              let version = Int(digits), version <= Int(Int32.max)
+        else { return nil }
         return version
     }
 
@@ -347,10 +366,13 @@ final class LauncherUpdater {
         }
         let text = String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         let signature = Data(base64Encoded: text) ?? Data()
+        guard version > 0, let signedVersion = UInt64(exactly: version) else {
+            throw LauncherError("\(version) is not a release build number")
+        }
         let valid = key.withUnsafeBytes { k in
             sums.withUnsafeBytes { s in
                 signature.withUnsafeBytes { g in
-                    spq_release_verify(k.bindMemory(to: UInt8.self).baseAddress, k.count, UInt64(version), s.baseAddress, s.count,
+                    spq_release_verify(k.bindMemory(to: UInt8.self).baseAddress, k.count, signedVersion, s.baseAddress, s.count,
                                        g.bindMemory(to: UInt8.self).baseAddress, g.count) == 1
                 }
             }
@@ -361,15 +383,21 @@ final class LauncherUpdater {
             return
         }
         if !releaseRatcheted {
+            // Published under the lock a trial holds from its final check through posix_spawn, so the candidate
+            // starts under the policy from either before or after this, never a mix. A candidate claimed for a
+            // trial is cleaned up once the trial lets it go.
+            lock.lock()
             do {
                 try Data("\(SPQ_RELEASE_ALG)\n".utf8).write(to: releaseRatchet, options: .atomic)
             } catch {
+                lock.unlock()
                 if enforcing { throw LauncherError("could not record that releases need a post-quantum signature here: \(error.localizedDescription)") }
                 log("update: could not record that releases need a post-quantum signature here: \(error.localizedDescription)")
                 return
             }
+            if !onTrialLocked { _ = candidateTrustedLocked() }
+            lock.unlock()
             log("update: \(version) carries a valid post-quantum signature; releases without one are refused from now on")
-            _ = pendingTrusted()
         }
         stagingHybrid = true
     }
@@ -423,52 +451,74 @@ final class LauncherUpdater {
     private var trialRunning: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return trialSocket >= 0
+        return onTrialLocked
     }
 
     private func stage(_ app: URL, version: Int) throws {
         let fm = FileManager.default
         lock.lock()
         defer { lock.unlock() }
-        guard trialSocket < 0 else { throw LauncherError("a launcher is on trial") }
+        guard !onTrialLocked else { throw LauncherError("a launcher is on trial") }
         let candidate = candidateBundle
-        try? fm.removeItem(at: candidate)
-        if stagingHybrid {
-            do {
-                try Data("\(version)\n".utf8).write(to: candidateProvenance, options: .atomic)
-            } catch {
-                throw StageRefused(description: "could not record how the update was verified: \(error.localizedDescription)")
-            }
-        } else {
-            try? fm.removeItem(at: candidateProvenance)
+        // The receipt goes first and comes back only once the verified bundle is in place, naming that
+        // bundle's code identity: no receipt ever outlives or predates the bundle it vouches for.
+        staged = nil
+        if (try? fm.removeItem(at: candidateProvenance)) == nil, fm.fileExists(atPath: candidateProvenance.path) {
+            throw StageRefused(description: "could not clear the record of how the last update was verified")
         }
+        try? fm.removeItem(at: candidate)
         do {
             try fm.moveItem(at: app, to: candidate)
         } catch {
             throw StageRefused(description: "could not put the update beside \(installed.path): \(error.localizedDescription)")
         }
+        if stagingHybrid {
+            do {
+                guard let identity = Self.codeIdentity(candidate) else { throw LauncherError("its code identity can't be read") }
+                try Data("\(version) \(identity)\n".utf8).write(to: candidateProvenance, options: .atomic)
+            } catch {
+                try? fm.removeItem(at: candidate)
+                throw StageRefused(description: "could not record how the update was verified: \(error.localizedDescription)")
+            }
+        }
         syncFolder(candidate.deletingLastPathComponent())
         staged = version
     }
 
-    private func pendingTrusted() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return candidateTrustedLocked()
-    }
-
     /// Once ratcheted, a launcher waiting beside the installed one runs only when it was staged from a
-    /// release whose hybrid signature verified (its version is in launcher-candidate-hybrid).
+    /// release whose hybrid signature verified: launcher-candidate-hybrid holds its version and the code
+    /// identity (CodeDirectory hash) of the bundle that was put in place. A record that names only a version
+    /// (written before identities were kept) doesn't vouch for anything; that release is staged again.
     private func candidateTrustedLocked() -> Bool {
         let fm = FileManager.default
-        guard releaseRatcheted, fm.fileExists(atPath: candidateBundle.path) else { return true }
-        let recorded = (try? String(contentsOf: candidateProvenance, encoding: .utf8))
-            .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        if let recorded, recorded == Self.bundleVersion(candidateBundle) { return true }
+        if candidateVouchedLocked() { return true }
         try? fm.removeItem(at: candidateBundle)
         try? fm.removeItem(at: candidateProvenance)
+        staged = nil
         log("update: removed the launcher waiting beside \(installed.lastPathComponent): it wasn't staged from a release with a valid post-quantum signature")
         return false
+    }
+
+    /// The check alone, removing nothing.
+    private func candidateVouchedLocked() -> Bool {
+        guard releaseRatcheted, FileManager.default.fileExists(atPath: candidateBundle.path) else { return true }
+        let recorded = ((try? String(contentsOf: candidateProvenance, encoding: .utf8)) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+        guard recorded.count == 2, Int(recorded[0]) == Self.bundleVersion(candidateBundle),
+              let identity = Self.codeIdentity(candidateBundle)
+        else { return false }
+        return recorded[1] == Substring(identity)
+    }
+
+    /// The bundle's CodeDirectory hash (its signature's unique identity), as hex.
+    static func codeIdentity(_ bundle: URL) -> String? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: 0), &info) == errSecSuccess,
+              let unique = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data, !unique.isEmpty
+        else { return nil }
+        return unique.map { String(format: "%02x", $0) }.joined()
     }
 
     func handOver(to version: Int, hold: [String: Any]?, showWindow: Bool = false) -> Bool {
@@ -534,6 +584,26 @@ final class LauncherUpdater {
     private func trial(version: Int, hold: [String: Any]?, showWindow: Bool) -> Bool {
         let fm = FileManager.default
         let candidate = candidateBundle
+        // Claim the candidate and check it again under the lock stage() takes: from here until it has been
+        // started or let go, no update replaces it, so what runs is what passed the provenance check.
+        lock.lock()
+        guard !onTrialLocked else {
+            lock.unlock()
+            log("update: launcher \(version) is already being started")
+            return false
+        }
+        guard candidateTrustedLocked(), Self.bundleVersion(candidate) == version else {
+            lock.unlock()
+            log("update: launcher \(version) isn't waiting beside \(installed.lastPathComponent) any more")
+            return false
+        }
+        trialClaimed = true
+        lock.unlock()
+        defer {
+            lock.lock()
+            trialClaimed = false
+            lock.unlock()
+        }
         var record = TrialRecord.read(paths.root)
         if record.candidate != version {
             record.candidate = version
@@ -621,6 +691,15 @@ final class LauncherUpdater {
         }
         var child: pid_t = 0
         lock.lock()
+        // The release policy as it stands when the candidate starts: a ratchet that took effect after the
+        // claim applies here; its cleanup waits until the trial has let the candidate go.
+        guard candidateVouchedLocked(), Self.bundleVersion(candidate) == version else {
+            lock.unlock()
+            log("update: launcher \(version) no longer passes the release checks here; starting the current version")
+            close(mine)
+            try? fm.removeItem(at: holdFile)
+            return false
+        }
         let status = posix_spawn(&child, executable.path, &actions, &attr, argv, envp)
         if status == 0 {
             trialSocket = mine

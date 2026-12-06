@@ -4763,7 +4763,7 @@ static bool releaseRatcheted() {
 }
 
 static wstring stagedProvenancePath();
-static bool stagedTrusted();
+static bool stagedTrustedLocked();
 
 // The release's hybrid signature (pq/stella_pq.h) against the pinned key, on top of the Authenticode
 // check. Once one verifies here this install records it, and from then on (enforcing) a release
@@ -4795,13 +4795,17 @@ static bool releaseSignatureCheck(const wstring &base, unsigned long long versio
         return false;
     }
     if (!releaseRatcheted()) {
+        // Published under gUpdateLock, which a trial holds from its final check through CreateProcess, so the
+        // candidate starts under the policy from either before or after this, never a mix. A staged launcher
+        // claimed for a trial is cleaned up once the trial lets it go.
+        std::lock_guard<std::mutex> lock(gUpdateLock);
         if (!writeFileAtomic(releaseRatchetPath(), SPQ_RELEASE_ALG "\n")) {
             if (enforcing) fail("could not record that releases need a post-quantum signature here");
             LOG("update: could not record that releases need a post-quantum signature here");
             return false;
         }
         LOG("update: %llu carries a valid post-quantum signature; releases without one are refused from now on", version);
-        stagedTrusted();
+        if (!gTrialRunning) stagedTrustedLocked();
     }
     return true;
 }
@@ -4885,8 +4889,9 @@ static unsigned long long trialRefusedVersion() {
 static wstring stagedProvenancePath() { return stagedUpdatePath() + L".hybrid"; }
 
 // Once ratcheted, a staged launcher runs (even for --version) only when it was staged from a release
-// whose hybrid signature verified: <staged>.hybrid holds the sha256 that release listed for it.
-static bool stagedTrusted() {
+// whose hybrid signature verified: <staged>.hybrid holds the sha256 that release listed for it. The caller
+// holds gUpdateLock, which stageUpdate holds while it writes the record and the file.
+static bool stagedVouchedLocked() {
     wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
     if (!releaseRatcheted() || !exists(staged)) return true;
     string recorded, actual;
@@ -4895,9 +4900,17 @@ static bool stagedTrusted() {
     } catch (const LauncherError &) {
         actual.clear();
     }
-    if (!actual.empty() && _stricmp(trim(recorded).c_str(), actual.c_str()) == 0) return true;
+    return !actual.empty() && _stricmp(trim(recorded).c_str(), actual.c_str()) == 0;
+}
+
+// The check, removing the staged launcher (and forgetting it was staged) when it falls short. Not called
+// while a trial has claimed the staged launcher.
+static bool stagedTrustedLocked() {
+    if (stagedVouchedLocked()) return true;
+    wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
     DeleteFileW(staged.c_str());
     DeleteFileW(mark.c_str());
+    gStagedVersion = 0;
     LOG("update: removed the staged launcher %s: it wasn't staged from a release with a valid post-quantum signature",
         utf8(staged).c_str());
     return false;
@@ -4905,6 +4918,8 @@ static bool stagedTrusted() {
 
 static void stageUpdate(const wstring &download, unsigned long long version, const string &hybridSha256) {
     std::lock_guard<std::mutex> lock(gUpdateLock);
+    // A trial claims the staged launcher under this lock; it isn't replaced while one is being started or runs.
+    if (gTrialRunning) fail("a launcher went on trial meanwhile; staging later");
     wstring staged = stagedUpdatePath(), mark = stagedProvenancePath();
     if (hybridSha256.empty() ? !DeleteFileW(mark.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND
                              : !writeFileAtomic(mark, hybridSha256 + "\n"))
@@ -4934,7 +4949,9 @@ static CheckResult checkForUpdate(const wstring &base, bool skipSignature) {
     HttpResponse r = http(base + L"/VERSION", L"GET", string(), L"");
     if (r.status != 200) fail(format("VERSION returned HTTP %lu", r.status));
     unsigned long long available = 0, staged;
-    if (!parseVersion(r.body, available)) fail("VERSION is not a build number: " + trim(r.body).substr(0, 40));
+    // A build number as sign-launcher-release.ts signs it: decimal 1..2147483647, no leading zero.
+    if (!parseVersion(r.body, available) || available == 0 || available > 2147483647ULL || trim(r.body)[0] == '0')
+        fail("VERSION is not a build number: " + trim(r.body).substr(0, 40));
     {
         std::lock_guard<std::mutex> lock(gUpdateLock);
         staged = gStagedVersion;
@@ -5143,16 +5160,24 @@ static unsigned long long newerLauncherAt(const wstring &path, LauncherProbe &ca
     return cache.version > kLauncherVersion ? cache.version : 0;
 }
 
+static LauncherProbe gInstalledProbe, gStagedProbe;
+
 static unsigned long long stagedLauncherVersion(wstring *where) {
-    static LauncherProbe installedProbe, stagedProbe;
     if (kLauncherVersion == 0 || O.selfTest) return 0;
     wstring installed = installedLauncher(), staged = stagedUpdatePath();
-    stagedTrusted();
-    unsigned long long atInstalled = newerLauncherAt(installed, installedProbe);
-    unsigned long long atStaged = newerLauncherAt(staged, stagedProbe);
-    if (atStaged && atStaged == trialRefusedVersion()) {
-        if (DeleteFileW(staged.c_str())) LOG("update: removed %s: %llu failed its trial here", utf8(staged).c_str(), atStaged);
-        atStaged = 0;
+    unsigned long long refused = trialRefusedVersion(), atStaged = 0;
+    unsigned long long atInstalled = newerLauncherAt(installed, gInstalledProbe);
+    {
+        // The staged file's check, probe and removal hold the lock stageUpdate replaces it under, so each
+        // decision is about the file it looked at. A staged launcher that fails the provenance check is
+        // neither probed nor offered, whether or not removing it worked.
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (!gTrialRunning && stagedTrustedLocked()) atStaged = newerLauncherAt(staged, gStagedProbe);
+        if (atStaged && atStaged == refused) {
+            if (DeleteFileW(staged.c_str())) LOG("update: removed %s: %llu failed its trial here", utf8(staged).c_str(), atStaged);
+            if (gStagedVersion == atStaged) gStagedVersion = 0;
+            atStaged = 0;
+        }
     }
     if (!atInstalled && !atStaged) return 0;
     if (where) *where = atStaged > atInstalled ? staged : installed;
@@ -5163,6 +5188,23 @@ static unsigned long long stagedLauncherVersion() { return stagedLauncherVersion
 
 static bool trialRun(const wstring &exe, unsigned long long version, bool show) {
     if (gLockHandle == INVALID_HANDLE_VALUE) return false;
+    // Claim the staged launcher under the lock stageUpdate takes and check it again: from here until the trial
+    // ends (or doesn't start) no update replaces it, so what runs is the file that passed the provenance check
+    // and answers --version with the version being tried.
+    {
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (gTrialRunning) {
+            LOG("update: a launcher is already on trial");
+            return false;
+        }
+        if (!stagedTrustedLocked()) return false;
+        gTrialRunning = true;
+    }
+    if (newerLauncherAt(exe, gStagedProbe) != version) {
+        LOG("update: %s no longer answers --version with %llu; not trying it this time", utf8(exe).c_str(), version);
+        gTrialRunning = false;
+        return false;
+    }
     FileIdentity staged = fileIdentity(exe);
     {
         std::lock_guard<std::mutex> lock(gTrialLock);
@@ -5177,18 +5219,23 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
             DeleteFileW(exe.c_str());
             std::lock_guard<std::mutex> update(gUpdateLock);
             if (gStagedVersion == version) gStagedVersion = 0;
+            gTrialRunning = false;
             return false;
         }
         trialWrite(t);
     }
     SECURITY_ATTRIBUTES sa = {sizeof(sa), nullptr, TRUE};
     HANDLE readEnd = nullptr, writeEnd = nullptr, lockForChild = nullptr;
-    if (!CreatePipe(&readEnd, &writeEnd, &sa, 0)) return false;
+    if (!CreatePipe(&readEnd, &writeEnd, &sa, 0)) {
+        gTrialRunning = false;
+        return false;
+    }
     SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
     if (!DuplicateHandle(GetCurrentProcess(), gLockHandle, GetCurrentProcess(), &lockForChild, 0, TRUE,
                          DUPLICATE_SAME_ACCESS)) {
         CloseHandle(readEnd);
         CloseHandle(writeEnd);
+        gTrialRunning = false;
         return false;
     }
     vector<wstring> argv = {exe, L"--start", L"--trial",
@@ -5224,10 +5271,20 @@ static bool trialRun(const wstring &exe, unsigned long long version, bool show) 
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
     }
-    gTrialRunning = true;
-    BOOL started = CreateProcessW(exe.c_str(), &cmdline[0], nullptr, nullptr, TRUE,
-                                  CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(), &si.StartupInfo, &pi);
-    DWORD startError = GetLastError();
+    // The release policy as it stands when the candidate starts: a ratchet that took effect after the claim
+    // applies here (its cleanup waits until the trial lets the staged launcher go).
+    BOOL started = FALSE;
+    DWORD startError = ERROR_ACCESS_DENIED;
+    {
+        std::lock_guard<std::mutex> lock(gUpdateLock);
+        if (stagedVouchedLocked() && fileIdentity(exe).sameFile(staged)) {
+            started = CreateProcessW(exe.c_str(), &cmdline[0], nullptr, nullptr, TRUE,
+                                     CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(), &si.StartupInfo, &pi);
+            startError = GetLastError();
+        } else {
+            LOG("update: %llu no longer passes the release checks here", version);
+        }
+    }
     DeleteProcThreadAttributeList(attrs);
     CloseHandle(lockForChild);
     CloseHandle(writeEnd);
