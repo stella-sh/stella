@@ -795,6 +795,7 @@ fn applied_at_open(p: &Props) -> Applied {
 }
 
 fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
+    let taking_over = REBOUND_RESTORE.get();
     let mut freed: Vec<(u32, engine::WinSlot)> = Vec::new();
     for node in removed {
         let slot = engine::with(|e| {
@@ -824,6 +825,7 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
         let same = |s: &engine::WinSlot| s.handle.is_some() && if bind_main { s.is_main } else { !s.is_main && key.is_some() && s.baked == key };
         if let Some(i) = freed.iter().position(|(_, s)| same(s)) {
             let (old, mut slot) = freed.swap_remove(i);
+            slot.shown_through_wake = (taking_over && slot.applied.visible == Some(true)).then(std::time::Instant::now);
             slot.dirty = true;
             slot.committed = false;
             slot.size = None;
@@ -965,6 +967,36 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
 }
 
 const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
+
+/// A window the woken host took over while it was on screen stays shown until that host first shows it (a host builds
+/// its windows hidden and shows them once ready), so the OS window is not unmapped mid-wake and keys typed into it are
+/// not lost; a hide the woken host keeps asking for lands after this wait.
+const WAKE_SHOW_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
+
+fn holds_shown(node: u32, visible: Option<bool>) -> bool {
+    let held = engine::with(|e| {
+        let slot = e.windows.get_mut(&node)?;
+        let at = slot.shown_through_wake?;
+        let left = WAKE_SHOW_WAIT.checked_sub(at.elapsed()).filter(|_| visible == Some(false));
+        if left.is_none() {
+            slot.shown_through_wake = None;
+        }
+        left
+    });
+    let Some(left) = held else { return false };
+    let _ = std::thread::Builder::new().name("wake-show".into()).spawn(move || {
+        std::thread::sleep(left);
+        let waker = engine::with(|e| {
+            let slot = e.windows.get_mut(&node)?;
+            slot.dirty = true;
+            slot.waker.clone()
+        });
+        if let Some(w) = waker {
+            w();
+        }
+    });
+    true
+}
 
 pub const RESIZE_ECHO: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -1274,7 +1306,7 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
     }
     if let Some(h) = &handle {
         let visible = Some(opens(&p));
-        if visible != applied.visible {
+        if visible != applied.visible && !holds_shown(node, visible) {
             let opening = visible == Some(true)
                 && engine::read(|e| e.main_node == Some(node))
                 && OPENS_ON_CONTENT.swap(false, std::sync::atomic::Ordering::AcqRel);

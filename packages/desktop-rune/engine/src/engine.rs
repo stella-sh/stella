@@ -30,6 +30,7 @@ pub struct WinSlot {
     pub focus: Option<crate::swap_view::Seen>,
     pub typed: HashMap<u32, String>,
     pub swap_view: Option<crate::swap_view::View>,
+    pub shown_through_wake: Option<std::time::Instant>,
     pub baked: Option<String>,
     #[cfg(target_os = "linux")]
     pub smoothing_scale: Option<f64>,
