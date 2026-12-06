@@ -5,8 +5,11 @@
   "use strict";
   var core = g.__stellaNative && g.__stellaNative.core;
   var loadUnit = core && core.loadUnit
-    ? function (key, url, code) { return core.loadUnit(key, url, code); }
-    : function (_key, url, code) { return (0, eval)(code + "\n//# sourceURL=" + url); };
+    ? function (key, url, code) { return core.loadUnit(key, url, code == null ? null : code); }
+    : function (_key, url, code) {
+      if (code == null) throw new Error(url + " came without code and this VM has no bytecode cache");
+      return (0, eval)(code + "\n//# sourceURL=" + url);
+    };
 
   // `target: hermes` modules call babelHelpers (T2c); the host shims define the real ones, and their own modules
   // load before that, so a function made earlier looks the helper up again each time it runs.
@@ -51,8 +54,9 @@
   }
 
   /**
-   * options: { host(spec) → module for an `x:` id or a bare specifier, wrap?: { params: string[], args: unknown[], tag: string },
-   *            label: string }
+   * options: { host(spec) → module for an `x:` id or a bare specifier, label: string,
+   *            factoryArgs?: unknown[] (values for the build's `factoryParams`, after the five CommonJS ones) }
+   * A module, the helpers, the packages bundle or a chunk without code loads its bytecode by key (the build's `omitCached`).
    */
   function createLinker(options) {
     var entries = new Map();
@@ -60,12 +64,10 @@
     var deps = null;
     var depValues = new Map();
     var entryFile = null;
-    var wrap = options.wrap || null;
+    var factoryArgs = options.factoryArgs || [];
 
-    function unit(key, url, code) {
-      if (!wrap) return loadUnit(key, url, code);
-      var outer = loadUnit(key ? key + "~" + wrap.tag : null, url, "(function (" + wrap.params.join(", ") + ") { return " + code + "\n})");
-      return outer.apply(undefined, wrap.args);
+    function run(factory, module, req, file) {
+      factory.apply(module.exports, [module.exports, req, module, file, dirname(file)].concat(factoryArgs));
     }
 
     function depValue(file, kind) {
@@ -113,13 +115,12 @@
 
     function instance(entry) {
       if (entry.module) return entry.module.exports;
-      if (entry.code == null) throw new Error("module " + entry.file + " has no code");
-      var factory = unit(entry.hash, entry.file, entry.code);
+      var factory = loadUnit(entry.hash, entry.file, entry.code);
       entry.code = null;
       var module = { exports: {} };
       entry.module = module;
       try {
-        factory.call(module.exports, module.exports, makeRequire(), module, entry.file, dirname(entry.file));
+        run(factory, module, makeRequire(), entry.file);
       } catch (e) {
         entry.module = null;
         throw e;
@@ -128,35 +129,41 @@
     }
 
     function loadHelpers(build) {
-      if (!build.helpers || !build.helpers.code) return;
-      var key = Object.keys(build.helpers.hashes).sort().map(function (k) { return build.helpers.hashes[k]; }).join(".");
+      var names = build.helpers && build.helpers.hashes ? Object.keys(build.helpers.hashes).sort() : [];
+      if (!names.length && !(build.helpers && build.helpers.code)) return;
+      var key = names.map(function (k) { return build.helpers.hashes[k]; }).join(".");
       helpers = loadUnit("helpers~" + key, options.label + "-helpers.js", build.helpers.code)();
     }
 
     function loadDeps(build) {
-      if (!build.deps || !build.deps.code) return;
+      if (!build.deps || (build.deps.code == null && !Object.keys(build.deps.entries || {}).length)) return;
       var file = dirname(build.entry) + "/" + options.label + "-packages.js";
-      var factory = unit("deps~" + build.deps.hash, file, build.deps.code);
+      var hash = build.deps.hash;
+      var factory = loadUnit("deps~" + hash, file, build.deps.code);
       var module = { exports: {} };
       var chunks = build.deps.chunks || {};
       var depsRequire = function (spec) { return options.host(spec.charCodeAt(0) === 0 ? spec.slice(3) : spec); };
       depsRequire.chunk = function (name) {
-        if (chunks[name] === undefined) throw new Error("packages chunk " + name + " isn't in the " + options.label + " build");
-        return unit("deps~" + build.deps.hash + ":" + name, file + "/" + name, chunks[name]);
+        var chunk = loadUnit("deps~" + hash + ":" + name, file + "/" + name, chunks[name]);
+        if (!factoryArgs.length) return chunk;
+        return function (exports, req, module, filename, dir) {
+          return chunk.apply(this, [exports, req, module, filename, dir].concat(factoryArgs));
+        };
       };
-      factory.call(module.exports, module.exports, depsRequire, module, file, dirname(file));
+      run(factory, module, depsRequire, file);
       deps = { info: { hash: build.deps.hash, entries: build.deps.entries }, exports: module.exports };
       depValues.clear();
     }
 
     return {
-      /** Takes a full build (graph + code for every module); modules evaluate on first require. */
+      /** Takes a build (graph, plus code for the modules not already cached); modules evaluate on first require. */
       load: function (build) {
         entryFile = build.entry;
         loadHelpers(build);
         loadDeps(build);
+        var code = build.code || {};
         Object.keys(build.graph).forEach(function (file) {
-          entries.set(file, { file: file, hash: build.graph[file].hash, code: build.code[file], module: null });
+          entries.set(file, { file: file, hash: build.graph[file].hash, code: code[file], module: null });
         });
         return this;
       },
@@ -189,7 +196,10 @@
       });
     }
     var sub = { entry: bootFile, graph: {}, code: {}, helpers: build.helpers, deps: packages ? build.deps : undefined };
-    Object.keys(keep).forEach(function (file) { sub.graph[file] = build.graph[file]; sub.code[file] = build.code[file]; });
+    Object.keys(keep).forEach(function (file) {
+      sub.graph[file] = build.graph[file];
+      if (build.code && build.code[file] != null) sub.code[file] = build.code[file];
+    });
     return JSON.stringify(sub);
   }
 

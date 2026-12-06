@@ -99,7 +99,7 @@ pub fn transpile_module(root: PathBuf) -> Module {
             pipelines().lock().unwrap_or_else(|e| e.into_inner()).remove(&a.string(0)?);
             Ok(Value::Undefined)
         })
-        .sync("kernel", move |_, _| build(&root, "kernel", &kernel_config(&root), &ModulesRequest::default()).map(Value::String))
+        .sync("kernel", move |_, _| build(&root, "kernel", &kernel_config(&root), &ModulesRequest { omit_cached: stella_jsvm::Engine::default().uses_bytecode(), ..Default::default() }).map(Value::String))
         .sync("target", |_, _| Ok(Value::String(target().unwrap_or("esnext").into())))
 }
 

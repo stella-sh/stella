@@ -120,9 +120,11 @@ mod imp {
         let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
         let entry_for_boot = entry.clone();
         let root_for_boot = root.to_string();
+        let cache_dir = std::path::Path::new(root).join(".cache/js-bytecode");
+        stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
         let config = Config {
             name: "host".into(),
-            cache_dir: Some(std::path::Path::new(root).join(".cache/js-bytecode")),
+            cache_dir: Some(cache_dir),
             optimize: false,
             unit_source: Some(Arc::new(|key: &str| crate::js_modules::unit_source(key).map(String::into_bytes))),
             modules: [rune_module(tx, waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),

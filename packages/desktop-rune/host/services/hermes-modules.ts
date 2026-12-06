@@ -12,10 +12,10 @@ type Linker = {
   require(id: string): unknown;
   have(): Record<string, string>;
 };
-type LinkerOptions = { label: string; host(spec: string): unknown; wrap?: { params: string[]; args: unknown[]; tag: string } };
+type LinkerOptions = { label: string; host(spec: string): unknown; factoryArgs?: unknown[] };
 type Transpile = { buildAsync(pipeline: string, config: string, request: string): Promise<string>; dispose(pipeline: string): void; target?(): string };
 type HermesGlobals = {
-  __stellaNative?: { transpile?: Transpile; core?: { loadUnit?(key: string | null, url: string, code: string): unknown } };
+  __stellaNative?: { transpile?: Transpile; core?: { loadUnit?(key: string | null, url: string, code: string | null): unknown; hasUnit?(key: string): boolean } };
   __stellaLinker?: { createLinker(options: LinkerOptions): Linker };
   __stellaBuiltins?: Record<string, unknown>;
   __stellaCreateRequire?: (from: string) => HostRequire;
@@ -105,6 +105,9 @@ export function createLinker(options: LinkerOptions): Linker {
   return g.__stellaLinker!.createLinker(options);
 }
 
+/** Whether this VM loads units from the engine's bytecode cache, so builds for it can leave cached units' code out. */
+const unitsByKey = (): boolean => typeof g.__stellaNative?.core?.hasUnit === "function";
+
 export type GraphConfig = {
   root: string;
   entry: string;
@@ -115,13 +118,18 @@ export type GraphConfig = {
   envExpr: string;
   lazyProse: Record<string, string[]>;
   target: string;
+  factoryParams?: string[];
 };
 
 /** The language level the engine's VM needs (`hermes` lowers async; `esnext` for JSC). */
 export const graphTarget = (): string => transpiler().target?.() ?? "hermes";
 
 /** Builds one module graph with the engine's oxc pipeline; `pipeline` names the incremental state it reuses. */
-export async function buildGraph(pipeline: string, config: GraphConfig, request: { have: Record<string, string>; deps: string | null; syncToken?: string | null } = { have: {}, deps: null }): Promise<ModulesBuild> {
+export async function buildGraph(
+  pipeline: string,
+  config: GraphConfig,
+  request: { have: Record<string, string>; deps: string | null; syncToken?: string | null; omitCached?: boolean } = { have: {}, deps: null },
+): Promise<ModulesBuild> {
   const reply = await transpiler().buildAsync(pipeline, JSON.stringify(config), JSON.stringify(request));
   return JSON.parse(reply) as ModulesBuild;
 }
@@ -162,19 +170,19 @@ const kernelHostFiles = (): Record<string, string> => {
   return files;
 };
 
+const HOST_GENERATION_PARAMS = ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "process"];
+
 export type HostRuntimeGraph = { build: ModulesBuild; handoverSchema: number; buildMs: number; inputsCount: number };
 
 /** Builds the reloadable host runtime (host/services/host-runtime.ts and main/) against the kernel already loaded. */
 export async function buildHostRuntimeGraph(entry: string): Promise<HostRuntimeGraph> {
   const started = performance.now();
-  const build = await buildGraph("host-runtime", hostGraphConfig(entry, kernelHostFiles()));
+  const build = await buildGraph("host-runtime", { ...hostGraphConfig(entry, kernelHostFiles()), factoryParams: HOST_GENERATION_PARAMS }, { have: {}, deps: null, omitCached: unitsByKey() });
   const exported = new Set(build.exports?.[entry] ?? []);
   const missing = REQUIRED_HOST_RUNTIME_EXPORTS.filter((name) => !exported.has(name));
   if (missing.length > 0) throw new Error(`Candidate host-runtime is missing required exports: ${missing.join(", ")}`);
   return { build, handoverSchema: detectTargetHandoverSchema(REPO_ROOT, entry), buildMs: Math.round(performance.now() - started), inputsCount: build.inputs.length };
 }
-
-const HOST_GENERATION_PARAMS = ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "process"];
 
 /** Links one host-runtime generation; its modules see that generation's timers and process. */
 export function linkHostRuntime(
@@ -186,14 +194,14 @@ export function linkHostRuntime(
   const linker = createLinker({
     label: `host-runtime-${generation}`,
     host: (spec) => kernelModule(spec) ?? resolveHostModule(spec, build.entry),
-    wrap: { params: HOST_GENERATION_PARAMS, args: [scoped.setTimeout, scoped.setInterval, scoped.clearTimeout, scoped.clearInterval, scoped.scopedProcess], tag: "hostgen" },
+    factoryArgs: [scoped.setTimeout, scoped.setInterval, scoped.clearTimeout, scoped.clearInterval, scoped.scopedProcess],
   });
   return linker.load(build).entry();
 }
 
 /** Loads a TypeScript file (and what it imports that isn't loaded yet) for a non-literal `import()`. */
 export async function importTypeScript(file: string): Promise<unknown> {
-  const build = await buildGraph(`import:${file}`, hostGraphConfig(file, kernelHostFiles()));
+  const build = await buildGraph(`import:${file}`, hostGraphConfig(file, kernelHostFiles()), { have: {}, deps: null, omitCached: unitsByKey() });
   transpiler().dispose(`import:${file}`);
   const kernel = g.__stellaKernelModule;
   return createLinker({ label: path.basename(file), host: (spec) => kernel?.(spec) ?? resolveHostModule(spec, file) }).load(build).entry();
