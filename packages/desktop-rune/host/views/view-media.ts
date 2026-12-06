@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { RECORDING, createViewRecorders, wavHeader, type RecordingMic, type RecordingSink } from "@stella/views/recording";
 import { TRANSCRIBE_DOWNLOAD_BYTES, VIEW_FILE_LIMITS, audioSourceOf, base64Size, fileContentOf, type ViewDriveClient } from "@stella/views/picked-files";
 import { publicFetchBytes } from "./public-fetch";
-import { uiState } from "../../ui/platform/ui-state";
+import { mainContext } from "../services/main-context";
 import type { ViewCapabilities } from "@stella/views/session";
 import { MicrophoneCapture } from "../services/microphone-capture";
 import { decodeWav, toMono16k } from "../../main/services/meetings/meeting-audio.js";
@@ -18,6 +18,9 @@ const DRAIN_MS = 3_000;
 const KEEP_OLD_MS = 24 * 60 * 60 * 1000;
 const TRANSCRIBE_PER_MINUTE = 20;
 const MIC_ENABLED_KEY = "stella-mic-enabled";
+// The setting lives in main's ui-state store, the one the window writes to. The host never loads the UI's own
+// ui-state module: a new host generation would evaluate it mid-swap, when the window's bridge is between hosts.
+const micEnabled = () => mainContext()?.state.uiStateKvStore?.get(MIC_ENABLED_KEY) !== "false";
 
 export const SCRATCH_NAME = /^[0-9a-z]{6,12}-[0-9a-z]{6,12}\.[0-9a-z]{1,8}$/u;
 export const scratchName = (extension: string) => `${Date.now().toString(36)}-${randomBytes(6).toString("hex").slice(0, 10)}.${extension}`;
@@ -281,7 +284,7 @@ function transcribeInUi(wav: ArrayBuffer): Promise<StellaViewTranscript> {
 
 export function viewMediaCapabilities(store: ViewFileStore, options: { dataDir: () => string; drive: () => ViewDriveClient | null }): { capabilities: ViewCapabilities; closeView(viewId: string): void; stopView(viewId: string): void } {
   const recordingsDir = viewScratchDir(options.dataDir, "recordings");
-  const capture = new MicrophoneCapture(() => uiState.getItem(MIC_ENABLED_KEY) !== "false");
+  const capture = new MicrophoneCapture(micEnabled);
   const recorders = createViewRecorders({
     mic: () => captureMic(capture),
     sink: (viewId) => fileSink(store, viewId, recordingsDir()),

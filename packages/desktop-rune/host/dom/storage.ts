@@ -1,3 +1,5 @@
+import { nativeClearTimeout, nativeSetTimeout } from "../kernel/native-timers";
+
 export type UiStateBackend = {
   snapshot(): Record<string, string>;
   apply(changes: Record<string, string | null>): void;
@@ -16,10 +18,17 @@ export class MemoryStorage {
 }
 
 const FLUSH_DELAY_MS = 10;
+// While the window's desktop bridge is between hosts (an in-place update swapping Stella's host), a batch is held
+// and offered again on this schedule; the last delay repeats until the bridge takes it.
+const RETRY_DELAYS_MS = [50, 200, 1000];
 
+// The kernel's localStorage outlives every host and UI generation, so its flush runs on the kernel's own timers:
+// a timer a generation owned would be dropped with that generation, and the batch with it.
 export class UiStateStorage extends MemoryStorage {
   private pending: Record<string, string | null> = {};
+  private clearPending = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
 
   constructor(private readonly backend: UiStateBackend) {
     super();
@@ -47,16 +56,45 @@ export class UiStateStorage extends MemoryStorage {
   override clear() {
     super.clear();
     this.pending = {};
-    this.backend.clear();
+    this.clearPending = true;
+    this.flush();
   }
 
   private queue(key: string, value: string | null) {
     this.pending[key] = value;
-    this.timer ??= setTimeout(() => {
+    this.timer ??= nativeSetTimeout(() => this.flush(), FLUSH_DELAY_MS);
+  }
+
+  private flush() {
+    if (this.timer !== null) {
+      nativeClearTimeout(this.timer);
       this.timer = null;
-      const changes = this.pending;
-      this.pending = {};
-      this.backend.apply(changes);
-    }, FLUSH_DELAY_MS);
+    }
+    if (this.clearPending) {
+      if (!this.offer(() => this.backend.clear())) return;
+      this.clearPending = false;
+    }
+    const changes = this.pending;
+    this.pending = {};
+    if (Object.keys(changes).length > 0 && !this.offer(() => this.backend.apply(changes))) {
+      this.pending = { ...changes, ...this.pending };
+      return;
+    }
+    this.retries = 0;
+  }
+
+  private offer(write: () => void): boolean {
+    try {
+      write();
+      return true;
+    } catch (error) {
+      if (this.retries === 0) {
+        console.warn("[dom] localStorage: the desktop bridge isn't taking writes right now; holding them until it is:", error instanceof Error ? error.message : error);
+      }
+      const delay = RETRY_DELAYS_MS[Math.min(this.retries, RETRY_DELAYS_MS.length - 1)];
+      this.retries++;
+      this.timer = nativeSetTimeout(() => this.flush(), delay);
+      return false;
+    }
   }
 }
