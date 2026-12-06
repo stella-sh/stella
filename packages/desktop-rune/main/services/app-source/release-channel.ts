@@ -116,6 +116,15 @@ export class ReleaseChannel {
 
   private startPing(socket: WebSocket) {
     this.stopPing();
+    const engineSocket = socket as WebSocket & { keepalive?(intervalMs: number, text: string): void };
+    if (engineSocket.keepalive) {
+      engineSocket.keepalive(PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING);
+      this.pingTimer = setInterval(() => {
+        if (steadyNow() - this.heardAt > SILENCE_LIMIT_MS) this.probe(socket);
+      }, SILENCE_LIMIT_MS);
+      this.pingTimer.unref?.();
+      return;
+    }
     this.pingTimer = setInterval(() => {
       if (steadyNow() - this.heardAt > SILENCE_LIMIT_MS) this.probe(socket);
       try {

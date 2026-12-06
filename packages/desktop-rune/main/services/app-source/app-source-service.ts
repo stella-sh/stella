@@ -128,6 +128,8 @@ import {
   upstreamMergeBrief,
   type AgentBrief,
 } from "./app-source-briefs.js";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 type AppSourceServiceOptions = {
   stellaAppDir: string;
@@ -2071,13 +2073,13 @@ export class AppSourceService {
         cwd,
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
-        ...(nextBun
+        ...(nextBun && !hostRunsInEngine()
           ? {
               keepBootBundles: {
                 into: `${this.options.updateScratchDir}-boot-bundles`,
                 env: launchEnv(),
                 log: this.options.log,
-                ...(nextBun === process.execPath ? {} : { bun: nextBun }),
+                ...(nextBun === bunExecutable() ? {} : { bun: nextBun }),
               },
             }
           : {}),
@@ -3144,7 +3146,7 @@ export class AppSourceService {
     const startedAt = Date.now();
     try {
       const rendererCache = path.join(app.getPath("userData"), "Renderer Source Cache");
-      const result = await run(process.execPath, [script, cwd, "--renderer-cache", rendererCache], {
+      const result = await run(bunExecutable(), [script, cwd, "--renderer-cache", rendererCache], {
         cwd,
         timeoutMs: 10 * 60_000,
         background: true,

@@ -10,6 +10,7 @@ import { engine, onEngine, warnOnce } from "./engine";
 import { ProcessSingleton } from "./process-singleton";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
 import { noteSharedExeStale } from "../services/shared-exe";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 const home = os.homedir();
 
@@ -209,7 +210,7 @@ class App extends EventEmitter {
       }
     } catch {}
     if (!pipeAbsent) {
-      const probe = Bun.spawnSync([process.execPath, "-e", `
+      const probe = Bun.spawnSync([bunExecutable(), "-e", `
         let connected = false, got = "";
         const s = require("node:net").connect(${JSON.stringify(lockPath)});
         s.setEncoding("utf8");
