@@ -2169,12 +2169,27 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             }
             return overBudget();
           };
+          const replyOutlivesStream = (): boolean => {
+            if (assembler.current.progress() === "open") return false;
+            const cause = controller.cause();
+            return cause === null || cause === "idle" || cause === "duration";
+          };
           let received = 0;
           try {
             while (true) {
-              controller.signal.throwIfAborted();
-              const { done, value } = await reader.read();
-              controller.signal.throwIfAborted();
+              let chunk: ReadableStreamReadResult<Uint8Array>;
+              try {
+                controller.signal.throwIfAborted();
+                chunk = await reader.read();
+                controller.signal.throwIfAborted();
+              } catch (error) {
+                if (!replyOutlivesStream()) throw error;
+                console.warn(
+                  `[model-gateway] trace=${traceId} upstream=${upstreamLabel(served)} stream ended after a complete reply: ${controller.cause() ?? (error instanceof Error ? error.message : "unknown")}`,
+                );
+                break;
+              }
+              const { done, value } = chunk;
               if (done) {
                 timing.mark("upstreamBodyComplete");
                 break;
@@ -2198,6 +2213,11 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               if (stop) {
                 budgetStop = stop;
                 controller.abort("budget");
+                break;
+              }
+              if (assembler.current.progress() === "final") {
+                timing.mark("upstreamBodyComplete");
+                void reader.cancel("reply_complete").catch(() => undefined);
                 break;
               }
             }

@@ -4,6 +4,7 @@ import {
   asString,
   type Assembler,
   type AssembleOutcome,
+  type AssemblyProgress,
 } from "./types.js";
 
 // OpenAI's terminal event carries the complete `response`, so deltas are never folded.
@@ -89,5 +90,8 @@ export const createOpenAIResponsesAssembler = (): Assembler => {
     return { ok: true, body: terminal };
   };
 
-  return { push, finish };
+  const progress = (): AssemblyProgress =>
+    terminal || error !== undefined ? "final" : "open";
+
+  return { push, finish, progress };
 };

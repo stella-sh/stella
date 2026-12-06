@@ -11,9 +11,12 @@ export type AssembleOutcome =
       endedEarly?: boolean;
     };
 
+export type AssemblyProgress = "open" | "complete" | "final";
+
 export type Assembler = {
   push(frame: SseFrame): void;
   finish(): AssembleOutcome;
+  progress(): AssemblyProgress;
 };
 
 export const asRecord = (value: unknown): Record<string, unknown> | null =>
