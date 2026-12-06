@@ -1,4 +1,5 @@
 import { PRICE_LINE } from "@/lib/answers";
+import { appDownloadPath, appOpensLine, appPath, liveCatalogApp } from "@/lib/catalog-apps";
 import {
   LEARN_DESCRIPTION,
   LEARN_GROUPS,
@@ -54,7 +55,11 @@ function header(title: string, route: string, tagline: string) {
 }
 
 export function renderProblemMarkdown(page: ProblemPage): string {
-  return `${header(page.h1, problemPath(page), page.description)}\n${problemBody(page).trimEnd()}\n\nGet Stella: ${abs("/download")}. ${PRICE_LINE}\n`;
+  const app = liveCatalogApp(page.app);
+  const get = app
+    ? `Get Stella: ${abs(appDownloadPath(app.id, `${page.niche}/${page.slug}`))}. ${appOpensLine(app).replace(app.name, `[${app.name}](${abs(appPath(app.id))})`)}`
+    : `Get Stella: ${abs("/download")}.`;
+  return `${header(page.h1, problemPath(page), page.description)}\n${problemBody(page).trimEnd()}\n\n${get} ${PRICE_LINE}\n`;
 }
 
 const listLine = (entry: GuideEntry) => `- [${entry.h1}](${abs(`${entry.path}.md`)}): ${entry.description}`;

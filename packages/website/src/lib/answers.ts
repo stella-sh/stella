@@ -152,6 +152,8 @@ export type AnswerPage = {
   runTitle?: string;
   planMatrix?: boolean;
   desktopOnly?: boolean;
+  /** The free catalog App (contracts/catalog-apps.ts) this page's download opens first, when the catalog is live. */
+  app?: string;
 };
 
 const faq = (q: string) => {

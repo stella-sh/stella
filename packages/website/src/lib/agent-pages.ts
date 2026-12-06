@@ -22,6 +22,19 @@ import { runResultMarkdown } from "@/lib/run-results";
 import { howLlmsFull, howLlmsSections } from "@/lib/problems/markdown";
 import { PRODUCT_DOCS, renderProductDoc } from "@/lib/product-docs";
 import { getSiteUrl } from "@/lib/site-url";
+import {
+  APPS_DESCRIPTION,
+  APPS_INDEX_PATH,
+  APPS_TITLE,
+  appDownloadPath,
+  appGuideId,
+  appOpensLine,
+  appPath,
+  liveCatalogApp,
+  platformNames,
+  publishedCatalogApps,
+  type CatalogAppEntry,
+} from "@/lib/catalog-apps";
 
 const MARKDOWN_HEADERS: HeadersInit = {
   "Content-Type": "text/markdown; charset=utf-8",
@@ -391,8 +404,42 @@ function renderAnswerPage(page: AnswerPage): string {
   return [`## ${answerTitle(page)}`, "", `Source: ${abs(`/ai/${page.slug}`)}`, "", answerBody(page, "##")].join("\n");
 }
 
+function catalogAppBody(app: CatalogAppEntry, sub: string): string {
+  const lines = [
+    app.line,
+    "",
+    `Download: ${abs(appDownloadPath(app.id, appGuideId(app.id)))} (${platformNames(app.platforms)}). ${appOpensLine(app)}`,
+    "",
+    ...app.facts.map((fact) => `- **${fact.title}** ${fact.body}`),
+    "",
+    `${sub} Compared`,
+    "",
+    app.compare.line,
+    ...(app.compare.sources ? ["", app.compare.sources] : []),
+    "",
+    `${sub} Questions`,
+    "",
+  ];
+  for (const item of app.faq) lines.push(`**${item.q}**`, item.a, "");
+  return lines.join("\n");
+}
+
+export function renderCatalogAppMarkdown(app: CatalogAppEntry): string {
+  return `${header(app.metaTitle, appPath(app.id), app.metaDescription)}\n${catalogAppBody(app, "##").trimEnd()}\n`;
+}
+
+export function renderAppsIndexMarkdown(): string {
+  const lines = [header(APPS_TITLE, APPS_INDEX_PATH, APPS_DESCRIPTION), ""];
+  for (const app of publishedCatalogApps()) lines.push(`- [${app.name}](${abs(`${appPath(app.id)}.md`)}): ${app.line}`);
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
 export function renderAnswerMarkdown(page: AnswerPage): string {
-  return `${header(page.metaTitle, `/ai/${page.slug}`, plainText(page.metaDescription))}\n${answerBody(page, "#").trimEnd()}\n\nGet Stella: ${abs("/download")}. ${PRICE_LINE}\n`;
+  const app = liveCatalogApp(page.app);
+  const get = app
+    ? `Get Stella: ${abs(appDownloadPath(app.id))}. ${appOpensLine(app).replace(app.name, `[${app.name}](${abs(appPath(app.id))})`)}`
+    : `Get Stella: ${abs("/download")}.`;
+  return `${header(page.metaTitle, `/ai/${page.slug}`, plainText(page.metaDescription))}\n${answerBody(page, "#").trimEnd()}\n\n${get} ${PRICE_LINE}\n`;
 }
 
 export function renderAnswersIndexMarkdown(): string {
@@ -562,6 +609,11 @@ export function renderLlmsTxt(): string {
     `- [Computer chores, step by step](${abs("/learn.md")}): Exact Mac and Windows steps for converting, splitting, merging and backing up files, each with a real sample output.`,
     ...howLlmsSections(),
   );
+  const apps = publishedCatalogApps();
+  if (apps.length) {
+    lines.push("", "## Free apps", `- [All free apps](${abs(`${APPS_INDEX_PATH}.md`)}): ${APPS_DESCRIPTION}`);
+    for (const app of apps) lines.push(`- [${app.name}](${abs(`${appPath(app.id)}.md`)}): ${app.metaDescription}`);
+  }
   lines.push("", "## Optional", `- [Everything in one file](${abs("/llms-full.txt")}): The pages and answers above, in full.`);
   return `${lines.join("\n")}\n`;
 }
@@ -577,5 +629,10 @@ export function renderLlmsFull(): string {
   parts.push("# Stella compared and explained", "");
   for (const page of ANSWER_PAGES) parts.push(renderAnswerPage(page));
   parts.push(...howLlmsFull());
+  const apps = publishedCatalogApps();
+  if (apps.length) {
+    parts.push("# Free apps", "");
+    for (const app of apps) parts.push(`## ${app.name}`, "", `Source: ${abs(appPath(app.id))}`, "", catalogAppBody(app, "###"), "");
+  }
   return `${parts.join("\n").trimEnd()}\n`;
 }

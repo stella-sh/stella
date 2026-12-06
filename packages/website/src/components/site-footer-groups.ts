@@ -1,3 +1,5 @@
+import { APPS_INDEX_PATH, CATALOG_APPS_LIVE } from "@/lib/catalog-apps";
+
 export type FooterLink = {
   label: string;
   href: string;
@@ -21,6 +23,7 @@ export const homeFooterGroups: FooterGroup[] = [
     items: [
       { label: "Learn More", href: "/learn-more" },
       { label: "How-to guides", href: "/how" },
+      ...(CATALOG_APPS_LIVE ? [{ label: "Free apps", href: APPS_INDEX_PATH }] : []),
       { label: "One chat", href: "/one-chat" },
       { label: "Voice", href: "/voice" },
       { label: "Stella Crew", href: "/crew" },

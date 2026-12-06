@@ -30,6 +30,8 @@ export type ProblemPage = {
   related: string[];
   lastChecked: string;
   draft?: boolean;
+  /** The free catalog App (contracts/catalog-apps.ts) this guide's download opens first, when the catalog is live. */
+  app?: string;
 };
 
 export type Niche = {

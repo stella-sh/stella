@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { CopyPromptButton } from "@/components/copy-prompt-button";
 import { DownloadButton, HeroAlso } from "@/components/download-button";
+import { AppOpensNote } from "@/components/catalog/app-ui";
+import cat from "@/components/catalog/catalog.module.css";
+import type { CatalogAppEntry } from "@/lib/catalog-apps";
 import o from "@/components/landing/opening.module.css";
 import { DemoStill } from "@/components/stella-demo/demo-view";
 import c from "@/components/chores/chore.module.css";
@@ -29,11 +32,13 @@ export function HeroCta({
   guide,
   desktopOnly = false,
   also,
-}: { guide?: string; desktopOnly?: boolean; also?: { href: string; label: string } } = {}) {
+  app,
+}: { guide?: string; desktopOnly?: boolean; also?: { href: string; label: string }; app?: CatalogAppEntry } = {}) {
   return (
-    <div className={`${o.cta} ${h.heroCta}`}>
-      <DownloadButton {...(guide ? { guide } : {})} desktopOnly={desktopOnly} />
+    <div className={[o.cta, h.heroCta, app ? cat.ctaWrap : ""].filter(Boolean).join(" ")}>
+      <DownloadButton {...(guide ? { guide } : {})} {...(app ? { app: app.id } : {})} desktopOnly={desktopOnly} />
       {also ? <HeroAlso href={also.href}>{also.label}</HeroAlso> : null}
+      {app ? <AppOpensNote app={app} /> : null}
     </div>
   );
 }

@@ -16,6 +16,7 @@ const VALID_DETAIL = /^[a-z0-9-]{0,40}$/;
 const PUBLIC_EXACT_PATHS = new Set([
   "/",
   "/ai",
+  "/apps",
   "/changelog",
   "/chat",
   "/copyright",
@@ -38,6 +39,7 @@ const PUBLIC_EXACT_PATHS = new Set([
 
 const PUBLIC_SLUG_PATTERNS = [
   /^\/ai\/[a-z0-9-]{1,100}$/,
+  /^\/apps\/[a-z0-9-]{1,100}$/,
   /^\/docs\/[a-z0-9-]{1,64}$/,
   /^\/how\/[a-z0-9-]{1,40}$/,
   /^\/how\/[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/,

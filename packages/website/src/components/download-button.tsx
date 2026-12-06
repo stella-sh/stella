@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { catalogApp } from "@stella/contracts/catalog-apps";
 import { cleanAskText, isInstallGuideId } from "@stella/contracts/install-source";
 import { showAfterDownload } from "@/components/after-download";
 import { installCommand } from "@/lib/downloads";
@@ -108,6 +109,13 @@ export function siteEvent(event: string, guide?: string) {
 }
 
 const GUIDE_PATH = /^\/how\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,100})\/?$/;
+const APP_PATH = /^\/apps\/([a-z0-9-]{1,100})\/?$/;
+
+/** An App's own page counts as the guide `apps/<id>` for its downloads. */
+const appPageGuide = (pathname: string | null): string | null => {
+  const id = pathname ? APP_PATH.exec(pathname)?.[1] : undefined;
+  return id && catalogApp(id) ? `apps/${id}` : null;
+};
 
 const readGuideParam = (): string | null => {
   const from = new URLSearchParams(window.location.search).get("from")?.trim().toLowerCase();
@@ -119,7 +127,7 @@ export function usePageGuide(explicit?: string): string | undefined {
   const fromParam = useSyncExternalStore(subscribeNoop, readGuideParam, () => null);
   if (explicit) return explicit;
   const match = pathname ? GUIDE_PATH.exec(pathname) : null;
-  return match ? `${match[1]}/${match[2]}` : (fromParam ?? undefined);
+  return match ? `${match[1]}/${match[2]}` : (appPageGuide(pathname) ?? fromParam ?? undefined);
 }
 
 const readAskParam = (): string | null => cleanAskText(new URLSearchParams(window.location.search).get("ask"));
@@ -129,13 +137,31 @@ export function usePageAsk(explicit?: string): string | undefined {
   return explicit || askParam || undefined;
 }
 
-export function useDownloadHref(href: string, explicitGuide?: string): string {
-  return withGuide(href, usePageGuide(explicitGuide), usePageAsk());
+/** The catalog App (contracts/catalog-apps.ts) a page's downloads open first, set by the page itself. */
+const PageAppContext = createContext<string | null>(null);
+
+/** Every download link inside carries `app=<id>`, when `app` is a listed App id. */
+export function PageApp({ app, children }: { app?: string | null; children: ReactNode }) {
+  return <PageAppContext.Provider value={catalogApp(app)?.id ?? null}>{children}</PageAppContext.Provider>;
 }
 
-export function SendToComputer({ className, guide, ask }: { className?: string; guide?: string; ask?: string }) {
+const readAppParam = (): string | null =>
+  catalogApp(new URLSearchParams(window.location.search).get("app")?.trim().toLowerCase())?.id ?? null;
+
+/** The listed App this page's downloads are for: the explicit one, the page's own, or `?app=`. */
+export function usePageApp(explicit?: string): string | undefined {
+  const own = useContext(PageAppContext);
+  const appParam = useSyncExternalStore(subscribeNoop, readAppParam, () => null);
+  return catalogApp(explicit)?.id ?? own ?? appParam ?? undefined;
+}
+
+export function useDownloadHref(href: string, explicitGuide?: string): string {
+  return withGuide(href, usePageGuide(explicitGuide), usePageAsk(), usePageApp());
+}
+
+export function SendToComputer({ className, guide, ask, app }: { className?: string; guide?: string; ask?: string; app?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const downloadPath = withGuide(DOWNLOAD_PAGE_PATH, usePageGuide(guide), usePageAsk(ask));
+  const downloadPath = withGuide(DOWNLOAD_PAGE_PATH, usePageGuide(guide), usePageAsk(ask), usePageApp(app));
 
   async function send() {
     const url = `${window.location.origin}${downloadPath}`;
@@ -173,11 +199,15 @@ export function SendToComputer({ className, guide, ask }: { className?: string; 
   );
 }
 
-function GuideToComputer({ guide, ask }: { guide?: string; ask?: string }) {
+function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; app?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  // A page that names its own App sends itself (its downloads carry the App); an App that only came
+  // in on the address (?app=) goes along on the download page's link.
+  const own = useContext(PageAppContext);
 
   async function send() {
-    const url = `${window.location.origin}${ask ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask) : window.location.pathname}`;
+    const carry = ask || (app && app !== own);
+    const url = `${window.location.origin}${carry ? withGuide(DOWNLOAD_PAGE_PATH, guide, ask, app) : window.location.pathname}`;
     if (typeof navigator.share === "function") {
       siteEvent("send-link", guide);
       try {
@@ -206,9 +236,10 @@ function GuideToComputer({ guide, ask }: { guide?: string; ask?: string }) {
   );
 }
 
-export const withGuide = (url: string, guide?: string, ask?: string): string => {
+export const withGuide = (url: string, guide?: string, ask?: string, app?: string): string => {
   const params = [
     ...(guide ? [`from=${encodeURIComponent(guide)}`] : []),
+    ...(catalogApp(app) ? [`app=${encodeURIComponent(app!)}`] : []),
     ...(ask ? [`ask=${encodeURIComponent(ask)}`] : []),
   ];
   if (params.length === 0) return url;
@@ -220,12 +251,14 @@ export const withGuide = (url: string, guide?: string, ask?: string): string => 
 export function LinuxInstallOptions({
   guide,
   ask,
+  app,
 }: {
   guide?: string;
   ask?: string;
+  app?: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const command = installCommand(guide);
+  const command = installCommand(guide, app);
 
   async function copyCommand() {
     try {
@@ -239,13 +272,16 @@ export function LinuxInstallOptions({
   const deb = linuxArm() ? DOWNLOADS.linuxDebArm64 : DOWNLOADS.linuxDeb;
   return (
     <>
-      <a
-        className="download-menu__option"
-        href={deb}
-      >
-        <strong>Ubuntu, Debian, Mint</strong>
-        <span>Open the download to install it in App Center</span>
-      </a>
+      {/* A .deb install can't hand Stella the App to open first, so a download for an App leaves it out. */}
+      {app ? null : (
+        <a
+          className="download-menu__option"
+          href={deb}
+        >
+          <strong>Ubuntu, Debian, Mint</strong>
+          <span>Open the download to install it in App Center</span>
+        </a>
+      )}
 
       <div className="download-menu__install">
         <strong>One-line install</strong>
@@ -263,14 +299,14 @@ export function LinuxInstallOptions({
 
       <a
         className="download-menu__option"
-        href={withGuide(DOWNLOADS.linux, guide, ask)}
+        href={withGuide(DOWNLOADS.linux, guide, ask, app)}
       >
         <strong>Launcher (x64)</strong>
         <span>Direct download — you run chmod +x yourself</span>
       </a>
       <a
         className="download-menu__option"
-        href={withGuide(DOWNLOADS.linuxArm64, guide, ask)}
+        href={withGuide(DOWNLOADS.linuxArm64, guide, ask, app)}
       >
         <strong>Launcher (arm64)</strong>
         <span>Direct download — you run chmod +x yourself</span>
@@ -345,37 +381,40 @@ export function DownloadButton({
   guide: explicitGuide,
   desktopOnly = false,
   ask: explicitAsk,
-}: { guide?: string; desktopOnly?: boolean; ask?: string } = {}) {
+  app: explicitApp,
+}: { guide?: string; desktopOnly?: boolean; ask?: string; app?: string } = {}) {
   const platform = usePlatform();
   const guide = usePageGuide(explicitGuide);
   const ask = usePageAsk(explicitAsk);
+  const app = usePageApp(explicitApp);
+  const carried = { ...(guide ? { guide } : {}), ...(ask ? { ask } : {}), ...(app ? { app } : {}) };
 
   if (isPhonePlatform(platform)) {
-    if (explicitGuide || desktopOnly) return <GuideToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />;
+    if (explicitGuide || desktopOnly) return <GuideToComputer {...carried} />;
     return (
       <div className="download-pair">
         <PhoneStoreLink platform={platform} />
-        <SendToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />
+        <SendToComputer {...carried} />
       </div>
     );
   }
 
   if (platform === "unknown") {
     return (
-      <a className="button button--primary button--download" href={withGuide(DOWNLOAD_PAGE_PATH, guide, ask)}>
+      <a className="button button--primary button--download" href={withGuide(DOWNLOAD_PAGE_PATH, guide, ask, app)}>
         Download Stella
       </a>
     );
   }
 
   if (platform === "linux" && chromebook()) {
-    if (explicitGuide || desktopOnly) return <GuideToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />;
+    if (explicitGuide || desktopOnly) return <GuideToComputer {...carried} />;
     return (
       <div className="download-pair">
         <a className="button button--primary button--download" href="/chat">
           Open Stella in Chrome
         </a>
-        <SendToComputer {...(guide ? { guide } : {})} {...(ask ? { ask } : {})} />
+        <SendToComputer {...carried} />
       </div>
     );
   }
@@ -384,16 +423,13 @@ export function DownloadButton({
     return (
       <LinuxMenu>
         <div className="download-menu__options">
-          <LinuxInstallOptions
-            {...(guide ? { guide } : {})}
-            {...(ask ? { ask } : {})}
-          />
+          <LinuxInstallOptions {...carried} />
         </div>
       </LinuxMenu>
     );
   }
 
-  const url = withGuide(DOWNLOADS[platform], guide, ask);
+  const url = withGuide(DOWNLOADS[platform], guide, ask, app);
   const PlatformIcon = platform === "windows" ? WindowsIcon : AppleIcon;
 
   return (

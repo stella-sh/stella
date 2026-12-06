@@ -10,6 +10,7 @@ import {
   SendToComputer,
   siteEvent,
   useDownloadHref,
+  usePageApp,
   usePageGuide,
 } from "@/components/download-button";
 import { showAfterDownload, type InstallerOs } from "@/components/after-download";
@@ -42,7 +43,7 @@ function DesktopLink({ href: path, label, os }: { href: string; label: string; o
 
 function CopyCommand() {
   const [copied, setCopied] = useState(false);
-  const command = installCommand(usePageGuide());
+  const command = installCommand(usePageGuide(), usePageApp());
   return (
     <div className={d.command}>
       <code>{command}</code>

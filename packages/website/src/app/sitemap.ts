@@ -3,6 +3,7 @@ import { ANSWER_PAGES } from "@/lib/answers";
 import { LEARN_PATH } from "@/lib/chores";
 import { nichePath, publishedEntries, publishedNiches } from "@/lib/problems";
 import { PRODUCT_DOCS } from "@/lib/product-docs";
+import { APPS_INDEX_PATH, appPath, publishedCatalogApps } from "@/lib/catalog-apps";
 import { getSiteUrl } from "@/lib/site-url";
 
 type Route = {
@@ -77,5 +78,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  return [...pages, ...answerEntries, ...howEntries, ...docsEntries];
+  const apps = publishedCatalogApps();
+  const appEntries: MetadataRoute.Sitemap = apps.length
+    ? [
+        { url: new URL(APPS_INDEX_PATH, base).href, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
+        ...apps.map((app) => ({
+          url: new URL(appPath(app.id), base).href,
+          lastModified: now,
+          changeFrequency: "monthly" as const,
+          priority: 0.8,
+        })),
+      ]
+    : [];
+
+  return [...pages, ...answerEntries, ...howEntries, ...appEntries, ...docsEntries];
 }

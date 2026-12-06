@@ -1,19 +1,26 @@
+import { CATALOG_APPS } from "@stella/contracts/catalog-apps";
 import { LAUNCHER_CHECKSUMS_URL, MAC_APP_ZIP, RELEASE_ASSETS, SITE_ORIGIN } from "@/lib/downloads";
 
 export const INSTALL_SCRIPT = `#!/bin/sh
 # Stella installer for macOS and Linux (x86_64 and arm64). ${SITE_ORIGIN}
 # Windows: download from ${SITE_ORIGIN}/download or use ${SITE_ORIGIN}/install.ps1.
 # iPhone and Android: the App Store and Google Play. Browser: ${SITE_ORIGIN}/chat.
-# Optional: --from <guide>, the stella.sh guide (niche/slug) the command was copied from.
+# Optional: --from <guide>, the stella.sh guide (niche/slug) the command was copied from;
+# --app <id>, the Stella App (from stella.sh/apps) to open at the first launch.
 set -eu
 
 guide=""
+app=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --from)
       if [ $# -ge 2 ]; then guide="$2"; shift; fi
       ;;
     --from=*) guide="\${1#--from=}" ;;
+    --app)
+      if [ $# -ge 2 ]; then app="$2"; shift; fi
+      ;;
+    --app=*) app="\${1#--app=}" ;;
   esac
   shift
 done
@@ -31,13 +38,23 @@ if [ -n "$guide" ] && ! valid_guide "$guide"; then
   guide=""
 fi
 
-# note_guide <launcher root>: hands the guide to the launcher the way a browser
-# download's address would (<root>/download-source), so Stella's first run
-# knows which guide this install came from. Nothing else is written.
+# An App is one of the listed ids, nothing else.
+case "$app" in
+  ${CATALOG_APPS.map((a) => a.id).join("|")}) ;;
+  *) app="" ;;
+esac
+
+# note_guide <launcher root>: hands the guide and the App to the launcher the way
+# a browser download's address would (<root>/download-source), so Stella's first
+# run knows which guide this install came from and which App to open. Nothing
+# else is written.
 note_guide() {
-  [ -n "$guide" ] || return 0
+  [ -n "$guide" ] || [ -n "$app" ] || return 0
   mkdir -p "$1" 2>/dev/null || return 0
-  printf '%s\\n' "${SITE_ORIGIN}/install.sh?from=$guide" > "$1/download-source" 2>/dev/null || true
+  query=""
+  [ -z "$guide" ] || query="from=$guide"
+  [ -z "$app" ] || query="\${query:+$query&}app=$app"
+  printf '%s\\n' "${SITE_ORIGIN}/install.sh?$query" > "$1/download-source" 2>/dev/null || true
 }
 
 MAC_APP_ZIP="${MAC_APP_ZIP}"

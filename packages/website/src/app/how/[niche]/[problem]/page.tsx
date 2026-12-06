@@ -32,6 +32,8 @@ import {
   type ProblemPage,
 } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
+import { PageApp } from "@/components/download-button";
+import { liveCatalogApp } from "@/lib/catalog-apps";
 import { OG_BASE, STELLA_X_HANDLE } from "@/lib/social-metadata";
 
 export const dynamicParams = false;
@@ -123,8 +125,10 @@ export default async function ProblemPageRoute({ params }: Params) {
   const id = `${niche.slug}/${page.slug}`;
   const run = guideRun(id);
   const ownClip = hasGuideClip(id);
+  const app = liveCatalogApp(page.app);
 
   return (
+    <PageApp app={app?.id}>
     <div className={`${l.root} ${landingFontVars}`} data-landing-root="" data-native-scroll="">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(problemJsonLd(page, site)) }} />
       <Backdrop />
@@ -134,7 +138,7 @@ export default async function ProblemPageRoute({ params }: Params) {
           <header className={h.hero} data-clip="">
             <HowTitle text={page.h1} />
             <p className={h.sub}>{page.lede}</p>
-            <HeroCta guide={id} />
+            <HeroCta guide={id} {...(app ? { app } : {})} />
             {ownClip ? (
               <TaskClips clips={guideClips(id)} className={h.heroClip} />
             ) : (
@@ -234,5 +238,6 @@ export default async function ProblemPageRoute({ params }: Params) {
       </main>
       <LandingFooter />
     </div>
+    </PageApp>
   );
 }

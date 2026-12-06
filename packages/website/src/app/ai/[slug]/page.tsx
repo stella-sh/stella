@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { DownloadButton, HeroAlso } from "@/components/download-button";
 import { Backdrop } from "@/components/landing/backdrop";
 import { Finale } from "@/components/landing/closing";
+import { PageApp } from "@/components/download-button";
+import { liveCatalogApp } from "@/lib/catalog-apps";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { landingFontVars } from "@/components/landing/fonts";
 import { LandingHeader } from "@/components/landing/landing-header";
@@ -187,6 +189,7 @@ export default async function AnswerPage({
   })).filter((group) => group.pages.length > 0);
 
   return (
+    <PageApp app={liveCatalogApp(page.app)?.id}>
     <div className={`${l.root} ${landingFontVars}`} data-landing-root="" data-native-scroll="">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <Backdrop />
@@ -263,5 +266,6 @@ export default async function AnswerPage({
       </main>
       <LandingFooter />
     </div>
+    </PageApp>
   );
 }

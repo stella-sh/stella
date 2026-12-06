@@ -110,6 +110,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
   }),
   shortGuide({
     slug: "find-broken-sims-4-mods",
+    app: "sims-4-mod-checker",
     niche: "game-mods",
     searchPhrases: [
       "how to find broken mods sims 4",
@@ -2593,6 +2594,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
   }),
   shortGuide({
     slug: "sims-4-duplicate-cc",
+    app: "sims-4-mod-checker",
     niche: "game-mods",
     searchPhrases: [
       "sims 4 duplicate cc finder",

@@ -1,3 +1,4 @@
+import { catalogApp } from "@stella/contracts/catalog-apps";
 import { isInstallGuideId } from "@stella/contracts/install-source";
 import { PUBLIC_SITE } from "./site-url";
 
@@ -28,5 +29,11 @@ export const MAC_APP_ZIP = `${LAUNCHER_STABLE_BASE}/Stella-macos.zip`;
 
 export const INSTALL_COMMAND = `curl -fsSL ${SITE_ORIGIN}/install.sh | sh`;
 
-export const installCommand = (guide?: string | null): string =>
-  guide && isInstallGuideId(guide) ? `${INSTALL_COMMAND} -s -- --from ${guide}` : INSTALL_COMMAND;
+/** The one-line install, carrying the guide it was copied from and the catalog App to open first. */
+export const installCommand = (guide?: string | null, app?: string | null): string => {
+  const args = [
+    ...(guide && isInstallGuideId(guide) ? ["--from", guide] : []),
+    ...(catalogApp(app) ? ["--app", app!] : []),
+  ];
+  return args.length ? `${INSTALL_COMMAND} -s -- ${args.join(" ")}` : INSTALL_COMMAND;
+};

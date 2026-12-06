@@ -11,6 +11,7 @@ import { StellaDemo } from "@/components/stella-demo/stella-demo";
 import { ANSWER_PAGES, answerTitle, type AnswerPage } from "@/lib/answers";
 import { demoFrom } from "@/lib/demo";
 import { getEntryById, getNiche, nichePath, type GuideEntry } from "@/lib/problems";
+import { liveCatalogApp } from "@/lib/catalog-apps";
 
 const ownClips = (page: AnswerPage) => {
   if (page.run && page.run in RUN_CLIPS) return [RUN_CLIPS[page.run as keyof typeof RUN_CLIPS]];
@@ -23,13 +24,14 @@ export function ModelAnswerPage({ page }: { page: AnswerPage }) {
   const guides = (page.guides ?? []).map(getEntryById).filter((g): g is GuideEntry => Boolean(g));
   const niche = guides[0] ? getNiche(guides[0].niche) : undefined;
   const own = ownClips(page);
+  const app = liveCatalogApp(page.app);
 
   return (
     <article className={h.page} data-tone="light" data-bg="#ffffff">
       <header className={h.hero} data-clip="">
         <HowTitle text={page.headline} />
         {page.lede ? <p className={h.sub}>{page.lede}</p> : null}
-        <HeroCta desktopOnly={page.kind === "model" || Boolean(page.desktopOnly)} />
+        <HeroCta desktopOnly={page.kind === "model" || Boolean(page.desktopOnly)} {...(app ? { app } : {})} />
         {own ? (
           <TaskClips clips={own} className={h.heroClip} />
         ) : demo ? (

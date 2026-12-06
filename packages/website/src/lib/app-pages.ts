@@ -96,6 +96,7 @@ export const APP_PAGES_DATA: AppPage[] = [
   },
   {
     slug: "free-timebolt-alternative",
+    app: "silence-cutter",
     queries: ["free TimeBolt alternative", "remove silence and export an editable timeline", "free jump cutter for talking head videos", "trim long pauses and keep selected gaps"],
     metaTitle: "A free TimeBolt alternative for an editable jump cut",
     metaDescription: "Turn long pauses into cuts you can still change. Stella (stella.sh) makes a desktop app to preview the gaps, keep a beat you like and export a timeline.",
@@ -646,6 +647,7 @@ export const APP_PAGES_DATA: AppPage[] = [
   },
   {
     slug: "fix-srt-subtitle-drift",
+    app: "subtitle-sync-fixer",
     queries: ["fix SRT subtitle drift with two timestamps", "Kapwing alternative for retiming subtitles", "subtitles start in sync then get later", "shift SRT timing and export VTT free"],
     metaTitle: "A Kapwing alternative for fixing SRT subtitle drift",
     metaDescription: "Subtitles start close but drift by the last line? Ask Stella (stella.sh) for an app that uses two timestamps to retime your SRT and save a corrected file.",
@@ -673,6 +675,7 @@ export const APP_PAGES_DATA: AppPage[] = [
   },
   {
     slug: "free-duplicate-photo-cleaner-alternative",
+    app: "duplicate-file-finder",
     queries: ["free Duplicate Photo Cleaner alternative", "offline duplicate photo finder with large previews", "compare similar photos on a recovered drive", "review duplicate photos side by side on Mac"],
     metaTitle: "Duplicate Photo Cleaner alternative with large previews",
     metaDescription: "Ask Stella (stella.sh) for a photo reviewer that finds matching and similar pictures on a recovered drive. Compare large previews before setting copies aside.",
