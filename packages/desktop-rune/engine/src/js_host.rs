@@ -127,6 +127,7 @@ mod imp {
             name: "host".into(),
             cache_dir: Some(cache_dir),
             optimize: false,
+            max_heap_mb: 512,
             unit_source: Some(Arc::new(|key: &str| crate::js_modules::unit_source(key).map(String::into_bytes))),
             modules: [rune_module(tx, waker.clone()), run_module(), crate::js_modules::transpile_module(std::path::PathBuf::from(root))].into_iter().chain(native_modules()).map(Arc::new).collect(),
             on_event: Arc::new(move |h, e| match e {
