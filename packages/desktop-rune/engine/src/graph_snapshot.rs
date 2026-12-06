@@ -65,14 +65,17 @@ fn racy(input: &Input, built_ns: i128) -> bool {
 }
 
 /// Whether an input still is what the build read: an equal stamp, and equal content for a file whose stamp could
-/// hide an edit (a racy one, or any on Windows, which has no change time); a directory whose stamp moved still holds
-/// while it lists the same entries.
+/// hide an edit (a racy one, or any on Windows, which has no change time); a file whose change time alone moved
+/// (bun links package files from its shared cache, so another install moves their link count) still holds while it
+/// has the same content, and a directory whose stamp moved while it lists the same entries.
 fn holds(input: &Input, built_ns: i128) -> bool {
-    if input.stamp.is_none() {
-        return false;
-    }
-    if input.current() != input.stamp {
-        return input.same_listing();
+    let Some(stamp) = input.stamp else { return false };
+    let now = input.current();
+    if now != input.stamp {
+        return match now {
+            Some(now) if stamp.same_but_ctime(&now) => input.same_content() == Some(true),
+            _ => input.same_listing(),
+        };
     }
     let by_content = input.digest.is_some() && (cfg!(not(unix)) || racy(input, built_ns));
     !by_content || input.same_content() == Some(true)
@@ -221,6 +224,7 @@ fn unfit(inputs: &[Input], built_ns: i128) -> Option<String> {
 /// Keeps `reply` for the next boot. `units` are every unit key the build named, all cached; `built_ns` is when the
 /// build started reading. Returns why it wasn't kept.
 pub fn store(dir: &Path, config: &Config, units: Vec<String>, inputs: Vec<Input>, built_ns: i128, reply: &str) -> Result<(), String> {
+    let inputs = stella_transpile::with_fallbacks(inputs);
     if let Some(why) = unfit(&inputs, built_ns) {
         return Err(why);
     }
