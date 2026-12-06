@@ -391,6 +391,16 @@ function usePauseWhenHidden(id: string, kind: DockClip["kind"], filePath: string
   }, [active, clip, id]);
 }
 
+/**
+ * The `<audio>`/`<video>` element's id. On the phone it is the viewer item's (which names whose
+ * file it is: a Drive's and a paired computer's `/clip.mp4` are two clips that can both be warm),
+ * so the mini player, the media host and Picture in Picture each reach the right one.
+ */
+function useMediaElementId(kind: DockClip["kind"], filePath: string): string {
+  const fileId = useContext(ViewerItemContext);
+  return onPhone() && fileId ? `media-${kind}-${fileId}` : `media-${kind}-${filePath}`;
+}
+
 /** Why the engine couldn't play `url`, kept until the clip changes. */
 function usePlaybackFailure(url: string | null) {
   const [failed, setFailed] = useState<{ url: string | null; message: string } | null>(null);
@@ -417,7 +427,7 @@ function VideoView({ filePath }: { filePath: string }) {
     onPlayError(message);
   }, [onPlayError]);
   const failure = noVideoPlayer ?? loadFailure ?? playFailure;
-  const id = `media-video-${filePath}`;
+  const id = useMediaElementId("video", filePath);
   usePauseWhenHidden(id, "video", filePath);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
   // A Drive video (opened through CloudFileSource) is saved from the Drive; a computer's is copied.
@@ -465,7 +475,7 @@ function AudioView({ filePath }: { filePath: string }) {
   const { url, failure: loadFailure } = useMediaStream(filePath, "audio file");
   const [playFailure, onError] = usePlaybackFailure(url);
   const failure = loadFailure ?? playFailure;
-  const id = `media-audio-${filePath}`;
+  const id = useMediaElementId("audio", filePath);
   usePauseWhenHidden(id, "audio", filePath);
   const remote = url && !url.startsWith("stella-media:") ? url : null;
   return (
