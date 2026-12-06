@@ -196,6 +196,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-05",
     release: 89,
+    at: "2026-12-06T03:01:33.000Z",
     title: "Charts and buttons in your chat, and post-quantum security",
     summary: "Stella's replies can carry a live chart and buttons you tap to answer, your Drive is also a folder on your computer, and updates, sign-ins and secrets are protected with post-quantum cryptography.",
     tags: ["New", "Improvements"],
