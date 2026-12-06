@@ -100,10 +100,42 @@ export type ViewerInsets = {
   safeTop: number;
   /** Bottom clearance to the top of the resting 3-piece viewer row (for images/videos framed above chrome). */
   mediaBottom: number;
+  /**
+   * Where the keyboard starts to push the viewer's bottom chrome up (the tab bar's base, which the
+   * chrome's `keyboard={{ lift }}` uses): content with a field of its own keeps `bottom` clear of
+   * the chrome as it rides the keyboard with `phoneViewerKeyboardPad`.
+   */
+  keyboardBase: number;
 };
-const ZERO_VIEWER_INSETS: ViewerInsets = { top: 0, bottom: 0, safeTop: 0, mediaBottom: 0 };
+const ZERO_VIEWER_INSETS: ViewerInsets = { top: 0, bottom: 0, safeTop: 0, mediaBottom: 0, keyboardBase: 0 };
 export const ViewerInsetsContext = createContext<ViewerInsets>(ZERO_VIEWER_INSETS);
 export const useViewerInsets = () => useContext(ViewerInsetsContext);
+
+/**
+ * The engine `keyboard` prop for a viewer page whose own text field has the keyboard: its bottom
+ * padding stays `insets.bottom` with the keyboard down and grows with it, frame by frame, by as
+ * much as the viewer's bottom chrome is lifted, so the page's scroll ends just above that chrome.
+ */
+export const phoneViewerKeyboardPad = (insets: ViewerInsets) => ({ pad: [insets.keyboardBase, insets.bottom - insets.keyboardBase] as [number, number] });
+
+// The text field the phone's keyboard is for (its element `id`, undefined for one without), set by
+// the phone (packages/mobile-rune ui/phone/keyboard-reveal.ts); null when none has it.
+let focusedField: { id: string | undefined } | null = null;
+const fieldListeners = new Set<() => void>();
+export function setPhoneFocusedField(next: { id: string | undefined } | null) {
+  if (focusedField === next || (focusedField && next && focusedField.id === next.id)) return;
+  focusedField = next;
+  for (const listener of fieldListeners) listener();
+}
+const subscribeFocusedField = (listener: () => void) => {
+  fieldListeners.add(listener);
+  return () => {
+    fieldListeners.delete(listener);
+  };
+};
+const readFocusedField = () => focusedField;
+/** The text field the phone's keyboard is for, or null. */
+export const usePhoneFocusedField = () => useSyncExternalStore(subscribeFocusedField, readFocusedField, readFocusedField);
 
 // The phone's Files tab keeps Drive pictures it has shown in its caches: a picture's file there, by Drive path,
 // lets the file viewer's strip show it without downloading it again.

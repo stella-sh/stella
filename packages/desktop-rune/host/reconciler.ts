@@ -782,9 +782,24 @@ function callHandler(fn: (...args: unknown[]) => void, e: ElementEvent) {
 }
 
 setElementDispatch(dispatchElement);
+/** A text field's focus or edit, as the engine reports it for every `<input>`. */
+export type FieldWatchEvent = { n: number; id: string | undefined; focused?: boolean; edited?: boolean };
+let fieldWatch: ((e: FieldWatchEvent) => void) | null = null;
+/**
+ * Hears every text field's focus and edits, whether or not the element listens for them (on the
+ * phone the native fields report both always): the phone keeps the focused field above its keyboard.
+ */
+export function watchFields(fn: ((e: FieldWatchEvent) => void) | null) {
+  fieldWatch = fn;
+}
+
 function dispatchElement(e: ElementEvent) {
   let inst = instances.get(e.n);
   if (!inst && (inst = heir(e))) e = { ...e, n: inst.id };
+  if (fieldWatch && inst?.type === "input" && (e.e === "focus" || e.e === "input")) {
+    const id = typeof inst.react.id === "string" ? inst.react.id : undefined;
+    fieldWatch(e.e === "focus" ? { n: inst.id, id, focused: Boolean(e.focused) } : { n: inst.id, id, edited: true });
+  }
   if (inst && e.e === "layout") {
     noteLayout(inst, e);
     // An `onSize`-only element rides `layout` for remount replay; skip React batching if size didn't change.
