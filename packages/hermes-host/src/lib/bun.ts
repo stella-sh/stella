@@ -406,7 +406,7 @@ async function write(dest: string | URL | FileBlob, data: string | ArrayBufferVi
   await N.fs.writeFileAsync(path, bytes, 0o1101, 0o666);
   return bytes.length;
 }
-const wyhash = (data: string | ArrayBufferView | ArrayBuffer, seed: number | bigint = 0): bigint => BigInt.asUintN(64, N.crypto.wyhash(typeof data === "string" ? data : view(data as ArrayBufferView), seed));
+const wyhash = (data: string | ArrayBufferView | ArrayBuffer, seed: number | bigint = 0): bigint => BigInt.asUintN(64, N.crypto.wyhash(typeof data === "string" ? data : view(data as ArrayBufferView), typeof seed === "bigint" ? BigInt.asIntN(64, seed) : seed));
 const crc32 = (data: string | ArrayBufferView | ArrayBuffer, seed = 0): number => N.zlib.crc32(typeof data === "string" ? data : view(data as ArrayBufferView), seed) >>> 0;
 class CryptoHasher {
   private readonly h: ReturnType<typeof createHash>;
