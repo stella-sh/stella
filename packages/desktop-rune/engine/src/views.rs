@@ -401,6 +401,8 @@ fn finish_start(start: Start) {
 struct Prelude {
     key: String,
     text: Arc<str>,
+    probe: String,
+    warming: std::sync::atomic::AtomicBool,
     ready: (Mutex<bool>, Condvar),
 }
 
@@ -419,36 +421,42 @@ fn register(v: &Value) -> Result<Value, String> {
     if let Some(dir) = v.get("cacheDir").and_then(|x| x.as_str()).filter(|d| !d.is_empty()) {
         disk::configure(dir);
     }
-    let fresh = {
+    {
         let mut kept = PRELUDES.lock().unwrap_or_else(|e| e.into_inner());
         match kept.iter().position(|p| p.key == key) {
-            Some(at) if &*kept[at].text == text => None,
+            Some(at) if &*kept[at].text == text => {}
             Some(_) => return Err(format!("views.prelude: {key} is registered with another text")),
             None => {
                 let prelude = Arc::new(Prelude {
                     key: key.to_owned(),
                     text: Arc::from(text),
+                    probe,
+                    warming: std::sync::atomic::AtomicBool::new(false),
                     ready: (Mutex::new(false), Condvar::new()),
                 });
-                kept.push(prelude.clone());
+                kept.push(prelude);
                 if kept.len() > PRELUDES_KEPT {
                     kept.remove(0);
                 }
-                Some(prelude)
             }
-        }
-    };
-    if let Some(prelude) = fresh {
-        let warming = prelude.clone();
-        if std::thread::Builder::new().name("views-prelude".into()).spawn(move || warm(&warming, &probe)).is_err() {
-            set_ready(&prelude);
         }
     }
     Ok(Value::Null)
 }
 
-fn warm(prelude: &Prelude, probe: &str) {
-    let program = format!("{}{probe}", prelude.text);
+/// Compiles (or loads from disk) a prelude the first time a view needs it: psychoscript keeps a
+/// compiled prelude for the rest of the process, so it is made only once views are in use.
+fn ensure_warm(prelude: &Prelude) {
+    if prelude.warming.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        wait_ready(prelude);
+    } else {
+        warm(prelude);
+    }
+}
+
+fn warm(prelude: &Prelude) {
+    let started = std::time::Instant::now();
+    let program = format!("{}{}", prelude.text, prelude.probe);
     let name = disk::prelude_name(&prelude.text);
     let imported = disk::read(&name).is_some_and(|bytes| match disk::import_prelude(&bytes, &program) {
         Ok(_) => true,
@@ -463,6 +471,7 @@ fn warm(prelude: &Prelude, probe: &str) {
             disk::write(&name, &bytes);
         }
     }
+    crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).log(serde_json::json!({ "metric": "views_prelude_warm", "ms": started.elapsed().as_secs_f64() * 1e3, "fromDisk": imported, "at": crate::metrics::epoch_ms() }));
     set_ready(prelude);
 }
 
@@ -625,7 +634,7 @@ fn compile(prelude: Option<&Prelude>, key: &Key) -> Result<Program, String> {
         }
         .map_err(|e| message(&e));
     };
-    wait_ready(prelude);
+    ensure_warm(prelude);
     let mut program = String::with_capacity(prelude.text.len() + key.text.len());
     program.push_str(&prelude.text);
     program.push_str(&key.text);
