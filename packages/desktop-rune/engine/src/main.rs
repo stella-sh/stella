@@ -374,6 +374,21 @@ fn end_vm_host_on_signals() {
     }
 }
 
+/// An OS or native quit with the host in the engine's VM: the host quits through its own quit listeners (cleanup, then
+/// `cmd:quit`, which ends the process), with the bridge served meanwhile, under the same deadline as a signal.
+#[cfg(feature = "js-vm")]
+fn quit_vm_host() -> ! {
+    exit_deadline(EXIT_DEADLINE, 0);
+    if !stella_native::core::deliver_signal("SIGTERM") {
+        end_process(0);
+    }
+    loop {
+        windows::drain_now();
+        to_host::flush(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 #[cfg(unix)]
 fn wait_quit_signal() -> libc::c_int {
     let fd = QUIT_PIPE_READ.load(std::sync::atomic::Ordering::Relaxed);
@@ -932,6 +947,10 @@ fn main() {
         to_host::flush(std::time::Duration::from_millis(200));
         if let Some(c) = engine::with(|e| e.child.take()) {
             end_host(c);
+        }
+        #[cfg(feature = "js-vm")]
+        if js_host::active() {
+            quit_vm_host();
         }
     })
     .run();

@@ -228,7 +228,7 @@ fn vm_host_gone() {
     eprintln!("stella-engine: the in-engine JS host ended; exiting with status 1");
     crate::p2p::close();
     let _ = rune::render::shutdown_gpu();
-    std::process::exit(1);
+    crate::end_process(1);
 }
 
 fn exit_code(status: std::process::ExitStatus) -> i32 {
@@ -257,6 +257,9 @@ pub fn quit(code: i32) {
         if code == 0 {
             crate::release_shared_exe_try();
         }
+    }
+    if crate::js_host::active() {
+        crate::end_process(code);
     }
     std::process::exit(code);
 }
