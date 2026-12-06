@@ -43,7 +43,7 @@ const build = (minify: boolean) =>
     format: "iife",
     minify,
     tsconfig: path.join(here, "../../tsconfig.build.json"),
-    define: { "process.env.NODE_ENV": '"production"', "import.meta.dir": '"/chatbench"', "import.meta.url": '"file:///chatbench/chatbench.js"' },
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.dir": '"/chatbench"', "import.meta.dirname": '"/chatbench"', "import.meta.filename": '"/chatbench/chatbench.js"', "import.meta.url": '"file:///chatbench/chatbench.js"' },
     plugins: [shims, viteCompatPlugin({ readyImports: true, appPaths: false })],
     throw: false,
   } as Parameters<typeof Bun.build>[0]);

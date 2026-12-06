@@ -3,6 +3,13 @@
   var g = globalThis;
   var SN = g.__stellaNative || g.__native || null;
   var RUNE = (SN && SN.rune) || null;
+  if (RUNE) {
+    var rawSend = RUNE.send.bind(RUNE);
+    var tapped = Object.create(RUNE);
+    tapped.send = function (frame) { var n = frame.length; if (n >= 22 && frame[n - 18] === 9 && g.__chatbench) g.__chatbench.lastCommitAt = performance.now(); rawSend(frame); };
+    tapped.listen = RUNE.listen.bind(RUNE);
+    SN.rune = tapped;
+  }
   var isBun = typeof g.Bun === "object" && g.Bun !== null && typeof g.Bun.version === "string";
   var hasProcess = typeof g.process === "object" && g.process !== null && typeof g.process.env === "object";
   var hostEnv = hasProcess ? g.process.env : {};
