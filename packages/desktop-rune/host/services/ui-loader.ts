@@ -6,7 +6,7 @@ import type { Subprocess } from "bun";
 import type { ReactNode } from "react";
 import type { UiBuildReply, UiBuildRequest } from "./ui-build-child";
 import { evaluateInScope, type UiScope } from "./ui-scope";
-import { uiCacheKey, validUiCache } from "./ui-cache";
+import { treeRoots, uiCacheKey, validUiCache } from "./ui-cache";
 import { requestSharedExeBuild } from "./shared-exe";
 import { holdBuild, invalidateBootVerifiedHead } from "./source-stamps";
 import { bootMark } from "./boot-trace";
@@ -50,6 +50,35 @@ export type UiLoadKind = "fresh" | SwapResult["kind"];
 
 /** A load that finished after its loader was retired or disposed: nothing it built was evaluated. */
 export class UiLoaderClosed extends Error {}
+
+/** A boot file and its line map, moved from the tree that built it to this one: every full id under its root or package
+ * folder is renamed (unit code names app files relative to the root, so it needs no change). */
+const relocated = (boot: ModulesBootFile, lines: ModulesLines): { boot: ModulesBootFile; lines: ModulesLines; moved: <T>(record: Record<string, T>) => Record<string, T> } => {
+  const here = treeRoots();
+  const from = { root: boot.root ?? "", packages: boot.packages ?? "" };
+  if (!from.root || (from.root === here.root && from.packages === here.packages)) return { boot, lines, moved: (record) => record };
+  const move = (id: string) =>
+    from.packages && id.startsWith(from.packages) ? here.packages + id.slice(from.packages.length) : id.startsWith(from.root) ? here.root + id.slice(from.root.length) : id;
+  const moveTagged = (id: string) => (/^[a-z]:/.test(id) ? id.slice(0, 2) + move(id.slice(2)) : move(id));
+  const keys = <T>(record: Record<string, T> | undefined, value: (v: T) => T = (v) => v): Record<string, T> =>
+    Object.fromEntries(Object.entries(record ?? {}).map(([k, v]) => [move(k), value(v)]));
+  return {
+    boot: {
+      ...boot,
+      root: here.root,
+      packages: here.packages,
+      entry: move(boot.entry),
+      graph: keys(boot.graph, (node) => ({ ...node, imports: node.imports.map(moveTagged) })),
+      deps: { ...boot.deps, entries: keys(boot.deps.entries) },
+      names: keys(boot.names),
+      exports: keys(boot.exports),
+      factories: keys(boot.factories),
+      lazy: keys(boot.lazy),
+    },
+    lines: keys(lines, (file) => ({ ...file, starts: keys(file.starts) })),
+    moved: (record) => keys(record),
+  };
+};
 
 type Child = { proc: Subprocess; ready: Promise<void>; builds: number; pending: Map<number, (reply: UiBuildReply) => void> };
 
@@ -285,9 +314,9 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
 
   const loadBootModules = async (file: string, at: number): Promise<UiRegistry> => {
     const dir = path.dirname(file);
-    const lines = (await Bun.file(path.join(dir, MODULES_LINES)).json()) as ModulesLines;
+    const lineMap = (await Bun.file(path.join(dir, MODULES_LINES)).json()) as ModulesLines;
     stillCurrent(at);
-    const boot = loadBootBundle(file) as unknown as ModulesBootFile;
+    const { boot, lines, moved } = relocated(loadBootBundle(file) as unknown as ModulesBootFile, lineMap);
     if (Object.keys(boot.lazy).length > 0) holdBuild(file);
     const opened = new Set<string>();
     const reg: UiRegistry = newRegistry((module) => {
@@ -296,7 +325,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       opened.add(name);
       const own = lines[name];
       if (own) reg.mapFile(own.url, own.starts);
-      return { code: loadBootBundle(path.join(dir, name)) as unknown as Record<string, any>, names: boot.names };
+      return { code: moved(loadBootBundle(path.join(dir, name)) as unknown as Record<string, any>), names: boot.names };
     });
     const own = lines["boot.js"];
     if (own) reg.mapFile(own.url, own.starts);
