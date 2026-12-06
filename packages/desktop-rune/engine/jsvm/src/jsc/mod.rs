@@ -373,7 +373,8 @@ impl State {
             K_ARRAY => {
                 let mut len = 0u32;
                 self.check(unsafe { sj_length(vm, v, &mut len) })?;
-                let mut items = Vec::with_capacity(len as usize);
+                crate::value::check_arg_len(len)?;
+                let mut items = Vec::with_capacity(crate::value::reserve_for(len));
                 for i in 0..len {
                     let mut item = 0;
                     self.check(unsafe { sj_get_index(vm, v, i, &mut item) })?;
@@ -386,7 +387,8 @@ impl State {
                 self.check(unsafe { sj_keys(vm, v, &mut keys) })?;
                 let mut len = 0u32;
                 self.check(unsafe { sj_length(vm, keys, &mut len) })?;
-                let mut props = Vec::with_capacity(len as usize);
+                crate::value::check_arg_len(len)?;
+                let mut props = Vec::with_capacity(crate::value::reserve_for(len));
                 for i in 0..len {
                     let (mut key, mut item) = (0, 0);
                     self.check(unsafe { sj_get_index(vm, keys, i, &mut key) })?;
