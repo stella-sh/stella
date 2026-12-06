@@ -383,6 +383,28 @@ export const rosterLacksHybridKeys = (roster: SavedValuesRoster, device: SavedVa
   return !!member && memberIsHybrid(device) && !memberIsHybrid(member);
 };
 
+/**
+ * What a write's seals were made for: each recipient with the one key its seal used (the hybrid
+ * seal key when it is listed with hybrid keys, else its X25519 key). The cloud recomputes this from
+ * the list and device cards it holds when the write lands and turns it away if they differ, so a
+ * write sealed from an older view of the list (a device removed, or listed again under the same id
+ * with new keys) is sealed again from the current one instead of reaching the old keys.
+ */
+export const savedValueSealBasis = (
+  recipients: readonly Pick<SavedValuesMember, "deviceId" | "sealKey" | "hybridSealKey" | "hybridSignKey">[],
+): string =>
+  sha256Hex(
+    stableJson(
+      [...recipients]
+        .sort((left, right) => (left.deviceId < right.deviceId ? -1 : left.deviceId > right.deviceId ? 1 : 0))
+        .map((member) =>
+          memberIsHybrid(member)
+            ? [member.deviceId, "hybrid", member.hybridSealKey]
+            : [member.deviceId, "classical", member.sealKey],
+        ),
+    ),
+  );
+
 export const savedValueRecipients = (args: {
   roster: SavedValuesRoster;
   devices: readonly SavedValueDevice[];

@@ -1,4 +1,10 @@
-import { SAVED_VALUES_HYBRID_CAPABILITY, type SavedValueCalls, type SavedValuesState } from "@stella/contracts/backend/saved-values";
+import {
+  SAVED_VALUES_FENCE_CAPABILITY,
+  SAVED_VALUES_HYBRID_CAPABILITY,
+  SAVED_VALUES_STALE_RECIPIENTS,
+  type SavedValueCalls,
+  type SavedValuesState,
+} from "@stella/contracts/backend/saved-values";
 import {
   SAVED_VALUES_MAX_DEVICES,
   SAVED_VALUES_MAX_RECORDS,
@@ -19,7 +25,9 @@ import {
   checkRoster,
   deletionValid,
   joinCommit,
+  memberIsHybrid,
   memberKeysValid,
+  savedValueSealBasis,
   type SavedValuesJoin,
   type SavedValuesMember,
   type SavedValuesRosterEntry,
@@ -66,6 +74,38 @@ export const SAVED_VALUES_HYBRID_MIGRATION = {
   statements: [
     "ALTER TABLE saved_value_devices ADD COLUMN hybrid_public_key TEXT",
     "ALTER TABLE saved_value_records ADD COLUMN delete_hsig TEXT",
+  ],
+};
+
+/**
+ * Every key each device id was ever listed under, kept across a list reset (only a purge clears
+ * it), so a write that can't say which key it sealed to is never let through to an id whose key
+ * changed. Started from the entries and device cards held when this was added; a key known only
+ * to entries a reset removed before then can't be recovered.
+ */
+export const SAVED_VALUES_KEY_HISTORY_MIGRATION = {
+  id: "saved-values.3-key-history",
+  statements: [
+    `CREATE TABLE saved_value_key_history (
+       device_id TEXT NOT NULL,
+       kind TEXT NOT NULL,
+       key TEXT NOT NULL,
+       PRIMARY KEY (device_id, kind, key)
+     )`,
+    `INSERT OR IGNORE INTO saved_value_key_history (device_id, kind, key)
+       SELECT json_extract(entry, '$.device.deviceId'), 'classical', json_extract(entry, '$.device.sealKey')
+       FROM saved_value_roster
+       WHERE json_valid(entry) AND json_extract(entry, '$.op') IN ('found', 'add')
+         AND json_extract(entry, '$.device.deviceId') IS NOT NULL AND json_extract(entry, '$.device.sealKey') IS NOT NULL`,
+    `INSERT OR IGNORE INTO saved_value_key_history (device_id, kind, key)
+       SELECT json_extract(entry, '$.device.deviceId'), 'hybrid', json_extract(entry, '$.device.hybridSealKey')
+       FROM saved_value_roster
+       WHERE json_valid(entry) AND json_extract(entry, '$.op') IN ('found', 'add')
+         AND json_extract(entry, '$.device.deviceId') IS NOT NULL AND json_extract(entry, '$.device.hybridSealKey') IS NOT NULL`,
+    `INSERT OR IGNORE INTO saved_value_key_history (device_id, kind, key)
+       SELECT device_id, 'classical', public_key FROM saved_value_devices`,
+    `INSERT OR IGNORE INTO saved_value_key_history (device_id, kind, key)
+       SELECT device_id, 'hybrid', hybrid_public_key FROM saved_value_devices WHERE hybrid_public_key IS NOT NULL`,
   ],
 };
 
@@ -136,6 +176,129 @@ const readRoster = (db: OwnerDbReader): SavedValuesRosterEntry[] =>
       }
     });
 
+/**
+ * Who is on the list now, with the keys each one is listed under, folded from the stored entries.
+ * Every entry was checked (signatures and order) when it was appended, so this only replays them.
+ * `classicalReplaced` / `hybridReplaced`: the key history holds more than one key of that kind
+ * for the id (listed again under a new key, before or after a reset). A device's first hybrid key,
+ * added beside an unchanged X25519 key, replaces nothing.
+ */
+type ListedKeys = {
+  deviceId: string;
+  sealKey: string;
+  hybridSealKey?: string;
+  hybridSignKey?: string;
+  classicalReplaced: boolean;
+  hybridReplaced: boolean;
+};
+
+const readListedKeys = (db: OwnerDbReader): Map<string, ListedKeys> | null => {
+  const rows = db.all<{ entry: string }>("SELECT entry FROM saved_value_roster ORDER BY seq");
+  if (rows.length === 0) return null;
+  const members = new Map<string, SavedValuesMember>();
+  for (const row of rows) {
+    let entry: SavedValuesRosterEntry;
+    try {
+      entry = JSON.parse(row.entry) as SavedValuesRosterEntry;
+    } catch {
+      continue;
+    }
+    if (entry.op === "remove") members.delete(entry.target);
+    else if (entry.device && typeof entry.device.deviceId === "string" && typeof entry.device.sealKey === "string") {
+      members.set(entry.device.deviceId, entry.device);
+    }
+  }
+  const keyCounts = new Map<string, number>();
+  for (const row of db.all<{ device_id: string; kind: string; n: number }>(
+    "SELECT device_id, kind, COUNT(*) AS n FROM saved_value_key_history GROUP BY device_id, kind",
+  )) {
+    keyCounts.set(`${row.kind}\u0000${row.device_id}`, row.n);
+  }
+  const listed = new Map<string, ListedKeys>();
+  for (const device of members.values()) {
+    const hybrid = memberIsHybrid(device);
+    listed.set(device.deviceId, {
+      deviceId: device.deviceId,
+      sealKey: device.sealKey,
+      ...(hybrid ? { hybridSealKey: device.hybridSealKey, hybridSignKey: device.hybridSignKey } : {}),
+      classicalReplaced: (keyCounts.get(`classical\u0000${device.deviceId}`) ?? 0) > 1,
+      hybridReplaced: (keyCounts.get(`hybrid\u0000${device.deviceId}`) ?? 0) > 1,
+    });
+  }
+  return listed;
+};
+
+const staleRecipients = (message: string) =>
+  new RpcError("CONFLICT", message, { retryable: true, reason: SAVED_VALUES_STALE_RECIPIENTS });
+
+/**
+ * Holds a write's seals to the devices on the list now. A write with `basis` must have been sealed
+ * for exactly the keys the list and the device cards hold now; otherwise it is turned away
+ * (retryable) and the client seals it again from the current list. A write without one (an older
+ * client) keeps only the seals that can only be right: to a device on the list whose card holds the
+ * key it is listed under, and never to a device whose key of that kind has ever been replaced under
+ * the same id, since nothing in such a write says which of its keys it was sealed to. Those devices
+ * get the value from a client that sends a basis.
+ */
+const fenceSealed = (
+  ctx: OwnerContext,
+  args: SavedValueCalls["savedValues.put"]["args"],
+  sealed: Record<string, SavedValueSeal>,
+): Record<string, SavedValueSeal> => {
+  const listed = readListedKeys(ctx.db);
+  if (!listed) {
+    if (args.basis !== undefined) throw staleRecipients("Your devices' list changed. Seal it again.");
+    return sealed;
+  }
+  // A write from a device no longer on the list couldn't be checked by the devices that are, so
+  // no part of it is kept.
+  if (!listed.has(args.updatedBy)) throw staleRecipients("This device isn't on your devices' list now.");
+  const cardOf = (deviceId: string) =>
+    ctx.db.one<{ public_key: string; hybrid_public_key: string | null }>(
+      "SELECT public_key, hybrid_public_key FROM saved_value_devices WHERE device_id = ?",
+      deviceId,
+    );
+  const holds = (deviceId: string, seal: SavedValueSeal, member: ListedKeys): boolean => {
+    const hybridSeal = seal.algorithm === SAVED_VALUE_HYBRID_SEAL_ALGORITHM;
+    if (hybridSeal && !member.hybridSealKey) return false;
+    // The writer too: a delayed write from an installation whose key has since been replaced on
+    // its card must not put back a seal to the old key.
+    const card = cardOf(deviceId);
+    if (!card || card.public_key !== member.sealKey) return false;
+    return !hybridSeal || card.hybrid_public_key === member.hybridSealKey;
+  };
+  if (args.basis !== undefined) {
+    const members: ListedKeys[] = [];
+    for (const [deviceId, seal] of Object.entries(sealed)) {
+      const member = listed.get(deviceId);
+      const wantHybrid = !!member && memberIsHybrid(member);
+      if (
+        !member ||
+        (seal.algorithm === SAVED_VALUE_HYBRID_SEAL_ALGORITHM) !== wantHybrid ||
+        !holds(deviceId, seal, member)
+      ) {
+        throw staleRecipients("Your devices changed. Seal it again.");
+      }
+      members.push(member);
+    }
+    if (savedValueSealBasis(members) !== args.basis) {
+      throw staleRecipients("Your devices' keys changed. Seal it again.");
+    }
+    return sealed;
+  }
+  const kept: Record<string, SavedValueSeal> = {};
+  for (const [deviceId, seal] of Object.entries(sealed)) {
+    const member = listed.get(deviceId);
+    if (!member || !holds(deviceId, seal, member)) continue;
+    const ambiguous =
+      seal.algorithm === SAVED_VALUE_HYBRID_SEAL_ALGORITHM ? member.hybridReplaced : member.classicalReplaced;
+    if (ambiguous) continue;
+    kept[deviceId] = seal;
+  }
+  if (Object.keys(kept).length === 0) throw staleRecipients("Your devices changed. Seal it again.");
+  return kept;
+};
+
 const DECIDED_JOIN_VISIBLE_MS = 5 * 60_000;
 const MAX_OPEN_JOINS = 8;
 
@@ -164,6 +327,7 @@ const readState = (db: OwnerDbReader, nowOf: () => number): SavedValuesState => 
   db.memory?.set(RECORD_COUNT_CACHE_KEY, records.length);
   return {
     hybrid: SAVED_VALUES_HYBRID_CAPABILITY,
+    fence: SAVED_VALUES_FENCE_CAPABILITY,
     roster: readRoster(db),
     joins: readJoins(db, nowOf),
     devices: db
@@ -221,7 +385,7 @@ const parseSealed = (value: unknown): Record<string, SavedValueSeal> => {
   return value as Record<string, SavedValueSeal>;
 };
 
-const dropSealsFor = (ctx: OwnerContext, deviceId: string, only: "all" | "hybrid") => {
+const dropSealsFor = (ctx: OwnerContext, deviceId: string, only: "all" | "hybrid" | "classical") => {
   const rows = ctx.db.all<RecordRow>(
     "SELECT * FROM saved_value_records WHERE deleted = 0 AND recipients LIKE ?",
     `%${JSON.stringify(deviceId)}%`,
@@ -235,12 +399,50 @@ const dropSealsFor = (ctx: OwnerContext, deviceId: string, only: "all" | "hybrid
     }
     const held = sealed[deviceId];
     if (only === "hybrid" && held && held.algorithm !== SAVED_VALUE_HYBRID_SEAL_ALGORITHM) continue;
+    if (only === "classical" && held && held.algorithm === SAVED_VALUE_HYBRID_SEAL_ALGORITHM) continue;
     delete sealed[deviceId];
     const recipients = (JSON.parse(row.recipients) as string[]).filter((id) => id !== deviceId);
     ctx.db.run(
       "UPDATE saved_value_records SET recipients = ?, sealed = ? WHERE id = ?",
       JSON.stringify(recipients),
       JSON.stringify(sealed),
+      row.id,
+    );
+  }
+};
+
+/**
+ * After the list starts over with one device, stored records keep only that device's seals, and
+ * only those its card says were made to the keys the new list names (a seal of a kind whose key
+ * changed is dropped). Every other device is off the list until it is added again, when a device
+ * that can open the record seals it to it afresh. Copies already handed out aren't taken back.
+ */
+const keepSealsOnlyFor = (ctx: OwnerContext, device: SavedValuesMember) => {
+  const card = ctx.db.one<{ public_key: string; hybrid_public_key: string | null }>(
+    "SELECT public_key, hybrid_public_key FROM saved_value_devices WHERE device_id = ?",
+    device.deviceId,
+  );
+  const classicalHolds = card?.public_key === device.sealKey;
+  const hybridHolds = memberIsHybrid(device) && classicalHolds && card?.hybrid_public_key === device.hybridSealKey;
+  const rows = ctx.db.all<RecordRow>("SELECT * FROM saved_value_records WHERE deleted = 0");
+  for (const row of rows) {
+    let sealed: Record<string, SavedValueSeal> = {};
+    try {
+      sealed = row.sealed ? (JSON.parse(row.sealed) as Record<string, SavedValueSeal>) : {};
+    } catch {
+      sealed = {};
+    }
+    const own = sealed[device.deviceId];
+    const keep =
+      own && (own.algorithm === SAVED_VALUE_HYBRID_SEAL_ALGORITHM ? hybridHolds : classicalHolds)
+        ? { [device.deviceId]: own }
+        : {};
+    const recipients = Object.keys(keep);
+    if (recipients.length === recipientsOf(row.recipients).length && Object.keys(sealed).length === recipients.length) continue;
+    ctx.db.run(
+      "UPDATE saved_value_records SET recipients = ?, sealed = ? WHERE id = ?",
+      JSON.stringify(recipients),
+      JSON.stringify(keep),
       row.id,
     );
   }
@@ -266,11 +468,10 @@ const putDevice = (
   if (known?.hybrid_public_key && hybridPublicKey === null) {
     throw new RpcError("FORBIDDEN", "This device has a post-quantum key, so it can't go back to one without it.");
   }
-  if (known && known.public_key !== args.publicKey) {
-    dropSealsFor(ctx, args.deviceId, "all");
-  } else if (known?.hybrid_public_key && known.hybrid_public_key !== hybridPublicKey) {
-    dropSealsFor(ctx, args.deviceId, "hybrid");
-  }
+  // Each kind of seal goes with its own key: a new X25519 key drops the X25519 seals, a new X-Wing
+  // key the X-Wing ones, and a seal to a key that didn't change stays.
+  if (known && known.public_key !== args.publicKey) dropSealsFor(ctx, args.deviceId, "classical");
+  if (known?.hybrid_public_key && known.hybrid_public_key !== hybridPublicKey) dropSealsFor(ctx, args.deviceId, "hybrid");
   const existing = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM saved_value_devices WHERE device_id != ?", args.deviceId);
   if ((existing?.n ?? 0) >= SAVED_VALUES_MAX_DEVICES) {
     ctx.db.run(
@@ -313,8 +514,6 @@ const putRecord = (
   ctx: OwnerContext,
   args: SavedValueCalls["savedValues.put"]["args"],
 ): SavedValueCalls["savedValues.put"]["result"] => {
-  enforceOwnerRateLimit(ctx.db, ctx.now, "savedValues.put", { count: 600, windowMs: 60 * 60_000 },
-    "Too many saved value changes. Please wait a moment.");
   if (args.deleted) {
     const listed = checkRoster(readRoster(ctx.db));
     if (
@@ -331,7 +530,8 @@ const putRecord = (
       throw new RpcError("FORBIDDEN", "A deletion must be signed by a device on the list.");
     }
   }
-  const sealed = args.deleted ? null : parseSealed(args.sealed);
+  if (args.deleted && args.basis !== undefined) throw new RpcError("BAD_REQUEST", "A deletion carries no seals.");
+  const sealed = args.deleted ? null : fenceSealed(ctx, args, parseSealed(args.sealed));
   const recipients = sealed ? Object.keys(sealed).sort() : [];
   const current = ctx.db.one<RecordRow>(
     "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig, delete_hsig FROM saved_value_records WHERE id = ?",
@@ -347,7 +547,12 @@ const putRecord = (
       held.recipients.every((id) => recipients.includes(id)) &&
       recipients.length > held.recipients.length;
     if (!newer && !widened) return { accepted: false, head: held };
-  } else {
+  }
+  // Only a write counts: an older client re-offering a record it can't widen (a seal to a device
+  // whose key changed is dropped above) gets "not newer" every pass and must not use up the limit.
+  enforceOwnerRateLimit(ctx.db, ctx.now, "savedValues.put", { count: 600, windowMs: 60 * 60_000 },
+    "Too many saved value changes. Please wait a moment.");
+  if (!current) {
     if (readRecordCount(ctx.db) >= SAVED_VALUES_MAX_RECORDS) {
       throw new RpcError("CONFLICT", `At most ${SAVED_VALUES_MAX_RECORDS} saved values sync.`, { retryable: false });
     }
@@ -422,18 +627,44 @@ const parseEntry = (value: unknown): SavedValuesRosterEntry => {
 
 const writeEntry = (ctx: OwnerContext, entry: SavedValuesRosterEntry) => {
   ctx.db.run("INSERT INTO saved_value_roster (seq, entry) VALUES (?, ?)", entry.seq, JSON.stringify(entry));
+  if (entry.op === "found" || entry.op === "add") {
+    const remember = (kind: "classical" | "hybrid", key: string) =>
+      ctx.db.run(
+        "INSERT OR IGNORE INTO saved_value_key_history (device_id, kind, key) VALUES (?, ?, ?)",
+        entry.device.deviceId,
+        kind,
+        key,
+      );
+    remember("classical", entry.device.sealKey);
+    if (memberIsHybrid(entry.device)) remember("hybrid", entry.device.hybridSealKey);
+  }
 };
 
-const afterEntry = (ctx: OwnerContext, entry: SavedValuesRosterEntry) => {
+/**
+ * After an entry: a removed device loses every seal; a device listed under a key of some kind other
+ * than the one it was listed under before, or than its card holds, loses its seals of that kind
+ * (whatever wrote them, they weren't made to the key the list names now).
+ */
+const afterEntry = (ctx: OwnerContext, entry: SavedValuesRosterEntry, before: ListedKeys | undefined) => {
   if (entry.op === "remove") {
     dropSealsFor(ctx, entry.target, "all");
     ctx.db.run("DELETE FROM saved_value_devices WHERE device_id = ?", entry.target);
   } else if (entry.op === "add") {
-    const card = ctx.db.one<{ public_key: string }>(
-      "SELECT public_key FROM saved_value_devices WHERE device_id = ?",
-      entry.device.deviceId,
+    const device = entry.device;
+    const card = ctx.db.one<{ public_key: string; hybrid_public_key: string | null }>(
+      "SELECT public_key, hybrid_public_key FROM saved_value_devices WHERE device_id = ?",
+      device.deviceId,
     );
-    if (card && card.public_key !== entry.device.sealKey) dropSealsFor(ctx, entry.device.deviceId, "all");
+    const hybridKey = memberIsHybrid(device) ? device.hybridSealKey : undefined;
+    if ((before && before.sealKey !== device.sealKey) || (card && card.public_key !== device.sealKey)) {
+      dropSealsFor(ctx, device.deviceId, "classical");
+    }
+    if (
+      (before?.hybridSealKey && before.hybridSealKey !== hybridKey) ||
+      (card?.hybrid_public_key && card.hybrid_public_key !== hybridKey)
+    ) {
+      dropSealsFor(ctx, device.deviceId, "hybrid");
+    }
   }
 };
 
@@ -452,8 +683,10 @@ const rosterAppend = (ctx: OwnerContext, raw: unknown): { seq: number } => {
   if (!checked.ok) {
     throw new RpcError("BAD_REQUEST", `That entry doesn't fit the list (${checked.detail ?? checked.reason}).`);
   }
+  const before =
+    entry.op === "add" ? readListedKeys(ctx.db)?.get(entry.device.deviceId) : undefined;
   writeEntry(ctx, entry);
-  afterEntry(ctx, entry);
+  afterEntry(ctx, entry, before);
   return { seq: entry.seq };
 };
 
@@ -467,6 +700,7 @@ const rosterReset = (ctx: OwnerContext, raw: unknown): { seq: number } => {
   ctx.db.run("DELETE FROM saved_value_roster");
   ctx.db.run("DELETE FROM saved_value_joins");
   writeEntry(ctx, entry);
+  keepSealsOnlyFor(ctx, entry.device);
   return { seq: 0 };
 };
 
@@ -631,7 +865,7 @@ const release = async (ctx: OwnerContext, raw: unknown): Promise<SavedValueRelea
 
 export const savedValuesDomain = {
   name: "savedValues",
-  migrations: [SAVED_VALUES_MIGRATION, SAVED_VALUES_HYBRID_MIGRATION],
+  migrations: [SAVED_VALUES_MIGRATION, SAVED_VALUES_HYBRID_MIGRATION, SAVED_VALUES_KEY_HISTORY_MIGRATION],
   views: {
     "savedValues.state": {
       parse: object({}),
@@ -677,6 +911,7 @@ export const savedValuesDomain = {
         deleteSig: optional(string({ max: 128 })),
         deleteHsig: optional(string({ min: HYBRID_SIGNATURE_CHARS, max: HYBRID_SIGNATURE_CHARS })),
         sealed: optional(json({ maxBytes: (MAX_SEAL_CHARS + 2048) * SAVED_VALUES_MAX_DEVICES })),
+        basis: optional(string({ min: 64, max: 64 })),
       }) as never,
       handler: putRecord,
     },
@@ -749,6 +984,7 @@ export const savedValuesDomain = {
     ctx.db.run("DELETE FROM saved_value_devices");
     ctx.db.run("DELETE FROM saved_value_roster");
     ctx.db.run("DELETE FROM saved_value_joins");
+    ctx.db.run("DELETE FROM saved_value_key_history");
     ctx.db.memory?.delete(RECORD_COUNT_CACHE_KEY);
     return { pending: false };
   },

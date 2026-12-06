@@ -1,9 +1,14 @@
-import { createPrivateKey, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
 import path from "node:path";
 import { hostname } from "node:os";
 import type { TokenProvider } from "@stella/contracts/backend/client";
 import { leaseBackendClient, type BackendClientLease } from "@stella/contracts/backend/shared-client";
-import { SAVED_VALUES_HYBRID_CAPABILITY, type SavedValuesState } from "@stella/contracts/backend/saved-values";
+import {
+  SAVED_VALUES_FENCE_CAPABILITY,
+  SAVED_VALUES_HYBRID_CAPABILITY,
+  SAVED_VALUES_STALE_RECIPIENTS,
+  type SavedValuesState,
+} from "@stella/contracts/backend/saved-values";
 import { hybridPinServer } from "@stella/contracts/user-ask-seal";
 import {
   SAVED_VALUES_DEVICE_REFRESH_MS,
@@ -20,6 +25,7 @@ import {
   type SavedValuesSyncStatus,
 } from "@stella/contracts/saved-values";
 import {
+  SAVED_VALUES_HYBRID_SEED_BYTES,
   SAVED_VALUES_QUIET_MS,
   addToRoster,
   checkRoster,
@@ -35,6 +41,7 @@ import {
   rosterEntryHash,
   rosterLacksHybridKeys,
   savedValueRecipients,
+  savedValueSealBasis,
   signDeletion,
   signedEnvelope,
   signingKeyFromSecret,
@@ -47,8 +54,8 @@ import {
 import { openSavedValueWith, sealSavedValueFor } from "@stella/contracts/saved-values-seal";
 import { XWING_SECRET_KEY_BYTES, generateXWingKey, xwingPublicKey } from "@stella/contracts/pq-hybrid";
 import { serverNow, toDeviceTime } from "@stella/contracts/server-clock";
-import { protectValue, unprotectValue } from "@stella/node-shared/shared/protected-storage";
-import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
+import { protectValue, readProtectedValue } from "@stella/node-shared/shared/protected-storage";
+import { readPrivateJsonFileSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
 import type { SavedSecureValues, SavedValuesChange } from "./saved-secure-values.js";
 
 const STATE_FILE = "saved-values-sync.json";
@@ -65,6 +72,21 @@ const CATCH_UP_MS = 45_000;
 const NOT_READY_RETRY_MS = 3_000;
 const MAX_APPROVER_NAMES = 3;
 const GET_BATCH = 50;
+const STALE_RETRY_MS = 2_000;
+
+/** A write was sealed for devices the cloud no longer holds that way: read the list again and reseal. */
+class StaleRecipients extends Error {
+  constructor() {
+    super("Your devices changed while saving; sealing again.");
+    this.name = "StaleRecipients";
+  }
+}
+
+const isStaleRecipients = (error: unknown): boolean =>
+  !!error &&
+  typeof error === "object" &&
+  (error as { code?: string }).code === "CONFLICT" &&
+  (error as { reason?: string }).reason === SAVED_VALUES_STALE_RECIPIENTS;
 
 type SyncState = {
   v: 1;
@@ -83,6 +105,7 @@ type SyncState = {
   ownJoin?: OwnJoin;
   signers?: Record<string, string>;
   hybridPublicKey?: string;
+  hybridSignPublicKey?: string;
   hybridSealSecretProtected?: string;
   hybridSignSeedProtected?: string;
   classicalTo?: Record<string, string[]>;
@@ -98,6 +121,21 @@ type PqKeys = {
   hybridSealSecretProtected: string;
   hybridSignSeedProtected: string;
 };
+
+type LoadedKeys = {
+  ok: true;
+  state: SyncState;
+  privateKey: Uint8Array;
+  hybridSecretKey: Uint8Array;
+  fullSigning: SavedValuesSigningKey;
+  pq: PqKeys;
+  pqFile: string;
+  writePq: boolean;
+  replaced: string[];
+};
+
+/** "unavailable": can't be read right now (retry). "lost": this device's keys are there but don't open; only Start over replaces them. */
+type KeysUnavailable = { ok: false; kind: "unavailable" | "lost"; reason: string };
 
 
 export type SavedValuesSyncOptions = {
@@ -195,6 +233,7 @@ export class SavedValuesSync {
   private notReady: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
   private again = false;
+  private staleStreak = 0;
   private status: SavedValuesSyncStatus = {
     enabled: true,
     active: false,
@@ -215,132 +254,284 @@ export class SavedValuesSync {
     return dir ? path.join(dir, STATE_FILE) : null;
   }
 
+  private loadFailure: string | null = null;
+  private keysLost = false;
+  private replaceLostKeys = false;
+
+  /**
+   * This device's keys and sync state, read once and kept. Nothing is kept (and nothing is written)
+   * unless every key was read or deliberately made: when the OS's protected storage or a key file
+   * can't be read right now this returns null and a later call tries again, so a locked keyring
+   * never costs the device the identity it is listed under.
+   */
   private loadState(): SyncState | null {
     if (this.state) return this.state;
     const file = this.statePath();
     const deviceId = this.options.getDeviceId();
     if (!file || !deviceId) return null;
-    let stored: Partial<SyncState> | undefined;
+    let loaded: LoadedKeys | KeysUnavailable;
     try {
-      stored = readPrivateJsonValueSync(file) as Partial<SyncState> | undefined;
-    } catch {
-      stored = undefined;
+      loaded = this.readKeys(file, deviceId, this.replaceLostKeys);
+    } catch (error) {
+      loaded = { ok: false, kind: "unavailable", reason: error instanceof Error ? error.message : String(error) };
     }
-    const privatePkcs8 =
-      stored?.v === 1 && typeof stored.privateKeyProtected === "string"
-        ? unprotectValue(PKCS8_SCOPE, stored.privateKeyProtected)
-        : null;
-    if (stored?.v === 1 && privatePkcs8 && stored.deviceId === deviceId && typeof stored.publicKey === "string") {
-      this.privateKey = rawPrivateKey(
-        createPrivateKey({ key: Buffer.from(privatePkcs8, "base64"), format: "der", type: "pkcs8" }),
-      );
-      this.state = {
-        v: 1,
-        enabled: stored.enabled !== false,
-        deviceId,
-        publicKey: stored.publicKey,
-        privateKeyProtected: stored.privateKeyProtected!,
-        ...(typeof stored.ownerId === "string" ? { ownerId: stored.ownerId } : {}),
-        synced: { ...(stored.synced ?? {}) },
-        removed: { ...(stored.removed ?? {}) },
-        owners: { ...(stored.owners ?? {}) },
-        ...(typeof stored.cardAt === "number" ? { cardAt: stored.cardAt } : {}),
-        ...(typeof stored.signSecretProtected === "string" ? { signSecretProtected: stored.signSecretProtected } : {}),
-        ...(stored.pin ? { pin: stored.pin } : {}),
-        ...(stored.joinPaused ? { joinPaused: stored.joinPaused } : {}),
-        ...(stored.ownJoin ? { ownJoin: stored.ownJoin } : {}),
-        signers: { ...(stored.signers ?? {}) },
-        ...(typeof stored.hybridPublicKey === "string" ? { hybridPublicKey: stored.hybridPublicKey } : {}),
-        ...(typeof stored.hybridSealSecretProtected === "string"
-          ? { hybridSealSecretProtected: stored.hybridSealSecretProtected }
-          : {}),
-        ...(typeof stored.hybridSignSeedProtected === "string"
-          ? { hybridSignSeedProtected: stored.hybridSignSeedProtected }
-          : {}),
-        ...(stored.classicalTo ? { classicalTo: { ...stored.classicalTo } } : {}),
-        ...(stored.pins ? { pins: { ...stored.pins } } : {}),
-        ...(typeof stored.founding === "string" ? { founding: stored.founding } : {}),
-        ...(stored.hsigned ? { hsigned: { ...stored.hsigned } } : {}),
-        ...(Array.isArray(stored.hybridBackends) ? { hybridBackends: [...stored.hybridBackends] } : {}),
-      };
-    } else {
-      const pair = generateKeyPairSync("x25519");
-      this.privateKey = rawPrivateKey(pair.privateKey);
-      this.state = {
-        v: 1,
-        enabled: stored?.enabled !== false,
-        deviceId,
-        publicKey: rawPublicKey(pair.publicKey),
-        privateKeyProtected: protectValue(
-          PKCS8_SCOPE,
-          pair.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
-        ),
-        synced: {},
-        removed: {},
-        owners: { ...(stored?.owners ?? {}) },
-        signers: {},
-      };
-    }
-    const pqFile = path.join(path.dirname(file), PQ_KEYS_FILE);
-    const unprotectBytes = (scope: string, value: string | undefined, length: number): Uint8Array | null => {
-      const text = value ? unprotectValue(scope, value) : null;
-      const bytes = text ? new Uint8Array(Buffer.from(text, "base64")) : null;
-      return bytes?.length === length ? bytes : null;
-    };
-    let pq: PqKeys | null = null;
-    try {
-      const value = readPrivateJsonValueSync(pqFile) as Partial<PqKeys> | undefined;
-      if (
-        value?.v === 1 &&
-        value.deviceId === deviceId &&
-        typeof value.hybridSealSecretProtected === "string" &&
-        typeof value.hybridSignSeedProtected === "string"
-      ) {
-        pq = value as PqKeys;
+    if (!loaded.ok) {
+      if (this.loadFailure !== loaded.reason) {
+        this.loadFailure = loaded.reason;
+        this.options.log?.(loaded.kind === "lost" ? "saved_values_keys_lost" : "saved_values_keys_unavailable", {
+          reason: loaded.reason,
+        });
       }
-    } catch {
-      pq = null;
+      this.keysLost = loaded.kind === "lost";
+      if (this.keysLost && this.status.problem !== "keys") {
+        this.setStatus({ standing: "problem", problem: "keys", devices: [], requests: [] });
+      }
+      return null;
     }
-    if (!pq && this.state.hybridSealSecretProtected && this.state.hybridSignSeedProtected) {
-      pq = {
-        v: 1,
-        deviceId,
-        hybridSealSecretProtected: this.state.hybridSealSecretProtected,
-        hybridSignSeedProtected: this.state.hybridSignSeedProtected,
-      };
+    try {
+      // The main file first: it names the hybrid key, so a sidecar left behind by a failed second
+      // write fails that check on the next start and the main file's own copy is used instead.
+      writePrivateFileSync(file, JSON.stringify(loaded.state, null, 2));
+      if (loaded.writePq) writePrivateFileSync(loaded.pqFile, JSON.stringify(loaded.pq, null, 2));
+    } catch (error) {
+      const reason = `write: ${error instanceof Error ? error.message : String(error)}`;
+      this.keysLost = false;
+      if (this.loadFailure !== reason) {
+        this.loadFailure = reason;
+        this.options.log?.("saved_values_keys_unavailable", { reason });
+      }
+      return null;
     }
-    let hybridSealSecret = pq ? unprotectBytes(HYBRID_SEAL_SCOPE, pq.hybridSealSecretProtected, XWING_SECRET_KEY_BYTES) : null;
-    let hybridSeed = pq ? unprotectBytes(HYBRID_SIGN_SCOPE, pq.hybridSignSeedProtected, 32) : null;
-    if (!hybridSealSecret || !hybridSeed) {
-      hybridSealSecret = generateXWingKey().secretKey;
-      hybridSeed = newHybridSigningSeed();
-      pq = {
-        v: 1,
-        deviceId,
-        hybridSealSecretProtected: protectValue(HYBRID_SEAL_SCOPE, Buffer.from(hybridSealSecret).toString("base64")),
-        hybridSignSeedProtected: protectValue(HYBRID_SIGN_SCOPE, Buffer.from(hybridSeed).toString("base64")),
-      };
-    }
-    writePrivateFileSync(pqFile, JSON.stringify(pq, null, 2));
-    this.hybridSecretKey = hybridSealSecret;
-    this.state.hybridPublicKey = toBase64Url(xwingPublicKey(hybridSealSecret));
-    this.state.hybridSealSecretProtected = pq!.hybridSealSecretProtected;
-    this.state.hybridSignSeedProtected = pq!.hybridSignSeedProtected;
-    const secret = this.state.signSecretProtected ? unprotectValue(SIGN_SCOPE, this.state.signSecretProtected) : null;
-    if (secret) {
-      this.fullSigning = signingKeyFromSecret(new Uint8Array(Buffer.from(secret, "base64")), hybridSeed);
-    } else {
-      const bytes = randomBytes(32);
-      this.fullSigning = signingKeyFromSecret(new Uint8Array(bytes), hybridSeed);
-      this.state.signSecretProtected = protectValue(SIGN_SCOPE, bytes.toString("base64"));
-      delete this.state.pin;
-      delete this.state.pins;
-      delete this.state.ownJoin;
-    }
-    this.saveState();
+    if (loaded.replaced.length > 0) this.options.log?.("saved_values_keys_replaced", { keys: loaded.replaced });
+    this.loadFailure = null;
+    this.keysLost = false;
+    this.replaceLostKeys = false;
+    if (this.status.problem === "keys") this.setStatus({ standing: "off", problem: undefined });
+    this.privateKey = loaded.privateKey;
+    this.hybridSecretKey = loaded.hybridSecretKey;
+    this.fullSigning = loaded.fullSigning;
+    this.state = loaded.state;
     return this.state;
   }
 
+  /**
+   * Reads this device's keys. A key this device already has is never made again on its own: if it
+   * can't be read now (protected storage or a key file unavailable) this stops and is tried again;
+   * if it is there but doesn't open (or isn't the key this device published) this stops as a
+   * problem the user clears with Start over (`replaceLost`), which replaces only the keys that
+   * don't open and keeps every field that does. Each key is recovered from any copy that proves
+   * itself, independently of the others.
+   */
+  private readKeys(file: string, deviceId: string, replaceLost: boolean): LoadedKeys | KeysUnavailable {
+    const unavailable = (reason: string): KeysUnavailable => ({ ok: false, kind: "unavailable", reason });
+    const lost = (reason: string): KeysUnavailable => ({ ok: false, kind: "lost", reason });
+    const readJson = (target: string): { ok: true; value: unknown; unreadable: boolean } | KeysUnavailable => {
+      try {
+        const read = readPrivateJsonFileSync(target);
+        if (read.kind === "missing") return { ok: true, value: undefined, unreadable: false };
+        if (read.kind === "ok") return { ok: true, value: read.value, unreadable: false };
+        return { ok: true, value: read.recovered, unreadable: read.recovered === undefined };
+      } catch (error) {
+        return unavailable(`read ${path.basename(target)}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    const open = (scope: string, value: unknown): { ok: true; text: string } | { ok: false; unavailable: boolean } => {
+      if (typeof value !== "string" || !value) return { ok: false, unavailable: false };
+      const read = readProtectedValue(scope, value);
+      return read.ok ? { ok: true, text: read.value } : { ok: false, unavailable: read.reason === "unavailable" };
+    };
+    const replaced: string[] = [];
+
+    const main = readJson(file);
+    if (!main.ok) return main;
+    if (main.unreadable && !replaceLost) return lost("the saved-values state file is damaged");
+    if (main.unreadable) replaced.push("state");
+    const raw = main.value as Partial<SyncState> | undefined;
+    // This device's own record (even with a field missing or damaged) is an identity to keep.
+    const established = raw?.v === 1 && raw.deviceId === deviceId;
+    const stored: Partial<SyncState> = established ? raw! : {};
+    const str = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+    const state: SyncState = {
+      v: 1,
+      enabled: raw?.enabled !== false,
+      deviceId,
+      publicKey: "",
+      privateKeyProtected: "",
+      ...(str(stored.ownerId) ? { ownerId: stored.ownerId } : {}),
+      synced: { ...(stored.synced ?? {}) },
+      removed: { ...(stored.removed ?? {}) },
+      owners: { ...(raw?.owners ?? {}) },
+      ...(typeof stored.cardAt === "number" ? { cardAt: stored.cardAt } : {}),
+      ...(str(stored.signSecretProtected) ? { signSecretProtected: stored.signSecretProtected } : {}),
+      ...(stored.pin ? { pin: stored.pin } : {}),
+      ...(stored.joinPaused ? { joinPaused: stored.joinPaused } : {}),
+      ...(stored.ownJoin ? { ownJoin: stored.ownJoin } : {}),
+      signers: { ...(stored.signers ?? {}) },
+      ...(str(stored.hybridPublicKey) ? { hybridPublicKey: stored.hybridPublicKey } : {}),
+      ...(str(stored.hybridSignPublicKey) ? { hybridSignPublicKey: stored.hybridSignPublicKey } : {}),
+      ...(str(stored.hybridSealSecretProtected) ? { hybridSealSecretProtected: stored.hybridSealSecretProtected } : {}),
+      ...(str(stored.hybridSignSeedProtected) ? { hybridSignSeedProtected: stored.hybridSignSeedProtected } : {}),
+      ...(stored.classicalTo ? { classicalTo: { ...stored.classicalTo } } : {}),
+      ...(stored.pins ? { pins: { ...stored.pins } } : {}),
+      ...(str(stored.founding) ? { founding: stored.founding } : {}),
+      ...(stored.hsigned ? { hsigned: { ...stored.hsigned } } : {}),
+      ...(Array.isArray(stored.hybridBackends) ? { hybridBackends: [...stored.hybridBackends] } : {}),
+    };
+    const enrolled =
+      !!state.pin || Object.keys(state.pins ?? {}).length > 0 || !!state.founding || !!state.ownJoin || !!state.hybridPublicKey;
+    const mayReplace = (what: string): KeysUnavailable | null => {
+      if (established && !replaceLost) return lost(what);
+      replaced.push(what);
+      return null;
+    };
+
+    // X25519.
+    let privateKey: Uint8Array | null = null;
+    const pkcs8 = open(PKCS8_SCOPE, stored.privateKeyProtected);
+    if (!pkcs8.ok && pkcs8.unavailable) return unavailable("protected storage is unavailable");
+    if (pkcs8.ok) {
+      try {
+        const key = createPrivateKey({ key: Buffer.from(pkcs8.text, "base64"), format: "der", type: "pkcs8" });
+        const publicKey = rawPublicKey(createPublicKey(key));
+        if (!str(stored.publicKey) || stored.publicKey === publicKey) {
+          privateKey = rawPrivateKey(key);
+          state.publicKey = publicKey;
+          state.privateKeyProtected = stored.privateKeyProtected!;
+        }
+      } catch {
+        privateKey = null;
+      }
+    }
+    if (!privateKey) {
+      if (established) {
+        const stop = mayReplace("device");
+        if (stop) return stop;
+      }
+      const pair = generateKeyPairSync("x25519");
+      privateKey = rawPrivateKey(pair.privateKey);
+      state.publicKey = rawPublicKey(pair.publicKey);
+      state.privateKeyProtected = protectValue(PKCS8_SCOPE, pair.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"));
+    }
+
+    // Ed25519.
+    let signSecret: Uint8Array | null = null;
+    const sign = open(SIGN_SCOPE, state.signSecretProtected);
+    if (!sign.ok && sign.unavailable) return unavailable("protected storage is unavailable");
+    if (sign.ok) {
+      const bytes = new Uint8Array(Buffer.from(sign.text, "base64"));
+      if (bytes.length === 32) signSecret = bytes;
+    }
+    // No signing key on a device that never had one (a first start, or a record from before the
+    // list) is made here; one that was enrolled and lost it is a problem to clear.
+    if (!signSecret && (state.signSecretProtected || enrolled)) {
+      const stop = mayReplace("signing");
+      if (stop) return stop;
+    }
+
+    // The hybrid pair: from its own file and from the copy in the main file (an older app may have
+    // rewritten that one without it). The seal key counts only if it opens and, when this device
+    // published a hybrid key, is that key. The seed counts if it proves the published signing key,
+    // or (with none recorded) if it comes with that same seal key.
+    const pqFile = path.join(path.dirname(file), PQ_KEYS_FILE);
+    const side = readJson(pqFile);
+    if (!side.ok) return side;
+    const sidecar = side.value as Partial<PqKeys> | undefined;
+    const copies: { from: "sidecar" | "main"; seal?: string; seed?: string }[] = [];
+    if (sidecar?.v === 1 && sidecar.deviceId === deviceId) {
+      copies.push({ from: "sidecar", seal: str(sidecar.hybridSealSecretProtected), seed: str(sidecar.hybridSignSeedProtected) });
+    }
+    if (state.hybridSealSecretProtected || state.hybridSignSeedProtected) {
+      copies.push({ from: "main", seal: state.hybridSealSecretProtected, seed: state.hybridSignSeedProtected });
+    }
+    type Half = { protectedValue: string; bytes: Uint8Array; from: "sidecar" | "main" };
+    const sameBytes = (left: Uint8Array, right: Uint8Array) =>
+      left.length === right.length && left.every((byte, index) => byte === right[index]);
+    let unavailableHalf = false;
+    const sealsOpened: Half[] = [];
+    for (const copy of copies) {
+      const read = open(HYBRID_SEAL_SCOPE, copy.seal);
+      if (!read.ok) {
+        unavailableHalf ||= read.unavailable;
+        continue;
+      }
+      const bytes = new Uint8Array(Buffer.from(read.text, "base64"));
+      if (bytes.length === XWING_SECRET_KEY_BYTES) sealsOpened.push({ protectedValue: copy.seal!, bytes, from: copy.from });
+    }
+    let seal =
+      sealsOpened.find((half) => !state.hybridPublicKey || toBase64Url(xwingPublicKey(half.bytes)) === state.hybridPublicKey) ?? null;
+    const seedsOpened: Half[] = [];
+    for (const copy of copies) {
+      const read = open(HYBRID_SIGN_SCOPE, copy.seed);
+      if (!read.ok) {
+        unavailableHalf ||= read.unavailable;
+        continue;
+      }
+      const bytes = new Uint8Array(Buffer.from(read.text, "base64"));
+      if (bytes.length === SAVED_VALUES_HYBRID_SEED_BYTES) seedsOpened.push({ protectedValue: copy.seed!, bytes, from: copy.from });
+    }
+    const provesSigning = (bytes: Uint8Array) =>
+      !!signSecret &&
+      !!state.hybridSignPublicKey &&
+      signingKeyFromSecret(signSecret, bytes).hybrid?.publicKey === state.hybridSignPublicKey;
+    const pairedWithSeal = (half: Half) =>
+      !!seal &&
+      (half.from === seal.from ||
+        sealsOpened.some((opened) => opened.from === half.from && sameBytes(opened.bytes, seal!.bytes)));
+    let seed =
+      seedsOpened.find((half) => provesSigning(half.bytes)) ??
+      (state.hybridSignPublicKey && signSecret ? undefined : seedsOpened.find(pairedWithSeal)) ??
+      null;
+    if ((!seal || !seed) && unavailableHalf) return unavailable("protected storage is unavailable");
+
+    // This device had published a hybrid key, so a missing copy is a lost key, not a first one.
+    const hadHybrid = !!state.hybridPublicKey || side.unreadable;
+    if (!seal && (hadHybrid || copies.some((copy) => copy.seal))) {
+      const stop = mayReplace("hybrid-seal");
+      if (stop) return stop;
+    }
+    if (!seed && (hadHybrid || !!state.hybridSignPublicKey || copies.some((copy) => copy.seed))) {
+      const stop = mayReplace("hybrid-signing");
+      if (stop) return stop;
+    }
+    if (!seal) {
+      const fresh = generateXWingKey();
+      seal = {
+        protectedValue: protectValue(HYBRID_SEAL_SCOPE, Buffer.from(fresh.secretKey).toString("base64")),
+        bytes: fresh.secretKey,
+        from: "main",
+      };
+    }
+    if (!seed) {
+      const bytes = newHybridSigningSeed();
+      seed = { protectedValue: protectValue(HYBRID_SIGN_SCOPE, Buffer.from(bytes).toString("base64")), bytes, from: "main" };
+    }
+
+    if (!signSecret) {
+      const bytes = randomBytes(32);
+      signSecret = new Uint8Array(bytes);
+      state.signSecretProtected = protectValue(SIGN_SCOPE, bytes.toString("base64"));
+      delete state.pin;
+      delete state.pins;
+      delete state.ownJoin;
+    }
+    const fullSigning = signingKeyFromSecret(signSecret, seed.bytes);
+    const pq: PqKeys = {
+      v: 1,
+      deviceId,
+      hybridSealSecretProtected: seal.protectedValue,
+      hybridSignSeedProtected: seed.protectedValue,
+    };
+    state.hybridPublicKey = toBase64Url(xwingPublicKey(seal.bytes));
+    if (fullSigning.hybrid) state.hybridSignPublicKey = fullSigning.hybrid.publicKey;
+    state.hybridSealSecretProtected = pq.hybridSealSecretProtected;
+    state.hybridSignSeedProtected = pq.hybridSignSeedProtected;
+    const writePq =
+      sidecar?.v !== 1 ||
+      sidecar.deviceId !== deviceId ||
+      sidecar.hybridSealSecretProtected !== pq.hybridSealSecretProtected ||
+      sidecar.hybridSignSeedProtected !== pq.hybridSignSeedProtected;
+    return { ok: true, state, privateKey, hybridSecretKey: seal.bytes, fullSigning, pq, pqFile, writePq, replaced };
+  }
   private saveState() {
     const file = this.statePath();
     if (file && this.state) writePrivateFileSync(file, JSON.stringify(this.state, null, 2));
@@ -691,10 +882,16 @@ export class SavedValuesSync {
   }
 
   async startOver(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.state && this.keysLost) this.replaceLostKeys = true;
     const state = this.loadState();
+    this.replaceLostKeys = false;
     const client = this.client();
     const self = this.self();
     if (!state || !client || !self || !this.signing) return { ok: false, error: "Saved values aren't syncing here." };
+    // Settle whose list this is before replacing it, so the founding below isn't dropped by the
+    // first pass taking the account over (it would then not accept its own new list).
+    const { ownerId } = await client.call("owner.identity", {});
+    if (state.ownerId !== ownerId) this.adoptOwner(state, ownerId);
     await this.cancelOwnJoin();
     const entry = foundRoster({ self, key: this.signing, at: serverNow() });
     state.founding = rosterEntryHash(entry);
@@ -704,6 +901,8 @@ export class SavedValuesSync {
     delete state.joinPaused;
     state.synced = {};
     this.saveState();
+    // After a recovery the watch never started (keys couldn't load): start it now.
+    if (!this.stopWatch) this.start();
     this.schedule(0);
     return { ok: true };
   }
@@ -763,8 +962,15 @@ export class SavedValuesSync {
         this.again = false;
         try {
           await this.reconcileOnce();
+          this.staleStreak = 0;
           this.setStatus({ lastSyncedAt: Date.now(), error: undefined });
         } catch (error) {
+          if (error instanceof StaleRecipients) {
+            this.staleStreak = Math.min(this.staleStreak + 1, 5);
+            this.options.log?.("saved_values_sync_resealing", { streak: this.staleStreak });
+            this.schedule(STALE_RETRY_MS * 2 ** (this.staleStreak - 1));
+            continue;
+          }
           this.setStatus({ error: error instanceof Error ? error.message : String(error) });
           this.options.log?.("saved_values_sync_failed", { error: this.status.error });
         }
@@ -775,6 +981,23 @@ export class SavedValuesSync {
     } finally {
       this.running = null;
     }
+  }
+
+  /** This state now belongs to `ownerId`: keep the previous account's pin, take this one's. */
+  private adoptOwner(state: SyncState, ownerId: string) {
+    if (state.ownerId && state.pin) (state.pins ??= {})[this.scope(state.ownerId)] = state.pin;
+    state.ownerId = ownerId;
+    state.synced = {};
+    state.cardAt = undefined;
+    const kept = state.pins?.[this.scope(ownerId)];
+    if (kept) state.pin = kept;
+    else delete state.pin;
+    delete state.founding;
+    delete state.joinPaused;
+    delete state.ownJoin;
+    this.answered.clear();
+    this.decided.clear();
+    this.saveState();
   }
 
   private async reconcileOnce(): Promise<void> {
@@ -792,21 +1015,7 @@ export class SavedValuesSync {
         this.saveState();
       }
     }
-    if (state.ownerId !== ownerId) {
-      if (state.ownerId && state.pin) (state.pins ??= {})[this.scope(state.ownerId)] = state.pin;
-      state.ownerId = ownerId;
-      state.synced = {};
-      state.cardAt = undefined;
-      const kept = state.pins?.[this.scope(ownerId)];
-      if (kept) state.pin = kept;
-      else delete state.pin;
-      delete state.founding;
-      delete state.joinPaused;
-      delete state.ownJoin;
-      this.answered.clear();
-      this.decided.clear();
-      this.saveState();
-    }
+    if (state.ownerId !== ownerId) this.adoptOwner(state, ownerId);
     const now = serverNow();
     const card = remote.devices.find((device) => device.deviceId === state.deviceId);
     const cardCurrent = !!card && card.publicKey === state.publicKey && card.hybridPublicKey === self.hybridSealKey;
@@ -1152,12 +1361,22 @@ export class SavedValuesSync {
       } catch {}
     }
     if (Object.keys(sealed).length === 0) return "skipped";
-    const result = await this.client()!.call("savedValues.put", {
-      id: payload.id,
-      updatedAt: payload.updatedAt,
-      updatedBy: state.deviceId,
-      sealed,
-    });
+    const fenced = this.latest?.fence === SAVED_VALUES_FENCE_CAPABILITY;
+    const basis = fenced
+      ? savedValueSealBasis(recipients.filter((device) => sealed[device.deviceId] !== undefined))
+      : undefined;
+    const result = await this.client()!
+      .call("savedValues.put", {
+        id: payload.id,
+        updatedAt: payload.updatedAt,
+        updatedBy: state.deviceId,
+        sealed,
+        ...(basis ? { basis } : {}),
+      })
+      .catch((error: unknown) => {
+        if (isStaleRecipients(error)) throw new StaleRecipients();
+        throw error;
+      });
     if (!result.accepted) return "refused";
     state.synced[payload.id] = payload.updatedAt;
     state.owners[payload.id] = ownerId;

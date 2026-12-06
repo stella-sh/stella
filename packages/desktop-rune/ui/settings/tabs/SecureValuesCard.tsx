@@ -163,7 +163,7 @@ export function SecureValuesCard() {
           </row>
         </SettingsRow>
       ) : null}
-      {sync?.active ? (
+      {sync?.active || sync?.problem === "keys" ? (
         <SyncDevices sync={sync} busy={busy} justAsked={justAsked} onAction={syncAction} />
       ) : null}
       {values.length === 0 ? (

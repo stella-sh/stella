@@ -198,7 +198,7 @@ export type SavedValuesSyncStatus = Readonly<{
     idle?: boolean;
     forService?: string;
   }>;
-  problem?: "reset" | "rollback" | "fork" | "invalid";
+  problem?: "reset" | "rollback" | "fork" | "invalid" | "keys";
   devices: readonly SavedValuesListedDevice[];
   requests: readonly SavedValuesJoinRequest[];
   records: number;
