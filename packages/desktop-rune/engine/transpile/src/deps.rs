@@ -27,6 +27,13 @@ pub fn helper_hashes() -> BTreeMap<String, String> {
     HELPERS.iter().map(|(n, s)| (n.to_string(), hash36(s.as_bytes()))).collect()
 }
 
+impl HelpersOut {
+    /// The bytecode unit key of the helpers code: `helpers~` and the helper hashes in name order, joined by `.`.
+    pub fn key(&self) -> String {
+        format!("helpers~{}", self.hashes.values().cloned().collect::<Vec<_>>().join("."))
+    }
+}
+
 pub fn helpers_out(known: Option<&std::collections::HashMap<String, String>>) -> HelpersOut {
     let hashes = helper_hashes();
     let same = known.is_some_and(|k| k.len() == hashes.len() && hashes.iter().all(|(n, h)| k.get(n) == Some(h)));
