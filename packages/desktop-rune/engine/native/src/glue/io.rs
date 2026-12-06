@@ -44,7 +44,8 @@ impl SignalOwned {
 pub fn modules() -> Vec<Module> {
     let ws = ws::Ws::default();
     let fds = fs::fd::Fds::default();
-    vec![core_module(), fs_module(fds.clone()), proc_module(fds.clone()), net_module(fds), http_module(ws.clone()), fetch_module(), ws_module(ws)]
+    let sockets = net::Net::default();
+    vec![core_module(), fs_module(fds.clone()), proc_module(fds.clone(), sockets.clone()), net_module(fds, sockets), http_module(ws.clone()), fetch_module(), ws_module(ws)]
 }
 
 fn info_value() -> Value {
@@ -416,6 +417,7 @@ fn stdio_spec(fds: &fs::fd::Fds, v: Option<&Value>) -> Result<Option<proc::Stdio
         Some(Value::String(s)) => Some(match s.as_str() {
             "ignore" => proc::StdioSpec::Ignore,
             "inherit" => proc::StdioSpec::Inherit,
+            "ipc" => proc::StdioSpec::Ipc,
             _ => proc::StdioSpec::Pipe,
         }),
         Some(Value::Number(n)) => {
@@ -434,9 +436,18 @@ fn stdio_spec(fds: &fs::fd::Fds, v: Option<&Value>) -> Result<Option<proc::Stdio
 
 fn spawn_options(fds: &fs::fd::Fds, o: &Value) -> Result<proc::SpawnOptions, JsError> {
     let file = field_str(o, "file").ok_or_else(|| JsError::type_error("The \"file\" argument must be a string").with("code", "ERR_INVALID_ARG_TYPE"))?;
-    let stdio = match field(o, "stdio") {
-        Some(Value::Array(slots)) => [stdio_spec(fds, slots.first())?, stdio_spec(fds, slots.get(1))?, stdio_spec(fds, slots.get(2))?],
-        _ => [None, None, None],
+    let (stdio, extra) = match field(o, "stdio") {
+        Some(Value::Array(slots)) => {
+            let mut extra = Vec::with_capacity(slots.len().saturating_sub(3));
+            for s in slots.iter().skip(3) {
+                extra.push(match stdio_spec(fds, Some(s))? {
+                    Some(proc::StdioSpec::Inherit) => Some(proc::StdioSpec::Ignore),
+                    other => other,
+                });
+            }
+            ([stdio_spec(fds, slots.first())?, stdio_spec(fds, slots.get(1))?, stdio_spec(fds, slots.get(2))?], extra)
+        }
+        _ => ([None, None, None], Vec::new()),
     };
     Ok(proc::SpawnOptions {
         file,
@@ -444,7 +455,7 @@ fn spawn_options(fds: &fs::fd::Fds, o: &Value) -> Result<proc::SpawnOptions, JsE
         cwd: field_str(o, "cwd"),
         env: field(o, "env").map(strings),
         stdio,
-        ipc: field_bool(o, "ipc"),
+        extra,
         detached: field_bool(o, "detached"),
         windows_hide: field_bool(o, "windowsHide"),
         windows_verbatim_arguments: field_bool(o, "windowsVerbatimArguments"),
@@ -452,7 +463,20 @@ fn spawn_options(fds: &fs::fd::Fds, o: &Value) -> Result<proc::SpawnOptions, JsE
     })
 }
 
-fn proc_module(fds: fs::fd::Fds) -> Module {
+/// The parent end of a child's extra pipe as a net socket handle.
+fn pipe_socket(sockets: &net::Net, pipe: proc::ExtraPipe) -> Result<u32, JsError> {
+    #[cfg(unix)]
+    {
+        let _rt = crate::rt::handle().enter();
+        tokio::net::UnixStream::from_std(pipe).map(|s| sockets.attach(s)).map_err(|e| err(crate::error::NodeError::io(&e, "spawn", None, None)))
+    }
+    #[cfg(windows)]
+    {
+        Ok(sockets.attach(pipe))
+    }
+}
+
+fn proc_module(fds: fs::fd::Fds, sockets: net::Net) -> Module {
     let procs = proc::Procs::default();
     let fds2 = fds.clone();
     let (p1, p2, p3, p4, p5, p6) = (procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs.clone(), procs);
@@ -460,8 +484,15 @@ fn proc_module(fds: fs::fd::Fds) -> Module {
     Module::new("proc")
         .sync("spawn", move |_, a| {
             let o = spawn_options(&fds, &a.value(0)?)?;
-            let (handle, pid) = p1.spawn(&o).map_err(err)?;
-            Ok(Value::Object(vec![("handle".into(), handle.into()), ("pid".into(), pid.into())]))
+            let (handle, pid, pipes) = p1.spawn(&o).map_err(err)?;
+            let mut extra = Vec::with_capacity(pipes.len());
+            for pipe in pipes {
+                extra.push(match pipe {
+                    Some(p) => Value::Number(pipe_socket(&sockets, p)?.into()),
+                    None => Value::Null,
+                });
+            }
+            Ok(Value::Object(vec![("handle".into(), handle.into()), ("pid".into(), pid.into()), ("extra".into(), Value::Array(extra))]))
         })
         .sync("spawnSync", move |_, a| {
             let v = a.value(0)?;
@@ -526,8 +557,7 @@ fn target(v: &Value) -> net::Target {
     net::Target { path: field_str(v, "path"), host: field_str(v, "host"), port: field_num(v, "port").map(|p| p as u16) }
 }
 
-fn net_module(fds: fs::fd::Fds) -> Module {
-    let n = net::Net::default();
+fn net_module(fds: fs::fd::Fds, n: net::Net) -> Module {
     let c = |n: &net::Net| n.clone();
     let (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11) = (c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), n);
     Module::new("net")

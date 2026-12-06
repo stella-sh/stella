@@ -179,10 +179,9 @@ export interface SpawnOptions {
   cwd?: string;
   /** `KEY=VALUE` strings; absent inherits the native environment. */
   env?: string[];
-  /** Per stdio slot: "pipe", "ignore", "inherit", or a file descriptor to hand the child. */
-  stdio: [StdioSpec, StdioSpec, StdioSpec];
-  /** Opens fd 3 as a JSON-lines IPC channel (NODE_CHANNEL_FD), as Node's fork and Bun.spawn's ipc do. */
-  ipc?: boolean;
+  /** Per descriptor: "pipe", "ignore", "inherit", or a file descriptor to hand the child; from descriptor 3 on, a pipe is a
+   * duplex socket, "inherit" is "ignore", and "ipc" opens Node's JSON-lines IPC channel there (NODE_CHANNEL_FD). */
+  stdio: [StdioSpec, StdioSpec, StdioSpec, ...Array<StdioSpec | "ipc">];
   detached?: boolean;
   windowsHide?: boolean;
   windowsVerbatimArguments?: boolean;
@@ -205,7 +204,8 @@ export interface ProcNative {
    * Starts a child; events (h, "stdout" | "stderr", ArrayBuffer), (h, "end", "stdout" | "stderr"), (h, "message", json), (h, "disconnect"),
    * (h, "exit", code | null, signal | null) as soon as the child dies, then (h, "close") once its stdio and IPC have ended too.
    */
-  spawn(options: SpawnOptions): { handle: Handle; pid: number };
+  /** `extra`: a net socket handle per extra pipe (descriptor 3 on), null for the other extra descriptors. */
+  spawn(options: SpawnOptions): { handle: Handle; pid: number; extra: Array<Handle | null> };
   spawnSync(options: SpawnOptions & { input?: Bytes | string; timeoutMs?: number; maxBuffer?: number; killSignal?: string }): SpawnSyncResult;
   /** Resolves once the bytes reached the child's stdin pipe. */
   writeStdin(handle: Handle, data: Bytes | string): Promise<void>;
