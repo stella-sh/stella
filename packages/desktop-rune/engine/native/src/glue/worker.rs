@@ -1,5 +1,6 @@
 //! `worker`: a second JS VM on its own thread with the same natives (worker_threads), messages as JSON + ArrayBuffers.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use stella_jsvm::{Callback, Config, Event as VmEvent, Host, JsError, Module, Value};
@@ -10,6 +11,12 @@ use crate::handles::Handles;
 
 /// Script every worker VM evaluates before its entry (the host's shims and module linker), set by the main host.
 static BOOT: Mutex<Option<String>> = Mutex::new(None);
+/// The main host's bytecode cache directory: worker VMs load the boot graph's units from it by key.
+static UNIT_CACHE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub fn set_unit_cache(dir: Option<PathBuf>) {
+    *UNIT_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+}
 
 /// A `new Worker(source, { eval: true })` body as CommonJS over the shims' builtin modules.
 fn eval_wrapper(source: &str) -> String {
@@ -85,6 +92,7 @@ pub fn module(parent: Option<ParentLink>) -> Module {
             let (sink, workers) = (s1.clone(), w1.clone());
             let config = Config {
                 name: format!("worker-{handle}"),
+                cache_dir: UNIT_CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                 modules: modules.into_iter().map(Arc::new).collect(),
                 on_event: Arc::new(move |_, e| match e {
                     VmEvent::Error { error, .. } => sink.emit(handle, "error", vec![Val::Str(error.to_string())]),

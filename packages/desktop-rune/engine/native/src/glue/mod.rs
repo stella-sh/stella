@@ -13,6 +13,8 @@ mod io;
 mod platform;
 mod worker;
 
+pub use worker::set_unit_cache;
+
 /// Every namespace this crate provides, as one fresh set of native state (a VM gets its own set).
 pub fn modules() -> Vec<Module> {
     let mut out = io::modules();
