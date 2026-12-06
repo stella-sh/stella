@@ -112,6 +112,7 @@ import type {
   PiChatRequest,
   PiJournalRequest,
   PiChatSend,
+  PiChatSendStatus,
 } from "@stella/contracts/pi-chat";
 import type { InprocWorkerAttach } from "./inproc-connection.js";
 import { appServiceCalls } from "./app-services/index.js";
@@ -176,6 +177,7 @@ type PlacedChatTarget =
   | { mode: "cloud" }
   | { mode: "device"; deviceId: string };
 const STOPPED_BEFORE_READ = "It was stopped before Stella read it.";
+const movedSendKey = (requestId: string) => `${requestId}:cloud`.slice(0, 128);
 type PlacedDispatch = {
   dispatchId: string;
   runId: string;
@@ -284,6 +286,7 @@ export class StellaRuntimeHost {
   hostExecutionPlacementOffReason: string | null = null;
   placedDispatchByRunId = new Map<string, PlacedDispatch>();
   placements = new ConversationPlacements();
+  untakenAnswers = new Set<string>();
   claudeCodeLogin: { fableUsesCredits?: boolean; plan?: ClaudeLoginPlan; signedIn: boolean; at: number; pending?: Promise<void> } = { signedIn: false, at: 0 };
   planLogins: { providers: string[]; chatGptPlanType?: string; at: number; pending?: Promise<void> } = { providers: [], at: 0 };
   alwaysOnChoice: { client: BackendClient; choice: AlwaysOnChoice | null; stop(): void } | null = null;
@@ -2028,6 +2031,41 @@ export class StellaRuntimeHost {
     target: PlacedChatTarget,
     status: DispatchSummary,
   ): Promise<void> {
+    this.untakenAnswers.add(request.requestId);
+    try {
+      await this.answerUntakenSendOnce(request, send, target, status);
+    } finally {
+      this.untakenAnswers.delete(request.requestId);
+    }
+  }
+  private async piSendStatus(request: Extract<PiChatRequest, { op: "sendStatus" }>): Promise<PiChatSendStatus> {
+    const here = (await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+      { op: "sendStatus", conversationId: request.conversationId, requestId: request.requestId },
+      { ensureWorker: true, recordActivity: false },
+    ).catch(() => undefined)) as PiChatSendStatus | undefined;
+    if (!here?.status) return { status: "unknown" };
+    if (here.status !== "unknown" || !request.dispatchId) return here;
+    if (this.untakenAnswers.has(request.requestId)) return { status: "pending" };
+    for (const placed of this.placedDispatchByRunId.values()) {
+      if (placed.requestId === request.requestId) return { status: "pending" };
+    }
+    if ((await this.piSendJournaled(request.conversationId, movedSendKey(request.requestId))) === true) {
+      return { status: "journaled" };
+    }
+    const status = await this.hostExecutionPlacementBridge?.getDispatchStatus(request.dispatchId).catch(() => undefined);
+    if (!status) return { status: "unknown" };
+    if (status.state === "completed") return { status: "journaled" };
+    return isDispatchEnded(status) || status.state === "reconciliation_required"
+      ? { status: "unknown" }
+      : { status: "pending" };
+  }
+  private async answerUntakenSendOnce(
+    request: Extract<PiChatRequest, { op: "submit" }>,
+    send: PiChatSend,
+    target: PlacedChatTarget,
+    status: DispatchSummary,
+  ): Promise<void> {
     const reason =
       status.errorMessage?.trim() ||
       (status.state === "blocked"
@@ -2094,7 +2132,7 @@ export class StellaRuntimeHost {
           userPrompt: request.text,
           requestId: request.requestId,
           userMessageEventId: request.requestId,
-          idempotencyKey: `${request.requestId}:cloud`.slice(0, 128),
+          idempotencyKey: movedSendKey(request.requestId),
           ...(typeof send.selectedText === "string" ? { selectedText: send.selectedText } : {}),
           ...(send.chatContext && typeof send.chatContext === "object"
             ? { chatContext: send.chatContext }
@@ -2190,6 +2228,7 @@ export class StellaRuntimeHost {
         request = { ...request, send: { ...send, followSender: true } };
       }
     }
+    if (request?.op === "sendStatus") return await this.piSendStatus(request);
     if (request?.op === "abort")
       await this.cancelPiPlacements(
         request.conversationId,

@@ -210,6 +210,7 @@ export type PiChatRequest =
   | { op: "sendFailed"; conversationId: string; requestId: string; message: string }
   | { op: "sendMoved"; conversationId: string; requestId: string; userMessageId: string }
   | { op: "journaled"; conversationId: string; requestId: string }
+  | { op: "sendStatus"; conversationId: string; requestId: string; dispatchId?: string }
   | { op: "files"; conversationId: string }
   | { op: "journal"; conversationId: string }
   | { op: "safeguard"; conversationId: string; action: SafeguardAction }
@@ -239,6 +240,10 @@ export type PiJournalRequest =
       locale?: string;
       timezone?: string;
     };
+
+export type PiChatSendStatus =
+  | { status: "pending" | "journaled" | "unknown" }
+  | { status: "unplaced"; message: string };
 
 export type PiChatWelcomeResult = { seeded: boolean };
 

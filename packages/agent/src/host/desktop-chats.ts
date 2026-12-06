@@ -62,6 +62,7 @@ import {
   type PiChatMoveTarget,
   type PiChatOlderResult,
   type PiChatRequest,
+  type PiChatSendStatus,
   type PiChatWatchResult,
   type PiEntry,
   type PiPartMarks,
@@ -190,6 +191,7 @@ import { applyViewRestore } from "@stella/runtime/kernel/tools/view-restore";
 import { endTaskProcesses } from "@stella/runtime/kernel/shared/task-processes";
 
 const HISTORY_PAGE = 200;
+const NOT_TAKEN_ELSEWHERE = "not_taken";
 const CLIENT_PAGE_BYTES = 2 * 1024 * 1024;
 const VOICE_HISTORY_ENTRIES = 200;
 const LINKED_FILE_ENTRIES = 500;
@@ -3173,23 +3175,50 @@ export function desktopChats(options: DesktopChatsOptions) {
   // agent-report:…, schedule:…, journal:…) all carry a scheme.
   const userSend = (requestId: string | undefined): requestId is string => requestId !== undefined && !requestId.includes(":");
 
+  const unplacedMessage = (record: SubmissionRecord): string => {
+    if (record.status !== "unanswered") return "It was taken back before Stella read it.";
+    const told = (record.detail as { message?: unknown } | undefined)?.message;
+    if (typeof told === "string" && told) return told;
+    return record.reason === "run_failed"
+      ? "The reply before it failed, so Stella never read this message."
+      : "It was taken back before Stella read it.";
+  };
+
   // A send this computer took but that ends without ever reaching the transcript tells the window that sent it, which
   // then shows it as not sent (Retry / Remove) instead of a bubble waiting for a reply that never comes.
   const tellUnplaced = (conversationId: string, requestId: string, record: SubmissionRecord): void => {
-    const reason = record.status === "unanswered" ? record.reason : undefined;
     options.emit({
       conversationId,
-      events: [
-        {
-          type: "send_failed",
-          requestId,
-          message:
-            reason === "run_failed"
-              ? "The reply before it failed, so Stella never read this message."
-              : "It was taken back before Stella read it.",
-        },
-      ],
+      events: [{ type: "send_failed", requestId, message: unplacedMessage(record) }],
     });
+  };
+
+  const recordNotTaken = async (conversationId: string, requestId: string, message: string): Promise<void> => {
+    if (!userSend(requestId)) return;
+    const chat = await open(conversationId);
+    await chat.harness.commit(async (tx) => {
+      if (await tx.submissionByRequest(chat.root.id, requestId)) return undefined;
+      await tx.createSubmission({
+        type: "input",
+        status: "unanswered",
+        conversationId: chat.root.id,
+        requestId,
+        reason: NOT_TAKEN_ELSEWHERE,
+        detail: { message },
+      });
+      return undefined;
+    }, context);
+  };
+
+  const sendStatus = async (conversationId: string, requestId: string): Promise<PiChatSendStatus> => {
+    const chat = await open(conversationId);
+    await caughtUp(chat);
+    if (await transcriptHasPrompt(chat, requestId)) return { status: "journaled" };
+    const record = await submissionOf(chat, requestId);
+    if (record?.type !== "input") return { status: "unknown" };
+    if (record.status === "queued") return { status: "pending" };
+    if (withdrawnInput(record)) return { status: "unplaced", message: unplacedMessage(record) };
+    return { status: "journaled" };
   };
 
   // This computer no longer runs the chat: a send it still holds can't be answered here, and the computer that runs it
@@ -3256,6 +3285,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                 withdrawnInput(record) &&
                 record.status === "unanswered" &&
                 record.reason !== "withdrawn" &&
+                record.reason !== NOT_TAKEN_ELSEWHERE &&
                 userSend(record.requestId)
               ) {
                 tellUnplaced(conversationId, record.requestId, record);
@@ -4409,7 +4439,12 @@ export function desktopChats(options: DesktopChatsOptions) {
           const journaled = await transcriptHasPrompt(chat, request.requestId);
           return { journaled, settled: journaled || settled };
         }
+        case "sendStatus":
+          return await sendStatus(request.conversationId, request.requestId);
         case "sendFailed":
+          await recordNotTaken(request.conversationId, request.requestId, request.message).catch((error: unknown) =>
+            options.report(error),
+          );
           options.emit({
             conversationId: request.conversationId,
             events: [{ type: "send_failed", requestId: request.requestId, message: request.message }],
