@@ -9,7 +9,7 @@ import { viewHrefUrl } from "@stella/views/links";
 import { isContainedSource, markdownContained } from "@stella/views/call-policy";
 import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, ImageLightbox, Markdown, Select, Switch, Tabs, TextField, type IconData } from "../kit";
 import { parseColor } from "@stella/theme";
-import { font, fontSize, hex, layer, look, mix, radius as radii, useTokens, type TextLook, type Tokens } from "../theme";
+import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens } from "../theme";
 import type { Cursor } from "../rune";
 import { ViewCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
@@ -173,7 +173,8 @@ function textVariantsFor(body: ViewBodyText): TextVariants {
   return { ...scaledAll, body: { ...TEXT_VARIANTS.body, size: body.size, weight: body.weight, lineHeight: body.lineHeight, tracking: body.tracking, ...(body.features ? { features: body.features } : {}) } };
 }
 
-const TextScale = createContext<{ variants: TextVariants; color?: string }>({ variants: TEXT_VARIANTS });
+const PAGE_TEXT: { variants: TextVariants; color?: string } = { variants: TEXT_VARIANTS };
+const TextScale = createContext<{ variants: TextVariants; color?: string }>(PAGE_TEXT);
 
 type Run = { t: string; w?: number; c?: string; m?: boolean; i?: boolean; u?: string; st?: boolean; s?: number; href?: string };
 
@@ -484,6 +485,8 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       if (still) return null;
       const close = fire("onClose");
       return (
+        <OffSurface>
+        <TextScale.Provider value={PAGE_TEXT}>
         <Dialog id={id} open={Boolean(p.open)} onOpenChange={(open) => (!open ? close?.() : undefined)} size={p.size === "lg" ? "lg" : p.size === "xl" ? "xl" : "md"} fit label={typeof p.title === "string" ? p.title : "Dialog"}>
           <DialogHeader>
             <DialogTitle>{typeof p.title === "string" ? p.title : ""}</DialogTitle>
@@ -495,6 +498,8 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
             </col>
           </DialogBody>
         </Dialog>
+        </TextScale.Provider>
+        </OffSurface>
       );
     }
     case "Table":
@@ -615,7 +620,11 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
           ))}
         </box>
       ) : null}
-      {zoomable && open ? <ImageLightbox id={`${id}-zoom`} open={open} onOpenChange={setOpen} src={src} referrer="none" {...(typeof p.alt === "string" ? { alt: p.alt } : {})} /> : null}
+      {zoomable && open ? (
+        <OffSurface>
+          <ImageLightbox id={`${id}-zoom`} open={open} onOpenChange={setOpen} src={src} referrer="none" {...(typeof p.alt === "string" ? { alt: p.alt } : {})} />
+        </OffSurface>
+      ) : null}
     </>
   );
 }

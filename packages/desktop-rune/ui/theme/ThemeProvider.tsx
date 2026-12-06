@@ -3,7 +3,7 @@ import { defaultTheme, getThemeById, resolveThemeColors } from "@stella/theme";
 import { ThemeProvider as StellaThemeProvider, useTheme } from "@/context/theme-context";
 import { engine } from "../kit/engine";
 import { loadFonts } from "./fonts";
-import { buildTokens, GLASS_MATERIAL, type MaterialPrefs, type Tokens } from "./tokens";
+import { buildTokens, GLASS_MATERIAL, tokensOnSurface, type MaterialPrefs, type Tokens } from "./tokens";
 import { useMaterialPrefs } from "./accessibility";
 import { lookTokens, useLookRevision, useWornLook } from "../looks/worn";
 
@@ -129,6 +129,30 @@ export function ModeScope({ mode, children }: { mode: "light" | "dark"; children
   }, [outer, selectedThemeId, mode]);
   useSpringOnChange(tokens);
   return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
+}
+
+const SurfaceOuterContext = createContext<Tokens | null>(null);
+
+/** Controls inside take their fills from `fill` (a chat bubble), not from the page. */
+export function SurfaceScope({ fill, children }: { fill: string; children: ReactNode }) {
+  const outer = useTokens();
+  const tokens = useMemo(() => tokensOnSurface(outer, fill), [outer, fill]);
+  return (
+    <SurfaceOuterContext.Provider value={outer}>
+      <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>
+    </SurfaceOuterContext.Provider>
+  );
+}
+
+/** For overlays opened from inside a `SurfaceScope` (dialogs, popovers): they float over the page again. */
+export function OffSurface({ children }: { children: ReactNode }) {
+  const outer = useContext(SurfaceOuterContext);
+  if (!outer) return <>{children}</>;
+  return (
+    <SurfaceOuterContext.Provider value={null}>
+      <TokensContext.Provider value={outer}>{children}</TokensContext.Provider>
+    </SurfaceOuterContext.Provider>
+  );
 }
 
 /** Back to the app's own theme and mode inside a `ModeScope` (a menu opened from glass chrome that took the other mode). */
