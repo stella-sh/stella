@@ -27,13 +27,28 @@ const g = globalThis as HermesGlobals;
 
 /** Gives every engine worker VM the shims the kernel booted with: the linker plus the shims' module graph, evaluated before the worker's entry. */
 export function installWorkerBoot(): void {
-  const scope = globalThis as { __stellaWorkerBootBuild?: string | null; __stellaNative?: { worker?: { setBoot?(source: string | null): void } } };
+  const scope = globalThis as {
+    __stellaWorkerBootBuild?: string | null;
+    __stellaWorkerEntryBuild?: (file: string) => Promise<string>;
+    __stellaNative?: { worker?: { setBoot?(source: string | null): void } };
+  };
   const build = scope.__stellaWorkerBootBuild;
   delete scope.__stellaWorkerBootBuild;
   const setBoot = scope.__stellaNative?.worker?.setBoot;
   if (!build || !setBoot) return;
   const linker = readFileSync(path.join(REPO_ROOT, "packages/hermes-host/boot/linker.js"), "utf8");
   setBoot(`${linker}\n__stellaLinker.bootKernel(${JSON.stringify(build)});\n`);
+  scope.__stellaWorkerEntryBuild = buildWorkerEntry;
+}
+
+/** A worker entry file and its imports as one module build for a worker VM: packages are bundled in, as the worker has no kernel to share them with. */
+async function buildWorkerEntry(file: string): Promise<string> {
+  const pipeline = `worker:${file}`;
+  try {
+    return await transpiler().buildAsync(pipeline, JSON.stringify({ ...hostGraphConfig(file), external: [] }), JSON.stringify({ have: {}, deps: null, omitCached: unitsByKey() }));
+  } finally {
+    transpiler().dispose(pipeline);
+  }
 }
 
 /** True when this host runs inside the engine's JS VM rather than as a Bun process. */
