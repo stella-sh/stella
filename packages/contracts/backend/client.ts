@@ -92,6 +92,8 @@ type SocketLike = {
   onmessage: ((event: { data: unknown }) => void) | null;
   onclose: ((event: { code: number; reason?: string }) => void) | null;
   onerror: ((event: unknown) => void) | null;
+  /** Sends `text` every `intervalMs` from the transport itself, without waking JS (the engine's WebSocket); 0 stops. */
+  keepalive?(intervalMs: number, text: string): void;
 };
 
 type SocketConstructor = new (url: string, protocols: string[]) => SocketLike;
@@ -786,6 +788,14 @@ export class BackendClient {
   private startPing(): void {
     this.stopPing();
     this.socketHeardAt = steadyNow();
+    const socket = this.socket;
+    if (socket?.keepalive && socket.readyState === SOCKET_OPEN) {
+      socket.keepalive(PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING);
+      this.pingTimer = setInterval(() => {
+        if (steadyNow() - this.socketHeardAt > SILENCE_LIMIT_MS) this.nudge();
+      }, SILENCE_LIMIT_MS);
+      return;
+    }
     this.pingTimer = setInterval(() => {
       if (steadyNow() - this.socketHeardAt > SILENCE_LIMIT_MS) this.nudge();
       else this.sendKeepalive();

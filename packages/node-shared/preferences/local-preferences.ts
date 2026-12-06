@@ -36,6 +36,7 @@ import {
   type MessageSound,
   type MessageSoundPreferences,
 } from "@stella/contracts/message-sound";
+import { sleepSync } from "../shared/sleep-sync";
 
 type AgentEngine = AgentRuntimeEngine;
 export const DEFAULT_CLAUDE_CODE_MODEL = "default";
@@ -418,9 +419,6 @@ class UnreadablePreferencesError extends Error {}
 const LOCK_WAIT_MS = 2_000;
 const LOCK_POLL_MS = 5;
 const UNREADABLE_RETRIES = 3;
-const sleepSync = (ms: number) =>
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
 const withFileLock = <A>(filePath: string, run: () => A): A => {
   const lockPath = `${filePath}.lock`;
   const deadline = performance.now() + LOCK_WAIT_MS;

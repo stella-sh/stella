@@ -7,6 +7,8 @@ import { springEasing } from "@stella/contracts/desktop/spring";
 import { savedAgeMs } from "@stella/contracts/server-clock";
 import { engine } from "../bridge";
 import { setTransitionScene, subscribeTransition, transitionAppLive, transitionScene } from "./update-transition-scene";
+import { engineNative } from "@stella/node-shared/shared/engine-native";
+import { frostOnEngine } from "./update-frost";
 
 export type CoveredWindow = {
   reveal<T>(swap: () => Promise<T>): Promise<T>;
@@ -78,6 +80,8 @@ const timeout = <T>(promise: Promise<T>, ms: number, what: string) =>
 type FrostReply = { dark: boolean; jpeg?: Uint8Array } | { error: string };
 
 function frostFrame(file: string, scale: number, onDark: (dark: boolean) => void): Promise<{ jpeg: Uint8Array; dark: boolean }> {
+  const image = engineNative()?.image;
+  if (image) return frostOnEngine(image, file, scale, onDark);
   return new Promise((resolve, reject) => {
     const worker = new Worker(path.join(import.meta.dir, "update-frost-worker.ts"));
     const done = () => worker.terminate();
