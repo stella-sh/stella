@@ -847,6 +847,11 @@ impl Vm for Jsc {
         page_out_text();
     }
 
+    fn trim(&mut self) -> bool {
+        // SAFETY: on the JS thread, between calls into JS: only this thread's allocator state is swept.
+        unsafe { sj_trim() }
+    }
+
     fn heap(&mut self) -> HeapStats {
         let vm = self.vm;
         unsafe { sj_lock(vm) };
