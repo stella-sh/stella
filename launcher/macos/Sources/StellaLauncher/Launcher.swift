@@ -106,13 +106,13 @@ final class Launcher {
 
     init(options: Options, paths: LauncherPaths) {
         self.options = options
+        if let source = options.source { AppRelease.noteRemote(source) }
         var paths = paths
         if options.backend == nil { paths.server = ServerConfig.load(paths.serverFile) }
         self.paths = paths
         ui = LauncherWindow(logs: paths.logs, captureDir: options.captureDir)
         state = StateStore(LauncherState.load(paths))
         updater = LauncherUpdater(paths: paths, selfTest: options.selfTest)
-        AppRelease.allowEnvironmentKey = !Deployment.published || options.selfTest
         updater.standBy = { [ui] in ui.update(show: .hide) { _ in } }
         UpstreamChannel.runeHere = { [weak self] in self?.followsRune ?? true }
         UpstreamChannel.backend = { [weak self] in self?.backend ?? Pins.defaultBackendURL }
@@ -695,7 +695,6 @@ final class Launcher {
             state.update(paths) { _ in }
             if !engineRequested { ElectronIdentity.prefetch(paths: paths, env: env) }
         }
-        do { try AppRelease.sync(paths) } catch { log("release: could not carry the app release record over: \(error)") }
 
         InterruptedMove.settle(git: git, signer: signer, app: paths.app)
         excludeMergeTemps(git)
@@ -1044,20 +1043,20 @@ final class Launcher {
                 throw LauncherError("The app bundle's \(commit.prefix(12)) has the tree \(tree.prefix(12)), not the signed \(signedTree.prefix(12)).")
             }
         }
+        AppRelease.noteRemote(remote)
         if AppRelease.on {
             do {
                 try AppRelease.fetchNotes(git: git, gitDir: hydrateDir, target: upstream, url: remote, env: auth, cwd: app)
             } catch let error where signedTree != nil {
                 log("hydrate: could not fetch the release notes (\(error)); the signed manifest covers \(commit.prefix(12))")
             }
-            try AppRelease.requireSource(
-                git: git, gitDir: hydrateDir, commit: commit,
-                branch: state.current.bundleBranch ?? options.sourceRef ?? UpstreamChannel.followed,
-                verifiedAlready: signedTree != nil, paths: paths, cwd: app)
         }
+        try AppRelease.requireSource(
+            git: git, gitDir: hydrateDir, commit: commit,
+            branch: state.current.bundleBranch ?? options.sourceRef ?? UpstreamChannel.followed,
+            verifiedAlready: signedTree != nil, apply: true, paths: paths, cwd: app)
         try fm.moveItem(at: hydrateDir, to: finalDir)
         placed = true
-        try AppRelease.sync(paths)
         // init with --work-tree records it; a clone does not.
         _ = try? git.raw(["config", "--unset", "core.worktree"], cwd: app)
 
@@ -1177,7 +1176,9 @@ final class Launcher {
     }
 
     private var source: Install.Source {
-        if let source = options.source { return .explicit(source, ref: options.sourceRef) }
+        if let source = options.source {
+            return .explicit(source, ref: options.sourceRef)
+        }
         return .upstream(backend: backend)
     }
 
@@ -1751,6 +1752,11 @@ final class Launcher {
         host.forgetDeps = { self.state.forgetDeps(self.paths) }
         host.root = paths.root
         host.hasKnownGood = { self.hasKnownGood() }
+        host.takePublished = { tip in try self.takePublished(git, tip: tip) }
+        host.knownGoodAllowed = { commit in
+            AppRelease.knownGoodAllowed(git: git, commit: commit, branch: self.options.sourceRef ?? UpstreamChannel.followed,
+                                        paths: self.paths)
+        }
         host.goBack = { automatic in try self.returnToKnownGood(automatic: automatic) }
         host.restoring = { text, from, to in
             self.ui.update {
@@ -1803,15 +1809,16 @@ final class Launcher {
     private func fetchPublished(_ git: GitTool) throws -> String {
         let app = paths.app
         let upstream = "refs/remotes/\(Pins.upstreamRemoteName)/\(Pins.upstreamBranch)"
+        let candidate = "refs/stella/published-candidate"
         let gitDir = app.appendingPathComponent(".git")
-        let branch: String?
+        let branch: String
         switch source {
         case let .explicit(location, ref):
-            try git.run(["fetch", "--quiet", "--no-tags", location, "+\(ref ?? "HEAD"):\(upstream)"], cwd: app)
+            try git.run(["fetch", "--quiet", "--no-tags", location, "+\(ref ?? "HEAD"):\(candidate)"], cwd: app)
             if AppRelease.on {
                 try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: location, url: location, env: [:], cwd: app)
             }
-            branch = ref
+            branch = ref ?? UpstreamChannel.followed
         case let .upstream(backend):
             let access = try Install.bootstrapAccess(backend: backend)
             let auth = [
@@ -1822,7 +1829,7 @@ final class Launcher {
                 "GIT_CONFIG_VALUE_1": "1",
             ]
             branch = try UpstreamChannel.withFallback { branch -> String in
-                try git.run(["fetch", "--quiet", "--no-tags", access.remote, "+refs/heads/\(branch):\(upstream)"],
+                try git.run(["fetch", "--quiet", "--no-tags", access.remote, "+refs/heads/\(branch):\(candidate)"],
                             cwd: app, extraEnv: auth)
                 return branch
             }
@@ -1830,15 +1837,29 @@ final class Launcher {
                 try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: access.remote, url: access.remote, env: auth, cwd: app)
             }
         }
-        let tip = try git.run(["rev-parse", "--verify", "\(upstream)^{commit}"], cwd: app)
+        let tip = try git.run(["rev-parse", "--verify", "\(candidate)^{commit}"], cwd: app)
         do {
-            try AppRelease.requireSource(git: git, gitDir: gitDir, commit: tip, branch: branch, verifiedAlready: false,
-                                         paths: paths, cwd: app)
+            let verdict = try AppRelease.checkCommit(git: git, gitDir: gitDir, commit: tip, branch: branch, paths: paths, cwd: app)
+            try AppRelease.admit(commit: tip, branch: branch, verdict: verdict, kind: AppRelease.sourceKind, apply: false,
+                                 git: git, paths: paths)
+            publishedChecked = (tip, branch, verdict)
         } catch {
             log("release: not taking the published \(tip.prefix(12)): \(error)")
             throw error
         }
+        try git.run(["update-ref", upstream, tip], cwd: app)
         return tip
+    }
+
+    private var publishedChecked: (tip: String, branch: String, verdict: AppRelease.Verdict)?
+
+    /// Raises the shared record to the published tip fetchPublished checked, before the checkout moves onto it.
+    private func takePublished(_ git: GitTool, tip: String) throws {
+        guard let checked = publishedChecked, checked.tip == tip else {
+            throw LauncherError("The published \(tip.prefix(12)) was not checked.")
+        }
+        try AppRelease.admit(commit: tip, branch: checked.branch, verdict: checked.verdict, kind: AppRelease.sourceKind,
+                             apply: true, git: git, paths: paths)
     }
 
     private func pullForwardAfterFailure() -> Bool {

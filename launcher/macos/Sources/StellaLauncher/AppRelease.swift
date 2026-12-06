@@ -2,40 +2,46 @@ import Foundation
 import LauncherUI
 
 /// Publisher signatures on app releases (launcher/common/app_release.h): the manifest's "release"
-/// envelope and the upstream's notes on refs/notes/stella-release, with the ratchet shared with the app.
+/// envelope and the upstream's notes on refs/notes/stella-release, under the record in the launcher root
+/// that the app shares.
 enum AppRelease {
-    static let ratchetFile = "app-release-hybrid"
-    static let lastFile = "app-release-last"
     static let sourceKind = "stella-app-source"
     static let bundleKind = "stella-app-bundle"
     static let notesRef = "refs/notes/stella-release"
     static let notesRefspec = "+refs/notes/stella-release:refs/notes/stella-release"
 
-    static var allowEnvironmentKey = !Deployment.published
-
     static let pins: String = {
         var pins = Deployment.appReleasePublicKey
-        let override = ProcessInfo.processInfo.environment["STELLA_APP_RELEASE_PUBLIC_KEY"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if allowEnvironmentKey && !override.isEmpty { pins += " " + override }
+        if !Deployment.published {
+            let override = ProcessInfo.processInfo.environment["STELLA_APP_RELEASE_PUBLIC_KEY"]?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !override.isEmpty { pins += " " + override }
+        }
         if sar_pins_valid(pins) == 0 {
             log("release: the pinned app release key is malformed; every signed app release is refused")
         }
         return pins
     }()
 
-    static var on: Bool { pins.contains { !$0.isWhitespace && $0 != "," } }
+    static var on: Bool { sar_pins_present(pins) != 0 }
+
+    /// Set when a verified bundle manifest has no bundle for this platform: the clone that replaces it must be
+    /// signed and contain this commit.
+    static var cloneRequires: String?
 
     struct Statement {
+        let raw: SarStatement
         let keyId: String
         let branch: String
         let commit: String
         let tree: String
-        let issuedAt: Int64
+        let generation: Int64
         let archiveSha256: String
         let historySha256: String
+        let engine: (version: String, sha256: String, member: String?)?
 
         init(_ s: SarStatement) {
+            raw = s
             var s = s
             func text<T>(_ field: inout T) -> String {
                 withUnsafeBytes(of: &field) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
@@ -44,9 +50,15 @@ enum AppRelease {
             branch = text(&s.branch)
             commit = text(&s.commit)
             tree = text(&s.tree)
-            issuedAt = Int64(s.issued_at)
+            generation = Int64(s.generation)
             archiveSha256 = text(&s.archive_sha256)
             historySha256 = text(&s.history_sha256)
+            if s.engine != 0 {
+                let member = text(&s.engine_member)
+                engine = (text(&s.engine_version), text(&s.engine_sha256), member.isEmpty ? nil : member)
+            } else {
+                engine = nil
+            }
         }
     }
 
@@ -54,6 +66,14 @@ enum AppRelease {
         case absent
         case valid(Statement)
         case invalid(String)
+
+        var code: Int32 {
+            switch self {
+            case .absent: return 0
+            case .valid: return 1
+            case .invalid: return -1
+            }
+        }
     }
 
     private static func verdict(_ result: Int32, _ statement: SarStatement, _ why: [CChar]) -> Verdict {
@@ -64,163 +84,118 @@ enum AppRelease {
         }
     }
 
-    static func checkManifest(_ data: Data, platform: String, branch: String) -> Verdict {
+    private static let namespaceLock = NSLock()
+    private static var handedNamespace: String?
+
+    /// Remembers the namespace of an upstream remote this launcher was handed (bootstrap or --source).
+    static func noteRemote(_ url: String) {
+        var buffer = [CChar](repeating: 0, count: 96)
+        guard sar_namespace_from_url(url, &buffer, buffer.count) != 0 else { return }
+        namespaceLock.lock()
+        handedNamespace = String(cString: buffer)
+        namespaceLock.unlock()
+    }
+
+    /// The install's namespace: its configured upstream remote first, then the remote it was handed.
+    static func namespace(git: GitTool?, paths: LauncherPaths) -> String? {
+        if let git, FileManager.default.fileExists(atPath: paths.app.appendingPathComponent(".git").path),
+           let url = try? git.run(["config", "--get", "remote.\(Pins.upstreamRemoteName).url"], cwd: paths.app) {
+            var buffer = [CChar](repeating: 0, count: 96)
+            if sar_namespace_from_url(url.trimmingCharacters(in: .whitespacesAndNewlines), &buffer, buffer.count) != 0 {
+                return String(cString: buffer)
+            }
+        }
+        namespaceLock.lock()
+        defer { namespaceLock.unlock() }
+        return handedNamespace
+    }
+
+    static func checkManifest(_ data: Data, platform: String, namespace: String?, branch: String) -> Verdict {
         var statement = SarStatement()
         var why = [CChar](repeating: 0, count: 512)
         let bytes = [CChar](data.map { CChar(bitPattern: $0) }) + [0]
-        let result = sar_check_manifest(bytes, data.count, pins, platform, branch, &statement, &why, why.count)
+        let result = sar_check_manifest(bytes, data.count, pins, platform, namespace, branch, &statement, &why, why.count)
         return verdict(result, statement, why)
     }
 
-    static func checkNote(_ note: String?, commit: String, tree: String, branch: String?) -> Verdict {
+    static func checkNote(_ note: String?, namespace: String?, commit: String, tree: String, branch: String) -> Verdict {
         var statement = SarStatement()
         var why = [CChar](repeating: 0, count: 512)
-        let result = sar_check_note(note, pins, commit, tree, branch, &statement, &why, why.count)
+        let result = sar_check_note(note, pins, namespace, commit, tree, branch, &statement, &why, why.count)
         return verdict(result, statement, why)
     }
 
-    /// A ratchet file that is there, or that can't be told not to be, counts as there.
-    static func present(_ dir: URL) -> Bool {
-        var info = stat()
-        if stat(dir.appendingPathComponent(ratchetFile).path, &info) == 0 { return true }
-        return errno != ENOENT && errno != ENOTDIR
-    }
+    static func engaged(_ paths: LauncherPaths) -> Bool { sar_engaged(paths.root.path) != 0 }
 
-    static func engaged(_ paths: LauncherPaths) -> Bool {
-        present(paths.root) || present(paths.app.appendingPathComponent(".git"))
-    }
-
-    static func read(_ dir: URL, _ name: String) throws -> String? {
-        let path = dir.appendingPathComponent(name).path
-        let fd = open(path, O_RDONLY | O_CLOEXEC)
-        if fd < 0 {
-            if errno == ENOENT || errno == ENOTDIR { return nil }
-            throw LauncherError("\(path) can't be read: \(String(cString: strerror(errno)))")
+    /// Throws unless a release with this verdict may be taken; with apply, raises the shared record to it first.
+    static func admit(commit: String, branch: String, verdict: Verdict, kind: String, apply: Bool, git: GitTool?,
+                      paths: LauncherPaths) throws {
+        if case let .invalid(why) = verdict {
+            throw LauncherError("The app release \(commit.prefix(12)) is refused: \(why)")
         }
-        defer { close(fd) }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let n = Darwin.read(fd, &buffer, buffer.count)
-            if n < 0 { throw LauncherError("\(path) can't be read: \(String(cString: strerror(errno)))") }
-            if n == 0 { break }
-            data.append(contentsOf: buffer[0..<n])
+        var raw = SarStatement()
+        if case let .valid(statement) = verdict { raw = statement.raw }
+        var why = [CChar](repeating: 0, count: 512)
+        let ns = namespace(git: git, paths: paths)
+        if sar_admit(paths.root.path, pins, ns, branch, verdict.code, &raw, apply ? 1 : 0, &why, why.count) != 0 {
+            throw LauncherError("The app release \(commit.prefix(12)) is refused: \(String(cString: why))")
         }
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    static func write(_ dir: URL, _ name: String, _ text: String) throws {
-        let path = dir.appendingPathComponent(name).path
-        let tmp = "\(path).tmp-\(getpid())"
-        let fd = open(tmp, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0o644)
-        guard fd >= 0 else { throw LauncherError("could not write \(tmp): \(String(cString: strerror(errno)))") }
-        let bytes = Array(text.utf8)
-        var off = 0
-        var ok = true
-        while off < bytes.count {
-            let n = bytes[off...].withUnsafeBufferPointer { Darwin.write(fd, $0.baseAddress, $0.count) }
-            if n <= 0 { ok = false; break }
-            off += n
-        }
-        if ok && fsync(fd) != 0 { ok = false }
-        close(fd)
-        if ok && rename(tmp, path) != 0 { ok = false }
-        guard ok else {
-            let reason = String(cString: strerror(errno))
-            unlink(tmp)
-            throw LauncherError("could not write \(path): \(reason)")
-        }
-        let dirFd = open(dir.path, O_RDONLY)
-        if dirFd >= 0 {
-            fsync(dirFd)
-            close(dirFd)
+        if apply, case let .valid(statement) = verdict {
+            log("release: \(commit.prefix(12)) carries a valid post-quantum release signature (\(kind), key \(statement.keyId), generation \(statement.generation))")
         }
     }
 
-    private static func owned(_ text: UnsafeMutablePointer<CChar>?) -> String {
-        guard let text else { return "" }
-        defer { free(text) }
-        return String(cString: text)
-    }
-
-    private static func record(_ dir: URL, _ statement: Statement, kind: String) throws {
-        if !present(dir) { try write(dir, ratchetFile, owned(sar_ratchet_line(statement.keyId))) }
-        let last = try read(dir, lastFile)
-        let raised = owned(sar_last_raise(last, kind, statement.branch, statement.issuedAt))
-        if raised != last { try write(dir, lastFile, raised) }
-    }
-
-    /// Refuses a statement older than the last one of its kind taken here, otherwise records it (launcher
-    /// root, and the git dir once there is one) before the version is applied.
-    static func accept(_ statement: Statement, kind: String, paths: LauncherPaths) throws {
-        let gitDir = paths.app.appendingPathComponent(".git")
-        var dirs = [paths.root]
-        if FileManager.default.fileExists(atPath: gitDir.path) { dirs.append(gitDir) }
-        for dir in dirs {
-            let last = try read(dir, lastFile)
-            if sar_last_allows(last, kind, statement.branch, statement.issuedAt) == 0 {
-                throw LauncherError("The app release \(statement.commit.prefix(12)) was signed before the last one taken here; refusing to go back to it.")
-            }
-        }
-        for dir in dirs { try record(dir, statement, kind: kind) }
-        log("release: \(statement.commit.prefix(12)) carries a valid post-quantum release signature (\(kind), key \(statement.keyId))")
-    }
-
-    /// Carries the ratchet and the last-taken lines both ways between the launcher root and the git dir.
-    static func sync(_ paths: LauncherPaths) throws {
-        let gitDir = paths.app.appendingPathComponent(".git")
-        guard FileManager.default.fileExists(atPath: gitDir.path) else { return }
-        for (from, to) in [(paths.root, gitDir), (gitDir, paths.root)] {
-            if present(from) && !present(to) {
-                let line = (try? read(from, ratchetFile)).flatMap { $0?.isEmpty == false ? $0 : nil } ?? "ed25519+mldsa65\n"
-                try write(to, ratchetFile, line)
-            }
-            if let theirs = try read(from, lastFile) {
-                let ours = try read(to, lastFile)
-                let merged = owned(sar_last_merge(ours, theirs))
-                if merged != ours { try write(to, lastFile, merged) }
-            }
-        }
-    }
-
-    /// Fetches the upstream's release notes into gitDir; a remote without them is not an error.
+    /// Fetches the upstream's release notes into gitDir when it publishes them.
     static func fetchNotes(git: GitTool, gitDir: URL, target: String, url: String, env: [String: String], cwd: URL) throws {
-        do {
-            _ = try git.runNet(["--git-dir", gitDir.path, "fetch", "-q", "--no-tags", target, notesRefspec],
-                               cwd: cwd, extraEnv: env, url: url)
-        } catch {
-            let detail = "\(error)"
-            if detail.contains("couldn't find remote ref") || detail.contains("no such ref was fetched") { return }
-            throw error
-        }
+        let listed = try git.runNet(["--git-dir", gitDir.path, "ls-remote", target, notesRef], cwd: cwd, extraEnv: env, url: url)
+        guard listed.contains(notesRef) else { return }
+        _ = try git.runNet(["--git-dir", gitDir.path, "fetch", "-q", "--no-tags", target, notesRefspec],
+                           cwd: cwd, extraEnv: env, url: url)
     }
 
-    static func checkCommit(git: GitTool, gitDir: URL, commit: String, branch: String?, cwd: URL) throws -> Verdict {
+    static func checkCommit(git: GitTool, gitDir: URL, commit: String, branch: String, paths: LauncherPaths,
+                            cwd: URL) throws -> Verdict {
+        guard on else { return .absent }
         let gd = ["--git-dir", gitDir.path]
         let tree = try git.run(gd + ["rev-parse", "--verify", "\(commit)^{tree}"], cwd: cwd)
-        let shown = try git.raw(gd + ["notes", "--ref=\(notesRef)", "show", commit], cwd: cwd)
+        let listed = try git.run(gd + ["notes", "--ref=\(notesRef)", "list"], cwd: cwd)
         var note: String? = nil
-        if shown.code == 0 {
-            note = shown.stdout
-        } else if !shown.stderr.contains("no note found") {
-            throw LauncherError("Could not read \(commit.prefix(12))'s release note: \(shown.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-        }
-        return checkNote(note, commit: commit, tree: tree, branch: branch)
-    }
-
-    /// Throws unless commit may be taken from the upstream, given its note in gitDir.
-    static func requireSource(git: GitTool, gitDir: URL, commit: String, branch: String?, verifiedAlready: Bool,
-                              paths: LauncherPaths, cwd: URL) throws {
-        guard on else { return }
-        switch try checkCommit(git: git, gitDir: gitDir, commit: commit, branch: branch, cwd: cwd) {
-        case let .invalid(why):
-            throw LauncherError("The release note on \(commit.prefix(12)) is refused: \(why)")
-        case let .valid(statement):
-            try accept(statement, kind: sourceKind, paths: paths)
-        case .absent:
-            if !verifiedAlready && engaged(paths) {
-                throw LauncherError("The app release \(commit.prefix(12)) has no valid post-quantum release signature, which every release needs here now.")
+        for line in listed.split(separator: "\n") {
+            let parts = line.split(separator: " ")
+            if parts.count == 2 && parts[1] == commit {
+                note = try git.run(gd + ["cat-file", "blob", String(parts[0])], cwd: cwd)
+                break
             }
         }
+        return checkNote(note, namespace: namespace(git: git, paths: paths), commit: commit, tree: tree, branch: branch)
+    }
+
+    /// Throws unless commit may be taken from the upstream, given its note in gitDir. verifiedAlready: a
+    /// verified bundle manifest covers commit.
+    static func requireSource(git: GitTool, gitDir: URL, commit: String, branch: String, verifiedAlready: Bool,
+                              apply: Bool, paths: LauncherPaths, cwd: URL) throws {
+        let verdict = try checkCommit(git: git, gitDir: gitDir, commit: commit, branch: branch, paths: paths, cwd: cwd)
+        if case let .invalid(why) = verdict {
+            throw LauncherError("The release note on \(commit.prefix(12)) is refused: \(why)")
+        }
+        if case .absent = verdict, verifiedAlready { return }
+        try admit(commit: commit, branch: branch, verdict: verdict, kind: sourceKind, apply: apply, git: git, paths: paths)
+    }
+
+    /// After the ratchet, a commit Stella goes back to must carry a valid release note or sit on top of one
+    /// along its first parents (this install's own changes).
+    static func knownGoodAllowed(git: GitTool, commit: String, branch: String, paths: LauncherPaths) -> Bool {
+        guard engaged(paths) else { return true }
+        guard on else { return false }
+        let gitDir = paths.app.appendingPathComponent(".git")
+        guard let list = try? git.run(["--git-dir", gitDir.path, "rev-list", "--first-parent", "-n", "300", commit],
+                                      cwd: paths.app) else { return false }
+        for line in list.split(separator: "\n") {
+            if case .valid = (try? checkCommit(git: git, gitDir: gitDir, commit: String(line), branch: branch, paths: paths,
+                                               cwd: paths.app)) ?? .absent {
+                return true
+            }
+        }
+        return false
     }
 }

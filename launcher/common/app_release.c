@@ -1,9 +1,18 @@
 #include "app_release.h"
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
@@ -178,18 +187,110 @@ static int sar_unique_keys(const mj_value *obj) {
     return 1;
 }
 
+static int sar_ns_char(char c) { return sar_key_id_char(c); }
+
+static int sar_ns_valid(const char *s) {
+    size_t i, n = s ? strlen(s) : 0;
+    if (n == 0 || n >= sizeof(((SarStatement *)0)->ns)) return 0;
+    for (i = 0; i < n; i++)
+        if (!sar_ns_char(s[i])) return 0;
+    return strcmp(s, ".") != 0 && strcmp(s, "..") != 0;
+}
+
+int sar_pins_present(const char *pins) {
+    const char *p = pins ? pins : "";
+    for (; *p; p++)
+        if (!sar_separator(*p)) return 1;
+    return 0;
+}
+
+int sar_namespace_from_url(const char *url, char *out, size_t out_len) {
+    const char *end, *last, *prev;
+    size_t n;
+    if (out && out_len) out[0] = 0;
+    if (!url || !out || !out_len) return 0;
+    end = url + strcspn(url, "?#");
+    while (end > url && end[-1] == '/') end--;
+    last = end;
+    while (last > url && last[-1] != '/' && last[-1] != '\\') last--;
+    if (last == url || (size_t)(end - last) < 5 || memcmp(end - 4, ".git", 4) != 0) return 0;
+    prev = last - 1;
+    while (prev > url && (prev[-1] == '/' || prev[-1] == '\\') && prev - 1 > url) prev--;
+    end = prev;
+    last = end;
+    while (last > url && last[-1] != '/' && last[-1] != '\\') last--;
+    n = (size_t)(end - last);
+    if (n == 0 || n >= out_len) return 0;
+    memcpy(out, last, n);
+    out[n] = 0;
+    if (!sar_ns_valid(out)) {
+        out[0] = 0;
+        return 0;
+    }
+    return 1;
+}
+
+int sar_engine_version_ok(const char *v) {
+    size_t i, n = v ? strlen(v) : 0;
+    if (n == 0 || n >= sizeof(((SarStatement *)0)->engine_version) || v[0] == '.') return 0;
+    for (i = 0; i < n; i++)
+        if (!(sar_key_id_char(v[i]) || v[i] == '+')) return 0;
+    return strstr(v, "..") == NULL;
+}
+
+int sar_member_ok(const char *m) {
+    size_t i, n = m ? strlen(m) : 0;
+    const char *seg;
+    if (n == 0 || n >= sizeof(((SarStatement *)0)->engine_member) || m[0] == '/') return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)m[i];
+        if (c < 0x20 || c == 0x7f || c == '\\' || c == ':') return 0;
+    }
+    for (seg = m; seg && *seg;) {
+        const char *slash = strchr(seg, '/');
+        size_t len = slash ? (size_t)(slash - seg) : strlen(seg);
+        if (len == 0 || (len == 1 && seg[0] == '.') || (len == 2 && seg[0] == '.' && seg[1] == '.')) return 0;
+        seg = slash ? slash + 1 : NULL;
+        if (slash && !*seg) return 0;
+    }
+    return 1;
+}
+
+static int sar_integer_ms(const mj_value *obj, const char *key, long long *out) {
+    double v = -1;
+    if (!mj_get_number(obj, key, &v) || v < 0 || v > 9007199254740991.0 || v != (double)(long long)v) return 0;
+    *out = (long long)v;
+    return 1;
+}
+
+/* Decodes and parses an envelope's statement without verifying it (caller frees); NULL when it can't. */
+static mj_value *sar_peek(const mj_value *envelope) {
+    const char *text = mj_get_string(envelope, "statement");
+    unsigned char *bytes;
+    size_t len = 0;
+    mj_value *json;
+    if (!envelope || envelope->type != MJ_OBJECT || !text || !(bytes = sar_unbase64url(text, &len))) return NULL;
+    json = mj_parse((const char *)bytes, len);
+    free(bytes);
+    if (json && (json->type != MJ_OBJECT || !sar_unique_keys(json))) {
+        mj_free(json);
+        json = NULL;
+    }
+    return json;
+}
+
 /* Verifies the envelope under the pin named by its keyId; returns the parsed statement (caller frees)
  * or NULL with why set. */
 static mj_value *sar_open(const mj_value *envelope, const char *pins, const char *label, const char *kind,
-                          SarStatement *out, char *why, size_t why_len) {
+                          const char *ns, SarStatement *out, char *why, size_t why_len) {
     const char *alg = mj_get_string(envelope, "alg"), *key_id = mj_get_string(envelope, "keyId");
     const char *statement_text = mj_get_string(envelope, "statement"), *signature_text = mj_get_string(envelope, "signature");
     SarPin *list = NULL, *pin = NULL;
     size_t n = 0, i, statement_len = 0, signature_len = 0;
     unsigned char *statement = NULL, *signature = NULL;
     mj_value *json = NULL;
-    const char *v_kind, *branch, *commit, *tree;
-    double v = 0, issued = -1;
+    const char *v_kind, *branch, *commit, *tree, *statement_ns;
+    double v = 0;
     memset(out, 0, sizeof *out);
     if (!envelope || envelope->type != MJ_OBJECT || !sar_unique_keys(envelope)) {
         sar_why(why, why_len, "the release signature is not an object");
@@ -226,6 +327,7 @@ static mj_value *sar_open(const mj_value *envelope, const char *pins, const char
         goto bad;
     }
     v_kind = mj_get_string(json, "kind");
+    statement_ns = mj_get_string(json, "namespace");
     branch = mj_get_string(json, "branch");
     commit = mj_get_string(json, "commit");
     tree = mj_get_string(json, "tree");
@@ -233,17 +335,26 @@ static mj_value *sar_open(const mj_value *envelope, const char *pins, const char
         sar_why(why, why_len, "the signed release statement is not a version 1 %s statement", kind);
         goto bad;
     }
-    if (!sar_branch_name(branch) || !sar_object_id(commit) || !tree || strlen(tree) != strlen(commit) ||
-        !sar_object_id(tree) || !mj_get_number(json, "issuedAt", &issued) || issued < 0 ||
-        issued > 9007199254740991.0 || issued != (double)(long long)issued) {
-        sar_why(why, why_len, "the signed release statement's branch, commit, tree or issuedAt is malformed");
+    if (!sar_ns_valid(statement_ns) || !sar_branch_name(branch) || !sar_object_id(commit) || !tree ||
+        strlen(tree) != strlen(commit) || !sar_object_id(tree) || !sar_integer_ms(json, "issuedAt", &out->issued_at)) {
+        sar_why(why, why_len, "the signed release statement's namespace, branch, commit, tree or issuedAt is malformed");
+        goto bad;
+    }
+    if (!ns || !*ns) {
+        sar_why(why, why_len, "this install's app source namespace is unknown, so a release signed for %s can't be matched",
+                statement_ns);
+        goto bad;
+    }
+    if (strcmp(statement_ns, ns) != 0) {
+        sar_why(why, why_len, "the release is signed for %s, not this install's %s", statement_ns, ns);
         goto bad;
     }
     snprintf(out->key_id, sizeof out->key_id, "%s", pin->key_id);
+    snprintf(out->ns, sizeof out->ns, "%s", statement_ns);
     snprintf(out->branch, sizeof out->branch, "%s", branch);
     snprintf(out->commit, sizeof out->commit, "%s", commit);
     snprintf(out->tree, sizeof out->tree, "%s", tree);
-    out->issued_at = (long long)issued;
+    out->generation = out->issued_at;
     free(list);
     free(statement);
     free(signature);
@@ -257,67 +368,134 @@ bad:
     return NULL;
 }
 
-int sar_check_manifest(const char *manifest, size_t len, const char *pins, const char *platform,
-                       const char *expected_branch, SarStatement *out, char *why, size_t why_len) {
+/* 1 when a and b are both absent, or are equal strings. */
+static int sar_same_optional(const mj_value *a, const mj_value *b) {
+    int a_none = !a || a->type == MJ_NULL, b_none = !b || b->type == MJ_NULL;
+    if (a_none || b_none) return a_none && b_none;
+    return a->type == MJ_STRING && b->type == MJ_STRING && !strcmp(a->string, b->string);
+}
+
+static int sar_check_engine(const mj_value *offered, const mj_value *signed_engine, const char *platform,
+                            SarStatement *out, char *why, size_t why_len) {
+    const char *version, *sha;
+    const mj_value *member;
+    int offered_none = !offered || offered->type == MJ_NULL, signed_none = !signed_engine || signed_engine->type == MJ_NULL;
+    if (offered_none && signed_none) return 1;
+    if (signed_none || signed_engine->type != MJ_OBJECT || !sar_unique_keys(signed_engine)) {
+        sar_why(why, why_len, "the manifest's %s engine is not signed", platform);
+        return 0;
+    }
+    if (offered_none || offered->type != MJ_OBJECT) {
+        sar_why(why, why_len, "the signed %s engine is missing from the manifest", platform);
+        return 0;
+    }
+    version = mj_get_string(signed_engine, "version");
+    sha = mj_get_string(signed_engine, "sha256");
+    member = mj_get(signed_engine, "member");
+    if (!sar_engine_version_ok(version) || !sar_lower_hex(sha, 64) ||
+        (member && member->type != MJ_NULL && (member->type != MJ_STRING || !sar_member_ok(member->string)))) {
+        sar_why(why, why_len, "the signed %s engine's version, sha256 or member is malformed", platform);
+        return 0;
+    }
+    if (!mj_get_string(offered, "version") || strcmp(mj_get_string(offered, "version"), version) != 0 ||
+        !sar_same_hex(mj_get_string(offered, "sha256"), sha) || !sar_same_optional(mj_get(offered, "member"), member)) {
+        sar_why(why, why_len, "the manifest's %s engine is not the signed one", platform);
+        return 0;
+    }
+    out->engine = 1;
+    snprintf(out->engine_version, sizeof out->engine_version, "%s", version);
+    snprintf(out->engine_sha256, sizeof out->engine_sha256, "%s", sha);
+    if (member && member->type == MJ_STRING) snprintf(out->engine_member, sizeof out->engine_member, "%s", member->string);
+    return 1;
+}
+
+int sar_check_manifest(const char *manifest, size_t len, const char *pins, const char *platform, const char *ns,
+                       const char *branch, SarStatement *out, char *why, size_t why_len) {
     mj_value *json = NULL, *statement = NULL;
-    const mj_value *envelope, *entry, *history, *signed_platforms, *signed_history;
+    const mj_value *envelope, *entry, *signed_entry, *history, *signed_platforms, *signed_history, *platforms, *source;
     const char *commit, *sha, *history_sha, *signed_sha;
     int result = SAR_INVALID;
     memset(out, 0, sizeof *out);
     if (why && why_len) why[0] = 0;
-    if (!pins || !*pins) return SAR_ABSENT;
+    if (!sar_pins_present(pins)) return SAR_ABSENT;
     json = manifest ? mj_parse(manifest, len) : NULL;
     if (!json || json->type != MJ_OBJECT || !sar_unique_keys(json)) {
         sar_why(why, why_len, "the manifest is not a JSON object");
         goto out;
     }
     envelope = mj_get(json, "release");
-    if (!envelope || envelope->type == MJ_NULL) {
+    if (!envelope) {
         result = SAR_ABSENT;
         goto out;
     }
-    if (!(statement = sar_open(envelope, pins, SAR_BUNDLE_LABEL, SAR_BUNDLE_KIND, out, why, why_len))) goto out;
+    if (!(statement = sar_open(envelope, pins, SAR_BUNDLE_LABEL, SAR_BUNDLE_KIND, ns, out, why, why_len))) goto out;
+    source = mj_get(statement, "source");
+    if (!source || source->type != MJ_OBJECT || !sar_unique_keys(source) ||
+        !sar_integer_ms(source, "issuedAt", &out->generation)) {
+        sar_why(why, why_len, "the signed release statement has no source issuedAt");
+        goto out;
+    }
     commit = mj_get_string(json, "commit");
     if (!commit || !sar_same_hex(commit, out->commit)) {
         sar_why(why, why_len, "the manifest's commit %.12s is not the signed %.12s", commit ? commit : "(none)",
                 out->commit);
         goto out;
     }
-    if (expected_branch && *expected_branch && strcmp(out->branch, expected_branch) != 0) {
-        sar_why(why, why_len, "the manifest is signed for the %s branch, not %s", out->branch, expected_branch);
+    if (!branch || strcmp(out->branch, branch) != 0) {
+        sar_why(why, why_len, "the manifest is signed for the %s branch, not %s", out->branch, branch ? branch : "?");
         goto out;
     }
-    entry = platform ? mj_get(mj_get(json, "platforms"), platform) : NULL;
+    platforms = mj_get(json, "platforms");
     signed_platforms = mj_get(statement, "platforms");
     if (!signed_platforms || signed_platforms->type != MJ_OBJECT || !sar_unique_keys(signed_platforms) ||
-        !sar_unique_keys(mj_get(json, "platforms"))) {
-        sar_why(why, why_len, "the signed release statement has no platforms");
+        !platforms || platforms->type != MJ_OBJECT || !sar_unique_keys(platforms)) {
+        sar_why(why, why_len, "the manifest or its signed release statement has no platforms");
+        goto out;
+    }
+    entry = platform ? mj_get(platforms, platform) : NULL;
+    signed_entry = platform ? mj_get(signed_platforms, platform) : NULL;
+    if (entry && entry->type == MJ_NULL) entry = NULL;
+    if (signed_entry && signed_entry->type == MJ_NULL) signed_entry = NULL;
+    if (!entry != !signed_entry) {
+        sar_why(why, why_len, entry ? "the signed release statement does not cover the %s bundle"
+                                    : "the signed %s bundle is missing from the manifest",
+                platform);
         goto out;
     }
     if (entry) {
-        sha = mj_get_string(entry, "sha256");
-        signed_sha = mj_get_string(mj_get(signed_platforms, platform), "sha256");
-        if (!sar_lower_hex(signed_sha, 64)) {
-            sar_why(why, why_len, "the signed release statement does not cover the %s bundle", platform);
+        if (entry->type != MJ_OBJECT || signed_entry->type != MJ_OBJECT || !sar_unique_keys(signed_entry)) {
+            sar_why(why, why_len, "the manifest's %s entry is malformed", platform);
             goto out;
         }
-        if (!sha || !sar_same_hex(sha, signed_sha)) {
+        sha = mj_get_string(entry, "sha256");
+        signed_sha = mj_get_string(signed_entry, "sha256");
+        if (!sar_lower_hex(signed_sha, 64) || !sha || !sar_same_hex(sha, signed_sha)) {
             sar_why(why, why_len, "the manifest's %s sha256 is not the signed one", platform);
             goto out;
         }
         snprintf(out->archive_sha256, sizeof out->archive_sha256, "%s", signed_sha);
+        if (!sar_check_engine(mj_get(entry, "engine"), mj_get(signed_entry, "engine"), platform, out, why, why_len))
+            goto out;
     }
+    history = mj_get(json, "history");
     signed_history = mj_get(statement, "history");
-    if (signed_history && signed_history->type != MJ_NULL) {
+    if (!signed_history || signed_history->type == MJ_NULL) {
+        if (history && history->type != MJ_NULL) {
+            sar_why(why, why_len, "the manifest offers a history pack the release statement doesn't sign");
+            goto out;
+        }
+    } else {
         signed_sha = mj_get_string(signed_history, "sha256");
+        history_sha = mj_get_string(history, "sha256");
         if (!sar_lower_hex(signed_sha, 64)) {
             sar_why(why, why_len, "the signed release statement's history is malformed");
             goto out;
         }
-        history = mj_get(json, "history");
-        history_sha = mj_get_string(history, "sha256");
-        if (history_sha && sar_same_hex(history_sha, signed_sha))
-            snprintf(out->history_sha256, sizeof out->history_sha256, "%s", signed_sha);
+        if (history && history->type != MJ_NULL && (!history_sha || !sar_same_hex(history_sha, signed_sha))) {
+            sar_why(why, why_len, "the manifest's history pack is not the signed one");
+            goto out;
+        }
+        if (history_sha) snprintf(out->history_sha256, sizeof out->history_sha256, "%s", signed_sha);
     }
     result = SAR_VALID;
 out:
@@ -327,24 +505,54 @@ out:
     return result;
 }
 
-int sar_check_note(const char *note, const char *pins, const char *commit, const char *tree,
-                   const char *expected_branch, SarStatement *out, char *why, size_t why_len) {
-    mj_value *envelope = NULL, *statement = NULL;
+int sar_check_note(const char *note, const char *pins, const char *ns, const char *commit, const char *tree,
+                   const char *branch, SarStatement *out, char *why, size_t why_len) {
+    mj_value *parsed = NULL, *statement = NULL;
+    const mj_value *chosen = NULL;
     const char *start = note, *end;
+    size_t i, count, matches = 0;
     int result = SAR_INVALID;
     memset(out, 0, sizeof *out);
     if (why && why_len) why[0] = 0;
-    if (!pins || !*pins || !note) return SAR_ABSENT;
+    if (!sar_pins_present(pins) || !note) return SAR_ABSENT;
     while (*start == ' ' || *start == '\n' || *start == '\r' || *start == '\t') start++;
     end = start + strlen(start);
     while (end > start && (end[-1] == ' ' || end[-1] == '\n' || end[-1] == '\r' || end[-1] == '\t')) end--;
-    if (end == start) return SAR_ABSENT;
-    envelope = mj_parse(start, (size_t)(end - start));
-    if (!envelope) {
-        sar_why(why, why_len, "the release note is not JSON");
+    if (end == start) {
+        sar_why(why, why_len, "the release note is empty");
         goto out;
     }
-    if (!(statement = sar_open(envelope, pins, SAR_SOURCE_LABEL, SAR_SOURCE_KIND, out, why, why_len))) goto out;
+    parsed = mj_parse(start, (size_t)(end - start));
+    if (!parsed || (parsed->type != MJ_OBJECT && parsed->type != MJ_ARRAY) ||
+        (parsed->type == MJ_ARRAY && parsed->count == 0)) {
+        sar_why(why, why_len, "the release note is not an envelope or a list of envelopes");
+        goto out;
+    }
+    count = parsed->type == MJ_ARRAY ? parsed->count : 1;
+    for (i = 0; i < count; i++) {
+        const mj_value *element = parsed->type == MJ_ARRAY ? &parsed->items[i] : parsed;
+        mj_value *peeked = sar_peek(element);
+        const char *element_branch = peeked ? mj_get_string(peeked, "branch") : NULL;
+        if (!element_branch) {
+            mj_free(peeked);
+            sar_why(why, why_len, "the release note holds an envelope that is not well formed");
+            goto out;
+        }
+        if (branch && !strcmp(element_branch, branch)) {
+            chosen = element;
+            matches++;
+        }
+        mj_free(peeked);
+    }
+    if (matches == 0) {
+        result = SAR_ABSENT;
+        goto out;
+    }
+    if (matches > 1) {
+        sar_why(why, why_len, "the release note holds more than one envelope for the %s branch", branch);
+        goto out;
+    }
+    if (!(statement = sar_open(chosen, pins, SAR_SOURCE_LABEL, SAR_SOURCE_KIND, ns, out, why, why_len))) goto out;
     if (!commit || strcmp(commit, out->commit) != 0) {
         sar_why(why, why_len, "the release note is signed for %.12s, not %.12s", out->commit, commit ? commit : "?");
         goto out;
@@ -353,116 +561,416 @@ int sar_check_note(const char *note, const char *pins, const char *commit, const
         sar_why(why, why_len, "%.12s's tree %.12s is not the signed %.12s", commit, tree ? tree : "?", out->tree);
         goto out;
     }
-    if (expected_branch && *expected_branch && strcmp(out->branch, expected_branch) != 0) {
-        sar_why(why, why_len, "the release note is signed for the %s branch, not %s", out->branch, expected_branch);
-        goto out;
-    }
     result = SAR_VALID;
 out:
     if (result != SAR_VALID) memset(out, 0, sizeof *out);
     mj_free(statement);
-    mj_free(envelope);
+    mj_free(parsed);
     return result;
 }
 
-char *sar_ratchet_line(const char *key_id) {
-    size_t n = strlen(SAR_ALG) + 1 + strlen(key_id) + 2;
+/* The shared record. */
+
+typedef struct {
+    char ns[96];
+    char branch[64];
+    char key_id[96];
+    long long floor;
+} SarLine;
+
+typedef struct {
+    SarLine *lines;
+    size_t count;
+} SarState;
+
+static char *sar_path(const char *root, const char *name) {
+    size_t n = strlen(root) + strlen(name) + 2;
     char *out = (char *)malloc(n);
     if (!out) abort();
-    snprintf(out, n, "%s %s\n", SAR_ALG, key_id);
+    snprintf(out, n, "%s/%s", root, name);
     return out;
 }
 
-/* Splits one "<kind> <branch> <issuedAt>" line; 0 when it is not one. */
-static int sar_last_line(const char *line, size_t len, char *kind, size_t kind_len, char *branch, size_t branch_len,
-                         long long *issued_at) {
-    const char *p = line, *end = line + len, *a, *b, *c;
-    long long t = 0;
-    while (end > p && (end[-1] == '\r' || end[-1] == ' ')) end--;
-    a = memchr(p, ' ', (size_t)(end - p));
-    if (!a || a == p) return 0;
-    b = memchr(a + 1, ' ', (size_t)(end - a - 1));
-    if (!b || b == a + 1) return 0;
-    c = b + 1;
-    if (c == end || end - c > 16) return 0;
-    for (; c < end; c++) {
-        if (*c < '0' || *c > '9') return 0;
-        t = t * 10 + (*c - '0');
-    }
-    if ((size_t)(a - p) >= kind_len || (size_t)(b - a - 1) >= branch_len) return 0;
-    memcpy(kind, p, (size_t)(a - p));
-    kind[a - p] = 0;
-    memcpy(branch, a + 1, (size_t)(b - a - 1));
-    branch[b - a - 1] = 0;
-    *issued_at = t;
-    return 1;
+#ifdef _WIN32
+static wchar_t *sar_wide(const char *s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w = (wchar_t *)malloc((size_t)(n > 0 ? n : 1) * sizeof(wchar_t));
+    if (!w) abort();
+    if (n <= 0 || !MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n)) w[0] = 0;
+    return w;
 }
+#endif
 
-int sar_last_allows(const char *last, const char *kind, const char *branch, long long issued_at) {
-    const char *line = last;
-    while (line && *line) {
-        const char *nl = strchr(line, '\n');
-        size_t len = nl ? (size_t)(nl - line) : strlen(line);
-        char k[64], b[64];
-        long long t;
-        if (sar_last_line(line, len, k, sizeof k, b, sizeof b, &t) && !strcmp(k, kind) && !strcmp(b, branch) &&
-            issued_at < t)
-            return 0;
-        line = nl ? nl + 1 : line + len;
+/* 0 with *text the file's content (NULL when there is none), -1 when it can't be read. */
+static int sar_read(const char *path, char **text) {
+    size_t len = 0, cap = 4096;
+    char *buf;
+    int rc = -1;
+#ifdef _WIN32
+    wchar_t *wpath = sar_wide(path);
+    HANDLE f = CreateFileW(wpath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    free(wpath);
+    *text = NULL;
+    if (f == INVALID_HANDLE_VALUE) {
+        DWORD e = GetLastError();
+        return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? 0 : -1;
     }
-    return 1;
-}
-
-char *sar_last_raise(const char *last, const char *kind, const char *branch, long long issued_at) {
-    const char *text = last ? last : "", *line;
-    char mine[160], *out = NULL;
-    size_t n = 0, mine_len = 0;
-    long long best = issued_at;
-    int placed = 0, pass;
-    for (pass = 0; pass < 2; pass++) {
-        if (pass == 1) {
-            mine_len = (size_t)snprintf(mine, sizeof mine, "%s %s %lld\n", kind, branch, best);
-            out = (char *)malloc(strlen(text) + mine_len + 2);
-            if (!out) abort();
+#else
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    *text = NULL;
+    if (fd < 0) return errno == ENOENT ? 0 : -1;
+#endif
+    buf = (char *)malloc(cap + 1);
+    if (!buf) abort();
+    for (;;) {
+#ifdef _WIN32
+        DWORD got = 0;
+        if (!ReadFile(f, buf + len, (DWORD)(cap - len), &got, NULL)) break;
+        if (got == 0) {
+            rc = 0;
+            break;
         }
-        for (line = text; *line;) {
-            const char *nl = strchr(line, '\n');
-            size_t len = nl ? (size_t)(nl - line) : strlen(line);
-            char k[64], b[64];
-            long long t;
-            int ours = sar_last_line(line, len, k, sizeof k, b, sizeof b, &t) && !strcmp(k, kind) && !strcmp(b, branch);
-            if (pass == 0) {
-                if (ours && t > best) best = t;
-            } else if (ours) {
-                if (!placed) memcpy(out + n, mine, mine_len), n += mine_len, placed = 1;
-            } else if (len) {
-                memcpy(out + n, line, len), n += len;
-                out[n++] = '\n';
+        len += got;
+#else
+        ssize_t got = read(fd, buf + len, cap - len);
+        if (got < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (got == 0) {
+            rc = 0;
+            break;
+        }
+        len += (size_t)got;
+#endif
+        if (len == cap) {
+            char *grown;
+            if (cap >= (1u << 20)) break;
+            grown = (char *)realloc(buf, (cap *= 2) + 1);
+            if (!grown) abort();
+            buf = grown;
+        }
+    }
+#ifdef _WIN32
+    CloseHandle(f);
+#else
+    close(fd);
+#endif
+    if (rc != 0 || memchr(buf, 0, len)) {
+        free(buf);
+        return -1;
+    }
+    buf[len] = 0;
+    *text = buf;
+    return 0;
+}
+
+static int sar_write_atomic(const char *root, const char *name, const char *text) {
+    static unsigned counter;
+    char tmp_name[160];
+    char *path = sar_path(root, name), *tmp;
+    size_t len = strlen(text);
+    int rc = -1;
+#ifdef _WIN32
+    snprintf(tmp_name, sizeof tmp_name, "%s.%lu.%u%lu.tmp", name, (unsigned long)GetCurrentProcessId(), ++counter,
+             (unsigned long)GetTickCount());
+    tmp = sar_path(root, tmp_name);
+    {
+        wchar_t *wtmp = sar_wide(tmp), *wpath = sar_wide(path);
+        HANDLE f = CreateFileW(wtmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD put = 0;
+            int ok = WriteFile(f, text, (DWORD)len, &put, NULL) && put == (DWORD)len && FlushFileBuffers(f);
+            CloseHandle(f);
+            if (ok && MoveFileExW(wtmp, wpath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) rc = 0;
+            if (rc != 0) DeleteFileW(wtmp);
+        }
+        free(wtmp);
+        free(wpath);
+    }
+#else
+    snprintf(tmp_name, sizeof tmp_name, "%s.%ld.%u%ld.tmp", name, (long)getpid(), ++counter, (long)time(NULL));
+    tmp = sar_path(root, tmp_name);
+    {
+        int fd = open(tmp, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0644);
+        if (fd >= 0) {
+            size_t off = 0;
+            while (off < len) {
+                ssize_t w = write(fd, text + off, len - off);
+                if (w < 0 && errno == EINTR) continue;
+                if (w <= 0) break;
+                off += (size_t)w;
             }
-            line = nl ? nl + 1 : line + len;
+            if (off == len && fsync(fd) == 0) rc = 0;
+            close(fd);
+            if (rc == 0 && rename(tmp, path) != 0) rc = -1;
+            if (rc == 0) {
+                int dfd = open(root, O_RDONLY | O_CLOEXEC);
+                if (dfd >= 0) {
+                    fsync(dfd);
+                    close(dfd);
+                }
+            }
+            if (rc != 0) unlink(tmp);
         }
     }
-    if (!placed) memcpy(out + n, mine, mine_len), n += mine_len;
-    out[n] = 0;
+#endif
+    free(tmp);
+    free(path);
+    return rc;
+}
+
+static void sar_sleep_ms(unsigned ms) {
+#ifdef _WIN32
+    Sleep(ms);
+#else
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {}
+#endif
+}
+
+/* Takes root's lock directory: 0, or -1 when it stays held by someone else for 10 s. */
+static int sar_lock(const char *root) {
+    char *path = sar_path(root, SAR_STATE_LOCK);
+    int waited = 0, rc = -1;
+#ifdef _WIN32
+    wchar_t *wpath = sar_wide(path);
+#endif
+    for (;;) {
+#ifdef _WIN32
+        if (CreateDirectoryW(wpath, NULL)) {
+            rc = 0;
+            break;
+        }
+        if (GetLastError() != ERROR_ALREADY_EXISTS) break;
+        {
+            WIN32_FILE_ATTRIBUTE_DATA attr;
+            FILETIME now_ft;
+            ULARGE_INTEGER now, then;
+            GetSystemTimeAsFileTime(&now_ft);
+            if (GetFileAttributesExW(wpath, GetFileExInfoStandard, &attr)) {
+                now.LowPart = now_ft.dwLowDateTime;
+                now.HighPart = now_ft.dwHighDateTime;
+                then.LowPart = attr.ftLastWriteTime.dwLowDateTime;
+                then.HighPart = attr.ftLastWriteTime.dwHighDateTime;
+                if (now.QuadPart > then.QuadPart && now.QuadPart - then.QuadPart > 60ull * 10000000ull) {
+                    RemoveDirectoryW(wpath);
+                    continue;
+                }
+            }
+        }
+#else
+        struct stat st;
+        if (mkdir(path, 0700) == 0) {
+            rc = 0;
+            break;
+        }
+        if (errno != EEXIST) break;
+        if (stat(path, &st) == 0 && time(NULL) - st.st_mtime > 60) {
+            rmdir(path);
+            continue;
+        }
+#endif
+        if (waited >= 10000) break;
+        sar_sleep_ms(50);
+        waited += 50;
+    }
+#ifdef _WIN32
+    free(wpath);
+#endif
+    free(path);
+    return rc;
+}
+
+static void sar_unlock(const char *root) {
+    char *path = sar_path(root, SAR_STATE_LOCK);
+#ifdef _WIN32
+    wchar_t *wpath = sar_wide(path);
+    RemoveDirectoryW(wpath);
+    free(wpath);
+#else
+    rmdir(path);
+#endif
+    free(path);
+}
+
+static void sar_state_free(SarState *s) {
+    free(s->lines);
+    s->lines = NULL;
+    s->count = 0;
+}
+
+/* Copies one space-free field of a line into out; NULL when it is empty, too long or the line ends. */
+static const char *sar_field(const char *p, const char *end, char *out, size_t out_len, int last) {
+    const char *stop = p;
+    while (stop < end && *stop != ' ') stop++;
+    if (stop == p || (size_t)(stop - p) >= out_len || (last ? stop != end : stop == end)) return NULL;
+    memcpy(out, p, (size_t)(stop - p));
+    out[stop - p] = 0;
+    return last ? stop : stop + 1;
+}
+
+/* 0 parsed (NULL text = no record), -1 malformed. */
+static int sar_state_parse(const char *text, SarState *s) {
+    const char *line, *nl;
+    s->lines = NULL;
+    s->count = 0;
+    if (!text) return 0;
+    nl = strchr(text, '\n');
+    if (!nl || (size_t)(nl - text) != strlen(SAR_STATE_HEADER) || memcmp(text, SAR_STATE_HEADER, (size_t)(nl - text)) != 0)
+        return -1;
+    for (line = nl + 1; *line; line = nl + 1) {
+        SarLine l;
+        char floor_text[20];
+        const char *end, *p;
+        size_t i;
+        SarLine *grown;
+        nl = strchr(line, '\n');
+        if (!nl) goto bad;
+        end = nl;
+        memset(&l, 0, sizeof l);
+        if (!(p = sar_field(line, end, l.ns, sizeof l.ns, 0)) || !(p = sar_field(p, end, l.branch, sizeof l.branch, 0)) ||
+            !(p = sar_field(p, end, l.key_id, sizeof l.key_id, 0)) ||
+            !(p = sar_field(p, end, floor_text, sizeof floor_text, 1)))
+            goto bad;
+        if (!sar_ns_valid(l.ns) || !sar_branch_name(l.branch) || !sar_key_id_valid(l.key_id, strlen(l.key_id)) ||
+            strlen(floor_text) > 16)
+            goto bad;
+        for (i = 0; floor_text[i]; i++) {
+            if (floor_text[i] < '0' || floor_text[i] > '9') goto bad;
+            l.floor = l.floor * 10 + (floor_text[i] - '0');
+        }
+        for (i = 0; i < s->count; i++)
+            if (!strcmp(s->lines[i].ns, l.ns) && !strcmp(s->lines[i].branch, l.branch)) break;
+        if (i < s->count) {
+            if (l.floor > s->lines[i].floor) s->lines[i] = l;
+            continue;
+        }
+        grown = (SarLine *)realloc(s->lines, (s->count + 1) * sizeof *s->lines);
+        if (!grown) abort();
+        s->lines = grown;
+        s->lines[s->count++] = l;
+    }
+    return 0;
+bad:
+    sar_state_free(s);
+    return -1;
+}
+
+static char *sar_state_text(const SarState *s) {
+    size_t i, cap = strlen(SAR_STATE_HEADER) + 2 + s->count * 300, n;
+    char *out = (char *)malloc(cap);
+    if (!out) abort();
+    n = (size_t)snprintf(out, cap, "%s\n", SAR_STATE_HEADER);
+    for (i = 0; i < s->count; i++)
+        n += (size_t)snprintf(out + n, cap - n, "%s %s %s %lld\n", s->lines[i].ns, s->lines[i].branch, s->lines[i].key_id,
+                              s->lines[i].floor);
     return out;
 }
 
-char *sar_last_merge(const char *into, const char *from) {
-    char *out = (char *)malloc(strlen(into ? into : "") + 1);
-    const char *line = from ? from : "";
-    if (!out) abort();
-    strcpy(out, into ? into : "");
-    while (*line) {
-        const char *nl = strchr(line, '\n');
-        size_t len = nl ? (size_t)(nl - line) : strlen(line);
-        char k[64], b[64];
-        long long t;
-        if (sar_last_line(line, len, k, sizeof k, b, sizeof b, &t)) {
-            char *raised = sar_last_raise(out, k, b, t);
-            free(out);
-            out = raised;
-        }
-        line = nl ? nl + 1 : line + len;
+/* -1 unreadable, -2 malformed, 0 read (s filled). */
+static int sar_state_load(const char *root, SarState *s) {
+    char *path = sar_path(root, SAR_STATE_FILE), *text = NULL;
+    int rc = sar_read(path, &text);
+    free(path);
+    s->lines = NULL;
+    s->count = 0;
+    if (rc != 0) return -1;
+    rc = sar_state_parse(text, s) == 0 ? 0 : -2;
+    free(text);
+    return rc;
+}
+
+static int sar_state_engages(const SarState *s) { return s->count > 0; }
+
+int sar_engaged(const char *root) {
+    SarState s;
+    int engaged;
+    if (sar_state_load(root, &s) != 0) return 1;
+    engaged = sar_state_engages(&s);
+    sar_state_free(&s);
+    return engaged;
+}
+
+int sar_admit(const char *root, const char *pins, const char *ns, const char *branch, int verdict,
+              const SarStatement *st, int apply, char *why, size_t why_len) {
+    SarState s = {0};
+    int locked = 0, rc = -1, loaded;
+    size_t i;
+    if (verdict == SAR_INVALID) {
+        if (why && why_len && !why[0]) sar_why(why, why_len, "its release signature is refused");
+        return -1;
     }
-    return out;
+    if (apply && verdict == SAR_VALID) {
+        if (sar_lock(root) != 0) {
+            sar_why(why, why_len, "the app release record in %s is locked by another process", root);
+            return -1;
+        }
+        locked = 1;
+    }
+    loaded = sar_state_load(root, &s);
+    if (loaded == -1) {
+        sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " can't be read", root);
+        goto out;
+    }
+    if (loaded == -2) {
+        sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " is malformed; it needs a repair", root);
+        goto out;
+    }
+    if (!sar_pins_present(pins)) {
+        if (sar_state_engages(&s)) {
+            sar_why(why, why_len, "this launcher pins no app release key, but every app release here must be signed");
+            goto out;
+        }
+        rc = 0;
+        goto out;
+    }
+    if (verdict == SAR_ABSENT) {
+        if (sar_state_engages(&s)) {
+            sar_why(why, why_len, "it has no valid post-quantum release signature, which every release needs here now");
+            goto out;
+        }
+        rc = 0;
+        goto out;
+    }
+    if (!st || !ns || strcmp(st->ns, ns) != 0 || !branch || strcmp(st->branch, branch) != 0) {
+        sar_why(why, why_len, "its release statement is not for this install's namespace and branch");
+        goto out;
+    }
+    for (i = 0; i < s.count; i++)
+        if (!strcmp(s.lines[i].ns, ns) && !strcmp(s.lines[i].branch, branch)) break;
+    if (i < s.count && st->generation < s.lines[i].floor) {
+        sar_why(why, why_len, "it was signed before the last release taken here; refusing to go back to it");
+        goto out;
+    }
+    if (apply) {
+        char *text;
+        if (i == s.count) {
+            SarLine *grown = (SarLine *)realloc(s.lines, (s.count + 1) * sizeof *s.lines);
+            if (!grown) abort();
+            s.lines = grown;
+            memset(&s.lines[i], 0, sizeof s.lines[i]);
+            snprintf(s.lines[i].ns, sizeof s.lines[i].ns, "%s", ns);
+            snprintf(s.lines[i].branch, sizeof s.lines[i].branch, "%s", branch);
+            s.lines[i].floor = st->generation;
+            s.count++;
+        }
+        if (st->generation > s.lines[i].floor) s.lines[i].floor = st->generation;
+        snprintf(s.lines[i].key_id, sizeof s.lines[i].key_id, "%s", st->key_id);
+        text = sar_state_text(&s);
+        if (sar_write_atomic(root, SAR_STATE_FILE, text) != 0) {
+            sar_why(why, why_len, "could not record the signed app release in %s/" SAR_STATE_FILE, root);
+            free(text);
+            goto out;
+        }
+        free(text);
+    }
+    rc = 0;
+out:
+    if (locked) sar_unlock(root);
+    sar_state_free(&s);
+    return rc;
 }

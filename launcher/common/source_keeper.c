@@ -1423,6 +1423,10 @@ static int sk_move_to_published(const SkHost *h, int engine) {
         sk_logf(h, "%s: %.12s and the published %.12s don't merge cleanly; leaving it", step, head, tip);
         goto out;
     }
+    if (h->take_published && h->take_published(h, tip) != 0) {
+        sk_logf(h, "%s: not taking the published %.12s: %s", step, tip, sk_err(h));
+        goto out;
+    }
     h->progress(h, "Updating Stella…", 0.30, 0.40);
     if (sk_advance_head(h, to) != 0) {
         if (!on_linux) goto failed;
@@ -1587,6 +1591,10 @@ int sk_heal_returned_version(const SkHost *h) {
     to = a ? sk_git(h, SK_ARGS("commit-tree", tree, "-p", head, "-m", bring_back), SK_IDENTITY_ENV)
            : sk_git(h, SK_ARGS("commit-tree", tree, "-p", head, "-p", tip, "-m", bring_back), SK_IDENTITY_ENV);
     if (!to) goto stopped;
+    if (h->take_published && h->take_published(h, tip) != 0) {
+        sk_logf(h, "heal: not taking the published %.12s: %s", tip, sk_err(h));
+        goto out;
+    }
     h->progress(h, "Updating Stella…", 0.30, 0.40);
     if (sk_advance_head(h, to) != 0) {
         if (!on_linux) goto failed;
@@ -1697,6 +1705,13 @@ int sk_return_to_known_good(const SkHost *h, int automatic) {
                 sk_logf(h, "recovery: the last working version %.12s isn't signed here; not going back to it", known);
                 rc = 1;
             }
+            goto out;
+        }
+        if (h->known_good_allowed && h->known_good_allowed(h, known) != 1) {
+            sk_logf(h, "recovery: the last working version %.12s has no valid app release signature, which releases need "
+                       "here now; not going back to it",
+                    known);
+            rc = 1;
             goto out;
         }
     }

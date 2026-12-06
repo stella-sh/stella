@@ -135,6 +135,11 @@ struct SkHost {
     int (*p256_sign)(const SkHost *h, const unsigned char *message, size_t len, unsigned char signature[64]);
     int (*p256_verify)(const SkHost *h, const unsigned char *message, size_t len, const unsigned char signature[64]);
     int (*random)(const SkHost *h, unsigned char *out, size_t len);
+    /* App release signatures (app_release.h), NULL where the host has none: take_published records the
+     * published tip fetch_published checked before the checkout moves onto it (0, or -1 when it may not be
+     * taken); known_good_allowed answers 1 when going back to commit is allowed under the release record. */
+    int (*take_published)(const SkHost *h, const char *tip);
+    int (*known_good_allowed)(const SkHost *h, const char *commit);
 };
 
 char *sk_sign_head(const SkHost *h, const char *expected);

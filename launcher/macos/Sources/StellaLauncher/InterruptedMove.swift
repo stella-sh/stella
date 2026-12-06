@@ -18,6 +18,8 @@ final class SharedHost {
         }
     }
     var hasKnownGood: (() -> Bool)?
+    var takePublished: ((String) throws -> Void)?
+    var knownGoodAllowed: ((String) -> Bool)?
     var goBack: ((Bool) throws -> Bool)?
     var restoring: ((String, Double, Double) -> Void)?
     private var rootPath: UnsafeMutablePointer<CChar>?
@@ -164,6 +166,19 @@ final class SharedHost {
         raw.pointee.forget_deps = { h in SharedHost.of(h).forgetDeps?() }
         raw.pointee.iso_now = { _ in strdup(ISO8601DateFormatter().string(from: Date())) }
         raw.pointee.has_known_good = { h in SharedHost.of(h).hasKnownGood?() == true ? 1 : 0 }
+        raw.pointee.take_published = { h, tip in
+            let host = SharedHost.of(h)
+            do {
+                try host.takePublished?(SharedHost.text(tip))
+                return 0
+            } catch {
+                host.error = "\(error)"
+                return -1
+            }
+        }
+        raw.pointee.known_good_allowed = { h, commit in
+            SharedHost.of(h).knownGoodAllowed?(SharedHost.text(commit)) == false ? 0 : 1
+        }
         raw.pointee.go_back = { h, automatic in
             let host = SharedHost.of(h)
             do {

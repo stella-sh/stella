@@ -49,6 +49,7 @@
 #include <memory>
 #include <future>
 #include <mutex>
+#include <sstream>
 #include <new>
 #include <string>
 #include <thread>
@@ -1974,6 +1975,7 @@ static Env baseEnvironment() {
 static std::atomic<bool> gBundleStage{false};
 
 static string followedUpstreamBranch();
+static bool appReleaseEngaged();
 static string followableUpstreamBranch();
 
 static Env electronEnvironment(const wstring &pipeName) {
@@ -3887,6 +3889,7 @@ static void ensureBun() {
             try {
                 installBun(pin);
             } catch (const LauncherError &e) {
+                if (appReleaseEngaged()) throw;
                 LOG("install: could not replace Bun %s (%s); starting with the installed one", version.c_str(),
                     e.message.c_str());
             }
@@ -4089,21 +4092,36 @@ static bool appReleaseOn();
 
 static void installEngineAsset(const string &version, const string &url, const string &sha, const string &member,
                                bool showProgress) {
+    if (!sar_engine_version_ok(version.c_str()) || (!member.empty() && !sar_member_ok(member.c_str())))
+        fail("stella-engine's version " + version + " or archive member " + member + " is not a plain name");
     wstring dir = P.runtimes() + L"\\stella-engine-" + wide(version);
     wstring bin = dir + L"\\stella-engine.exe", mark = dir + L"\\.sha256";
-    string had;
-    if (exists(bin) && appReleaseOn() && readFile(mark, had) && _stricmp(trim(had).c_str(), sha.c_str()) != 0) {
-        LOG("install: stella-engine %s here was downloaded as %s, not the pinned %s; downloading it again", version.c_str(),
-            short12(trim(had)).c_str(), short12(sha).c_str());
-        removeTree(dir);
+    if (exists(bin) && (appReleaseOn() || appReleaseEngaged())) {
+        string had, actual;
+        bool found = readFile(mark, had), good = false;
+        size_t nl = had.find('\n');
+        if (found && nl == sha.size() && _strnicmp(had.c_str(), sha.c_str(), sha.size()) == 0) {
+            string binSha = trim(had.substr(nl + 1));
+            actual = sha256File(bin);
+            good = !binSha.empty() && _stricmp(actual.c_str(), binSha.c_str()) == 0;
+        } else if (!found && !appReleaseEngaged()) {
+            actual = sha256File(bin);
+            good = !actual.empty() && writeFileDurable(mark, sha + "\n" + actual + "\n", 10);
+            if (good) LOG("install: recorded stella-engine %s as installed (%s)", version.c_str(), short12(actual).c_str());
+        }
+        if (!good) {
+            LOG("install: stella-engine %s here is not the one %s pins (%s); downloading it again", version.c_str(),
+                short12(sha).c_str(), !found ? "no record of where it came from" : "it changed or came from elsewhere");
+            removeTree(dir);
+        }
     }
     if (!exists(bin)) {
         if (showProgress) progress("Getting things ready…", 0.30, 0.40);
         LOG("install: downloading stella-engine %s from %s", version.c_str(), url.c_str());
+        removeTree(dir);
         mkdirs(dir);
         wstring downloaded = P.runtimes() + L"\\.stella-engine-" + wide(version) + L".download";
         download(url, downloaded, sha);
-        if (!writeFileDurable(mark, sha, 10)) fail(format("could not record stella-engine's checksum (error %lu)", GetLastError()));
         if (!member.empty()) {
             wstring staging = P.runtimes() + L"\\.stella-engine-" + wide(version) + L".partial";
             removeTree(staging);
@@ -4116,6 +4134,11 @@ static void installEngineAsset(const string &version, const string &url, const s
             DeleteFileW(downloaded.c_str());
         } else if (!MoveFileExW(downloaded.c_str(), bin.c_str(), MOVEFILE_REPLACE_EXISTING)) {
             fail(format("could not install stella-engine (error %lu)", GetLastError()));
+        }
+        string binSha = sha256File(bin);
+        if (binSha.empty() || !writeFileDurable(mark, sha + "\n" + binSha + "\n", 10)) {
+            removeTree(dir);
+            fail(format("could not record stella-engine's checksum (error %lu)", GetLastError()));
         }
         LOG("install: stella-engine %s ready", version.c_str());
     }
@@ -4228,6 +4251,8 @@ template <typename Body> static void withUpstreamBranch(Body body) {
     }
 }
 
+static void appReleaseNoteRemote(const string &url);
+
 static void bootstrapAccess(string &remote, string &token, bool setup = false,
                             string *manifestOut = nullptr, bool requireBundle = false, string *manifestBranchOut = nullptr) {
     wstring base = backendURL();
@@ -4269,6 +4294,7 @@ static void bootstrapAccess(string &remote, string &token, bool setup = false,
         }
         remote = rm;
         token = tk;
+        appReleaseNoteRemote(rm);
     };
     if (setup) retrySetupNetwork(get);
     else get();
@@ -4277,153 +4303,147 @@ static void bootstrapAccess(string &remote, string &token, bool setup = false,
 static const string &appReleasePins() {
     static const string pins = [] {
         string p = STELLA_APP_RELEASE_PUBLIC_KEY;
+#if !STELLA_LAUNCHER_PUBLISHED_BUILD
         string override = trim(utf8(envVar(L"STELLA_APP_RELEASE_PUBLIC_KEY")));
-        if (!override.empty() && (!STELLA_LAUNCHER_PUBLISHED_BUILD || O.selfTest)) p += " " + override;
+        if (!override.empty()) p += " " + override;
+#endif
         if (!sar_pins_valid(p.c_str())) LOG("release: the pinned app release key is malformed; every signed app release is refused");
         return p;
     }();
     return pins;
 }
 
-static bool appReleaseOn() { return appReleasePins().find_first_not_of(" \t\r\n,") != string::npos; }
+static bool appReleaseOn() { return sar_pins_present(appReleasePins().c_str()) != 0; }
 
 static wstring appGitDir() { return P.app() + L"\\.git"; }
 
-// A ratchet file that is there, or that can't be told not to be, counts as there.
-static bool appReleasePresent(const wstring &dir) {
-    if (GetFileAttributesW((dir + L"\\" + wide(SAR_RATCHET_FILE)).c_str()) != INVALID_FILE_ATTRIBUTES) return true;
-    DWORD error = GetLastError();
-    return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+static std::mutex gAppReleaseLock;
+static string gAppNamespace, gCloneRequires, gPublishedTip;
+static SarStatement gPublishedRelease;
+static int gPublishedVerdict = SAR_ABSENT;
+
+static void appReleaseNoteRemote(const string &url) {
+    char ns[96];
+    if (!sar_namespace_from_url(url.c_str(), ns, sizeof ns)) return;
+    std::lock_guard<std::mutex> lock(gAppReleaseLock);
+    gAppNamespace = ns;
 }
 
-static bool appReleaseEngaged() { return appReleasePresent(P.root) || appReleasePresent(appGitDir()); }
-
-// The file's content, "found" false when there is none; fails when it can't be read.
-static string appReleaseRead(const wstring &dir, const char *name, bool &found) {
-    const wstring path = dir + L"\\" + wide(name);
-    found = false;
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) {
-        DWORD error = GetLastError();
-        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) return string();
-        fail(format("%s can't be read (error %lu)", utf8(path).c_str(), error));
+// The app source namespace this install takes releases from: its configured upstream remote first, then the
+// remote it was handed; "" when it can't be told.
+static string appReleaseNamespace() {
+    char ns[96];
+    if (exists(P.app() + L"\\.git")) {
+        CmdResult r = gGit ? gGit->raw({"config", "--get", string("remote.") + kUpstreamRemoteName + ".url"}, P.app())
+                           : CmdResult{};
+        if (gGit && r.code == 0 && sar_namespace_from_url(trim(r.out).c_str(), ns, sizeof ns)) return ns;
     }
-    string text;
-    char buffer[4096];
-    for (;;) {
-        DWORD got = 0;
-        if (!ReadFile(h, buffer, sizeof buffer, &got, nullptr)) {
-            DWORD error = GetLastError();
-            CloseHandle(h);
-            fail(format("%s can't be read (error %lu)", utf8(path).c_str(), error));
-        }
-        if (!got) break;
-        text.append(buffer, got);
+    {
+        std::lock_guard<std::mutex> lock(gAppReleaseLock);
+        if (!gAppNamespace.empty()) return gAppNamespace;
     }
-    CloseHandle(h);
-    found = true;
-    return text;
+    if (!O.source.empty() && sar_namespace_from_url(O.source.c_str(), ns, sizeof ns)) return ns;
+    return "";
 }
 
-static void appReleaseWrite(const wstring &dir, const char *name, const string &text) {
-    const wstring path = dir + L"\\" + wide(name);
-    if (!writeFileDurable(path, text, 10)) fail(format("could not write %s (error %lu)", utf8(path).c_str(), GetLastError()));
+static bool appReleaseEngaged() { return sar_engaged(utf8(P.root).c_str()) != 0; }
+
+// Fails unless a release with this verdict may be taken; with apply, raises the shared record to it first.
+static void appReleaseAdmit(const string &commit, const string &branch, int verdict, const SarStatement &st, bool apply,
+                            const char *kind) {
+    char why[512] = "";
+    string ns = appReleaseNamespace();
+    if (sar_admit(utf8(P.root).c_str(), appReleasePins().c_str(), ns.empty() ? nullptr : ns.c_str(), branch.c_str(), verdict,
+                  &st, apply ? 1 : 0, why, sizeof why) != 0)
+        fail("the app release " + short12(commit) + " is refused: " + why);
+    if (verdict == SAR_VALID && apply)
+        LOG("release: %s carries a valid post-quantum release signature (%s, key %s, generation %lld)", short12(commit).c_str(),
+            kind, st.key_id, st.generation);
 }
 
-static string ownedText(char *text) {
-    string out = text ? text : "";
-    free(text);
-    return out;
-}
-
-static void appReleaseRecordIn(const wstring &dir, const SarStatement &st, const char *kind) {
-    if (!appReleasePresent(dir)) appReleaseWrite(dir, SAR_RATCHET_FILE, ownedText(sar_ratchet_line(st.key_id)));
-    bool found = false;
-    string last = appReleaseRead(dir, SAR_LAST_FILE, found);
-    string raised = ownedText(sar_last_raise(found ? last.c_str() : nullptr, kind, st.branch, st.issued_at));
-    if (!found || raised != last) appReleaseWrite(dir, SAR_LAST_FILE, raised);
-}
-
-// Refuses a statement older than the last one of its kind taken here, otherwise records it (launcher root,
-// and the git dir once there is one) before the version is applied.
-static void appReleaseAccept(const SarStatement &st, const char *kind) {
-    vector<wstring> dirs = {P.root};
-    if (exists(appGitDir())) dirs.push_back(appGitDir());
-    for (const wstring &dir : dirs) {
-        bool found = false;
-        string last = appReleaseRead(dir, SAR_LAST_FILE, found);
-        if (found && !sar_last_allows(last.c_str(), kind, st.branch, st.issued_at))
-            fail("the app release " + short12(st.commit) + " was signed before the last one taken here; refusing to go back to it");
-    }
-    for (const wstring &dir : dirs) appReleaseRecordIn(dir, st, kind);
-    LOG("release: %s carries a valid post-quantum release signature (%s, key %s)", short12(st.commit).c_str(), kind,
-        st.key_id);
-}
-
-// Carries the ratchet and the last-taken lines both ways between the launcher root and the git dir.
-static void appReleaseSync() {
-    const wstring git = appGitDir();
-    if (!exists(git)) return;
-    const std::pair<wstring, wstring> ways[] = {{P.root, git}, {git, P.root}};
-    for (const auto &way : ways) {
-        if (appReleasePresent(way.first) && !appReleasePresent(way.second)) {
-            bool found = false;
-            string line;
-            try {
-                line = appReleaseRead(way.first, SAR_RATCHET_FILE, found);
-            } catch (const LauncherError &) {
-            }
-            appReleaseWrite(way.second, SAR_RATCHET_FILE, found && !line.empty() ? line : string(SAR_ALG "\n"));
-        }
-        bool theirsFound = false, oursFound = false;
-        string theirs = appReleaseRead(way.first, SAR_LAST_FILE, theirsFound);
-        if (!theirsFound) continue;
-        string ours = appReleaseRead(way.second, SAR_LAST_FILE, oursFound);
-        string merged = ownedText(sar_last_merge(oursFound ? ours.c_str() : nullptr, theirs.c_str()));
-        if (!oursFound || merged != ours) appReleaseWrite(way.second, SAR_LAST_FILE, merged);
-    }
-}
-
-// Fetches the upstream's release notes into gd; a remote without them is not an error.
+// Fetches the upstream's release notes into gd when it publishes them.
 static void fetchReleaseNotes(const string &gd, const string &target, const vector<std::pair<wstring, wstring>> &auth,
                               const wstring &cwd) {
     auto env = auth;
-    env.emplace_back(L"LC_ALL", L"C");
     env.emplace_back(L"GIT_HTTP_LOW_SPEED_LIMIT", L"1024");
     env.emplace_back(L"GIT_HTTP_LOW_SPEED_TIME", L"30");
+    auto failed = [](const CmdResult &result, const char *what) {
+        string detail = trim(result.err);
+        if (detail.empty()) detail = result.timedOut ? "timed out" : format("exit %lu", result.code);
+        string reason = string("git ") + what + " of the release notes failed: " + detail;
+        if (result.timedOut || transientToolNetwork(detail)) downloadFailed(reason);
+        fail(reason);
+    };
+    CmdResult listed = gGit->raw({"--git-dir", gd, "ls-remote", target, SAR_NOTES_REF}, cwd, env, 10 * 60);
+    if (listed.timedOut || listed.code != 0) failed(listed, "ls-remote");
+    if (listed.out.find(SAR_NOTES_REF) == string::npos) return;
     CmdResult result = gGit->raw({"--git-dir", gd, "fetch", "-q", "--no-tags", target, SAR_NOTES_REFSPEC}, cwd, env, 10 * 60);
-    if (!result.timedOut && result.code == 0) return;
-    string detail = trim(result.err);
-    if (detail.find("couldn't find remote ref") != string::npos || detail.find("no such ref was fetched") != string::npos) return;
-    if (detail.empty()) detail = result.timedOut ? "timed out" : format("exit %lu", result.code);
-    string reason = "git fetch of the release notes failed: " + detail;
-    if (result.timedOut || transientToolNetwork(detail)) downloadFailed(reason);
-    fail(reason);
+    if (result.timedOut || result.code != 0) failed(result, "fetch");
 }
 
-// Fails unless commit may be taken from the upstream, given its note in gd.
-static void requireSourceRelease(const string &gd, const string &commit, const string &branch, bool verifiedAlready,
-                                 const wstring &cwd) {
-    if (!appReleaseOn()) return;
-    string tree = gGit->run({"--git-dir", gd, "rev-parse", "--verify", commit + "^{tree}"}, cwd);
-    CmdResult shown = gGit->raw({"--git-dir", gd, "notes", string("--ref=") + SAR_NOTES_REF, "show", commit}, cwd);
-    bool hasNote = shown.code == 0;
-    if (!hasNote && shown.err.find("no note found") == string::npos)
-        fail("could not read " + short12(commit) + "'s release note: " + trim(shown.err));
-    SarStatement st;
-    char why[512];
-    int verdict = sar_check_note(hasNote ? shown.out.c_str() : nullptr, appReleasePins().c_str(), commit.c_str(), tree.c_str(),
-                                 branch.empty() ? nullptr : branch.c_str(), &st, why, sizeof why);
-    if (verdict == SAR_INVALID) fail("the release note on " + short12(commit) + " is refused: " + why);
-    if (verdict == SAR_VALID) {
-        appReleaseAccept(st, SAR_SOURCE_KIND);
-        return;
+// SAR_VALID, SAR_ABSENT or SAR_INVALID (why set) for commit's note in gd; SAR_ABSENT when no key is pinned.
+static int checkReleaseNote(const string &gd, const string &commit, const string &branch, const wstring &cwd, SarStatement &st,
+                            string &why) {
+    memset(&st, 0, sizeof st);
+    if (!appReleaseOn()) return SAR_ABSENT;
+    CmdResult tree = gGit->raw({"--git-dir", gd, "rev-parse", "--verify", commit + "^{tree}"}, cwd);
+    CmdResult listed = gGit->raw({"--git-dir", gd, "notes", string("--ref=") + SAR_NOTES_REF, "list"}, cwd);
+    if (tree.code != 0 || listed.code != 0) {
+        why = "could not read " + short12(commit) + "'s release note: " + trim(tree.code != 0 ? tree.err : listed.err);
+        return SAR_INVALID;
     }
-    if (!verifiedAlready && appReleaseEngaged())
-        fail("the app release " + short12(commit) + " has no valid post-quantum release signature, which every release needs here now");
+    string note;
+    bool hasNote = false;
+    std::istringstream lines(listed.out);
+    for (string line; std::getline(lines, line);) {
+        line = trim(line);
+        size_t space = line.find(' ');
+        if (space == string::npos || line.substr(space + 1) != commit) continue;
+        CmdResult blob = gGit->raw({"--git-dir", gd, "cat-file", "blob", line.substr(0, space)}, cwd);
+        if (blob.code != 0) {
+            why = "could not read " + short12(commit) + "'s release note: " + trim(blob.err);
+            return SAR_INVALID;
+        }
+        note = blob.out;
+        hasNote = true;
+        break;
+    }
+    char reason[512] = "";
+    string ns = appReleaseNamespace();
+    int verdict = sar_check_note(hasNote ? note.c_str() : nullptr, appReleasePins().c_str(), ns.empty() ? nullptr : ns.c_str(),
+                                 commit.c_str(), trim(tree.out).c_str(), branch.c_str(), &st, reason, sizeof reason);
+    if (verdict == SAR_INVALID) why = "the release note on " + short12(commit) + " is refused: " + reason;
+    return verdict;
 }
-static void cloneSource() {
+
+// Fails unless commit may be taken from the upstream, given its note in gd. verifiedAlready: a verified bundle
+// manifest covers commit.
+static void requireSourceRelease(const string &gd, const string &commit, const string &branch, bool verifiedAlready,
+                                 const wstring &cwd, bool apply) {
+    SarStatement st;
+    string why;
+    int verdict = checkReleaseNote(gd, commit, branch, cwd, st, why);
+    if (verdict == SAR_INVALID) fail(why);
+    if (verdict == SAR_ABSENT && verifiedAlready) return;
+    appReleaseAdmit(commit, branch, verdict, st, apply, SAR_SOURCE_KIND);
+}
+
+// After the ratchet, a commit Stella goes back to must carry a valid release note or sit on top of one along its
+// first parents (this install's own changes).
+static bool knownGoodReleaseAllowed(const string &commit) {
+    if (!appReleaseEngaged()) return true;
+    if (!appReleaseOn()) return false;
+    string gd = utf8(P.app() + L"\\.git"), branch = O.sourceRef.empty() ? followedUpstreamBranch() : O.sourceRef;
+    CmdResult list = gGit->raw({"--git-dir", gd, "rev-list", "--first-parent", "-n", "300", commit}, P.app());
+    if (list.code != 0) return false;
+    std::istringstream lines(list.out);
+    for (string line; std::getline(lines, line);) {
+        SarStatement st;
+        string why;
+        if (checkReleaseNote(gd, trim(line), branch, P.app(), st, why) == SAR_VALID) return true;
+    }
+    return false;
+}static void cloneSource() {
     progress("Downloading Stella…", 0.10, 0.30);
     wstring staging = P.appStaging();
     removeTree(staging);
@@ -4466,11 +4486,28 @@ static void cloneSource() {
         gGit->network(args, P.installRoot(), env, [&] { removeTree(staging); });
         taken = O.sourceRef;
     }
-    if (appReleaseOn()) {
+    appReleaseNoteRemote(remote);
+    {
         string gd = utf8(staging + L"\\.git");
         string head = gGit->run({"--git-dir", gd, "rev-parse", "--verify", "HEAD^{commit}"}, P.installRoot());
-        fetchReleaseNotes(gd, kUpstreamRemoteName, env, P.installRoot());
-        requireSourceRelease(gd, head, taken, false, P.installRoot());
+        if (taken.empty()) taken = followedUpstreamBranch();
+        if (appReleaseOn()) fetchReleaseNotes(gd, kUpstreamRemoteName, env, P.installRoot());
+        if (!gCloneRequires.empty()) {
+            SarStatement st;
+            string why;
+            int verdict = checkReleaseNote(gd, head, taken, P.installRoot(), st, why);
+            if (verdict == SAR_INVALID) fail(why);
+            if (verdict != SAR_VALID)
+                fail("the app release " + short12(head) +
+                     " has no valid post-quantum release signature, which the verified bundle manifest it falls back from needs");
+            if (head != gCloneRequires &&
+                gGit->raw({"--git-dir", gd, "merge-base", "--is-ancestor", gCloneRequires, head}, P.installRoot()).code != 0)
+                fail("the app source " + short12(head) + " does not contain the verified bundle manifest's " +
+                     short12(gCloneRequires));
+            appReleaseAdmit(head, taken, verdict, st, true, SAR_SOURCE_KIND);
+        } else {
+            requireSourceRelease(gd, head, taken, false, P.installRoot(), true);
+        }
     }
     if (!MoveFileExW(staging.c_str(), P.app().c_str(), 0)) fail(format("could not move the checkout into place (error %lu)", GetLastError()));
     LOG("install: source at %s", gGit->run({"rev-parse", "HEAD"}, P.app()).c_str());
@@ -5719,6 +5756,17 @@ static void forgetDeps();
 static char *hostFetchPublished(const SkHost *h) {
     return guarded<char *>(h, nullptr, [&] { return cCopy(fetchPublished()); });
 }
+static void takePublished(const string &tip);
+static bool knownGoodReleaseAllowed(const string &commit);
+static int hostTakePublished(const SkHost *h, const char *tip) {
+    return guarded<int>(h, -1, [&] {
+        takePublished(tip);
+        return 0;
+    });
+}
+static int hostKnownGoodAllowed(const SkHost *h, const char *commit) {
+    return guarded<int>(h, 0, [&] { return knownGoodReleaseAllowed(commit) ? 1 : 0; });
+}
 
 static int hostRefFast(const SkHost *h, const char *ref, char **commit) {
     return guarded(h, 0, [&] {
@@ -5769,7 +5817,8 @@ SharedHost::SharedHost()
     : h{this, SK_HOST_WINDOWS, nullptr, '\\', 0, hostGit, hostSign, hostVerify, hostLog, hostProgress, hostFail, hostError,
         hostRead, hostWrite, hostRemove, hostRemoveDir, hostFileKind, hostCopy, hostNowMs, hostCommonDir, nullptr,
         hostFetchPublished, hostRefFast, hostNoteReturnedFrom, hostForgetDeps, hostIsoNow, nullptr, hostHasKnownGood,
-        hostGoBack, hostRestoring, nullptr, hostTreeKey, hostP256Sign, hostP256Verify, hostRandom},
+        hostGoBack, hostRestoring, nullptr, hostTreeKey, hostP256Sign, hostP256Verify, hostRandom, hostTakePublished,
+        hostKnownGoodAllowed},
       app(utf8(P.app())), root(utf8(P.root)),
       published(string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch) {
     h.app = app.c_str();
@@ -6998,11 +7047,13 @@ static bool returnToKnownGood(bool automatic) {
 static string fetchPublished() {
     wstring app = P.app();
     string upstream = string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch, branch = O.sourceRef;
+    const string candidate = "refs/stella/published-candidate";
     const string gd = utf8(appGitDir());
     if (!O.source.empty()) {
         gGit->run({"fetch", "--quiet", "--no-tags", O.source,
-                   "+" + (O.sourceRef.empty() ? string("HEAD") : O.sourceRef) + ":" + upstream},
+                   "+" + (O.sourceRef.empty() ? string("HEAD") : O.sourceRef) + ":" + candidate},
                   app);
+        if (branch.empty()) branch = followedUpstreamBranch();
         if (appReleaseOn()) fetchReleaseNotes(gd, O.source, {}, app);
     } else {
         string remote, token;
@@ -7013,21 +7064,44 @@ static string fetchPublished() {
                                                   {L"GIT_CONFIG_KEY_1", L"protocol.version"},
                                                   {L"GIT_CONFIG_VALUE_1", L"1"}};
         withUpstreamBranch([&](const string &taken) {
-            gGit->run({"fetch", "--quiet", "--no-tags", remote, "+refs/heads/" + taken + ":" + upstream}, app, env);
+            gGit->run({"fetch", "--quiet", "--no-tags", remote, "+refs/heads/" + taken + ":" + candidate}, app, env);
             branch = taken;
         });
         if (appReleaseOn()) fetchReleaseNotes(gd, remote, env, app);
     }
-    string tip = gGit->run({"rev-parse", "--verify", upstream + "^{commit}"}, app);
+    string tip = gGit->run({"rev-parse", "--verify", candidate + "^{commit}"}, app);
+    SarStatement st;
+    string why;
+    int verdict = checkReleaseNote(gd, tip, branch, app, st, why);
     try {
-        requireSourceRelease(gd, tip, branch, false, app);
+        if (verdict == SAR_INVALID) fail(why);
+        appReleaseAdmit(tip, branch, verdict, st, false, SAR_SOURCE_KIND);
     } catch (const LauncherError &e) {
         LOG("release: not taking the published %s: %s", short12(tip).c_str(), e.message.c_str());
         throw;
     }
+    {
+        std::lock_guard<std::mutex> lock(gAppReleaseLock);
+        gPublishedTip = tip;
+        gPublishedRelease = st;
+        gPublishedVerdict = verdict;
+    }
+    gGit->run({"update-ref", upstream, tip}, app);
     return tip;
 }
 
+// Raises the shared record to the published tip fetchPublished checked, before the checkout moves onto it.
+static void takePublished(const string &tip) {
+    SarStatement st;
+    int verdict;
+    {
+        std::lock_guard<std::mutex> lock(gAppReleaseLock);
+        if (gPublishedTip != tip) fail("the published " + short12(tip) + " was not checked");
+        st = gPublishedRelease;
+        verdict = gPublishedVerdict;
+    }
+    appReleaseAdmit(tip, O.sourceRef.empty() ? followedUpstreamBranch() : O.sourceRef, verdict, st, true, SAR_SOURCE_KIND);
+}
 static bool pullForwardAfterFailure() {
     if (!gGit || !exists(P.app() + L"\\.git")) return false;
     SharedHost host;
@@ -7887,9 +7961,17 @@ static bool moveWithRetry(const wstring &from, const wstring &to) {
     return false;
 }
 
-static void startBundleEnginePrefetch(const mj_value *engine) {
+static void startBundleEnginePrefetch(const mj_value *engine, const SarStatement *release) {
     const char *version = mj_get_string(engine, "version"), *url = mj_get_string(engine, "url");
     const char *sha = mj_get_string(engine, "sha256"), *member = mj_get_string(engine, "member");
+    if (release) {
+        if (!release->engine) return;
+        version = release->engine_version;
+        sha = release->engine_sha256;
+        member = *release->engine_member ? release->engine_member : nullptr;
+    } else if (appReleaseOn()) {
+        return;
+    }
     if (!O.engineBin.empty() || gEnginePrefetch.valid() || !version || !url || !sha) return;
     string v = version, u = url, s = sha, m = member ? member : "";
     auto done = std::make_shared<std::promise<void>>();
@@ -7960,17 +8042,27 @@ static bool bundleInstall(const string &manifest, const string &expectedBranch) 
     });
     const mj_value *platform = mj_get(mj_get(json.get(), "platforms"), key.c_str());
     SarStatement release;
-    int verdict = SAR_ABSENT;
-    if (appReleaseOn()) {
-        char why[512];
+    int verdict;
+    {
+        char why[512] = "";
+        string ns = appReleaseNamespace();
         verdict = sar_check_manifest(manifestText.data(), manifestText.size(), appReleasePins().c_str(), key.c_str(),
-                                     expectedBranch.c_str(), &release, why, sizeof why);
+                                     ns.empty() ? nullptr : ns.c_str(), expectedBranch.c_str(), &release, why, sizeof why);
         if (verdict == SAR_INVALID) fail(string("the app bundle manifest's release signature is refused: ") + why);
-        if (verdict == SAR_ABSENT && appReleaseEngaged())
-            fail("the app bundle manifest has no post-quantum release signature, which every release needs here now");
+        appReleaseAdmit(mj_get_string(json.get(), "commit"), expectedBranch, verdict, release, false, SAR_BUNDLE_KIND);
+        if (verdict == SAR_VALID)
+            LOG("release: the app bundle manifest for %s verifies (key %s, generation %lld)", short12(release.commit).c_str(),
+                release.key_id, release.generation);
     }
     if (!platform) {
-        LOG("install: the published manifest offers no %s bundle; using the app source", key.c_str());
+        if (verdict == SAR_VALID) {
+            gCloneRequires = release.commit;
+            LOG("install: the verified app bundle manifest has no %s bundle; cloning the app source, which must be signed "
+                "and contain %s",
+                key.c_str(), short12(release.commit).c_str());
+        } else {
+            LOG("install: the published manifest offers no %s bundle; using the app source", key.c_str());
+        }
         return false;
     }
     const char *file = mj_get_string(platform, "url");
@@ -7989,13 +8081,12 @@ static bool bundleInstall(const string &manifest, const string &expectedBranch) 
         }
     }
     if (verdict == SAR_VALID) {
-        appReleaseAccept(release, SAR_BUNDLE_KIND);
         commit = release.commit;
         sha = release.archive_sha256;
         tree = release.tree;
         branch = release.branch;
     }
-    startBundleEnginePrefetch(mj_get(platform, "engine"));
+    startBundleEnginePrefetch(mj_get(platform, "engine"), verdict == SAR_VALID ? &release : nullptr);
 
     ULONGLONG started = GetTickCount64();
     progress("Downloading Stella…", 0.05, 0.60);
@@ -8024,6 +8115,7 @@ static bool bundleInstall(const string &manifest, const string &expectedBranch) 
         mkdirs(P.installRoot());
         extractArchive(archive, staging);
         LOG("install: unpacked the app bundle in %.1fs", (GetTickCount64() - unpacking) / 1000.0);
+        appReleaseAdmit(commit, branch, verdict, release, true, SAR_BUNDLE_KIND);
         if (!writeFileDurable(P.appBundleJournal(), appBundleRecord(commit, historyUrl, historySha, tree, branch), 10))
             fail(format("could not record the app bundle before moving it into place (error %lu)", GetLastError()));
         if (!moveWithRetry(staging, P.app())) {
@@ -8335,11 +8427,10 @@ static void hydrate(bool rune) {
                 LOG("hydrate: could not fetch the release notes (%s); the signed manifest covers %s", e.message.c_str(),
                     short12(commit).c_str());
             }
-            requireSourceRelease(gd, commit, bundleBranch.empty() ? branch : bundleBranch, !signedTree.empty(), app);
         }
+        requireSourceRelease(gd, commit, bundleBranch.empty() ? branch : bundleBranch, !signedTree.empty(), app, true);
         if (!moveWithRetry(gitDir, finalDir)) fail(format("could not move .git into place (error %lu)", GetLastError()));
         placed = true;
-        appReleaseSync();
         // init with --work-tree records it; a clone does not.
         gGit->raw({"config", "--unset", "core.worktree"}, app);
 
@@ -8542,11 +8633,6 @@ static wstring prepareForLaunch() {
         setupStep("sign");
         signHead("");
         resetInstallState();
-    }
-    try {
-        appReleaseSync();
-    } catch (const LauncherError &e) {
-        LOG("release: could not carry the app release record over: %s", e.message.c_str());
     }
     settleInterruptedMove();
     excludeMergeTemps();
@@ -8904,6 +8990,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     P = Paths::resolve();
     parseOptions();
+    if (!O.source.empty()) appReleaseNoteRemote(O.source);
     if (firstInstallPathTooLong()) {
         wstring message = P.isolated
             ? L"Choose a shorter install folder, then open Stella again. If you set STELLA_LAUNCHER_ROOT, change it to a shorter path."

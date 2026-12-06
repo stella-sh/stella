@@ -1870,13 +1870,18 @@ static int host_append(const SkHost *h, const char *path, const char *data, size
     return 0;
 }
 
+static int take_published(const char *tip);
+static int known_good_release_allowed(const char *commit);
+static int host_take_published(const SkHost *h, const char *tip) { return take_published(tip); }
+static int host_known_good_allowed(const SkHost *h, const char *commit) { return known_good_release_allowed(commit); }
+
 static const SkHost *host(void) {
     static SkHost h = {NULL, SK_HOST_LINUX, NULL, '/', 0, host_git, host_sign, host_verify, host_log, host_progress,
                        host_fail, host_error, host_read, host_write, host_remove, host_remove_dir, host_file_kind,
                        host_copy, host_now_ms, NULL, PUBLISHED_REF, host_fetch_published, NULL,
                        host_note_returned_from, host_forget_deps, host_iso_now, NULL, host_has_known_good,
                        host_go_back, NULL, host_append, host_tree_key, host_p256_sign, host_p256_verify,
-                       host_random};
+                       host_random, host_take_published, host_known_good_allowed};
     h.app = P.app;
     h.root = P.root;
     h.pid = (long)getpid();
@@ -3508,7 +3513,8 @@ static BunPin bun_pin(void) {
     const mj_value *bun = mj_get(json, "bun");
     const mj_value *asset = mj_get(mj_get(bun, "assets"), key);
     size_t i;
-    if (json && mj_get_string(bun, "version") && mj_get_string(asset, "url") && mj_get_string(asset, "sha256")) {
+    if (json && sar_engine_version_ok(mj_get_string(bun, "version")) && mj_get_string(asset, "url") &&
+        mj_get_string(asset, "sha256") && (!mj_get_string(asset, "member") || sar_member_ok(mj_get_string(asset, "member")))) {
         pin.version = xstrdup(mj_get_string(bun, "version"));
         pin.url = xstrdup(mj_get_string(asset, "url"));
         pin.sha = xstrdup(mj_get_string(asset, "sha256"));
@@ -3608,6 +3614,9 @@ static int reuse_aot_bun(const BunPin *pin, const char *dir, const char *bin) {
     free(release); free(src); free(ok); free(tmp);
     return rc;
 }
+
+static int app_release_on(void);
+static int app_release_engaged(void);
 
 static int install_bun(const BunPin *pin) {
     const char *version = pin->version, *member = pin->member ? pin->member : "bun";
@@ -3745,8 +3754,10 @@ static int ensure_bun(void) {
         LOG("install: %s is not the pinned Bun %s build (sha256 %s, pinned %s); replacing it from %s", bin, pin.version,
             actual, pin.member_sha, pin.url);
         progress_show("Getting things ready…", 0.30, 0.40);
-        if (install_bun(&pin) != 0)
+        if (install_bun(&pin) != 0) {
+            if (app_release_engaged()) goto out;
             LOG("install: could not replace Bun %s (%s); starting with the installed one", pin.version, last_error());
+        }
     }
     free(g_bun_bin); g_bun_bin = xstrdup(bin);
     free(g_bun_version); g_bun_version = xstrdup(pin.version);
@@ -3938,30 +3949,43 @@ out:
 }
 
 static int install_engine_asset(const char *version, const char *url, const char *sha, const char *member, int show_progress) {
-    char *dir = xasprintf("%s/stella-engine-%s", P.runtimes, version);
-    char *bin = xasprintf("%s/stella-engine", dir), *mark = xasprintf("%s/.sha256", dir);
+    char *dir, *bin, *mark;
     int rc = -1;
-    if (is_executable(bin) && app_release_on()) {
-        char *had = read_file(mark, NULL);
-        if (had && strcasecmp(g_strstrip(had), sha) != 0) {
-            LOG("install: stella-engine %s here was downloaded as %.12s, not the pinned %.12s; downloading it again", version,
-                had, sha);
+    if (!sar_engine_version_ok(version) || (member && !sar_member_ok(member))) {
+        set_error("stella-engine's version %s or archive member %s is not a plain name", version, member ? member : "");
+        return -1;
+    }
+    dir = xasprintf("%s/stella-engine-%s", P.runtimes, version);
+    bin = xasprintf("%s/stella-engine", dir);
+    mark = xasprintf("%s/.sha256", dir);
+    if (is_executable(bin) && (app_release_on() || app_release_engaged())) {
+        char *had = read_file(mark, NULL), *nl = had ? strchr(had, '\n') : NULL, *actual = NULL;
+        int good = had && nl && (size_t)(nl - had) == strlen(sha) && !strncasecmp(had, sha, strlen(sha));
+        if (good) {
+            char *bin_sha = g_strstrip(nl + 1);
+            actual = sha256_file(bin);
+            good = actual && *bin_sha && !strcasecmp(actual, bin_sha);
+        } else if (!had && !app_release_engaged() && (actual = sha256_file(bin))) {
+            char *record = xasprintf("%s\n%s\n", sha, actual);
+            good = write_file_atomic(mark, record, strlen(record), 0644) == 0;
+            if (good) LOG("install: recorded stella-engine %s as installed (%.12s)", version, actual);
+            free(record);
+        }
+        if (!good) {
+            LOG("install: stella-engine %s here is not the one %.12s pins (%s); downloading it again", version, sha,
+                !had ? "no record of where it came from" : actual ? "it changed or came from elsewhere" : "unreadable");
             remove_tree(dir);
         }
+        free(actual);
         free(had);
     }
     if (!is_executable(bin)) {
         char *download_path = xasprintf("%s/.stella-engine-%s.download", P.runtimes, version);
         if (show_progress) progress_show("Getting things ready…", 0.30, 0.40);
         LOG("install: downloading stella-engine %s from %s", version, url);
+        remove_tree(dir);
         mkdirs(dir, 0755);
         if (download(url, download_path, sha) != 0) { free(download_path); goto out; }
-        if (write_file_atomic(mark, sha, strlen(sha), 0644) != 0) {
-            set_error("Could not record stella-engine's checksum: %s", strerror(errno));
-            unlink(download_path);
-            free(download_path);
-            goto out;
-        }
         if (member) {
             char *staging = xasprintf("%s/.stella-engine-%s.partial", P.runtimes, version);
             char *member_path = xasprintf("%s/%s", staging, member);
@@ -3982,6 +4006,17 @@ static int install_engine_asset(const char *version, const char *url, const char
         }
         free(download_path);
         chmod(bin, 0755);
+        {
+            char *bin_sha = sha256_file(bin), *record = bin_sha ? xasprintf("%s\n%s\n", sha, bin_sha) : NULL;
+            int recorded = record && write_file_atomic(mark, record, strlen(record), 0644) == 0;
+            free(bin_sha);
+            free(record);
+            if (!recorded) {
+                set_error("Could not record stella-engine's checksum: %s", strerror(errno));
+                remove_tree(dir);
+                goto out;
+            }
+        }
         LOG("install: stella-engine %s ready", version);
     }
     if (show_progress) {
@@ -4095,6 +4130,8 @@ static int fall_back_to_legacy_branch(void) {
     return 1;
 }
 
+static void app_release_note_remote(const char *url);
+
 static int bootstrap_access(char **remote, char **token) {
     char *base = xstrdup(backend_url()), *url;
     char *argv[16];
@@ -4163,6 +4200,7 @@ static int bootstrap_access(char **remote, char **token) {
         return -1;
     }
     *remote = xstrdup(mj_get_string(body, "remote"));
+    app_release_note_remote(*remote);
     *token = xstrdup(mj_get_string(body, "token"));
     mj_free(json);
     return 0;
@@ -4172,12 +4210,20 @@ static void fsync_dir(const char *dir_path);
 
 static pthread_once_t g_app_release_once = PTHREAD_ONCE_INIT;
 static char *g_app_release_pins;
+static pthread_mutex_t g_app_release_lock = PTHREAD_MUTEX_INITIALIZER;
+static char *g_app_namespace;
+static char *g_clone_requires;
+static char *g_published_tip;
+static SarStatement g_published_release;
+static int g_published_verdict;
 
 static void app_release_pins_init(void) {
+#if LAUNCHER_PUBLISHED
+    g_app_release_pins = xstrdup(APP_RELEASE_PUBLIC_KEY);
+#else
     const char *env = getenv(SAR_PUBLIC_KEY_ENV);
-    int allowed = !LAUNCHER_PUBLISHED || O.self_test;
-    g_app_release_pins = env && *env && allowed ? xasprintf("%s %s", APP_RELEASE_PUBLIC_KEY, env)
-                                                : xstrdup(APP_RELEASE_PUBLIC_KEY);
+    g_app_release_pins = env && *env ? xasprintf("%s %s", APP_RELEASE_PUBLIC_KEY, env) : xstrdup(APP_RELEASE_PUBLIC_KEY);
+#endif
     if (!sar_pins_valid(g_app_release_pins))
         LOG("release: the pinned app release key is malformed; every signed app release is refused");
 }
@@ -4187,227 +4233,144 @@ static const char *app_release_pins(void) {
     return g_app_release_pins;
 }
 
-static int app_release_on(void) {
-    const char *p = app_release_pins();
-    for (; *p; p++)
-        if (!isspace((unsigned char)*p) && *p != ',') return 1;
+static int app_release_on(void) { return sar_pins_present(app_release_pins()); }
+
+static void app_release_note_remote(const char *url) {
+    char ns[96];
+    if (!url || !sar_namespace_from_url(url, ns, sizeof ns)) return;
+    pthread_mutex_lock(&g_app_release_lock);
+    free(g_app_namespace);
+    g_app_namespace = xstrdup(ns);
+    pthread_mutex_unlock(&g_app_release_lock);
+}
+
+/* The app source namespace this install takes releases from (malloc'd), or NULL when it can't be told. */
+static char *app_release_namespace(void) {
+    char *ns = NULL, *git_dir = xasprintf("%s/.git", P.app), buf[96];
+    if (file_exists(git_dir)) {
+        char *url = GIT("config", "--get", "remote." UPSTREAM_REMOTE_NAME ".url");
+        if (url && sar_namespace_from_url(url, buf, sizeof buf)) ns = xstrdup(buf);
+        free(url);
+    }
+    free(git_dir);
+    if (ns) return ns;
+    pthread_mutex_lock(&g_app_release_lock);
+    ns = g_app_namespace ? xstrdup(g_app_namespace) : NULL;
+    pthread_mutex_unlock(&g_app_release_lock);
+    if (!ns && O.source && sar_namespace_from_url(O.source, buf, sizeof buf)) ns = xstrdup(buf);
+    return ns;
+}
+
+static int app_release_engaged(void) { return sar_engaged(P.root); }
+
+/* Whether a release with this verdict may be taken: 0 yes, -1 refused. With apply, the shared record is
+ * raised to it first. */
+static int app_release_admit(const char *commit, const char *branch, int verdict, const SarStatement *st, int apply,
+                             const char *kind) {
+    char why[512] = "", *ns = app_release_namespace();
+    int rc = sar_admit(P.root, app_release_pins(), ns, branch, verdict, st, apply, why, sizeof why);
+    if (rc != 0)
+        set_error("the app release %.12s is refused: %s", commit, why);
+    else if (verdict == SAR_VALID && apply)
+        LOG("release: %.12s carries a valid post-quantum release signature (%s, key %s, generation %lld)", commit, kind,
+            st->key_id, st->generation);
+    free(ns);
+    return rc;
+}
+
+/* Fetches the upstream's release notes into git_dir when it has them: 0 fetched or none published, -1
+ * when it couldn't be told. */
+static int fetch_release_notes(const char *git_dir, const char *target, const char *url, const char *const *auth) {
+    char *listed = git_net((const char *const[]){"--git-dir", git_dir, "ls-remote", target, SAR_NOTES_REF, NULL}, P.root,
+                           auth, url);
+    char *out;
+    if (!listed) return -1;
+    if (!strstr(listed, SAR_NOTES_REF)) {
+        free(listed);
+        return 0;
+    }
+    free(listed);
+    out = git_net((const char *const[]){"--git-dir", git_dir, "fetch", "-q", "--no-tags", target, SAR_NOTES_REFSPEC, NULL},
+                  P.root, auth, url);
+    if (!out) return -1;
+    free(out);
     return 0;
 }
 
-static char *app_git_dir(void) { return xasprintf("%s/.git", P.app); }
-
-/* 1 when dir holds the app release ratchet, or it can't be told that it doesn't. */
-static int app_release_present(const char *dir) {
-    char *path = xasprintf("%s/%s", dir, SAR_RATCHET_FILE);
-    struct stat st;
-    int present = stat(path, &st) == 0 || (errno != ENOENT && errno != ENOTDIR);
-    free(path);
-    return present;
-}
-
-static int app_release_engaged(void) {
-    char *git = app_git_dir();
-    int engaged = app_release_present(P.root) || app_release_present(git);
-    free(git);
-    return engaged;
-}
-
-/* 0 with *text the file's content (NULL when there is none), -1 when it can't be read. */
-static int app_release_read(const char *dir, const char *name, char **text) {
-    char *path = xasprintf("%s/%s", dir, name);
-    int fd = open(path, O_RDONLY | O_CLOEXEC), rc = -1;
-    *text = NULL;
-    free(path);
-    if (fd < 0) return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
-    {
-        size_t len = 0, cap = 4096;
-        char *buf = malloc(cap + 1);
-        if (!buf) abort();
-        for (;;) {
-            ssize_t n = read(fd, buf + len, cap - len);
-            if (n < 0) break;
-            if (n == 0) {
-                buf[len] = 0;
-                *text = buf;
-                rc = 0;
-                break;
-            }
-            len += (size_t)n;
-            if (len == cap && !(buf = realloc(buf, (cap *= 2) + 1))) abort();
-        }
-        if (rc != 0) free(buf);
-    }
-    close(fd);
-    return rc;
-}
-
-static int app_release_write(const char *dir, const char *name, const char *text) {
-    char *path = xasprintf("%s/%s", dir, name), *tmp = xasprintf("%s.tmp-%d", path, (int)getpid());
-    size_t len = strlen(text), off = 0;
-    int fd = open(tmp, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0644), rc = -1;
-    if (fd >= 0) {
-        while (off < len) {
-            ssize_t w = write(fd, text + off, len - off);
-            if (w <= 0) break;
-            off += (size_t)w;
-        }
-        if (off == len && fsync(fd) == 0) rc = 0;
-        close(fd);
-        if (rc == 0 && rename(tmp, path) != 0) rc = -1;
-        if (rc == 0) fsync_dir(dir);
-    }
-    if (rc != 0) unlink(tmp);
-    free(tmp);
-    free(path);
-    return rc;
-}
-
-/* Raises dir's ratchet and kind's last-applied line to st, durably. */
-static int app_release_record_in(const char *dir, const SarStatement *st, const char *kind) {
-    char *last = NULL, *raised;
-    int rc = 0;
-    if (!app_release_present(dir)) {
-        char *line = sar_ratchet_line(st->key_id);
-        rc = app_release_write(dir, SAR_RATCHET_FILE, line);
-        free(line);
-    }
-    if (rc == 0 && (rc = app_release_read(dir, SAR_LAST_FILE, &last)) == 0) {
-        raised = sar_last_raise(last, kind, st->branch, st->issued_at);
-        if (!last || strcmp(raised, last) != 0) rc = app_release_write(dir, SAR_LAST_FILE, raised);
-        free(raised);
-    }
-    free(last);
-    return rc;
-}
-
-/* A verified statement about to be taken: refused when it is older than the last one of its kind taken
- * here; otherwise recorded (the launcher root and, once there is one, the git dir) before it is applied. */
-static int app_release_accept(const SarStatement *st, const char *kind) {
-    const char *dirs[2];
-    char *git = app_git_dir();
-    int n = 0, i, rc = 0;
-    dirs[n++] = P.root;
-    if (file_exists(git)) dirs[n++] = git;
-    for (i = 0; i < n && rc == 0; i++) {
-        char *last = NULL;
-        if (app_release_read(dirs[i], SAR_LAST_FILE, &last) != 0) {
-            set_error("the record of the last app release taken here (%s/%s) can't be read", dirs[i], SAR_LAST_FILE);
-            rc = -1;
-        } else if (!sar_last_allows(last, kind, st->branch, st->issued_at)) {
-            set_error("the app release %.12s was signed before the last one taken here; refusing to go back to it",
-                      st->commit);
-            rc = -1;
-        }
-        free(last);
-    }
-    for (i = 0; i < n && rc == 0; i++) {
-        if (app_release_record_in(dirs[i], st, kind) != 0) {
-            set_error("could not record the signed app release in %s: %s", dirs[i], strerror(errno));
-            rc = -1;
+/* commit's release note in git_dir (malloc'd; NULL with *found 0 when it has none); -1 when it can't be read. */
+static int read_release_note(const char *git_dir, const char *commit, char **note) {
+    char *list = git_run((const char *const[]){"--git-dir", git_dir, "notes", "--ref=" SAR_NOTES_REF, "list", NULL}, P.root,
+                         NULL);
+    char *line, *save = NULL;
+    *note = NULL;
+    if (!list) return -1;
+    for (line = strtok_r(list, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char *space = strchr(line, ' ');
+        if (space && !strcmp(space + 1, commit)) {
+            *space = 0;
+            *note = git_run((const char *const[]){"--git-dir", git_dir, "cat-file", "blob", line, NULL}, P.root, NULL);
+            free(list);
+            return *note ? 0 : -1;
         }
     }
-    if (rc == 0) LOG("release: %.12s carries a valid post-quantum release signature (%s, key %s)", st->commit, kind, st->key_id);
-    free(git);
-    return rc;
+    free(list);
+    return 0;
 }
 
-/* Carries the ratchet and last-applied lines both ways between the launcher root and the git dir. */
-static int app_release_sync(void) {
-    char *git = app_git_dir();
-    const char *dirs[2] = {P.root, git};
-    int rc = 0, i;
-    if (!file_exists(git)) {
-        free(git);
-        return 0;
-    }
-    for (i = 0; i < 2; i++) {
-        const char *from = dirs[i], *to = dirs[1 - i];
-        char *a = NULL, *b = NULL;
-        if (app_release_present(from) && !app_release_present(to)) {
-            if (app_release_read(from, SAR_RATCHET_FILE, &a) != 0 || !a || !*a) {
-                free(a);
-                a = xstrdup(SAR_ALG "\n");
-            }
-            if (app_release_write(to, SAR_RATCHET_FILE, a) != 0) rc = -1;
-            free(a);
-            a = NULL;
-        }
-        if (app_release_read(from, SAR_LAST_FILE, &a) == 0 && a && app_release_read(to, SAR_LAST_FILE, &b) == 0) {
-            char *merged = sar_last_merge(b, a);
-            if (!b || strcmp(merged, b) != 0) {
-                if (app_release_write(to, SAR_LAST_FILE, merged) != 0) rc = -1;
-            }
-            free(merged);
-        }
-        free(a);
-        free(b);
-    }
-    if (rc != 0) set_error("could not carry the app release record into %s: %s", git, strerror(errno));
-    free(git);
-    return rc;
-}
-
-/* Fetches the upstream's release notes into git_dir; a remote without them is not an error. */
-static int fetch_release_notes(const char *git_dir, const char *target, const char *url, const char *const *auth) {
-    char *out = git_net((const char *const[]){"--git-dir", git_dir, "fetch", "-q", "--no-tags", target,
-                                              SAR_NOTES_REFSPEC, NULL},
-                        P.root, auth, url);
-    if (out) {
-        free(out);
-        return 0;
-    }
-    if (missing_remote_branch()) {
-        clear_error_transient();
-        return 0;
-    }
-    return -1;
-}
-
-/* SAR_VALID, SAR_ABSENT or SAR_INVALID for commit's note in git_dir, with why set when not valid. */
+/* SAR_VALID, SAR_ABSENT or SAR_INVALID for commit's note in git_dir (SAR_ABSENT when no key is pinned). */
 static int check_release_note(const char *git_dir, const char *commit, const char *branch, SarStatement *st) {
-    char *tree_spec = xasprintf("%s^{tree}", commit), *tree, *note = NULL, why[512];
-    CmdResult r;
+    char *tree_spec, *tree, *note = NULL, *ns, why[512] = "";
     int result;
+    memset(st, 0, sizeof *st);
+    if (!app_release_on()) return SAR_ABSENT;
+    tree_spec = xasprintf("%s^{tree}", commit);
     tree = git_run((const char *const[]){"--git-dir", git_dir, "rev-parse", "--verify", tree_spec, NULL}, P.root, NULL);
     free(tree_spec);
     if (!tree) return SAR_INVALID;
-    if (git_raw((const char *const[]){"--git-dir", git_dir, "notes", "--ref=" SAR_NOTES_REF, "show", commit, NULL},
-                P.root, NULL, &r) != 0) {
+    if (read_release_note(git_dir, commit, &note) != 0) {
+        set_error("could not read %.12s's release note: %s", commit, last_error());
         free(tree);
         return SAR_INVALID;
     }
-    if (r.code == 0) {
-        note = xstrdup(r.out ? r.out : "");
-    } else if (!r.err || !strstr(r.err, "no note found")) {
-        char *detail = trimmed(r.err);
-        set_error("could not read %.12s's release note: %s", commit, detail);
-        free(detail);
-        cmd_free(&r);
-        free(tree);
-        return SAR_INVALID;
-    }
-    cmd_free(&r);
-    result = sar_check_note(note, app_release_pins(), commit, tree, branch, st, why, sizeof why);
+    ns = app_release_namespace();
+    result = sar_check_note(note, app_release_pins(), ns, commit, tree, branch, st, why, sizeof why);
     if (result == SAR_INVALID) set_error("the release note on %.12s is refused: %s", commit, why);
+    free(ns);
     free(note);
     free(tree);
     return result;
 }
 
-/* Whether commit may be taken from the upstream (with its note checked in git_dir): 0 yes, -1 refused. */
-static int app_source_release_allowed(const char *git_dir, const char *commit, const char *branch, int verified_already) {
+/* Whether commit may be taken from the upstream with its note in git_dir: 0 yes, -1 refused. verified_already
+ * is set when a verified bundle manifest already covers commit. */
+static int app_source_release_allowed(const char *git_dir, const char *commit, const char *branch, int verified_already,
+                                      int apply) {
     SarStatement st;
-    int result;
-    if (!app_release_on()) return 0;
-    result = check_release_note(git_dir, commit, branch, &st);
-    if (result == SAR_INVALID) return -1;
-    if (result == SAR_VALID) return app_release_accept(&st, SAR_SOURCE_KIND);
-    if (verified_already || !app_release_engaged()) return 0;
-    set_error("the app release %.12s has no valid post-quantum release signature, which every release needs here now",
-              commit);
-    return -1;
+    int verdict = check_release_note(git_dir, commit, branch, &st);
+    if (verdict == SAR_INVALID) return -1;
+    if (verdict == SAR_ABSENT && verified_already) return 0;
+    return app_release_admit(commit, branch, verdict, &st, apply, SAR_SOURCE_KIND);
 }
-static int clone_source(void) {
+
+/* After the ratchet, a commit Stella goes back to must carry a valid release note itself or sit on top of
+ * one along its first parents (this install's own changes). */
+static int known_good_release_allowed(const char *commit) {
+    char *git_dir, *list, *line, *save = NULL;
+    const char *branch = O.source_ref ? O.source_ref : upstream_branch();
+    int allowed = 0;
+    if (!app_release_engaged()) return 1;
+    if (!app_release_on()) return 0;
+    git_dir = xasprintf("%s/.git", P.app);
+    list = git_run((const char *const[]){"--git-dir", git_dir, "rev-list", "--first-parent", "-n", "300", commit, NULL},
+                   P.root, NULL);
+    for (line = list ? strtok_r(list, "\n", &save) : NULL; line && !allowed; line = strtok_r(NULL, "\n", &save)) {
+        SarStatement st;
+        allowed = check_release_note(git_dir, line, branch, &st) == SAR_VALID;
+    }
+    free(list);
+    free(git_dir);
+    return allowed;
+}static int clone_source(void) {
     char *staging = xstrdup(P.app_staging);
     StrList args = {0}, extra = {0};
     char *remote = NULL, *token = NULL, *out, *head;
@@ -4465,21 +4428,44 @@ static int clone_source(void) {
             free(moved);
         }
     }
-    if (app_release_on()) {
+    app_release_note_remote(remote);
+    {
         char *git_dir = xasprintf("%s/.git", staging);
-        const char *taken = O.source ? O.source_ref : args.items[args.count - 3];
+        const char *taken = O.source ? (O.source_ref ? O.source_ref : upstream_branch()) : args.items[args.count - 3];
         char *cloned = git_run((const char *const[]){"--git-dir", git_dir, "rev-parse", "--verify", "HEAD^{commit}", NULL},
                                P.install_root, NULL);
-        int allowed = cloned &&
-                      fetch_release_notes(git_dir, UPSTREAM_REMOTE_NAME, remote,
-                                          extra.items ? (const char *const *)extra.items : NULL) == 0 &&
-                      app_source_release_allowed(git_dir, cloned, taken, 0) == 0;
+        int allowed = cloned != NULL;
+        if (allowed && app_release_on())
+            allowed = fetch_release_notes(git_dir, UPSTREAM_REMOTE_NAME, remote,
+                                          extra.items ? (const char *const *)extra.items : NULL) == 0;
+        if (allowed && g_clone_requires) {
+            SarStatement st;
+            CmdResult r;
+            int verdict = check_release_note(git_dir, cloned, taken, &st);
+            allowed = verdict == SAR_VALID;
+            if (verdict == SAR_ABSENT)
+                set_error("the app release %.12s has no valid post-quantum release signature, which the verified bundle "
+                          "manifest it falls back from needs",
+                          cloned);
+            if (allowed && strcmp(cloned, g_clone_requires) != 0) {
+                int ran = git_raw((const char *const[]){"--git-dir", git_dir, "merge-base", "--is-ancestor",
+                                                        g_clone_requires, cloned, NULL},
+                                  P.install_root, NULL, &r) == 0;
+                allowed = ran && r.code == 0;
+                if (ran) cmd_free(&r);
+                if (!allowed)
+                    set_error("the app source %.12s does not contain the verified bundle manifest's %.12s", cloned,
+                              g_clone_requires);
+            }
+            if (allowed) allowed = app_release_admit(cloned, taken, verdict, &st, 1, SAR_SOURCE_KIND) == 0;
+        } else if (allowed) {
+            allowed = app_source_release_allowed(git_dir, cloned, taken, 0, 1) == 0;
+        }
         free(cloned);
         free(git_dir);
         if (!allowed) goto out;
     }
     if (rename(staging, P.app) != 0) { set_error("could not move the checkout into place: %s", strerror(errno)); goto out; }
-    if (app_release_sync() != 0) LOG("install: %s; carrying it over on the next start", last_error());
     head = GIT("rev-parse", "HEAD");
     LOG("install: source at %s", head ? head : "?");
     free(head);
@@ -5900,18 +5886,27 @@ static int reinstall(void) {
     return 0;
 }
 
+#define PUBLISHED_CANDIDATE_REF "refs/stella/published-candidate"
+
+/* Fetches the published tip into a private ref, checks its release signature, and only then moves the
+ * shared published ref to it. The record is raised when the checkout actually moves (take_published). */
 static char *fetch_published(void) {
-    char *out, *git_dir = app_git_dir(), *tip;
+    char *out, *git_dir = xasprintf("%s/.git", P.app), *tip, *moved;
+    const char *branch = O.source ? (O.source_ref ? O.source_ref : upstream_branch()) : NULL;
     int notes = 0;
+    SarStatement st;
     if (O.source) {
-        char *spec = xasprintf("+%s:%s", O.source_ref ? O.source_ref : "HEAD", PUBLISHED_REF);
+        char *spec = xasprintf("+%s:%s", O.source_ref ? O.source_ref : "HEAD", PUBLISHED_CANDIDATE_REF);
         out = GIT("fetch", "--quiet", "--no-tags", O.source, spec);
         free(spec);
         if (out && app_release_on()) notes = fetch_release_notes(git_dir, O.source, O.source, NULL);
     } else {
         char *remote = NULL, *token = NULL, *header;
         StrList auth = {0};
-        if (bootstrap_access(&remote, &token) != 0) return NULL;
+        if (bootstrap_access(&remote, &token) != 0) {
+            free(git_dir);
+            return NULL;
+        }
         header = xasprintf("GIT_CONFIG_VALUE_0=Authorization: Bearer %s", token);
         sl_push(&auth, "GIT_CONFIG_COUNT=2");
         sl_push(&auth, "GIT_CONFIG_KEY_0=http.extraHeader");
@@ -5920,12 +5915,13 @@ static char *fetch_published(void) {
         sl_push(&auth, "GIT_CONFIG_VALUE_1=1");
         free(header);
         for (;;) {
-            char *spec = xasprintf("+refs/heads/%s:%s", upstream_branch(), PUBLISHED_REF);
+            char *spec = xasprintf("+refs/heads/%s:%s", upstream_branch(), PUBLISHED_CANDIDATE_REF);
             out = git_run((const char *const[]){"fetch", "--quiet", "--no-tags", remote, spec, NULL}, P.app,
                           (const char *const *)auth.items);
             free(spec);
             if (out || !fall_back_to_legacy_branch()) break;
         }
+        branch = upstream_branch();
         if (out && app_release_on()) notes = fetch_release_notes(git_dir, remote, remote, (const char *const *)auth.items);
         sl_free(&auth);
         free(remote);
@@ -5937,16 +5933,49 @@ static char *fetch_published(void) {
         return NULL;
     }
     free(out);
-    tip = GIT("rev-parse", "--verify", PUBLISHED_REF "^{commit}");
-    if (tip && app_source_release_allowed(git_dir, tip, O.source ? O.source_ref : upstream_branch(), 0) != 0) {
-        LOG("release: not taking the published %.12s: %s", tip, last_error());
+    tip = GIT("rev-parse", "--verify", PUBLISHED_CANDIDATE_REF "^{commit}");
+    if (tip) {
+        int verdict = check_release_note(git_dir, tip, branch, &st);
+        if (verdict == SAR_INVALID || app_release_admit(tip, branch, verdict, &st, 0, SAR_SOURCE_KIND) != 0) {
+            LOG("release: not taking the published %.12s: %s", tip, last_error());
+            free(tip);
+            tip = NULL;
+        } else {
+            pthread_mutex_lock(&g_app_release_lock);
+            free(g_published_tip);
+            g_published_tip = xstrdup(tip);
+            g_published_release = st;
+            g_published_verdict = verdict;
+            pthread_mutex_unlock(&g_app_release_lock);
+        }
+    }
+    if (tip && !(moved = GIT("update-ref", PUBLISHED_REF, tip))) {
         free(tip);
         tip = NULL;
+    } else if (tip) {
+        free(moved);
     }
     free(git_dir);
     return tip;
 }
 
+/* Raises the shared record to the published tip fetch_published checked, before the checkout moves onto
+ * it: 0, or -1 when it may not be taken. */
+static int take_published(const char *tip) {
+    SarStatement st;
+    int verdict, known;
+    const char *branch = O.source ? (O.source_ref ? O.source_ref : upstream_branch()) : upstream_branch();
+    pthread_mutex_lock(&g_app_release_lock);
+    known = g_published_tip && !strcmp(g_published_tip, tip);
+    st = g_published_release;
+    verdict = g_published_verdict;
+    pthread_mutex_unlock(&g_app_release_lock);
+    if (!known) {
+        set_error("the published %.12s was not checked", tip);
+        return -1;
+    }
+    return app_release_admit(tip, branch, verdict, &st, 1, SAR_SOURCE_KIND);
+}
 static int pull_forward_after_failure(void) {
     char *git_dir;
     int has_git;
@@ -7851,10 +7880,18 @@ static void *bundle_engine_main(void *arg) {
     return NULL;
 }
 
-static void start_bundle_engine_prefetch(const mj_value *engine) {
+static void start_bundle_engine_prefetch(const mj_value *engine, const SarStatement *release) {
     const char *version = mj_get_string(engine, "version"), *url = mj_get_string(engine, "url");
     const char *sha = mj_get_string(engine, "sha256"), *member = mj_get_string(engine, "member");
     EngineAsset *a;
+    if (release) {
+        if (!release->engine) return;
+        version = release->engine_version;
+        sha = release->engine_sha256;
+        member = *release->engine_member ? release->engine_member : NULL;
+    } else if (app_release_on()) {
+        return;
+    }
     if (O.engine_bin || g_engine_prefetching || !version || !url || !sha) return;
     a = calloc(1, sizeof *a);
     if (!a) return;
@@ -7877,7 +7914,7 @@ static int bundle_install(const char *manifest, const char *expected_branch) {
     char *url = NULL, *archive = xasprintf("%s/app-bundle.tar.gz", P.runtimes);
     double started = now_seconds();
     SarStatement release;
-    int rc = -1, signed_release = 0;
+    int rc = -1, signed_release = 0, verdict;
     file = mj_get_string(platform, "url");
     if (!file) file = mj_get_string(platform, "file");
     sha = mj_get_string(platform, "sha256");
@@ -7890,28 +7927,37 @@ static int bundle_install(const char *manifest, const char *expected_branch) {
         if (is_url(manifest)) mark_error_bad_content(manifest);
         goto out;
     }
-    if (app_release_on()) {
-        char why[512];
-        int verdict = sar_check_manifest(text, strlen(text), app_release_pins(), platform_key(), expected_branch, &release,
-                                         why, sizeof why);
+    {
+        char why[512] = "", *ns = app_release_namespace();
+        verdict = sar_check_manifest(text, strlen(text), app_release_pins(), platform_key(), ns, expected_branch, &release,
+                                     why, sizeof why);
+        free(ns);
         if (verdict == SAR_INVALID) {
             set_error("the app bundle manifest's release signature is refused: %s", why);
             goto out;
         }
-        if (verdict == SAR_ABSENT && app_release_engaged()) {
-            set_error("the app bundle manifest has no post-quantum release signature, which every release needs here now");
-            goto out;
-        }
-        if (verdict == SAR_VALID && platform) {
-            if (app_release_accept(&release, SAR_BUNDLE_KIND) != 0) goto out;
+        if (app_release_admit(commit, expected_branch, verdict, &release, 0, SAR_BUNDLE_KIND) != 0) goto out;
+        if (verdict == SAR_VALID) {
+            LOG("release: the app bundle manifest for %.12s verifies (key %s, generation %lld)", release.commit,
+                release.key_id, release.generation);
             commit = release.commit;
-            sha = release.archive_sha256;
-            history_sha = *release.history_sha256 ? release.history_sha256 : NULL;
             signed_release = 1;
+            if (platform) {
+                sha = release.archive_sha256;
+                history_sha = *release.history_sha256 ? release.history_sha256 : NULL;
+            }
         }
     }
     if (!platform) {
-        LOG("install: the app bundle manifest has no %s bundle; cloning instead", platform_key());
+        if (signed_release) {
+            free(g_clone_requires);
+            g_clone_requires = xstrdup(release.commit);
+            LOG("install: the verified app bundle manifest has no %s bundle; cloning the app source, which must be signed "
+                "and contain %.12s",
+                platform_key(), release.commit);
+        } else {
+            LOG("install: the app bundle manifest has no %s bundle; cloning instead", platform_key());
+        }
         rc = 1;
         goto out;
     }
@@ -7921,12 +7967,13 @@ static int bundle_install(const char *manifest, const char *expected_branch) {
         goto out;
     }
     url = bundle_resolve(manifest, file);
-    start_bundle_engine_prefetch(mj_get(platform, "engine"));
+    start_bundle_engine_prefetch(mj_get(platform, "engine"), signed_release ? &release : NULL);
     progress_show("Downloading Stella…", 0.05, 0.60);
     LOG("install: app bundle %.12s from %s", commit, url);
     if (download(url, archive, sha) != 0) goto out;
     remove_tree(P.app_staging);
     if (extract_tar_gz(archive, P.app_staging) != 0) goto out;
+    if (app_release_admit(commit, expected_branch, verdict, &release, 1, SAR_BUNDLE_KIND) != 0) goto out;
     if (rename(P.app_staging, P.app) != 0) { set_error("could not move the app into place: %s", strerror(errno)); goto out; }
     state_reset_install();
     if (!history_file) history_file = mj_get_string(history, "file");
@@ -8167,18 +8214,17 @@ static int hydrate(int rune) {
         free(out);
         out = NULL;
     }
-    if (app_release_on()) {
-        if (fetch_release_notes(git_dir, UPSTREAM_REMOTE_NAME, remote, auth.items ? (const char *const *)auth.items : NULL) != 0) {
-            if (!signed_tree) goto out;
-            LOG("hydrate: could not fetch the release notes (%s); the signed manifest covers %.12s", last_error(), commit);
-            clear_error_transient();
-        }
-        if (app_source_release_allowed(git_dir, commit, bundle_branch ? bundle_branch : branch, signed_tree != NULL) != 0)
-            goto out;
+    app_release_note_remote(remote);
+    if (app_release_on() &&
+        fetch_release_notes(git_dir, UPSTREAM_REMOTE_NAME, remote, auth.items ? (const char *const *)auth.items : NULL) != 0) {
+        if (!signed_tree) goto out;
+        LOG("hydrate: could not fetch the release notes (%s); the signed manifest covers %.12s", last_error(), commit);
+        clear_error_transient();
     }
+    if (app_source_release_allowed(git_dir, commit, bundle_branch ? bundle_branch : branch, signed_tree != NULL, 1) != 0)
+        goto out;
     if (rename(git_dir, final_dir) != 0) { set_error("could not move .git into place: %s", strerror(errno)); goto out; }
     placed = 1;
-    if (app_release_sync() != 0) goto out;
     {
         /* init with --work-tree records it; a clone does not. */
         CmdResult r;
@@ -8436,7 +8482,6 @@ static char *prepare_for_launch_steps(void) {
         free(git_dir);
     }
     if (!P.isolated && !O.self_test) install_desktop_entry();
-    if (app_release_sync() != 0) LOG("release: %s", last_error());
 
     settle_interrupted_move();
     exclude_merge_temps();
@@ -9211,6 +9256,7 @@ int main(int argc, char **argv) {
     log_file = fopen(P.launcher_log, "a");
     if (log_file) fcntl(fileno(log_file), F_SETFD, FD_CLOEXEC);
     parse_options(argc, argv);
+    if (O.source) app_release_note_remote(O.source);
     if (links) LOG("launcher: opened with %d stella:// link%s", links, links == 1 ? "" : "s");
 
     lock_fd = trial_adopt();

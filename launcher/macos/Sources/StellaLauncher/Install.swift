@@ -1,4 +1,5 @@
 import Foundation
+import LauncherUI
 
 struct GitTool {
     let bin: String
@@ -141,6 +142,7 @@ enum Install {
                 do {
                     _ = try installBun(paths: paths, baseEnv: baseEnv, version: version, asset: asset)
                 } catch {
+                    if AppRelease.engaged(paths) { throw error }
                     log("install: could not replace Bun \(version) (\(error)); starting with the installed one")
                 }
             }
@@ -367,27 +369,43 @@ enum Install {
     ) throws -> (bin: URL, version: String) {
         let fm = FileManager.default
         guard let rawURL = entry["url"] as? String, let url = URL(string: rawURL),
-              let sha = entry["sha256"] as? String
+              let sha = (entry["sha256"] as? String)?.lowercased()
         else { throw LauncherError("This version of Stella has no Rune engine for \(Pins.platformKey).") }
-        let dir = paths.runtimes.appendingPathComponent("stella-engine-\(version)")
         let appName = entry["app"] as? String
+        guard sar_engine_version_ok(version) != 0, (entry["member"] as? String).map({ sar_member_ok($0) != 0 }) ?? true,
+              appName.map({ sar_member_ok($0) != 0 && !$0.contains("/") }) ?? true
+        else { throw LauncherError("stella-engine's version \(version) or archive member is not a plain name.") }
+        let dir = paths.runtimes.appendingPathComponent("stella-engine-\(version)")
         let bin = appName.map { dir.appendingPathComponent("\($0)/Contents/MacOS/stella-engine") }
             ?? dir.appendingPathComponent("stella-engine")
         let mark = dir.appendingPathComponent(".sha256")
-        if fm.isExecutableFile(atPath: bin.path), AppRelease.on,
-           let had = try? String(contentsOf: mark, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
-           had.lowercased() != sha.lowercased() {
-            log("install: stella-engine \(version) here was downloaded as \(had.prefix(12)), not the pinned \(sha.prefix(12)); downloading it again")
-            try? fm.removeItem(at: dir)
+        if fm.isExecutableFile(atPath: bin.path), AppRelease.on || AppRelease.engaged(paths) {
+            let had = try? String(contentsOf: mark, encoding: .utf8)
+            let lines = had?.split(separator: "\n").map(String.init) ?? []
+            var good = false
+            if lines.count >= 2 && lines[0].lowercased() == sha {
+                good = (try? sha256File(bin)) == lines[1].lowercased()
+            } else if had == nil && !AppRelease.engaged(paths), let actual = try? sha256File(bin) {
+                good = (try? Data("\(sha)\n\(actual)\n".utf8).write(to: mark, options: .atomic)) != nil
+                if good { log("install: recorded stella-engine \(version) as installed (\(actual.prefix(12)))") }
+            }
+            if !good {
+                log("install: stella-engine \(version) here is not the one \(sha.prefix(12)) pins (\(had == nil ? "no record of where it came from" : "it changed or came from elsewhere")); downloading it again")
+                try? fm.removeItem(at: dir)
+            }
         }
         if fm.isExecutableFile(atPath: bin.path) { return (bin, version) }
         progress("Getting things ready…")
         log("install: downloading stella-engine \(version) from \(rawURL)")
+        try? fm.removeItem(at: dir)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let downloaded = paths.runtimes.appendingPathComponent(".stella-engine-\(version).download")
         try Net.download(url, to: downloaded, sha256: sha, waits: false)
         defer { try? fm.removeItem(at: downloaded) }
-        try Data(sha.utf8).write(to: mark, options: .atomic)
+        let record = {
+            let binSha = try sha256File(bin)
+            try Data("\(sha)\n\(binSha)\n".utf8).write(to: mark, options: .atomic)
+        }
         if let appName {
             let staging = paths.runtimes.appendingPathComponent(".stella-engine-\(version).partial")
             try? fm.removeItem(at: staging)
@@ -403,6 +421,7 @@ enum Install {
             let target = dir.appendingPathComponent(appName)
             try? fm.removeItem(at: target)
             try fm.moveItem(at: app, to: target)
+            try record()
             log("install: stella-engine \(version) ready")
             return (bin, version)
         }
@@ -418,6 +437,7 @@ enum Install {
             try fm.moveItem(at: downloaded, to: bin)
         }
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.path)
+        try record()
         log("install: stella-engine \(version) ready")
         return (bin, version)
     }
@@ -486,20 +506,24 @@ enum Install {
               let platforms = json["platforms"] as? [String: Any]
         else { throw unreadable("has no commit or platforms") }
         var signed: AppRelease.Statement? = nil
-        if AppRelease.on {
-            switch AppRelease.checkManifest(data, platform: Pins.platformKey, branch: expectedBranch) {
-            case let .invalid(why):
-                throw LauncherError("The app bundle manifest's release signature is refused: \(why)")
-            case .absent:
-                if AppRelease.engaged(paths) {
-                    throw LauncherError("The app bundle manifest has no post-quantum release signature, which every release needs here now.")
-                }
-            case let .valid(statement):
-                signed = statement
-            }
+        let verdict = AppRelease.checkManifest(data, platform: Pins.platformKey,
+                                               namespace: AppRelease.namespace(git: nil, paths: paths), branch: expectedBranch)
+        if case let .invalid(why) = verdict {
+            throw LauncherError("The app bundle manifest's release signature is refused: \(why)")
+        }
+        try AppRelease.admit(commit: commit, branch: expectedBranch, verdict: verdict, kind: AppRelease.bundleKind, apply: false,
+                             git: nil, paths: paths)
+        if case let .valid(statement) = verdict {
+            signed = statement
+            log("release: the app bundle manifest for \(statement.commit.prefix(12)) verifies (key \(statement.keyId), generation \(statement.generation))")
         }
         guard let entry = platforms[Pins.platformKey] else {
-            log("install: the app bundle manifest offers no \(Pins.platformKey) bundle")
+            if let signed {
+                AppRelease.cloneRequires = signed.commit
+                log("install: the verified app bundle manifest has no \(Pins.platformKey) bundle; cloning the app source, which must be signed and contain \(signed.commit.prefix(12))")
+            } else {
+                log("install: the app bundle manifest offers no \(Pins.platformKey) bundle")
+            }
             return .noBundleHere
         }
         let platform = entry as? [String: Any]
@@ -508,14 +532,21 @@ enum Install {
               var sha = (platform?["sha256"] as? String)?.lowercased(), hexDigest(sha, [64])
         else { throw unreadable("has no valid \(Pins.platformKey) entry") }
         if let signed {
-            try AppRelease.accept(signed, kind: AppRelease.bundleKind, paths: paths)
             commit = signed.commit
             sha = signed.archiveSha256
         }
         let ref = resolve(manifest: manifest, ref: file)
-        if prefetchEngine, let engine = platform?["engine"] as? [String: Any],
-           let version = engine["version"] as? String, engine["url"] is String, engine["sha256"] is String {
-            prefetchEngineAsset(paths: paths, version: version, entry: engine)
+        if prefetchEngine, var engine = platform?["engine"] as? [String: Any], engine["url"] is String {
+            if let signed {
+                if let signedEngine = signed.engine {
+                    engine["version"] = signedEngine.version
+                    engine["sha256"] = signedEngine.sha256
+                    engine["member"] = signedEngine.member
+                    prefetchEngineAsset(paths: paths, version: signedEngine.version, entry: engine)
+                }
+            } else if !AppRelease.on, let version = engine["version"] as? String, engine["sha256"] is String {
+                prefetchEngineAsset(paths: paths, version: version, entry: engine)
+            }
         }
         progress("Downloading Stella…")
         log("install: app bundle \(commit.prefix(12)) from \(ref)")
@@ -548,6 +579,8 @@ enum Install {
             let untar = try Shell.run("/usr/bin/tar", ["-xzf", archive.path, "-C", staging.path], env: [:])
             guard untar.code == 0 else { throw LauncherError("Could not unpack the app bundle: \(untar.stderr)") }
             try fm.createDirectory(at: paths.app.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try AppRelease.admit(commit: commit, branch: expectedBranch, verdict: verdict, kind: AppRelease.bundleKind,
+                                 apply: true, git: nil, paths: paths)
             try fm.moveItem(at: staging, to: paths.app)
         } catch {
             try? fm.removeItem(at: staging)
@@ -618,16 +651,37 @@ enum Install {
         } else {
             try git.runNet(args + [remote, staging.path], cwd: paths.root, extraEnv: env, url: remote)
         }
-        if AppRelease.on {
+        AppRelease.noteRemote(remote)
+        do {
             let gitDir = staging.appendingPathComponent(".git")
             let head = try git.run(["--git-dir", gitDir.path, "rev-parse", "--verify", "HEAD^{commit}"], cwd: paths.root)
-            try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: Pins.upstreamRemoteName, url: remote, env: env,
-                                      cwd: paths.root)
-            try AppRelease.requireSource(git: git, gitDir: gitDir, commit: head, branch: taken, verifiedAlready: false,
-                                         paths: paths, cwd: paths.root)
+            let branch = taken ?? UpstreamChannel.followed
+            if AppRelease.on {
+                try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: Pins.upstreamRemoteName, url: remote, env: env,
+                                          cwd: paths.root)
+            }
+            if let required = AppRelease.cloneRequires {
+                let verdict = try AppRelease.checkCommit(git: git, gitDir: gitDir, commit: head, branch: branch, paths: paths,
+                                                         cwd: paths.root)
+                switch verdict {
+                case let .invalid(why):
+                    throw LauncherError("The release note on \(head.prefix(12)) is refused: \(why)")
+                case .absent:
+                    throw LauncherError("The app release \(head.prefix(12)) has no valid post-quantum release signature, which the verified bundle manifest it falls back from needs.")
+                case .valid:
+                    if head != required,
+                       (try? git.raw(["--git-dir", gitDir.path, "merge-base", "--is-ancestor", required, head], cwd: paths.root))?.code != 0 {
+                        throw LauncherError("The app source \(head.prefix(12)) does not contain the verified bundle manifest's \(required.prefix(12)).")
+                    }
+                }
+                try AppRelease.admit(commit: head, branch: branch, verdict: verdict, kind: AppRelease.sourceKind, apply: true,
+                                     git: git, paths: paths)
+            } else {
+                try AppRelease.requireSource(git: git, gitDir: gitDir, commit: head, branch: branch, verifiedAlready: false,
+                                             apply: true, paths: paths, cwd: paths.root)
+            }
         }
         try FileManager.default.moveItem(at: staging, to: paths.app)
-        do { try AppRelease.sync(paths) } catch { log("install: \(error); carrying it over on the next start") }
         log("install: source at \(try git.run(["rev-parse", "HEAD"], cwd: paths.app))")
     }
 
@@ -668,6 +722,7 @@ enum Install {
         guard let remote = body["remote"] as? String, !remote.isEmpty, let token = body["token"] as? String else {
             throw badReply("The app source bootstrap response has no remote and token.")
         }
+        AppRelease.noteRemote(remote)
         return (remote, token, manifest, runeManifest != nil ? UpstreamChannel.rune : UpstreamChannel.legacy)
     }
 }

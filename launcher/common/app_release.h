@@ -7,18 +7,20 @@
  * Envelope (JSON): {"alg":"ed25519+mldsa65","keyId":"<id>","statement":"<base64url, no padding>",
  *                   "signature":"<base64>"}
  * The hybrid signature (pq/stella_pq.h) covers the exact statement bytes under SAR_SOURCE_LABEL (a git
- * note on refs/notes/stella-release) or SAR_BUNDLE_LABEL (the manifest's top-level "release" field).
- * Every value checked comes from the parsed statement:
- *   {"v":1,"kind":"stella-app-source","namespace":..,"branch":..,"commit":..,"tree":..,"source":..,
- *    "release":..,"issuedAt":<ms>}
- *   {"v":1,"kind":"stella-app-bundle","namespace":..,"branch":..,"commit":..,"tree":..,
- *    "platforms":{"<platform>":{"sha256":..}},"history":{"sha256":..}|null,"issuedAt":<ms>}
+ * note on refs/notes/stella-release: one envelope, or a JSON array of envelopes, one per branch) or
+ * SAR_BUNDLE_LABEL (the manifest's top-level "release" field). Every value checked comes from the
+ * parsed statement:
+ *   {"v":1,"kind":"stella-app-source","namespace","branch","commit","tree","source","release","issuedAt"}
+ *   {"v":1,"kind":"stella-app-bundle","namespace","branch","commit","tree","source":{"issuedAt"},
+ *    "platforms":{"<p>":{"sha256"[,"engine":{"version","sha256","member"|null}]}},
+ *    "history":{"sha256"}|null,"issuedAt"}
+ * A release's generation is its source note's issuedAt (a bundle's source.issuedAt).
  *
- * Files shared with the app, in the git common dir (and in the launcher root before a .git exists):
- *   SAR_RATCHET_FILE  "ed25519+mldsa65 <keyId>\n"; present, or unreadable for any reason but not
- *                     existing, means a release without a valid envelope is refused.
- *   SAR_LAST_FILE     lines "<kind> <branch> <issuedAt ms>\n"; a statement older than its own
- *                     kind+branch line is refused. Unknown lines are kept as they are. */
+ * Shared record, <launcher root>/SAR_STATE_FILE (read and written by the launcher and the app):
+ *   "stella-app-release-state 1\n" then one "<namespace> <branch> <keyId> <floor generation>\n" per
+ *   namespace+branch. A record with any line, or one that can't be read or is malformed, is engaged:
+ *   a release without a valid envelope is refused, and so is everything when no key is pinned. A release older than its namespace+branch floor is refused. Changes happen under the
+ *   SAR_STATE_LOCK directory (mkdir; stale after 60 s) and are written tmp + fsync + rename. */
 
 #include <stddef.h>
 
@@ -33,47 +35,63 @@ extern "C" {
 #define SAR_BUNDLE_KIND "stella-app-bundle"
 #define SAR_NOTES_REF "refs/notes/stella-release"
 #define SAR_NOTES_REFSPEC "+refs/notes/stella-release:refs/notes/stella-release"
-#define SAR_RATCHET_FILE "app-release-hybrid"
-#define SAR_LAST_FILE "app-release-last"
+#define SAR_STATE_FILE "app-release-state"
+#define SAR_STATE_LOCK "app-release-state.lock"
+#define SAR_STATE_HEADER "stella-app-release-state 1"
 #define SAR_PUBLIC_KEY_ENV "STELLA_APP_RELEASE_PUBLIC_KEY"
 
 enum { SAR_INVALID = -1, SAR_ABSENT = 0, SAR_VALID = 1 };
 
 typedef struct {
     char key_id[96];
+    char ns[96];
     char branch[64];
     char commit[65];
     char tree[65];
     long long issued_at;
-    /* bundle statements: the installed platform's archive sha256, and the history pack's ("" for null) */
+    long long generation;
+    /* bundle statements: the installed platform's archive and engine, and the history pack ("" for none) */
     char archive_sha256[65];
     char history_sha256[65];
+    int engine;
+    char engine_version[64];
+    char engine_sha256[65];
+    char engine_member[256];
 } SarStatement;
 
 /* 1 when pins (one or more "<keyId>:<base64 public key>" separated by whitespace or commas) are all
  * well formed; an empty or NULL list is valid and pins nothing. */
 int sar_pins_valid(const char *pins);
+/* 1 when pins names at least one key. */
+int sar_pins_present(const char *pins);
 
-/* The manifest's "release" envelope: SAR_ABSENT when it has none (or no key is pinned), SAR_VALID with
- * *out filled when it verifies and its statement matches the manifest (kind, commit, the platform's
- * sha256 and, when expected_branch is set, the branch), SAR_INVALID otherwise. why gets the reason. */
-int sar_check_manifest(const char *manifest, size_t len, const char *pins, const char *platform,
-                       const char *expected_branch, SarStatement *out, char *why, size_t why_len);
+/* The namespace an upstream URL serves: the path segment before its final "<repo>.git". 1 on success. */
+int sar_namespace_from_url(const char *url, char *out, size_t out_len);
 
-/* A commit's note on SAR_NOTES_REF (NULL when it has none): same results, checked against the commit
- * and tree being taken and, when set, the branch. */
-int sar_check_note(const char *note, const char *pins, const char *commit, const char *tree,
-                   const char *expected_branch, SarStatement *out, char *why, size_t why_len);
+/* A stella-engine version usable as a directory name, and an archive member path that stays inside the
+ * archive (relative, no "." or ".." segments, no backslashes or colons). */
+int sar_engine_version_ok(const char *version);
+int sar_member_ok(const char *member);
 
-/* The ratchet file's content for keyId (malloc'd). */
-char *sar_ratchet_line(const char *key_id);
+/* The manifest's "release" envelope: SAR_ABSENT when it has none or no key is pinned, SAR_VALID with
+ * *out filled when it verifies and its statement matches the manifest (namespace, branch, commit, and
+ * platform: its sha256 and engine, signed and offered alike), SAR_INVALID otherwise. why gets the reason. */
+int sar_check_manifest(const char *manifest, size_t len, const char *pins, const char *platform, const char *ns,
+                       const char *branch, SarStatement *out, char *why, size_t why_len);
 
-/* 1 when issued_at is not older than last's line for kind+branch (last may be NULL). */
-int sar_last_allows(const char *last, const char *kind, const char *branch, long long issued_at);
-/* last with kind+branch raised to issued_at (never lowered), every other line kept (malloc'd). */
-char *sar_last_raise(const char *last, const char *kind, const char *branch, long long issued_at);
-/* into with every well-formed line of from raised into it (malloc'd). */
-char *sar_last_merge(const char *into, const char *from);
+/* A commit's note on SAR_NOTES_REF (NULL when it has none): the envelope for branch, checked against
+ * the namespace, commit and tree being taken. A note with no envelope for branch is SAR_ABSENT. */
+int sar_check_note(const char *note, const char *pins, const char *ns, const char *commit, const char *tree,
+                   const char *branch, SarStatement *out, char *why, size_t why_len);
+
+/* 1 when root's record has a line, or can't be read or is malformed. */
+int sar_engaged(const char *root);
+
+/* Whether a release with this verdict may be taken under root's record: 0 yes, -1 refused (why set).
+ * With apply, the record is raised to the release under the lock before this returns 0, and a record
+ * that can't be written refuses. */
+int sar_admit(const char *root, const char *pins, const char *ns, const char *branch, int verdict,
+              const SarStatement *st, int apply, char *why, size_t why_len);
 
 #ifdef __cplusplus
 }

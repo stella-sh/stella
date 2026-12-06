@@ -505,6 +505,7 @@ jobs:
           sparse-checkout: |
             packages/contracts/pq-hybrid.ts
             scripts/sign-launcher-release.ts
+            launcher/app-release-key-id
           sparse-checkout-cone-mode: false
 
       - uses: oven-sh/setup-bun@v2
@@ -527,6 +528,14 @@ jobs:
           done
           if ! unzip -p launchers/Stella-macos.zip 'Stella.app/Contents/Info.plist' | grep -qaF "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY"; then
             echo "Stella-macos.zip's Info.plist does not pin STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" >&2
+            exit 1
+          fi
+          app_key_id=
+          if [ -f signer-source/launcher/app-release-key-id ]; then
+            app_key_id=$(tr -d '[:space:]' < signer-source/launcher/app-release-key-id)
+          fi
+          if [ -n "$app_key_id" ] && [ "${STELLA_APP_RELEASE_PUBLIC_KEY%%:*}" != "$app_key_id" ]; then
+            echo "launcher/app-release-key-id requires STELLA_APP_RELEASE_PUBLIC_KEY to pin $app_key_id; it pins '${STELLA_APP_RELEASE_PUBLIC_KEY%%:*}'" >&2
             exit 1
           fi
           if [ -n "$STELLA_APP_RELEASE_PUBLIC_KEY" ]; then
