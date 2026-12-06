@@ -33,7 +33,6 @@ import {
   isAntigravityUsageLimit,
   isAntigravityModelQuota,
   noteAntigravityModels,
-  noteAntigravityTier,
   noteAntigravitySignIn,
   refreshAntigravitySignIn,
 } from "./antigravity-cli-status.js";
@@ -973,7 +972,6 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
   const sessionMeta = (systemPrompt: string) => (systemPrompt.trim() ? { _meta: { antigravity: { systemPrompt: { append: systemPrompt } } } } : {});
 
   const noteModels = (proc: Proc, result: any) => {
-    noteAntigravityTier(config.home(), result);
     const available = result?.models?.availableModels;
     if (Array.isArray(available)) {
       proc.models = available.map((model: any) => String(model?.modelId ?? "")).filter(Boolean);

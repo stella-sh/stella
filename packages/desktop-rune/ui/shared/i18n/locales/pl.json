@@ -1246,12 +1246,6 @@
       "notNow": "Nie teraz",
       "title": "Pozwolić Stelli sprzątać automatycznie?",
       "turnOn": "Włącz"
-    },
-    "alwaysOnOptIn": {
-      "body": "Stella będzie sama pilnować niezałatwionych spraw i raz dziennie przeglądać Twój tydzień. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie. Możesz to zmienić w Ustawienia › Prywatność.",
-      "notNow": "Nie teraz",
-      "title": "Włączyć Always-on Stella?",
-      "turnOn": "Włącz"
     }
   },
   "mobile": {
@@ -2891,16 +2885,6 @@
       "description": "Stella używa animowanych emotek zamiast emoji w wiadomościach i reakcjach. Emotki z 7TV i BetterTTV.",
       "error": "Nie udało się zmienić ustawienia emotek.",
       "title": "Emotki"
-    },
-    "alwaysOn": {
-      "aComputer": "komputerze",
-      "description": "Stella sama pilnuje niezałatwionych spraw i raz dziennie przegląda Twój tydzień. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie.",
-      "error": "Nie udało się zapisać tego ustawienia.",
-      "gated": "Wymaga Claude Max lub Google AI Ultra połączonego ze Stellą.",
-      "planInCloud": "{plan} w chmurze",
-      "planOnComputer": "{plan} na {computer}",
-      "title": "Always-on Stella",
-      "uses": "Używa {plans}."
     }
   },
   "shell": {

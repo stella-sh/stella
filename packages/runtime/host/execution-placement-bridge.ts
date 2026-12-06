@@ -1365,12 +1365,7 @@ export class ExecutionPlacementBridge {
       ready: availability.ready,
       capabilities: [...new Set(availability.capabilities)].sort(),
       ...(availability.antigravityModels ? { antigravityModels: availability.antigravityModels } : {}),
-      ...(availability.topTierPlans ? { topTierPlans: availability.topTierPlans } : {}),
     };
-  }
-
-  availabilityChanged(): void {
-    void this.publishAvailability().catch(() => undefined);
   }
 
   async answerRemoteExecutionRequest(allow: boolean): Promise<void> {

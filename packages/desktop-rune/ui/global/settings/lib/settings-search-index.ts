@@ -122,23 +122,6 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
   },
   {
     tab: "privacy",
-    titleKey: "settings.alwaysOn.title",
-    descriptionKey: "settings.alwaysOn.description",
-    keywords: [
-      "always on",
-      "always-on",
-      "proactive",
-      "follow up",
-      "reflection",
-      "open loops",
-      "background",
-      "claude max",
-      "chatgpt pro",
-      "google ai ultra",
-    ],
-  },
-  {
-    tab: "privacy",
     titleKey: "settings.upkeep.title",
     descriptionKey: "settings.upkeep.description",
     keywords: [

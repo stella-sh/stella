@@ -104,7 +104,6 @@ export const cloudExecutionContext = (
   destinations: DevicesResponse | null,
   emailAccounts?: string[] | null,
   emotes?: EmoteAccess | null,
-  alwaysOn?: boolean,
 ): ExecutionContextSnapshot =>
   createExecutionContextSnapshot({
     devices: destinations?.devices ?? null,
@@ -112,7 +111,6 @@ export const cloudExecutionContext = (
     media: { stella: mediaAccessForAudience(turn.audience) },
     ...(emailAccounts?.length ? { email: { accounts: emailAccounts } } : {}),
     ...(emotes ? { emotes } : {}),
-    ...(alwaysOn ? { alwaysOn } : {}),
   });
 
 export const piModelSpec = (

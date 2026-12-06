@@ -1216,12 +1216,6 @@
       "notNow": "今はしない",
       "title": "Stellaに自動で片付けを任せますか？",
       "turnOn": "オンにする"
-    },
-    "alwaysOnOptIn": {
-      "body": "Stella がやりかけのことを自分でフォローし、1 日 1 回あなたの 1 週間を見渡します。あなた抜きで送信・支払い・予約をすることはありません。設定 › プライバシーでいつでも変更できます。",
-      "notNow": "今はしない",
-      "title": "Always-on Stella をオンにしますか?",
-      "turnOn": "オンにする"
     }
   },
   "mobile": {
@@ -2861,16 +2855,6 @@
       "description": "Stella がメッセージやリアクションで絵文字の代わりにアニメーションエモートを使います。エモートは 7TV と BetterTTV から。",
       "error": "エモートの設定を更新できませんでした。",
       "title": "エモート"
-    },
-    "alwaysOn": {
-      "aComputer": "コンピュータ",
-      "description": "Stella がやりかけのことを自分でフォローし、1 日 1 回あなたの 1 週間を見渡します。あなた抜きで送信・支払い・予約をすることはありません。",
-      "error": "この設定を保存できませんでした。",
-      "gated": "Claude Max または Google AI Ultra を Stella に接続する必要があります。",
-      "planInCloud": "クラウドの {plan}",
-      "planOnComputer": "{computer} の {plan}",
-      "title": "Always-on Stella",
-      "uses": "{plans} を使用します。"
     }
   },
   "shell": {

@@ -1236,12 +1236,6 @@
       "notNow": "Nu acum",
       "title": "O lași pe Stella să facă ordine automat?",
       "turnOn": "Activează"
-    },
-    "alwaysOnOptIn": {
-      "body": "Stella va urmări singură lucrurile rămase deschise și îți va trece în revistă săptămâna o dată pe zi. Nu trimite, nu plătește și nu rezervă nimic fără tine. Poți schimba asta în Setări › Confidențialitate.",
-      "notNow": "Nu acum",
-      "title": "Activezi Always-on Stella?",
-      "turnOn": "Activează"
     }
   },
   "mobile": {
@@ -2881,16 +2875,6 @@
       "description": "Stella folosește emotes animate în loc de emoji, în mesaje și reacții. Emotes de la 7TV și BetterTTV.",
       "error": "Setarea pentru emotes nu a putut fi actualizată.",
       "title": "Emotes"
-    },
-    "alwaysOn": {
-      "aComputer": "un computer",
-      "description": "Stella urmărește singură lucrurile rămase deschise și îți trece în revistă săptămâna o dată pe zi. Nu trimite, nu plătește și nu rezervă nimic fără tine.",
-      "error": "Setarea nu a putut fi salvată.",
-      "gated": "Necesită Claude Max sau Google AI Ultra conectat la Stella.",
-      "planInCloud": "{plan} în cloud",
-      "planOnComputer": "{plan} pe {computer}",
-      "title": "Always-on Stella",
-      "uses": "Folosește {plans}."
     }
   },
   "shell": {

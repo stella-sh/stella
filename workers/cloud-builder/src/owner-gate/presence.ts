@@ -1,5 +1,4 @@
 import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
-import { topTierPlansOf } from "@stella/contracts/always-on-status";
 import {
   DEVICE_PRESENCE_PROOF_PREFIX,
   DEVICE_PRESENCE_RECONNECT_GRACE_MS,
@@ -181,11 +180,6 @@ const antigravityModelsField = (
   return antigravityModels.length > 0 ? { antigravityModels } : {};
 };
 
-const topTierPlansField = (reported: unknown): Pick<DeviceAvailability, "topTierPlans"> => {
-  const topTierPlans = topTierPlansOf(reported);
-  return topTierPlans.length > 0 ? { topTierPlans } : {};
-};
-
 export const parseAvailability = (
   value: unknown,
 ): DeviceAvailability | null => {
@@ -198,7 +192,6 @@ export const parseAvailability = (
     ready: value.ready,
     capabilities: knownExecutionCapabilities(value.capabilities),
     ...antigravityModelsField(value.antigravityModels),
-    ...topTierPlansField(value.topTierPlans),
   };
 };
 
@@ -210,7 +203,6 @@ export type PresenceRow = {
   ready: number;
   capabilities: string;
   antigravity_models?: string | null;
-  top_tier_plans?: string | null;
   protocol_version: number;
   last_seen_at: number;
   updated_at?: number;
@@ -227,7 +219,6 @@ export const presenceState = (row: PresenceRow): DevicePresenceState => ({
   ...antigravityModelsField(
     row.antigravity_models ? JSON.parse(row.antigravity_models) : undefined,
   ),
-  ...topTierPlansField(row.top_tier_plans ? JSON.parse(row.top_tier_plans) : undefined),
   protocolVersion: row.protocol_version,
   lastSeenAt: row.last_seen_at,
   ...(row.connected !== 1 && typeof row.updated_at === "number"
@@ -294,7 +285,6 @@ export const deviceDestination = (
             ready: connected && presence.ready,
             capabilities: presence.capabilities,
             ...antigravityModelsField(presence.antigravityModels),
-            ...topTierPlansField(presence.topTierPlans),
           }),
           lastSeenAt: presence.lastSeenAt,
         }

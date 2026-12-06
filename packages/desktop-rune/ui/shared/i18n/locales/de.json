@@ -1226,12 +1226,6 @@
       "notNow": "Jetzt nicht",
       "title": "Soll Stella automatisch aufräumen?",
       "turnOn": "Einschalten"
-    },
-    "alwaysOnOptIn": {
-      "body": "Stella kümmert sich dann selbst um offene Punkte und schaut einmal am Tag über deine Woche. Sie sendet, bezahlt oder bucht nie etwas ohne dich. Du kannst das unter Einstellungen › Datenschutz ändern.",
-      "notNow": "Nicht jetzt",
-      "title": "Always-on Stella einschalten?",
-      "turnOn": "Einschalten"
     }
   },
   "mobile": {
@@ -2871,16 +2865,6 @@
       "description": "Stella verwendet animierte Emotes statt Emojis, in Nachrichten und Reaktionen. Emotes von 7TV und BetterTTV.",
       "error": "Die Emote-Einstellung konnte nicht geändert werden.",
       "title": "Emotes"
-    },
-    "alwaysOn": {
-      "aComputer": "einem Computer",
-      "description": "Stella kümmert sich selbst um offene Punkte und schaut einmal am Tag über deine Woche. Sie sendet, bezahlt oder bucht nie etwas ohne dich.",
-      "error": "Diese Einstellung konnte nicht gespeichert werden.",
-      "gated": "Erfordert Claude Max oder Google AI Ultra, verbunden mit Stella.",
-      "planInCloud": "{plan} in der Cloud",
-      "planOnComputer": "{plan} auf {computer}",
-      "title": "Always-on Stella",
-      "uses": "Nutzt {plans}."
     }
   },
   "shell": {

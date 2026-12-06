@@ -1226,12 +1226,6 @@
       "notNow": "Not now",
       "title": "Let Stella tidy up automatically?",
       "turnOn": "Turn on"
-    },
-    "alwaysOnOptIn": {
-      "body": "Stella will follow up on open loops by herself and look over your week once a day. She never sends, spends or books without you. You can change this in Settings › Privacy.",
-      "notNow": "Not now",
-      "title": "Turn on Always-on Stella?",
-      "turnOn": "Turn on"
     }
   },
   "mobile": {
@@ -2871,16 +2865,6 @@
       "description": "Stella uses animated emotes instead of emoji, in her messages and reactions. Emotes from 7TV and BetterTTV.",
       "error": "Couldn't update the emotes setting.",
       "title": "Emotes"
-    },
-    "alwaysOn": {
-      "aComputer": "a computer",
-      "description": "Stella follows up on open loops by herself and looks over your week once a day. She never sends, spends or books without you.",
-      "error": "Couldn't save this setting.",
-      "gated": "Needs Claude Max or Google AI Ultra connected to Stella.",
-      "planInCloud": "{plan} in the cloud",
-      "planOnComputer": "{plan} on {computer}",
-      "title": "Always-on Stella",
-      "uses": "Uses {plans}."
     }
   },
   "shell": {

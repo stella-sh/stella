@@ -1,5 +1,5 @@
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
-import { loadAccountStanding, loadAlwaysOn, loadDeviceExecutionContext, loadEmailAccess, loadEmoteAccess, loadMediaAccess } from "./execution-context.js";
+import { loadAccountStanding, loadDeviceExecutionContext, loadEmailAccess, loadEmoteAccess, loadMediaAccess } from "./execution-context.js";
 import { resolveRuntimeSourceAsset } from "../shared/runtime-paths.js";
 import { createCloudTranscriptWriter } from "./cloud-transcript-write.js";
 import { createRuntimeLogger } from "../debug.js";
@@ -488,7 +488,6 @@ export const createRunnerContext = ({
           }),
         loadEmail: () => loadEmailAccess(authToken ? context.backend.client() : null),
         loadEmotes: () => loadEmoteAccess(authToken ? context.backend.client() : null, baseUrl),
-        loadAlwaysOn: () => loadAlwaysOn(authToken ? context.backend.client() : null),
       });
     },
     loadAccountStanding: async () =>

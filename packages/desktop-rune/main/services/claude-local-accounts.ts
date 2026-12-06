@@ -15,7 +15,7 @@ import type { ClaudeLocalLogin, EngineConnection } from "@stella/contracts/backe
 import { readStoredClaudeLogin, type StoredClaudeLogin } from "@stella/contracts/claude-login";
 import { buildExternalCliChildEnv } from "@stella/node-shared/integrations/external-cli-resolution";
 import { effectiveClaudeConfigDir, readClaudeLogin, readClaudeOAuthAccount as storedAccount } from "@stella/node-shared/integrations/claude-login-store";
-import { isStandInActive, parseStandInScript, STAND_IN_SCRIPT_ENV, STAND_IN_SCRIPT_PARTS } from "@stella/contracts/stand-in";
+import { isStandInActive } from "@stella/contracts/stand-in";
 import type {
   ClaudeCliInstallProgress,
   ClaudeCliInstallResult,
@@ -42,19 +42,6 @@ const STRIPPED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_
 
 const standIn = () => isStandInActive(process.env);
 const STAND_IN_EMAIL = "stand-in@stella.invalid";
-
-const standInPlan = (): { plan: string; seatTier?: string } => {
-  const file =
-    process.env[STAND_IN_SCRIPT_ENV]?.trim() ||
-    path.join(process.env.STELLA_DATA_DIR?.trim() || path.join(homedir(), ".stella"), ...STAND_IN_SCRIPT_PARTS);
-  let claude: { plan?: string; seatTier?: string } | undefined;
-  try {
-    claude = parseStandInScript(fs.readFileSync(file, "utf8"))?.claude;
-  } catch {
-    claude = undefined;
-  }
-  return { plan: claude?.plan ?? "max", ...(claude?.seatTier ? { seatTier: claude.seatTier } : {}) };
-};
 
 type ConfigStatus = ClaudeLocalConfig & {
   dir: string | null;
@@ -637,7 +624,7 @@ export class ClaudeLocalAccounts {
     localOnly = false,
   ): Promise<ConfigStatus> {
     const base = { configId, isDefault: dir === null, dir, createdAt };
-    if (standIn()) return { ...base, loggedIn: true, known: true, email: STAND_IN_EMAIL, ...standInPlan() };
+    if (standIn()) return { ...base, loggedIn: true, known: true, email: STAND_IN_EMAIL, plan: "max" };
     if (localOnly) {
       const stored = await readStoredLogin(dir);
       if (!stored.alive || (stored.expiresAt !== undefined && stored.expiresAt <= Date.now())) {

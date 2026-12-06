@@ -1,5 +1,4 @@
-import { indexedViewKind, type IndexedView, type IndexedViewSource } from "@stella/contracts/backend/view-index";
-import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
+import type { IndexedView, IndexedViewSource } from "@stella/contracts/backend/view-index";
 import { backendClient, readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 
@@ -175,12 +174,4 @@ export async function openIndexedView(view: IndexedView): Promise<void> {
   }
   offer(latest);
   openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
-  if (indexedViewKind(view) === "app") {
-    void backendClient
-      .read("alwaysOn.status", {}, { timeoutMs: 10_000 })
-      .then(async (status) => {
-        if (alwaysOnIsActive(status)) await backendClient.call("alwaysOn.noteOutcome", { event: "appOpened", id: view.id });
-      })
-      .catch(() => undefined);
-  }
 }
