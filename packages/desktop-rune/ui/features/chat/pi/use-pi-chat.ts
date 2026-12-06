@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { piMessageText } from "@stella/contracts/pi-chat";
+import { onServerClockMove, serverClockOffset } from "@stella/contracts/server-clock";
 import {
   abortPiChat,
   piChatSnapshot,
@@ -24,7 +25,8 @@ export const usePiChat = (conversationId: string | null) => {
   );
   const state = useSyncExternalStore(enabled ? subscribe : NO_SUBSCRIPTION, () => piChatSnapshot(conversationId));
 
-  const projectPiChat = useMemo(() => createPiChatProjection(), [conversationId]);
+  const clockOffset = useSyncExternalStore(onServerClockMove, serverClockOffset);
+  const projectPiChat = useMemo(() => createPiChatProjection(), [conversationId, clockOffset]);
   const projection = useMemo(
     () => projectPiChat({ entries: state.entries, requestIds: state.requestIds, running: state.running }),
     [projectPiChat, state.entries, state.requestIds, state.running],
