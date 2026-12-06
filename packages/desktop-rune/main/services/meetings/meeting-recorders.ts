@@ -203,6 +203,31 @@ const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs:
   return out.subarray(0, kept);
 };
 
+export const readHelperSession = async (dir: string, fromLine: number, sink: RecorderSink): Promise<number> => {
+  const log = path.join(dir, "segments.jsonl");
+  if (!existsSync(log)) return fromLine;
+  const lines = (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.trim());
+  let read = fromLine;
+  for (; read < lines.length; read++) {
+    let entry: SegmentEntry;
+    try {
+      entry = JSON.parse(lines[read]!) as SegmentEntry;
+    } catch {
+      continue;
+    }
+    const stream = entry.stream === "system" ? "system" : entry.stream === "mic" ? "mic" : null;
+    if (!stream) continue;
+    if (!entry.file || typeof entry.startedAtMs !== "number") continue;
+    const file = path.join(dir, stream, path.basename(entry.file));
+    const bytes = await fs.readFile(file).catch(() => null);
+    if (!bytes) continue;
+    const wav = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    if (wav && wav.samples.length > 0) sink.audio(stream, withoutBorrowedSilence(toMono16k(wav), entry.startedAtMs, entry.endedAtMs), entry.startedAtMs);
+    await fs.rm(file, { force: true }).catch(() => undefined);
+  }
+  return read;
+};
+
 export class HelperMeetingRecorder implements MeetingRecorder {
   private controller: MeetingCaptureController;
   private dir: string | null = null;
@@ -256,25 +281,7 @@ export class HelperMeetingRecorder implements MeetingRecorder {
   private async readSegments(): Promise<void> {
     const dir = this.dir;
     if (!dir) return;
-    const log = path.join(dir, "segments.jsonl");
-    if (!existsSync(log)) return;
-    const lines = (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.trim());
-    for (; this.readLines < lines.length; this.readLines++) {
-      let entry: SegmentEntry;
-      try {
-        entry = JSON.parse(lines[this.readLines]!) as SegmentEntry;
-      } catch {
-        continue;
-      }
-      const stream = entry.stream === "system" ? "system" : entry.stream === "mic" ? "mic" : null;
-      if (!stream || !entry.file || typeof entry.startedAtMs !== "number") continue;
-      const file = path.join(dir, stream, path.basename(entry.file));
-      const bytes = await fs.readFile(file).catch(() => null);
-      if (!bytes) continue;
-      const wav = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      if (wav && wav.samples.length > 0) this.sink.audio(stream, withoutBorrowedSilence(toMono16k(wav), entry.startedAtMs, entry.endedAtMs), entry.startedAtMs);
-      await fs.rm(file, { force: true }).catch(() => undefined);
-    }
+    this.readLines = await readHelperSession(dir, this.readLines, this.sink);
   }
 }
 

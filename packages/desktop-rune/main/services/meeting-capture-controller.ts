@@ -209,6 +209,15 @@ export class MeetingCaptureController {
     };
   }
 
+  async probe(): Promise<{ recording: boolean; sessionId: string | null } | null> {
+    const parsed = this.parseJson(await this.runCommand(["status"]));
+    if (!parsed || parsed.running !== true) return null;
+    return {
+      recording: parsed.recording === true,
+      sessionId: typeof parsed.sessionId === "string" && parsed.sessionId.length > 0 ? parsed.sessionId : null,
+    };
+  }
+
   async pause(): Promise<boolean> {
     const parsed = this.parseJson(await this.runCommand(["pause"]));
     return parsed?.ok === true;
