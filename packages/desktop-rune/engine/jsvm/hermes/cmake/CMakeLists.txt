@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(StellaHermes C CXX)
+# llvm-ml assembles Boost.Context's MASM `lea reg, label` as absolute ADDR32, which breaks above 4 GB.
+if(STELLA_ASM_GAS)
+  enable_language(ASM)
+endif()
 set(HERMES_SRC "" CACHE PATH "Hermes checkout")
 add_subdirectory(${HERMES_SRC} hermes)
 add_library(stella_hermes_shim STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../shim.cpp)
