@@ -480,7 +480,57 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return instance;
   };
 
-  let txn: { touched: Map<Entry, { instance: Instance | null; code: Code | null; hookInfo: ModuleHooks | undefined; names: string[]; exports: string[] | null; hash: string; imports: string[]; pending: boolean }>; evaluated: Set<Entry> } | null = null;
+  type Txn = { touched: Map<Entry, { instance: Instance | null; code: Code | null; hookInfo: ModuleHooks | undefined; names: string[]; exports: string[] | null; hash: string; imports: string[]; pending: boolean }>; evaluated: Set<Entry> };
+  let txn: Txn | null = null;
+  type Staged = {
+    t: Txn;
+    removed: Entry[];
+    delta: boolean;
+    importersBefore: Map<string, Set<string>>;
+    importsBefore: Map<Entry, string[]> | null;
+    entryFileBefore: string;
+    familiesBefore: Map<string, { family: Family; current: any; compare: unknown }>;
+  };
+  let staged: Staged | null = null;
+
+  const commitStaged = () => {
+    const s = staged;
+    if (!s) return;
+    staged = null;
+    for (const [entry, old] of s.t.touched) if (old.instance && old.instance !== entry.instance) retireLater(old.instance);
+    for (const entry of s.removed) {
+      if (entries.get(entry.file) !== entry) continue;
+      if (s.delta) updateImportersFor(entry.file, entry.imports, []);
+      if (entry.instance) retireLater(entry.instance);
+      dropFamiliesFor(entry.file);
+      entries.delete(entry.file);
+    }
+  };
+
+  const revertStaged = (): boolean => {
+    const s = staged;
+    if (!s) return false;
+    staged = null;
+    restore(s);
+    remountEpoch++;
+    return true;
+  };
+
+  const restore = (s: Staged) => {
+    for (const id of [...families.keys()]) if (!s.familiesBefore.has(id)) families.delete(id);
+    for (const [id, saved] of s.familiesBefore) {
+      families.set(id, saved.family);
+      saved.family.current = saved.current;
+      if (saved.family.kind === "memo") saved.family.standIn.compare = saved.compare;
+    }
+    rollback(s.t);
+    if (s.importsBefore) {
+      for (const [entry, imports] of s.importsBefore) entry.imports = imports;
+      importers = s.importersBefore;
+    }
+    entryFile = s.entryFileBefore;
+  };
+
   const touch = (entry: Entry) => {
     if (txn && !txn.touched.has(entry)) txn.touched.set(entry, { instance: entry.instance, code: entry.code, hookInfo: entry.hookInfo, names: entry.names, exports: entry.exports, hash: entry.hash, imports: entry.imports, pending: entry.pending });
   };
@@ -602,6 +652,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
   };
 
   const unitsSeen = new Set<string>();
+  let helpersKey: string | null = null;
   const warmUncached = (build: RegistryBuild) => {
     if (!loadUnit || !unitCache?.warmUnits || !unitCache.hasUnit || options.globals?.()) return;
     const args: string[] = [];
@@ -716,8 +767,18 @@ export function createUiRegistry(options: UiRegistryOptions) {
       for (const [file, entry] of entries) if (entry.hash) out[file] = entry.hash;
       return { have: out, deps: deps?.info.hash ?? null, helpers: helpers?.hashes ?? null };
     },
-    /** Unit keys (graph hash, `deps~<hash>`, or `deps~<hash>:<chunk>`) in first-evaluation order: the order of a bytecode pack. */
+    /**
+     * Keys of the units the live UI runs (graph hash, `deps~<hash>`, `deps~<hash>:<chunk>`, `helpers~…`) in
+     * first-evaluation order: the order of a bytecode pack. Units of replaced and removed modules are left out.
+     */
     unitOrder(): string[] {
+      const live = new Set<string>();
+      for (const entry of entries.values()) if (entry.instance && entry.hash) live.add(entry.hash);
+      const depsPrefix = deps ? `deps~${deps.info.hash}` : null;
+      for (const key of unitsSeen) {
+        const own = (depsPrefix !== null && (key === depsPrefix || key.startsWith(`${depsPrefix}:`))) || key === helpersKey;
+        if (!own && !live.has(key)) unitsSeen.delete(key);
+      }
       return [...unitsSeen];
     },
     depsHash(): string | null {
@@ -747,6 +808,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
               ? loadUnit && !options.globals?.() ? loadUnit(key, "stella-ui-helpers.js", code) : (0, eval)(`${code}\n//# sourceURL=stella-ui-helpers.js`)
               : unitCached(key) ? loadCached(key, "stella-ui-helpers.js") : null) as (() => object) | null;
           if (make) {
+            helpersKey = key;
             if (typeof code !== "function" && loadUnit) noteUnit(key);
             helpers = { hashes, value: make() };
           }
@@ -754,6 +816,11 @@ export function createUiRegistry(options: UiRegistryOptions) {
       } else if (build.deps.hash !== deps!.info.hash) {
         throw new Error("the UI's packages changed; it needs a fresh registry");
       }
+      commitStaged();
+      const entryFileBefore = entryFile;
+      const importersBefore = importers;
+      const importsBefore = booting || build.delta ? null : new Map([...entries.values()].map((entry) => [entry, entry.imports] as const));
+      const familiesBefore = new Map([...families].map(([id, family]) => [id, { family, current: family.current, compare: family.kind === "memo" ? family.standIn?.compare : undefined }] as const));
       txn = booting ? null : { touched: new Map(), evaluated: new Set() };
       const t = txn;
       const changed: Entry[] = [];
@@ -835,30 +902,20 @@ export function createUiRegistry(options: UiRegistryOptions) {
         if (entries.get(entryFile)!.pending || !entries.get(entryFile)!.instance) ensure(entries.get(entryFile)!);
         for (const entry of t.evaluated) for (const key of Object.keys(entry.facade)) exported(entry, key);
       } catch (error) {
-        rollback(t);
+        restore({ t, removed: [], delta: !!build.delta, importersBefore, importsBefore, entryFileBefore, familiesBefore });
         txn = null;
         throw error;
       }
-      for (const [entry, old] of t.touched) if (old.instance && old.instance !== entry.instance) retireLater(old.instance);
+      const removed: Entry[] = [];
       if (build.delta) {
-        if (build.removed) {
-          for (const file of build.removed) {
-            const entry = entries.get(file);
-            if (!entry) continue;
-            updateImportersFor(file, entry.imports, []);
-            if (entry.instance) retireLater(entry.instance);
-            dropFamiliesFor(file);
-            entries.delete(file);
-          }
+        for (const file of build.removed ?? []) {
+          const entry = entries.get(file);
+          if (entry) removed.push(entry);
         }
       } else {
-        for (const [file, entry] of entries) {
-          if (file in build.graph) continue;
-          if (entry.instance) retireLater(entry.instance);
-          dropFamiliesFor(file);
-          entries.delete(file);
-        }
+        for (const [file, entry] of entries) if (!(file in build.graph)) removed.push(entry);
       }
+      staged = { t, removed, delta: !!build.delta, importersBefore, importsBefore, entryFileBefore, familiesBefore };
       txn = null;
       if (hadResets) needsFullRefresh = true;
       if (remount) remountEpoch++;
@@ -880,10 +937,24 @@ export function createUiRegistry(options: UiRegistryOptions) {
       }
       return React.createElement(React.Fragment, { key: `r${remountEpoch}` }, node);
     },
+    /** Keeps the last swap: what it replaced is retired with the next `retireReplaced`. */
+    commit() {
+      commitStaged();
+    },
+    /** Takes the last swap back after its render failed: the modules, exports and component families it replaced come back, and the next render remounts. */
+    revert(): boolean {
+      return revertStaged();
+    },
+    /** Remounts the tree on the next `wrap`. */
+    remount() {
+      remountEpoch++;
+    },
     retireReplaced() {
+      commitStaged();
       for (const scope of replaced.splice(0)) scope.dispose();
     },
     retireAll() {
+      staged = null;
       this.retireReplaced();
       for (const entry of entries.values()) entry.instance?.scope?.dispose();
       deps?.scope?.dispose();
