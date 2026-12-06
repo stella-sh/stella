@@ -137,6 +137,7 @@ const main = async () => {
   let shuttingDown = false;
   let shutdownReason: string | null = null;
   let noteRestarting: () => void = () => {};
+let beginDrain = (): void => {};
 
   let lifecycle: WorkerLifecycleServer | null = null;
   let serverIdentity: RuntimeServerIdentity | undefined;
@@ -180,7 +181,14 @@ const main = async () => {
       interruptWork: () => runtimeServer.interruptWork(),
       resumeWork: () => runtimeServer.resumeWork(),
       shouldKeepAlive: () => runtimeServer.holdsWorkerAlive(),
+      liveWorkBlockers: () => [
+        ...(runtimeServer.hasWork() ? ["work"] : []),
+        ...(describeAgentProcesses().length > 0 ? ["agent-processes"] : []),
+        ...(hasLiveChildProcesses() ? ["child-processes"] : []),
+        ...sleepHoldBlockers().filter((blocker) => blocker !== "code-recent"),
+      ],
       onShutdownStarting: (reason) => {
+        beginDrain();
         if (reason === "restart") noteRestarting();
       },
       onShutdown: async (reason) => {
@@ -264,7 +272,7 @@ const main = async () => {
           workerEntryPath: process.argv[1],
           ...(params.sleep?.config ? { initialConfig: params.sleep.config } : {}),
           ...(params.sleep?.resume ? { sleepResume: params.sleep.resume } : {}),
-          ...(params.sleep?.capable ? { hostHeldPresence: true } : {}),
+          hostHeldPresence: params.sleep?.capable === true,
           ...(params.disableLocalScheduler
             ? { disableLocalScheduler: true }
             : {}),
@@ -321,6 +329,7 @@ const main = async () => {
       finalizers.push(() => sleepController?.stop());
     }
     noteRestarting = () => clientServer.noteRestarting();
+    beginDrain = () => clientServer.beginDrain();
     finalizers.push(() =>
       clientServer.close({
         restarting: shutdownReason === "restart",

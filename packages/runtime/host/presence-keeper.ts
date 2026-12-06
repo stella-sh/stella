@@ -4,6 +4,10 @@ import { DEVICE_PRESENCE_PING_INTERVAL_MS } from "@stella/contracts/turn-plane/p
 import { forkInterval, type HostTimerHandle } from "./effect-runtime.js";
 
 const SILENCE_MS = 3 * DEVICE_PRESENCE_PING_INTERVAL_MS + 2_000;
+const MAX_PENDING_EVENTS = 512;
+const RECONCILE_CLOSE_CODE = 4001;
+
+export type PresenceSink = (events: HeldSocketEvent[]) => Promise<"delivered" | "not-admitted">;
 
 type HeldSocket = { socket: WebSocket; heardAt: number };
 
@@ -17,7 +21,8 @@ const textOf = (data: unknown): string => {
 export class PresenceKeeper {
   private readonly sockets = new Map<string, HeldSocket>();
   private pending: HeldSocketEvent[] = [];
-  private sink: ((events: HeldSocketEvent[]) => void) | null = null;
+  private sink: PresenceSink | null = null;
+  private inFlight: HeldSocketEvent[] | null = null;
   private flushQueued = false;
   private wakeWhileAsleep: ((reason: string) => void) | null = null;
   private keepaliveTimer: HostTimerHandle | null = null;
@@ -53,7 +58,7 @@ export class PresenceKeeper {
     }
   }
 
-  setSink(sink: ((events: HeldSocketEvent[]) => void) | null): void {
+  setSink(sink: PresenceSink | null): void {
     this.sink = sink;
     this.queueFlush();
   }
@@ -84,6 +89,19 @@ export class PresenceKeeper {
       }
     }
     this.pending = [];
+    this.inFlight = null;
+  }
+
+  private reconcile(ids: Iterable<string>, reason: string): void {
+    for (const id of new Set(ids)) {
+      const held = this.sockets.get(id);
+      if (!held) continue;
+      try {
+        held.socket.close(RECONCILE_CLOSE_CODE, reason);
+      } catch {
+        held.socket.close();
+      }
+    }
   }
 
   private open(id: string, url: string, protocols: string[]): void {
@@ -129,6 +147,11 @@ export class PresenceKeeper {
 
   private emit(event: HeldSocketEvent): void {
     this.pending.push(event);
+    if (this.pending.length > MAX_PENDING_EVENTS) {
+      const ids = this.pending.filter((pending) => pending.kind === "message").map((pending) => pending.id);
+      this.pending = this.pending.filter((pending) => pending.kind !== "message");
+      this.reconcile(ids, "presence_backlog");
+    }
     if (this.wakeWhileAsleep) {
       this.wakeWhileAsleep(`presence:${event.kind}`);
       return;
@@ -137,15 +160,32 @@ export class PresenceKeeper {
   }
 
   private queueFlush(): void {
-    if (this.flushQueued || !this.sink || this.wakeWhileAsleep || this.pending.length === 0) return;
+    if (this.flushQueued || this.inFlight || !this.sink || this.wakeWhileAsleep || this.pending.length === 0) return;
     this.flushQueued = true;
     queueMicrotask(() => {
       this.flushQueued = false;
       const sink = this.sink;
-      if (!sink || this.wakeWhileAsleep || this.pending.length === 0) return;
+      if (!sink || this.inFlight || this.wakeWhileAsleep || this.pending.length === 0) return;
       const batch = this.pending;
       this.pending = [];
-      sink(batch);
+      this.inFlight = batch;
+      void sink(batch).then(
+        (outcome) => {
+          if (this.inFlight !== batch) return;
+          this.inFlight = null;
+          if (outcome === "not-admitted") {
+            this.pending = [...batch, ...this.pending];
+            return;
+          }
+          this.queueFlush();
+        },
+        () => {
+          if (this.inFlight !== batch) return;
+          this.inFlight = null;
+          this.reconcile(batch.filter((event) => event.kind === "message").map((event) => event.id), "presence_delivery_uncertain");
+          this.queueFlush();
+        },
+      );
     });
   }
 }
