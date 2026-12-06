@@ -612,6 +612,9 @@ pub struct DragOutP {
 #[serde(rename_all = "camelCase", default)]
 pub struct Props {
     pub id: Option<String>,
+    /// The document a subtree shows (a conversation, a dialog): input held across a host wake reaches a control only
+    /// inside the same scopes.
+    pub input_scope: Option<String>,
     pub on: Vec<String>,
 
     pub w: Option<Size>,
