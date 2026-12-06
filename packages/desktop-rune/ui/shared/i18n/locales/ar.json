@@ -2916,7 +2916,7 @@
       "aComputer": "حاسوب",
       "description": "تتابع Stella بنفسها الأمور المعلّقة وتراجع أسبوعك مرة واحدة يوميًا. لا ترسل ولا تدفع ولا تحجز أي شيء دونك أبدًا.",
       "error": "تعذّر حفظ هذا الإعداد.",
-      "gated": "يتطلب Claude Max أو خطة ChatGPT مدفوعة أو Google AI Ultra متصلًا بـ Stella.",
+      "gated": "يتطلب Claude Max أو Google AI Ultra متصلًا بـ Stella.",
       "planInCloud": "{plan} في السحابة",
       "planOnComputer": "{plan} على {computer}",
       "title": "Always-on Stella",

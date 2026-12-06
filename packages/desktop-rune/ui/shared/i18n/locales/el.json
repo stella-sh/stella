@@ -2876,7 +2876,7 @@
       "aComputer": "έναν υπολογιστή",
       "description": "Η Stella παρακολουθεί μόνη της ό,τι έχει μείνει εκκρεμές και ρίχνει μια ματιά στην εβδομάδα σου μία φορά τη μέρα. Δεν στέλνει, δεν πληρώνει και δεν κάνει κράτηση ποτέ χωρίς εσένα.",
       "error": "Δεν ήταν δυνατή η αποθήκευση της ρύθμισης.",
-      "gated": "Απαιτείται Claude Max, επί πληρωμή πρόγραμμα ChatGPT ή Google AI Ultra συνδεδεμένο με τη Stella.",
+      "gated": "Απαιτείται Claude Max ή Google AI Ultra συνδεδεμένο με τη Stella.",
       "planInCloud": "{plan} στο cloud",
       "planOnComputer": "{plan} στον υπολογιστή {computer}",
       "title": "Always-on Stella",

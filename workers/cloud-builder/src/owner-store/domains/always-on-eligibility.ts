@@ -2,7 +2,7 @@ import {
   ALWAYS_ON_PLAN_ORDER,
   ALWAYS_ON_PREFERENCE_KEY,
   alwaysOnChoiceOf,
-  chatGptIsPaid,
+  chatGptIsTopTier,
   claudeIsTopTier,
   type AlwaysOnChoice,
   type TopTierPlan,
@@ -16,10 +16,10 @@ import { cloudChatGptPlanType, cloudClaudeLoginPlan } from "./engines.js";
 export const alwaysOnChoice = (db: OwnerDbReader): AlwaysOnChoice | null =>
   alwaysOnChoiceOf(db.one<{ value: string }>("SELECT value FROM preferences WHERE key = ?", ALWAYS_ON_PREFERENCE_KEY)?.value);
 
-/** The plan Stella's cloud runs Always-on on for this account: its cloud Claude Max login, else a paid cloud ChatGPT connection. */
+/** The top-tier plan Stella's cloud runs on for this account: its cloud Claude login, else its cloud ChatGPT connection. */
 export const alwaysOnCloudPlan = (ctx: { db: OwnerDbReader }): TopTierPlan | null => {
   if (claudeIsTopTier(cloudClaudeLoginPlan(ctx.db))) return "claude-max";
-  if (chatGptIsPaid(cloudChatGptPlanType(ctx.db))) return "chatgpt";
+  if (chatGptIsTopTier(cloudChatGptPlanType(ctx.db))) return "chatgpt-pro";
   return null;
 };
 

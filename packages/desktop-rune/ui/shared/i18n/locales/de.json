@@ -2876,7 +2876,7 @@
       "aComputer": "einem Computer",
       "description": "Stella kümmert sich selbst um offene Punkte und schaut einmal am Tag über deine Woche. Sie sendet, bezahlt oder bucht nie etwas ohne dich.",
       "error": "Diese Einstellung konnte nicht gespeichert werden.",
-      "gated": "Erfordert Claude Max, ein kostenpflichtiges ChatGPT-Abo oder Google AI Ultra, verbunden mit Stella.",
+      "gated": "Erfordert Claude Max oder Google AI Ultra, verbunden mit Stella.",
       "planInCloud": "{plan} in der Cloud",
       "planOnComputer": "{plan} auf {computer}",
       "title": "Always-on Stella",

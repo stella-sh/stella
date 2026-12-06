@@ -9,16 +9,16 @@ export type AlwaysOnChoice = "on" | "off";
 export const alwaysOnChoiceOf = (value: unknown): AlwaysOnChoice | null =>
   value === "on" || value === "off" ? value : null;
 
-export type TopTierPlan = "claude-max" | "chatgpt" | "google-ai-ultra";
+export type TopTierPlan = "claude-max" | "chatgpt-pro" | "google-ai-ultra";
 
 export const TOP_TIER_PLAN_NAMES: Readonly<Record<TopTierPlan, string>> = {
   "claude-max": "Claude Max",
-  chatgpt: "ChatGPT",
+  "chatgpt-pro": "ChatGPT Pro",
   "google-ai-ultra": "Google AI Ultra",
 };
 
 export const ALWAYS_ON_GATE_TEXT =
-  "Always-on Stella needs Claude Max, a paid ChatGPT plan or Google AI Ultra connected to Stella.";
+  "Always-on Stella needs Claude Max or Google AI Ultra connected to Stella.";
 
 const lower = (value: string | null | undefined) => value?.trim().toLowerCase() || undefined;
 
@@ -44,51 +44,7 @@ export const chatGptPlanTypeOfIdToken = (idToken: string | null | undefined): st
   }
 };
 
-const UNPAID_CHATGPT_PLANS: ReadonlySet<string> = new Set(["free", "go", "guest"]);
-
-/**
- * Whether a ChatGPT sign-in is on a paid plan: OpenAI's `chatgpt_plan_type` when its token carries it, else the tier
- * Stella read from the account's model list (`chatGptTierOfModels`). Unknown is not paid.
- */
-export const chatGptIsPaid = (planType: string | null | undefined): boolean => {
-  const plan = lower(planType);
-  return plan !== undefined && !UNPAID_CHATGPT_PLANS.has(plan);
-};
-
-const chatGptModelKey = (id: string): string => id.trim().toLowerCase().replace(/\./gu, "-");
-
-/** ChatGPT Free and Go list only Luna; any other model on the account's list means a paid plan. */
-export const chatGptTierOfModels = (listed: readonly { id: string }[]): "paid" | "free" | undefined => {
-  if (listed.length === 0) return undefined;
-  return listed.some((model) => !chatGptModelKey(model.id).includes("luna")) ? "paid" : "free";
-};
-
-/** Always-on's ChatGPT models, best first. */
-export const ALWAYS_ON_CHATGPT_MODELS: readonly string[] = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"];
-
-/**
- * The first Always-on ChatGPT model the account lists that isn't out of usage, or null when none is left: Always-on
- * never moves to another plan or to Stella's own models.
- */
-export const alwaysOnChatGptModel = (
-  listed: readonly { id: string }[],
-  outOfUsage: ReadonlySet<string> = new Set(),
-): string | null => {
-  const byKey = new Map(listed.map((model) => [chatGptModelKey(model.id), model.id]));
-  for (const wanted of ALWAYS_ON_CHATGPT_MODELS) {
-    const id = byKey.get(chatGptModelKey(wanted));
-    if (id && !outOfUsage.has(chatGptModelKey(id))) return id;
-  }
-  return null;
-};
-
-export const chatGptModelUsageKey = chatGptModelKey;
-
-export const CHATGPT_MODEL_OUT_OF_USAGE_MS = 12 * 60 * 60_000;
-
-/** ChatGPT's usage-limit refusal, as Stella words it (contracts/chatgpt-siwc.ts). */
-export const isChatGptUsageLimitText = (text: string | null | undefined): boolean =>
-  /chatgpt usage limit|subscription_sharing_usage_limit_exceeded/iu.test(text ?? "");
+export const chatGptIsTopTier = (planType: string | null | undefined): boolean => lower(planType) === "pro";
 
 /** Google's `paidTier.id` from Code Assist's loadCodeAssist, e.g. `g1-ultra-tier` (Ultra) or `g1-pro-tier` (AI Pro). */
 export const googleIsTopTier = (paidTierId: string | null | undefined): boolean =>
@@ -96,11 +52,11 @@ export const googleIsTopTier = (paidTierId: string | null | undefined): boolean 
 
 export const ALWAYS_ON_ENGINE_OF_PLAN: Readonly<Record<TopTierPlan, "claude-code" | "chatgpt" | "antigravity">> = {
   "claude-max": "claude-code",
-  chatgpt: "chatgpt",
+  "chatgpt-pro": "chatgpt",
   "google-ai-ultra": "antigravity",
 };
 
-export const ALWAYS_ON_PLAN_ORDER: readonly TopTierPlan[] = ["claude-max", "chatgpt", "google-ai-ultra"];
+export const ALWAYS_ON_PLAN_ORDER: readonly TopTierPlan[] = ["claude-max", "chatgpt-pro", "google-ai-ultra"];
 
 export const ALWAYS_ON_ORCHESTRATOR_GUIDANCE = `Always-on Stella is on: the user wants open loops closed without being asked.
 - When a conversation, email or event opens a loop (a refund, a flight, a bill, a shipment, a deadline, a reply they're waiting on), set up the AI-free watch or task that closes it in the same turn and say so in a few words ("I'll watch for the refund email"), instead of offering one. Remove it when the loop closes.

@@ -2866,7 +2866,7 @@
       "aComputer": "コンピュータ",
       "description": "Stella がやりかけのことを自分でフォローし、1 日 1 回あなたの 1 週間を見渡します。あなた抜きで送信・支払い・予約をすることはありません。",
       "error": "この設定を保存できませんでした。",
-      "gated": "Claude Max、有料の ChatGPT プラン、または Google AI Ultra を Stella に接続する必要があります。",
+      "gated": "Claude Max または Google AI Ultra を Stella に接続する必要があります。",
       "planInCloud": "クラウドの {plan}",
       "planOnComputer": "{computer} の {plan}",
       "title": "Always-on Stella",
