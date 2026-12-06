@@ -284,15 +284,16 @@ fn permissions(mode: u32, current: Option<&fs::Metadata>) -> fs::Permissions {
 }
 
 fn mkdir_one(path: &Path, mode: u32) -> io::Result<()> {
-    let mut b = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        b.mode(mode);
+        fs::DirBuilder::new().mode(mode).create(path)
     }
     #[cfg(windows)]
-    let _ = mode;
-    b.create(path)
+    {
+        let _ = mode;
+        fs::DirBuilder::new().create(path)
+    }
 }
 
 /// Creates `path`; with `recursive`, its missing parents too, returning the first directory made.
@@ -415,6 +416,7 @@ fn remove_entry(path: &Path, meta: &fs::Metadata) -> io::Result<()> {
         }
         if meta.permissions().readonly() {
             let mut p = meta.permissions();
+            #[expect(clippy::permissions_set_readonly_false, reason = "Windows: clears FILE_ATTRIBUTE_READONLY so the file can be deleted")]
             p.set_readonly(false);
             let _ = fs::set_permissions(path, p);
         }
@@ -637,7 +639,9 @@ pub mod fd {
         use std::fs::File;
         use std::sync::{Arc, Mutex};
 
-        pub static FILES: Mutex<Option<(i32, HashMap<i32, Arc<File>>)>> = Mutex::new(None);
+        type Table = (i32, HashMap<i32, Arc<File>>);
+
+        pub static FILES: Mutex<Option<Table>> = Mutex::new(None);
 
         pub fn insert(f: File) -> i32 {
             let mut t = FILES.lock().unwrap_or_else(|e| e.into_inner());
@@ -674,14 +678,16 @@ pub mod fd {
     pub fn with<R>(fd: i32, f: impl FnOnce(&File) -> io::Result<R>) -> io::Result<R> {
         match fd {
             0..=2 => Err(ebadf()),
-            _ => f(&table::get(fd).ok_or_else(ebadf)?),
+            _ => {
+                let file = table::get(fd).ok_or_else(ebadf)?;
+                f(&file)
+            }
         }
     }
 
     #[cfg(windows)]
     pub fn dup(fd: i32) -> io::Result<std::os::windows::io::OwnedHandle> {
-        use std::os::windows::io::{AsHandle, BorrowedHandle};
-        let _ = BorrowedHandle::borrow_raw;
+        use std::os::windows::io::AsHandle;
         with(fd, |f| f.as_handle().try_clone_to_owned())
     }
 
