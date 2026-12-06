@@ -59,11 +59,19 @@ struct Server {
     path: Option<String>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Net {
     sockets: Arc<Handles<Socket>>,
     servers: Arc<Handles<Server>>,
     pub sink: SinkSlot,
+}
+
+impl Default for Net {
+    fn default() -> Self {
+        let sockets = Handles::default();
+        let servers = Handles::sharing(&sockets);
+        Net { sockets: Arc::new(sockets), servers: Arc::new(servers), sink: SinkSlot::default() }
+    }
 }
 
 pub struct Target {
