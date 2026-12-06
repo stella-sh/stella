@@ -101,19 +101,68 @@ const writeManifests = async (cwd: string, commit: string, scratch: string, sign
   }
 };
 
-export const linkNodeModules = async (cwd: string, scratch: string) => {
-  const [, packages] = await Promise.all([
-    linkDirectory(path.join(cwd, "node_modules"), path.join(scratch, "node_modules")),
-    fs.readdir(path.join(scratch, "packages"), { withFileTypes: true }).catch(() => []),
-  ]);
+const realPath = (file: string) => fs.realpath(file).catch(() => null);
+
+/** `source`'s module folder as real folders in `scratch`: each package is a link to the one `source` installed, except
+ * a workspace package, which links to the scratch tree's own copy so the scratch build resolves the staged source. */
+const linkModuleEntries = async (fromDir: string, toDir: string, workspace: (target: string) => Promise<string | null>) => {
+  const entries = await fs.readdir(fromDir, { withFileTypes: true }).catch(() => null);
+  if (!entries) return;
+  await fs.mkdir(toDir, { recursive: true }).catch((error: unknown) => {
+    throw new DirectoryLinkError(toDir, error);
+  });
   await Promise.all(
-    packages.map(async (entry) => {
-      if (!entry.isDirectory()) return;
-      const from = path.join(cwd, "packages", entry.name, "node_modules");
-      if (!(await fs.stat(from).catch(() => null))) return;
-      await linkDirectory(from, path.join(scratch, "packages", entry.name, "node_modules"));
+    entries.map(async (entry) => {
+      const from = path.join(fromDir, entry.name);
+      const to = path.join(toDir, entry.name);
+      if (entry.isDirectory() && entry.name.startsWith("@")) return linkModuleEntries(from, to, workspace);
+      const target = (await realPath(from)) ?? from;
+      const isFile = entry.isFile() || (entry.isSymbolicLink() && (await fs.stat(target).then((s) => s.isFile(), () => false)));
+      if (!isFile) return linkDirectory((await workspace(target)) ?? target, to);
+      await fs.copyFile(target, to).catch((error: unknown) => {
+        throw new DirectoryLinkError(to, error);
+      });
     }),
   );
+};
+
+const linksWorkspace = async (dir: string, workspace: (target: string) => Promise<string | null>): Promise<boolean> => {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    const from = path.join(dir, entry.name);
+    if (entry.isDirectory() && entry.name.startsWith("@")) {
+      if (await linksWorkspace(from, workspace)) return true;
+    } else if (entry.isSymbolicLink()) {
+      const target = await realPath(from);
+      if (target && (await workspace(target))) return true;
+    }
+  }
+  return false;
+};
+
+/** Links `cwd`'s installed packages into `scratch`, with every workspace package resolving to the scratch tree's own
+ * copy. The root folder stays one link when it holds no workspace package, so package files keep the ids they have in
+ * `cwd` (the transpiler names them by the root's real `node_modules`). */
+export const linkNodeModules = async (cwd: string, scratch: string) => {
+  const source = (await realPath(cwd)) ?? path.resolve(cwd);
+  const workspace = async (target: string) => {
+    const relative = path.relative(source, target);
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative) || relative.split(path.sep).includes("node_modules")) return null;
+    const own = path.join(scratch, relative);
+    return (await fs.stat(own).catch(() => null))?.isDirectory() ? own : null;
+  };
+  const rootModules = path.join(cwd, "node_modules");
+  const packages = await fs.readdir(path.join(scratch, "packages"), { withFileTypes: true }).catch(() => []);
+  await Promise.all([
+    linksWorkspace(rootModules, workspace).then((mixed) =>
+      mixed ? linkModuleEntries(rootModules, path.join(scratch, "node_modules"), workspace) : linkDirectory(rootModules, path.join(scratch, "node_modules")),
+    ),
+    ...packages.map((entry) =>
+      entry.isDirectory()
+        ? linkModuleEntries(path.join(cwd, "packages", entry.name, "node_modules"), path.join(scratch, "packages", entry.name, "node_modules"), workspace)
+        : undefined,
+    ),
+  ]);
 };
 
 export const linkFailureOutput = (error: DirectoryLinkError) =>

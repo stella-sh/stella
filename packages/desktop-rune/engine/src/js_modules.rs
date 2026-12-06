@@ -270,16 +270,13 @@ pub fn graph_status(rune_root: &Path) -> i32 {
 
 /// How many units a warmed graph has; an error when it has none, or read app source outside `repo` (the tree the
 /// prewarm was pointed at) rather than an installed package.
-/// A staged tree (`STELLA_JS_UNIT_ROOT`) links the live checkout's node_modules, whose workspace packages resolve into
-/// that checkout, so reads there are its own.
 fn outside_tree(reply: &str, repo: &Path) -> Result<usize, JsError> {
-    let unit_repo = std::env::var_os("STELLA_JS_UNIT_ROOT").map(|r| PathBuf::from(r).join("../..")).and_then(|r| r.canonicalize().ok());
     let v: serde_json::Value = serde_json::from_str(reply).map_err(|e| JsError::new(e.to_string()))?;
     let units = v.get("graph").and_then(serde_json::Value::as_object).map_or(0, |g| g.len());
     if units == 0 {
         return Err(JsError::new("the graph has no units"));
     }
-    let stray = v.get("inputs").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_str).find(|p| !Path::new(p).starts_with(repo) && !p.contains("node_modules") && unit_repo.as_ref().is_none_or(|u| !Path::new(p).starts_with(u)));
+    let stray = v.get("inputs").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_str).find(|p| !Path::new(p).starts_with(repo) && !p.contains("node_modules"));
     match stray {
         Some(p) => Err(JsError::new(format!("read {p}, outside {}", repo.display()))),
         None => Ok(units),
