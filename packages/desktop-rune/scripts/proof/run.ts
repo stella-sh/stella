@@ -206,7 +206,19 @@ const recFrames = (rec: any, hz: number) => {
   const cpu = list.map((f) => (f[1] ?? 0) + (f[2] ?? 0));
   return { idle_gaps: all.length - gaps.length, frames: rec?.frames ?? list.length, fps: r1(rec?.fps), interval_p50: r2(pct(gaps, 50)), interval_p95: r2(pct(gaps, 95)), interval_max: r2(pct(gaps, 100)), missed_vsyncs: missed, frame_cpu_p50: r2(pct(cpu, 50)), frame_cpu_p95: r2(pct(cpu, 95)), frame_cpu_max: r2(pct(cpu, 100)), process_cpu_ms: r1(rec?.process_cpu_ms) };
 };
-const recorded = async (c: Control, label: string, during: () => Promise<unknown>) => {
+const BENCH = process.platform !== "win32" && !process.env.SWARM_BENCH_LEASE && !!Bun.which("swarm-bench");
+let benchDepth = 0;
+const bench = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
+  if (!BENCH || benchDepth) return fn();
+  const t0 = Date.now();
+  const holder = Bun.spawn(["swarm-bench", "--", "sh", "-c", "echo held; read _", "sh", `proof ${NAME} ${label}`], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  const reader = holder.stdout.getReader();
+  for (let got = ""; !got.includes("held"); ) { const { value, done } = await reader.read(); if (done) throw new Error("swarm-bench ended before granting the slot"); got += new TextDecoder().decode(value); }
+  if (Date.now() - t0 > 2000) log(`${label}: waited ${Math.round((Date.now() - t0) / 1000)} s for swarm-bench`);
+  benchDepth++;
+  try { return await fn(); } finally { benchDepth--; holder.stdin.end(); await holder.exited; }
+};
+const recorded = async (c: Control, label: string, during: () => Promise<unknown>) => bench(label, async () => {
   const before = cpuByRole(c.rec.pids.engine!);
   const t0 = Date.now();
   await c.req("recStart", { label });
@@ -217,11 +229,12 @@ const recorded = async (c: Control, label: string, during: () => Promise<unknown
   const out = { ...recFrames(rec, HZ), cpu_pct: cpu, ms: Date.now() - t0, ...(extra && typeof extra === "object" ? { extra } : {}) };
   log(`${label}: ${out.frames} frames p50 ${out.interval_p50} p95 ${out.interval_p95} max ${out.interval_max} missed ${out.missed_vsyncs} cpu p95 ${out.frame_cpu_p95}`);
   return out;
-};
+});
 
 async function launch(name: string) {
   const runs: any[] = [];
   for (let i = 0; i < 3; i++) {
+    await bench(`launch ${i + 1}`, async () => {
     const before = readMetrics(name).length;
     const tCmd = Date.now();
     session(arm, name, ["restart"], { env: ENV });
@@ -243,17 +256,20 @@ async function launch(name: string) {
     const ui = frameOfGen(mountGen("^composer-input:"));
     runs.push({ firstContentFrame: r1(fcf?.since_spawn_ms), uiReady: ui ? r1(ui - spawnAt) : null, keyAccepted: keyAt ? r1(keyAt - spawnAt) : null, startCommandMs: Date.now() - tCmd });
     log(`launch ${i + 1}`, JSON.stringify(runs.at(-1)));
-    await quiet(c, 20);
+    });
+    await quiet(control(name), 20);
   }
   const c = control(name);
   const warm: any[] = [];
   for (let i = 0; i < 3; i++) {
     await c.evalHost(`windows.all()[0].close(); return true;`);
     await sleep(5000);
-    await c.req("recStart", { label: "reopen" });
-    const tShow = await c.evalHost(`const t = Date.now(); main.state.windowManager.showWindow(); return t;`);
-    await sleep(1500);
-    const rec = await c.req("recStop", { frames: true });
+    const { rec, tShow } = await bench(`reopen ${i + 1}`, async () => {
+      await c.req("recStart", { label: "reopen" });
+      const tShow = await c.evalHost(`const t = Date.now(); main.state.windowManager.showWindow(); return t;`);
+      await sleep(1500);
+      return { rec: await c.req("recStop", { frames: true }), tShow };
+    });
     const first = rec?.frame_list?.[0]?.[0];
     warm.push({ firstFrame: first ? r1(first - tShow) : null, frames: rec?.frames });
     await sleep(1500);
@@ -273,6 +289,7 @@ async function hotswap(name: string, n = 10) {
   const rows: any[] = [];
   try {
     for (let i = 0; i < n; i++) {
+      await bench(`hotswap ${i}`, async () => {
       const mark = `hs${Date.now() % 100000}x${i}`;
       const before = readMetrics(name).length;
       const wrote = Date.now();
@@ -283,6 +300,7 @@ async function hotswap(name: string, n = 10) {
       const m = readMetrics(name).slice(before).find((x) => x.metric === "hot_swap");
       rows.push({ i, elementMs: el ? seenAt - wrote : null, frameMs: m ? r1(m.frame_at - wrote) : null, swapT0ToFrame: r1(m?.t0_to_frame_ms) });
       log(`swap ${i}`, JSON.stringify(rows.at(-1)));
+      });
       await sleep(700);
     }
   } finally {
@@ -337,6 +355,7 @@ async function frames(name: string) {
     await sleep(300);
     const mdRows = async () => (await c.elements()).filter((e) => /^md:assistant/.test(e.key ?? "")).map((e) => e.key);
     const had = new Set(await mdRows());
+    await bench("stream", async () => {
     const ts = Date.now();
     await c.input([{ type: "key", name: "Enter" }]);
     let began = 0;
@@ -353,7 +372,9 @@ async function frames(name: string) {
       return { renderMs: Date.now() - began - 3000 };
     });
     else out.stream = { error: "no reply row" };
-  }  result.frames = out;
+    });
+  }
+  result.frames = out;
 }
 async function timing() {
   const name = `${NAME}-tm`;

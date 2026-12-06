@@ -13,7 +13,7 @@ ARMS="[{\"label\":\"today\",\"checkout\":\"/path/to/baseline\",\"engine\":\"pinn
        {\"label\":\"hermes\",$C,\"env\":{$CC,\"STELLA_JS_HOST\":\"hermes\"}},
        {\"label\":\"jsc\",$C,\"env\":{$CC,\"STELLA_JS_HOST\":\"jsc\"}}]"
 bun abba.ts --arms "$ARMS" --n 6 --suites memory --hidden-long 330 --out <series>   # ~11 min/run, no lock
-bun abba.ts --arms "$ARMS" --n 6 --suites timing --out <series>                     # ~6 min/run, holds swarm-bench
+bun abba.ts --arms "$ARMS" --n 6 --suites timing --out <series>                     # ~6 min/run, swarm-bench per measured window
 for a in today hermes jsc; do bun parity.ts --arm "$(echo "$ARMS" | jq -c ".[]|select(.label==\"$a\")")" --out <series>/parity; done
 bun summarize.ts <series>                         # summary.md / summary.json: medians, each arm vs the first: paired Δ%, wins
 bun view-data.ts --platform linux --series <series> \
@@ -30,7 +30,7 @@ Mode switches reach the copy only if `session.ts` forwards them (its env allow-l
   6+4 1024² image previews, a live inline View; peak of the samples) → settled 60 s after → closed 60 s and 330 s
   (past the 5-minute GPU release). Every process under the engine is counted by role; Linux Pss + SwapPss with
   private dirty/clean and anon/file, macOS phys_footprint, Windows private working set + private bytes.
-  **timing** (one copy, swarm-bench): 3 restarts (first content frame / composer drawn / first key echoed, from the
+  **timing** (one copy; swarm-bench is taken around each measured window, never while seeding or settling): 3 restarts (first content frame / composer drawn / first key echoed, from the
   engine's spawn), 3 warm reopens of the closed window, 10 real `ui/` edits to StarterChips.tsx timed to the element
   and the engine's hot_swap frame (first one reported apart), then at `STELLA_VERIFY_HZ` (120 by default, GPU-composited
   private sway on Linux): 10k-message chat scroll ×2, models + settings popover morph open/close, a 500-row live View

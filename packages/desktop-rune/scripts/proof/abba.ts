@@ -7,7 +7,7 @@
 //   bun abba.ts --a '<Arm>' --b '<Arm>' …            (the two-arm form)
 // Arm: { label, checkout, engine: "pinned" | <stella-engine path>, env?: { mode switches }, prepare?: false }.
 // The first arm is the reference the summary compares the others with.
-// timing runs hold swarm-bench (the machine-wide 1-slot timing lock) for their whole run; memory runs don't.
+// timing runs take swarm-bench (the machine-wide 1-slot timing lock) around each measured window only (run.ts); memory runs don't.
 // Before every run the arm's checkout gets the boot bundles and shared AOT executable users would have (prepare.ts).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -78,8 +78,8 @@ for (let p = 1; p <= N; p++) {
       if (prep.status !== 0) console.error(`prepare ${arm.label} exit ${prep.status}`);
     }
     const run = ["bun", path.join(H, "run.ts"), "--arm", JSON.stringify(arm), "--suites", suite, "--out", file, "--name", `p${letter.toLowerCase()}${n}`, "--hidden-long", hiddenLong];
-    const cmd = suite.includes("timing") && lock ? ["swarm-bench", "--", ...run] : run;
-    console.error(`run ${n} block ${p} ${letter} (${arm.label}) ${new Date().toISOString()}${cmd[0] === "swarm-bench" ? " [swarm-bench]" : ""}`);
+    const cmd = run;
+    console.error(`run ${n} block ${p} ${letter} (${arm.label}) ${new Date().toISOString()}`);
     waitQuiet();
     takeLock();
     let r;
