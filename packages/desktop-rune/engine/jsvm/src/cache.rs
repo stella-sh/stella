@@ -1128,9 +1128,12 @@ fn publisher(shared: Arc<Shared>, dir: PathBuf, rx: Receiver<Job>) {
         ok
     };
     let mut last_ok = true;
-    while let Ok(job) = rx.try_recv().or_else(|_| {
-        crate::idle_vm_worker();
-        rx.recv()
+    while let Ok(job) = rx.recv_timeout(crate::WORKER_IDLE_AFTER).or_else(|e| match e {
+        std::sync::mpsc::RecvTimeoutError::Timeout => {
+            crate::idle_vm_worker();
+            rx.recv().map_err(|_| ())
+        }
+        std::sync::mpsc::RecvTimeoutError::Disconnected => Err(()),
     }) {
         let mut next = Some(job);
         while let Some(job) = next.take() {

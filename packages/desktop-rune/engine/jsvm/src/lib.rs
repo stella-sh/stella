@@ -36,14 +36,17 @@ pub fn idle_vm_worker() {
     vmheap::idle();
 }
 
-/// The next item of a queue a `vm_worker` pool shares; the thread goes idle (`idle_vm_worker`) before it waits on an
-/// empty queue.
+/// How long a `vm_worker` thread waits for more work before it goes idle (`idle_vm_worker`): a burst of jobs keeps its memory.
+pub(crate) const WORKER_IDLE_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The next item of a queue a `vm_worker` pool shares; when none comes within `WORKER_IDLE_AFTER`, the thread goes idle
+/// (`idle_vm_worker`) and waits on.
 pub(crate) fn recv_idle<T>(rx: &std::sync::Mutex<std::sync::mpsc::Receiver<T>>) -> Option<T> {
-    let first = rx.lock().unwrap_or_else(|e| e.into_inner()).try_recv();
-    match first {
+    let soon = rx.lock().unwrap_or_else(|e| e.into_inner()).recv_timeout(WORKER_IDLE_AFTER);
+    match soon {
         Ok(item) => Some(item),
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
-        Err(std::sync::mpsc::TryRecvError::Empty) => {
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
             idle_vm_worker();
             rx.lock().unwrap_or_else(|e| e.into_inner()).recv().ok()
         }
