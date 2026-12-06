@@ -21,7 +21,7 @@ import {
 import { journalAgentTitles, journalRecordTouchesAgents } from "./agent-titles.js";
 import type { CloudAgentLifecycleCard } from "./cloud-agent-lifecycle.js";
 import { EMAIL_CARD_TYPE } from "./email-card.js";
-import type { JournalIndex, JournalTurn, JournalView } from "./journal-index.js";
+import { journalAppendBase, journalComputedView, type JournalIndex, type JournalTurn, type JournalView } from "./journal-index.js";
 import { journalUserMessage, type JournalUserMessage } from "./journal-user-message.js";
 import { isPiAgentText, isPiAskFirstText } from "./pi-chat.js";
 import { parseReminderCard, type ReminderCard } from "./reminders.js";
@@ -464,13 +464,81 @@ export const journalLeadingTurnCut = (index: JournalIndex, hasOlder: boolean): J
   return (memo.lacksPrompt ??= journalTurnLacksPrompt(turn.records)) ? turn : undefined;
 };
 
+type Projected = {
+  cut: JournalTurn | undefined;
+  turns: readonly JournalTurn[];
+  rows: JournalTurnRows[];
+  missingRead: number;
+};
+
+const projections = new WeakMap<JournalIndex, Projected>();
+
+const missingReadOf = (rows: JournalTurnRows): number => {
+  let missing = Number.NEGATIVE_INFINITY;
+  for (const read of (rows as JournalTurnRows & { reads: readonly TurnRead[] }).reads) {
+    if (read.from === "record" && read.value === undefined && read.key > missing) missing = read.key;
+  }
+  return missing;
+};
+
+const appendedResume = (
+  index: JournalIndex,
+  cut: JournalTurn | undefined,
+): { from: number; rows: JournalTurnRows[]; missingRead: number } | null => {
+  const link = journalAppendBase(index);
+  if (!link) return null;
+  const previous = projections.get(link.base);
+  if (!previous || previous.cut !== cut) return null;
+  const before = previous.turns;
+  const now = index.turns;
+  const shared = Math.min(before.length, now.length);
+  let from = 0;
+  while (from < shared && before[from] === now[from]) from += 1;
+  if (from === 0) return null;
+  const firstAppended = index.records[link.appendedFrom];
+  if (firstAppended && previous.missingRead >= firstAppended.seq) return null;
+  for (const spec of [REACTORS, AGENT_RECORDS]) {
+    const view = journalComputedView(link.base, spec);
+    if (view && index.view(spec) !== view) return null;
+  }
+  const starts = journalComputedView(link.base, AGENT_STARTS);
+  if (starts) {
+    if (index.view(AGENT_STARTS) !== starts) return null;
+    if (starts.length > 0) {
+      const changed = new Set<string>();
+      for (let at = from; at < now.length; at += 1) changed.add(now[at]!.turnId);
+      if (starts.some((record) => changed.has(record.turnId))) return null;
+    }
+  }
+  let cutBefore = 0;
+  if (cut) {
+    for (let at = 0; at < from; at += 1) {
+      if (now[at] === cut) {
+        cutBefore = 1;
+        break;
+      }
+    }
+  }
+  return { from, rows: previous.rows.slice(0, from - cutBefore), missingRead: previous.missingRead };
+};
+
 export const projectJournal = (index: JournalIndex, options: { hasOlder?: boolean } = {}): JournalTurnRows[] => {
   const cut = journalLeadingTurnCut(index, options.hasOlder === true);
+  const held = projections.get(index);
+  if (held && held.cut === cut) return held.rows.slice();
   const context = contextOf(index, cut);
-  const turns: JournalTurnRows[] = [];
-  for (const turn of index.turns) {
-    if (turn !== cut) turns.push(rowsOf(turn, context));
+  const resumed = appendedResume(index, cut);
+  const rows = resumed ? resumed.rows : [];
+  let missingRead = resumed ? resumed.missingRead : Number.NEGATIVE_INFINITY;
+  for (let at = resumed ? resumed.from : 0; at < index.turns.length; at += 1) {
+    const turn = index.turns[at]!;
+    if (turn === cut) continue;
+    const turnRows = rowsOf(turn, context);
+    rows.push(turnRows);
+    const missing = missingReadOf(turnRows);
+    if (missing > missingRead) missingRead = missing;
   }
-  return turns;
+  projections.set(index, { cut, turns: index.turns, rows, missingRead });
+  return rows.slice();
 };
 

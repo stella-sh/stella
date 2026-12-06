@@ -352,18 +352,45 @@ const withTools = (message: MessageRecord, tools: readonly EventRecord[], before
 
 const NO_TOOLS: readonly EventRecord[] = [];
 
-const linkContinuedRuns = (turns: readonly JournalTurnRows[], messages: MessageRecord[][]): void => {
+type RunLink = { runningOn: boolean; carried: readonly EventRecord[] | undefined };
+
+type LinkedTurns = {
+  turns: readonly JournalTurnRows[];
+  raw: MessageRecord[][];
+  linked: MessageRecord[][];
+  entering: RunLink[];
+  prompts: boolean[];
+  offsets: number[];
+  messages: MessageRecord[];
+};
+
+const hasPrompt = (messages: readonly MessageRecord[]): boolean =>
+  messages.some((message) => message.type === "user_message");
+
+const linkContinuedRuns = (
+  turns: readonly JournalTurnRows[],
+  raw: readonly MessageRecord[][],
+  prompts: readonly boolean[],
+  from: number,
+  entering: RunLink,
+  linked: MessageRecord[][],
+  enteringAt: RunLink[],
+): void => {
   const laterPrompt = new Array<boolean>(turns.length);
-  for (let index = turns.length - 1, later = false; index >= 0; index -= 1) {
+  for (let index = turns.length - 1, later = false; index >= from; index -= 1) {
     laterPrompt[index] = later;
-    later ||= messages[index]!.some((message) => message.type === "user_message");
+    later ||= prompts[index]!;
   }
-  let runningOn = false;
-  let carried: readonly EventRecord[] | undefined;
-  for (let index = 0; index < turns.length; index += 1) {
-    let turn = messages[index]!;
+  let runningOn = entering.runningOn;
+  let carried = entering.carried;
+  for (let index = from; index < turns.length; index += 1) {
+    enteringAt[index] = { runningOn, carried };
+    let turn = raw[index]!;
     const prompt = turn.findIndex((message) => message.type === "user_message");
-    if (prompt < 0) continue;
+    if (prompt < 0) {
+      linked[index] = turn;
+      continue;
+    }
     if (runningOn) {
       turn = turn.map((message, at) => (at === prompt ? asContinuing(message) : message));
       if (carried) {
@@ -379,8 +406,48 @@ const linkContinuedRuns = (turns: readonly JournalTurnRows[], messages: MessageR
       carried = turn[unshown]!.toolEvents;
       turn = turn.map((message, at) => (at === unshown ? withTools(message, NO_TOOLS, false) : message));
     }
-    messages[index] = turn;
+    linked[index] = turn;
   }
+  enteringAt[turns.length] = { runningOn, carried };
+};
+
+const NOT_RUNNING: RunLink = { runningOn: false, carried: undefined };
+
+const linkTurns = (
+  turns: readonly JournalTurnRows[],
+  key: string,
+  previous: LinkedTurns | null,
+): LinkedTurns => {
+  const shared = previous ? Math.min(previous.turns.length, turns.length) : 0;
+  let same = 0;
+  while (same < shared && previous!.turns[same] === turns[same]) same += 1;
+  const raw = previous ? previous.raw.slice(0, same) : [];
+  const prompts = previous ? previous.prompts.slice(0, same) : [];
+  for (let index = same; index < turns.length; index += 1) {
+    raw[index] = messagesOf(turns[index]!, key);
+    prompts[index] = hasPrompt(raw[index]!);
+  }
+  let from = same;
+  if (previous && same > 0) {
+    const promptBefore = previous.prompts.indexOf(true, same) >= 0;
+    const promptNow = prompts.indexOf(true, same) >= 0;
+    if (promptBefore !== promptNow) {
+      const last = prompts.lastIndexOf(true, same - 1);
+      from = last >= 0 ? last : 0;
+    }
+  } else {
+    from = 0;
+  }
+  const linked = previous ? previous.linked.slice(0, from) : [];
+  const entering = previous ? previous.entering.slice(0, from) : [];
+  linkContinuedRuns(turns, raw, prompts, from, previous && from > 0 ? previous.entering[from]! : NOT_RUNNING, linked, entering);
+  const offsets = previous ? previous.offsets.slice(0, from + 1) : [0];
+  const messages = previous ? previous.messages.slice(0, offsets[from]) : [];
+  for (let index = from; index < turns.length; index += 1) {
+    for (const message of linked[index]!) messages.push(message);
+    offsets[index + 1] = messages.length;
+  }
+  return { turns, raw, linked, entering, prompts, offsets, messages };
 };
 
 const mappingKey = (): string => `${sentMessageIdsVersion()}\n${freeAllowanceNoticeText("[stella/free_allowance]")}`;
@@ -407,6 +474,8 @@ export const createJournalMessageProjection = (): ((
     key: string;
     messages: MessageRecord[];
   } | null = null;
+  let linkedTurns: LinkedTurns | null = null;
+  let linkedKey = "";
   return (journaled, hasOlder = false) => {
     if (!Array.isArray(journaled)) return [];
     const key = mappingKey();
@@ -420,12 +489,9 @@ export const createJournalMessageProjection = (): ((
     }
     index = nextJournalIndex(index, withoutSafeguardRemoved(journaled));
     const turns = projectJournal(index, { hasOlder });
-    const byTurn = turns.map((turn) => messagesOf(turn, key));
-    if (turns.some((turn) => turn.runsOn)) linkContinuedRuns(turns, byTurn);
-    const messages: MessageRecord[] = [];
-    for (const turnMessages of byTurn) {
-      for (const message of turnMessages) messages.push(message);
-    }
+    linkedTurns = linkTurns(turns, key, linkedKey === key ? linkedTurns : null);
+    linkedKey = key;
+    const messages = linkedTurns.messages.slice();
     last = { journaled, stamp: journalWindowStamp(journaled), hasOlder, key, messages };
     return messages;
   };

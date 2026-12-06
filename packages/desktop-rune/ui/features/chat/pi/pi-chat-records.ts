@@ -65,10 +65,52 @@ const sameTurn = (a: Turn, b: Turn): boolean =>
   a.assistantMessages === b.assistantMessages &&
   a.hidden === b.hidden;
 
-const sameItems = <T>(a: readonly T[], b: readonly T[]): boolean => {
+const sameItems = <T>(a: readonly T[], b: readonly T[], from = 0): boolean => {
   if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
+  for (let index = from; index < a.length; index += 1) if (a[index] !== b[index]) return false;
   return true;
+};
+
+const samePrefix = <T>(a: readonly T[], b: readonly T[], length: number): boolean => {
+  if (a === b) return true;
+  if (a.length < length || b.length < length) return false;
+  for (let index = length - 1; index >= 0; index -= 1) if (a[index] !== b[index]) return false;
+  return true;
+};
+
+const removedTargets = (entries: readonly PiEntry[]): Set<number> | undefined => {
+  let removed: Set<number> | undefined;
+  for (const entry of entries) {
+    if (entry.kind !== "stella.safeguard") continue;
+    const choice = entry.data as { state?: unknown; targets?: unknown } | undefined;
+    if (choice?.state === "removed" && Array.isArray(choice.targets)) {
+      removed ??= new Set();
+      for (const target of choice.targets) removed.add(Number(target));
+    }
+  }
+  return removed;
+};
+
+const sameRemoved = (a: Set<number> | undefined, b: Set<number> | undefined): boolean => {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const target of a) if (!b.has(target)) return false;
+  return true;
+};
+
+const sameRequestIdsBefore = (a: PiChatInput["requestIds"], b: PiChatInput["requestIds"], entryId: number): boolean => {
+  if (a === b) return true;
+  for (const key in a) if (Number(key) < entryId && a[key as unknown as number] !== b[key as unknown as number]) return false;
+  for (const key in b) if (Number(key) < entryId && a[key as unknown as number] !== b[key as unknown as number]) return false;
+  return true;
+};
+
+type TurnStart = { at: number; records: number; turns: number; ending: JournalRecord | undefined };
+
+type Resume = TurnStart & {
+  entries: readonly PiEntry[];
+  removed: Set<number> | undefined;
+  requestIds: PiChatInput["requestIds"];
 };
 
 export const createPiChatProjection = (): ((state: PiChatInput) => PiChatProjection) => {
@@ -82,6 +124,7 @@ export const createPiChatProjection = (): ((state: PiChatInput) => PiChatProject
   let last: PiChatProjection | null = null;
   let lastInput: PiChatInput | null = null;
   let lastProjected: MessageRecord[] | null = null;
+  let resume: Resume | null = null;
 
   const userFacts = (entry: PiEntry, message: Parameters<typeof piJournalUserMessage>[0]): PiUserFacts => {
     let facts = users.get(entry);
@@ -159,25 +202,31 @@ export const createPiChatProjection = (): ((state: PiChatInput) => PiChatProject
     ) {
       return last;
     }
-    const records: JournalRecord[] = [];
+    const entries = state.entries;
+    const removed = removedTargets(entries);
+    const resumable =
+      last !== null &&
+      resume !== null &&
+      resume.at < entries.length &&
+      entries[resume.at] === resume.entries[resume.at] &&
+      sameRemoved(resume.removed, removed) &&
+      sameRequestIdsBefore(resume.requestIds, state.requestIds, entries[resume.at]!.id) &&
+      samePrefix(entries, resume.entries, resume.at);
+    const from = resumable ? resume!.at : 0;
+    const reused = resumable ? resume!.records : 0;
+    const records: JournalRecord[] = resumable ? last!.records.slice(0, reused) : [];
+    const turns: PiTurnIndex[] = resumable ? last!.turns.slice(0, resume!.turns) : [];
+    let ending: JournalRecord | undefined = resumable ? resume!.ending : undefined;
     let turnId = "pi:0";
     let turn: Turn = { assistantMessages: 0 };
-    const turns: PiTurnIndex[] = [];
-    let ending: JournalRecord | undefined;
-    let removed: Set<number> | undefined;
-    for (const entry of state.entries) {
-      if (entry.kind !== "stella.safeguard") continue;
-      const choice = entry.data as { state?: unknown; targets?: unknown } | undefined;
-      if (choice?.state === "removed" && Array.isArray(choice.targets)) {
-        removed ??= new Set();
-        for (const target of choice.targets) removed.add(Number(target));
-      }
-    }
-    for (const entry of state.entries) {
+    let turnStart: TurnStart | null = null;
+    for (let at = from; at < entries.length; at += 1) {
+      const entry = entries[at]!;
       const message = entry.model?.[0];
       if (!message || message.role === "system" || removed?.has(entry.id) || entry.kind === "stella.safeguard") continue;
       const createdAtMs = toServerTime(message.timestamp);
       if (entry.kind === "pi.user" && message.role === "user") {
+        turnStart = { at, records: records.length, turns: turns.length, ending };
         if (ending) records.push(ending);
         ending = undefined;
         turnId = `pi:${entry.id}`;
@@ -262,11 +311,23 @@ export const createPiChatProjection = (): ((state: PiChatInput) => PiChatProject
       }
     }
     if (ending && !state.running) records.push(ending);
-    const rootId = state.entries[0]?.conversationId ?? null;
+    const rootId = entries[0]?.conversationId ?? null;
     lastInput = state;
-    const stableRecords = last && sameItems(last.records, records) ? last.records : records;
+    resume = turnStart ? { ...turnStart, entries, removed, requestIds: state.requestIds } : null;
+    const stableRecords = last && sameItems(last.records, records, reused) ? last.records : records;
     const projected = toMessages(stableRecords);
-    let messages = last && projected === lastProjected ? last.messages : projected.map(withoutSequenceKept);
+    let messages: MessageRecord[];
+    if (last && projected === lastProjected) {
+      messages = last.messages;
+    } else {
+      const before = lastProjected;
+      const beforeMessages = last?.messages;
+      messages = new Array<MessageRecord>(projected.length);
+      for (let index = 0; index < projected.length; index += 1) {
+        const message = projected[index]!;
+        messages[index] = before && beforeMessages && before[index] === message ? beforeMessages[index]! : withoutSequenceKept(message);
+      }
+    }
     lastProjected = projected;
     if (last && sameItems(last.messages, messages)) messages = last.messages;
     const stableTurns = last && sameItems(last.turns, turns) ? last.turns : turns;
@@ -337,56 +398,158 @@ type RecordWindow = {
 };
 
 type RecordedTurns = {
-  rowOf: (turn: PiTurnIndex) => string | undefined;
   firstInWindow: (isBeforeWindow: (turn: PiTurnIndex) => boolean) => number;
   nextAfter: (turn: PiTurnIndex) => string | undefined;
 };
 
+type TurnCore = {
+  items: PiTurnIndex[];
+  at: Map<PiTurnIndex, number[]>;
+  byUser: Map<string, number[]>;
+  bySeq: Map<number, number[]>;
+  byUserUnsequenced: Map<string, number[]>;
+  byEntryUnsequenced: Map<number, number[]>;
+  firstDescent: number;
+  logKeys: Map<string, { keys: Map<string, number[]>; upTo: number }>;
+};
+
+type TurnTable = {
+  core: TurnCore;
+  length: number;
+  ascending: boolean;
+  indexOf: (turn: PiTurnIndex) => number | undefined;
+  user: (userMessageId: string) => PiTurnIndex | undefined;
+  indexes: <K>(map: Map<K, number[]>, key: K) => readonly number[];
+};
+
+const turnTables = new WeakMap<readonly PiTurnIndex[], TurnTable>();
+let latestCore: TurnCore | null = null;
+
+const addIndex = <K>(map: Map<K, number[]>, key: K, index: number) => {
+  const list = map.get(key);
+  if (list) list.push(index);
+  else map.set(key, [index]);
+};
+
+const NO_INDEXES: readonly number[] = [];
+
+const growCore = (core: TurnCore, turns: readonly PiTurnIndex[]) => {
+  for (let index = core.items.length; index < turns.length; index += 1) {
+    const turn = turns[index]!;
+    core.items.push(turn);
+    addIndex(core.at, turn, index);
+    addIndex(core.byUser, turn.userMessageId, index);
+    if (index > 0 && core.firstDescent === Number.POSITIVE_INFINITY && turn.entryId <= turns[index - 1]!.entryId) {
+      core.firstDescent = index;
+    }
+    if (turn.journalSeq !== undefined) {
+      addIndex(core.bySeq, turn.journalSeq, index);
+    } else {
+      addIndex(core.byUserUnsequenced, turn.userMessageId, index);
+      addIndex(core.byEntryUnsequenced, turn.entryId, index);
+    }
+  }
+};
+
+const viewOf = (core: TurnCore, length: number): TurnTable => {
+  const below = (list: readonly number[] | undefined): readonly number[] => {
+    if (!list) return NO_INDEXES;
+    if (list[list.length - 1]! < length) return list;
+    const kept = list.filter((index) => index < length);
+    return kept.length ? kept : NO_INDEXES;
+  };
+  return {
+    core,
+    length,
+    ascending: core.firstDescent >= length,
+    indexOf: (turn) => {
+      const list = below(core.at.get(turn));
+      return list.length ? list[list.length - 1] : undefined;
+    },
+    user: (userMessageId) => {
+      const list = below(core.byUser.get(userMessageId));
+      return list.length ? core.items[list[list.length - 1]!] : undefined;
+    },
+    indexes: (map, key) => below(map.get(key)),
+  };
+};
+
+const turnTable = (turns: readonly PiTurnIndex[]): TurnTable => {
+  const held = turnTables.get(turns);
+  if (held) return held;
+  let core = latestCore;
+  if (!core || !samePrefix(turns, core.items, Math.min(turns.length, core.items.length))) {
+    core = {
+      items: [],
+      at: new Map(),
+      byUser: new Map(),
+      bySeq: new Map(),
+      byUserUnsequenced: new Map(),
+      byEntryUnsequenced: new Map(),
+      firstDescent: Number.POSITIVE_INFINITY,
+      logKeys: new Map(),
+    };
+  }
+  growCore(core, turns);
+  latestCore = core;
+  const table = viewOf(core, turns.length);
+  turnTables.set(turns, table);
+  return table;
+};
+
+const logKeysOf = (table: TurnTable, prefix: string): Map<string, number[]> => {
+  const core = table.core;
+  let held = core.logKeys.get(prefix);
+  if (!held) {
+    held = { keys: new Map(), upTo: 0 };
+    core.logKeys.set(prefix, held);
+  }
+  for (let index = held.upTo; index < table.length; index += 1) {
+    const turn = core.items[index]!;
+    if (turn.logId !== undefined) addIndex(held.keys, turn.logId, index);
+    addIndex(held.keys, turn.userMessageId, index);
+    addIndex(held.keys, `${prefix}${turn.entryId}`, index);
+  }
+  if (table.length > held.upTo) held.upTo = table.length;
+  return held.keys;
+};
+
+const firstAtOrAfter = (sorted: readonly number[], index: number): number => {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (sorted[mid]! < index) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+};
+
 const recordedTurns = (
   turns: readonly PiTurnIndex[],
+  table: TurnTable,
+  recorded: readonly number[],
   recordedRowOf: (turn: PiTurnIndex) => string | undefined,
-): RecordedTurns => {
-  const rows = new Array<string | undefined>(turns.length);
-  const at = new Map<PiTurnIndex, number>();
-  let ascending = true;
-  for (let index = 0; index < turns.length; index += 1) {
-    rows[index] = recordedRowOf(turns[index]!);
-    at.set(turns[index]!, index);
-    if (index > 0 && turns[index]!.entryId <= turns[index - 1]!.entryId) ascending = false;
-  }
-  let next: Array<string | undefined> | undefined;
-  return {
-    rowOf: (turn) => {
-      const index = at.get(turn);
-      return index === undefined ? recordedRowOf(turn) : rows[index];
-    },
-    firstInWindow: (isBeforeWindow) => {
-      const from = turns.findLastIndex(isBeforeWindow) + 1;
-      for (let index = from; index < turns.length; index += 1) {
-        if (rows[index] !== undefined) return turns[index]!.entryId;
-      }
-      return Number.POSITIVE_INFINITY;
-    },
-    nextAfter: (turn) => {
-      const index = at.get(turn);
-      if (index !== undefined && ascending) {
-        if (!next) {
-          next = new Array<string | undefined>(turns.length);
-          let later: string | undefined;
-          for (let at = turns.length - 1; at >= 0; at -= 1) {
-            next[at] = later;
-            later = rows[at] ?? later;
-          }
-        }
-        return next[index];
-      }
-      for (let later = 0; later < turns.length; later += 1) {
-        if (turns[later]!.entryId <= turn.entryId) continue;
-        if (rows[later] !== undefined) return rows[later];
-      }
-      return undefined;
-    },  };
-};
+): RecordedTurns => ({
+  firstInWindow: (isBeforeWindow) => {
+    const at = firstAtOrAfter(recorded, turns.findLastIndex(isBeforeWindow) + 1);
+    return at < recorded.length ? turns[recorded[at]!]!.entryId : Number.POSITIVE_INFINITY;
+  },
+  nextAfter: (turn) => {
+    const index = table.indexOf(turn);
+    if (index !== undefined && table.ascending) {
+      const at = firstAtOrAfter(recorded, index + 1);
+      return at < recorded.length ? recordedRowOf(turns[recorded[at]!]!) : undefined;
+    }
+    for (const later of recorded) {
+      if (turns[later]!.entryId > turn.entryId) return recordedRowOf(turns[later]!);
+    }
+    return undefined;
+  },
+});
+
+const sortedIndexes = (indexes: Set<number>): number[] => [...indexes].sort((a, b) => a - b);
+
 const answering = new WeakMap<MessageRecord, { userMessageId: string; message: MessageRecord }>();
 
 const answeringTo = (message: MessageRecord, userMessageId: string): MessageRecord => {
@@ -441,7 +604,21 @@ export const piPendingRows = (args: {
     const id = journaled.get(turn.entryId)?.userMessageId || turn.userMessageId;
     return userIds.has(id) ? id : undefined;
   };
-  const recorded = recordedTurns(projection.turns, recordedRowOf);
+  const table = turnTable(projection.turns);
+  const recordedIndexes = new Set<number>();
+  for (const seq of userIdsBySeq.keys()) {
+    for (const index of table.indexes(table.core.bySeq, seq)) recordedIndexes.add(index);
+  }
+  for (const id of userIds) {
+    for (const index of table.indexes(table.core.byUserUnsequenced, id)) {
+      if (!journaled.get(projection.turns[index]!.entryId)?.userMessageId) recordedIndexes.add(index);
+    }
+  }
+  for (const [entryId, journal] of journaled) {
+    if (!journal.userMessageId || !userIds.has(journal.userMessageId)) continue;
+    for (const index of table.indexes(table.core.byEntryUnsequenced, entryId)) recordedIndexes.add(index);
+  }
+  const recorded = recordedTurns(projection.turns, table, sortedIndexes(recordedIndexes), recordedRowOf);
   const fromEntry = opening
     ? Number.NEGATIVE_INFINITY
     : recorded.firstInWindow(
@@ -535,10 +712,76 @@ export const piAgentActivityEvents = (records: readonly DesktopThreadActivityRec
 };
 
 
-const rowEntryId = (message: MessageRecord, turns: ReadonlyMap<string, PiTurnIndex>): number | undefined => {
-  if (message.type === "user_message") return turns.get(message._id)?.entryId;
+const rowEntryId = (message: MessageRecord): number | undefined => {
   const tail = /:(\d+)$/.exec(message._id)?.[1];
   return tail ? Number(tail) : undefined;
+};
+
+type LogCandidate = { message: MessageRecord; at: number; turn: PiTurnIndex | undefined; entryId: number };
+
+type LogCandidates = { messages: readonly MessageRecord[]; table: TurnTable; candidates: LogCandidate[] };
+
+let latestCandidates: LogCandidates | null = null;
+const candidatesByMessages = new WeakMap<readonly MessageRecord[], LogCandidates>();
+
+const shadowsEarlierTurn = (table: TurnTable, from: number): boolean => {
+  for (let index = from; index < table.length; index += 1) {
+    if (table.core.byUser.get(table.core.items[index]!.userMessageId)![0]! < from) return true;
+  }
+  return false;
+};
+
+const ownLogCandidates = (projection: PiChatProjection, table: TurnTable): LogCandidate[] => {
+  const { messages } = projection;
+  const held = candidatesByMessages.get(messages);
+  if (held?.table === table) return held.candidates;
+  const previous = latestCandidates;
+  let same = 0;
+  let candidates: LogCandidate[] = [];
+  if (
+    previous &&
+    previous.table.core === table.core &&
+    previous.table.length <= table.length &&
+    !shadowsEarlierTurn(table, previous.table.length)
+  ) {
+    const shared = Math.min(previous.messages.length, messages.length);
+    while (same < shared && previous.messages[same] === messages[same]) same += 1;
+    let keep = previous.candidates.length;
+    while (keep > 0 && previous.candidates[keep - 1]!.at >= same) keep -= 1;
+    candidates = previous.candidates.slice(0, keep);
+  }
+  for (let at = same; at < messages.length; at += 1) {
+    const message = messages[at]!;
+    const owner =
+      message.type === "user_message"
+        ? message._id
+        : typeof message.payload?.userMessageId === "string"
+          ? message.payload.userMessageId
+          : undefined;
+    const turn = owner ? table.user(owner) : undefined;
+    if (owner && (!turn || !turn.own)) continue;
+    const entryId = message.type === "user_message" ? turn?.entryId : rowEntryId(message);
+    if (entryId === undefined) continue;
+    candidates.push({ message, at, turn, entryId });
+  }
+  latestCandidates = { messages, table, candidates };
+  candidatesByMessages.set(messages, latestCandidates);
+  return candidates;
+};
+
+const recordedInLog = new WeakMap<LogIndex, { table: TurnTable; recorded: number[] }>();
+
+const logRecordedIndexes = (index: LogIndex, table: TurnTable): number[] => {
+  const kept = recordedInLog.get(index);
+  if (kept?.table === table) return kept.recorded;
+  const keys = logKeysOf(table, index.prefix);
+  const found = new Set<number>();
+  for (const id of index.logIds) {
+    for (const at of table.indexes(keys, id)) found.add(at);
+  }
+  const recorded = sortedIndexes(found);
+  recordedInLog.set(index, { table, recorded });
+  return recorded;
 };
 
 export const piPendingLogRows = (args: {
@@ -550,32 +793,24 @@ export const piPendingLogRows = (args: {
   const { projection, log, conversationId, hasOlder } = args;
   if (projection.messages.length === 0) return NO_PENDING_ROWS;
   const prefix = `pi:${conversationId}:${projection.rootId ?? ""}:`;
-  const { written, logIds } = logIndex(log, prefix);
-  const turns = new Map(projection.turns.map((turn) => [turn.userMessageId, turn]));
+  const index = logIndex(log, prefix);
+  const { written, logIds } = index;
+  const table = turnTable(projection.turns);
   const recordedRowOf = (turn: PiTurnIndex): string | undefined => {
     if (turn.logId !== undefined && logIds.has(turn.logId)) return turn.logId;
     if (logIds.has(turn.userMessageId)) return turn.userMessageId;
     const entryRow = `${prefix}${turn.entryId}`;
     return logIds.has(entryRow) ? entryRow : undefined;
   };
-  const recorded = recordedTurns(projection.turns, recordedRowOf);
+  const recorded = recordedTurns(projection.turns, table, logRecordedIndexes(index, table), recordedRowOf);
   const fromEntry = hasOlder ? recorded.firstInWindow(() => false) : Number.NEGATIVE_INFINITY;
   const journalUserIds = new Map<string, string>();
   const beforeIds = new Map<string, string>();
   const firstRow = log[0]?._id;
   const messages: MessageRecord[] = [];
-  for (const message of projection.messages) {
-    const owner =
-      message.type === "user_message"
-        ? message._id
-        : typeof message.payload?.userMessageId === "string"
-          ? message.payload.userMessageId
-          : undefined;
-    const turn = owner ? turns.get(owner) : undefined;
-    if (owner && (!turn || !turn.own)) continue;
+  for (const { message, turn, entryId } of ownLogCandidates(projection, table)) {
     if (turn ? turn.entryId < fromEntry : hasOlder) continue;
-    const entryId = rowEntryId(message, turns);
-    if (entryId === undefined || written.has(entryId) || logIds.has(message._id)) continue;
+    if (written.has(entryId) || logIds.has(message._id)) continue;
     const logUserId = turn && !logIds.has(turn.userMessageId) ? `${prefix}${turn.entryId}` : undefined;
     if (turn && logUserId && logIds.has(logUserId)) {
       journalUserIds.set(turn.userMessageId, logUserId);
