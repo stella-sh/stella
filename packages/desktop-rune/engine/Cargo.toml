@@ -23,6 +23,7 @@ stella-p2p = { path = "../p2p" }
 stella-wake = { path = "wake" }
 stella-jsvm = { path = "jsvm", optional = true }
 stella-transpile = { path = "transpile" }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

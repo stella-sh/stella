@@ -711,7 +711,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     const realRequire = Object.assign((spec: string) => options.hostRequire(spec), {
       chunk(name: string): Factory {
         const key = `deps~${info.hash}:${name}`;
-        const chunk = own[name] ?? (unitCached(key) ? CACHED : undefined);
+        const chunk = own[name] ?? (unitCached(key) || dropsSource() ? CACHED : undefined);
         if (chunk === undefined) throw new Error(`UI packages chunk ${name} isn't in the deps bundle`);
         noteUnit(key);
         if (typeof chunk === "function") return chunk as Factory;
