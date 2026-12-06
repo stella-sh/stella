@@ -175,6 +175,30 @@ struct A11y {
     forced_colors: bool,
 }
 
+/// Gives Rune the desktop appearance its portal answered last run (`rune::last_appearance`), kept beside the launcher's
+/// other launch state, and takes it as the appearance until the first window reports one, so an ask before any window
+/// is up gets what the desktop last said rather than a default. Main thread, before the first window.
+pub fn seed_appearance() {
+    let file = crate::launcher_root().map(|root| root.join("appearance.json"));
+    let last = file
+        .as_ref()
+        .and_then(|f| std::fs::read(f).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .map(|v| rune::Appearance { dark: v["dark"].as_bool(), reduced_motion: v["reducedMotion"].as_bool().unwrap_or(false) });
+    if let Some(a) = last {
+        SYSTEM_DARK.with(|d| d.set(a.dark));
+        SYSTEM_REDUCED_MOTION.with(|r| r.set(Some(a.reduced_motion)));
+    }
+    rune::last_appearance(last, move |a| {
+        let Some(file) = &file else { return };
+        let tmp = file.with_extension(format!("tmp{}", std::process::id()));
+        let text = json!({ "dark": a.dark, "reducedMotion": a.reduced_motion }).to_string();
+        if std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, file)).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    });
+}
+
 pub fn system_dark() -> Option<bool> {
     SYSTEM_DARK.with(|d| d.get())
 }
