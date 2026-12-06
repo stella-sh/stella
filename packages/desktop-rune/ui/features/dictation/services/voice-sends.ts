@@ -6,7 +6,7 @@ import type { ChatContext } from "@/shared/types/desktop";
 import { resolveComposerContextState } from "@/features/chat/composer-context";
 import { recordMessageArrival } from "@/features/chat/lib/message-entry-animation-state";
 import { sentPlaces } from "@/features/chat/lib/sent-places";
-import { piChatSnapshot } from "@/features/chat/pi/pi-chat-store";
+import { piChatLatestEntryId } from "@/features/chat/pi/pi-chat-store";
 import {
   prepareSentContext,
   type SendPreview,
@@ -111,10 +111,9 @@ export const voiceSends = {
     const id = crypto.randomUUID();
     recordMessageArrival(id);
     if (conversationId) {
-      const runtimeEntries = piChatSnapshot(conversationId).entries;
       sentPlaces.keep(conversationId, id, {
         sequence: chatHead(conversationId),
-        entry: runtimeEntries.length > 0 ? Math.max(...runtimeEntries.map((item) => item.id)) : undefined,
+        entry: piChatLatestEntryId(conversationId),
       });
     }
     const shape = joinTranscriptOntoBase(draft.text, spoken ? spokenLayoutText(overestimated(spoken)) : "");

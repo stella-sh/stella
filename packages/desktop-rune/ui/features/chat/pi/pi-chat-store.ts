@@ -62,6 +62,27 @@ const publish = (entry: Watched) => {
   for (const listener of entry.listeners) listener();
 };
 
+const LATEST_ENTRY_MARKS = 64;
+const latestEntryMarks = new Map<string, number>();
+
+const latestEntryId = (state: PiChatState): number | undefined => {
+  let latest: number | undefined;
+  for (const entry of state.entries) if (latest === undefined || entry.id > latest) latest = entry.id;
+  return latest;
+};
+
+const releaseIfIdle = (conversationId: string, entry: Watched) => {
+  if (entry.watchers > 0 || entry.listeners.size > 0 || watched.get(conversationId) !== entry) return;
+  entry.generation += 1;
+  entry.held = undefined;
+  watched.delete(conversationId);
+  const latest = latestEntryId(entry.state);
+  latestEntryMarks.delete(conversationId);
+  if (latest === undefined) return;
+  latestEntryMarks.set(conversationId, latest);
+  if (latestEntryMarks.size > LATEST_ENTRY_MARKS) latestEntryMarks.delete(latestEntryMarks.keys().next().value!);
+};
+
 const entryFor = (conversationId: string): Watched => {
   let entry = watched.get(conversationId);
   if (!entry) {
@@ -275,6 +296,7 @@ export const watchPiChat = (conversationId: string): (() => void) => {
     entry.generation += 1;
     entry.held = undefined;
     void chat.request({ op: "unwatch", conversationId }).catch(() => undefined);
+    releaseIfIdle(conversationId, entry);
   };
 };
 
@@ -283,11 +305,17 @@ export const subscribePiChat = (conversationId: string, listener: () => void): (
   entry.listeners.add(listener);
   return () => {
     entry.listeners.delete(listener);
+    releaseIfIdle(conversationId, entry);
   };
 };
 
 export const piChatSnapshot = (conversationId: string | null): PiChatState =>
   (conversationId ? watched.get(conversationId)?.state : undefined) ?? EMPTY;
+
+export const piChatLatestEntryId = (conversationId: string): number | undefined => {
+  const entry = watched.get(conversationId);
+  return entry ? latestEntryId(entry.state) : latestEntryMarks.get(conversationId);
+};
 
 export const submitPiChat = async (
   conversationId: string,
