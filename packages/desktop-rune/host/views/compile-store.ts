@@ -77,8 +77,8 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
     ready,
     read(fileName, source, variant) {
       if (!dir) return null;
-      const path = join(dir, fileOf(fileName, source, variant));
       try {
+        const path = join(dir, fileOf(fileName, source, variant));
         const fd = openSync(path, "r");
         let text: string;
         try {
@@ -106,7 +106,12 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
     write(fileName, source, variant, record) {
       const folder = dir;
       if (!folder) return;
-      const path = join(folder, fileOf(fileName, source, variant));
+      let path: string;
+      try {
+        path = join(folder, fileOf(fileName, source, variant));
+      } catch {
+        return;
+      }
       const tmp = `${path}.${process.pid}.${++writes}.tmp`;
       void (async () => {
         await mkdir(folder, { recursive: true });

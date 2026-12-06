@@ -179,6 +179,7 @@ pub(crate) fn raw(db: u32) -> Result<*mut ffi::sqlite3> {
 }
 
 pub fn close(db: u32) -> Result<()> {
+    crate::sqlite_checkpoint::release_db(db);
     let d = DBS.remove(db).ok_or_else(closed)?;
     for id in STMTS.keys() {
         if STMTS.with(id, |s| s.db == db).unwrap_or(false)
@@ -194,6 +195,26 @@ pub fn close(db: u32) -> Result<()> {
         return Err(db_error(null_mut(), rc));
     }
     Ok(())
+}
+
+/// Closes every connection and statement `owner` (a VM's natives) left open, rolling back open transactions,
+/// so the locks a dead VM held are released at once.
+pub fn reset_owner(owner: u32) {
+    crate::sqlite_checkpoint::reset_owner(owner);
+    crate::sqlite_lane::reset_owner(owner);
+    for db in DBS.owned(owner) {
+        if let Ok(d) = raw(db) {
+            // SAFETY: open connection.
+            if unsafe { ffi::sqlite3_get_autocommit(d) } == 0 {
+                let _ = exec_raw(d, "ROLLBACK");
+            }
+        }
+        let _ = close(db);
+    }
+    for (_, s) in STMTS.drain_owner(owner) {
+        // SAFETY: the statement left the table and belongs to a connection that is closed or closing.
+        unsafe { ffi::sqlite3_finalize(s.raw) };
+    }
 }
 
 pub fn exec(db: u32, sql: &str) -> Result<()> {

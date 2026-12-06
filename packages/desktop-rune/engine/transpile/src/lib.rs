@@ -16,7 +16,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 pub use hooks::Hooks;
-pub use resolve::Target;
+pub use resolve::{Target, resolve_from};
 pub use serve::{serve, serve_stdio};
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
