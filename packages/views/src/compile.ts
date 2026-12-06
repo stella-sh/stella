@@ -1,6 +1,6 @@
 import { loadSucraseTransform } from "./sucrase-loader";
 import { markRowSites } from "./rows";
-import { VIEW_INTL, VIEW_RUNTIME } from "./runtime.gen";
+import { VIEW_INTL_HEAD, VIEW_PLAIN_HEAD } from "./runtime.gen";
 import { VIEW_LIMITS, VIEW_MODULE_EXPORTS, VIEW_REACT_EXTRAS } from "./protocol";
 import { nearIconNames, viewIconName } from "./icons";
 import { CLASS_NAME_EXPORTS, CLASS_NAME_MODULES, LUCIDE_MODULES, isViewModule, lucideIconImports, viewImports } from "./imports";
@@ -22,17 +22,8 @@ export type CompiledView = {
 
 export type ViewCompileError = { message: string; line?: number; column?: number };
 
-const FACTORY_PARAMS = [
-  "require", "exports", "module", "console", "stella",
-  "setTimeout", "clearTimeout", "setInterval", "clearInterval",
-  "requestAnimationFrame", "cancelAnimationFrame", "__h", "__F", "__hk", "__sv_rows",
-].join(", ");
-
-const WEB_GLOBALS = ["fetch", "localStorage", "sessionStorage", "window", "navigator", "alert", "FileReader"];
-const globalsLine = `var ${WEB_GLOBALS.map((name) => `${name} = __sv_main.globals.${name}`).join(", ")};\n`;
-const mainLine = `return await __sv_main(__input(), function (${FACTORY_PARAMS}) {\n`;
-const plainHead = `${VIEW_RUNTIME}\n${globalsLine}${mainLine}`;
-const intlHead = `${VIEW_RUNTIME}\n${VIEW_INTL}\n${globalsLine}${mainLine}`;
+const plainHead = VIEW_PLAIN_HEAD;
+const intlHead = VIEW_INTL_HEAD;
 const countNewlines = (text: string): number => {
   let n = 0;
   for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) n++;
