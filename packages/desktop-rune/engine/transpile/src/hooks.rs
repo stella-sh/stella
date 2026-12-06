@@ -1,86 +1,132 @@
+use std::collections::HashMap;
+
+use oxc::ast::ast::*;
+use oxc::ast_visit::{Visit, walk};
+use oxc::semantic::{Scoping, SymbolId};
 use serde::Serialize;
 
-/// The hook calls of one factory, whole and per top-level declaration: what `ui-registry.ts` compares on a swap
-/// to keep component state, so it never needs the module's source text.
+/// The hook calls of one module, whole and per top-level declaration, in call order: what `ui-registry.ts` compares
+/// on a swap to decide which component families keep their state.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Hooks {
     pub all: String,
     pub decls: Vec<(String, String)>,
 }
 
-fn is_word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+fn is_hook(name: &str) -> bool {
+    name.len() > 3 && name.starts_with("use") && name.as_bytes()[3].is_ascii_uppercase()
 }
 
-fn is_ident(b: u8) -> bool {
-    is_word(b) || b == b'$'
+/// Local bindings that are hooks under another name: named imports (`import { useState as s }`) and destructured
+/// keys (`const { useFoo: foo } = …`), by symbol.
+struct Aliases {
+    names: HashMap<SymbolId, String>,
 }
 
-/// `/\buse[A-Z][\w$]*\s*\(/g` over `text`, matches joined by ",".
-fn hook_calls(text: &str) -> String {
-    let s = text.as_bytes();
-    let mut out: Vec<&str> = Vec::new();
-    let mut i = 0;
-    while i + 4 < s.len() {
-        if &s[i..i + 3] == b"use" && (i == 0 || !is_word(s[i - 1])) && s[i + 3].is_ascii_uppercase() {
-            let mut j = i + 4;
-            while j < s.len() && is_ident(s[j]) {
-                j += 1;
+impl<'a> Visit<'a> for Aliases {
+    fn visit_import_specifier(&mut self, it: &ImportSpecifier<'a>) {
+        if let Some(symbol) = it.local.symbol_id.get() {
+            self.names.insert(symbol, it.imported.name().to_string());
+        }
+    }
+
+    fn visit_binding_property(&mut self, it: &BindingProperty<'a>) {
+        if let Some(key) = it.key.static_name()
+            && let Some(key) = key.as_str()
+            && is_hook(key)
+            && let BindingPattern::BindingIdentifier(local) = &it.value
+            && let Some(symbol) = local.symbol_id.get()
+        {
+            self.names.insert(symbol, key.to_string());
+        }
+        walk::walk_binding_property(self, it);
+    }
+}
+
+struct Calls<'s, 'n> {
+    scoping: &'s Scoping,
+    aliases: &'n HashMap<SymbolId, String>,
+    calls: Vec<String>,
+}
+
+impl<'a> Visit<'a> for Calls<'_, '_> {
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        let name = match it.callee.without_parentheses() {
+            Expression::Identifier(id) => {
+                let symbol = id.reference_id.get().and_then(|r| self.scoping.get_reference(r).symbol_id());
+                Some(symbol.and_then(|s| self.aliases.get(&s).cloned()).unwrap_or_else(|| id.name.to_string()))
             }
-            while j < s.len() && s[j].is_ascii_whitespace() {
-                j += 1;
+            Expression::StaticMemberExpression(m) => Some(m.property.name.to_string()),
+            _ => None,
+        };
+        if let Some(name) = name.filter(|n| is_hook(n)) {
+            self.calls.push(name);
+        }
+        walk::walk_call_expression(self, it);
+    }
+}
+
+enum Part<'p, 'a> {
+    Declarator(&'p VariableDeclarator<'a>),
+    Statement(&'p Statement<'a>),
+}
+
+fn declaration_parts<'p, 'a>(stmt: &'p Statement<'a>) -> Vec<(String, Part<'p, 'a>)> {
+    let declaration = match stmt {
+        Statement::ExportDeclaration(e) => Some(&e.declaration),
+        _ => stmt.as_declaration(),
+    };
+    match declaration {
+        Some(Declaration::VariableDeclaration(v)) => v
+            .declarations
+            .iter()
+            .map(|d| {
+                let name = d.id.get_identifier_name().map(|n| n.to_string()).unwrap_or_default();
+                (name, Part::Declarator(d))
+            })
+            .collect(),
+        Some(Declaration::FunctionDeclaration(f)) => vec![(f.id.as_ref().map(|i| i.name.to_string()).unwrap_or_default(), Part::Statement(stmt))],
+        Some(Declaration::ClassDeclaration(k)) => vec![(k.id.as_ref().map(|i| i.name.to_string()).unwrap_or_default(), Part::Statement(stmt))],
+        _ => {
+            let name = match stmt {
+                Statement::ExportDefaultDeclaration(d) => match &d.declaration {
+                    ExportDefaultDeclarationKind::FunctionDeclaration(f) => f.id.as_ref().map_or("default".to_string(), |i| i.name.to_string()),
+                    ExportDefaultDeclarationKind::ClassDeclaration(k) => k.id.as_ref().map_or("default".to_string(), |i| i.name.to_string()),
+                    _ => "default".to_string(),
+                },
+                _ => String::new(),
+            };
+            vec![(name, Part::Statement(stmt))]
+        }
+    }
+}
+
+/// The module's hook calls, resolved through imports and destructuring, per top-level declaration.
+pub fn collect(program: &Program, scoping: &Scoping) -> Option<Hooks> {
+    let mut aliases = Aliases { names: HashMap::new() };
+    aliases.visit_program(program);
+    let mut decls: Vec<(String, String)> = Vec::new();
+    let mut all: Vec<String> = Vec::new();
+    for stmt in &program.body {
+        for (name, visit) in declaration_parts(stmt) {
+            let mut calls = Calls { scoping, aliases: &aliases.names, calls: Vec::new() };
+            match visit {
+                Part::Declarator(d) => calls.visit_variable_declarator(d),
+                Part::Statement(s) => calls.visit_statement(s),
             }
-            if j < s.len() && s[j] == b'(' {
-                out.push(&text[i..=j]);
-                i = j + 1;
+            if calls.calls.is_empty() {
                 continue;
             }
-        }
-        i += 1;
-    }
-    out.join(",")
-}
-
-/// The name a top-level declaration line declares: `^<indent>(export )?(async )?(function\*? |var |let |const |class )([\w$]+)`.
-fn declared_at(line: &str, indent: &str) -> Option<String> {
-    let mut rest = line.strip_prefix(indent)?;
-    rest = rest.strip_prefix("export ").unwrap_or(rest);
-    rest = rest.strip_prefix("async ").unwrap_or(rest);
-    rest = ["function ", "function* ", "var ", "let ", "const ", "class "].iter().find_map(|k| rest.strip_prefix(k))?;
-    let n = rest.bytes().take_while(|&b| is_ident(b)).count();
-    (n > 0).then(|| rest[..n].to_string())
-}
-
-pub fn hooks_of(source: &str) -> Option<Hooks> {
-    let all = hook_calls(source);
-    if all.is_empty() {
-        return None;
-    }
-    let body = source.find('{').map_or(0, |i| i + 1);
-    let tail = &source[body..];
-    let indent = tail.find(|c: char| !c.is_whitespace()).map_or("", |first| {
-        let start = tail[..first].rfind(|c: char| c != ' ' && c != '\t').map_or(0, |i| i + 1);
-        &tail[start..first]
-    });
-    let mut starts: Vec<(String, usize)> = vec![(String::new(), 0)];
-    let mut at = 0;
-    for line in source.split_inclusive('\n') {
-        if let Some(name) = declared_at(line, indent) {
-            starts.push((name, at));
-        }
-        at += line.len();
-    }
-    let mut decls: Vec<(String, String)> = Vec::new();
-    for (n, (name, start)) in starts.iter().enumerate() {
-        let end = starts.get(n + 1).map_or(source.len(), |s| s.1);
-        let calls = hook_calls(&source[*start..end]);
-        match decls.iter_mut().find(|(d, _)| d == name) {
-            Some((_, prev)) => {
-                prev.push(';');
-                prev.push_str(&calls);
+            let joined = calls.calls.join(",");
+            all.extend(calls.calls);
+            match decls.iter_mut().find(|(d, _)| *d == name) {
+                Some((_, prev)) => {
+                    prev.push(';');
+                    prev.push_str(&joined);
+                }
+                None => decls.push((name, joined)),
             }
-            None => decls.push((name.clone(), calls)),
         }
     }
-    Some(Hooks { all, decls })
+    (!all.is_empty()).then(|| Hooks { all: all.join(","), decls })
 }

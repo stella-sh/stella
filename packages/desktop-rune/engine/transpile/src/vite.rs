@@ -229,7 +229,9 @@ fn close_paren(src: &str, open: usize) -> Option<usize> {
 }
 
 /// The registry's form of `host/vite-compat.ts` `rewriteGlobs`.
-pub fn rewrite_globs(config: &Config, file: &Path, src: &str) -> Result<String, String> {
+/// The source with every `import.meta.glob` expanded, and the directories the expansion read.
+pub fn rewrite_globs(config: &Config, file: &Path, src: &str) -> Result<(String, Vec<std::path::PathBuf>), String> {
+    let mut read_dirs = Vec::new();
     let dir = file.parent().unwrap_or(Path::new("/"));
     let ui_parent = config.ui_src.parent().unwrap_or(&config.ui_src).to_path_buf();
     let mut hoisted = Vec::new();
@@ -283,11 +285,21 @@ pub fn rewrite_globs(config: &Config, file: &Path, src: &str) -> Result<String, 
             let absolute = normalize(&absolute);
             let wildcard = absolute.find(['*', '{', '[', '?']).unwrap_or(absolute.len());
             let root = &absolute[..absolute[..wildcard].rfind('/').map(|i| i + 1).unwrap_or(0)];
+            read_dirs.push(std::path::PathBuf::from(root.trim_end_matches('/')));
             if !Path::new(root).exists() {
                 continue;
             }
             let matcher = Glob::new(&absolute[root.len()..]).map_err(|e| e.to_string())?.compile_matcher();
-            for entry in walkdir::WalkDir::new(root).into_iter().filter_map(Result::ok).filter(|e| e.file_type().is_file()) {
+            for entry in walkdir::WalkDir::new(root).into_iter().filter_map(Result::ok) {
+                if entry.file_type().is_dir() {
+                    if entry.depth() > 0 {
+                        read_dirs.push(entry.path().to_path_buf());
+                    }
+                    continue;
+                }
+                if !entry.file_type().is_file() {
+                    continue;
+                }
                 let full = entry.path().to_string_lossy().replace('\\', "/");
                 let matched = &full[root.len()..];
                 if !matcher.is_match(matched) {
@@ -337,7 +349,7 @@ pub fn rewrite_globs(config: &Config, file: &Path, src: &str) -> Result<String, 
     }
     result.push_str(&out);
     result.push_str(&src[at..]);
-    Ok(result)
+    Ok((result, read_dirs))
 }
 
 fn normalize(path: &str) -> String {

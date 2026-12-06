@@ -21,7 +21,7 @@ pub use serve::{serve, serve_stdio};
 use resolve::Resolver;
 pub use transform::{FACTORY_HEAD, ModuleOut};
 
-pub const PIPELINE_VERSION: &str = "stella-transpile-5";
+pub const PIPELINE_VERSION: &str = "stella-transpile-6";
 
 /// Targets run by a VM embedded in the engine (no Bun): production mode, `__stellaImport` for computed imports.
 pub fn embedded_vm(target: &str) -> bool {
@@ -169,6 +169,19 @@ pub struct Stamp {
     size: u64,
 }
 
+/// A directory the build found missing is current while its nearest existing ancestor is unchanged (creating it
+/// touches that ancestor). The ancestor is stamped before the directory is confirmed still missing; if it exists by
+/// now the entry stays unstamped, so the snapshot isn't stored.
+fn absent_dir_stamp(dir: &Path) -> (String, Option<Stamp>) {
+    let Some((ancestor, stamp)) = dir.ancestors().skip(1).find_map(|a| stamp_of(a).map(|s| (a, s))) else {
+        return (path_id(dir), None);
+    };
+    if stamp_of(dir).is_some() {
+        return (path_id(dir), None);
+    }
+    (path_id(ancestor), Some(stamp))
+}
+
 pub fn stamp_of(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
     let mtime = meta.modified().ok()?;
@@ -180,7 +193,10 @@ pub fn stamp_of(path: &Path) -> Option<Stamp> {
 }
 
 pub fn hash36(bytes: &[u8]) -> String {
-    let mut n = xxhash_rust::xxh3::xxh3_64(bytes);
+    hash36_of(xxhash_rust::xxh3::xxh3_64(bytes))
+}
+
+pub(crate) fn hash36_of(mut n: u64) -> String {
     if n == 0 {
         return "0".into();
     }
@@ -196,12 +212,22 @@ pub fn hash36(bytes: &[u8]) -> String {
 
 struct Meta {
     specs: Vec<Spec>,
+    esm: bool,
+    exports: Vec<String>,
+    stars: Vec<usize>,
+    imported: Vec<(usize, Vec<String>)>,
+    glob_dirs: Vec<PathBuf>,
 }
 
 impl Meta {
     fn of(out: &ModuleOut) -> Arc<Self> {
-        Arc::new(Self { specs: out.specs.clone() })
+        Arc::new(Self { specs: out.specs.clone(), esm: out.esm, exports: out.exports.clone(), stars: out.stars.clone(), imported: out.imported_names.clone(), glob_dirs: out.glob_dirs.clone() })
     }
+}
+
+enum Loaded {
+    Node(FileNode),
+    Same(Option<Stamp>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +283,9 @@ impl Default for Pipeline {
 #[derive(Debug)]
 pub struct BuildError(pub String);
 
+/// A source file changed between resolving it and emitting it: the build starts over.
+struct Restart;
+
 impl std::fmt::Display for BuildError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -277,8 +306,30 @@ fn imports_key(imports: &[String]) -> u64 {
     xxhash_rust::xxh3::xxh3_64(imports.join("\n").as_bytes())
 }
 
+/// A module's wire id: its path in ordinary OS spelling (never Windows' `\\?\` verbatim form, which `canonicalize`
+/// returns), optionally followed by `?query`.
 pub(crate) fn path_id(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+    let text = path.to_string_lossy();
+    if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(local) = text.strip_prefix(r"\\?\") {
+        local.to_string()
+    } else {
+        text.into_owned()
+    }
+}
+
+/// A wire id's file path and loader query: the query starts at the first `?` after the last path separator.
+pub(crate) fn split_id(id: &str) -> (&str, Option<&str>) {
+    let name_at = id.rfind(['/', '\\']).map_or(0, |i| i + 1);
+    match id[name_at..].find('?') {
+        Some(q) => (&id[..name_at + q], Some(&id[name_at + q + 1..])),
+        None => (id, None),
+    }
+}
+
+fn file_of(id: &str) -> &str {
+    split_id(id).0
 }
 
 impl Pipeline {
@@ -325,10 +376,41 @@ impl Pipeline {
     /// `build`, where `cached(key)` says the caller already holds a unit's bytecode: with `omit_cached`, its code is
     /// left out (graph, names, exports and hooks still come).
     pub fn build_with(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<ModulesBuild, BuildError> {
-        pool().install(|| self.build_on_pool(config, request, cached))
+        pool().install(|| {
+            let mut attempt = 0;
+            loop {
+                match self.build_on_pool(config, request, cached) {
+                    Err(Restart) if attempt < 3 => attempt += 1,
+                    Err(Restart) => {
+                        self.forget_resolutions();
+                        return Err(BuildError("source files kept changing during the build".into()));
+                    }
+                    Ok(result) => {
+                        if result.is_err() {
+                            self.forget_resolutions();
+                        }
+                        return result;
+                    }
+                }
+            }
+        })
     }
 
-    fn build_on_pool(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<ModulesBuild, BuildError> {
+    /// After a failed build: lookups (including misses) are redone from disk next time, not served from the cache.
+    fn forget_resolutions(&mut self) {
+        if let Some(r) = &self.resolver {
+            r.clear_cache();
+        }
+        for f in self.files.values_mut() {
+            f.resolved = false;
+        }
+    }
+
+    fn build_on_pool(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<Result<ModulesBuild, BuildError>, Restart> {
+        Ok(self.build_once(config, request, cached)?.and_then(|b| self.check_bindings().map(|()| b)))
+    }
+
+    fn build_once(&mut self, config: &Config, request: &ModulesRequest, cached: &(dyn Fn(&str) -> bool + Sync)) -> Result<Result<ModulesBuild, BuildError>, Restart> {
         let cached = |key: &str| request.omit_cached && cached(key);
         let started = Instant::now();
         self.reset(config);
@@ -337,28 +419,29 @@ impl Pipeline {
         let first = self.files.is_empty();
 
         let t = Instant::now();
-        let dirs_changed = self.dir_stamps.par_iter().any(|(dir, s)| stamp_of(dir) != *s);
+        let changed_dirs: HashSet<PathBuf> = self.dir_stamps.par_iter().filter(|(dir, s)| stamp_of(dir) != **s).map(|(dir, _)| dir.clone()).collect();
+        let dirs_changed = !changed_dirs.is_empty();
         if dirs_changed {
             self.resolver.as_ref().unwrap().clear_cache();
             for f in self.files.values_mut() {
                 f.resolved = false;
             }
         }
-        let stale: Vec<String> = self
+        let mut stale: HashSet<String> = self
             .files
             .par_iter()
             .filter(|(id, f)| match f.kind {
                 FileKind::Asset => false,
-                _ => stamp_of(Path::new(id.split('?').next().unwrap())) != f.stamp,
+                _ => stamp_of(Path::new(file_of(id))) != f.stamp,
             })
             .map(|(id, _)| id.clone())
             .collect();
+        let reglob: HashSet<String> = self.files.iter().filter(|(_, f)| f.meta.glob_dirs.iter().any(|d| changed_dirs.contains(d))).map(|(id, _)| id.clone()).collect();
+        stale.extend(reglob.iter().cloned());
         timings.stat_ms = ms(t);
 
         let t = Instant::now();
-        let reloaded = self.load(&config, &stale)?;
-        let mut content_changed: HashSet<String> = reloaded.into_iter().collect();
-        timings.transformed += content_changed.len();
+        let mut content_changed: HashSet<String> = HashSet::new();
 
         let entry = path_id(&std::fs::canonicalize(&config.entry).unwrap_or(config.entry.clone()));
         let mut order: Vec<String> = Vec::new();
@@ -367,9 +450,15 @@ impl Pipeline {
         seen.insert(entry.clone());
         let mut resolve_ms = 0.0;
         while !wave.is_empty() {
-            let missing: Vec<String> = wave.iter().filter(|id| !self.files.contains_key(*id)).cloned().collect();
-            if !missing.is_empty() {
-                let loaded = self.load(&config, &missing)?;
+            let due: Vec<String> = wave.iter().filter(|id| !self.files.contains_key(*id) || stale.contains(*id)).cloned().collect();
+            if !due.is_empty() {
+                for id in &due {
+                    stale.remove(id);
+                }
+                let loaded = match self.load(&config, &due, &reglob) {
+                    Ok(loaded) => loaded,
+                    Err(e) => return Ok(Err(e)),
+                };
                 timings.transformed += loaded.len();
                 content_changed.extend(loaded);
             }
@@ -382,16 +471,20 @@ impl Pipeline {
             let results: Vec<(String, Result<Vec<Target>, String>)> = unresolved
                 .into_par_iter()
                 .map(|(id, specs)| {
-                    let importer = PathBuf::from(id.split('?').next().unwrap());
+                    let importer = PathBuf::from(file_of(&id));
                     let targets = specs.iter().map(|s| resolver.resolve(&s.value, &importer, s.kind)).collect::<Result<Vec<_>, _>>();
                     (id, targets)
                 })
                 .collect();
             for (id, targets) in results {
-                let targets = targets.map_err(BuildError)?;
+                let targets = match targets {
+                    Ok(t) => t,
+                    Err(e) => return Ok(Err(BuildError(e))),
+                };
                 let f = self.files.get_mut(&id).unwrap();
                 if f.targets != targets {
                     f.linked = None;
+                    f.node = None;
                 }
                 f.targets = targets;
                 f.resolved = true;
@@ -420,11 +513,14 @@ impl Pipeline {
         let added_or_removed = edges_changed_by_set;
         self.reachable = order;
 
-        if first || dirs_changed || added_or_removed {
+        if first || dirs_changed || added_or_removed || !reglob.is_empty() {
             let mut dirs: HashMap<PathBuf, Option<Stamp>> = HashMap::new();
             for id in &self.reachable {
-                if let Some(dir) = Path::new(id.split('?').next().unwrap()).parent() {
+                if let Some(dir) = Path::new(file_of(id)).parent() {
                     dirs.entry(dir.to_path_buf()).or_insert(None);
+                }
+                for dir in &self.files[id].meta.glob_dirs {
+                    dirs.entry(dir.clone()).or_insert(None);
                 }
             }
             let stamped: Vec<(PathBuf, Option<Stamp>)> = dirs.into_par_iter().map(|(d, _)| {
@@ -447,13 +543,26 @@ impl Pipeline {
         }
         let lock = stamp_of(&config.root.join("bun.lock"));
         let entry_list: Vec<&String> = entries.keys().collect();
-        let deps_hash = hash36(format!("{PIPELINE_VERSION}\n{}\n{:?}\n{:?}\n{:?}\n{}", config.mode.as_str(), lock, config.target, config.factory_params, entry_list.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")).as_bytes());
-        let deps_stale = self.deps.as_ref().is_none_or(|d| d.hash != deps_hash) || lock != self.lock_stamp;
-        let wants_bundle = request.deps.as_ref() != Some(&deps_hash) && !cached(&format!("deps~{deps_hash}"));
-        if deps_stale || (wants_bundle && self.deps.as_ref().is_some_and(|d| d.bundle.is_none())) {
-            let built = deps::build_deps(&config, &entries, deps_hash.clone()).map_err(BuildError)?;
-            self.deps = Some(built);
+        let input_key = hash36(
+            format!("{PIPELINE_VERSION}\n{}\n{:?}\n{:?}\n{:?}\n{:?}\n{}", config.mode.as_str(), lock, config.target, config.factory_params, config.external, entry_list.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")).as_bytes(),
+        );
+        let deps_stale = self.deps.as_ref().is_none_or(|d| d.input_key != input_key || d.inputs_changed()) || lock != self.lock_stamp;
+        if deps_stale {
+            match deps::build_deps(&config, &entries, input_key.clone()) {
+                Ok(built) => self.deps = Some(built),
+                Err(e) => return Ok(Err(BuildError(e))),
+            }
             self.lock_stamp = lock;
+        }
+        let wants_bundle = {
+            let d = self.deps.as_ref().unwrap();
+            request.deps.as_ref() != Some(&d.hash) && (!cached(&format!("deps~{}", d.hash)) || d.chunk_names.iter().any(|c| !cached(&format!("deps~{}:{c}", d.hash))))
+        };
+        if wants_bundle && self.deps.as_ref().is_some_and(|d| d.bundle.is_none()) {
+            match deps::build_deps(&config, &entries, input_key) {
+                Ok(built) => self.deps = Some(built),
+                Err(e) => return Ok(Err(BuildError(e))),
+            }
         }
         timings.deps_ms = ms(t);
         let deps_state = self.deps.as_ref().unwrap();
@@ -478,16 +587,24 @@ impl Pipeline {
             .cloned()
             .collect();
         let need: Vec<String> = stale.iter().chain(full_emit.iter()).filter(|id| self.files[*id].out.is_none()).cloned().collect();
-        let reloaded: Vec<(String, Result<Option<FileNode>, String>)> = need.par_iter().map(|id| (id.clone(), load_file(&config, id, self.files.get(id), true))).collect();
+        let reloaded: Vec<(String, Result<Loaded, String>)> = need.par_iter().map(|id| (id.clone(), load_file(&config, id, self.files.get(id), true))).collect();
+        let mut moved = false;
         for (id, r) in reloaded {
-            let fresh = r.map_err(BuildError)?.expect("forced load");
+            let fresh = match r {
+                Ok(Loaded::Node(fresh)) => fresh,
+                Ok(Loaded::Same(_)) => unreachable!("a forced load returns the file"),
+                Err(e) => return Ok(Err(BuildError(e))),
+            };
             let f = self.files.get_mut(&id).unwrap();
-            f.out = fresh.out;
-            if f.content_hash != fresh.content_hash {
-                f.content_hash = fresh.content_hash;
-                f.meta = fresh.meta;
-                f.node = None;
+            if f.content_hash == fresh.content_hash {
+                f.out = fresh.out;
+            } else {
+                f.stamp = None;
+                moved = true;
             }
+        }
+        if moved {
+            return Err(Restart);
         }
         let deps_hash_ref = &deps_state.hash;
         let to_link: Vec<&String> = stale.iter().chain(full_emit.iter()).collect();
@@ -523,10 +640,10 @@ impl Pipeline {
             if !cached(&f.node.as_ref().unwrap().hash) {
                 code.insert(id.clone(), linked.to_string());
             }
-            if let Some(h) = hooks::hooks_of(linked) {
-                hooks.insert(id.clone(), h);
-            }
             let out = f.out.as_ref().unwrap();
+            if let Some(h) = &out.hooks {
+                hooks.insert(id.clone(), h.clone());
+            }
             if !out.names.is_empty() {
                 names.insert(id.clone(), out.names.clone());
             }
@@ -633,7 +750,7 @@ impl Pipeline {
         timings.modules = self.reachable.len();
         timings.total_ms = ms(started);
         result.timings = timings;
-        Ok(result)
+        Ok(Ok(result))
     }
 
     /// The code of one unit this pipeline last built, by its key (graph hash, `deps~<hash>` or
@@ -650,14 +767,21 @@ impl Pipeline {
             if hash != deps.hash {
                 return None;
             }
-            let bundle = deps::build_deps(config, &deps.inputs, deps.hash.clone()).ok()?.bundle?;
+            let rebuilt = deps::build_deps(config, &deps.inputs, deps.input_key.clone()).ok()?;
+            if rebuilt.hash != deps.hash {
+                return None;
+            }
+            let bundle = rebuilt.bundle?;
             return match chunk {
                 Some(name) => bundle.chunks.get(name).map(|c| c.to_string()),
                 None => Some(bundle.code.to_string()),
             };
         }
         let (id, f) = self.files.iter().find(|(_, f)| f.node.as_ref().is_some_and(|n| n.hash == key))?;
-        let fresh = load_file(config, id, Some(f), true).ok()??;
+        let Loaded::Node(fresh) = load_file(config, id, Some(f), true).ok()? else { return None };
+        if fresh.content_hash != f.content_hash {
+            return None;
+        }
         let out = fresh.out.as_ref()?;
         let code = with_params(link_app(out, &f.targets), &config.factory_params);
         let imports = imports_of(out, &f.targets);
@@ -670,12 +794,17 @@ impl Pipeline {
     pub fn input_stamps(&self) -> Vec<(String, Option<Stamp>)> {
         let mut out: Vec<(String, Option<Stamp>)> = Vec::with_capacity(self.files.len() + self.dir_stamps.len());
         for (id, f) in &self.files {
-            out.push((id.split('?').next().unwrap_or(id).to_string(), f.stamp));
+            out.push((file_of(id).to_string(), f.stamp));
         }
-        out.extend(self.dir_stamps.iter().map(|(d, s)| (path_id(d), *s)));
+        for (dir, stamp) in &self.dir_stamps {
+            out.push(match stamp {
+                Some(_) => (path_id(dir), *stamp),
+                None => absent_dir_stamp(dir),
+            });
+        }
         if let (Some(config), Some(deps)) = (&self.config, &self.deps) {
             out.push((path_id(&config.root.join("bun.lock")), self.lock_stamp));
-            out.extend(deps.files.iter().map(|f| (f.clone(), stamp_of(Path::new(f)))));
+            out.extend(deps.files.iter().zip(&deps.stamps).map(|(f, s)| (f.clone(), *s)));
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out.dedup_by(|a, b| a.0 == b.0);
@@ -683,7 +812,7 @@ impl Pipeline {
     }
 
     fn inputs(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.reachable.iter().map(|id| id.split('?').next().unwrap().to_string()).collect();
+        let mut out: Vec<String> = self.reachable.iter().map(|id| file_of(id).to_string()).collect();
         if let Some(d) = &self.deps {
             out.extend(d.files.iter().cloned());
         }
@@ -691,25 +820,71 @@ impl Pipeline {
         out.dedup();
         out
     }
-    fn load(&mut self, config: &Config, ids: &[String]) -> Result<Vec<String>, BuildError> {
-        let results: Vec<(String, Result<Option<FileNode>, String>)> = ids
+    /// Every named import of an app ES module must be exported by its target (directly or through `export *`), as ESM
+    /// linking requires. Targets that are CommonJS, or re-export a package or CommonJS module, can't be checked.
+    fn check_bindings(&self) -> Result<(), BuildError> {
+        fn provided<'p>(files: &'p HashMap<String, FileNode>, id: &'p str, memo: &mut HashMap<&'p str, Option<HashSet<&'p str>>>, visiting: &mut HashSet<&'p str>) -> Option<HashSet<&'p str>> {
+            if let Some(known) = memo.get(id) {
+                return known.clone();
+            }
+            let f = files.get(id)?;
+            if !f.meta.esm || !visiting.insert(id) {
+                return None;
+            }
+            let mut names: Option<HashSet<&str>> = Some(f.meta.exports.iter().map(String::as_str).collect());
+            for &star in &f.meta.stars {
+                let from = match f.targets.get(star) {
+                    Some(Target::App(t)) => provided(files, t, memo, visiting),
+                    _ => None,
+                };
+                match (names.as_mut(), from) {
+                    (Some(n), Some(more)) => n.extend(more.into_iter().filter(|k| *k != "default")),
+                    _ => names = None,
+                }
+            }
+            visiting.remove(id);
+            memo.insert(id, names.clone());
+            names
+        }
+        let mut memo = HashMap::new();
+        let mut errors = Vec::new();
+        for id in &self.reachable {
+            let f = &self.files[id];
+            for (spec, wanted) in &f.meta.imported {
+                let Some(Target::App(target)) = f.targets.get(*spec) else { continue };
+                let Some(names) = provided(&self.files, target, &mut memo, &mut HashSet::new()) else { continue };
+                for name in wanted.iter().filter(|n| !names.contains(n.as_str())) {
+                    errors.push(format!("{}: `{name}` isn't exported by {}", file_of(id), file_of(target)));
+                }
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            errors.sort();
+            Err(BuildError(errors.join("\n")))
+        }
+    }
+
+    fn load(&mut self, config: &Config, ids: &[String], forced: &HashSet<String>) -> Result<Vec<String>, BuildError> {
+        let results: Vec<(String, Result<Loaded, String>)> = ids
             .par_iter()
             .map(|id| {
                 let prev = self.files.get(id);
-                (id.clone(), load_file(config, id, prev, false))
+                (id.clone(), load_file(config, id, prev, forced.contains(id)))
             })
             .collect();
         let mut changed = Vec::new();
         let mut errors = Vec::new();
         for (id, r) in results {
             match r {
-                Ok(Some(node)) => {
+                Ok(Loaded::Node(node)) => {
                     self.files.insert(id.clone(), node);
                     changed.push(id);
                 }
-                Ok(None) => {
+                Ok(Loaded::Same(stamp)) => {
                     if let Some(f) = self.files.get_mut(&id) {
-                        f.stamp = stamp_of(Path::new(id.split('?').next().unwrap()));
+                        f.stamp = stamp;
                     }
                 }
                 Err(e) => errors.push(e),
@@ -732,7 +907,7 @@ fn ms(t: Instant) -> f64 {
 }
 
 pub(crate) fn kind_of(config: &Config, id: &str) -> FileKind {
-    let (path, query) = id.split_once('?').map(|(p, q)| (p, Some(q))).unwrap_or((id, None));
+    let (path, query) = split_id(id);
     match query {
         Some("raw") => return FileKind::Raw,
         Some(_) => return FileKind::Asset,
@@ -751,24 +926,25 @@ pub(crate) fn kind_of(config: &Config, id: &str) -> FileKind {
     }
 }
 
-fn load_file(config: &Config, id: &str, prev: Option<&FileNode>, force: bool) -> Result<Option<FileNode>, String> {
-    let path = Path::new(id.split('?').next().unwrap());
+/// The file at `id`, or `Same` when its bytes match `prev`. The stamp returned is the one the bytes were read under.
+fn load_file(config: &Config, id: &str, prev: Option<&FileNode>, force: bool) -> Result<Loaded, String> {
+    let path = Path::new(file_of(id));
     let kind = kind_of(config, id);
     let stamp = stamp_of(path);
     if kind == FileKind::Asset {
         if prev.is_some() && !force {
-            return Ok(None);
+            return Ok(Loaded::Same(stamp));
         }
         let out = vite::asset_module(config, path);
-        return Ok(Some(FileNode { stamp, content_hash: 0, kind, meta: Meta::of(&out), out: Some(Arc::new(out)), targets: Vec::new(), resolved: false, linked: None, node: None }));
+        return Ok(Loaded::Node(FileNode { stamp, content_hash: 0, kind, meta: Meta::of(&out), out: Some(Arc::new(out)), targets: Vec::new(), resolved: false, linked: None, node: None }));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (stamp, bytes) = read_stamped(path, stamp)?;
     let content_hash = xxhash_rust::xxh3::xxh3_64(&bytes);
     if let Some(p) = prev
         && p.content_hash == content_hash
         && !force
     {
-        return Ok(None);
+        return Ok(Loaded::Same(stamp));
     }
     let source = String::from_utf8(bytes).map_err(|_| format!("{}: not UTF-8", path.display()))?;
     let out = match kind {
@@ -785,13 +961,30 @@ fn load_file(config: &Config, id: &str, prev: Option<&FileNode>, force: bool) ->
         FileKind::Script => script_module(config, path, &source, false)?,
         FileKind::Asset => unreachable!(),
     };
-    Ok(Some(FileNode { stamp, content_hash, kind, meta: Meta::of(&out), out: Some(Arc::new(out)), targets: Vec::new(), resolved: false, linked: None, node: None }))
+    Ok(Loaded::Node(FileNode { stamp, content_hash, kind, meta: Meta::of(&out), out: Some(Arc::new(out)), targets: Vec::new(), resolved: false, linked: None, node: None }))
+}
+
+/// The file's bytes with a stamp taken before and confirmed after the read, so a save during the read is never
+/// recorded as read.
+fn read_stamped(path: &Path, mut stamp: Option<Stamp>) -> Result<(Option<Stamp>, Vec<u8>), String> {
+    for _ in 0..5 {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let after = stamp_of(path);
+        if after == stamp {
+            return Ok((stamp, bytes));
+        }
+        stamp = after;
+    }
+    Ok((None, std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?))
 }
 
 pub(crate) fn script_module(config: &Config, path: &Path, source: &str, package: bool) -> Result<ModuleOut, String> {
     let globbed;
+    let mut glob_dirs = Vec::new();
     let source = if !package && source.contains("import.meta.glob") {
-        globbed = vite::rewrite_globs(config, path, source)?;
+        let (text, dirs) = vite::rewrite_globs(config, path, source)?;
+        globbed = text;
+        glob_dirs = dirs;
         globbed.as_str()
     } else {
         source
@@ -809,6 +1002,7 @@ pub(crate) fn script_module(config: &Config, path: &Path, source: &str, package:
         target: config.target.as_deref(),
         source_map: config.source_maps && !package,
     })
+    .map(|out| ModuleOut { glob_dirs, ..out })
 }
 
 fn tag_of(kind: SpecKind, target: &Target) -> Option<(char, &str)> {

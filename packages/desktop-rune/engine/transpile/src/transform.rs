@@ -45,6 +45,11 @@ pub struct ModuleOut {
     pub names: Vec<String>,
     pub esm: bool,
     pub imported_names: Vec<(usize, Vec<String>)>,
+    /// Specs of `export * from`.
+    pub stars: Vec<usize>,
+    pub hooks: Option<crate::hooks::Hooks>,
+    /// Directories an `import.meta.glob` read, matched or not.
+    pub glob_dirs: Vec<std::path::PathBuf>,
 }
 
 pub fn placeholder(index: usize) -> String {
@@ -202,6 +207,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
     let p_require = param("require");
     let p_module = param("module");
     let head = format!("(function({}, {p_require}, {p_module}, {}, {}) {{", param("exports"), param("__filename"), param("__dirname"));
+    let hooks = crate::hooks::collect(&program, &scoping);
     let esm = program.body.iter().any(|s| s.is_module_declaration()) || has_import_meta(&program) || !input.package && !looks_commonjs(&program, &scoping);
     let stem = module_stem(input.path);
     let mut taken: HashSet<String> = scoping.symbol_names().map(str::to_string).collect();
@@ -232,6 +238,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
     let mut vars: Vec<ImportVar> = Vec::new();
     let mut bindings: HashMap<SymbolId, ImportBinding> = HashMap::new();
     let mut imported_names: Vec<(usize, Vec<String>)> = Vec::new();
+    let mut stars: Vec<usize> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut default_name: Option<String> = None;
 
@@ -345,6 +352,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
                         vars.push(ImportVar { name: name.clone(), spec, wrap: Wrap::ToEsm, namespace_local: false });
                         exports.push((exported.name().to_string(), name));
                     } else {
+                        stars.push(spec);
                         requires.push_str(&format!("@@reexport:{}\n", placeholder(spec)));
                     }
                 }
@@ -530,7 +538,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
     names.dedup();
     let header_lines = code[..code.len() - body.len() - 3].matches('\n').count() as u32;
     let map = map.map(|m| shift_map_lines(&m, header_lines));
-    Ok(ModuleOut { code, map, specs, exports: export_names, names, esm, imported_names })
+    Ok(ModuleOut { code, map, specs, exports: export_names, names, esm, imported_names, stars, hooks, glob_dirs: Vec::new() })
 }
 
 fn shift_map_lines(map: &str, lines: u32) -> String {
@@ -711,6 +719,19 @@ impl<'s, 'a> BodyVisitor<'s, 'a> {
         }
     }
 
+    /// A named import used as a callee is called unbound, as ESM does, not with its namespace object as `this`.
+    fn visit_callee(&mut self, callee: &Expression<'a>) {
+        if let Expression::Identifier(id) = callee
+            && let Some(b) = self.binding_of(id)
+            && b.property.is_some()
+        {
+            let text = format!("(0, {})", self.replacement(b));
+            self.edits.push(Edit { start: id.span.start, end: id.span.end, text });
+            return;
+        }
+        self.visit_expression(callee);
+    }
+
     fn component_callee(&self, callee: &Expression) -> bool {
         match callee {
             Expression::Identifier(id) => self.binding_of(id).and_then(|b| b.property.as_deref()).is_some_and(|p| matches!(p, "jsx" | "jsxs" | "jsxDEV" | "createElement")),
@@ -825,7 +846,7 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
             && self.names.iter().any(|n| n == arg.name.as_str())
             && arg.reference_id.get().and_then(|r| self.scoping.get_reference(r).symbol_id()).is_some_and(|s| self.scoping.symbol_scope_id(s) == self.scoping.root_scope_id())
         {
-            self.visit_expression(&it.callee);
+            self.visit_callee(&it.callee);
             self.edits.push(Edit { start: arg.span.start, end: arg.span.start, text: format!("{}.component(", self.require_name) });
             self.edits.push(Edit { start: arg.span.end, end: arg.span.end, text: format!(", \"{}\")", arg.name) });
             for a in it.arguments.iter().skip(1) {
@@ -833,6 +854,20 @@ impl<'s, 'a> Visit<'a> for BodyVisitor<'s, 'a> {
             }
             return;
         }
-        walk::walk_call_expression(self, it);
+        self.visit_callee(&it.callee);
+        if let Some(t) = &it.type_arguments {
+            self.visit_ts_type_parameter_instantiation(t);
+        }
+        for a in &it.arguments {
+            self.visit_argument(a);
+        }
+    }
+
+    fn visit_tagged_template_expression(&mut self, it: &TaggedTemplateExpression<'a>) {
+        self.visit_callee(&it.tag);
+        if let Some(t) = &it.type_arguments {
+            self.visit_ts_type_parameter_instantiation(t);
+        }
+        self.visit_template_literal(&it.quasi);
     }
 }

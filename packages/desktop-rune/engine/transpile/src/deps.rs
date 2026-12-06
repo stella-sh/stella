@@ -41,7 +41,13 @@ pub fn helpers_out(known: Option<&std::collections::HashMap<String, String>>) ->
 }
 
 pub struct DepsState {
+    /// The unit key root: a hash of the runtime's and every chunk's bytes, so different bytes never share a key.
     pub hash: String,
+    /// A hash of what selects the bundle (entries, options, lockfile): when it moves, the bundle is made again.
+    pub input_key: String,
+    pub chunk_names: Vec<String>,
+    /// The stamp of each bundled source file in `files` when it was bundled.
+    pub stamps: Vec<Option<crate::Stamp>>,
     pub entries: BTreeMap<String, DepEntry>,
     /// What `build_deps` was given, to make the bundle again after it was dropped.
     pub inputs: BTreeMap<String, bool>,
@@ -96,7 +102,15 @@ fn bundle(config: &Config, inputs: Vec<InputItem>) -> Result<Vec<Arc<rolldown_co
     Ok(output.assets.into_iter().filter_map(|a| match a { Output::Chunk(c) => Some(c), Output::Asset(_) => None }).collect())
 }
 
-pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: String) -> Result<DepsState, String> {
+impl DepsState {
+    /// Whether a bundled source file changed since it was bundled (a patched or reinstalled package).
+    pub fn inputs_changed(&self) -> bool {
+        use rayon::prelude::*;
+        self.files.par_iter().zip(self.stamps.par_iter()).any(|(f, s)| crate::stamp_of(Path::new(f)) != *s)
+    }
+}
+
+pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, input_key: String) -> Result<DepsState, String> {
     let names: Vec<(String, String)> = entries.keys().enumerate().map(|(n, id)| (id.clone(), format!("d{n}"))).collect();
     let inputs = names.iter().map(|(id, name)| InputItem { name: Some(name.clone()), import: id.clone() }).collect();
     let chunks = if names.is_empty() { Vec::new() } else { bundle(config, inputs)? };
@@ -108,7 +122,7 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: Strin
     code.push_str("var __helpers = ");
     code.push_str(&helpers_code());
     code.push_str("();\nvar __outer = require;\n");
-    let mut out_chunks = BTreeMap::new();
+    let mut out_chunks: BTreeMap<String, Arc<str>> = BTreeMap::new();
     let mut files: Vec<String> = Vec::new();
     for chunk in &chunks {
         let body = if lowered {
@@ -117,7 +131,7 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: Strin
             chunk.code.clone()
         };
         out_chunks.insert(chunk.filename.to_string(), Arc::from(format!("{head}\n{body}\n}})")));
-        files.extend(chunk.module_ids.iter().map(|m| m.to_string()).filter(|m| m.starts_with('/')));
+        files.extend(chunk.module_ids.iter().map(|m| m.to_string()).filter(|m| Path::new(m).is_absolute()));
     }
     code.push_str(DEPS_RUNTIME);
     let mut out_entries = BTreeMap::new();
@@ -129,7 +143,18 @@ pub fn build_deps(config: &Config, entries: &BTreeMap<String, bool>, hash: Strin
     code.push_str("})");
     files.sort();
     files.dedup();
-    Ok(DepsState { hash, entries: out_entries, inputs: entries.clone(), bundle: Some(DepsBundle { code: code.into(), chunks: out_chunks }), files })
+    let stamps = files.iter().map(|f| crate::stamp_of(Path::new(f))).collect();
+    let mut identity = xxhash_rust::xxh3::Xxh3::new();
+    identity.update(code.as_bytes());
+    for (name, chunk) in &out_chunks {
+        identity.update(b"\0");
+        identity.update(name.as_bytes());
+        identity.update(b"\0");
+        identity.update(chunk.as_bytes());
+    }
+    let hash = crate::hash36_of(identity.digest());
+    let chunk_names = out_chunks.keys().cloned().collect();
+    Ok(DepsState { hash, input_key, chunk_names, stamps, entries: out_entries, inputs: entries.clone(), bundle: Some(DepsBundle { code: code.into(), chunks: out_chunks }), files })
 }
 
 const DEPS_RUNTIME: &str = r#"var __cache = new Map();

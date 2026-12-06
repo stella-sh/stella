@@ -358,7 +358,6 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (code === CACHED) throw new Error("a cached unit has no source");
     return typeof code === "function" ? `(${Function.prototype.toString.call(code)})` : code;
   };
-  const hooksOf = (instance: Instance) => (instance.hooks ??= instance.hookInfo ? instance.hookInfo.all : (sourceOf(instance.code).match(HOOK_CALL) ?? []).join(","));
 
   const hooksByDeclaration = (instance: Instance): Map<string, string> => {
     if (instance.hookInfo) return new Map(instance.hookInfo.decls);
@@ -376,6 +375,9 @@ export function createUiRegistry(options: UiRegistryOptions) {
     });
     return out;
   };
+
+  /** Hook calls per top-level declaration: moving a hook between two components changes it even when the module's whole list doesn't. */
+  const hooksOf = (instance: Instance) => (instance.hooks ??= [...hooksByDeclaration(instance)].map(([name, calls]) => `${name}:${calls}`).join("|"));
 
   const changedHookFamilies = (file: string, was: Instance, now: Instance): string[] | null => {
     const before = hooksByDeclaration(was);
@@ -525,7 +527,10 @@ export function createUiRegistry(options: UiRegistryOptions) {
 
   function dynamic(id: string): PromiseLike<unknown> {
     try {
-      return Ready.resolve(resolve(id));
+      const value = resolve(id);
+      if (value !== null && typeof value === "object" && (value as { __esModule?: unknown }).__esModule) return Ready.resolve(value);
+      const named = value !== null && (typeof value === "object" || typeof value === "function") && !Array.isArray(value) ? { ...(value as object) } : {};
+      return Ready.resolve({ ...named, default: value });
     } catch (error) {
       return Ready.reject(error);
     }

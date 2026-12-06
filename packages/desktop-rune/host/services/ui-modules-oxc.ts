@@ -74,59 +74,104 @@ function createEngineOxcBuilder(): OxcBuilder {
 /** The oxc transpiler (`engine/transpile`): in the engine when the host runs there, else a long-lived child speaking JSON lines. */
 export function createOxcBuilder(): OxcBuilder {
   if (inEngineVm()) return createEngineOxcBuilder();
-  let proc: Subprocess<"pipe", "pipe", "inherit"> | null = null;
-  let ready: Promise<void> | null = null;
+  type Session = { child: Subprocess<"pipe", "pipe", "inherit">; ready: Promise<void>; pending: Map<number, (reply: Reply) => void>; ended: boolean; end(error: string): void };
+  let session: Session | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let nextId = 0;
-  const pending = new Map<number, (reply: Reply) => void>();
 
-  const start = () => {
+  const start = (): Session => {
     const bin = transpilerBinary();
     if (!bin) throw new Error("this engine doesn't serve --transpile-server");
     const child = Bun.spawn([bin, "--transpile-server"], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
-    proc = child;
     let resolveReady!: () => void;
-    ready = new Promise((resolve) => (resolveReady = resolve));
+    let rejectReady!: (error: Error) => void;
+    const ready = new Promise<void>((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+    ready.catch(() => {});
+    const s: Session = {
+      child,
+      ready,
+      pending: new Map(),
+      ended: false,
+      end(error) {
+        if (s.ended) return;
+        s.ended = true;
+        if (session === s) session = null;
+        clearTimeout(startup);
+        rejectReady(new Error(error));
+        for (const settle of s.pending.values()) settle({ id: -1, ok: false, error });
+        s.pending.clear();
+        child.kill();
+      },
+    };
+    const startup = setTimeout(() => s.end(`the UI transpiler didn't start within ${OXC_STARTUP_MS / 1000} s`), OXC_STARTUP_MS);
     void (async () => {
       const decoder = new TextDecoder();
-      let parts: string[] = [];
-      for await (const chunk of child.stdout) {
-        let text = decoder.decode(chunk, { stream: true });
-        for (let nl = text.indexOf("\n"); nl >= 0; nl = text.indexOf("\n")) {
-          parts.push(text.slice(0, nl));
-          text = text.slice(nl + 1);
-          const line = parts.join("");
-          parts = [];
-          if (!line) continue;
-          const reply = JSON.parse(line) as Reply;
-          if (reply.id === 0) resolveReady();
-          else pending.get(reply.id)?.(reply);
-          pending.delete(reply.id);
+      let partial = "";
+      try {
+        for await (const chunk of child.stdout) {
+          partial += decoder.decode(chunk, { stream: true });
+          for (let nl = partial.indexOf("\n"); nl >= 0; nl = partial.indexOf("\n")) {
+            const line = partial.slice(0, nl);
+            partial = partial.slice(nl + 1);
+            if (!line) continue;
+            const reply = JSON.parse(line) as Reply;
+            if (reply.id === 0) {
+              clearTimeout(startup);
+              resolveReady();
+            } else {
+              s.pending.get(reply.id)?.(reply);
+              s.pending.delete(reply.id);
+            }
+          }
         }
-        if (text) parts.push(text);
+        s.end("the UI transpiler exited");
+      } catch (error) {
+        s.end(`the UI transpiler's reply was unreadable: ${error instanceof Error ? error.message : error}`);
       }
-      if (proc === child) proc = null;
-      for (const settle of pending.values()) settle({ id: -1, ok: false, error: "stella-transpile exited" });
-      pending.clear();
     })();
+    return (session = s);
+  };
+
+  const retireWhenIdle = (s: Session) => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      if (s.pending.size === 0) s.end("idle");
+    }, OXC_IDLE_MS);
+    idleTimer.unref();
   };
 
   return {
     async build(spec, request) {
-      if (!proc) start();
-      await ready;
-      const id = ++nextId;
-      const reply = await new Promise<Reply>((resolve) => {
-        pending.set(id, resolve);
-        proc!.stdin.write(`${JSON.stringify({ id, config: oxcConfig(spec), modules: request })}\n`);
-        proc!.stdin.flush();
-      });
-      if (!reply.ok) throw new Error(reply.error);
-      return reply.modules;
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      const s = session ?? start();
+      try {
+        await s.ready;
+        const id = ++nextId;
+        const reply = await new Promise<Reply>((resolve) => {
+          const deadline = setTimeout(() => s.end(`the UI transpiler didn't answer within ${OXC_REQUEST_MS / 1000} s`), OXC_REQUEST_MS);
+          s.pending.set(id, (r) => { clearTimeout(deadline); resolve(r); });
+          try {
+            s.child.stdin.write(`${JSON.stringify({ id, config: oxcConfig(spec), modules: request })}\n`);
+            s.child.stdin.flush();
+          } catch (error) {
+            s.end(`the UI transpiler couldn't be written to: ${error instanceof Error ? error.message : error}`);
+          }
+        });
+        if (!reply.ok) throw new Error(reply.error);
+        return reply.modules;
+      } finally {
+        if (!s.ended && s.pending.size === 0) retireWhenIdle(s);
+      }
     },
-    pid: () => proc?.pid ?? null,
+    pid: () => session?.child.pid ?? null,
     dispose() {
-      proc?.kill();
-      proc = null;
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      session?.end("disposed");
     },
   };
 }
+
+const OXC_STARTUP_MS = 15_000;
+const OXC_REQUEST_MS = 120_000;
+const OXC_IDLE_MS = 30_000;
