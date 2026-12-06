@@ -16,6 +16,7 @@ import { shareHostModules } from "./host-modules";
 import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
 import { createOxcBuilder, uiTranspiler } from "./ui-modules-oxc";
 import { inEngineVm } from "./hermes-modules";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
@@ -68,7 +69,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     const c: Child = { proc: null!, ready: new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }), builds: 0, pending: new Map() };
     c.ready.catch(() => undefined);
     let startup: ReturnType<typeof setTimeout> | undefined;
-    c.proc = Bun.spawn([process.execPath, options.builder ?? CHILD], {
+    c.proc = Bun.spawn([bunExecutable(), options.builder ?? CHILD], {
       cwd: path.dirname(options.entry),
       env: { ...process.env, NODE_ENV: uiBuildMode() },
       stdio: ["ignore", "ignore", "inherit"],

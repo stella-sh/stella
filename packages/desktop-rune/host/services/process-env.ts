@@ -1,4 +1,5 @@
 import path from "node:path";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { setProtectedStorageProviderOverride } from "@stella/node-shared/shared/protected-storage";
 import { safeStorage } from "../platform/safe-storage";
 
@@ -13,7 +14,7 @@ export function applyRuneProcessEnv() {
     decryptString: (ciphertext) => { requireAvailable(); return safeStorage.decryptString(ciphertext); },
   });
 
-  process.env.STELLA_HOST_EXECUTABLE_PATH = process.execPath;
+  process.env.STELLA_HOST_EXECUTABLE_PATH = bunExecutable();
   process.env.STELLA_LAUNCHER_ENGINE = "rune";
 
   const isolatedData = process.env.STELLA_LAUNCHER_USER_DATA_DIR?.trim() ? process.env.STELLA_DATA_DIR?.trim() : undefined;
