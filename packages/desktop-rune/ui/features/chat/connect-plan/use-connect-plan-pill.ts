@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { CONNECT_PLAN_OFFER_ENABLED } from "@stella/contracts/connect-plan-offer";
 import { isPaidBillingPlan } from "@stella/contracts/billing-plans";
 import { useBackendValue } from "@/platform/backend/use-backend-view";
@@ -7,6 +7,7 @@ import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { isStellaModelId } from "@/global/settings/lib/engine-model-routing";
 import { isSelfHostedServer } from "@/platform/backend/server-discovery";
 import { uiState } from "@/platform/ui-state";
+import { useAccountPrompt, writeAccountPromptAnswer } from "@/platform/account-prompts/account-prompts";
 import { useT } from "@/shared/i18n";
 import { useConnectChoicesShown } from "./choices-shown";
 import { connectPlanChatGptOnly, openConnectPlan } from "./connect-plan";
@@ -211,18 +212,36 @@ export function useOnStellaModel(enabled: boolean): boolean {
 
 export function useConnectPlanPill(conversationId: string | null) {
   const t = useT();
-  const [dismissed, setDismissed] = useState(() => Boolean(uiState.getItem(DISMISSED_KEY)));
+  const [, reread] = useReducer((n: number) => n + 1, 0);
+  const prompt = useAccountPrompt("connect-plan-pill");
+  const { owner, record } = prompt;
+  const { isAuthenticated } = useAuthState();
+  // Signed out, the dismissal is this computer's (the unscoped key, also where answers before account-wide ones were
+  // kept); signed in, it's the account's, mirrored here per account.
+  const unowned = Boolean(uiState.getItem(DISMISSED_KEY));
+  const dismissedHere = owner ? unowned || Boolean(uiState.getItem(`${DISMISSED_KEY}:${owner}`)) : unowned;
+  const dismissed = dismissedHere || record != null || (isAuthenticated && record === undefined);
+  const answerOnAccount = prompt.answer;
+
+  // An unowned dismissal goes to the first account that reads its answers here, once, and then belongs to that account.
+  useEffect(() => {
+    if (!owner || record === undefined || !uiState.getItem(DISMISSED_KEY)) return;
+    uiState.setItem(`${DISMISSED_KEY}:${owner}`, "1");
+    uiState.removeItem(DISMISSED_KEY);
+    if (record === null) void writeAccountPromptAnswer("connect-plan-pill", "dismissed", { ifUnanswered: true, owner }).catch(() => undefined);
+    reread();
+  }, [owner, record]);
   const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !isSelfHostedServer();
   const onStella = useOnStellaModel(offered);
   const choicesShown = useConnectChoicesShown(conversationId);
-  const { isAuthenticated } = useAuthState();
   const billing = useBackendValue("billing.status", offered && onStella && isAuthenticated ? {} : "skip");
   const starter = !isAuthenticated || (billing != null && !isPaidBillingPlan(billing.plan));
 
   const dismiss = useCallback(() => {
-    uiState.setItem(DISMISSED_KEY, "1");
-    setDismissed(true);
-  }, []);
+    uiState.setItem(owner ? `${DISMISSED_KEY}:${owner}` : DISMISSED_KEY, "1");
+    reread();
+    if (owner) void answerOnAccount("dismissed").catch(() => undefined);
+  }, [owner, answerOnAccount]);
   const open = useCallback(() => {
     openConnectPlan({ conversationId, reason: "no-engine" });
   }, [conversationId]);
