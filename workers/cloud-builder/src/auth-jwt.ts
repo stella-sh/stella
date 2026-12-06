@@ -96,13 +96,15 @@ const fail = (reason: string, retryable = false): VerifyResult => ({
   retryable,
 });
 
-type UserKeys = { keys: Map<string, CryptoKey>; fetchedAtMs: number };
+type UserKeys = { keys: Map<string, CryptoKey>; fetchedAtMs: number; seq: number };
 
 const USER_KEYS_LOAD_TIMEOUT_MS = 5_000;
 
 let userKeys: UserKeys | null = null;
+/** Start order of key loads: overlapping loads run per request, and only a later-started one may replace the cache. */
+let userKeysLoadSeq = 0;
 
-const importUserKeys = async (jwks: unknown): Promise<UserKeys> => {
+const importUserKeys = async (jwks: unknown, seq: number): Promise<UserKeys> => {
   const keys = new Map<string, CryptoKey>();
   for (const { kid, jwk } of parsePublicKeys(jwks)) {
     keys.set(
@@ -110,7 +112,7 @@ const importUserKeys = async (jwks: unknown): Promise<UserKeys> => {
       await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]),
     );
   }
-  return { keys, fetchedAtMs: Date.now() };
+  return { keys, fetchedAtMs: Date.now(), seq };
 };
 
 const JWKS_GRACE_PERIOD_MS = 3600 * 24 * 30 * 1000;
@@ -164,10 +166,12 @@ export const loadPublicJwks = async (env: Cloudflare.Env): Promise<{ keys: unkno
 };
 
 const loadUserKeys = async (env: Cloudflare.Env): Promise<UserKeys> => {
-  const load = (async () => importUserKeys(await loadPublicJwks(env)))();
+  const seq = ++userKeysLoadSeq;
+  const load = (async () => importUserKeys(await loadPublicJwks(env), seq))();
   const loaded = await withInfrastructureDeadline(load, USER_KEYS_LOAD_TIMEOUT_MS, "jwks_load_timeout");
-  userKeys = loaded;
-  return loaded;
+  // A slow load that started before a key change must not put the retired set back over a newer one.
+  if (!userKeys || userKeys.seq < seq) userKeys = loaded;
+  return userKeys;
 };
 
 const userKey = async (env: Cloudflare.Env, kid: string): Promise<CryptoKey | null> => {

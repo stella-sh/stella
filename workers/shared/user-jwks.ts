@@ -41,15 +41,24 @@ type KeySet = {
   hybridOnly: boolean;
   imported: Map<string, CryptoKey>;
   fetchedAtMs: number;
+  /** Start order of the refresh that produced this set: a reply only replaces a set from an earlier-started refresh. */
+  seq: number;
 };
 
 /** Issuers this isolate has seen serve an unstaged hybrid key: their RS256 JWTs stay refused here. */
 const hybridOnlyIssuers = new Set<string>();
 
-type RefreshFailure = { atMs: number; reason: string };
+type RefreshFailure = { atMs: number; reason: string; seq: number };
 
 const keySets = new Map<string, KeySet>();
 const failures = new Map<string, RefreshFailure>();
+
+/**
+ * Refreshes overlap: workerd forbids awaiting another request's in-flight load, so each request runs its own.
+ * Every refresh takes the next number at start, and a completion only lands over state from an earlier start,
+ * so a slow reply that began before a key change can never put the retired set (or a cleared failure) back.
+ */
+let refreshSeq = 0;
 
 export const bindingJwksSource = (issuer: string, binding: unknown): UserJwksSource => ({
   issuer,
@@ -113,30 +122,40 @@ const withTimeout = async <T>(operation: Promise<T>, timeoutMs: number): Promise
   }
 };
 
-const refresh = async (source: UserJwksSource, previous: KeySet | undefined): Promise<KeySet | RefreshFailure> => {
+const refresh = async (source: UserJwksSource): Promise<KeySet | RefreshFailure> => {
+  const seq = ++refreshSeq;
   const startedAtMs = Date.now();
   try {
     const loaded = signingKeys(await withTimeout(source.load(), USER_JWKS_LOAD_TIMEOUT_MS));
     if (loaded.keys.size === 0 && loaded.hybrid.size === 0) throw new Error("jwks_has_no_signing_keys");
-    const keySet: KeySet = { ...loaded, imported: new Map(), fetchedAtMs: Date.now() };
-    keySets.set(source.issuer, keySet);
-    if (keySet.hybridOnly) hybridOnlyIssuers.add(source.issuer);
-    failures.delete(source.issuer);
+    // The ratchet is monotonic: an authentic reply that saw an unstaged hybrid key retires RS256 even if it lands late.
+    if (loaded.hybridOnly) hybridOnlyIssuers.add(source.issuer);
+    const current = keySets.get(source.issuer);
+    const superseded = current !== undefined && current.seq > seq;
+    if (!superseded) {
+      keySets.set(source.issuer, { ...loaded, imported: new Map(), fetchedAtMs: Date.now(), seq });
+    }
+    const failure = failures.get(source.issuer);
+    if (failure && failure.seq < seq) failures.delete(source.issuer);
+    const completedAtMs = Date.now();
     console.log(
       JSON.stringify({
-        event: "user_jwks_loaded",
+        event: superseded ? "user_jwks_superseded" : "user_jwks_loaded",
         issuer: source.issuer,
         via: source.via,
-        keys: keySet.keys.size,
-        hybridKeys: keySet.hybrid.size,
+        keys: loaded.keys.size,
+        hybridKeys: loaded.hybrid.size,
         hybridOnly: hybridOnlyIssuers.has(source.issuer),
-        ms: keySet.fetchedAtMs - startedAtMs,
+        ms: completedAtMs - startedAtMs,
       }),
     );
-    return keySet;
+    return keySets.get(source.issuer)!;
   } catch (error) {
-    const failure = { atMs: Date.now(), reason: failureReason(error) };
-    failures.set(source.issuer, failure);
+    const failure: RefreshFailure = { atMs: Date.now(), reason: failureReason(error), seq };
+    const current = keySets.get(source.issuer);
+    const recorded = failures.get(source.issuer);
+    // A late failure must not shadow a newer success, nor replace a newer failure's backoff.
+    if ((!current || current.seq < seq) && (!recorded || recorded.seq < seq)) failures.set(source.issuer, failure);
     console.warn(
       JSON.stringify({
         event: "user_jwks_refresh_failed",
@@ -144,7 +163,8 @@ const refresh = async (source: UserJwksSource, previous: KeySet | undefined): Pr
         via: source.via,
         reason: failure.reason,
         ms: failure.atMs - startedAtMs,
-        lastGoodAgeMs: previous ? failure.atMs - previous.fetchedAtMs : null,
+        lastGoodAgeMs: current ? failure.atMs - current.fetchedAtMs : null,
+        superseded: current !== undefined && current.seq > seq,
       }),
     );
     return failure;
@@ -153,6 +173,9 @@ const refresh = async (source: UserJwksSource, previous: KeySet | undefined): Pr
 
 const holds = (keySet: KeySet | undefined, alg: UserJwtAlgorithm, kid: string): boolean =>
   (alg === USER_JWT_HYBRID_ALGORITHM ? keySet?.hybrid : keySet?.keys)?.has(kid) === true;
+
+const usableStale = (keySet: KeySet | undefined, alg: UserJwtAlgorithm, kid: string): keySet is KeySet =>
+  keySet !== undefined && Date.now() - keySet.fetchedAtMs < USER_JWKS_MAX_STALE_MS && holds(keySet, alg, kid);
 
 const resolveKeySet = async (source: UserJwksSource, alg: UserJwtAlgorithm, kid: string): Promise<KeySet | null> => {
   const now = Date.now();
@@ -163,12 +186,11 @@ const resolveKeySet = async (source: UserJwksSource, alg: UserJwtAlgorithm, kid:
   if (!due) return cached ?? null;
   const lastFailure = failures.get(source.issuer);
   const refreshed =
-    lastFailure && now - lastFailure.atMs < USER_JWKS_FAILURE_BACKOFF_MS
-      ? lastFailure
-      : await refresh(source, cached);
+    lastFailure && now - lastFailure.atMs < USER_JWKS_FAILURE_BACKOFF_MS ? lastFailure : await refresh(source);
   if ("keys" in refreshed) return refreshed;
-  if (cached && Date.now() - cached.fetchedAtMs < USER_JWKS_MAX_STALE_MS && holds(cached, alg, kid)) return cached;
-  return null;
+  // Re-read after the await: a concurrent refresh may have landed a newer set while this one failed.
+  const latest = keySets.get(source.issuer);
+  return usableStale(latest, alg, kid) ? latest : null;
 };
 
 export const userSigningKey = async (
