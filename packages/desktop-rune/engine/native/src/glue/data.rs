@@ -709,6 +709,42 @@ fn rgb(v: Option<&Value>) -> image::Rgb {
     }
 }
 
+fn transform_args(a: &dyn Args) -> R<(Src, image::Ops, image::OutFormat, u8)> {
+    let src = Src::read(a, 0)?;
+    let o = a.value(1)?;
+    let out = a.value(2)?;
+    let mut ops = image::Ops::default();
+    if let Some(r) = field(&o, "resize") {
+        ops.resize = Some((
+            num(field(r, "width")).unwrap_or(0.0) as u32,
+            num(field(r, "height")).unwrap_or(0.0) as u32,
+            text(field(r, "fit")).map(image::Fit::parse),
+        ));
+    }
+    ops.rotate = num(field(&o, "rotate")).unwrap_or(0.0) as i32;
+    ops.flip_x = flag(field(&o, "flipX"));
+    ops.flip_y = flag(field(&o, "flipY"));
+    if let Some(c) = field(&o, "crop") {
+        let g = |k| num(field(c, k)).unwrap_or(0.0) as u32;
+        ops.crop = Some((g("x"), g("y"), g("width"), g("height")));
+    }
+    if let Some(t) = field(&o, "trimBottom") {
+        let g = |k, d| num(field(t, k)).unwrap_or(d).max(0.0) as u32;
+        ops.trim_bottom = Some((g("pad", 0.0), g("minHeight", 1.0), g("tolerance", 18.0)));
+    }
+    let format = image::OutFormat::parse(text(field(&out, "format")).unwrap_or("png")).map_err(js)?;
+    let quality = num(field(&out, "quality")).unwrap_or(80.0) as u8;
+    Ok((src, ops, format, quality))
+}
+
+fn transformed(src: &Src, ops: &image::Ops, format: image::OutFormat, quality: u8) -> R<Value> {
+    let t = image::transform(&src.get(), ops, format, quality).map_err(js)?;
+    Ok(match t.drawn {
+        Some(d) => obj(vec![("data", Value::Bytes(t.bytes)), ("drawn", Value::Number(d.into()))]),
+        None => Value::Bytes(t.bytes),
+    })
+}
+
 pub fn image_module() -> Module {
     Module::new("image")
         .sync("probe", |_, a| {
@@ -723,41 +759,12 @@ pub fn image_module() -> Module {
             }))
         })
         .task("transformAsync", |_, a| {
-            let src = Src::read(a, 0)?;
-            let o = a.value(1)?;
-            let out = a.value(2)?;
-            let mut ops = image::Ops::default();
-            if let Some(r) = field(&o, "resize") {
-                ops.resize = Some((
-                    num(field(r, "width")).unwrap_or(0.0) as u32,
-                    num(field(r, "height")).unwrap_or(0.0) as u32,
-                    text(field(r, "fit")).map(image::Fit::parse),
-                ));
-            }
-            ops.rotate = num(field(&o, "rotate")).unwrap_or(0.0) as i32;
-            ops.flip_x = flag(field(&o, "flipX"));
-            ops.flip_y = flag(field(&o, "flipY"));
-            if let Some(c) = field(&o, "crop") {
-                let g = |k| num(field(c, k)).unwrap_or(0.0) as u32;
-                ops.crop = Some((g("x"), g("y"), g("width"), g("height")));
-            }
-            if let Some(t) = field(&o, "trimBottom") {
-                let g = |k, d| num(field(t, k)).unwrap_or(d).max(0.0) as u32;
-                ops.trim_bottom = Some((g("pad", 0.0), g("minHeight", 1.0), g("tolerance", 18.0)));
-            }
-            let format = image::OutFormat::parse(text(field(&out, "format")).unwrap_or("png"))
-                .map_err(js)?;
-            let quality = num(field(&out, "quality")).unwrap_or(80.0) as u8;
-            Ok(Box::new(move || {
-                let t = image::transform(&src.get(), &ops, format, quality).map_err(js)?;
-                Ok(match t.drawn {
-                    Some(d) => obj(vec![
-                        ("data", Value::Bytes(t.bytes)),
-                        ("drawn", Value::Number(d.into())),
-                    ]),
-                    None => Value::Bytes(t.bytes),
-                })
-            }))
+            let (src, ops, format, quality) = transform_args(a)?;
+            Ok(Box::new(move || transformed(&src, &ops, format, quality)))
+        })
+        .sync("transform", |_, a| {
+            let (src, ops, format, quality) = transform_args(a)?;
+            transformed(&src, &ops, format, quality)
         })
         .sync("decodeRgba", |_, a| {
             let src = Src::read(a, 0)?;

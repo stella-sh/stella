@@ -264,7 +264,7 @@ export const testDouble: StellaNative = {
     checkpointOffThread: () => handles++, checkpointRelease: () => {},
     laneClose: (lane) => { for (const db of lanes.get(lane)?.values() ?? []) db.close(); lanes.delete(lane); },
   },
-  image: { probe: () => null, transformAsync: async () => { throw new Error("test double: image not implemented"); }, decodeRgba: () => { throw new Error("test double"); }, encodeRgba: () => { throw new Error("test double"); }, renderGradientAsync: async () => { throw new Error("test double: gradient not implemented"); } },
+  image: { probe: () => null, transformAsync: async () => { throw new Error("test double: image not implemented"); }, transform: () => { throw new Error("test double: image not implemented"); }, decodeRgba: () => { throw new Error("test double"); }, encodeRgba: () => { throw new Error("test double"); }, renderGradientAsync: async () => { throw new Error("test double: gradient not implemented"); } },
   markdown: { inlineText: () => { throw new Error("test double: markdown not implemented"); }, plainText: () => { throw new Error("test double: markdown not implemented"); } },
   intl: {
     create: (kind, locales, options) => { const h = handles++; intls.set(h, new (RealIntl as unknown as Record<string, new (l: string[], o: unknown) => unknown>)[kind]!(locales, JSON.parse(options))); return h; },
