@@ -37,7 +37,7 @@ data.platforms ??= {};
 data.generatedAt = new Date().toISOString();
 data.platforms[platform] = {
   machine: flag("--machine") ?? (mach ? `${mach.host} · ${mach.cpuModel ?? ""} · ${mach.memGB} GB` : platform),
-  arms: arms.map((a) => ({ id: a.id, name: a.name, runs: armRuns(a).length, heads: [...new Set(armRuns(a).map((r) => String(r.j.head ?? "").slice(0, 10)))] })),
+  arms: arms.map((a) => ({ id: a.id, name: a.name, runs: armRuns(a).length, memoryRuns: armRuns(a).filter((r) => r.j.memory).length, timingRuns: armRuns(a).filter((r) => r.j.launch || r.j.frames).length, heads: [...new Set(armRuns(a).map((r) => String(r.j.head ?? "").slice(0, 10)))] })),
   metrics,
   ...(parity.length ? { parity } : {}),
 };
