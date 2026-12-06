@@ -38,8 +38,7 @@ const markupStarts = (body: string): number[] => {
   const expressions: number[] = [];
   EXPRESSION_START_RE.lastIndex = 0;
   for (let match = EXPRESSION_START_RE.exec(body); match; match = EXPRESSION_START_RE.exec(body)) expressions.push(match.index + match[0].length - 1);
-  // A root expression ends the block, so the last one goes first (unindented data rows above it can't use up the tries).
-  return [...unindented, ...rest, ...expressions.reverse()];
+  return [...unindented, ...expressions.reverse(), ...rest];
 };
 
 const declaredComponent = (body: string): string | null => {
