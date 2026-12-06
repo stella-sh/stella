@@ -778,7 +778,11 @@ export const startDriveSync = (deps: {
       const copyRel = conflictCopyName(rel, deps.deviceName, Date.now(), attempt);
       if (!syncable(copyRel)) continue;
       await realParent(copyRel, true);
-      if (!(await placeNoClobber(owner, from, copyRel))) continue;
+      const placed = await placeNoClobber(owner, from, copyRel);
+      if (!placed) continue;
+      // A copy that changed while it filled can't stand in for `from`, which may be the only whole copy of an
+      // edit: it stays where it is (and its claim journaled) for the next pass.
+      if (placed === "unverified") throw new Error(`the conflicted copy of ${rel} changed while it was being written; the original stays set aside`);
       await fs.unlink(from).catch(() => undefined);
       log("conflicted-copy", { path: rel, copy: copyRel });
       return;
@@ -789,7 +793,10 @@ export const startDriveSync = (deps: {
   /** Returns a taken file to its name, or beside it as a conflicted copy when its name is taken again. */
   const putBack = async (owner: string, claim: { id: string; file: string; rel: string }): Promise<void> => {
     await realParent(claim.rel, true);
-    if (await placeNoClobber(owner, claim.file, claim.rel)) await fs.unlink(claim.file).catch(() => undefined);
+    const placed = await placeNoClobber(owner, claim.file, claim.rel);
+    // Unverified: the taken file stays aside with its claim journaled, and the next pass tries again.
+    if (placed === "unverified") throw new Error(`${claim.rel} changed while it was being put back; the original stays set aside`);
+    if (placed) await fs.unlink(claim.file).catch(() => undefined);
     else await keepAsConflictedCopy(owner, claim.file, claim.rel);
     dropClaim(claim.id);
   };
