@@ -3,6 +3,7 @@
 #include "hermes/VM/Runtime.h"
 #include "hermes/VM/StringPrimitive.h"
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <vector>
 #include "llvh/Support/ErrorHandling.h"
@@ -38,6 +39,7 @@ struct Fatal {
 struct Holder {
   std::shared_ptr<vm::Runtime> rt;
   unsigned finalizedAtGC = 0;
+  std::chrono::steady_clock::time_point coldCodeAt{};
 };
 
 void (*fatalHook)(const char *) = nullptr;
@@ -285,9 +287,13 @@ void sth_collect(void *h) {
   if (escaped)
     return;
   try {
-    auto &rt = *static_cast<Holder *>(h)->rt;
+    auto &holder = *static_cast<Holder *>(h);
+    auto &rt = *holder.rt;
     rt.collect("stella-idle");
     rt.getHeap().returnFreeMemory();
+    auto now = std::chrono::steady_clock::now();
+    if (now - holder.coldCodeAt >= std::chrono::seconds(60) && rt.dropColdCode().ran)
+      holder.coldCodeAt = now;
   } catch (...) {
     escape();
   }
