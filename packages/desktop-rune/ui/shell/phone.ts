@@ -51,7 +51,24 @@ const subscribeViewerCovers = (listener: () => void) => {
     off();
   };
 };
-const readViewerCovers = () => viewerCovers && fileViewer.getSnapshot().fileId !== null;
+// The photo lightbox covers the screen the same way once it has faded in and holds still (black,
+// edge to edge, over a chat's photo or a View's image): what is under it isn't drawn either until a
+// pull shows it. Held by each lightbox up, so one closing over another leaves it covered.
+let lightboxCovers = 0;
+export function holdPhoneLightboxCovers(): () => void {
+  lightboxCovers += 1;
+  for (const listener of viewerCoversListeners) listener();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    lightboxCovers -= 1;
+    for (const listener of viewerCoversListeners) listener();
+  };
+}
+const readLightboxCovers = () => lightboxCovers > 0;
+export const usePhoneLightboxCovers = (): boolean => useSyncExternalStore(subscribeViewerCovers, readLightboxCovers, readLightboxCovers);
+const readViewerCovers = () => (viewerCovers && fileViewer.getSnapshot().fileId !== null) || lightboxCovers > 0;
 export const usePhoneViewerCovers = (): boolean => useSyncExternalStore(subscribeViewerCovers, readViewerCovers, readViewerCovers);
 
 // The phone's status bar and home-indicator safe insets, published by PhoneChrome for shared UI

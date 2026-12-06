@@ -31,7 +31,7 @@ import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, TimelineTopLiftContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { CHAT_TOP_PAD, PHONE_TOPBAR_H, SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
-import { isChatCovered, onPhone, PHONE_VIEWER_COMPOSER_RAISE, subscribeChatCovered, notePhoneChatScroll, notePhoneChatTopLift, notePhoneComposerAbove, notePhoneComposerStack, PHONE_COMPOSER_ABOVE_ID, usePhoneSafeTop, usePhoneViewerCovers } from "../shell/phone";
+import { isChatCovered, onPhone, PHONE_VIEWER_COMPOSER_RAISE, subscribeChatCovered, notePhoneChatScroll, notePhoneChatTopLift, notePhoneComposerAbove, notePhoneComposerStack, PHONE_COMPOSER_ABOVE_ID, usePhoneLightboxCovers, usePhoneSafeTop, usePhoneViewerCovers } from "../shell/phone";
 import { useFileViewer } from "@/features/workspace-display/file-viewer-store";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
@@ -510,7 +510,9 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   // Nor are they once a viewer opened from the chat has landed and covers them: drawn under it,
   // they cost every frame of a scroll inside the viewer what they cost on their own.
   const tabCovers = useSyncExternalStore(subscribeChatCovered, isChatCovered, isChatCovered);
-  const timelineAway = (usePhoneViewerCovers() || tabCovers) && overViewer;
+  // A photo lightbox covers them wherever it was opened, a viewer or the chat itself.
+  const lightboxCovers = usePhoneLightboxCovers();
+  const timelineAway = ((usePhoneViewerCovers() || tabCovers) && overViewer) || lightboxCovers;
   const renderComposer = (replyPeek: ComponentProps<typeof Composer>["replyPeek"]) => {
     return (
       <StoreBackedComposer
