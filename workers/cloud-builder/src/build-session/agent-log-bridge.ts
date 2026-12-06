@@ -375,7 +375,6 @@ const MIRROR_TABLE = `CREATE TABLE IF NOT EXISTS agent_log_mirror (
 const MIRROR_RETRY_MAX_MS = 5 * 60_000;
 const MIRROR_MAX_ATTEMPTS = 40;
 const MIRROR_SETTLED_REASONS = new Set<unknown>([AGENT_LOG_MOVED_REASON, "owner_generation_stale"]);
-const SQL_PARAMS_PER_STATEMENT = 90;
 
 type MirrorRow = {
   record_key: string;
@@ -424,24 +423,17 @@ export const enqueueAgentLogMirror = (
   return drafts.length;
 };
 
-const forKeys = (keys: readonly string[], run: (chunk: string[], placeholders: string) => void): void => {
-  for (let index = 0; index < keys.length; index += SQL_PARAMS_PER_STATEMENT) {
-    const chunk = keys.slice(index, index + SQL_PARAMS_PER_STATEMENT);
-    run(chunk, chunk.map(() => "?").join(", "));
-  }
+const settleMirrorRows = (sql: SqlStorage, keys: readonly string[]): void => {
+  sql.exec("DELETE FROM agent_log_mirror WHERE record_key IN (SELECT value FROM json_each(?))", JSON.stringify(keys));
 };
 
-const settleMirrorRows = (sql: SqlStorage, keys: readonly string[]): void =>
-  forKeys(keys, (chunk, placeholders) => sql.exec(`DELETE FROM agent_log_mirror WHERE record_key IN (${placeholders})`, ...chunk));
-
-const deferMirrorRows = (sql: SqlStorage, keys: readonly string[], attempts: number, now: number): void =>
-  forKeys(keys, (chunk, placeholders) =>
-    sql.exec(
-      `UPDATE agent_log_mirror SET attempts = attempts + 1, due_at = ? WHERE record_key IN (${placeholders})`,
-      now + Math.min(MIRROR_RETRY_MAX_MS, 2_000 * 2 ** Math.min(attempts, 16)),
-      ...chunk,
-    ),
+const deferMirrorRows = (sql: SqlStorage, keys: readonly string[], attempts: number, now: number): void => {
+  sql.exec(
+    "UPDATE agent_log_mirror SET attempts = attempts + 1, due_at = ? WHERE record_key IN (SELECT value FROM json_each(?))",
+    now + Math.min(MIRROR_RETRY_MAX_MS, 2_000 * 2 ** Math.min(attempts, 16)),
+    JSON.stringify(keys),
   );
+};
 
 const mirrorDrains = new WeakMap<object, Promise<number>>();
 
