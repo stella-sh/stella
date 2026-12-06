@@ -80,4 +80,7 @@ class Process extends EventEmitter {
   binding(): never { throw new Error("process.binding is not available"); }
 }
 export const process = new Process();
+// As in Node, Windows has no POSIX ids: code tells the platforms apart by `typeof process.getuid === "function"` (the
+// runtime auth key's owner/mode check, which a Windows file never passes, so the key could never be made).
+if (info.platform === "win32") for (const name of ["getuid", "geteuid", "getgid"]) Object.defineProperty(process, name, { value: undefined, configurable: true, writable: true });
 export default process;
