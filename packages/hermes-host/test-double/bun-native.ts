@@ -59,6 +59,10 @@ const kernelConfig = () => {
   const mode = forced === "production" || forced === "development" ? forced : realProcess.env.STELLA_LAUNCHER === "1" ? "production" : "development";
   return { root: repo, entry: `${rune}/host/hermes-main.ts`, uiSrc: `${rune}/ui`, external: [], mode, envExpr: "(globalThis.__stellaViteEnv ?? {})", lazyProse: {}, target: "hermes" };
 };
+// Real Bun.serve, Bun.file and Bun.spawn trade in Bun's own Request/Response/streams, not the shims' web classes the
+// host code uses here, and Bun's global is read-only: units see the shim Bun through a scope instead, as in the VM.
+const bunScope = Object.create(null, { Bun: { get: () => (globalThis as { __stellaBun?: unknown }).__stellaBun, enumerable: true } }) as object;
+const evalInBunScope = new Function("__stellaScope", "__stellaUnit", "with (__stellaScope) { return eval(__stellaUnit); }") as (scope: object, code: string) => unknown;
 const IN_FD = Number(realProcess.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0), OUT_FD = Number(realProcess.env.STELLA_RUNE_BRIDGE_OUT_FD ?? 1);
 
 export const testDouble: StellaNative = {
@@ -102,7 +106,7 @@ export const testDouble: StellaNative = {
     memoryUsage: () => realProcess.memoryUsage(), cpuUsage: () => { const c = realProcess.cpuUsage(); return [c.user, c.system]; }, resourceUsage: () => realProcess.resourceUsage() as unknown as Record<string, number>,
     hrtime: () => realProcess.hrtime() as [number, number], kill: (pid, s) => void realProcess.kill(pid, s), exit: (c) => realProcess.exit(c),
     watchSignals: (names, sink) => { for (const n of names) realProcess.on(n as NodeJS.Signals, () => sink(n)); },
-    loadUnit: (_key, url, code) => (0, eval)(`${typeof code === "string" ? code : new TextDecoder().decode(code)}\n//# sourceURL=${url}`),
+    loadUnit: (_key, url, code) => evalInBunScope(bunScope, `${typeof code === "string" ? code : new TextDecoder().decode(code)}\n//# sourceURL=${url}`),
     setPriority: (pid, p) => nos.setPriority(pid, p), getPriority: (pid) => nos.getPriority(pid), gc: () => realBun.gc(true), sleepSync: (ms) => realBun.sleepSync(ms),
     utf8Encode: (s) => ab(realBuffer.from(s, "utf8")), utf8Decode: (b, fatal) => new (globalThis as { TextDecoder: typeof TextDecoder }).TextDecoder("utf-8", { fatal: !!fatal }).decode(b instanceof ArrayBuffer ? new Uint8Array(b) : b),
   },
