@@ -52,7 +52,7 @@ const tapKey = async (c: Control, re: RegExp, ms = 8000) => { const e = await c.
 const tick60 = readFileSync(path.join(FIX, "tick60.view.tsx"), "utf8");
 const standIn = { rules: [
   { when: "parity hello", steps: [{ text: "Parity reply: the stand-in answered." }] },
-  { when: "parity thumbs", steps: [{ text: `Made [the parity page](<${process.env.HOME}/Downloads/parity-page.html>) and [the parity shot](<${process.env.HOME}/Downloads/parity-shot.png>).` }] },
+  { when: "parity thumbs", steps: [{ text: `Made [the parity page](<{{HOME}}/Downloads/parity-page.html>) and [the parity shot](<{{HOME}}/Downloads/parity-shot.png>).` }] },
   { when: "parity link", steps: [{ text: "Open [the parity page](https://example.com/) here." }] },
   // Runs in the Runtime worker for 8 s, so a host VM death lands while the turn is still running.
   { when: "parity slow", steps: [{ tools: [{ name: "code", args: { code: "await new Promise((r) => setTimeout(r, 8000)); \"slept\"" } }] }, { text: "Parity slow reply: the turn outlived the host VM." }] },
@@ -61,7 +61,14 @@ const standIn = { rules: [
   { when: "parity view", steps: [{ tools: [{ name: "code", args: { code: `await tools.view({ slug: "parity-live", title: "Parity live", source: ${JSON.stringify(tick60)} }); "shown"` } }] }, { text: "Shown above." }] },
 ], fallback: "Parity fallback reply." };
 
+// Whether a process is still running (a Linux zombie counts as gone).
+const alive = (pid: number) => {
+  if (process.platform === "linux") { try { return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z"; } catch { return false; } }
+  try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+};
+// The engine's own pid: on Linux the run records the bwrap jail's, so find the engine inside it; elsewhere the record is the engine.
 const realEngine = (name: string): number | undefined => {
+  if (process.platform !== "linux") { const pid = readRun(name).pids.engine; return pid && alive(pid) ? pid : undefined; }
   for (const pid of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
     try {
       if (readFileSync(`/proc/${pid}/comm`, "utf8").trim() !== "stella-engine") continue;
@@ -71,7 +78,7 @@ const realEngine = (name: string): number | undefined => {
   return undefined;
 };
 const fatalSignals = (name: string) => { try { return (readFileSync(path.join(runDir(name), "host.log"), "utf8").match(/fatal signal \d+/g) ?? []).length; } catch { return 0; } };
-const exitAfter = async (pid: number, ms: number) => { const t0 = Date.now(); while (existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z" && Date.now() - t0 < ms) await sleep(20); return existsSync(`/proc/${pid}`) && readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.[0] !== "Z" ? -1 : Date.now() - t0; };
+const exitAfter = async (pid: number, ms: number) => { const t0 = Date.now(); while (alive(pid) && Date.now() - t0 < ms) await sleep(20); return alive(pid) ? -1 : Date.now() - t0; };
 const isHermes = () => Boolean(arm.env?.STELLA_JS_HOST && arm.env.STELLA_JS_HOST !== "bun");
 const engineOf = (name: string) => readRun(name).pids.engine as number;
 const roleOf = (name: string, role: string) => appProcs(engineOf(name), false).find((p) => p.role === role)?.pid ?? null;
@@ -91,7 +98,10 @@ const closeAll = async (c: Control) => {
 async function standInCopy() {
   const name = `${NAME}-si`;
   const script = path.join(OUT, "stand-in.json");
-  writeFileSync(script, JSON.stringify(standIn));
+  // The copy's home: on Linux the jail shows the run's home at the real home path; on macOS and Windows the copy's home
+  // is the run folder's own home by its real path.
+  const home = (process.platform === "linux" ? process.env.HOME ?? "" : path.join(runDir(name), "home")).replaceAll("\\", "/");
+  writeFileSync(script, JSON.stringify(standIn).replaceAll("{{HOME}}", home));
   live = name;
   session(arm, name, ["start", "--ai", "stand-in", "--stand-in", script, ...(existsSync(SPEECH) ? ["--mic", SPEECH] : []), ...engineArgs(arm)], { env: GPU_ENV });
   const c = control(name);
@@ -143,7 +153,7 @@ async function standInCopy() {
     await send(c, "parity hello");
     let after = before;
     for (let i = 0; i < 120 && after <= before; i++) { await sleep(250); after = await replies(); }
-    const answered = after > before && existsSync(`/proc/${engine}`);
+    const answered = after > before && alive(engine);
     return answered ? `host generation ${r.generation} in ${r.swapMs} ms (build ${r.buildMs} ms), chat answers after, same engine` : false;
   });
   await step("chat_stand_in", name, async () => { await send(c, "parity hello"); return (await has(c, /Parity reply: the stand-in answered/, 60_000)) ? "scripted reply drawn" : false; });
@@ -190,8 +200,13 @@ async function standInCopy() {
   });
   await closeAll(c);
   await send(c, "parity view");
-  const again = await has(c, /^Live \d+/, 60_000);
-  if (again) { await c.input([{ type: "tap", x: again.rect[0] + 40, y: again.rect[1] + 40 }]); await sleep(1500); }
+  // Open the newest card (an earlier one may sit higher up the chat or off screen) and retry a tap that opened nothing.
+  if (await has(c, /^Live \d+/, 60_000)) for (let i = 0; i < 3 && !(await c.find((e) => e.key === "file-viewer-docked")); i++) {
+    await sleep(800);
+    const card = (await c.elements()).filter((e) => !e.exiting && /^Live \d+/.test(textOf(e))).sort((x, y) => x.rect[1] - y.rect[1]).at(-1);
+    if (card) await c.input([{ type: "tap", x: card.rect[0] + 40, y: card.rect[1] + 40 }]);
+    await c.waitFor((e) => e.key === "file-viewer-docked", 3000);
+  }
   await step("view_window", name, async () => {
     const before = windowsOf(name).length;
     await tapKey(c, /^file-viewer-docked-detach-btn$/);
@@ -281,7 +296,8 @@ async function standInCopy() {
     const link = await c.waitFor((e) => /the parity page/.test(textOf(e)) && e.role !== "textbox", 30_000);
     if (!link) throw new Error("no link in the reply");
     await sleep(1200);
-    const tapLink = (await c.find((e) => e.role === "link" && /the parity page/.test(textOf(e)))) ?? (await c.find((e) => /the parity page/.test(textOf(e)) && e.role !== "textbox"));
+    // The web link, not the earlier thumbnails reply's file link of the same name.
+    const tapLink = (await c.find((e) => e.role === "link" && /^https:\/\/example\.com/.test(e.key ?? ""))) ?? (await c.elements()).filter((e) => e.role === "link" && /the parity page/.test(textOf(e))).sort((x, y) => x.rect[1] - y.rect[1]).at(-1);
     if (!tapLink) throw new Error("the link went away");
     await c.tap(tapLink);
     const section = await c.waitFor((e) => e.key === "browser-section", 15_000);
@@ -333,14 +349,14 @@ async function standInCopy() {
     const deadline = Date.now() + 180_000;
     let composerMs = -1;
     while (Date.now() < deadline) {
-      if (!existsSync(`/proc/${engine}`)) return false;
+      if (!alive(engine)) throw new Error(`the engine exited ${Date.now() - t0} ms after the host died (host.log: ${/the TS host ended[^\n]*/.exec(readFileSync(path.join(readRun(name).runDir, "host.log"), "utf8"))?.[0] ?? "no reason logged"})`);
       try { if (await control(name).find((e) => e.role === "textbox" && /^composer-input/.test(e.key ?? ""))) { composerMs = Date.now() - t0; break; } } catch {}
       await sleep(100);
     }
     const sameWorker = roleOf(name, "runtime") === worker;
     const back = await has(control(name), /Parity reply: the stand-in answered/, 20_000);
     const finished = await has(control(name), /Parity slow reply: the turn outlived the host VM/, 30_000);
-    if (!back || !existsSync(`/proc/${engine}`)) return false;
+    if (!back || !alive(engine)) return false;
     await send(control(name), "parity hello after the reboot");
     const sentRow = await control(name).waitFor((e) => e.role !== "textbox" && (e.text ?? "").includes("parity hello after the reboot"), 10_000, 100);
     let answered = false;
@@ -374,6 +390,7 @@ async function standInCopy() {
   session(arm, qName, ["start", "--ai", "stand-in", ...engineArgs(arm)], { env: GPU_ENV });
   await composer(control(qName));
   await step("quit_sigterm", qName, async () => {
+    if (process.platform === "win32") throw new Error("not on Windows: it has no SIGTERM (process.kill is TerminateProcess, a hard kill); app.quit() covers a clean quit");
     const engine = realEngine(qName);
     if (!engine) return false;
     const before = fatalSignals(qName);
