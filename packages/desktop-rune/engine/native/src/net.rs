@@ -172,6 +172,12 @@ fn connect_error(e: &std::io::Error, at: &str) -> NodeError {
     err
 }
 
+fn read_failed(sink: &SinkSlot, owner: u32, handle: u32, failed: &std::sync::atomic::AtomicBool, e: &std::io::Error) {
+    let err = NodeError::io(e, "read", None, None);
+    failed.store(true, std::sync::atomic::Ordering::Release);
+    sink.emit_for(owner, handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("read {}", err.code))]);
+}
+
 impl Net {
     /// A socket handle whose stream arrives later (`start`); writes and end() made before then wait in its queue.
     fn reserve(&self, owner: u32) -> (u32, Queue, Arc<Flow>) {
@@ -265,39 +271,69 @@ impl Net {
         let writer_abort = writer.abort_handle();
         let sockets = self.sockets.clone();
         let reader = async move {
+            let mut busy = false;
             loop {
-                let admit = crate::custody::admit(&sink, key(), READ_CHUNK).await;
-                let credit = flow.ready(READ_CHUNK).await;
+                let Some(own) = flow.ready_own(READ_CHUNK).await else { break };
                 let mut buf = vec![0u8; READ_CHUNK];
-                let read = if pipe.is_some() {
-                    let mut ended = ended_rx.clone();
-                    tokio::select! {
-                        res = r.read(&mut buf) => res,
-                        _ = async move {
-                            if ended.wait_for(|e| *e).await.is_err() {
-                                std::future::pending::<()>().await;
-                            }
-                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                        } => Ok(0),
+                let mut have = 0;
+                if !busy {
+                    let first = if pipe.is_some() {
+                        let mut ended = ended_rx.clone();
+                        tokio::select! {
+                            res = r.read(&mut buf[..1]) => res,
+                            _ = async move {
+                                if ended.wait_for(|e| *e).await.is_err() {
+                                    std::future::pending::<()>().await;
+                                }
+                                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                            } => Ok(0),
+                        }
+                    } else {
+                        r.read(&mut buf[..1]).await
+                    };
+                    match first {
+                        Ok(0) => {
+                            sink.emit_for(key(), handle, "end", vec![]);
+                            break;
+                        }
+                        Ok(n) => have = n,
+                        Err(e) => {
+                            read_failed(&sink, key(), handle, &failed, &e);
+                            break;
+                        }
                     }
-                } else {
-                    r.read(&mut buf).await
-                };
-                match read {
-                    Ok(0) => {
-                        sink.emit_for(key(), handle, "end", vec![]);
-                        break;
+                }
+                let mut admit = crate::custody::admit(&sink, key(), READ_CHUNK).await;
+                let mut shared = flow.shared_room(READ_CHUNK).await;
+                let mut ended = false;
+                let mut error = None;
+                match futures_util::FutureExt::now_or_never(r.read(&mut buf[have..])) {
+                    Some(Ok(0)) => ended = true,
+                    Some(Ok(n)) => have += n,
+                    Some(Err(e)) => error = Some(e),
+                    None => {}
+                }
+                busy = have == READ_CHUNK;
+                if have > 0 {
+                    buf.truncate(have);
+                    let mut own = own;
+                    crate::events::fit_permit(&mut own, have);
+                    if let Some(p) = shared.as_mut() {
+                        crate::events::fit_permit(p, have);
                     }
-                    Ok(n) => {
-                        buf.truncate(n);
-                        sink.send_for(key(), Event { handle, kind: "data", args: vec![Val::Bytes(buf)], credit }, admit);
+                    if let Some(a) = admit.as_mut() {
+                        a.fit(have);
                     }
-                    Err(e) => {
-                        let err = NodeError::io(&e, "read", None, None);
-                        failed.store(true, std::sync::atomic::Ordering::Release);
-                        sink.emit_for(key(), handle, "error", vec![Val::Str(err.code.clone()), Val::Str(format!("read {}", err.code))]);
-                        break;
-                    }
+                    let credit = Some(crate::events::Credit::of(std::iter::once(own).chain(shared).collect()));
+                    sink.send_for(key(), Event { handle, kind: "data", args: vec![Val::Bytes(buf)], credit }, admit);
+                }
+                if let Some(e) = error {
+                    read_failed(&sink, key(), handle, &failed, &e);
+                    break;
+                }
+                if ended {
+                    sink.emit_for(key(), handle, "end", vec![]);
+                    break;
                 }
             }
             if failed.load(std::sync::atomic::Ordering::Acquire) {

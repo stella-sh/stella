@@ -51,6 +51,7 @@ mod text_services;
 mod to_host;
 mod trim;
 mod tree;
+mod unsaved_input;
 mod view;
 mod views;
 mod wake;

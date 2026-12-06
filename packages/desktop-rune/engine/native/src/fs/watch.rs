@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use notify::event::{EventKind, ModifyKind};
 use notify::{RecursiveMode, Watcher};
@@ -26,8 +27,8 @@ pub struct WakeFilter {
     /// Name endings that count; empty: any.
     pub suffixes: Vec<String>,
     pub skip_suffixes: Vec<String>,
-    /// Ignore paths with a component starting with "." or named node_modules.
-    pub skip_hidden: bool,
+    /// Path components (directory names) whose contents never count.
+    pub skip_dirs: Vec<String>,
 }
 
 impl WakeFilter {
@@ -41,10 +42,7 @@ impl WakeFilter {
         if self.skip_suffixes.iter().any(|s| name.ends_with(s.as_str())) {
             return false;
         }
-        !(self.skip_hidden && Path::new(name).components().any(|c| {
-            let c = c.as_os_str().to_string_lossy();
-            c.starts_with('.') || c == "node_modules"
-        }))
+        !Path::new(name).components().any(|c| self.skip_dirs.iter().any(|d| c.as_os_str() == d.as_str()))
     }
 }
 
@@ -61,6 +59,55 @@ static WAKE: OnceLock<Wake> = OnceLock::new();
 /// What a change under a watch kept past its generation's reset calls: the engine's host wake.
 pub fn set_wake(f: impl Fn(&'static str) + Send + Sync + 'static) {
     let _ = WAKE.set(Box::new(f));
+}
+
+/// The cutover between the host's decision to hibernate and its generation's reset. A change the owner of a watch kept
+/// past the reset acts on is stamped here; once fenced, such a change wakes the host instead of reaching only the
+/// generation being disposed.
+struct Fence {
+    fenced: bool,
+    last_change_ms: u64,
+}
+
+static FENCE: Mutex<Fence> = Mutex::new(Fence { fenced: false, last_change_ms: 0 });
+
+fn fence_state() -> std::sync::MutexGuard<'static, Fence> {
+    FENCE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// Fences kept watches for a hibernation: from now until `unfence`, a change they wake for wakes the host. True when
+/// such a change came within `quiet_ms` before the fence (the host is not quiet).
+pub fn fence(quiet_ms: u64) -> bool {
+    let mut f = fence_state();
+    f.fenced = true;
+    f.last_change_ms > 0 && now_ms().saturating_sub(f.last_change_ms) < quiet_ms
+}
+
+/// The hibernation was called off, or the generation is reset and its kept watches are dormant.
+pub fn unfence() {
+    fence_state().fenced = false;
+}
+
+/// Epoch ms of the last change a kept watch's owner acts on, or 0.
+pub fn last_change_ms() -> u64 {
+    fence_state().last_change_ms
+}
+
+/// Notes a change kept watches wake for; true when it must wake the host now (fenced).
+fn note_kept_change() -> bool {
+    let mut f = fence_state();
+    f.last_change_ms = now_ms();
+    f.fenced
+}
+
+fn wake_host() {
+    if let Some(w) = WAKE.get() {
+        w("source");
+    }
 }
 
 #[derive(Default)]
@@ -176,44 +223,65 @@ impl Watches {
 }
 
 fn deliver(state: &Mutex<State>, sink: &SinkSlot, r: notify::Result<notify::Event>) {
-        let event = match r {
-            Ok(e) => e,
-            Err(e) => {
-                let s = state.lock().unwrap_or_else(|e| e.into_inner());
-                for &h in s.entries.keys() {
-                    sink.emit(h, "error", vec![Val::Str(watch_error_code(&e).into()), Val::Str(e.to_string())]);
-                }
-                return;
+    let event = match r {
+        Ok(e) => e,
+        Err(e) => {
+            let s = state.lock().unwrap_or_else(|e| e.into_inner());
+            for &h in s.entries.keys() {
+                sink.emit(h, "error", vec![Val::Str(watch_error_code(&e).into()), Val::Str(e.to_string())]);
             }
-        };
-        let kind = match event.kind {
-            EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => "rename",
-            EventKind::Modify(_) | EventKind::Any => "change",
-            EventKind::Access(_) | EventKind::Other => return,
-        };
-        let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
-        for path in &event.paths {
-            for (&h, e) in s.entries.iter() {
-                if let Some(name) = relative(e, path) {
-                    sink.emit(h, kind, vec![name.map_or(Val::Null, Val::Str)]);
-                }
-            }
+            invalidate(s);
+            return;
         }
-        let wake = !s.dormant_fired
-            && event.paths.iter().any(|path| {
-                s.dormant.iter().any(|e| match (relative(e, path), &e.wakes) {
-                    (Some(name), Some(filter)) => filter.accepts(name.as_deref().unwrap_or("")),
-                    _ => false,
-                })
-            });
-        if wake {
-            s.dormant_fired = true;
-            drop(s);
-            if let Some(w) = WAKE.get() {
-                w("source");
+    };
+    if event.need_rescan() {
+        let s = state.lock().unwrap_or_else(|e| e.into_inner());
+        for &h in s.entries.keys() {
+            sink.emit(h, "rename", vec![Val::Null]);
+        }
+        invalidate(s);
+        return;
+    }
+    let kind = match event.kind {
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => "rename",
+        EventKind::Modify(_) | EventKind::Any => "change",
+        EventKind::Access(_) | EventKind::Other => return,
+    };
+    let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut kept = false;
+    for path in &event.paths {
+        for (&h, e) in s.entries.iter() {
+            if let Some(name) = relative(e, path) {
+                kept |= e.wakes.as_ref().is_some_and(|f| f.accepts(name.as_deref().unwrap_or("")));
+                sink.emit(h, kind, vec![name.map_or(Val::Null, Val::Str)]);
             }
         }
     }
+    let dormant = event.paths.iter().any(|path| {
+        s.dormant.iter().any(|e| match (relative(e, path), &e.wakes) {
+            (Some(name), Some(filter)) => filter.accepts(name.as_deref().unwrap_or("")),
+            _ => false,
+        })
+    });
+    let fenced = kept && note_kept_change();
+    let wake = fenced || (dormant && !std::mem::replace(&mut s.dormant_fired, true));
+    drop(s);
+    if wake {
+        wake_host();
+    }
+}
+
+/// The watcher failed or lost events (the OS asks for a rescan): every kept watch may have missed a change its owner
+/// acts on, so it counts as one.
+fn invalidate(mut s: std::sync::MutexGuard<'_, State>) {
+    let kept = s.entries.values().any(|e| e.wakes.is_some());
+    let fenced = kept && note_kept_change();
+    let dormant = !s.dormant.is_empty() && !std::mem::replace(&mut s.dormant_fired, true);
+    drop(s);
+    if fenced || dormant {
+        wake_host();
+    }
+}
 
 /// Drops `entries`' counts from the shared kernel watches; returns the roots no handle uses any more.
 fn release_roots(s: &mut State, entries: &[Entry]) -> Vec<PathBuf> {

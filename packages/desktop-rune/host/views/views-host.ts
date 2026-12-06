@@ -55,6 +55,7 @@ import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../u
 import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
 import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 
 type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
@@ -543,6 +544,8 @@ type Entry = {
   liveWrittenAt: number;
   waiting?: string | null;
   status?: ReturnType<typeof statusWriter>;
+  /** The person acted on the running view, so its run holds state a fresh one would not have. */
+  used?: boolean;
   appSurfaces?: number;
   helperHold?: (() => void) | null;
 };
@@ -645,6 +648,13 @@ type Message = { toolEvents?: readonly ViewToolEvent[] };
 
 export function createViewsHost(engine: Engine, on: On) {
   const entries = new Map<string, Entry>();
+  const dropHibernateHold = registerHibernateHold({
+    key: "views",
+    blocker: () => {
+      const used = [...entries.values()].filter((e) => e.used).length;
+      return used ? `in use=${used}` : null;
+    },
+  });
   const entriesBySessionId = new Map<string, Entry>();
   const known = new Map<string, ConversationView>();
   const scanned = new WeakMap<readonly ViewToolEvent[], Map<string, ConversationView>>();
@@ -1233,8 +1243,14 @@ export function createViewsHost(engine: Engine, on: On) {
     isShown: (filePath: string): boolean => (entries.get(filePath)?.shown ?? 0) > 0,
     onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest(listener),
     finishShot: (id: string, drawn: DrawnViewShot): Promise<void> => shots.finish(id, drawn),
-    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => e.session.dispatch(handler, value)),
-    key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
+    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => {
+      e.used = true;
+      return e.session.dispatch(handler, value);
+    }),
+    key: (filePath: string, chord: string) => withEntry(filePath, (e) => {
+      e.used = true;
+      return e.session.key(chord);
+    }),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(theme)),
     restart: (filePath: string) => withEntry(filePath, (e) => void e.session.restart()),
@@ -1315,6 +1331,7 @@ export function createViewsHost(engine: Engine, on: On) {
       readSource(e);
     }),
     dispose() {
+      dropHibernateHold();
       clearTimeout(prewarm);
       try { outputsWatcher?.(); } catch {}
       shots.dispose();
