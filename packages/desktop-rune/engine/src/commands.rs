@@ -326,7 +326,7 @@ fn dip_rect(logical_origin: bool, k: f64, (x, y): (i32, i32), (w, h): (u32, u32)
     json!({ "x": origin(x), "y": origin(y), "width": pt(f64::from(w)), "height": pt(f64::from(h)) })
 }
 
-fn displays() -> Value {
+pub(crate) fn displays() -> Value {
     let list: Vec<Value> = rune::displays()
         .into_iter()
         .map(|d| {

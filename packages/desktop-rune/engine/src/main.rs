@@ -944,6 +944,7 @@ fn main() {
                 slot.handle = Some(h);
             }
         });
+        windows::note_boot_window_state();
         if let Some(n) = engine::read(|e| e.main_node) {
             engine::wake(n);
         }
