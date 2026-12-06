@@ -47,7 +47,7 @@ import { recordTaskProcess, TASK_PROCESS_OWNER_ENV, taskProcessOwnerName } from 
 import { resolveToolProcessIdentity } from "../tools/shell.js";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
 import { acquireAbortLatch } from "../agent-core/abort-bridge.js";
-import { registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
+import { CODE_RUNTIME_PROCESS_ARG, registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
 import {
   agentBrowserOwnerId,
   getStellaBrowserSessionId,
@@ -893,7 +893,7 @@ export const createExternalNodeReplTransport = (
   const isolation = options.isolation;
   const owner = options.owner;
   const commandArgs = owner
-    ? ["-", `--stella-code-runtime=${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`]
+    ? ["-", `${CODE_RUNTIME_PROCESS_ARG}${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`]
     : ["-"];
   const launch = isolation
     ? isolateToolProcessLaunch({
@@ -3764,6 +3764,7 @@ export class NodeReplKernelRegistry {
   private sweeping = false;
   private cancelTaskTabSweep?: () => void;
   private taskTabSweepStopped = false;
+  private releaseSleepHold?: () => void;
 
   constructor(private readonly options: NodeReplKernelManagerOptions = {}) {
     this.evalTimeoutMs = options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
@@ -3795,7 +3796,7 @@ export class NodeReplKernelRegistry {
         if (typeof notice === "string") this.closedNotices.set(id, notice);
       }
     }
-    registerSleepHold({
+    this.releaseSleepHold = registerSleepHold({
       key: SLEEP_CARRY_KEY,
       blocker: () => this.sleepBlocker(),
       carry: () => this.sleepCarry(),
@@ -4666,6 +4667,7 @@ export class NodeReplKernelRegistry {
   }
 
   async dispose(): Promise<void> {
+    this.releaseSleepHold?.();
     this.cellCleanupEpoch += 1;
     this.cancelCellCleanup?.();
     this.cancelCellCleanup = undefined;

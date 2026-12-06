@@ -82,6 +82,7 @@ const NODE_REPL_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
 import type { ToolDefinition } from "../extensions/types.js";
 import type { HookEmitter } from "../extensions/hook-emitter.js";
 import { runToolCallPipeline } from "./tool-call-pipeline.js";
+import { registerSleepHold } from "../shared/sleep-holds.js";
 import { getToolArgumentPreparer } from "./argument-preparers.js";
 import { historyReadOptions, historyReadView } from "@stella/contracts/history-search";
 
@@ -237,6 +238,11 @@ export const createToolHost = ({
     getStellaSiteAuth,
     getCloudBackendAuth,
     cliBridgeSocketPath,
+  });
+  const releaseShellSleepHold = registerSleepHold({
+    key: "shells",
+    blocker: () =>
+      [...shellState.shells.values()].some((shell) => shell.running) ? "shells" : null,
   });
   let executeTool: (
     toolName: string,
@@ -890,6 +896,7 @@ export const createToolHost = ({
   const shutdown = () => {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
+      releaseShellSleepHold();
       commandIdle.dispose();
       await shutdownManagedShells(shellState);
       if (nodeReplRegistryPromise) {
