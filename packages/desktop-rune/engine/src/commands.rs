@@ -143,7 +143,7 @@ pub fn route(v: Value) {
             crate::views::want_frame();
             reply(rid, Ok(Value::Null));
         }
-        "appearance.get" => reply(rid, Ok(windows::appearance())),
+        "appearance.get" => reply(rid, if windows::system_dark().is_some() { Ok(windows::appearance()) } else { Err("the appearance is unknown until a window is up".into()) }),
         "launch.quiet" => reply(rid, Ok(windows::quiet_relaunch().map_or(Value::Null, |q| json!(q)))),
         "input.last" => reply(rid, Ok(rune::last_input().map_or(Value::Null, |at| json!(at.elapsed().as_millis() as u64)))),
         "selection.get" => {
