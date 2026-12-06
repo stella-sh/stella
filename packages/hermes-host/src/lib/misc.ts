@@ -185,9 +185,9 @@ export class Worker extends EventEmitter {
 class ParentPort extends EventEmitter {
   private listening = false;
   postMessage(message: unknown, transfer: ArrayBuffer[] = []) { N.worker.parentPost!(JSON.stringify(message), transfer); }
-  override on(name: string | symbol, fn: (...args: any[]) => void) {
+  protected override _add(name: string | symbol, fn: (...args: any[]) => void, once: boolean, prepend: boolean) {
     if (name === "message" && !this.listening) { this.listening = true; N.worker.setParentSink!((json: string) => this.emit("message", JSON.parse(json))); }
-    return super.on(name, fn);
+    return super._add(name, fn, once, prepend);
   }
   addEventListener(name: string, fn: (e: unknown) => void) { this.on(name, name === "message" ? (data: unknown) => fn({ data }) : fn); }
   ref() { return this; }
