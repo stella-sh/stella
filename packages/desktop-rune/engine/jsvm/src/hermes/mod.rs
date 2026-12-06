@@ -170,7 +170,7 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
         && source.len() <= LAZY_ABOVE
         && let Some(cache) = &b.cache
     {
-        found = Some(cache.compile_store(key.as_deref(), &url, source)?);
+        found = cache.compile_store(key.as_deref(), &url, source).ok();
     }
     if found.is_none()
         && source.is_empty()
