@@ -463,15 +463,370 @@ pub fn active() {
     imp::active();
 }
 
-/// Drops the present clean file pages now (the host VM just went away, so its code stays cold); bytes released.
+/// The host VM just went away, so its code and memory stay cold: drops the present clean file pages (Linux), returns the
+/// free pages every malloc zone holds (macOS), or compacts the process heaps, decommits what they keep free and empties the
+/// working set (Windows); bytes released.
 pub fn release_cold_pages_now() -> usize {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     if cold_pages::enabled() {
         return cold_pages::release();
     }
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: libc::size_t) -> libc::size_t;
+        }
+        // SAFETY: a null zone with goal 0 asks every malloc zone to return all the free pages it can.
+        return unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+    }
+    #[cfg(windows)]
+    return windows_release::release();
+    #[allow(unreachable_code)]
     0
 }
 
+/// Windows has no clean-page drop like Linux's: after the host VM is disposed, every process heap is compacted (the
+/// free blocks a dead VM left in the CRT and system heaps are coalesced and their large runs decommitted) and the working
+/// set is emptied (what the next wake touches soft-faults back in). STELLA_JS_COMMIT_CENSUS=1 logs where the process's commit
+/// sits before and after (region type, protection, heap, largest allocations): the VMMap-style view of what a dormant
+/// engine still holds.
+#[cfg(windows)]
+mod windows_release {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set: usize,
+        working_set: usize,
+        quota_peak_paged_pool: usize,
+        quota_paged_pool: usize,
+        quota_peak_non_paged_pool: usize,
+        quota_non_paged_pool: usize,
+        pagefile: usize,
+        peak_pagefile: usize,
+        private: usize,
+    }
+
+    #[repr(C)]
+    struct Mbi {
+        base: *mut c_void,
+        allocation_base: *mut c_void,
+        allocation_protect: u32,
+        partition_id: u16,
+        region_size: usize,
+        state: u32,
+        protect: u32,
+        kind: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct HeapSummary {
+        cb: u32,
+        allocated: usize,
+        committed: usize,
+        reserved: usize,
+        max_reserve: usize,
+    }
+
+    /// PROCESS_HEAP_ENTRY with the Region arm of its union (the Block arm is the same size).
+    #[repr(C)]
+    struct HeapEntry {
+        data: *mut c_void,
+        cb_data: u32,
+        cb_overhead: u8,
+        region_index: u8,
+        flags: u16,
+        committed: u32,
+        uncommitted: u32,
+        first_block: *mut c_void,
+        last_block: *mut c_void,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct WsEx {
+        address: *mut c_void,
+        attributes: usize,
+    }
+
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn GetProcessHeaps(count: u32, heaps: *mut *mut c_void) -> u32;
+        fn HeapCompact(heap: *mut c_void, flags: u32) -> usize;
+        fn HeapSummary(heap: *mut c_void, flags: u32, summary: *mut HeapSummary) -> i32;
+        fn HeapSetInformation(heap: *mut c_void, class: u32, info: *const c_void, length: usize) -> i32;
+        fn HeapLock(heap: *mut c_void) -> i32;
+        fn HeapUnlock(heap: *mut c_void) -> i32;
+        fn HeapWalk(heap: *mut c_void, entry: *mut HeapEntry) -> i32;
+        fn SetProcessWorkingSetSizeEx(process: *mut c_void, min: usize, max: usize, flags: u32) -> i32;
+        fn K32GetProcessMemoryInfo(process: *mut c_void, counters: *mut Counters, size: u32) -> i32;
+        fn K32QueryWorkingSetEx(process: *mut c_void, info: *mut WsEx, size: u32) -> i32;
+        fn VirtualQuery(address: *const c_void, info: *mut Mbi, size: usize) -> usize;
+        fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
+    }
+
+    const MEM_COMMIT: u32 = 0x1000;
+    const MEM_PRIVATE: u32 = 0x20000;
+    const MEM_MAPPED: u32 = 0x40000;
+    const PAGE_GUARD: u32 = 0x100;
+    const PAGE_NOCACHE: u32 = 0x200;
+    const PAGE_WRITECOMBINE: u32 = 0x400;
+
+    fn counters() -> Counters {
+        let mut c = Counters { cb: std::mem::size_of::<Counters>() as u32, ..Default::default() };
+        // SAFETY: `c` is a PROCESS_MEMORY_COUNTERS_EX of the size it declares, for the current process's pseudo-handle.
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
+        c
+    }
+
+    fn heaps() -> Vec<*mut c_void> {
+        let mut heaps: Vec<*mut c_void> = vec![std::ptr::null_mut(); 64];
+        // SAFETY: GetProcessHeaps writes at most `len` heap handles and returns how many exist.
+        let mut n = unsafe { GetProcessHeaps(heaps.len() as u32, heaps.as_mut_ptr()) } as usize;
+        if n > heaps.len() {
+            heaps.resize(n + 8, std::ptr::null_mut());
+            // SAFETY: as above, with room for every heap.
+            n = unsafe { GetProcessHeaps(heaps.len() as u32, heaps.as_mut_ptr()) } as usize;
+        }
+        heaps.truncate(n.min(heaps.len()));
+        heaps
+    }
+
+    fn mib(b: usize) -> f64 {
+        b as f64 / 1048576.0
+    }
+
+    /// Bytes the private commit and working set shrank by, summed.
+    pub fn release() -> usize {
+        let census = std::env::var_os("STELLA_JS_COMMIT_CENSUS").is_some_and(|v| v != "0");
+        if census {
+            log_census("before release");
+        }
+        let before = counters();
+        let heaps = heaps();
+        for &heap in &heaps {
+            // SAFETY: a heap handle of this process; HeapCompact only coalesces free blocks and decommits large free runs.
+            unsafe { HeapCompact(heap, 0) };
+        }
+        let info: [u32; 2] = [1, 0];
+        // SAFETY: HeapOptimizeResources (class 3) with a HEAP_OPTIMIZE_RESOURCES_INFORMATION { Version 1, Flags 0 } and a
+        // null heap decommits the free memory every heap of the process caches (its low-fragmentation buckets included),
+        // which HeapCompact leaves committed.
+        unsafe { HeapSetInformation(std::ptr::null_mut(), 3, info.as_ptr().cast(), std::mem::size_of_val(&info)) };
+        let compacted = counters();
+        // SAFETY: (SIZE_T)-1 for both sizes asks the system to remove every page it can from the current process's
+        // working set; nothing is freed, the pages fault back in when touched.
+        unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), usize::MAX, usize::MAX, 0) };
+        let after = counters();
+        eprintln!(
+            "[trim] hibernate release: commit {:.1} -> {:.1} MiB, working set {:.1} -> {:.1} MiB ({} heaps compacted)",
+            mib(before.private),
+            mib(compacted.private),
+            mib(before.working_set),
+            mib(after.working_set),
+            heaps.len()
+        );
+        if census {
+            log_census("after release");
+        }
+        before.private.saturating_sub(compacted.private) + before.working_set.saturating_sub(after.working_set)
+    }
+
+    struct Group {
+        base: usize,
+        label: &'static str,
+        committed: usize,
+        resident: usize,
+        regions: usize,
+    }
+
+    fn resident_bytes(base: usize, size: usize) -> usize {
+        let pages = size / 4096;
+        let mut info: Vec<WsEx> = (0..pages).map(|i| WsEx { address: (base + i * 4096) as *mut c_void, attributes: 0 }).collect();
+        // SAFETY: `info` holds one PSAPI_WORKING_SET_EX_INFORMATION per page, its size given in bytes.
+        let ok = unsafe { K32QueryWorkingSetEx(GetCurrentProcess(), info.as_mut_ptr(), (info.len() * std::mem::size_of::<WsEx>()) as u32) };
+        if ok == 0 {
+            return 0;
+        }
+        info.iter().filter(|e| e.attributes & 1 != 0).count() * 4096
+    }
+
+    /// Address ranges of every heap's segments and of its large (separately allocated) blocks, with the busy, free and
+    /// uncommitted bytes the walk saw.
+    struct HeapWalkSummary {
+        ranges: Vec<(usize, usize, &'static str)>,
+        busy: usize,
+        free: usize,
+        uncommitted: usize,
+        large: (usize, usize),
+    }
+
+    fn walk_heaps(heaps: &[*mut c_void]) -> HeapWalkSummary {
+        const REGION: u16 = 0x1;
+        const UNCOMMITTED: u16 = 0x2;
+        const BUSY: u16 = 0x4;
+        let mut s = HeapWalkSummary { ranges: Vec::new(), busy: 0, free: 0, uncommitted: 0, large: (0, 0) };
+        for &heap in heaps {
+            // SAFETY: a heap of this process; HeapWalk needs it locked for a consistent walk, unlocked right after.
+            if unsafe { HeapLock(heap) } == 0 {
+                continue;
+            }
+            let mut e: HeapEntry = unsafe { std::mem::zeroed() };
+            let mut segment: Option<(usize, usize)> = None;
+            // SAFETY: `e` starts zeroed (data null = first entry) and is only passed back to HeapWalk.
+            while unsafe { HeapWalk(heap, &mut e) } != 0 {
+                let at = e.data as usize;
+                if e.flags & REGION != 0 {
+                    let end = at + e.committed as usize + e.uncommitted as usize;
+                    s.ranges.push((at, end, "heap"));
+                    segment = Some((at, end));
+                } else if e.flags & UNCOMMITTED != 0 {
+                    s.uncommitted += e.cb_data as usize;
+                } else if e.flags & BUSY != 0 {
+                    s.busy += e.cb_data as usize;
+                    let inside = segment.is_some_and(|(lo, hi)| at >= lo && at < hi);
+                    if !inside && e.cb_data as usize >= 1 << 18 {
+                        s.large.0 += 1;
+                        s.large.1 += e.cb_data as usize;
+                        s.ranges.push((at & !0xffff, at + e.cb_data as usize, "heap-large"));
+                    }
+                } else {
+                    s.free += e.cb_data as usize;
+                }
+            }
+            // SAFETY: locked above.
+            unsafe { HeapUnlock(heap) };
+        }
+        s
+    }
+    /// Walks the address space and logs committed bytes by kind (heap, executable, write-combined, guarded, other
+    /// private, mapped, image) and the largest private allocations, each with how much of it is resident.
+    fn log_census(when: &str) {
+        let heaps = heaps();
+        let mut heap_line = String::new();
+        let (mut heap_committed, mut heap_allocated) = (0usize, 0usize);
+        for &heap in &heaps {
+            let mut s = HeapSummary { cb: std::mem::size_of::<HeapSummary>() as u32, ..Default::default() };
+            // SAFETY: `s` is a HEAP_SUMMARY of the size it declares; the heap belongs to this process.
+            if unsafe { HeapSummary(heap, 0, &mut s) } != 0 {
+                heap_committed += s.committed;
+                heap_allocated += s.allocated;
+                if s.committed >= 1 << 20 {
+                    heap_line.push_str(&format!(" {:x}:{:.1}/{:.1}", heap as usize, mib(s.allocated), mib(s.committed)));
+                }
+            }
+        }
+        let walk = walk_heaps(&heaps);
+        let heap_of = |address: usize| walk.ranges.iter().find(|(lo, hi, _)| address >= *lo && address < *hi).map(|r| r.2);
+        let mut groups: std::collections::HashMap<usize, Group> = std::collections::HashMap::new();
+        let mut kinds: std::collections::BTreeMap<&'static str, (usize, usize)> = std::collections::BTreeMap::new();
+        let mut writable_images: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        let mut address = 0usize;
+        loop {
+            let mut m = std::mem::MaybeUninit::<Mbi>::uninit();
+            // SAFETY: VirtualQuery fills a MEMORY_BASIC_INFORMATION for any address of this process, 0 past the end.
+            if unsafe { VirtualQuery(address as *const c_void, m.as_mut_ptr(), std::mem::size_of::<Mbi>()) } == 0 {
+                break;
+            }
+            // SAFETY: VirtualQuery returned non-zero, so it wrote the structure.
+            let m = unsafe { m.assume_init() };
+            let size = m.region_size;
+            if m.state == MEM_COMMIT {
+                let ab = m.allocation_base as usize;
+                let low = m.protect & 0xff;
+                let label = if m.kind == MEM_PRIVATE {
+                    if let Some(kind) = heap_of(ab).or_else(|| heap_of(m.base as usize)) {
+                        kind
+                    } else if m.protect & PAGE_WRITECOMBINE != 0 {
+                        "write-combined"
+                    } else if m.protect & PAGE_NOCACHE != 0 {
+                        "uncached"
+                    } else if m.protect & PAGE_GUARD != 0 {
+                        "guard"
+                    } else if matches!(low, 0x10 | 0x20 | 0x40 | 0x80) {
+                        "executable"
+                    } else if low == 0x01 {
+                        "no-access"
+                    } else {
+                        "private"
+                    }
+                } else if m.kind == MEM_MAPPED {
+                    "mapped"
+                } else if matches!(low, 0x04 | 0x08 | 0x40 | 0x80) {
+                    "image-writable"
+                } else {
+                    "image"
+                };
+                if label == "image-writable" {
+                    *writable_images.entry(ab).or_default() += size;
+                }
+                let resident = resident_bytes(m.base as usize, size);
+                let k = kinds.entry(label).or_default();
+                k.0 += size;
+                k.1 += resident;
+                if m.kind == MEM_PRIVATE {
+                    let g = groups.entry(ab).or_insert(Group { base: ab, label, committed: 0, resident: 0, regions: 0 });
+                    if g.label == "private" && label != "private" && label != "guard" {
+                        g.label = label;
+                    }
+                    g.committed += size;
+                    g.resident += resident;
+                    g.regions += 1;
+                }
+            }
+            address = match (m.base as usize).checked_add(size) {
+                Some(next) if next > address => next,
+                _ => break,
+            };
+        }
+        let c = counters();
+        let kinds_line: Vec<String> = kinds.iter().map(|(k, (committed, resident))| format!("{k} {:.1}/{:.1}", mib(*committed), mib(*resident))).collect();
+        eprintln!(
+            "[census] {when}: private bytes {:.1} MiB, working set {:.1} MiB; committed/resident MiB by kind: {}; heaps {} allocated {:.1} committed {:.1} (walk: busy {:.1}, free {:.1}, uncommitted {:.1}, {} large blocks {:.1}):{heap_line}",
+            mib(c.private),
+            mib(c.working_set),
+            kinds_line.join(", "),
+            heaps.len(),
+            mib(heap_allocated),
+            mib(heap_committed),
+            mib(walk.busy),
+            mib(walk.free),
+            mib(walk.uncommitted),
+            walk.large.0,
+            mib(walk.large.1)
+        );
+        let mut top: Vec<Group> = groups.into_values().collect();
+        top.sort_by(|a, b| b.committed.cmp(&a.committed));
+        let mut sizes: std::collections::BTreeMap<usize, (usize, usize)> = std::collections::BTreeMap::new();
+        for g in &top {
+            let e = sizes.entry(g.committed.next_power_of_two()).or_default();
+            e.0 += 1;
+            e.1 += g.committed;
+        }
+        let top_line: Vec<String> = top.iter().take(16).map(|g| format!("{:x} {} {:.1}/{:.1} ({} regions)", g.base, g.label, mib(g.committed), mib(g.resident), g.regions)).collect();
+        let size_line: Vec<String> = sizes.iter().rev().map(|(cap, (n, bytes))| format!("<={:.2}MiB x{n} = {:.1}", mib(*cap), mib(*bytes))).collect();
+        eprintln!("[census] {when}: largest private allocations (committed/resident MiB): {}", top_line.join("; "));
+        eprintln!("[census] {when}: private allocations by size: {}", size_line.join(", "));
+        let mut images: Vec<(usize, usize)> = writable_images.into_iter().collect();
+        images.sort_by(|a, b| b.1.cmp(&a.1));
+        let image_line: Vec<String> = images
+            .iter()
+            .take(10)
+            .map(|&(base, bytes)| {
+                let mut name = [0u16; 260];
+                // SAFETY: an image's allocation base is its HMODULE; the name buffer holds 260 UTF-16 units.
+                let n = unsafe { GetModuleFileNameW(base as *mut c_void, name.as_mut_ptr(), name.len() as u32) } as usize;
+                let path = String::from_utf16_lossy(&name[..n.min(name.len())]);
+                format!("{} {:.1}", path.rsplit('\\').next().unwrap_or(&path), mib(bytes))
+            })
+            .collect();
+        eprintln!("[census] {when}: writable image pages by module (MiB): {}", image_line.join(", "));
+    }
+}
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn gpu_released() {
     imp::gpu_released();
