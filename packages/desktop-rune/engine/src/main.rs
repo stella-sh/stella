@@ -14,6 +14,7 @@ mod dictation;
 mod driver_env;
 mod display_watch;
 mod engine;
+mod font_files;
 mod fx;
 mod input;
 mod keys;
@@ -608,9 +609,8 @@ fn main() {
         rune::render::warm_gpu(wgpu::Features::empty());
         let root = rune_root();
         for rel in ["ui/theme/fonts/manrope.ttf", "ui/theme/fonts/mona-sans.ttf"] {
-            if let Ok(bytes) = std::fs::read(format!("{root}/{rel}")) {
-                let shared: std::sync::Arc<[u8]> = bytes.into();
-                let _ = rune::text::add_font(shared);
+            if let Ok(bytes) = font_files::load(&format!("{root}/{rel}")) {
+                let _ = rune::text::add_font(bytes);
             }
         }
     }
