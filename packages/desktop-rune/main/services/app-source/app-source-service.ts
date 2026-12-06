@@ -2277,6 +2277,7 @@ export class AppSourceService {
         cwd,
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
+        installPackagesIfLinkedFails: install,
         ...(nextBun
           ? {
               keepBootBundles: {
