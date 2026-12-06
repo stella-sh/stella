@@ -56,12 +56,33 @@ impl<T: Into<Val>> From<Option<T>> for Val {
     }
 }
 
-/// One event for a namespace sink: `(handle, kind, ...args)`. `credit` returns to its stream's budget once JS has run the sink.
+/// One event for a namespace sink: `(handle, kind, ...args)`. `credit` returns to its budgets once JS has run the sink.
 pub struct Event {
     pub handle: u32,
     pub kind: &'static str,
     pub args: Vec<Val>,
-    pub credit: Option<OwnedSemaphorePermit>,
+    pub credit: Option<Credit>,
+}
+
+/// Budget an undelivered event holds: its stream's, and for ingress from peers (sockets, WebSockets) the process-wide
+/// share as well.
+pub struct Credit {
+    _permits: Vec<OwnedSemaphorePermit>,
+}
+
+impl Credit {
+    pub(crate) fn of(permits: Vec<OwnedSemaphorePermit>) -> Credit {
+        Credit { _permits: permits }
+    }
+}
+
+/// Bytes of peer ingress (socket data, WebSocket messages) read but not yet run by JS, across every stream: past it
+/// producers stop reading, so many streams together can't outgrow the heap either.
+pub const INGRESS_BUDGET: usize = 16 << 20;
+
+fn ingress() -> &'static Arc<Semaphore> {
+    static S: std::sync::OnceLock<Arc<Semaphore>> = std::sync::OnceLock::new();
+    S.get_or_init(|| Arc::new(Semaphore::new(INGRESS_BUDGET)))
 }
 
 /// Where a namespace's events go; glue implements it by batching events into one JS-thread task per loop turn.
@@ -92,17 +113,24 @@ impl SinkSlot {
         *self.0.write().unwrap_or_else(|e| e.into_inner()) = sink;
     }
     pub fn get(&self) -> SinkRef {
-        if crate::custody::holding() {
-            return crate::custody::forward(self);
-        }
         self.current()
     }
-    /// The sink JS set, even while a hibernation holds events.
     pub(crate) fn current(&self) -> SinkRef {
         self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
+    /// Identifies this slot (one per namespace instance) to custody.
+    pub(crate) fn id(&self) -> usize {
+        Arc::as_ptr(&self.0) as *const () as usize
+    }
     pub fn emit(&self, handle: u32, kind: &'static str, args: Vec<Val>) {
         self.get().emit(Event { handle, kind, args, credit: None });
+    }
+    /// Emits for a handle a carried `owner` may hold (see `custody`).
+    pub(crate) fn emit_for(&self, owner: u32, handle: u32, kind: &'static str, args: Vec<Val>) {
+        crate::custody::route(self, owner, Event { handle, kind, args, credit: None }, None);
+    }
+    pub(crate) fn send_for(&self, owner: u32, event: Event, admit: Option<crate::custody::Admit>) {
+        crate::custody::route(self, owner, event, admit);
     }
 }
 
@@ -112,6 +140,7 @@ pub struct Flow {
     budget: Arc<Semaphore>,
     paused: AtomicBool,
     resumed: Notify,
+    shared: bool,
 }
 
 /// Bytes of data events a stream may have queued for JS before its producer stops reading.
@@ -119,11 +148,15 @@ pub const FLOW_BUDGET: usize = 1 << 20;
 
 impl Default for Flow {
     fn default() -> Self {
-        Flow { budget: Arc::new(Semaphore::new(FLOW_BUDGET)), paused: AtomicBool::new(false), resumed: Notify::new() }
+        Flow { budget: Arc::new(Semaphore::new(FLOW_BUDGET)), paused: AtomicBool::new(false), resumed: Notify::new(), shared: false }
     }
 }
 
 impl Flow {
+    /// A stream of peer ingress: it also counts against `INGRESS_BUDGET`.
+    pub fn ingress() -> Self {
+        Flow { shared: true, ..Flow::default() }
+    }
     pub fn pause(&self) {
         self.paused.store(true, Ordering::Release);
     }
@@ -134,8 +167,8 @@ impl Flow {
     pub fn is_paused(&self) -> bool {
         self.paused.load(Ordering::Acquire)
     }
-    /// Waits until the stream isn't paused and `len` bytes of budget are free; the permit rides on the event.
-    pub async fn ready(&self, len: usize) -> Option<OwnedSemaphorePermit> {
+    /// Waits until the stream isn't paused and `len` bytes of budget are free; the permits ride on the event.
+    pub async fn ready(&self, len: usize) -> Option<Credit> {
         loop {
             let notified = self.resumed.notified();
             if !self.is_paused() {
@@ -144,7 +177,14 @@ impl Flow {
             notified.await;
         }
         let n = len.clamp(1, FLOW_BUDGET) as u32;
-        self.budget.clone().acquire_many_owned(n).await.ok()
+        let stream = self.budget.clone().acquire_many_owned(n).await.ok()?;
+        let mut permits = vec![stream];
+        if self.shared
+            && let Ok(p) = ingress().clone().acquire_many_owned(n).await
+        {
+            permits.push(p);
+        }
+        Some(Credit::of(permits))
     }
 }
 

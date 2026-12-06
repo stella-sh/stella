@@ -325,7 +325,7 @@ mod imp {
                 WAKE_AT.lock().unwrap_or_else(|e| e.into_inner()).1 = wake_at;
                 let sent = h.handle().hibernate();
                 if !sent {
-                    stella_native::custody::release();
+                    stella_native::custody::abort();
                 }
                 Ok(Value::Bool(sent))
             })
@@ -337,11 +337,7 @@ mod imp {
             .sync("unattended", |_, _| Ok(Value::Bool(super::unattended())))
             .sync("engineHolds", |_, _| Ok(super::engine_holds().into()))
             .sync("woke", |_, _| Ok(Value::Bool(super::WOKE_FROM_DORMANT.load(Ordering::Acquire))))
-            .sync("releaseCustody", |_, _| {
-                let held = stella_native::custody::held();
-                stella_native::custody::release();
-                Ok(Value::Number(held as f64))
-            })
+            .sync("releaseCustody", |_, _| Ok(Value::Number(stella_native::custody::held() as f64)))
             .sync("exit", |_, a| {
                 let code = a.f64(0).unwrap_or(0.0) as i32;
                 crate::to_host::flush(std::time::Duration::from_millis(50));

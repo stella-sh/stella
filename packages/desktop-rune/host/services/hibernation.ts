@@ -22,6 +22,7 @@ type HibernateNatives = {
   ws: Live & { adopt?(handle: number): boolean; keepalive?(handle: number, intervalMs: number, text: string): void };
   fetch: Live;
   proc: Live;
+  custody?: { abort?(): void };
 };
 
 const natives = (): HibernateNatives | null => {
@@ -89,23 +90,25 @@ const attempt = (n: HibernateNatives): boolean => {
   }
   const carry = collectHibernateCarry();
   const openSockets = n.ws.live?.() ?? 0;
-  if (openSockets > 0) {
+  const servers = openSockets > 0 ? 0 : (n.net.carryAll?.() ?? 0) + (n.http.carryAll?.() ?? 0);
+  const late = openSockets > 0 ? `websockets=${openSockets}` : nativeBusy(n);
+  if (late) {
     for (const handle of carriedSocketHandles(carry)) {
       n.ws.adopt?.(handle);
       n.ws.keepalive?.(handle, 0, "");
     }
-    console.error(`[hibernate] held: websockets=${openSockets}`);
-    lastBlocked = "websockets";
+    n.custody?.abort?.();
+    console.error(`[hibernate] held: ${late}`);
+    lastBlocked = late;
     return false;
   }
-  const servers = (n.net.carryAll?.() ?? 0) + (n.http.carryAll?.() ?? 0);
   const wakeAt = hibernateWakeAt();
   console.error(`[hibernate] hibernating the host VM (carried servers ${servers}, wake ${wakeAt === null ? "on demand" : `in ${Math.round((wakeAt - Date.now()) / 1000)} s`})`);
   return n.rune.hibernate?.(wakeAt, JSON.stringify(carry)) === true;
 };
 
 /**
- * After services booted: a woken generation takes the held events and drops what it did not adopt; then, with
+ * After services booted: a woken generation drops, after a grace, the carried handles it did not adopt; then, with
  * STELLA_HOST_HIBERNATE=1, the host checks every few seconds whether it may hibernate.
  */
 export const startHibernation = (): void => {
@@ -113,7 +116,7 @@ export const startHibernation = (): void => {
   if (!n) return;
   if (engineWokeFromHibernation()) {
     const held = n.rune.releaseCustody?.() ?? 0;
-    console.error(`[hibernate] woke: ${held} held events delivered`);
+    console.error(`[hibernate] woke: ${held} events still held for handles not adopted yet`);
     setTimeout(() => {
       n.net.closeCarried?.();
       n.http.closeCarried?.();
