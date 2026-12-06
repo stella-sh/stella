@@ -143,6 +143,31 @@ pub(crate) enum EvalCode {
 pub struct Control<'a> {
     vm: &'a mut dyn Vm,
     pub(crate) cache: &'a Option<Arc<BytecodeCache>>,
+    /// The first OOM or fatal a call through this control hit: the VM must not run again, and the loop replaces it.
+    died: Option<Failure>,
+    generation: u32,
+}
+
+impl<'a> Control<'a> {
+    fn new(vm: &'a mut dyn Vm, cache: &'a Option<Arc<BytecodeCache>>, generation: u32) -> Self {
+        Control { vm, cache, died: None, generation }
+    }
+    fn alive(&self) -> Result<(), JsError> {
+        match self.died {
+            Some(_) => Err(JsError::new("the VM died during this native event")),
+            None => Ok(()),
+        }
+    }
+    fn note(&mut self, f: Failure) -> JsError {
+        match f {
+            Failure::Js(e) => e,
+            died => {
+                let e = JsError::new(format!("the VM died: {}", died.reason()));
+                self.died.get_or_insert(died);
+                e
+            }
+        }
+    }
 }
 
 impl Control<'_> {
@@ -155,22 +180,22 @@ impl Control<'_> {
     /// Evaluates one unit (a T2c factory expression or any script) through the bytecode cache and
     /// returns its completion value when that is a function.
     pub fn load_unit(&mut self, key: Option<&str>, url: &str, code: &[u8]) -> Result<Option<FnId>, JsError> {
+        self.alive()?;
         let optimize = true;
         let vm = &mut *self.vm;
         let r = match self.cache.as_deref().filter(|c| c.holds_bytecode()) {
             Some(cache) => cache.get_or_compile(key, code, |src| vm.compile(src, url, optimize)).and_then(|map| vm.eval(Code::Bytecode(map), url)),
             None => vm.eval(Code::Source(code), url),
         };
-        r.map_err(|f| match f {
-            Failure::Js(e) => e,
-            Failure::Oom(m) | Failure::Dead(m) => JsError::new(m),
-        })
+        r.map_err(|f| self.note(f))
     }
+    /// Calls `f`; a function from an earlier VM generation is dropped, as its VM is gone.
     pub fn call(&mut self, f: FnId, args: Vec<Value>) -> Result<(), JsError> {
-        self.vm.call(f, args).map_err(|f| match f {
-            Failure::Js(e) => e,
-            Failure::Oom(m) | Failure::Dead(m) => JsError::new(m),
-        })
+        self.alive()?;
+        if f.generation != self.generation {
+            return Ok(());
+        }
+        self.vm.call(f, args).map_err(|f| self.note(f))
     }
 }
 
@@ -250,7 +275,13 @@ impl Host {
         let thread = std::thread::Builder::new()
             .name(format!("{}-js", config.name))
             .stack_size(16 << 20)
-            .spawn(move || run(config, h, rx, ready_tx))
+            .spawn(move || {
+                let (modules, on_event, h2) = (config.modules.clone(), config.on_event.clone(), h.clone());
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(config, h, rx, ready_tx))).is_err() && h2.generation() > 0 {
+                    reset_natives(&modules);
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| on_event(&h2, Event::GaveUp { reason: "the JS thread panicked" })));
+                }
+            })
             .map_err(|e| e.to_string())?;
         ready_rx.recv().map_err(|_| "the JS thread exited during start".to_string())??;
         Ok(Host { handle, thread: Some(thread) })
@@ -480,22 +511,22 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     let cx = CxShared { host: handle.clone() };
     let fresh = |generation: u32| -> Result<Box<dyn Vm>, String> {
         if generation > 1 {
-            for m in &config.modules {
-                if let Some(reset) = &m.on_reset {
-                    reset();
-                }
-            }
+            reset_natives(&config.modules);
         }
         handle.0.generation.store(generation, Ordering::Release);
         WAKE.with_borrow_mut(|w| *w = Wake::default());
         let mut vm = create_vm(&config, generation, cache.clone())?;
         if generation > 1 {
             // A JSC generation is a fresh global in the same heap: collect the dead one's objects before the new host allocates.
-            vm.collect();
+            vm.collect().map_err(describe)?;
         }
         vm.install(&config.modules, cx.clone()).map_err(describe)?;
         vm.eval(Code::Source(PRELUDE.as_bytes()), "stella:prelude").map_err(describe)?;
         Ok(vm)
+    };
+    let give_up = |reason: &str| {
+        reset_natives(&config.modules);
+        (config.on_event)(&handle, Event::GaveUp { reason });
     };
     let mut generation = 1;
     let mut vm = match fresh(generation) {
@@ -515,20 +546,22 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     let born = Instant::now();
     loop {
         let now = Instant::now();
+        let mut outcome: Result<(), Failure> = Ok(());
         if let Some(after) = config.idle_gc_after
             && idle.due(now, after)
         {
-            vm.collect();
-            if let Some(c) = &cache {
-                c.release_pages();
-                c.upgrade();
-            }
-            if let Some(dir) = std::env::var_os("STELLA_JS_HEAP_CENSUS") {
-                let path = std::path::Path::new(&dir).join(format!("{}-census-{}.json", config.name, now.duration_since(born).as_secs()));
-                let _ = std::fs::write(path, vm.census());
-            }
+            outcome = vm.collect().and_then(|()| {
+                if let Some(c) = &cache {
+                    c.release_pages();
+                    c.upgrade();
+                }
+                if let Some(dir) = std::env::var_os("STELLA_JS_HEAP_CENSUS") {
+                    let path = std::path::Path::new(&dir).join(format!("{}-census-{}.json", config.name, now.duration_since(born).as_secs()));
+                    let _ = std::fs::write(path, vm.census()?);
+                }
+                Ok(())
+            });
         }
-        let mut outcome: Result<(), Failure> = Ok(());
         let (fire, sinks) = WAKE.with_borrow_mut(|w| {
             let timer = w.deadline.is_some_and(|d| d <= now);
             if timer {
@@ -583,11 +616,15 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 Msg::Call(f, args) if f.generation == generation => vm.call(f, args).and_then(|_| drain_all(&mut *vm)),
                 Msg::Call(..) => Ok(()),
                 Msg::Settle(d, s) if d.generation == generation => {
-                    let r = match s {
-                        Settlement::Done(r) => r,
-                        Settlement::With(f) => f(&mut Control { vm: &mut *vm, cache: &cache }),
+                    let settled = match s {
+                        Settlement::Done(r) => Ok(r),
+                        Settlement::With(f) => {
+                            let mut control = Control::new(&mut *vm, &cache, generation);
+                            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut control))).unwrap_or_else(|_| Err(JsError::new("a native settlement panicked")));
+                            control.died.map_or(Ok(r), Err)
+                        }
                     };
-                    vm.settle(d, r).and_then(|_| drain_all(&mut *vm))
+                    settled.and_then(|r| vm.settle(d, r)).and_then(|_| drain_all(&mut *vm))
                 }
                 Msg::Settle(..) => Ok(()),
                 Msg::Release(f) => {
@@ -597,18 +634,23 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     Ok(())
                 }
                 Msg::Run(f) => {
-                    f(&mut Control { vm: &mut *vm, cache: &cache });
-                    drain_all(&mut *vm)
+                    let mut control = Control::new(&mut *vm, &cache, generation);
+                    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut control))).is_err();
+                    match control.died {
+                        Some(died) => Err(died),
+                        None => {
+                            let drained = drain_all(&mut *vm);
+                            if panicked { drained.and(Err(Failure::Js(JsError::new("a native event handler panicked")))) } else { drained }
+                        }
+                    }
                 }
-                Msg::Collect => {
-                    vm.collect();
+                Msg::Collect => vm.collect().map(|()| {
                     if let Some(c) = &cache {
                         c.release_pages();
                         c.upgrade();
                     }
                     idle.swept = true;
-                    Ok(())
-                }
+                }),
                 Msg::Reload(reason) => Err(Failure::Dead(reason.unwrap_or_default())),
             };
             idle.busy += started.elapsed();
@@ -623,7 +665,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 vm = match fresh(generation) {
                     Ok(vm) => vm,
                     Err(e) => {
-                        (config.on_event)(&handle, Event::GaveUp { reason: &e });
+                        give_up(&e);
                         return;
                     }
                 };
@@ -640,14 +682,14 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 restarts.0.retain(|t| t.elapsed() < Duration::from_secs(60));
                 restarts.0.push(Instant::now());
                 if restarts.0.len() > 3 {
-                    (config.on_event)(&handle, Event::GaveUp { reason: &reason });
+                    give_up(&reason);
                     return;
                 }
                 generation += 1;
                 vm = match fresh(generation) {
                     Ok(vm) => vm,
                     Err(e) => {
-                        (config.on_event)(&handle, Event::GaveUp { reason: &e });
+                        give_up(&e);
                         return;
                     }
                 };
@@ -656,6 +698,15 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
         }
     }
     vm.dispose(false);
+}
+
+/// Releases what the last VM generation's natives own (servers, sockets, watchers); none of its callbacks can run again.
+fn reset_natives(modules: &[Arc<Module>]) {
+    for m in modules {
+        if let Some(reset) = &m.on_reset {
+            reset();
+        }
+    }
 }
 
 fn describe(f: Failure) -> String {
