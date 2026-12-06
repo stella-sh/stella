@@ -1,7 +1,7 @@
-import { createContext, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { HostElement } from "../../host/reconciler";
 import type { Drag, Magnify } from "../../host/rune-jsx/props";
-import { usePhoneSafeTop } from "../shell/phone";
+import { holdPhoneLightboxCovers, usePhoneSafeTop } from "../shell/phone";
 import { layer, look } from "../theme";
 import { useT } from "../i18n";
 import { Icon, Icons } from "./icons";
@@ -21,6 +21,9 @@ const DISMISS_VELOCITY = 900;
 const AXIS_SLOP = 8;
 const PAGE_GAP = 16;
 const PAGE_GLIDE = { dur: 0.32, bounce: 0 };
+/** How long the viewer takes to fade in (its layer's `enter`), and a pull to spring home: what is under it shows till then. */
+const ENTER = { opacity: 0, dur: 0.22 };
+const SETTLE_MS = 40;
 /** Lands a change in the frame it's made: a finger's move. */
 const AT_ONCE = { dur: 0 };
 
@@ -53,6 +56,31 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
   const chrome = useRef<HostElement | null>(null);
   const pages = useRef(new Map<number, HostElement>());
   const page = frame.w + PAGE_GAP;
+
+  // Once faded in and still, it covers the screen: what is under it (the chat, a tab page) isn't
+  // drawn, until a pull starts to show it again or it closes.
+  const [covers, setCovers] = useState(false);
+  const coverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const coverAfter = useCallback((ms: number) => {
+    if (coverTimer.current) clearTimeout(coverTimer.current);
+    coverTimer.current = setTimeout(() => {
+      coverTimer.current = null;
+      if (!now.current.closing) setCovers(true);
+    }, ms);
+  }, []);
+  const uncover = useCallback(() => {
+    if (coverTimer.current) clearTimeout(coverTimer.current);
+    coverTimer.current = null;
+    setCovers(false);
+  }, []);
+  useEffect(() => {
+    coverAfter(ENTER.dur * 1000 + SETTLE_MS);
+    return () => {
+      if (coverTimer.current) clearTimeout(coverTimer.current);
+    };
+  }, [coverAfter]);
+  const shows = index < photos.length;
+  useEffect(() => (covers && !closing && shows ? holdPhoneLightboxCovers() : undefined), [covers, closing, shows]);
 
   /** The strip at the page shown, `swipe` points along (the finger's), at once or gliding there. */
   const placeStrip = useCallback((swipe: number, motion: { dur: number; bounce?: number }) => {
@@ -94,6 +122,7 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
   const onMagnify = (m: Magnify) => {
     if (m.phase === "start" && axis.current !== "none") {
       // Two fingers take over from a swipe or a dismiss drag the first one started.
+      if (axis.current === "y") coverAfter(PAGE_GLIDE.dur * 1000 + SETTLE_MS);
       axis.current = "none";
       placeStrip(0, PAGE_GLIDE);
       placePull(0, PAGE_GLIDE);
@@ -117,7 +146,11 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
     const vx = d.phase === "end" && at - prev.at > 80 ? 0 : 0.5 * prev.vx + 0.5 * ((d.dx - prev.dx) / dt);
     const vy = d.phase === "end" && at - prev.at > 80 ? 0 : 0.5 * prev.vy + 0.5 * ((d.dy - prev.dy) / dt);
     track.current = { at, dx: d.dx, dy: d.dy, vx, vy };
-    if (axis.current === "none" && Math.max(Math.abs(d.dx), Math.abs(d.dy)) > AXIS_SLOP) axis.current = Math.abs(d.dy) > Math.abs(d.dx) ? "y" : "x";
+    if (axis.current === "none" && Math.max(Math.abs(d.dx), Math.abs(d.dy)) > AXIS_SLOP) {
+      axis.current = Math.abs(d.dy) > Math.abs(d.dx) ? "y" : "x";
+      // A pull shows what is under the viewer as the black thins.
+      if (axis.current === "y") uncover();
+    }
     const hasPrevious = n.index > 0;
     const hasNext = n.index < n.count - 1;
     if (d.phase !== "end") {
@@ -129,6 +162,7 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
     }
     if (d.cancelled) {
       // A touch the system took back (a call, the app leaving) closes nothing and turns no page.
+      if (axis.current === "y") coverAfter(PAGE_GLIDE.dur * 1000 + SETTLE_MS);
       placeStrip(0, PAGE_GLIDE);
       placePull(0, PAGE_GLIDE);
       axis.current = "none";
@@ -141,7 +175,10 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
         backdrop.current?.set({ opacity: 0, motion: PAGE_GLIDE });
         chrome.current?.set({ opacity: 0, motion: PAGE_GLIDE });
         close();
-      } else placePull(0, PAGE_GLIDE);
+      } else {
+        placePull(0, PAGE_GLIDE);
+        coverAfter(PAGE_GLIDE.dur * 1000 + SETTLE_MS);
+      }
     } else if (axis.current === "x") {
       const far = Math.abs(d.dx) > n.frame.w * SWIPE_FRACTION || Math.abs(vx) > SWIPE_VELOCITY;
       const forward = d.dx < 0;
@@ -160,7 +197,7 @@ export function PhonePhotoViewer({ id, photos, start, onClose }: { id: string; p
   const label = photo.alt || t("ui.imageLightbox.title");
 
   return (
-    <col id={`${id}-layer`} role="dialog" label={label} fixed inset={0} raise={layer.lightbox} modal={{ clickOutside: false }} onDismiss={close} enter={{ opacity: 0, dur: 0.22 }} exit={{ opacity: 0, dur: 0.18 }}>
+    <col id={`${id}-layer`} role="dialog" label={label} fixed inset={0} raise={layer.lightbox} modal={{ clickOutside: false }} onDismiss={close} enter={ENTER} exit={{ opacity: 0, dur: 0.18 }}>
       <box ref={backdrop} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill="#000000" inert />
       <box
         id={`${id}-frame`}
