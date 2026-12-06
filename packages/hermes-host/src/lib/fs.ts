@@ -3,6 +3,7 @@ import { N, fromUtf8, sinkRouter, view } from "./natives";
 import { Buffer } from "./buffer";
 import { Readable, Writable } from "./stream";
 import { setInterval, clearInterval } from "./timers";
+import { join } from "./path";
 
 type PathLike = string | URL | Uint8Array;
 type Data = string | ArrayBufferView | ArrayBuffer;
@@ -116,9 +117,31 @@ export const mkdirSync = (path: PathLike, options?: { recursive?: boolean; mode?
   return N.fs.mkdir(p(path), !!o.recursive, o.mode ?? 0o777);
 };
 export const mkdtempSync = (prefix: string) => N.fs.mkdtemp(prefix);
-export function readdirSync(path: PathLike, options?: { withFileTypes?: boolean; encoding?: string } | string): any[] {
+type ReaddirOptions = { withFileTypes?: boolean; recursive?: boolean; encoding?: string } | string;
+const DIRECTORY = 2;
+/** Node's `recursive` listing: names relative to `root` (or Dirents whose parentPath is their own directory), directories before their contents, symlinks not followed. */
+const listTree = (root: string, withTypes: boolean, top: [string[], Uint8Array | null], list: (dir: string) => [string[], Uint8Array | null] | null): any[] => {
+  const out: any[] = [];
+  const queue: Array<{ dir: string; rel: string; listed: [string[], Uint8Array | null] }> = [{ dir: root, rel: "", listed: top }];
+  for (let i = 0; i < queue.length; i++) {
+    const { dir, rel, listed: [names, kinds] } = queue[i]!;
+    names.forEach((name, n) => {
+      const kind = kinds![n]!;
+      out.push(withTypes ? new Dirent(name, kind, dir) : rel ? join(rel, name) : name);
+      if (kind !== DIRECTORY) return;
+      const sub = join(dir, name);
+      const listed = list(sub);
+      if (listed) queue.push({ dir: sub, rel: rel ? join(rel, name) : name, listed });
+    });
+  }
+  return out;
+};
+const readdirListed = (dir: string) => { try { return N.fs.readdir(dir, true); } catch { return null; } };
+export function readdirSync(path: PathLike, options?: ReaddirOptions): any[] {
   const dir = p(path);
-  const withTypes = typeof options === "object" && !!options?.withFileTypes;
+  const o = typeof options === "object" ? options : {};
+  const withTypes = !!o.withFileTypes;
+  if (o.recursive) return listTree(dir, withTypes, N.fs.readdir(dir, true), readdirListed);
   const listed = N.fs.readdir(dir, withTypes);
   return withTypes ? dirents(dir, listed) : listed[0];
 }
@@ -195,9 +218,20 @@ export const promises = {
     return N.fs.mkdirAsync(p(path), !!o.recursive, o.mode ?? 0o777);
   },
   mkdtemp: (prefix: string) => N.fs.mkdtempAsync(prefix),
-  readdir: async (path: PathLike, options?: { withFileTypes?: boolean } | string): Promise<any[]> => {
+  readdir: async (path: PathLike, options?: ReaddirOptions): Promise<any[]> => {
     const dir = p(path);
-    const withTypes = typeof options === "object" && !!options?.withFileTypes;
+    const o = typeof options === "object" ? options : {};
+    const withTypes = !!o.withFileTypes;
+    if (o.recursive) {
+      const top = await N.fs.readdirAsync(dir, true);
+      const lists = new Map<string, [string[], Uint8Array | null] | null>();
+      const fill = async (d: string, listed: [string[], Uint8Array | null]) => {
+        const subs = listed[0].filter((_, n) => listed[1]![n] === DIRECTORY).map((name) => join(d, name));
+        await Promise.all(subs.map(async (sub) => { const l = await N.fs.readdirAsync(sub, true).catch(() => null); lists.set(sub, l); if (l) await fill(sub, l); }));
+      };
+      await fill(dir, top);
+      return listTree(dir, withTypes, top, (sub) => lists.get(sub) ?? null);
+    }
     const listed = await N.fs.readdirAsync(dir, withTypes);
     return withTypes ? dirents(dir, listed) : listed[0];
   },
