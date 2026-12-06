@@ -27,16 +27,38 @@ import { hybridPublicKey, hybridSign, hybridSignatureSizes, hybridVerify } from 
  * element = invalid). The namespace an install verifies against is the path segment before the final
  * "<repo>.git" of its upstream remote.
  *
- * Per-install state, shared with the launchers: <launcher root, else git common dir>/app-release-state,
- * "stella-app-release-state 1\n" then "<namespace> <branch> <keyId> <floor issuedAt>\n" lines, written
- * under the directory lock app-release-state.lock (mkdir; stale after 60 s). Any line, an unreadable
- * file or a malformed one = engaged; floors are per namespace and branch.
+ * Per-install state, shared with the launchers, in <launcher root, else git common dir>:
+ *   app-release-state   the shared record: "stella-app-release-state 1\n" then one
+ *                       "<namespace> <branch> <keyId> <floor issuedAt>\n" per namespace+branch.
+ *   app-release-floors  the high-water floors, the same lines under "stella-app-release-floors 1".
+ *                       Only writers of this protocol touch it (#89's first writers never did), so a
+ *                       floor it holds survives an older writer overwriting the record.
+ * Readers take the higher floor per namespace+branch across both, without a lock. Any line in either, or
+ * either unreadable or malformed = engaged. A reader whose floors lack a record line checkpoints the
+ * record into them when the writers' OS lock is free at that moment (best effort).
+ * Writers (launcher/common/app_release.c and the desktop's release-signature.ts):
+ *   1. the OS lock on app-release-state.flock (flock; on Windows the file opened with no sharing), which
+ *      the OS drops with its holder and nobody ever breaks; then the directory app-release-state.lock
+ *      (mkdir) that #89's first writers honour, moved aside when older than 60 s. One 10 s monotonic
+ *      deadline covers both; past it the release is refused.
+ *   2. read both; a floor above the release's issuedAt refuses it; raise its namespace+branch.
+ *   3. app-release-floors := merge(what it holds now, the raised lines), durably.
+ *   4. app-release-state: a durable temp file (exclusive create, fsync; F_FULLFSYNC on macOS when the
+ *      volume takes it), the record read again (a floor above issuedAt refuses; a new or higher line is
+ *      merged in and the round starts over), renamed over the record (Windows: MoveFileEx write-through),
+ *      the directory fsynced, then read back: a floor above issuedAt refuses, anything newer is merged in
+ *      and written again, at most 4 rounds. Success only once the read-back holds every raised line.
+ *   5. remove the directory, drop the OS lock.
  */
 
 export const APP_RELEASE_ALG = "ed25519+mldsa65" as const;
 export const APP_RELEASE_NOTES_REF = "refs/notes/stella-release";
 export const APP_RELEASE_STATE_FILE = "app-release-state";
 export const APP_RELEASE_STATE_HEADER = "stella-app-release-state 1";
+export const APP_RELEASE_FLOORS_FILE = "app-release-floors";
+export const APP_RELEASE_FLOORS_HEADER = "stella-app-release-floors 1";
+/** Appended to the record's path: the file writers hold the OS lock on. */
+export const APP_RELEASE_STATE_KERNEL_LOCK_SUFFIX = ".flock";
 
 export type AppReleaseKind = "stella-app-source" | "stella-app-bundle" | "stella-app-bundle-receipt";
 

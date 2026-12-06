@@ -18,9 +18,14 @@
  *
  * Shared record, <launcher root>/SAR_STATE_FILE (read and written by the launcher and the app):
  *   "stella-app-release-state 1\n" then one "<namespace> <branch> <keyId> <floor generation>\n" per
- *   namespace+branch. A record with any line, or one that can't be read or is malformed, is engaged:
- *   a release without a valid envelope is refused, and so is everything when no key is pinned. A release older than its namespace+branch floor is refused. Changes happen under the
- *   SAR_STATE_LOCK directory (mkdir; stale after 60 s) and are written tmp + fsync + rename. */
+ *   namespace+branch; and the high-water floors SAR_FLOORS_FILE, the same lines under SAR_FLOORS_HEADER,
+ *   which only writers of this protocol touch. Readers take the higher floor per namespace+branch across
+ *   both. Any line in either, or either unreadable or malformed, is engaged: a release without a valid
+ *   envelope is refused, and so is everything when no key is pinned. A release older than its
+ *   namespace+branch floor is refused. Writers (this file and the app's release-signature.ts) follow the
+ *   protocol in packages/contracts/app-release.ts: an OS lock on SAR_STATE_KERNEL_LOCK (never broken),
+ *   the SAR_STATE_LOCK directory older writers honour, the floors raised first, then the record through a
+ *   durable temp file and a re-read just before and right after its rename. */
 
 #include <stddef.h>
 
@@ -37,7 +42,10 @@ extern "C" {
 #define SAR_NOTES_REFSPEC "+refs/notes/stella-release:refs/notes/stella-release"
 #define SAR_STATE_FILE "app-release-state"
 #define SAR_STATE_LOCK "app-release-state.lock"
+#define SAR_STATE_KERNEL_LOCK "app-release-state.flock"
 #define SAR_STATE_HEADER "stella-app-release-state 1"
+#define SAR_FLOORS_FILE "app-release-floors"
+#define SAR_FLOORS_HEADER "stella-app-release-floors 1"
 #define SAR_PUBLIC_KEY_ENV "STELLA_APP_RELEASE_PUBLIC_KEY"
 
 enum { SAR_INVALID = -1, SAR_ABSENT = 0, SAR_VALID = 1 };

@@ -723,10 +723,13 @@ launchers. A statement is accepted only for the namespace in the install's
 Without a pinned key nothing is checked. With one, an install accepts
 unsigned versions until it applies its first signed one. After that,
 `<launcher root>/app-release-state` (shared by the launcher and the app)
-records the key and a floor per namespace and branch. From then on the
-install refuses any version without a valid signature, any statement older
-than the floor, and every version once no key is pinned. Reinstall and
-repair keep that file.
+records the key and a floor per namespace and branch, and
+`app-release-floors` keeps the same floors where launchers and desktops
+from before it can't overwrite them. From then on the install refuses any
+version without a valid signature, any statement older than the floor, and
+every version once no key is pinned. Reinstall and repair keep both files.
+The write protocol (an OS lock, durable writes, the re-read around the
+rename) is documented in `packages/contracts/app-release.ts`.
 
 The secret is `STELLA_APP_RELEASE_SIGNING_KEY` (`<keyId>:<base64 64-byte secret>`),
 or a file passed with `--release-key <file>`.

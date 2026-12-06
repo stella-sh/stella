@@ -10,6 +10,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -666,34 +667,59 @@ static int sar_read(const char *path, char **text) {
     return 0;
 }
 
-static int sar_write_atomic(const char *root, const char *name, const char *text) {
+/* Makes fd's data durable: F_FULLFSYNC where the OS has it (macOS, where fsync alone stops at the drive's
+ * cache). Only a volume or descriptor that doesn't support it (ENOTSUP, EOPNOTSUPP, EINVAL, ENOTTY) falls
+ * back to fsync; any other failure of either fails. 0 on success. */
+#ifndef _WIN32
+static int sar_sync_fd(int fd) {
+#ifdef F_FULLFSYNC
+    for (;;) {
+        if (fcntl(fd, F_FULLFSYNC) == 0) return 0;
+        if (errno == EINTR) continue;
+        if (errno != ENOTSUP && errno != EOPNOTSUPP && errno != EINVAL && errno != ENOTTY) return -1;
+        break;
+    }
+#endif
+    while (fsync(fd) != 0) {
+        if (errno != EINTR) return -1;
+    }
+    return 0;
+}
+#endif
+
+/* Writes text to a new, exclusively created temp file beside name and makes it durable: its path
+ * (malloc'd), or NULL with nothing left behind. */
+static char *sar_write_temp(const char *root, const char *name, const char *text) {
     static unsigned counter;
-    char tmp_name[160];
-    char *path = sar_path(root, name), *tmp;
+    char tmp_name[192];
+    char *tmp;
     size_t len = strlen(text);
-    int rc = -1;
+    int ok = 0;
 #ifdef _WIN32
-    snprintf(tmp_name, sizeof tmp_name, "%s.%lu.%u%lu.tmp", name, (unsigned long)GetCurrentProcessId(), ++counter,
-             (unsigned long)GetTickCount());
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    snprintf(tmp_name, sizeof tmp_name, "%s.%lu.%u.%llx.tmp", name, (unsigned long)GetCurrentProcessId(), ++counter,
+             (unsigned long long)now.QuadPart);
     tmp = sar_path(root, tmp_name);
     {
-        wchar_t *wtmp = sar_wide(tmp), *wpath = sar_wide(path);
-        HANDLE f = CreateFileW(wtmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        wchar_t *wtmp = sar_wide(tmp);
+        HANDLE f = CreateFileW(wtmp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
         if (f != INVALID_HANDLE_VALUE) {
             DWORD put = 0;
-            int ok = WriteFile(f, text, (DWORD)len, &put, NULL) && put == (DWORD)len && FlushFileBuffers(f);
-            CloseHandle(f);
-            if (ok && MoveFileExW(wtmp, wpath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) rc = 0;
-            if (rc != 0) DeleteFileW(wtmp);
+            ok = WriteFile(f, text, (DWORD)len, &put, NULL) && put == (DWORD)len && FlushFileBuffers(f);
+            if (!CloseHandle(f)) ok = 0;
+            if (!ok) DeleteFileW(wtmp);
         }
         free(wtmp);
-        free(wpath);
     }
 #else
-    snprintf(tmp_name, sizeof tmp_name, "%s.%ld.%u%ld.tmp", name, (long)getpid(), ++counter, (long)time(NULL));
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    snprintf(tmp_name, sizeof tmp_name, "%s.%ld.%u.%lx.tmp", name, (long)getpid(), ++counter,
+             (unsigned long)now.tv_nsec ^ (unsigned long)now.tv_sec);
     tmp = sar_path(root, tmp_name);
     {
-        int fd = open(tmp, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0644);
+        int fd = open(tmp, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
         if (fd >= 0) {
             size_t off = 0;
             while (off < len) {
@@ -702,18 +728,52 @@ static int sar_write_atomic(const char *root, const char *name, const char *text
                 if (w <= 0) break;
                 off += (size_t)w;
             }
-            if (off == len && fsync(fd) == 0) rc = 0;
-            close(fd);
-            if (rc == 0 && rename(tmp, path) != 0) rc = -1;
-            if (rc == 0) {
-                int dfd = open(root, O_RDONLY | O_CLOEXEC);
-                if (dfd >= 0) {
-                    fsync(dfd);
-                    close(dfd);
-                }
-            }
-            if (rc != 0) unlink(tmp);
+            ok = off == len && sar_sync_fd(fd) == 0;
+            if (close(fd) != 0) ok = 0;
+            if (!ok) unlink(tmp);
         }
+    }
+#endif
+    if (!ok) {
+        free(tmp);
+        return NULL;
+    }
+    return tmp;
+}
+
+static void sar_drop_temp(char *tmp) {
+#ifdef _WIN32
+    wchar_t *wtmp = sar_wide(tmp);
+    DeleteFileW(wtmp);
+    free(wtmp);
+#else
+    unlink(tmp);
+#endif
+    free(tmp);
+}
+
+/* Moves the durable temp file over root/name and makes the rename durable (the directory's fsync; on
+ * Windows MOVEFILE_WRITE_THROUGH). 0 on success; the temp file is gone and freed either way. */
+static int sar_commit_temp(const char *root, const char *name, char *tmp) {
+    char *path = sar_path(root, name);
+    int rc = -1;
+#ifdef _WIN32
+    {
+        wchar_t *wtmp = sar_wide(tmp), *wpath = sar_wide(path);
+        if (MoveFileExW(wtmp, wpath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) rc = 0;
+        else DeleteFileW(wtmp);
+        free(wtmp);
+        free(wpath);
+    }
+#else
+    if (rename(tmp, path) == 0) {
+        int dfd = open(root, O_RDONLY | O_CLOEXEC | O_DIRECTORY);
+        if (dfd >= 0) {
+            if (sar_sync_fd(dfd) == 0) rc = 0;
+            close(dfd);
+        }
+    } else {
+        unlink(tmp);
     }
 #endif
     free(tmp);
@@ -732,71 +792,140 @@ static void sar_sleep_ms(unsigned ms) {
 #endif
 }
 
-/* Takes root's lock directory: 0, or -1 when it stays held by someone else for 10 s. */
-static int sar_lock(const char *root) {
-    char *path = sar_path(root, SAR_STATE_LOCK);
-    int waited = 0, rc = -1;
+/* Milliseconds on a monotonic clock. */
+static unsigned long long sar_now_ms(void) {
 #ifdef _WIN32
-    wchar_t *wpath = sar_wide(path);
+    return (unsigned long long)GetTickCount64();
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (unsigned long long)ts.tv_sec * 1000ull + (unsigned long long)ts.tv_nsec / 1000000ull;
 #endif
+}
+
+/* Waits up to 50 ms toward deadline: 1 when time is left to try again, 0 once the deadline has passed. */
+static int sar_wait_until(unsigned long long deadline) {
+    unsigned long long now = sar_now_ms();
+    if (now >= deadline) return 0;
+    sar_sleep_ms((unsigned)(deadline - now < 50 ? deadline - now : 50));
+    return sar_now_ms() < deadline;
+}
+
+/* The writers' lock on the record (the protocol app-release.ts documents): an OS lock on
+ * SAR_STATE_KERNEL_LOCK, which the OS drops with its holder so nobody ever breaks it, and, held under it,
+ * the SAR_STATE_LOCK directory that writers from before the OS lock still honour. */
+typedef struct {
+#ifdef _WIN32
+    HANDLE file;
+#else
+    int fd;
+#endif
+    int dir;
+} SarLock;
+
+#define SAR_LOCK_WAIT_MS 10000
+#define SAR_LOCK_STALE_S 60
+
+/* 0 with *lk held, or -1 when it stays held by someone else until wait_ms have passed on a monotonic clock
+ * (one deadline over both parts; wait_ms 0 = a single try) or can't be taken. legacy: the SAR_STATE_LOCK
+ * directory too (every change to SAR_STATE_FILE takes it; SAR_FLOORS_FILE alone doesn't). */
+static int sar_lock(const char *root, SarLock *lk, unsigned wait_ms, int legacy) {
+    char *kpath = sar_path(root, SAR_STATE_KERNEL_LOCK), *dpath = sar_path(root, SAR_STATE_LOCK);
+    unsigned long long deadline = sar_now_ms() + wait_ms;
+    int rc = -1;
+#ifdef _WIN32
+    wchar_t *wk = sar_wide(kpath), *wd = sar_wide(dpath);
+    lk->file = INVALID_HANDLE_VALUE;
+#else
+    lk->fd = -1;
+#endif
+    lk->dir = 0;
+    /* The OS lock: one open per take, so two takers in one process exclude each other too. */
     for (;;) {
 #ifdef _WIN32
-        if (CreateDirectoryW(wpath, NULL)) {
-            rc = 0;
-            break;
-        }
-        if (GetLastError() != ERROR_ALREADY_EXISTS) break;
+        DWORD e;
+        lk->file = CreateFileW(wk, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (lk->file != INVALID_HANDLE_VALUE) break;
+        e = GetLastError();
+        if (e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) goto out;
+#else
+        if (lk->fd < 0) lk->fd = open(kpath, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        if (lk->fd < 0) goto out;
+        if (flock(lk->fd, LOCK_EX | LOCK_NB) == 0) break;
+        if (errno == EINTR) continue;
+        if (errno != EWOULDBLOCK && errno != EAGAIN) goto out;
+#endif
+        if (!sar_wait_until(deadline)) goto out;
+    }
+    if (!legacy) {
+        rc = 0;
+        goto out;
+    }
+    /* The legacy directory. With the OS lock held, only an older writer or a crashed one can have it; one
+     * older than 60 s is moved aside the way those writers do it themselves. */
+    for (;;) {
+#ifdef _WIN32
+        if (CreateDirectoryW(wd, NULL)) break;
+        if (GetLastError() != ERROR_ALREADY_EXISTS) goto out;
         {
             WIN32_FILE_ATTRIBUTE_DATA attr;
             FILETIME now_ft;
             ULARGE_INTEGER now, then;
             GetSystemTimeAsFileTime(&now_ft);
-            if (GetFileAttributesExW(wpath, GetFileExInfoStandard, &attr)) {
+            if (GetFileAttributesExW(wd, GetFileExInfoStandard, &attr)) {
                 now.LowPart = now_ft.dwLowDateTime;
                 now.HighPart = now_ft.dwHighDateTime;
                 then.LowPart = attr.ftLastWriteTime.dwLowDateTime;
                 then.HighPart = attr.ftLastWriteTime.dwHighDateTime;
-                if (now.QuadPart > then.QuadPart && now.QuadPart - then.QuadPart > 60ull * 10000000ull) {
-                    RemoveDirectoryW(wpath);
-                    continue;
-                }
+                if (now.QuadPart > then.QuadPart && now.QuadPart - then.QuadPart > SAR_LOCK_STALE_S * 10000000ull)
+                    RemoveDirectoryW(wd);
             }
         }
 #else
         struct stat st;
-        if (mkdir(path, 0700) == 0) {
-            rc = 0;
-            break;
-        }
-        if (errno != EEXIST) break;
-        if (stat(path, &st) == 0 && time(NULL) - st.st_mtime > 60) {
-            rmdir(path);
-            continue;
-        }
+        if (mkdir(dpath, 0700) == 0) break;
+        if (errno != EEXIST) goto out;
+        if (stat(dpath, &st) == 0 && time(NULL) - st.st_mtime > SAR_LOCK_STALE_S) rmdir(dpath);
 #endif
-        if (waited >= 10000) break;
-        sar_sleep_ms(50);
-        waited += 50;
+        if (!sar_wait_until(deadline)) goto out;
+    }
+    lk->dir = 1;
+    rc = 0;
+out:
+    if (rc != 0) {
+#ifdef _WIN32
+        if (lk->file != INVALID_HANDLE_VALUE) CloseHandle(lk->file);
+        lk->file = INVALID_HANDLE_VALUE;
+#else
+        if (lk->fd >= 0) close(lk->fd);
+        lk->fd = -1;
+#endif
     }
 #ifdef _WIN32
-    free(wpath);
+    free(wk);
+    free(wd);
 #endif
-    free(path);
+    free(kpath);
+    free(dpath);
     return rc;
 }
 
-static void sar_unlock(const char *root) {
-    char *path = sar_path(root, SAR_STATE_LOCK);
+static void sar_unlock(const char *root, SarLock *lk) {
+    char *dpath = sar_path(root, SAR_STATE_LOCK);
 #ifdef _WIN32
-    wchar_t *wpath = sar_wide(path);
-    RemoveDirectoryW(wpath);
-    free(wpath);
+    wchar_t *wd = sar_wide(dpath);
+    if (lk->dir) RemoveDirectoryW(wd);
+    free(wd);
+    if (lk->file != INVALID_HANDLE_VALUE) CloseHandle(lk->file);
+    lk->file = INVALID_HANDLE_VALUE;
 #else
-    rmdir(path);
+    if (lk->dir) rmdir(dpath);
+    if (lk->fd >= 0) close(lk->fd);
+    lk->fd = -1;
 #endif
-    free(path);
+    lk->dir = 0;
+    free(dpath);
 }
-
 static void sar_state_free(SarState *s) {
     free(s->lines);
     s->lines = NULL;
@@ -814,13 +943,13 @@ static const char *sar_field(const char *p, const char *end, char *out, size_t o
 }
 
 /* 0 parsed (NULL text = no record), -1 malformed. */
-static int sar_state_parse(const char *text, SarState *s) {
+static int sar_state_parse(const char *text, const char *header, SarState *s) {
     const char *line, *nl;
     s->lines = NULL;
     s->count = 0;
     if (!text) return 0;
     nl = strchr(text, '\n');
-    if (!nl || (size_t)(nl - text) != strlen(SAR_STATE_HEADER) || memcmp(text, SAR_STATE_HEADER, (size_t)(nl - text)) != 0)
+    if (!nl || (size_t)(nl - text) != strlen(header) || memcmp(text, header, (size_t)(nl - text)) != 0)
         return -1;
     for (line = nl + 1; *line; line = nl + 1) {
         SarLine l;
@@ -860,64 +989,242 @@ bad:
     return -1;
 }
 
-static char *sar_state_text(const SarState *s) {
-    size_t i, cap = strlen(SAR_STATE_HEADER) + 2 + s->count * 300, n;
+static char *sar_state_text(const SarState *s, const char *header) {
+    size_t i, cap = strlen(header) + 2 + s->count * 300, n;
     char *out = (char *)malloc(cap);
     if (!out) abort();
-    n = (size_t)snprintf(out, cap, "%s\n", SAR_STATE_HEADER);
+    n = (size_t)snprintf(out, cap, "%s\n", header);
     for (i = 0; i < s->count; i++)
         n += (size_t)snprintf(out + n, cap - n, "%s %s %s %lld\n", s->lines[i].ns, s->lines[i].branch, s->lines[i].key_id,
                               s->lines[i].floor);
     return out;
 }
 
-/* -1 unreadable, -2 malformed, 0 read (s filled). */
-static int sar_state_load(const char *root, SarState *s) {
-    char *path = sar_path(root, SAR_STATE_FILE), *text = NULL;
+/* -1 unreadable, -2 malformed, 0 read (s filled; empty when the file doesn't exist). */
+static int sar_state_load_file(const char *root, const char *name, const char *header, SarState *s) {
+    char *path = sar_path(root, name), *text = NULL;
     int rc = sar_read(path, &text);
     free(path);
     s->lines = NULL;
     s->count = 0;
     if (rc != 0) return -1;
-    rc = sar_state_parse(text, s) == 0 ? 0 : -2;
+    rc = sar_state_parse(text, header, s) == 0 ? 0 : -2;
     free(text);
     return rc;
 }
 
+/* The shared record alone (what writers from before SAR_FLOORS_FILE read and write). */
+static int sar_state_load(const char *root, SarState *s) { return sar_state_load_file(root, SAR_STATE_FILE, SAR_STATE_HEADER, s); }
+
+/* The high-water floors only this protocol's writers keep, never touched by an older writer. */
+static int sar_floors_load(const char *root, SarState *s) { return sar_state_load_file(root, SAR_FLOORS_FILE, SAR_FLOORS_HEADER, s); }
+
 static int sar_state_engages(const SarState *s) { return s->count > 0; }
+
+/* The line for ns+branch in s, or NULL. */
+static SarLine *sar_state_find(const SarState *s, const char *ns, const char *branch) {
+    size_t i;
+    for (i = 0; i < s->count; i++)
+        if (!strcmp(s->lines[i].ns, ns) && !strcmp(s->lines[i].branch, branch)) return &s->lines[i];
+    return NULL;
+}
+
+/* Merges l into s: a namespace+branch s lacks is added, and a higher floor replaces a lower one. 1 when
+ * s changed. */
+static int sar_state_put(SarState *s, const SarLine *l) {
+    SarLine *have = sar_state_find(s, l->ns, l->branch), *grown;
+    if (have) {
+        if (l->floor <= have->floor) return 0;
+        *have = *l;
+        return 1;
+    }
+    grown = (SarLine *)realloc(s->lines, (s->count + 1) * sizeof *s->lines);
+    if (!grown) abort();
+    s->lines = grown;
+    s->lines[s->count++] = *l;
+    return 1;
+}
+
+/* Merges every line of from into s: 1 when s changed. */
+static int sar_state_merge(SarState *s, const SarState *from) {
+    size_t i;
+    int changed = 0;
+    for (i = 0; i < from->count; i++) changed |= sar_state_put(s, &from->lines[i]);
+    return changed;
+}
+
+/* 1 when have holds every namespace+branch of want at its floor or higher. */
+static int sar_state_covers(const SarState *have, const SarState *want) {
+    size_t i;
+    for (i = 0; i < want->count; i++) {
+        const SarLine *l = sar_state_find(have, want->lines[i].ns, want->lines[i].branch);
+        if (!l || l->floor < want->lines[i].floor) return 0;
+    }
+    return 1;
+}
+
+/* 1 when cur already holds a floor above generation for ns+branch: another writer took a newer release
+ * meanwhile, so this one would go back. */
+static int sar_state_passed(const SarState *cur, const char *ns, const char *branch, long long generation) {
+    const SarLine *l = sar_state_find(cur, ns, branch);
+    return l && l->floor > generation;
+}
+
+/* Writes s as root's SAR_FLOORS_FILE (caller holds the OS lock). 0 written. */
+static int sar_floors_write(const char *root, const SarState *s) {
+    char *text = sar_state_text(s, SAR_FLOORS_HEADER), *tmp = sar_write_temp(root, SAR_FLOORS_FILE, text);
+    free(text);
+    return tmp ? sar_commit_temp(root, SAR_FLOORS_FILE, tmp) : -1;
+}
+
+/* What this install has taken: the record and the high-water floors merged, the higher floor per
+ * namespace+branch. -1 when either can't be read, -2 when either is malformed, 0 read. With absorb, record
+ * lines the floors don't hold yet (ones an older writer put there), as first read and as read again under
+ * the lock, are checkpointed into the floors when the OS lock is free right now. Best effort: only a
+ * checkpointed or acknowledged floor is kept from a later overwrite by an older writer. */
+static int sar_state_load_all(const char *root, SarState *s, int absorb) {
+    SarState floors;
+    int rc = sar_state_load(root, s);
+    if (rc != 0) return rc;
+    rc = sar_floors_load(root, &floors);
+    if (rc != 0) {
+        sar_state_free(s);
+        return rc;
+    }
+    if (absorb && !sar_state_covers(&floors, s)) {
+        SarLock lk;
+        if (sar_lock(root, &lk, 0, 0) == 0) {
+            SarState record, held;
+            if (sar_state_load(root, &record) == 0) {
+                if (sar_floors_load(root, &held) == 0) {
+                    int grew = sar_state_merge(&held, s);
+                    grew |= sar_state_merge(&held, &record);
+                    if (grew) sar_floors_write(root, &held);
+                    sar_state_free(&held);
+                }
+                sar_state_merge(s, &record);
+                sar_state_free(&record);
+            }
+            sar_unlock(root, &lk);
+        }
+    }
+    sar_state_merge(s, &floors);
+    sar_state_free(&floors);
+    return 0;
+}
 
 int sar_engaged(const char *root) {
     SarState s;
     int engaged;
-    if (sar_state_load(root, &s) != 0) return 1;
+    if (sar_state_load_all(root, &s, 1) != 0) return 1;
     engaged = sar_state_engages(&s);
     sar_state_free(&s);
     return engaged;
+}
+/* Raises the high-water floors to want (caller holds the lock), merged with what they hold now; a floor
+ * above generation for ns+branch there refuses. 0 written; -1 refused (why set). */
+static int sar_floors_raise(const char *root, const SarState *want, const char *ns, const char *branch,
+                            long long generation, char *why, size_t why_len) {
+    SarState held;
+    int rc;
+    if (sar_floors_load(root, &held) != 0) {
+        sar_why(why, why_len, "the app release floors %s/" SAR_FLOORS_FILE " can't be read", root);
+        return -1;
+    }
+    if (sar_state_passed(&held, ns, branch, generation)) {
+        sar_state_free(&held);
+        sar_why(why, why_len, "it was signed before the last release taken here; refusing to go back to it");
+        return -1;
+    }
+    sar_state_merge(&held, want);
+    rc = sar_floors_write(root, &held);
+    sar_state_free(&held);
+    if (rc != 0) sar_why(why, why_len, "could not record the signed app release in %s/" SAR_FLOORS_FILE, root);
+    return rc;
+}
+
+#define SAR_WRITE_ROUNDS 4
+
+/* Writes want (read under the lock and raised to the release) as root's record without dropping or
+ * lowering a line another writer put there: the record is read again just before the rename and right
+ * after it, a line that is new or higher there is merged in and written again, and a floor above this
+ * release's generation for its namespace+branch refuses it. 0 written; -1 refused (why set). */
+static int sar_state_record(const char *root, SarState *want, const char *ns, const char *branch, long long generation,
+                            char *why, size_t why_len) {
+    int round;
+    for (round = 0; round < SAR_WRITE_ROUNDS; round++) {
+        SarState cur;
+        char *text = sar_state_text(want, SAR_STATE_HEADER), *tmp = sar_write_temp(root, SAR_STATE_FILE, text);
+        free(text);
+        if (!tmp) {
+            sar_why(why, why_len, "could not record the signed app release in %s/" SAR_STATE_FILE, root);
+            return -1;
+        }
+        if (sar_state_load(root, &cur) != 0) {
+            sar_drop_temp(tmp);
+            sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " changed into one that can't be read", root);
+            return -1;
+        }
+        if (sar_state_passed(&cur, ns, branch, generation)) {
+            sar_state_free(&cur);
+            sar_drop_temp(tmp);
+            sar_why(why, why_len, "it was signed before the last release taken here; refusing to go back to it");
+            return -1;
+        }
+        if (sar_state_merge(want, &cur)) {
+            sar_state_free(&cur);
+            sar_drop_temp(tmp);
+            continue;
+        }
+        sar_state_free(&cur);
+        if (sar_commit_temp(root, SAR_STATE_FILE, tmp) != 0) {
+            sar_why(why, why_len, "could not record the signed app release in %s/" SAR_STATE_FILE, root);
+            return -1;
+        }
+        if (sar_state_load(root, &cur) != 0) {
+            sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " can't be read back", root);
+            return -1;
+        }
+        if (sar_state_passed(&cur, ns, branch, generation)) {
+            sar_state_free(&cur);
+            sar_why(why, why_len, "it was signed before the last release taken here; refusing to go back to it");
+            return -1;
+        }
+        if (sar_state_covers(&cur, want)) {
+            sar_state_free(&cur);
+            return 0;
+        }
+        sar_state_merge(want, &cur);
+        sar_state_free(&cur);
+    }
+    sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " kept changing under another writer", root);
+    return -1;
 }
 
 int sar_admit(const char *root, const char *pins, const char *ns, const char *branch, int verdict,
               const SarStatement *st, int apply, char *why, size_t why_len) {
     SarState s = {0};
+    SarLock lk;
+    SarLine *line;
     int locked = 0, rc = -1, loaded;
-    size_t i;
     if (verdict == SAR_INVALID) {
         if (why && why_len && !why[0]) sar_why(why, why_len, "its release signature is refused");
         return -1;
     }
     if (apply && verdict == SAR_VALID) {
-        if (sar_lock(root) != 0) {
+        if (sar_lock(root, &lk, SAR_LOCK_WAIT_MS, 1) != 0) {
             sar_why(why, why_len, "the app release record in %s is locked by another process", root);
             return -1;
         }
         locked = 1;
     }
-    loaded = sar_state_load(root, &s);
+    loaded = sar_state_load_all(root, &s, !locked);
     if (loaded == -1) {
-        sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " can't be read", root);
+        sar_why(why, why_len, "the app release record in %s can't be read", root);
         goto out;
     }
     if (loaded == -2) {
-        sar_why(why, why_len, "the app release record %s/" SAR_STATE_FILE " is malformed; it needs a repair", root);
+        sar_why(why, why_len, "the app release record in %s is malformed; it needs a repair", root);
         goto out;
     }
     if (!sar_pins_present(pins)) {
@@ -940,37 +1247,26 @@ int sar_admit(const char *root, const char *pins, const char *ns, const char *br
         sar_why(why, why_len, "its release statement is not for this install's namespace and branch");
         goto out;
     }
-    for (i = 0; i < s.count; i++)
-        if (!strcmp(s.lines[i].ns, ns) && !strcmp(s.lines[i].branch, branch)) break;
-    if (i < s.count && st->generation < s.lines[i].floor) {
+    if (sar_state_passed(&s, ns, branch, st->generation)) {
         sar_why(why, why_len, "it was signed before the last release taken here; refusing to go back to it");
         goto out;
     }
     if (apply) {
-        char *text;
-        if (i == s.count) {
-            SarLine *grown = (SarLine *)realloc(s.lines, (s.count + 1) * sizeof *s.lines);
-            if (!grown) abort();
-            s.lines = grown;
-            memset(&s.lines[i], 0, sizeof s.lines[i]);
-            snprintf(s.lines[i].ns, sizeof s.lines[i].ns, "%s", ns);
-            snprintf(s.lines[i].branch, sizeof s.lines[i].branch, "%s", branch);
-            s.lines[i].floor = st->generation;
-            s.count++;
-        }
-        if (st->generation > s.lines[i].floor) s.lines[i].floor = st->generation;
-        snprintf(s.lines[i].key_id, sizeof s.lines[i].key_id, "%s", st->key_id);
-        text = sar_state_text(&s);
-        if (sar_write_atomic(root, SAR_STATE_FILE, text) != 0) {
-            sar_why(why, why_len, "could not record the signed app release in %s/" SAR_STATE_FILE, root);
-            free(text);
+        SarLine raised;
+        memset(&raised, 0, sizeof raised);
+        snprintf(raised.ns, sizeof raised.ns, "%s", ns);
+        snprintf(raised.branch, sizeof raised.branch, "%s", branch);
+        snprintf(raised.key_id, sizeof raised.key_id, "%s", st->key_id);
+        raised.floor = st->generation;
+        if ((line = sar_state_find(&s, ns, branch)) != NULL) *line = raised;
+        else sar_state_put(&s, &raised);
+        if (sar_floors_raise(root, &s, ns, branch, st->generation, why, why_len) != 0 ||
+            sar_state_record(root, &s, ns, branch, st->generation, why, why_len) != 0)
             goto out;
-        }
-        free(text);
     }
     rc = 0;
 out:
-    if (locked) sar_unlock(root);
+    if (locked) sar_unlock(root, &lk);
     sar_state_free(&s);
     return rc;
 }

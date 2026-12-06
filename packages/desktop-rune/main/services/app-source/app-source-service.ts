@@ -342,7 +342,7 @@ const INCOMING_REF = "refs/stella/incoming";
 const REFUSED_RELEASE_PREFIX = "refs/stella/release-refused/";
 
 type ReleaseGate =
-  | { ok: true; raise: { keyId: string; issuedAt: number; version: string } | null }
+  | { ok: true; raise: { keyId: string; issuedAt: number; version: string; namespace: string; branch: string } | null }
   | { ok: false; why: ReleaseRefusal; detail: string; version: string };
 const RETURNED_FROM_REF = "refs/stella/returned-from";
 const CLAIM_RETRY_MS = 5 * 60_000;
@@ -5959,7 +5959,12 @@ export class AppSourceService {
     if (!base || base === (await this.mergeBaseOf(cwd, from, UPSTREAM_REF))) return { ok: true, raise: null };
     const verdict = await this.judgeRelease(cwd, base, context);
     if (!verdict.ok) return { ok: false, why: verdict.why, detail: verdict.detail, version: base };
-    return { ok: true, raise: verdict.signed ? { keyId: verdict.keyId, issuedAt: verdict.issuedAt, version: base } : null };
+    return {
+      ok: true,
+      raise: verdict.signed
+        ? { keyId: verdict.keyId, issuedAt: verdict.issuedAt, version: base, namespace: verdict.namespace, branch: verdict.branch }
+        : null,
+    };
   }
 
   private refuseRelease(to: string, gate: Extract<ReleaseGate, { ok: false }>, context: string): never {
@@ -5982,14 +5987,14 @@ export class AppSourceService {
 
   private async recordRelease(cwd: string, to: string, gate: Extract<ReleaseGate, { ok: true }>) {
     if (!gate.raise) return;
-    const namespace = await this.releaseNamespace(cwd);
-    const { keyId, issuedAt, version } = gate.raise;
+    // The namespace and branch the release was verified for, not whatever the remote or followed branch is now.
+    const { keyId, issuedAt, version, namespace, branch } = gate.raise;
     try {
-      const { engagedNow } = await raiseReleaseFloor(releaseStateFile(await this.commonDir(cwd)), namespace!, this.followedBranch, keyId, issuedAt);
+      const { engagedNow } = await raiseReleaseFloor(releaseStateFile(await this.commonDir(cwd)), namespace, branch, keyId, issuedAt);
       this.options.log("app-source.release-signature-recorded", {
         version: version.slice(0, 12),
         namespace,
-        branch: this.followedBranch,
+        branch,
         keyId,
         issuedAt,
         ...(engagedNow ? { ratchet: "engaged" } : {}),
