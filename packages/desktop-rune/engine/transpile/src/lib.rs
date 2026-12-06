@@ -449,7 +449,10 @@ impl Pipeline {
         if config.target.as_deref().is_some_and(embedded_vm) {
             config.mode = Mode::Production;
         }
-        config.read_roots = config.read_roots.iter().map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone())).collect();
+        let canonical = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        config.root = canonical(&config.root);
+        config.ui_src = canonical(&config.ui_src);
+        config.read_roots = config.read_roots.iter().map(|root| canonical(root)).collect();
         self.roots = Roots::of(&config.root);
         self.resolver = Some(Resolver::new(&config));
         self.config = Some(config);
