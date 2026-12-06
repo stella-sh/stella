@@ -23,12 +23,15 @@ impl MediaKind {
     }
 }
 
+/// Primary monitor work area and screen size in physical pixels, and the system DPI (per-monitor-v2 aware on Windows).
 pub struct WorkArea {
     pub x: i32,
     pub y: i32,
     pub width: i32,
     pub height: i32,
     pub dpi: u32,
+    pub screen_width: i32,
+    pub screen_height: i32,
 }
 
 pub struct AudioOutput {
@@ -79,6 +82,11 @@ pub fn is_processor_feature_present(feature: u32) -> bool {
 
 pub fn process_image_path(pid: u32) -> Option<String> {
     imp::process_image_path(pid)
+}
+
+/// Windows: whether this process could create the first instance of the named pipe `name` (nobody else owns it); the probe pipe is closed again.
+pub fn first_pipe_instance(name: &str) -> Result<bool> {
+    imp::first_pipe_instance(name)
 }
 
 #[cfg(unix)]
@@ -262,11 +270,15 @@ mod imp {
     }
 
     pub fn work_area() -> WorkArea {
-        WorkArea { x: 0, y: 0, width: 0, height: 0, dpi: 96 }
+        WorkArea { x: 0, y: 0, width: 0, height: 0, dpi: 96, screen_width: 0, screen_height: 0 }
     }
 
     pub fn is_processor_feature_present(_: u32) -> bool {
         false
+    }
+
+    pub fn first_pipe_instance(_: &str) -> Result<bool> {
+        Err(not_windows("CreateNamedPipeW"))
     }
 
     pub fn process_image_path(pid: u32) -> Option<String> {
@@ -381,11 +393,15 @@ mod imp {
     }
 
     pub fn work_area() -> WorkArea {
-        WorkArea { x: 0, y: 0, width: 0, height: 0, dpi: 72 }
+        WorkArea { x: 0, y: 0, width: 0, height: 0, dpi: 72, screen_width: 0, screen_height: 0 }
     }
 
     pub fn is_processor_feature_present(_: u32) -> bool {
         false
+    }
+
+    pub fn first_pipe_instance(_: &str) -> Result<bool> {
+        Err(not_windows("CreateNamedPipeW"))
     }
 
     pub fn process_image_path(pid: u32) -> Option<String> {
@@ -405,9 +421,9 @@ mod imp {
     use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW};
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::System::Threading::{IsProcessorFeaturePresent, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
-    use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+    use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetThreadDpiAwarenessContext};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETWORKAREA, SystemParametersInfoW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, SPI_GETWORKAREA, SystemParametersInfoW};
 
     pub fn system_font_family(_: &[String]) -> Option<String> {
         None
@@ -493,11 +509,35 @@ mod imp {
     }
 
     pub fn work_area() -> WorkArea {
+        const PER_MONITOR_AWARE_V2: isize = -4;
         let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        // SAFETY: SPI_GETWORKAREA fills a RECT.
-        unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut r as *mut RECT).cast(), 0) };
-        let dpi = unsafe { GetDpiForSystem() };
-        WorkArea { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, dpi }
+        // SAFETY: the thread's DPI awareness is switched for these reads (physical pixels, as engine/src/windows.rs uses) and restored.
+        unsafe {
+            let previous = SetThreadDpiAwarenessContext(PER_MONITOR_AWARE_V2 as _);
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut r as *mut RECT).cast(), 0);
+            let dpi = GetDpiForSystem();
+            let (screen_width, screen_height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            if !previous.is_null() {
+                SetThreadDpiAwarenessContext(previous);
+            }
+            WorkArea { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, dpi, screen_width, screen_height }
+        }
+    }
+
+    pub fn first_pipe_instance(name: &str) -> Result<bool> {
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
+        use windows_sys::Win32::System::Pipes::CreateNamedPipeW;
+        let wide_name = wide(name);
+        // SAFETY: a probe pipe instance, closed at once; failure means another process owns the name.
+        unsafe {
+            let h = CreateNamedPipeW(wide_name.as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 0, 0, 0, std::ptr::null());
+            if h == INVALID_HANDLE_VALUE || h.is_null() {
+                return Ok(false);
+            }
+            CloseHandle(h);
+        }
+        Ok(true)
     }
 
     pub fn is_processor_feature_present(feature: u32) -> bool {

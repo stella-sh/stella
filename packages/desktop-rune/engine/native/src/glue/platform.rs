@@ -49,8 +49,11 @@ pub fn module() -> Module {
                 ("width".into(), Value::Number(w.width.into())),
                 ("height".into(), Value::Number(w.height.into())),
                 ("dpi".into(), Value::Number(w.dpi.into())),
+                ("screenWidth".into(), Value::Number(w.screen_width.into())),
+                ("screenHeight".into(), Value::Number(w.screen_height.into())),
             ]))
         })
         .sync("isProcessorFeaturePresent", |_, a| Ok(Value::Bool(platform::is_processor_feature_present(a.u32(0)?))))
+        .sync("firstPipeInstance", |_, a| platform::first_pipe_instance(&a.string(0)?).map(Value::Bool).map_err(err))
         .sync("processImagePath", |_, a| Ok(platform::process_image_path(a.u32(0)?).map_or(Value::Null, Value::String)))
 }
