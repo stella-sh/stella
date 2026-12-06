@@ -105,6 +105,8 @@ export interface FsNative {
   statAsync(path: string, followLinks: boolean): Promise<StatArray>;
   fstat(fd: number): StatArray;
   access(path: string, mode: number): boolean;
+  /** Throws Node's ENOENT / EACCES (EPERM on Windows) when `path` lacks `mode`. */
+  accessCheck(path: string, mode: number): void;
   accessAsync(path: string, mode: number): Promise<void>;
   readFile(path: string): ArrayBuffer;
   readFileUtf8(path: string): string;

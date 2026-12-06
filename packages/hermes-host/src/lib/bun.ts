@@ -5,6 +5,7 @@ import { spawn as cpSpawn, spawnSync as cpSpawnSync } from "./child_process";
 import { createHash } from "./crypto";
 import { Socket } from "./net";
 import { routeServerSocket } from "./web";
+import { fileURLToPath } from "./url";
 
 const httpRoutes = sinkRouter();
 let httpSink = false;
@@ -180,7 +181,7 @@ class BunFdFile extends Blob {
   override async text() { return new TextDecoder().decode(await this.bytes()); }
   async json() { return JSON.parse(await this.text()); }
 }
-const pathOf = (p: string | URL | BunFile) => (p instanceof BunFile ? p.name : p instanceof URL ? decodeURIComponent(p.pathname) : p);
+const pathOf = (p: string | URL | BunFile) => (p instanceof BunFile ? p.name : p instanceof URL ? fileURLToPath(p) : p);
 async function write(dest: string | URL | BunFile, data: string | ArrayBufferView | ArrayBuffer | Blob | Response): Promise<number> {
   const path = pathOf(dest);
   const bytes = typeof data === "string" ? utf8(data) : data instanceof Blob || data instanceof Response ? new Uint8Array(await data.arrayBuffer()) : view(data as ArrayBufferView);
