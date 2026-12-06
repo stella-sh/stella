@@ -7,6 +7,8 @@ export type HibernateHold = {
   wakeAt?: () => number | null;
   /** Called just before the VM goes: JSON-safe state the next generation reads back with `takeHibernateCarry(key)`. */
   carry?: () => unknown;
+  /** Called when the VM stays after `carry` ran: what was handed over is this generation's again. */
+  aborted?: () => void;
 };
 
 type Registry = { holds: Set<HibernateHold>; carried: Record<string, unknown> };
@@ -47,6 +49,22 @@ export const collectHibernateCarry = (): Record<string, unknown> => {
     if (value !== undefined) out[hold.key] = value;
   }
   return out;
+};
+
+/** A change under `watcher` wakes the host after it hibernated (engine hosts; a no-op elsewhere). */
+export const wakeHostOnChange = <T extends object>(watcher: T): T => {
+  (watcher as { wakesHost?(): unknown }).wakesHost?.();
+  return watcher;
+};
+
+export const hibernateAborted = (): void => {
+  for (const hold of registry().holds) {
+    try {
+      hold.aborted?.();
+    } catch (error) {
+      console.error(`[hibernate] ${hold.key} could not take its carried state back:`, error);
+    }
+  }
 };
 
 export const restoreHibernateCarry = (carry: Record<string, unknown>): void => {

@@ -103,6 +103,7 @@ type RuntimeHibernateCarry = {
   healthCheck: unknown;
   sockets: CarriedPresenceSocket[];
   lentFront: ReturnType<LentAiFront["hibernateState"]>;
+  zone: string | null;
 };
 
 const zoneKey = (): string => {
@@ -259,6 +260,8 @@ export class RemoteRuntimeHost {
     return null;
   }
 
+  private zoneAtSleep: string | null = null;
+
   private hibernateCarry(): RuntimeHibernateCarry | undefined {
     const asleep = this.sleepRecord.asleep;
     if (!asleep) return undefined;
@@ -268,6 +271,7 @@ export class RemoteRuntimeHost {
       healthCheck: this.sleepRecord.healthCheck,
       sockets: this.sleepRecord.keeper.carryForHibernate(),
       lentFront: this.lentFront?.hibernateState() ?? null,
+      zone: this.zoneAtSleep,
     };
   }
 
@@ -279,6 +283,7 @@ export class RemoteRuntimeHost {
     this.sleepRecord.healthCheck = carry.healthCheck;
     this.sleepRecord.keeper.adoptCarried(carry.sockets);
     if (carry.lentFront) this.lentFront?.restoreFromHibernate(carry.lentFront);
+    this.zoneAtSleep = carry.zone ?? null;
   }
 
   async start(): Promise<void> {
@@ -633,6 +638,7 @@ export class RemoteRuntimeHost {
     this.wakeResume = ticket.resume;
     this.sleepRecord.keeper.setSink(null);
     this.sleepRecord.keeper.sleep((reason) => this.wake(reason));
+    if (how === "worker-exited" || this.zoneAtSleep === null) this.zoneAtSleep = zoneKey();
     this.armWakeTimer(ticket);
     getFileLogger()?.process("host.runtime-asleep", {
       how,
@@ -646,7 +652,7 @@ export class RemoteRuntimeHost {
     this.wakeTimer?.cancel();
     this.wakeTimer = null;
     if (ticket.wakeAt === null && !ticket.zoneSensitive) return;
-    const zoneAtSleep = zoneKey();
+    const zoneAtSleep = this.zoneAtSleep ?? zoneKey();
     const tick = () => {
       this.wakeTimer = null;
       if (this.sleepPhase !== "asleep") return;

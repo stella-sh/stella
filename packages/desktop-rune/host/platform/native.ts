@@ -6,6 +6,8 @@ import { request } from "../bridge";
 import { portalShortcut } from "./portal-shortcut-ids";
 import { NativeImage, nativeImage } from "./native-image";
 import { app } from "./app";
+import { engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type { BrowserWindow } from "./browser-window";
 import {
   hostDialogs,
@@ -505,7 +507,7 @@ let nextNotification = 1;
 
 export class Notification extends EventEmitter {
   static isSupported() { return true; }
-  readonly id = `n${nextNotification++}`;
+  readonly id = `n${engineVmGeneration()}.${nextNotification++}`;
   title: string;
   subtitle: string;
   body: string;
@@ -521,7 +523,9 @@ export class Notification extends EventEmitter {
     this.urgency = options.urgency ?? "normal";
     this.icon = typeof options.icon === "string" ? options.icon : undefined;
   }
+  shownAt = 0;
   show() {
+    this.shownAt = Date.now();
     notifications.set(this.id, this);
     void viaEngine("notify", (e) => e.notify({ id: this.id, title: this.title, body: this.body, icon: this.icon, silent: this.silent, urgency: this.urgency }), () => {
       console.error(`[notification] ${this.title}: ${this.body}`);
@@ -537,4 +541,21 @@ export class Notification extends EventEmitter {
   }
 }
 
-onEngine("notification", (event) => notifications.get(event.id)?.handleEngineEvent(event.action));
+const CLICK_HOLD_MS = 10 * 60_000;
+registerHibernateHold({
+  key: "notifications",
+  blocker: () => {
+    const now = Date.now();
+    for (const n of notifications.values()) if (n.listenerCount("click") > 0 && now - n.shownAt < CLICK_HOLD_MS) return "notification awaiting click";
+    return null;
+  },
+});
+
+onEngine("notification", (event) => {
+  const n = notifications.get(event.id);
+  if (n) {
+    n.handleEngineEvent(event.action);
+    return;
+  }
+  if (event.action === "click" && event.id.startsWith("n") && !event.id.startsWith(`n${engineVmGeneration()}.`)) app.emit("activate", {}, true);
+});

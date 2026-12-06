@@ -196,7 +196,7 @@ fn write_data(a: &dyn Args) -> Result<Vec<u8>, JsError> {
 }
 fn fs_module(fds: fs::fd::Fds) -> Module {
     let watches = fs::watch::Watches::default();
-    let (w1, w2, w3) = (watches.clone(), watches.clone(), watches);
+    let (w1, w2, w3, w4) = (watches.clone(), watches.clone(), watches.clone(), watches);
     Module::new("fs")
         .sync("stat", |_, a| {
             let (path, follow, throw) = (a.string(0)?, a.bool(1)?, a.bool(2)?);
@@ -410,6 +410,10 @@ fn fs_module(fds: fs::fd::Fds) -> Module {
         .sync("watch", move |_, a| w1.watch(&a.string(0)?, a.bool(1).unwrap_or(false)).map(|h| Value::Number(h.into())).map_err(err))
         .sync("unwatch", move |_, a| {
             w2.unwatch(a.u32(0)?);
+            ok()
+        })
+        .sync("wakeOnChange", move |_, a| {
+            w4.wake_on_change(a.u32(0)?);
             ok()
         })
         .on_reset({

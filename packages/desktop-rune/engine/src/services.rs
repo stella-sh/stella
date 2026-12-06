@@ -8,6 +8,9 @@ use crate::windows::{Win, send_any_thread};
 
 pub static APP: OnceLock<AppHandle<Win>> = OnceLock::new();
 static SHORTCUTS: Mutex<Option<HashMap<String, ShortcutId>>> = Mutex::new(None);
+/// A dead generation's shortcuts stay grabbed for its successor to claim, so a press during the reboot still arrives.
+static ORPHANS: Mutex<Option<(std::time::Instant, HashMap<String, ShortcutId>)>> = Mutex::new(None);
+const ORPHAN_CLAIM: std::time::Duration = std::time::Duration::from_secs(30);
 
 thread_local! {
     static TRAYS: std::cell::RefCell<HashMap<String, Tray>> = std::cell::RefCell::new(HashMap::new());
@@ -221,11 +224,29 @@ fn accelerator(a: &str) -> String {
 pub fn host_reset() {
     TRAYS.with(|t| t.borrow_mut().clear());
     crate::sleep_block::release_all();
-    if let Some(app) = APP.get() {
-        for (_, id) in SHORTCUTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).drain() {
+    let Some(app) = APP.get() else { return };
+    let live: HashMap<String, ShortcutId> = SHORTCUTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).drain().collect();
+    let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, old)) = orphans.take() {
+        for (_, id) in old {
             let _ = app.unregister_shortcut(id);
         }
     }
+    *orphans = Some((std::time::Instant::now(), live));
+}
+
+/// The dead generation's shortcut for `accel`, if its successor has not claimed or dropped it yet; unclaimed ones go after `ORPHAN_CLAIM`.
+fn claim_orphan(app: &AppHandle<Win>, accel: Option<&str>) -> Option<ShortcutId> {
+    let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
+    let (since, map) = orphans.as_mut()?;
+    let claimed = accel.and_then(|a| map.remove(a));
+    if since.elapsed() >= ORPHAN_CLAIM || map.is_empty() {
+        for (_, id) in map.drain() {
+            let _ = app.unregister_shortcut(id);
+        }
+        *orphans = None;
+    }
+    claimed
 }
 
 pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
@@ -236,6 +257,10 @@ pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
     match cmd {
         "shortcut.register" => {
             if map.contains_key(&accel) {
+                return Ok(json!(true));
+            }
+            if let Some(id) = claim_orphan(app, Some(&accel)) {
+                map.insert(accel, id);
                 return Ok(json!(true));
             }
             let sc: Shortcut = accelerator(&accel).parse().map_err(|e| format!("{e:?}"))?;
@@ -257,12 +282,20 @@ pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
             }
         }
         "shortcut.unregister" => {
+            if let Some(id) = claim_orphan(app, Some(&accel)) {
+                let _ = app.unregister_shortcut(id);
+            }
             if let Some(id) = map.remove(&accel) {
                 app.unregister_shortcut(id).map_err(|e| format!("{e:?}"))?;
             }
             Ok(Value::Null)
         }
         _ => {
+            if let Some((_, orphans)) = ORPHANS.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                for (_, id) in orphans {
+                    let _ = app.unregister_shortcut(id);
+                }
+            }
             for (_, id) in map.drain() {
                 let _ = app.unregister_shortcut(id);
             }

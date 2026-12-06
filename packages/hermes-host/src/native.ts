@@ -170,6 +170,8 @@ export interface FsNative {
   /** Watches a file or folder; events (handle, "rename" | "change", filename | null), (handle, "error", code). */
   watch(path: string, recursive: boolean): Handle;
   unwatch(handle: Handle): void;
+  /** Keeps the watch past this VM's reset: a change under it wakes a hibernated host. */
+  wakeOnChange?(handle: Handle): void;
   setSink(sink: EventSink): void;
 }
 
@@ -606,7 +608,7 @@ export interface RuneNative {
    * next generation boots in place on a carried event, an engine event for the host (input, focus, pointer entering a window,
    * tray, deep link), or at `wakeAtMs` (epoch ms). `carry` (JSON text) comes back from `carried()` in that generation.
    */
-  hibernate?(wakeAtMs: number | null, carry: string | null): boolean;
+  hibernate?(wakeAtMs: number | null, carry: string | null, quietMs?: number): boolean;
   /** The carry of the hibernation this generation woke from, once; null otherwise. */
   carried?(): string | null;
   /** True in a generation that woke from a hibernation. */
@@ -618,6 +620,8 @@ export interface RuneNative {
   engineHolds?(): string | null;
   /** Events still held for carried handles this generation has not adopted (each adoption delivers its own, in order). */
   releaseCustody?(): number;
+  /** The woken UI drew what it restores: input held while dormant is replayed now. */
+  restored?(): void;
 }
 
 /** The engine's oxc module pipeline (engine/transpile), the same call as the `stella-transpile` JSON-lines server. */
