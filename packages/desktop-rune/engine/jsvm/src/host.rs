@@ -263,9 +263,9 @@ impl HostHandle {
                 let rx = rx.clone();
                 let host = self.clone();
                 let _ = std::thread::Builder::new().name(format!("js-task-{i}")).spawn(move || {
+                    crate::vm_worker();
                     loop {
-                        let next = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                        let Ok((d, job)) = next else { return };
+                        let Some((d, job)) = crate::recv_idle(&rx) else { return };
                         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| Err(JsError::new("native task panicked")));
                         host.send(Msg::Settle(d, Settlement::Done(r)));
                     }
@@ -529,10 +529,13 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     let core = Arc::new(core_module(config.engine, config.on_event.clone(), handle.clone(), cache.clone()));
     config.modules.insert(0, core);
     let cx = CxShared { host: handle.clone() };
-    let fresh = |generation: u32| -> Result<Box<dyn Vm>, String> {
+    let mut heap = GenerationHeap::default();
+    let fresh = |generation: u32, heap: &mut GenerationHeap| -> Result<Box<dyn Vm>, String> {
         if generation > 1 {
             reset_natives(&config.modules);
         }
+        heap.end(generation - 1);
+        heap.begin(config.engine);
         handle.0.generation.store(generation, Ordering::Release);
         WAKE.with_borrow_mut(|w| *w = Wake::default());
         let mut vm = create_vm(&config, generation, cache.clone())?;
@@ -549,7 +552,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
         (config.on_event)(&handle, Event::GaveUp { reason });
     };
     let mut generation = 1;
-    let mut vm = match fresh(generation) {
+    let mut vm = match fresh(generation, &mut heap) {
         Ok(vm) => {
             let _ = ready.send(Ok(()));
             vm
@@ -680,21 +683,40 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     vm.dispose(false);
                     reset_natives(&config.modules);
                     crate::release_thread(config.engine);
+                    heap.end(generation);
                     if let Some(c) = &cache {
                         c.release_pages();
                     }
                     crate::trim_malloc();
                     handle.0.dormant.store(true, Ordering::Release);
                     (config.on_event)(&handle, Event::Hibernated { generation });
+                    let mut sweeps = 0u8;
+                    let mut pending = heap.sweep();
+                    let mut counted = false;
                     loop {
-                        match rx.recv() {
+                        let next = if pending && sweeps < Trim::MAX_REPEATS {
+                            match rx.recv_timeout(Trim::AGAIN) {
+                                Err(RecvTimeoutError::Timeout) => {
+                                    sweeps += 1;
+                                    pending = heap.sweep();
+                                    continue;
+                                }
+                                other => other.map_err(|_| ()),
+                            }
+                        } else {
+                            if !std::mem::replace(&mut counted, true) {
+                                heap.dormant_census();
+                            }
+                            rx.recv().map_err(|_| ())
+                        };
+                        match next {
                             Ok(Msg::Wake | Msg::Reload(_)) => break,
-                            Ok(Msg::Stop) | Err(_) => return,
+                            Ok(Msg::Stop) | Err(()) => return,
                             Ok(_) => {}
                         }
                     }
                     generation += 1;
-                    vm = match fresh(generation) {
+                    vm = match fresh(generation, &mut heap) {
                         Ok(vm) => vm,
                         Err(e) => {
                             handle.0.dormant.store(false, Ordering::Release);
@@ -732,7 +754,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             Err(Failure::Dead(reason)) | Err(Failure::Oom(reason)) if reason.is_empty() => {
                 vm.dispose(false);
                 generation += 1;
-                vm = match fresh(generation) {
+                vm = match fresh(generation, &mut heap) {
                     Ok(vm) => vm,
                     Err(e) => {
                         give_up(&e);
@@ -761,7 +783,7 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                     c.clear();
                 }
                 generation += 1;
-                vm = match fresh(generation) {
+                vm = match fresh(generation, &mut heap) {
                     Ok(vm) => vm,
                     Err(e) => {
                         give_up(&e);
@@ -775,6 +797,53 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
     vm.dispose(false);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
+#[derive(Default)]
+struct GenerationHeap(Option<crate::vmheap::Generation>);
+
+#[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
+impl GenerationHeap {
+    fn begin(&mut self, engine: Engine) {
+        if engine == Engine::Hermes && std::env::var_os("STELLA_VM_HEAP").is_none_or(|v| v != "0") {
+            self.0 = Some(crate::vmheap::Generation::begin());
+        }
+    }
+    fn sweep(&mut self) -> bool {
+        crate::vmheap::sweep()
+    }
+    fn dormant_census(&self) {
+        if std::env::var_os("STELLA_VM_HEAP_CENSUS").is_none() {
+            return;
+        }
+        let (owned, abandoned, commit) = crate::vmheap::dormant_census();
+        let kib = |b: usize| b as f64 / 1024.0;
+        eprintln!(
+            "[js] dormant: mimalloc commits {:.1} KiB; main heap {} blocks ({:.1} KiB) in {} pages ({:.1} KiB committed), abandoned {} blocks ({:.1} KiB) in {} pages ({:.1} KiB committed)",
+            kib(commit), owned.blocks, kib(owned.bytes), owned.pages, kib(owned.committed), abandoned.blocks, kib(abandoned.bytes), abandoned.pages, kib(abandoned.committed)
+        );
+    }
+    fn end(&mut self, generation: u32) {
+        let Some(heap) = self.0.take() else { return };
+        let census = std::env::var_os("STELLA_VM_HEAP_CENSUS").is_some();
+        if let Some(o) = heap.end(census) {
+            eprintln!("[js] generation {generation}'s heap deleted; {} blocks ({:.1} KiB) outlived it in {} pages ({:.1} KiB committed)", o.blocks, o.bytes as f64 / 1024.0, o.pages, o.committed as f64 / 1024.0);
+        }
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc"))))]
+#[derive(Default)]
+struct GenerationHeap;
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc"))))]
+impl GenerationHeap {
+    fn begin(&mut self, _: Engine) {}
+    fn end(&mut self, _: u32) {}
+    fn sweep(&mut self) -> bool {
+        false
+    }
+    fn dormant_census(&self) {}
+}
 /// Releases what the last VM generation's natives own (servers, sockets, watchers); none of its callbacks can run again.
 fn reset_natives(modules: &[Arc<Module>]) {
     for m in modules {

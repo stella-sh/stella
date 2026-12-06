@@ -212,11 +212,13 @@ impl BytecodeCache {
     /// Records that this session ran keyed unit `key`, in first-use order.
     #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     pub(crate) fn note_use(&self, key: Option<&str>, url: &str) {
-        let Some(key) = key.filter(|_| !self.optimize && !self.source_only && self.source.is_some()) else { return };
-        let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());
-        if used.seen.insert(key.to_owned()) {
-            used.pending.push((key.to_owned(), url.to_owned()));
-        }
+        crate::outside_generation(|| {
+            let Some(key) = key.filter(|_| !self.optimize && !self.source_only && self.source.is_some()) else { return };
+            let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());
+            if used.seen.insert(key.to_owned()) {
+                used.pending.push((key.to_owned(), url.to_owned()));
+            }
+        })
     }
 
     /// On one background thread, recompiles at -O every unit used since the last call that only has -O0
@@ -236,6 +238,7 @@ impl BytecodeCache {
         };
         let cache = self.clone();
         let spawned = std::thread::Builder::new().name("js-optimize".into()).spawn(move || {
+            crate::vm_worker();
             let mut upgraded = std::collections::HashSet::new();
             let (mut had, mut unmade) = (0usize, 0usize);
             let started = std::time::Instant::now();
@@ -312,7 +315,9 @@ impl BytecodeCache {
 
     /// Bytecode for a unit from a pack or its own file, mapped but not read.
     pub fn find(&self, key: Option<&str>, source: &[u8]) -> Option<Slice> {
-        self.located(key.map_or(source, str::as_bytes)).map(|(_, s)| s)
+        crate::outside_generation(|| {
+            self.located(key.map_or(source, str::as_bytes)).map(|(_, s)| s)
+        })
     }
 
     /// Optimized bytecode first (shipped with a release), then what this device compiled. A damaged copy is dropped
@@ -493,12 +498,14 @@ impl BytecodeCache {
     /// when it can still make it; otherwise the host reloads (`take_damaged`) and that boot ships the unit's source,
     /// since `contains` no longer reports it.
     pub fn recover(&self, key: Option<&str>, url: &str) -> Option<Slice> {
-        let source = key.zip(self.source.as_ref()).and_then(|(k, sources)| self.recovery.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| sources())(k));
-        let slice = source.and_then(|src| self.compile_store(key, url, &src).ok());
-        if slice.is_none() {
-            self.damaged.store(true, Ordering::Relaxed);
-        }
-        slice
+        crate::outside_generation(|| {
+            let source = key.zip(self.source.as_ref()).and_then(|(k, sources)| self.recovery.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| sources())(k));
+            let slice = source.and_then(|src| self.compile_store(key, url, &src).ok());
+            if slice.is_none() {
+                self.damaged.store(true, Ordering::Relaxed);
+            }
+            slice
+        })
     }
 
     /// Whether a load since the last call found a unit missing or damaged with no source to rebuild it from.
@@ -537,8 +544,10 @@ impl BytecodeCache {
     /// Keeps the logical keys a live graph was promised (a snapshot reply that ships no source) from the idle sweep for
     /// this process's lifetime; the sweep marks their files used now for other processes' sweeps.
     pub fn pin(&self, keys: &[String]) {
-        let mut store = self.shared();
-        store.pinned.extend(keys.iter().cloned());
+        crate::outside_generation(|| {
+            let mut store = self.shared();
+            store.pinned.extend(keys.iter().cloned());
+        })
     }
 
     /// Records that an offline prewarm (`--warm-units`, maybe for a version not applied yet) just finished: the sweep
@@ -554,16 +563,18 @@ impl BytecodeCache {
     /// Packs the cached units `keys` (in this order, e.g. first-use order of a boot) into `packs/<name>-<id>.hbp`;
     /// later loads of those keys map that one file. Returns how many units it holds.
     pub fn write_pack(&self, name: &str, keys: &[String]) -> Result<usize, JsError> {
-        if self.disk_off() {
-            return Err(JsError::new("the unit cache is in memory only"));
-        }
-        let dir = self.packs_dir();
-        fsafe::create_private(&dir)?;
-        if !fsafe::real_dir(&dir) {
-            return Err(JsError::new("the pack directory is a link"));
-        }
-        let _writer = PackWriter::lock(&dir, name)?;
-        Ok(self.write_pack_locked(&dir, name, keys)?)
+        crate::outside_generation(|| {
+            if self.disk_off() {
+                return Err(JsError::new("the unit cache is in memory only"));
+            }
+            let dir = self.packs_dir();
+            fsafe::create_private(&dir)?;
+            if !fsafe::real_dir(&dir) {
+                return Err(JsError::new("the pack directory is a link"));
+            }
+            let _writer = PackWriter::lock(&dir, name)?;
+            Ok(self.write_pack_locked(&dir, name, keys)?)
+        })
     }
 
     /// Writes a new pack file beside the published one and points `<name>.pack` at it; a published pack is never
@@ -839,17 +850,19 @@ impl BytecodeCache {
     /// The VM bytecode stored for keyed unit `key`, mapped; a damaged copy is dropped so the unit loads from source.
     #[cfg(feature = "jsc")]
     pub(crate) fn vm_bytecode(&self, key: &str) -> Option<Slice> {
-        if !self.vm_bytecode {
-            return None;
-        }
-        let hashed = self.vm_key(key.as_bytes());
-        for _ in 0..3 {
-            let s = self.slice_for(&hashed)?;
-            if self.intact(&hashed, &s) {
-                return (s.bytes() != NO_VM_BYTECODE).then_some(s);
+        crate::outside_generation(|| {
+            if !self.vm_bytecode {
+                return None;
             }
-        }
-        None
+            let hashed = self.vm_key(key.as_bytes());
+            for _ in 0..3 {
+                let s = self.slice_for(&hashed)?;
+                if self.intact(&hashed, &s) {
+                    return (s.bytes() != NO_VM_BYTECODE).then_some(s);
+                }
+            }
+            None
+        })
     }
 
     /// Encodes a unit's VM bytecode and keeps it like a compiled unit; a unit the VM can't encode keeps `NO_VM_BYTECODE`
@@ -877,13 +890,17 @@ impl BytecodeCache {
     }
 
     pub fn contains(&self, key: Option<&str>, source: &[u8]) -> bool {
-        let raw = key.map_or(source, str::as_bytes);
-        self.levels().iter().any(|&optimize| self.has_hashed(&self.key_at(raw, optimize)))
+        crate::outside_generation(|| {
+            let raw = key.map_or(source, str::as_bytes);
+            self.levels().iter().any(|&optimize| self.has_hashed(&self.key_at(raw, optimize)))
+        })
     }
 
     /// Whether the unit exists at exactly this optimization level (a source-only cache has one level).
     pub fn contains_at(&self, key: Option<&str>, source: &[u8], optimize: bool) -> bool {
-        self.has_hashed(&self.key_at(key.map_or(source, str::as_bytes), optimize && !self.source_only))
+        crate::outside_generation(|| {
+            self.has_hashed(&self.key_at(key.map_or(source, str::as_bytes), optimize && !self.source_only))
+        })
     }
 
     fn has_hashed(&self, hashed: &str) -> bool {
@@ -1104,6 +1121,7 @@ impl BytecodeCache {
         std::thread::scope(|s| {
             for i in 0..workers {
                 let _ = std::thread::Builder::new().name(format!("js-warm-{i}")).spawn_scoped(s, || {
+                    crate::vm_worker();
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some((missing, (key, url, source))) = todo.get(i) else { break };
@@ -1129,6 +1147,7 @@ impl BytecodeCache {
 /// makes the batch durable, renames them into place and syncs their directories, then drops them from memory. A crash
 /// before a rename leaves only temps (swept as abandoned); a published file is always whole.
 fn publisher(shared: Arc<Shared>, dir: PathBuf, rx: Receiver<Job>) {
+    crate::vm_worker();
     let mut batch: Vec<(String, PathBuf, Slice)> = Vec::new();
     let mut batch_bytes = 0usize;
     let flush = |batch: &mut Vec<(String, PathBuf, Slice)>, batch_bytes: &mut usize| -> bool {
@@ -1138,7 +1157,13 @@ fn publisher(shared: Arc<Shared>, dir: PathBuf, rx: Receiver<Job>) {
         ok
     };
     let mut last_ok = true;
-    while let Ok(job) = rx.recv() {
+    while let Ok(job) = rx.recv_timeout(crate::WORKER_IDLE_AFTER).or_else(|e| match e {
+        std::sync::mpsc::RecvTimeoutError::Timeout => {
+            crate::idle_vm_worker();
+            rx.recv().map_err(|_| ())
+        }
+        std::sync::mpsc::RecvTimeoutError::Disconnected => Err(()),
+    }) {
         let mut next = Some(job);
         while let Some(job) = next.take() {
             match job {
@@ -1436,9 +1461,9 @@ fn background() -> &'static Mutex<Sender<FillJob>> {
         for i in 0..workers {
             let rx = rx.clone();
             let _ = std::thread::Builder::new().name(format!("js-compile-{i}")).spawn(move || {
+                crate::vm_worker();
                 loop {
-                    let job = rx.lock().ok().and_then(|r| r.recv().ok());
-                    let Some((cache, (key, url, source))) = job else { break };
+                    let Some((cache, (key, url, source))) = crate::recv_idle(&rx) else { break };
                     if !cache.contains(key.as_deref(), &source)
                         && let Ok(bytes) = cache.make(&source, &url, cache.optimize)
                     {
