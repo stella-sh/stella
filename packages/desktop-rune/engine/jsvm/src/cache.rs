@@ -1208,7 +1208,9 @@ fn sync_batch<'a>(dir: &Path, temps: impl ExactSizeIterator<Item = &'a Path>) ->
     }
     let _ = dir;
     for tmp in temps {
-        std::fs::File::open(tmp)?.sync_all()?;
+        // Opened for writing: Windows flushes a file (FlushFileBuffers) only through a handle with write access, so a
+        // read-only one failed every publish with "Access is denied" and turned the disk cache off.
+        std::fs::OpenOptions::new().write(true).open(tmp)?.sync_all()?;
     }
     Ok(())
 }

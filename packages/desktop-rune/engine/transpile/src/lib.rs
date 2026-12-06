@@ -517,7 +517,9 @@ impl Pipeline {
         if config.target.as_deref().is_some_and(embedded_vm) {
             config.mode = Mode::Production;
         }
-        let canonical = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        // In the ordinary spelling module ids use (`path_id`): on Windows `canonicalize` gives the `\\?\` verbatim form,
+        // which no module path starts with, so every root-relative path (`import.meta.dir` among them) came out absolute.
+        let canonical = |p: &Path| std::fs::canonicalize(p).map(|real| PathBuf::from(path_id(&real))).unwrap_or_else(|_| p.to_path_buf());
         config.root = canonical(&config.root);
         config.ui_src = canonical(&config.ui_src);
         config.read_roots = config.read_roots.iter().map(|root| canonical(root)).collect();
@@ -1175,7 +1177,10 @@ pub(crate) fn readable(roots: &[PathBuf], path: &Path) -> bool {
         return true;
     }
     match std::fs::canonicalize(path) {
-        Ok(real) => roots.iter().any(|root| real.starts_with(root)),
+        Ok(real) => {
+            let real = PathBuf::from(path_id(&real));
+            roots.iter().any(|root| real.starts_with(root))
+        }
         Err(_) => path.parent().is_some_and(|parent| parent != path && readable(roots, parent)),
     }
 }

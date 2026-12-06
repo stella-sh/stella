@@ -1,4 +1,4 @@
-import { closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, constants, ftruncateSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { parseLentAiEndpoint } from "@stella/contracts/lent-ai";
 
@@ -12,7 +12,8 @@ let publishing: Promise<void> = Promise.resolve();
 
 export const writeLentAiEndpoint = (file: string, text: string): void => {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const fd = openSync(file, "a+", 0o600);
+  // Read-write without truncating on open: Windows opens "a+" append-only, which can't truncate (EPERM).
+  const fd = openSync(file, constants.O_RDWR | constants.O_CREAT, 0o600);
   try {
     ftruncateSync(fd, 0);
     writeSync(fd, text, 0);

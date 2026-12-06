@@ -86,8 +86,10 @@ export class Buffer extends Uint8Array {
   toJSON() { return { type: "Buffer", data: Array.from(this) }; }
   equals(other: Uint8Array) { return compareBytes(this, other) === 0; }
   compare(other: Uint8Array) { return compareBytes(this, other); }
-  write(s: string, offset = 0, length?: number, encoding?: string) {
-    if (typeof offset === "string") { encoding = offset; offset = 0; }
+  write(s: string, offset: number | string = 0, length?: number | string, encoding?: string) {
+    if (typeof offset === "string") { encoding = offset; offset = 0; length = undefined; }
+    // Node's write(string, offset, encoding): the encoding in the length position (the tray's .ico → PNG chunk types).
+    if (typeof length === "string") { encoding = length; length = undefined; }
     const b = bytesOf(s, encoding);
     const n = Math.min(b.length, length ?? this.length - offset, this.length - offset);
     this.set(b.subarray(0, n), offset);
