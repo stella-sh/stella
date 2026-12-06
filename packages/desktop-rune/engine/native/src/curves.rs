@@ -5,7 +5,7 @@ use curve25519_dalek::edwards::CompressedEdwardsY;
 use curve25519_dalek::scalar::Scalar;
 use curve25519_dalek::traits::IsIdentity as _;
 use curve25519_dalek::{EdwardsPoint, MontgomeryPoint};
-use p256::ecdsa::signature::hazmat::{PrehashSigner as _, PrehashVerifier as _};
+use p256::ecdsa::signature::hazmat::PrehashVerifier as _;
 use p256::elliptic_curve::sec1::ToSec1Point as _;
 
 use crate::crypto::{HashAlg, hash};
@@ -122,17 +122,63 @@ pub fn p256_public(secret: &[u8], compressed: bool) -> Result<Vec<u8>> {
 }
 
 /// RFC 6979 ECDSA, low-S, as 64-byte `r || s`; `prehash` hashes the message with SHA-256, otherwise it is the digest.
-pub fn p256_sign(secret: &[u8], message: &[u8], prehash: bool) -> Result<Vec<u8>> {
+pub fn p256_sign(
+    secret: &[u8],
+    message: &[u8],
+    prehash: bool,
+    low_s: bool,
+    extra_entropy: Option<&[u8]>,
+    format: SigFormat,
+) -> Result<Vec<u8>> {
     let digest = if prehash {
         hash(HashAlg::Sha256, message)
     } else {
         message.to_vec()
     };
-    let key = p256::ecdsa::SigningKey::from(p256_secret(secret)?);
-    let sig: p256::ecdsa::Signature = key
-        .sign_prehash(&digest)
-        .map_err(|e| NodeError::new("ERR_CRYPTO_OPERATION_FAILED", e.to_string()))?;
-    Ok(sig.normalize_s().to_bytes().to_vec())
+    let secret = p256_secret(secret)?;
+    let (sig, recovery) = ecdsa::hazmat::sign_prehashed_rfc6979::<
+        p256::NistP256,
+        <p256::NistP256 as ecdsa::DigestAlgorithm>::Digest,
+    >(
+        &secret.to_nonzero_scalar(),
+        &digest,
+        extra_entropy.unwrap_or_default(),
+    );
+    let normalized = sig.normalize_s();
+    let (sig, recovery) = if low_s && normalized != sig {
+        (
+            normalized,
+            ecdsa::RecoveryId::new(!recovery.is_y_odd(), recovery.is_x_reduced()),
+        )
+    } else {
+        (sig, recovery)
+    };
+    Ok(match format {
+        SigFormat::Compact => sig.to_bytes().to_vec(),
+        SigFormat::Der => sig.to_der().as_bytes().to_vec(),
+        SigFormat::Recovered => [&[recovery.to_byte()][..], &sig.to_bytes()].concat(),
+    })
+}
+
+#[derive(Clone, Copy)]
+pub enum SigFormat {
+    Compact,
+    Der,
+    Recovered,
+}
+
+impl SigFormat {
+    pub fn parse(format: &str) -> Result<Self> {
+        match format {
+            "compact" => Ok(Self::Compact),
+            "der" => Ok(Self::Der),
+            "recovered" => Ok(Self::Recovered),
+            _ => Err(NodeError::new(
+                "ERR_INVALID_ARG_VALUE",
+                "Signature format must be \"compact\", \"recovered\", or \"der\"",
+            )),
+        }
+    }
 }
 
 pub fn p256_verify(
@@ -141,14 +187,28 @@ pub fn p256_verify(
     public: &[u8],
     prehash: bool,
     low_s: bool,
+    format: SigFormat,
 ) -> bool {
-    let Ok(sig) = p256::ecdsa::Signature::from_slice(signature) else {
+    let (parsed, recovery) = match format {
+        SigFormat::Compact => (p256::ecdsa::Signature::from_slice(signature), None),
+        SigFormat::Der => (p256::ecdsa::Signature::from_der(signature), None),
+        SigFormat::Recovered => {
+            let Some((id, rest)) = signature.split_first() else {
+                return false;
+            };
+            let Some(id) = ecdsa::RecoveryId::from_byte(*id) else {
+                return false;
+            };
+            (p256::ecdsa::Signature::from_slice(rest), Some(id))
+        }
+    };
+    let Ok(sig) = parsed else {
         return false;
     };
     if low_s && sig.normalize_s() != sig {
         return false;
     }
-    let Ok(key) = p256::PublicKey::from_sec1_bytes(public) else {
+    let Some(key) = sec1_public(public) else {
         return false;
     };
     let digest = if prehash {
@@ -156,7 +216,18 @@ pub fn p256_verify(
     } else {
         message.to_vec()
     };
-    p256::ecdsa::VerifyingKey::from(key)
-        .verify_prehash(&digest, &sig)
-        .is_ok()
+    let key = p256::ecdsa::VerifyingKey::from(key);
+    key.verify_prehash(&digest, &sig).is_ok()
+        && recovery.is_none_or(|id| {
+            p256::ecdsa::VerifyingKey::recover_from_prehash(&digest, &sig, id)
+                .is_ok_and(|recovered| recovered == key)
+        })
+}
+
+/// A P-256 public key in the encodings noble and OpenSSL take: 33-byte compressed (02/03) or 65-byte uncompressed (04).
+pub fn sec1_public(point: &[u8]) -> Option<p256::PublicKey> {
+    match (point.len(), point.first()) {
+        (33, Some(2 | 3)) | (65, Some(4)) => p256::PublicKey::from_sec1_bytes(point).ok(),
+        _ => None,
+    }
 }

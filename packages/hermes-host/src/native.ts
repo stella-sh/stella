@@ -338,6 +338,7 @@ export interface WsNative {
 }
 
 export type HashAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512" | "blake3";
+export type P256SignatureFormat = "compact" | "der" | "recovered";
 export type KeyHandle = number;
 
 export interface CryptoNative {
@@ -377,8 +378,8 @@ export interface CryptoNative {
   x25519(secret: Bytes, publicKey: Bytes | null): ArrayBuffer;
   p256Public(secret: Bytes, compressed: boolean): ArrayBuffer;
   /** RFC 6979 ECDSA, low-S, 64-byte r || s; `prehash` hashes `message` with SHA-256, otherwise it is the digest. */
-  p256Sign(secret: Bytes, message: Bytes, prehash: boolean): ArrayBuffer;
-  p256Verify(signature: Bytes, message: Bytes, publicKey: Bytes, prehash: boolean, lowS: boolean): boolean;
+  p256Sign(secret: Bytes, message: Bytes, prehash: boolean, lowS: boolean, extraEntropy: Bytes | null, format: P256SignatureFormat): ArrayBuffer;
+  p256Verify(signature: Bytes, message: Bytes, publicKey: Bytes, prehash: boolean, lowS: boolean, format: P256SignatureFormat): boolean;
   /** Post-quantum (FIPS 204 / 203), the hybrid pieces in packages/contracts/pq-hybrid.ts. */
   mldsaKeygen(level: 44 | 65, seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
   /** `rnd`: the 32 signing-randomness bytes (FIPS 204 hedged signing draws them when null). */
@@ -389,7 +390,7 @@ export interface CryptoNative {
   mlkemDecapsulate(secretKey: Bytes, cipherText: Bytes): ArrayBuffer;
   /** X-Wing as @noble/post-quantum `ml_kem768_x25519`: 32-byte secret key (seed), 1216-byte public key, 1120-byte cipher text. */
   xwingKeygen(seed: Bytes | null): { publicKey: ArrayBuffer; secretKey: ArrayBuffer };
-  xwingEncapsulate(publicKey: Bytes): { cipherText: ArrayBuffer; sharedSecret: ArrayBuffer };
+  xwingEncapsulate(publicKey: Bytes, randomness: Bytes | null): { cipherText: ArrayBuffer; sharedSecret: ArrayBuffer };
   xwingDecapsulate(secretKey: Bytes, cipherText: Bytes): ArrayBuffer;
 }
 
