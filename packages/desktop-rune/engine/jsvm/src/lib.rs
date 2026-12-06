@@ -57,6 +57,10 @@ pub(crate) trait Vm {
     fn drain(&mut self) -> Result<(), Failure>;
     fn collect(&mut self);
     fn heap(&mut self) -> HeapStats;
+    /// Live GC cells by kind plus the largest cells, as JSON (after a full collection).
+    fn census(&mut self) -> String {
+        String::new()
+    }
     fn dispose(self: Box<Self>, dead: bool);
     /// Time until the VM's own timers (GC, sweeper, deferred work) are due, if any are armed.
     fn timer_due(&mut self) -> Option<std::time::Duration> {
