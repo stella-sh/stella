@@ -973,6 +973,20 @@ export class AuthService {
     return await pending;
   }
 
+  peekAuthSessionSnapshot(): AuthSessionSnapshot | null {
+    if (this.lastSessionSnapshot) return this.lastSessionSnapshot;
+    const identityIntent = this.getIdentityIntent();
+    const staleSession = this.getStoredSession();
+    if (!this.getBearerToken()) return resolveMissingCredentialSnapshot({ identityIntent, staleSession });
+    if (!staleSession) return null;
+    return {
+      status: "unknown",
+      identityIntent,
+      staleSession,
+      error: { kind: "network", message: "Session verification is pending." },
+    };
+  }
+
   async getAuthSessionSnapshot(options: { allowCached?: boolean } = {}) {
     const identityIntent = this.getIdentityIntent();
     const staleSession = this.getStoredSession();

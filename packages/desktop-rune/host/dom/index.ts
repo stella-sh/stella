@@ -7,6 +7,7 @@ import { installIntlGlue } from "./intl";
 import { installMediaElements } from "./media-element";
 import { scopeCallbackScheduler } from "../services/ui-scope";
 import { installTaskWebSocket } from "./websocket";
+import { installIdleCallbacks } from "./idle";
 
 export type DomAppearance = { dark: boolean; reducedMotion?: boolean; highContrast?: boolean };
 export type DomViewport = { width: number; height: number; devicePixelRatio: number; x?: number; y?: number };
@@ -92,6 +93,7 @@ export function installDom(options: DomHostOptions): DomHost {
   defineViewport(g, env);
 
   installAnimationFrames(g);
+  installIdleCallbacks(g);
   scopeCallbackScheduler(g, "requestAnimationFrame", "cancelAnimationFrame");
   scopeCallbackScheduler(g, "requestIdleCallback", "cancelIdleCallback");
   installObservers(g);
@@ -192,21 +194,6 @@ function installAnimationFrames(g: Record<string, any>) {
     }
   };
 
-  const idle = new Map<number, ReturnType<typeof setTimeout>>();
-  g.requestIdleCallback = (cb: (deadline: { didTimeout: boolean; timeRemaining(): number }) => void, opts?: { timeout?: number }) => {
-    const handle = nextHandle++;
-    const start = performance.now();
-    idle.set(handle, nativeSetTimeout(() => {
-      idle.delete(handle);
-      cb({ didTimeout: false, timeRemaining: () => Math.max(0, 50 - (performance.now() - start)) });
-    }, Math.min(opts?.timeout ?? 1, 50)));
-    return handle;
-  };
-  g.cancelIdleCallback = (handle: number) => {
-    const timer = idle.get(handle);
-    if (timer) nativeClearTimeout(timer);
-    idle.delete(handle);
-  };
 }
 
 function installObservers(g: Record<string, any>) {
