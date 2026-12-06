@@ -53,6 +53,8 @@ const entryFor = (
   return entry;
 };
 
+export const sharedBackendClients = (): BackendClient[] => [...entries.values()].map((entry) => entry.client);
+
 export const leaseBackendClient = (
   options: BackendClientOptions,
 ): BackendClientLease => {
