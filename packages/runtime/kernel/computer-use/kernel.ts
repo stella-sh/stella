@@ -146,7 +146,7 @@ import {
 import { sanitizeToolError, sanitizeToolVisibleText } from "../tools/safety.js";
 import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
 import { resolveDefaultShell } from "../tools/shell/launch.js";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { inputBlockCollisionHint, parseInputBlocks } from "./input-blocks.js";
 import { CHAT_SHOWN_TOOLS, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { codeShownCall } from "../tools/tool-result-format.js";
@@ -903,7 +903,9 @@ export const createExternalNodeReplTransport = (
       ...(owner?.taskOwner ? { [TASK_PROCESS_OWNER_ENV]: taskProcessOwnerName(owner.taskOwner) } : {}),
       STELLA_NODE_REPL_WORKER_DATA: JSON.stringify(workerData),
     },
-    ...(isolation ? { cwd: isolation.cwd } : {}),
+    // The task's folder, as process.cwd() says inside it: a relative fs path in a cell otherwise lands in the
+    // runtime's own folder, which is inside Stella's checkout, and a file left there stops every update going in.
+    cwd: isolation ? isolation.cwd : workerData.cwd,
     stdio: ["pipe", "ignore", "ignore", "ipc"],
     windowsHide: true,
     ...("nativeIdentity" in launch && launch.nativeIdentity
@@ -972,6 +974,24 @@ export const createExternalNodeReplTransport = (
       if (child.exitCode === null && child.signalCode === null) child.kill();
     },
   };
+};
+
+// A code runtime never runs inside Stella's own checkout: a relative write there (a scratch script, a download) is a
+// file no version has, and the launcher refuses to sign any update while one is left. A task without a folder of its
+// own, or whose folder is inside the checkout, gets the home folder.
+const realOr = (dir: string) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+const codeRuntimeCwd = (preferred: string | undefined, appDir: string | undefined): string => {
+  const cwd = resolveToolFallbackCwd(preferred?.trim() ? preferred : os.homedir());
+  if (!appDir?.trim()) return cwd;
+  const inside = path.relative(realOr(appDir), realOr(cwd));
+  const outside = inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
+  return outside ? cwd : os.homedir();
 };
 
 const createNodeReplTransport = (
@@ -4238,10 +4258,9 @@ export class NodeReplKernelRegistry {
           "code computer use requires a typed ComputerUseSession factory.",
         );
       }
-      const cwd = resolveToolFallbackCwd(
-        context.toolWorkspaceRoot ??
-          context.workingDirectory ??
-          context.stellaAppDir,
+      const cwd = codeRuntimeCwd(
+        context.toolWorkspaceRoot ?? context.workingDirectory,
+        context.stellaAppDir,
       );
       const browser = this.acquireOwnerBrowser(id, () => {
         const ownerLeaseIssuedAt = Math.max(

@@ -126,6 +126,7 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       items.push({
         id: `app-source:conflicts:${version.key}`,
         kind: "update",
+        offer: true,
         title: t("shell.appSource.conflicts.title"),
         detail: conflictDetail(t, version.conflicts),
         busy: pending === version.key,
@@ -153,6 +154,7 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
       items.push({
         id: `app-source:draft:${offer.name}:${offer.sha}`,
         kind: "update",
+        offer: true,
         title: offer.summary,
         detail:
           offer.problem ??

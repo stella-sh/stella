@@ -325,6 +325,7 @@ const MERGE_CHANGE_KEEP_MS = 7 * 24 * 60 * 60_000;
 const KEPT_DRAFTS_PREFIX = "refs/stella/kept-drafts/";
 const KEPT_DRAFT_FOLDERS = ".kept";
 const KEPT_DRAFT_KEEP_MS = 30 * 24 * 60 * 60_000;
+const SET_ASIDE_DIR = "stella-set-aside";
 const UPSTREAM_MERGE_SUBJECT = "Merge the published Stella update";
 const REMOTE_MERGE_SUBJECT = "Merge the changes from another computer";
 const CATCH_UP_SUBJECT = "Catch up with Stella on your other computers";
@@ -1841,6 +1842,47 @@ export class AppSourceService {
     return target;
   }
 
+  // A file nobody committed in the checkout (a task's scratch script written by a relative path, say) is part of no
+  // version, yet the launcher refuses to sign while one is there, so every update and draft would be taken back on
+  // it, again and again. Move such files under <git common dir>/stella-set-aside/<time>/, kept 30 days, before a move.
+  private async setStraysAside(cwd: string) {
+    const listed = await gitRaw(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
+    if (listed.code !== 0) return;
+    // A nested repository is listed whole as "dir/": it is someone's work with history of its own, not a stray.
+    const all = listed.stdout.split("\0").filter(Boolean);
+    const strays = all.filter((file) => !file.endsWith("/"));
+    const nested = all.filter((file) => file.endsWith("/"));
+    if (nested.length > 0) this.options.log("app-source.strays-left", { repos: nested.slice(0, 3).join(", ") });
+    if (strays.length === 0) return;
+    const now = Date.now();
+    const root = path.join(await this.commonDir(cwd), SET_ASIDE_DIR);
+    const target = path.join(root, String(now));
+    const moved: string[] = [];
+    const left: string[] = [];
+    for (const file of strays) {
+      const to = path.join(target, file);
+      try {
+        await fs.mkdir(path.dirname(to), { recursive: true });
+        await fs.rename(path.join(cwd, file), to);
+        moved.push(file);
+      } catch (error) {
+        left.push(`${file}: ${errorMessage(error)}`);
+      }
+    }
+    this.options.log("app-source.strays-set-aside", {
+      files: moved.length,
+      shown: moved.slice(0, 5).join(", "),
+      to: target,
+      ...(left.length > 0 ? { left: left.length, failed: left.slice(0, 3).join("; ") } : {}),
+    });
+    for (const entry of await fs.readdir(root).catch(() => [] as string[])) {
+      const at = Number(entry);
+      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS) {
+        await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+
   private async pruneKeptDrafts(cwd: string, now: number) {
     const refs = (await gitRaw(cwd, ["for-each-ref", "--format=%(refname)", KEPT_DRAFTS_PREFIX])).stdout
       .split("\n")
@@ -2904,6 +2946,7 @@ export class AppSourceService {
     this.refuseInCheckout();
     this.assertLive(`move the checkout to ${to.slice(0, 12)}`);
     await this.recordRelease(cwd, to, await this.assertReleaseGate(cwd, from, to, "apply"));
+    await this.setStraysAside(cwd);
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
     await this.options.beforeMove?.(cwd, to);
     await this.beginApply(cwd, {
