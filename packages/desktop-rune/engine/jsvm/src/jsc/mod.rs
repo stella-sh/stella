@@ -78,6 +78,7 @@ pub struct Jsc {
     entries: Vec<Box<Entry>>,
     builtins: Vec<Box<Builtin>>,
     wake: Option<Box<HostHandle>>,
+    over_limit: bool,
 }
 
 static INIT: Once = Once::new();
@@ -665,6 +666,7 @@ impl Jsc {
         if !ok {
             eprintln!("[js] JSC rejected some options: {}", opts.to_string_lossy());
         }
+        note(c"create", "");
         unsafe { sj_set_heap_limit((config.max_heap_mb.max(64) as usize) << 20) };
         let vm = unsafe { sj_create() };
         if vm.is_null() {
@@ -678,23 +680,24 @@ impl Jsc {
             next_deferred: RefCell::new(0),
             cx: RefCell::new(None),
         });
-        Ok(Jsc { vm, state, entries: Vec::new(), builtins: Vec::new(), wake: None })
+        Ok(Jsc { vm, state, entries: Vec::new(), builtins: Vec::new(), wake: None, over_limit: false })
     }
 
     fn entry_call<R>(&mut self, f: impl FnOnce(&State) -> Result<R, JsError>) -> Result<R, Failure> {
+        let over_limit = || Failure::Oom("the JavaScript heap stayed over its limit after a full collection".into());
+        if self.over_limit || unsafe { sj_take_over_limit() } {
+            self.over_limit = true;
+            return Err(over_limit());
+        }
         let s = self.state.clone();
         unsafe { sj_lock(self.vm) };
         let r = f(&s);
         unsafe { sj_unlock(self.vm) };
-        r.map_err(|e| {
-            if unsafe { sj_take_over_limit() } {
-                Failure::Oom("the JavaScript heap stayed over its limit after a full collection".into())
-            } else if e.name == "RangeError" && e.message == "Out of memory" {
-                Failure::Oom(e.message)
-            } else {
-                Failure::Js(e)
-            }
-        })
+        if unsafe { sj_take_over_limit() } {
+            self.over_limit = true;
+            return Err(over_limit());
+        }
+        r.map_err(|e| if e.name == "RangeError" && e.message == "Out of memory" { Failure::Oom(e.message) } else { Failure::Js(e) })
     }
 }
 
@@ -817,10 +820,11 @@ impl Vm for Jsc {
     fn collect(&mut self) {
         let vm = self.vm;
         note(c"gc", "");
-        let _ = self.entry_call(|_| {
-            unsafe { sj_collect(vm, true) };
-            Ok(())
-        });
+        unsafe {
+            sj_lock(vm);
+            sj_collect(vm, true);
+            sj_unlock(vm);
+        }
         crate::trim_malloc();
         page_out_text();
     }
@@ -853,7 +857,8 @@ impl Vm for Jsc {
             std::mem::forget(self);
             return;
         }
-        let Jsc { vm, state, entries, builtins, wake } = *self;
+        note(c"dispose", "");
+        let Jsc { vm, state, entries, builtins, wake, .. } = *self;
         unsafe { sj_set_wake(None, std::ptr::null_mut()) };
         unsafe { sj_lock(vm) };
         for v in state.fns.borrow_mut().items.drain(..).flatten() {

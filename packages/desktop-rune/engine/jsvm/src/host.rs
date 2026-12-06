@@ -336,33 +336,36 @@ const PRELUDE: &str = include_str!("prelude.js");
 fn core_module(engine: Engine, on_event: EventHook, handle: HostHandle, cache: Option<Arc<BytecodeCache>>) -> Module {
     let report = on_event.clone();
     let h2 = handle.clone();
-    let pack_cache = cache.clone();
-    let has_cache = cache.clone();
-    Module::new("core")
-        .constant("engine", engine.name())
-        .sync("hasUnit", move |_, a| {
-            let key = a.string(0)?;
-            Ok(Value::Bool(has_cache.as_ref().is_some_and(|c| c.contains(Some(&key), &[]))))
-        })
-        .task("writePack", move |_, a| {
-            let Some(cache) = pack_cache.clone() else { return Ok(Box::new(|| Ok(Value::Number(0.0)))) };
-            let name = a.string(0)?;
-            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-                return Err(JsError::type_error("pack name must be [A-Za-z0-9_-]+"));
-            }
-            let keys = (1..a.len()).map(|i| a.string(i)).collect::<Result<Vec<_>, _>>()?;
-            Ok(Box::new(move || cache.write_pack(&name, &keys).map(|n| Value::Number(n as f64))))
-        })
-        .task("warmUnits", move |_, a| {
-            let Some(cache) = cache.clone() else { return Ok(Box::new(|| Ok(Value::Number(0.0)))) };
-            let n = a.len() / 3;
-            let mut units = Vec::with_capacity(n);
-            for i in 0..n {
-                let source = if a.kind(i * 3 + 2) == "string" { a.string(i * 3 + 2)?.into_bytes() } else { a.bytes(i * 3 + 2)?.to_vec() };
-                units.push((a.opt_string(i * 3)?, a.string(i * 3 + 1)?, source));
-            }
-            Ok(Box::new(move || cache.warm(units).map(|n| Value::Number(n as f64))))
-        })
+    let mut core = Module::new("core").constant("engine", engine.name());
+    if let Some(cache) = cache {
+        let pack_cache = cache.clone();
+        let has_cache = cache.clone();
+        core = core
+            .sync("hasUnit", move |_, a| {
+                let key = a.string(0)?;
+                Ok(Value::Bool(has_cache.contains(Some(&key), &[])))
+            })
+            .task("writePack", move |_, a| {
+                let cache = pack_cache.clone();
+                let name = a.string(0)?;
+                if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                    return Err(JsError::type_error("pack name must be [A-Za-z0-9_-]+"));
+                }
+                let keys = (1..a.len()).map(|i| a.string(i)).collect::<Result<Vec<_>, _>>()?;
+                Ok(Box::new(move || cache.write_pack(&name, &keys).map(|n| Value::Number(n as f64))))
+            })
+            .task("warmUnits", move |_, a| {
+                let cache = cache.clone();
+                let n = a.len() / 3;
+                let mut units = Vec::with_capacity(n);
+                for i in 0..n {
+                    let source = if a.kind(i * 3 + 2) == "string" { a.string(i * 3 + 2)?.into_bytes() } else { a.bytes(i * 3 + 2)?.to_vec() };
+                    units.push((a.opt_string(i * 3)?, a.string(i * 3 + 1)?, source));
+                }
+                Ok(Box::new(move || cache.warm(units).map(|n| Value::Number(n as f64))))
+            });
+    }
+    core
         .sync("now", |_, _| Ok(Value::Number(EPOCH.with(|e| e.elapsed().as_secs_f64() * 1000.0))))
         .constant("timeOrigin", {
             let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0;
