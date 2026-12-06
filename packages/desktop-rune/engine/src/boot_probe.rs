@@ -23,7 +23,9 @@ enum Stage {
 #[derive(Default)]
 struct State {
     stage: Stage,
+    key: String,
     target: Option<(WindowHandle, String)>,
+    ready: bool,
     before: String,
     latest: String,
 }
@@ -97,10 +99,16 @@ pub fn after_batch(e: &crate::engine::Engine) {
         Stage::Composer => {
             let Some(key) = node.props.id.clone() else { return };
             s.stage = Stage::Mounted;
-            s.target = e.main_handle.clone().map(|h| (h, key));
+            s.target = e.main_handle.clone().map(|h| (h, key.clone()));
+            s.key = key;
             s.before = value;
             drop(s);
             mark("composer-mounted");
+        }
+        Stage::Mounted if s.target.is_none() => {
+            let key = s.key.clone();
+            s.target = e.main_handle.clone().map(|h| (h, key));
+            s.before = value;
         }
         Stage::KeySent if typed_by_probe(&s.before, &value) => s.stage = Stage::Accepted,
         _ => {}
@@ -119,7 +127,10 @@ pub fn on_drawn(at: f64) {
     let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
     match s.stage {
         Stage::Mounted => {
-            mark_at("ui-ready", at, serde_json::Value::Null);
+            if !s.ready {
+                s.ready = true;
+                mark_at("ui-ready", at, serde_json::Value::Null);
+            }
             if !p.types {
                 s.stage = Stage::Done;
                 return;
