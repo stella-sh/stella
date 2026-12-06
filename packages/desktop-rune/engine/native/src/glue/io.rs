@@ -429,6 +429,22 @@ fn net_module() -> Module {
     let c = |n: &net::Net| n.clone();
     let (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11) = (c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), c(&n), n);
     Module::new("net")
+        .sync("requestSync", |_, a| {
+            let target = a.string(0)?;
+            let message = super::data(a, 1)?;
+            let timeout = std::time::Duration::from_millis(a.f64(2)?.max(0.0) as u64);
+            let until = match a.kind(3) {
+                "undefined" | "null" => None,
+                _ => Some(super::data(a, 3)?),
+            };
+            let r = net::request_sync(&target, message, timeout, until);
+            Ok(Value::Object(vec![
+                ("connected".into(), Value::Bool(r.connected)),
+                ("reply".into(), Value::Bytes(r.reply)),
+                ("closed".into(), Value::Bool(r.closed)),
+                ("timedOut".into(), Value::Bool(r.timed_out)),
+            ]))
+        })
         .promise("connect", move |_, a, resolver| {
             n1.connect(target(&a.value(0)?), settle(resolver, |h: u32| Value::Number(h.into())));
             Ok(())

@@ -201,6 +201,11 @@ export interface ProcNative {
 }
 
 export interface NetNative {
+  /**
+   * Blocks the JS thread: connects to a unix socket / Windows named pipe, writes `message` (half-closing on unix) and reads until EOF or
+   * `until` appears, within `timeoutMs`. For startup handshakes (single-instance lock) that must finish before the host goes on.
+   */
+  requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
   /** Unix socket / Windows named pipe (`path`) or TCP; resolves when connected. */
   connect(target: { path?: string; host?: string; port?: number }): Promise<Handle>;
   /** Events (server, "connection", socketHandle, remoteAddress, remotePort), (server, "error", code). */
@@ -435,8 +440,10 @@ export interface PlatformNative {
   unprotectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
   /** Windows registry string (REG_SZ / REG_EXPAND_SZ) or null. */
   registryString(hive: "HKCU" | "HKLM", key: string, value: string): string | null;
-  /** Windows: primary monitor work area and system DPI. */
-  workArea(): { x: number; y: number; width: number; height: number; dpi: number };
+  /** Windows: primary monitor work area and screen size in physical pixels (per-monitor-v2 aware) and the system DPI. */
+  workArea(): { x: number; y: number; width: number; height: number; dpi: number; screenWidth: number; screenHeight: number };
+  /** Windows: whether this process could create the first instance of the named pipe (no other process owns it); the probe pipe is closed again. */
+  firstPipeInstance(name: string): boolean;
   isProcessorFeaturePresent(feature: number): boolean;
   /** Full image path of a process, or null. */
   processImagePath(pid: number): string | null;

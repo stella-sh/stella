@@ -17,7 +17,9 @@ const win32PrimaryDisplay = (): EngineDisplay | null => {
       if (area.width <= 0 || area.height <= 0) return null;
       const scaleFactor = area.dpi >= 96 ? area.dpi / 96 : 1;
       const workArea = { x: Math.round(area.x / scaleFactor), y: Math.round(area.y / scaleFactor), width: Math.round(area.width / scaleFactor), height: Math.round(area.height / scaleFactor) };
-      return { id: 1, label: "Display", primary: true, bounds: { x: 0, y: 0, width: workArea.x + workArea.width, height: workArea.y + workArea.height }, workArea, scaleFactor };
+      const width = area.screenWidth > 0 ? Math.round(area.screenWidth / scaleFactor) : workArea.x + workArea.width;
+      const height = area.screenHeight > 0 ? Math.round(area.screenHeight / scaleFactor) : workArea.y + workArea.height;
+      return { id: 1, label: "Display", primary: true, bounds: { x: 0, y: 0, width, height }, workArea, scaleFactor };
     } catch {
       return null;
     }

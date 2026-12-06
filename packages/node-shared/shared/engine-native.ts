@@ -4,6 +4,9 @@ type MediaKind = "camera" | "microphone" | "screen" | "accessibility";
 /** The engine's natives the shared host code calls directly (the full ABI is packages/hermes-host/src/native.ts). */
 export type EngineNative = {
   core: { sleepSync(ms: number): void };
+  net: {
+    requestSync(target: string, message: Bytes | string, timeoutMs: number, until?: Bytes | string | null): { connected: boolean; reply: ArrayBuffer; closed: boolean; timedOut: boolean };
+  };
   image: {
     transformAsync(
       source: Bytes | string,
@@ -22,7 +25,8 @@ export type EngineNative = {
     protectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
     unprotectData(data: Bytes, entropy: Bytes | null): ArrayBuffer;
     registryString(hive: "HKCU" | "HKLM", key: string, value: string): string | null;
-    workArea(): { x: number; y: number; width: number; height: number; dpi: number };
+    workArea(): { x: number; y: number; width: number; height: number; dpi: number; screenWidth: number; screenHeight: number };
+    firstPipeInstance(name: string): boolean;
     isProcessorFeaturePresent(feature: number): boolean;
     processImagePath(pid: number): string | null;
   };
