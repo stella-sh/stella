@@ -24,7 +24,7 @@ import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
 import { viewLiveKey } from "@stella/views/paths";
-import { ChatColumnWidthContext, ChatRowIndexContext, ChatRowLastContext, ChatRowVisibilityContext, createColumnWidthStore, createRowVisibilityStore } from "./row-visibility";
+import { ChatColumnWidthContext, ChatRowIdContext, ChatRowLastContext, ChatRowVisibilityContext, createColumnWidthStore, createRowVisibilityStore } from "./row-visibility";
 import { hasPendingContextMenu } from "./context-menu";
 import { minimizedTray } from "../shell/dock/minimized-tray-store";
 import { CHAT_GLIDE } from "./glide";
@@ -293,7 +293,8 @@ const FIRST_DRAW_ROWS = 8;
 const FIRST_DRAW_MIN_CHARS = 1200;
 const FIRST_DRAW_MAX_CHARS = 3000;
 const FIRST_DRAW_BUDGET_MS = 6;
-const REVEAL_MAX_ROWS = 4;
+const REVEAL_MAX_ROWS = 6;
+const REVEAL_MIN_CHARS = 1500;
 const REVEAL_BUDGET_MS = 2;
 const ROW_BASE_CHARS = 200;
 let revealCharsPerMs = 400;
@@ -349,7 +350,7 @@ function useShownRows(rows: EventRowViewModel[], conversationId: string | null |
     if (from === 0 || firstId === null) return;
     const handle = setTimeout(() => {
       if (shown.current.conversationId !== conversationId || shown.current.firstId !== firstId) return;
-      const next = rowsBefore(rows, from, REVEAL_MAX_ROWS, revealCharsPerMs * REVEAL_BUDGET_MS);
+      const next = rowsBefore(rows, from, REVEAL_MAX_ROWS, Math.max(REVEAL_MIN_CHARS, revealCharsPerMs * REVEAL_BUDGET_MS));
       revealing.current = { at: performance.now(), chars: next.chars };
       startTransition(() => {
         shown.current = { conversationId, firstId: rows[next.start]!.id, rows: rows.slice(next.start), filling };
@@ -605,10 +606,15 @@ export const ChatTimeline = memo(function ChatTimeline({
   );
 
   const rowVisibility = useMemo(() => createRowVisibilityStore(), []);
+  const shownIds = useMemo(() => shownItems.map((item) => item.id), [shownItems]);
+  const shownIdsRef = useRef(shownIds);
+  useLayoutEffect(() => {
+    shownIdsRef.current = shownIds;
+  }, [shownIds]);
   const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {
-      if (r.end > r.first) rowVisibility.update(r.first, r.last);
+      if (r.end > r.first) rowVisibility.update(r.first, r.last, shownIdsRef.current);
     },
     [rowVisibility],
   );
@@ -749,8 +755,8 @@ export const ChatTimeline = memo(function ChatTimeline({
               <list {...column} estimate={estimatedItemSize} growth={landingId !== null ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
                 {/* Keep the row index outside the memoized content. Any nested View (a card or a fenced
                     widget in reply text) can then pause offscreen without redrawing ordinary rows. */}
-                {shownItems.map((item, index) => (
-                  <ChatRowIndexContext.Provider key={item.id} value={index}>
+                {shownItems.map((item) => (
+                  <ChatRowIdContext.Provider key={item.id} value={item.id}>
                     <ChatRowLastContext.Provider value={item.type === "message" && item.row.id === lastMessageId}>
                     <TimelineRow
                       item={item}
@@ -763,7 +769,7 @@ export const ChatTimeline = memo(function ChatTimeline({
                       onPlaced={item.id === landingId ? onLandingPlaced : undefined}
                     />
                     </ChatRowLastContext.Provider>
-                  </ChatRowIndexContext.Provider>
+                  </ChatRowIdContext.Provider>
                 ))}
                 {tail ? (
                   <col key={TAIL_ROW_KEY} id={TAIL_ROW_KEY} w="full" arrivesWhole>
