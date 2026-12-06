@@ -264,8 +264,17 @@ const changesWhatShows = (event: PiChatEvent) => event.type !== "message_update"
 
 let runtimeReady = true;
 
-const mayAnswerSend = (event: PiChatEvent) =>
-  event.type === "submission" || event.type === "run_end" || event.type === "send_moved" || event.type === "snapshot";
+const ANSWERS_SEND = new Set<PiChatEvent["type"]>([
+  "submission",
+  "run_end",
+  "send_moved",
+  "snapshot",
+  "journal",
+  "entry_appended",
+  "message_end",
+]);
+
+const mayAnswerSend = (event: PiChatEvent) => ANSWERS_SEND.has(event.type);
 
 const holderOf = (result: unknown): SendHolder => {
   const placed = (result as Partial<PiChatPlacedResult> | undefined)?.placed;

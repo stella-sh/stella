@@ -242,7 +242,8 @@ export type PiJournalRequest =
     };
 
 export type PiChatSendStatus =
-  | { status: "pending" | "journaled" | "unknown" }
+  | { status: "pending" | "journaled" }
+  | { status: "unknown"; settled?: boolean }
   | { status: "unplaced"; message: string };
 
 export type PiChatWelcomeResult = { seeded: boolean };

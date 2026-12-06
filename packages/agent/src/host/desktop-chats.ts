@@ -3212,10 +3212,10 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const sendStatus = async (conversationId: string, requestId: string): Promise<PiChatSendStatus> => {
     const chat = await open(conversationId);
-    await caughtUp(chat);
+    const settled = await caughtUp(chat);
     if (await transcriptHasPrompt(chat, requestId)) return { status: "journaled" };
     const record = await submissionOf(chat, requestId);
-    if (record?.type !== "input") return { status: "unknown" };
+    if (record?.type !== "input") return { status: "unknown", settled };
     if (record.status === "queued") return { status: "pending" };
     if (withdrawnInput(record)) return { status: "unplaced", message: unplacedMessage(record) };
     return { status: "journaled" };

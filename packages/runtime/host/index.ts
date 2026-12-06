@@ -178,6 +178,9 @@ type PlacedChatTarget =
   | { mode: "device"; deviceId: string };
 const STOPPED_BEFORE_READ = "It was stopped before Stella read it.";
 const movedSendKey = (requestId: string) => `${requestId}:cloud`.slice(0, 128);
+const untakenReason = (status: DispatchSummary) =>
+  status.errorMessage?.trim() ||
+  (status.state === "blocked" ? "It was not accepted where Stella runs." : "It failed where Stella runs.");
 type PlacedDispatch = {
   dispatchId: string;
   runId: string;
@@ -2039,26 +2042,40 @@ export class StellaRuntimeHost {
     }
   }
   private async piSendStatus(request: Extract<PiChatRequest, { op: "sendStatus" }>): Promise<PiChatSendStatus> {
-    const here = (await this.requestWorker(
-      METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
-      { op: "sendStatus", conversationId: request.conversationId, requestId: request.requestId },
-      { ensureWorker: true, recordActivity: false },
-    ).catch(() => undefined)) as PiChatSendStatus | undefined;
-    if (!here?.status) return { status: "unknown" };
+    const ask = async () =>
+      ((await this.requestWorker(
+        METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+        { op: "sendStatus", conversationId: request.conversationId, requestId: request.requestId },
+        { ensureWorker: true, recordActivity: false },
+      ).catch(() => undefined)) as PiChatSendStatus | undefined) ?? { status: "unknown" };
+    const here = await ask();
     if (here.status !== "unknown" || !request.dispatchId) return here;
-    if (this.untakenAnswers.has(request.requestId)) return { status: "pending" };
-    for (const placed of this.placedDispatchByRunId.values()) {
-      if (placed.requestId === request.requestId) return { status: "pending" };
-    }
-    if ((await this.piSendJournaled(request.conversationId, movedSendKey(request.requestId))) === true) {
-      return { status: "journaled" };
-    }
+    const answering = () =>
+      this.untakenAnswers.has(request.requestId) ||
+      [...this.placedDispatchByRunId.values()].some((placed) => placed.requestId === request.requestId);
+    if (answering()) return { status: "pending" };
+    const keys = await Promise.all(
+      [movedSendKey(request.requestId), request.dispatchId].map((key) => this.piSendJournaled(request.conversationId, key)),
+    );
+    if (keys.includes(true)) return { status: "journaled" };
+    const moved = keys.every((journaled) => journaled === false) ? false : undefined;
     const status = await this.hostExecutionPlacementBridge?.getDispatchStatus(request.dispatchId).catch(() => undefined);
     if (!status) return { status: "unknown" };
     if (status.state === "completed") return { status: "journaled" };
-    return isDispatchEnded(status) || status.state === "reconciliation_required"
-      ? { status: "unknown" }
-      : { status: "pending" };
+    if (!isDispatchEnded(status)) return status.state === "reconciliation_required" ? { status: "unknown" } : { status: "pending" };
+    if (answering()) return { status: "pending" };
+    if (here.settled !== true || moved !== false) return { status: "unknown" };
+    await this.requestWorker(
+      METHOD_NAMES.INTERNAL_WORKER_PI_CHAT,
+      {
+        op: "sendFailed",
+        conversationId: request.conversationId,
+        requestId: request.requestId,
+        message: status.state === "canceled" ? STOPPED_BEFORE_READ : `Your message wasn't delivered: ${untakenReason(status)}`,
+      },
+      { ensureWorker: true, recordActivity: false },
+    ).catch(() => undefined);
+    return await ask();
   }
   private async answerUntakenSendOnce(
     request: Extract<PiChatRequest, { op: "submit" }>,
@@ -2066,11 +2083,7 @@ export class StellaRuntimeHost {
     target: PlacedChatTarget,
     status: DispatchSummary,
   ): Promise<void> {
-    const reason =
-      status.errorMessage?.trim() ||
-      (status.state === "blocked"
-        ? "It was not accepted where Stella runs."
-        : "It failed where Stella runs.");
+    const reason = untakenReason(status);
     getFileLogger()?.process("chat.placed-untaken", {
       requestId: request.requestId,
       dispatchId: status.dispatchId,
