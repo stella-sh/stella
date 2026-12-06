@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const SCRIPT_VERSION = 2;
+const SCRIPT_VERSION = 3;
 const here = dirname(new URL(import.meta.url).pathname);
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -120,6 +120,29 @@ mkdirSync(objDir, { recursive: true });
 const aot = join(staging, "aot");
 run(process.execPath, [join(jscSrc, "aot", "builtins", "generator", "engine.ts"), `--javascriptcore=${jscSrc}`, `--out=${aot}`]);
 
+// Bun's macOS WebKit is built with upstream clang 23 against the macOS SDK's libc++. Apple clang lowers some
+// libc++ types differently across calls (Apple clang 17 returns std::expected<void, E> through memory, upstream
+// clang in registers), so a shim built with Xcode's clang misreads WTF results (every UTF-16 string read as a
+// failed conversion). Build the shim with an upstream clang (Homebrew's llvm, or STELLA_JSC_CLANG=<bin dir>) and
+// the SDK's libc++ headers, as the WebKit build did.
+function macToolchain(): { bin: string; sdk: string } {
+  const which = (dir: string) => existsSync(join(dir, "clang++")) && existsSync(join(dir, "clang"));
+  const candidates = [
+    process.env.STELLA_JSC_CLANG,
+    ...["/opt/homebrew/opt", "/usr/local/opt"].flatMap((root) => ["llvm", "llvm@23", "llvm@22", "llvm@21"].map((k) => join(root, k, "bin"))),
+  ].filter((d): d is string => !!d);
+  const sdk = spawnSync("xcrun", ["--sdk", "macosx", "--show-sdk-path"], { encoding: "utf8" }).stdout.trim();
+  if (!sdk) throw new Error("no macOS SDK (xcrun --show-sdk-path failed); install the Xcode Command Line Tools");
+  for (const bin of candidates) {
+    if (!which(bin)) continue;
+    const version = spawnSync(join(bin, "clang++"), ["--version"], { encoding: "utf8" }).stdout ?? "";
+    const major = Number(/clang version (\d+)/.exec(version)?.[1] ?? 0);
+    if (!version.includes("Apple") && major >= 21) return { bin, sdk };
+  }
+  throw new Error("building the JavaScriptCore shim for macOS needs upstream clang 21 or newer (Apple clang is ABI-incompatible with Bun's WebKit): `brew install llvm` or set STELLA_JSC_CLANG to its bin directory");
+}
+const macTools = isMac ? macToolchain() : undefined;
+
 const xwin = process.env.STELLA_XWIN ?? join(homedir(), ".cache", "xwin-sdk");
 const crossWindows = isWindows && process.platform !== "win32";
 const archFlags = isMac ? (arch === "aarch64" ? ["-mcpu=apple-m1"] : ["-march=nehalem"]) : arch === "x86_64" ? ["-march=nehalem"] : ["-march=armv8-a"];
@@ -164,11 +187,13 @@ function compile(u: Unit, i: number): Promise<string> {
     const sys = crossWindows ? ["crt/include", "sdk/include/ucrt", "sdk/include/um", "sdk/include/shared"].map((p) => `/imsvc${join(xwin, p)}`) : [];
     argv = [`--target=${triple}`, "/nologo", "/O2", "/MT", "/GR-", "/Gy", "/Gw", "-Wno-everything", ...sys, ...(u.lang === "c++" ? ["/std:c++latest", "/TP", "/Zc:__cplusplus"] : ["/TC"]), ...(arch === "x86_64" ? ["-msse4.2"] : []), ...u.flags, "/c", u.src, `/Fo${obj}`];
   } else {
-    cmd = u.lang === "c++" ? "clang++" : "clang";
+    cmd = (macTools ? `${macTools.bin}/` : "") + (u.lang === "c++" ? "clang++" : "clang");
     argv = [
       ...(u.lang === "c++" ? ["-x", "c++", "-std=c++23", "-fno-exceptions", "-fno-rtti"] : ["-std=c11"]),
       "-O2", "-fPIC", "-fvisibility=hidden", "-ffunction-sections", "-fdata-sections", "-Wno-everything", ...archFlags,
-      ...(isMac ? ["-mmacosx-version-min=13.0"] : []),
+      // -arch picks the target slice, so an Apple Silicon host also builds the x86_64 cache (and vice versa).
+      ...(macTools ? ["-isysroot", macTools.sdk, ...(u.lang === "c++" ? ["-nostdinc++", "-isystem", join(macTools.sdk, "usr", "include", "c++", "v1")] : [])] : []),
+      ...(isMac ? ["-arch", arch === "aarch64" ? "arm64" : "x86_64", "-mmacosx-version-min=13.0"] : []),
       ...u.flags, "-c", u.src, "-o", obj,
     ];
   }
