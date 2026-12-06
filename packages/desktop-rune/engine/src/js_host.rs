@@ -67,6 +67,7 @@ mod imp {
                 let frame = a.bytes(0)?;
                 let body = frame.get(4..).unwrap_or_default();
                 crate::windows::HOST_SPOKE.store(true, std::sync::atomic::Ordering::Release);
+                crate::trim::active();
                 protocol::deliver(body, &tx, &waker, &|ops: &mut Vec<protocol::Op>| crate::views::take_fast(ops));
                 Ok(Value::Undefined)
             })
