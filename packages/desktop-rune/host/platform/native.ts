@@ -200,6 +200,16 @@ export const powerSaveBlocker = {
   },
   stop(id: number) { return powerBlockerVault.stop(id); },
   isStarted(id: number) { return powerBlockerVault.blockers.has(id); },
+  lease(name: string, type: "prevent-app-suspension" | "prevent-display-sleep", held: boolean) {
+    const id = powerBlockerVault.leases.get(name);
+    const current = id !== undefined && powerBlockerVault.blockers.get(id)?.type === type ? id : undefined;
+    if (id !== undefined && current === undefined) powerBlockerVault.stop(id);
+    if (!held) {
+      if (current !== undefined) powerBlockerVault.stop(current);
+      return;
+    }
+    if (current === undefined) powerBlockerVault.leases.set(name, this.start(type));
+  },
 };
 
 export const globalShortcut = {

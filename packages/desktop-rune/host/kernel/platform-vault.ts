@@ -321,12 +321,14 @@ export type PowerBlockerEntry = { type: string; child: ChildProcess | null; engi
 
 export const powerBlockerVault = {
   blockers: new Map<number, PowerBlockerEntry>(),
+  leases: new Map<string, number>(),
   nextId: 1,
   stop(id: number): boolean {
     const b = this.blockers.get(id);
     if (!b) return false;
     b.child?.kill();
     this.blockers.delete(id);
+    for (const [name, leased] of this.leases) if (leased === id) this.leases.delete(name);
     if (b.engine) void viaEngine("power.unblock", (e) => e.power.unblock(id), () => false);
     return true;
   },
