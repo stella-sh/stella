@@ -185,7 +185,7 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
         Some(slice) => {
             let (ptr, len) = (slice.bytes().as_ptr(), slice.len);
             let hint = Box::into_raw(Box::new(Owned::Slice(slice))) as *mut c_void;
-            let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false };
+            let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false, names_frames_by_source_url: true, reserved: [0; 8] };
             unsafe { hermes_run_bytecode(state.env, ptr, len, Some(free_owned), hint, curl.as_ptr(), &flags, &mut result) }
         }
         None => {
@@ -989,7 +989,7 @@ impl Vm for Hermes {
                 Code::Bytecode(slice) => {
                     let (ptr, len) = (slice.bytes().as_ptr(), slice.len);
                     let hint = Box::into_raw(Box::new(Owned::Slice(slice))) as *mut c_void;
-                    let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false };
+                    let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false, names_frames_by_source_url: true, reserved: [0; 8] };
                     unsafe { hermes_run_bytecode(s.env, ptr, len, Some(free_owned), hint, url.as_ptr(), &flags, &mut result) }
                 }
             };
