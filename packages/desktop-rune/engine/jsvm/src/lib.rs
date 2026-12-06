@@ -29,22 +29,22 @@ pub fn vm_worker() {
     vmheap::worker();
 }
 
-/// Gives back the free memory of a `vm_worker` thread about to wait; true while some was held back for a later call.
-pub fn sweep_vm_worker() -> bool {
+/// A `vm_worker` thread is about to wait for its next job: it gives up its memory, including what other threads free
+/// into it later (see `vmheap::idle`).
+pub fn idle_vm_worker() {
     #[cfg(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc")))]
-    return vmheap::sweep();
-    #[cfg(not(all(target_os = "linux", target_env = "gnu", any(feature = "hermes", feature = "jsc"))))]
-    false
+    vmheap::idle();
 }
 
-/// The next item of a queue a `vm_worker` pool shares; the thread sweeps before it waits on an empty queue.
-pub(crate) fn recv_swept<T>(rx: &std::sync::Mutex<std::sync::mpsc::Receiver<T>>) -> Option<T> {
+/// The next item of a queue a `vm_worker` pool shares; the thread goes idle (`idle_vm_worker`) before it waits on an
+/// empty queue.
+pub(crate) fn recv_idle<T>(rx: &std::sync::Mutex<std::sync::mpsc::Receiver<T>>) -> Option<T> {
     let first = rx.lock().unwrap_or_else(|e| e.into_inner()).try_recv();
     match first {
         Ok(item) => Some(item),
         Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
         Err(std::sync::mpsc::TryRecvError::Empty) => {
-            sweep_vm_worker();
+            idle_vm_worker();
             rx.lock().unwrap_or_else(|e| e.into_inner()).recv().ok()
         }
     }

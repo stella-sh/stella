@@ -476,7 +476,7 @@ pub fn on_worker_start(start: fn()) {
 }
 
 /// Runs `f` once on every worker thread of the pipeline, if it has started any.
-pub fn on_each_worker(f: fn() -> bool) {
+pub fn on_each_worker(f: fn()) {
     if let Some(pool) = POOL.get() {
         pool.broadcast(|_| f());
     }

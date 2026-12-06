@@ -47,6 +47,7 @@ unsafe extern "C" {
     fn mi_collect(force: bool);
     fn mi_on_thread_idle();
     fn mi_on_thread_idle_pending() -> bool;
+    fn mi_thread_done();
     fn __libc_malloc(size: usize) -> *mut c_void;
     fn __libc_calloc(count: usize, size: usize) -> *mut c_void;
     fn __libc_realloc(p: *mut c_void, size: usize) -> *mut c_void;
@@ -84,9 +85,18 @@ pub fn outside<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// This thread works for the VM in bursts: from now on it allocates from mimalloc's main heap; `sweep` when it goes idle.
+/// This thread works for the VM in bursts: from now on it allocates from mimalloc's main heap; `idle` when it waits.
 pub fn worker() {
     BOUND.set(true);
+}
+
+/// A `worker` thread waits for its next burst: it gives up its pages (mimalloc abandons them), so the blocks other threads
+/// free into them later, as a VM generation's teardown does, release them at once instead of waiting for this thread's
+/// next sweep. Its next allocation sets it up again.
+pub fn idle() {
+    // SAFETY: the calling thread allocates nothing while mimalloc tears its thread state down, and mimalloc supports a thread
+    // allocating again after `mi_thread_done`.
+    unsafe { mi_thread_done() };
 }
 
 /// The heap of the generation running on this thread; `end` deletes it.

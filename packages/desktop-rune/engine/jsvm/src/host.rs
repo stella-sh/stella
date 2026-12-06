@@ -265,7 +265,7 @@ impl HostHandle {
                 let _ = std::thread::Builder::new().name(format!("js-task-{i}")).spawn(move || {
                     crate::vm_worker();
                     loop {
-                        let Some((d, job)) = crate::recv_swept(&rx) else { return };
+                        let Some((d, job)) = crate::recv_idle(&rx) else { return };
                         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| Err(JsError::new("native task panicked")));
                         host.send(Msg::Settle(d, Settlement::Done(r)));
                     }

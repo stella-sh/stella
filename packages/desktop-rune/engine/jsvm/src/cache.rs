@@ -1129,7 +1129,7 @@ fn publisher(shared: Arc<Shared>, dir: PathBuf, rx: Receiver<Job>) {
     };
     let mut last_ok = true;
     while let Ok(job) = rx.try_recv().or_else(|_| {
-        crate::sweep_vm_worker();
+        crate::idle_vm_worker();
         rx.recv()
     }) {
         let mut next = Some(job);
@@ -1431,7 +1431,7 @@ fn background() -> &'static Mutex<Sender<FillJob>> {
             let _ = std::thread::Builder::new().name(format!("js-compile-{i}")).spawn(move || {
                 crate::vm_worker();
                 loop {
-                    let Some((cache, (key, url, source))) = crate::recv_swept(&rx) else { break };
+                    let Some((cache, (key, url, source))) = crate::recv_idle(&rx) else { break };
                     if !cache.contains(key.as_deref(), &source)
                         && let Ok(bytes) = cache.make(&source, &url, cache.optimize)
                     {

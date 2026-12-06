@@ -537,7 +537,7 @@ mod imp {
                     LISTENER.lock().unwrap_or_else(|e| e.into_inner()).0 = None;
                     super::SIGNALS_AT_HIBERNATE.store(stella_native::core::signal_watches(), Ordering::Release);
                     crate::js_modules::drop_pipelines();
-                    stella_transpile::on_each_worker(stella_jsvm::sweep_vm_worker);
+                    stella_transpile::on_each_worker(stella_jsvm::idle_vm_worker);
                     if let Some(app) = crate::services::APP.get() {
                         app.rest();
                     }
