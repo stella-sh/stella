@@ -239,6 +239,7 @@ const inertTimer = () => {
 export class HostGenerationScope {
   readonly id: number;
   private _disposed = false;
+  private _revoked = false;
   private readonly buckets: Record<BucketName, Set<Disposer>> = {
     timeouts: new Set(),
     intervals: new Set(),
@@ -329,6 +330,15 @@ export class HostGenerationScope {
 
   get disposed(): boolean {
     return this._disposed;
+  }
+
+  /** No longer allowed to publish bindings (its swap timed out or was rolled back); disposal implies it. */
+  get revoked(): boolean {
+    return this._revoked || this._disposed;
+  }
+
+  revoke(): void {
+    this._revoked = true;
   }
 
   track(bucket: BucketName, dispose: Disposer): Disposer {

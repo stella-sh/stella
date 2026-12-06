@@ -6,7 +6,7 @@ import type { ServerWebSocket } from "bun";
 import { app } from "../platform/app";
 import { engine, onEngine, viaEngine, warnOnce } from "../platform/engine";
 import type { WebContents } from "../platform/web-contents";
-import { attachHostScopeToEmitter, HostGenerationScope, runAsKernel, runInHostScope } from "./host-scope";
+import { attachHostScopeToEmitter, currentHostScope, HostGenerationScope, runAsKernel, runInHostScope } from "./host-scope";
 import type { ApplySettleSpec, HostSwapOutcome, HostSwapStats, KernelRollbackSpec } from "./handover";
 import { ownByCaller } from "../services/ui-scope";
 
@@ -194,6 +194,7 @@ export const shortcutVault = {
     callback: () => void,
     registerInEngine: () => Promise<boolean>,
   ): boolean {
+    if (refusedPublish(`shortcut ${accelerator}`, currentHostScope())) return false;
     const key = normalizeAccel(accelerator);
     const existing = shortcutEntries.get(key);
     if (existing) {
@@ -766,8 +767,15 @@ function buildDesktopNamespaceProxy(contents: WebContents, prefix: string[]): Re
   });
 }
 
+function refusedPublish(what: string, scope: HostGenerationScope | null): boolean {
+  if (!scope?.revoked) return false;
+  console.error(`[host-swap] generation ${scope.id} was revoked; its ${what} is not published`);
+  return true;
+}
+
 export const desktopApiVault = {
   setProvider(provider: RawDesktopApiProvider | null, scope: HostGenerationScope | null): void {
+    if (refusedPublish("desktop API provider", provider ? scope : null)) return;
     activeDesktopApiProvider = provider;
     activeDesktopApiScope = scope;
   },
@@ -1093,6 +1101,7 @@ export class UiHostVault {
   }
 
   attach(next: any, scope: HostGenerationScope | null): void {
+    if (refusedPublish("UI host", next ? scope : null)) return;
     this.detachCurrent();
     this.current = next;
     this.scope = scope;
@@ -1222,6 +1231,7 @@ export class ViewsHostVault {
   }
 
   attach(next: any, scope: HostGenerationScope | null): void {
+    if (refusedPublish("views host", next ? scope : null)) return;
     this.detachCurrent();
     this.current = next;
     this.scope = scope;
