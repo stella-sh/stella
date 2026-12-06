@@ -123,14 +123,14 @@ mod imp {
             .sync("exit", |_, a| {
                 let code = a.f64(0).unwrap_or(0.0) as i32;
                 crate::to_host::flush(std::time::Duration::from_millis(50));
-                std::process::exit(code);
+                crate::end_process(code);
             })
     }
 
     fn run_module() -> Module {
         Module::new("run").sync("exit", |_, _| {
             crate::to_host::flush(std::time::Duration::from_millis(50));
-            std::process::exit(0);
+            crate::end_process(0);
         })
     }
 
@@ -165,6 +165,10 @@ mod imp {
         stella_native::glue::set_unit_cache(Some(cache_dir.clone()));
         let max_heap_mb = std::env::var("STELLA_JS_MAX_HEAP_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
         stella_native::glue::set_heap_limit_mb(max_heap_mb);
+        stella_native::core::set_exit_hook(|code| {
+            crate::to_host::flush(std::time::Duration::from_millis(50));
+            crate::end_process(code)
+        });
         let config = Config {
             name: "host".into(),
             max_heap_mb,
