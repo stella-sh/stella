@@ -248,9 +248,11 @@ export interface NetNative {
   closeServer(handle: Handle): void;
   /** Connected or dialing sockets. */
   live?(): number;
-  /** Keeps every listening server through a hibernation; `listen` on the same path, or host and nonzero port, adopts it. */
+  /** Keeps every listening server through a hibernation, holding its events (and those of connections it accepts) from now on; `listen` on the same path, or host and nonzero port, adopts it and gets them. */
   carryAll?(): number;
-  /** Closes carried servers no generation adopted. */
+  /** Whether this process carries a listener on `path` no generation adopted yet (`listen` on it takes it back). */
+  carries?(path: string): boolean;
+  /** Closes carried servers no generation adopted, with the connections they accepted meanwhile. */
   closeCarried?(): void;
   /** Socket events: (h, "data", ArrayBuffer), (h, "end"), (h, "close", hadError), (h, "error", code, message). */
   setSink(sink: EventSink): void;
@@ -353,7 +355,7 @@ export interface WsNative {
   live?(): number;
   /** Keeps an open connection (and its keepalive) through a hibernation. */
   carry?(handle: Handle): boolean;
-  /** Takes a carried connection back in a later generation. */
+  /** Takes a carried connection back in a later generation, with the messages and close held for it (delivered in order to the sink set now). */
   adopt?(handle: Handle): boolean;
   closeCarried?(): void;
   setSink(sink: EventSink): void;
@@ -570,6 +572,15 @@ export interface StellaNative {
   http: HttpNative;
   fetch: FetchNative;
   ws: WsNative;
+  /** What carried handles hold through a hibernation. */
+  custody?: {
+    /** The hibernation did not happen: every carried handle goes back to this generation with its held events, in order. */
+    abort(): void;
+    /** Events held for carried handles no generation adopted yet. */
+    held(): number;
+    /** Held now and the most held since the last call (events, and bytes of the custody budget taken). */
+    stats(): { events: number; bytes: number; mostEvents: number; mostBytes: number };
+  };
   crypto: CryptoNative;
   zlib: ZlibNative;
   sqlite: SqliteNative;
@@ -605,7 +616,7 @@ export interface RuneNative {
   /** No window has keyboard focus or the pointer over it. */
   unattended?(): boolean;
   engineHolds?(): string | null;
-  /** Delivers the events held through the hibernation, in order, to this generation's sinks; returns how many. */
+  /** Events still held for carried handles this generation has not adopted (each adoption delivers its own, in order). */
   releaseCustody?(): number;
 }
 

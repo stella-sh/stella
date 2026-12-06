@@ -39,8 +39,9 @@ struct Conn {
     connecting: Option<Arc<tokio::sync::Notify>>,
     /// Set (under the table lock) by close() while connecting, so a connection finishing at that moment is dropped.
     cancelled: bool,
-    /// Kept open through a hibernation until a later generation adopts it.
-    carried: bool,
+    /// A carried connection whose transport ended before a generation adopted it: kept (with its held messages and close)
+    /// until one adopts it or its grace ends.
+    ended: bool,
 }
 
 /// TCP, TLS and the upgrade must finish within this; the `ws` package and browsers give up on a stalled handshake too.
@@ -65,7 +66,7 @@ impl Ws {
     pub fn reserve(&self) -> Reserved {
         let (tx, rx) = mpsc::unbounded_channel();
         let buffered = Arc::new(AtomicUsize::new(0));
-        let handle = self.conns.insert(Conn { tx, buffered: buffered.clone(), task: None, connecting: None, cancelled: false, carried: false });
+        let handle = self.conns.insert(Conn { tx, buffered: buffered.clone(), task: None, connecting: None, cancelled: false, ended: false });
         Reserved { handle, rx, buffered }
     }
 
@@ -119,7 +120,7 @@ impl Ws {
                         return;
                     }
                     let protocol = response.headers().get(http::header::SEC_WEBSOCKET_PROTOCOL).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
-                    me.sink.emit(handle, "open", vec![Val::Str(protocol), Val::Str(String::new())]);
+                    me.sink.emit_for(handle, handle, "open", vec![Val::Str(protocol), Val::Str(String::new())]);
                     me.drive(r, stream).await;
                 }
                 Err(message) => me.abandon(handle, Some(message)),
@@ -139,7 +140,7 @@ impl Ws {
 
     async fn drive<S: AsyncRead + AsyncWrite + Unpin>(&self, r: Reserved, mut stream: WebSocketStream<S>) {
         let Reserved { handle, mut rx, buffered } = r;
-        let flow = Flow::default();
+        let flow = Flow::ingress();
         let mut keepalive: Option<(tokio::time::Interval, String)> = None;
         let mut pong: Option<String> = None;
         let mut silence: Option<(Duration, std::pin::Pin<Box<tokio::time::Sleep>>)> = None;
@@ -221,8 +222,9 @@ impl Ws {
                             continue;
                         };
                         let len = match &val { Val::Str(s) => s.len(), Val::Bytes(b) => b.len(), _ => 0 };
+                        let admit = crate::custody::admit(&self.sink, handle, len).await;
                         let credit = flow.ready(len).await;
-                        self.sink.get().emit(Event { handle, kind: "message", args: vec![val], credit });
+                        self.sink.send_for(handle, Event { handle, kind: "message", args: vec![val], credit }, admit);
                     }
                 },
                 cmd = rx.recv(), if !closing => match cmd {
@@ -282,7 +284,7 @@ impl Ws {
                 },
                 _ = silent => {
                     silence_armed = false;
-                    self.sink.emit(handle, "silent", vec![]);
+                    self.sink.emit_for(handle, handle, "silent", vec![]);
                 },
                 _ = tick => {
                     if let Some((_, text)) = keepalive.as_ref() {
@@ -295,17 +297,26 @@ impl Ws {
                 },
             }
         }
-        if self.conns.remove(handle).is_none() {
-            return;
+        let kept = self.conns.with(handle, |c| {
+            c.task = None;
+            c.ended = crate::custody::is_held(&self.sink, handle);
+            c.ended
+        });
+        match kept {
+            None => return,
+            Some(false) => {
+                self.conns.remove(handle);
+            }
+            Some(true) => {}
         }
         if let Some(e) = &error {
-            self.sink.emit(handle, "error", vec![Val::Str(e.clone())]);
+            self.sink.emit_for(handle, handle, "error", vec![Val::Str(e.clone())]);
         }
         let (code, reason, clean) = match sent_close.or(close) {
             Some((c, r)) if error.is_none() => (c, r, true),
             _ => (1006, String::new(), false),
         };
-        self.sink.emit(handle, "close", vec![Val::Num(code.into()), Val::Str(reason), Val::Bool(clean)]);
+        self.sink.emit_for(handle, handle, "close", vec![Val::Num(code.into()), Val::Str(reason), Val::Bool(clean)]);
     }
 
     fn command(&self, handle: u32, cmd: Cmd, len: usize) {
@@ -379,26 +390,44 @@ impl Ws {
     pub fn carry(&self, handle: u32) -> bool {
         self.conns
             .with(handle, |c| {
-                c.carried = c.connecting.is_none();
-                c.carried
+                let open = c.connecting.is_none() && !c.ended && c.task.is_some();
+                if open {
+                    crate::custody::carry(&self.sink, handle);
+                }
+                open
             })
             .unwrap_or(false)
     }
 
+    fn carried(&self, handle: u32) -> bool {
+        crate::custody::is_held(&self.sink, handle)
+    }
+
     /// Open connections that are not carried.
     pub fn live(&self) -> usize {
-        self.conns.keys().into_iter().filter(|h| self.conns.with(*h, |c| !c.carried) == Some(true)).count()
+        self.conns.keys().into_iter().filter(|h| !self.carried(*h) && self.conns.with(*h, |c| !c.ended) == Some(true)).count()
     }
 
-    /// A later generation takes a carried connection back; false when it is gone or was never carried.
+    /// A later generation takes a carried connection back, and with it the messages and close held for it, in order (to
+    /// the sink set now); false when it was never carried or its grace ended. One whose transport already ended is
+    /// retired once its close is handed over.
     pub fn adopt(&self, handle: u32) -> bool {
-        self.conns.with(handle, |c| std::mem::take(&mut c.carried)).unwrap_or(false)
+        let taken = self.conns.with(handle, |c| (crate::custody::adopt(&self.sink, handle), c.ended));
+        match taken {
+            Some((true, ended)) => {
+                if ended {
+                    self.conns.remove(handle);
+                }
+                true
+            }
+            _ => false,
+        }
     }
 
-    /// Drops the carried connections no generation adopted.
+    /// Drops the carried connections no generation adopted, with what was held for them.
     pub fn close_carried(&self) {
         for h in self.conns.keys() {
-            if self.conns.with(h, |c| c.carried) == Some(true)
+            if crate::custody::drop_owner(&self.sink, h)
                 && let Some(Some(t)) = self.conns.remove(h).map(|c| c.task)
             {
                 t.abort();
@@ -408,7 +437,7 @@ impl Ws {
 
     pub fn close_all(&self) {
         for h in self.conns.keys() {
-            if self.conns.with(h, |c| c.carried) == Some(true) {
+            if self.carried(h) {
                 continue;
             }
             if let Some(Some(t)) = self.conns.remove(h).map(|c| c.task) {
