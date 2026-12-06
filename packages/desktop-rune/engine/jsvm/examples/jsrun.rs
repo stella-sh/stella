@@ -121,6 +121,21 @@ fn main() {
         modules: vec![Arc::new(example_module()), Arc::new(example_extras()), Arc::new(finish)],
         ..Config::default()
     };
+    let config = match std::env::var_os("JSRUN_RERUN") {
+        Some(_) => {
+            let (log, rerun) = (config.on_event.clone(), path.clone());
+            Config {
+                on_event: Arc::new(move |h, e| match e {
+                    stella_jsvm::Event::Fresh { generation } if generation > 1 => {
+                        h.eval_file(&rerun);
+                    }
+                    e => log(h, e),
+                }),
+                ..config
+            }
+        }
+        None => config,
+    };
     let started = std::time::Instant::now();
     let host = Host::start(config).expect("VM");
     let h = host.handle();

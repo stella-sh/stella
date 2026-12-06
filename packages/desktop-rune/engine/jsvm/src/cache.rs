@@ -22,6 +22,7 @@ pub struct BytecodeCache {
     source: Option<UnitSource>,
     used: Mutex<Used>,
     source_only: bool,
+    vm_bytecode: bool,
 }
 
 /// Source of a keyed unit, for recompiling it later without keeping it in the VM.
@@ -98,7 +99,7 @@ pub type Unit = (Option<String>, String, Vec<u8>);
 
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
-        BytecodeCache { store: store_for(&dir), damaged: AtomicBool::new(false), dir, rev: engine_rev.to_owned(), optimize, live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()), source_only: false }
+        BytecodeCache { store: store_for(&dir), damaged: AtomicBool::new(false), dir, rev: engine_rev.to_owned(), optimize, live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()), source_only: false, vm_bytecode: false }
     }
 
     /// The unit cache for `engine`'s VM: Hermes bytecode, or for a VM that evaluates source (JSC) the units' source
@@ -106,6 +107,7 @@ impl BytecodeCache {
     pub fn for_engine(engine: crate::Engine, dir: PathBuf, optimize: bool) -> Self {
         let mut cache = Self::new(dir, crate::engine_rev_of(engine), optimize && engine.uses_bytecode());
         cache.source_only = !engine.uses_bytecode();
+        cache.vm_bytecode = cfg!(feature = "jsc") && engine == crate::Engine::Jsc;
         cache
     }
 
@@ -464,6 +466,9 @@ impl BytecodeCache {
         {
             let store = self.shared();
             kept.extend(store.checked.iter().map(|k| self.path_for(k)));
+            if self.vm_bytecode {
+                kept.extend(store.checked.iter().map(|k| self.vm_bytecode_path(k)).filter(|p| p.exists()));
+            }
             for name in store.packs.iter().flat_map(|p| p.by_name.keys()) {
                 let pointer = packs_dir.join(format!("{name}.pack"));
                 if let Some((file, _)) = read_pointer(&pointer) {
@@ -575,6 +580,53 @@ impl BytecodeCache {
         self.dir.join(&key[..2]).join(format!("{key}.hbc"))
     }
 
+    /// Beside a source unit: the bytecode its VM encoded for it, which the VM decodes from instead of parsing.
+    fn vm_bytecode_path(&self, hashed: &str) -> PathBuf {
+        self.path_for(hashed).with_extension("jscbc")
+    }
+
+    fn lacks_vm_bytecode(&self, key: Option<&str>, source: &[u8]) -> bool {
+        self.vm_bytecode && !self.vm_bytecode_path(&self.key(key.map_or(source, str::as_bytes))).exists()
+    }
+
+    /// The VM bytecode stored beside keyed unit `key`, mapped; a damaged file is removed so the unit loads from source.
+    pub(crate) fn vm_bytecode(&self, key: &str) -> Option<Slice> {
+        if !self.vm_bytecode {
+            return None;
+        }
+        let path = self.vm_bytecode_path(&self.key(key.as_bytes()));
+        let file = std::fs::File::open(&path).ok()?;
+        // SAFETY: cache files are only ever created whole by rename and never written after.
+        let map = Arc::new(unsafe { memmap2::Mmap::map(&file) }.ok()?);
+        let Some((len, sum)) = unit_trailer(&map).filter(|&(len, sum)| sum_of(&map[..len]) == sum) else {
+            let _ = std::fs::remove_file(&path);
+            return None;
+        };
+        self.live.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&map));
+        Some(Slice { map, offset: 0, len, sum })
+    }
+
+    /// Encodes and stores a unit's VM bytecode; a unit the VM can't encode just loads from source.
+    fn store_vm_bytecode(&self, key: Option<&str>, url: &str, source: &[u8]) {
+        if !self.vm_bytecode {
+            return;
+        }
+        #[cfg(feature = "jsc")]
+        {
+            let Ok(bytes) = crate::jsc::bytecode(source, url) else { return };
+            let path = self.vm_bytecode_path(&self.key(key.map_or(source, str::as_bytes)));
+            let _ = std::fs::create_dir_all(path.parent().expect("a cache subdirectory")).and_then(|()| {
+                publish(&path, |out| {
+                    out.write_all(&bytes)?;
+                    out.write_all(&sum_of(&bytes))?;
+                    out.write_all(UNIT_TRAILER)
+                })
+            });
+        }
+        #[cfg(not(feature = "jsc"))]
+        let _ = (key, url, source);
+    }
+
     pub fn contains(&self, key: Option<&str>, source: &[u8]) -> bool {
         let raw = key.map_or(source, str::as_bytes);
         self.levels().iter().any(|&optimize| {
@@ -621,9 +673,16 @@ impl BytecodeCache {
         let _ = background().lock().map(|tx| tx.send((self.clone(), unit)));
     }
 
-    /// Compiles every missing unit in parallel on all cores and stores it; returns how many were compiled.
+    /// Compiles every missing unit in parallel on all cores and stores it, with its VM bytecode where the VM makes
+    /// its own; returns how many were compiled.
     pub fn warm(&self, units: Vec<Unit>) -> Result<usize, JsError> {
-        let todo: Vec<Unit> = units.into_iter().filter(|(k, _, s)| !self.contains(k.as_deref(), s)).collect();
+        let todo: Vec<(bool, Unit)> = units
+            .into_iter()
+            .filter_map(|u| {
+                let missing = !self.contains(u.0.as_deref(), &u.2);
+                (missing || self.lacks_vm_bytecode(u.0.as_deref(), &u.2)).then_some((missing, u))
+            })
+            .collect();
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(todo.len().max(1));
         let next = std::sync::atomic::AtomicUsize::new(0);
         let failed: Mutex<Option<JsError>> = Mutex::new(None);
@@ -632,10 +691,13 @@ impl BytecodeCache {
                 let _ = std::thread::Builder::new().name(format!("js-warm-{i}")).spawn_scoped(s, || {
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some((key, url, source)) = todo.get(i) else { break };
-                        let r = self.make(source, url, self.optimize).and_then(|b| self.store(key.as_deref(), source, &b).map(drop).map_err(Into::into));
-                        if let Err(e) = r {
-                            failed.lock().unwrap().get_or_insert(e);
+                        let Some((missing, (key, url, source))) = todo.get(i) else { break };
+                        let r = if *missing { self.make(source, url, self.optimize).and_then(|b| self.store(key.as_deref(), source, &b).map(drop).map_err(Into::into)) } else { Ok(()) };
+                        match r {
+                            Ok(()) => self.store_vm_bytecode(key.as_deref(), url, source),
+                            Err(e) => {
+                                failed.lock().unwrap().get_or_insert(e);
+                            }
                         }
                     }
                 });
