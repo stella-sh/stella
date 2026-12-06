@@ -163,8 +163,20 @@ impl State {
     }
 
     fn take(&self) -> JsError {
+        if unsafe { sj_terminating(self.vm) } {
+            return JsError::new("JavaScript execution terminated");
+        }
         let e = unsafe { sj_take_exception(self.vm) };
         self.error_of(e)
+    }
+
+    /// A native's failure: its error thrown into JS, or, once the VM is terminating, the termination left pending.
+    fn fail(&self, e: &JsError, out: *mut Enc) -> i32 {
+        if unsafe { sj_terminating(self.vm) } {
+            return 2;
+        }
+        unsafe { *out = self.error(e) };
+        1
     }
 
     fn check(&self, status: i32) -> Result<(), JsError> {
@@ -253,6 +265,21 @@ impl State {
                 let _ = self.set(err, k, v);
             }
         }
+        let header = if e.message.is_empty() { e.name.clone() } else { format!("{}: {}", e.name, e.message) };
+        let stack = match &e.stack {
+            Some(s) if !s.is_empty() => Some(if s.starts_with(&header) { s.clone() } else { format!("{header}\n{s}") }),
+            _ => match self.get(err, "stack").ok().filter(|s| unsafe { sj_kind(*s) } == K_STRING).and_then(|s| self.read(s).ok()) {
+                Some(own) if !own.is_empty() && !own.starts_with(&header) => Some(match own.split_once('\n') {
+                    Some((_, frames)) => format!("{header}\n{frames}"),
+                    None => header,
+                }),
+                Some(own) if !own.is_empty() => None,
+                _ => Some(header),
+            },
+        };
+        if let Some(stack) = stack {
+            let _ = self.set(err, "stack", self.string(&stack));
+        }
         err
     }
 
@@ -332,15 +359,20 @@ impl State {
         })
     }
 
-    fn bytes_of(&self, v: Enc) -> Option<&'static mut [u8]> {
-        let (mut ptr, mut len) = (std::ptr::null_mut(), 0usize);
-        if !unsafe { sj_bytes(v, &mut ptr, &mut len) } {
+    fn bytes_of(&self, v: Enc, pins: Option<&RefCell<Vec<*mut c_void>>>) -> Option<&'static mut [u8]> {
+        let (mut ptr, mut len, mut pinned) = (std::ptr::null_mut(), 0usize, std::ptr::null_mut::<c_void>());
+        let pin_out = if pins.is_some() { &mut pinned as *mut *mut c_void } else { std::ptr::null_mut() };
+        if !unsafe { sj_bytes(v, &mut ptr, &mut len, pin_out) } {
             return None;
+        }
+        if let Some(pins) = pins.filter(|_| !pinned.is_null()) {
+            pins.borrow_mut().push(pinned);
         }
         if ptr.is_null() || len == 0 {
             return Some(&mut []);
         }
-        // SAFETY: the buffer belongs to a value the caller keeps alive for the duration of the native call.
+        // SAFETY: a copied value is read before JS runs again; a borrowed argument's buffer is pinned (JS cannot detach or
+        // transfer it) and referenced until the native call returns.
         Some(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
     }
 
@@ -369,7 +401,7 @@ impl State {
                 unsafe { sj_bigint_i64(v, &mut n) };
                 Value::BigInt(n)
             }
-            K_BYTES => Value::Bytes(self.bytes_of(v).map(|b| b.to_vec()).unwrap_or_default()),
+            K_BYTES => Value::Bytes(self.bytes_of(v, None).map(|b| b.to_vec()).unwrap_or_default()),
             K_ARRAY => {
                 let mut len = 0u32;
                 self.check(unsafe { sj_length(vm, v, &mut len) })?;
@@ -434,6 +466,15 @@ impl State {
 struct JscArgs<'a> {
     state: &'a State,
     argv: &'a [Enc],
+    pins: RefCell<Vec<*mut c_void>>,
+}
+
+impl Drop for JscArgs<'_> {
+    fn drop(&mut self) {
+        for p in self.pins.get_mut().drain(..) {
+            unsafe { sj_unpin(p) };
+        }
+    }
 }
 
 const KINDS: [&str; 11] = ["undefined", "null", "boolean", "number", "string", "symbol", "object", "function", "bigint", "array", "bytes"];
@@ -469,10 +510,10 @@ impl Args for JscArgs<'_> {
         self.state.read(self.arg(i)?)
     }
     fn bytes(&self, i: usize) -> Result<&[u8], JsError> {
-        self.state.bytes_of(self.arg(i)?).map(|b| &*b).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))
+        self.state.bytes_of(self.arg(i)?, Some(&self.pins)).map(|b| &*b).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))
     }
     fn bytes_mut(&self, i: usize) -> Result<&mut [u8], JsError> {
-        self.state.bytes_of(self.arg(i)?).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))
+        self.state.bytes_of(self.arg(i)?, Some(&self.pins)).ok_or_else(|| JsError::type_error(format!("argument {i} must be a Uint8Array or ArrayBuffer")))
     }
     fn bigint(&self, i: usize) -> Result<i64, JsError> {
         match self.state.value_of(self.arg(i)?, 0)? {
@@ -523,7 +564,7 @@ unsafe extern "C" fn trampoline(data: *mut c_void, _vm: *mut SjVm, argc: usize, 
     // SAFETY: `data` is the `Entry` registered with this function, alive as long as the VM.
     let entry = unsafe { &*(data as *const Entry) };
     let state = unsafe { &*entry.state };
-    let args = JscArgs { state, argv: args_of(argc, argv) };
+    let args = JscArgs { state, argv: args_of(argc, argv), pins: RefCell::new(Vec::new()) };
     let shared = state.cx.borrow().clone().expect("modules installed");
     let heap = || state.heap();
     let mut cx = Cx { shared: &shared, heap: &heap };
@@ -554,10 +595,7 @@ unsafe extern "C" fn trampoline(data: *mut c_void, _vm: *mut SjVm, argc: usize, 
             unsafe { *out = v };
             0
         }
-        Err(e) => {
-            unsafe { *out = state.error(&e) };
-            1
-        }
+        Err(e) => state.fail(&e, out),
     }
 }
 
@@ -566,7 +604,7 @@ unsafe extern "C" fn builtin(data: *mut c_void, _vm: *mut SjVm, argc: usize, arg
     let b = unsafe { &*(data as *const Builtin) };
     let state = unsafe { &*b.state };
     let argv = args_of(argc, argv);
-    let args = JscArgs { state, argv };
+    let args = JscArgs { state, argv, pins: RefCell::new(Vec::new()) };
     if b.kind == LOAD_UNIT {
         return match load_unit(state, &args) {
             Ok(Some(v)) => {
@@ -574,10 +612,7 @@ unsafe extern "C" fn builtin(data: *mut c_void, _vm: *mut SjVm, argc: usize, arg
                 0
             }
             Ok(None) => 2,
-            Err(e) => {
-                unsafe { *out = state.error(&e) };
-                1
-            }
+            Err(e) => state.fail(&e, out),
         };
     }
     let r: Result<Enc, JsError> = (|| match b.kind {
@@ -609,10 +644,7 @@ unsafe extern "C" fn builtin(data: *mut c_void, _vm: *mut SjVm, argc: usize, arg
             unsafe { *out = v };
             0
         }
-        Err(e) => {
-            unsafe { *out = state.error(&e) };
-            1
-        }
+        Err(e) => state.fail(&e, out),
     }
 }
 
@@ -677,6 +709,19 @@ fn page_out_text() {
     }
 }
 
+/// The thread's JavaScriptCore VM outlives its generations and goes with the thread.
+struct ThreadVm;
+
+impl Drop for ThreadVm {
+    fn drop(&mut self) {
+        unsafe { sj_thread_exit() };
+    }
+}
+
+thread_local! {
+    static THREAD_VM: ThreadVm = const { ThreadVm };
+}
+
 impl Jsc {
     pub fn create(config: &Config, generation: u32, cache: Option<std::sync::Arc<crate::cache::BytecodeCache>>) -> Result<Jsc, String> {
         let opts = CString::new(options(config)).unwrap_or_default();
@@ -686,11 +731,12 @@ impl Jsc {
             eprintln!("[js] JSC rejected some options: {}", opts.to_string_lossy());
         }
         note(c"create", "");
-        unsafe { sj_set_heap_limit((config.max_heap_mb.max(64) as usize) << 20) };
+        THREAD_VM.with(|_| ());
         let vm = unsafe { sj_create() };
         if vm.is_null() {
             return Err("JavaScriptCore could not create a context".into());
         }
+        unsafe { sj_set_heap_limit(vm, (config.max_heap_mb.max(64) as usize) << 20) };
         let state = Rc::new(State {
             vm,
             generation,
@@ -705,7 +751,7 @@ impl Jsc {
 
     fn entry_call<R>(&mut self, f: impl FnOnce(&State) -> Result<R, JsError>) -> Result<R, Failure> {
         let over_limit = || Failure::Oom("the JavaScript heap stayed over its limit after a full collection".into());
-        if self.over_limit || unsafe { sj_take_over_limit() } {
+        if self.over_limit || unsafe { sj_take_over_limit(self.vm) } {
             self.over_limit = true;
             return Err(over_limit());
         }
@@ -713,11 +759,11 @@ impl Jsc {
         unsafe { sj_lock(self.vm) };
         let r = f(&s);
         unsafe { sj_unlock(self.vm) };
-        if unsafe { sj_take_over_limit() } {
+        if unsafe { sj_take_over_limit(self.vm) } {
             self.over_limit = true;
             return Err(over_limit());
         }
-        r.map_err(|e| if e.name == "RangeError" && e.message == "Out of memory" { Failure::Oom(e.message) } else { Failure::Js(e) })
+        r.map_err(Failure::Js)
     }
 }
 
@@ -879,10 +925,6 @@ impl Vm for Jsc {
     }
 
     fn dispose(self: Box<Self>, leak: bool) {
-        if leak {
-            std::mem::forget(self);
-            return;
-        }
         note(c"dispose", "");
         let Jsc { vm, state, entries, builtins, wake, .. } = *self;
         unsafe { sj_set_wake(None, std::ptr::null_mut()) };
@@ -895,6 +937,10 @@ impl Vm for Jsc {
         }
         unsafe { sj_unlock(vm) };
         unsafe { sj_destroy(vm) };
+        if leak {
+            std::mem::forget((state, entries, builtins, wake));
+            return;
+        }
         drop(state);
         drop(entries);
         drop(builtins);

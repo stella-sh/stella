@@ -105,6 +105,7 @@ struct SjLoop {
     void (*wake)(void*) { nullptr };
     void* wakeContext { nullptr };
     std::thread::id thread;
+    bool orphaned { false };
 };
 struct SjTimer {
     WTF::RunLoop::TimerBase* owner;
@@ -135,9 +136,9 @@ extern "C" void WTFTimer__update(void* p, double seconds, bool repeat)
         timer->due = nowSeconds() + std::max(seconds, 0.0);
         timer->interval = seconds;
         timer->repeat = repeat;
+        if (std::this_thread::get_id() != loop->thread && loop->wake)
+            loop->wake(loop->wakeContext);
     }
-    if (std::this_thread::get_id() != loop->thread && loop->wake)
-        loop->wake(loop->wakeContext);
 }
 extern "C" void WTFTimer__cancel(void* p)
 {
@@ -148,12 +149,17 @@ extern "C" void WTFTimer__cancel(void* p)
 extern "C" void WTFTimer__deinit(void* p)
 {
     auto* timer = static_cast<SjTimer*>(p);
+    SjLoop* loop = timer->loop;
+    bool last;
     {
-        std::lock_guard<std::mutex> guard(timer->loop->lock);
-        auto& list = timer->loop->timers;
+        std::lock_guard<std::mutex> guard(loop->lock);
+        auto& list = loop->timers;
         list.erase(std::remove(list.begin(), list.end(), timer), list.end());
+        last = loop->orphaned && list.empty();
     }
     delete timer;
+    if (last)
+        delete loop;
 }
 extern "C" bool WTFTimer__isActive(const void* p)
 {
@@ -212,11 +218,19 @@ extern "C" const void* bun_icu_maybe_decompress(const void* item, int32_t* lengt
 }
 #endif
 
+static String utf8(const char* p, size_t len)
+{
+    return String::fromUTF8ReplacingInvalidSequences(std::span<const char8_t>(reinterpret_cast<const char8_t*>(p), len));
+}
+
+class SjHeapGuard;
+
 struct SjVm {
     JSGlobalContextRef context;
     JSGlobalObject* global;
     VM* vm;
     Strong<Unknown> pending;
+    SjHeapGuard* guard;
 };
 
 using SjSink = void (*)(void*, const char*, size_t);
@@ -228,6 +242,8 @@ static int capture(SjVm* s, TopExceptionScope& scope)
     Exception* e = scope.exception();
     if (!e)
         return 0;
+    if (s->vm->isTerminationException(e) && s->vm->isEntered())
+        return 1;
     scope.clearException();
     s->pending.set(*s->vm, e->value());
     return 1;
@@ -274,14 +290,20 @@ static void writeCrashNote(const char* what, unsigned long long code)
 {
     char line[320];
     size_t cap = sizeof(line) - 1, n = 0;
-    static const char head[] = "[js] JavaScriptCore crashed (";
+    static const char head[] = "[engine] fatal ";
     n = appendText(line, n, cap, head, sizeof(head) - 1);
     n = appendText(line, n, cap, what, strlen(what));
     n = appendNumber(line, n, cap, code);
-    static const char during[] = ") during ";
-    n = appendText(line, n, cap, during, sizeof(during) - 1);
-    n = appendText(line, n, cap, g_note, g_noteLen);
-    static const char heap[] = "; heap at last GC ";
+    if (t_loop) {
+        static const char during[] = " on a JavaScriptCore thread during ";
+        n = appendText(line, n, cap, during, sizeof(during) - 1);
+        n = appendText(line, n, cap, g_note, g_noteLen);
+    } else {
+        static const char outside[] = " outside JavaScript; last JS phase ";
+        n = appendText(line, n, cap, outside, sizeof(outside) - 1);
+        n = appendText(line, n, cap, g_note, g_noteLen);
+    }
+    static const char heap[] = "; JS heap at last GC ";
     n = appendText(line, n, cap, heap, sizeof(heap) - 1);
     n = appendNumber(line, n, cap, g_heapBytes / 1048576);
     static const char tail[] = " MB\n";
@@ -332,19 +354,19 @@ static void crashSignal(int sig, siginfo_t* info, void* context)
 {
     writeCrashNote("signal ", static_cast<unsigned long long>(sig));
     if (info)
-        writeHex("[js]   fault address ", reinterpret_cast<uintptr_t>(info->si_addr));
+        writeHex("[engine]   fault address ", reinterpret_cast<uintptr_t>(info->si_addr));
 #if OS(LINUX) && CPU(X86_64)
     if (context)
-        writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]));
+        writeHex("[engine]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]));
 #elif OS(LINUX) && CPU(ARM64)
     if (context)
-        writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.pc));
+        writeHex("[engine]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.pc));
 #elif OS(DARWIN) && CPU(ARM64)
     if (context)
-        writeHex("[js]   pc ", static_cast<uintptr_t>(__darwin_arm_thread_state64_get_pc(static_cast<ucontext_t*>(context)->uc_mcontext->__ss)));
+        writeHex("[engine]   pc ", static_cast<uintptr_t>(__darwin_arm_thread_state64_get_pc(static_cast<ucontext_t*>(context)->uc_mcontext->__ss)));
 #elif OS(DARWIN) && CPU(X86_64)
     if (context)
-        writeHex("[js]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext->__ss.__rip));
+        writeHex("[engine]   pc ", static_cast<uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext->__ss.__rip));
 #else
     UNUSED_PARAM(context);
 #endif
@@ -354,11 +376,17 @@ static void crashSignal(int sig, siginfo_t* info, void* context)
     backtrace_symbols_fd(frames, count, 2);
 #endif
     sigaction(sig, &g_previousActions[sig], nullptr);
-    raise(sig);
-    if (info && info->si_code <= 0) {
-        signal(sig, SIG_DFL);
+    if (info && info->si_code > 0) {
         raise(sig);
+        return;
     }
+    signal(sig, SIG_DFL);
+    sigset_t only;
+    sigemptyset(&only);
+    sigaddset(&only, sig);
+    pthread_sigmask(SIG_UNBLOCK, &only, nullptr);
+    raise(sig);
+    _exit(128 + sig);
 }
 
 static void installCrashNote()
@@ -429,9 +457,6 @@ static String v8StackFrames(VM& vm, Vector<StackFrame>& frames, unsigned& line, 
     return out.toString();
 }
 
-static std::atomic<size_t> g_heapLimit;
-static std::atomic<bool> g_overLimit;
-
 class SjHeapGuard final : public HeapObserver {
 public:
     explicit SjHeapGuard(VM& vm)
@@ -443,24 +468,38 @@ public:
     {
         size_t live = m_vm.heap.size();
         g_heapBytes = live;
-        size_t limit = g_heapLimit.load(std::memory_order_relaxed);
-        if (scope == CollectionScope::Full && limit && live > limit && !g_overLimit.exchange(true))
+        size_t limit = this->limit.load(std::memory_order_relaxed);
+        if (scope == CollectionScope::Full && limit && live > limit && !overLimit.exchange(true))
             m_vm.notifyNeedTermination();
     }
+
+    std::atomic<size_t> limit { 0 };
+    std::atomic<bool> overLimit { false };
 
 private:
     VM& m_vm;
 };
 
-extern "C" void sj_set_heap_limit(size_t bytes)
+extern "C" void sj_set_heap_limit(SjVm* s, size_t bytes)
 {
-    g_heapLimit = bytes;
+    s->guard->limit = bytes;
 }
 
-extern "C" bool sj_take_over_limit()
+extern "C" bool sj_take_over_limit(SjVm* s)
 {
-    return g_overLimit.exchange(false);
+    return s->guard->overLimit.exchange(false);
 }
+
+extern "C" bool sj_terminating(SjVm* s)
+{
+    return s->vm->hasPendingTerminationException() || s->vm->hasTerminationRequest();
+}
+
+// One VM per JS thread: each VM generation is a fresh global object in it, so a reload keeps the heap, and
+// the VM goes away with the thread's last generation (sj_thread_exit).
+static thread_local JSContextGroupRef t_group = nullptr;
+static thread_local SjHeapGuard* t_guard = nullptr;
+static thread_local unsigned t_generations = 0;
 
 extern "C" SjVm* sj_create()
 {
@@ -468,29 +507,50 @@ extern "C" SjVm* sj_create()
         t_loop = new SjLoop;
         t_loop->thread = std::this_thread::get_id();
     }
-    // One VM per JS thread for the life of the process: each VM generation is a fresh global object in it,
-    // so a reload never tears down the heap (Heap::shutDown is not supported by this fork's shared collector).
-    static thread_local JSContextGroupRef group = JSContextGroupCreate();
-    JSGlobalContextRef context = JSGlobalContextCreateInGroup(group, nullptr);
+    if (!t_group)
+        t_group = JSContextGroupCreate();
+    JSGlobalContextRef context = JSGlobalContextCreateInGroup(t_group, nullptr);
     if (!context)
         return nullptr;
     JSGlobalObject* global = toJS(context);
     VM& vm = global->vm();
-    auto* s = new SjVm { context, global, &vm, { } };
     JSLockHolder lock(vm);
-    static thread_local SjHeapGuard* guard = nullptr;
-    if (!guard) {
-        guard = new SjHeapGuard(vm);
-        vm.heap.addObserver(guard);
+    if (!t_guard) {
+        t_guard = new SjHeapGuard(vm);
+        vm.heap.addObserver(t_guard);
         vm.ensureTerminationException();
         vm.setOnComputeErrorInfo(v8StackFrames);
     }
     vm.clearHasTerminationRequest();
-    g_overLimit = false;
-    s->pending = Strong<Unknown>(vm);
-    return s;
+    t_guard->overLimit = false;
+    t_generations++;
+    return new SjVm { context, global, &vm, Strong<Unknown>(vm), t_guard };
 }
 
+extern "C" void sj_thread_exit()
+{
+    if (!t_group || t_generations || toJS(t_group)->isEntered())
+        return;
+    {
+        VM& vm = *toJS(t_group);
+        JSLockHolder lock(vm);
+        vm.heap.removeObserver(t_guard);
+    }
+    JSContextGroupRelease(t_group);
+    t_group = nullptr;
+    delete t_guard;
+    t_guard = nullptr;
+    bool empty;
+    {
+        std::lock_guard<std::mutex> guard(t_loop->lock);
+        t_loop->wake = nullptr;
+        t_loop->orphaned = true;
+        empty = t_loop->timers.empty();
+    }
+    if (empty)
+        delete t_loop;
+    t_loop = nullptr;
+}
 extern "C" void sj_destroy(SjVm* s)
 {
     VM& vm = *s->vm;
@@ -500,6 +560,7 @@ extern "C" void sj_destroy(SjVm* s)
     }
     JSGlobalContextRelease(s->context);
     delete s;
+    t_generations--;
     {
         JSLockHolder lock(vm);
         vm.deleteAllCode(DeleteAllCodeIfNotCollecting);
@@ -531,14 +592,18 @@ extern "C" int sj_eval(SjVm* s, const char* src, size_t len, const char* url, si
 {
     VM& vm = *s->vm;
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-    String source = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(src), len));
-    String urlString = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(url), urlLen));
+    String source = utf8(src, len);
+    String urlString = utf8(url, urlLen);
     SourceOrigin origin { URL({ }, urlString) };
     SourceCode code(StringSourceProvider::create(source, origin, String(urlString), SourceTaintedOrigin::Untainted, TextPosition(), SourceProviderSourceType::Program));
     NakedPtr<Exception> exception;
     JSValue result = JSC::evaluate(s->global, code, JSValue(), exception);
     if (exception) {
         scope.clearException();
+        if (vm.isTerminationException(exception.get()) && vm.isEntered()) {
+            vm.throwTerminationExceptionIfNeeded();
+            return 1;
+        }
         s->pending.set(vm, exception->value());
         return 1;
     }
@@ -549,8 +614,8 @@ extern "C" int sj_eval(SjVm* s, const char* src, size_t len, const char* url, si
 extern "C" int sj_check_syntax(SjVm* s, const char* src, size_t len, const char* url, size_t urlLen)
 {
     VM& vm = *s->vm;
-    String source = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(src), len));
-    String urlString = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(url), urlLen));
+    String source = utf8(src, len);
+    String urlString = utf8(url, urlLen);
     ParserError error;
     if (checkSyntax(vm, makeSource(source, SourceOrigin { URL({ }, urlString) }, SourceTaintedOrigin::Untainted, urlString), error))
         return 0;
@@ -678,28 +743,44 @@ extern "C" Enc sj_string(SjVm* s, const char* p, size_t len)
     }
     if (ascii)
         return enc(jsString(*s->vm, String(std::span<const Latin1Character>(reinterpret_cast<const Latin1Character*>(p), len))));
-    return enc(jsString(*s->vm, String::fromUTF8ReplacingInvalidSequences(span)));
+    return enc(jsString(*s->vm, utf8(p, len)));
 }
 
-extern "C" bool sj_bytes(Enc e, uint8_t** ptr, size_t* len)
+extern "C" bool sj_bytes(Enc e, uint8_t** ptr, size_t* len, void** pinned)
 {
     JSValue v = dec(e);
     if (!v.isCell())
         return false;
+    ArrayBuffer* buffer = nullptr;
     if (auto* view = dynamicDowncast<JSArrayBufferView>(v)) {
-        *ptr = static_cast<uint8_t*>(view->vector());
-        *len = view->byteLength();
-        return true;
+        bool detached = view->isDetached();
+        if (pinned && !detached)
+            buffer = view->possiblySharedBuffer();
+        *ptr = detached ? nullptr : static_cast<uint8_t*>(view->vector());
+        *len = detached ? 0 : view->byteLength();
+    } else if (auto* object = dynamicDowncast<JSArrayBuffer>(v)) {
+        buffer = object->impl();
+        *ptr = buffer ? static_cast<uint8_t*>(buffer->data()) : nullptr;
+        *len = buffer ? buffer->byteLength() : 0;
+    } else
+        return false;
+    if (pinned) {
+        *pinned = nullptr;
+        if (buffer && *len) {
+            buffer->ref();
+            buffer->pin();
+            *pinned = buffer;
+        }
     }
-    if (auto* buffer = dynamicDowncast<JSArrayBuffer>(v)) {
-        auto* impl = buffer->impl();
-        *ptr = impl ? static_cast<uint8_t*>(impl->data()) : nullptr;
-        *len = impl ? impl->byteLength() : 0;
-        return true;
-    }
-    return false;
+    return true;
 }
 
+extern "C" void sj_unpin(void* pinned)
+{
+    auto* buffer = static_cast<ArrayBuffer*>(pinned);
+    buffer->unpin();
+    buffer->deref();
+}
 extern "C" bool sj_bigint_i64(Enc e, int64_t* out)
 {
     JSValue v = dec(e);
@@ -723,7 +804,7 @@ extern "C" Enc sj_array(SjVm* s, unsigned n)
 
 static Identifier ident(VM& vm, const char* key, size_t len)
 {
-    return Identifier::fromString(vm, String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(key), len)));
+    return Identifier::fromString(vm, utf8(key, len));
 }
 
 extern "C" int sj_get(SjVm* s, Enc obj, const char* key, size_t len, Enc* out)
@@ -855,7 +936,7 @@ extern "C" int sj_json_parse(SjVm* s, const char* p, size_t len, Enc* out)
 {
     VM& vm = *s->vm;
     auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-    String text = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(p), len));
+    String text = utf8(p, len);
     JSValue r = JSONParseWithException(s->global, text);
     if (capture(s, scope))
         return 1;
@@ -878,7 +959,7 @@ extern "C" int sj_json_stringify(SjVm* s, Enc value, SjSink sink, void* context)
 
 extern "C" Enc sj_error(SjVm* s, int kind, const char* msg, size_t len)
 {
-    String message = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(msg), len));
+    String message = utf8(msg, len);
     switch (kind) {
     case 1:
         return enc(createTypeError(s->global, message));
@@ -894,7 +975,7 @@ extern "C" Enc sj_error(SjVm* s, int kind, const char* msg, size_t len)
 extern "C" Enc sj_function(SjVm* s, const char* name, size_t len, SjNative callback, void* data)
 {
     VM& vm = *s->vm;
-    String fnName = String::fromUTF8(std::span<const char8_t>(reinterpret_cast<const char8_t*>(name), len));
+    String fnName = utf8(name, len);
     auto* fn = JSNativeStdFunction::create(vm, s->global, 0, fnName, [s, callback, data](JSGlobalObject* globalObject, CallFrame* callFrame) -> EncodedJSValue {
         VM& vm = globalObject->vm();
         auto scope = DECLARE_THROW_SCOPE(vm);
@@ -905,12 +986,22 @@ extern "C" Enc sj_function(SjVm* s, const char* name, size_t len, SjNative callb
         if (status) {
             JSValue thrown = status == 2 ? s->pending.get() : dec(out);
             s->pending.clear();
+            if (!scope.exception() && vm.hasTerminationRequest())
+                vm.throwTerminationExceptionIfNeeded();
             if (scope.exception() || vm.hasTerminationRequest())
                 return { };
             throwException(globalObject, scope, thrown ? thrown : jsUndefined());
             return { };
         }
-        return JSValue::encode(dec(out));
+        JSValue result = dec(out);
+        if (!result || scope.exception() || vm.hasTerminationRequest()) [[unlikely]] {
+            if (!scope.exception())
+                vm.throwTerminationExceptionIfNeeded();
+            if (!scope.exception())
+                throwOutOfMemoryError(globalObject, scope);
+            return { };
+        }
+        return JSValue::encode(result);
     });
     return enc(fn);
 }
