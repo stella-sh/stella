@@ -4,27 +4,76 @@ import { EventEmitter } from "./events";
 import { spawn as cpSpawn, spawnSync as cpSpawnSync } from "./child_process";
 import { createHash } from "./crypto";
 import { Socket } from "./net";
+import { routeServerSocket } from "./web";
 
 const httpRoutes = sinkRouter();
 let httpSink = false;
-type ServeOptions = { port?: number; hostname?: string; unix?: string; idleTimeout?: number; fetch(req: Request, server: unknown): Response | Promise<Response> };
+type ServerSocketHandlers = {
+  open?(ws: ServerWebSocket): void;
+  message?(ws: ServerWebSocket, message: string | Buffer): void;
+  close?(ws: ServerWebSocket, code: number, reason: string): void;
+  maxPayloadLength?: number;
+};
+type ServeOptions = { port?: number; hostname?: string; unix?: string; idleTimeout?: number; maxRequestBodySize?: number; fetch(req: Request, server: unknown): Response | undefined | Promise<Response | undefined>; websocket?: ServerSocketHandlers };
+type UpgradeOptions = { data?: unknown; headers?: HeadersInit };
+
+class ServerWebSocket {
+  readyState = 1;
+  constructor(readonly _id: number, public data: unknown, readonly remoteAddress: string) {}
+  send(message: string | ArrayBufferView | ArrayBuffer): number {
+    if (this.readyState !== 1) return 0;
+    const bytes = typeof message === "string" ? message : message instanceof ArrayBuffer ? new Uint8Array(message) : view(message);
+    N.ws.send(this._id, bytes);
+    return typeof bytes === "string" ? bytes.length : bytes.byteLength;
+  }
+  sendText(message: string) { return this.send(message); }
+  sendBinary(message: ArrayBufferView | ArrayBuffer) { return this.send(message); }
+  close(code = 1000, reason = "") {
+    if (this.readyState >= 2) return;
+    this.readyState = 2;
+    N.ws.close(this._id, code, reason);
+  }
+  terminate() { this.close(1006, ""); }
+  getBufferedAmount() { return N.ws.bufferedAmount(this._id); }
+}
+
 export function serve(options: ServeOptions) {
   if (!httpSink) { N.http.setSink(httpRoutes.sink); httpSink = true; }
-  const started = N.http.serve({ host: options.hostname ?? "127.0.0.1", port: options.port ?? 0, path: options.unix, idleTimeoutS: options.idleTimeout });
+  const started = N.http.serve({ host: options.hostname ?? "127.0.0.1", port: options.port ?? 0, path: options.unix, idleTimeoutS: options.idleTimeout, maxBodyBytes: options.maxRequestBodySize });
+  const upgradable = new WeakMap<Request, number>();
+  const handlers = options.websocket;
   const server = {
     port: started.port, hostname: options.hostname ?? "127.0.0.1", url: new URL(`http://${options.hostname ?? "127.0.0.1"}:${started.port}/`),
     stop() { N.http.close(started.handle); httpRoutes.off(started.handle); },
     ref() {}, unref() {},
+    upgrade(req: Request, o: UpgradeOptions = {}): boolean {
+      const id = upgradable.get(req);
+      if (id === undefined || !handlers) return false;
+      upgradable.delete(req);
+      const protocol = o.headers ? new Headers(o.headers).get("sec-websocket-protocol") : null;
+      const handle = N.http.upgrade(id, protocol, handlers.maxPayloadLength);
+      const ws = new ServerWebSocket(handle, o.data, "127.0.0.1");
+      routeServerSocket(handle, (kind, a, b) => {
+        if (kind === "message") handlers.message?.(ws, typeof a === "string" ? a : Buffer.from(a as ArrayBuffer));
+        else if (kind === "close") { ws.readyState = 3; handlers.close?.(ws, a ?? 1006, b ?? ""); }
+      });
+      if (handlers.open) queueMicrotask(() => handlers.open!(ws));
+      return true;
+    },
   };
   httpRoutes.on(started.handle, async (kind, a) => {
     if (kind !== "request") return;
-    const ev = a as { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null };
+    const ev = a as { id: number; method: string; url: string; headers: string[]; body: ArrayBuffer | null; upgrade: boolean };
     const headers = new Headers();
     for (let i = 0; i < ev.headers.length; i += 2) headers.append(ev.headers[i]!, ev.headers[i + 1]!);
     const host = headers.get("host") ?? `127.0.0.1:${started.port}`;
     const req = new Request(ev.url.startsWith("http") ? ev.url : `http://${host}${ev.url}`, { method: ev.method, headers, body: ev.body && ev.method !== "GET" && ev.method !== "HEAD" ? ev.body : undefined });
-    let res: Response;
+    if (ev.upgrade) upgradable.set(req, ev.id);
+    let res: Response | undefined;
     try { res = await options.fetch(req, server); } catch (error) { res = new Response(String(error), { status: 500 }); }
+    if (ev.upgrade && !upgradable.has(req)) return;
+    upgradable.delete(req);
+    res ??= new Response("Upgrade failed", { status: 400 });
     const flat: string[] = [];
     res.headers.forEach((v, k) => flat.push(k, v));
     N.http.respond(ev.id, res.status, flat, new Uint8Array(await res.arrayBuffer()));

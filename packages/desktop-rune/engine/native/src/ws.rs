@@ -128,6 +128,7 @@ impl Ws {
         let mut close: Option<(u16, String)> = None;
         let mut error: Option<String> = None;
         let mut closing = false;
+        let mut sent_close: Option<(u16, String)> = None;
         loop {
             let tick = async {
                 match keepalive.as_mut() {
@@ -147,7 +148,18 @@ impl Ws {
                 incoming = stream.next() => match incoming {
                     None => break,
                     Some(Err(e)) => {
-                        error = Some(e.to_string());
+                        let code = match &e {
+                            tokio_websockets::Error::PayloadTooLong { .. } => Some(1009),
+                            tokio_websockets::Error::Protocol(_) => Some(1002),
+                            _ => None,
+                        };
+                        match code {
+                            Some(code) => {
+                                let _ = stream.flush().await;
+                                close = Some((code, e.to_string()));
+                            }
+                            None => error = Some(e.to_string()),
+                        }
                         break;
                     }
                     Some(Ok(m)) => {
@@ -176,7 +188,7 @@ impl Ws {
                             }
                             Val::Str(text.to_owned())
                         } else if m.is_binary() {
-                            Val::Bytes(m.as_payload().to_vec())
+                            Val::Bytes(Vec::from(bytes::Bytes::from(m.into_payload())))
                         } else {
                             continue;
                         };
@@ -209,6 +221,7 @@ impl Ws {
                     }
                     Some(Cmd::Close(code, reason)) => {
                         closing = true;
+                        sent_close = Some((code, reason.clone()));
                         let code = CloseCode::try_from(code).unwrap_or(CloseCode::NORMAL_CLOSURE);
                         let _ = stream.send(Message::close(Some(code), &reason)).await;
                     }
@@ -253,7 +266,7 @@ impl Ws {
         if let Some(e) = &error {
             self.sink.emit(handle, "error", vec![Val::Str(e.clone())]);
         }
-        let (code, reason, clean) = match close {
+        let (code, reason, clean) = match sent_close.or(close) {
             Some((c, r)) if error.is_none() => (c, r, true),
             _ => (1006, String::new(), false),
         };
