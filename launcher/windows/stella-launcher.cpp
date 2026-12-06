@@ -59,6 +59,7 @@
 #include "../common/setup_queue.h"
 #include "../common/source_keeper.h"
 #include "../common/pq/stella_pq.h"
+#include "../common/app_release.h"
 
 #ifndef STELLA_LAUNCHER_VERSION
 #define STELLA_LAUNCHER_VERSION 0
@@ -103,6 +104,9 @@ static const unsigned long long kLauncherVersion = STELLA_LAUNCHER_VERSION;
 #define STELLA_RELEASE_PUBLIC_KEY ""
 #endif
 static const char *kReleasePublicKey = STELLA_RELEASE_PUBLIC_KEY;
+#ifndef STELLA_APP_RELEASE_PUBLIC_KEY
+#define STELLA_APP_RELEASE_PUBLIC_KEY ""
+#endif
 static std::string treePublicKey();
 static const wchar_t *kDefaultUpdateURL = STELLA_WIDEN(STELLA_RELEASES_URL "/launcher/stable");
 static const wchar_t *kUpdateSigner = STELLA_WIDEN(STELLA_UPDATE_SIGNER);
@@ -574,6 +578,7 @@ struct State {
     string bundleCommit;
     string bundleHistory, bundleHistorySha256;
     string bundleReadyAt;
+    string bundleTree, bundleBranch;
 
     static State load() {
         State s;
@@ -588,6 +593,8 @@ struct State {
         if (const char *v = mj_get_string(json, "bundleHistory")) s.bundleHistory = v;
         if (const char *v = mj_get_string(json, "bundleHistorySha256")) s.bundleHistorySha256 = v;
         if (const char *v = mj_get_string(json, "bundleReadyAt")) s.bundleReadyAt = v;
+        if (const char *v = mj_get_string(json, "bundleTree")) s.bundleTree = v;
+        if (const char *v = mj_get_string(json, "bundleBranch")) s.bundleBranch = v;
         if (const char *v = mj_get_string(json, "healedCheckedHead")) s.healedCheckedHead = v;
         mj_free(json);
         return s;
@@ -605,10 +612,12 @@ struct State {
             first = false;
         };
         add("bunLockHash", bunLockHash);
+        add("bundleBranch", bundleBranch);
         add("bundleCommit", bundleCommit);
         add("bundleHistory", bundleHistory);
         add("bundleHistorySha256", bundleHistorySha256);
         add("bundleReadyAt", bundleReadyAt);
+        add("bundleTree", bundleTree);
         add("caughtUpTo", caughtUpTo);
         add("installedAt", installedAt);
         add("healedCheckedHead", healedCheckedHead);
@@ -624,6 +633,8 @@ struct State {
         bundleHistory.clear();
         bundleHistorySha256.clear();
         bundleReadyAt.clear();
+        bundleTree.clear();
+        bundleBranch.clear();
     }
 };
 
@@ -4074,16 +4085,25 @@ static void installEngine(bool showProgress) {
     installEngineAsset(version, url, sha, member, showProgress);
 }
 
+static bool appReleaseOn();
+
 static void installEngineAsset(const string &version, const string &url, const string &sha, const string &member,
                                bool showProgress) {
     wstring dir = P.runtimes() + L"\\stella-engine-" + wide(version);
-    wstring bin = dir + L"\\stella-engine.exe";
+    wstring bin = dir + L"\\stella-engine.exe", mark = dir + L"\\.sha256";
+    string had;
+    if (exists(bin) && appReleaseOn() && readFile(mark, had) && _stricmp(trim(had).c_str(), sha.c_str()) != 0) {
+        LOG("install: stella-engine %s here was downloaded as %s, not the pinned %s; downloading it again", version.c_str(),
+            short12(trim(had)).c_str(), short12(sha).c_str());
+        removeTree(dir);
+    }
     if (!exists(bin)) {
         if (showProgress) progress("Getting things ready…", 0.30, 0.40);
         LOG("install: downloading stella-engine %s from %s", version.c_str(), url.c_str());
         mkdirs(dir);
         wstring downloaded = P.runtimes() + L"\\.stella-engine-" + wide(version) + L".download";
         download(url, downloaded, sha);
+        if (!writeFileDurable(mark, sha, 10)) fail(format("could not record stella-engine's checksum (error %lu)", GetLastError()));
         if (!member.empty()) {
             wstring staging = P.runtimes() + L"\\.stella-engine-" + wide(version) + L".partial";
             removeTree(staging);
@@ -4209,7 +4229,7 @@ template <typename Body> static void withUpstreamBranch(Body body) {
 }
 
 static void bootstrapAccess(string &remote, string &token, bool setup = false,
-                            string *manifestOut = nullptr, bool requireBundle = false) {
+                            string *manifestOut = nullptr, bool requireBundle = false, string *manifestBranchOut = nullptr) {
     wstring base = backendURL();
     while (!base.empty() && base.back() == L'/') base.pop_back();
     wstring url = base + L"/api/app-source/bootstrap";
@@ -4242,6 +4262,7 @@ static void bootstrapAccess(string &remote, string &token, bool setup = false,
             };
             const char *manifest = followedUpstreamBranch() == kRuneUpstreamBranch
                 ? readOffer(mj_get(mj_get(json.get(), "channels"), kRuneUpstreamBranch)) : nullptr;
+            if (manifestBranchOut) *manifestBranchOut = manifest ? kRuneUpstreamBranch : kLegacyUpstreamBranch;
             if (!manifest) manifest = readOffer(json.get());
             if (!manifest && requireBundle) bundleDownloadFailed("Stella has no published bundle offer yet.");
             *manifestOut = manifest ? manifest : "";
@@ -4253,6 +4274,155 @@ static void bootstrapAccess(string &remote, string &token, bool setup = false,
     else get();
 }
 
+static const string &appReleasePins() {
+    static const string pins = [] {
+        string p = STELLA_APP_RELEASE_PUBLIC_KEY;
+        string override = trim(utf8(envVar(L"STELLA_APP_RELEASE_PUBLIC_KEY")));
+        if (!override.empty() && (!STELLA_LAUNCHER_PUBLISHED_BUILD || O.selfTest)) p += " " + override;
+        if (!sar_pins_valid(p.c_str())) LOG("release: the pinned app release key is malformed; every signed app release is refused");
+        return p;
+    }();
+    return pins;
+}
+
+static bool appReleaseOn() { return appReleasePins().find_first_not_of(" \t\r\n,") != string::npos; }
+
+static wstring appGitDir() { return P.app() + L"\\.git"; }
+
+// A ratchet file that is there, or that can't be told not to be, counts as there.
+static bool appReleasePresent(const wstring &dir) {
+    if (GetFileAttributesW((dir + L"\\" + wide(SAR_RATCHET_FILE)).c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    DWORD error = GetLastError();
+    return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+}
+
+static bool appReleaseEngaged() { return appReleasePresent(P.root) || appReleasePresent(appGitDir()); }
+
+// The file's content, "found" false when there is none; fails when it can't be read.
+static string appReleaseRead(const wstring &dir, const char *name, bool &found) {
+    const wstring path = dir + L"\\" + wide(name);
+    found = false;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) return string();
+        fail(format("%s can't be read (error %lu)", utf8(path).c_str(), error));
+    }
+    string text;
+    char buffer[4096];
+    for (;;) {
+        DWORD got = 0;
+        if (!ReadFile(h, buffer, sizeof buffer, &got, nullptr)) {
+            DWORD error = GetLastError();
+            CloseHandle(h);
+            fail(format("%s can't be read (error %lu)", utf8(path).c_str(), error));
+        }
+        if (!got) break;
+        text.append(buffer, got);
+    }
+    CloseHandle(h);
+    found = true;
+    return text;
+}
+
+static void appReleaseWrite(const wstring &dir, const char *name, const string &text) {
+    const wstring path = dir + L"\\" + wide(name);
+    if (!writeFileDurable(path, text, 10)) fail(format("could not write %s (error %lu)", utf8(path).c_str(), GetLastError()));
+}
+
+static string ownedText(char *text) {
+    string out = text ? text : "";
+    free(text);
+    return out;
+}
+
+static void appReleaseRecordIn(const wstring &dir, const SarStatement &st, const char *kind) {
+    if (!appReleasePresent(dir)) appReleaseWrite(dir, SAR_RATCHET_FILE, ownedText(sar_ratchet_line(st.key_id)));
+    bool found = false;
+    string last = appReleaseRead(dir, SAR_LAST_FILE, found);
+    string raised = ownedText(sar_last_raise(found ? last.c_str() : nullptr, kind, st.branch, st.issued_at));
+    if (!found || raised != last) appReleaseWrite(dir, SAR_LAST_FILE, raised);
+}
+
+// Refuses a statement older than the last one of its kind taken here, otherwise records it (launcher root,
+// and the git dir once there is one) before the version is applied.
+static void appReleaseAccept(const SarStatement &st, const char *kind) {
+    vector<wstring> dirs = {P.root};
+    if (exists(appGitDir())) dirs.push_back(appGitDir());
+    for (const wstring &dir : dirs) {
+        bool found = false;
+        string last = appReleaseRead(dir, SAR_LAST_FILE, found);
+        if (found && !sar_last_allows(last.c_str(), kind, st.branch, st.issued_at))
+            fail("the app release " + short12(st.commit) + " was signed before the last one taken here; refusing to go back to it");
+    }
+    for (const wstring &dir : dirs) appReleaseRecordIn(dir, st, kind);
+    LOG("release: %s carries a valid post-quantum release signature (%s, key %s)", short12(st.commit).c_str(), kind,
+        st.key_id);
+}
+
+// Carries the ratchet and the last-taken lines both ways between the launcher root and the git dir.
+static void appReleaseSync() {
+    const wstring git = appGitDir();
+    if (!exists(git)) return;
+    const std::pair<wstring, wstring> ways[] = {{P.root, git}, {git, P.root}};
+    for (const auto &way : ways) {
+        if (appReleasePresent(way.first) && !appReleasePresent(way.second)) {
+            bool found = false;
+            string line;
+            try {
+                line = appReleaseRead(way.first, SAR_RATCHET_FILE, found);
+            } catch (const LauncherError &) {
+            }
+            appReleaseWrite(way.second, SAR_RATCHET_FILE, found && !line.empty() ? line : string(SAR_ALG "\n"));
+        }
+        bool theirsFound = false, oursFound = false;
+        string theirs = appReleaseRead(way.first, SAR_LAST_FILE, theirsFound);
+        if (!theirsFound) continue;
+        string ours = appReleaseRead(way.second, SAR_LAST_FILE, oursFound);
+        string merged = ownedText(sar_last_merge(oursFound ? ours.c_str() : nullptr, theirs.c_str()));
+        if (!oursFound || merged != ours) appReleaseWrite(way.second, SAR_LAST_FILE, merged);
+    }
+}
+
+// Fetches the upstream's release notes into gd; a remote without them is not an error.
+static void fetchReleaseNotes(const string &gd, const string &target, const vector<std::pair<wstring, wstring>> &auth,
+                              const wstring &cwd) {
+    auto env = auth;
+    env.emplace_back(L"LC_ALL", L"C");
+    env.emplace_back(L"GIT_HTTP_LOW_SPEED_LIMIT", L"1024");
+    env.emplace_back(L"GIT_HTTP_LOW_SPEED_TIME", L"30");
+    CmdResult result = gGit->raw({"--git-dir", gd, "fetch", "-q", "--no-tags", target, SAR_NOTES_REFSPEC}, cwd, env, 10 * 60);
+    if (!result.timedOut && result.code == 0) return;
+    string detail = trim(result.err);
+    if (detail.find("couldn't find remote ref") != string::npos || detail.find("no such ref was fetched") != string::npos) return;
+    if (detail.empty()) detail = result.timedOut ? "timed out" : format("exit %lu", result.code);
+    string reason = "git fetch of the release notes failed: " + detail;
+    if (result.timedOut || transientToolNetwork(detail)) downloadFailed(reason);
+    fail(reason);
+}
+
+// Fails unless commit may be taken from the upstream, given its note in gd.
+static void requireSourceRelease(const string &gd, const string &commit, const string &branch, bool verifiedAlready,
+                                 const wstring &cwd) {
+    if (!appReleaseOn()) return;
+    string tree = gGit->run({"--git-dir", gd, "rev-parse", "--verify", commit + "^{tree}"}, cwd);
+    CmdResult shown = gGit->raw({"--git-dir", gd, "notes", string("--ref=") + SAR_NOTES_REF, "show", commit}, cwd);
+    bool hasNote = shown.code == 0;
+    if (!hasNote && shown.err.find("no note found") == string::npos)
+        fail("could not read " + short12(commit) + "'s release note: " + trim(shown.err));
+    SarStatement st;
+    char why[512];
+    int verdict = sar_check_note(hasNote ? shown.out.c_str() : nullptr, appReleasePins().c_str(), commit.c_str(), tree.c_str(),
+                                 branch.empty() ? nullptr : branch.c_str(), &st, why, sizeof why);
+    if (verdict == SAR_INVALID) fail("the release note on " + short12(commit) + " is refused: " + why);
+    if (verdict == SAR_VALID) {
+        appReleaseAccept(st, SAR_SOURCE_KIND);
+        return;
+    }
+    if (!verifiedAlready && appReleaseEngaged())
+        fail("the app release " + short12(commit) + " has no valid post-quantum release signature, which every release needs here now");
+}
 static void cloneSource() {
     progress("Downloading Stella…", 0.10, 0.30);
     wstring staging = P.appStaging();
@@ -4277,8 +4447,8 @@ static void cloneSource() {
                {L"GIT_CONFIG_VALUE_1", L"1"}};
     }
     LOG("install: cloning %s", remote.c_str());
+    string taken;
     if (O.source.empty()) {
-        string taken;
         withUpstreamBranch([&](const string &branch) {
             vector<string> full = args;
             full.insert(full.end(), {"--branch", branch, remote, utf8(staging)});
@@ -4294,6 +4464,13 @@ static void cloneSource() {
         args.push_back(remote);
         args.push_back(utf8(staging));
         gGit->network(args, P.installRoot(), env, [&] { removeTree(staging); });
+        taken = O.sourceRef;
+    }
+    if (appReleaseOn()) {
+        string gd = utf8(staging + L"\\.git");
+        string head = gGit->run({"--git-dir", gd, "rev-parse", "--verify", "HEAD^{commit}"}, P.installRoot());
+        fetchReleaseNotes(gd, kUpstreamRemoteName, env, P.installRoot());
+        requireSourceRelease(gd, head, taken, false, P.installRoot());
     }
     if (!MoveFileExW(staging.c_str(), P.app().c_str(), 0)) fail(format("could not move the checkout into place (error %lu)", GetLastError()));
     LOG("install: source at %s", gGit->run({"rev-parse", "HEAD"}, P.app()).c_str());
@@ -6820,11 +6997,13 @@ static bool returnToKnownGood(bool automatic) {
 
 static string fetchPublished() {
     wstring app = P.app();
-    string upstream = string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch;
+    string upstream = string("refs/remotes/") + kUpstreamRemoteName + "/" + kUpstreamBranch, branch = O.sourceRef;
+    const string gd = utf8(appGitDir());
     if (!O.source.empty()) {
         gGit->run({"fetch", "--quiet", "--no-tags", O.source,
                    "+" + (O.sourceRef.empty() ? string("HEAD") : O.sourceRef) + ":" + upstream},
                   app);
+        if (appReleaseOn()) fetchReleaseNotes(gd, O.source, {}, app);
     } else {
         string remote, token;
         bootstrapAccess(remote, token);
@@ -6833,11 +7012,20 @@ static string fetchPublished() {
                                                   {L"GIT_CONFIG_VALUE_0", wide("Authorization: Bearer " + token)},
                                                   {L"GIT_CONFIG_KEY_1", L"protocol.version"},
                                                   {L"GIT_CONFIG_VALUE_1", L"1"}};
-        withUpstreamBranch([&](const string &branch) {
-            gGit->run({"fetch", "--quiet", "--no-tags", remote, "+refs/heads/" + branch + ":" + upstream}, app, env);
+        withUpstreamBranch([&](const string &taken) {
+            gGit->run({"fetch", "--quiet", "--no-tags", remote, "+refs/heads/" + taken + ":" + upstream}, app, env);
+            branch = taken;
         });
+        if (appReleaseOn()) fetchReleaseNotes(gd, remote, env, app);
     }
-    return gGit->run({"rev-parse", "--verify", upstream + "^{commit}"}, app);
+    string tip = gGit->run({"rev-parse", "--verify", upstream + "^{commit}"}, app);
+    try {
+        requireSourceRelease(gd, tip, branch, false, app);
+    } catch (const LauncherError &e) {
+        LOG("release: not taking the published %s: %s", short12(tip).c_str(), e.message.c_str());
+        throw;
+    }
+    return tip;
 }
 
 static bool pullForwardAfterFailure() {
@@ -7719,7 +7907,8 @@ static void startBundleEnginePrefetch(const mj_value *engine) {
     }).detach();
 }
 
-static string appBundleRecord(const string &commit, const string &history, const string &historySha) {
+static string appBundleRecord(const string &commit, const string &history, const string &historySha, const string &tree,
+                              const string &branch) {
     string out = "{";
     auto add = [&](const char *name, const string &value) {
         char *q = mj_quote(value.c_str());
@@ -7727,6 +7916,8 @@ static string appBundleRecord(const string &commit, const string &history, const
         free(q);
     };
     add("commit", commit);
+    if (!tree.empty()) add("tree", tree);
+    if (!branch.empty()) add("branch", branch);
     if (!history.empty() && !historySha.empty()) {
         add("history", history);
         add("historySha256", historySha);
@@ -7734,11 +7925,13 @@ static string appBundleRecord(const string &commit, const string &history, const
     return out + "}\n";
 }
 
-static bool bundleInstall(const string &manifest) {
+static bool bundleInstall(const string &manifest, const string &expectedBranch) {
     using Json = std::unique_ptr<mj_value, decltype(&mj_free)>;
     const string key = enginePlatformKey();
+    string manifestText;
     Json json = retrySetupNetwork([&]() -> Json {
-        string text;
+        string &text = manifestText;
+        text.clear();
         if (isURL(manifest)) {
             HttpResponse r = http(wide(manifest), L"GET", string(), L"");
             if (r.status != 200) {
@@ -7766,6 +7959,16 @@ static bool bundleInstall(const string &manifest) {
         return result;
     });
     const mj_value *platform = mj_get(mj_get(json.get(), "platforms"), key.c_str());
+    SarStatement release;
+    int verdict = SAR_ABSENT;
+    if (appReleaseOn()) {
+        char why[512];
+        verdict = sar_check_manifest(manifestText.data(), manifestText.size(), appReleasePins().c_str(), key.c_str(),
+                                     expectedBranch.c_str(), &release, why, sizeof why);
+        if (verdict == SAR_INVALID) fail(string("the app bundle manifest's release signature is refused: ") + why);
+        if (verdict == SAR_ABSENT && appReleaseEngaged())
+            fail("the app bundle manifest has no post-quantum release signature, which every release needs here now");
+    }
     if (!platform) {
         LOG("install: the published manifest offers no %s bundle; using the app source", key.c_str());
         return false;
@@ -7773,16 +7976,24 @@ static bool bundleInstall(const string &manifest) {
     const char *file = mj_get_string(platform, "url");
     if (!file || !*file) file = mj_get_string(platform, "file");
     string commit = mj_get_string(json.get(), "commit"), url = bundleResolve(manifest, file);
-    string sha = mj_get_string(platform, "sha256"), historyUrl, historySha;
+    string sha = mj_get_string(platform, "sha256"), historyUrl, historySha, tree, branch = expectedBranch;
     {
         const mj_value *history = mj_get(json.get(), "history");
         const char *historyFile = mj_get_string(history, "url");
         if (!historyFile) historyFile = mj_get_string(history, "file");
         const char *historyShaV = mj_get_string(history, "sha256");
+        if (verdict == SAR_VALID) historyShaV = *release.history_sha256 ? release.history_sha256 : nullptr;
         if (historyFile && historyShaV) {
             historyUrl = bundleResolve(manifest, historyFile);
             historySha = historyShaV;
         }
+    }
+    if (verdict == SAR_VALID) {
+        appReleaseAccept(release, SAR_BUNDLE_KIND);
+        commit = release.commit;
+        sha = release.archive_sha256;
+        tree = release.tree;
+        branch = release.branch;
     }
     startBundleEnginePrefetch(mj_get(platform, "engine"));
 
@@ -7813,7 +8024,7 @@ static bool bundleInstall(const string &manifest) {
         mkdirs(P.installRoot());
         extractArchive(archive, staging);
         LOG("install: unpacked the app bundle in %.1fs", (GetTickCount64() - unpacking) / 1000.0);
-        if (!writeFileDurable(P.appBundleJournal(), appBundleRecord(commit, historyUrl, historySha), 10))
+        if (!writeFileDurable(P.appBundleJournal(), appBundleRecord(commit, historyUrl, historySha, tree, branch), 10))
             fail(format("could not record the app bundle before moving it into place (error %lu)", GetLastError()));
         if (!moveWithRetry(staging, P.app())) {
             const DWORD error = GetLastError();
@@ -7832,6 +8043,8 @@ static bool bundleInstall(const string &manifest) {
         S.bundleCommit = commit;
         S.bundleHistory = historyUrl;
         S.bundleHistorySha256 = historySha;
+        S.bundleTree = tree;
+        S.bundleBranch = branch;
         if (S.save()) writeFileDurable(P.appBundleJournal(), string());
         else LOG("install: the state didn't save; %s still names the app bundle", utf8(P.appBundleJournal()).c_str());
     }
@@ -7841,10 +8054,12 @@ static bool bundleInstall(const string &manifest) {
 
 static void settleOrphanedApp() {
     const wstring app = P.app(), journal = P.appBundleJournal();
-    string text, commit, history, historySha;
+    string text, commit, history, historySha, tree, branch;
     if (readFile(journal, text)) {
         mj_value *json = mj_parse(text.data(), text.size());
         if (const char *v = mj_get_string(json, "commit")) commit = v;
+        if (const char *v = mj_get_string(json, "tree")) tree = v;
+        if (const char *v = mj_get_string(json, "branch")) branch = v;
         if (const char *v = mj_get_string(json, "history")) history = v;
         if (const char *v = mj_get_string(json, "historySha256")) historySha = v;
         mj_free(json);
@@ -7863,6 +8078,8 @@ static void settleOrphanedApp() {
                 S.bundleCommit = commit;
                 S.bundleHistory = history;
                 S.bundleHistorySha256 = historySha;
+                S.bundleTree = tree;
+                S.bundleBranch = branch;
                 LOG("install: the app bundle %s was moved into place but never recorded; taking it up again",
                     short12(commit).c_str());
                 if (!S.save()) return;
@@ -8031,10 +8248,12 @@ static void hydrate(bool rune) {
     auto localRef = [&](const string &b) {
         return string("refs/remotes/") + kUpstreamRemoteName + "/" + (O.sourceRef.empty() ? string(kUpstreamBranch) : b);
     };
-    string commit;
+    string commit, signedTree, bundleBranch;
     {
         std::lock_guard<std::recursive_mutex> lock(gStateLock);
         commit = S.bundleCommit;
+        signedTree = S.bundleTree;
+        bundleBranch = S.bundleBranch;
     }
     if (commit.empty()) fail("no app bundle to hydrate");
     bool placed = false;
@@ -8103,8 +8322,24 @@ static void hydrate(bool rune) {
         string status = hgit({"status", "--porcelain=v1", "--untracked-files=no"});
         if (!status.empty()) fail("the app bundle differs from " + short12(commit) + ": " + status.substr(0, 300));
         LOG("hydrate: checked the bundle against %s in %.1fs", short12(commit).c_str(), (GetTickCount64() - resetStarted) / 1000.0);
+        if (!signedTree.empty()) {
+            string tree = hgit({"rev-parse", "--verify", commit + "^{tree}"});
+            if (tree != signedTree)
+                fail("the app bundle's " + short12(commit) + " has the tree " + short12(tree) + ", not the signed " + short12(signedTree));
+        }
+        if (appReleaseOn()) {
+            try {
+                fetchReleaseNotes(gd, kUpstreamRemoteName, auth, app);
+            } catch (const LauncherError &e) {
+                if (signedTree.empty()) throw;
+                LOG("hydrate: could not fetch the release notes (%s); the signed manifest covers %s", e.message.c_str(),
+                    short12(commit).c_str());
+            }
+            requireSourceRelease(gd, commit, bundleBranch.empty() ? branch : bundleBranch, !signedTree.empty(), app);
+        }
         if (!moveWithRetry(gitDir, finalDir)) fail(format("could not move .git into place (error %lu)", GetLastError()));
         placed = true;
+        appReleaseSync();
         // init with --work-tree records it; a clone does not.
         gGit->raw({"config", "--unset", "core.worktree"}, app);
 
@@ -8251,15 +8486,16 @@ static wstring prepareForLaunch() {
     if (!exists(P.app() + L"\\.git") && !exists(P.app()) && !electronForced()) {
         string manifest = trim(utf8(envVar(L"STELLA_LAUNCHER_BUNDLE_MANIFEST")));
         bool publishedManifest = manifest.empty() && O.source.empty() && !O.backendOverride && !O.backendArg && !gHasServer;
+        string offerBranch = followedUpstreamBranch();
         if (manifest.empty() && O.source.empty()) {
             setupStep("bootstrap");
             string remote, token;
-            bootstrapAccess(remote, token, true, &manifest, publishedManifest);
+            bootstrapAccess(remote, token, true, &manifest, publishedManifest, &offerBranch);
         }
         if (!manifest.empty()) {
             setupStep("bundle");
             gSetupPublishedBundle = false;
-            gSetupPublishedBundle = bundleInstall(manifest) && publishedManifest;
+            gSetupPublishedBundle = bundleInstall(manifest, offerBranch) && publishedManifest;
         } else if (O.source.empty()) {
             LOG("install: this backend doesn't offer a bundle; using the app source");
         }
@@ -8306,6 +8542,11 @@ static wstring prepareForLaunch() {
         setupStep("sign");
         signHead("");
         resetInstallState();
+    }
+    try {
+        appReleaseSync();
+    } catch (const LauncherError &e) {
+        LOG("release: could not carry the app release record over: %s", e.message.c_str());
     }
     settleInterruptedMove();
     excludeMergeTemps();

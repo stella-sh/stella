@@ -89,6 +89,7 @@ enum Deployment {
     static let appleTeamID = value("StellaAppleTeamID", "7UVYHQ763X")
     static let published = value("StellaLauncherPublished", "0") == "1"
     static let releasePublicKey = value("StellaLauncherReleasePublicKey", "")
+    static let appReleasePublicKey = value("StellaAppReleasePublicKey", "")
 }
 
 enum Pins {
@@ -804,6 +805,8 @@ struct LauncherState: Codable {
     var bundleHistory: String?
     var bundleHistorySha256: String?
     var bundleReadyAt: String?
+    var bundleTree: String?
+    var bundleBranch: String?
 
     static func load(_ paths: LauncherPaths) -> LauncherState {
         guard let data = try? Data(contentsOf: paths.stateFile),

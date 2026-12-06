@@ -373,6 +373,13 @@ enum Install {
         let appName = entry["app"] as? String
         let bin = appName.map { dir.appendingPathComponent("\($0)/Contents/MacOS/stella-engine") }
             ?? dir.appendingPathComponent("stella-engine")
+        let mark = dir.appendingPathComponent(".sha256")
+        if fm.isExecutableFile(atPath: bin.path), AppRelease.on,
+           let had = try? String(contentsOf: mark, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+           had.lowercased() != sha.lowercased() {
+            log("install: stella-engine \(version) here was downloaded as \(had.prefix(12)), not the pinned \(sha.prefix(12)); downloading it again")
+            try? fm.removeItem(at: dir)
+        }
         if fm.isExecutableFile(atPath: bin.path) { return (bin, version) }
         progress("Getting things ready…")
         log("install: downloading stella-engine \(version) from \(rawURL)")
@@ -380,6 +387,7 @@ enum Install {
         let downloaded = paths.runtimes.appendingPathComponent(".stella-engine-\(version).download")
         try Net.download(url, to: downloaded, sha256: sha, waits: false)
         defer { try? fm.removeItem(at: downloaded) }
+        try Data(sha.utf8).write(to: mark, options: .atomic)
         if let appName {
             let staging = paths.runtimes.appendingPathComponent(".stella-engine-\(version).partial")
             try? fm.removeItem(at: staging)
@@ -437,6 +445,8 @@ enum Install {
     struct InstalledBundle {
         let commit: String
         let history: (ref: String, sha256: String)?
+        let tree: String?
+        let branch: String
     }
 
     enum BundleResult {
@@ -449,7 +459,7 @@ enum Install {
     }
 
     static func installBundle(
-        paths: LauncherPaths, manifest: String, prefetchEngine: Bool, progress: (String) -> Void
+        paths: LauncherPaths, manifest: String, expectedBranch: String, prefetchEngine: Bool, progress: (String) -> Void
     ) throws -> BundleResult {
         let fm = FileManager.default
         let started = Date()
@@ -472,9 +482,22 @@ enum Install {
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw unreadable("is not a readable manifest")
         }
-        guard let commit = json["commit"] as? String, hexDigest(commit, [40, 64]),
+        guard var commit = json["commit"] as? String, hexDigest(commit, [40, 64]),
               let platforms = json["platforms"] as? [String: Any]
         else { throw unreadable("has no commit or platforms") }
+        var signed: AppRelease.Statement? = nil
+        if AppRelease.on {
+            switch AppRelease.checkManifest(data, platform: Pins.platformKey, branch: expectedBranch) {
+            case let .invalid(why):
+                throw LauncherError("The app bundle manifest's release signature is refused: \(why)")
+            case .absent:
+                if AppRelease.engaged(paths) {
+                    throw LauncherError("The app bundle manifest has no post-quantum release signature, which every release needs here now.")
+                }
+            case let .valid(statement):
+                signed = statement
+            }
+        }
         guard let entry = platforms[Pins.platformKey] else {
             log("install: the app bundle manifest offers no \(Pins.platformKey) bundle")
             return .noBundleHere
@@ -482,8 +505,13 @@ enum Install {
         let platform = entry as? [String: Any]
         guard let file = ((platform?["url"] as? String).flatMap { $0.isEmpty ? nil : $0 })
                 ?? ((platform?["file"] as? String).flatMap { $0.isEmpty ? nil : $0 }),
-              let sha = (platform?["sha256"] as? String)?.lowercased(), hexDigest(sha, [64])
+              var sha = (platform?["sha256"] as? String)?.lowercased(), hexDigest(sha, [64])
         else { throw unreadable("has no valid \(Pins.platformKey) entry") }
+        if let signed {
+            try AppRelease.accept(signed, kind: AppRelease.bundleKind, paths: paths)
+            commit = signed.commit
+            sha = signed.archiveSha256
+        }
         let ref = resolve(manifest: manifest, ref: file)
         if prefetchEngine, let engine = platform?["engine"] as? [String: Any],
            let version = engine["version"] as? String, engine["url"] is String, engine["sha256"] is String {
@@ -528,10 +556,13 @@ enum Install {
         try? fm.removeItem(at: archive)
         log("install: app bundle in place in \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
         let history = json["history"] as? [String: Any]
-        if let file = (history?["url"] as? String) ?? (history?["file"] as? String), let sha = history?["sha256"] as? String {
-            return .installed(InstalledBundle(commit: commit, history: (resolve(manifest: manifest, ref: file), sha)))
+        let historySha = signed.map { $0.historySha256.isEmpty ? nil : $0.historySha256 } ?? history?["sha256"] as? String
+        let branch = signed?.branch ?? expectedBranch
+        if let file = (history?["url"] as? String) ?? (history?["file"] as? String), let sha = historySha {
+            return .installed(InstalledBundle(commit: commit, history: (resolve(manifest: manifest, ref: file), sha),
+                                              tree: signed?.tree, branch: branch))
         }
-        return .installed(InstalledBundle(commit: commit, history: nil))
+        return .installed(InstalledBundle(commit: commit, history: nil, tree: signed?.tree, branch: branch))
     }
 
     static func isURL(_ value: String) -> Bool { value.hasPrefix("https://") || value.hasPrefix("http://") }
@@ -568,6 +599,8 @@ enum Install {
             ]
         }
         log("install: cloning \(remote)")
+        var taken: String? = nil
+        if case let .explicit(_, ref) = source { taken = ref }
         if followsUpstream {
             let branch = try UpstreamChannel.withFallback { branch -> String in
                 try? FileManager.default.removeItem(at: staging)
@@ -581,14 +614,24 @@ enum Install {
                                 cwd: paths.root)
                 _ = try git.run(gd + ["branch", "-q", "-M", branch, Pins.upstreamBranch], cwd: paths.root)
             }
+            taken = branch
         } else {
             try git.runNet(args + [remote, staging.path], cwd: paths.root, extraEnv: env, url: remote)
         }
+        if AppRelease.on {
+            let gitDir = staging.appendingPathComponent(".git")
+            let head = try git.run(["--git-dir", gitDir.path, "rev-parse", "--verify", "HEAD^{commit}"], cwd: paths.root)
+            try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: Pins.upstreamRemoteName, url: remote, env: env,
+                                      cwd: paths.root)
+            try AppRelease.requireSource(git: git, gitDir: gitDir, commit: head, branch: taken, verifiedAlready: false,
+                                         paths: paths, cwd: paths.root)
+        }
         try FileManager.default.moveItem(at: staging, to: paths.app)
+        do { try AppRelease.sync(paths) } catch { log("install: \(error); carrying it over on the next start") }
         log("install: source at \(try git.run(["rev-parse", "HEAD"], cwd: paths.app))")
     }
 
-    static func bootstrapAccess(backend: String, setup: Bool = false) throws -> (remote: String, token: String, bundleManifest: String?) {
+    static func bootstrapAccess(backend: String, setup: Bool = false) throws -> (remote: String, token: String, bundleManifest: String?, bundleBranch: String) {
         let trimmed = backend.hasSuffix("/") ? String(backend.dropLast()) : backend
         guard let url = URL(string: "\(trimmed)/api/app-source/bootstrap") else {
             throw LauncherError("Invalid backend URL \(backend).")
@@ -616,7 +659,8 @@ enum Install {
         }
         let runeOffer = UpstreamChannel.followed == UpstreamChannel.rune
             ? (json["channels"] as? [String: Any])?[UpstreamChannel.rune] : nil
-        let manifest = bundleManifest(runeOffer) ?? bundleManifest(json)
+        let runeManifest = bundleManifest(runeOffer)
+        let manifest = runeManifest ?? bundleManifest(json)
         if manifest == nil && invalidOffer && setup {
             throw badReply("The app source bootstrap returned an invalid bundle offer.")
         }
@@ -624,6 +668,6 @@ enum Install {
         guard let remote = body["remote"] as? String, !remote.isEmpty, let token = body["token"] as? String else {
             throw badReply("The app source bootstrap response has no remote and token.")
         }
-        return (remote, token, manifest)
+        return (remote, token, manifest, runeManifest != nil ? UpstreamChannel.rune : UpstreamChannel.legacy)
     }
 }

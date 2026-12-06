@@ -41,6 +41,7 @@ env:
   STELLA_UPDATE_SIGNER: ${{ vars.STELLA_UPDATE_SIGNER || 'FromYou, LLC' }}
   STELLA_LINUX_UPDATE_PUBLIC_KEY: ${{ vars.STELLA_LINUX_UPDATE_PUBLIC_KEY }}
   STELLA_LAUNCHER_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_LAUNCHER_RELEASE_PUBLIC_KEY }}
+  STELLA_APP_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_APP_RELEASE_PUBLIC_KEY }}
   STELLA_DEV_BACKEND_URL: ${{ vars.STELLA_DEV_BACKEND_URL || 'https://stella-v2-cloud-builder-dev.fromyou.workers.dev' }}
   INSTALL_SOURCE_GUIDE: game-mods/gta-6-mods
 
@@ -527,6 +528,18 @@ jobs:
           if ! unzip -p launchers/Stella-macos.zip 'Stella.app/Contents/Info.plist' | grep -qaF "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY"; then
             echo "Stella-macos.zip's Info.plist does not pin STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" >&2
             exit 1
+          fi
+          if [ -n "$STELLA_APP_RELEASE_PUBLIC_KEY" ]; then
+            for binary in stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella.exe; do
+              if ! grep -qaF "$STELLA_APP_RELEASE_PUBLIC_KEY" "launchers/$binary"; then
+                echo "$binary does not pin STELLA_APP_RELEASE_PUBLIC_KEY" >&2
+                exit 1
+              fi
+            done
+            if ! unzip -p launchers/Stella-macos.zip 'Stella.app/Contents/Info.plist' | grep -qaF "$STELLA_APP_RELEASE_PUBLIC_KEY"; then
+              echo "Stella-macos.zip's Info.plist does not pin STELLA_APP_RELEASE_PUBLIC_KEY" >&2
+              exit 1
+            fi
           fi
           signer="$RUNNER_TEMP/release-signer"
           mkdir -p "$signer/packages/contracts" "$signer/scripts"

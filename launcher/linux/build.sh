@@ -24,12 +24,21 @@ if [ -n "${STELLA_LAUNCHER_RELEASE_PUBLIC_KEY:-}" ]; then
   fi
   defaults+=("-DRELEASE_PUBLIC_KEY=\"$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY\"")
 fi
+if [ -n "${STELLA_APP_RELEASE_PUBLIC_KEY:-}" ]; then
+  app_key_id="${STELLA_APP_RELEASE_PUBLIC_KEY%%:*}" app_key="${STELLA_APP_RELEASE_PUBLIC_KEY#*:}"
+  if [ "$app_key_id" = "$STELLA_APP_RELEASE_PUBLIC_KEY" ] || [ "${#app_key_id}" -lt 1 ] || [ "${#app_key_id}" -gt 95 ] ||
+    ! [[ "$app_key_id" =~ ^[A-Za-z0-9._-]+$ ]] || [ "${#app_key}" -ne 2648 ] || ! [[ "$app_key" =~ ^[A-Za-z0-9+/]+==$ ]]; then
+    echo "STELLA_APP_RELEASE_PUBLIC_KEY must be <keyId>:<base64 of a 1984-byte ed25519+mldsa65 public key>" >&2
+    exit 1
+  fi
+  defaults+=("-DAPP_RELEASE_PUBLIC_KEY=\"$STELLA_APP_RELEASE_PUBLIC_KEY\"")
+fi
 cc -O2 -g0 -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
   -DLAUNCHER_FONTS="\"$(cd ../common/fonts && pwd)\"" \
   -DLAUNCHER_VERSION="${STELLA_LAUNCHER_VERSION:-0}" \
   -DLAUNCHER_PUBLISHED="${STELLA_LAUNCHER_PUBLISHED:-0}" \
   ${defaults[@]+"${defaults[@]}"} \
   -o build/stella-launcher stella-launcher.c ../common/launcher_ui.c ../common/source_keeper.c \
-  ../common/pq/stella_pq.c ../common/pq/monocypher/monocypher.c ../common/pq/monocypher/monocypher-ed25519.c \
+  ../common/app_release.c ../common/pq/stella_pq.c ../common/pq/monocypher/monocypher.c ../common/pq/monocypher/monocypher-ed25519.c \
   $(pkg-config --cflags --libs gtk+-3.0 pangocairo pangoft2 fontconfig libcrypto) $(pkg-config --cflags libsecret-1) -ldl -lm -pthread
 echo "Built $(pwd)/build/stella-launcher"

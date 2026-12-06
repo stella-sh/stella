@@ -74,29 +74,38 @@ static int spq_ed25519_canonical(const unsigned char a[SPQ_ED25519_PUBLIC]) {
     return 1;
 }
 
-int spq_release_verify(const unsigned char *public_key, size_t public_len, unsigned long long version, const void *sums,
-                       size_t sums_len, const unsigned char *signature, size_t signature_len) {
-    char head[64];
-    int head_len = snprintf(head, sizeof head, "stella-launcher-update\n%llu\n", version);
-    unsigned char *message, *signed_bytes;
+int spq_hybrid65_verify(const unsigned char *public_key, size_t public_len, const char *label, const void *message,
+                        size_t len, const unsigned char *signature, size_t signature_len) {
+    unsigned char *signed_bytes;
     size_t signed_len;
     int classical, pq;
-    if (!public_key || !signature || public_len != SPQ_RELEASE_PUBLIC_BYTES ||
-        signature_len != SPQ_RELEASE_SIGNATURE_BYTES || head_len <= 0 || (size_t)head_len >= sizeof head ||
-        !spq_ed25519_canonical(public_key))
+    if (!public_key || !signature || !label || public_len != SPQ_RELEASE_PUBLIC_BYTES ||
+        signature_len != SPQ_RELEASE_SIGNATURE_BYTES || !spq_ed25519_canonical(public_key))
         return 0;
-    message = (unsigned char *)malloc((size_t)head_len + sums_len + 1);
-    if (!message) abort();
-    memcpy(message, head, (size_t)head_len);
-    if (sums_len) memcpy(message + head_len, sums, sums_len);
-    signed_bytes = spq_signed_bytes(SPQ_RELEASE_ALG, SPQ_RELEASE_LABEL, message, (size_t)head_len + sums_len, &signed_len);
-    free(message);
+    if (!(signed_bytes = spq_signed_bytes(SPQ_RELEASE_ALG, label, message, len, &signed_len))) return 0;
     classical = crypto_ed25519_check(signature, public_key, signed_bytes, signed_len) == 0;
     pq = stella_mldsa65_verify_internal(signature + SPQ_ED25519_SIGNATURE, signed_bytes, signed_len,
                                         SPQ_PURE_EMPTY_CONTEXT, sizeof SPQ_PURE_EMPTY_CONTEXT,
                                         public_key + SPQ_ED25519_PUBLIC, 0) == 0;
     free(signed_bytes);
     return classical && pq;
+}
+
+int spq_release_verify(const unsigned char *public_key, size_t public_len, unsigned long long version, const void *sums,
+                       size_t sums_len, const unsigned char *signature, size_t signature_len) {
+    char head[64];
+    int head_len = snprintf(head, sizeof head, "stella-launcher-update\n%llu\n", version);
+    unsigned char *message;
+    int ok;
+    if (head_len <= 0 || (size_t)head_len >= sizeof head) return 0;
+    message = (unsigned char *)malloc((size_t)head_len + sums_len + 1);
+    if (!message) abort();
+    memcpy(message, head, (size_t)head_len);
+    if (sums_len) memcpy(message + head_len, sums, sums_len);
+    ok = spq_hybrid65_verify(public_key, public_len, SPQ_RELEASE_LABEL, message, (size_t)head_len + sums_len, signature,
+                             signature_len);
+    free(message);
+    return ok;
 }
 
 unsigned char *spq_tree_signed_bytes(const char *tree, size_t *out_len) {

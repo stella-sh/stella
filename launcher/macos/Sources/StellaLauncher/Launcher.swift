@@ -112,6 +112,7 @@ final class Launcher {
         ui = LauncherWindow(logs: paths.logs, captureDir: options.captureDir)
         state = StateStore(LauncherState.load(paths))
         updater = LauncherUpdater(paths: paths, selfTest: options.selfTest)
+        AppRelease.allowEnvironmentKey = !Deployment.published || options.selfTest
         updater.standBy = { [ui] in ui.update(show: .hide) { _ in } }
         UpstreamChannel.runeHere = { [weak self] in self?.followsRune ?? true }
         UpstreamChannel.backend = { [weak self] in self?.backend ?? Pins.defaultBackendURL }
@@ -612,10 +613,13 @@ final class Launcher {
 
         if firstInstall && !fm.fileExists(atPath: paths.app.path) && !electronForced {
             var manifest = Options.nonEmpty("STELLA_LAUNCHER_BUNDLE_MANIFEST")
+            var offerBranch = UpstreamChannel.followed
             let publishedManifest = manifest == nil && options.source == nil && options.backend == nil && paths.server == nil
             if manifest == nil && options.source == nil {
                 setup.step("bootstrap")
-                manifest = try Install.bootstrapAccess(backend: backend, setup: true).bundleManifest
+                let access = try Install.bootstrapAccess(backend: backend, setup: true)
+                manifest = access.bundleManifest
+                offerBranch = access.bundleBranch
                 if manifest == nil {
                     if publishedManifest {
                         throw RetryableError(kind: .bundle, description: "Stella's servers offered no app bundle.",
@@ -628,7 +632,8 @@ final class Launcher {
                 setupPublishedBundle = false
                 setup.step("bundle")
                 let result = try Install.installBundle(
-                    paths: paths, manifest: manifest, prefetchEngine: options.engineBin == nil, progress: status)
+                    paths: paths, manifest: manifest, expectedBranch: offerBranch, prefetchEngine: options.engineBin == nil,
+                    progress: status)
                 if case let .installed(bundle) = result {
                     setupPublishedBundle = publishedManifest
                     var fresh = LauncherState()
@@ -636,6 +641,8 @@ final class Launcher {
                     fresh.bundleCommit = bundle.commit
                     fresh.bundleHistory = bundle.history?.ref
                     fresh.bundleHistorySha256 = bundle.history?.sha256
+                    fresh.bundleTree = bundle.tree
+                    fresh.bundleBranch = bundle.branch
                     state.replace(fresh)
                     state.update(paths) { _ in }
                 } else {
@@ -688,6 +695,7 @@ final class Launcher {
             state.update(paths) { _ in }
             if !engineRequested { ElectronIdentity.prefetch(paths: paths, env: env) }
         }
+        do { try AppRelease.sync(paths) } catch { log("release: could not carry the app release record over: \(error)") }
 
         InterruptedMove.settle(git: git, signer: signer, app: paths.app)
         excludeMergeTemps(git)
@@ -1029,8 +1037,27 @@ final class Launcher {
         guard changed.isEmpty else {
             throw LauncherError("The app bundle differs from \(commit.prefix(12)): \(changed.prefix(300))")
         }
+        let signedTree = state.current.bundleTree
+        if let signedTree {
+            let tree = try hgit(["rev-parse", "--verify", "\(commit)^{tree}"])
+            guard tree == signedTree else {
+                throw LauncherError("The app bundle's \(commit.prefix(12)) has the tree \(tree.prefix(12)), not the signed \(signedTree.prefix(12)).")
+            }
+        }
+        if AppRelease.on {
+            do {
+                try AppRelease.fetchNotes(git: git, gitDir: hydrateDir, target: upstream, url: remote, env: auth, cwd: app)
+            } catch let error where signedTree != nil {
+                log("hydrate: could not fetch the release notes (\(error)); the signed manifest covers \(commit.prefix(12))")
+            }
+            try AppRelease.requireSource(
+                git: git, gitDir: hydrateDir, commit: commit,
+                branch: state.current.bundleBranch ?? options.sourceRef ?? UpstreamChannel.followed,
+                verifiedAlready: signedTree != nil, paths: paths, cwd: app)
+        }
         try fm.moveItem(at: hydrateDir, to: finalDir)
         placed = true
+        try AppRelease.sync(paths)
         // init with --work-tree records it; a clone does not.
         _ = try? git.raw(["config", "--unset", "core.worktree"], cwd: app)
 
@@ -1041,6 +1068,8 @@ final class Launcher {
             $0.bundleHistory = nil
             $0.bundleHistorySha256 = nil
             $0.bundleReadyAt = nil
+            $0.bundleTree = nil
+            $0.bundleBranch = nil
         }
         placed = false
         hydrationSigned = true
@@ -1774,23 +1803,42 @@ final class Launcher {
     private func fetchPublished(_ git: GitTool) throws -> String {
         let app = paths.app
         let upstream = "refs/remotes/\(Pins.upstreamRemoteName)/\(Pins.upstreamBranch)"
+        let gitDir = app.appendingPathComponent(".git")
+        let branch: String?
         switch source {
         case let .explicit(location, ref):
             try git.run(["fetch", "--quiet", "--no-tags", location, "+\(ref ?? "HEAD"):\(upstream)"], cwd: app)
+            if AppRelease.on {
+                try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: location, url: location, env: [:], cwd: app)
+            }
+            branch = ref
         case let .upstream(backend):
             let access = try Install.bootstrapAccess(backend: backend)
-            _ = try UpstreamChannel.withFallback { branch in try git.run(
-                ["fetch", "--quiet", "--no-tags", access.remote, "+refs/heads/\(branch):\(upstream)"],
-                cwd: app,
-                extraEnv: [
-                    "GIT_CONFIG_COUNT": "2",
-                    "GIT_CONFIG_KEY_0": "http.extraHeader",
-                    "GIT_CONFIG_VALUE_0": "Authorization: Bearer \(access.token)",
-                    "GIT_CONFIG_KEY_1": "protocol.version",
-                    "GIT_CONFIG_VALUE_1": "1",
-                ]) }
+            let auth = [
+                "GIT_CONFIG_COUNT": "2",
+                "GIT_CONFIG_KEY_0": "http.extraHeader",
+                "GIT_CONFIG_VALUE_0": "Authorization: Bearer \(access.token)",
+                "GIT_CONFIG_KEY_1": "protocol.version",
+                "GIT_CONFIG_VALUE_1": "1",
+            ]
+            branch = try UpstreamChannel.withFallback { branch -> String in
+                try git.run(["fetch", "--quiet", "--no-tags", access.remote, "+refs/heads/\(branch):\(upstream)"],
+                            cwd: app, extraEnv: auth)
+                return branch
+            }
+            if AppRelease.on {
+                try AppRelease.fetchNotes(git: git, gitDir: gitDir, target: access.remote, url: access.remote, env: auth, cwd: app)
+            }
         }
-        return try git.run(["rev-parse", "--verify", "\(upstream)^{commit}"], cwd: app)
+        let tip = try git.run(["rev-parse", "--verify", "\(upstream)^{commit}"], cwd: app)
+        do {
+            try AppRelease.requireSource(git: git, gitDir: gitDir, commit: tip, branch: branch, verifiedAlready: false,
+                                         paths: paths, cwd: app)
+        } catch {
+            log("release: not taking the published \(tip.prefix(12)): \(error)")
+            throw error
+        }
+        return tip
     }
 
     private func pullForwardAfterFailure() -> Bool {
