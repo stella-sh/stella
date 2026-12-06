@@ -5,7 +5,8 @@ import {
   useOwnerIdentity,
 } from "@/platform/backend/use-owner-identity";
 import { readActiveCloudConversationIdCache } from "@/features/cloud/cloud-conversation-cache";
-import { useAuthBootstrapState, useAuthState } from "../BackendAuthProvider";
+import { authBootstrapStateFor, useAuthBootstrapState, useAuthState } from "../BackendAuthProvider";
+import { getAuthSessionSnapshot } from "../services/auth-session";
 import {
   resolveCloudConversationSession,
   type CloudConversationSessionGate,
@@ -19,23 +20,50 @@ import {
   rememberOwnerGeneration,
 } from "@/features/cloud/paused-account";
 
+const backendAccountKey = (args: {
+  bootstrapReady: boolean;
+  isLoading: boolean;
+  hasSession: boolean;
+  isAuthenticated: boolean;
+  subject: string | null;
+  identityRevision: number;
+}): string | null =>
+  args.bootstrapReady && !args.isLoading && args.hasSession && args.isAuthenticated && args.subject
+    ? `${args.subject}\u0000${args.identityRevision}`
+    : null;
+
+export function seedBackendAccountBeforeRender(): void {
+  if (!window.desktop) return;
+  const session = getAuthSessionSnapshot();
+  if (session.isPending) return;
+  const subject = (session.data as { user?: { id?: string | null } } | null)?.user?.id?.trim() || null;
+  const hasSession = Boolean(session.data);
+  const accountKey = backendAccountKey({
+    bootstrapReady: authBootstrapStateFor(session).status === "ready",
+    isLoading: false,
+    hasSession,
+    isAuthenticated: hasSession && subject !== null,
+    subject,
+    identityRevision: session.identityRevision,
+  });
+  setBackendAccount(accountKey, accountKey ? subject : null, !hasSession);
+}
+
 export function useCloudConversationSession() {
   const auth = useAuthState();
   const session = useAuthSessionState();
   const authBootstrap = useAuthBootstrapState();
   const expectedSubject = session.user?.id?.trim() || null;
   const ownerSubject = expectedSubject;
-  const shouldConfirmIdentity = Boolean(
-    authBootstrap.status === "ready" &&
-      !session.isLoading &&
-      session.hasSession &&
-      expectedSubject &&
-      auth.isAuthenticated,
-  );
-  const accountKey =
-    shouldConfirmIdentity && ownerSubject
-      ? `${ownerSubject}\u0000${session.identityRevision}`
-      : null;
+  const accountKey = backendAccountKey({
+    bootstrapReady: authBootstrap.status === "ready",
+    isLoading: session.isLoading,
+    hasSession: session.hasSession,
+    isAuthenticated: auth.isAuthenticated,
+    subject: ownerSubject,
+    identityRevision: session.identityRevision,
+  });
+  const shouldConfirmIdentity = accountKey !== null;
   useEffect(() => {
     if (session.isLoading) return;
     setBackendAccount(accountKey, accountKey ? ownerSubject : null, !session.hasSession);

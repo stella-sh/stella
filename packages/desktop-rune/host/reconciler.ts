@@ -3,6 +3,7 @@ import { ConcurrentRoot, ContinuousEventPriority, DefaultEventPriority, Discrete
 import { createContext, type ReactNode } from "react";
 import { blob, command, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
 import { naturalImageSize } from "./platform/encoded-image-size";
+import { noteUiActivity } from "./dom/idle";
 import { TRACE, instrumentReact, traceCommitted, traceCreated, traceRenders, traceSpan, traceUpdate } from "./services/trace";
 
 type Handlers = Record<string, (...args: any[]) => void>;
@@ -730,6 +731,7 @@ function dispatchElement(e: ElementEvent) {
   const fn = inst?.handlers[e.e];
   if (!fn) return;
   const discrete = DISCRETE.has(e.e);
+  if (discrete || CONTINUOUS.has(e.e)) noteUiActivity();
   const traceStart = TRACE ? performance.now() : 0;
   const previous = currentPriority;
   pressKeys = e.e === "press" && e.keys === true;
@@ -901,7 +903,7 @@ const config: any = {
   supportsHydration: false,
   isPrimaryRenderer: true,
   supportsMicrotasks: true,
-  scheduleMicrotask: queueMicrotask,
+  scheduleMicrotask: (fn: () => void) => { setImmediate(fn); },
   scheduleTimeout: setTimeout,
   cancelTimeout: clearTimeout,
   noTimeout: -1,
@@ -973,6 +975,7 @@ const config: any = {
   },
   resetAfterCommit: () => {
     stats.renders++;
+    noteUiActivity();
     const needCommit = opsPending() || commitCtx.ack !== 0 || commitCtx.kind !== 0 || currentGeneration() === 0;
     if (needCommit) {
       joinTask();

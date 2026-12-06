@@ -77,6 +77,7 @@ let currentSession: AuthSessionResult = {
 const listeners = new Set<() => void>();
 let inFlightRefresh: Promise<void> | null = null;
 let initialRefreshRequested = false;
+let seededFromHost = false;
 let refreshVersion = 0;
 let browserRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let browserRetryAttempt = 0;
@@ -121,6 +122,14 @@ const setCurrentSession = (args: {
   isPending?: boolean;
 }): void => {
   const data = getAuthSnapshotSession(args.snapshot);
+  const isPending = args.isPending ?? (args.snapshot.status === "unknown" && !data);
+  if (
+    isPending === currentSession.isPending &&
+    (args.snapshot === currentSession.snapshot ||
+      JSON.stringify(args.snapshot) === JSON.stringify(currentSession.snapshot))
+  ) {
+    return;
+  }
   const nextIdentity = advanceAuthIdentityRevision({
     currentScope: currentIdentityScope,
     currentRevision: identityRevision,
@@ -132,7 +141,7 @@ const setCurrentSession = (args: {
     snapshot: args.snapshot,
     status: args.snapshot.status,
     data,
-    isPending: args.isPending ?? (args.snapshot.status === "unknown" && !data),
+    isPending,
     error:
       args.snapshot.status === "unknown"
         ? new Error(args.snapshot.error.message)
@@ -201,7 +210,10 @@ const scheduleIpcRetry = (version: number): void => {
   );
 };
 
+let emitted = currentSession;
 const emit = () => {
+  if (emitted === currentSession) return;
+  emitted = currentSession;
   for (const listener of listeners) {
     listener();
   }
@@ -554,14 +566,27 @@ function startAuthSessionBootstrap(): void {
   initialRefreshRequested = true;
   void waitForBrowserAuthHandoff().then(() => {
     if (!inFlightRefresh) {
-      void refreshAuthSession({ allowCached: true });
+      void refreshAuthSession({ allowCached: true, silent: seededFromHost });
     }
   });
 }
 
+const seedAuthSessionFromHost = (): void => {
+  if (seededFromHost || initialRefreshRequested) return;
+  const peek = window.desktop?.system?.peekAuthSession;
+  if (!peek) return;
+  try {
+    const snapshot = peek();
+    if (!snapshot) return;
+    seededFromHost = true;
+    setCurrentSession({ snapshot });
+    emitted = currentSession;
+  } catch {}
+};
+
 export function prefetchAuthSessionBeforeRender(): void {
-  if (!currentSession.isPending) return;
-  startAuthSessionBootstrap();
+  seedAuthSessionFromHost();
+  if (currentSession.isPending || seededFromHost) startAuthSessionBootstrap();
 }
 
 export function useDesktopAuthSession() {

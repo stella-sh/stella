@@ -22,6 +22,7 @@ import { SelfHostLayer } from "@/global/self-host/SelfHostLayer";
 import { NearbyRequestLayer } from "../global/devices/NearbyRequestLayer";
 import { platformCapabilities } from "@/platform/capabilities";
 import { prefetchAuthSessionBeforeRender } from "@/global/auth/services/auth-session";
+import { seedBackendAccountBeforeRender } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { installRendererErrorReporting } from "@/platform/diagnostics/report-error";
 import { ThemeProvider, useTokens } from "../theme";
 import { ToastRegion } from "../kit";
@@ -59,6 +60,7 @@ function bootOnce() {
   document.documentElement.dataset.stellaWindow = "full";
   installRendererErrorReporting();
   prefetchAuthSessionBeforeRender();
+  seedBackendAccountBeforeRender();
 }
 
 function AppProviders({ children }: { children: ReactNode }) {

@@ -14,6 +14,7 @@ import * as domMediaElement from "../dom/media-element";
 import * as domStorage from "../dom/storage";
 import * as domIntl from "../dom/intl";
 import * as domWebsocket from "../dom/websocket";
+import * as domIdle from "../dom/idle";
 import * as bootTrace from "../services/boot-trace";
 import * as uiMode from "../services/ui-mode";
 import * as sourceStamps from "../services/source-stamps";
@@ -67,6 +68,7 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/reconciler": reconciler,
   "@stella-kernel/host/store": store,
   "@stella-kernel/host/dom/index": domIndex,
+  "@stella-kernel/host/dom/idle": domIdle,
   "@stella-kernel/host/dom/document": domDocument,
   "@stella-kernel/host/dom/media": domMedia,
   "@stella-kernel/host/dom/media-element": domMediaElement,
