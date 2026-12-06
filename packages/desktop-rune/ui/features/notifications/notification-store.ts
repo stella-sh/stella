@@ -44,6 +44,9 @@ export type NotificationInput = {
   busyLabel?: string;
   actions?: NotificationAction[];
   toast?: boolean;
+  /** Something on offer (a draft waiting for Update): listed only while its source still offers it, never kept as
+   * history once it is withdrawn, taken or replaced. */
+  offer?: boolean;
 };
 
 export type AppNotification = {
@@ -78,7 +81,12 @@ type StoredEntry = {
   read?: true;
   open?: NotificationOpener;
   links?: StoredLink[];
+  offer?: true;
 };
+
+// Kept before offers were marked: every draft and conflict offer app-source ever showed stayed listed, without its
+// button, after it went in or its draft moved on.
+const UNMARKED_OFFER = /^app-source:(draft|conflicts):/;
 
 type StoredHistory = { version: 1; entries: StoredEntry[]; removed: string[] };
 
@@ -139,6 +147,7 @@ const parseEntry = (value: unknown): StoredEntry | null => {
     ...(raw.read === true ? { read: true as const } : {}),
     ...(open ? { open } : {}),
     ...(links.length > 0 ? { links } : {}),
+    ...(raw.offer === true || UNMARKED_OFFER.test(raw.id) ? { offer: true as const } : {}),
   };
 };
 
@@ -287,6 +296,7 @@ const toEntry = (input: NotificationInput, at: number, read: boolean): StoredEnt
     ...(read ? { read: true as const } : {}),
     ...(input.open?.lasting ? { open: input.open.lasting } : {}),
     ...(links.length > 0 ? { links } : {}),
+    ...(input.offer ? { offer: true as const } : {}),
   };
 };
 
@@ -314,6 +324,7 @@ const sameEntry = (a: StoredEntry, b: StoredEntry): boolean => {
     a.detail !== b.detail ||
     a.at !== b.at ||
     a.read !== b.read ||
+    a.offer !== b.offer ||
     !sameStoredOpener(a.open, b.open)
   ) {
     return false;
@@ -616,6 +627,7 @@ const toTarget = (opens: NotificationOpener): NotificationTarget => ({
 
 const derive = (from: State): AppNotification[] =>
   from.entries
+    .filter((entry) => !entry.offer || from.live.has(entry.id))
     .map((entry): AppNotification => {
       const live = from.live.get(entry.id);
       const unread = !entry.read || from.fresh.has(entry.id);
