@@ -1,8 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
@@ -14,7 +16,8 @@ pub struct BytecodeCache {
     dir: PathBuf,
     rev: String,
     optimize: bool,
-    packs: Mutex<Option<Packs>>,
+    store: Arc<Mutex<Store>>,
+    damaged: AtomicBool,
     live: Mutex<Vec<Weak<memmap2::Mmap>>>,
     source: Option<UnitSource>,
     used: Mutex<Used>,
@@ -32,6 +35,21 @@ struct Used {
     running: bool,
 }
 
+/// What every cache on one directory in this process shares: its mapped packs, the units found damaged (served again
+/// only once rewritten) and the units whose checksum this process already verified.
+#[derive(Default)]
+struct Store {
+    packs: Option<Packs>,
+    evicted: HashSet<String>,
+    checked: HashSet<String>,
+    scanned: bool,
+}
+
+fn store_for(dir: &Path) -> Arc<Mutex<Store>> {
+    static ALL: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<Store>>>>> = OnceLock::new();
+    ALL.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).entry(dir.to_path_buf()).or_default().clone()
+}
+
 /// The units of every pack this process mapped, and which units each pack name holds now: mapping a new version of a
 /// pack drops the units only its previous version held.
 #[derive(Default)]
@@ -46,6 +64,8 @@ pub struct Slice {
     pub map: Arc<memmap2::Mmap>,
     pub offset: usize,
     pub len: usize,
+    /// XXH3-128 of `bytes()`, as written beside them.
+    pub sum: [u8; SUM_LEN],
 }
 
 impl Slice {
@@ -54,7 +74,20 @@ impl Slice {
     }
 }
 
-const PACK_MAGIC: &[u8; 8] = b"STLHPK01";
+const PACK_MAGIC: &[u8; 8] = b"STLHPK03";
+const PACK_ENTRY: usize = 32 + 8 + 8 + SUM_LEN;
+const UNIT_TRAILER: &[u8; 8] = b"STLHXX31";
+pub const SUM_LEN: usize = 16;
+
+fn sum_of(bytes: &[u8]) -> [u8; SUM_LEN] {
+    xxhash_rust::xxh3::xxh3_128(bytes).to_le_bytes()
+}
+
+/// A unit file is its bytes, their `sum_of`, then `UNIT_TRAILER`: the length of the bytes and their sum.
+fn unit_trailer(file: &[u8]) -> Option<(usize, [u8; SUM_LEN])> {
+    let len = file.len().checked_sub(SUM_LEN + UNIT_TRAILER.len())?;
+    (&file[len + SUM_LEN..] == UNIT_TRAILER).then(|| (len, file[len..len + SUM_LEN].try_into().unwrap_or_default()))
+}
 const PACK_ALIGN: usize = 16;
 
 /// Every compile option the shim sets (shim.cpp `sth_compile_free`, `sth_run_source`); part of each cache key.
@@ -65,7 +98,7 @@ pub type Unit = (Option<String>, String, Vec<u8>);
 
 impl BytecodeCache {
     pub fn new(dir: PathBuf, engine_rev: &str, optimize: bool) -> Self {
-        BytecodeCache { dir, rev: engine_rev.to_owned(), optimize, packs: Mutex::new(None), live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()), source_only: false }
+        BytecodeCache { store: store_for(&dir), damaged: AtomicBool::new(false), dir, rev: engine_rev.to_owned(), optimize, live: Mutex::new(Vec::new()), source: None, used: Mutex::new(Used::default()), source_only: false }
     }
 
     /// The unit cache for `engine`'s VM: Hermes bytecode, or for a VM that evaluates source (JSC) the units' source
@@ -144,9 +177,13 @@ impl BytecodeCache {
         self.dir.join("packs")
     }
 
+    fn shared(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn with_packs<R>(&self, f: impl FnOnce(&mut Packs) -> R) -> R {
-        let mut guard = self.packs.lock().unwrap_or_else(|e| e.into_inner());
-        let packs = guard.get_or_insert_with(|| {
+        let mut guard = self.shared();
+        let packs = guard.packs.get_or_insert_with(|| {
             let mut all = Packs::default();
             let dir = self.packs_dir();
             for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -172,20 +209,149 @@ impl BytecodeCache {
     fn located(&self, raw: &[u8]) -> Option<(String, Slice)> {
         self.levels().iter().find_map(|&optimize| {
             let hashed = self.key_at(raw, optimize);
-            self.slice_for(&hashed).map(|s| (hashed, s))
+            self.slice_for(&hashed).filter(|s| self.intact(&hashed, s)).map(|s| (hashed, s))
         })
     }
 
     fn slice_for(&self, hashed: &str) -> Option<Slice> {
+        if self.shared().evicted.contains(hashed) {
+            return None;
+        }
         if let Some(s) = self.with_packs(|p| p.units.get(hashed).cloned()) {
             return Some(s);
         }
-        let file = std::fs::File::open(self.path_for(hashed)).ok()?;
-        // SAFETY: cache files are only ever created whole by rename and never written after.
-        let map = Arc::new(unsafe { memmap2::Mmap::map(&file) }.ok()?);
+        let path = self.path_for(hashed);
+        let mapped = std::fs::File::open(&path).and_then(|file| {
+            // SAFETY: cache files are only ever created whole by rename and never written after.
+            unsafe { memmap2::Mmap::map(&file) }
+        });
+        let map = match mapped {
+            Ok(map) => Arc::new(map),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) => {
+                self.evict(hashed);
+                return None;
+            }
+        };
+        let Some((len, sum)) = unit_trailer(&map) else {
+            self.evict(hashed);
+            return None;
+        };
         self.live.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&map));
-        let len = map.len();
-        Some(Slice { map, offset: 0, len })
+        Some(Slice { map, offset: 0, len, sum })
+    }
+
+    /// Whether a unit's bytes still match the checksum written with them; checked once per unit per process, on
+    /// its first load, so a boot reads only the units it runs. A damaged unit is evicted.
+    fn intact(&self, hashed: &str, s: &Slice) -> bool {
+        if self.shared().checked.contains(hashed) {
+            return true;
+        }
+        if sum_of(s.bytes()) == s.sum {
+            self.shared().checked.insert(hashed.to_owned());
+            return true;
+        }
+        self.evict(hashed);
+        false
+    }
+
+    /// Stops serving unit `hashed` and removes it from disk: its own file, and the pointer of every pack holding it
+    /// (so later processes map none of them and their other units come from their own files until repacked).
+    fn evict(&self, hashed: &str) {
+        let (packs, scan) = {
+            let mut store = self.shared();
+            let scan = !std::mem::replace(&mut store.scanned, true);
+            store.evicted.insert(hashed.to_owned());
+            store.checked.remove(hashed);
+            match store.packs.as_mut() {
+                Some(p) => {
+                    p.units.remove(hashed);
+                    (p.by_name.iter().filter(|(_, (_, keys))| keys.iter().any(|k| k == hashed)).map(|(name, _)| name.clone()).collect(), scan)
+                }
+                None => (Vec::new(), scan),
+            }
+        };
+        let _ = std::fs::remove_file(self.path_for(hashed));
+        for name in packs {
+            let _ = std::fs::remove_file(self.packs_dir().join(format!("{name}.pack")));
+        }
+        if scan {
+            self.evict_damaged();
+        }
+    }
+
+    /// Checks every unit file and pack unit once, after the first damaged one: what damaged one (a power loss, a full
+    /// disk) usually damaged others, and evicting them all now lets one host reload ship every source it needs.
+    fn evict_damaged(&self) {
+        for sub in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if sub.file_name().len() != 2 {
+                continue;
+            }
+            for entry in std::fs::read_dir(sub.path()).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.extension().is_some_and(|e| e == "hbc")
+                    && let Some(hashed) = path.file_stem().and_then(|s| s.to_str())
+                    && !file_intact(&path)
+                    && std::fs::remove_file(&path).is_err()
+                {
+                    self.shared().evicted.insert(hashed.to_owned());
+                }
+            }
+        }
+        let units: Vec<(String, Slice)> = self.with_packs(|p| p.units.iter().map(|(k, s)| (k.clone(), s.clone())).collect());
+        for (hashed, slice) in units {
+            self.intact(&hashed, &slice);
+        }
+    }
+
+    /// A keyed unit its caller expected cached that is missing or damaged: compiled again from the pipeline's source
+    /// when it can still make it; otherwise the host reloads (`take_damaged`) and that boot ships the unit's source,
+    /// since `contains` no longer reports it.
+    pub fn recover(&self, key: Option<&str>, url: &str) -> Option<Slice> {
+        let source = key.zip(self.source.as_ref()).and_then(|(k, source)| source(k));
+        let slice = source.and_then(|src| self.compile_store(key, url, &src).ok());
+        if slice.is_none() {
+            self.damaged.store(true, Ordering::Relaxed);
+        }
+        slice
+    }
+
+    /// Whether a load since the last call found a unit missing or damaged with no source to rebuild it from.
+    pub fn take_damaged(&self) -> bool {
+        self.damaged.swap(false, Ordering::Relaxed)
+    }
+
+    /// Forgets every cached unit and pack, after repeated VM deaths: later loads compile from source. A file another
+    /// process still maps (Windows refuses to delete it) stays on disk but is never served again by this process.
+    pub fn clear(&self) {
+        let mut keys = Vec::new();
+        for sub in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if sub.file_name().len() != 2 {
+                continue;
+            }
+            for entry in std::fs::read_dir(sub.path()).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.extension().is_some_and(|e| e == "hbc")
+                    && let Some(key) = path.file_stem().and_then(|s| s.to_str())
+                {
+                    keys.push(key.to_owned());
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+        }
+        for entry in std::fs::read_dir(self.packs_dir()).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "pack" || e == "hbp") {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+        let mut store = self.shared();
+        if let Some(p) = store.packs.as_mut() {
+            keys.extend(p.units.keys().cloned());
+        }
+        store.packs = Some(Packs::default());
+        store.checked.clear();
+        store.evicted.extend(keys);
     }
 
     /// Packs the cached units `keys` (in this order, e.g. first-use order of a boot) into `packs/<name>.hbp`;
@@ -208,14 +374,15 @@ impl BytecodeCache {
                 units.push((hashed, slice));
             }
         }
-        let header = PACK_MAGIC.len() + 4 + units.len() * (32 + 16);
+        let header = PACK_MAGIC.len() + 4 + units.len() * PACK_ENTRY;
         let mut id = Sha256::new();
+        id.update(PACK_MAGIC);
         for (h, _) in &units {
             id.update(h.as_bytes());
         }
         let file = format!("{name}-{}.hbp", id.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect::<String>());
         let path = dir.join(&file);
-        if !path.exists() {
+        if read_pack(&path).is_none() {
             publish(&path, |out| {
                 out.write_all(PACK_MAGIC)?;
                 out.write_all(&(units.len() as u32).to_le_bytes())?;
@@ -224,6 +391,7 @@ impl BytecodeCache {
                     out.write_all(h.as_bytes())?;
                     out.write_all(&(offset as u64).to_le_bytes())?;
                     out.write_all(&(s.len as u64).to_le_bytes())?;
+                    out.write_all(&s.sum)?;
                     offset = (offset + s.len).next_multiple_of(PACK_ALIGN);
                 }
                 let mut at = header;
@@ -267,6 +435,102 @@ impl BytecodeCache {
         }
     }
 
+    /// Once per process, on a background thread: marks the units and packs this process used as used now, then deletes
+    /// cache files (any engine revision) unused for `UNUSED_FOR`, and, while the cache holds more than `DISK_HIGH`,
+    /// the least recently used ones unused for `IDLE_FOR` until it holds `DISK_LOW`. One sweeper at a time across
+    /// processes; files this process uses are kept. A file another process still maps stays valid in that process
+    /// (Unix) or cannot be deleted (Windows), and a unit it loads later and finds gone is built again (`recover`).
+    pub fn sweep_disk(self: &Arc<Self>) {
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if STARTED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let cache = self.clone();
+        let _ = std::thread::Builder::new().name("js-cache-sweep".into()).spawn(move || cache.sweep_disk_now());
+    }
+
+    fn sweep_disk_now(&self) {
+        const UNUSED_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
+        const IDLE_FOR: Duration = Duration::from_secs(24 * 3600);
+        const ABANDONED: Duration = Duration::from_secs(600);
+        const DISK_HIGH: u64 = 256 << 20;
+        const DISK_LOW: u64 = 160 << 20;
+        let Ok(lock) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(self.dir.join("sweep.lock")) else { return };
+        if lock.try_lock().is_err() {
+            return;
+        }
+        let packs_dir = self.packs_dir();
+        let mut kept: HashSet<PathBuf> = HashSet::new();
+        {
+            let store = self.shared();
+            kept.extend(store.checked.iter().map(|k| self.path_for(k)));
+            for name in store.packs.iter().flat_map(|p| p.by_name.keys()) {
+                let pointer = packs_dir.join(format!("{name}.pack"));
+                if let Some((file, _)) = read_pointer(&pointer) {
+                    kept.insert(packs_dir.join(file));
+                }
+                kept.insert(pointer);
+            }
+        }
+        for path in &kept {
+            touch(path);
+        }
+        let age = |m: &std::fs::Metadata| m.modified().ok().and_then(|t| t.elapsed().ok()).unwrap_or_default();
+        let mut items: Vec<(Duration, u64, Vec<PathBuf>)> = Vec::new();
+        let remove_abandoned = |entry: &std::fs::DirEntry, m: &std::fs::Metadata| {
+            let temp = entry.file_name().to_string_lossy().ends_with(".tmp");
+            if temp && age(m) > ABANDONED {
+                let _ = std::fs::remove_file(entry.path());
+            }
+            temp
+        };
+        for sub in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            if sub.file_name().len() != 2 {
+                continue;
+            }
+            for entry in std::fs::read_dir(sub.path()).into_iter().flatten().flatten() {
+                let Ok(m) = entry.metadata() else { continue };
+                if !remove_abandoned(&entry, &m) {
+                    items.push((age(&m), m.len(), vec![entry.path()]));
+                }
+            }
+        }
+        let mut named = HashSet::new();
+        for entry in std::fs::read_dir(&packs_dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let Ok(m) = entry.metadata() else { continue };
+            if remove_abandoned(&entry, &m) || path.extension().is_none_or(|e| e != "pack") {
+                continue;
+            }
+            let file = read_pointer(&path).map(|(file, _)| packs_dir.join(file));
+            let pack = file.as_ref().and_then(|f| std::fs::metadata(f).ok());
+            named.extend(file.clone());
+            let (when, size) = pack.as_ref().map_or((age(&m), m.len()), |p| (age(p).min(age(&m)), p.len() + m.len()));
+            items.push((when, size, [Some(path), file].into_iter().flatten().collect()));
+        }
+        for entry in std::fs::read_dir(&packs_dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "hbp")
+                && !named.contains(&path)
+                && let Ok(m) = entry.metadata()
+            {
+                items.push((age(&m), m.len(), vec![path]));
+            }
+        }
+        items.retain(|(_, _, paths)| !paths.iter().any(|p| kept.contains(p)));
+        items.sort_by_key(|item| std::cmp::Reverse(item.0));
+        let mut total: u64 = items.iter().map(|(_, size, _)| size).sum::<u64>();
+        let over = total > DISK_HIGH;
+        for (when, size, paths) in items {
+            if when > UNUSED_FOR || (over && total > DISK_LOW && when > IDLE_FOR) {
+                for path in paths {
+                    let _ = std::fs::remove_file(path);
+                }
+                total -= size;
+            }
+        }
+    }
+
     /// Drops every mapped bytecode page from this process; pages fault back in from the page cache when run again.
     pub fn release_pages(&self) {
         let mut maps: Vec<Arc<memmap2::Mmap>> = Vec::new();
@@ -296,7 +560,7 @@ impl BytecodeCache {
 
     fn key_at(&self, source: &[u8], optimize: bool) -> String {
         let mut h = Sha256::new();
-        h.update(format!("{}/{}/{COMPILE_OPTIONS}", self.rev, if optimize { "O" } else { "O0" }).as_bytes());
+        h.update(format!("{}/{}/{COMPILE_OPTIONS}/{}", self.rev, if optimize { "O" } else { "O0" }, String::from_utf8_lossy(UNIT_TRAILER)).as_bytes());
         h.update([0]);
         h.update(source);
         h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
@@ -315,7 +579,7 @@ impl BytecodeCache {
         let raw = key.map_or(source, str::as_bytes);
         self.levels().iter().any(|&optimize| {
             let hashed = self.key_at(raw, optimize);
-            self.with_packs(|p| p.units.contains_key(&hashed)) || self.path_for(&hashed).exists()
+            !self.shared().evicted.contains(&hashed) && (self.with_packs(|p| p.units.contains_key(&hashed)) || self.path_for(&hashed).exists())
         })
     }
 
@@ -326,7 +590,12 @@ impl BytecodeCache {
     fn write_file(&self, hashed: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
         let path = self.path_for(hashed);
         std::fs::create_dir_all(path.parent().expect("a cache subdirectory"))?;
-        publish(&path, |out| out.write_all(bytes))?;
+        publish(&path, |out| {
+            out.write_all(bytes)?;
+            out.write_all(&sum_of(bytes))?;
+            out.write_all(UNIT_TRAILER)
+        })?;
+        self.shared().evicted.remove(hashed);
         Ok(path)
     }
 
@@ -409,15 +678,22 @@ fn read_pack(path: &Path) -> Option<MappedPack> {
     let count = u32::from_le_bytes(map[8..12].try_into().unwrap_or_default()) as usize;
     let mut units = Vec::with_capacity(count);
     for i in 0..count {
-        let at = 12 + i * 48;
-        let entry = map.get(at..at + 48)?;
-        let (Ok(hash), Ok(off), Ok(len)) = (std::str::from_utf8(&entry[..32]), entry[32..40].try_into().map(u64::from_le_bytes), entry[40..48].try_into().map(u64::from_le_bytes)) else { return None };
+        let at = 12 + i * PACK_ENTRY;
+        let entry = map.get(at..at + PACK_ENTRY)?;
+        let (Ok(hash), Ok(off), Ok(len), Ok(sum)) = (std::str::from_utf8(&entry[..32]), entry[32..40].try_into().map(u64::from_le_bytes), entry[40..48].try_into().map(u64::from_le_bytes), entry[48..].try_into()) else { return None };
         let (offset, len) = (off as usize, len as usize);
         if offset.checked_add(len).is_some_and(|end| end <= map.len()) {
-            units.push((hash.to_owned(), Slice { map: map.clone(), offset, len }));
+            units.push((hash.to_owned(), Slice { map: map.clone(), offset, len, sum }));
         }
     }
     Some((map, units))
+}
+
+fn file_intact(path: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else { return true };
+    // SAFETY: cache files are only ever created whole by rename and never written after.
+    let Ok(map) = (unsafe { memmap2::Mmap::map(&file) }) else { return false };
+    unit_trailer(&map).is_some_and(|(len, sum)| sum_of(&map[..len]) == sum)
 }
 
 /// A pack's pointer file (`packs/<name>.pack`): the immutable pack file it names, then the unit keys it was written with.
@@ -474,12 +750,43 @@ fn publish(path: &Path, write: impl FnOnce(&mut std::io::BufWriter<&std::fs::Fil
     })();
     drop(file);
     match written.and_then(|()| std::fs::rename(&tmp, path)) {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            sync_dir(path);
+            Ok(())
+        }
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
             Err(e)
         }
     }
+}
+
+/// Marks a cache file as used now (its modification time), for `sweep_disk`.
+fn touch(path: &Path) {
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_WRITE_ATTRIBUTES: setting a file's times needs it on Windows; the contents stay read-only.
+        open.access_mode(0x100);
+    }
+    if let Ok(file) = open.open(path) {
+        let _ = file.set_modified(std::time::SystemTime::now());
+    }
+}
+
+/// Makes a rename into `path`'s directory durable, so a power loss cannot leave the directory naming a file whose
+/// contents were never written.
+fn sync_dir(path: &Path) {
+    #[cfg(unix)]
+    if let Some(dir) = path.parent()
+        && let Ok(dir) = std::fs::File::open(dir)
+    {
+        let _ = dir.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 /// One writer per pack at a time, across the threads of this process (the JS `writePack` task and the idle -O
