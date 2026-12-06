@@ -421,8 +421,9 @@ export class RuntimeClientServer {
       );
     }
     const args = Array.isArray(params.args) ? params.args : [];
+    const keepalive = params.method === "presenceSocketEvents";
     this.inFlight += 1;
-    this.noteActivity();
+    if (!keepalive) this.noteActivity();
     try {
       await this.hostReady;
       const host = this.host as unknown as Record<
@@ -436,7 +437,7 @@ export class RuntimeClientServer {
       return await method.apply(host, args);
     } finally {
       this.inFlight -= 1;
-      this.noteActivity();
+      if (!keepalive) this.noteActivity();
     }
   }
 
@@ -455,13 +456,14 @@ export class RuntimeClientServer {
     name: RuntimeHostHandler,
     args: unknown[],
   ): Promise<unknown> {
+    const keepalive = name === "presenceSocket";
     this.inFlight += 1;
-    this.noteActivity();
+    if (!keepalive) this.noteActivity();
     try {
       return await this.requestClientNow(name, args);
     } finally {
       this.inFlight -= 1;
-      this.noteActivity();
+      if (!keepalive) this.noteActivity();
     }
   }
 

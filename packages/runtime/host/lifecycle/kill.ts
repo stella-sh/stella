@@ -104,10 +104,11 @@ export const stopPids = (
         discard: true,
       });
 
-export const workerCommandTags = (workerEntryPath: string, stellaAppDir: string): string[] => [
+export const workerCommandTags = (workerEntryPath: string, stellaAppDir: string, listenUrl?: string): string[] => [
   workerEntryPath,
   `--stella-root`,
   stellaAppDir,
+  ...(listenUrl ? [listenUrl] : []),
 ];
 
 /**
@@ -118,23 +119,25 @@ export const workerCommandTags = (workerEntryPath: string, stellaAppDir: string)
 export const findSameRootWorkerPids = async (
   workerEntryPath: string,
   stellaAppDir: string,
+  listenUrl: string,
 ): Promise<RecordedProcess[]> => {
   const found = new Map<number, string>();
   for (const entry of runtimeWorkerEntryVariants(workerEntryPath)) {
-    for (const pid of await listSameRootWorkerPids(entry, stellaAppDir)) {
+    for (const pid of await listSameRootWorkerPids(entry, stellaAppDir, listenUrl)) {
       if (!found.has(pid)) found.set(pid, entry);
     }
   }
   return [...found].map(([pid, entry]) => ({
     pid,
     identity: readProcessIdentity(pid),
-    commandIncludes: workerCommandTags(entry, stellaAppDir),
+    commandIncludes: workerCommandTags(entry, stellaAppDir, listenUrl),
   }));
 };
 
 const listSameRootWorkerPids = async (
   workerEntryPath: string,
   stellaAppDir: string,
+  listenUrl: string,
 ): Promise<number[]> => {
   if (process.platform === "win32") {
     const powerShellLiteral = (value: string) =>
@@ -149,6 +152,7 @@ const listSameRootWorkerPids = async (
       "$ErrorActionPreference = 'SilentlyContinue'",
       `$entries = ${powerShellArray(uniquePathVariants(workerEntryPath))}`,
       `$roots = ${powerShellArray(uniquePathVariants(stellaAppDir))}`,
+      `$listen = ${powerShellLiteral(listenUrl)}`,
       `$currentPid = ${process.pid}`,
       "$stellaPids = @()",
       "$processes = Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--stella-root%'\"",
@@ -158,6 +162,7 @@ const listSameRootWorkerPids = async (
       "  $entryMatch = $false",
       "  foreach ($entry in $entries) { if ($line.Contains($entry)) { $entryMatch = $true; break } }",
       "  if (-not $entryMatch) { continue }",
+      "  if (-not $line.Contains($listen)) { continue }",
       "  $rootMatch = $false",
       "  foreach ($root in $roots) { if ($line.Contains('--stella-root') -and $line.Contains($root)) { $rootMatch = $true; break } }",
       "  if ($rootMatch) { $stellaPids += [int]$proc.ProcessId }",
@@ -217,6 +222,7 @@ const listSameRootWorkerPids = async (
       pid > 0 &&
       pid !== process.pid &&
       args.includes(workerEntryPath) &&
+      args.includes(listenUrl) &&
       (args.includes(`--stella-root ${stellaAppDir}`) ||
         args.includes(`--stella-root=${stellaAppDir}`))
     ) {
