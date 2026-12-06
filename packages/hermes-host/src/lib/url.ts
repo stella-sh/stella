@@ -1,8 +1,9 @@
 import { posix, win32 } from "./path";
+import { URL, URLSearchParams } from "./whatwg-url";
+
+export { URL, URLSearchParams };
 
 const isWin = () => globalThis.__stellaNative?.core.info.platform === "win32";
-export const URL = globalThis.URL;
-export const URLSearchParams = globalThis.URLSearchParams;
 
 const urlError = (code: string, message: string) => Object.assign(new TypeError(message), { code });
 const fileUrlPath = (detail: string) => urlError("ERR_INVALID_FILE_URL_PATH", `File URL path ${detail}`);
