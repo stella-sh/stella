@@ -111,23 +111,34 @@ let heldAt = 0;
 let taskScheduled = false;
 let pendingDirectCommit = false;
 
+const SHRINK_AFTER_QUIET_MS = 5000;
 let shrinkTimer: ReturnType<typeof setTimeout> | null = null;
+let largeFrameAt = 0;
 
 function shrinkBuf() {
-  shrinkTimer = null;
-  if (len !== 4 || buf.length <= BASE_BUF) return;
   buf = allocBytes(BASE_BUF);
   view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 }
 
+function armShrink(ms: number) {
+  shrinkTimer = setTimeout(shrinkWhenQuiet, ms);
+  (shrinkTimer as { unref?: () => void }).unref?.();
+}
+
+function shrinkWhenQuiet() {
+  shrinkTimer = null;
+  if (len !== 4 || buf.length <= BASE_BUF) return;
+  const quietFor = now() - largeFrameAt;
+  if (quietFor < SHRINK_AFTER_QUIET_MS) armShrink(SHRINK_AFTER_QUIET_MS - quietFor);
+  else shrinkBuf();
+}
+
 function resetBuf() {
+  if (len > BASE_BUF) largeFrameAt = now();
   len = 4;
   accountedLen = 4;
   if (buf.length > (1 << 20)) shrinkBuf();
-  else if (buf.length > BASE_BUF && !shrinkTimer) {
-    shrinkTimer = setTimeout(shrinkBuf, 5000);
-    (shrinkTimer as { unref?: () => void }).unref?.();
-  }
+  else if (buf.length > BASE_BUF && !shrinkTimer) armShrink(SHRINK_AFTER_QUIET_MS);
 }
 
 function flushBufNow() {
