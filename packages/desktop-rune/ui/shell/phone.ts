@@ -118,12 +118,13 @@ export const useViewerInsets = () => useContext(ViewerInsetsContext);
  */
 export const phoneViewerKeyboardPad = (insets: ViewerInsets) => ({ pad: [insets.keyboardBase, insets.bottom - insets.keyboardBase] as [number, number] });
 
-// The text field the phone's keyboard is for (its element `id`, undefined for one without), set by
-// the phone (packages/mobile-rune ui/phone/keyboard-reveal.ts); null when none has it.
-let focusedField: { id: string | undefined } | null = null;
+// The text field the phone's keyboard is for (its element `id`, undefined for one without) and
+// whether the keyboard is up for it (Android's Back hides it with the field still focused), set by
+// the phone (packages/mobile-rune ui/phone/keyboard-reveal.ts); null when no field is focused.
+let focusedField: { id: string | undefined; keyboard: boolean } | null = null;
 const fieldListeners = new Set<() => void>();
-export function setPhoneFocusedField(next: { id: string | undefined } | null) {
-  if (focusedField === next || (focusedField && next && focusedField.id === next.id)) return;
+export function setPhoneFocusedField(next: { id: string | undefined; keyboard: boolean } | null) {
+  if (focusedField === next || (focusedField && next && focusedField.id === next.id && focusedField.keyboard === next.keyboard)) return;
   focusedField = next;
   for (const listener of fieldListeners) listener();
 }
@@ -134,7 +135,7 @@ const subscribeFocusedField = (listener: () => void) => {
   };
 };
 const readFocusedField = () => focusedField;
-/** The text field the phone's keyboard is for, or null. */
+/** The focused text field on the phone and whether the keyboard is up for it, or null. */
 export const usePhoneFocusedField = () => useSyncExternalStore(subscribeFocusedField, readFocusedField, readFocusedField);
 
 // The phone's Files tab keeps Drive pictures it has shown in its caches: a picture's file there, by Drive path,
