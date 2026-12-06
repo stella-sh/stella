@@ -66,7 +66,7 @@ icu_decimal = { optional = true, version = "2.4", default-features = false, feat
 icu_plurals = { optional = true, version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_collator = { optional = true, version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_list = { optional = true, version = "2.4", default-features = false, features = ["compiled_data"] }
-icu_segmenter = { optional = true, version = "2.4", default-features = false, features = ["compiled_data", "auto"] }
+icu_segmenter = { optional = true, version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_experimental = { optional = true, version = "0.7", default-features = false, features = ["compiled_data"] }
 icu_provider = { optional = true, version = "2.4", default-features = false, features = ["sync"] }
 fixed_decimal = { optional = true, version = "0.7", default-features = false, features = ["ryu"] }
