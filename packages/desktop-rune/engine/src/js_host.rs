@@ -48,6 +48,13 @@ pub fn note_attention(window: u32, focus: bool, on: bool) {
     }
 }
 
+/// A window closed: it holds no focus or pointer any more.
+pub fn window_gone(window: u32) {
+    let mut a = ATTENDED.lock().unwrap_or_else(|e| e.into_inner());
+    a.0.retain(|w| *w != window);
+    a.1.retain(|w| *w != window);
+}
+
 /// Whether a quit must wait for the host: it is hibernated, being disposed, or a woken generation is still booting.
 pub fn quit_must_wait() -> bool {
     DORMANT.load(Ordering::Acquire) || PREPARING.load(Ordering::Acquire) || BOOTING.load(Ordering::Acquire)
