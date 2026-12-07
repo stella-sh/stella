@@ -24,7 +24,7 @@ import {
   type KernelRollbackSpec,
 } from "./handover";
 import { createGenerationModuleResolver } from "./kernel-registry";
-import { buildHostRuntimeGraph, inEngineVm, linkHostRuntime } from "../services/hermes-modules";
+import { buildHostRuntimeGraph, inEngineVm, linkHostRuntime, type HostRuntimeGraph } from "../services/hermes-modules";
 import type { ModulesBuild } from "../services/ui-modules-format";
 import { nativeClearTimeout, nativeSetTimeout } from "./native-timers";
 import {
@@ -445,9 +445,21 @@ async function buildHostRuntimeInChild(options: { lazyHostChunks?: boolean; path
   return reply;
 }
 
+let bootGraph: Promise<HostRuntimeGraph> | null = null;
+
+/** In the engine's VM, starts the first host runtime's graph build (off the JS thread, from its snapshot when it holds) as the host starts, so it is ready by the time `bootInitialHostRuntime` asks for it instead of being requested only after the launch frame. */
+export function prefetchInitialHostRuntime(): void {
+  if (!inEngineVm() || bootGraph || genCounter > 0) return;
+  bootGraph = buildHostRuntimeGraph(hostRuntimeEntry());
+  bootGraph.catch(() => {});
+}
+
 async function buildHostRuntime(options: { lazyHostChunks?: boolean; paths?: readonly string[] } = {}): Promise<BuiltHostRuntime> {
   if (!inEngineVm()) return buildHostRuntimeInChild(options);
-  const graph = await withKernelTimeout(buildHostRuntimeGraph(hostRuntimeEntry()), BUILD_TIMEOUT_MS, "buildHostRuntimeGraph");
+  const ahead = bootGraph;
+  bootGraph = null;
+  const fresh = () => withKernelTimeout(buildHostRuntimeGraph(hostRuntimeEntry()), BUILD_TIMEOUT_MS, "buildHostRuntimeGraph");
+  const graph = ahead ? await withKernelTimeout(ahead, BUILD_TIMEOUT_MS, "buildHostRuntimeGraph").catch(fresh) : await fresh();
   return { code: graph.build, handoverSchema: graph.handoverSchema, buildMs: graph.buildMs, inputsCount: graph.inputsCount };
 }
 

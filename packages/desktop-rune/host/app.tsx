@@ -39,6 +39,7 @@ import {
 import {
   bootInitialHostRuntime,
   getHostSwapStats,
+  prefetchInitialHostRuntime,
   swapHostMain,
 } from "./kernel/host-swapper";
 
@@ -59,6 +60,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   const APP_ENTRY = UI_SPEC.entry;
   const APP_DIR = UI_SPEC.dir;
   const SERVICES = process.env.STELLA_RUNE_SERVICES === "1";
+  if (SERVICES) prefetchInitialHostRuntime();
 
   installRendererErrorRouting();
   applyUiEnv();
