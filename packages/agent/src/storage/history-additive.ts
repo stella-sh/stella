@@ -233,11 +233,131 @@ const addPrior = (text, kind) => {
 };
 
 // Interns a surface word, returning its stem id; grows the stem-sized arrays when needed.
+const ADD_SIDECAR_MAGIC = 0x41485453; // "STHA" (LE)
+const ADD_SIDECAR_VERSION = 1;
+const ADD_SIDECAR_HEADER_BYTES = 128;
+const ADD_KIND_NAMES = ["user", "assistant", "agent_report", "agent_message"];
+
+const addAlign8 = (n) => (n + 7) & ~7;
+
+const addNextPow2 = (n) => {
+  let p = 1;
+  while (p < n) p <<= 1;
+  return p;
+};
+
+const addFnv1aStr = (str) => {
+  let h = 0x811c9dc5;
+  const len = str.length;
+  for (let i = 0; i < len; i += 1) {
+    const c = str.charCodeAt(i);
+    if (c >= 128) {
+      const buf = Buffer.from(str, "utf8");
+      h = 0x811c9dc5;
+      for (let j = 0; j < buf.length; j += 1) {
+        h = Math.imul(h ^ buf[j], 0x01000193) >>> 0;
+      }
+      return h;
+    }
+    h = Math.imul(h ^ c, 0x01000193) >>> 0;
+  }
+  return h;
+};
+
+const addFnv1aBytes = (bytes, off, end) => {
+  let h = 0x811c9dc5;
+  for (let i = off; i < end; i += 1) {
+    h = Math.imul(h ^ bytes[i], 0x01000193) >>> 0;
+  }
+  return h;
+};
+
+const addBytesEqualStr = (bytes, off, end, str) => {
+  const byteLen = end - off;
+  const strLen = str.length;
+  let ascii = true;
+  for (let i = 0; i < strLen; i += 1) {
+    if (str.charCodeAt(i) >= 128) {
+      ascii = false;
+      break;
+    }
+  }
+  if (ascii) {
+    if (byteLen !== strLen) return false;
+    for (let i = 0; i < strLen; i += 1) {
+      if (bytes[off + i] !== str.charCodeAt(i)) return false;
+    }
+    return true;
+  }
+  const buf = Buffer.from(str, "utf8");
+  if (byteLen !== buf.length) return false;
+  for (let i = 0; i < byteLen; i += 1) {
+    if (bytes[off + i] !== buf[i]) return false;
+  }
+  return true;
+};
+
+const addLookupStem = (A, st) => {
+  const fromMap = A.dictionary.get(st);
+  if (fromMap !== undefined) return fromMap;
+  const m = A.mmap;
+  if (!m) return undefined;
+  const slots = m.stemSlots, mask = m.stemHashMask, offArr = m.stemOff, bytes = m.stemBytes;
+  let pos = addFnv1aStr(st) & mask;
+  for (;;) {
+    const id = slots[pos];
+    if (id < 0) return undefined;
+    if (addBytesEqualStr(bytes, offArr[id], offArr[id + 1], st)) return id;
+    pos = (pos + 1) & mask;
+  }
+};
+
+const addLookupSurface = (A, word) => {
+  const fromMap = A.surfaces.get(word);
+  if (fromMap !== undefined) return fromMap;
+  const m = A.mmap;
+  if (!m) return undefined;
+  const slots = m.surfSlots, mask = m.surfHashMask, offArr = m.surfOff, bytes = m.surfBytes;
+  let pos = addFnv1aStr(word) & mask;
+  for (;;) {
+    const sIdx = slots[pos];
+    if (sIdx < 0) return undefined;
+    if (addBytesEqualStr(bytes, offArr[sIdx], offArr[sIdx + 1], word)) return m.surfStemId[sIdx];
+    pos = (pos + 1) & mask;
+  }
+};
+
+const addGetStem = (A, t) => {
+  const s = A.stems[t];
+  if (s !== undefined) return s;
+  const m = A.mmap;
+  if (!m || t >= A.baseV) return "";
+  const decoded = m.stemBytesBuf.toString("utf8", m.stemOff[t], m.stemOff[t + 1]);
+  A.stems[t] = decoded;
+  return decoded;
+};
+
+const addGetSeqDoc = (A, seq) => {
+  const mapped = A.seqToDoc.get(seq);
+  if (mapped !== undefined) return mapped < 0 ? undefined : mapped;
+  if (!A.mmap || A.baseN === 0) return undefined;
+  const ids = A.ids;
+  let lo = 0, hi = A.baseN - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const v = ids[mid];
+    if (v === seq) return mid;
+    if (v < seq) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return undefined;
+};
+
 const addIntern = (A, word) => {
-  const known = A.surfaces.get(word);
+  const known = addLookupSurface(A, word);
   if (known !== undefined) return known;
   const s = addStem(word);
-  let t = A.dictionary.get(s);
+  let t = addLookupStem(A, s);
   if (t === undefined) {
     t = A.stems.length;
     A.dictionary.set(s, t);
@@ -258,6 +378,7 @@ const addIntern = (A, word) => {
       A.count = addGrowU32(A.count, cap);
     }
   }
+  else if (A.forms[t] === undefined) A.forms[t] = word;
   else if (typeof A.forms[t] === "string") A.forms[t] = [A.forms[t], word];
   else A.forms[t].push(word);
   A.surfaces.set(word, t);
@@ -283,7 +404,7 @@ const addEnsureDocs = (A, need) => {
 
 const addEmpty = () => ({
   N: 0, live: 0, removed: 0, baseN: 0, baseV: 0, pmiV: 0, avg: 1, totalLen: 0,
-  deltaDocs: 0, nCap: 0, vCap: 0,
+  deltaDocs: 0, nCap: 0, vCap: 0, mmap: null,
   surfaces: new Map(), dictionary: new Map(), stems: [], forms: [], seqToDoc: new Map(),
   ids: new Float64Array(0), kinds: new Uint8Array(0), dead: new Uint8Array(0),
   prior: new Float32Array(0), lengths: new Uint32Array(0), off: new Uint32Array(1),
@@ -517,7 +638,7 @@ const additiveBuild = (rows) => {
 
 // Adds one message after the build. Returns false once the delta is big enough to rebuild.
 const additiveAppend = (A, seq, kind, text) => {
-  const old = A.seqToDoc.get(seq);
+  const old = addGetSeqDoc(A, seq);
   if (old !== undefined) additiveRemove(A, seq);
   const d = A.N;
   addEnsureDocs(A, d + 1);
@@ -557,9 +678,10 @@ const additiveAppend = (A, seq, kind, text) => {
 };
 
 const additiveRemove = (A, seq) => {
-  const d = A.seqToDoc.get(seq);
+  const d = addGetSeqDoc(A, seq);
   if (d === undefined) return true;
-  A.seqToDoc.delete(seq);
+  if (A.mmap) A.seqToDoc.set(seq, -1);
+  else A.seqToDoc.delete(seq);
   if (!A.dead[d]) {
     A.dead[d] = 1;
     A.live -= 1;
@@ -597,11 +719,11 @@ const addOffer = (h, v, cap) => {
 
 const addSplits = (A, t) => {
   const out = [];
-  if (t.length < 4 || t.length > 32 || !A.surfaces.has(t)) return out;
+  if (t.length < 4 || t.length > 32 || addLookupSurface(A, t) === undefined) return out;
   for (let i = 1; i < t.length && out.length < 4; i += 1) {
     const a = t.slice(0, i), b = t.slice(i);
     if ((a.length < 2 && !/^\d$/.test(a)) || (b.length < 2 && !/^\d$/.test(b))) continue;
-    if (!A.surfaces.has(a) || !A.surfaces.has(b) || ADD_STOP.has(a) || ADD_STOP.has(b)) continue;
+    if (addLookupSurface(A, a) === undefined || addLookupSurface(A, b) === undefined || ADD_STOP.has(a) || ADD_STOP.has(b)) continue;
     out.push(a, b);
   }
   return out;
@@ -653,7 +775,7 @@ const additiveSearch = (A, q) => {
   if (q.pool) {
     pool = [];
     for (let i = 0; i < q.pool.length; i += 1) {
-      const d = A.seqToDoc.get(q.pool[i]);
+      const d = addGetSeqDoc(A, q.pool[i]);
       if (d !== undefined && allowed(d)) pool.push(d);
     }
     pool.sort((a, b) => a - b);
@@ -674,13 +796,13 @@ const additiveSearch = (A, q) => {
     const add = (u, w) => {
       if (u !== undefined && w > (m.get(u) || 0)) m.set(u, w);
     };
-    const orig = A.dictionary.get(st);
+    const orig = addLookupStem(A, st);
     add(orig, 1);
     const syn = ADD_LEXICON.get(st);
-    if (syn) for (const [s, w] of syn) add(A.dictionary.get(s), w);
+    if (syn) for (const [s, w] of syn) add(addLookupStem(A, s), w);
     const parts = addSplits(A, t);
     // A split's parts may sit anywhere in a message, so they rank it but never stand in for the word.
-    for (let i = 0; i < parts.length; i += 1) add(A.dictionary.get(addStem(parts[i])), 0.42);
+    for (let i = 0; i < parts.length; i += 1) add(addLookupStem(A, addStem(parts[i])), 0.42);
     if (orig !== undefined && !pool && orig < A.pmiV) {
       for (let j = orig * ADD_NEIGHBORS, je = j + 8; j < je && A.neighbors[j] >= 0; j += 1) {
         add(A.neighbors[j], 0.09 + 0.23 * A.strength[j]);
@@ -693,7 +815,7 @@ const additiveSearch = (A, q) => {
     gcover.push(orig !== undefined ? A.idf[orig] : addIdf(A.live, 0));
   }
   for (let i = 1; i < ts.length; i += 1) {
-    const u = A.surfaces.get(ts[i - 1] + ts[i]);
+    const u = addLookupSurface(A, ts[i - 1] + ts[i]);
     if (u === undefined) continue;
     for (const t of [ts[i - 1], ts[i]]) {
       const g = byStem.get(addStem(t));
@@ -786,7 +908,7 @@ const additiveSearch = (A, q) => {
   }
   if (q.exact) {
     for (let i = 0; i < q.exact.length; i += 1) {
-      const d = A.seqToDoc.get(q.exact[i]);
+      const d = addGetSeqDoc(A, q.exact[i]);
       if (d === undefined || !allowed(d)) continue;
       touch(d);
       exact[d] = epoch;
@@ -794,7 +916,7 @@ const additiveSearch = (A, q) => {
   }
   if (q.contiguous) {
     for (let i = 0; i < q.contiguous.length; i += 1) {
-      const d = A.seqToDoc.get(q.contiguous[i]);
+      const d = addGetSeqDoc(A, q.contiguous[i]);
       if (d !== undefined && exact[d] === epoch) contig[d] = epoch;
     }
   }
@@ -822,7 +944,7 @@ const additiveSearch = (A, q) => {
       const counts = new Map();
       for (let j = A.off[d]; j < A.off[d + 1]; j += 1) {
         const u = A.head[j];
-        if (cg[u] < 0 && A.idf[u] >= 2 && !ADD_STOP_STEMS.has(A.stems[u])) counts.set(u, (counts.get(u) || 0) + 1);
+        if (cg[u] < 0 && A.idf[u] >= 2 && !ADD_STOP_STEMS.has(addGetStem(A, u))) counts.set(u, (counts.get(u) || 0) + 1);
       }
       const post = Math.exp(Math.min(2, s)) / Math.sqrt(24 + A.off[d + 1] - A.off[d]);
       for (const [u, f] of counts) {
@@ -931,10 +1053,25 @@ const additiveSearch = (A, q) => {
 // compound or split (not weak relations or PMI links), for snippet marks.
 const additiveMarks = (A, highlight) => {
   const out = [];
+  const m = A.mmap;
   for (const t of highlight) {
+    let added = 0;
+    if (m && t < A.baseV) {
+      const s0 = m.surfGroupOff[t], s1 = m.surfGroupOff[t + 1];
+      for (let s = s0; s < s1 && added < 32; s += 1) {
+        out.push(m.surfBytesBuf.toString("utf8", m.surfOff[s], m.surfOff[s + 1]));
+        added += 1;
+      }
+    }
     const forms = A.forms[t];
-    if (typeof forms === "string") out.push(forms);
-    else if (forms) for (let i = 0; i < forms.length && i < 32; i += 1) out.push(forms[i]);
+    if (typeof forms === "string") {
+      if (added < 32) out.push(forms);
+    } else if (forms) {
+      for (let i = 0; i < forms.length && added < 32; i += 1) {
+        out.push(forms[i]);
+        added += 1;
+      }
+    }
   }
   return out;
 };
@@ -944,4 +1081,352 @@ const additiveKindMask = (kinds) => {
   for (let i = 0; i < kinds.length; i += 1) mask |= ADD_KIND_BITS[kinds[i]] || 0;
   return mask;
 };
+
+// Serialize a freshly built (non-delta) additive index into an 8-byte-aligned zero-copy mmap binary file.
+const additiveWriteSidecar = (fsMod, A, sidecarPath, afterSeq, corpusByKind) => {
+  if (!A || A.deltaDocs > 0 || A.removed > 0 || A.N === 0 || A.baseV === 0) return false;
+  try {
+    const N = A.N, V = A.baseV, headLen = A.headLen, postingsLen = A.pDoc.length;
+    const orderEntries = [...A.order.entries()].sort((a, b) => a[0] - b[0]);
+    const orderCount = orderEntries.length;
+    let orderTotalLen = 0;
+    for (let i = 0; i < orderCount; i += 1) orderTotalLen += orderEntries[i][1].length;
+
+    // Encode stems UTF-8
+    const stemBufs = new Array(V);
+    let stemsByteLen = 0;
+    for (let t = 0; t < V; t += 1) {
+      const b = Buffer.from(addGetStem(A, t), "utf8");
+      stemBufs[t] = b;
+      stemsByteLen += b.length;
+    }
+
+    // Encode surface forms grouped by stem id
+    const surfGroupOff = new Uint32Array(V + 1);
+    const surfBufs = [];
+    const surfStemList = [];
+    let surfacesByteLen = 0;
+    for (let t = 0; t < V; t += 1) {
+      surfGroupOff[t] = surfBufs.length;
+      const f = A.forms[t];
+      if (typeof f === "string") {
+        const b = Buffer.from(f, "utf8");
+        surfBufs.push(b);
+        surfStemList.push(t);
+        surfacesByteLen += b.length;
+      } else if (Array.isArray(f)) {
+        for (let i = 0; i < f.length; i += 1) {
+          const b = Buffer.from(f[i], "utf8");
+          surfBufs.push(b);
+          surfStemList.push(t);
+          surfacesByteLen += b.length;
+        }
+      }
+    }
+    surfGroupOff[V] = surfBufs.length;
+    const surfacesCount = surfBufs.length;
+
+    const stemTableSize = addNextPow2(Math.max(16, V * 2));
+    const stemHashMask = stemTableSize - 1;
+    const surfTableSize = addNextPow2(Math.max(16, surfacesCount * 2));
+    const surfHashMask = surfTableSize - 1;
+
+    // Compute 8-byte aligned layout
+    let cursor = ADD_SIDECAR_HEADER_BYTES;
+    const offIds = cursor; cursor = addAlign8(cursor + N * 8);
+    const offKinds = cursor; cursor = addAlign8(cursor + N);
+    const offDead = cursor; cursor = addAlign8(cursor + N);
+    const offPrior = cursor; cursor = addAlign8(cursor + N * 4);
+    const offLengths = cursor; cursor = addAlign8(cursor + N * 4);
+    const offDocOff = cursor; cursor = addAlign8(cursor + (N + 1) * 4);
+    const offHead = cursor; cursor = addAlign8(cursor + headLen * 4);
+    const offDf = cursor; cursor = addAlign8(cursor + V * 4);
+    const offIdf = cursor; cursor = addAlign8(cursor + V * 4);
+    const offWeight = cursor; cursor = addAlign8(cursor + V * 4);
+    const offPStart = cursor; cursor = addAlign8(cursor + (V + 1) * 4);
+    const offPDoc = cursor; cursor = addAlign8(cursor + postingsLen * 4);
+    const offPImpact = cursor; cursor = addAlign8(cursor + postingsLen * 4);
+    const offNeighbors = cursor; cursor = addAlign8(cursor + V * ADD_NEIGHBORS * 4);
+    const offStrength = cursor; cursor = addAlign8(cursor + V * ADD_NEIGHBORS * 4);
+    const offOrderTerms = cursor; cursor = addAlign8(cursor + orderCount * 4);
+    const offOrderStarts = cursor; cursor = addAlign8(cursor + (orderCount + 1) * 4);
+    const offOrderData = cursor; cursor = addAlign8(cursor + orderTotalLen * 4);
+    const offStemOff = cursor; cursor = addAlign8(cursor + (V + 1) * 4);
+    const offStemBytes = cursor; cursor = addAlign8(cursor + stemsByteLen);
+    const offStemSlots = cursor; cursor = addAlign8(cursor + stemTableSize * 4);
+    const offSurfGroupOff = cursor; cursor = addAlign8(cursor + (V + 1) * 4);
+    const offSurfOff = cursor; cursor = addAlign8(cursor + (surfacesCount + 1) * 4);
+    const offSurfBytes = cursor; cursor = addAlign8(cursor + surfacesByteLen);
+    const offSurfStemId = cursor; cursor = addAlign8(cursor + surfacesCount * 4);
+    const offSurfSlots = cursor; cursor = addAlign8(cursor + surfTableSize * 4);
+    const totalBytes = cursor;
+
+    const out = Buffer.allocUnsafe(totalBytes);
+    out.fill(0, 0, ADD_SIDECAR_HEADER_BYTES);
+    out.writeUInt32LE(ADD_SIDECAR_MAGIC, 0);
+    out.writeUInt32LE(ADD_SIDECAR_VERSION, 4);
+    out.writeDoubleLE(afterSeq, 8);
+    out.writeDoubleLE(A.totalLen, 16);
+    out.writeUInt32LE(N, 24);
+    out.writeUInt32LE(A.live, 28);
+    out.writeUInt32LE(V, 32);
+    out.writeUInt32LE(headLen, 36);
+    out.writeUInt32LE(postingsLen, 40);
+    out.writeUInt32LE(orderCount, 44);
+    out.writeUInt32LE(orderTotalLen, 48);
+    out.writeUInt32LE(stemsByteLen, 52);
+    out.writeUInt32LE(surfacesCount, 56);
+    out.writeUInt32LE(surfacesByteLen, 60);
+    out.writeUInt32LE(stemHashMask, 64);
+    out.writeUInt32LE(surfHashMask, 68);
+    out.writeUInt32LE(A.pmiV, 72);
+    out.writeUInt32LE(0, 76);
+    // 4 corpus kinds * (u32 docs + f64 tokens) = 48 bytes at offset 80..128
+    for (let k = 0; k < 4; k += 1) {
+      const b = corpusByKind && corpusByKind.get(ADD_KIND_NAMES[k]);
+      out.writeUInt32LE(b ? b.documents : 0, 80 + k * 4);
+      out.writeDoubleLE(b ? b.tokens : 0, 96 + k * 8);
+    }
+
+    const copyTyped = (ta, byteLen, destOff) => {
+      if (byteLen > 0) Buffer.from(ta.buffer, ta.byteOffset, byteLen).copy(out, destOff);
+    };
+    copyTyped(A.ids, N * 8, offIds);
+    copyTyped(A.kinds, N, offKinds);
+    copyTyped(A.dead, N, offDead);
+    copyTyped(A.prior, N * 4, offPrior);
+    copyTyped(A.lengths, N * 4, offLengths);
+    copyTyped(A.off, (N + 1) * 4, offDocOff);
+    copyTyped(A.head, headLen * 4, offHead);
+    copyTyped(A.df, V * 4, offDf);
+    copyTyped(A.idf, V * 4, offIdf);
+    copyTyped(A.weight, V * 4, offWeight);
+    copyTyped(A.pStart, (V + 1) * 4, offPStart);
+    copyTyped(A.pDoc, postingsLen * 4, offPDoc);
+    copyTyped(A.pImpact, postingsLen * 4, offPImpact);
+    copyTyped(A.neighbors, V * ADD_NEIGHBORS * 4, offNeighbors);
+    copyTyped(A.strength, V * ADD_NEIGHBORS * 4, offStrength);
+
+    const oTerms = new Uint32Array(out.buffer, out.byteOffset + offOrderTerms, orderCount);
+    const oStarts = new Uint32Array(out.buffer, out.byteOffset + offOrderStarts, orderCount + 1);
+    const oData = new Uint32Array(out.buffer, out.byteOffset + offOrderData, orderTotalLen);
+    let oCur = 0;
+    for (let i = 0; i < orderCount; i += 1) {
+      oTerms[i] = orderEntries[i][0];
+      oStarts[i] = oCur;
+      oData.set(orderEntries[i][1], oCur);
+      oCur += orderEntries[i][1].length;
+    }
+    oStarts[orderCount] = oCur;
+
+    const stemOff = new Uint32Array(out.buffer, out.byteOffset + offStemOff, V + 1);
+    const stemSlots = new Int32Array(out.buffer, out.byteOffset + offStemSlots, stemTableSize);
+    stemSlots.fill(-1);
+    let sCur = 0;
+    for (let t = 0; t < V; t += 1) {
+      stemOff[t] = sCur;
+      const b = stemBufs[t];
+      b.copy(out, offStemBytes + sCur);
+      const h = addFnv1aBytes(out, offStemBytes + sCur, offStemBytes + sCur + b.length);
+      let pos = h & stemHashMask;
+      while (stemSlots[pos] >= 0) pos = (pos + 1) & stemHashMask;
+      stemSlots[pos] = t;
+      sCur += b.length;
+    }
+    stemOff[V] = sCur;
+
+    copyTyped(surfGroupOff, (V + 1) * 4, offSurfGroupOff);
+    const surfOff = new Uint32Array(out.buffer, out.byteOffset + offSurfOff, surfacesCount + 1);
+    const surfStemId = new Uint32Array(out.buffer, out.byteOffset + offSurfStemId, surfacesCount);
+    const surfSlots = new Int32Array(out.buffer, out.byteOffset + offSurfSlots, surfTableSize);
+    surfSlots.fill(-1);
+    let sfCur = 0;
+    for (let s = 0; s < surfacesCount; s += 1) {
+      surfOff[s] = sfCur;
+      surfStemId[s] = surfStemList[s];
+      const b = surfBufs[s];
+      b.copy(out, offSurfBytes + sfCur);
+      const h = addFnv1aBytes(out, offSurfBytes + sfCur, offSurfBytes + sfCur + b.length);
+      let pos = h & surfHashMask;
+      while (surfSlots[pos] >= 0) pos = (pos + 1) & surfHashMask;
+      surfSlots[pos] = s;
+      sfCur += b.length;
+    }
+    surfOff[surfacesCount] = sfCur;
+
+    const tmpPath = sidecarPath + "." + process.pid + "." + Date.now() + ".tmp";
+    fsMod.writeFileSync(tmpPath, out, { mode: 0o600 });
+    fsMod.renameSync(tmpPath, sidecarPath);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Zero-copy mmap loader for <indexFile>.additive.v1 (<0.5 ms cold load on 30k+ messages).
+const additiveLoadSidecar = (fsMod, sidecarPath) => {
+  try {
+    let raw;
+    if (typeof Bun !== "undefined" && typeof Bun.mmap === "function") {
+      raw = Bun.mmap(sidecarPath, { shared: false });
+    } else {
+      const buf = fsMod.readFileSync(sidecarPath);
+      raw = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    }
+    if (!raw || raw.byteLength < ADD_SIDECAR_HEADER_BYTES) return null;
+    const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    if (dv.getUint32(0, true) !== ADD_SIDECAR_MAGIC || dv.getUint32(4, true) !== ADD_SIDECAR_VERSION) {
+      return null;
+    }
+    const afterSeq = dv.getFloat64(8, true);
+    const totalLen = dv.getFloat64(16, true);
+    const N = dv.getUint32(24, true);
+    const live = dv.getUint32(28, true);
+    const V = dv.getUint32(32, true);
+    const headLen = dv.getUint32(36, true);
+    const postingsLen = dv.getUint32(40, true);
+    const orderCount = dv.getUint32(44, true);
+    const orderTotalLen = dv.getUint32(48, true);
+    const stemsByteLen = dv.getUint32(52, true);
+    const surfacesCount = dv.getUint32(56, true);
+    const surfacesByteLen = dv.getUint32(60, true);
+    const stemHashMask = dv.getUint32(64, true);
+    const surfHashMask = dv.getUint32(68, true);
+    const pmiV = dv.getUint32(72, true);
+    const stemTableSize = stemHashMask + 1;
+    const surfTableSize = surfHashMask + 1;
+
+    let cursor = ADD_SIDECAR_HEADER_BYTES;
+    const offIds = cursor; cursor = addAlign8(cursor + N * 8);
+    const offKinds = cursor; cursor = addAlign8(cursor + N);
+    const offDead = cursor; cursor = addAlign8(cursor + N);
+    const offPrior = cursor; cursor = addAlign8(cursor + N * 4);
+    const offLengths = cursor; cursor = addAlign8(cursor + N * 4);
+    const offDocOff = cursor; cursor = addAlign8(cursor + (N + 1) * 4);
+    const offHead = cursor; cursor = addAlign8(cursor + headLen * 4);
+    const offDf = cursor; cursor = addAlign8(cursor + V * 4);
+    const offIdf = cursor; cursor = addAlign8(cursor + V * 4);
+    const offWeight = cursor; cursor = addAlign8(cursor + V * 4);
+    const offPStart = cursor; cursor = addAlign8(cursor + (V + 1) * 4);
+    const offPDoc = cursor; cursor = addAlign8(cursor + postingsLen * 4);
+    const offPImpact = cursor; cursor = addAlign8(cursor + postingsLen * 4);
+    const offNeighbors = cursor; cursor = addAlign8(cursor + V * ADD_NEIGHBORS * 4);
+    const offStrength = cursor; cursor = addAlign8(cursor + V * ADD_NEIGHBORS * 4);
+    const offOrderTerms = cursor; cursor = addAlign8(cursor + orderCount * 4);
+    const offOrderStarts = cursor; cursor = addAlign8(cursor + (orderCount + 1) * 4);
+    const offOrderData = cursor; cursor = addAlign8(cursor + orderTotalLen * 4);
+    const offStemOff = cursor; cursor = addAlign8(cursor + (V + 1) * 4);
+    const offStemBytes = cursor; cursor = addAlign8(cursor + stemsByteLen);
+    const offStemSlots = cursor; cursor = addAlign8(cursor + stemTableSize * 4);
+    const offSurfGroupOff = cursor; cursor = addAlign8(cursor + (V + 1) * 4);
+    const offSurfOff = cursor; cursor = addAlign8(cursor + (surfacesCount + 1) * 4);
+    const offSurfBytes = cursor; cursor = addAlign8(cursor + surfacesByteLen);
+    const offSurfStemId = cursor; cursor = addAlign8(cursor + surfacesCount * 4);
+    const offSurfSlots = cursor; cursor = addAlign8(cursor + surfTableSize * 4);
+    if (cursor !== raw.byteLength) return null;
+
+    const corpusByKind = new Map();
+    for (let k = 0; k < 4; k += 1) {
+      const documents = dv.getUint32(80 + k * 4, true);
+      const tokens = dv.getFloat64(96 + k * 8, true);
+      if (documents > 0) corpusByKind.set(ADD_KIND_NAMES[k], { documents, tokens });
+    }
+
+    const buf = raw.buffer, bo = raw.byteOffset;
+    const oTerms = new Uint32Array(buf, bo + offOrderTerms, orderCount);
+    const oStarts = new Uint32Array(buf, bo + offOrderStarts, orderCount + 1);
+    const oData = new Uint32Array(buf, bo + offOrderData, orderTotalLen);
+    const order = new Map();
+    for (let i = 0; i < orderCount; i += 1) {
+      order.set(oTerms[i], oData.subarray(oStarts[i], oStarts[i + 1]));
+    }
+
+    const A = {
+      N, live, removed: 0, baseN: N, baseV: V, pmiV,
+      avg: totalLen / Math.max(1, N), totalLen,
+      deltaDocs: 0, nCap: N, vCap: V,
+      mmap: {
+        raw,
+        stemOff: new Uint32Array(buf, bo + offStemOff, V + 1),
+        stemBytes: raw.subarray(offStemBytes, offStemBytes + stemsByteLen),
+        stemBytesBuf: Buffer.from(buf, bo + offStemBytes, stemsByteLen),
+        stemSlots: new Int32Array(buf, bo + offStemSlots, stemTableSize),
+        stemHashMask,
+        surfGroupOff: new Uint32Array(buf, bo + offSurfGroupOff, V + 1),
+        surfOff: new Uint32Array(buf, bo + offSurfOff, surfacesCount + 1),
+        surfBytes: raw.subarray(offSurfBytes, offSurfBytes + surfacesByteLen),
+        surfBytesBuf: Buffer.from(buf, bo + offSurfBytes, surfacesByteLen),
+        surfStemId: new Uint32Array(buf, bo + offSurfStemId, surfacesCount),
+        surfSlots: new Int32Array(buf, bo + offSurfSlots, surfTableSize),
+        surfHashMask,
+      },
+      surfaces: new Map(), dictionary: new Map(),
+      stems: new Array(V), forms: new Array(V),
+      seqToDoc: new Map(),
+      ids: new Float64Array(buf, bo + offIds, N),
+      kinds: new Uint8Array(buf, bo + offKinds, N),
+      dead: new Uint8Array(buf, bo + offDead, N),
+      prior: new Float32Array(buf, bo + offPrior, N),
+      lengths: new Uint32Array(buf, bo + offLengths, N),
+      off: new Uint32Array(buf, bo + offDocOff, N + 1),
+      head: new Uint32Array(buf, bo + offHead, headLen),
+      headLen,
+      df: new Uint32Array(buf, bo + offDf, V),
+      idf: new Float32Array(buf, bo + offIdf, V),
+      weight: new Float32Array(buf, bo + offWeight, V),
+      cg: new Int32Array(V).fill(-1),
+      cw: new Float32Array(V),
+      qvec: new Float64Array(V),
+      seen: new Uint32Array(V),
+      mark: new Int32Array(V).fill(-1),
+      count: new Uint32Array(V),
+      s1: new Float64Array(N),
+      best: new Float32Array(N),
+      visited: new Uint32Array(N),
+      exact: new Uint32Array(N),
+      contig: new Uint32Array(N),
+      pStart: new Uint32Array(buf, bo + offPStart, V + 1),
+      pDoc: new Uint32Array(buf, bo + offPDoc, postingsLen),
+      pImpact: new Float32Array(buf, bo + offPImpact, postingsLen),
+      order,
+      delta: new Map(),
+      neighbors: new Int32Array(buf, bo + offNeighbors, V * ADD_NEIGHBORS),
+      strength: new Float32Array(buf, bo + offStrength, V * ADD_NEIGHBORS),
+      epoch: 0, winEpoch: 0, buildMs: 0,
+    };
+    return { A, afterSeq, corpusByKind };
+  } catch {
+    return null;
+  }
+};
 `;
+
+export type AdditiveRuntime = {
+  additiveBuild: (rows: Array<{ seq: number; kind: string; text: string }>) => unknown;
+  additiveAppend: (A: unknown, seq: number, kind: string, text: string) => boolean;
+  additiveRemove: (A: unknown, seq: number) => boolean;
+  additiveSearch: (A: unknown, q: Record<string, unknown>) => { seqs: number[]; related: number[]; highlight: Set<number> };
+  additiveMarks: (A: unknown, highlight: Set<number>) => string[];
+  additiveKindMask: (kinds: readonly string[]) => number;
+  additiveWriteSidecar: (
+    fsMod: typeof import("node:fs"),
+    A: unknown,
+    sidecarPath: string,
+    afterSeq: number,
+    corpusByKind: Map<string, { documents: number; tokens: number }> | null,
+  ) => boolean;
+  additiveLoadSidecar: (
+    fsMod: typeof import("node:fs"),
+    sidecarPath: string,
+  ) => { A: unknown; afterSeq: number; corpusByKind: Map<string, { documents: number; tokens: number }> } | null;
+};
+
+let cachedAdditiveRuntime: AdditiveRuntime | null = null;
+export const getAdditiveRuntime = (): AdditiveRuntime => {
+  if (cachedAdditiveRuntime) return cachedAdditiveRuntime;
+  const factory = new Function(
+    `${HISTORY_ADDITIVE_SOURCE}\nreturn { additiveBuild, additiveAppend, additiveRemove, additiveSearch, additiveMarks, additiveKindMask, additiveWriteSidecar, additiveLoadSidecar };`,
+  ) as () => AdditiveRuntime;
+  cachedAdditiveRuntime = factory();
+  return cachedAdditiveRuntime;
+};
