@@ -1,4 +1,4 @@
-import { memo, useCallback, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { UserAsk, UserAskAnswerFieldValue, UserAskField, UserAskSecureInputDetail } from "@stella/contracts/user-ask";
 import { USER_ASK_MAX_NOTE, userAskFieldInputKind, userAskOffersRemember } from "@stella/contracts/user-ask";
 import { userAskSecureRecord } from "@stella/contracts/user-ask-deck";
@@ -8,9 +8,10 @@ import { declineUserAsk, recordUserAskAnswer, sendUserAskAnswer, useUserAskRemai
 import { formatRemaining } from "@/features/user-ask/format-remaining";
 import { APP_TRACKING, Button, Form, NativeCheckbox, Select, T, TextField } from "../../kit/compat";
 import { Icon, Icons } from "../../kit";
-import { derive, fontSize, mix, mixOklch, useTokens } from "../../theme";
+import { derive, fontSize, mix, mixOklch, radius, useTokens } from "../../theme";
 import { floatingCard } from "../surfaces";
 import { onPhone } from "../../shell/phone";
+import type { Layout } from "../../../host/rune-jsx/props";
 
 const NARROW_W = 600;
 const ACTION_TEXT = { size: fontSize.md, weight: 500, lineHeight: 24, tracking: 0 };
@@ -215,8 +216,54 @@ function PrivacyBadge({ sensitive, relayed }: { sensitive: boolean; relayed: boo
   );
 }
 
+/**
+ * The phone card's scroll viewport in window points, null while nothing scrolls. A phone field is a
+ * native text view laid over the card, and a native view isn't clipped by the card's scroll: one
+ * scrolled out of sight would still draw (and take taps) over the buttons, the composer or the
+ * chat. So a field is the real native field only while it's wholly in view (or has focus), and
+ * otherwise a drawn look-alike that turns into the real one, focused, when tapped.
+ */
+const PhoneCardViewport = createContext<{ top: number; bottom: number } | null>(null);
+
+function useWhollyInView(): [(r: Layout) => void, boolean] {
+  const viewport = useContext(PhoneCardViewport);
+  const rect = useRef<Layout | null>(null);
+  const [inView, setInView] = useState(true);
+  const judge = (r: Layout | null) => !viewport || !r || (r.y >= viewport.top - 0.5 && r.y + r.h <= viewport.bottom + 0.5);
+  const onLayout = (r: Layout) => {
+    rect.current = r;
+    const next = judge(r);
+    setInView((was) => (was === next ? was : next));
+  };
+  // The viewport itself moved (the keyboard, the card's room): judge the last rect against it.
+  const now = judge(rect.current);
+  return [onLayout, viewport ? inView && now : true];
+}
+
+/** A field's look while it's out of view: its frame, and its text, dots or placeholder, drawn. */
+function FieldLookalike({ text, placeholder, masked, mono, minH = 34, px = 13, radius: r = 8, border, onPress }: { text: string; placeholder?: string; masked: boolean; mono?: boolean; minH?: number; px?: number; radius?: number; border?: boolean; onPress: () => void }) {
+  const tokens = useTokens();
+  const shown = text ? (masked ? "\u2022".repeat(text.length) : text) : (placeholder ?? "");
+  return (
+    <row w="full" minH={minH} px={px} align="center" radius={r} fill={border ? tokens.c.background : undefined} border={border ? tokens.c.border : undefined} onPress={onPress}>
+      <text size={border ? fontSize.md : fontSize.base} family={mono && text ? "mono" : "sans"} tracking={mono && text ? 0.14 * fontSize.md : APP_TRACKING} color={text ? tokens.c.foreground : tokens.c.mutedForeground} maxLines={1} truncate>
+        {shown}
+      </text>
+    </row>
+  );
+}
+
+const CODE_INPUT = { family: "mono", em: 0.14 } as const;
+const PHONE_FIELD_FRAME = { pl: 13, pr: 13 } as const;
+const PHONE_INPUT = { px: 0 } as const;
+const PHONE_CODE_INPUT = { ...CODE_INPUT, px: 0 } as const;
+
 function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }: { field: UserAskField; value: string; busy: boolean; relayed: boolean; narrow: boolean; onValueChange: (next: string) => void }) {
   const t = useT();
+  const phone = onPhone();
+  const [trackView, inView] = useWhollyInView();
+  const [focused, setFocused] = useState(false);
+  const [wantFocus, setWantFocus] = useState(false);
   const tokens = useTokens();
   const label = field.optional ? `${field.label} · ${t("userAsk.secureInput.optional")}` : field.label;
   const input = inputPropsForField(field);
@@ -239,7 +286,10 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
           onValueChange={onValueChange}
         />
       ) : (
-        <box w="full" maxW={field.type === "code" && !narrow ? 176 : undefined}>
+        <box w="full" maxW={field.type === "code" && !narrow ? 176 : undefined} onLayout={phone ? trackView : undefined}>
+          {phone && !inView && !focused && !wantFocus ? (
+            <FieldLookalike text={value} placeholder={field.placeholder} masked={input.type === "password"} mono={field.type === "code"} radius={radius.md} border onPress={busy ? () => {} : () => setWantFocus(true)} />
+          ) : (
           <TextField
             label={label}
             hideLabel
@@ -251,9 +301,20 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
             placeholder={field.placeholder}
             value={value}
             disabled={busy}
-            inputStyle={field.type === "code" ? { family: "mono", em: 0.14 } : undefined}
+            // On a phone the field's side padding sits on its frame, not in the input: iOS's one-line
+            // native field (UITextField, 1.1.8) draws its text from its own left edge whatever the
+            // padding, so the code sat on the border and jumped 12 pt as the field took focus.
+            wrapperStyle={phone ? PHONE_FIELD_FRAME : undefined}
+            inputStyle={field.type === "code" ? (phone ? PHONE_CODE_INPUT : CODE_INPUT) : phone ? PHONE_INPUT : undefined}
+            autoFocus={wantFocus || undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false);
+              setWantFocus(false);
+            }}
             onChange={(event) => onValueChange(event.target.value)}
           />
+          )}
         </box>
       )}
     </col>
@@ -261,7 +322,7 @@ function UserAskFieldRow({ field, value, busy, relayed, narrow, onValueChange }:
 }
 
 /** `.user-ask__other-input` in its `.user-ask__note` row, or as the deck's "something else" field. */
-export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
+export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, autoFocus, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; autoFocus?: boolean; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
   const tokens = useTokens();
   return (
     <input
@@ -276,6 +337,7 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
       placeholderColor={tokens.c.textWeak}
       label={placeholder}
       readOnly={disabled}
+      autoFocus={autoFocus || undefined}
       size={size}
       lineHeight={size * 1.4}
       family="sans"
@@ -314,8 +376,6 @@ function UserAskSecureInputBody({
   const [remember, setRemember] = useState(true);
   const [note, setNote] = useState("");
   const [missing, setMissing] = useState<string | null>(null);
-  const [noteFocused, setNoteFocused] = useState(false);
-  const [noteHovered, setNoteHovered] = useState(false);
 
   const submit = () => {
     if (busy) return;
@@ -344,9 +404,15 @@ function UserAskSecureInputBody({
   // On a phone the card can be squeezed under the top bar (the composer stack's room): the header,
   // fields and note then scroll inside it and the buttons stay put under them.
   const phone = onPhone();
+  const [viewport, setViewport] = useState<{ top: number; bottom: number } | null>(null);
+  const trackViewport = useCallback((r: Layout) => {
+    setViewport((was) => (was && Math.abs(was.top - r.y) < 0.5 && Math.abs(was.bottom - (r.y + r.h)) < 0.5 ? was : { top: r.y, bottom: r.y + r.h }));
+  }, []);
   return (
+    <PhoneCardViewport.Provider value={phone ? viewport : null}>
     <Form onSubmit={submit} gap={10} shrink={phone} minH={phone ? 0 : undefined}>
-      <col w="full" gap={12} scrollY={phone} shrink={phone} minH={phone ? 0 : undefined}>
+      {/* The scroll clips at its edges: 3 pt each side (given back by the margin) keep a field's focus ring whole. */}
+      <col w="full" gap={12} scrollY={phone} shrink={phone} minH={phone ? 0 : undefined} px={phone ? 3 : undefined} mx={phone ? -3 : undefined} onLayout={phone ? trackViewport : undefined}>
         {header}
         <col w="full" gap={narrow ? 8 : 10} pl={narrow ? 0 : 44}>
           {saveNote ? (
@@ -388,10 +454,7 @@ function UserAskSecureInputBody({
             </row>
           )}
           {missing ? <UserAskError size={12}>{missing}</UserAskError> : null}
-          {/* The note's text lines up with the fields' text; on a narrow card it sits close under them. */}
-          <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={12} fill={noteFocused || noteHovered ? tokens.c.selectFill : undefined} onHover={setNoteHovered} motion={{ dur: 0.12, bounce: 0 }}>
-            <AskTextArea value={note} placeholder={t("userAsk.secureInput.note")} disabled={busy} maxLength={USER_ASK_MAX_NOTE} size={fontSize.base} py={narrow ? 7 : 8} onChange={setNote} onEnter={submit} onFocus={setNoteFocused} />
-          </row>
+          <UserAskNoteRow note={note} busy={busy} narrow={narrow} onChange={setNote} onEnter={submit} />
         </col>
       </col>
       <row w="full" align="center" justify="end" gap={6} wrap shrink={false} pl={narrow ? 0 : 44}>
@@ -445,6 +508,42 @@ function UserAskSecureInputBody({
         </row>
       </row>
     </Form>
+    </PhoneCardViewport.Provider>
+  );
+}
+
+/** The note under the fields; its text lines up with theirs, close under them on a narrow card. */
+function UserAskNoteRow({ note, busy, narrow, onChange, onEnter }: { note: string; busy: boolean; narrow: boolean; onChange: (next: string) => void; onEnter: () => void }) {
+  const t = useT();
+  const tokens = useTokens();
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [wantFocus, setWantFocus] = useState(false);
+  const [trackView, inView] = useWhollyInView();
+  const phone = onPhone();
+  const placeholder = t("userAsk.secureInput.note");
+  return (
+    <row w="full" minH={narrow ? 34 : 36} mt={narrow ? -4 : -2} px={narrow ? 13 : 12} radius={12} fill={focused || hovered ? tokens.c.selectFill : undefined} onHover={setHovered} motion={{ dur: 0.12, bounce: 0 }} onLayout={phone ? trackView : undefined}>
+      {phone && !inView && !focused && !wantFocus ? (
+        <FieldLookalike text={note} placeholder={placeholder} masked={false} minH={narrow ? 34 : 36} px={0} onPress={busy ? () => {} : () => setWantFocus(true)} />
+      ) : (
+        <AskTextArea
+          value={note}
+          placeholder={placeholder}
+          disabled={busy}
+          maxLength={USER_ASK_MAX_NOTE}
+          size={fontSize.base}
+          py={narrow ? 7 : 8}
+          autoFocus={wantFocus}
+          onChange={onChange}
+          onEnter={onEnter}
+          onFocus={(next) => {
+            setFocused(next);
+            if (!next) setWantFocus(false);
+          }}
+        />
+      )}
+    </row>
   );
 }
 
